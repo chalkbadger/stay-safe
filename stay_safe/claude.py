@@ -245,35 +245,6 @@ def close_folder(folder):
         os.close(folder)
 
 
-def read_local_hook_switch():
-    name = "settings.local.json"
-    try:
-        folder = open_folder(".claude")
-        try:
-            descriptor = open_input(name, dir_fd=folder)
-        finally:
-            close_folder(folder)
-        with os.fdopen(descriptor, "rb") as stream:
-            info = os.fstat(stream.fileno())
-            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > MAX_BYTES:
-                return "unreadable"
-            content = stream.read(MAX_BYTES + 1)
-        if len(content) > MAX_BYTES:
-            return "unreadable"
-        fields = json.loads(content.decode("utf-8"), object_pairs_hook=tuple, parse_constant=invalid_json_constant)
-    except (OSError, ValueError, RecursionError):
-        return "unreadable"
-    if not isinstance(fields, tuple):
-        return "unreadable"
-    switches = [value for key, value in fields if key == "disableAllHooks"]
-    if not switches:
-        return "unset"
-    if len(switches) > 1:
-        return "duplicate"
-    value = switches[0]
-    return value if isinstance(value, bool) else "invalid"
-
-
 MANAGED_SETTINGS_DIRS = {
     "darwin": Path("/Library/Application Support/ClaudeCode"),
     "linux": Path("/etc/claude-code"),
@@ -2562,12 +2533,12 @@ def missing_hook_script(command):
     return False
 
 
-def check_hook_scripts(entries, local_hook_state):
+def check_hook_scripts(entries):
     for entry in entries:
         facts = entry["facts"]
         for index, record in enumerate(facts.get("handlers", ())):
             command = record.pop("script_command", None)
-            if (command is not None and record["state"] == "active" and local_hook_state is not True
+            if (command is not None and record["state"] == "active"
                     and not facts.get("managed_hook_block") and missing_hook_script(command)):
                 record["missing_script"] = True
                 entry["observations"][hook_note_offset(facts) + index] = handler_note(record, False, blocked=False)

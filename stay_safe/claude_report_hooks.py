@@ -7,7 +7,7 @@ from .claude import (
 )
 from .rules import GOAL_INCIDENT
 from .claude_report_context import (
-    LOCAL_SWITCH_RESULTS, place, series, STARTUP_CHOICES, subject, UNREAD_LOCAL_GAPS, where,
+    place, series, STARTUP_CHOICES, subject, where,
 )
 from .claude_report_finding_text import WHAT, WHY
 from .claude_report_sandbox import bash_write_fixes, instruction_sandbox
@@ -102,10 +102,8 @@ def monitor_permission_reason(settings, permissions, sources, gaps, scopes, clou
                 "built-in auto mode" if built_in_auto else None)
 
 
-def hook_coverage(by_id, permissions, gaps, scopes, discovered, cloud, local_hook_state, built_in_auto,
-                  sandbox_snapshots, sources_read):
-    if local_hook_state is True:
-        return
+def hook_coverage(by_id, permissions, gaps, scopes, discovered, cloud, built_in_auto, sandbox_snapshots,
+                  sources_read):
     entries = by_id.values()
     hooks = [entry for entry in entries if entry["kind"] == "hook" and not entry["facts"]["turned_off"]
              and not entry["facts"].get("managed_hook_block")]
@@ -187,21 +185,9 @@ def missing_script_headline(records):
     return f"The script file for each of {locations} {MISSING_SCRIPT_FAILURE}"
 
 
-HOOKS_STAY_ON = ", as long as hooks stay on."
-LOCAL_HOOKS_OFF = " `.claude/settings.local.json`, which stay-safe didn't read, can turn them off with `disableAllHooks`."
+LOCAL_FAILURE_CONTEXT = (", as long as hooks stay on.",
+                         " `.claude/settings.local.json`, which stay-safe didn't read, can turn them off with `disableAllHooks`.")
 DEFAULT_FAILURE_CONTEXT = (".", "")
-
-
-def local_hook_failure_context(state, gaps):
-    if state not in LOCAL_SWITCH_RESULTS:
-        return HOOKS_STAY_ON, LOCAL_HOOKS_OFF
-    other_locations = any(gap in UNREAD_LOCAL_GAPS for gap in gaps)
-    note = " Other locations for `.claude/settings.local.json` remain unchecked." if other_locations else ""
-    if state is True:
-        return ", if hooks are turned back on.", note
-    if state in (False, "unset"):
-        return (HOOKS_STAY_ON if other_locations else "."), note
-    return HOOKS_STAY_ON, " The private `disableAllHooks` setting could not be determined." + note
 
 
 def http_failure(value, failure_context):
@@ -409,7 +395,7 @@ def hook_trust(running, details, cloud, *, named=0):
         return PLUGIN_TRUST if valid else ""
     if details["project"] and not cloud:
         trust = TRUST
-        if details.get("private_hooks_off") or details.get("managed_hook_block"):
+        if details.get("managed_hook_block"):
             trust = trust.replace(" Claude Code runs", " With hooks on, Claude Code runs")
         if all(not record["invalid"] for record in running):
             if named:
@@ -439,7 +425,7 @@ def branch_notes(rule, details, cloud):
     branch = ""
     if from_branch(rule, details, cloud):
         branch = BRANCH
-        if details.get("private_hooks_off") or details.get("managed_hook_block"):
+        if details.get("managed_hook_block"):
             branch = branch.replace("Claude Code runs that branch's versions", "with hooks on, Claude Code can run that branch's versions")
     return branch + rejects
 
@@ -457,7 +443,7 @@ def hook_headline(rule, facts, cloud, *, include_coverage=True, group_missing=Fa
     source = plugin or "This file's `hooks` setting"
     if not remaining:
         lead = ""
-    elif invalid or facts.get("private_hooks_off") or facts.get("managed_hook_block"):
+    elif invalid or facts.get("managed_hook_block"):
         lead = f"{plugin or 'This file'} configures {count}: {places}."
     elif cloud and not plugin:
         action = "run" if rule == "configured_program" else "send event data to a web address through"
@@ -603,8 +589,7 @@ def hook_conditions(details):
         notes.append((WINDOWS_HOOK_FAILURE, WINDOWS_HOOK_FAILURE))
     local_note = details.get("failure_context", DEFAULT_FAILURE_CONTEXT)[1].strip()
     if local_note and any(record["on_failure"] == "block" for record in pretool):
-        notes.extend((note, note.replace("turn them off", "turn hooks off") if note == LOCAL_HOOKS_OFF.strip()
-                      else note) for note in re.split(r"(?<=\.) ", local_note))
+        notes.append((local_note, local_note.replace("turn them off", "turn hooks off")))
     return notes
 
 

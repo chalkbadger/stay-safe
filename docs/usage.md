@@ -59,15 +59,13 @@ startup and bundles a `check` skill with the full local report command.
 
 ### Check your private hook switch
 
-In the project you want to check, run this with the path to a Stay Safe source checkout that supports the flag:
+Discovery skips `.claude/settings.local.json`. From your project, select it to inspect it separately:
 
 ```sh
-python3 -I -B /path/to/stay-safe/stay_safe --agent claude --check-local-hooks
+python3 -I -B /path/to/stay-safe/stay_safe --agent claude --config .claude/settings.local.json
 ```
 
-By default, discovery leaves `.claude/settings.local.json` unopened. The flag lets Stay Safe read the current folder’s copy and report its `disableAllHooks` setting beside the project command-hook branch warning. With `true`, the report says your private settings turn the hooks off. With `false`, it says this file leaves them on. The warning and I69 citation stay visible. The rest of the private settings stay unchecked, with exit status 2 when the file is present.
-
-Run this check locally with Claude Code discovery. The flag cannot be combined with `--config`, `--rules`, a Codex-only scan or a hosted scan. Copies at the repository root or main checkout outside the current folder stay unopened. A linked `.claude` folder or an unreadable, linked or invalid file leaves the switch unknown. Git tracking and ignore checks still report separately.
+If the file sets `disableAllHooks: true`, the report shows its hooks as turned off.
 
 ### System hook policy on macOS and Linux
 

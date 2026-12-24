@@ -128,7 +128,7 @@ def instruction_risks(files, entries, competing_rules):
     return risks
 
 
-def database_instruction_risks(files, entries, competing_rules, unread, unread_action, settings_file_read):
+def database_instruction_risks(files, entries, competing_rules, unread, settings_file_read):
     if any(rules[2].intersection((*claude.DATABASE_CLIENTS, claude.DATABASE_MCP_TOOL))
            for rules in competing_rules.values()):
         return []
@@ -137,7 +137,7 @@ def database_instruction_risks(files, entries, competing_rules, unread, unread_a
     if unread:
         names = series([f"`{name}`" for name in unread], " and ")
         detail = (f" stay-safe couldn't confirm whether there is an ask or deny rule for {scope}, "
-                  f"because it {unread_action} {names}.")
+                  f"because it didn't read {names}.")
         advice = f"Check {permission_lists} in {names} yourself."
     else:
         detail = ""
@@ -180,7 +180,7 @@ def env_sandbox_advice(sandbox_on, status="open"):
             "sandbox stops sandboxed commands from reading `.env` files in this project.")
 
 
-def env_instruction_risks(files, entries, competing_rules, sandbox_on, status, unread, unread_action):
+def env_instruction_risks(files, entries, competing_rules, sandbox_on, status, unread):
     denied = any(ENV_READ in rules[2] for rules in competing_rules.values())
     blocked = status == "blocked"
     if denied and blocked and not unread:
@@ -192,7 +192,7 @@ def env_instruction_risks(files, entries, competing_rules, sandbox_on, status, u
         lead = f"`{name}` {ENV_INSTRUCTION}, but stay-safe found"
         if unread:
             files_named = series([f"`{file}`" for file in unread], " and ")
-            because = f"because it {unread_action} {files_named}"
+            because = f"because it didn't read {files_named}"
             explanation = (f"`{name}` {ENV_INSTRUCTION}. A `Read` deny rule covers `.env` files in this project, but "
                            f"stay-safe {ENV_UNSURE} that the sandbox blocks sandboxed commands from reading them, "
                            f"{because}." if denied else
@@ -317,7 +317,7 @@ LAYERED_KINDS = {
 LAYERED_RULES = {"edit": INSTRUCTED_EDITS, "delete": INSTRUCTED_DELETES, "network": INSTRUCTED_NETWORK}
 
 
-def layered_instruction_risks(files, entries, competing_rules, sandbox, unread, unread_action):
+def layered_instruction_risks(files, entries, competing_rules, sandbox, unread):
     markers = set()
     for rules in competing_rules.values():
         markers.update(rules[2])
@@ -330,7 +330,7 @@ def layered_instruction_risks(files, entries, competing_rules, sandbox, unread, 
             if unread:
                 files_named = series([f"`{file}`" for file in unread], " and ")
                 result = (f"`{name}` asks Claude not to {subject}, but stay-safe {ENV_UNSURE} whether a setting "
-                          f"enforces it, because it {unread_action} {files_named}.",
+                          f"enforces it, because it didn't read {files_named}.",
                           f"Check `permissions.deny` and `sandbox` in {files_named} yourself.")
             else:
                 result = state(found, markers, sandbox)
