@@ -31,12 +31,14 @@ Anthropic documents [whole-tool rules](https://github.com/pleaseai/claude-code-d
 
 ## unsandboxed_reads
 
+I35 and I57 happened on Windows. When stay-safe runs on native Windows, the finding says to run Claude Code in WSL2 to get the sandbox.
+
 The rule covers writes too: commands outside the sandbox can delete or change any file your account can, not only read it. It keeps its name so JSON and SARIF consumers keep working.
 
 The [Balistid credential-read incident](../incidents/credentials-59c7a2.md) records what happened when Claude Code looked for a missing token.
 
 - Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `permissions.defaultMode`, `sandbox.enabled`, `sandbox.allowUnsandboxedCommands`, `Read(…)` in `permissions.deny`
-- Incidents: [I34](../incidents.md#i34-test-run-deleted-backups-in-the-home-directory), [I35](../incidents.md#i35-test-cleanup-deleted-files-across-the-windows-c-drive), [I55](../incidents.md#i55-test-cleanup-deleted-the-real-home-directory), [I57](../incidents.md#i57-subagent-rsync---delete-into--deleted-windows-drive-files), [I59](../incidents.md#i59-agent-wrote-a-hook-guarded-file-through-bash); I35 and I57 happened on Windows. When stay-safe runs on native Windows, the finding says to run Claude Code in WSL2 to get the sandbox.
+- Incidents: [I34](../incidents.md#i34-test-run-deleted-backups-in-the-home-directory), [I35](../incidents.md#i35-test-cleanup-deleted-files-across-the-windows-c-drive), [I55](../incidents.md#i55-test-cleanup-deleted-the-real-home-directory), [I57](../incidents.md#i57-subagent-rsync---delete-into--deleted-windows-drive-files), [I59](../incidents.md#i59-agent-wrote-a-hook-guarded-file-through-bash)
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+unsandboxed_reads+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+unsandboxed_reads)
 
@@ -162,15 +164,19 @@ The warning covers `auto` and `bypassPermissions`, including when eligible sessi
 
 ## auto_mode_peer_messages
 
+The Claude Code meanings row links the feature request (anthropics/claude-code#116781) that prompted this rule and our reply.
+
 - Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `permissions.defaultMode`, `disableAutoMode`, and `crossSessionInbound` and `autoMode.classifyAllShell` with Bash and PowerShell allow rules
-- Incidents: [I14](../incidents.md#i14-readme-injection-bypassed-a-command-allowlist); prompted by anthropics/claude-code#116781, a feature request, and our reply there; both linked from the meanings row
+- Incidents: [I14](../incidents.md#i14-readme-injection-bypassed-a-command-allowlist)
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+auto_mode_peer_messages+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+auto_mode_peer_messages)
 
 ## auto_mode_sandbox_hosts
 
+The Claude Code meanings row links the feature request (anthropics/claude-code#117473) that prompted this rule.
+
 - Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `permissions.defaultMode`, `disableAutoMode`, `sandbox.enabled`, and `sandbox.network.strictAllowlist` with auto mode
-- Incidents: [I70](../incidents.md#i70-websites-told-coding-agents-to-push-repositories-to-gitcopies); prompted by anthropics/claude-code#117473, a feature request, linked from the meanings row
+- Incidents: [I70](../incidents.md#i70-websites-told-coding-agents-to-push-repositories-to-gitcopies)
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+auto_mode_sandbox_hosts+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+auto_mode_sandbox_hosts)
 
@@ -190,8 +196,10 @@ The warning covers `auto` and `bypassPermissions`, including when eligible sessi
 
 ## sandbox_docker_socket
 
+Claude Code's docs, linked from the meanings row, warn that allowing the Docker socket effectively grants access to the host system.
+
 - Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `sandbox.enabled`, `sandbox.network.allowUnixSockets` and `sandbox.network.allowAllUnixSockets`
-- Incidents: [I16](../incidents.md#i16-sandbox-escape-through-the-docker-socket), reported in Codex, Cursor and Gemini CLI; Claude Code's own docs warn that allowing the Docker socket effectively grants access to the host system, linked from the meanings row
+- Incidents: [I16](../incidents.md#i16-sandbox-escape-through-the-docker-socket), reported in Codex, Cursor and Gemini CLI
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+sandbox_docker_socket+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+sandbox_docker_socket)
 

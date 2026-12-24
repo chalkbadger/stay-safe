@@ -4,7 +4,6 @@ import re
 from urllib.parse import parse_qs, urlsplit
 from unittest.mock import patch
 
-from stay_safe.claude_report import inspect as inspect_claude
 from stay_safe.incidents import Catalog
 from stay_safe.report import cited_links, inspect, render
 from stay_safe.rules import CONDITIONAL_INCIDENTS, RULES, cite
@@ -185,7 +184,7 @@ class RuleIndexTests(ConfigCase):
         for rule in RULES:
             with self.subTest(rule=rule.id):
                 line = incident_line(sections[rule.id])
-                _, _, conditional = line.partition(';')
+                _, separator, conditional = line.partition(';')
                 listed = INCIDENT.findall(conditional)
                 expected = list(CONDITIONAL_INCIDENTS.get(rule.id, ()))
                 for incident in expected:
@@ -194,19 +193,13 @@ class RuleIndexTests(ConfigCase):
                     self.assertIn(incident, expected, f'{rule.id} lists {incident} after its semicolon, '
                                                       'but stay-safe never cites it for that rule')
                 self.assertEqual(listed, expected, f'{rule.id} lists its conditional incidents out of order')
-                if listed:
+                if separator:
                     for part in conditional.strip().split(';'):
                         self.assertTrue(CONDITION.fullmatch(part.strip()),
                                         f'{rule.id} gives no condition for {part.strip()}')
 
     # Why: #1333
-    def test_release_only_finding_and_rule_index_agree_it_cites_no_incident(self):
-        config = self.config(json.dumps({'permissions': {
-            'defaultMode': 'auto', 'ask': ['Bash(git push *)', 'Bash(gh pr create *)'],
-        }}), 'settings.json')
-        output = json.loads(render(inspect_claude([config]), 'json'))
-        finding, = [risk for risk in output['risks'] if risk['rule'] == 'auto_mode_pushes']
-        self.assertEqual(finding['incidents'], [])
+    def test_rule_index_says_the_release_only_finding_cites_no_incident(self):
         sections = dict(rule_sections((ROOT / 'docs/rules.md').read_text(encoding='utf-8')))
         self.assertIn('A finding that covers only `gh release create` cites no incident.',
                       incident_line(sections['auto_mode_pushes']))

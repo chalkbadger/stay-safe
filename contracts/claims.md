@@ -1047,7 +1047,7 @@ Tests: [test_index.py](../tests/follow_rule_evidence/test_index.py)
 - Each rule's section lists exactly its rule-level incidents in the rule's order. <!-- test_index.py::test_index_lists_each_rules_incidents_in_rule_order_and_links_their_own_entries -->
 - After a semicolon, I see each incident the rule cites only in some cases, in order and with its condition. <!-- test_index.py::test_index_lists_each_conditional_incident_after_a_semicolon_with_its_condition -->
 - Each incident link in a rule's list leads to that incident's own entry. <!-- test_index.py::test_index_lists_each_rules_incidents_in_rule_order_and_links_their_own_entries -->
-- The `auto_mode_pushes` incidents line says a finding that covers only `gh release create` cites no incident, and the JSON finding has an empty incidents list. <!-- test_index.py::test_release_only_finding_and_rule_index_agree_it_cites_no_incident -->
+- The `auto_mode_pushes` incidents line says a finding that covers only `gh release create` cites no incident. <!-- test_index.py::test_rule_index_says_the_release_only_finding_cites_no_incident -->
 - The index's challenge link fills the form's required finding field with the rule ID. <!-- test_index.py::test_index_matches_rules_incidents_and_resolvable_links -->
 - The `network_access` and `commands_without_prompts` sections note what their citations support. <!-- test_index.py::test_index_matches_rules_incidents_and_resolvable_links -->
 - A contributor adds a conditional citation that `CONDITIONAL_INCIDENTS` doesn't list, and the scan stops with an error naming the rule and incident. <!-- test_index.py::test_a_conditional_citation_outside_the_map_fails_naming_the_rule_and_incident -->
