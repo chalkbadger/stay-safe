@@ -726,6 +726,11 @@ Tests: [test_claude_trust_advice.py](../tests/findings_say_what_to_do/test_claud
 Issue: https://github.com/chalkbadger/stay-safe/issues/97
 Tests: [tests/understand_inspection_limits/](../tests/understand_inspection_limits/)
 
+### Shared conditions in a Claude Code report
+Tests: [test_claude_shared_conditions.py](../tests/understand_inspection_limits/test_claude_shared_conditions.py)
+
+- My Markdown report states each condition once when several findings depend on it. <!-- test_claude_shared_conditions.py::test_each_shared_condition_appears_once_when_findings_depend_on_it -->
+
 ### How missing trust information affects Claude Code findings
 Tests: [test_workspace_trust.py](../tests/understand_inspection_limits/test_workspace_trust.py)
 
