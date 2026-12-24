@@ -2,7 +2,7 @@ import json
 import re
 
 from tests.overview_lists_findings_first.test_overview import Targets
-from tests.support import REPORT, ConfigCase, copy_checkout, run_checkout, run_home, section
+from tests.support import REPORT, ROOT, ConfigCase, closing_line, copy_checkout, run_checkout, run_home, section
 
 ABILITIES = "## What Claude can do without asking you"
 CHANGES = "## What to change"
@@ -68,6 +68,33 @@ class ClaudeOpeningTests(ConfigCase):
         self.assertIn(f"1. [{READ_LINE}](#claude-code-finding-1)", opening)
         self.assertIn(f"2. [{READ_LINE}](#claude-code-finding-2)", opening)
         self.assertRegex(opening, r"14\. \[[^\n]*starts with `npm`[^\n]*\]\(#claude-code-finding-14\)")
+
+    # Why: #1287
+    def test_bypass_and_auto_conditions_name_their_own_findings(self):
+        run = self.scan({"permissions": {"defaultMode": "bypassPermissions"}}, AUTO)
+        self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
+        opening = section(run.stdout, ABILITIES.removeprefix("## "))
+        self.assertIn("`settings-1` selects bypassPermissions, where Bash commands run without asking you. "
+                      "Findings 1 and 8 depend on that mode.", opening)
+        self.assertIn("`settings-2` selects auto mode, where a classifier, not you, approves Bash commands. "
+                      "Findings 4, 5, 6, 7, 9 and 10 depend on that mode.", opening)
+        self.assertEqual(opening.count("bypassPermissions"), 1)
+        self.assertEqual(opening.count("auto mode"), 1)
+        self.assertIn("1. [Claude can skip permission prompts.](#claude-code-finding-1)", opening)
+        self.assertIn("8. [Claude can rewrite `~/.claude/CLAUDE.md` without asking.](#claude-code-finding-8)", opening)
+
+    # Why: #1287
+    def test_two_bypass_files_list_only_their_own_mode_findings(self):
+        bypass = {"permissions": {"defaultMode": "bypassPermissions"}}
+        run = self.scan(bypass, bypass)
+        self.assertEqual((run.returncode, run.stderr), (0, ""))
+        opening = section(run.stdout, ABILITIES.removeprefix("## "))
+        self.assertCountEqual(re.findall(r"`settings-\d+` selects bypassPermissions[^.]*\. [^.]+\.", opening), [
+            "`settings-1` selects bypassPermissions, where Bash commands run without asking you. "
+            "Findings 1 and 5 depend on that mode.",
+            "`settings-2` selects bypassPermissions, where Bash commands run without asking you. "
+            "Findings 2 and 6 depend on that mode.",
+        ])
 
     # Why: #1271
     def test_bash_allow_lines_use_reported_programs_or_the_withheld_rule_number(self):
@@ -144,16 +171,20 @@ class ClaudeOpeningTests(ConfigCase):
         self.assertNotIn(SANDBOX, opening)
         self.assertIn("To enable the Bash sandbox, set `sandbox.enabled` to `true`.", opening)
 
-    # Why: #1249
+    # Why: #1249, #1287
     def test_bypass_mode_uses_the_linked_title_and_keeps_the_bash_consequence_in_details(self):
-        result = self.scan({"permissions": {"defaultMode": "bypassPermissions"}})
+        fixture = ROOT / "tests" / "report_size_fixtures" / "cc-bypass.json"
+        result = run_home(self.home, "--agent", "claude", "--config", str(fixture), "--format", "markdown", cwd=self.root)
+        self.assertEqual((result.returncode, result.stderr), (2, closing_line(result.stdout)))
         top = section(result.stdout, ABILITIES.removeprefix("## "))
-        self.assertIn("[Claude can skip permission prompts when this file selects `bypassPermissions`.]"
-                      "(#claude-code-finding-1)", top)
-        self.assertNotIn("where Bash commands run without asking you", top)
+        self.assertTrue(top.startswith("This file selects bypassPermissions, where Bash commands run without asking you. "
+                                       "Findings 1 and 3 depend on that mode. The Bash sandbox is off.\n\n"))
+        self.assertEqual(top.count("bypassPermissions"), 1)
+        self.assertIn("1. [Claude can skip permission prompts.](#claude-code-finding-1)", top)
+        self.assertIn("3. [Claude can rewrite `~/.claude/CLAUDE.md` without asking.](#claude-code-finding-3)", top)
         details = section(result.stdout, "Claude Code findings")
-        self.assertIn("project and project-local settings cannot enable bypassPermissions.", details)
-        self.assertIn("Bash commands that can run do so without asking you", details)
+        self.assertIn("From v2.1.257, project and project-local settings cannot enable bypassPermissions.", details)
+        self.assertIn("When bypassPermissions applies, Bash commands that can run do so without asking you", details)
 
     # Why: #1249
     def test_no_findings_omit_both_sections(self):

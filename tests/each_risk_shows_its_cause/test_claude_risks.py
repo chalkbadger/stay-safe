@@ -13,7 +13,7 @@ PROJECT_CLOUD = " Cloud threads in projects skip this file's hooks and permissio
 
 
 class ClaudeRiskTests(ConfigCase, ReportRuns):
-    # Why: #163
+    # Why: #163, #1287
     def test_each_claude_code_warning_names_its_rule_setting_and_incidents(self):
         path = self.config(json.dumps(SETTINGS), "settings.json")
         run = self.run_cli("--agent", "claude", "--config", str(path), "--format", "json")
@@ -39,9 +39,9 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
         self.assertTrue(all(re.match(r"### Claude Code finding \d+\n\n", item) for item in found))
         heads = [item.split("\n\n")[1].split("** ", 1)[0] + "**" for item in found]
         self.assertEqual(heads, [
-            "**Claude can skip permission prompts when this file selects `bypassPermissions`.**",
+            "**Claude can skip permission prompts.**",
             "**Unsandboxed Bash commands can read your credentials and change or delete your files.**",
-            "**Claude can rewrite `~/.claude/CLAUDE.md` without asking when this file starts it in `bypassPermissions`.**",
+            "**Claude can rewrite `~/.claude/CLAUDE.md` without asking.**",
             "**Any Bash command can run without asking when allow rule 1 applies.**",
             "**Bash can skip prompts when a command starts with `git` and allow rule 2 applies.**",
             "**This file has a WebFetch allow rule for every web address.**",
@@ -54,7 +54,7 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
                               ("network_access", "settings-1:permissions.allow.3")):
             self.assertIn(f"*Rule `{rule}` · setting `{setting}`", text)
 
-    # Why: #163
+    # Why: #163, #1287
     def test_bypass_finding_explains_file_scope_and_version_in_json_and_markdown(self):
         project = self.root / "project/.claude"
         project.mkdir(parents=True)
@@ -67,7 +67,7 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
         self.assertIn(BYPASS_SCOPE, risk["explanation"])
         markdown = self.run_cli(*args, "--format", "markdown")
         self.assertEqual((markdown.returncode, markdown.stderr), (0, ""))
-        expected = ("Claude can skip permission prompts when this file selects `bypassPermissions`. "
+        expected = ("Claude can skip permission prompts. "
                     + risk["explanation"].partition(". ")[2].replace("cannot enable this mode", "cannot enable bypassPermissions"))
         self.assertIn(expected, without_bold(section(with_claude_finding_titles(markdown.stdout), "Claude Code findings")))
 

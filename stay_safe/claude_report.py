@@ -4024,7 +4024,7 @@ def read_context(explanation):
 
 
 def finding(risk, path, number, details=None, source_scope=None, cloud=False, hosted=False, *, stated, opening_conditions,
-            shared_project_approval, push_settings_detail=PUSH_SETTINGS_DETAIL,
+            shared_project_approval, mcp_startup_findings, finding_number, push_settings_detail=PUSH_SETTINGS_DETAIL,
             user_settings_location=DEFAULT_USER_SETTINGS_LOCATION, failure_notes=""):
     from .report import FINDINGS
     rule = risk["rule"]
@@ -4145,18 +4145,26 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
     if from_mcp_file(risk["entry"]):
         title, _, approval = risk["explanation"].partition(" on your computer. ")
         title += " on your computer."
-        startup = ""
+        conditions = []
         if shared_project_approval and MCP_AFTER_TRUST in approval:
             approval = approval.replace(" approves it" + MCP_AFTER_TRUST, " lists this server as approved.")
-            if MCP_PROJECT_TRUST not in stated:
-                startup += f" {MCP_PROJECT_TRUST}"
-                stated.add(MCP_PROJECT_TRUST)
-        if MCP_WITHOUT_ASKING in approval:
+            conditions.append(MCP_PROJECT_TRUST)
+        if MCP_WITHOUT_ASKING in approval or MCP_WITHOUT_ASKING in mcp_startup_findings:
             approval = approval.replace(" " + MCP_WITHOUT_ASKING, "")
-            startup += " " + MCP_WITHOUT_ASKING
-        if (trust := risk.get("workspace_trust")) and trust not in stated:
-            startup += f" {trust}"
-            stated.add(trust)
+            conditions.append(MCP_WITHOUT_ASKING)
+        if trust := risk.get("workspace_trust"):
+            conditions.append(trust)
+        startup = ""
+        earlier_findings = set()
+        for condition in conditions:
+            if condition in mcp_startup_findings:
+                earlier_findings.add(mcp_startup_findings[condition])
+            else:
+                startup += f" {condition}"
+                mcp_startup_findings[condition] = finding_number
+        if earlier_findings:
+            links = series([finding_links([number]) for number in sorted(earlier_findings)], " and ")
+            startup += f" See {links} for when this server starts without asking."
         return (title, f"**{title}** {approval} {why}", FINDINGS[rule]["how"], "\n\n".join([
             f"*What to do:* {risk['advice']}",
             f"*Check:* In {path}, this server's `command` and `args` are what it runs. If they name a script, "
@@ -4867,7 +4875,15 @@ def opening_title(title, lead, path):
     return headline, lead
 
 
-def context_markdown(conditions, files, multiple_settings, bypass_sources, sandbox_off, auto_findings, catalog):
+def mode_dependencies(numbers):
+    if len(numbers) == 1:
+        return f"Finding {numbers[0]} depends on that mode."
+    labels = (f"{numbers[0]}–{numbers[-1]}" if numbers[-1] - numbers[0] + 1 == len(numbers)
+              else series(list(map(str, numbers)), " and "))
+    return f"Findings {labels} depend on that mode."
+
+
+def context_markdown(conditions, files, multiple_settings, bypass_findings, sandbox_off, auto_findings, catalog):
     auto_notes = {source: note for note, sources in conditions.items() if AUTO_BASH_APPROVAL in note
                   for source in sources}
     explicit_auto = {entry["source"] for entry in catalog
@@ -4886,18 +4902,17 @@ def context_markdown(conditions, files, multiple_settings, bypass_sources, sandb
                 note = note.replace(" sessions start ", f" sessions with {name} start ", 1)
             else:
                 note = note.replace("In auto mode,", f"In auto mode with {name},", 1)
-        if len(numbers) == 1:
-            applies = f"Finding {numbers[0]} depends on that mode."
-        else:
-            labels = (f"{numbers[0]}–{numbers[-1]}" if numbers[-1] - numbers[0] + 1 == len(numbers)
-                      else series(list(map(str, numbers)), " and "))
-            applies = f"Findings {labels} depend on that mode."
-        sentences.append(f"{note} {applies}")
+        sentences.append(f"{note} {mode_dependencies(numbers)}")
+    for source, numbers in bypass_findings.items():
+        note = READ_MODES["bypassPermissions"]
+        if multiple_settings:
+            note = note.replace("This file", f"`{files.get(source, source)}`", 1)
+        sentences.append(f"{note} {mode_dependencies(numbers)}")
     for note, sources in conditions.items():
         if AUTO_BASH_APPROVAL in note:
             sources = [source for source in sources if source not in auto_findings]
         if note == READ_MODES["bypassPermissions"]:
-            sources = [source for source in sources if source not in bypass_sources]
+            sources = [source for source in sources if source not in bypass_findings]
         if note == READ_SANDBOX_CHECK["off"]:
             sources = [source for source in sources if None not in sandbox_off and source not in sandbox_off]
         if not sources:
@@ -4970,10 +4985,7 @@ def shell_opening(risk, title, lead, path, multiple_settings):
     if rule == GLOBAL_INSTRUCTIONS.id:
         instructions = title.rsplit("`", 2)[1]
         action = f"Claude can rewrite `{instructions}` without asking"
-        if "`bypassPermissions`" in title:
-            setting = path if multiple_settings else "this file"
-            action += f" when {setting} starts it in `bypassPermissions`"
-        elif title.startswith("In built-in auto mode,"):
+        if title.startswith("In built-in auto mode,"):
             action += " in built-in auto mode"
         return action + ".", lead
     if rule == PEERS.id:
@@ -4982,8 +4994,7 @@ def shell_opening(risk, title, lead, path, multiple_settings):
                 f"A message from another of your Claude Code sessions can start a turn here that runs commands "
                 f"matching your {shells} allow rules. {lead}")
     if rule == "commands_without_prompts" and "selects bypassPermissions" in title:
-        setting = path if multiple_settings else "this file"
-        return f"Claude can skip permission prompts when {setting} selects `bypassPermissions`.", lead
+        return "Claude can skip permission prompts.", lead
     if rule == "saved_approval":
         return bash_allow_opening(risk, lead, path if multiple_settings else None)
     if rule == FALLBACK.id:
@@ -5122,8 +5133,9 @@ def markdown(report, files=None):
             note_counts[note] = note_counts.get(note, 0) + 1
     change_lines = changes_markdown(report, risks, files, stated) if risks else []
     conditions = {}
+    mcp_startup_findings = {}
     auto_findings = {}
-    bypass_sources = set()
+    bypass_findings = {}
     for number, risk in enumerate(risks, 1):
         source, _, name = risk["entry"].partition(":")
         path = f"`{files[source]}`" if source in files else f"`<{source}>`"
@@ -5133,13 +5145,15 @@ def markdown(report, files=None):
                                          report.get("_source_scopes", {}).get(source), cloud,
                                          report.get("_hosted", cloud), stated=stated,
                                          shared_project_approval=shared_project_approval,
+                                         mcp_startup_findings=mcp_startup_findings, finding_number=number,
                                          push_settings_detail=push_settings_detail,
                                          user_settings_location=user_settings_location, opening_conditions=conditions,
                                          failure_notes=failure_notes)
         step = bash_limit_once(step, stated)
         title, lead = opening_title(title, lead, path)
-        if risk["rule"] == "commands_without_prompts" and title.startswith("This file selects bypassPermissions"):
-            bypass_sources.add(source)
+        if (risk["rule"] == "commands_without_prompts" and title.startswith("This file selects bypassPermissions") or
+                risk["rule"] == GLOBAL_INSTRUCTIONS.id and title.startswith("When this setting starts Claude Code in `bypassPermissions`")):
+            bypass_findings.setdefault(source, []).append(number)
         lead = opening_lead(risk["rule"], lead)
         if (risk["rule"] in AUTO_OPENING_RULES or
                 risk["rule"] == GLOBAL_INSTRUCTIONS.id and title.startswith("When this setting starts Claude Code in `auto`")):
@@ -5200,7 +5214,7 @@ def markdown(report, files=None):
     if risks:
         overview.append("")
         lines[after_counts:after_counts] = ["## What Claude can do without asking you", "",
-                                            *context_markdown(conditions, files, multiple_settings, bypass_sources, sandbox_off,
+                                            *context_markdown(conditions, files, multiple_settings, bypass_findings, sandbox_off,
                                                               auto_findings, report["catalog"]),
                                             *overview,
                                             *change_lines]

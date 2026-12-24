@@ -27,13 +27,15 @@ class EditIfRuleMaySkipWrite(ConfigCase):
         messages = [result["message"]["text"] for result in json.loads(runs["sarif"].stdout)["runs"][0]["results"]]
         return markdown, " ".join(explanations), " ".join(messages)
 
-    # Why: #667
+    # Why: #667, #1264
     def test_a_guard_hook_whose_edit_if_rule_may_skip_write_says_so_in_every_report(self):
         cases = [("issue", "Write|Edit|NotebookEdit", "Edit(//work/canary/**)"),
                  ("missing matcher", None, "Edit(//work/canary/**)"),
                  ("empty matcher", "", "Edit(//work/canary/**)"),
                  ("star matcher", "*", "Edit(//work/canary/**)"),
                  ("notebook only", "NotebookEdit", "Edit(//work/canary/**)"),
+                 ("Write regex", "Wr.*", "Edit(//work/canary/**)"),
+                 ("Edit or Write regex", "Edit|Wri.*", "Edit(//work/canary/**)"),
                  ("bare Edit", "Edit|Write", "Edit")]
         for name, matcher, rule in cases:
             with self.subTest(name):
@@ -44,7 +46,7 @@ class EditIfRuleMaySkipWrite(ConfigCase):
                     self.assertEqual(text.count(SKIPS_WRITE), 1, text)
                     self.assertIn("runs only for tool calls that match its `if` rule", text)
 
-    # Why: #667
+    # Why: #667, #1264
     def test_a_hook_that_cannot_see_write_or_has_no_edit_if_rule_gets_no_write_note(self):
         without_if = {key: value for key, value in GUARD.items() if key != "if"}
         cases = [("Edit matcher", {"matcher": "Edit", "hooks": [GUARD]}, "PreToolUse"),
@@ -53,22 +55,22 @@ class EditIfRuleMaySkipWrite(ConfigCase):
                   "PreToolUse"),
                  ("Write if", {"matcher": "Write|Edit", "hooks": [{**GUARD, "if": "Write(//work/canary/**)"}]},
                   "PreToolUse"),
-                 ("regex matcher", {"matcher": "Wr.*", "hooks": [GUARD]}, "PreToolUse"),
-                 ("regex matcher with a Write piece", {"matcher": "Write|Edit.*", "hooks": [GUARD]}, "PreToolUse"),
+                 ("regex matcher", {"matcher": "^Edit$", "hooks": [GUARD]}, "PreToolUse"),
+                 ("regex matcher with alternation", {"matcher": "^(WriteExtra|Edit.*)$", "hooks": [GUARD]}, "PreToolUse"),
                  ("PostToolUse", {"matcher": "Write|Edit", "hooks": [GUARD]}, "PostToolUse")]
         for name, group, event in cases:
             with self.subTest(name):
                 for text in self.scan(group, event):
                     self.assertNotIn("was reported to skip a hook like this", text)
 
-    # Why: #1233
+    # Why: #1233, #1264
     def test_file_hook_and_mcp_checks_read_the_same_matcher(self):
         mcp_read = "mcp__memory__read"
         mcp_list = "mcp__memory__list"
         tools = ("Edit", "Write", "NotebookEdit", mcp_read, mcp_list)
         cases = [
             ("Edit, Write", {"Edit", "Write"}, True, False),
-            ("Edit|Wri.*", {"Edit", "Write", "NotebookEdit"}, False, True),
+            ("Edit|Wri.*", {"Edit", "Write", "NotebookEdit"}, True, True),
             ("Write-x|Edit", {"Edit"}, False, False),
             ("Write|tool-name", {"Write"}, True, False),
             ("*", set(tools), True, True),
@@ -85,12 +87,14 @@ class EditIfRuleMaySkipWrite(ConfigCase):
                 for text in self.scan({"matcher": matcher, "hooks": [GUARD]}):
                     self.assertEqual(SKIPS_WRITE in text, write_note, text)
 
-    # Why: #705
+    # Why: #705, #1264
     def test_an_http_guard_hook_whose_edit_if_rule_may_skip_write_says_so_in_every_report(self):
         cases = [("issue", "Write|Edit", "Edit(//work/canary/**)"),
                  ("missing matcher", None, "Edit(//work/canary/**)"),
                  ("star matcher", "*", "Edit(//work/canary/**)"),
                  ("notebook only", "NotebookEdit", "Edit(//work/canary/**)"),
+                 ("Write regex", "Wr.*", "Edit(//work/canary/**)"),
+                 ("Edit or Write regex", "Edit|Wri.*", "Edit(//work/canary/**)"),
                  ("bare Edit", "Edit|Write", "Edit")]
         for name, matcher, rule in cases:
             with self.subTest(name):
@@ -103,7 +107,7 @@ class EditIfRuleMaySkipWrite(ConfigCase):
                     self.assertNotIn("check the path in its program", text)
                 self.assertIn(HTTP_ENTRY_RUNS_ONLY + HTTP_SKIPS_WRITE + " " + HTTP_ENTRY_FAILURE, markdown)
 
-    # Why: #705
+    # Why: #705, #1264
     def test_an_http_hook_that_cannot_see_write_or_has_no_edit_if_rule_gets_no_write_note(self):
         without_if = {key: value for key, value in HTTP_GUARD.items() if key != "if"}
         cases = [("Edit matcher", {"matcher": "Edit", "hooks": [HTTP_GUARD]}, "PreToolUse"),
@@ -112,18 +116,18 @@ class EditIfRuleMaySkipWrite(ConfigCase):
                   "PreToolUse"),
                  ("Write if", {"matcher": "Write|Edit", "hooks": [{**HTTP_GUARD, "if": "Write(//work/canary/**)"}]},
                   "PreToolUse"),
-                 ("regex matcher", {"matcher": "Wr.*", "hooks": [HTTP_GUARD]}, "PreToolUse"),
+                 ("regex matcher", {"matcher": "^Edit$", "hooks": [HTTP_GUARD]}, "PreToolUse"),
                  ("PostToolUse", {"matcher": "Write|Edit", "hooks": [HTTP_GUARD]}, "PostToolUse")]
         for name, group, event in cases:
             with self.subTest(name):
                 for text in self.scan(group, event):
                     self.assertNotIn("was reported to skip a hook like this", text)
 
-    # Why: #705
+    # Why: #705, #1264
     def test_an_http_pre_tool_hook_with_an_if_rule_says_in_its_entry_that_it_runs_only_for_matching_calls(self):
         cases = [("Edit matcher", "Edit", "Edit(//work/canary/**)"),
                  ("Bash if", "Write|Edit", "Bash(//work/canary)"),
-                 ("regex matcher", "Wr.*", "Edit(//work/canary/**)")]
+                 ("regex matcher", "^Edit$", "Edit(//work/canary/**)")]
         for name, matcher, rule in cases:
             with self.subTest(name):
                 markdown, _, _ = self.scan({"matcher": matcher, "hooks": [{**HTTP_GUARD, "if": rule}]})
