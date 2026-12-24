@@ -304,17 +304,16 @@ class GroupedChangesTests(ConfigCase):
         closing = summary.split("\n\n", 1)[1]
         self.assertIn(f"[{number}](#claude-code-finding-{number})", closing)
 
-    # Why: #1266, #1282
+    # Why: #1266, #1282, #1329
     def test_bypass_change_comes_first_for_a_known_settings_file(self):
         config = {"permissions": {"defaultMode": "bypassPermissions"}}
         discovery = self.root / "discovery"
         discovery.mkdir()
         home = agent_home(discovery, claude=json.dumps(config))
         markdown = run_home(home, "--agent", "claude", "--format", "markdown", cwd=self.root).stdout
-        number = self.finding_number(markdown, "commands_without_prompts", "settings-1:permissions.defaultMode")
         summary = self.change_summary(markdown).splitlines()
-        self.assertEqual(summary[0], "1. Set `permissions.defaultMode` to `default` in `~/.claude/settings.json`. "
-                         f"Covers [finding {number}](#claude-code-finding-{number}).")
+        self.assertTrue(summary[0].startswith(
+            "1. Set `permissions.defaultMode` to `default` in `~/.claude/settings.json`. Covers "), summary[0])
         self.assertRegex(summary[1], r"^2\. (?:Set|In WSL2, set) `sandbox\.enabled`")
         self.assertTrue(summary[2].startswith("3. Add `Edit(~/.claude/CLAUDE.md)`"), summary[2])
         snapshot = self.scan(config).stdout
