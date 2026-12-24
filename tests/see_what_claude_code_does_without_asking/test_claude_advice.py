@@ -10,7 +10,7 @@ BYPASS = "commands_without_prompts"
 
 
 class ClaudeAdviceTests(ConfigCase):
-    # Why: #271
+    # Why: #271, #1287
     def test_switching_mode_explains_the_sandbox_approval_left_in_each_file(self):
         home = agent_home(self.root)
         args = ["--agent", "claude"]
@@ -42,8 +42,10 @@ class ClaudeAdviceTests(ConfigCase):
         self.assertEqual(len(findings), len(risks))
         for i, finding in enumerate(findings):
             self.assertIn(f"<settings-{i + 1}>", finding)
+            self.assertIn(f"`settings-{i + 1}` selects bypassPermissions,",
+                          section(report.stdout, "What Claude can do without asking you"))
             risk = self.assert_finding(encoded, BYPASS, f"settings-{i + 1}:permissions.defaultMode")
-            expected = (f"Claude can skip permission prompts when `settings-{i + 1}` selects `bypassPermissions`. "
+            expected = ("Claude can skip permission prompts. "
                         + risk["explanation"].partition(". ")[2])
             expected = expected.replace("cannot enable this mode", "cannot enable bypassPermissions")
             self.assertIn(expected, without_bold(finding))
@@ -55,7 +57,7 @@ class ClaudeAdviceTests(ConfigCase):
         self.assertIn(("sandbox.autoAllowBashIfSandboxed", ["true"]),
                       [(e["name"], e["observations"]) for e in after["catalog"]])
 
-    # Why: #271
+    # Why: #271, #1287
     def test_discovery_names_the_sandbox_setting_that_survives_a_bypass_mode_edit(self):
         mode = {"permissions": {"defaultMode": "bypassPermissions"}}
         sandbox = {"enabled": True, "autoAllowBashIfSandboxed": True}
@@ -78,7 +80,9 @@ class ClaudeAdviceTests(ConfigCase):
             self.assertIn(phrase, risk["explanation"])
         markdown = run_home(home, "--agent", "claude", cwd=project)
         self.assertEqual((markdown.returncode, markdown.stderr), (0, ""))
-        expected = ("Claude can skip permission prompts when `~/.claude/settings.json` selects `bypassPermissions`. "
+        self.assertIn("`~/.claude/settings.json` selects bypassPermissions,",
+                      section(markdown.stdout, "What Claude can do without asking you"))
+        expected = ("Claude can skip permission prompts. "
                     + risk["explanation"].partition(". ")[2])
         expected = expected.replace("cannot enable this mode", "cannot enable bypassPermissions")
         self.assertIn(expected, without_bold(section(with_claude_finding_titles(markdown.stdout), "Claude Code findings")))
@@ -131,7 +135,7 @@ class ClaudeAdviceTests(ConfigCase):
             self.assertNotIn("can still run without a prompt", explanation)
             self.assertEqual("so it can't tell whether eligible sandboxed Bash commands" in explanation, unread)
 
-    # Why: #555
+    # Why: #555, #1287
     def test_an_unreadable_project_sandbox_leaves_the_bash_approval_question_open(self):
         mode = {"permissions": {"defaultMode": "bypassPermissions"}}
         home = agent_home(self.root, claude=json.dumps({**mode, "sandbox": {"enabled": True}}))
@@ -181,8 +185,10 @@ class ClaudeAdviceTests(ConfigCase):
                                  "v2.1.257, project and project-local settings cannot enable this mode." + advice)
                 markdown = run_home(home, "--agent", "claude", cwd=project)
                 self.assertEqual(markdown.returncode, run.returncode, markdown.stderr)
-                title = "`~/.claude/settings.json`" if content is not None else "this file"
-                expected = (f"Claude can skip permission prompts when {title} selects `bypassPermissions`. "
+                source = "`~/.claude/settings.json`" if content is not None else "This file"
+                self.assertIn(f"{source} selects bypassPermissions,",
+                              section(markdown.stdout, "What Claude can do without asking you"))
+                expected = ("Claude can skip permission prompts. "
                             + risk["explanation"].partition(". ")[2])
                 expected = expected.replace("cannot enable this mode", "cannot enable bypassPermissions")
                 findings = section(with_claude_finding_titles(markdown.stdout), "Claude Code findings")

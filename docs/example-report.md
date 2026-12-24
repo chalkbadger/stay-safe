@@ -2,6 +2,11 @@
 
 2 findings, 0 things not checked.
 
+**Fix first**
+
+- [Your configured sandbox mode allows reads of credential files.](#finding-1) — This mode limits writes. To also limit reads of credential files, use a permission profile that keeps the write limits you need and adds [filesystem deny entries](https://learn.chatgpt.com/docs/permissions#deny-reads-with-exact-paths-or-globs) for your credential directories.
+- [With these settings, Codex runs commands without asking you.](#finding-2) — If you want Codex to ask before running some commands it currently blocks, choose `approval_policy = "on-request"` and keep `sandbox_mode = "read-only"` (commands still can't write files). Ordinary commands can still run inside the sandbox without asking you. But commands a saved approval allows still run outside the sandbox. On Linux or macOS, an administrator can block "never" for everyone on this computer by setting `allowed_approval_policies` in `/etc/codex/requirements.toml` to list the allowed choices.
+
 stay-safe read one file: your Codex settings (`config-1`). This report describes what that file says, without running any tests in Codex.
 
 `config-1` has 3 top-level settings: stay-safe interpreted 3, lists 0 under Not checked and doesn't recognize 0.
@@ -25,7 +30,7 @@ Here are the findings for you to review, with actionable advice.
 
 **Your configured sandbox mode allows reads of credential files.** When Codex uses this mode, sandboxed commands can read credential files your account can read, including files in ~/.ssh and ~/.aws.
 
-*How it has gone wrong:* In a related incident, an OpenAI coding agent tried to use credentials after a tool sign-in failed. OpenAI did not identify the sandbox mode. [credentials-bf682e](https://github.com/chalkbadger/stay-safe/blob/d916afdc75cc79a6b0276a7b9ca13a030b059397/incidents/credentials-bf682e.md) (reported, not verified).
+*How it has gone wrong:* In a related incident, an OpenAI coding agent tried to use credentials after a tool sign-in failed. OpenAI did not identify the sandbox mode. [credentials-bf682e](https://github.com/chalkbadger/stay-safe/blob/7ecb0ce1590872f53558582d7217ec8b10049027/incidents/credentials-bf682e.md) (reported, not verified).
 
 *What to do:* This mode limits writes. To also limit reads of credential files, use a permission profile that keeps the write limits you need and adds [filesystem deny entries](https://learn.chatgpt.com/docs/permissions#deny-reads-with-exact-paths-or-globs) for your credential directories.
 
@@ -33,7 +38,7 @@ Here are the findings for you to review, with actionable advice.
 
 *Check:* If you switched to a profile to restrict credential reads, review `default_permissions` and the selected profile’s filesystem entries in `<config-1>`. Check that the write limits and credential-directory denies match what you intended.
 
-*Rule [`legacy_sandbox_credential_reads`](https://github.com/chalkbadger/stay-safe/blob/d916afdc75cc79a6b0276a7b9ca13a030b059397/docs/rules.md#legacy_sandbox_credential_reads) · setting `config-1:sandbox_mode` = `read-only`*
+*Rule [`legacy_sandbox_credential_reads`](https://github.com/chalkbadger/stay-safe/blob/7ecb0ce1590872f53558582d7217ec8b10049027/docs/rules.md#legacy_sandbox_credential_reads) · setting `config-1:sandbox_mode` = `read-only`*
 
 ---
 
@@ -41,7 +46,7 @@ Here are the findings for you to review, with actionable advice.
 
 **With these settings, Codex runs commands without asking you.** It won't ask before any command it's allowed to run, so injected or mistaken instructions could make it run code you didn't want.
 
-*How it has gone wrong:* Agents running commands without approval have run a delete command aimed at a home directory and wiped a drive. Another user reported an automatic driver update while getting help with GPU performance. [I2](https://github.com/chalkbadger/stay-safe/blob/d916afdc75cc79a6b0276a7b9ca13a030b059397/incidents.md#i2-home-directory-added-to-a-delete-command), [I3](https://github.com/chalkbadger/stay-safe/blob/d916afdc75cc79a6b0276a7b9ca13a030b059397/incidents.md#i3-windows-drive-wiped), [I24](https://github.com/chalkbadger/stay-safe/blob/d916afdc75cc79a6b0276a7b9ca13a030b059397/incidents.md#i24-driver-update-followed-by-boot-and-network-failures), [sandbox-faadcd](https://github.com/chalkbadger/stay-safe/blob/d916afdc75cc79a6b0276a7b9ca13a030b059397/incidents/sandbox-faadcd.md) (reported, not verified).
+*How it has gone wrong:* Agents running commands without approval have run a delete command aimed at a home directory and wiped a drive. Another user reported an automatic driver update while getting help with GPU performance. [I2](https://github.com/chalkbadger/stay-safe/blob/7ecb0ce1590872f53558582d7217ec8b10049027/incidents.md#i2-home-directory-added-to-a-delete-command), [I3](https://github.com/chalkbadger/stay-safe/blob/7ecb0ce1590872f53558582d7217ec8b10049027/incidents.md#i3-windows-drive-wiped), [I24](https://github.com/chalkbadger/stay-safe/blob/7ecb0ce1590872f53558582d7217ec8b10049027/incidents.md#i24-driver-update-followed-by-boot-and-network-failures), [sandbox-faadcd](https://github.com/chalkbadger/stay-safe/blob/7ecb0ce1590872f53558582d7217ec8b10049027/incidents/sandbox-faadcd.md) (reported, not verified).
 
 *What to do:* If you want Codex to ask before running some commands it currently blocks, choose `approval_policy = "on-request"` and keep `sandbox_mode = "read-only"` (commands still can't write files). Ordinary commands can still run inside the sandbox without asking you. But commands a saved approval allows still run outside the sandbox. On Linux or macOS, an administrator can block "never" for everyone on this computer by setting `allowed_approval_policies` in `/etc/codex/requirements.toml` to list the allowed choices.
 
@@ -49,7 +54,7 @@ Here are the findings for you to review, with actionable advice.
 
 *Check:* Look for `approval_policy` and `sandbox_mode` in `<config-1>`.
 
-*Rule [`commands_without_prompts`](https://github.com/chalkbadger/stay-safe/blob/d916afdc75cc79a6b0276a7b9ca13a030b059397/docs/rules.md#commands_without_prompts) · setting `config-1:approval_policy` = `never`*
+*Rule [`commands_without_prompts`](https://github.com/chalkbadger/stay-safe/blob/7ecb0ce1590872f53558582d7217ec8b10049027/docs/rules.md#commands_without_prompts) · setting `config-1:approval_policy` = `never`*
 
 ## Ruled out (1)
 
@@ -72,7 +77,7 @@ stay-safe checked every setting it supports in the files it read. What this repo
 
 ## Sources
 
-- [What each Codex setting means, with official evidence](https://github.com/chalkbadger/stay-safe/blob/d916afdc75cc79a6b0276a7b9ca13a030b059397/harnesses/codex.md) (`harnesses/codex.md`)
+- [What each Codex setting means, with official evidence](https://github.com/chalkbadger/stay-safe/blob/7ecb0ce1590872f53558582d7217ec8b10049027/harnesses/codex.md) (`harnesses/codex.md`)
 
 ## What this report can't see
 
@@ -81,8 +86,8 @@ stay-safe checked every setting it supports in the files it read. What this repo
 - Private values such as commands, addresses and tokens are left out, but names like `github` are shown as written: names can identify a project or a person, so check them before sharing.
 - Managed policies are outside this scan.
 
-[Full scope of this report](https://github.com/chalkbadger/stay-safe/blob/d916afdc75cc79a6b0276a7b9ca13a030b059397/docs/report.md#full-scope)
+[Full scope of this report](https://github.com/chalkbadger/stay-safe/blob/7ecb0ce1590872f53558582d7217ec8b10049027/docs/report.md#full-scope)
 
 ---
 
-Made by stay-safe `d916afd` · report format 3 · [Report a problem or suggest an idea](https://github.com/chalkbadger/stay-safe/issues/new/choose)
+Made by stay-safe `7ecb0ce` · report format 3 · [Report a problem or suggest an idea](https://github.com/chalkbadger/stay-safe/issues/new/choose)

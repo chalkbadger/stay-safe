@@ -4874,7 +4874,15 @@ def opening_title(title, lead, path):
     return headline, lead
 
 
-def context_markdown(conditions, files, multiple_settings, bypass_sources, sandbox_off, auto_findings, catalog):
+def mode_dependencies(numbers):
+    if len(numbers) == 1:
+        return f"Finding {numbers[0]} depends on that mode."
+    labels = (f"{numbers[0]}–{numbers[-1]}" if numbers[-1] - numbers[0] + 1 == len(numbers)
+              else series(list(map(str, numbers)), " and "))
+    return f"Findings {labels} depend on that mode."
+
+
+def context_markdown(conditions, files, multiple_settings, bypass_findings, sandbox_off, auto_findings, catalog):
     auto_notes = {source: note for note, sources in conditions.items() if AUTO_BASH_APPROVAL in note
                   for source in sources}
     explicit_auto = {entry["source"] for entry in catalog
@@ -4893,18 +4901,17 @@ def context_markdown(conditions, files, multiple_settings, bypass_sources, sandb
                 note = note.replace(" sessions start ", f" sessions with {name} start ", 1)
             else:
                 note = note.replace("In auto mode,", f"In auto mode with {name},", 1)
-        if len(numbers) == 1:
-            applies = f"Finding {numbers[0]} depends on that mode."
-        else:
-            labels = (f"{numbers[0]}–{numbers[-1]}" if numbers[-1] - numbers[0] + 1 == len(numbers)
-                      else series(list(map(str, numbers)), " and "))
-            applies = f"Findings {labels} depend on that mode."
-        sentences.append(f"{note} {applies}")
+        sentences.append(f"{note} {mode_dependencies(numbers)}")
+    for source, numbers in bypass_findings.items():
+        note = READ_MODES["bypassPermissions"]
+        if multiple_settings:
+            note = note.replace("This file", f"`{files.get(source, source)}`", 1)
+        sentences.append(f"{note} {mode_dependencies(numbers)}")
     for note, sources in conditions.items():
         if AUTO_BASH_APPROVAL in note:
             sources = [source for source in sources if source not in auto_findings]
         if note == READ_MODES["bypassPermissions"]:
-            sources = [source for source in sources if source not in bypass_sources]
+            sources = [source for source in sources if source not in bypass_findings]
         if note == READ_SANDBOX_CHECK["off"]:
             sources = [source for source in sources if None not in sandbox_off and source not in sandbox_off]
         if not sources:
@@ -4977,10 +4984,7 @@ def shell_opening(risk, title, lead, path, multiple_settings):
     if rule == GLOBAL_INSTRUCTIONS.id:
         instructions = title.rsplit("`", 2)[1]
         action = f"Claude can rewrite `{instructions}` without asking"
-        if "`bypassPermissions`" in title:
-            setting = path if multiple_settings else "this file"
-            action += f" when {setting} starts it in `bypassPermissions`"
-        elif title.startswith("In built-in auto mode,"):
+        if title.startswith("In built-in auto mode,"):
             action += " in built-in auto mode"
         return action + ".", lead
     if rule == PEERS.id:
@@ -4989,8 +4993,7 @@ def shell_opening(risk, title, lead, path, multiple_settings):
                 f"A message from another of your Claude Code sessions can start a turn here that runs commands "
                 f"matching your {shells} allow rules. {lead}")
     if rule == "commands_without_prompts" and "selects bypassPermissions" in title:
-        setting = path if multiple_settings else "this file"
-        return f"Claude can skip permission prompts when {setting} selects `bypassPermissions`.", lead
+        return "Claude can skip permission prompts.", lead
     if rule == "saved_approval":
         return bash_allow_opening(risk, lead, path if multiple_settings else None)
     if rule == FALLBACK.id:
@@ -5131,7 +5134,7 @@ def markdown(report, files=None):
     conditions = {}
     mcp_startup_findings = {}
     auto_findings = {}
-    bypass_sources = set()
+    bypass_findings = {}
     for number, risk in enumerate(risks, 1):
         source, _, name = risk["entry"].partition(":")
         path = f"`{files[source]}`" if source in files else f"`<{source}>`"
@@ -5147,8 +5150,9 @@ def markdown(report, files=None):
                                          failure_notes=failure_notes)
         step = bash_limit_once(step, stated)
         title, lead = opening_title(title, lead, path)
-        if risk["rule"] == "commands_without_prompts" and title.startswith("This file selects bypassPermissions"):
-            bypass_sources.add(source)
+        if (risk["rule"] == "commands_without_prompts" and title.startswith("This file selects bypassPermissions") or
+                risk["rule"] == GLOBAL_INSTRUCTIONS.id and title.startswith("When this setting starts Claude Code in `bypassPermissions`")):
+            bypass_findings.setdefault(source, []).append(number)
         lead = opening_lead(risk["rule"], lead)
         if (risk["rule"] in AUTO_OPENING_RULES or
                 risk["rule"] == GLOBAL_INSTRUCTIONS.id and title.startswith("When this setting starts Claude Code in `auto`")):
@@ -5209,7 +5213,7 @@ def markdown(report, files=None):
     if risks:
         overview.append("")
         lines[after_counts:after_counts] = ["## What Claude can do without asking you", "",
-                                            *context_markdown(conditions, files, multiple_settings, bypass_sources, sandbox_off,
+                                            *context_markdown(conditions, files, multiple_settings, bypass_findings, sandbox_off,
                                                               auto_findings, report["catalog"]),
                                             *overview,
                                             *change_lines]

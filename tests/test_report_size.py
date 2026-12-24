@@ -67,6 +67,40 @@ class ReportSizeTests(unittest.TestCase):
                     report_size.main()
             return stdout.getvalue()
 
+    # Why: #1281
+    def test_near_duplicate_pairs_exclude_finding_metadata(self):
+        pairs = {
+            "rule footers": (
+                "*Rule [`first`](https://example.com/docs/rules.md#first) · setting `key` = `value`*",
+                "*Rule [`second`](https://example.com/docs/rules.md#second) · setting `key` = `value`*",
+            ),
+            "finding references": (
+                "Covers [finding 1](#claude-code-finding-1).",
+                "Covers [finding 2](#claude-code-finding-2).",
+            ),
+            "grouped finding references": (
+                "Covers findings [1](#claude-code-finding-1) and [2](#claude-code-finding-2).",
+                "Covers findings [3](#claude-code-finding-3) and [4](#claude-code-finding-4).",
+            ),
+            "hook locations": (
+                "**Where to edit:** `<settings-1>`, under `hooks.PreToolUse`, matcher group 1, hook 1.",
+                "**Where to edit:** `<settings-1>`, under `hooks.PreToolUse`, matcher group 1, hook 2.",
+            ),
+        }
+        for metadata, (first, second) in pairs.items():
+            with self.subTest(metadata=metadata):
+                output = self.compare_reports(first, first + "\n" + second)
+                row = next(line for line in output.splitlines() if line.startswith("| cc-auto.json |"))
+                self.assertEqual([cell.strip() for cell in row.strip("|").split("|")[-2:]], ["0", "0"])
+
+    # Why: #1281
+    def test_comparison_counts_two_reworded_prose_sentences_as_one_near_duplicate_pair(self):
+        base = "Review the permissions before you run commands in a shared project."
+        head = base + "\nReview the permissions before you run tools in a shared project."
+        output = self.compare_reports(base, head)
+        row = next(line for line in output.splitlines() if line.startswith("| cc-auto.json |"))
+        self.assertEqual([cell.strip() for cell in row.strip("|").split("|")[-2:]], ["1", "+1"])
+
     # Why: #1284
     def test_comparison_prints_sentences_whose_repeat_count_increased(self):
         sentence = "This repeated sentence mentions `allow.tool` as a concrete example."
