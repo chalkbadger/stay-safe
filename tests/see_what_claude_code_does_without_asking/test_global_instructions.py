@@ -144,7 +144,7 @@ class GlobalInstructions(ConfigCase):
                             self.assertIn("Add `Edit` to `permissions.ask`", findings[0]["advice"])
                             self.assertNotIn("private-config-directory", render(report, "json"))
 
-    # Why: #955
+    # Why: #955, #1231
     def test_an_ignored_project_auto_request_keeps_the_user_mode(self):
         home = agent_home(self.root, claude="{}")
         (self.root / ".claude").mkdir()
@@ -161,8 +161,7 @@ class GlobalInstructions(ConfigCase):
                 else:
                     self.assertEqual(len(findings), 1, "the ignored project mode should leave the warning")
                     risk = findings[0]
-                    anchor = "permissions.defaultMode" if mode else "sandbox.enabled"
-                    self.assertEqual(risk["entry"], f"settings-1:{anchor}")
+                    self.assertEqual(risk["entry"], "settings-1:permissions.defaultMode")
                     self.assertIn(mode or "built-in auto mode", risk["explanation"])
                     if mode is None:
                         self.assertIn("Claude Code 2.1.283", run.stdout)
