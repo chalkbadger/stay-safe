@@ -4,6 +4,7 @@ from io import StringIO
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -131,6 +132,20 @@ class ReportSizeTests(unittest.TestCase):
                 edited = markdown.replace(title_line, f"\n1. [{title} Review this setting.](#", 1)
                 changes = list(report_size.report_changes(markdown, edited))
                 self.assertIn(f"- Changed `{rule}` · `{entry}`", changes)
+
+    # Why: #1284
+    def test_comparison_counts_a_sentence_repeated_in_real_finding_titles(self):
+        _, markdown = report_size.measure(ROOT, report_size.FIXTURES / "cc-auto.json")
+        sentence = "This is a classifier, not you, deciding what to stop."
+        edited, count = re.subn(r"^([12]\. \[.+)(\]\(#claude-code-finding-[12]\))$",
+                                rf"\1 {sentence}\2", markdown, flags=re.MULTILINE)
+        self.assertEqual(count, 2)
+        output = self.compare_reports(markdown, edited)
+        row = next(line for line in output.splitlines() if line.startswith("| cc-auto.json |"))
+        with self.subTest(result="table"):
+            self.assertEqual(row.strip("|").split("|")[8].strip(), "+1")
+        with self.subTest(result="details"):
+            self.assertIn(f"### cc-auto.json\n\n- Repeated 2 times: {sentence}", output)
 
     # Why: #1284
     def test_comparing_head_to_itself_reports_unchanged_fixture_text(self):

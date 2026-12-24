@@ -49,8 +49,13 @@ def sentences(text):
 
 
 def sentence_counts(markdown):
+    text = re.sub(
+        r"`[^`]*`|\[((?:`[^`]*`|[^\[\]`\n])*)\]\((?:[^()\n]|\([^()\n]*\))*\)",
+        lambda match: match[1] if match[1] is not None else match[0],
+        markdown,
+    )
     counts, examples = Counter(), {}
-    for sentence in sentences(markdown):
+    for sentence in sentences(text):
         masked = re.sub(r"`[^`]*`", "X", sentence)
         if len(masked) > 40:
             counts[masked] += 1
