@@ -1,6 +1,6 @@
 import json
 
-from tests.support import ConfigCase, copy_checkout, run_checkout, run_home, section
+from tests.support import ConfigCase, copy_checkout, full_scope, run_checkout, run_home, section
 from tests.see_what_plugins_and_mcp_servers_add.test_plugin_hooks import PluginHookCase
 
 VALUES = (None, "continue", "block")
@@ -88,6 +88,7 @@ class HookExitCodeHidden(ConfigCase):
                 self.assertIn("usually continues to its normal permission checks when this hook fails or times out",
                               text)
 
+    # Why: #1344
     def test_the_headline_counts_and_exit_status_stay_and_only_the_ending_of_the_command_is_shown(self):
         def summary(command):
             path = self.config(json.dumps(settings(command, onFailure="block")), "test.json")
@@ -103,11 +104,16 @@ class HookExitCodeHidden(ConfigCase):
         saved = run_checkout(checkout, "--agent", "claude", "--config", str(path), "--save", cwd=self.root,
                              env={"HOME": str(self.root)})
         outputs = [(checkout / "stay-safe-report.html").read_text(encoding="utf-8"), saved.stdout + saved.stderr]
+        scope = "a pre-tool hook command's ending `|| true`, `|| :` or `; exit 0`"
+        self.assertIn(scope, " ".join(full_scope().split()))
         for fmt in ("markdown", "json", "sarif"):
             run = run_home(self.root, "--agent", "claude", "--config", str(path), "--format", fmt)
             outputs.append(run.stdout + run.stderr)
+            if fmt == "json":
+                self.assertIn(scope, " ".join(json.loads(run.stdout)["scope"]))
+            elif fmt == "markdown":
+                self.assertIn("docs/report.md#full-scope)", section(run.stdout, "What the Claude Code report can't see"))
         self.assertIn("ends in <code>|| true</code>", outputs[0])
-        self.assertIn("a pre-tool hook command's ending `|| true`, `|| :` or `; exit 0`", outputs[2])
         for text in outputs:
             self.assertNotIn("private-guard", text)
             self.assertNotIn("pre-command", text)

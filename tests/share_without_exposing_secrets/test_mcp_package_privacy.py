@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from stay_safe.claude import TOKEN_PREFIXES, UVX_ARCHIVES
 from stay_safe.cli import main
-from tests.support import REPORT, ROOT, copy_checkout, run_checkout
+from tests.support import REPORT, ROOT, copy_checkout, full_scope, run_checkout
 from tests.see_what_plugins_and_mcp_servers_add.test_mcp_packages import (
     ARCHIVES, ARCHIVE_SERVERS, DIGEST, TOKENS, TOKEN_SERVERS, McpPackageCase,
 )
@@ -143,14 +143,17 @@ class McpPackagePrivacyTests(McpPackageCase):
                 self.assertNotIn(prefixed, content.replace(f"@scope/{prefixed}", ""))
         self.assertNotIn(prefixed, saved.stdout.replace(f"@scope/{prefixed}", ""))
 
+    # Why: #1344
     def test_the_before_sharing_reminder_covers_package_names(self):
         home, folder = self.project({"files": SERVERS["files"]})
         markdown = " ".join(self.scan(home, folder).stdout.split())
-        self.assertIn("MCP server package names that stay-safe shows", markdown)
-        self.assertIn("Plugin and marketplace names and package names can identify a project, a person or an "
-                      "employer, so review them before you share the report.", markdown)
+        self.assertIn("Plugin, marketplace, MCP server and package names can identify a project or a person, "
+                      "so check them before sharing.", markdown)
         scope = json.loads(self.scan(home, folder, "--format", "json").stdout)["scope"]
-        self.assertTrue(any("Plugin and marketplace names and package names can identify" in line for line in scope))
+        for text in (" ".join(scope), " ".join(full_scope().split())):
+            self.assertIn("MCP server package names that stay-safe shows", text)
+            self.assertIn("Plugin and marketplace names and package names can identify a project, a person or an "
+                          "employer, so review them before you share the report.", text)
 
     # Why: #922
     def test_lookalike_scope_warnings_keep_credentials_and_withheld_packages_private(self):
