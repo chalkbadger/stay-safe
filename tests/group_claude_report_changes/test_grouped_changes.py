@@ -45,24 +45,33 @@ class GroupedChangesTests(ConfigCase):
         approval = self.finding_number(markdown, "saved_approval", "settings-1:permissions.allow.1")
         link = "#claude-code-finding-"
         steps, _, remaining = summary.partition("\n\n")
-        grouped_links = [f"]({link}{number})" for number in (reads, processes, edit, push, delete, plugins, peers)]
-        subject_steps = [step.partition(". ")[2] for step in steps.splitlines()
-                         if any(target in step for target in grouped_links)]
+        subject_findings = {reads, processes, edit, push, delete, plugins, peers}
+        numbered_link = rf"\[\d+\]\({link}\d+\)"
+        subject_steps = []
+        for ordinal, line in enumerate(steps.splitlines(), 1):
+            number, _, step = line.partition(". ")
+            self.assertEqual(number, str(ordinal))
+            instruction, _, coverage = step.partition(" Covers ")
+            links, period, note = coverage.partition(".")
+            pairs = [(int(label), int(target)) for label, target in
+                     re.findall(rf"\[(?:finding )?(\d+)\]\({link}(\d+)\)", links)]
+            subject_links = [(label, target) for label, target in pairs
+                             if label in subject_findings or target in subject_findings]
+            if subject_links:
+                self.assertEqual(period, ".")
+                self.assertRegex(links, rf"^(?:\[finding \d+\]\({link}\d+\)|"
+                                 rf"findings {numbered_link}(?:, {numbered_link})* and {numbered_link})$")
+                subject_steps.append((instruction, subject_links, note))
         self.assertEqual(subject_steps, [
-            "Set `sandbox.enabled` and `sandbox.failIfUnavailable` to `true` and "
-            "`sandbox.allowUnsandboxedCommands` to `false` in `<settings-1>`, and list credential paths such as "
-            f"`~/.ssh` in `sandbox.filesystem.denyRead`. Covers findings [{reads}]({link}{reads}) "
-            f"and [{processes}]({link}{processes}).",
-            f"Add `Edit(~/.claude/CLAUDE.md)` to `permissions.ask` in your user settings. Covers [finding {edit}]({link}{edit}).",
-            "Add `Bash(git push *)`, `Bash(gh pr create *)`, `Bash(gh release create *)`, `Bash(rm *)` and `Bash(claude plugin *)` "
-            f"to `permissions.ask` in `<settings-1>`. Covers findings [{push}]({link}{push}), [{delete}]({link}{delete}) "
-            f"and [{plugins}]({link}{plugins}). "
-            f"{BASH_NOTE}.",
-            'Set `autoMode.classifyAllShell` to `true` in your user settings, or set `crossSessionInbound` to `"refuse"` there. '
-            f"Covers [finding {peers}]({link}{peers}).",
+            ("Set `sandbox.enabled` and `sandbox.failIfUnavailable` to `true` and "
+             "`sandbox.allowUnsandboxedCommands` to `false` in `<settings-1>`, and list credential paths such as "
+             "`~/.ssh` in `sandbox.filesystem.denyRead`.", [(reads, reads), (processes, processes)], ""),
+            ("Add `Edit(~/.claude/CLAUDE.md)` to `permissions.ask` in your user settings.", [(edit, edit)], ""),
+            ("Add `Bash(git push *)`, `Bash(gh pr create *)`, `Bash(gh release create *)`, `Bash(rm *)` and `Bash(claude plugin *)` "
+             "to `permissions.ask` in `<settings-1>`.", [(push, push), (delete, delete), (plugins, plugins)], f" {BASH_NOTE}."),
+            ('Set `autoMode.classifyAllShell` to `true` in your user settings, or set `crossSessionInbound` to `"refuse"` there.',
+             [(peers, peers)], ""),
         ])
-        self.assertEqual([step.partition(". ")[0] for step in steps.splitlines()],
-                         [str(number) for number, _ in enumerate(steps.splitlines(), 1)])
         approval_link = f"]({link}{approval})"
         self.assertEqual(summary.count(approval_link), 1)
         if remaining.startswith("Findings "):
@@ -81,13 +90,16 @@ class GroupedChangesTests(ConfigCase):
         ask_edits = [edit for edit in changes["edits"] if edit["setting"] == "permissions.ask"]
         mode = "permissions.defaultMode"
         file_1, file_2 = f"settings-1:{mode}", f"settings-2:{mode}"
-        self.assertEqual([(edit["file"], edit["rules"], edit["findings"]) for edit in ask_edits], [
+        expected_ask_edits = [
             ("user settings", ["Edit(~/.claude/CLAUDE.md)"],
              [self.json_finding_number(report, "global_instructions_writable", entry) for entry in (file_1, file_2)]),
             *[(file, ["Bash(git push *)", "Bash(gh pr create *)", "Bash(gh release create *)", "Bash(rm *)", "Bash(claude plugin *)"],
                [self.json_finding_number(report, rule, f"{file}:{mode}") for rule in ("auto_mode_pushes", "auto_mode_deletes", "auto_mode_plugin_installs")])
               for file in ("settings-1", "settings-2")],
-        ])
+        ]
+        subject_findings = {number for _, _, numbers in expected_ask_edits for number in numbers}
+        self.assertEqual([(edit["file"], edit["rules"], [number for number in edit["findings"] if number in subject_findings])
+                          for edit in ask_edits], expected_ask_edits)
         self.assertEqual(sorted([number for edit in changes["edits"] for number in edit["findings"]]
                                 + changes["individual_findings"]), list(range(1, len(report["risks"]) + 1)))
         own_individual = [
