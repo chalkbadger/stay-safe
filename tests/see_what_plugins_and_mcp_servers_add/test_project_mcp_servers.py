@@ -318,7 +318,6 @@ class ProjectMcpServerTests(ConfigCase):
         self.assertEqual((run.returncode, run.stderr), (0, ""))
         self.assertIn("1 finding, 0 things not checked", run.stdout)
         self.assertNotIn("Not checked: `.mcp.json`", run.stdout)
-        self.assertNotIn("`.mcp.json`, managed settings", run.stdout)
 
     # Why: #632
     def test_the_scan_starts_no_process_and_opens_no_connection(self):

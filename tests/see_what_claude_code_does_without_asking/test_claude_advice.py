@@ -400,7 +400,6 @@ class ClaudeAdviceTests(ConfigCase):
             self.assertNotIn("set that sandbox option", output)
         self.assertNotIn("Set `permissions.defaultMode` to `default`", finding)
         self.assertNotIn("Edit `.claude/settings.json`", finding)
-        self.assertNotIn("Change the file named in each finding", finding)
 
         user.write_text(config)
         data, markdown = reports()

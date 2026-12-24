@@ -113,8 +113,8 @@ Tests: [test_agents.py](../tests/check_every_installed_agent/test_agents.py), [t
 - With both agents' settings, `--agent claude` gives only the Claude Code report. <!-- test_agents.py::test_agent_claude_reports_only_claude_code -->
 - With `CLAUDE_CONFIG_DIR` set, `--agent claude` reads the permission mode from that folder's `settings.json`. <!-- test_agents.py::test_claude_config_dir_selects_the_claude_folder -->
 - `--agent claude` without a Claude Code folder says the folder was not found and no files in it were inspected. <!-- test_agents.py::test_agent_claude_without_its_folder_says_the_folder_was_not_found -->
-- Without a Claude Code folder, `--agent claude` still lists servers from `~/.claude.json` or `.mcp.json`. <!-- test_agents.py::test_without_a_claude_folder_the_gap_names_only_the_folder_and_servers_are_listed -->
-- Without a Claude Code folder, `--agent claude` gives a Markdown report that says `~/.claude` was not checked. <!-- test_agents.py::test_without_a_claude_folder_the_gap_names_only_the_folder_and_servers_are_listed -->
+- Without a Claude Code folder, `--agent claude` still lists servers from `~/.claude.json` or `.mcp.json`. <!-- test_agents.py::test_without_a_claude_folder_the_gap_names_the_folder_and_servers_are_listed -->
+- Without a Claude Code folder, `--agent claude` gives a Markdown report that says `~/.claude` was not checked. <!-- test_agents.py::test_without_a_claude_folder_the_gap_names_the_folder_and_servers_are_listed -->
 - Selecting both agents with `--config` asks me to choose `codex` or `claude`. <!-- test_agents.py::test_selected_files_need_exactly_one_agent_and_rules_need_codex -->
 - `--rules` with `--agent claude` tells me `--rules` reads Codex files only. <!-- test_agents.py::test_selected_files_need_exactly_one_agent_and_rules_need_codex -->
 - stay-safe never opens `.claude.json` or `.credentials.json` passed to `--config` or `--rules`. <!-- test_agents.py::test_selected_account_file_never_reaches_the_opener -->

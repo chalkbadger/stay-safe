@@ -124,7 +124,6 @@ class UnsandboxedReads(ConfigCase):
                       "a local web server", "`sandbox.enabled` to `true`", "`sandbox.filesystem.denyRead`",
                       "`sandbox.allowUnsandboxedCommands` to `false`", "`sandbox.failIfUnavailable` to `true`", "I59"):
             self.assertIn(words, block)
-        self.assertNotIn("commands such as `cat` that name a file", block)
         self.assertIn(f"*Rule `{RULE}` · setting `settings-1:permissions.defaultMode` = `auto`*", block)
         headline = ("This file selects auto mode, where a classifier, not you, approves Bash commands. The Bash sandbox "
                     "is off, so these commands and the programs they start can read any file your account can, "

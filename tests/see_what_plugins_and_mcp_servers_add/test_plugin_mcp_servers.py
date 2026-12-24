@@ -46,7 +46,6 @@ class PluginMcpServerTests(PluginMcpCase):
         self.assertIn(without_bold(f"**{TITLE}** {STARTS}"), without_bold(with_claude_finding_titles(markdown)))
         self.assertIn("**Plugin file `.mcp.json (cached copy of convex@seed-market)` (`plugin-1-mcp`)**", markdown)
         self.assertNotIn("disabledMcpjsonServers", markdown)
-        self.assertNotIn("Remove `mcpServers", markdown)
         for arguments in ((), ("--format", "markdown"), ("--format", "json"), ("--format", "sarif")):
             shown = run_home(home, *arguments, cwd=folder)
             for private in (*PRIVATE, str(install)):

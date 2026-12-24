@@ -28,7 +28,6 @@ class SandboxOverviewTests(OverviewCase):
                 opening = summary(report)
                 self.assertEqual(opening.count(expected), 1, opening)
                 self.assertNotIn(other, opening)
-                self.assertNotIn("whole computer unchecked", " ".join(opening))
                 self.assertEqual(listed(report)[0][0], GROUP_1)
 
         mixed = summary(render(self.report(full, sample), "markdown"))

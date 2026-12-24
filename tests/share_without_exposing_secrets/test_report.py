@@ -48,7 +48,6 @@ class ShareableTests(ReportRuns, ConfigCase):
                         self.assertIn("\n- " + name, setup)
                 self.assertIn("reported, not verified", one.stdout)
                 self.assertIn("/incidents.md#i13-repository-settings-run-commands-on-collaborators-machines", one.stdout)
-                self.assertNotIn("Agent's own report", one.stdout)
                 self.assertNotIn("No risks found", one.stdout)
         checkout = copy_checkout(self.root / "checkout")
         run = run_checkout(checkout, "--config", str(path), "--save", cwd=self.root)

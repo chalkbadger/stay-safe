@@ -81,4 +81,4 @@ class ConnectedToolApprovalTests(ConfigCase):
                     for fragment in ('approval_policy = "never"', 'sandbox_mode = "danger-full-access"',
                                      "requests approval", 'approval_policy = "on-request"'):
                         self.assertIn(fragment, message)
-                    self.assertNotIn("mode is approve", message)
+                    self.assertNotIn('approval_mode = "approve"', message)
