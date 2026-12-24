@@ -527,7 +527,7 @@ Tests: [test_claude_auto_memory.py](../tests/see_every_connection_and_setting/te
 - When I enter my project through a symlink and configure a memory directory through that path, I see it listed in this project. <!-- test_claude_auto_memory.py::test_setup_places_a_memory_directory_reached_through_a_symlink_in_this_project -->
 - When I configure unrecognized memory values, I see inspection gaps without the values. <!-- test_claude_auto_memory.py::test_unrecognized_values_leave_a_gap_without_showing_private_values -->
 - When I select a settings file, I see its environment switch independently of the scanner's environment. <!-- test_claude_auto_memory.py::test_selected_settings_keep_the_files_switch_and_ignore_the_scanners_environment -->
-- I see the local-file hint in discovery when the file exists, and it disappears when I select the file. <!-- test_claude_auto_memory.py::test_local_file_hint_appears_when_discovery_leaves_that_file_unchecked -->
+- The full scope guide explains how to select the local file. The JSON scope includes that hint when discovery finds the file, and omits it when I select the file. <!-- test_claude_auto_memory.py::test_local_file_hint_appears_when_discovery_leaves_that_file_unchecked -->
 
 ### Keep local Claude Code settings out of commits
 Tests: [test_git_status.py](../tests/see_every_connection_and_setting/test_git_status.py), [test_claude_local_hook_switch.py](../tests/see_every_connection_and_setting/test_claude_local_hook_switch.py)
@@ -1781,7 +1781,7 @@ Tests: [tests/see_external_claude_instruction_imports/](../tests/see_external_cl
 ### External imports
 Tests: [test_imports.py](../tests/see_external_claude_instruction_imports/test_imports.py)
 
-- Each importing instruction file has one finding with its external places and the approval behavior in every report format, with private paths withheld. <!-- test_imports.py::test_each_importing_instruction_file_names_its_external_places -->
+- Each importing instruction file has one finding with its external places and the approval behavior in every report format, with private paths withheld. The JSON scope and full scope guide explain that stay-safe checks instruction files and their imports for hidden text. <!-- test_imports.py::test_each_importing_instruction_file_names_its_external_places -->
 - From a Git subfolder, the report counts an import from the repository root as external and exits successfully. <!-- test_imports.py::test_git_root_import_is_external_from_a_subfolder -->
 - Code examples, quoted paths, missing files, directory references and imports that stay inside my working folder give no external finding or inspection gap. <!-- test_imports.py::test_code_quotes_missing_files_and_internal_imports_give_no_finding_or_gap -->
 - The report includes external imports up to the fourth hop and finishes when the imports cycle. <!-- test_imports.py::test_four_hops_are_followed_and_cycles_end -->
@@ -3195,7 +3195,7 @@ Tests: [test_report.py](../tests/share_without_exposing_secrets/test_report.py),
 - A server named `acme-merger` shows as written, with a reminder to check names before sharing. <!-- test_report.py::test_names_are_shown_as_written_and_the_report_says_to_check_them -->
 - The saved page shows names containing HTML or Markdown links as plain text. <!-- test_page.py::test_names_with_html_characters_are_shown_as_written_not_as_markup -->
 - The program names in `harnesses/codex.md` match the list stay-safe uses for saved approvals. <!-- test_rules_file.py::test_shown_program_names_are_the_list_in_the_meanings_document -->
-- My Claude Code report asks me to review MCP server package names before sharing, in Markdown and JSON. <!-- test_mcp_package_privacy.py::test_the_before_sharing_reminder_covers_package_names -->
+- My Claude Code report asks me to review MCP server package names before sharing. The JSON scope and full scope guide explain how those names are shown and what they can reveal. <!-- test_mcp_package_privacy.py::test_the_before_sharing_reminder_covers_package_names -->
 
 ## [export_private_sarif] I can share findings and inspection gaps in SARIF. Configuration names can appear in the export. Private input paths and command details are withheld.
 Issue: https://github.com/chalkbadger/stay-safe/issues/204

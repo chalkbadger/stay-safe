@@ -6,7 +6,7 @@ from unittest.mock import patch
 from stay_safe.cli import discover_runs
 from stay_safe.report import render
 from tests.startup_config import StartupConfigCase
-from tests.support import chdir, section
+from tests.support import chdir, full_scope, section
 
 
 DISABLE = "CLAUDE_CODE_DISABLE_AUTO_MEMORY"
@@ -132,12 +132,19 @@ class ClaudeAutoMemorySettingsTests(StartupConfigCase):
                 self.assertEqual([(entry["source"], entry["name"], entry["observations"]) for entry in report["catalog"]
                                   if entry["name"].endswith(DISABLE)], [("settings-1", f"env.{DISABLE}", ["0"])])
 
-    # Why: #488
+    # Why: #488, #1344
     def test_local_file_hint_appears_when_discovery_leaves_that_file_unchecked(self):
         hint = "select the file with `--agent claude --config .claude/settings.local.json`"
         self.assertNotIn(hint, self.scan("markdown").stdout)
+        self.assertNotIn(hint, " ".join(json.loads(self.scan("json").stdout)["scope"]))
         self.write_settings({ENABLED: False}, "local")
-        self.assertIn(hint, self.scan("markdown").stdout)
-        selected = self.scan("markdown", "--config", ".claude/settings.local.json")
-        self.assertEqual((selected.returncode, selected.stderr), (0, ""))
-        self.assertNotIn(hint, selected.stdout)
+        markdown = self.scan("markdown").stdout
+        self.assertIn("docs/report.md#full-scope)", section(markdown, "What the Claude Code report can't see"))
+        self.assertNotIn(hint, markdown)
+        self.assertIn(hint, " ".join(json.loads(self.scan("json").stdout)["scope"]))
+        self.assertIn(hint, " ".join(full_scope().split()))
+        for output in ("markdown", "json"):
+            with self.subTest(output=output):
+                selected = self.scan(output, "--config", ".claude/settings.local.json")
+                self.assertEqual((selected.returncode, selected.stderr), (0, ""))
+                self.assertNotIn(hint, selected.stdout)
