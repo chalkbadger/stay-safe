@@ -4898,7 +4898,8 @@ def mode_dependencies(numbers):
     return f"Findings {labels} depend on that mode."
 
 
-def context_markdown(conditions, files, multiple_settings, bypass_findings, sandbox_off, auto_findings, catalog):
+def context_markdown(conditions, files, multiple_settings, bypass_findings, sandbox_paragraphs,
+                     auto_findings, catalog, sandbox_edit_path):
     auto_notes = {source: note for note, sources in conditions.items() if AUTO_BASH_APPROVAL in note
                   for source in sources}
     explicit_auto = {entry["source"] for entry in catalog
@@ -4929,17 +4930,17 @@ def context_markdown(conditions, files, multiple_settings, bypass_findings, sand
         if note == READ_MODES["bypassPermissions"]:
             sources = [source for source in sources if source not in bypass_findings]
         if note == READ_SANDBOX_CHECK["off"]:
-            sources = [source for source in sources if None not in sandbox_off and source not in sandbox_off]
+            sources = [source for source in sources if None not in sandbox_paragraphs and source not in sandbox_paragraphs]
         if not sources:
             continue
-        if multiple_settings:
+        if multiple_settings or (note == READ_SANDBOX_CHECK["off"] and sandbox_edit_path):
             names = list(dict.fromkeys(f"`{files.get(source, source)}`" for source in sources))
             label = series(names, " and ")
             if note.startswith("This file selects "):
                 verb = "selects" if len(names) == 1 else "select"
                 note = f"{label} {verb} {note.removeprefix('This file selects ')}"
             elif note == READ_SANDBOX_CHECK["off"]:
-                note = f"The Bash sandbox is off in {label}."
+                note = f"The Bash sandbox is off in {sandbox_edit_path or label}."
             elif note.startswith("The Bash sandbox is on,"):
                 note = note.replace(" is on,", f" is on in {label},", 1)
             elif " sessions start " in note:
@@ -5235,8 +5236,8 @@ def markdown(report, files=None):
         overview.append("")
         lines[after_counts:after_counts] = ["## What Claude can do without asking you", "",
                                             *context_markdown(conditions, files, multiple_settings, bypass_findings,
-                                                              [label for label, _ in sandbox_off],
-                                                              auto_findings, report["catalog"]),
+                                                              sandbox_paragraphs, auto_findings,
+                                                              report["catalog"], sandbox_edit_path),
                                             *overview,
                                             *change_lines]
     if gaps:
