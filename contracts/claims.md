@@ -1374,12 +1374,17 @@ Tests: [test_pushes.py](../tests/see_what_claude_code_does_without_asking/test_p
 - With a narrower rule or an allow rule for release creation, I still see the release warning. <!-- test_pushes.py::test_narrow_or_unrelated_rules_leave_the_release_warning -->
 - My user-level release ask rule is recognized under Not checked without a cloud push note. <!-- test_pushes.py::test_release_rule_is_recognized_without_a_cloud_push_note -->
 
-### Where Claude Code cloud sessions apply push and pull-request rules
+### Where Claude Code cloud sessions apply hooks and permission rules
 Tests: [test_cloud_push_rules.py](../tests/see_what_claude_code_does_without_asking/test_cloud_push_rules.py)
 
-- When discovery recognizes push or pull-request ask or deny rules in `~/.claude/settings.json`, I see one user-settings note beside those rules under Not checked in Markdown, plain text, HTML, JSON and SARIF, even when project settings also have those rules. <!-- test_cloud_push_rules.py::test_discovered_user_rules_explain_cloud_limits_once_in_each_report -->
-- When discovery recognizes those rules only in `.claude/settings.json`, I see one note beside them under Not checked in all five formats explaining that project cloud threads skip the rules and what limits pushes and pull requests there. <!-- test_cloud_push_rules.py::test_discovered_project_rules_explain_cloud_thread_limits_once_in_each_report -->
-- I see no cloud note without recognized push or pull-request ask or deny rules in the discovered user or project settings, including when the rules are in `.claude/settings.local.json` or I select a file with `--config`. <!-- test_cloud_push_rules.py::test_rules_outside_discovered_user_and_project_settings_leave_out_the_cloud_note -->
+- When discovery recognizes push or pull-request ask or deny rules in `~/.claude/settings.json`, I see one user-settings note beside those rules under Not checked in Markdown, plain text, HTML, JSON and SARIF, even when the project's own rules get their own note. <!-- test_cloud_push_rules.py::test_discovered_user_rules_explain_cloud_limits_once_in_each_report -->
+- When discovery recognizes those rules only in `.claude/settings.json`, I see one note beside them under Not checked in all five formats explaining that project cloud threads skip the file's hooks and permission rules and what limits pushes and pull requests there. <!-- test_cloud_push_rules.py::test_discovered_project_rules_explain_cloud_thread_limits_once_in_each_report -->
+- With hooks and no ask or deny rules in my discovered project settings, I see the cloud-thread note once in all five formats, in the first hook finding. <!-- test_cloud_push_rules.py::test_discovered_project_hooks_put_the_cloud_note_only_in_the_first_hook_finding -->
+- When my discovered project settings only configure a known worm hook, I see the cloud-thread note once in that finding in all five formats. <!-- test_cloud_push_rules.py::test_discovered_project_worm_hook_puts_the_cloud_note_in_the_finding -->
+- With a project deny rule for pull-request merges, I see the cloud-thread note beside the rule under Not checked in all five formats. <!-- test_cloud_push_rules.py::test_discovered_project_deny_puts_the_cloud_note_under_not_checked -->
+- With hooks and unchecked rules in my discovered project settings, I see the cloud-thread note once under Not checked in all five formats. <!-- test_cloud_push_rules.py::test_discovered_project_hooks_and_rules_put_the_cloud_note_under_not_checked -->
+- When discovery finds unrelated user rules and scoped project rules, I see the project cloud-thread note under Not checked in all five formats, and no user-settings note or GitHub limits sentence. <!-- test_cloud_push_rules.py::test_unrelated_user_and_unread_or_selected_rules_leave_out_their_cloud_notes -->
+- Rules in private local settings or a file I select with `--config` get no cloud note of their own. <!-- test_cloud_push_rules.py::test_unrelated_user_and_unread_or_selected_rules_leave_out_their_cloud_notes -->
 
 ### Whether Claude Code in auto mode could delete files without asking
 Tests: [test_deletes.py](../tests/see_what_claude_code_does_without_asking/test_deletes.py)

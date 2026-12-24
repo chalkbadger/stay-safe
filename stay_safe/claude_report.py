@@ -1750,6 +1750,12 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
                 if note:
                     entry["observations"] = [asks_note(item, note) for item in entry["observations"]]
     from .report import ordered
+    if discovered and not any(claude.PROJECT_CLOUD_NOTE in gap for gap in gaps):
+        project_hook = next((risk for risk in ordered(risks)
+                             if (entry := by_id[risk["entry"]])["kind"] == "hook"
+                             and source_scopes.get(entry["source"]) == "project"), None)
+        if project_hook is not None:
+            project_hook["check"] = claude.PROJECT_CLOUD_NOTE
     first = next((risk for risk in ordered(risks) if from_mcp_file(risk["entry"])
                   and risk["rule"] == "configured_program"), None)
     listed = next((entry["source"] for entry in entries if from_mcp_file(entry["source"])
@@ -4069,7 +4075,8 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
         lead = f"**{title.removesuffix('.')}.**"
         return title, f"{lead} {detail}".rstrip(), FINDINGS[rule]["how"], f"*What to do:* {risk['advice']}"
     if rule == "known_worm_hook":
-        return worm_finding(risk, path, details, cloud)
+        title, lead, how, step = worm_finding(risk, path, details, cloud)
+        return title, lead, how, step + (f" {risk['check']}" if "check" in risk else "")
     title = risk["explanation"].removesuffix(" " + read_why())
     reliance = risk.get("project_reliance")
     if details is not None:
@@ -4143,6 +4150,8 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
     how = FINDINGS[rule]["how"]
     if details is not None:
         what, change, check, why = hook_advice(rule, details, path)
+        if "check" in risk:
+            check += f" {risk['check']}"
         if failure_notes:
             check += f" {failure_notes}"
         if from_branch(rule, details, cloud):
