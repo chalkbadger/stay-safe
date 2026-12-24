@@ -32,6 +32,7 @@ NEVER = "never runs: if is set on an event without tool calls"
 DISABLED = "turned off by disableAllHooks in this file"
 TOOL_LEAD = ("This file's `hooks` setting runs a command hook on your computer: on `PreToolUse` (matcher group 1, "
              "hook 1).")
+PROGRAM_REASON = " If that command or this file were changed, Claude Code could run code you didn't intend."
 APPROVES = (" The `PreToolUse` hook at matcher group 1, hook 1 can also block or change a matching tool call, or "
             "approve it without asking you.")
 
@@ -48,13 +49,13 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
             (folder / ".claude" / "settings.json").write_text(json.dumps(project_settings), encoding="utf-8")
         return home, folder
 
-    # Why: #163
+    # Why: #163, #1345
     def test_project_only_hook_is_reported_from_the_project_file_with_its_command_withheld(self):
         home, folder = self.case("project", {}, HOOK)
         run, report = self.run_json(home, folder)
         self.assertEqual(self.result(run, report),
                          (0, "", "Claude Code", [("settings-2:hooks", "configured_program")], []))
-        self.assertEqual(report["risks"][0]["explanation"], START + OUTPUT + TRUST.format("it") + BRANCH)
+        self.assertEqual(report["risks"][0]["explanation"], START + OUTPUT + TRUST.format("it") + BRANCH + PROGRAM_REASON)
         self.assertEqual(report["risks"][0]["incidents"], ["I13", "I14", "I19", "I33", "I69"])
 
         markdown = run_home(home, "--format", "markdown", cwd=folder).stdout
@@ -65,7 +66,7 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
                       f"{LINE}, project settings", markdown)
         self.assertNotIn("seed", (run.stdout + markdown).lower())
 
-    # Why: #499
+    # Why: #499, #1345
     def test_a_selected_command_hook_still_has_a_finding_without_a_mode(self):
         home, folder = self.case("omitted-mode", {})
         path = folder / "settings.json"
@@ -74,21 +75,21 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
         args = ("--agent", "claude", "--config", str(path))
         data = run_home(home, *args, "--format", "json", cwd=folder)
         finding, = [risk for risk in json.loads(data.stdout)["risks"] if risk["rule"] == "configured_program"]
-        self.assertEqual((finding["entry"], finding["explanation"]), ("settings-1:hooks", START + OUTPUT))
+        self.assertEqual((finding["entry"], finding["explanation"]), ("settings-1:hooks", START + OUTPUT + PROGRAM_REASON))
         markdown = run_home(home, *args, "--format", "markdown", cwd=folder)
         self.assertIn("**Programs Claude Code starts**\n\n", markdown.stdout)
-        self.assertIn(without_bold(START + OUTPUT), without_bold(with_claude_finding_titles(markdown.stdout)))
+        self.assertIn(without_bold(START + OUTPUT + PROGRAM_REASON), without_bold(with_claude_finding_titles(markdown.stdout)))
         self.assertIn("setting `settings-1:hooks`", markdown.stdout)
         for run in (data, markdown):
             self.assertNotIn("seed-benign", run.stdout)
 
-    # Why: #163
+    # Why: #163, #1345
     def test_the_same_hook_in_user_settings_is_tied_to_the_user_file(self):
         home, folder = self.case("user", HOOK)
         run, report = self.run_json(home, folder)
         self.assertEqual(self.result(run, report),
                          (0, "", "Claude Code", [("settings-1:hooks", "configured_program")], []))
-        self.assertEqual(report["risks"][0]["explanation"], START + OUTPUT)
+        self.assertEqual(report["risks"][0]["explanation"], START + OUTPUT + PROGRAM_REASON)
         markdown = run_home(home, cwd=folder).stdout
         self.assertIn("*Change it:* in `~/.claude/settings.json`, remove hook 1 of matcher group 1 under "
                       "`hooks.SessionStart`", markdown)
@@ -136,13 +137,13 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
                                                             [("settings-2:hooks", "configured_program")], [INVALID]))
                 self.assertNotIn("seed", run.stdout)
 
-    # Why: #163
+    # Why: #163, #1345
     def test_a_project_false_reenables_a_user_hook(self):
         home, folder = self.case("reenable", {**HOOK, "disableAllHooks": True}, {"disableAllHooks": False})
         run, report = self.run_json(home, folder)
         self.assertEqual(self.result(run, report),
                          (0, "", "Claude Code", [("settings-1:hooks", "configured_program")], []))
-        self.assertEqual(report["risks"][0]["explanation"], START + OUTPUT)
+        self.assertEqual(report["risks"][0]["explanation"], START + OUTPUT + PROGRAM_REASON)
         self.assertEqual(self.catalog(report, "hooks"), {"settings-1": ["command withheld", LINE]})
         self.assertEqual(self.catalog(report, "disableAllHooks"),
                          {"settings-1": ["true", "overridden by settings-2"], "settings-2": ["false"]})
@@ -230,7 +231,7 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
                                  (0, "", "Claude Code", [("settings-1:hooks", "configured_program")], []))
                 risk, = report["risks"]
                 if flags:
-                    self.assertEqual(risk["explanation"], TOOL_LEAD + sentence)
+                    self.assertEqual(risk["explanation"], TOOL_LEAD + sentence + PROGRAM_REASON)
                 else:
                     self.assertIn("can block or change a matching tool call", risk["title"])
                     self.assertIn(TOOL_LEAD.strip(), risk["explanation"])
@@ -293,7 +294,7 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
                     entry = entries[location]
                     self.assertIn(effect, entry)
 
-    # Why: #163
+    # Why: #163, #1345
     def test_removing_one_of_two_command_hooks_keeps_the_other(self):
         stop = [{"hooks": [{"type": "command", "command": "seed-a"}]}]
         tool = [{"matcher": "Bash", "hooks": [{"type": "command", "command": "seed-b"}]}]
@@ -319,7 +320,7 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
         self.assertEqual(report["risks"][0]["explanation"],
                          "This file's `hooks` setting runs a command hook on your computer: on `Stop` (matcher group "
                          "1, hook 1). The `Stop` hook at matcher group 1, hook 1 can block stopping and keep Claude "
-                         "working." + TRUST.format("it") + BRANCH)
+                         "working." + TRUST.format("it") + BRANCH + PROGRAM_REASON)
         markdown = run_home(home, cwd=folder).stdout
         self.assertIn("**Hook 1 can keep Claude working when it would otherwise stop.** If you want to stop this check "
                       "from sending Claude back to work, delete hook 1.\n\n**Where to edit:** `.claude/settings.json`, "
@@ -478,7 +479,7 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
                 self.assertEqual(self.catalog(report, "hooks.mcp_tool"), {"settings-2": observations})
                 self.assertNotIn("seed", run.stdout)
 
-    # Why: #163
+    # Why: #163, #1345
     def test_hooks_that_never_run_give_no_finding_or_gap(self):
         filtered = {"hooks": {
             "Stop": [{"hooks": [{"type": "mcp_tool", "server": "seed", "tool": "seed-tool", "if": "Bash(seed)"}]}],
@@ -501,10 +502,10 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
                          "This file's `hooks` setting runs a command hook on your computer: on `Stop` (matcher group "
                          "1, hook 1). The `Stop` hook at matcher group 1, hook 1 can block stopping and keep Claude working. "
                          "The `SessionStart` hook at matcher group 1, hook 1 has an `if` rule on an event "
-                         "without tool calls, so it never runs." + TRUST.format("it") + BRANCH)
+                         "without tool calls, so it never runs." + TRUST.format("it") + BRANCH + PROGRAM_REASON)
         self.assertNotIn("seed", run.stdout)
 
-    # Why: #561
+    # Why: #561, #1345
     def test_a_skipped_async_hook_is_never_described_as_running_in_the_background(self):
         second = {"type": "command", "command": "seed-second", "if": "Bash", "async": True}
         hooks = {"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "seed"}, second]}]}}
@@ -521,14 +522,14 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
                                  {"settings-2": ["command withheld", LINE, skipped, "project settings"]})
                 self.assertEqual(report["risks"][0]["explanation"],
                                  START + OUTPUT + " The `SessionStart` hook at matcher group 1, hook 2 has an `if` rule on an "
-                                 "event without tool calls, so it never runs." + TRUST.format("it") + BRANCH)
+                                 "event without tool calls, so it never runs." + TRUST.format("it") + BRANCH + PROGRAM_REASON)
                 self.assertIn("**Settings file `.claude/settings.json` (`settings-2`)**\n- `hooks`: command withheld, "
                               f"{LINE}, {skipped}, project settings\n", markdown.stdout)
                 for output in (run.stdout, markdown.stdout):
                     self.assertNotIn("runs in the background", output)
                     self.assertNotIn("async", output)
 
-    # Why: #561
+    # Why: #561, #1345
     def test_an_eligible_async_hook_is_still_described_as_running_in_the_background(self):
         tool = "PreToolUse: matcher group 1, hook 1"
         cases = (("start", {"SessionStart": [{"hooks": [{"type": "command", "command": "seed", "async": True}]}]},
@@ -549,7 +550,7 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
                 self.assertEqual(run.returncode, 0)
                 self.assertEqual(self.catalog(report, "hooks"),
                                  {"settings-2": ["command withheld", *lines, "project settings"]})
-                self.assertEqual(report["risks"][0]["explanation"], lead + TRUST.format("it") + BRANCH)
+                self.assertEqual(report["risks"][0]["explanation"], lead + TRUST.format("it") + BRANCH + PROGRAM_REASON)
                 self.assertNotIn("seed", run.stdout)
 
     # Why: #562

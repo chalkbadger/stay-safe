@@ -209,7 +209,6 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
         approval = lead
         startup = []
         if risk.get("_shared_project_approval"):
-            approval = approval.removesuffix(" " + MCP_PROJECT_TRUST)
             startup.append(MCP_PROJECT_TRUST)
         if risk.get("_mcp_without_asking") or conditions.has_first(MCP_WITHOUT_ASKING):
             startup.append(MCP_WITHOUT_ASKING)

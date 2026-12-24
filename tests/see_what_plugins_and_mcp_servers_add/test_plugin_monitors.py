@@ -40,7 +40,7 @@ class PluginMonitorCase(PluginHookCase):
 
 
 class PluginMonitorTests(PluginMonitorCase):
-    # Why: #469
+    # Why: #469, #1345
     def test_a_monitor_is_a_finding_that_names_the_plugin_and_file_and_withholds_the_command(self):
         home, folder, install = self.monitor_case("monitor", [LOG])
         run, report, gaps = self.scan(home, folder)
@@ -48,7 +48,7 @@ class PluginMonitorTests(PluginMonitorCase):
         risk, = report["risks"]
         title = f"The cached monitors file of {LABEL} starts the `error-log` monitor at session start."
         self.assertEqual((risk["rule"], risk["entry"], risk["explanation"]),
-                         ("configured_program", "plugin-1-monitors:monitors.1", f"{title} {RUNS}"))
+                         ("configured_program", "plugin-1-monitors:monitors.1", f"{title} {RUNS} If that command or this file were changed, Claude Code could run code you didn't intend."))
         self.assertIn('set `"convex@seed-market": false` under `enabledPlugins`', risk["advice"])
         self.assertTrue(risk["advice"].endswith(STARTED_MONITOR))
         self.assertEqual(self.monitors(report), [("plugin-1-monitors", "monitors.1",

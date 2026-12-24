@@ -33,14 +33,14 @@ class PluginMcpCase(PluginHookCase):
 
 
 class PluginMcpServerTests(PluginMcpCase):
-    # Why: #468
+    # Why: #468, #1345
     def test_a_server_that_starts_a_program_is_a_finding_that_names_the_plugin_and_withholds_the_command(self):
         home, folder, install = self.mcp_case("program", {"mcpServers": SERVERS})
         run, report, gaps = self.scan(home, folder)
         self.assertEqual(gaps, [])
         risk, = report["risks"]
         self.assertEqual((risk["rule"], risk["entry"]), ("configured_program", "plugin-1-mcp:mcpServers.db"))
-        self.assertEqual(risk["explanation"], f"{TITLE} {STARTS}")
+        self.assertEqual(risk["explanation"], f"{TITLE} {STARTS} If that command or this file were changed, Claude Code could run code you didn't intend.")
         self.assertIn('set `"convex@seed-market": false` under `enabledPlugins`', risk["advice"])
         markdown = run_home(home, "--agent", "claude", "--format", "markdown", cwd=folder).stdout
         self.assertIn(without_bold(f"**{TITLE}** {STARTS}"), without_bold(with_claude_finding_titles(markdown)))
@@ -158,7 +158,7 @@ class PluginMcpServerTests(PluginMcpCase):
         run, report, gaps = self.scan(home, folder)
         self.assertEqual((self.servers(report), report["risks"], gaps), ([], [], [UNREAD]))
 
-    # Why: #468
+    # Why: #468, #1345
     def test_a_withheld_plugin_id_hides_the_id_and_the_server_names(self):
         plugin = "seed-private@seed-private@seed-market"
         servers = {"seed-private-db": SERVERS["db"], "seed-private-web": SERVERS["remote"]}
@@ -167,7 +167,7 @@ class PluginMcpServerTests(PluginMcpCase):
         risk, = report["risks"]
         self.assertEqual(risk["explanation"],
                          "MCP server 1 (name withheld) in the cached `.mcp.json` of a plugin whose name stay-safe "
-                         f"withholds starts a program on your computer. {STARTS}")
+                         f"withholds starts a program on your computer. {STARTS} If that command or this file were changed, Claude Code could run code you didn't intend.")
         self.assertEqual([name for _, name, _, _ in self.servers(report)], ["mcpServers.#1", "mcpServers.#2"])
         for arguments in ((), ("--format", "markdown"), ("--format", "json"), ("--format", "sarif")):
             shown = run_home(home, *arguments, cwd=folder)
