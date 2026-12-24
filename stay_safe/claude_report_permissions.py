@@ -544,7 +544,7 @@ def read_risk(entry, state, mode, check):
     sandbox = READ_SANDBOX_CHECK[state] if mode or state == "off" else ""
     return {"rule": READS, "entry": entry, "incidents": list(READ_INCIDENTS), "title": title,
             "explanation": f"{opening} {read_why()}", "_export_notes": tuple(filter(None, (mode or AUTO_CONDITION, sandbox, writes))),
-            "_conditions": context, "_opening": opening, "advice": read_what(),
+            "_conditions": context, "advice": read_what(),
             **({"check": check} if check else {})}
 
 

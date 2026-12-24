@@ -471,8 +471,9 @@ def hook_headline(rule, facts, cloud, *, include_coverage=True, group_missing=Fa
     missing = [record for record in records if record.get("missing_script")]
     if group_missing and len(missing) > 1:
         lead = f"{lead} {missing_script_headline(missing)}".lstrip()
-    other_decisions = not decision or any(not decides(record) for record in remaining) or len({
-        record["event"] for record in remaining}) > 1
+    deciding = [record for record in remaining if decides(record)]
+    other_decisions = not decision or (len(deciding) > 1 and (
+        len(deciding) != len(remaining) or len({record["event"] for record in deciding}) > 1))
     for record in records:
         if record.get("missing_script"):
             if not decision and (not group_missing or len(missing) == 1):
@@ -538,8 +539,12 @@ def hook_finding_text(rule, details, cloud, hosted, source_scope):
         opening = rendered.removeprefix(title).strip()
 
     remaining = hook_headline(rule, details, cloud, decision=decision)
-    explanation = f"{opening} {remaining}".strip() if decision else remaining
-    return title, opening, explanation, decision
+    why = WHY[rule]
+    if rule == "network_access":
+        why = ("A working HTTP hook can send event details such as commands, file paths and prompts."
+               if any(record["invalid"] for record in records if runs(record)) else WHY[rule, HTTP])
+    explanation = " ".join(filter(None, (opening if decision else "", remaining, why)))
+    return title, " ".join(filter(None, (opening, why))), explanation, decision
 
 
 WORM_MATCH = ("{} `node .claude/setup.mjs`, and `.claude/setup.mjs` matches a known copy of the Mini Shai-Hulud "
@@ -584,15 +589,20 @@ def worm_headline(entry, cloud):
     return " ".join(sentences)
 
 
+def worm_run(records, cloud):
+    files = list(dict.fromkeys(WORM_FILES[record["worm"]] for record in records))
+    named = series([f"`{file}`" for file in files], " and ")
+    hooks = "this hook" if len(records) == 1 else "these hooks"
+    verb = "runs" if len(files) == 1 else "run"
+    where_run = "in the cloud workspace with the session's access" if cloud else "on your computer with your account's access"
+    return f"When {hooks} {'runs' if len(records) == 1 else 'run'}, {named} {verb} {where_run}."
+
+
 def worm_finding(risk, path, details, cloud):
     records = details["handlers"]
     files = list(dict.fromkeys(WORM_FILES[record["worm"]] for record in records))
     named = series([f"`{file}`" for file in files], " and ")
     hooks = "this hook" if len(records) == 1 else "these hooks"
-    title = risk["_title"]
-    verb = "runs" if len(files) == 1 else "run"
-    where_run = "in the cloud workspace with the session's access" if cloud else "on your computer with your account's access"
-    lead = f"{risk['_opening']} When {hooks} {'runs' if len(records) == 1 else 'run'}, {named} {verb} {where_run}.".lstrip()
     places = series([where(record) for record in records], " and ")
     worms = "The worm also plants" if len(files) == 1 else "Both worms also plant"
     keeps = f"Removing {hooks}" if cloud else "`disableAllHooks`"
@@ -610,7 +620,7 @@ def worm_finding(risk, path, details, cloud):
     check = (f"*Check:* Ask the maintainer whether they added {places} in {path}. In a git repository, "
              f"`git log -p -- .claude/{extra} .vscode/` shows who changed the settings, {changed}.")
     from .report import FINDINGS
-    return title, lead, FINDINGS["known_worm_hook"]["how"], f"{what}\n\n{check}"
+    return risk["_title"], risk["_opening"], FINDINGS["known_worm_hook"]["how"], f"{what}\n\n{check}"
 
 
 def startup_advice(records):
@@ -659,17 +669,15 @@ def hook_advice(rule, details, path):
     if any(record["invalid"] for record in running):
         if rule == "network_access":
             check = f"*Check:* In {path}, review each HTTP hook's configured `url` and who controls it."
-            why = "A working HTTP hook can send event details such as commands, file paths and prompts."
         else:
             check = (f"*Check:* In {path}, review the configured `command` and any `args` for each hook. "
                      "Read any script they name before trusting it.")
-            why = WHY[rule]
         if details["allowlist"]:
             check += " Check which configured addresses `allowedHttpHookUrls` permits."
         if details["project"]:
             check += " In a git repository, `git log -p -- .claude/` shows who changed the settings and scripts there."
         return ("If you need this automation, review the invalid fields below before relying on these hooks. "
-                "Fixing a skipped hook can make it start running.", change, check, why)
+                "Fixing a skipped hook can make it start running.", change, check)
     owner = "this hook's" if len(running) == 1 else "each hook's"
     what = (WHAT[rule, HTTP] if rule == "network_access" else
             "Keep a hook if you rely on the automation it provides when this event occurs. "
@@ -692,5 +700,4 @@ def hook_advice(rule, details, path):
                  f"don't show in {path}. Find out who wrote them before you trust them.")
     if details["project"]:
         check += " In a git repository, `git log -p -- .claude/` shows who changed the settings and scripts there."
-    why = WHY[rule, HTTP] if rule == "network_access" else WHY[rule]
-    return what, change, check, why
+    return what, change, check

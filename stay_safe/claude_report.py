@@ -26,6 +26,7 @@ from .rules import (
 from .claude_report_connections import (
     asks_note, bypass_turned_off, GRANT_LOCAL, granted_note, granting_hook, kubernetes_mcp_messages,
     match_installs, MCP_AFTER_TRUST, mcp_allow_text, MCP_ASKS_CORE, mcp_asks_wording, mcp_exception,
+    mcp_overridden, MCP_OVERRIDDEN, MCP_PROJECT_TRUST,
     mcp_finding_text, mcp_unread_names, MCP_WITHOUT_ASKING, monitor_headline, plugin_hooks,
 )
 from .claude_report_context import (
@@ -34,14 +35,14 @@ from .claude_report_context import (
     PROJECT_FOLDER_GAP, PROJECT_LOCAL_GAP, series,
 )
 from .claude_report_finding_text import (
-    blocked_allowance, blocked_elsewhere, COLON_EDIT, competing_rule_note, DATABASE_INSTRUCTION,
+    blocked_allowance, blocked_elsewhere, COLON_EDIT, COMMAND_MESSAGES, competing_rule_note, DATABASE_INSTRUCTION,
     deny_headline, finding_sentences, heading_id, PUSH_SETTINGS_DETAIL, READS, scope, SCOPED_DENY, WHY, WINDOWS_SANDBOX,
 )
 from .claude_report_findings import finding, headline, helper_words, sandbox_mode_change
 from .claude_report_hooks import (
     effect_entries, from_branch, goal_loop_hooks, hook_coverage, hook_conditions, hook_finding_text,
     keeps_working, local_hook_failure_context, SELECTED_WORM_GAP, SELECTED_WORM_STEP,
-    worm_headline,
+    worm_headline, worm_run,
 )
 from .claude_report_opening import (
     change_location, changes_markdown, finding_target, GROUP_LABELS, grouped_changes, NOTE, SharedConditions,
@@ -405,7 +406,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         elif entry["kind"] == "MCP server":
             risk["_title"], risk["explanation"], risk["advice"] = mcp_finding_text(entry, plugin_home)
         elif risk["rule"] == "known_worm_hook":
-            risk["explanation"] = worm_headline(entry, cloud)
+            risk["explanation"] = f"{worm_headline(entry, cloud)} {worm_run(entry['facts']['handlers'], cloud)}"
         elif entry["kind"] == "hook":
             details = entry["facts"]
             if from_branch(risk["rule"], details, cloud):
@@ -578,7 +579,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     listed = next((entry["source"] for entry in entries if from_mcp_file(entry["source"])
                    and entry["kind"] == "MCP server" and not entry["observations"][-1].startswith("rejected")), None)
     if first:
-        first["explanation"] += " " + MCP_WITHOUT_ASKING
+        first["_mcp_without_asking"] = True
     elif listed:
         position = next(index for index, entry in enumerate(entries) if entry["source"] == listed)
         entries.insert(position, {"id": f"{listed}:mcpServers", "source": listed, "name": "mcpServers",
@@ -677,8 +678,13 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     gap_advice = {gap: SELECTED_WORM_STEP for gap in gaps if SELECTED_WORM_GAP.search(gap)}
     unloaded_note = UNLOADED_SETTINGS_NOTE.format(", ".join(f"`{path}`" for path in unloaded_settings))
     changes = grouped_changes(risks, source_scopes, sandbox_edit_source)
+    shared_project_approval = sum(from_mcp_file(risk["entry"]) and MCP_AFTER_TRUST in risk["explanation"]
+                                  for risk in risks) > 1
     for risk in risks:
         risk.pop("_permission_change", None)
+        if from_mcp_file(risk["entry"]) and shared_project_approval and MCP_AFTER_TRUST in risk["explanation"]:
+            risk["explanation"] = risk["explanation"].replace(" approves it" + MCP_AFTER_TRUST, " lists this server as approved.")
+            risk["_shared_project_approval"] = True
         if "_title" in risk and "_opening" not in risk:
             risk["_opening"] = risk["explanation"]
             risk["explanation"] = f"{risk['_title']} {risk['_opening']}"
@@ -686,6 +692,11 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             risk["_title"], risk["_opening"] = finding_sentences(risk["explanation"])
         if risk["rule"] == ALLOWED_DOMAINS.id:
             risk["_title"] = risk["_title"].rstrip(".")
+        append_finding_explanation(risk, settings_file_read, cloud)
+        if risk.get("_shared_project_approval"):
+            risk["explanation"] += " " + MCP_PROJECT_TRUST
+        if risk.get("_mcp_without_asking"):
+            risk["explanation"] += " " + MCP_WITHOUT_ASKING
     parent_mcp_note = parent_note(mcp_labels)
     return {"format_version": 3, "harness": HARNESS, "provenance": provenance, "scope": report_scope + read_note + parent_mcp_note,
             "_discovered": discovered,
@@ -694,7 +705,6 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             "_sandbox_off": sandbox_off,
             "_sandbox_reads": sandbox_reads,
             "_sandbox_edit_source": sandbox_edit_source,
-            "_settings_file_read": settings_file_read,
             "_cloud": cloud,
             "_local_hook_check_requested": hook_check_requested,
             "_hosted": cloud or hosted,
@@ -721,12 +731,36 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             **({"managed_policy": managed_policy} if managed_policy else {})}
 
 
+def append_finding_explanation(risk, settings_file_read, cloud):
+    rule = risk["rule"]
+    if rule in (INSTRUCTED_PUSHES.id, INSTRUCTED_DATABASE.id, INSTRUCTED_ENV_READS.id,
+                INSTRUCTED_EDITS.id, INSTRUCTED_DELETES.id, INSTRUCTED_NETWORK.id, HOSTS.id, CREDENTIALS.id,
+                "approved_mcp_tools", "network_access", "configured_program", "computer_use"):
+        if "_decision" in risk:
+            return
+        name = risk["entry"].partition(":")[2]
+        why = WHY[rule]
+        if rule == INSTRUCTED_PUSHES.id:
+            why = why.format(PUSH_SETTINGS_DETAIL if settings_file_read else ".")
+        elif rule == "network_access" and (blocked := blocked_allowance(risk)):
+            why = ("Claude Code checks deny rules before allow rules, so this allow rule cannot permit WebFetch calls while "
+                   f"rule {blocked[1]} of `permissions.deny` stays.")
+        elif rule == "approved_mcp_tools" and mcp_overridden(risk["configured_evidence"]):
+            why = MCP_OVERRIDDEN
+        elif rule == "configured_program":
+            if name in COMMAND_MESSAGES and not cloud:
+                return
+            if name == "sshHostCommands":
+                why = "Changing an entry’s command or the script it calls changes what Desktop can run on your computer."
+        risk["explanation"] = f"{risk['explanation']} {why}"
+        if "_opening" in risk:
+            risk["_opening"] = " ".join(filter(None, (risk["_opening"], why)))
+
+
 def markdown(report, files=None):
     from .report import PLACE, count, made_by, mcp_server_tests_markdown, mcp_server_withholding_markdown, ordered
     files = {source: path for source, path in (files or {}).items() if path is not None}
     risks, gaps = ordered(report["risks"]), report["inspection_gaps"]
-    shared_project_approval = sum(from_mcp_file(risk["entry"]) and MCP_AFTER_TRUST in risk["explanation"]
-                                  for risk in risks) > 1
     sources = report["sources_read"]
     settings = [source for source in sources if source.startswith("settings-") or source == claude.MANAGED_SETTINGS_SOURCE]
     multiple_settings = len(settings) > 1
@@ -766,9 +800,6 @@ def markdown(report, files=None):
     else:
         lines += ["stay-safe found no Claude Code settings file to read.", ""]
     cloud = report.get("_cloud", False)
-    push_settings_detail = PUSH_SETTINGS_DETAIL
-    if not report.get("_settings_file_read", bool(sources)):
-        push_settings_detail = "."
     user_settings_location = report.get("_user_settings_location", DEFAULT_USER_SETTINGS_LOCATION)
     if cloud:
         lines += [CLOUD_CONTEXT, ""]
@@ -789,8 +820,7 @@ def markdown(report, files=None):
                                          hooks.get(risk["entry"]),
                                          report.get("_source_scopes", {}).get(source), cloud,
                                          report.get("_hosted", cloud), conditions=conditions,
-                                         shared_project_approval=shared_project_approval, finding_number=number,
-                                         push_settings_detail=push_settings_detail,
+                                         finding_number=number,
                                          user_settings_location=user_settings_location,
                                          sandbox_edit_path=sandbox_edit_path,
                                          change_reference=change_references.get(number))

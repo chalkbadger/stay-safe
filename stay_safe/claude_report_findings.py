@@ -14,12 +14,12 @@ from .rules import (
     USER_MANAGED_SETTINGS,
 )
 from .claude_report_connections import (
-    MCP_AFTER_TRUST, mcp_overridden, MCP_OVERRIDDEN, MCP_PROJECT_TRUST, MCP_WITHOUT_ASKING,
+    MCP_PROJECT_TRUST, MCP_WITHOUT_ASKING,
 )
 from .claude_report_context import DEFAULT_USER_SETTINGS_LOCATION, from_mcp_file
 from .claude_report_finding_text import (
-    blocked_allowance, blocked_elsewhere, COMMAND_MESSAGES, HEADLINES, LOCAL_COMMAND_USE,
-    PUSH_SETTINGS_DETAIL, read_why, READS, scope, WHAT, WHY,
+    COMMAND_MESSAGES, HEADLINES, LOCAL_COMMAND_USE,
+    READS, scope, WHAT,
 )
 from .claude_report_hooks import (
     BRANCH_CHECK, BRANCH_REVIEW, from_branch, GOAL_LOOP, hook_advice, KEEP_COPY, KEEP_LIMIT, keeps_working,
@@ -126,7 +126,7 @@ def helper_words(name, source_scope):
 
 
 def finding(risk, path, number, details=None, source_scope=None, cloud=False, hosted=False, *, conditions,
-            shared_project_approval, finding_number, push_settings_detail=PUSH_SETTINGS_DETAIL,
+            finding_number,
             user_settings_location=DEFAULT_USER_SETTINGS_LOCATION, sandbox_edit_path=None, change_reference=None):
     from .report import FINDINGS
     rule = risk["rule"]
@@ -175,60 +175,55 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
         return title, lead, how, step + (f" {risk['check']}" if "check" in risk else "")
     reliance = risk.get("project_reliance")
     what = risk["advice"] if "advice" in risk else WHAT[rule, scope(risk)]
-    why = read_why() if rule == READS else WHY.get((rule, scope(risk)), WHY.get(rule, ""))
-    if rule in (PROCESSES.id, PUSHES.id, DELETES.id, PEERS.id, FALLBACK.id, SOCKETS.id, UNIX_SOCKET.id,
-                EXCLUDED_COMMANDS.id, BROAD_WRITES.id, "commands_without_prompts", "saved_approval"):
-        why = ""
     if rule == "commands_without_prompts" and source_scope == "project":
         return (title, lead, FINDINGS[rule]["how"],
                 "*What to do:* Run `claude --version`. If the session uses bypass, change the setting or startup "
                 "flag that selects it for that version. Keep bypass only for work you intend to run unattended "
                 "with access you control." + (f"\n\n{what}" if "advice" in risk else ""))
     if risk["entry"].startswith("plugin-") and ":monitors." in risk["entry"]:
-        return (title, f"{lead} {why}", FINDINGS[rule]["how"], "\n\n".join([
+        return (title, lead, FINDINGS[rule]["how"], "\n\n".join([
             f"*What to do:* {risk['advice']}",
             "*Check:* In the plugin's cached `monitors/monitors.json`, this monitor's `command` is what it runs."]))
     if risk["entry"].startswith("plugin-") and ":mcpServers." in risk["entry"]:
-        return (title, f"{lead} {why}", FINDINGS[rule]["how"], "\n\n".join([
+        return (title, lead, FINDINGS[rule]["how"], "\n\n".join([
             f"*What to do:* {risk['advice']}",
             "*Check:* In the plugin's cached `.mcp.json`, this server's `command` and `args` are what it runs."]))
     if rule == "computer_use":
-        return (title, f"{lead} {why}", FINDINGS[rule]["how"], "\n\n".join([
+        return (title, lead, FINDINGS[rule]["how"], "\n\n".join([
             f"*What to do:* {risk['advice']}",
             f"*Check:* `enabledMcpServers` under this project's entry in `projects` in {path} lists `computer-use`, "
             "and `/mcp` in this project shows it as enabled."]))
     if risk["entry"].startswith(f"{LOCAL_MCP_SOURCE}:"):
         runs_what = ("`headersHelper` is the command it runs" if "`headersHelper`" in title
                      else "`command` and `args` are what it runs")
-        return (title, f"{lead} {why}", FINDINGS[rule]["how"], "\n\n".join([
+        return (title, lead, FINDINGS[rule]["how"], "\n\n".join([
             f"*What to do:* {risk['advice']}",
             f"*Check:* Under this project's entry in `projects` in {path}, this server's {runs_what}. If it names a "
             "script, check that file too."]))
     if risk["entry"].startswith(f"{USER_MCP_SOURCE}:"):
-        return (title, f"{lead} {why}", FINDINGS[rule]["how"], "\n\n".join([
+        return (title, lead, FINDINGS[rule]["how"], "\n\n".join([
             f"*What to do:* {risk['advice']}",
             f"*Check:* Under the top-level `mcpServers` in {path}, this server's `command` and `args` are what it "
             "runs. If they name a script, check that file too."]))
     if from_mcp_file(risk["entry"]):
         approval = lead
         startup = []
-        if shared_project_approval and MCP_AFTER_TRUST in approval:
-            approval = approval.replace(" approves it" + MCP_AFTER_TRUST, " lists this server as approved.")
+        if risk.get("_shared_project_approval"):
+            approval = approval.removesuffix(" " + MCP_PROJECT_TRUST)
             startup.append(MCP_PROJECT_TRUST)
-        if MCP_WITHOUT_ASKING in approval or conditions.has_first(MCP_WITHOUT_ASKING):
-            approval = approval.replace(" " + MCP_WITHOUT_ASKING, "")
+        if risk.get("_mcp_without_asking") or conditions.has_first(MCP_WITHOUT_ASKING):
             startup.append(MCP_WITHOUT_ASKING)
         if trust := risk.get("workspace_trust"):
             startup.append(trust)
         check = conditions.linked_check(startup, finding_number)
-        return (title, f"{approval} {why}", FINDINGS[rule]["how"], "\n\n".join([
+        return (title, approval, FINDINGS[rule]["how"], "\n\n".join([
             f"*What to do:* {risk['advice']}",
             f"*Check:* In {path}, this server's `command` and `args` are what it runs. If they name a script, "
             "check that file too." + (" In a git repository, `git log -p -- .mcp.json` shows who changed it."
                                       if path == f"`{MCP_FILE}`" else "") + check]))
     how = FINDINGS[rule]["how"]
     if details is not None:
-        what, change, check, why = hook_advice(rule, details, path)
+        what, change, check = hook_advice(rule, details, path)
         if "check" in risk:
             check += f" {risk['check']}"
         failure_note = conditions.hook_check(finding_number)
@@ -259,7 +254,7 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
             what = ("Check with your administrator before relying on this hook. Review the hook as described below "
                     "if it can run in another setup. " + what)
         if "from_plugin" in details:
-            return (title, f"{lead} {why}", how,
+            return (title, lead, how,
                     "\n\n".join(filter(None, [f"*What to do:* {details['plugin_advice']}", change,
                                                  f"*Check:*{failure_note}" if failure_note else ""])))
     elif rule == "configured_program":
@@ -288,7 +283,6 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
             change = (f"*Change it:* For an unused connection, remove only its entry from `sshHostCommands` in "
                       f"{path}. Remove `sshHostCommands` from {path} only if you want to drop every connection "
                       "command in this file.")
-            why = "Changing an entry’s command or the script it calls changes what Desktop can run on your computer."
             check = (f"*Check:* Read the `command` field in each connection under `sshHostCommands` in {path}. "
                      "If it calls a script, read that script before you trust it.")
         if PROJECT in risk["configured_evidence"]:
@@ -311,9 +305,7 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
         check = ("*Check:* Review `permissions.ask` and `permissions.deny` in your settings files, then scan again. "
                  "`.claude/settings.local.json`, `--settings` and managed settings can also hold rules stay-safe "
                  "doesn't read.")
-        if rule == INSTRUCTED_PUSHES.id:
-            why = why.format(push_settings_detail)
-        elif ENV_UNSURE in lead:
+        if rule == INSTRUCTED_DATABASE.id and ENV_UNSURE in lead:
             change = "*Change it:* Edit a settings file only when your check finds a rule missing."
     elif rule == INSTRUCTED_ENV_READS.id:
         change = ("*Change it:* Add the settings to `.claude/settings.json` to cover everyone who uses this project. "
@@ -347,7 +339,7 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
         check = (f"*Check:* Look at `allowUnixSockets` and `allowAllUnixSockets` under `sandbox.network` in {path}, "
                  "then scan again. Other settings files, `--settings` and managed settings can add sockets too.")
     elif rule in (EXCLUDED_COMMANDS.id, BROAD_WRITES.id):
-        return title, f"{lead} {why}", how, "\n\n".join([
+        return title, lead, how, "\n\n".join([
             f"*What to do:* {what}",
             f"*Check:* Review {risk['exception_locations']} locally, then scan again."])
     elif rule == FALLBACK.id:
@@ -357,7 +349,7 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
                  "`.claude/settings.local.json`, `--settings` and managed settings can also set it.")
     elif rule in (PROCESSES.id, PUSHES.id, DELETES.id, PLUGIN_INSTALLS.id):
         if rule == PUSHES.id and not risk["incidents"]:
-            why = how = ""
+            how = ""
         if change_reference and rule != PROCESSES.id:
             change, check = change_reference, None
         else:
@@ -367,7 +359,6 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
     elif rule == READS:
         for note in risk["_conditions"]:
             conditions.add("read", note, (finding_number, risk["entry"].partition(":")[0]))
-        lead = risk["_opening"]
         path = sandbox_edit_path or path
         change = (f"*Change it:* `sandbox` in {path}, or ask Claude Code: \"Edit {path} to set `sandbox.enabled` to "
                   "`true` and `sandbox.allowUnsandboxedCommands` to `false`; show only what you change.\"")
@@ -393,19 +384,8 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
         change = (f"*Change it:* rule {number} of `permissions.allow` in {path}, or ask Claude Code: \"Show me rule "
                   f"{number} of `permissions.allow` in {path} and remove it; show only what you change.\"")
         check = f"*Check:* Look at `permissions.allow` in {path}."
-        blocked = blocked_allowance(risk)
-        if rule == "approved_mcp_tools":
-            what = risk["advice"]
-            if mcp_overridden(risk["configured_evidence"]):
-                why = MCP_OVERRIDDEN
-        elif blocked and rule == "network_access":
-            what = risk["advice"]
-            why = (f"Claude Code checks deny rules before allow rules, so this allow rule cannot permit WebFetch calls while "
-                   f"rule {blocked[1]} of `permissions.deny` stays.")
-        elif "advice" in risk:
-            what = risk["advice"]
     if reliance:
-        why += f" {reliance}"
+        lead += f" {reliance}"
         how += f" {RELIANCE_HOW}"
-    return (title, f"{lead} {why}", how,
+    return (title, lead, how,
             "\n\n".join(part for part in (f"*What to do:* {what}", change, check) if part is not None))

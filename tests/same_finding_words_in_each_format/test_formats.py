@@ -1,6 +1,7 @@
 import json
 import re
 
+from scripts.report_size import findings, sentences
 from tests.support import ROOT, ConfigCase, run_home, without_rule_links
 
 
@@ -9,6 +10,12 @@ OPENING = "A cleanup command outside the Bash sandbox can stop programs it didn'
 
 
 class FormatTests(ConfigCase):
+    def assert_finding_opening(self, title, block, exported, sarif):
+        opening = re.split(r"(?m)^\*(?:How it has gone wrong|Evidence|What to do|Rule)", block, 1)[0]
+        for sentence in filter(None, sentences(f"{title}\n{opening}".replace("**", ""))):
+            self.assertIn(sentence.replace("`", ""), exported.replace("`", ""))
+            self.assertIn(sentence.replace("`", ""), sarif.replace("`", ""))
+
     # Why: #1345
     def test_auto_mode_cleanup_has_the_same_title_and_opening_in_each_format(self):
         config = self.config('{"permissions": {"defaultMode": "auto"}}', "settings.json")
@@ -79,13 +86,40 @@ class FormatTests(ConfigCase):
         result, = (item for item in json.loads(outputs["sarif"])["runs"][0]["results"]
                    if item["ruleId"] == "configured_program")
         message = result["message"]["text"]
-        with self.subTest(format="json"):
-            self.assertEqual(risk.get("title"), title)
-            self.assertTrue(risk["explanation"].startswith(opening), risk)
-            self.assertNotIn(title, risk["explanation"])
-            self.assertNotIn("can also block or change a matching tool call", risk["explanation"])
-        with self.subTest(format="sarif"):
-            self.assertTrue(message.startswith(f"{title} {opening}"), message)
+        (heading, block), = next(blocks for (rule, _), blocks in findings(
+            without_rule_links(outputs["markdown"])).items() if rule == "configured_program")
+        self.assertEqual(risk["title"], title)
+        self.assert_finding_opening(heading, block, f"{risk['title']} {risk['explanation']}", message)
+        self.assertNotIn(title, risk["explanation"])
+        self.assertNotIn("can also block or change a matching tool call", risk["explanation"])
         for text in (risk["explanation"], message):
             self.assertIn("`PreToolUse` (matcher group 1, hook 2)", text)
             self.assertIn("`PreToolUse` (matcher group 1, hook 3)", text)
+
+
+    # Why: #1345
+    def test_all_fixture_opening_sentences_appear_in_json_and_sarif(self):
+        for config in sorted((ROOT / "tests" / "report_size_fixtures").iterdir()):
+            if config.suffix not in (".json", ".toml"):
+                continue
+            agent = "claude" if config.name.startswith("cc-") else "codex"
+            outputs = {}
+            for fmt in ("markdown", "json", "sarif"):
+                run = run_home(self.root, "--agent", agent, "--config", str(config), "--format", fmt)
+                self.assertIn(run.returncode, (0, 2), run.stderr)
+                outputs[fmt] = run.stdout
+            markdown = findings(without_rule_links(outputs["markdown"]))
+            json_risks = {(risk["rule"], risk["entry"]): risk for risk in json.loads(outputs["json"])["risks"]}
+            sarif_risks = {(risk["ruleId"], risk["locations"][0]["logicalLocations"][0]["fullyQualifiedName"]):
+                           risk["message"]["text"] for risk in json.loads(outputs["sarif"])["runs"][0]["results"]}
+            self.assertEqual(markdown.keys(), json_risks.keys(), config.name)
+            self.assertEqual(markdown.keys(), sarif_risks.keys(), config.name)
+            for key, blocks in markdown.items():
+                with self.subTest(fixture=config.name, finding=key):
+                    (title, block), = blocks
+                    risk = json_risks[key]
+                    exported = " ".join(filter(None, (risk.get("title"), risk["explanation"])))
+                    self.assert_finding_opening(title, block, exported, sarif_risks[key])
+                    if config.name == "cc-hooks-mcp.json" and key[0] == "configured_program":
+                        self.assertNotIn("can also block or change a matching tool call", exported)
+                        self.assertNotIn("can also block or change a matching tool call", sarif_risks[key])
