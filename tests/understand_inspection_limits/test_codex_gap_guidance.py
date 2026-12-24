@@ -9,7 +9,7 @@ from stay_safe import codex, report
 
 
 class CodexGapGuidanceTests(unittest.TestCase):
-    # Why: #1331
+    # Why: #1331, #1349
     def test_codex_reader_gaps_get_guidance_with_the_exception_in_1335(self):
         calls = set()
         emitted = set()
