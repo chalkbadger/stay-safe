@@ -45,7 +45,7 @@ class SandboxSummary(ConfigCase):
         return run.stdout.split("stay-safe read", 1)[0]
 
     # Why: #588, #1282
-    def test_count_is_followed_by_the_sandbox_consequence_and_edit(self):
+    def test_opening_gives_the_sandbox_step_or_the_sandbox_off_paragraph(self):
         for user, project, has_step, has_paragraph in (
             ("{}", None, True, False),
             ('{"sandbox":{"enabled":false}}', "{}", True, False),
@@ -71,6 +71,7 @@ class SandboxSummary(ConfigCase):
                 self.assertIn(f"{SANDBOX_STEP} and `sandbox.allowUnsandboxedCommands` to `false` "
                               "in `~/.claude/settings.json`", section(run.stdout, "What to change"))
                 self.assertEqual(opening.count(SANDBOX_STEP), 1)
+                self.assertEqual(opening.count("`sandbox.enabled`"), 1)
                 self.assertNotIn("leave " + SANDBOX_PARAGRAPH, opening)
 
     # Why: #1282
