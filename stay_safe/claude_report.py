@@ -515,6 +515,9 @@ GAPS = {
     claude.CREDENTIAL_FILES_LIST: (
         f"**Not checked: `{claude.CREDENTIAL_FILES}`.** It needs a list of entries.",
         "Make it a list of objects with `path` and `mode`, or remove it."),
+    claude.CREDENTIAL_FILES_UNCHECKED: (
+        f"**Not checked: `{claude.CREDENTIAL_FILES}`.**",
+        'Review entries without `"mode": "deny"`.'),
     ALLOW_READ_LIST: (
         "**Not checked: `sandbox.filesystem.allowRead`.** It needs a list of paths.", ALLOW_READ_REPAIR),
     DENY_WRITE_LIST: (
@@ -2933,13 +2936,18 @@ def read_block_sentence(subject, facts, place=None):
                     f"{series(names, ' and ')} as blocked for sandboxed commands.")
     else:
         status = {kind: read_status(kind, facts, place, denies, placed, unplaced) for kind, _, _ in kinds}
+        unchecked = [path for fact in facts for path in fact["credential_unchecked"]]
+        for kind, result in status.items():
+            if (result[0] == "missing"
+                    and read_status(kind, (), place, unchecked, (), ())[0] == "blocked"):
+                status[kind] = "credential_unchecked", False, False
         if invalid_allow:
             status = {kind: ("invalid_allow", False, False) if result[0] == "blocked" else result
                       for kind, result in status.items()}
         pick = lambda *wanted: [label for kind, label, _ in kinds if status[kind][0] in wanted]
         blocked, open_kinds = pick("blocked"), pick("missing", "reopened")
         by_field = deny_status_by_field(facts, place, kinds, placed, unplaced)
-        unsure = pick("allow", "allow_case", "bare", "invalid_allow")
+        unsure = pick("allow", "allow_case", "bare", "invalid_allow", "credential_unchecked")
         reopened = pick("reopened")
         missing = [entry for kind, _, entry in kinds if status[kind][0] == "missing" and kind != "project"]
         if blocked:
@@ -2953,6 +2961,8 @@ def read_block_sentence(subject, facts, place=None):
         elif open_kinds:
             text = (start + "but `sandbox.filesystem.denyRead` doesn't block sandboxed commands from reading "
                     f"{series(open_kinds, ' or ')}.")
+        elif pick("credential_unchecked"):
+            text = start + f"but stay-safe couldn't confirm that it blocks {series(unsure, ' or ')}."
         else:
             fields = status_fields(by_field, status, lambda result: result[0] != "missing")
             source = setting_names(fields) or "`sandbox.filesystem.denyRead`"
