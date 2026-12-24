@@ -2265,7 +2265,7 @@ Tests: [test_command_hook_failure.py](../tests/see_what_my_hooks_can_do/test_com
 - The report warns that a hook ending in `|| true` lets crashes through. <!-- test_hook_exit_code_hidden.py::test_a_command_that_always_exits_zero_says_a_crash_lets_the_call_through_and_what_to_change -->
 - A plugin hook whose command ends in `|| true` says to ask the plugin's author to change it. <!-- test_hook_exit_code_hidden.py::test_a_plugin_hook_that_always_exits_zero_asks_its_author_for_the_change -->
 - A command whose exit status still reaches Claude Code gets the usual failure advice. <!-- test_hook_exit_code_hidden.py::test_other_endings_and_shells_keep_the_failure_advice -->
-- For a command ending in `|| true`, the report shows only that ending. <!-- test_hook_exit_code_hidden.py::test_the_headline_counts_and_exit_status_stay_and_only_the_ending_of_the_command_is_shown -->
+- For a command ending in `|| true`, the report shows only that ending. The JSON scope and full scope guide name the endings the report can show. <!-- test_hook_exit_code_hidden.py::test_the_headline_counts_and_exit_status_stay_and_only_the_ending_of_the_command_is_shown -->
 - A pre-tool HTTP hook's entry says whether a failed service blocks the call. <!-- test_claude_hook_timeout.py::test_a_pretooluse_http_hook_says_what_happens_when_it_fails -->
 - Two HTTP hooks with different `onFailure` values each say what their own failure does. <!-- test_claude_hook_timeout.py::test_each_http_hook_says_what_its_own_failure_does -->
 - An invalid or turned-off HTTP hook, or one on `PostToolUse` or `PermissionRequest`, gets no failure sentence. <!-- test_claude_hook_timeout.py::test_an_invalid_turned_off_or_other_event_http_hook_says_nothing_about_failure -->
@@ -2726,7 +2726,7 @@ Tests: [test_local_mcp_servers.py](../tests/see_what_plugins_and_mcp_servers_add
 - I add local servers in other projects, and Markdown and JSON show only their count, with no path or server name in Markdown, JSON or SARIF. <!-- test_local_mcp_servers.py::test_other_projects_servers_appear_only_as_a_count -->
 - I make `projects`, this project's entry or its `mcpServers` something other than an object, and I get one gap and no local servers. <!-- test_local_mcp_servers.py::test_an_unusable_projects_value_or_project_entry_gives_one_gap_and_no_local_servers -->
 - When this project's entry is `false`, I still see the server count for other projects. <!-- test_local_mcp_servers.py::test_a_malformed_current_entry_keeps_the_count_from_other_projects -->
-- I see that discovery counts entries in other projects' `mcpServers`. <!-- test_local_mcp_servers.py::test_a_malformed_current_entry_keeps_the_count_from_other_projects -->
+- The JSON scope and full scope guide explain that discovery counts entries in other projects' `mcpServers`. <!-- test_local_mcp_servers.py::test_a_malformed_current_entry_keeps_the_count_from_other_projects -->
 - I remove `.git/HEAD` from a repository, and I get one `local-mcp` gap naming its git metadata and no local servers. <!-- test_local_mcp_servers.py::test_unreadable_git_metadata_gives_one_gap_naming_it_and_no_local_servers -->
 
 ### Claude Code MCP servers `~/.claude.json` turns on or off for this project
@@ -2786,7 +2786,7 @@ Tests: [test_project_mcp_servers.py](../tests/see_what_plugins_and_mcp_servers_a
 - `enabledMcpjsonServers` naming one server approves only that one, and the other still asks. <!-- test_project_mcp_servers.py::test_enabled_mcpjson_servers_approves_only_the_named_server -->
 - A server in `disabledMcpjsonServers` is marked rejected with no finding, even when all are approved. <!-- test_project_mcp_servers.py::test_a_rejected_server_has_no_finding_even_when_every_server_is_approved -->
 - Markdown setup names the rejected server's configured program and the file that rejects it, with no claim that it starts. <!-- test_project_mcp_servers.py::test_a_rejected_server_has_no_finding_even_when_every_server_is_approved -->
-- With three servers, the note that `claude -p` starts them without asking appears once. <!-- test_project_mcp_servers.py::test_shared_sentences_appear_once_in_a_report_with_three_servers -->
+- With three servers, the note that `claude -p` starts them without asking appears once. The JSON scope and full scope guide each explain which other settings can approve or reject them. <!-- test_project_mcp_servers.py::test_shared_sentences_appear_once_in_a_report_with_three_servers -->
 - With three project-approved servers, I see once what folder trust changes about startup and what stay-safe found about recorded trust. <!-- test_project_mcp_servers.py::test_three_project_approved_servers_share_the_trust_explanation -->
 - From a server's Check, I can follow links to the shared startup conditions that apply to it. <!-- test_project_mcp_servers.py::test_server_checks_link_to_the_shared_startup_conditions_that_apply -->
 - The note about starting servers without asking appears once, in the first finding. <!-- test_project_mcp_servers.py::test_the_shared_sentence_opens_the_first_finding_shown_and_skips_rejected_servers -->
