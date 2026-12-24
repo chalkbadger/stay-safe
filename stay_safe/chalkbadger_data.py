@@ -175,7 +175,8 @@ def lower_bound_warning_state(warning, ecosystem, bound):
     for version in versions:
         if not pattern.fullmatch(version) or compare_with_release(ecosystem, version, release) not in excluded_orders:
             return "unknown"
-    if lower_bound_excludes_warning(ecosystem, bound, fixed, warning.get("affected")):
+    affected = warning.get("affected") if warning["complete"] else None
+    if lower_bound_excludes_warning(ecosystem, bound, fixed, affected):
         return "not affected"
     return "unknown"
 

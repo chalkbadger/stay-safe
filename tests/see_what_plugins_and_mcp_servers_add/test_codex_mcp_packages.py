@@ -654,16 +654,25 @@ class CodexMcpPackageTests(ConfigCase):
     def test_chalkbadger_lower_bounds_exclude_the_range_and_each_listed_release(self):
         data = json.loads((ROOT / "stay_safe" / "stay-safe-v1.json").read_bytes())
         warning = next(row for row in data["warnings"] if row["id"] == "CBW-2026-0009")
-        warning.update(affected="<=1.1.7", fixed=None)
-        exact = {**warning, "id": "CBW-2026-0999", "affected": "==1.1.7", "fixed": "1.2.0",
-                 "versions": ["1.1.7", "1.1.9"], "url": "https://chalkbadger.com/#warnings/CBW-2026-0999"}
-        data["warnings"].append(exact)
+        warning.update(affected="<=1.1.7", fixed=None, versions=["1.1.6"])
+        for warning_id, affected, versions in (
+            ("CBW-2026-0996", "<=1.1.7", ["1.1.6"]),
+            ("CBW-2026-0997", "==1.1.7", ["1.1.6"]),
+            ("CBW-2026-0998", "<1.1.7", ["1.1.6"]),
+            ("CBW-2026-0999", "==1.1.7", ["1.1.7", "1.1.9"]),
+        ):
+            data["warnings"].append({**warning, "id": warning_id, "affected": affected, "versions": versions,
+                                     "complete": True, "url": f"https://chalkbadger.com/#warnings/{warning_id}"})
         path = self.root / "lower-bound-data.json"
         path.write_text(json.dumps(data), encoding="utf-8")
         mysql = "awslabs.mysql-mcp-server"
         cases = {
-            "inclusive": ("uvx", f"{mysql}>=1.1.7", "CBW-2026-0009", "unknown"),
-            "exclusive": ("uvx", f"{mysql}>1.1.7", "CBW-2026-0009", "not affected"),
+            "incomplete": ("uvx", f"{mysql}>1.1.7", "CBW-2026-0009", "unknown"),
+            "closed_inclusive": ("uvx", f"{mysql}>=1.1.7", "CBW-2026-0996", "unknown"),
+            "closed_exclusive": ("uvx", f"{mysql}>1.1.7", "CBW-2026-0996", "not affected"),
+            "exact_inclusive": ("uvx", f"{mysql}>=1.1.7", "CBW-2026-0997", "unknown"),
+            "exact_exclusive": ("uvx", f"{mysql}>1.1.7", "CBW-2026-0997", "not affected"),
+            "open_inclusive": ("uvx", f"{mysql}>=1.1.7", "CBW-2026-0998", "not affected"),
             "listed": ("uvx", f"{mysql}>=1.1.9", "CBW-2026-0999", "unknown"),
             "beyond_list": ("uvx", f"{mysql}>1.1.9", "CBW-2026-0999", "not affected"),
         }
