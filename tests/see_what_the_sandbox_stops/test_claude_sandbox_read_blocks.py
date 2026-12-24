@@ -265,16 +265,40 @@ class SandboxReadBlocks(ConfigCase):
         self.assertIn("`sandbox.credentials.files` entries ending in `/` block reads only from Claude Code "
                       "v2.1.224, so on earlier versions sandboxed commands can still read `~/.aws`.", opening)
 
-    # Why: #1238
+    # Why: #1299
     def test_mask_and_other_entries_do_not_count_as_read_blocks(self):
-        entries = [{"path": "~/.ssh", "mode": "mask"}, {"path": "~/.aws"}, "~/**/.env"]
-        opening = self.opening(self.run_scan(sandbox(credentials={"files": entries})))
-        self.assertIn(NONE, opening)
-        self.assertNotIn("didn't check whether", opening)
+        mixed = [{"path": "~/.ssh", "mode": "mask"}, {"path": "~/.aws"}, MARKER]
+        for entries in ([{"path": MARKER, "mode": "mask"}], [{"path": MARKER}], [MARKER], mixed):
+            with self.subTest(entries=entries):
+                run = self.run_scan(sandbox(credentials={"files": entries}))
+                self.assertEqual(run.stdout.count("**Not checked: `sandbox.credentials.files`.**"), 1)
+                self.assertEqual(run.returncode, 2)
+                self.assertNotIn(MARKER, run.stdout)
 
-    # Why: #1238
+        opening = self.opening(self.run_scan(sandbox(credentials={"files": mixed})))
+        self.assertIn("doesn't block sandboxed commands from reading `.env` files in your home folder.", opening)
+        self.assertIn("stay-safe couldn't confirm that it blocks `~/.ssh` or `~/.aws`.", opening)
+        self.assertIn("add `~/**/.env` to `sandbox.filesystem.denyRead`.", opening)
+        self.assertNotIn("blocks sandboxed commands from reading", opening)
+
+    # Why: #1299
+    def test_masked_env_paths_are_unconfirmed_alongside_a_credential_deny(self):
+        entries = [{"path": "~/.ssh", "mode": "deny"}, {"path": "~/**/.env", "mode": "mask"}]
+        project = {"sandbox": {"credentials": {"files": [{"path": "**/.env", "mode": "mask"}]}}}
+        opening = self.opening(self.run_scan(sandbox(credentials={"files": entries}), project))
+        self.assertIn("`sandbox.credentials.files` blocks sandboxed commands from reading `~/.ssh`, but not `~/.aws`.",
+                      opening)
+        self.assertIn("stay-safe couldn't confirm that it blocks `.env` files in your home folder or `.env` files "
+                      "in this project.", opening)
+        self.assertIn("add `~/.aws` to `sandbox.filesystem.denyRead`.", opening)
+        self.assertNotIn("add `**/.env`", opening)
+
+    # Why: #1299
     def test_disabled_filesystem_isolation_clears_credential_file_blocks(self):
         entries = [{"path": path, "mode": "deny"} for path in ("~/.ssh", "~/.aws")]
+        opening = self.opening(self.run_scan(sandbox({"disabled": False}, credentials={"files": entries})))
+        self.assertIn("`sandbox.credentials.files` blocks sandboxed commands from reading `~/.ssh` and `~/.aws`, "
+                      "but not `.env` files in your home folder.", opening)
         opening = self.opening(self.run_scan(sandbox({"disabled": True}, credentials={"files": entries})))
         self.assertIn(DISABLED, opening)
         self.assertNotIn("blocks sandboxed commands from reading", opening)
