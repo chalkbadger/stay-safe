@@ -25,7 +25,7 @@ class Deletes(ConfigCase):
         self.assertEqual(len(warnings), 1, "Expected one auto_mode_deletes finding")
         return warnings[0]
 
-    # Why: #954
+    # Why: #954, #1280
     def test_auto_mode_warns_and_shows_the_ask_rule_in_each_format(self):
         for enabled in (True, False):
             report = self.selected({**AUTO, "sandbox": {"enabled": enabled, "allowUnsandboxedCommands": False}})
@@ -54,11 +54,8 @@ class Deletes(ConfigCase):
                     classifier = "a classifier, not you, approves Bash commands"
                     if output in ("json", "sarif"):
                         consequence = "Even with the sandbox on, they can delete files in the folder you're working in."
-                    elif output in ("markdown", "html"):
-                        consequence = "Bash can delete files in your working folder even with the sandbox on."
-                        self.assertEqual(shown.count(classifier), 1)
                     else:
-                        consequence = "In auto mode, Bash commands can delete files in your working folder, even with the sandbox on."
+                        consequence = "Bash can delete files in your working folder even with the sandbox on."
                         self.assertEqual(shown.count(classifier), 1)
                     for phrase in (classifier, consequence,
                                    "Bash(rm *)", "permissions.ask", "match the command as written",

@@ -239,6 +239,10 @@ Tests: [test_overview.py](../tests/overview_lists_findings_first/test_overview.p
 - Credential helper, file suggestion and status line titles name where each command comes from. <!-- test_overview.py::test_claude_command_titles_name_the_source_and_trigger -->
 
 - When I scan the auto-mode fixture in Markdown, I see the mode and sandbox sentences once above the grouped findings. <!-- test_claude_opening.py::test_auto_markdown_moves_the_conditions_and_links_each_title_once -->
+- When I scan the auto-mode report-size fixture in the terminal, I see the mode and sandbox sentences once above the grouped findings. <!-- test_terminal.py::test_claude_size_fixtures_open_with_abilities_and_changes_and_show_titles_once -->
+- When I scan the Claude Code report-size fixtures in the terminal, I see What Claude can do without asking you, then What to change. <!-- test_terminal.py::test_claude_size_fixtures_open_with_abilities_and_changes_and_show_titles_once -->
+- The Claude Code report-size fixtures have no Fix first section in the terminal. <!-- test_terminal.py::test_claude_size_fixtures_open_with_abilities_and_changes_and_show_titles_once -->
+- In the terminal reports for those fixtures, each numbered opening title appears once. <!-- test_terminal.py::test_claude_size_fixtures_open_with_abilities_and_changes_and_show_titles_once -->
 - When I scan the auto-mode fixture in Markdown, I see each consequence once as a link to its numbered details. <!-- test_claude_opening.py::test_auto_markdown_moves_the_conditions_and_links_each_title_once -->
 - When I scan the auto and default fixtures, I see short consequences with a shared mode condition that names the findings it covers. <!-- test_claude_opening.py::test_short_shell_consequences_show_which_lines_depend_on_auto_mode -->
 - When I scan a sandboxed auto-mode file without a credential finding, the opening still tells me which shell findings depend on that mode. <!-- test_claude_opening.py::test_sandboxed_auto_without_the_read_warning_still_scopes_auto_mode -->

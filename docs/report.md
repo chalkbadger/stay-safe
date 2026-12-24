@@ -6,8 +6,8 @@ Use `--format markdown` for Markdown or `--save` for a formatted HTML page.
 ## The parts of a report
 
 The report opens with counts for findings and unchecked items. When stay-safe finds a setting that prevents Codex from loading the file, it counts it under **Problems in your config file** and shows how to fix it. If the file leaves `sandbox_mode` unset, the opening points to the [Codex CLI session status](https://developers.openai.com/codex/cli/slash-commands#inspect-the-session-with-status) for writable folders.
-When Codex has findings, **Fix first** puts up to three fixes below the counts.
-When Claude Code has findings, Markdown and the saved page open with **What Claude can do without asking you** and **What to change**.
+For Codex reports only, **Fix first** puts up to three fixes below the counts when there are findings.
+When Claude Code has findings, the terminal, Markdown and the saved page open with **What Claude can do without asking you** and **What to change**.
 The first section puts the mode and sandbox context above the numbered finding titles. The second combines fixes that edit the same permission list in the same settings file and links the findings with individual fixes. In Claude Code JSON, the finding numbers in `grouped_changes` are 1-based positions in `risks` for both grouped edits and individual fixes.
 
 The Codex introduction gives the files stay-safe read, the number of findings in each

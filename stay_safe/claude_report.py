@@ -3950,19 +3950,9 @@ def read_context(explanation):
     return mode, READ_SANDBOX_CHECK[state]
 
 
-def read_conditions(mode, sandbox, stated):
-    if AUTO_BASH_APPROVAL in mode:
-        if AUTO_BASH_APPROVAL in stated:
-            mode = mode.partition(", where ")[0] + "."
-        stated.add(AUTO_BASH_APPROVAL)
-    mode_note, sandbox_note = (note if note not in stated else "" for note in (mode, sandbox))
-    stated.update((mode, sandbox))
-    return mode_note, sandbox_note
-
-
-def finding(risk, path, number, details=None, source_scope=None, cloud=False, hosted=False, *, stated,
+def finding(risk, path, number, details=None, source_scope=None, cloud=False, hosted=False, *, stated, opening_conditions,
             shared_project_approval, push_settings_detail=PUSH_SETTINGS_DETAIL,
-            user_settings_location=DEFAULT_USER_SETTINGS_LOCATION, opening_conditions=None, failure_notes=""):
+            user_settings_location=DEFAULT_USER_SETTINGS_LOCATION, failure_notes=""):
     from .report import FINDINGS
     rule = risk["rule"]
     if rule == CLAUDE_STARTUP.id:
@@ -4262,28 +4252,17 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
         key = "deny" if rule == PROCESSES.id else "ask"
         change = f"*Change it:* Edit `permissions.{key}` in {path}. Keep any existing entries."
         check = f"*Check:* Review `permissions.ask` and `permissions.deny` in {path}, then scan again."
-        if rule == DELETES.id and AUTO_BASH_APPROVAL not in stated:
-            note = f"In auto mode, {AUTO_BASH_APPROVAL}."
-            if opening_conditions is None:
-                check += f" {note}"
-            stated.add(AUTO_BASH_APPROVAL)
     elif rule == READS:
-        mode, sandbox = read_context(title)
-        mode_note, sandbox_note = read_conditions(mode, sandbox, stated)
-        conditions = (mode_note, sandbox_note)
-        if opening_conditions is not None:
-            for note in (mode, sandbox):
-                if note:
-                    opening_conditions.setdefault(note, []).append(risk["entry"].partition(":")[0])
-            conditions = ()
+        for note in read_context(title):
+            if note:
+                opening_conditions.setdefault(note, []).append(risk["entry"].partition(":")[0])
         title = READ_TITLE
         lead = f"**{title}** {READ_REACH}"
         change = (f"*Change it:* `sandbox` in {path}, or ask Claude Code: \"Edit {path} to set `sandbox.enabled` to "
                   "`true` and `sandbox.allowUnsandboxedCommands` to `false`; show only what you change.\"")
         check = (f"*Check:* Look for `enabled` and `allowUnsandboxedCommands` under `sandbox` in {path}. "
                  "`.claude/settings.local.json`, `--settings` and managed settings can change them."
-                 + (f" {risk['check']}" if "check" in risk else "")
-                 + "".join(f" {note}" for note in conditions if note))
+                 + (f" {risk['check']}" if "check" in risk else ""))
     elif rule == "commands_without_prompts":
         change = (f"*Change it:* `permissions.defaultMode` in {path}, or ask Claude Code: \"Edit {path} to set "
                   f"`permissions.defaultMode` to `default`; show only what you change.\"")
@@ -5005,8 +4984,8 @@ def bash_allow_opening(risk, lead, path):
     return f"Matching Bash commands can skip prompts when {allowance} applies.", lead
 
 
-def markdown(report, files=None, *, opening=True):
-    from .report import PLACE, count, fix_first, fix_line, made_by, mcp_server_tests_markdown, mcp_server_withholding_markdown, ordered
+def markdown(report, files=None):
+    from .report import PLACE, count, made_by, mcp_server_tests_markdown, mcp_server_withholding_markdown, ordered
     files = {source: path for source, path in (files or {}).items() if path is not None}
     risks, gaps = ordered(report["risks"]), report["inspection_gaps"]
     shared_project_approval = sum(from_mcp_file(risk["entry"]) and MCP_AFTER_TRUST in risk["explanation"]
@@ -5027,7 +5006,7 @@ def markdown(report, files=None, *, opening=True):
     for number, source in enumerate(sandbox_off):
         if source is not None:
             subject = f"`{source}` leaves"
-        elif opening and multiple_settings:
+        elif multiple_settings:
             names = series([f"`{files.get(setting, setting)}`" for setting in settings], " and ")
             subject = f"The settings in {names} leave"
         else:
@@ -5053,7 +5032,7 @@ def markdown(report, files=None, *, opening=True):
     user_settings_location = report.get("_user_settings_location", DEFAULT_USER_SETTINGS_LOCATION)
     if cloud:
         lines += [CLOUD_CONTEXT, ""]
-    blocks, titles, fixes, stated = [], [], [], set()
+    blocks, titles, stated = [], [], set()
     hooks = report.get("_hooks", {})
     notes_by_entry = {
         risk["entry"]: hook_failure_notes(hooks[risk["entry"]])
@@ -5064,8 +5043,8 @@ def markdown(report, files=None, *, opening=True):
     for notes in notes_by_entry.values():
         for note in notes:
             note_counts[note] = note_counts.get(note, 0) + 1
-    change_lines = changes_markdown(report, risks, files, stated) if opening and risks else []
-    conditions = {} if opening else None
+    change_lines = changes_markdown(report, risks, files, stated) if risks else []
+    conditions = {}
     auto_findings = {}
     bypass_sources = set()
     for number, risk in enumerate(risks, 1):
@@ -5080,19 +5059,16 @@ def markdown(report, files=None, *, opening=True):
                                          push_settings_detail=push_settings_detail,
                                          user_settings_location=user_settings_location, opening_conditions=conditions,
                                          failure_notes=failure_notes)
-        if opening:
-            step = bash_limit_once(step, stated)
-            title, lead = opening_title(title, lead, path)
-            if risk["rule"] == "commands_without_prompts" and title.startswith("This file selects bypassPermissions"):
-                bypass_sources.add(source)
-            lead = opening_lead(risk["rule"], lead)
-            if (risk["rule"] in AUTO_OPENING_RULES or
-                    risk["rule"] == GLOBAL_INSTRUCTIONS.id and title.startswith("When this setting starts Claude Code in `auto`")):
-                auto_findings.setdefault(source, []).append(number)
-            if PLACE[risk["rule"]][0] == 1:
-                title, lead = shell_opening(risk, title, lead, f"`{files.get(source, source)}`", multiple_settings)
-        else:
-            fixes.append(fix_line(title, finding_target(number), step))
+        step = bash_limit_once(step, stated)
+        title, lead = opening_title(title, lead, path)
+        if risk["rule"] == "commands_without_prompts" and title.startswith("This file selects bypassPermissions"):
+            bypass_sources.add(source)
+        lead = opening_lead(risk["rule"], lead)
+        if (risk["rule"] in AUTO_OPENING_RULES or
+                risk["rule"] == GLOBAL_INSTRUCTIONS.id and title.startswith("When this setting starts Claude Code in `auto`")):
+            auto_findings.setdefault(source, []).append(number)
+        if PLACE[risk["rule"]][0] == 1:
+            title, lead = shell_opening(risk, title, lead, f"`{files.get(source, source)}`", multiple_settings)
         if "workspace_trust" in risk and not from_mcp_file(risk["entry"]):
             lead += f"\n\n{risk['workspace_trust']}"
         if "state_note" in risk:
@@ -5116,14 +5092,11 @@ def markdown(report, files=None, *, opening=True):
             kind = "permission mode" if risk["entry"] == claude_startup.LIVE_BYPASS else "start-up option"
         elif risk["rule"] in (MANAGED_SETTINGS_MODE.id, *WINDOWS_MANAGED_RULES):
             kind = "policy access"
-        if opening:
-            lead = lead.strip()
+        lead = lead.strip()
         blocks.append("\n\n".join([
-            f"### {HARNESS} finding {number}", *([lead] if lead or not opening else []), evidence, step,
+            f"### {HARNESS} finding {number}", *([lead] if lead else []), evidence, step,
             f"*Rule {rule} · {kind} "
             f"`{risk['entry']}` = `{'; '.join(risk['configured_evidence'])}`*"]))
-    if not opening:
-        lines[after_counts:after_counts] = fix_first(risks, fixes)
     overview = []
     invalid_program = any(risk["rule"] == "configured_program" and
                           any(record["invalid"] for record in report.get("_hooks", {}).get(risk["entry"], {}).get("handlers", []))
@@ -5147,14 +5120,11 @@ def markdown(report, files=None, *, opening=True):
         overview.append(f"{number}. [{title}](#{finding_target(number)}){status}")
     if risks:
         overview.append("")
-        if opening:
-            lines[after_counts:after_counts] = ["## What Claude can do without asking you", "",
-                                                *context_markdown(conditions, files, multiple_settings, bypass_sources, sandbox_off,
-                                                                  auto_findings, report["catalog"]),
-                                                *overview,
-                                                *change_lines]
-        else:
-            lines.extend(overview)
+        lines[after_counts:after_counts] = ["## What Claude can do without asking you", "",
+                                            *context_markdown(conditions, files, multiple_settings, bypass_sources, sandbox_off,
+                                                              auto_findings, report["catalog"]),
+                                            *overview,
+                                            *change_lines]
     if gaps:
         lines += [f"{count(len(gaps), 'thing', 'things')} not checked: see [Not checked]"
                   f"(#{heading_id(f'{HARNESS} not checked')}).", ""]
@@ -5171,8 +5141,7 @@ def markdown(report, files=None, *, opening=True):
     if gaps:
         by_id = {entry["id"]: entry for entry in report["catalog"]}
         gap_details = gap_blocks(gaps, files, by_id, report.get("gap_notes", {}))
-        if opening:
-            gap_details = [bash_limit_once(detail, stated) for detail in gap_details]
+        gap_details = [bash_limit_once(detail, stated) for detail in gap_details]
         lines += [NOT_CHECKED, "", "\n\n---\n\n".join(gap_details), ""]
     else:
         lines += ["stay-safe checked every Claude Code setting it supports in the files it read.", ""]

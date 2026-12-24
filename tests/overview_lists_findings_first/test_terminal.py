@@ -4,6 +4,7 @@ import io
 import json
 import os
 import pty
+import re
 import subprocess
 import sys
 import termios
@@ -55,6 +56,59 @@ class TerminalTests(ConfigCase):
             if slave is not None:
                 os.close(slave)
             os.close(master)
+
+    def fixture_terminal(self, name, agent):
+        out, err = io.StringIO(), io.StringIO()
+        fixture = ROOT / "tests" / "report_size_fixtures" / name
+        with patch.object(out, "isatty", return_value=True), patch("sys.stdout", out), patch("sys.stderr", err), \
+                patch("socket.socket", side_effect=AssertionError("A fixture scan tried to access the network")):
+            status = cli.main(["--agent", agent, "--config", str(fixture)])
+        return status, out.getvalue(), err.getvalue()
+
+    # Why: #1280
+    def test_claude_size_fixtures_open_with_abilities_and_changes_and_show_titles_once(self):
+        read = "Unsandboxed Bash commands can read your credentials and change or delete your files."
+        shell = (
+            read,
+            "Claude can stop your programs or end your desktop session.",
+            "Claude can push to any branch (including the default branch), open pull requests and try publishing releases.",
+            "Bash can delete files in your working folder even with the sandbox on.",
+        )
+        expected = {
+            "cc-auto": (2, (*shell, "Claude can rewrite ~/.claude/CLAUDE.md without asking.",
+                            "Your other Claude sessions can trigger commands matching your Bash allow rules without classifier checks.",
+                            "Bash can skip prompts when a command starts with npm and allow rule 1 applies.")),
+            "cc-bypass": (2, ("Claude can skip permission prompts when this file selects bypassPermissions.", read,
+                              "Claude can rewrite ~/.claude/CLAUDE.md without asking when this file starts it in bypassPermissions.")),
+            "cc-default": (0, (*shell, "Claude can rewrite ~/.claude/CLAUDE.md without asking in built-in auto mode.")),
+            "cc-hooks-mcp": (2, ("Hook 1 in group 1 under hooks.PreToolUse can block or change a matching tool call, "
+                                 "or approve it without asking you.",)),
+            "cc-pretool-hooks": (0, ("This file's hooks setting has an HTTP hook set to send hook data to a web address: "
+                                     "on PreToolUse (matcher group 1, hook 1).",
+                                     "Two hooks can block or change a matching tool call, or approve it without asking you.")),
+        }
+        for fixture, (expected_status, titles) in expected.items():
+            with self.subTest(fixture=fixture):
+                status, output, errors = self.fixture_terminal(fixture + ".json", "claude")
+                self.assertEqual(status, expected_status)
+                self.assertEqual(errors, HINT + (closing_line(output) if status == 2 else ""))
+                self.assertEqual(output.split("\n\n", 3)[2], "What Claude can do without asking you")
+                abilities, changes = output.split("\nWhat to change\n", 1)
+                changes, intro, _ = changes.partition("\nstay-safe read your Claude Code settings ")
+                self.assertTrue(intro)
+                self.assertTrue(changes.strip())
+                self.assertNotIn("Fix first", output.splitlines())
+                self.assertEqual(re.findall(r"(?m)^\d+\. .+$", abilities),
+                                 [f"{number}. {title}" for number, title in enumerate(titles, 1)])
+                for title in titles:
+                    self.assertEqual(output.count(title), 1, title)
+                if fixture == "cc-auto":
+                    mode = "This file selects auto mode, where a classifier, not you, approves Bash commands."
+                    sandbox = "The Bash sandbox is off."
+                    self.assertIn(f"{mode} Findings 2–6 depend on that mode. {sandbox}\n\n"
+                                  "Shell commands and permission mode", abilities)
+                    self.assertEqual(output.count(mode), 1)
+                    self.assertEqual(output.count(sandbox), 1)
 
     # Why: #352
     def test_command_hook_overviews_count_only_hooks_that_can_decide(self):
