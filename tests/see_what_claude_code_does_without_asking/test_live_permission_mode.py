@@ -7,13 +7,14 @@ from tempfile import TemporaryDirectory
 import unittest
 from uuid import uuid4
 
-from tests.support import fixture_pythonpath
+from tests.support import fixture_pythonpath, section
 
 
 ROOT = Path(__file__).resolve().parents[2]
 PLUGIN = ROOT / "plugins/stay-safe"
 RULE = "claude_startup_permission_flag"
 LIMIT = "This report cannot see mode changes after startup or how Claude Code starts from other terminals, aliases or apps."
+MARKDOWN_LIMIT = "This report cannot see mode changes after startup."
 AGENT_LIMIT = "Other agents in this session, including the main conversation or a subagent, can run in another mode."
 ARGS = ("--agent", "claude", "--format", "json")
 PARENT = '"$@"; status=$?; exit "$status"'
@@ -69,7 +70,7 @@ class LivePermissionModeTests(unittest.TestCase):
         self.assertNotIn(LIMIT, report["scope"])
         return [risk for risk in report["risks"] if risk["rule"] == RULE]
 
-    # Why: #1175
+    # Why: #1175, #1344
     def test_bash_bypass_mode_names_the_risk_and_how_to_leave_it(self):
         self.hook("bypassPermissions", "python3 -I -B -m stay_safe --agent claude")
         text = self.scan("--agent", "claude")
@@ -77,6 +78,7 @@ class LivePermissionModeTests(unittest.TestCase):
         self.assertIn("Commands and edits can run without asking.", text)
         self.assertIn("Leave bypass mode (in the CLI, Shift+Tab cycles modes).", text)
         self.assertIn(AGENT_LIMIT, text)
+        self.assertNotIn(MARKDOWN_LIMIT, section(text, "What the Claude Code report can't see"))
         self.hook("bypassPermissions")
         findings = self.assert_live_mode(self.scan(*ARGS), "bypassPermissions")
         self.assertEqual(len(findings), 1)
@@ -92,11 +94,13 @@ class LivePermissionModeTests(unittest.TestCase):
                 self.hook(mode)
                 self.assertEqual(self.assert_live_mode(self.scan(*ARGS), mode), [])
 
-    # Why: #1175
+    # Why: #1175, #1344
     def test_no_recent_record_for_this_scan_keeps_the_original_limit(self):
         baseline = self.scan(*ARGS)
         self.assertIn(LIMIT, baseline["scope"])
         self.assertNotIn(AGENT_LIMIT, baseline["scope"])
+        text = self.scan("--agent", "claude")
+        self.assertIn(MARKDOWN_LIMIT, section(text, "What the Claude Code report can't see"))
         self.hook("bypassPermissions", "echo stay-safe --agent claude --format json")
         self.assertEqual(self.scan(*ARGS), baseline)
         self.hook("bypassPermissions", "stay-safe --agent claude --format json --save")

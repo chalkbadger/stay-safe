@@ -1,15 +1,17 @@
 from tests.windows_managed_settings import HKCU, HKCU_RULE, HKLM, KEY, WindowsManagedSettingsCase
+from tests.support import full_scope
 
 
 class WindowsManagedLimitsTests(WindowsManagedSettingsCase):
-    # Why: #979, #983
+    # Why: #979, #983, #1344
     def test_missing_and_unreadable_registry_values_have_different_status(self):
         markdown, report = self.reports()
         self.assertEqual(report["inspection_gaps"], [])
         self.assertNotIn("managed_policy", report)
         scope = " ".join(report["scope"])
         with self.subTest(scope=True):
-            for text in (markdown, scope):
+            self.assertIn("docs/report.md#full-scope)", markdown)
+            for text in (" ".join(full_scope().split()), scope):
                 self.assertIn("Windows file and registry ACLs", text)
                 self.assertIn("remote settings rank above", text)
                 self.assertIn("The local documents alone can't establish which policy Claude Code applies or whether a hook ran.", text)

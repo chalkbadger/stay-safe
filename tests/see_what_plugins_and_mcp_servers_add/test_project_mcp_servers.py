@@ -6,7 +6,9 @@ import sys
 import tempfile
 import unittest
 
-from tests.support import REPORT, ConfigCase, agent_home, closing_line, copy_checkout, run_checkout, run_home, section, fixture_pythonpath
+from tests.support import (
+    REPORT, ConfigCase, agent_home, closing_line, copy_checkout, fixture_pythonpath, full_scope, run_checkout, run_home, section,
+)
 
 USER = {"permissions": {"defaultMode": "default"}}
 STDIO = {"command": "npx", "args": ["-y", "./seed-package", "/seed/private/path"],
@@ -381,13 +383,16 @@ finally:
         default = self.scan(home, folder).stdout
         self.assertIn("add its name to `disabledMcpjsonServers` in `~/.claude/settings.json`", default)
 
-    # Why: #632
+    # Why: #632, #1344
     def test_shared_sentences_appear_once_in_a_report_with_three_servers(self):
         home, folder = self.project({"files": STDIO, "other": STDIO, "third": STDIO})
         shown = self.scan(home, folder).stdout
-        self.assertEqual((shown.count(WITHOUT_ASKING), shown.count(UNREAD)), (1, 1))
-        self.assertIn(UNREAD, shown.split("## What the Claude Code report can't see")[1])
+        self.assertEqual(shown.count(WITHOUT_ASKING), 1)
+        self.assertNotIn(UNREAD, shown)
+        self.assertIn("docs/report.md#full-scope)", section(shown, "What the Claude Code report can't see"))
         _, report = self.report(home, folder)
+        for scope in (" ".join(report["scope"]), " ".join(full_scope().split())):
+            self.assertEqual(scope.count(UNREAD), 1)
         self.assertEqual(sum(WITHOUT_ASKING in risk["explanation"] for risk in report["risks"]), 1)
         remote, where = self.project({"remote": HTTP}, name="remote-only")
         listed = self.scan(remote, where).stdout

@@ -1,15 +1,16 @@
+import json
 import subprocess
 
 from stay_safe.report import render
 from tests.instruction_support import InstructionCase, MARKER
-from tests.support import run_home, section, with_claude_finding_titles
+from tests.support import full_scope, run_home, section, with_claude_finding_titles
 
 RULE = "external_instruction_import"
 NOT_CHECKED = "Claude Code not checked"
 
 
 class ExternalImports(InstructionCase):
-    # Why: #487
+    # Why: #487, #1344
     def test_each_importing_instruction_file_names_its_external_places(self):
         shared = self.home / "Design Docs" / "preferences.md"
         shared.parent.mkdir()
@@ -32,6 +33,8 @@ class ExternalImports(InstructionCase):
             self.assertIn(place, direct["explanation"])
         self.assertIn("`.claude/CLAUDE.md`", indirect["explanation"])
         self.assertIn("`~/Downloads`", indirect["explanation"])
+        hidden_text_scope = "checks project instruction files and their imports for hidden text"
+        self.assertIn(hidden_text_scope, " ".join(full_scope().split()))
         for output in ("markdown", "plain", "html", "json", "sarif"):
             with self.subTest(output=output):
                 result = render(report, output, files)
@@ -39,10 +42,12 @@ class ExternalImports(InstructionCase):
                                "a folder outside this project", "asks once", "every session", "even after they change"):
                     self.assertIn(phrase, result)
                 if output == "markdown":
-                    self.assertIn("checks project instruction files and their imports for hidden text", result)
+                    self.assertIn("docs/report.md#full-scope)", section(result, "What the Claude Code report can't see"))
                     self.assertIn("[injection-72cc18]", result)
                     self.assertIn("- Imports: imports from ~/Downloads outside the scanned folder", result)
                     self.assertIn("= `imports from ~/Downloads outside the scanned folder`", result)
+                elif output == "json":
+                    self.assertIn(hidden_text_scope, " ".join(json.loads(result)["scope"]))
                 for private in (MARKER, "Design Docs", str(self.home), elsewhere.parent.name, "team.md", "preferences.md"):
                     self.assertNotIn(private, result)
 

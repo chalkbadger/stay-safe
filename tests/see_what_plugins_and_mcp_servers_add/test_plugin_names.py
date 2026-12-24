@@ -1,6 +1,6 @@
 import json
 
-from tests.support import REPORT, ConfigCase, agent_home, copy_checkout, run_checkout, run_home
+from tests.support import REPORT, ConfigCase, agent_home, copy_checkout, full_scope, run_checkout, run_home, section
 
 USER = {"permissions": {"defaultMode": "default"}}
 WITHHELD = "a plugin whose name stay-safe withholds"
@@ -83,10 +83,12 @@ class PluginNameTests(ConfigCase):
         self.assertIn("enabledPlugins entry 1 is not true or false", run.stdout)
         self.assertNotIn("seed", run.stdout + run.stderr)
 
-    # Why: #546
+    # Why: #546, #1344
     def test_the_sharing_reminder_covers_plugin_and_marketplace_names_in_markdown_and_json(self):
         home, root = self.home_for("reminder", {SAFE: True})
         markdown = run_home(home, "--agent", "claude", cwd=root).stdout
-        self.assertIn(REMINDER, " ".join(markdown.split()))
+        limits = section(markdown, "What the Claude Code report can't see")
+        self.assertIn("Plugin, marketplace, MCP server and package names", limits)
+        self.assertIn(REMINDER, " ".join(full_scope().split()))
         report = json.loads(run_home(home, "--agent", "claude", "--format", "json", cwd=root).stdout)
         self.assertTrue(any(REMINDER in line for line in report["scope"]))
