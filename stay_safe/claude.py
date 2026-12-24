@@ -2752,6 +2752,7 @@ HTTP_URL_FORM = re.compile(
     r"((?:/[A-Za-z0-9_~.*/-]*)?)(\?[A-Za-z0-9_-]+=[A-Za-z0-9_.~-]+)?"
 )
 HTTP_HOST_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
+HTTP_DEFAULT_PORTS = {"http": "80", "https": "443"}
 
 
 def http_url_parts(value, *, pattern):
@@ -2763,7 +2764,7 @@ def http_url_parts(value, *, pattern):
     labels = host.replace("*", "a").split(".")
     if any(not HTTP_HOST_LABEL.fullmatch(label) for label in labels) or labels[-1].isdigit():
         return None
-    if port and port != "*" and (int(port) > 65535 or (scheme, port) in (("http", "80"), ("https", "443"))):
+    if port and port != "*" and int(port) > 65535:
         return None
     if "//" in path or {".", ".."}.intersection(path.split("/")) or (not path and query):
         return None
@@ -2778,7 +2779,7 @@ def http_url_parts(value, *, pattern):
             return None
     if not pattern and not path:
         return None
-    return scheme, host, port, path, query or ""
+    return scheme, host, port or HTTP_DEFAULT_PORTS[scheme], path, query or ""
 
 
 def http_pattern_matches(value, pattern):
@@ -2793,8 +2794,6 @@ def http_url_matches(address, pattern):
     pattern_scheme, pattern_host, pattern_port, pattern_path, pattern_query = pattern
     if scheme != pattern_scheme or not http_pattern_matches(host, pattern_host):
         return False
-    if pattern_port == "*" and port is None:
-        return None
     return ((port == pattern_port or pattern_port == "*")
             and (not pattern_path or http_pattern_matches(path + query, pattern_path + pattern_query)))
 
@@ -2813,8 +2812,8 @@ def http_hook_list_notes(addresses, lists):
         if address is None or None in patterns:
             notes.append(ALLOWLIST)
         else:
-            matches = [http_url_matches(address, pattern) for pattern in patterns]
-            notes.append(ALLOWLIST if None in matches else None if any(matches) else HTTP_LIST_BLOCK)
+            matched = any(http_url_matches(address, pattern) for pattern in patterns)
+            notes.append(None if matched else HTTP_LIST_BLOCK)
     return notes
 
 

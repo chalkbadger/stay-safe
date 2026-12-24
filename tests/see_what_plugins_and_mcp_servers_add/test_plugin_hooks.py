@@ -281,7 +281,7 @@ class PluginHookTests(PluginHookCase):
         self.assertEqual([g.partition(": ")[2] for g in gaps], [g.partition(": ")[2] for g in direct])
         self.assertEqual(len(gaps), 2)
 
-    # Why: #1239
+    # Why: #545, #1239
     def test_the_http_address_limit_applies_to_plugin_hooks(self):
         http = {"PostToolUse": HOOKS["PostToolUse"]}
         sentence = ("`allowedHttpHookUrls` is set, so Claude Code sends only if the address matches it; stay-safe "
@@ -297,7 +297,7 @@ class PluginHookTests(PluginHookCase):
                     self.assertEqual(risk["rule"], "network_access")
                     self.assertEqual(sentence in risk["explanation"], unchecked)
 
-    # Why: #1239
+    # Why: #261, #1239
     def test_an_empty_http_allowlist_blocks_a_plugin_hook_with_an_unread_settings_gap(self):
         http = {"PostToolUse": HOOKS["PostToolUse"]}
         home, folder, _ = self.case("empty-plugin-list", hooks={"hooks": http},
