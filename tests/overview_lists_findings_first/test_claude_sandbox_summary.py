@@ -83,6 +83,31 @@ class SandboxSummary(ConfigCase):
                       "in `.claude/settings.json`", section(run.stdout, "What to change"))
         self.assertEqual(self.opening(run).count("`sandbox.enabled`"), 1)
 
+    # Why: #1328
+    def test_explicit_sandbox_off_keeps_the_short_sentence_with_a_sandbox_step(self):
+        for mode, status in (("auto", 2), ("bypassPermissions", 0)):
+            mode_settings = {"permissions": {"defaultMode": mode}}
+            settings = json.dumps({**mode_settings, "sandbox": {"enabled": False}})
+            selected = self.config(settings, "sandbox-off.json")
+            for scope, expected in (
+                ("selected", "The Bash sandbox is off."),
+                ("project", "The Bash sandbox is off in `.claude/settings.json`."),
+                ("user", "The Bash sandbox is off in `~/.claude/settings.json`."),
+            ):
+                with self.subTest(mode=mode, scope=scope):
+                    if scope == "selected":
+                        run = self.run_scan(None, None, "--config", str(selected), "--format", "markdown")
+                    elif scope == "project":
+                        run = self.run_scan(json.dumps(mode_settings), '{"sandbox":{"enabled":false}}',
+                                            "--format", "markdown")
+                    else:
+                        run = self.run_scan(settings, "{}", "--format", "markdown")
+                    self.assertEqual(run.returncode, status, run.stderr)
+                    self.assertIn(SANDBOX_STEP, section(run.stdout, "What to change"))
+                    context = section(run.stdout, "What Claude can do without asking you").split("\n\n", 1)[0]
+                    self.assertIn(expected, context)
+                    self.assertEqual(context.count("The Bash sandbox is off"), 1)
+
     # Why: #1282
     def test_selected_files_keep_the_sandbox_paragraph_for_the_file_without_an_edit(self):
         auto = self.config(json.dumps({**OFF, "permissions": {"defaultMode": "auto"}}), "auto.json")
