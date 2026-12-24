@@ -50,7 +50,7 @@ class ManagedPolicyLinkTests(ManagedSettingsCase):
                         self.assertIn("symbolic link", finding)
             path.unlink()
 
-    # Why: #978
+    # Why: #978, #1323
     def test_linux_overflow_ids_leave_one_ownership_gap_and_keep_the_other_write_warning(self):
         self.write_managed({})
         self.managed.chmod(0o664)
@@ -70,7 +70,7 @@ class ManagedPolicyLinkTests(ManagedSettingsCase):
                     self.assertEqual(report["inspection_gaps"], [gap] if linux else [])
                     findings = [risk["explanation"] for risk in report["risks"] if risk["rule"] == MODE_RULE]
                 else:
-                    findings, _, gaps = run.stdout.partition("## Claude Code findings")[2].partition("## Claude Code not checked")
+                    findings, _, gaps = with_claude_finding_titles(run.stdout).partition("## Claude Code findings")[2].partition("## Claude Code not checked")
                     self.assertEqual(gaps.count(gap), int(linux))
                     findings = [block for block in findings.split("### Claude Code finding ") if MODE_RULE in block]
                 self.assertEqual(len(findings), 1 if linux else 3, findings)
