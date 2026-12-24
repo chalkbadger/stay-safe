@@ -11,7 +11,8 @@ AUTO = ("A read-only label can clear this check. Without it, the server must exp
 DEFAULT_AUTO = "With `default_tools_approval_mode` unset, Codex uses `auto`. " + AUTO
 HOW = {
     "workspace_write_without_prompts":
-        "A Codex user reported losing 78 backups during a cleanup without naming their sandbox settings.",
+        "A Codex user reported losing 78 backups during a cleanup, and a Claude Code user reported "
+        "that removing a worktree deleted model checkpoints.",
     "legacy_sandbox_credential_reads":
         "In a related incident, an OpenAI coding agent tried to use credentials after a tool sign-in failed. "
         "OpenAI did not identify the sandbox mode.",

@@ -405,7 +405,8 @@ FINDINGS = {
         "how": "In a related incident, an OpenAI coding agent tried to use credentials after a tool sign-in failed. "
                "OpenAI did not identify the sandbox mode."},
     WORKSPACE_WRITES.id: {
-        "how": "A Codex user reported losing 78 backups during a cleanup without naming their sandbox settings."},
+        "how": "A Codex user reported losing 78 backups during a cleanup, and a Claude Code user reported "
+               "that removing a worktree deleted model checkpoints."},
     "writable_project_settings": {
         "headline": "Your config lists the project's `.codex` directory as writable.",
         "why": "A sandboxed command could change project settings that a later trusted Codex run uses.",
