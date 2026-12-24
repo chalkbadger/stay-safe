@@ -147,9 +147,9 @@ The hidden-text check covers Unicode format and private-use characters in each d
 
 ## Auto memory
 
-Claude Code auto memory is on by default in local sessions.
-Default directory for this project: `~/.claude/projects/<project>/memory/`.
-[Claude Code's auto memory docs][Memory] describe the switches that can disable memory.
+[Claude Code's auto memory docs][Memory] say auto memory is on by default in local
+sessions, with a per-project directory at `~/.claude/projects/<project>/memory/`,
+and describe the switches that can disable memory.
 stay-safe lists configured `autoMemoryEnabled` and `CLAUDE_CODE_DISABLE_AUTO_MEMORY`
 values alongside their sources. For the environment switch it displays `0` and
 `1`, and withholds other values. The scan leaves the final on or off state to

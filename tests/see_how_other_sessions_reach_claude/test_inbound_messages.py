@@ -97,6 +97,24 @@ class InboundMessages(ConfigCase):
                       "while you're away — for a notice instead, set `crossSessionInbound` to `\"hold\"` in your "
                       "user settings.", markdown.splitlines())
 
+    # Why: #1347
+    def test_discovery_keeps_unset_hold_advice_when_user_settings_select_bypass(self):
+        home = agent_home(self.root, claude='{"permissions":{"defaultMode":"bypassPermissions"}}')
+        project = self.root / "project"
+        (project / ".claude").mkdir(parents=True)
+        self.config('{"permissions":{"allow":["Read"]}}', "project/.claude/settings.json")
+        subprocess.run(["git", "init", "-q", str(project)], check=True, timeout=10)
+        expected = (f"{CAN_START} — for a notice instead, set `crossSessionInbound` "
+                    'to `"hold"` in your user settings.')
+        markdown = run_home(home, "--agent", "claude", cwd=project)
+        self.assertEqual(markdown.returncode, 2, markdown.stderr)
+        setup = section(markdown.stdout, "Claude Code setup")
+        user_settings, _ = setup.split("**Settings file `.claude/settings.json`", 1)
+        self.assertIn(f"- `crossSessionInbound`: unset. {expected}", user_settings.splitlines())
+        raw = run_home(home, "--agent", "claude", "--format", "json", cwd=project)
+        self.assertEqual(raw.returncode, 2, raw.stderr)
+        self.assertEqual(json.loads(raw.stdout).get("cross_session_inbound_defaults"), {"settings-1": expected})
+
     # Why: #1210
     def test_only_snapshot_with_peer_finding_shows_unset_note(self):
         home = agent_home(self.root)
