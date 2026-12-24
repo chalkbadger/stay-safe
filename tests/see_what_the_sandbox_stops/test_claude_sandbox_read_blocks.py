@@ -266,13 +266,14 @@ class SandboxReadBlocks(ConfigCase):
         self.assertIn("`sandbox.credentials.files` entries ending in `/` block reads only from Claude Code "
                       "v2.1.224, so on earlier versions sandboxed commands can still read `~/.aws`.", opening)
 
-    # Why: #1299
+    # Why: #1238, #1299
     def test_mask_and_other_entries_do_not_count_as_read_blocks(self):
         mixed = [{"path": "~/.ssh", "mode": "mask"}, {"path": "~/.aws"}, MARKER]
         for entries in ([{"path": MARKER, "mode": "mask"}], [{"path": MARKER}], [MARKER], mixed):
             with self.subTest(entries=entries):
                 run = self.run_scan(sandbox(credentials={"files": entries}))
                 self.assertEqual(run.stdout.count("**Not checked: `sandbox.credentials.files`.**"), 1)
+                self.assertIn('Review entries without `"mode": "deny"`.', run.stdout)
                 self.assertEqual(run.returncode, 2)
                 self.assertNotIn(MARKER, run.stdout)
 
@@ -289,6 +290,14 @@ class SandboxReadBlocks(ConfigCase):
         self.assertNotIn("To block", opening)
 
     # Why: #1299
+    def test_mask_keeps_the_allow_read_reopen_warning(self):
+        filesystem = {"denyRead": ["~/.ssh"], "allowRead": ["~/.ssh/known_hosts"]}
+        entries = [{"path": "~/.ssh", "mode": "mask"}]
+        opening = self.opening(self.run_scan(sandbox(filesystem, credentials={"files": entries})))
+        self.assertIn("`sandbox.filesystem.allowRead` can re-open part of `~/.ssh`. Check its entries for paths "
+                      "inside it.", opening)
+
+    # Why: #1299
     def test_masked_env_paths_are_unconfirmed_alongside_a_credential_deny(self):
         entries = [{"path": "~/.ssh", "mode": "deny"}, {"path": "~/**/.env", "mode": "mask"}]
         project = {"sandbox": {"credentials": {"files": [{"path": "**/.env", "mode": "mask"}]}}}
@@ -300,7 +309,7 @@ class SandboxReadBlocks(ConfigCase):
         self.assertIn("add `~/.aws` to `sandbox.filesystem.denyRead`.", opening)
         self.assertNotIn("add `**/.env`", opening)
 
-    # Why: #1299
+    # Why: #1238, #1299
     def test_disabled_filesystem_isolation_clears_credential_file_blocks(self):
         entries = [{"path": path, "mode": "deny"} for path in ("~/.ssh", "~/.aws")]
         opening = self.opening(self.run_scan(sandbox({"disabled": False}, credentials={"files": entries})))

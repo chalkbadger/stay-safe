@@ -517,7 +517,7 @@ GAPS = {
         "Make it a list of objects with `path` and `mode`, or remove it."),
     claude.CREDENTIAL_FILES_UNCHECKED: (
         f"**Not checked: `{claude.CREDENTIAL_FILES}`.**",
-        "Review the entries stay-safe skipped."),
+        'Review entries without `"mode": "deny"`.'),
     ALLOW_READ_LIST: (
         "**Not checked: `sandbox.filesystem.allowRead`.** It needs a list of paths.", ALLOW_READ_REPAIR),
     DENY_WRITE_LIST: (
@@ -2938,7 +2938,7 @@ def read_block_sentence(subject, facts, place=None):
         status = {kind: read_status(kind, facts, place, denies, placed, unplaced) for kind, _, _ in kinds}
         unchecked = [path for fact in facts for path in fact["credential_unchecked"]]
         for kind, result in status.items():
-            if (result[0] in ("missing", "reopened")
+            if (result[0] == "missing"
                     and read_status(kind, (), place, unchecked, (), ())[0] == "blocked"):
                 status[kind] = "credential_unchecked", False, False
         if invalid_allow:
