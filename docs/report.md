@@ -70,6 +70,7 @@ In the JSON report, a Codex finding under `risks` can carry these optional field
 - `whole_command_note`: when a saved approval stores a whole shell command and no credential was recognized in it ([which approvals count](../contracts/claims.md#saved-codex-approvals-that-store-a-whole-shell-command)).
 - `scope_note`: on the finding about which environment variables reach commands, when `shell_environment_policy` sets fields stay-safe doesn't read (its additional fields row in the [Codex meanings table](../harnesses/codex.md)).
 - `branch_note`: on a hook finding for a command hook in the project's `.codex/config.toml` or `.codex/hooks.json`, selected with `--config` and identified with `--workspace` ([Codex project hooks after a checkout](../harnesses/codex.md#codex-project-hooks-after-a-checkout)).
+- `terminal_scope_note`: on a finding for a synchronous `PreToolUse` command hook, a reminder to check `sandbox_mode` for the limits on commands Codex types into an open terminal ([Codex hooks that fail](../harnesses/codex.md#codex-hooks-that-fail)).
 
 A Codex `ruled_out` entry based on system requirements includes a `requirement` object with the list's `key` and its file as `source`.
 
