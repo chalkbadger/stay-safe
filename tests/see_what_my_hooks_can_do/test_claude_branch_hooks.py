@@ -213,7 +213,7 @@ class BranchHookTests(ClaudeHookReportCase):
                     self.assertNotIn("reject your prompt", output)
                 self.assertIn(BRANCH, report["risks"][0]["explanation"])
 
-    # Why: #905
+    # Why: #905, #1345
     def test_a_skipped_hook_keeps_its_repair_and_branch_warning_with_the_reason(self):
         command = {"type": "command", "command": "seed-guard"}
         for working in (False, True):
@@ -233,7 +233,8 @@ class BranchHookTests(ClaudeHookReportCase):
                 self.assertIn("skipped by Claude Code", risk.get("state_note", ""))
                 self.assertIn("invalid timeout", risk["state_note"])
                 self.assertNotIn("hook 2", risk["state_note"])
-                self.assertEqual("hook 2 can also" in risk["explanation"], working)
+                self.assertEqual("Hook 2 can block" in risk.get("title", ""), working)
+                self.assertNotIn("hook 2 can also block", risk["explanation"])
                 for text in (markdown, " ".join(self.sarif_text(sarif))):
                     self.assertIn(BRANCH, text)
                     self.assertIn(risk["state_note"], text)

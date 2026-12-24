@@ -39,7 +39,8 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
                     report, leads, md = self.scan({"allow": ["WebFetch(domain:example.com)", allow],
                                                    "deny": [deny]})
                     self.assertEqual(report["inspection_gaps"], [])
-                    self.assertEqual(leads, ["This file has a WebFetch allow rule for matching domains.",
+                    self.assertEqual(leads, ["This file has a WebFetch allow rule for matching domains. "
+                                             "Injected instructions could send your private data out in a request.",
                                              BLOCK_REASON])
                     details = section(with_claude_finding_titles(md), "Claude Code findings")
                     self.assertIn( "**A deny rule blocks all Bash commands, including allow rule 2.** Claude Code checks deny rules "
@@ -129,7 +130,9 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
 
         report, leads, md = self.scan({"allow": ["Bash(*)", "WebFetch"], "deny": ["WebFetch"]})
         self.assertEqual((report["inspection_gaps"], leads),
-                         ([], [ALLOW_REASON, "This file blocks Claude Code from using WebFetch."]))
+                         ([], [ALLOW_REASON, "This file blocks Claude Code from using WebFetch. Claude Code checks deny "
+                                            "rules before allow rules, so this allow rule cannot permit WebFetch calls "
+                                            "while rule 1 of `permissions.deny` stays."]))
         self.assertIn("*What to do:* Leave `WebFetch` in `permissions.deny` to keep it blocked. You can remove "
                       "rule 2 from `permissions.allow` without lifting the block.", md)
 
