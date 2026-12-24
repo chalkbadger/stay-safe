@@ -99,6 +99,23 @@ class GlobalInstructions(ConfigCase):
                                    item["message"]["text"]) for item in results if item["ruleId"] == RULE],
                                  [(entry, instructions)])
 
+    # Why: #1231
+    def test_global_instructions_as_the_only_mode_finding_names_the_absent_mode(self):
+        ask = ["Bash(git push *)", "Bash(gh pr create *)", "Bash(gh release create *)",
+               "Bash(rm *)", "Bash(claude plugin *)"]
+        home = agent_home(self.root, claude=json.dumps({"permissions": {"ask": ask}}))
+        anchor = "settings-1:permissions.defaultMode"
+
+        run = run_home(home, "--agent", "claude", "--format", "json", cwd=self.root)
+        self.assertEqual(run.returncode, 2, run.stderr)
+        findings = [risk for risk in json.loads(run.stdout)["risks"] if risk["entry"] == anchor]
+        self.assertEqual([(risk["rule"], risk["configured_evidence"]) for risk in findings], [(RULE, ["absent"])])
+
+        run = run_home(home, "--agent", "claude", "--format", "markdown", cwd=self.root)
+        self.assertEqual(run.returncode, 2, run.stderr)
+        line, = [line for line in run.stdout.splitlines() if f"`{RULE}`" in line and "· setting" in line]
+        self.assertTrue(line.endswith(f"· setting `{anchor}` = `absent`*"), line)
+
     # Why: #955
     def test_covering_edit_ask_or_deny_rules_clear_the_warning(self):
         for mode in MODES:
