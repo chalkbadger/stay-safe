@@ -2218,7 +2218,7 @@ def markdown(report, files=None):
     return "\n".join(lines) + "\n"
 
 
-INLINE = re.compile(r"`([^`\n]*)`|\[((?:`[^`\n]*`|[^\]`\n])*)\]\((https://[^)\s]*|#finding-\d+|#not-checked-\d+|#claude-code-finding-\d+|#claude-code-not-checked)\)|\*\*|\*")
+INLINE = re.compile(r"`([^`\n]*)`|\[((?:`[^`\n]*`|[^\]`\n])*)\]\((https://[^)\s]*|#finding-\d+|#not-checked-\d+|#claude-code-finding-\d+|#claude-code-not-checked|#what-to-change)\)|\*\*|\*")
 NUMBERED = re.compile(r"(\d+)\. (.*)")
 STYLE = """body { font-family: system-ui, sans-serif; line-height: 1.5; max-width: 52rem; margin: 2rem auto; padding: 0 1rem; }
 p, li { overflow-wrap: anywhere; }

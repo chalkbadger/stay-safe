@@ -119,23 +119,28 @@ def changes_markdown(report, risks, files, conditions):
         step += f" Covers {finding_links(numbers)}."
         if any(rule == "Bash" or rule.startswith("Bash(") for rule in edit.get("rules", ())):
             step += conditions.first(claude.BASH_RULE_LIMIT, numbers[0], suffix=".")
-        steps.append(step)
+        steps.append((step, numbers))
     bypass_steps, remaining = [], []
     for finding_number in sorted(links[position] for position in changes["individual_findings"]):
         risk = risks[finding_number - 1]
         if step := individual_change(risk, report, files):
             target = bypass_steps if risk["rule"] == "commands_without_prompts" else steps
-            target.append(f"{step} Covers {finding_links([finding_number])}.")
+            target.append((f"{step} Covers {finding_links([finding_number])}.", [finding_number]))
         else:
             remaining.append(finding_number)
-    steps = bypass_steps + steps
-    lines = ["## What to change", "", *(f"{number}. {step}" for number, step in enumerate(steps, 1))]
-    if steps:
+    heading = "What to change"
+    lines = [f"## {heading}", ""]
+    references = {}
+    for number, (step, covered) in enumerate(bypass_steps + steps, 1):
+        lines.append(f"{number}. {step}")
+        for finding_number in covered:
+            references[finding_number] = f"[{heading} step {number}](#{heading_id(heading)})"
+    if bypass_steps or steps:
         lines.append("")
     if remaining:
         ending = "has its own fix" if len(remaining) == 1 else "each have their own fix"
         lines += [f"{finding_links(remaining, capitalized=True)} {ending}.", ""]
-    return lines
+    return lines, references
 
 
 SENTENCE_TOKEN = re.compile(r"`[^`]*`|[.!?](?=\s)")
