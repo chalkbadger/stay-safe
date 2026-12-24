@@ -1498,8 +1498,11 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         risks += layered_instruction_risks(recognized_files, by_id, competing_rules,
                                            instruction_sandbox(discovered_files, by_id, gaps, sources_read), unread,
                                            unread_action)
+    sandbox_edit_source = None
     if discovered_files:
         enabled, source = sandbox_setting("enabled", discovered_files, by_id, gaps)
+        if discovered and enabled in ("true", "false"):
+            sandbox_edit_source = source
         auto, _ = sandbox_setting("autoAllowBashIfSandboxed", discovered_files, by_id, gaps)
         unresolved = f"{source}: {AUTO_APPROVAL_UNSET}" if enabled == "true" and auto == "unset" else None
         gaps = [gap for gap in gaps if not gap.endswith(": " + AUTO_APPROVAL_UNSET) or gap == unresolved]
@@ -1861,7 +1864,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         report_scope.append("The opt-in checks disableAllHooks in the current folder's private local settings.")
     gap_advice = {gap: SELECTED_WORM_STEP for gap in gaps if SELECTED_WORM_GAP.search(gap)}
     unloaded_note = UNLOADED_SETTINGS_NOTE.format(", ".join(f"`{path}`" for path in unloaded_settings))
-    changes = grouped_changes(risks, source_scopes)
+    changes = grouped_changes(risks, source_scopes, sandbox_edit_source)
     for risk in risks:
         risk.pop("_permission_change", None)
     return {**({"_repo_locations": repo_locations} if repo_locations else {}),
@@ -4739,7 +4742,7 @@ def sandbox_mcp_scope(catalog):
     return f". The sandbox covers shell commands only. Its limits don't apply to the configured MCP {label} {listed}."
 
 
-def grouped_changes(risks, source_scopes):
+def grouped_changes(risks, source_scopes, sandbox_edit_source):
     from .report import fix_priority, ordered
     edits, individual = {}, []
     targets = {"user": "user settings", "project": ".claude/settings.json"}
@@ -4749,14 +4752,15 @@ def grouped_changes(risks, source_scopes):
         number = positions[id(risk)]
         rule = risk["rule"]
         source = risk["entry"].partition(":")[0]
+        sandbox_key = (sandbox_edit_source or source, "sandbox")
         permission = risk.get("_permission_change")
         if rule == READS:
-            key = (source, "sandbox")
+            key = sandbox_key
             extra = {"set": {"sandbox.enabled": True, "sandbox.failIfUnavailable": True,
                              "sandbox.allowUnsandboxedCommands": False},
                      "add_examples": {"sandbox.filesystem.denyRead": ["~/.ssh"]}}
-        elif rule == PROCESSES.id and (source, "sandbox") in edits:
-            edits[source, "sandbox"]["findings"].append(number)
+        elif rule == PROCESSES.id and sandbox_key in edits:
+            edits[sandbox_key]["findings"].append(number)
             continue
         elif permission:
             target, setting, _ = permission
