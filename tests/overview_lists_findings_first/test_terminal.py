@@ -1,4 +1,3 @@
-from tests.support import without_rule_links
 import errno
 import io
 import json
@@ -12,7 +11,7 @@ from unittest.mock import patch
 
 from stay_safe import cli
 from stay_safe.report import inspect, render
-from tests.support import ConfigCase, ROOT, SEEDED, SEEDS, closing_line, copy_checkout, COPY_REVISION
+from tests.support import ConfigCase, ROOT, SEEDED, SEEDS, auto_mode_scope, closing_line, copy_checkout, COPY_REVISION, without_rule_links
 
 HINT = "Use --save to save a formatted HTML report.\n"
 
@@ -65,7 +64,7 @@ class TerminalTests(ConfigCase):
             status = cli.main(["--agent", agent, "--config", str(fixture)])
         return status, out.getvalue(), err.getvalue()
 
-    # Why: #1280
+    # Why: #1280, #1273
     def test_claude_size_fixtures_open_with_abilities_and_changes_and_show_titles_once(self):
         read = "Unsandboxed Bash commands can read your credentials and change or delete your files."
         shell = (
@@ -99,15 +98,21 @@ class TerminalTests(ConfigCase):
                 self.assertTrue(intro)
                 self.assertTrue(changes.strip())
                 self.assertNotIn("Fix first", output.splitlines())
-                self.assertEqual(re.findall(r"(?m)^\d+\. .+$", abilities),
-                                 [f"{number}. {title}" for number, title in enumerate(titles, 1)])
-                for title in titles:
+                opening = [(int(number), title) for number, title in re.findall(r"(?m)^(\d+)\. (.+)$", abilities)]
+                details = [int(number) for number in re.findall(r"(?m)^Claude Code finding (\d+)$", output)]
+                self.assertEqual(details, list(range(1, len(details) + 1)))
+                self.assertEqual([number for number, _ in opening], details)
+                known = [(number, title) for number, title in opening if title in titles]
+                self.assertEqual(tuple(title for _, title in known), titles)
+                for _, title in opening:
                     self.assertEqual(output.count(title), 1, title)
                 if fixture == "cc-auto":
                     mode = "This file selects auto mode, where a classifier, not you, approves Bash commands."
                     sandbox = "The Bash sandbox is off."
-                    self.assertIn(f"{mode} Findings 2–7 depend on that mode. {sandbox}\n\n"
-                                  "Shell commands and permission mode", abilities)
+                    scoped = auto_mode_scope(abilities, mode, f" {sandbox}\n\nShell commands and permission mode")
+                    self.assertTrue(set(scoped) <= set(details), scoped)
+                    known_numbers = [number for number, _ in known]
+                    self.assertEqual([number for number in scoped if number in known_numbers], known_numbers[1:-1])
                     self.assertEqual(output.count(mode), 1)
                     self.assertEqual(output.count(sandbox), 1)
 

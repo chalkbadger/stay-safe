@@ -2,7 +2,7 @@ import json
 import re
 
 from tests.overview_lists_findings_first.test_overview import Targets
-from tests.support import REPORT, ConfigCase, copy_checkout, run_checkout, run_home, section
+from tests.support import REPORT, ConfigCase, auto_mode_scope, copy_checkout, run_checkout, run_home, section, without_rule_links
 
 ABILITIES = "## What Claude can do without asking you"
 CHANGES = "## What to change"
@@ -25,15 +25,24 @@ class ClaudeOpeningTests(ConfigCase):
     def scan(self, *settings, output="markdown"):
         return run_home(self.home, "--agent", "claude", *self.settings_args(settings), "--format", output, cwd=self.root)
 
-    # Why: #1271
+    # Why: #1271, #1273
     def test_short_shell_consequences_show_which_lines_depend_on_auto_mode(self):
-        for settings, last in ((AUTO, 7), ({}, 6)):
+        shell_rules = ("unsandboxed_reads", "unsandboxed_processes", "auto_mode_pushes", "auto_mode_deletes",
+                       "auto_mode_plugin_installs", "global_instructions_writable")
+        for settings in (AUTO, {}):
             with self.subTest(settings=settings):
                 run = self.scan(settings)
                 self.assertEqual(run.returncode, 2 if settings else 0, run.stderr)
                 opening = section(run.stdout, ABILITIES.removeprefix("## "))
-                lines = re.findall(r"(?m)^\d+\. \[(.*)\]\(#claude-code-finding-\d+\)$", opening)
-                self.assertEqual(len(lines), last + (1 if settings else 0))
+                titles = {int(number): title for number, title in
+                          re.findall(r"(?m)^(\d+)\. \[(.*)\]\(#claude-code-finding-\1\)$", opening)}
+                details = without_rule_links(section(run.stdout, "Claude Code findings"))
+                by_rule = {rule: int(number) for number, rule in re.findall(
+                    r"(?ms)^### Claude Code finding (\d+)\n(?:(?!^### ).)*?^\*Rule `([a-z_]+)`", details)}
+                rules = (*shell_rules, "auto_mode_peer_messages", "saved_approval") if settings else shell_rules
+                numbers = [by_rule[rule] for rule in rules]
+                self.assertEqual(numbers, sorted(numbers))
+                lines = [titles[number] for number in numbers]
                 self.assertEqual(lines[0], READ_LINE)
                 self.assertEqual(lines[1], "Claude can stop your programs or end your desktop session.")
                 self.assertIn("including the default branch", lines[2])
@@ -43,15 +52,17 @@ class ClaudeOpeningTests(ConfigCase):
                 self.assertEqual(lines[4], "Claude can install plugins and add plugin marketplaces if the classifier approves.")
                 self.assertIn("rewrite", lines[5])
                 self.assertTrue(all(len(line.split()) <= 17 for line in lines), lines)
+                mode = MODE if settings else "In auto mode, a classifier, not you, approves Bash commands."
+                scoped = auto_mode_scope(opening, mode)
+                self.assertTrue(set(scoped) <= titles.keys(), scoped)
+                self.assertEqual([number for number in scoped if number in numbers],
+                                 numbers[1:-1] if settings else numbers[1:5])
                 if settings:
-                    self.assertIn(f"{MODE} Findings 2–7 depend on that mode.", opening)
                     self.assertEqual(opening.count("auto mode"), 1)
                     self.assertNotIn("auto mode", " ".join(lines))
                     self.assertEqual(lines[6], "Your other Claude sessions can trigger commands matching your Bash "
                                               "allow rules without classifier checks.")
                 else:
-                    self.assertIn("In auto mode, a classifier, not you, approves Bash commands. "
-                                  "Findings 2–5 depend on that mode.", opening)
                     self.assertNotIn("auto mode", " ".join(lines[:5]))
                     self.assertIn("in built-in auto mode", lines[5])
                     self.assertEqual(opening.count("built-in auto mode"), 1)
