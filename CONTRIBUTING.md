@@ -68,7 +68,7 @@ Git is required for the development tests. Run `python3 check_tests.py` in a
 development virtual environment. Before the first run, install the build tools
 with `python3 -m pip install build "setuptools>=77" wheel fastjsonschema==2.21.2`.
 This checks test-folder package markers before running unittest discovery.
-Run `python3 scripts/report_size.py --base origin/main` to compare report sizes on the fixed fixtures.
+Run `python3 scripts/report_size.py --base origin/main` to compare report sizes and see text changes on the fixed fixtures.
 
 The hosted checks run the same tests on each platform with
 `python3 -m pytest tests -n auto -p no:cacheprovider -o junit_family=xunit1 --junitxml=report.xml`,
@@ -122,6 +122,8 @@ When you build or review a change to `contracts/claims.md`, run `python3 scripts
 The [open Codex cases claim](contracts/claims.md#check_open_cases-i-can-check-which-open-codex-reporting-bugs-still-reproduce) links to its own test folder.
 
 ### Before asking for review
+
+Read the report-size comment before marking a pull request ready, and fix any unintended sentence repeats or finding changes it shows.
 
 Keep at most six of your PRs open without a first review, and stack a PR
 on at most one unreviewed PR, so a review's findings reach your next PRs
