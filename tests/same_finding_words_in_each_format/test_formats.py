@@ -1,12 +1,32 @@
 import json
 import re
+import shutil
 
-from scripts.report_size import findings, sentences
+from scripts.report_size import FIXTURES, findings, sentences, without_link_targets
 from tests.support import ROOT, ConfigCase, run_home, without_rule_links
 
 
 TITLE = "Claude can stop your programs or end your desktop session."
 OPENING = "A cleanup command outside the Bash sandbox can stop programs it didn't start without asking."
+
+
+FIXTURE_EXIT_STATUS = {
+    "cc-auto.json": 2,
+    "cc-bypass.json": 2,
+    "cc-default.json": 0,
+    "cc-discovery": 2,
+    "cc-hooks-mcp.json": 2,
+    "cc-pretool-hooks.json": 0,
+    "codex-default.toml": 2,
+    "codex-ww.toml": 2,
+}
+
+
+def finding_sentences(text):
+    text = re.sub(r"(?m)^\*(?:Check|What to check|What to do|Evidence|How it has gone wrong):\* *", "", text)
+    for sentence in sentences(without_link_targets(text).replace("**", "")):
+        if sentence:
+            yield sentence.replace("`", "")
 
 
 class FormatTests(ConfigCase):
@@ -16,13 +36,13 @@ class FormatTests(ConfigCase):
             self.assertIn(sentence.replace("`", ""), exported.replace("`", ""))
             self.assertIn(sentence.replace("`", ""), sarif.replace("`", ""))
 
-    # Why: #1345
+    # Why: #1381
     def test_auto_mode_cleanup_has_the_same_title_and_opening_in_each_format(self):
         config = self.config('{"permissions": {"defaultMode": "auto"}}', "settings.json")
         formats = {}
         for name in ("markdown", "json", "sarif"):
             result = run_home(self.root, "--agent", "claude", "--config", str(config), "--format", name)
-            self.assertIn(result.returncode, (0, 2), result.stderr)
+            self.assertEqual(result.returncode, 2, result.stderr)
             formats[name] = result.stdout
 
         markdown = without_rule_links(formats["markdown"])
@@ -42,7 +62,7 @@ class FormatTests(ConfigCase):
             message = sarif_result["message"]["text"]
             self.assertTrue(message.startswith(f"{TITLE} {OPENING}"), message)
 
-    # Why: #1345
+    # Why: #1381
     def test_codex_inherited_environment_has_the_same_title_and_opening_in_each_format(self):
         title = "By default, Codex passes environment variables to the commands it runs."
         opening = ("For example, a command that receives `GITHUB_TOKEN` can read code from private repositories "
@@ -52,7 +72,7 @@ class FormatTests(ConfigCase):
         formats = {}
         for name in ("markdown", "json", "sarif"):
             result = run_home(self.root, "--agent", "codex", "--config", str(config), "--format", name)
-            self.assertIn(result.returncode, (0, 2), result.stderr)
+            self.assertEqual(result.returncode, 0, result.stderr)
             formats[name] = result.stdout
 
         self.assertIn(f"**{title}** {opening}", formats["markdown"])
@@ -61,15 +81,13 @@ class FormatTests(ConfigCase):
                    if item["ruleId"] == "environment_inheritance")
         with self.subTest(format="json"):
             self.assertEqual(finding.get("title"), title)
-            self.assertTrue(finding["explanation"].startswith(opening), finding)
-            self.assertIn("apart from a few Codex launch variables", finding["explanation"])
+            self.assertEqual(finding["explanation"], opening)
         with self.subTest(format="sarif"):
             message = result["message"]["text"]
-            self.assertTrue(message.startswith(f"{title} {opening}"), message)
-            self.assertIn("apart from a few Codex launch variables", message)
+            self.assertEqual(message, f"{title} {opening}")
 
 
-    # Why: #1345
+    # Why: #1381
     def test_two_pretool_hooks_keep_their_title_opening_and_positions_in_exports(self):
         config = ROOT / "tests" / "report_size_fixtures" / "cc-pretool-hooks.json"
         title = "Two hooks can block or change a matching tool call, or approve it without asking you."
@@ -77,7 +95,7 @@ class FormatTests(ConfigCase):
         outputs = {}
         for name in ("markdown", "json", "sarif"):
             result = run_home(self.root, "--agent", "claude", "--config", str(config), "--format", name)
-            self.assertIn(result.returncode, (0, 2), result.stderr)
+            self.assertEqual(result.returncode, 0, result.stderr)
             outputs[name] = result.stdout
 
         self.assertIn(f"2. [{title}](#claude-code-finding-2)", outputs["markdown"])
@@ -97,29 +115,66 @@ class FormatTests(ConfigCase):
             self.assertIn("`PreToolUse` (matcher group 1, hook 3)", text)
 
 
-    # Why: #1345
+    # Why: #1381
     def test_all_fixture_opening_sentences_appear_in_json_and_sarif(self):
-        for config in sorted((ROOT / "tests" / "report_size_fixtures").iterdir()):
-            if config.suffix not in (".json", ".toml"):
-                continue
-            agent = "claude" if config.name.startswith("cc-") else "codex"
-            outputs = {}
-            for fmt in ("markdown", "json", "sarif"):
-                run = run_home(self.root, "--agent", agent, "--config", str(config), "--format", fmt)
-                self.assertIn(run.returncode, (0, 2), run.stderr)
-                outputs[fmt] = run.stdout
-            markdown = findings(without_rule_links(outputs["markdown"]))
-            json_risks = {(risk["rule"], risk["entry"]): risk for risk in json.loads(outputs["json"])["risks"]}
-            sarif_risks = {(risk["ruleId"], risk["locations"][0]["logicalLocations"][0]["fullyQualifiedName"]):
-                           risk["message"]["text"] for risk in json.loads(outputs["sarif"])["runs"][0]["results"]}
-            self.assertEqual(markdown.keys(), json_risks.keys(), config.name)
-            self.assertEqual(markdown.keys(), sarif_risks.keys(), config.name)
+        for name, markdown, json_risks, sarif_risks in self.fixture_findings():
             for key, blocks in markdown.items():
-                with self.subTest(fixture=config.name, finding=key):
+                with self.subTest(fixture=name, finding=key):
                     (title, block), = blocks
-                    risk = json_risks[key]
-                    exported = " ".join(filter(None, (risk.get("title"), risk["explanation"])))
-                    self.assert_finding_opening(title, block, exported, sarif_risks[key])
-                    if config.name == "cc-hooks-mcp.json" and key[0] == "configured_program":
-                        self.assertNotIn("can also block or change a matching tool call", exported)
+                    self.assert_finding_opening(title, block, json_risks[key], sarif_risks[key])
+                    if name == "cc-hooks-mcp.json" and key[0] == "configured_program":
+                        self.assertNotIn("can also block or change a matching tool call", json_risks[key])
                         self.assertNotIn("can also block or change a matching tool call", sarif_risks[key])
+
+    # Why: #1381
+    def test_all_exported_fixture_finding_sentences_appear_in_markdown(self):
+        for name, markdown, json_risks, sarif_risks in self.fixture_findings():
+            for key, blocks in markdown.items():
+                (title, block), = blocks
+                visible = set(finding_sentences(f"{title}\n{block}"))
+                for fmt, exported in (("json", json_risks[key]), ("sarif", sarif_risks[key])):
+                    with self.subTest(fixture=name, finding=key, format=fmt):
+                        self.assertEqual(set(finding_sentences(exported)) - visible, set())
+
+    # Why: #1381
+    def test_mixed_hooks_report_the_startup_output_warning_once(self):
+        config = FIXTURES / "cc-hooks-mcp.json"
+        warning = ("When the `SessionStart` hook at matcher group 1, hook 1 exits with code 0, what it prints as "
+                   "plain text is added to Claude's context, so it can tell Claude to install or run something. "
+                   "Claude may follow it without asking you, depending on your permission settings.")
+        key = ("configured_program", "settings-1:hooks")
+        markdown, json_risks, sarif_risks = self.scan_findings(config, 2)
+        (_, block), = markdown[key]
+        for fmt, text in (("markdown", block), ("json", json_risks[key]), ("sarif", sarif_risks[key])):
+            with self.subTest(format=fmt):
+                self.assertEqual(text.count(warning), 1, text)
+
+    def fixture_findings(self):
+        self.assertEqual({p.name for p in FIXTURES.iterdir() if p.is_dir() or p.suffix in (".json", ".toml")},
+                         FIXTURE_EXIT_STATUS.keys())
+        for name, status in FIXTURE_EXIT_STATUS.items():
+            yield name, *self.scan_findings(FIXTURES / name, status)
+
+    def scan_findings(self, config, status):
+        name = config.name
+        agent = "claude" if name.startswith("cc-") else "codex"
+        args = ("--agent", agent)
+        cwd = None
+        if config.is_dir():
+            cwd = self.root / name
+            shutil.copytree(config, cwd)
+        else:
+            args += ("--config", str(config))
+        outputs = {}
+        for fmt in ("markdown", "json", "sarif"):
+            run = run_home(self.root, *args, "--format", fmt, cwd=cwd)
+            self.assertEqual(run.returncode, status, (name, fmt, run.stderr))
+            outputs[fmt] = run.stdout
+        markdown = findings(without_rule_links(outputs["markdown"]))
+        json_risks = {(risk["rule"], risk["entry"]): "\n".join(filter(None, (risk.get("title"), risk["explanation"])))
+                      for risk in json.loads(outputs["json"])["risks"]}
+        sarif_risks = {(risk["ruleId"], risk["locations"][0]["logicalLocations"][0]["fullyQualifiedName"]):
+                       risk["message"]["text"] for risk in json.loads(outputs["sarif"])["runs"][0]["results"]}
+        self.assertEqual(markdown.keys(), json_risks.keys(), name)
+        self.assertEqual(markdown.keys(), sarif_risks.keys(), name)
+        return markdown, json_risks, sarif_risks
