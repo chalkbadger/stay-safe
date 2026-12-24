@@ -2098,7 +2098,8 @@ def hook_coverage(by_id, permissions, gaps, scopes, discovered, cloud, local_hoo
         state = instruction_sandbox(snapshot, by_id, gaps, sources_read)
         sandbox_advice[None if discovered else snapshot[0]] = bash_write_fixes(state, state["has_deny_write"])
     covered = {entry["source"] for entry in hooks
-               if any(record.get("monitor_rewrite") == "applies" for record in entry["facts"]["handlers"])}
+               if any(not record.get("missing_script") and record.get("monitor_rewrite") == "applies"
+                      for record in entry["facts"]["handlers"])}
     settings = {(entry["source"], entry["name"]): entry["observations"] for entry in entries
                 if entry["name"] in ("permissions.defaultMode", "permissions.disableBypassPermissionsMode")}
     sources = tuple(scopes) if discovered else tuple(permissions)
@@ -2112,8 +2113,10 @@ def hook_coverage(by_id, permissions, gaps, scopes, discovered, cloud, local_hoo
         source = entry["source"]
         reason = (shared if not covered else None) if discovered else reasons.get(source)
         fixes = sandbox_advice.get(None if discovered else source, bash_write_fixes({}, False))
-        offset = len(claude.HEADS[facts["kind"]]) + int(facts["allowlist"])
+        offset = claude.hook_note_offset(facts)
         for index, record in enumerate(facts["handlers"], offset):
+            if record.get("missing_script"):
+                continue
             if reason and source not in covered and record.get("monitor_rewrite") in ("matcher", "if"):
                 record["monitor_permission"] = reason
                 entry["observations"][index] += "; Monitor changes and approvals ignored"
@@ -2268,7 +2271,7 @@ def hook_entry(record, label, short, path, plugin, failure_context, grouped_miss
     missing = ""
     if record.get("missing_script"):
         missing = "The script file this hook runs is missing." if grouped_missing else MISSING_HOOK_SCRIPT
-    decision = decides(record)
+    decision = decides(record) or (event == "PreToolUse" and claude.decision_hook(record))
     if record["invalid"]:
         outcomes = []
         groups = list(invalid_field_groups(record))
@@ -2303,7 +2306,7 @@ def hook_entry(record, label, short, path, plugin, failure_context, grouped_miss
         text, stop = effect_text(record, label, short)
     else:
         stop = f"To stop it, delete {short}."
-        if record["background"]:
+        if record["background"] and not missing:
             text = f"**{label} runs in the background{on}.** It can't block, approve or rewrite the call."
             text += f" It {WAKES}" if wakes(record) else ""
         elif record["if_state"] == "filters":
@@ -2362,7 +2365,7 @@ def keep_advice(place, pretool, mixed):
 
 
 def command_decision(records, place=None):
-    deciding = [record for record in records if decides(record) and not record.get("missing_script")]
+    deciding = [record for record in records if decides(record)]
     if not deciding:
         return None
     pretool = [record for record in deciding if record["event"] == "PreToolUse"]
@@ -3875,7 +3878,7 @@ def startup_advice(records):
 
 
 def hook_failure_notes(details):
-    pretool = [record for record in details["handlers"] if record["event"] == "PreToolUse" and decides(record)
+    pretool = [record for record in details["handlers"] if record["event"] == "PreToolUse" and claude.decision_hook(record)
                and record["kind"] in ("command", "http") and not record.get("zero_ending")]
     if not pretool:
         return []
