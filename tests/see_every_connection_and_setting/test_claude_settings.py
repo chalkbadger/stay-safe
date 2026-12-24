@@ -636,3 +636,30 @@ class ClaudeSettingsTests(ConfigCase):
                 _, gaps = self.read({"permissions": {"ask": [rule]}})
                 self.assertEqual(gaps, ["settings-1: permissions.ask contains rules that can take precedence "
                                         f"over allow. {detail}"])
+
+    # Why: #1343
+    def test_recognized_ask_rules_allow_a_clean_exit_in_both_scan_modes(self):
+        home = agent_home(self.root)
+        directory = home / ".claude"
+        directory.mkdir(exist_ok=True)
+        path = directory / "settings.json"
+        path.write_text(json.dumps({"permissions": {
+            "defaultMode": "default", "ask": ["Bash(rm *)", "Bash(git push *)"],
+        }}), encoding="utf-8")
+        for args in ([], ["--config", str(path)]):
+            with self.subTest(args=args):
+                run = run_home(home, "--agent", "claude", "--format", "json", *args, cwd=self.root)
+                self.assertEqual(run.returncode, 0, run.stderr)
+                self.assertEqual(json.loads(run.stdout)["inspection_gaps"], [])
+
+    # Why: #1343
+    def test_only_unrecognized_ask_and_deny_rules_get_gaps_by_number(self):
+        for kind in ("ask", "deny"):
+            with self.subTest(kind=kind):
+                entries, gaps = self.read({"permissions": {"defaultMode": "default", kind: [
+                    "Bash(git *)", "mcp__fixture__query", "Bash(seed-private-rule)", "Edit",
+                ]}})
+                self.assertEqual(gaps, [
+                    f"settings-1: Rule 3 in permissions.{kind} was not checked.",
+                ])
+                self.assertNotIn("seed-private-rule", json.dumps([entries, gaps]))

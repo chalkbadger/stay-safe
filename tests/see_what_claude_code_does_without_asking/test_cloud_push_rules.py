@@ -162,3 +162,17 @@ class CloudPushRules(InstructionCase):
                 self.assertIn("See Claude Code not checked in the report.", run.stderr)
                 self.assertIn("stay-safe recognized rules for pushing", run.stdout)
                 self.assert_no_cloud_note(run.stdout)
+
+    # Why: #1343
+    def test_recognized_project_rules_keep_the_cloud_note_in_the_first_hook_finding(self):
+        report, files = self.scan(user(), project={**user(ask=[PUSH]), "hooks": PROJECT_HOOKS})
+        for output in FORMATS:
+            with self.subTest(output=output):
+                rendered = render(report, output, files)
+                self.assertEqual(rendered.count(PROJECT_CLOUD), 1)
+                self.assertEqual(rendered.count(LIMITS), 1)
+        self.assertEqual(report["inspection_gaps"], [])
+        hooks = [risk for risk in report["risks"] if risk["entry"].startswith("settings-2:hooks")]
+        self.assertEqual(len(hooks), 2)
+        self.assertEqual(hooks[1]["check"], f"{PROJECT_CLOUD} {LIMITS}")
+        self.assertNotIn(PROJECT_CLOUD, json.dumps(hooks[0]))
