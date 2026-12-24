@@ -1030,7 +1030,8 @@ Tests: [test_account_links.py](../tests/understand_inspection_limits/test_accoun
 ### Guidance for Codex inspection gaps
 Tests: [test_codex_gap_guidance.py](../tests/understand_inspection_limits/test_codex_gap_guidance.py)
 
-- I see a specific action for each inspection gap from the Codex settings reader, except when a system MCP requirement uses a regex matcher. <!-- test_codex_gap_guidance.py::test_codex_reader_gaps_get_guidance_with_the_exception_in_1335 -->
+- I see a specific action for each inspection gap from the Codex settings reader. <!-- test_codex_gap_guidance.py::test_codex_reader_gaps_get_guidance -->
+- When a system MCP requirement uses a regex matcher, the Markdown report names the server and tells me what to check with my administrator. <!-- test_codex_gap_guidance.py::test_regex_matcher_gap_names_the_server_and_gives_a_next_step -->
 
 ### How much of a Codex file the report interpreted
 Tests: [test_counts.py](../tests/understand_inspection_limits/test_counts.py)
