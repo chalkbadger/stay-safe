@@ -2,12 +2,14 @@ import errno
 import hashlib
 import ipaddress
 import json
+import ntpath
 import os
+import posixpath
 import re
 import stat
 import sys
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from plistlib import InvalidFileException, loads as load_plist
 from urllib.parse import urlsplit
 from xml.parsers.expat import ExpatError
@@ -1451,6 +1453,7 @@ class SettingsReader(Reader):
     collect_hook_scripts = False
     cloud_push_notes = None
     folder = None
+    project_folder = None
     marketplaces = {}
     memory_configured = False
 
@@ -2037,7 +2040,7 @@ class SettingsReader(Reader):
                                 problems.setdefault((event, group, field), []).append(position)
                         record = handler_record(event, group, position, handler, bad, matcher_bad, entry.get("matcher"))
                         if (settings_file and handler["type"] == "command" and "args" not in handler
-                                and prismor_installer_command(handler["command"])):
+                                and prismor_installer_command(handler["command"], self.project_folder)):
                             record["prismor_installer"] = True
                         if self.collect_hook_scripts and handler["type"] == "command" and "args" not in handler:
                             record["script_command"] = handler["command"]
@@ -2363,19 +2366,43 @@ SHELL_PIECE = re.compile(r"""\s+|#[^\n]*|'[^']*'|"(?:\\.|[^"\\])*"|\\.|[;&|()<>]
 
 PRISMOR_PATH = r'''(?:"[^"\r\n$`!]+"|'[^'\r\n]*'(?:"'"'[^'\r\n]*')*)'''
 PRISMOR_INSTALLER = re.compile(
-    rf"{PRISMOR_PATH}[ \t]+-I[ \t]+(?P<shim>{PRISMOR_PATH})[ \t]+hook-dispatch[ \t]+--agent[ \t]+claude"
+    rf"(?P<python>{PRISMOR_PATH})[ \t]+-I[ \t]+(?P<shim>{PRISMOR_PATH})[ \t]+hook-dispatch[ \t]+--agent[ \t]+claude"
     rf"(?:[ \t]+--workspace[ \t]+{PRISMOR_PATH})?(?:[ \t]+--mode[ \t]+[a-zA-Z0-9_-]+)?")
 
 
-def prismor_installer_command(command):
-    match = PRISMOR_INSTALLER.fullmatch(command)
-    if match is None:
-        return False
-    quoted = match["shim"]
+def prismor_absolute_path(quoted):
     path = quoted[1:-1]
-    if quoted.startswith('"') and (re.match(r"[A-Za-z]:[/\\]", path) or path.startswith("\\\\")):
-        path = path.replace("\\", "/")
-    return path.rsplit("/", 1)[-1] == "hook-dispatch.py"
+    if quoted.startswith("'"):
+        path = path.replace("'\"'\"'", "'")
+    elif re.match(r"[A-Za-z]:[/\\]", path) or path.startswith("\\\\") or (os.name == "nt" and path.startswith("//")):
+        path = PureWindowsPath(path)
+        if path.is_absolute() and not path.drive.startswith(("\\\\?\\", "\\\\.\\")):
+            return path
+        return None
+    if path.startswith("/"):
+        return PurePosixPath("/" + path.lstrip("/"))
+    return None
+
+
+def prismor_installer_command(command, project_folder):
+    match = PRISMOR_INSTALLER.fullmatch(command)
+    if match is None or prismor_absolute_path(match["python"]) is None:
+        return False
+    shim = prismor_absolute_path(match["shim"])
+    if shim is None or shim.name != "hook-dispatch.py":
+        return False
+    try:
+        project = str(project_folder if project_folder is not None else Path.cwd())
+    except OSError:
+        return False
+    if isinstance(shim, PureWindowsPath):
+        project = PureWindowsPath(project)
+        normalized = PureWindowsPath(ntpath.normpath(shim))
+    else:
+        shim = PurePosixPath(str(shim).casefold()) if sys.platform == "darwin" else shim
+        project = PurePosixPath(project.casefold() if sys.platform == "darwin" else project)
+        normalized = PurePosixPath(posixpath.normpath(shim))
+    return not (shim.is_relative_to(project) or normalized.is_relative_to(project))
 
 
 def shell_words(command):
@@ -2797,9 +2824,11 @@ def resolve(entries, discovered, local=False):
 @exclude_account_files
 def read_file(path, source, *, discovered=False, sources_read=None, scope=None, competing_rules=None, cloud=False,
               marketplaces=None, remote_control_overrides=None, mode_omissions=None, mcp_denies=None,
-              project_guard_sources=None, monitor_permissions=None, cloud_push_notes=None, memory_sources=None):
+              project_guard_sources=None, monitor_permissions=None, cloud_push_notes=None, memory_sources=None,
+              project_folder=None):
     reader = SettingsReader(source)
     reader.scope = scope
+    reader.project_folder = project_folder
     reader.cloud = cloud
     reader.collect_hook_scripts = discovered and not cloud
     if discovered and (scope == "project" or scope == "user" and not os.environ.get("CLAUDE_CONFIG_DIR")):

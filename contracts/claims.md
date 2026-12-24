@@ -2189,10 +2189,13 @@ Tests: [test_claude_programs.py](../tests/see_what_my_hooks_can_do/test_claude_p
 - Hooks under a misspelled event are skipped, with the event's name withheld. <!-- test_claude_programs.py::test_if_filters_and_exec_form_are_noted_and_unknown_events_are_gaps -->
 - A malformed hook is reported as a gap naming what's wrong. <!-- test_claude_programs.py::test_malformed_hooks_name_the_field -->
 
-### Assay badges for Prismor's installed Claude Code hooks
+### Assay badges for Claude Code hooks that run Prismor's dispatcher from outside the project
 Tests: [test_prismor_hook_badges.py](../tests/see_what_my_hooks_can_do/test_prismor_hook_badges.py)
 
-- I see the linked Guarded badges, their tested release and the data publication date when I scan settings with Prismor's installer hooks in Markdown and JSON. <!-- test_prismor_hook_badges.py::test_installer_hooks_show_both_linked_guarded_badges_beside_their_settings_entry -->
+- I see the linked Guarded badges, their tested release and the data publication date when I scan settings with Prismor's installer hooks in Markdown and JSON. In a plain Markdown scan I see the badges and the bundled data's publication date. <!-- test_prismor_hook_badges.py::test_installer_hooks_show_both_linked_guarded_badges_beside_their_settings_entry -->
+- My project settings show no badges for a hook that uses a relative path to the dispatcher or Python. <!-- test_prismor_hook_badges.py::test_project_settings_with_a_relative_dispatcher_or_python_path_get_no_badges -->
+- My project settings show no badges for a hook that uses an absolute dispatcher path inside the project. <!-- test_prismor_hook_badges.py::test_project_settings_with_an_absolute_dispatcher_inside_the_project_get_no_badges -->
+- My project settings show both badges in Markdown and JSON for a Prismor installer hook with the dispatcher outside the project. <!-- test_prismor_hook_badges.py::test_project_settings_with_an_absolute_dispatcher_outside_the_project_get_both_badges -->
 - My installed hook commands and paths stay out of Markdown, JSON and SARIF. <!-- test_prismor_hook_badges.py::test_installer_command_and_paths_are_withheld_in_all_three_formats -->
 - Prismor's dogfood hooks, its Codex dispatcher and commands in other forms get no badge. <!-- test_prismor_hook_badges.py::test_dogfood_codex_and_other_scripts_get_no_prismor_badge -->
 - With only a Prismor hook to match, missing or invalid selected data produces the data gap in Markdown and JSON, and the scan exits with status 2. <!-- test_prismor_hook_badges.py::test_unusable_data_keeps_the_existing_gap_and_exits_two_for_a_hook_only_scan -->

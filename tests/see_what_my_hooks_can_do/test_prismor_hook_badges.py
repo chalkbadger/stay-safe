@@ -13,6 +13,7 @@ POSIX_QUOTED = ("'/seed/$Prismor Python/bin/python3' -I '/seed/$prismor-private/
                 "hook-dispatch --agent claude --workspace '/seed/$workspace-private & team' --mode enforce")
 WINDOWS = (r'"C:\Seed\Prismor Python\python.exe" -I "C:\Seed\prismor-private\hook-dispatch.py" '
            r'hook-dispatch --agent claude --workspace "C:\Seed\workspace-private" --mode observe')
+WINDOWS_UNC = WINDOWS.replace("C:\\Seed", "\\\\seed-server\\share")
 
 
 class PrismorHookBadgeTests(ConfigCase):
@@ -21,6 +22,7 @@ class PrismorHookBadgeTests(ConfigCase):
         self.home = agent_home(self.root, claude="{}")
         self.settings = self.home / ".claude" / "settings.json"
         self.data = json.loads((ROOT / "stay_safe" / "stay-safe-v1.json").read_text(encoding="utf-8"))
+        self.bundled_assays = {badge["id"]: badge.copy() for badge in self.data["assays"] if badge["id"] in ASSAYS}
         self.messages = dict(zip(ASSAYS, ("Selected enforce badge", "Selected masking badge")))
         for badge in self.data["assays"]:
             if badge["id"] in self.messages:
@@ -28,10 +30,15 @@ class PrismorHookBadgeTests(ConfigCase):
         self.selected_data = self.root / "selected-data.json"
         self.selected_data.write_text(json.dumps(self.data), encoding="utf-8")
 
-    def hooks(self, *commands):
-        self.settings.write_text(json.dumps({"hooks": {"PreToolUse": [{"hooks": [
+    def hooks(self, *commands, settings=None):
+        (settings or self.settings).write_text(json.dumps({"hooks": {"PreToolUse": [{"hooks": [
             {"type": "command", "command": command} for command in commands
         ]}]}}), encoding="utf-8")
+
+    def project_hooks(self, command):
+        settings = self.root / ".claude" / "settings.json"
+        settings.parent.mkdir(exist_ok=True)
+        self.hooks(command, settings=settings)
 
     def scan(self, output, *args):
         return run_home(self.home, "--agent", "claude", "--format", output, *args, cwd=self.root)
@@ -42,7 +49,7 @@ class PrismorHookBadgeTests(ConfigCase):
         (self.root / ".claude" / "settings.json").write_text(
             '{"hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"example-project-hook"}]}]}}',
             encoding="utf-8")
-        for command in (POSIX, POSIX_QUOTED, WINDOWS):
+        for command in (POSIX, POSIX_QUOTED, WINDOWS, WINDOWS_UNC):
             with self.subTest(command=command):
                 self.hooks(command, command)
                 args = ("--data", str(self.selected_data))
@@ -72,6 +79,53 @@ class PrismorHookBadgeTests(ConfigCase):
                             f"tested on {TESTED} (Current). {self.messages[assay]}")
                     self.assertIn(line, hook_block[0])
                     self.assertEqual(markdown.stdout.count(line), 1)
+        self.hooks(POSIX)
+        bundled = self.scan("markdown")
+        self.assertEqual(bundled.returncode, 0, bundled.stderr)
+        self.assertIn(f"Matched against chalkbadger data published {self.data['published']}, "
+                      "bundled with this release.", bundled.stdout)
+        for assay in ASSAYS:
+            badge = self.bundled_assays[assay]
+            self.assertIn(f"Assay badge [{assay}]({badge['url']}): Guarded, tested on {badge['tested']} "
+                          f"({badge['status']}). {badge['message']}", bundled.stdout)
+
+    # Why: #1184
+    def test_project_settings_with_a_relative_dispatcher_or_python_path_get_no_badges(self):
+        for command in (POSIX.replace("/seed/prismor-private/", "tools/"),
+                        POSIX.replace("/seed/Prismor Python/bin/", "")):
+            with self.subTest(command=command):
+                self.project_hooks(command)
+                self.assert_project_has_no_badges()
+
+    # Why: #1184
+    def test_project_settings_with_an_absolute_dispatcher_inside_the_project_get_no_badges(self):
+        project = self.root.resolve()
+        for dispatcher in (project / "tools", project.parent / "elsewhere" / ".." / project.name / "tools"):
+            with self.subTest(dispatcher=dispatcher):
+                self.project_hooks(POSIX.replace("/seed/prismor-private", str(dispatcher)))
+                self.assert_project_has_no_badges()
+
+    # Why: #1184
+    def test_project_settings_with_an_absolute_dispatcher_outside_the_project_get_both_badges(self):
+        project = self.root.resolve()
+        dispatcher = project.with_name(project.name + "-prismor-home")
+        command = POSIX.replace("/seed/prismor-private", str(dispatcher))
+        self.project_hooks(f'{command} --workspace "{project}" --mode observe')
+        machine, markdown = self.scan("json"), self.scan("markdown")
+        self.assertEqual((machine.returncode, markdown.returncode), (0, 0), (machine.stderr, markdown.stderr))
+        hook, = [entry for entry in json.loads(machine.stdout)["catalog"] if entry["name"] == "hooks"]
+        self.assertEqual(hook["source"], "settings-2")
+        self.assertEqual([badge["id"] for badge in hook["chalkbadger"]["assays"]], list(ASSAYS))
+        for assay in ASSAYS:
+            self.assertIn(f"Assay badge [{assay}]({ASSAY_URL.format(assay)})", markdown.stdout)
+
+    def assert_project_has_no_badges(self):
+        machine, markdown = self.scan("json"), self.scan("markdown")
+        self.assertEqual((machine.returncode, markdown.returncode), (0, 0), (machine.stderr, markdown.stderr))
+        hook, = [entry for entry in json.loads(machine.stdout)["catalog"] if entry["name"] == "hooks"]
+        self.assertEqual(hook["source"], "settings-2")
+        self.assertNotIn("chalkbadger", hook)
+        self.assertNotIn("Assay badge", markdown.stdout)
 
     # Why: #1184
     def test_installer_command_and_paths_are_withheld_in_all_three_formats(self):

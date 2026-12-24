@@ -100,7 +100,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                                    marketplaces=marketplaces, remote_control_overrides=overrides,
                                    mode_omissions=mode_omissions, mcp_denies=mcp_denies,
                                    project_guard_sources=project_guard_sources, monitor_permissions=monitor_permissions,
-                                   cloud_push_notes=cloud_push_notes, memory_sources=memory_sources)
+                                   cloud_push_notes=cloud_push_notes, memory_sources=memory_sources,
+                                   project_folder=memory_project)
         if scopes[index - 1] == "project" and source not in sources_read and not found:
             project_unread = True
         entries.extend(found)
