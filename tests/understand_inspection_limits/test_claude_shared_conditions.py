@@ -52,5 +52,5 @@ class ClaudeSharedConditions(ConfigCase):
             self.assertIn(run.returncode, (0, 2), run.stderr)
             for condition in conditions:
                 with self.subTest(condition=condition):
-                    self.assertIn(condition, section(run.stdout, placement))
                     self.assertEqual(run.stdout.count(condition), 1)
+                    self.assertIn(condition, section(run.stdout, placement))

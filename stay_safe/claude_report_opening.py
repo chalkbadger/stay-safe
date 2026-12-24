@@ -98,7 +98,7 @@ def individual_change(risk, report, files):
     return ""
 
 
-def changes_markdown(report, risks, files, stated):
+def changes_markdown(report, risks, files, conditions):
     changes = report["grouped_changes"]
     markdown_numbers = {id(risk): number for number, risk in enumerate(risks, 1)}
     links = {position: markdown_numbers[id(risk)] for position, risk in enumerate(report["risks"], 1)}
@@ -115,12 +115,10 @@ def changes_markdown(report, risks, files, stated):
         else:
             rules = series([f"`{rule}`" for rule in edit["rules"]], " and ")
             step = f"Add {rules} to `{setting}` in {location}."
-        step += f" Covers {finding_links(sorted(links[position] for position in edit['findings']))}."
-        if claude.BASH_RULE_LIMIT not in stated and any(
-            rule == "Bash" or rule.startswith("Bash(") for rule in edit.get("rules", ())
-        ):
-            step += f" {claude.BASH_RULE_LIMIT}."
-            stated.add(claude.BASH_RULE_LIMIT)
+        numbers = sorted(links[position] for position in edit["findings"])
+        step += f" Covers {finding_links(numbers)}."
+        if any(rule == "Bash" or rule.startswith("Bash(") for rule in edit.get("rules", ())):
+            step += conditions.first(claude.BASH_RULE_LIMIT, numbers[0], suffix=".")
         steps.append(step)
     bypass_steps, remaining = [], []
     for finding_number in sorted(links[position] for position in changes["individual_findings"]):
@@ -138,17 +136,6 @@ def changes_markdown(report, risks, files, stated):
         ending = "has its own fix" if len(remaining) == 1 else "each have their own fix"
         lines += [f"{finding_links(remaining, capitalized=True)} {ending}.", ""]
     return lines
-
-
-def bash_limit_once(text, stated):
-    if claude.BASH_RULE_LIMIT not in text:
-        return text
-    if claude.BASH_RULE_LIMIT not in stated:
-        stated.add(claude.BASH_RULE_LIMIT)
-        return text
-    text = text.replace(f"{claude.BASH_RULE_LIMIT}. They can't see", "These rules can't see")
-    return re.sub(re.escape(claude.BASH_COMMAND_SPELLING) + r" ([a-z])",
-                  lambda match: match[1].upper(), text)
 
 
 SENTENCE_TOKEN = re.compile(r"`[^`]*`|[.!?](?=\s)")
@@ -176,57 +163,91 @@ def mode_dependencies(numbers):
     return f"Findings {labels} depend on that mode."
 
 
-def context_markdown(conditions, files, multiple_settings, bypass_findings, sandbox_paragraphs,
-                     auto_findings, catalog, sandbox_edit_path):
-    auto_notes = {source: note for note, sources in conditions.items() if AUTO_BASH_APPROVAL in note
-                  for source in sources}
-    explicit_auto = {entry["source"] for entry in catalog
-                     if entry["name"] == "permissions.defaultMode" and entry["observations"][0] == "auto"}
-    sentences = []
-    for source, numbers in auto_findings.items():
-        note = auto_notes.get(source)
-        if note is None:
-            note = (READ_MODES["auto"] if source in explicit_auto
-                    else f"In auto mode, {AUTO_BASH_APPROVAL}.")
-        if multiple_settings:
-            name = f"`{files.get(source, source)}`"
-            if note == READ_MODES["auto"]:
-                note = f"{name} selects auto mode, where {AUTO_BASH_APPROVAL}."
-            elif " sessions start " in note:
-                note = note.replace(" sessions start ", f" sessions with {name} start ", 1)
-            else:
-                note = note.replace("In auto mode,", f"In auto mode with {name},", 1)
-        sentences.append(f"{note} {mode_dependencies(numbers)}")
-    for source, numbers in bypass_findings.items():
-        note = READ_MODES["bypassPermissions"]
-        if multiple_settings:
-            note = note.replace("This file", f"`{files.get(source, source)}`", 1)
-        sentences.append(f"{note} {mode_dependencies(numbers)}")
-    for note, sources in conditions.items():
-        if AUTO_BASH_APPROVAL in note:
-            sources = [source for source in sources if source not in auto_findings]
-        if note == READ_MODES["bypassPermissions"]:
-            sources = [source for source in sources if source not in bypass_findings]
-        if note == READ_SANDBOX_CHECK["off"]:
-            sources = [source for source in sources if None not in sandbox_paragraphs and source not in sandbox_paragraphs]
-        if not sources:
-            continue
-        if multiple_settings or (note == READ_SANDBOX_CHECK["off"] and sandbox_edit_path):
-            names = list(dict.fromkeys(f"`{files.get(source, source)}`" for source in sources))
-            label = series(names, " and ")
-            if note.startswith("This file selects "):
-                verb = "selects" if len(names) == 1 else "select"
-                note = f"{label} {verb} {note.removeprefix('This file selects ')}"
-            elif note == READ_SANDBOX_CHECK["off"]:
-                note = f"The Bash sandbox is off in {sandbox_edit_path or label}."
-            elif note.startswith("The Bash sandbox is on,"):
-                note = note.replace(" is on,", f" is on in {label},", 1)
-            elif " sessions start " in note:
-                note = note.replace(" sessions start ", f" sessions with {label} start ", 1)
-            else:
-                note = note.replace("In auto mode,", f"In auto mode with {label},", 1)
-        sentences.append(note)
-    return [" ".join(sentences), ""] if sentences else []
+class SharedConditions:
+    def __init__(self):
+        self.placements = {}
+
+    def add(self, placement, condition, finding):
+        uses = self.placements.setdefault(placement, {}).setdefault(condition, [])
+        first = uses[0] if uses else None
+        uses.append(finding)
+        return first
+
+    def for_placement(self, placement):
+        return self.placements.get(placement, {}).items()
+
+    def has_first(self, condition):
+        return condition in self.placements.get("first", {})
+
+    def first(self, condition, finding, suffix=""):
+        return f" {condition}{suffix}" if self.add("first", condition, finding) is None else ""
+
+    def linked_check(self, conditions, finding):
+        earlier, sentences = set(), []
+        for condition in conditions:
+            if (owner := self.add("first", condition, finding)) is None:
+                sentences.append(condition)
+            elif owner != finding:
+                earlier.add(owner)
+        if earlier:
+            links = series([finding_links([number]) for number in sorted(earlier)], " and ")
+            sentences.append(f"See {links} for when this server starts without asking.")
+        return "".join(f" {sentence}" for sentence in sentences)
+
+    def hook_check(self, finding):
+        return "".join(f" {check}" for (check, _), uses in self.for_placement("hook") if uses == [finding])
+
+    def limits(self):
+        return [f"- {shared}" for (_, shared), uses in self.for_placement("hook") if len(uses) > 1]
+
+    def bash_advice(self, text, finding):
+        limit = claude.BASH_RULE_LIMIT
+        if limit not in text or self.first(limit, finding):
+            return text
+        text = text.replace(f"{limit}. They can't see", "These rules can't see")
+        return re.sub(re.escape(claude.BASH_COMMAND_SPELLING) + r" ([a-z])",
+                      lambda match: match[1].upper(), text)
+
+    def opening(self, files, multiple_settings, sandbox_paragraphs, catalog, sandbox_edit_path):
+        off = READ_SANDBOX_CHECK["off"]
+        reads = self.for_placement("read")
+        auto_notes = {source: note for note, uses in reads if AUTO_BASH_APPROVAL in note for _, source in uses}
+        explicit_auto = {entry["source"] for entry in catalog
+                         if entry["name"] == "permissions.defaultMode" and entry["observations"][0] == "auto"}
+        sentences, placed = [], set()
+        for mode in ("auto", "bypassPermissions"):
+            for source, numbers in self.for_placement(mode):
+                note = READ_MODES[mode]
+                if mode == "auto":
+                    note = auto_notes.get(source, note if source in explicit_auto else f"In auto mode, {AUTO_BASH_APPROVAL}.")
+                placed.add((mode, source))
+                if multiple_settings:
+                    note = label_condition(note, [f"`{files.get(source, source)}`"])
+                sentences.append(f"{note} {mode_dependencies(numbers)}")
+        for note, uses in reads:
+            mode = ("auto" if AUTO_BASH_APPROVAL in note else
+                    "bypassPermissions" if note == READ_MODES["bypassPermissions"] else None)
+            sources = [source for _, source in uses if (mode, source) not in placed
+                       and (note != off or (None not in sandbox_paragraphs and source not in sandbox_paragraphs))]
+            if sources:
+                if multiple_settings or (note == off and sandbox_edit_path):
+                    names = list(dict.fromkeys(f"`{files.get(source, source)}`" for source in sources))
+                    note = (f"The Bash sandbox is off in {sandbox_edit_path or series(names, ' and ')}."
+                            if note == off else label_condition(note, names))
+                sentences.append(note)
+        return [" ".join(sentences), ""] if sentences else []
+
+
+def label_condition(note, names):
+    label = series(names, " and ")
+    if note.startswith("This file selects "):
+        verb = "selects" if len(names) == 1 else "select"
+        return f"{label} {verb} {note.removeprefix('This file selects ')}"
+    if note.startswith("The Bash sandbox is on,"):
+        return note.replace(" is on,", f" is on in {label},", 1)
+    if " sessions start " in note:
+        return note.replace(" sessions start ", f" sessions with {label} start ", 1)
+    return note.replace("In auto mode,", f"In auto mode with {label},", 1)
 
 
 def opening_lead(rule, lead):
