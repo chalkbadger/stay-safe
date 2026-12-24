@@ -369,8 +369,7 @@ EXPECTED = {
         f"the selected profile’s filesystem entries in {SECOND_FILE}. Check that the write limits and "
         "credential-directory denies match what you intended."),
     ("workspace_write_without_prompts", "config-2:sandbox_mode"):
-        "*What to do:* Keep backups and anything you can't lose outside the workspace and `writable_roots`. "
-        "Start Codex with `--sandbox read-only` to limit writes while planning a cleanup.",
+        "*What to do:* Keep backups and anything you can't lose outside the workspace and `writable_roots`.",
     ("network_access", "config-2:sandbox_workspace_write.network_access"): network(SECOND_FILE),
     ("saved_approval", "rules-1:prefix_rule.1"): saved(1),
 }

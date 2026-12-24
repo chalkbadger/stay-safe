@@ -53,6 +53,7 @@ PADDED_DENY_PATH = "?a space-padded path"
 DENY_READ_LIST = "sandbox.filesystem.denyRead must be a list of paths. stay-safe skipped it."
 CREDENTIAL_FILES = "sandbox.credentials.files"
 CREDENTIAL_FILES_LIST = f"{CREDENTIAL_FILES} must be a list of entries. stay-safe skipped it."
+CREDENTIAL_FILES_UNCHECKED = f"{CREDENTIAL_FILES} has unchecked entries with paths withheld."
 ALLOW_READ_LIST = "sandbox.filesystem.allowRead must be a list of paths. stay-safe couldn't check it."
 DENY_WRITE_LIST = "sandbox.filesystem.denyWrite must be a list of paths. stay-safe skipped it."
 ALLOW_WRITE_LIST = f"{ALLOW_WRITE} must be a list of paths. stay-safe couldn't check it."
@@ -2161,14 +2162,22 @@ class SettingsReader(Reader):
         credential_files = credentials.get("files") if isinstance(credentials, dict) else None
         if isinstance(credentials, dict) and "files" in credentials and not isinstance(credential_files, list):
             self.gap(CREDENTIAL_FILES_LIST)
-        credential_denies = [entry.get("path") for entry in read_list(credential_files)
-                             if isinstance(entry, dict) and entry.get("mode") == "deny"]
+        credential_denies, credential_unchecked = [], []
+        for entry in read_list(credential_files):
+            if isinstance(entry, dict) and entry.get("mode") == "deny":
+                credential_denies.append(read_deny_path(entry.get("path"), self.scope))
+            else:
+                path = entry.get("path") if isinstance(entry, dict) else None
+                credential_unchecked.append(read_deny_path(path, self.scope))
+        if credential_unchecked:
+            self.gap(CREDENTIAL_FILES_UNCHECKED)
         deny_read = filesystem.get("denyRead")
         deny_write = filesystem.get("denyWrite")
         allow_read = filesystem.get("allowRead")
         allow_write = filesystem.get("allowWrite")
         facts = {"deny": [read_deny_path(item, self.scope) for item in read_list(deny_read)],
-                 "credential_deny": [read_deny_path(item, self.scope) for item in credential_denies],
+                 "credential_deny": credential_denies,
+                 "credential_unchecked": credential_unchecked,
                  "allow": [read_path(item, self.scope, allow=True)[0] for item in read_list(allow_read)],
                  "invalid_allow": "allowRead" in invalid_lists,
                  "disabled": filesystem.get("disabled", False),
@@ -2186,7 +2195,8 @@ class SettingsReader(Reader):
         if MEMORY_READ_BLOCK in permissions:
             facts["memory_read_block"] = permissions[MEMORY_READ_BLOCK] is True
         if ("filesystem" in table or MEMORY_READ_BLOCK in permissions
-                or any(facts[key] for key in ("credential_deny", "read_deny", "block_reads", "domains"))):
+                or any(facts[key] for key in ("credential_deny", "credential_unchecked", "read_deny",
+                                            "block_reads", "domains"))):
             self.add(["sandbox_reads"], "sandbox reads", [], facts)
 
 

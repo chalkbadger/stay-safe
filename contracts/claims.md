@@ -1390,7 +1390,8 @@ Tests: [test_cloud_push_rules.py](../tests/see_what_claude_code_does_without_ask
 Tests: [test_deletes.py](../tests/see_what_claude_code_does_without_asking/test_deletes.py)
 
 - With auto mode and no covering rule, I see the warning and the `Bash(rm *)` ask rule in all five formats, with the sandbox on or off. <!-- test_deletes.py::test_auto_mode_warns_and_shows_the_ask_rule_in_each_format -->
-- The warning cites deletion-523d24 and deletion-a947e9. <!-- test_deletes.py::test_discovered_auto_mode_warns_and_cites_the_incidents -->
+- The warning cites `deletion-523d24`, `deletion-a947e9`, and `worktree-cb7c90`. <!-- test_deletes.py::test_discovered_auto_mode_warns_and_cites_the_incidents -->
+- The Markdown warning describes how removing a worktree deleted model checkpoints. <!-- test_deletes.py::test_auto_mode_warns_and_shows_the_ask_rule_in_each_format -->
 - Built-in auto mode and a selected file with no mode show the warning. <!-- test_deletes.py::test_omitted_modes_show_the_warning -->
 - An ask or deny rule covering `rm` clears the warning. <!-- test_deletes.py::test_covering_ask_or_deny_rules_clear_the_warning -->
 - With a narrower or unrelated Bash rule, I still see the warning and my command arguments stay private. <!-- test_deletes.py::test_narrow_and_unrelated_rules_leave_the_warning_and_stay_private -->
@@ -1929,9 +1930,12 @@ Tests: [test_claude_sandbox_read_blocks.py](../tests/see_what_the_sandbox_stops/
 - `permissions.blockReadsOutsideWorkingDirectories` never counts as a block, and the report says why. <!-- test_claude_sandbox_read_blocks.py::test_the_outside_reads_block_is_never_counted_and_says_so -->
 - With `Read` deny rules set, I see that stay-safe didn't check them when reads remain open. <!-- test_claude_sandbox_read_blocks.py::test_read_deny_rules_are_named_as_unchecked_when_reads_remain_open -->
 - When I deny `./.env` in the Balistid settings, I still see which credential locations are open to sandboxed reads. <!-- test_claude_sandbox_read_blocks.py::test_credentials_59c7a2_leaves_home_and_project_reads_open_without_a_credentials_gap -->
-- With a list of credential-file entries, I no longer see an inspection gap for the checked setting. <!-- test_claude_sandbox_read_blocks.py::test_credentials_59c7a2_leaves_home_and_project_reads_open_without_a_credentials_gap -->
+- With a list of credential-file deny entries, I no longer see an inspection gap for the checked setting. <!-- test_claude_sandbox_read_blocks.py::test_credentials_59c7a2_leaves_home_and_project_reads_open_without_a_credentials_gap -->
 - When I deny credential paths, the report names the settings that supply the reported read blocks. <!-- test_claude_sandbox_read_blocks.py::test_credentials_denies_count_and_the_report_names_which_settings_supply_the_blocks -->
-- When I scan credential-file entries with a mask or a missing mode, I see no read blocks for those entries. <!-- test_claude_sandbox_read_blocks.py::test_mask_and_other_entries_do_not_count_as_read_blocks -->
+- When my credential-file list contains an entry other than a deny object, the scan exits 2 and Not checked names the setting without showing its paths. <!-- test_claude_sandbox_read_blocks.py::test_mask_and_other_entries_do_not_count_as_read_blocks -->
+- When credential-file objects name SSH or AWS in `path` without a deny mode, the report leaves their blocks unconfirmed and gives deny advice for the open reads. <!-- test_claude_sandbox_read_blocks.py::test_mask_and_other_entries_do_not_count_as_read_blocks -->
+- A masked credential entry leaves the warning about an overlapping `allowRead` rule in the report. <!-- test_claude_sandbox_read_blocks.py::test_mask_keeps_the_allow_read_reopen_warning -->
+- When I mask home and project `.env` paths alongside a credential deny, the report counts the deny and leaves the `.env` blocks unconfirmed. <!-- test_claude_sandbox_read_blocks.py::test_masked_env_paths_are_unconfirmed_alongside_a_credential_deny -->
 - When I disable filesystem isolation in user settings, the report says sandboxed commands can still read the credentials I denied. <!-- test_claude_sandbox_read_blocks.py::test_disabled_filesystem_isolation_clears_credential_file_blocks -->
 - When my narrower `allowRead` overlaps a credential-file deny, I see that the read block can re-open. <!-- test_claude_sandbox_read_blocks.py::test_credential_denies_share_the_project_path_and_allow_read_rules -->
 - When my credential-file deny ends in `/`, I see which Claude Code version starts honoring it. <!-- test_claude_sandbox_read_blocks.py::test_credential_denies_share_the_project_path_and_allow_read_rules -->
@@ -2000,9 +2004,10 @@ Tests: [test_conditions.py](../tests/see_what_the_sandbox_stops/test_conditions.
 Tests: [test_codex_workspace_writes.py](../tests/see_what_the_sandbox_stops/test_codex_workspace_writes.py)
 
 - With `workspace-write`, no selected permission profile, and approvals set to `on-request`, `never`, or left unset, I see a finding in Markdown and JSON about commands deleting or changing writable files without asking, including files other programs run later. <!-- test_codex_workspace_writes.py::test_workspace_write_finding_names_the_risk_advice_and_incidents -->
-- I see where to keep my backups and how to plan a cleanup with `--sandbox read-only` in both reports. <!-- test_codex_workspace_writes.py::test_workspace_write_finding_names_the_risk_advice_and_incidents -->
-- I see `deletion-d80592` and `worktree-cb7c90` cited in both reports. <!-- test_codex_workspace_writes.py::test_workspace_write_finding_names_the_risk_advice_and_incidents -->
+- The finding tells me where to keep my backups in both reports. <!-- test_codex_workspace_writes.py::test_workspace_write_finding_names_the_risk_advice_and_incidents -->
+- The finding cites only `deletion-d80592` in both reports. <!-- test_codex_workspace_writes.py::test_workspace_write_finding_names_the_risk_advice_and_incidents -->
 - With `read-only`, `danger-full-access`, or a selected permission profile, I see no workspace-write finding in either report. <!-- test_codex_workspace_writes.py::test_other_sandbox_modes_and_selected_permission_profiles_omit_the_finding -->
+- With `workspace-write` and an unhandled or invalid approval policy, I see no workspace-write finding in either report. <!-- test_codex_workspace_writes.py::test_unhandled_or_invalid_approval_policies_omit_the_finding -->
 
 ### Codex `default_permissions = ":danger-full-access"`
 Tests: [test_permission_profile.py](../tests/see_what_the_sandbox_stops/test_permission_profile.py)
