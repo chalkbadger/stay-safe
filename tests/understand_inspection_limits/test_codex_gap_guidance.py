@@ -49,6 +49,8 @@ class CodexGapGuidanceTests(unittest.TestCase):
                  "hooks": {"SessionStart": False, "SessionEnd": [False]}, "apps": {"_default": False},
                  "plugins": {}, "unrecognized": False, "otel": {"headers_helper": "example"},
                  "mcp_servers": {"invalid": False}},
+                {"sandbox_workspace_write": {"network_access": "yes"},
+                 "apps": {"demo": {"enabled": "yes", "zzz": 1}}},
                 {"profile": "old", "profiles": False, "sandbox_mode": "danger-full-access", "web_search": "cached"},
                 {"profile": False, "model_provider": "demo",
                  "model_providers": {
