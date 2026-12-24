@@ -2,7 +2,7 @@ import json
 import subprocess
 
 from tests.support import without_bold
-from tests.support import ConfigCase, agent_home, closing_line, run_home, with_claude_finding_titles
+from tests.support import ConfigCase, agent_home, closing_line, full_scope, run_home, section, with_claude_finding_titles
 
 USER = {"permissions": {"defaultMode": "default"}}
 STRIPE = {"type": "http", "url": "https://seed-stripe.example/mcp", "headers": {"Authorization": "Bearer seed-header"}}
@@ -153,7 +153,7 @@ class LocalMcpServerTests(LocalMcpCase):
             self.assertNotIn("seed-", output)
             self.assertNotIn(str(folder.resolve()), output)
 
-    # Why: #894
+    # Why: #894, #1344
     def test_a_malformed_current_entry_keeps_the_count_from_other_projects(self):
         projects = {None: False, "/seed-other": {"mcpServers": {"seed-one": GITHUB, "seed-two": STRIPE}},
                     "/seed-invalid": None, "/seed-broken": {"mcpServers": ["seed-three"]}}
@@ -170,7 +170,8 @@ class LocalMcpServerTests(LocalMcpCase):
         self.assertIn("- Other projects: 2 local-scope MCP servers\n", markdown)
         scope = "Discovery counts the entries in other projects' `mcpServers`"
         self.assertIn(scope, " ".join(report["scope"]))
-        self.assertIn(scope, markdown)
+        self.assertIn(scope, " ".join(full_scope().split()))
+        self.assertIn("docs/report.md#full-scope)", section(markdown, "What the Claude Code report can't see"))
         sarif = self.scan(home, folder, "--format", "sarif").stdout
         self.assertIn(gap, sarif)
         for output in (run.stdout, markdown, sarif):
