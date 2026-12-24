@@ -18,6 +18,9 @@ METRICS = (
     "Characters", "Findings", "Not checked items", "Repeated sentences",
     "Near-duplicate sentence pairs",
 )
+FINDING_METADATA_PREFIXES = (
+    "*Rule ", "**Where to edit:** ", "Covers [finding ", "Covers findings [",
+)
 
 
 def looks_alike(left, right):
@@ -56,9 +59,11 @@ def without_link_targets(markdown):
     )
 
 
-def sentence_counts(text):
+def sentence_counts(text, *, prose_only=False):
     counts, examples = Counter(), {}
     for sentence in sentences(text):
+        if prose_only and sentence.startswith(FINDING_METADATA_PREFIXES):
+            continue
         masked = re.sub(r"`[^`]*`", "X", sentence)
         if len(masked) > 40:
             counts[masked] += 1
@@ -78,7 +83,7 @@ def measure(checkout, fixture):
     markdown = re.sub(r"blob/[0-9a-f]{7,40}/", "blob/", markdown)
     report.pop("provenance", None)
     counts, _ = sentence_counts(without_link_targets(markdown))
-    near_duplicate_counts, _ = sentence_counts(markdown)
+    near_duplicate_counts, _ = sentence_counts(markdown, prose_only=True)
     metrics = (
         len(markdown), len(report["risks"]), len(report["inspection_gaps"]),
         sum(count - 1 for count in counts.values()),

@@ -15,6 +15,7 @@ from tests.support import closing_line, ROOT, finding_items
 
 SAMPLE = ROOT / "tests" / "runs_without_a_coding_agent" / "sample.toml"
 COMMIT_LINK = re.compile(r"https://github\.com/chalkbadger/stay-safe/blob/(?:[0-9a-f]{40}|v[0-9]+\.[0-9]+\.[0-9]+)/")
+FOOTER_REVISION = re.compile(r"^Made by stay-safe `[0-9a-f]{7}`(?= · report format )", re.M)
 
 
 def isolated_python_bin(root):
@@ -212,7 +213,8 @@ class ReadmeTests(unittest.TestCase):
             self.assertIn("It isn't a list", gap.stdout)
             self.assertEqual(gap.stderr.splitlines(True)[-1], closing_line(gap.stdout))
 
-    def test_readme_excerpt_and_full_example_match_the_printed_finding(self):
+    # Why: #1281
+    def test_readme_excerpt_and_full_example_match_the_printed_report(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         self.assertIn("(tests/runs_without_a_coding_agent/sample.toml)", readme)
         run = subprocess.run([sys.executable, "-B", "-m", "stay_safe", "--config", str(SAMPLE)], cwd=ROOT, env={},
@@ -234,5 +236,7 @@ class ReadmeTests(unittest.TestCase):
         self.assertTrue(change.startswith("*Change it:* if you also want to restrict credential reads,"))
         self.assertTrue(check.startswith("*Check:* If you switched to a profile to restrict credential reads,"))
         saved = (ROOT / "docs" / "example-report.md").read_text(encoding="utf-8")
-        self.assertEqual([COMMIT_LINK.sub("<commit>/", item) for item in finding_items(saved)],
-                         [COMMIT_LINK.sub("<commit>/", item) for item in findings])
+        self.assertMultiLineEqual(
+            FOOTER_REVISION.sub("Made by stay-safe", COMMIT_LINK.sub("<commit>/", saved)),
+            FOOTER_REVISION.sub("Made by stay-safe", COMMIT_LINK.sub("<commit>/", run.stdout)),
+        )
