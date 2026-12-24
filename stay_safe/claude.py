@@ -2455,16 +2455,21 @@ def runs(record):
 
 
 def wakes(record):
-    return record["event"] == "Stop" and record["rewake"] and runs(record) and not record["invalid"]
+    return (record["event"] == "Stop" and record["rewake"] and runs(record) and not record["invalid"]
+            and not record.get("missing_script"))
 
 
-def decides(record):
+def decision_hook(record):
     return (runs(record) and record["kind"] in FACTS and not record["background"] and not record["invalid"]
             and record["event"] in DECISION_EVENTS)
 
 
+def decides(record):
+    return decision_hook(record) and not record.get("missing_script")
+
+
 def effect(record, disabled):
-    if disabled or not runs(record) or record["background"] or record["invalid"]:
+    if disabled or not runs(record) or record["background"] or record["invalid"] or record.get("missing_script"):
         return None
     kind, event = record["kind"], record["event"]
     if kind in FACTS or (kind in ("prompt", "agent") and event in MODEL_EFFECTS):
@@ -2530,11 +2535,16 @@ def missing_hook_script(command):
 def check_hook_scripts(entries, local_hook_state):
     for entry in entries:
         facts = entry["facts"]
-        for record in facts.get("handlers", ()):
+        for index, record in enumerate(facts.get("handlers", ())):
             command = record.pop("script_command", None)
             if (command is not None and record["state"] == "active" and local_hook_state is not True
                     and not facts.get("managed_hook_block") and missing_hook_script(command)):
                 record["missing_script"] = True
+                entry["observations"][hook_note_offset(facts) + index] = handler_note(record, False, blocked=False)
+
+
+def hook_note_offset(facts):
+    return len(HEADS[facts["kind"]]) + int(facts["allowlist"])
 
 
 def hook_notes(entries, gaps):
@@ -2599,6 +2609,8 @@ def option_gaps(kind, records, disabled):
 def handler_note(record, disabled, *, blocked):
     inactive = disabled or blocked
     notes = [f"{record['event']}: matcher group {record['group']}, hook {record['position']}"]
+    if record.get("missing_script"):
+        return notes[0]
     if record["invalid"]:
         if record["exec"]:
             notes.append(EXEC)
