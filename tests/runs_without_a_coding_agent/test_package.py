@@ -98,10 +98,11 @@ class PackageTests(unittest.TestCase):
             self.assertIn("hook 1 of matcher group 1 under `hooks.SessionStart`", result.stdout)
             self.assertNotIn("project code ran", result.stdout + result.stderr)
 
+    # Why: #1349
     def test_wheel_and_sdist_keep_report_resources_revision_and_safe_current_directory_save(self):
         self.assertTrue((ROOT / 'pyproject.toml').is_file(), 'The published package needs build metadata')
         with tempfile.TemporaryDirectory() as tmp:
-            base = Path(tmp)
+            base = Path(tmp).resolve()
             source = base / 'source'
             shutil.copytree(ROOT, source, ignore=shutil.ignore_patterns('.git', '.claude', '__pycache__', 'build', 'dist', '*.egg-info'))
             for args in [('init',), ('add', '.'), ('-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'source')]:
