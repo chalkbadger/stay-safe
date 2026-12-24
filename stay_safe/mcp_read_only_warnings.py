@@ -39,19 +39,23 @@ def compare_with_release(ecosystem, version, release):
     return (actual > boundary) - (actual < boundary)
 
 
-def applies(tool, warning):
-    if tool["pin"] != "exact":
-        return True
-    affected = parse_boundary(warning["affected"], affected=True)
+def matches_affected_range(tool, expression):
+    affected = parse_boundary(expression, affected=True)
     if affected is None:
         return False
     op, release = affected.groups()
     order = compare_with_release(tool["ecosystem"], tool["version"], release)
+    return order in {"==": (0,), "<": (-1,), "<=": (-1, 0)}[op]
+
+
+def applies(tool, warning):
+    if tool["pin"] != "exact":
+        return True
     if warning["fixed"]:
         fixed_order = compare_with_release(tool["ecosystem"], tool["version"], warning["fixed"])
         if fixed_order is not None and fixed_order >= 0:
             return False
-    return order in {"==": (0,), "<": (-1,), "<=": (-1, 0)}[op]
+    return matches_affected_range(tool, warning["affected"])
 
 
 def findings(entries, catalog):
