@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -415,6 +416,82 @@ finally:
             with self.subTest(phrase=phrase):
                 self.assertEqual(run.stdout.count(phrase), 1)
                 self.assertIn(phrase, first_check)
+
+    # Why: #1265
+    def test_server_checks_link_to_the_shared_startup_conditions_that_apply(self):
+        trust = "When you trust this folder, an interactive session starts the servers your project approves without asking."
+        recorded_trust = "The repository's own approval does not count without exact-folder trust."
+        user_trust = "Without exact-folder trust, the user approval still applies."
+        approval = "approved by enabledMcpjsonServers in "
+        project_approval = approval + ".claude/settings.json once you trust this folder"
+        user_approval = approval + "~/.claude/settings.json"
+        user_until_trust = "approved by enableAllProjectMcpServers in ~/.claude/settings.json until you trust this folder, then asks first"
+        cases = (
+            ("three", {
+                "alpha": (1, 1, (), project_approval),
+                "beta": (2, 1, (1,), project_approval),
+                "parent": (3, 2, (1,), project_approval),
+            }, 1, 1),
+            ("split", {
+                "alpha": (2, 1, (), user_approval),
+                "beta": (3, 1, (2,), project_approval),
+                "gamma": (4, 1, (2, 3), project_approval),
+                "omega": (5, 1, (2,), user_approval),
+            }, 2, 3),
+            ("single", {"alpha": (1, 1, (), project_approval)}, 1, None),
+            ("override", {
+                "a": (1, 1, (), user_approval),
+                "b": (2, 1, (1,), user_until_trust),
+                "c": (3, 1, (1, 2), user_until_trust),
+            }, 1, None),
+            ("user", {
+                "alpha": (1, 1, (), user_approval),
+                "beta": (2, 1, (1,), user_approval),
+            }, 1, None),
+        )
+        for label, servers, headless_finding, trust_finding in cases:
+            with self.subTest(label):
+                user = {"enabledMcpjsonServers": [name for name, case in servers.items() if case[3] == user_approval]}
+                project = {"enabledMcpjsonServers": [name for name, case in servers.items() if case[3] == project_approval]}
+                if label == "split":
+                    project["permissions"] = {"defaultMode": "default", "allow": ["Bash(ls *)"]}
+                if label == "override":
+                    user["enableAllProjectMcpServers"] = True
+                    project["enableAllProjectMcpServers"] = False
+                home, folder = self.project({name: STDIO for name, case in servers.items() if case[1] == 1},
+                                            user, project, name=label)
+                if label == "three":
+                    (folder.parent / ".mcp.json").write_text(json.dumps({"mcpServers": {"parent": STDIO}}),
+                                                            encoding="utf-8")
+                run = self.scan(home, folder)
+                self.assertEqual((run.returncode, run.stderr), (0, ""))
+                findings = dict(re.findall(r"^### Claude Code finding (\d+)\n\n(.*?)(?=^### |\Z)",
+                                           section(run.stdout, "Claude Code findings"), re.MULTILINE | re.DOTALL))
+                self.assertEqual(run.stdout.count(WITHOUT_ASKING), 1)
+                recorded_finding = trust_finding or (1 if label == "single" else None)
+                self.assertEqual(run.stdout.count(recorded_trust), int(recorded_finding is not None))
+                self.assertEqual(run.stdout.count(user_trust), int(label == "override"))
+                if label == "single":
+                    self.assertEqual(run.stdout.count(PROJECT_APPROVAL.replace("enableAllProjectMcpServers",
+                                                                              "enabledMcpjsonServers")), 1)
+                else:
+                    self.assertEqual(run.stdout.count(trust), int(trust_finding is not None))
+                for name, (number, source, targets, evidence) in servers.items():
+                    with self.subTest(server=name):
+                        finding = findings[str(number)]
+                        check, = re.findall(r"^\*Check:\* (.+)$", finding, re.MULTILINE)
+                        self.assertEqual(WITHOUT_ASKING in check, number == headless_finding)
+                        self.assertEqual(trust in check, number == trust_finding)
+                        self.assertEqual(recorded_trust in check, number == recorded_finding)
+                        self.assertEqual(user_trust in check, label == "override" and number == 2)
+                        self.assertIn("*What to do:* To stop Claude Code starting this server", finding)
+                        self.assertIn(f'`"disabledMcpjsonServers": ["{name}"]`', finding)
+                        self.assertIn(f'`mcp-{source}:mcpServers.{name}` = `transport: stdio; program: npx; {evidence}`', finding)
+                        self.assertEqual(tuple(int(target) for target in re.findall(r"\]\(#claude-code-finding-(\d+)\)", check)),
+                                         targets)
+                        links = " and ".join(f"[finding {target}](#claude-code-finding-{target})" for target in targets)
+                        sentences = [f"See {links} for when this server starts without asking."] if links else []
+                        self.assertEqual(re.findall(r"\bSee \[finding .*?[.!?](?= |$)", check), sentences)
 
     # Why: #632
     def test_the_shared_sentence_opens_the_first_finding_shown_and_skips_rejected_servers(self):
