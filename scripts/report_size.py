@@ -66,6 +66,8 @@ def measure(checkout, fixture):
         sum(count - 1 for count in counts.values()),
         sum(looks_alike(left, right) for left, right in combinations(counts, 2)),
     )
+    markdown = re.sub(r"^Made by stay-safe `[0-9a-f]{7}`(?= · report format )",
+                      "Made by stay-safe", markdown, flags=re.MULTILINE)
     return metrics, markdown
 
 

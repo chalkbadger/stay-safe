@@ -104,3 +104,10 @@ class ReportSizeTests(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.splitlines()[-1], "No report text changed on the fixtures.")
+
+    # Why: #1284
+    def test_report_footer_revision_alone_does_not_count_as_changed_text(self):
+        base = "Made by stay-safe `123abcd` · report format 3"
+        head = "Made by stay-safe `456defa` · report format 3"
+        output = self.compare_reports(base, head)
+        self.assertEqual(output.splitlines()[-1], "No report text changed on the fixtures.")
