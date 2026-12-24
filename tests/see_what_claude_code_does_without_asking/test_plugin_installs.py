@@ -82,11 +82,16 @@ class PluginInstalls(ConfigCase):
                     report = self.report(**{key: [rule]})
                     self.assertNotIn(RULE, [warning["rule"] for warning in report["risks"]])
 
-    # Why: #1276
+    # Why: #1276, #1298
     def test_a_narrow_ask_or_covering_allow_rule_leaves_the_plugin_finding(self):
-        for rules in ({"ask": ["Bash(claude plugin install *)"]}, {"allow": [ASK]}):
+        for rules in (
+            {"ask": ["Bash(claude plugin install *)"]},
+            {"ask": ["Bash(claude plugin install *)", "Bash(claude plugin marketplace *)"]},
+            {"allow": [ASK]},
+        ):
             with self.subTest(rules=rules):
-                self.assert_finding(self.report(**rules), RULE, "settings-1:permissions.defaultMode")
+                finding = self.assert_finding(self.report(**rules), RULE, ENTRY)
+                self.assertIn(ASK, finding["advice"])
 
     # Why: #1276
     def test_default_mode_does_not_warn_about_plugin_installs(self):
