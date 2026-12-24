@@ -311,12 +311,16 @@ class GroupedChangesTests(ConfigCase):
         discovery.mkdir()
         home = agent_home(discovery, claude=json.dumps(config))
         markdown = run_home(home, "--agent", "claude", "--format", "markdown", cwd=self.root).stdout
+        entry = "settings-1:permissions.defaultMode"
+        bypass = self.finding_number(markdown, "commands_without_prompts", entry)
+        edit = self.finding_number(markdown, "global_instructions_writable", entry)
         summary = self.change_summary(markdown).splitlines()
-        self.assertTrue(summary[0].startswith(
-            "1. Set `permissions.defaultMode` to `default` in `~/.claude/settings.json`. Covers "), summary[0])
+        self.assertEqual(summary[0], "1. Set `permissions.defaultMode` to `default` in `~/.claude/settings.json`. "
+                         f"Covers findings [{bypass}](#claude-code-finding-{bypass}) and "
+                         f"[{edit}](#claude-code-finding-{edit}).")
         self.assertRegex(summary[1], r"^2\. (?:Set|In WSL2, set) `sandbox\.enabled`")
         self.assertTrue(summary[2].startswith("3. Add `Edit(~/.claude/CLAUDE.md)`"), summary[2])
         snapshot = self.scan(config).stdout
-        number = self.finding_number(snapshot, "commands_without_prompts", "settings-1:permissions.defaultMode")
+        number = self.finding_number(snapshot, "commands_without_prompts", entry)
         self.assertIn(f"[Finding {number}](#claude-code-finding-{number}) has its own fix.", self.change_summary(snapshot))
         self.assertNotIn("Set `permissions.defaultMode`", self.change_summary(snapshot))
