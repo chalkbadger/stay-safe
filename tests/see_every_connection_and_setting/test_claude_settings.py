@@ -615,8 +615,14 @@ class ClaudeSettingsTests(ConfigCase):
                         self.assertEqual(json.loads(run.stdout)["inspection_gaps"], [f"settings-1: {expected}"])
                     else:
                         invocation, = json.loads(run.stdout)["runs"][0]["invocations"]
-                        notice, = invocation["toolExecutionNotifications"]
+                        notifications = invocation["toolExecutionNotifications"]
+                        notice, = [note for note in notifications if note["level"] == "warning"]
                         self.assertEqual(notice["message"]["text"], f"settings-1: {expected}")
+                        note, = [note for note in notifications if note["level"] == "note"]
+                        self.assertEqual(note["message"]["text"],
+                                         "settings-1: This file omits `permissions.defaultMode`. "
+                                         "This scan cannot establish your session’s starting mode from the selected file. "
+                                         "The built-in mode depends on the version and how you start Claude Code.")
 
     # Why: #1057
     def test_broad_git_ask_rules_keep_the_unchecked_note_without_a_command_spelling_caveat(self):

@@ -456,20 +456,23 @@ class UnsandboxedReads(ConfigCase):
                 if user is not None:
                     note, = [entry for entry in self.data(user)["catalog"]
                              if entry["name"] == "permission_mode_omitted"]
-                    self.assertEqual(notifications, [{"level": "note", "message": {"text": note["observations"][0]}}])
+                    self.assertEqual(notifications, [{"level": "note", "message": {
+                        "text": f"settings-1: {note['observations'][0]}"}}])
 
     # Why: #1229
     def test_a_selected_file_without_a_mode_explains_the_starting_mode_limit_in_sarif(self):
         limit = "This scan cannot establish your session’s starting mode from the selected file."
-        run = self.selected({}, output="sarif")
+        run = self.selected({}, {}, output="sarif")
         self.assertEqual((run.returncode, run.stderr), (0, ""))
         invocation, = json.loads(run.stdout)["runs"][0]["invocations"]
         self.assertIs(invocation["executionSuccessful"], True)
         notifications = invocation["toolExecutionNotifications"]
-        self.assertEqual(run.stdout.count(json.dumps(limit)[1:-1]), 1)
-        notice, = notifications
-        self.assertEqual(notice["level"], "note")
-        self.assertIn(limit, notice["message"]["text"])
+        self.assertEqual(notifications, [
+            {"level": "note", "message": {
+                "text": f"{source}: This file omits `permissions.defaultMode`. {limit} "
+                        "The built-in mode depends on the version and how you start Claude Code."}}
+            for source in ("settings-1", "settings-2")
+        ])
         self.assertNotIn("2.1.283", run.stdout)
 
     # Why: #621

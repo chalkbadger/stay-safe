@@ -2406,7 +2406,8 @@ def sarif_run(report, repo_locations=False):
         notifications.append({"level": "note", "message": {"text": note["message"]}})
     for entry in report["catalog"]:
         if entry["kind"] == "setup note" and entry["name"] == MODE_OMITTED:
-            notifications.append({"level": "note", "message": {"text": entry["observations"][0]}})
+            notifications.append({"level": "note", "message": {
+                "text": f"{entry['source']}: {entry['observations'][0]}"}})
     driver = {"name": "stay-safe", "rules": list(rules.values())}
     if unlocated:
         if len(unlocated) == len(results):
