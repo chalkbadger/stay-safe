@@ -142,6 +142,12 @@ def package_servers(report):
             and (entry.get("tool") or {}).get("id")]
 
 
+def prismor_hooks(report):
+    hooks = report.get("_hooks", {})
+    return [entry for entry in report["catalog"]
+            if any(record.get("prismor_installer") for record in hooks.get(entry["id"], {}).get("handlers", ()))]
+
+
 def version_key(ecosystem, version):
     if ecosystem == "pypi":
         version = version.lower().removeprefix("v").removeprefix("0!")
@@ -215,20 +221,25 @@ def match(entry, data, packages):
                         "url": data["incidents"][incident]["url"]} for incident in warning["incidents"]]}
         for warning in data["warnings"] if package_key(warning["package"]) == package
     ]
-    badges = [
+    badges = assay_badges(data, tool_id)
+    if warnings or badges:
+        entry["chalkbadger"] = {"warnings": warnings, "assays": badges}
+
+
+def assay_badges(data, tool_id):
+    return [
         {**{key: badge[key] for key in ("id", "tested", "message", "status", "url")}, "kind": KIND[badge["kind"]]}
         for badge in data["assays"] if badge["tool"] == tool_id
     ]
-    if warnings or badges:
-        entry["chalkbadger"] = {"warnings": warnings, "assays": badges}
 
 
 def check(runs, *, selected=None, download=False):
     targets = []
     for report, _ in runs:
         entries = package_servers(report)
-        if entries or selected is not None or download:
-            targets.append((report, entries))
+        hooks = prismor_hooks(report)
+        if entries or hooks or selected is not None or download:
+            targets.append((report, entries, hooks))
     if not targets:
         return
     bundled = Path(__file__).parent / FILENAME
@@ -238,7 +249,7 @@ def check(runs, *, selected=None, download=False):
         "location": URL if download else "".join(
             character if character.isprintable() else ascii(character)[1:-1] for character in path.name),
     }
-    for report, _ in targets:
+    for report, _, _ in targets:
         report["chalkbadger_data"] = metadata
     try:
         data, published, packages = parse(fetch() if download else read(path))
@@ -252,12 +263,15 @@ def check(runs, *, selected=None, download=False):
                 raise DataError(f"published {published.isoformat()}, before the bundled copy ({bundled_date.isoformat()})")
     except DataError as error:
         gap = f"{GAP_PREFIX}{metadata['location']}: {error}. Package matches were not checked."
-        for report, _ in targets:
+        for report, _, _ in targets:
             report["inspection_gaps"].append(gap)
         return
-    for _, entries in targets:
+    for _, entries, hooks in targets:
         for entry in entries:
             match(entry, data, packages)
+        if hooks and (badges := assay_badges(data, "prismor")):
+            for entry in hooks:
+                entry["chalkbadger"] = {"assays": badges}
 
 
 def markdown_text(value):
@@ -270,7 +284,7 @@ def server_lines(entry):
     if details is None:
         return []
     lines = []
-    for warning in details["warnings"]:
+    for warning in details.get("warnings", ()):
         state = warning["state"]
         if state == "affected":
             if "affected" in warning and not listed_release(warning, entry["tool"]):
