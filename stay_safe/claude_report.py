@@ -4144,32 +4144,26 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
     if from_mcp_file(risk["entry"]):
         title, _, approval = risk["explanation"].partition(" on your computer. ")
         title += " on your computer."
-        startup = ""
-        trust_finding = None
+        conditions = []
         if shared_project_approval and MCP_AFTER_TRUST in approval:
             approval = approval.replace(" approves it" + MCP_AFTER_TRUST, " lists this server as approved.")
-            trust_finding = mcp_startup_findings.get(MCP_PROJECT_TRUST)
-            if trust_finding is None:
-                startup += f" {MCP_PROJECT_TRUST}"
-                mcp_startup_findings[MCP_PROJECT_TRUST] = finding_number
-        headless_finding = mcp_startup_findings.get(MCP_WITHOUT_ASKING)
-        if MCP_WITHOUT_ASKING in approval:
+            conditions.append(MCP_PROJECT_TRUST)
+        if MCP_WITHOUT_ASKING in approval or MCP_WITHOUT_ASKING in mcp_startup_findings:
             approval = approval.replace(" " + MCP_WITHOUT_ASKING, "")
-            startup += " " + MCP_WITHOUT_ASKING
-            mcp_startup_findings[MCP_WITHOUT_ASKING] = finding_number
-        if (trust := risk.get("workspace_trust")) and trust not in stated:
-            startup += f" {trust}"
-            stated.add(trust)
-        links = []
-        if headless_finding and headless_finding == trust_finding:
-            links.append(f"{finding_links([headless_finding])} for when this server starts without asking")
-        else:
-            if headless_finding:
-                links.append(f"{finding_links([headless_finding])} for headless and cloud startup")
-            if trust_finding:
-                links.append(f"{finding_links([trust_finding])} for folder trust")
-        if links:
-            startup += " See " + " and ".join(links) + "."
+            conditions.append(MCP_WITHOUT_ASKING)
+        if trust := risk.get("workspace_trust"):
+            conditions.append(trust)
+        startup = ""
+        earlier_findings = set()
+        for condition in conditions:
+            if condition in mcp_startup_findings:
+                earlier_findings.add(mcp_startup_findings[condition])
+            else:
+                startup += f" {condition}"
+                mcp_startup_findings[condition] = finding_number
+        if earlier_findings:
+            links = series([finding_links([number]) for number in sorted(earlier_findings)], " and ")
+            startup += f" See {links} for when this server starts without asking."
         return (title, f"**{title}** {approval} {why}", FINDINGS[rule]["how"], "\n\n".join([
             f"*What to do:* {risk['advice']}",
             f"*Check:* In {path}, this server's `command` and `args` are what it runs. If they name a script, "
