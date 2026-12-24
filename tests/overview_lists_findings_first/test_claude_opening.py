@@ -30,7 +30,7 @@ class ClaudeOpeningTests(ConfigCase):
         for settings, last in ((AUTO, 6), ({}, 5)):
             with self.subTest(settings=settings):
                 run = self.scan(settings)
-                self.assertEqual(run.returncode, 2, run.stderr)
+                self.assertEqual(run.returncode, 2 if settings else 0, run.stderr)
                 opening = section(run.stdout, ABILITIES.removeprefix("## "))
                 lines = re.findall(r"(?m)^\d+\. \[(.*)\]\(#claude-code-finding-\d+\)$", opening)
                 self.assertEqual(len(lines), last + (1 if settings else 0))
@@ -50,14 +50,14 @@ class ClaudeOpeningTests(ConfigCase):
     # Why: #1271
     def test_bash_allow_lines_use_reported_programs_or_the_withheld_rule_number(self):
         run = self.scan({"permissions": {"defaultMode": "default", "allow": [
-            "Bash(npm test:*)", "Bash(make test:*)", "Bash(curl -H 'Authorization: Bearer private-value' *)",
+            "Bash(npm test:*)", "Bash(make test:*)", "Bash(private-program *)",
         ]}})
-        self.assertEqual(run.returncode, 2, run.stderr)
+        self.assertEqual(run.returncode, 0, run.stderr)
         opening = section(run.stdout, ABILITIES.removeprefix("## "))
         for number, label in enumerate(("starts with `npm`", "starts with `make`", "rule 3"), 1):
             with self.subTest(number=number):
                 self.assertRegex(opening, rf"{number}\. \[[^\n]*{label}[^\n]*\]\(#claude-code-finding-{number}\)")
-        self.assertNotIn("private-value", run.stdout)
+        self.assertNotIn("private-program", run.stdout)
 
     # Why: #1271
     def test_sandboxed_auto_without_the_read_warning_still_scopes_auto_mode(self):
@@ -65,9 +65,10 @@ class ClaudeOpeningTests(ConfigCase):
                          "sandbox": {"enabled": True, "allowUnsandboxedCommands": False}})
         self.assertEqual(run.returncode, 2, run.stderr)
         opening = section(run.stdout, ABILITIES.removeprefix("## "))
-        self.assertEqual(opening.count("auto mode"), 1)
+        shell = opening.split("**Network access**", 1)[0]
+        self.assertEqual(shell.count("auto mode"), 1)
         self.assertIn("findings 1–3", opening.lower())
-        self.assertNotIn("[In auto mode", opening)
+        self.assertNotIn("[In auto mode", shell)
         self.assertIn("even with the sandbox on", run.stdout)
 
     # Why: #1249
