@@ -94,7 +94,7 @@ class InboundMessages(ConfigCase):
                 self.assertIn(HOLD_ADVICE, setup, INBOUND_DOCS)
         markdown = section(render(report, "markdown"), "Claude Code setup")
         self.assertIn("- `crossSessionInbound`: unset. A message from another of your sessions can start a turn "
-                      "while you're away — for a notice instead, set `crossSessionInbound` to `"hold"` in your "
+                      "while you're away — for a notice instead, set `crossSessionInbound` to `\"hold\"` in your "
                       "user settings.", markdown.splitlines())
 
     # Why: #1210
