@@ -1416,6 +1416,7 @@ Tests: [test_global_instructions.py](../tests/see_what_claude_code_does_without_
 
 - With auto or bypass mode set, Markdown and JSON show which file selects the mode, what Claude can rewrite, and how to make Claude ask before editing. <!-- test_global_instructions.py::test_modes_report_global_instructions_and_ask_advice_in_markdown_and_json -->
 - When I leave the mode unset, both reports warn about the built-in auto mode and explain when it applies. <!-- test_global_instructions.py::test_unset_mode_warns_about_built_in_auto_in_discovery_and_selected_snapshots -->
+- With no mode set, the warning points to `permissions.defaultMode`. <!-- test_global_instructions.py::test_global_instructions_as_the_only_mode_finding_names_the_absent_mode -->
 - When I choose `default`, `acceptEdits` or `plan`, I see no warning about my global instructions. <!-- test_global_instructions.py::test_default_accept_edits_and_plan_leave_the_warning_out -->
 - An `Edit`, `Edit(~/.claude/CLAUDE.md)` or `Edit(~/.claude/**)` ask or deny clears the warning. Those rules in allow, or `Edit(./CLAUDE.md)` or `Edit(/CLAUDE.md)` in ask or deny, leave it. <!-- test_global_instructions.py::test_covering_edit_ask_or_deny_rules_clear_the_warning -->
 - A covering rule in my discovered project settings clears the warning from my user settings. Scanning the same files as separate snapshots keeps the warning. <!-- test_global_instructions.py::test_discovered_project_rule_clears_user_mode_but_a_separate_snapshot_does_not -->
@@ -1969,6 +1970,8 @@ Tests: [test_sandbox_hosts.py](../tests/see_what_the_sandbox_stops/test_sandbox_
 
 - Auto mode with the sandbox on gets a note in all five report formats. <!-- test_sandbox_hosts.py::test_auto_mode_with_the_sandbox_on_gets_the_note_in_all_five_formats -->
 - A file with no mode set and the sandbox on still gets the note. <!-- test_sandbox_hosts.py::test_a_file_with_no_mode_and_the_sandbox_on_gets_the_note -->
+- With no mode set, the warning points to `permissions.defaultMode`. <!-- test_sandbox_hosts.py::test_hosts_as_the_only_mode_finding_names_the_absent_mode -->
+- When my sandbox is on and I leave the mode unset, the hosts and global-instructions warnings point to the mode, and the credential-read and stop-programs warnings point to the sandbox. <!-- test_sandbox_hosts.py::test_discovery_with_no_mode_names_the_mode_for_hosts_and_global_instructions -->
 - `strictAllowlist: true`, `default` mode or turning the sandbox off removes the note. <!-- test_sandbox_hosts.py::test_only_strict_allowlist_true_default_mode_or_the_sandbox_off_remove_the_note -->
 - A selected file's `strictAllowlist: true` counts only as user settings or with `--settings`. <!-- test_sandbox_hosts.py::test_a_selected_files_true_says_it_counts_only_as_user_settings_or_settings_flag -->
 - Other `sandbox.network` fields, such as `deniedDomains`, are listed under Not checked. <!-- test_sandbox_hosts.py::test_other_sandbox_network_fields_stay_not_checked -->

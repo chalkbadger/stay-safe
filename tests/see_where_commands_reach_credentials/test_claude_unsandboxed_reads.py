@@ -475,7 +475,7 @@ class UnsandboxedReads(ConfigCase):
         ])
         self.assertNotIn("2.1.283", run.stdout)
 
-    # Why: #621
+    # Why: #621, #1231
     def test_restating_the_starting_mode_keeps_counts_and_exit_status(self):
         for user in ({}, None):
             with self.subTest(user=user):
@@ -489,7 +489,7 @@ class UnsandboxedReads(ConfigCase):
                 self.assert_finding(data, PROCESSES, SANDBOX_ENTRY)
                 for rule in (PUSHES, DELETES):
                     self.assert_finding(data, rule, MODE_ENTRY)
-                self.assert_finding(data, GLOBAL, SANDBOX_ENTRY)
+                self.assert_finding(data, GLOBAL, MODE_ENTRY)
 
     # Why: #621
     def test_commands_outside_the_sandbox_can_delete_or_change_files_anywhere_my_account_can(self):

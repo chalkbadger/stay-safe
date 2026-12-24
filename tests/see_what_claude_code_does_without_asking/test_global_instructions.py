@@ -53,14 +53,14 @@ class GlobalInstructions(ConfigCase):
             with self.subTest(mode=mode):
                 self.assertEqual(self.findings(self.selected({"permissions": {"defaultMode": mode}})), [])
 
-    # Why: #955
+    # Why: #955, #1231
     def test_unset_mode_warns_about_built_in_auto_in_discovery_and_selected_snapshots(self):
         home = agent_home(self.root, claude="{}")
         for output in ("markdown", "json"):
             with self.subTest(output=output):
                 run = run_home(home, "--agent", "claude", "--format", output, cwd=self.root)
                 self.assertIn(run.returncode, (0, 2), run.stderr)
-                for rendered, anchor in ((run.stdout, "settings-1:sandbox.enabled"),
+                for rendered, anchor in ((run.stdout, "settings-1:permissions.defaultMode"),
                                          (render(self.selected({}), output), "settings-1:permissions.defaultMode")):
                     if output == "json":
                         findings = self.findings(json.loads(rendered))
@@ -98,6 +98,23 @@ class GlobalInstructions(ConfigCase):
                 self.assertEqual([(item["locations"][0]["logicalLocations"][0]["fullyQualifiedName"],
                                    item["message"]["text"]) for item in results if item["ruleId"] == RULE],
                                  [(entry, instructions)])
+
+    # Why: #1231
+    def test_global_instructions_as_the_only_mode_finding_names_the_absent_mode(self):
+        ask = ["Bash(git push *)", "Bash(gh pr create *)", "Bash(gh release create *)",
+               "Bash(rm *)", "Bash(claude plugin *)"]
+        home = agent_home(self.root, claude=json.dumps({"permissions": {"ask": ask}}))
+        anchor = "settings-1:permissions.defaultMode"
+
+        run = run_home(home, "--agent", "claude", "--format", "json", cwd=self.root)
+        self.assertEqual(run.returncode, 2, run.stderr)
+        findings = [risk for risk in json.loads(run.stdout)["risks"] if risk["entry"] == anchor]
+        self.assertEqual([(risk["rule"], risk["configured_evidence"]) for risk in findings], [(RULE, ["absent"])])
+
+        run = run_home(home, "--agent", "claude", "--format", "markdown", cwd=self.root)
+        self.assertEqual(run.returncode, 2, run.stderr)
+        line, = [line for line in run.stdout.splitlines() if f"`{RULE}`" in line and "· setting" in line]
+        self.assertTrue(line.endswith(f"· setting `{anchor}` = `absent`*"), line)
 
     # Why: #955
     def test_covering_edit_ask_or_deny_rules_clear_the_warning(self):
@@ -144,7 +161,7 @@ class GlobalInstructions(ConfigCase):
                             self.assertIn("Add `Edit` to `permissions.ask`", findings[0]["advice"])
                             self.assertNotIn("private-config-directory", render(report, "json"))
 
-    # Why: #955
+    # Why: #955, #1231
     def test_an_ignored_project_auto_request_keeps_the_user_mode(self):
         home = agent_home(self.root, claude="{}")
         (self.root / ".claude").mkdir()
@@ -161,8 +178,7 @@ class GlobalInstructions(ConfigCase):
                 else:
                     self.assertEqual(len(findings), 1, "the ignored project mode should leave the warning")
                     risk = findings[0]
-                    anchor = "permissions.defaultMode" if mode else "sandbox.enabled"
-                    self.assertEqual(risk["entry"], f"settings-1:{anchor}")
+                    self.assertEqual(risk["entry"], "settings-1:permissions.defaultMode")
                     self.assertIn(mode or "built-in auto mode", risk["explanation"])
                     if mode is None:
                         self.assertIn("Claude Code 2.1.283", run.stdout)
