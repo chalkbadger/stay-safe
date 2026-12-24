@@ -22,7 +22,7 @@ class NativeReaderTests(ConfigCase):
                               cwd=self.root, env=env, capture_output=True, text=True,
                               encoding="utf-8", timeout=15)
 
-    # Why: #1287
+    # Why: #989, #1287
     def test_fixture_home_reports_both_agents_in_markdown_and_json(self):
         agent_home(self.root, codex=CODEX, claude=CLAUDE)
         markdown, structured = self.scan("markdown"), self.scan("json")

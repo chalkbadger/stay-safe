@@ -83,6 +83,19 @@ class ClaudeOpeningTests(ConfigCase):
         self.assertIn("1. [Claude can skip permission prompts.](#claude-code-finding-1)", opening)
         self.assertIn("8. [Claude can rewrite `~/.claude/CLAUDE.md` without asking.](#claude-code-finding-8)", opening)
 
+    # Why: #1287
+    def test_two_bypass_files_list_only_their_own_mode_findings(self):
+        bypass = {"permissions": {"defaultMode": "bypassPermissions"}}
+        run = self.scan(bypass, bypass)
+        self.assertEqual((run.returncode, run.stderr), (0, ""))
+        opening = section(run.stdout, ABILITIES.removeprefix("## "))
+        self.assertCountEqual(re.findall(r"`settings-\d+` selects bypassPermissions[^.]*\. [^.]+\.", opening), [
+            "`settings-1` selects bypassPermissions, where Bash commands run without asking you. "
+            "Findings 1 and 5 depend on that mode.",
+            "`settings-2` selects bypassPermissions, where Bash commands run without asking you. "
+            "Findings 2 and 6 depend on that mode.",
+        ])
+
     # Why: #1271
     def test_bash_allow_lines_use_reported_programs_or_the_withheld_rule_number(self):
         run = self.scan({"permissions": {"defaultMode": "default", "allow": [
@@ -158,7 +171,7 @@ class ClaudeOpeningTests(ConfigCase):
         self.assertNotIn(SANDBOX, opening)
         self.assertIn("To enable the Bash sandbox, set `sandbox.enabled` to `true`.", opening)
 
-    # Why: #1287
+    # Why: #1249, #1287
     def test_bypass_mode_uses_the_linked_title_and_keeps_the_bash_consequence_in_details(self):
         fixture = ROOT / "tests" / "report_size_fixtures" / "cc-bypass.json"
         result = run_home(self.home, "--agent", "claude", "--config", str(fixture), "--format", "markdown", cwd=self.root)

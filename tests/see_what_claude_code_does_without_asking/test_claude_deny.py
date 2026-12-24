@@ -241,7 +241,7 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
                         else:
                             self.assertIn("eligible sandboxed Bash commands can still run without a prompt", output)
 
-    # Why: #1287
+    # Why: #387, #1287
     def test_a_whole_bash_deny_in_one_selected_snapshot_does_not_change_another_mode_finding(self):
         paths = []
         for name, deny in (("blocked.json", ["Bash"]), ("control.json", [])):
@@ -346,7 +346,7 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
                     self.assertNotIn("blocks Claude Code from using Bash", output)
                     self.assertNotIn("without lifting", output)
 
-    # Why: #1287
+    # Why: #387, #1287
     def test_an_invalid_sandbox_keeps_the_other_files_bash_deny_visible(self):
         mode = {"defaultMode": "bypassPermissions"}
         deny = {"permissions": {"deny": ["WebFetch", "Bash"]}}
@@ -373,7 +373,7 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
                     self.assertTrue(any(found.startswith(gap) and "sandbox" in found
                                         for found in report["inspection_gaps"]))
 
-    # Why: #1287
+    # Why: #387, #1287
     def test_a_deny_in_the_file_with_the_invalid_sandbox_leaves_the_result_uncertain(self):
         permissions = {"defaultMode": "bypassPermissions", "deny": ["Bash"]}
         for name, user, project in (

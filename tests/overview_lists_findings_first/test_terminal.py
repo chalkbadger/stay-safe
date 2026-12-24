@@ -65,7 +65,7 @@ class TerminalTests(ConfigCase):
             status = cli.main(["--agent", agent, "--config", str(fixture)])
         return status, out.getvalue(), err.getvalue()
 
-    # Why: #1287
+    # Why: #1280, #1287
     def test_claude_size_fixtures_open_with_abilities_and_changes_and_show_titles_once(self):
         read = "Unsandboxed Bash commands can read your credentials and change or delete your files."
         shell = (

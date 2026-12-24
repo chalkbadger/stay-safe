@@ -13,7 +13,7 @@ PROJECT_CLOUD = " Cloud threads in projects skip this file's hooks and permissio
 
 
 class ClaudeRiskTests(ConfigCase, ReportRuns):
-    # Why: #1287
+    # Why: #163, #1287
     def test_each_claude_code_warning_names_its_rule_setting_and_incidents(self):
         path = self.config(json.dumps(SETTINGS), "settings.json")
         run = self.run_cli("--agent", "claude", "--config", str(path), "--format", "json")
@@ -54,7 +54,7 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
                               ("network_access", "settings-1:permissions.allow.3")):
             self.assertIn(f"*Rule `{rule}` · setting `{setting}`", text)
 
-    # Why: #1287
+    # Why: #163, #1287
     def test_bypass_finding_explains_file_scope_and_version_in_json_and_markdown(self):
         project = self.root / "project/.claude"
         project.mkdir(parents=True)

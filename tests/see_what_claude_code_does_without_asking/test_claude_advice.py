@@ -10,7 +10,7 @@ BYPASS = "commands_without_prompts"
 
 
 class ClaudeAdviceTests(ConfigCase):
-    # Why: #1287
+    # Why: #271, #1287
     def test_switching_mode_explains_the_sandbox_approval_left_in_each_file(self):
         home = agent_home(self.root)
         args = ["--agent", "claude"]
@@ -57,7 +57,7 @@ class ClaudeAdviceTests(ConfigCase):
         self.assertIn(("sandbox.autoAllowBashIfSandboxed", ["true"]),
                       [(e["name"], e["observations"]) for e in after["catalog"]])
 
-    # Why: #1287
+    # Why: #271, #1287
     def test_discovery_names_the_sandbox_setting_that_survives_a_bypass_mode_edit(self):
         mode = {"permissions": {"defaultMode": "bypassPermissions"}}
         sandbox = {"enabled": True, "autoAllowBashIfSandboxed": True}
@@ -135,7 +135,7 @@ class ClaudeAdviceTests(ConfigCase):
             self.assertNotIn("can still run without a prompt", explanation)
             self.assertEqual("so it can't tell whether eligible sandboxed Bash commands" in explanation, unread)
 
-    # Why: #1287
+    # Why: #555, #1287
     def test_an_unreadable_project_sandbox_leaves_the_bash_approval_question_open(self):
         mode = {"permissions": {"defaultMode": "bypassPermissions"}}
         home = agent_home(self.root, claude=json.dumps({**mode, "sandbox": {"enabled": True}}))
