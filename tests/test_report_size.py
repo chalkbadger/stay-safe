@@ -68,12 +68,26 @@ class ReportSizeTests(unittest.TestCase):
             return stdout.getvalue()
 
     # Why: #1281
-    def test_near_duplicate_pairs_exclude_finding_metadata_on_real_fixtures(self):
-        expected_pairs = {"cc-auto.json": 0, "cc-pretool-hooks.json": 0}
-        for fixture_name, expected in expected_pairs.items():
-            with self.subTest(fixture=fixture_name):
-                metrics, _ = report_size.measure(ROOT, report_size.FIXTURES / fixture_name)
-                self.assertEqual(metrics[-1], expected)
+    def test_near_duplicate_pairs_exclude_finding_metadata(self):
+        pairs = {
+            "rule footers": (
+                "*Rule [`first`](https://example.com/docs/rules.md#first) · setting `key` = `value`*",
+                "*Rule [`second`](https://example.com/docs/rules.md#second) · setting `key` = `value`*",
+            ),
+            "finding references": (
+                "Covers [finding 1](#claude-code-finding-1).",
+                "Covers [finding 2](#claude-code-finding-2).",
+            ),
+            "hook locations": (
+                "**Where to edit:** `<settings-1>`, under `hooks.PreToolUse`, matcher group 1, hook 1.",
+                "**Where to edit:** `<settings-1>`, under `hooks.PreToolUse`, matcher group 1, hook 2.",
+            ),
+        }
+        for metadata, (first, second) in pairs.items():
+            with self.subTest(metadata=metadata):
+                output = self.compare_reports(first, first + "\n" + second)
+                row = next(line for line in output.splitlines() if line.startswith("| cc-auto.json |"))
+                self.assertEqual([cell.strip() for cell in row.strip("|").split("|")[-2:]], ["0", "0"])
 
     # Why: #1281
     def test_comparison_counts_two_reworded_prose_sentences_as_one_near_duplicate_pair(self):
