@@ -112,11 +112,15 @@ def changes_markdown(report, risks, files, conditions):
             step += conditions.first(claude.BASH_RULE_LIMIT, numbers[0], suffix=".")
         steps.append((step, numbers))
     bypass_steps, remaining = [], []
+    bypass_findings = dict(conditions.for_placement("bypassPermissions"))
     for finding_number in sorted(links[position] for position in changes["individual_findings"]):
         risk = risks[finding_number - 1]
         if step := individual_change(risk, report, files):
-            target = bypass_steps if risk["rule"] == "commands_without_prompts" else steps
-            target.append((f"{step} Covers {finding_links([finding_number])}.", [finding_number]))
+            if risk["rule"] == "commands_without_prompts":
+                source = risk["entry"].partition(":")[0]
+                bypass_steps.append((f"{step} Covers {finding_links(bypass_findings[source])}.", [finding_number]))
+            else:
+                steps.append((f"{step} Covers {finding_links([finding_number])}.", [finding_number]))
         else:
             remaining.append(finding_number)
     heading = "What to change"
@@ -187,7 +191,7 @@ class SharedConditions:
         return re.sub(re.escape(claude.BASH_COMMAND_SPELLING) + r" ([a-z])",
                       lambda match: match[1].upper(), text)
 
-    def opening(self, files, multiple_settings, sandbox_paragraphs, catalog, sandbox_edit_path):
+    def opening(self, files, multiple_settings, sandbox_paragraphs, catalog, sandbox_edit_source):
         off = READ_SANDBOX_CHECK["off"]
         reads = self.for_placement("read")
         auto_notes = {source: note for note, uses in reads if AUTO_BASH_APPROVAL in note for _, source in uses}
@@ -209,9 +213,14 @@ class SharedConditions:
             sources = [source for _, source in uses if (mode, source) not in placed
                        and (note != off or (None not in sandbox_paragraphs and source not in sandbox_paragraphs))]
             if sources:
-                if multiple_settings or (note == off and sandbox_edit_path):
-                    names = list(dict.fromkeys(f"`{files.get(source, source)}`" for source in sources))
-                    note = (f"The Bash sandbox is off in {sandbox_edit_path or series(names, ' and ')}."
+                if multiple_settings or (note == off and sandbox_edit_source):
+                    if note == off and sandbox_edit_source:
+                        names = [change_location(entry["source"], files) for entry in catalog
+                                 if entry["name"] == "sandbox.enabled" and entry["observations"] == ["false"]]
+                    else:
+                        names = [f"`{files.get(source, source)}`" for source in sources]
+                    names = list(dict.fromkeys(names))
+                    note = (f"The Bash sandbox is off in {series(names, ' and ')}."
                             if note == off else label_condition(note, names))
                 sentences.append(note)
         return [" ".join(sentences), ""] if sentences else []
