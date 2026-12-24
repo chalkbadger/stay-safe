@@ -1,9 +1,11 @@
 from tests.support import without_rule_links
 import hashlib
 import json
+from pathlib import Path
 import shutil
 from unittest.mock import patch
 
+from stay_safe import provenance
 from stay_safe.provenance import identify
 from stay_safe.report import inspect, render
 from tests.support import closing_line
@@ -85,6 +87,12 @@ class RevisionTests(GitCase):
                 self.assertNotEqual(changed["rules_revision"], original["rules_revision"])
             path.write_bytes(before)
         self.assertEqual(identify(checkout), original)
+
+    # Why: #1326
+    def test_every_module_is_in_the_fingerprint(self):
+        root = Path(provenance.__file__).resolve().parents[1]
+        for path in sorted((root / "stay_safe").rglob("*.py")):
+            self.assertIn(path.relative_to(root).as_posix(), provenance.SOURCE_FILES)
 
     def test_clean_crlf_clone_retains_revision_and_cli_links(self):
         checkout = self.checkout()
