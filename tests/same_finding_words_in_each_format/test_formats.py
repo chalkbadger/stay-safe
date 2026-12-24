@@ -23,7 +23,6 @@ FIXTURE_EXIT_STATUS = {
 
 
 def finding_sentences(text):
-    text = re.sub(r"(?m)^\*\*Where to edit:\*\* `[^`\n]+`, under ", "Under ", text)
     text = re.sub(r"(?m)^\*(?:Check|What to check|What to do|Evidence|How it has gone wrong):\* *", "", text)
     for sentence in sentences(without_link_targets(text).replace("**", "")):
         if sentence:
@@ -58,7 +57,7 @@ class FormatTests(ConfigCase):
             self.assertIn(sentence.replace("`", ""), exported.replace("`", ""))
             self.assertIn(sentence.replace("`", ""), sarif.replace("`", ""))
 
-    # Why: #1381
+    # Why: #1345, #1381
     def test_auto_mode_cleanup_has_the_same_title_and_opening_in_each_format(self):
         config = self.config('{"permissions": {"defaultMode": "auto"}}', "settings.json")
         formats = {}
@@ -84,7 +83,7 @@ class FormatTests(ConfigCase):
             message = sarif_result["message"]["text"]
             self.assertTrue(message.startswith(f"{TITLE} {OPENING}"), message)
 
-    # Why: #1381
+    # Why: #1345, #1381
     def test_codex_inherited_environment_has_the_same_title_and_opening_in_each_format(self):
         title = "By default, Codex passes environment variables to the commands it runs."
         opening = ("For example, a command that receives `GITHUB_TOKEN` can read code from private repositories "
@@ -109,7 +108,7 @@ class FormatTests(ConfigCase):
             self.assertEqual(message, f"{title} {opening}")
 
 
-    # Why: #1381
+    # Why: #1345, #1381
     def test_two_pretool_hooks_keep_their_title_opening_and_positions_in_exports(self):
         config = ROOT / "tests" / "report_size_fixtures" / "cc-pretool-hooks.json"
         title = "Two hooks can block or change a matching tool call, or approve it without asking you."
@@ -133,13 +132,13 @@ class FormatTests(ConfigCase):
         self.assertNotIn(title, risk["explanation"])
         self.assertNotIn("can also block or change a matching tool call", risk["explanation"])
         for hook in (2, 3):
-            location = f"under `hooks.PreToolUse`, matcher group 1, hook {hook}."
-            self.assertIn(location, block)
+            sentence = f"The `PreToolUse` hook at matcher group 1, hook {hook} can run before Claude uses a tool."
+            self.assertIn(f"**{sentence}**", block)
             for text in (risk["explanation"], message):
-                self.assertIn("Under" + location.removeprefix("under"), text)
+                self.assertIn(sentence, text)
 
 
-    # Why: #1381
+    # Why: #1345, #1381
     def test_all_fixture_opening_sentences_appear_in_json_and_sarif(self):
         for name, markdown, json_risks, sarif_risks, _ in self.fixture_findings():
             for key, blocks in markdown.items():

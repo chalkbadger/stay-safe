@@ -29,7 +29,6 @@ BASE = 'approval_policy="on-request"\nsandbox_mode="read-only"\n'
 ALLOW = 'prefix_rule(pattern=["curl"], decision="allow")\n'
 
 
-
 class DefaultConfigTests(ConfigCase):
     def report(self, args=(), home=None):
         output = io.StringIO()
@@ -40,7 +39,7 @@ class DefaultConfigTests(ConfigCase):
     def cli(self, *args, home=None):
         return run_home(self.root, *args, CODEX_HOME=str(home or self.root))
 
-    # Why: #1381
+    # Why: #1345, #1381
     def test_both_formats_report_cited_defaults_and_retained_gaps(self):
         self.require_no_system_folder()
         expected_entry = {'id': 'config-1:shell_environment_policy', 'source': 'config-1',

@@ -221,7 +221,7 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
                                       if path == f"`{MCP_FILE}`" else "") + check]))
     how = FINDINGS[rule]["how"]
     if details is not None:
-        what, change, check = hook_advice(rule, details, path)
+        what, change, check = hook_advice(rule, details, path, cloud, risk.get("_decision"))
         if "check" in risk:
             check += f" {risk['check']}"
         failure_note = conditions.hook_check(finding_number)

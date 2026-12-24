@@ -25,7 +25,7 @@ class GlobalInstructions(ConfigCase):
     def findings(self, report):
         return [risk for risk in report["risks"] if risk["rule"] == RULE]
 
-    # Why: #1381
+    # Why: #955, #1345, #1381
     def test_modes_report_global_instructions_and_ask_advice_in_markdown_and_json(self):
         for mode in MODES:
             with self.subTest(mode=mode):
@@ -171,7 +171,7 @@ class GlobalInstructions(ConfigCase):
                             self.assertIn("Add `Edit` to `permissions.ask`", findings[0]["advice"])
                             self.assertNotIn("private-config-directory", render(report, "json"))
 
-    # Why: #1381
+    # Why: #955, #1231, #1345, #1381
     def test_an_ignored_project_auto_request_keeps_the_user_mode(self):
         home = agent_home(self.root, claude="{}")
         (self.root / ".claude").mkdir()
