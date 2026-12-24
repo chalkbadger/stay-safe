@@ -6,8 +6,7 @@ your laptop or a cloud computer.
 ## What stay-safe trusts
 
 Your user settings and managed settings describe your setup. The scan reports
-what those files say. Proving that the agent follows them while it runs is
-outside the scope of the scan.
+what those files say.
 
 stay-safe treats everything a repository or package supplies as untrusted.
 That includes project settings, `CLAUDE.md`, `AGENTS.md`, `.mcp.json`, hook
@@ -24,9 +23,9 @@ chalkbadger data file as untrusted. How to check skill text is still open in
   agent is a core use of stay-safe.
 - Your agent rewrites your settings or instructions.
 
-stay-safe warns when permissions let ordinary users or an agent running as you
-change managed policy, because you can fix those permissions.
-[#491](https://github.com/chalkbadger/stay-safe/issues/491)
+On macOS and Linux, stay-safe [warns when ownership or permissions let ordinary
+users or an agent running as you change Claude Code’s system policy](../contracts/claims.md#claude-code-system-policy-file-warning),
+because you can fix that access.
 
 ## Outside scope
 
@@ -34,6 +33,7 @@ change managed policy, because you can fix those permissions.
   files can tamper with them.
 - The Claude Code or Codex program has been compromised.
 - Someone tampers with stay-safe itself.
+- Proving how the agent behaves while it runs. The scan reads configuration.
 
 ## How reviewers use this page
 
