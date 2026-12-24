@@ -1498,8 +1498,11 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         risks += layered_instruction_risks(recognized_files, by_id, competing_rules,
                                            instruction_sandbox(discovered_files, by_id, gaps, sources_read), unread,
                                            unread_action)
+    sandbox_edit_source = None
     if discovered_files:
         enabled, source = sandbox_setting("enabled", discovered_files, by_id, gaps)
+        if discovered and enabled == "false":
+            sandbox_edit_source = source
         auto, _ = sandbox_setting("autoAllowBashIfSandboxed", discovered_files, by_id, gaps)
         unresolved = f"{source}: {AUTO_APPROVAL_UNSET}" if enabled == "true" and auto == "unset" else None
         gaps = [gap for gap in gaps if not gap.endswith(": " + AUTO_APPROVAL_UNSET) or gap == unresolved]
@@ -1861,7 +1864,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         report_scope.append("The opt-in checks disableAllHooks in the current folder's private local settings.")
     gap_advice = {gap: SELECTED_WORM_STEP for gap in gaps if SELECTED_WORM_GAP.search(gap)}
     unloaded_note = UNLOADED_SETTINGS_NOTE.format(", ".join(f"`{path}`" for path in unloaded_settings))
-    changes = grouped_changes(risks, source_scopes)
+    changes = grouped_changes(risks, source_scopes, sandbox_edit_source)
     for risk in risks:
         risk.pop("_permission_change", None)
     return {**({"_repo_locations": repo_locations} if repo_locations else {}),
@@ -1869,6 +1872,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
             "_startup_scope": startup_scope,
             "_sandbox_off": sandbox_off,
             "_sandbox_reads": sandbox_reads,
+            "_sandbox_edit_source": sandbox_edit_source,
             "_settings_file_read": settings_file_read,
             "_cloud": cloud,
             "_local_hook_check_requested": hook_check_requested,
@@ -4029,7 +4033,7 @@ def read_context(explanation):
 
 def finding(risk, path, number, details=None, source_scope=None, cloud=False, hosted=False, *, stated, opening_conditions,
             shared_project_approval, mcp_startup_findings, finding_number, push_settings_detail=PUSH_SETTINGS_DETAIL,
-            user_settings_location=DEFAULT_USER_SETTINGS_LOCATION, failure_notes=""):
+            user_settings_location=DEFAULT_USER_SETTINGS_LOCATION, failure_notes="", sandbox_edit_path=None):
     from .report import FINDINGS
     rule = risk["rule"]
     if rule == CLAUDE_STARTUP.id:
@@ -4349,6 +4353,7 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
                 opening_conditions.setdefault(note, []).append(risk["entry"].partition(":")[0])
         title = READ_TITLE
         lead = f"**{title}** {READ_REACH}"
+        path = sandbox_edit_path or path
         change = (f"*Change it:* `sandbox` in {path}, or ask Claude Code: \"Edit {path} to set `sandbox.enabled` to "
                   "`true` and `sandbox.allowUnsandboxedCommands` to `false`; show only what you change.\"")
         check = (f"*Check:* Look for `enabled` and `allowUnsandboxedCommands` under `sandbox` in {path}. "
@@ -4739,7 +4744,7 @@ def sandbox_mcp_scope(catalog):
     return f". The sandbox covers shell commands only. Its limits don't apply to the configured MCP {label} {listed}."
 
 
-def grouped_changes(risks, source_scopes):
+def grouped_changes(risks, source_scopes, sandbox_edit_source):
     from .report import fix_priority, ordered
     edits, individual = {}, []
     targets = {"user": "user settings", "project": ".claude/settings.json"}
@@ -4749,14 +4754,15 @@ def grouped_changes(risks, source_scopes):
         number = positions[id(risk)]
         rule = risk["rule"]
         source = risk["entry"].partition(":")[0]
+        sandbox_key = (sandbox_edit_source or source, "sandbox")
         permission = risk.get("_permission_change")
         if rule == READS:
-            key = (source, "sandbox")
+            key = sandbox_key
             extra = {"set": {"sandbox.enabled": True, "sandbox.failIfUnavailable": True,
                              "sandbox.allowUnsandboxedCommands": False},
                      "add_examples": {"sandbox.filesystem.denyRead": ["~/.ssh"]}}
-        elif rule == PROCESSES.id and (source, "sandbox") in edits:
-            edits[source, "sandbox"]["findings"].append(number)
+        elif rule == PROCESSES.id and sandbox_key in edits:
+            edits[sandbox_key]["findings"].append(number)
             continue
         elif permission:
             target, setting, _ = permission
@@ -5144,6 +5150,8 @@ def markdown(report, files=None):
         for note in notes:
             note_counts[note] = note_counts.get(note, 0) + 1
     change_lines = changes_markdown(report, risks, files, stated) if risks else []
+    sandbox_edit_source = report.get("_sandbox_edit_source")
+    sandbox_edit_path = change_location(sandbox_edit_source, files) if sandbox_edit_source else None
     conditions = {}
     mcp_startup_findings = {}
     auto_findings = {}
@@ -5160,7 +5168,7 @@ def markdown(report, files=None):
                                          mcp_startup_findings=mcp_startup_findings, finding_number=number,
                                          push_settings_detail=push_settings_detail,
                                          user_settings_location=user_settings_location, opening_conditions=conditions,
-                                         failure_notes=failure_notes)
+                                         failure_notes=failure_notes, sandbox_edit_path=sandbox_edit_path)
         step = bash_limit_once(step, stated)
         title, lead = opening_title(title, lead, path)
         if (risk["rule"] == "commands_without_prompts" and title.startswith("This file selects bypassPermissions") or
