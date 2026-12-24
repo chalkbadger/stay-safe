@@ -26,7 +26,7 @@ class PluginInstalls(ConfigCase):
             settings["sandbox"] = sandbox
         return inspect([self.config(json.dumps(settings), "settings.json")])
 
-    # Why: #1276, #1346
+    # Why: #1276, #1346, #1345
     def test_auto_mode_shows_the_plugin_decision_and_ask_rule_in_each_format(self):
         report = self.report()
         for output in ("markdown", "plain", "html", "json", "sarif"):
@@ -35,7 +35,7 @@ class PluginInstalls(ConfigCase):
                 if output == "json":
                     warning = self.assert_finding(json.loads(shown), RULE, ENTRY)
                     self.assertEqual(warning["incidents"], [INCIDENT])
-                    shown = warning["explanation"] + " " + warning["advice"]
+                    shown = f"{warning['title']} {warning['explanation']} {warning['advice']}"
                 elif output == "sarif":
                     run, = json.loads(shown)["runs"]
                     warning, = [warning for warning in run["results"] if warning["ruleId"] == RULE]

@@ -4,7 +4,8 @@ from tests.support import ConfigCase, agent_home, run_home
 
 USER = {"permissions": {"defaultMode": "default"}, "sshHostCommands": [{"id": "seed-id", "name": "seed-name", "command": "seed-dev create"}]}
 PROJECT = {"sshHostCommands": [{"id": "seed-id", "name": "seed-name", "command": "seed-dev create"}]}
-RISKS = [["settings-1:sshHostCommands", 'When you select a configured SSH connection to create a machine, Claude Desktop can run the connection’s `command` on your computer. Desktop connects to the host the command prints. Creating another machine for the same connection can run the command again.']]
+RISKS = [["settings-1:sshHostCommands", 'When you select a configured SSH connection to create a machine, Claude Desktop can run the connection’s `command` on your computer. Desktop connects to the host the command prints. Creating another machine for the same connection can run the command again. '
+          'Changing an entry’s command or the script it calls changes what Desktop can run on your computer.']]
 MARKDOWN = [
     "Remove `sshHostCommands` from `~/.claude/settings.json`",
     "Claude Desktop ignores `sshHostCommands` in `.claude/settings.json`.",
@@ -13,7 +14,7 @@ MARKDOWN = [
 
 
 class ClaudeSshHostCommandsRiskTests(ConfigCase):
-    # Why: #163
+    # Why: #163, #1345
     def test_ssh_host_commands_finding_names_its_file_and_withholds_the_command(self):
         home = agent_home(self.root, claude=json.dumps(USER))
         project = self.root / "repo"

@@ -275,7 +275,6 @@ def user_mcp_advice(facts):
 
 LOCAL_MCP_LOADS = ("{} records it, and Claude Code loads local-scope servers with no approval step. A `/mcp` toggle "
                    "can turn it off for this project.")
-LOCAL_MCP_TITLE = re.compile(r"(.*? (?:in this project|once this folder is trusted)\.) (.*)", re.S)
 
 
 def local_mcp_headline(facts):
@@ -335,20 +334,20 @@ def mcp_finding_text(entry, plugin_home):
         advice = mcp_advice(entry, f"{plugin_home[1]}/settings.json")
 
     tool = facts.get("mcp_tool")
-    title += package_sentence(tool)
+    package_details = package_sentence(tool)
     if tool and tool["ecosystem"] == "npm" and tool["pin"] != "exact" and tool["package"]:
         package = tool["package"]
         scope = package.partition("/")[0]
         if scope in NPM_LOOKALIKE_SCOPES:
             vendor, documented_scope = NPM_LOOKALIKE_SCOPES[scope]
             if facts["mcp_credential_configured"]:
-                title += " Check before running. This server has a credential configured."
-            title += f" The npm scope `{scope}` for `{package}` may belong to someone else."
+                package_details += " Check before running. This server has a credential configured."
+            package_details += f" The npm scope `{scope}` for `{package}` may belong to someone else."
             advice = (f"Check {vendor}’s documented package (scope `{documented_scope}`), "
                       f"then pin a reviewed version to limit future changes. {advice}")
     if read_only := entry.get("read_only"):
         details = f"{details} {mcp_read_only.markdown(read_only)}"
-    return f"{title} {details}", advice
+    return title, f"{package_details.strip()} {details}".strip(), advice
 
 
 def match_installs(turned_on, records, home, label, origins):

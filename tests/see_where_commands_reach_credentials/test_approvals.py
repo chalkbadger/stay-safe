@@ -129,7 +129,7 @@ class ClaudeSavedCredentials(ConfigCase):
         self.assertEqual((selected.returncode, selected.stderr), (0, ""))
         self.assertEqual(warned(json.loads(selected.stdout)), [LOCATION + "2"])
 
-    # Why: #430
+    # Why: #430, #1345
     def test_a_trailing_colon_wildcard_warns_like_a_space_wildcard(self):
         for form in FORMS:
             for deny in ([], ["Bash"]):
@@ -141,7 +141,7 @@ class ClaudeSavedCredentials(ConfigCase):
                     colon, space = (r for r in report["risks"] if r["entry"] in (LOCATION + "1", LOCATION + "2"))
                     self.assertEqual(colon["configured_evidence"], space["configured_evidence"])
                     self.assertEqual(colon["explanation"].replace("Rule 1 ", "Rule 2 "), space["explanation"])
-                    self.assertEqual(any("blocks" in r["explanation"] for r in report["risks"]), bool(deny))
+                    self.assertEqual(any("blocks all Bash commands" in r.get("title", "") for r in report["risks"]), bool(deny))
         reference = [bash(FORMS[0].format("${MY_VALUE}") + ":*"), bash("mysql -p:*"), bash("git status:*")]
         self.assertEqual(warned(inspect([self.config(settings(reference))])), [])
 

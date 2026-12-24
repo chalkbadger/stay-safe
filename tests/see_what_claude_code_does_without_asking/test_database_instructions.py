@@ -84,7 +84,7 @@ class DatabaseInstructions(InstructionCase):
         push, = [block for block in blocks if "Rule `unenforced_push_instruction`" in block]
         self.assertIn("not enforced rules. This applies when Claude Code loads this file.", push)
 
-    # Why: #1116
+    # Why: #1116, #1345
     def test_recognized_database_instructions_name_each_project_file(self):
         for name in FILE_NAMES:
             for instruction in (MIGRATIONS, SQL, RESET, "Database changes must go through migrations."):
@@ -93,7 +93,8 @@ class DatabaseInstructions(InstructionCase):
                     try:
                         risks = self.found(self.scan()[0], RULE)
                         self.assertEqual(len(risks), 1, risks)
-                        self.assertIn(f"`{name}` asks Claude to restrict direct database changes", risks[0]["explanation"])
+                        self.assertIn(f"The restriction comes from `{name}`.", risks[0]["explanation"])
+                        self.assertEqual(risks[0]["title"], "Claude may still make direct database changes despite your instruction.")
                     finally:
                         path.unlink()
 

@@ -31,19 +31,19 @@ class ClaudeSandboxExceptions(ConfigCase):
         with patch("pathlib.Path.home", return_value=self.root / "personal-home"):
             return inspect([self.config(json.dumps(item), f"settings-{i}.json") for i, item in enumerate(data)])
 
-    # Why: #730
+    # Why: #730, #1345
     def test_excluded_patterns_warn_once_even_with_retry_off_and_empty_list_clears_it(self):
         report = self.selected(settings(excluded=["docker *", "other *"]))
         self.assertEqual(len(exceptions(report)), 1)
         risk, = exceptions(report)
         self.assertEqual(risk["rule"], COMMAND_RULE)
         self.assertEqual(risk["entry"], f"settings-1:{EXCLUDED}")
-        self.assertIn("outside the Bash sandbox", risk["explanation"])
+        self.assertIn("run unsandboxed", risk["title"])
         self.assertIn("normal permission rules", risk["explanation"])
         self.assertIn(EXCLUDED, risk["advice"])
         self.assertEqual(exceptions(self.selected(settings())), [])
 
-    # Why: #730
+    # Why: #730, #1345
     def test_root_home_and_home_ancestors_warn_from_either_write_list(self):
         home = self.root / "personal-home"
         for field, argument in ((WRITES, "writes"), (DIRECTORIES, "directories")):
@@ -54,7 +54,7 @@ class ClaudeSandboxExceptions(ConfigCase):
                     risk, = risks
                     self.assertEqual(risk["rule"], WRITE_RULE)
                     self.assertEqual(risk["entry"], f"settings-1:{field}")
-                    self.assertIn("home directory", risk["explanation"])
+                    self.assertIn("home directory", risk["title"])
                     self.assertIn(field, risk["advice"])
 
     # Why: #730

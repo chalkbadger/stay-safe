@@ -189,8 +189,6 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
     risks = evaluate(entries) + mcp_read_only_warnings.findings(entries, read_only_catalog) + instruction_risks
     revision = provenance["source_revision"]
     by_id = {entry["id"]: entry for entry in entries}
-    full_profiles = full_access_profiles(entries)
-    ai_reviewers = ai_review_sources(entries)
     for risk in risks:
         entry = by_id[risk["entry"]]
         risk["configured_evidence"] = list(entry["observations"])
@@ -219,9 +217,6 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
         if risk["rule"] in TOOL_APPROVAL_RULES:
             if entry["facts"].get("inherits_app_approval"):
                 risk["configured_evidence"].append("tool approval inherited from apps._default")
-            source = entry["source"]
-            copy = tool_approval_copy(risk, source in full_profiles, source in ai_reviewers)
-            risk["explanation"] = " ".join(copy).replace("`", "")
         if risk["rule"] == KUBERNETES_MCP.id:
             risk["explanation"], risk["advice"] = kubernetes_mcp_messages(entry)
         if risk["rule"] == MODEL_GATEWAY.id:
@@ -255,6 +250,9 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
             risk["explanation"] += " " + ENV_SCOPE
         risk["rule_source"] = source_link(revision, "stay_safe/rules.py")
         risk["interpretation_source"] = source_link(revision, "harnesses/codex.md")
+    contexts = finding_context({"catalog": entries, "inspection_gaps": gaps}, {})
+    for risk in risks:
+        set_finding_text(risk, contexts)
     links = cited_links(risks, revision, gaps, catalog)
     gaps.extend(f"Incomplete fingerprint: {name} could not be read." for name, value in hashes.items() if value is None)
     if revision is None:
@@ -1440,22 +1438,22 @@ def tool_approval_copy(risk, full_profile, ai_reviewer):
     return headline, cause, edit
 
 
-def finding(risk, files=None, contexts=None):
+def finding_words(risk, contexts):
     if risk["rule"] in (HIDDEN_INSTRUCTION.id, UNREVIEWED_PROGRAM.id, WORKSPACE_WRITES.id):
-        return (f"**{risk['explanation']}**", FINDINGS[risk["rule"]]["how"],
+        return (risk["explanation"], "", FINDINGS[risk["rule"]]["how"],
                 f"*What to do:* {risk['advice']}")
     keys = parts(risk["entry"].split(":", 1)[1])
     if risk["rule"] == MODEL_GATEWAY.id:
         headline, _, explanation = risk["explanation"].partition(". ")
-        return (f"**{headline}.** {explanation}", FINDINGS[MODEL_GATEWAY.id]["how"],
+        return (headline + ".", explanation, FINDINGS[MODEL_GATEWAY.id]["how"],
                 f"*What to do:* {risk['advice']}")
     if risk["rule"] in (KUBERNETES_MCP.id, MCP_READ_ONLY_WARNING.id):
         headline, _, explanation = risk["explanation"].partition(". ")
-        return f"**{headline}.**", explanation, f"*What to do:* {risk['advice']}"
+        return headline + ".", "", explanation, f"*What to do:* {risk['advice']}"
     if risk["rule"] == INSTRUCTED_NETWORK.id:
         step = ('Set `sandbox_mode = "read-only"`, or choose `"workspace-write"` with its network access off.'
                 if keys == ["sandbox_mode"] else "Set `network_access = false` under `[sandbox_workspace_write]`.")
-        return ("**A network instruction disagrees with your shell settings.** " + risk["explanation"],
+        return ("A network instruction disagrees with your shell settings.", risk["explanation"],
                 "An agent can follow injected instructions and send data to an outside service.", f"*What to do:* {step}")
     if risk["rule"] == "inline_bearer_token":
         table = risk["entry"].split(":", 1)[1].removesuffix(".http_headers")
@@ -1468,7 +1466,7 @@ def finding(risk, files=None, contexts=None):
             remove = f"Remove all the listed bearer entries ({', '.join(entries)})"
             move = "Choose the token you intend to use and put its text after `Bearer `"
             revoke = "Revoke each exposed token with the service and use a replacement."
-        return (f"**Sharing this file would also share the {tokens} configured for `{keys[1]}`.** "
+        return (f"Sharing this file would also share the {tokens} configured for `{keys[1]}`.",
                 "Anyone who gets a working token can use the access it grants.",
                 "An agent found an API token and used its access to delete production data.",
                 f"*What to do:* {move} in an environment variable such as `EXAMPLE_TOKEN`. "
@@ -1477,18 +1475,18 @@ def finding(risk, files=None, contexts=None):
                 f"**Already shared it?** Moving this value does not revoke the token or erase earlier copies. {revoke}")
     if risk["rule"] in TOOL_APPROVAL_RULES:
         source = risk["entry"].split(":", 1)[0]
-        context = (contexts or {}).get(source, {})
+        context = contexts.get(source, {})
         headline, why, edit = tool_approval_copy(risk, context.get("full_profile", False), context.get("ai_reviewer"))
-        step = advice(risk, files or {}, contexts or {}, edit)
-        return f"**{headline}** {why}", FINDINGS[risk["rule"]]["how"], step
+        risk["_tool_edit"] = edit
+        return headline, why, FINDINGS[risk["rule"]]["how"], None
     shape = (keys[0], len(keys))
     subject = SUBJECTS.get(shape, "").format(*[f"`{key}`" for key in keys[1::2]])
     plain = FINDINGS.get(risk["rule"])
-    if plain is None:
+    if plain is None or "headline" not in plain:
         return None
     pick = lambda text: (text.get(keys[0]) if isinstance(text, dict)
                          else text[len(keys) == 4] if isinstance(text, tuple) else text)
-    headline, why, step = pick(plain["headline"]), pick(plain["why"]), advice(risk, files or {}, contexts or {})
+    headline, why, step = pick(plain["headline"]), pick(plain["why"]), None
     if risk["rule"] == "configured_program" and "program host not checked" in risk["configured_evidence"]:
         headline = "{Subject} is configured to start a program in a named environment."
         why = "Stay-safe did not check whether that environment exists or where the program runs. " + PROGRAM
@@ -1501,7 +1499,7 @@ def finding(risk, files=None, contexts=None):
     if keys == ["apps", "_default"]:
         headline = TEMPLATE_HEADLINES.get(risk["rule"], headline)
     source = risk["entry"].split(":", 1)[0]
-    context = (contexts or {}).get(source, {})
+    context = contexts.get(source, {})
     if "credential_warning" in risk:
         headline = risk["credential_warning"]
         why = risk["explanation"].removeprefix(headline + " ")
@@ -1534,12 +1532,52 @@ def finding(risk, files=None, contexts=None):
         if not subject:
             return None
         headline = headline.replace("{Subject}", subject[:1].upper() + subject[1:])
-    if step is None:
-        return None
     how = plain["how"]
     if risk["rule"] == "network_access":
         how += " " + DOCKER_SOCKET_INCIDENT_SUMMARY
-    return f"**{headline}** {why}", how, step
+    return headline, why, how, step
+
+
+
+def set_finding_text(risk, contexts):
+    words = finding_words(risk, contexts)
+    if words is None:
+        return
+    title, opening, evidence, step = words
+    rule = risk["rule"]
+    risk["_presentation"] = title, opening, evidence, step
+    if rule in (HIDDEN_INSTRUCTION.id, UNREVIEWED_PROGRAM.id, WORKSPACE_WRITES.id, MODEL_GATEWAY.id,
+                KUBERNETES_MCP.id, MCP_READ_ONLY_WARNING.id):
+        return
+    additional = ()
+    if rule in TOOL_APPROVAL_RULES:
+        additional = (risk["_tool_edit"],)
+    elif rule == "environment_inheritance":
+        additional = ("The selected configuration starts shell command environments from the parent process environment, "
+                      "apart from a few Codex launch variables. "
+                      "Inherited credentials could be misused, even with automatic name filtering enabled.",)
+    elif rule == "configured_program" and "terminal_scope_note" in risk:
+        additional = (risk["terminal_scope_note"],)
+    elif rule == "commands_without_prompts" and title == FULL_ACCESS_COMMANDS[0]:
+        additional = ("Injected or mistaken instructions could execute code.",)
+    risk["title"] = title
+    risk["explanation"] = " ".join(filter(None, (opening, *additional)))
+    if rule in TOOL_APPROVAL_RULES:
+        for field in ("title", "explanation"):
+            risk[field] = risk[field].replace("`", "")
+
+
+def finding(risk, files, contexts):
+    if "_presentation" not in risk:
+        return None
+    title, opening, how, step = risk["_presentation"]
+    if "title" in risk and risk["rule"] not in TOOL_APPROVAL_RULES:
+        title = risk["title"]
+    if step is None:
+        step = advice(risk, files, contexts, risk.get("_tool_edit", ""))
+    if step is None:
+        return None
+    return " ".join(filter(None, (f"**{title}**", opening))), how, step
 
 
 CACHED_FULL_ACCESS_PROFILE_STEP = ('Set `web_search = "disabled"` to turn off the built-in search tool, or keep `"cached"` '
@@ -2340,7 +2378,8 @@ def sarif_run(report):
                   else ("explanation", "workspace_trust", "state_note"))
         if risk["entry"] in report.get("_hooks", {}):
             fields += ("check",)
-        message = " ".join(risk[key] for key in fields if key in risk)
+        message = " ".join(filter(None, (risk.get("title"), risk["explanation"], *export_notes(risk),
+                                           *(risk[key] for key in fields[1:] if key in risk))))
         results.append({"ruleId": rule, "level": "warning", "message": {"text": message},
                         "locations": [location], "properties": {"incidents": list(risk["incidents"])}})
     notes = report.get("gap_notes", {})
@@ -2367,8 +2406,17 @@ def sarif(reports):
     return json.dumps({"version": "2.1.0", "runs": [sarif_run(report) for report in reports]}, indent=2) + "\n"
 
 
+def export_notes(risk):
+    return risk.get("_export_notes", risk.get("_conditions", ()))
+
 def public(report):
-    return {key: value for key, value in report.items() if not key.startswith("_")}
+    result = {key: value for key, value in report.items() if not key.startswith("_")}
+    result["risks"] = [
+        {**{key: value for key, value in risk.items() if not key.startswith("_")},
+         "explanation": " ".join(filter(None, (risk["explanation"], *export_notes(risk))))}
+        for risk in report["risks"]
+    ]
+    return result
 
 
 def render(report, format_name="markdown", files=None):

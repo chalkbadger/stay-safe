@@ -42,6 +42,7 @@ class DefaultConfigTests(ConfigCase):
     def cli(self, *args, home=None):
         return run_home(self.root, *args, CODEX_HOME=str(home or self.root))
 
+    # Why: #1345
     def test_both_formats_report_cited_defaults_and_retained_gaps(self):
         self.require_no_system_folder()
         expected_entry = {'id': 'config-1:shell_environment_policy', 'source': 'config-1',
@@ -71,7 +72,10 @@ class DefaultConfigTests(ConfigCase):
                          'kind': 'rules file', 'observations': ['absent']},
                     ])
                     self.assertEqual(report['risks'], [{
-                        'rule': 'environment_inheritance', 'entry': expected_entry['id'], 'explanation': EXPLANATION,
+                        'rule': 'environment_inheritance', 'entry': expected_entry['id'],
+                        'title': 'By default, Codex passes environment variables to the commands it runs.',
+                        'explanation': ("For example, a command that receives `GITHUB_TOKEN` can read code from private "
+                                        "repositories the token has permission to read. " + EXPLANATION),
                         'incidents': ['I23'], 'configured_evidence': DEFAULTS,
                         'rule_source': prefix + 'stay_safe/rules.py', 'interpretation_source': prefix + 'harnesses/codex.md',
                     }])

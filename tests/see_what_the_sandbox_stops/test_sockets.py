@@ -29,14 +29,16 @@ class DockerSocket(ConfigCase):
     def setup(self, report):
         return section(render(report, "markdown"), "Claude Code setup")
 
-    # Why: #728
+    # Why: #728, #1345
     def test_a_docker_socket_entry_gives_the_finding_and_names_the_exception(self):
         report = self.selected(sandbox(allowUnixSockets=[SSH, DOCKER]))
         risk, = self.sockets(report)
         self.assertEqual(risk["entry"], f"settings-1:{LIST}")
         self.assertEqual(risk["incidents"], ["I16"])
         for words in ("Docker daemon", "whole machine", f"`{LIST}`", "macOS"):
-            self.assertIn(words, risk["explanation"])
+            self.assertIn(words, f"{risk['title']} {risk['explanation']}")
+        self.assertIn("Claude Code's docs warn that a socket like this can lead to sandbox bypasses.", risk["explanation"])
+        self.assertNotIn("effectively grants access to the host system", risk["explanation"])
         self.assertIn("- Sandbox: on, with exceptions in `sandbox.network.allowUnixSockets`", self.setup(report))
         markdown = without_rule_links(render(report, "markdown"))
         self.assertIn(f"Rule `{RULE}` · setting `settings-1:{LIST}`", markdown)
@@ -54,14 +56,14 @@ class DockerSocket(ConfigCase):
                     for hidden in (path, SSH, "alice-example", "agent-socket"):
                         self.assertNotIn(hidden, text, output)
 
-    # Why: #728
+    # Why: #728, #1345
     def test_every_unix_socket_gives_the_finding(self):
         report = self.selected(sandbox(allowAllUnixSockets=True))
         risk, = self.sockets(report)
         self.assertEqual(risk["entry"], f"settings-1:{ALL}")
         self.assertEqual(risk["incidents"], ["I16"])
         for words in ("Docker daemon", "whole machine", f"`{ALL}`", "every Unix socket"):
-            self.assertIn(words, risk["explanation"])
+            self.assertIn(words, f"{risk['title']} {risk['explanation']}")
         self.assertIn(f"- Sandbox: on, with exceptions in `{ALL}`", self.setup(report))
         self.assertNotIn("with exceptions in `", render(report, "markdown").split("## Claude Code setup")[0])
 
@@ -170,7 +172,7 @@ class DockerSocket(ConfigCase):
             self.assertIn(words, block)
         self.assertNotIn(DOCKER, run.stdout)
 
-    # Why: #754
+    # Why: #754, #1345
     def test_a_trailing_slash_keeps_the_docker_warning_and_the_path_private(self):
         for path in (DOCKER + "/", PERSONAL + "///"):
             with self.subTest(path=path):
@@ -179,7 +181,7 @@ class DockerSocket(ConfigCase):
                 self.assertEqual([risk["entry"] for risk in risks], [f"settings-1:{LIST}"])
                 risk, = risks
                 for words in ("macOS", "Docker daemon", f"`{LIST}`"):
-                    self.assertIn(words, risk["explanation"])
+                    self.assertIn(words, f"{risk['title']} {risk['explanation']}")
                 setup = self.setup(report)
                 self.assertIn(f"Sandbox: on, with exceptions in `{LIST}`", setup)
                 self.assertIn("including a Docker socket", setup)

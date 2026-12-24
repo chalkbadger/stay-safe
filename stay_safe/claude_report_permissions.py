@@ -3,12 +3,12 @@ import re
 
 from . import claude
 from .claude import (
-    ALLOW_WRITE, BYPASS_DISABLE_INVALID, DISABLE_AUTO_GAP, ENV_READ, ENV_SCRUB, MISSING_FILE_MODE,
-    PR_COMMAND, PROCESS_COMMANDS, PUSH_COMMAND, SCRUB_KEEPS, UNCERTAIN_BASH, UNCERTAIN_POWERSHELL,
+    ALLOW_WRITE, BYPASS_DISABLE_INVALID, COLON_TEXT, DISABLE_AUTO_GAP, ENV_READ, ENV_SCRUB, MISSING_FILE_MODE,
+    PR_COMMAND, PROCESS_COMMANDS, PUSH_COMMAND, SCRUB_KEEPS, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, UNCERTAIN_POWERSHELL,
     WEB_TOOLS,
 )
 from .rules import (
-    AUTO_BASH_CLASSIFIER, FALLBACK, GLOBAL_INSTRUCTIONS, HOSTS, INSTRUCTED_DATABASE, INSTRUCTED_DELETES,
+    AUTO_BASH_APPROVAL, AUTO_BASH_CLASSIFIER, FALLBACK, GLOBAL_INSTRUCTIONS, HOSTS, INSTRUCTED_DATABASE, INSTRUCTED_DELETES,
     INSTRUCTED_EDITS, INSTRUCTED_ENV_READS, INSTRUCTED_NETWORK, INSTRUCTED_PUSHES, PEERS, PLUGIN_INSTALLS,
     PROCESSES, PUSHES,
 )
@@ -19,13 +19,17 @@ from .claude_report_context import (
     MISSING_FILE_AUTO, MODE_OMITTED, PEER_ACTIONS, SELECTED_START_LIMIT, series,
 )
 from .claude_report_finding_text import (
-    AUTO_START_CHECK, DATABASE_INSTRUCTION, READ_CHECKS, READ_INCIDENTS, READ_MODES, READ_SANDBOX,
-    read_what, read_why, READS, SELECTED_READ_CHECK, SELECTED_READ_TITLES, WHAT,
+    AUTO_START_CHECK, blocked_allowance, blocked_elsewhere, READ_CHECKS, READ_INCIDENTS,
+    READ_MODES, READ_SANDBOX_CHECK, READ_WRITES, read_what, read_why, READS, RETRIED_WRITES,
+    scope, SCOPED_DENY, SELECTED_READ_CHECK, WHAT, WHY,
 )
 from .claude_report_sandbox import (
     bash_write_fixes, FILES_ON, known_sandbox_snapshots, sandbox_setting, TURN_ON, unsandboxed,
     whole_bash_deny,
 )
+
+
+AUTO_CONDITION = f"In auto mode, {AUTO_BASH_APPROVAL}."
 
 
 def process_risks(entry, sources, competing_rules):
@@ -39,16 +43,15 @@ def process_risks(entry, sources, competing_rules):
     advice = (f"Add {series([f'`{edit}`' for edit in edits], ' and ')} to `permissions.deny`. {claude.BASH_RULE_LIMIT}. "
               "They can't see commands inside a script or prevent a program from stopping other processes itself.")
     return [{"rule": PROCESSES.id, "entry": entry, "incidents": list(PROCESSES.incidents),
-             "explanation": PROCESSES.explanation, "advice": advice,
+             "title": "Claude can stop your programs or end your desktop session.",
+             "explanation": "A cleanup command outside the Bash sandbox can stop programs it didn't start without asking.",
+             "_mode": "auto", "_conditions": (AUTO_CONDITION,),
+             "advice": advice,
              "_permission_change": ("source", "permissions.deny", edits)}]
 
 
-PUSH_EXPLANATIONS = {
-    (PUSH_COMMAND,): "In auto mode, Claude can push to any branch of the repository you're working in, including the "
-                     "default branch, without asking you.",
-    (PR_COMMAND,): "In auto mode, Claude can open pull requests in the repository you're working in without asking you.",
-    (PUSH_COMMAND, PR_COMMAND): PUSHES.explanation,
-}
+PUSH_ACTIONS = {PUSH_COMMAND: "push to any branch (including the default branch)",
+                PR_COMMAND: "open pull requests", claude.RELEASE_COMMAND: "try publishing releases"}
 RELEASE_EXPLANATION = f"In auto mode, {AUTO_BASH_CLASSIFIER}, decides whether Claude can publish a release."
 
 
@@ -69,17 +72,32 @@ def auto_mode_command_risks(entry, sources, competing_rules, *, can_run_unsandbo
         limits = series([commands[command][2].removesuffix(",") for command in missing], ", or ")
         advice = (f"Add {rules} to `permissions.ask` so Claude Code asks before {asks}. "
                   f"{claude.BASH_COMMAND_SPELLING} {limits}, won't trigger the prompt.")
-        explanation = rule.explanation
+        title, _, explanation = rule.explanation.partition(". ")
+        title = title.rstrip(".") + "."
         incidents = list(rule.incidents)
+        conditions = ()
         if rule == PUSHES:
             push_commands = tuple(command for command in missing if command != claude.RELEASE_COMMAND)
-            explanation = PUSH_EXPLANATIONS[push_commands] if push_commands else RELEASE_EXPLANATION
-            if not push_commands:
+            if push_commands:
+                title = f"Claude can {series([PUSH_ACTIONS[command] for command in missing], ' and ')}."
+                actions = ["push" if command == PUSH_COMMAND else PUSH_ACTIONS[command] for command in push_commands]
+                explanation = f"Claude can {series(actions, ' and ')} in your working repository without asking."
+                if claude.RELEASE_COMMAND in missing:
+                    explanation += f" {RELEASE_EXPLANATION}"
+                explanation += " " + WHY[rule.id]
+                conditions = (AUTO_CONDITION,)
+            else:
+                title = "Claude can publish a release if the classifier approves."
+                explanation = "Publishing a release puts it in front of other people."
+                conditions = (RELEASE_EXPLANATION,)
                 incidents = []
-            if push_commands and claude.RELEASE_COMMAND in missing:
-                explanation = f"{explanation.removesuffix('.')}, and it can try to publish a release. {RELEASE_EXPLANATION}"
+        elif rule == claude.DELETES:
+            title = "Bash can delete files in your working folder even with the sandbox on."
+            explanation = WHY[rule.id]
+            conditions = (AUTO_CONDITION,)
         risks.append({"rule": rule.id, "entry": entry, "incidents": incidents,
-                      "explanation": explanation, "advice": advice,
+                      "title": title, "explanation": explanation, "advice": advice, "_mode": "auto",
+                      "_conditions": conditions,
                       "_permission_change": ("source", "permissions.ask", edits)})
     return risks
 
@@ -93,13 +111,14 @@ def global_instruction_risks(entry, sources, competing_rules, mode=None, *, vers
     ask = "Edit" if custom_dir else f"Edit({path})"
     advice = (f"Add `{ask}` to `permissions.ask` in your user settings to ask before Claude edits this file. "
               "Bash commands that run outside the sandbox can still change the file.")
-    explanation = GLOBAL_INSTRUCTIONS.explanation.format(mode, path) if mode else (
-        f"In built-in auto mode, Claude can rewrite `{path}` without asking you. "
-        "The change can shape what later sessions follow as your instructions.")
+    built_in = " in built-in auto mode" if mode is None else ""
+    title = f"Claude can rewrite `{path}` without asking{built_in}."
+    explanation = "Changing your global instructions can shape what later sessions follow as your instructions."
     if mode is None and not version_reported:
         explanation += f" {AUTO_START_CHECK}"
     return [{"rule": GLOBAL_INSTRUCTIONS.id, "entry": entry, "incidents": list(GLOBAL_INSTRUCTIONS.incidents),
-             "explanation": explanation, "advice": advice,
+             "title": f"When this setting starts Claude Code in `{mode}`, {title}" if mode else title,
+             "_title": title, "explanation": explanation, "advice": advice, "_mode": mode,
              "_permission_change": ("user", "permissions.ask", [ask])}]
 
 
@@ -123,7 +142,8 @@ def instruction_risks(files, entries, competing_rules):
                       f"{claude.BASH_COMMAND_SPELLING} {limit} won't trigger the prompt.")
             risks.append({"rule": INSTRUCTED_PUSHES.id, "entry": f"{source}:push",
                           "incidents": list(INSTRUCTED_PUSHES.incidents),
-                          "explanation": f"`{name}` asks Claude not to {kind}, but stay-safe found no setting that enforces it.",
+                          "title": f"Claude may still {kind} despite your instruction.",
+                          "explanation": f"`{name}` asks Claude not to {kind}. Stay-safe found no setting that enforces it.",
                           "advice": advice, "_permission_change": ("project", "permissions.ask", [ask])})
     return risks
 
@@ -151,7 +171,9 @@ def database_instruction_risks(files, entries, competing_rules, unread, unread_a
                   "and connections unchecked.")
     return [{"rule": INSTRUCTED_DATABASE.id, "entry": f"{source}:database",
              "incidents": list(INSTRUCTED_DATABASE.incidents),
-             "explanation": f"`{name}` {DATABASE_INSTRUCTION}.{detail}", "advice": advice}
+             "title": "Claude may still make direct database changes despite your instruction.",
+             "explanation": f"The restriction comes from `{name}`.{detail}",
+             "advice": advice}
             for source, name in files.items() if entries[f"{source}:database"]["facts"]["instruction"]]
 
 
@@ -189,14 +211,14 @@ def env_instruction_risks(files, entries, competing_rules, sandbox_on, status, u
     for source, name in files.items():
         if not entries[f"{source}:env"]["facts"]["env_instruction"]:
             continue
-        lead = f"`{name}` {ENV_INSTRUCTION}, but stay-safe found"
+        lead = f"`{name}` {ENV_INSTRUCTION}. Stay-safe found"
         if unread:
             files_named = series([f"`{file}`" for file in unread], " and ")
             because = f"because it {unread_action} {files_named}"
             explanation = (f"`{name}` {ENV_INSTRUCTION}. A `Read` deny rule covers `.env` files in this project, but "
                            f"stay-safe {ENV_UNSURE} that the sandbox blocks sandboxed commands from reading them, "
                            f"{because}." if denied else
-                           f"`{name}` {ENV_INSTRUCTION}, but stay-safe {ENV_UNSURE} whether a setting enforces it, "
+                           f"`{name}` {ENV_INSTRUCTION}. Stay-safe {ENV_UNSURE} whether a setting enforces it, "
                            f"{because}.")
             advice = f"Check `permissions.deny` and `sandbox` in {files_named} yourself."
         elif denied and status == "invalid_allow":
@@ -221,7 +243,9 @@ def env_instruction_risks(files, entries, competing_rules, sandbox_on, status, u
             explanation = f"{lead} no setting that enforces it."
             advice = f"{ENV_RULE_ADVICE} {env_sandbox_advice(sandbox_on, status)}"
         risk = {"rule": INSTRUCTED_ENV_READS.id, "entry": f"{source}:env",
-                "incidents": list(INSTRUCTED_ENV_READS.incidents), "explanation": explanation, "advice": advice}
+                "incidents": list(INSTRUCTED_ENV_READS.incidents),
+                "title": "Claude may still read `.env` files despite your instruction.",
+                "explanation": explanation, "advice": advice}
         if not unread and not denied and blocked:
             risk["_permission_change"] = ("project", "permissions.deny", [ENV_READ])
         risks.append(risk)
@@ -327,19 +351,23 @@ def layered_instruction_risks(files, entries, competing_rules, sandbox, unread, 
             found = entries[f"{source}:{key}"]["facts"]["instruction"]
             if not found:
                 continue
+            instruction = f"`{name}` asks Claude not to {subject}"
+            transition = ", but stay-safe " if key == "network" else ". Stay-safe "
             if unread:
                 files_named = series([f"`{file}`" for file in unread], " and ")
-                result = (f"`{name}` asks Claude not to {subject}, but stay-safe {ENV_UNSURE} whether a setting "
+                result = (f"{instruction}{transition}{ENV_UNSURE} whether a setting "
                           f"enforces it, because it {unread_action} {files_named}.",
                           f"Check `permissions.deny` and `sandbox` in {files_named} yourself.")
             else:
                 result = state(found, markers, sandbox)
                 if result is None:
                     continue
-                result = (f"`{name}` asks Claude not to {subject}, but stay-safe found {result[0]}", result[1])
+                result = (f"{instruction}{transition}found {result[0]}", result[1])
             rule = LAYERED_RULES[key]
             risk = {"rule": rule.id, "entry": f"{source}:{key}", "incidents": list(rule.incidents),
                     "explanation": result[0], "advice": result[1]}
+            if key != "network":
+                risk["title"] = f"Claude may still {subject} despite your instruction."
             if key == "network" and not unread and sandbox["on"] and not sandbox["domains"]:
                 risk["_permission_change"] = ("project", "permissions.deny", [tool for tool in WEB_TOOLS
                                                                            if tool not in markers])
@@ -420,7 +448,10 @@ def peer_risks(entry, sources, entries, scopes, files):
               "native Windows), which delivers messages between your sessions.")
     shells = " and ".join(sorted(tools))
     return [{"rule": PEERS.id, "entry": entry, "incidents": list(PEERS.incidents),
-             "explanation": PEERS.explanation.replace("your Bash allow rules", f"your {shells} allow rules"),
+             "title": f"Your other Claude sessions can trigger commands matching your {shells} allow rules without classifier checks.",
+             "explanation": ("A message from another of your Claude Code sessions can start a turn here that runs commands "
+                             f"matching your {shells} allow rules. {WHY[PEERS.id]}"),
+             "_mode": "auto", "_conditions": (AUTO_CONDITION,),
              "advice": advice}]
 
 
@@ -480,7 +511,9 @@ def fallback_risks(entries, gaps, discovered_files, sources_read, project_unread
         stops, _ = sandbox_setting("failIfUnavailable", sources, entries, gaps)
         if enabled == "true" and stops in ("unset", "false"):
             risks.append({"rule": FALLBACK.id, "entry": f"{source}:sandbox.enabled",
-                          "incidents": list(FALLBACK.incidents), "explanation": FALLBACK.explanation,
+                          "incidents": list(FALLBACK.incidents),
+                          "title": "Your commands run unsandboxed if the sandbox can't start.",
+                          "explanation": f"Native Windows is one example. {WHY[FALLBACK.id]}",
                           "advice": FALLBACK_ADVICE})
     return risks
 
@@ -502,6 +535,19 @@ def mode_omission(source, discovered, explains_auto, offer_edit):
             "observations": observations, "facts": {}}
 
 
+def read_risk(entry, state, mode, check):
+    opening = ("Unsandboxed Bash and programs it starts can reach any file your account can, "
+               "including home files and credentials in `~/.ssh`, `~/.aws` and `.env` files.")
+    title = "Unsandboxed Bash commands can read your credentials and change or delete your files."
+    context = tuple(filter(None, (mode, READ_SANDBOX_CHECK[state])))
+    writes = READ_WRITES if state == "off" else RETRIED_WRITES
+    sandbox = READ_SANDBOX_CHECK[state] if mode or state == "off" else ""
+    return {"rule": READS, "entry": entry, "incidents": list(READ_INCIDENTS), "title": title,
+            "explanation": f"{opening} {read_why()}", "_export_notes": tuple(filter(None, (mode or AUTO_CONDITION, sandbox, writes))),
+            "_conditions": context, "advice": read_what(),
+            **({"check": check} if check else {})}
+
+
 def selected_default_risks(entries, gaps, competing_rules, built_in_auto):
     risks = []
     for source in built_in_auto:
@@ -516,9 +562,7 @@ def selected_default_risks(entries, gaps, competing_rules, built_in_auto):
             entries[anchor] = {"id": anchor, "source": source, "name": "permissions.defaultMode", "kind": "setting",
                                "observations": ["absent"], "facts": {}}
         if state:
-            risks.append({"rule": READS, "entry": entry, "incidents": list(READ_INCIDENTS),
-                          "explanation": f"{SELECTED_READ_TITLES[state]} {read_why()}", "advice": read_what(),
-                          "check": SELECTED_READ_CHECK})
+            risks.append(read_risk(entry, state, "", SELECTED_READ_CHECK))
             risks += process_risks(entry, (source,), competing_rules)
         risks += mode_risks
     return risks
@@ -573,12 +617,8 @@ def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, proje
                 if not restated:
                     notes.append(READ_CHECKS["version"])
             notes.append(READ_CHECKS.get(state, ""))
-            risk = {"rule": READS, "entry": entry["id"], "incidents": list(READ_INCIDENTS),
-                    "explanation": f"{READ_MODES[mode]} {READ_SANDBOX[state]} {read_why()}",
-                    "advice": read_what()}
-            if any(notes):
-                risk["check"] = " ".join(filter(None, notes))
-            risks.append(risk)
+            risks.append(read_risk(entry["id"], state, READ_MODES[mode],
+                                   " ".join(filter(None, notes))))
             if mode != "bypassPermissions":
                 risks += process_risks(entry["id"], sources, competing_rules)
         mode_anchor = f"{user}:permissions.defaultMode" if discovered_auto and not user_mode else entry["id"]
@@ -763,3 +803,26 @@ def flag_winner(source, entries):
     if winner and entries.get(f"{winner}:disableAllHooks", {}).get("observations", [None])[0] == "true":
         return winner
     return None
+
+
+def saved_approval_title(risk):
+    number = risk["entry"].rsplit(".", 1)[-1]
+    notes = risk["configured_evidence"]
+    program = next((note.removeprefix("program: ") for note in notes if note.startswith("program: ")), None)
+    kind = scope(risk)
+    if blocked_elsewhere(risk) or blocked_allowance(risk):
+        pattern = f" (starts with `{program}`)" if program else ""
+        title = "A deny rule blocks all Bash commands, including {allowance}" + pattern + "."
+    elif kind == UNCERTAIN_BASH:
+        title = "Bash {allowance} can skip prompts, but stay-safe couldn't determine its scope."
+    elif kind == "broad: every command":
+        title = ("Bash can skip prompts under {allowance} for commands your deny rules leave uncovered."
+                 if any(SCOPED_DENY.fullmatch(note) or note == UNCERTAIN_BASH_DENY for note in notes) else
+                 "Any Bash command can run without asking when {allowance} applies.")
+    elif program and kind == COLON_TEXT:
+        title = f"Bash {{allowance}} names `{program}` and can skip prompts for its literal pattern."
+    elif program:
+        title = f"Bash can skip prompts when a command starts with `{program}` and {{allowance}} applies."
+    else:
+        title = "Matching Bash commands can skip prompts when {allowance} applies."
+    return title, f"allow rule {number}"

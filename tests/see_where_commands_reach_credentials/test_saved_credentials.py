@@ -18,7 +18,7 @@ def record(words):
 
 
 class SavedCredentialTests(ConfigCase):
-    # Why: #79
+    # Why: #79, #1345
     def test_only_rules_with_a_literal_credential_are_flagged_on_their_own_lines(self):
         for words, slot in ((["db", "--password", "{}"], 2), (["db", "--password={}"], 1),
                             (["curl", "-H", "Authorization: Bearer {}"], 2),
@@ -32,24 +32,24 @@ class SavedCredentialTests(ConfigCase):
                     rows.append(record(args))
                 path = self.config("# approvals\n" + "".join(rows) + "unchecked-rule\n", "local.rules")
                 report = inspect([], rules_path=path)
-                self.assertEqual([r["entry"] for r in report["risks"] if WARNING in r["explanation"]],
+                self.assertEqual([r["entry"] for r in report["risks"] if WARNING in r.get("title", "")],
                                  ["rules-1:prefix_rule.2"])
                 self.assertEqual([e["id"] for e in report["catalog"]],
                                  [f"rules-1:prefix_rule.{line}" for line in range(2, 7)])
                 self.assertIn("rules-1: Rules contain lines that are not inspected.", report["inspection_gaps"])
 
-    # Why: #79
+    # Why: #79, #1345
     def test_mysql_and_curl_password_options_require_a_literal_in_the_right_command(self):
         for command in (["mysql", "-p{}"], ["curl", "-u", "reader:{}"], ["curl", "-u", ":{}"]):
             with self.subTest(command=command):
                 lines = [record([word.format(value) for word in command])
                          for value in ("", "$DB_PASSWORD", "apricot", "${DB_PASSWORD}", "%DB_PASSWORD%")]
                 result = inspect([], rules_path=self.config("".join(lines), "commands.rules"))
-                self.assertEqual([r["entry"] for r in result["risks"] if WARNING in r["explanation"]],
+                self.assertEqual([r["entry"] for r in result["risks"] if WARNING in r.get("title", "")],
                                  ["rules-1:prefix_rule.3"])
                 self.assertEqual(len(result["catalog"]), 5)
 
-    # Why: #79
+    # Why: #79, #1345
     def test_nearby_words_are_not_treated_as_literal_credentials(self):
         cases = [["db", "--password"], ["db", "--password-file=path"], ["git", "-p"],
                  ["env", "TOKENIZER=apricot"], ["curl", "-H", "X-Authorization: Bearer apricot"],
@@ -61,10 +61,10 @@ class SavedCredentialTests(ConfigCase):
                  ["echo", "mysql", "-papricot"], ["git", "curl", "-u", "reader:apricot"],
                  ["mysql", "--", "-papricot"], ["curl", "--", "-u", "reader:apricot"]]
         report = inspect([], rules_path=self.config("".join(map(record, cases)), "local.rules"))
-        self.assertEqual([r["entry"] for r in report["risks"] if WARNING in r["explanation"]], [])
+        self.assertEqual([r["entry"] for r in report["risks"] if WARNING in r.get("title", "")], [])
         self.assertEqual(len(report["catalog"]), len(cases))
 
-    # Why: #79
+    # Why: #79, #1345
     def test_an_option_name_given_as_another_options_value_is_not_a_password(self):
         cases = [["git", "grep", "-e", "--password", "README.md"], ["mysql", "-papricot"],
                  ["curl", "--user-agent", "-u", "https://example.invalid"],
@@ -74,7 +74,7 @@ class SavedCredentialTests(ConfigCase):
                  ["git", "grep", "-e", "term", "--password", "apricot"], ["db", "-e", "--password", "apricot"],
                  ["curl", "-A", "Authorization: Bearer apricot"]]
         report = inspect([], rules_path=self.config("".join(map(record, cases)), "local.rules"))
-        self.assertEqual([r["entry"] for r in report["risks"] if WARNING in r["explanation"]],
+        self.assertEqual([r["entry"] for r in report["risks"] if WARNING in r.get("title", "")],
                          [f"rules-1:prefix_rule.{line}" for line in (2, 5, 9, 10, 11, 12)])
         self.assertEqual(len(report["catalog"]), len(cases))
 
@@ -84,7 +84,7 @@ class SavedCredentialTests(ConfigCase):
             status = main(args)
         return status, out.getvalue(), err.getvalue()
 
-    # Why: #79
+    # Why: #79, #1345
     def test_reports_identify_the_matching_line_without_disclosing_its_command_or_value(self):
         secret, program = "orchard-private-79", "private-client-79"
         mysql_password, curl_password, user = "private-db-79", "private-web-79", "private-user-79"
@@ -106,7 +106,7 @@ class SavedCredentialTests(ConfigCase):
                             output = (self.root / REPORT).read_text(encoding="utf-8")
                         self.assertEqual(status, 0, err)
                         if fmt == "json":
-                            warned = [r["entry"] for r in json.loads(output)["risks"] if WARNING in r["explanation"]]
+                            warned = [r["entry"] for r in json.loads(output)["risks"] if WARNING in r.get("title", "")]
                             self.assertEqual(warned, targets)
                         elif fmt == "sarif":
                             run, = json.loads(output)["runs"]
@@ -129,7 +129,7 @@ class SavedCredentialTests(ConfigCase):
                         for private in (program, secret, mysql_password, curl_password, user):
                             self.assertNotIn(private, output + err)
 
-    # Why: #79
+    # Why: #79, #1345
     def test_credential_headline_comes_first_and_keeps_qualifications_in_each_report(self):
         prefix = "\n" + record(["db", "--password", "apricot"]) + record(["git", "status"])
         headline = "The saved approval on line 2 may contain a credential."
@@ -141,7 +141,7 @@ class SavedCredentialTests(ConfigCase):
                     status, output, _ = self.run_cli(["--rules", str(path), *flags], fmt == "terminal")
                     self.assertEqual(status, 2 if incomplete else 0)
                     if fmt == "json":
-                        messages = [risk["explanation"] for risk in json.loads(output)["risks"]]
+                        messages = [f"{risk['title']} {risk['explanation']}" for risk in json.loads(output)["risks"]]
                     elif fmt == "sarif":
                         messages = [r["message"]["text"] for r in json.loads(output)["runs"][0]["results"]]
                     else:
@@ -207,7 +207,7 @@ class SavedCredentialTests(ConfigCase):
                         self.assertIn(f"The approval on line {line} may not apply.", visible)
                     self.assertNotIn("token or password", visible.replace(sentence, "").replace(step.format(line), ""))
 
-    # Why: #79
+    # Why: #79, #1345
     def test_only_a_shell_with_c_or_lc_and_one_command_string_counts_as_a_whole_shell_command(self):
         sentence = "This approval stores a whole shell command"
         whole = [["bash", "-c", "make"], ["sh", "-c", "make"], ["zsh", "-lc", "make"],
@@ -220,7 +220,7 @@ class SavedCredentialTests(ConfigCase):
         risks = inspect([], rules_path=path)["risks"]
         self.assertEqual([r["entry"] for r in risks if sentence in r["explanation"]],
                          [f"rules-1:prefix_rule.{line}" for line in range(1, 6)])
-        self.assertEqual([r["entry"] for r in risks if WARNING in r["explanation"]], ["rules-1:prefix_rule.15"])
+        self.assertEqual([r["entry"] for r in risks if WARNING in r.get("title", "")], ["rules-1:prefix_rule.15"])
 
     # Why: #79
     def test_an_empty_or_spaces_only_command_string_gets_no_whole_command_note(self):

@@ -175,7 +175,7 @@ class MissingHookScriptTests(ConfigCase):
                       findings(run))
         self.assertIn("Outside Code Mode, Claude Code 2.1.295 or later", findings(run).split("*Check:*", 1)[1])
 
-    # Why: #1253
+    # Why: #1253, #1345
     def test_missing_stop_script_replaces_the_effect_in_the_headline_and_overview(self):
         home = agent_home(self.root, claude="{}")
         (home / "working.sh").touch()
@@ -199,7 +199,7 @@ class MissingHookScriptTests(ConfigCase):
                 report = run_home(home, "--agent", "claude", "--format", "json", **env)
                 self.assertEqual(report.returncode, 0, report.stderr)
                 risk, = json.loads(report.stdout)["risks"]
-                self.assertEqual(risk["explanation"], title)
+                self.assertEqual(risk["explanation"], f"{title} If that command or this file were changed, Claude Code could run code you didn't intend.")
 
     # Why: #1253
     def test_mixed_script_paths_keep_the_decision_for_the_working_hook(self):

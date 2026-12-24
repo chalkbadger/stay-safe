@@ -55,7 +55,7 @@ class FullAccessProfileTests(ConfigCase):
                 self.assertEqual(report["inspection_gaps"], [PROFILE_GAP])
                 self.assertNotIn(SANDBOX_OFF, render(report, "markdown"))
 
-    # Why: #788
+    # Why: #788, #1345
     def test_the_full_access_profile_replaces_each_recognized_mode_in_the_same_file(self):
         for mode in ("read-only", "workspace-write", "danger-full-access"):
             for approval in ("on-request", "never"):
@@ -66,12 +66,16 @@ class FullAccessProfileTests(ConfigCase):
                     report = self.report(f'sandbox_mode = "{mode}"\n' + text)
                     self.assertEqual([risk for risk in self.risks(report) if risk[0] == "unrestricted_filesystem"],
                                      [("unrestricted_filesystem", "config-1:default_permissions")])
-                    self.assertEqual(report["risks"], alone["risks"])
+                    shown, baseline = (json.loads(render(scan, "json"))["risks"] for scan in (report, alone))
+                    ignored = f'Codex ignores `sandbox_mode = "{mode}"` in this file because it sets `default_permissions`.'
+                    finding, = [item for item in shown if item["rule"] == "unrestricted_filesystem"]
+                    self.assertTrue(finding["explanation"].endswith(ignored), finding)
+                    finding["explanation"] = finding["explanation"].removesuffix(f"\n\n{ignored}")
+                    self.assertEqual(shown, baseline)
                     self.assertEqual(report["inspection_gaps"], alone["inspection_gaps"])
                     self.assertEqual(report["ruled_out"], alone["ruled_out"])
                     markdown = render(report, "markdown")
                     alone_markdown = render(alone, "markdown")
-                    ignored = f'Codex ignores `sandbox_mode = "{mode}"` in this file because it sets `default_permissions`.'
                     sandbox = self.finding(markdown, "unrestricted_filesystem")
                     self.assertEqual(sandbox.replace(ignored + "\n\n", ""),
                                      self.finding(alone_markdown, "unrestricted_filesystem"))

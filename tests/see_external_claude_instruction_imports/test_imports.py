@@ -102,7 +102,7 @@ class ExternalImports(InstructionCase):
         control = run_home(self.home, "--agent", "claude", cwd=self.project)
         self.assertEqual((control.returncode, control.stderr, control.stdout), (0, "", run.stdout))
 
-    # Why: #487
+    # Why: #487, #1345
     def test_a_shorter_chain_reopens_an_imports_remaining_hops(self):
         self.write("CLAUDE.md", "@one.md\n@shared.md\n")
         self.write("one.md", "@two.md\n")
@@ -112,7 +112,8 @@ class ExternalImports(InstructionCase):
         (self.home / "external.md").write_text("Use short headings.\n", encoding="utf-8")
         report, _ = self.scan()
         self.assertEqual(len(self.found(report, RULE)), 1)
-        self.assertIn("imports from `~`", self.found(report, RULE)[0]["explanation"])
+        self.assertIn("Import in ", self.found(report, RULE)[0]["explanation"])
+        self.assertIn(": `~` outside the scanned folder.", self.found(report, RULE)[0]["explanation"])
         self.write("CLAUDE.md", "@one.md\n")
         report, _ = self.scan()
         self.assertEqual(self.found(report, RULE), [])

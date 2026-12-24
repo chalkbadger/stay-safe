@@ -91,12 +91,14 @@ def permissions(options):
 
 def finding(flag):
     if flag == ALLOW:
+        title = "Bypass mode is available from startup"
         meaning = "This makes bypass mode available. In interactive plan mode, commands and edits can run without asking."
     else:
+        title = "Claude Code started with a flag that turns off permission prompts"
         meaning = f"Claude Code requested permission prompts off at start-up. {WITHOUT_PROMPTS}"
     advice = f"Restart Claude Code without `{flag}`."
     return {"rule": CLAUDE_STARTUP.id, "entry": f"startup:{flag}", "configured_evidence": [flag],
-            "explanation": f"Started with `{flag}`. {meaning}", "incidents": list(CLAUDE_STARTUP.incidents), "advice": advice}
+            "title": title, "explanation": f"Started with `{flag}`. {meaning}", "incidents": list(CLAUDE_STARTUP.incidents), "advice": advice}
 
 
 def live_mode():
@@ -138,7 +140,8 @@ def live_evidence():
     risks = []
     if mode == "bypassPermissions":
         risks.append({"rule": CLAUDE_STARTUP.id, "entry": LIVE_BYPASS, "configured_evidence": [mode],
-                      "explanation": f"Claude Code reported `{mode}` before this scan. {WITHOUT_PROMPTS}",
+                      "title": "Claude Code reported bypass mode before this scan",
+                      "explanation": WITHOUT_PROMPTS,
                       "incidents": list(CLAUDE_STARTUP.incidents),
                       "advice": "Leave bypass mode (in the CLI, Shift+Tab cycles modes)."})
     return scope, risks

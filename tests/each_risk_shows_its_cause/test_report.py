@@ -101,7 +101,7 @@ class RiskOutputTests(ConfigCase):
                         self.assertEqual(gap_items(run.stdout), [gap_text(gap) for gap in gaps])
             shutil.rmtree(checkout)
 
-    # Why: #1300
+    # Why: #1300, #1345
     def test_cli_risks_have_expected_entries_incidents_and_status_in_both_formats(self):
         expected = [
             ("commands_without_prompts", "config-1:approval_policy", COMMAND_INCIDENTS),
@@ -124,10 +124,11 @@ class RiskOutputTests(ConfigCase):
                     self.assertEqual(report["incident_status"], "reported, not verified")
                     self.assertEqual(set(report["incident_links"]),
                                      {"I2", "I3", "I13", "I14", "I15", "I19", "I21", "I23", "I24", "I33", *FILE_INCIDENTS})
-                    explanation = next(r["explanation"] for r in report["risks"] if r["rule"] == "self_described_tools")
+                    rule = next(r for r in report["risks"] if r["rule"] == "self_described_tools")
+                    explanation = rule["explanation"]
                     self.assertIn("Based on Codex's source code, not yet seen in a live run.", explanation)
-                    self.assertIn("server labels them read-only", explanation)
-                    self.assertIn("read-only", explanation)
+                    self.assertIn("server labels them read-only", rule["title"])
+                    self.assertIn("read-only", rule["title"])
                     for identifier, url in report["incident_links"].items():
                         prefix = "https://github.com/chalkbadger/stay-safe/blob/" + identify()["source_revision"] + "/"
                         if identifier in FILE_INCIDENTS:
@@ -152,8 +153,9 @@ class RiskOutputTests(ConfigCase):
                         actual.append((rule, entry, [identifier for identifier, _ in targets]))
                 self.assertEqual(actual, expected if format_name == "json" else [expected[i] for i in (4, 5, 0, 6, 2, 3, 1)])
 
+    # Why: #1345
     def test_the_commands_without_prompts_explanation_makes_no_claim_about_the_sandbox(self):
-        explanation = "Permitted commands run without asking; injected or mistaken instructions could execute code."
+        explanation = "It won't ask before any command it's allowed to run, so injected or mistaken instructions could make it run code you didn't want."
         for sandbox in ('sandbox_mode = "danger-full-access"\n', "", 'sandbox_mode = "read-only"\n'):
             with self.subTest(sandbox=sandbox):
                 path = self.config('approval_policy = "never"\n' + sandbox)
@@ -166,5 +168,6 @@ class RiskOutputTests(ConfigCase):
                 self.assertEqual(risk["explanation"], explanation)
                 texts = [result["message"]["text"] for result in outputs["sarif"]["runs"][0]["results"]
                          if result["ruleId"] == "commands_without_prompts"]
-                self.assertEqual(texts, [explanation])
+                self.assertEqual(risk["title"], "With these settings, Codex runs commands without asking you.")
+                self.assertEqual(texts, [f"{risk['title']} {explanation}"])
                 self.assertNotIn("still applies", json.dumps(outputs))

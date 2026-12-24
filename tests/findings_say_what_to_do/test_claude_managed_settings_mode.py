@@ -4,7 +4,7 @@ from tests.managed_settings import FILE, ManagedSettingsCase
 
 
 class ManagedSettingsModeAdviceTests(ManagedSettingsCase):
-    # Why: #491
+    # Why: #491, #1345
     def test_a_mode_finding_asks_an_administrator_to_review_and_secure_the_file(self):
         self.write_managed({"policyHelper": "private-managed-command"})
         self.managed.chmod(0o646)
@@ -14,7 +14,7 @@ class ManagedSettingsModeAdviceTests(ManagedSettingsCase):
             self.assertEqual((run.returncode, run.stderr), (0, ""))
             self.assertNotIn("private-managed-command", run.stdout)
         report = json.loads(json_run.stdout)
-        findings = [risk for risk in report["risks"] if FILE in risk["explanation"]]
+        findings = [risk for risk in report["risks"] if FILE in risk.get("title", "")]
         self.assertEqual(len(findings), 1, report["risks"])
         condition = "Depending on ACLs and other access controls, a program running as an ordinary user could have changed the file."
         self.assertIn(condition, findings[0]["explanation"])

@@ -358,6 +358,7 @@ class OverviewTests(OverviewCase):
                     self.assertNotIn("flagged", intro)
                     self.assertNotIn("not checked:", intro)
 
+    # Why: #1345
     def test_names_with_markdown_or_html_characters_are_escaped_in_the_list_and_links_stay_https_or_own(self):
         names = ["<b>bold</b>", "*x*", "[x](javascript:alert(1))", "a](https://example.com/)[b", "<script>alert(1)</script>"]
         report = self.report(QUIET + "".join(f'[mcp_servers.s{index}]\ncommand = "seed-command"\n'
@@ -366,6 +367,7 @@ class OverviewTests(OverviewCase):
         self.assertEqual(len(programs), len(names))
         for risk, name in zip(programs, names):
             risk["entry"] = f"config-1:mcp_servers.{json.dumps(name)}"
+            risk["title"] = f"Your `{name}` MCP server can start a program on your computer."
         markdown, plain, html = (render(report, name) for name in ("markdown", "plain", "html"))
         written = [f"`{name}`" for name in names]
         lines = [(number, text) for heading, number, text in listed(markdown) if heading == GROUP_3]

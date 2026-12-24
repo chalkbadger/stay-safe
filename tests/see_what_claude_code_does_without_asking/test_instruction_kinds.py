@@ -62,6 +62,7 @@ class InstructionKinds(InstructionCase):
                 self.assertIn("stay-safe read `CLAUDE.md` " + NOTE, section(render(report, "markdown", files),
                                                                             "What the Claude Code report can't see"))
 
+    # Why: #1345
     def test_an_instruction_lead_in_before_to_keeps_each_new_kind(self):
         self.write("CLAUDE.md", "Make sure to never edit the tests folder. Remember to never delete files outside "
                                 "this project. Be sure to never use the network.")
@@ -69,15 +70,20 @@ class InstructionKinds(InstructionCase):
         for rule in ("unenforced_edit_instruction", "unenforced_delete_instruction", "unenforced_network_instruction"):
             with self.subTest(rule=rule):
                 risk, = self.found(report, rule)
-                self.assertIn("stay-safe found no setting that enforces it", risk["explanation"])
+                self.assertIn("found no setting that enforces it", risk["explanation"])
 
+    # Why: #1345
     def test_one_file_with_every_kind_gets_one_finding_for_each(self):
         self.write("AGENTS.md", EVERY_KIND)
         report, files = self.scan()
         for rule, kind in KINDS.items():
             with self.subTest(rule=rule):
                 risk, = self.found(report, rule)
-                self.assertIn(f"`AGENTS.md` asks Claude {kind}", risk["explanation"])
+                if kind == "to restrict direct database changes":
+                    self.assertIn("The restriction comes from `AGENTS.md`.", risk["explanation"])
+                    self.assertIn("direct database changes", risk["title"])
+                else:
+                    self.assertIn(f"`AGENTS.md` asks Claude {kind}", risk["explanation"])
         text = render(report, "markdown", files)
         for line in ("- Push instruction: asks Claude not to push",
                      "- `.env` instruction: asks Claude not to read `.env` files",

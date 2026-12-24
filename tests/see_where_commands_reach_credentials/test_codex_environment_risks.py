@@ -108,7 +108,7 @@ class EnvironmentInheritanceTests(ConfigCase):
                 self.assertNotIn('PRIVATE_NAME', render(report))
                 self.assertNotIn('private-value', render(report, 'json'))
 
-    # Why: #244
+    # Why: #244, #1345
     def test_extra_fields_preserve_the_starting_policy_and_leave_the_final_environment_unknown(self):
         gap = ("stay-safe doesn't read the other fields under [shell_environment_policy], so it can't tell "
                "which variables commands receive.")
@@ -132,7 +132,7 @@ class EnvironmentInheritanceTests(ConfigCase):
                     markdown = render(report)
                     environment_risks = [r for r in report["risks"] if r["rule"] == "environment_inheritance"]
                     if environment_risks:
-                        self.assertEqual(environment_risks[0]["explanation"], EXPLANATION + " " + scope)
+                        self.assertEqual(environment_risks[0]["explanation"], f"{TOKEN_EXAMPLE} {scope} {EXPLANATION}")
                         title = EXPLICIT_TITLE if inherit else DEFAULT_TITLE
                         self.assertIn(f"**{title}** {TOKEN_EXAMPLE} {scope}", markdown)
                     self.assertIn("**Not checked: other fields under `[shell_environment_policy]`.** " + scope, markdown)

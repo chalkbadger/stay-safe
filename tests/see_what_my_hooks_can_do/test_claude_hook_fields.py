@@ -218,7 +218,7 @@ class ClaudeHookFieldTests(ConfigCase):
         self.assertIn(SKIPPED, " ".join(self.notes(report)))
         self.assertNotIn(APPROVES, " ".join(self.notes(report)))
 
-    # Why: #263
+    # Why: #263, #1345
     def test_two_malformed_hooks_share_one_gap_and_the_valid_sibling_keeps_its_claim(self):
         run, report = self.run_hooks("repeat", {"PreToolUse": [{"hooks": [
             self.command(**{"async": "true"}), self.command(**{"async": "true"}), self.command()]}]})
@@ -228,8 +228,10 @@ class ClaudeHookFieldTests(ConfigCase):
         notes = [note for note in self.notes(report) if note.startswith("PreToolUse")]
         self.assertEqual([SKIPPED in note for note in notes], [True, True, False])
         self.assertEqual([APPROVES in note for note in notes], [False, False, True])
-        self.assertIn("The `PreToolUse` hook at matcher group 1, hook 3 can also block", report["risks"][0]["explanation"])
-        self.assertNotIn("hook 1 can also block", report["risks"][0]["explanation"])
+        risk, = report["risks"]
+        self.assertIn("Hook 3 can block", risk["title"])
+        self.assertIn("matcher group 1, hook 3", risk["explanation"])
+        self.assertNotIn("can also block", risk["explanation"])
 
     # Why: #263
     def test_a_malformed_matcher_marks_each_child_invalid_and_drops_its_approval_claim(self):

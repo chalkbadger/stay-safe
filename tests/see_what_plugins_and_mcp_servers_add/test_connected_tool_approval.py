@@ -24,7 +24,8 @@ class ConnectedToolApprovalTests(ConfigCase):
         alerts = json.loads(render(report, "sarif"))["runs"][0]["results"]
         return {
             "Markdown": human,
-            "JSON": {r["entry"].split(":", 1)[1]: r["explanation"] for r in risks if r["rule"] in RULES},
+            "JSON": {r["entry"].split(":", 1)[1]: f"{r['title']} {r['explanation']}"
+                     for r in risks if r["rule"] in RULES},
             "SARIF": {r["locations"][0]["logicalLocations"][0]["fullyQualifiedName"].split(":", 1)[1]:
                       r["message"]["text"] for r in alerts if r["ruleId"] in RULES},
         }

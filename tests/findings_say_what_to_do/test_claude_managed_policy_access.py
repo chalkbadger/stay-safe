@@ -5,7 +5,7 @@ from tests.managed_settings import MODE_RULE, ManagedSettingsCase
 
 
 class ManagedPolicyAdviceTests(ManagedSettingsCase):
-    # Why: #978
+    # Why: #978, #1345
     def test_owner_mode_and_link_findings_give_the_administrator_the_matching_fix(self):
         self.write_managed({})
         self.system.chmod(0o777)
@@ -22,7 +22,7 @@ class ManagedPolicyAdviceTests(ManagedSettingsCase):
                 self.assertEqual(run.returncode, 2, run.stderr)
                 self.assertIn("1 thing not checked", run.stderr)
                 if fmt == "json":
-                    findings = [(risk["explanation"], risk["advice"]) for risk in json.loads(run.stdout)["risks"]
+                    findings = [(f"{risk['title']} {risk['explanation']}", risk["advice"]) for risk in json.loads(run.stdout)["risks"]
                                 if risk["rule"] == MODE_RULE]
                 else:
                     block = with_claude_finding_titles(run.stdout).partition("## Claude Code findings")[2].partition("## Claude Code not checked")[0]

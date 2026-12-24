@@ -35,8 +35,9 @@ class PeerMessages(ConfigCase):
         return self.peers(json.loads(run.stdout))
 
     def assert_warning(self, risk, rules="rule 1"):
-        for words in ("another of your Claude Code sessions", "auto mode", "Bash allow rules", "classifier"):
-            self.assertIn(words, risk["explanation"])
+        self.assertIn("another of your Claude Code sessions", risk["explanation"])
+        for words in ("Bash allow rules", "classifier"):
+            self.assertIn(words, risk["title"])
         for words in (rules, "`permissions.allow`", "`autoMode.classifyAllShell`", "`true`",
                       "`crossSessionInbound`", '`"refuse"`', "v2.1.224 or later (v2.1.234 on native Windows)"):
             self.assertIn(words, risk["advice"])

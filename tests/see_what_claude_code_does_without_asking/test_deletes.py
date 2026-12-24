@@ -25,7 +25,7 @@ class Deletes(ConfigCase):
         self.assertEqual(len(warnings), 1, "Expected one auto_mode_deletes finding")
         return warnings[0]
 
-    # Why: #954, #1280, #1300, #1344, #1346
+    # Why: #954, #1280, #1300, #1344, #1346, #1345
     def test_auto_mode_warns_and_shows_the_ask_rule_in_each_format(self):
         for enabled in (True, False):
             report = self.selected({**AUTO, "sandbox": {"enabled": enabled, "allowUnsandboxedCommands": False}})
@@ -36,7 +36,7 @@ class Deletes(ConfigCase):
                     shown = render(report, output)
                     if output == "json":
                         warning = self.delete_warning(json.loads(shown))
-                        shown = warning["explanation"] + " " + warning["advice"]
+                        shown = f"{warning['title']} {warning['explanation']} {warning['advice']}"
                     elif output == "sarif":
                         warnings = [result for result in json.loads(shown)["runs"][0]["results"]
                                     if result["ruleId"] == RULE]
@@ -57,10 +57,8 @@ class Deletes(ConfigCase):
                             self.assertIn("removing a worktree deleted model checkpoints.", warning)
                             self.assertIn("docs/report.md#full-scope)", section(shown, "What the Claude Code report can't see"))
                     classifier = "a classifier, not you, approves Bash commands"
-                    if output in ("json", "sarif"):
-                        consequence = "Even with the sandbox on, they can delete files in the folder you're working in."
-                    else:
-                        consequence = "Bash can delete files in your working folder even with the sandbox on."
+                    consequence = "Bash can delete files in your working folder even with the sandbox on."
+                    if output not in ("json", "sarif"):
                         self.assertEqual(shown.count(classifier), 1)
                     for phrase in (classifier, consequence,
                                    "Bash(rm *)", "permissions.ask", "match the command as written",
@@ -76,7 +74,7 @@ class Deletes(ConfigCase):
         self.assertEqual(warning["incidents"], INCIDENTS)
         self.assertEqual(warning["entry"], "settings-1:permissions.defaultMode")
 
-    # Why: #954
+    # Why: #954, #1345
     def test_omitted_modes_show_the_warning(self):
         home = agent_home(self.root, claude=json.dumps({}))
         run = run_home(home, "--agent", "claude", "--format", "json", cwd=self.root)
@@ -85,8 +83,9 @@ class Deletes(ConfigCase):
                 warning = self.delete_warning(report)
                 self.assertIn("Bash(rm *)", warning["advice"])
 
-        delete = ("In auto mode, a classifier, not you, approves Bash commands. Even with the sandbox on, they can "
-                  "delete files in the folder you're working in.")
+        title = "Bash can delete files in your working folder even with the sandbox on."
+        delete = "A mistaken delete can remove work that exists only on this computer."
+        mode = "In auto mode, a classifier, not you, approves Bash commands."
         delete_advice = ("Add `Bash(rm *)` to `permissions.ask` so Claude Code asks before each `rm` command. Bash rules "
                          "match the command as written, so a delete written another way, such as `git worktree remove` "
                          "or `find -delete`, or run from a script, won't trigger the prompt.")
@@ -96,11 +95,11 @@ class Deletes(ConfigCase):
             with self.subTest(source=source):
                 report = self.selected(*snapshots)
                 entry = f"{source}:permissions.defaultMode"
-                self.assert_finding(report, RULE, entry, explanation=delete)
+                self.assert_finding(report, RULE, entry, title=title, explanation=delete)
                 results = json.loads(render(report, "sarif"))["runs"][0]["results"]
                 self.assertEqual([(item["locations"][0]["logicalLocations"][0]["fullyQualifiedName"],
                                    item["message"]["text"]) for item in results if item["ruleId"] == RULE],
-                                 [(entry, f"{delete} {delete_advice}")])
+                                 [(entry, f"{title} {delete} {mode} {delete_advice}")])
 
     # Why: #954
     def test_covering_ask_or_deny_rules_clear_the_warning(self):
