@@ -1,5 +1,8 @@
+from collections import Counter
 from contextlib import redirect_stdout
 from io import StringIO
+import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -75,6 +78,11 @@ class ReportSizeTests(unittest.TestCase):
         self.assertNotIn(unchanged, output)
         self.assertNotIn(singleton, output)
 
+        base = "Bash can run `rm` in your project without asking you first."
+        head = base + "\nBash can run `curl` in your project without asking you first."
+        output = self.compare_reports(base, head)
+        self.assertIn(f"### cc-auto.json\n\n- Repeated 2 times: {base}", output)
+
     # Why: #1284
     def test_comparison_names_changed_added_and_removed_findings_under_the_fixture(self):
         def finding(number, title, rule, entry):
@@ -95,6 +103,34 @@ class ReportSizeTests(unittest.TestCase):
         self.assertIn("- Added `new_rule` · `settings-1:new`", details)
         self.assertIn("- Removed `old_rule` · `settings-1:old`", details)
         self.assertNotIn("No report text changed", output)
+
+    # Why: #1284
+    def test_real_fixture_findings_match_json_and_report_an_edited_title(self):
+        cases = (
+            ("cc-auto.json", "Unsandboxed Bash commands can read your credentials and change or delete your files.",
+             "unsandboxed_reads", "settings-1:permissions.defaultMode"),
+            ("codex-ww.toml", "Your configured sandbox mode allows reads of credential files.",
+             "legacy_sandbox_credential_reads", "config-1:sandbox_mode"),
+        )
+        for fixture_name, title, rule, entry in cases:
+            with self.subTest(fixture=fixture_name), TemporaryDirectory() as home:
+                env = os.environ.copy()
+                for name in ("CLAUDE_CONFIG_DIR", "CLAUDE_CODE_REMOTE", "CLAUDE_CODE_PLUGIN_CACHE_DIR",
+                             "CODEX_HOME", "PYTHONPATH"):
+                    env.pop(name, None)
+                env.update(HOME=home, USERPROFILE=home, PYTHONIOENCODING="utf-8")
+                fixture = report_size.FIXTURES / fixture_name
+                markdown = report_size.scan(ROOT, fixture, "markdown", env)
+                report = json.loads(report_size.scan(ROOT, fixture, "json", env))
+                expected = Counter((risk["rule"], risk["entry"]) for risk in report["risks"])
+                self.assertIn((rule, entry), expected)
+                found = Counter({key: sum(texts.values()) for key, texts in report_size.findings(markdown).items()})
+                self.assertEqual(found, expected)
+                title_line = f"\n1. [{title}](#"
+                self.assertIn(title_line, markdown)
+                edited = markdown.replace(title_line, f"\n1. [{title} Review this setting.](#", 1)
+                changes = list(report_size.report_changes(markdown, edited))
+                self.assertIn(f"- Changed `{rule}` · `{entry}`", changes)
 
     # Why: #1284
     def test_comparing_head_to_itself_reports_unchanged_fixture_text(self):

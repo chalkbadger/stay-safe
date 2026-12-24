@@ -68,7 +68,7 @@ Git is required for the development tests. Run `python3 check_tests.py` in a
 development virtual environment. Before the first run, install the build tools
 with `python3 -m pip install build "setuptools>=77" wheel fastjsonschema==2.21.2`.
 This checks test-folder package markers before running unittest discovery.
-Run `python3 scripts/report_size.py --base origin/main` to compare report sizes on the fixed fixtures.
+Run `python3 scripts/report_size.py --base origin/main` to compare report sizes and see text changes on the fixed fixtures.
 
 The hosted checks run the same tests on each platform with
 `python3 -m pytest tests -n auto -p no:cacheprovider -o junit_family=xunit1 --junitxml=report.xml`,

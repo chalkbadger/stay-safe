@@ -48,6 +48,16 @@ def sentences(text):
     yield text[start:].strip()
 
 
+def sentence_counts(markdown):
+    counts, examples = Counter(), {}
+    for sentence in sentences(markdown):
+        masked = re.sub(r"`[^`]*`", "X", sentence)
+        if len(masked) > 40:
+            counts[masked] += 1
+            examples.setdefault(masked, sentence)
+    return counts, examples
+
+
 def measure(checkout, fixture):
     env = os.environ.copy()
     for name in ("CLAUDE_CONFIG_DIR", "CLAUDE_CODE_REMOTE", "CLAUDE_CODE_PLUGIN_CACHE_DIR",
@@ -59,8 +69,7 @@ def measure(checkout, fixture):
         report = json.loads(scan(checkout, fixture, "json", env))
     markdown = re.sub(r"blob/[0-9a-f]{7,40}/", "blob/", markdown)
     report.pop("provenance", None)
-    masked = re.sub(r"`[^`]*`", "X", markdown)
-    counts = Counter(sentence for sentence in sentences(masked) if len(sentence) > 40)
+    counts, _ = sentence_counts(markdown)
     metrics = (
         len(markdown), len(report["risks"]), len(report["inspection_gaps"]),
         sum(count - 1 for count in counts.values()),
@@ -118,10 +127,12 @@ def findings(markdown):
 
 
 def report_changes(base, head):
-    previous = Counter(sentences(base))
-    for sentence, count in Counter(sentences(head)).items():
-        if count > max(1, previous[sentence]) and len(re.sub(r"`[^`]*`", "X", sentence)) > 40:
-            yield f"- Repeated {count} times: {' '.join(sentence.splitlines())}"
+    previous, _ = sentence_counts(base)
+    counts, examples = sentence_counts(head)
+    for sentence, count in counts.items():
+        if count > max(1, previous[sentence]):
+            example = " ".join(examples[sentence].splitlines())
+            yield f"- Repeated {count} times: {example}"
     base_findings, head_findings = findings(base), findings(head)
     for status, keys in (
         ("Added", head_findings.keys() - base_findings.keys()),
