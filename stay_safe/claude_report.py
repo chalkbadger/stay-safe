@@ -4023,7 +4023,7 @@ def read_context(explanation):
 
 
 def finding(risk, path, number, details=None, source_scope=None, cloud=False, hosted=False, *, stated, opening_conditions,
-            shared_project_approval, push_settings_detail=PUSH_SETTINGS_DETAIL,
+            shared_project_approval, mcp_startup_findings, finding_number, push_settings_detail=PUSH_SETTINGS_DETAIL,
             user_settings_location=DEFAULT_USER_SETTINGS_LOCATION, failure_notes=""):
     from .report import FINDINGS
     rule = risk["rule"]
@@ -4144,18 +4144,26 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
     if from_mcp_file(risk["entry"]):
         title, _, approval = risk["explanation"].partition(" on your computer. ")
         title += " on your computer."
-        startup = ""
+        conditions = []
         if shared_project_approval and MCP_AFTER_TRUST in approval:
             approval = approval.replace(" approves it" + MCP_AFTER_TRUST, " lists this server as approved.")
-            if MCP_PROJECT_TRUST not in stated:
-                startup += f" {MCP_PROJECT_TRUST}"
-                stated.add(MCP_PROJECT_TRUST)
-        if MCP_WITHOUT_ASKING in approval:
+            conditions.append(MCP_PROJECT_TRUST)
+        if MCP_WITHOUT_ASKING in approval or MCP_WITHOUT_ASKING in mcp_startup_findings:
             approval = approval.replace(" " + MCP_WITHOUT_ASKING, "")
-            startup += " " + MCP_WITHOUT_ASKING
-        if (trust := risk.get("workspace_trust")) and trust not in stated:
-            startup += f" {trust}"
-            stated.add(trust)
+            conditions.append(MCP_WITHOUT_ASKING)
+        if trust := risk.get("workspace_trust"):
+            conditions.append(trust)
+        startup = ""
+        earlier_findings = set()
+        for condition in conditions:
+            if condition in mcp_startup_findings:
+                earlier_findings.add(mcp_startup_findings[condition])
+            else:
+                startup += f" {condition}"
+                mcp_startup_findings[condition] = finding_number
+        if earlier_findings:
+            links = series([finding_links([number]) for number in sorted(earlier_findings)], " and ")
+            startup += f" See {links} for when this server starts without asking."
         return (title, f"**{title}** {approval} {why}", FINDINGS[rule]["how"], "\n\n".join([
             f"*What to do:* {risk['advice']}",
             f"*Check:* In {path}, this server's `command` and `args` are what it runs. If they name a script, "
@@ -5124,6 +5132,7 @@ def markdown(report, files=None):
             note_counts[note] = note_counts.get(note, 0) + 1
     change_lines = changes_markdown(report, risks, files, stated) if risks else []
     conditions = {}
+    mcp_startup_findings = {}
     auto_findings = {}
     bypass_findings = {}
     for number, risk in enumerate(risks, 1):
@@ -5135,6 +5144,7 @@ def markdown(report, files=None):
                                          report.get("_source_scopes", {}).get(source), cloud,
                                          report.get("_hosted", cloud), stated=stated,
                                          shared_project_approval=shared_project_approval,
+                                         mcp_startup_findings=mcp_startup_findings, finding_number=number,
                                          push_settings_detail=push_settings_detail,
                                          user_settings_location=user_settings_location, opening_conditions=conditions,
                                          failure_notes=failure_notes)
