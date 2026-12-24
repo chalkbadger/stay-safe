@@ -896,6 +896,10 @@ GAPS = {
         "`mcp_servers.codex_apps`. Stay-safe did not check whether other Codex operations can start it.",
         "Before checking MCP server status without an active session, review `command` or `http_headers_helper` "
         "under `[mcp_servers.codex_apps]` in your config file."),
+    f"For MCP server `{{label}}`, stay-safe did not check the regex matcher in `{REQUIREMENTS_FILE}`.": (
+        f"**Not checked: whether `{REQUIREMENTS_FILE}` allows the `{{label}}` MCP server.** "
+        "The file uses a regex for this server, and stay-safe did not check it.",
+        "Check with your administrator whether the regex allows this server's command or URL, then rerun stay-safe."),
     ENV_GAP: (
         "**Not checked: other fields under `[shell_environment_policy]`.** " + ENV_SCOPE,
         "Review the other fields under `[shell_environment_policy]`, including any filters or added variables."),
