@@ -514,7 +514,8 @@ class ClaudeSettingsTests(ConfigCase):
                 self.assertEqual([(risk["rule"], risk["entry"]) for risk in report["risks"]],
                                  [("saved_approval", f"settings-1:permissions.allow.{position}")])
                 self.assertIn(markdown, rendered.stdout)
-                self.assertIn("an allow rule for matching Bash commands", rendered.stdout)
+                self.assertIn("Bash can skip prompts when a command starts with `git` "
+                              f"and allow rule {position} applies.", rendered.stdout)
                 if diagnosis != unsupported:
                     self.assertNotIn("allow rules for tools other than", rendered.stdout)
 

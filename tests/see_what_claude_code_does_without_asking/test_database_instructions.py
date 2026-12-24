@@ -50,7 +50,7 @@ class DatabaseInstructions(InstructionCase):
                         self.assertIn(no_settings, opening)
                         self.assertEqual(run.stdout.count(no_settings), 1)
                         self.assertRegex(
-                            opening, r"(?m)^\d+\. \[`CLAUDE\.md` asks Claude to restrict direct database changes\.\]\(")
+                            opening, r"(?m)^\d+\. \[Claude may still make direct database changes despite your instruction\.\]\(")
                 blocks = section(without_rule_links(run.stdout), "Claude Code findings").split("\n---\n")
                 for rule in rules:
                     with self.subTest(output="markdown", rule=rule):
@@ -197,4 +197,5 @@ class DatabaseInstructions(InstructionCase):
         self.assertEqual((run.returncode, run.stderr), (0, ""))
         findings = section(with_claude_finding_titles(without_rule_links(run.stdout)), "Claude Code findings")
         self.assertIn(f"Rule `{RULE}`", findings)
-        self.assertIn("`CLAUDE.md` asks Claude to restrict direct database changes", findings)
+        self.assertIn("Claude may still make direct database changes despite your instruction.", findings)
+        self.assertIn("The restriction comes from `CLAUDE.md`.", findings)

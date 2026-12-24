@@ -219,7 +219,7 @@ Tests: [test_overview.py](../tests/overview_lists_findings_first/test_overview.p
 
 - When two files share a finding title, Markdown labels each link with its file. <!-- test_overview.py::test_two_files_with_the_same_title_keep_their_labels_and_each_link_reaches_its_own_finding -->
 - When two files share the sandbox-off title, each of its two links on the HTML page reaches that file's details. <!-- test_overview.py::test_two_files_with_the_same_title_keep_their_labels_and_each_link_reaches_its_own_finding -->
-- In a saved Codex and Claude Code report, each title links to that agent's finding. <!-- test_overview.py::test_saved_overview_links_reach_each_agents_own_finding_details -->
+- In a saved Codex and Claude Code report, each overview link reaches that agent's finding. <!-- test_overview.py::test_saved_overview_links_reach_each_agents_own_finding_details -->
 
 ### Codex Fix first
 Tests: [test_fix_first.py](../tests/overview_lists_findings_first/test_fix_first.py)
@@ -239,9 +239,13 @@ Tests: [test_overview.py](../tests/overview_lists_findings_first/test_overview.p
 - Credential helper, file suggestion and status line titles name where each command comes from. <!-- test_overview.py::test_claude_command_titles_name_the_source_and_trigger -->
 
 - When I scan the auto-mode fixture in Markdown, I see the mode and sandbox sentences once above the grouped findings. <!-- test_claude_opening.py::test_auto_markdown_moves_the_conditions_and_links_each_title_once -->
-- When I scan the auto-mode fixture in Markdown, I see each title once as a link to its numbered details. <!-- test_claude_opening.py::test_auto_markdown_moves_the_conditions_and_links_each_title_once -->
+- When I scan the auto-mode fixture in Markdown, I see each consequence once as a link to its numbered details. <!-- test_claude_opening.py::test_auto_markdown_moves_the_conditions_and_links_each_title_once -->
+- When I scan the auto and default fixtures, I see short consequences with a shared mode condition that names the findings it covers. <!-- test_claude_opening.py::test_short_shell_consequences_show_which_lines_depend_on_auto_mode -->
+- When I scan a sandboxed auto-mode file without a credential finding, the opening still tells me which shell findings depend on that mode. <!-- test_claude_opening.py::test_sandboxed_auto_without_the_read_warning_still_scopes_auto_mode -->
+- When I scan Bash allow rules, the opening names their reported programs or the rule number for a withheld program. <!-- test_claude_opening.py::test_bash_allow_lines_use_reported_programs_or_the_withheld_rule_number -->
 - When I scan an auto-mode file alongside a default-mode file, Markdown names the auto-mode file in the mode and sandbox sentences. <!-- test_claude_opening.py::test_two_selected_files_name_the_file_that_selects_auto_and_leaves_the_sandbox_off -->
-- When I select a bypass-mode file, the linked title states the mode and the details say what happens to Bash prompts. <!-- test_claude_opening.py::test_bypass_mode_uses_the_linked_title_and_keeps_the_bash_consequence_in_details -->
+- When I select files with explicit and built-in auto mode, I see which findings depend on each file's mode. <!-- test_claude_opening.py::test_explicit_and_built_in_auto_conditions_name_their_own_findings -->
+- When I select a bypass-mode file, the linked consequence states the mode and the details say what happens to Bash prompts. <!-- test_claude_opening.py::test_bypass_mode_uses_the_linked_title_and_keeps_the_bash_consequence_in_details -->
 - When I save the auto-mode report, I can follow the opening's links to the numbered findings. <!-- test_claude_opening.py::test_saved_page_has_both_sections_and_working_links -->
 - When my selected Claude Code settings produce no findings, the Markdown leaves out both opening sections. <!-- test_claude_opening.py::test_no_findings_omit_both_sections -->
 
@@ -1351,7 +1355,7 @@ Tests: [test_pushes.py](../tests/see_what_claude_code_does_without_asking/test_p
 - Narrower or rewritten push rules leave the warning in place. <!-- test_pushes.py::test_narrow_or_rewritten_push_rules_leave_the_warning_and_stay_private -->
 - I add `Bash(git push)`, `Bash(git pushx*)` or `Bash(git push --force*)` to ask or deny and still see the push warning. <!-- test_pushes.py::test_a_trailing_star_after_other_text_leaves_the_warning -->
 - With auto mode and no release rule, I see in all five formats that a classifier decides whether Claude can publish a release, with advice to add `Bash(gh release create *)`. <!-- test_pushes.py::test_auto_mode_shows_the_release_decision_and_ask_rule_in_each_format -->
-- When my Markdown push or pull-request finding also covers releases, I see its one-sentence title once in the linked Claude Code overview. <!-- test_pushes.py::test_push_and_release_title_and_body_in_markdown -->
+- When my Markdown push or pull-request finding also covers releases, I see a short consequence linking to that finding in the Claude Code overview. <!-- test_pushes.py::test_push_and_release_title_and_body_in_markdown -->
 - I see that a classifier decides whether Claude can publish a release in the body of the combined Markdown finding. <!-- test_pushes.py::test_push_and_release_title_and_body_in_markdown -->
 - When my rules cover pushes and pull requests, the explanation and ask advice name only releases. <!-- test_pushes.py::test_push_and_pull_request_rules_leave_only_release_explanation_and_advice -->
 - When an ask or deny rule covers `gh release create`, I no longer see the release warning. <!-- test_pushes.py::test_covering_ask_or_deny_rules_clear_the_release_warning -->

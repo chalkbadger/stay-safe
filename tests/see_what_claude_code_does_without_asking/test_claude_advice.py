@@ -43,7 +43,8 @@ class ClaudeAdviceTests(ConfigCase):
         for i, finding in enumerate(findings):
             self.assertIn(f"<settings-{i + 1}>", finding)
             risk = self.assert_finding(encoded, BYPASS, f"settings-{i + 1}:permissions.defaultMode")
-            expected = risk["explanation"].replace("This file selects", f"`settings-{i + 1}` selects", 1)
+            expected = (f"Claude can skip permission prompts when `settings-{i + 1}` selects `bypassPermissions`. "
+                        + risk["explanation"].partition(". ")[2])
             expected = expected.replace("cannot enable this mode", "cannot enable bypassPermissions")
             self.assertIn(expected, without_bold(finding))
         selected = json.loads(paths[0].read_text())
@@ -77,7 +78,8 @@ class ClaudeAdviceTests(ConfigCase):
             self.assertIn(phrase, risk["explanation"])
         markdown = run_home(home, "--agent", "claude", cwd=project)
         self.assertEqual((markdown.returncode, markdown.stderr), (0, ""))
-        expected = risk["explanation"].replace("This file selects", "`~/.claude/settings.json` selects", 1)
+        expected = ("Claude can skip permission prompts when `~/.claude/settings.json` selects `bypassPermissions`. "
+                    + risk["explanation"].partition(". ")[2])
         expected = expected.replace("cannot enable this mode", "cannot enable bypassPermissions")
         self.assertIn(expected, without_bold(section(with_claude_finding_titles(markdown.stdout), "Claude Code findings")))
 
@@ -179,8 +181,9 @@ class ClaudeAdviceTests(ConfigCase):
                                  "v2.1.257, project and project-local settings cannot enable this mode." + advice)
                 markdown = run_home(home, "--agent", "claude", cwd=project)
                 self.assertEqual(markdown.returncode, run.returncode, markdown.stderr)
-                title = "`~/.claude/settings.json`" if content is not None else "This file"
-                expected = risk["explanation"].replace("This file selects", f"{title} selects", 1)
+                title = "`~/.claude/settings.json`" if content is not None else "this file"
+                expected = (f"Claude can skip permission prompts when {title} selects `bypassPermissions`. "
+                            + risk["explanation"].partition(". ")[2])
                 expected = expected.replace("cannot enable this mode", "cannot enable bypassPermissions")
                 findings = section(with_claude_finding_titles(markdown.stdout), "Claude Code findings")
                 self.assertIn(expected, without_bold(findings))

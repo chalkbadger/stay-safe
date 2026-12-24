@@ -1,7 +1,6 @@
 import json
 
 from tests.support import with_claude_finding_titles
-from tests.support import without_bold
 from tests.workspace_trust_support import ALLOW, DEFAULT, MARKED, WorkspaceTrustCase
 
 
@@ -15,6 +14,7 @@ class ProjectTrustAdvice(WorkspaceTrustCase):
         markdown, report = self.reports()
         block, explanation = self.finding(with_claude_finding_titles(markdown), report, ALLOW)
         self.assertIn("permissions.allow", block.partition("*Change it:*")[2])
+        self.assertIn("blocks all Bash commands", block)
+        self.assertIn("blocks Claude Code", explanation)
         for text in (block, explanation):
-            self.assertIn(without_bold("blocks Claude Code"), without_bold(text))
             self.assertIn(MARKED, text)

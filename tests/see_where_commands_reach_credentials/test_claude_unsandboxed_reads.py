@@ -6,10 +6,9 @@ from tests.support import with_claude_finding_titles
 from tests.support import closing_line, ROOT, ConfigCase, run_home, section, without_rule_links, fixture_pythonpath
 
 RULE = "unsandboxed_reads"
-READ_TITLE = ("**Bash commands outside the sandbox can read, delete or change any file your account can, "
-              "including your credential files.**")
-READ_REACH = ("Bash commands' access extends to programs the commands start and covers files in your home directory as well as "
-              "credentials in `~/.ssh`, `~/.aws` and `.env` files.")
+READ_TITLE = "**Unsandboxed Bash commands can read your credentials and change or delete your files.**"
+READ_REACH = ("Unsandboxed Bash and programs it starts can reach any file your account can, "
+              "including home files and credentials in `~/.ssh`, `~/.aws` and `.env` files.")
 SANDBOX_OFF = "The Bash sandbox is off."
 SANDBOX_RETRY = ("The Bash sandbox is on, but `sandbox.allowUnsandboxedCommands` lets Claude retry commands outside it.")
 OLDER_RETRY = "The Bash sandbox is on, but `.claude/settings.json` turns retries outside the sandbox back on."
@@ -119,7 +118,7 @@ class UnsandboxedReads(ConfigCase):
         self.assertEqual(run.returncode, 2, run.stderr)
         block = self.finding(run)
         self.assertIn(READ_TITLE, block)
-        self.assertEqual(block.count("credential files"), 1)
+        self.assertEqual(block.count("read your credentials"), 1)
         self.assertIn("These settings leave the Bash sandbox off.", run.stdout.split("## Claude Code findings", 1)[0])
         for words in ("`~/.ssh`", "`.env` files", SHELL_PATHS,
                       "a local web server", "`sandbox.enabled` to `true`", "`sandbox.filesystem.denyRead`",

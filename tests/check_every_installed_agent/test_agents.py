@@ -74,7 +74,9 @@ raise SystemExit(main(["--format", "json"]))
         self.assertEqual((run.returncode, run.stderr), (status, closing_line(run.stdout) if status else ""))
         self.assertEqual([line for line in run.stdout.splitlines() if line.startswith("# ")],
                          ["# Codex configuration diagnostic", "# Claude Code configuration diagnostic"])
-        expected = claude["risks"][0]["explanation"].replace("cannot enable this mode", "cannot enable bypassPermissions")
+        scope = claude["risks"][0]["explanation"].partition(". ")[2]
+        expected = ("Claude can skip permission prompts when this file selects `bypassPermissions`. "
+                    + scope.replace("cannot enable this mode", "cannot enable bypassPermissions"))
         self.assertIn(expected, without_bold(with_claude_finding_titles(run.stdout)))
 
     # Why: #909

@@ -360,7 +360,9 @@ class EnvInstructions(ConfigCase):
                         findings = section(with_claude_finding_titles(without_rule_links(shown)), "Claude Code findings")
                         finding, = [block for block in findings.split("\n---\n") if f"`{RULE}`" in block]
                         explanation, _, steps = finding.partition("*What to do:*")
-                    self.assertIn(message, explanation)
+                    expected = (message.replace(", but stay-safe ", ". Stay-safe ")
+                                if fmt == "markdown" else message)
+                    self.assertIn(expected, explanation)
                     self.assertIn(READ_RULE, steps)
                     if advice:
                         self.assertIn(advice, steps)

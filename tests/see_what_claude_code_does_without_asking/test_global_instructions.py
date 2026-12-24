@@ -74,8 +74,13 @@ class GlobalInstructions(ConfigCase):
                         self.assertEqual(len(blocks), 1, "the built-in mode should warn")
                         block = blocks[0]
                         self.assertIn(anchor, block)
+                        number = block.split("### Claude Code finding ", 1)[1].splitlines()[0]
+                        opening = section(rendered, "What Claude can do without asking you")
+                        self.assertIn(f"{number}. [Claude can rewrite `{PATH}` without asking in built-in auto mode.]"
+                                      f"(#claude-code-finding-{number})", opening)
                         evidence = block
-                    for phrase in (PATH, "without asking", "built-in auto mode"):
+                    phrases = (PATH, "without asking", "built-in auto mode") if output == "json" else (PATH, "without asking")
+                    for phrase in phrases:
                         self.assertIn(phrase, evidence)
                     self.assertIn("Claude Code 2.1.283", rendered)
         self.assertEqual(self.findings(self.selected({"permissions": {"ask": [f"Edit({PATH})"]}})), [])

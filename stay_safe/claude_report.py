@@ -4266,8 +4266,6 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
             note = f"In auto mode, {AUTO_BASH_APPROVAL}."
             if opening_conditions is None:
                 check += f" {note}"
-            else:
-                opening_conditions.setdefault(note, []).append(risk["entry"].partition(":")[0])
             stated.add(AUTO_BASH_APPROVAL)
     elif rule == READS:
         mode, sandbox = read_context(title)
@@ -4813,9 +4811,35 @@ def opening_title(title, lead, path):
     return headline, lead
 
 
-def context_markdown(conditions, files, multiple_settings, bypass_sources, sandbox_off):
+def context_markdown(conditions, files, multiple_settings, bypass_sources, sandbox_off, auto_findings, catalog):
+    auto_notes = {source: note for note, sources in conditions.items() if AUTO_BASH_APPROVAL in note
+                  for source in sources}
+    explicit_auto = {entry["source"] for entry in catalog
+                     if entry["name"] == "permissions.defaultMode" and entry["observations"][0] == "auto"}
     sentences = []
+    for source, numbers in auto_findings.items():
+        note = auto_notes.get(source)
+        if note is None:
+            note = (READ_MODES["auto"] if source in explicit_auto
+                    else f"In auto mode, {AUTO_BASH_APPROVAL}.")
+        if multiple_settings:
+            name = f"`{files.get(source, source)}`"
+            if note == READ_MODES["auto"]:
+                note = f"{name} selects auto mode, where {AUTO_BASH_APPROVAL}."
+            elif " sessions start " in note:
+                note = note.replace(" sessions start ", f" sessions with {name} start ", 1)
+            else:
+                note = note.replace("In auto mode,", f"In auto mode with {name},", 1)
+        if len(numbers) == 1:
+            applies = f"Finding {numbers[0]} depends on that mode."
+        else:
+            labels = (f"{numbers[0]}–{numbers[-1]}" if numbers[-1] - numbers[0] + 1 == len(numbers)
+                      else series(list(map(str, numbers)), " and "))
+            applies = f"Findings {labels} depend on that mode."
+        sentences.append(f"{note} {applies}")
     for note, sources in conditions.items():
+        if AUTO_BASH_APPROVAL in note:
+            sources = [source for source in sources if source not in auto_findings]
         if note == READ_MODES["bypassPermissions"]:
             sources = [source for source in sources if source not in bypass_sources]
         if note == READ_SANDBOX_CHECK["off"]:
@@ -4842,7 +4866,8 @@ def context_markdown(conditions, files, multiple_settings, bypass_sources, sandb
 
 def opening_lead(rule, lead):
     if rule == READS:
-        return lead.replace("That access extends", "Bash commands' access extends", 1)
+        return lead.replace(READ_REACH, "Unsandboxed Bash and programs it starts can reach any file your account can, "
+                            "including home files and credentials in `~/.ssh`, `~/.aws` and `.env` files.", 1)
     if rule == GLOBAL_INSTRUCTIONS.id:
         return lead.replace("The change can shape", "Changing your global instructions can shape", 1)
     if rule == "commands_without_prompts":
@@ -4856,6 +4881,128 @@ def opening_lead(rule, lead):
         return lead.replace("Before the tool runs, the hook receives its name and arguments.",
                             "Before the tool runs, the `PreToolUse` hook receives the tool name and arguments.", 1)
     return lead
+
+
+AUTO_OPENING_RULES = (PROCESSES.id, PUSHES.id, DELETES.id, PEERS.id)
+
+
+def shell_opening(risk, title, lead, path, multiple_settings):
+    rule = risk["rule"]
+    if rule == READS:
+        return "Unsandboxed Bash commands can read your credentials and change or delete your files.", lead
+    if rule == PROCESSES.id:
+        return ("Claude can stop your programs or end your desktop session.",
+                "A cleanup command outside the Bash sandbox can stop programs it didn't start without asking.")
+    if rule == PUSHES.id:
+        if title == RELEASE_EXPLANATION:
+            return "Claude can publish a release if the classifier approves.", lead
+        actions = []
+        repository_actions = []
+        if "push to any branch" in title:
+            actions.append("push to any branch (including the default branch)")
+            repository_actions.append("push")
+        if "open pull requests" in title:
+            actions.append("open pull requests")
+            repository_actions.append("open pull requests")
+        if "try to publish a release" in title:
+            actions.append("try publishing releases")
+        action = series(actions, " and ")
+        return (f"Claude can {action}.",
+                f"Claude can {series(repository_actions, ' and ')} in your working repository without asking. {lead}")
+    if rule == DELETES.id:
+        return "Bash can delete files in your working folder even with the sandbox on.", lead
+    if rule == GLOBAL_INSTRUCTIONS.id:
+        instructions = title.rsplit("`", 2)[1]
+        action = f"Claude can rewrite `{instructions}` without asking"
+        if "`bypassPermissions`" in title:
+            setting = path if multiple_settings else "this file"
+            action += f" when {setting} starts it in `bypassPermissions`"
+        elif title.startswith("In built-in auto mode,"):
+            action += " in built-in auto mode"
+        return action + ".", lead
+    if rule == PEERS.id:
+        shells = title.partition("commands matching your ")[2].partition(" allow rules")[0]
+        return (f"Your other Claude sessions can trigger commands matching your {shells} allow rules without classifier checks.",
+                f"A message from another of your Claude Code sessions can start a turn here that runs commands "
+                f"matching your {shells} allow rules. {lead}")
+    if rule == "commands_without_prompts" and "selects bypassPermissions" in title:
+        setting = path if multiple_settings else "this file"
+        return f"Claude can skip permission prompts when {setting} selects `bypassPermissions`.", lead
+    if rule == "saved_approval":
+        return bash_allow_opening(risk, lead, path if multiple_settings else None)
+    if rule == FALLBACK.id:
+        return ("Your commands run unsandboxed if the sandbox can't start.",
+                f"Native Windows is one example. {lead}")
+    if rule == EXCLUDED_COMMANDS.id:
+        return ("Commands matching `sandbox.excludedCommands` can run unsandboxed with your account's access.",
+                lead)
+    if rule == BROAD_WRITES.id:
+        field = risk["entry"].partition(":")[2]
+        return f"`{field}` can let sandboxed commands write across your home directory.", lead
+    if rule in (SOCKETS.id, UNIX_SOCKET.id):
+        return socket_opening(rule, title, lead)
+    if rule in (INSTRUCTED_PUSHES.id, INSTRUCTED_ENV_READS.id, INSTRUCTED_EDITS.id, INSTRUCTED_DELETES.id):
+        instruction, _, enforcement = title.partition(", but stay-safe ")
+        action = instruction.rstrip(".").partition(" asks Claude not to ")[2]
+        summary = f"Claude may still {action} despite your instruction."
+        check = f" Stay-safe {enforcement}" if enforcement else ""
+        return summary, f"{instruction.rstrip('.')}.{check} {lead}".rstrip()
+    if rule == INSTRUCTED_DATABASE.id:
+        source = title.partition(" asks Claude ")[0]
+        return ("Claude may still make direct database changes despite your instruction.",
+                f"The restriction comes from {source}. {lead}".rstrip())
+    if rule == PARENT_INSTRUCTION.id:
+        return ("Claude can load instructions from a folder above your project.",
+                f"File: {title.removeprefix('Found ')} {lead}")
+    if rule == EXTERNAL_IMPORT.id:
+        source, _, destination = title.partition(" imports from ")
+        return ("Claude can load instructions from outside the scanned folder after you approve the import.",
+                f"Import in {source}: {destination} {lead}")
+    if rule == SHELL_PREFIX.id:
+        return ("A program can run outside the sandbox when Claude starts command hooks or stdio MCP servers.",
+                lead)
+    return title, lead
+
+
+def socket_opening(rule, title, lead):
+    if rule == UNIX_SOCKET.id:
+        line = "On macOS, sandboxed commands can reach programs outside the sandbox through listed sockets."
+    elif title.startswith("On macOS,"):
+        line = "On macOS, sandboxed commands can control the Docker daemon and reach your whole machine."
+    else:
+        line = "Sandboxed commands can reach your whole machine through the Docker daemon when it runs."
+    grant = title.partition(", so they can control the Docker daemon")[0]
+    if rule == UNIX_SOCKET.id:
+        grant = title.partition(", which runs outside the sandbox")[0]
+    return line, f"{grant.rstrip('.')}. {lead}"
+
+
+def bash_allow_opening(risk, lead, path):
+    number = risk["entry"].rsplit(".", 1)[-1]
+    observations = risk["configured_evidence"]
+    program = next((note.removeprefix("program: ") for note in observations if note.startswith("program: ")), None)
+    allowance = f"allow rule {number}" + (f" in {path}" if path else "")
+    kind = scope(risk)
+    if CREDENTIAL_NOTE in observations:
+        lead = f"Rule {number} in permissions.allow may contain a credential. " + lead.removeprefix(
+            HEADLINES["saved_approval", None] + " ")
+    blocker = blocked_elsewhere(risk)
+    if blocker:
+        lead = f"The Bash deny is rule {blocker[1]} in `permissions.deny` in `{blocker[2]}`. {lead}"
+    if blocker or blocked_allowance(risk):
+        pattern = f" (starts with `{program}`)" if program else ""
+        return f"A deny rule blocks all Bash commands, including {allowance}{pattern}.", lead
+    if kind == UNCERTAIN_BASH:
+        return f"Bash {allowance} can skip prompts, but stay-safe couldn't determine its scope.", lead
+    if kind == "broad: every command":
+        if any(SCOPED_DENY.fullmatch(note) or note == UNCERTAIN_BASH_DENY for note in observations):
+            return f"Bash can skip prompts under {allowance} for commands your deny rules leave uncovered.", lead
+        return f"Any Bash command can run without asking when {allowance} applies.", lead
+    if program and kind == COLON_TEXT:
+        return f"Bash {allowance} names `{program}` and can skip prompts for its literal pattern.", lead
+    if program:
+        return f"Bash can skip prompts when a command starts with `{program}` and {allowance} applies.", lead
+    return f"Matching Bash commands can skip prompts when {allowance} applies.", lead
 
 
 def markdown(report, files=None, *, opening=True):
@@ -4919,6 +5066,7 @@ def markdown(report, files=None, *, opening=True):
             note_counts[note] = note_counts.get(note, 0) + 1
     change_lines = changes_markdown(report, risks, files, stated) if opening and risks else []
     conditions = {} if opening else None
+    auto_findings = {}
     bypass_sources = set()
     for number, risk in enumerate(risks, 1):
         source, _, name = risk["entry"].partition(":")
@@ -4937,9 +5085,12 @@ def markdown(report, files=None, *, opening=True):
             title, lead = opening_title(title, lead, path)
             if risk["rule"] == "commands_without_prompts" and title.startswith("This file selects bypassPermissions"):
                 bypass_sources.add(source)
-                if multiple_settings:
-                    title = title.replace("This file", f"`{files.get(source, source)}`", 1)
             lead = opening_lead(risk["rule"], lead)
+            if (risk["rule"] in AUTO_OPENING_RULES or
+                    risk["rule"] == GLOBAL_INSTRUCTIONS.id and title.startswith("When this setting starts Claude Code in `auto`")):
+                auto_findings.setdefault(source, []).append(number)
+            if PLACE[risk["rule"]][0] == 1:
+                title, lead = shell_opening(risk, title, lead, f"`{files.get(source, source)}`", multiple_settings)
         else:
             fixes.append(fix_line(title, finding_target(number), step))
         if "workspace_trust" in risk and not from_mcp_file(risk["entry"]):
@@ -4998,7 +5149,8 @@ def markdown(report, files=None, *, opening=True):
         overview.append("")
         if opening:
             lines[after_counts:after_counts] = ["## What Claude can do without asking you", "",
-                                                *context_markdown(conditions, files, multiple_settings, bypass_sources, sandbox_off),
+                                                *context_markdown(conditions, files, multiple_settings, bypass_sources, sandbox_off,
+                                                                  auto_findings, report["catalog"]),
                                                 *overview,
                                                 *change_lines]
         else:

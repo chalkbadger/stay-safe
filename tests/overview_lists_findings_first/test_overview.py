@@ -236,7 +236,7 @@ class OverviewTests(OverviewCase):
         sections = dict(zip(parts[1::2], parts[2::2]))
         expected = {
             "Codex": {SANDBOX_OFF: "config-1:sandbox_mode", MOST_COMMANDS: "config-1:approval_policy"},
-            "Claude Code": {"This file has an allow rule for every Bash command.": "settings-1:permissions.allow.1"},
+            "Claude Code": {"Any Bash command can run without asking when allow rule 1 applies.": "settings-1:permissions.allow.1"},
         }
         for agent, settings in expected.items():
             html_section = sections[f"{agent} configuration diagnostic"]
