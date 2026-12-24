@@ -153,16 +153,6 @@ READ_MODES = {
 READ_WRITES = "These commands can also delete or change any file your account can, including your home directory."
 RETRIED_WRITES = ("A command retried outside the sandbox can also delete or change any file your account can, "
                   "including your home directory.")
-READ_SANDBOX = {
-    "off": "The Bash sandbox is off, so these commands and the programs they start can read any file your account "
-           f"can, including `~/.ssh`, `~/.aws` and `.env` files. {READ_WRITES}",
-    "retry": "The Bash sandbox is on, but `sandbox.allowUnsandboxedCommands` lets Claude retry commands outside the "
-             "sandbox, where they and the programs they start can read any file your account can, including "
-             f"`~/.ssh`, `~/.aws` and `.env` files. {RETRIED_WRITES}",
-    "older retry": "The Bash sandbox is on, but `.claude/settings.json` turns retries outside the sandbox back on. "
-                   "Outside the sandbox, commands and the programs they start can read any "
-                   f"file your account can, including `~/.ssh`, `~/.aws` and `.env` files. {RETRIED_WRITES}",
-}
 READ_SANDBOX_CHECK = {
     "off": "The Bash sandbox is off.",
     "retry": "The Bash sandbox is on, but `sandbox.allowUnsandboxedCommands` lets Claude retry commands outside it.",
@@ -173,10 +163,6 @@ READ_CHECKS = {
     "auto": "Claude Code ignores `auto` in `.claude/settings.json` and uses its built-in mode.",
     "project": "Terminal sessions start in the project's `{}` mode.",
     "version": f"Claude Code starts sessions in auto mode by default from version 2.1.283. {AUTO_START_EXCEPTIONS}",
-}
-SELECTED_READ_TITLES = {
-    "off": f"In auto mode, Bash commands can read your credential files when the sandbox is off. {READ_WRITES}",
-    "retry": f"In auto mode, Bash commands retried outside the sandbox can read your credential files. {RETRIED_WRITES}",
 }
 AUTO_START_CHECK = ("Auto is the built-in mode for eligible interactive terminal and VS Code sessions "
                     "from Claude Code 2.1.283. Other settings and startup options can select a mode. "

@@ -35,7 +35,7 @@ from .claude_report_context import (
 )
 from .claude_report_finding_text import (
     blocked_allowance, blocked_elsewhere, COLON_EDIT, competing_rule_note, DATABASE_INSTRUCTION,
-    deny_headline, finding_sentences, heading_id, PUSH_SETTINGS_DETAIL, READ_MODES, READS, scope, SCOPED_DENY, WHY, WINDOWS_SANDBOX,
+    deny_headline, finding_sentences, heading_id, PUSH_SETTINGS_DETAIL, READS, scope, SCOPED_DENY, WHY, WINDOWS_SANDBOX,
 )
 from .claude_report_findings import finding, headline, helper_words, sandbox_mode_change
 from .claude_report_hooks import (
@@ -466,19 +466,19 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             subject, opening = finding_sentences(risk["explanation"])
             if CREDENTIAL_NOTE in risk["configured_evidence"]:
                 _, remainder = finding_sentences(opening)
-                opening = f"{subject} {remainder} Anyone who can read the file could copy the stored value."
+                opening = " ".join(filter(None, (subject, remainder,
+                                                  "Anyone who can read the file could copy the stored value.")))
             elif blocked := blocked_allowance(risk):
                 opening += (f" Claude Code checks deny rules before allow rules, so this allow rule has no effect while "
                             f"rule {blocked[1]} of `permissions.deny` stays.")
             elif blocker := blocked_elsewhere(risk):
-                opening = (f"The Bash deny is rule {blocker[1]} in `permissions.deny` in `{blocker[2]}`. {opening} "
-                           "Claude Code checks deny rules before allow rules, so this allow rule has no effect while "
-                           "that deny rule stays.")
+                opening = " ".join(filter(None, (
+                    f"The Bash deny is rule {blocker[1]} in `permissions.deny` in `{blocker[2]}`.", opening,
+                    "Claude Code checks deny rules before allow rules, so this allow rule has no effect while that deny rule stays."
+                )))
             else:
                 opening += " " + WHY["saved_approval"]
-            risk["_opening"] = opening.strip()
-            risk["explanation"] = " ".join(filter(None, (risk["_opening"], subject if CREDENTIAL_NOTE not in
-                                                         risk["configured_evidence"] else "")))
+            risk["explanation"] = opening.strip()
         if risk["rule"] == "commands_without_prompts":
             source = entry["source"]
             if source_scopes.get(source) == "project":
@@ -493,7 +493,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             else:
                 risk["title"] = "Claude can skip permission prompts."
                 risk["_mode"] = "bypassPermissions"
-                risk["_conditions"] = (READ_MODES["bypassPermissions"],)
+                risk["_export_notes"] = ("This file selects bypassPermissions.",)
                 risk["explanation"] = ("From v2.1.257, project and project-local settings cannot enable bypassPermissions."
                                        + sandbox_mode_change(source, by_id, gaps, discovered_files, project_unread)
                                        + " " + WHY[risk["rule"]])

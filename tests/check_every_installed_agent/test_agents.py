@@ -78,7 +78,7 @@ raise SystemExit(main(["--format", "json"]))
         finding = claude["risks"][0]
         self.assertEqual(finding["title"], "Claude can skip permission prompts.")
         scope = finding["explanation"].removesuffix(
-            " This file selects bypassPermissions, where Bash commands run without asking you.")
+            " This file selects bypassPermissions.")
         expected = f"{finding['title']} {scope}"
         self.assertIn(expected, without_bold(with_claude_finding_titles(run.stdout)))
 

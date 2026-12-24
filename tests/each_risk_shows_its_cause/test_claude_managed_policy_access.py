@@ -73,7 +73,7 @@ class ManagedPolicyAccessTests(ManagedSettingsCase):
                 self.assertEqual((run.returncode, run.stderr), (0, ""))
                 if fmt == "json":
                     report = json.loads(run.stdout)
-                    explanations = [risk["explanation"] for risk in report["risks"] if risk["rule"] == MODE_RULE]
+                    explanations = [f"{risk['title']} {risk['explanation']}" for risk in report["risks"] if risk["rule"] == MODE_RULE]
                 else:
                     findings = with_claude_finding_titles(run.stdout).partition("## Claude Code findings")[2].partition("## Claude Code not checked")[0]
                     explanations = [block for block in findings.split("### Claude Code finding ") if MODE_RULE in block]

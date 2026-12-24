@@ -82,6 +82,8 @@ class FormatTests(ConfigCase):
         with self.subTest(format="json"):
             self.assertEqual(risk.get("title"), title)
             self.assertTrue(risk["explanation"].startswith(opening), risk)
+            self.assertNotIn(title, risk["explanation"])
+            self.assertNotIn("can also block or change a matching tool call", risk["explanation"])
         with self.subTest(format="sarif"):
             self.assertTrue(message.startswith(f"{title} {opening}"), message)
         for text in (risk["explanation"], message):

@@ -99,7 +99,7 @@ class CodexHooksJsonTests(CodexHookOutputs, ConfigCase, ReportRuns):
         self.assertIn("[I69](", finding)
         self.assertIn("*Check:* Read the command or script in each of these hooks before deciding which to keep."
                       + BRANCH_CHECK, finding)
-        self.assertTrue(self.sarif_text(sarif).endswith(BRANCH), sarif)
+        self.assertIn(BRANCH, self.sarif_text(sarif))
         for output in (data, markdown, sarif):
             self.assertNotIn("private-", output)
             self.assertNotIn("scripts/", output)

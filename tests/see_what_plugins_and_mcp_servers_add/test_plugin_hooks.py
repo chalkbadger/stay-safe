@@ -54,7 +54,7 @@ class PluginHookCase(ConfigCase):
 
 
 class PluginHookTests(PluginHookCase):
-    # Why: #545
+    # Why: #545, #1345
     def test_each_hook_kind_gives_the_same_entries_and_findings_as_in_user_settings(self):
         home, folder, install = self.case("plugin", hooks={"hooks": HOOKS})
         run, report, gaps = self.scan(home, folder)
@@ -77,14 +77,16 @@ class PluginHookTests(PluginHookCase):
                          {"configured_program", "network_access"})
 
         def leads(data, source, label):
-            return sorted((r["rule"], r["explanation"].replace(label, "SOURCE")) for r in data["risks"]
-                          if r["entry"].startswith(source))
+            return sorted((r["rule"], r["explanation"].replace(
+                f"This hook is in the cached hooks file of {LABEL}. ", "").replace(label, "SOURCE"))
+                for r in data["risks"] if r["entry"].startswith(source))
 
         self.assertEqual(leads(report, "plugin-1", f"The cached hooks file of {LABEL}"),
                          leads(direct, "settings-1", "This file's `hooks` setting"))
-        self.assertEqual([lead.partition(":")[0] for _, lead in leads(direct, "settings-1", "This file's `hooks` setting")],
-                         ["SOURCE runs a command hook on your computer",
-                          "SOURCE has an HTTP hook set to send hook data to a web address"])
+        direct_program = next(r for r in direct["risks"] if r["rule"] == "configured_program")
+        self.assertIn("Before the tool runs, the `PreToolUse` hook receives the tool name and arguments.",
+                      direct_program["explanation"])
+        self.assertIn("runs a command hook on your computer", direct_program["explanation"])
 
         def capability(home, folder):
             shown = run_home(home, "--agent", "claude", "--format", "markdown", cwd=folder).stdout
@@ -95,14 +97,13 @@ class PluginHookTests(PluginHookCase):
         self.assertIn("Before the tool runs, the `PreToolUse` hook receives the tool name and arguments.", settings)
         self.assertEqual(capability(home, folder), f"{settings} This hook is in the cached hooks file of {LABEL}.")
 
-    # Why: #545
+    # Why: #545, #1345
     def test_a_plugin_command_hook_is_a_finding_that_names_the_cached_file_and_withholds_the_command(self):
         home, folder, install = self.case("command", hooks={"hooks": {"PreToolUse": HOOKS["PreToolUse"]}})
         run, report, gaps = self.scan(home, folder)
         risk, = report["risks"]
-        self.assertTrue(risk["explanation"].startswith(
-            f"The cached hooks file of {LABEL} runs a command hook on your computer: on `PreToolUse` (matcher group 1, "
-            "hook 1)."))
+        self.assertIn(f"The cached hooks file of {LABEL} runs a command hook on your computer: on `PreToolUse` "
+                      "(matcher group 1, hook 1).", risk["explanation"])
         markdown = run_home(home, "--agent", "claude", "--format", "markdown", cwd=folder).stdout
         self.assertIn("**Plugin file `hooks/hooks.json (cached copy of convex@seed-market)` (`plugin-1`)**", markdown)
         self.assertIn(f"This hook is in the cached hooks file of {LABEL}.", markdown)

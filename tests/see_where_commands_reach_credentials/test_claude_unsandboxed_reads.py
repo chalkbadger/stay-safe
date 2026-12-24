@@ -125,9 +125,8 @@ class UnsandboxedReads(ConfigCase):
                       "`sandbox.allowUnsandboxedCommands` to `false`", "`sandbox.failIfUnavailable` to `true`", "I59"):
             self.assertIn(words, block)
         self.assertIn(f"*Rule `{RULE}` · setting `settings-1:permissions.defaultMode` = `auto`*", block)
-        headline = ("This file selects auto mode, where a classifier, not you, approves Bash commands. The Bash sandbox "
-                    "is off, so these commands and the programs they start can read any file your account can, "
-                    f"including `~/.ssh`, `~/.aws` and `.env` files. {WRITES}")
+        headline = ("This file selects auto mode, where a classifier, not you, approves Bash commands. "
+                    f"The Bash sandbox is off. {WRITES}")
         report = json.loads(self.scan(AUTO, None, "--format", "json").stdout)
         self.assert_finding(report, RULE, MODE_ENTRY, title=READ_TITLE.strip("*"),
                             explanation=f"{READ_REACH} {SHELL_PATHS} {headline}")
@@ -341,7 +340,7 @@ class UnsandboxedReads(ConfigCase):
     def test_each_selected_file_supplies_its_own_credential_read_evidence(self):
         settings = {"permissions": {"deny": ["Read(**/private-test.env)"]}}
         protected = {"sandbox": FULL, "disableAutoMode": "disable"}
-        headline = f"In auto mode, Bash commands can read your credential files when the sandbox is off. {WRITES}"
+        headline = f"In auto mode, a classifier, not you, approves Bash commands. The Bash sandbox is off. {WRITES}"
         unknown_mode = "This scan cannot establish your session’s starting mode from the selected file."
         for snapshots, source in (((settings, protected), "settings-1"), ((protected, settings), "settings-2")):
             entry = f"{source}:sandbox.enabled"

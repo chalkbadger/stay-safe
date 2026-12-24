@@ -7,7 +7,7 @@ from tests.support import without_bold
 from tests.support import ConfigCase, agent_home, items, run_home, section, with_claude_finding_titles
 
 BYPASS = "commands_without_prompts"
-BYPASS_CONDITION = " This file selects bypassPermissions, where Bash commands run without asking you."
+BYPASS_CONDITION = " This file selects bypassPermissions."
 BYPASS_WHY = (" When bypassPermissions applies, Bash commands that can run do so without asking you, "
               "so injected or mistaken instructions could make Claude Code run code you didn't want.")
 

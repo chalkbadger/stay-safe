@@ -19,9 +19,9 @@ from .claude_report_context import (
     MISSING_FILE_AUTO, MODE_OMITTED, PEER_ACTIONS, SELECTED_START_LIMIT, series,
 )
 from .claude_report_finding_text import (
-    AUTO_START_CHECK, blocked_allowance, blocked_elsewhere, DATABASE_INSTRUCTION, READ_CHECKS, READ_INCIDENTS,
-    READ_MODES, READ_SANDBOX, READ_SANDBOX_CHECK, read_what, read_why, READS, scope, SCOPED_DENY,
-    SELECTED_READ_CHECK, SELECTED_READ_TITLES, WHAT, WHY,
+    AUTO_START_CHECK, blocked_allowance, blocked_elsewhere, READ_CHECKS, READ_INCIDENTS,
+    READ_MODES, READ_SANDBOX_CHECK, READ_WRITES, read_what, read_why, READS, RETRIED_WRITES,
+    scope, SCOPED_DENY, SELECTED_READ_CHECK, WHAT, WHY,
 )
 from .claude_report_sandbox import (
     bash_write_fixes, FILES_ON, known_sandbox_snapshots, sandbox_setting, TURN_ON, unsandboxed,
@@ -172,8 +172,7 @@ def database_instruction_risks(files, entries, competing_rules, unread, unread_a
     return [{"rule": INSTRUCTED_DATABASE.id, "entry": f"{source}:database",
              "incidents": list(INSTRUCTED_DATABASE.incidents),
              "title": "Claude may still make direct database changes despite your instruction.",
-             "explanation": f"The restriction comes from `{name}`.{detail} `{name}` {DATABASE_INSTRUCTION}.",
-             "_opening": f"The restriction comes from `{name}`.{detail}",
+             "explanation": f"The restriction comes from `{name}`.{detail}",
              "advice": advice}
             for source, name in files.items() if entries[f"{source}:database"]["facts"]["instruction"]]
 
@@ -536,13 +535,15 @@ def mode_omission(source, discovered, explains_auto, offer_edit):
             "observations": observations, "facts": {}}
 
 
-def read_risk(entry, state, mode, access, check):
+def read_risk(entry, state, mode, check):
     opening = ("Unsandboxed Bash and programs it starts can reach any file your account can, "
                "including home files and credentials in `~/.ssh`, `~/.aws` and `.env` files.")
     title = "Unsandboxed Bash commands can read your credentials and change or delete your files."
     context = tuple(filter(None, (mode, READ_SANDBOX_CHECK[state])))
+    writes = READ_WRITES if state == "off" else RETRIED_WRITES
+    sandbox = READ_SANDBOX_CHECK[state] if mode or state == "off" else ""
     return {"rule": READS, "entry": entry, "incidents": list(READ_INCIDENTS), "title": title,
-            "explanation": f"{opening} {read_why()}", "_export_notes": tuple(filter(None, (mode, access))),
+            "explanation": f"{opening} {read_why()}", "_export_notes": tuple(filter(None, (mode or AUTO_CONDITION, sandbox, writes))),
             "_conditions": context, "_opening": opening, "advice": read_what(),
             **({"check": check} if check else {})}
 
@@ -561,7 +562,7 @@ def selected_default_risks(entries, gaps, competing_rules, built_in_auto):
             entries[anchor] = {"id": anchor, "source": source, "name": "permissions.defaultMode", "kind": "setting",
                                "observations": ["absent"], "facts": {}}
         if state:
-            risks.append(read_risk(entry, state, "", SELECTED_READ_TITLES[state], SELECTED_READ_CHECK))
+            risks.append(read_risk(entry, state, "", SELECTED_READ_CHECK))
             risks += process_risks(entry, (source,), competing_rules)
         risks += mode_risks
     return risks
@@ -616,7 +617,7 @@ def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, proje
                 if not restated:
                     notes.append(READ_CHECKS["version"])
             notes.append(READ_CHECKS.get(state, ""))
-            risks.append(read_risk(entry["id"], state, READ_MODES[mode], READ_SANDBOX[state],
+            risks.append(read_risk(entry["id"], state, READ_MODES[mode],
                                    " ".join(filter(None, notes))))
             if mode != "bypassPermissions":
                 risks += process_risks(entry["id"], sources, competing_rules)

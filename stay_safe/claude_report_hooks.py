@@ -445,7 +445,7 @@ def branch_notes(rule, details, cloud):
     return branch + rejects
 
 
-def hook_headline(rule, facts, cloud, *, include_coverage=True, group_missing=False):
+def hook_headline(rule, facts, cloud, *, include_coverage=True, group_missing=False, decision=None):
     records = facts["handlers"]
     running = [record for record in records if runs(record)]
     remaining = [record for record in running if not record.get("missing_script")]
@@ -471,14 +471,16 @@ def hook_headline(rule, facts, cloud, *, include_coverage=True, group_missing=Fa
     missing = [record for record in records if record.get("missing_script")]
     if group_missing and len(missing) > 1:
         lead = f"{lead} {missing_script_headline(missing)}".lstrip()
+    other_decisions = not decision or any(not decides(record) for record in remaining) or len({
+        record["event"] for record in remaining}) > 1
     for record in records:
         if record.get("missing_script"):
-            if not group_missing or len(missing) == 1:
+            if not decision and (not group_missing or len(missing) == 1):
                 lead = f"{lead} {missing_script_headline([record])}".lstrip()
             continue
-        if decides(record) and record["event"] == "PreToolUse":
+        if other_decisions and decides(record) and record["event"] == "PreToolUse":
             lead += f" {subject(record)} can also {PRETOOL_DECISION}"
-        elif decides(record):
+        elif other_decisions and decides(record):
             lead += f" {subject(record)} can also approve tool calls without asking you and change what they do."
         if effect(record, False):
             lead += f" {subject(record)} {effect(record, False)}."
@@ -506,12 +508,11 @@ def hook_headline(rule, facts, cloud, *, include_coverage=True, group_missing=Fa
     elif facts["allowlist"]:
         lead += (" `allowedHttpHookUrls` is set, so Claude Code sends only if the address matches it; stay-safe didn't "
                  "check whether it does.")
-    return lead + hook_trust(running, facts, cloud) + branch_notes(rule, facts, cloud)
+    return lead if decision else lead + hook_trust(running, facts, cloud) + branch_notes(rule, facts, cloud)
 
 
 def hook_finding_text(rule, details, cloud, hosted, source_scope):
     records = details["handlers"]
-    normal = hook_headline(rule, details, cloud)
     rendered = hook_headline(rule, details, cloud, include_coverage=False, group_missing=True)
     if rule == "network_access":
         rendered = rendered.replace(" " + SKIPS_WRITE.format(GUARD_CHECK["http"]).rstrip(), "")
@@ -536,7 +537,8 @@ def hook_finding_text(rule, details, cloud, hosted, source_scope):
         title = missing_script_headline(records)
         opening = rendered.removeprefix(title).strip()
 
-    explanation = f"{opening} {normal}".strip() if decision else normal
+    remaining = hook_headline(rule, details, cloud, decision=decision)
+    explanation = f"{opening} {remaining}".strip() if decision else remaining
     return title, opening, explanation, decision
 
 

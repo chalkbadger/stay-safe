@@ -9,7 +9,7 @@ from tests.support import closing_line, ConfigCase, ReportRuns, agent_home, item
 SETTINGS = {"permissions": {"defaultMode": "bypassPermissions", "allow": ["Bash", "Bash(git push:*)", "WebFetch"]},
             "sandbox": {"enabled": False}}
 BYPASS_SCOPE = "From v2.1.257, project and project-local settings cannot enable bypassPermissions."
-BYPASS_CONDITION = " This file selects bypassPermissions, where Bash commands run without asking you."
+BYPASS_CONDITION = " This file selects bypassPermissions."
 PROJECT_CLOUD = " Cloud threads in projects skip this file's hooks and permission rules."
 
 
@@ -80,7 +80,7 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
         self.assertNotIn("project and project-local settings cannot enable bypassPermissions.",
                          self.run_cli(*args, "--format", "markdown").stdout)
 
-    # Why: #387
+    # Why: #387, #1345
     def test_competing_permission_rules_are_visible_on_each_affected_finding(self):
         rules = ["Bash(git status)", "WebFetch"]
         for ask, status, gaps in (
@@ -108,9 +108,10 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
                     title = (first + "." if risk["rule"] == "network_access" else
                              "Bash can skip prompts when a command starts with `git` and allow rule 1 applies.")
                     self.assertIn(f"[{title}](#claude-code-finding-", overview)
-                    self.assertIn(f"{title} {rest}", without_bold(details))
+                    explanation = lead if risk["rule"] == "saved_approval" else rest
+                    self.assertIn(f"{title} {explanation}", without_bold(details))
 
-    # Why: #272
+    # Why: #272, #1345
     def test_discovered_allowance_names_competing_rules_in_the_other_file(self):
         home = agent_home(self.root, claude="{}")
         user = home / ".claude/settings.json"
@@ -143,7 +144,8 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
                     title = (first + "." if risk["rule"] == "network_access" else
                              f"Bash can skip prompts when a command starts with `git` and allow rule 1 in {target} applies.")
                     self.assertIn(f"[{title}](#claude-code-finding-", overview)
-                    self.assertIn(f"{title} {rest}", without_bold(details))
+                    explanation = lead if risk["rule"] == "saved_approval" else rest
+                    self.assertIn(f"{title} {explanation}", without_bold(details))
 
                     selected = run_home(home, *args, "--config", str(user), "--config", str(shared),
                                         "--format", "json", cwd=project)
@@ -151,7 +153,7 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
                     independent, = json.loads(selected.stdout)["risks"]
                     self.assertNotIn(f"{key} rules", independent["explanation"])
 
-    # Why: #272
+    # Why: #272, #1345
     def test_malformed_ask_and_deny_entries_keep_valid_competitors_visible(self):
         home = agent_home(self.root, claude='{"permissions":{"defaultMode":"default","allow":["Bash"]}}')
         project = self.root / "project"
@@ -190,6 +192,6 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
                     self.assertNotIn("private-competitor", markdown.stdout)
                     overview, details = with_claude_finding_titles(markdown.stdout).split("## Claude Code findings", 1)
                     title = "Any Bash command can run without asking when allow rule 1 in `~/.claude/settings.json` applies."
-                    tail = risk["explanation"].partition(". ")[2]
+                    tail = risk["explanation"]
                     self.assertIn(f"[{title}](#claude-code-finding-", overview)
                     self.assertIn(f"{title} {tail}".rstrip(), without_bold(details))

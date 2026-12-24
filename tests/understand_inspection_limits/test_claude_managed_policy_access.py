@@ -6,7 +6,7 @@ from tests.managed_settings import KEY, MCP_FILE, MODE_RULE, ManagedSettingsCase
 
 
 class ManagedPolicyLinkTests(ManagedSettingsCase):
-    # Why: #978
+    # Why: #978, #1345
     def test_file_links_keep_the_gap_and_warn_only_when_the_text_does_not_stay_inside(self):
         inside = self.system / "private-link-target-inside"
         outside = self.root / "private-link-target-outside"
@@ -37,7 +37,7 @@ class ManagedPolicyLinkTests(ManagedSettingsCase):
                     if fmt == "json":
                         report = json.loads(run.stdout)
                         gap, = report["inspection_gaps"]
-                        warnings = [risk["explanation"] for risk in report["risks"] if risk["rule"] == MODE_RULE]
+                        warnings = [f"{risk['title']} {risk['explanation']}" for risk in report["risks"] if risk["rule"] == MODE_RULE]
                         finding = " ".join(warnings)
                     else:
                         gap = run.stdout.partition("## Claude Code not checked")[2]
@@ -50,7 +50,7 @@ class ManagedPolicyLinkTests(ManagedSettingsCase):
                         self.assertIn("symbolic link", finding)
             path.unlink()
 
-    # Why: #978, #1323
+    # Why: #978, #1323, #1345
     def test_linux_overflow_ids_leave_one_ownership_gap_and_keep_the_other_write_warning(self):
         self.write_managed({})
         self.managed.chmod(0o664)
@@ -68,7 +68,7 @@ class ManagedPolicyLinkTests(ManagedSettingsCase):
                 if fmt == "json":
                     report = json.loads(run.stdout)
                     self.assertEqual(report["inspection_gaps"], [gap] if linux else [])
-                    findings = [risk["explanation"] for risk in report["risks"] if risk["rule"] == MODE_RULE]
+                    findings = [f"{risk['title']} {risk['explanation']}" for risk in report["risks"] if risk["rule"] == MODE_RULE]
                 else:
                     findings, _, gaps = with_claude_finding_titles(run.stdout).partition("## Claude Code findings")[2].partition("## Claude Code not checked")
                     self.assertEqual(gaps.count(gap), int(linux))

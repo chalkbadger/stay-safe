@@ -21,11 +21,12 @@ class CodexBranchHookTests(CodexHookOutputs, ConfigCase, ReportRuns):
         path.write_text(text, encoding="utf-8")
         return folder, path
 
+    # Why: #1345
     def test_my_project_hook_says_its_script_comes_from_the_checked_out_branch(self):
         folder, path = self.project(COMMAND_HOOK)
         data, markdown, sarif = self.outputs("--config", str(path), "--workspace", str(folder))
         risk = self.hook_risk(data)
-        self.assertTrue(risk["explanation"].endswith(BRANCH), risk["explanation"])
+        self.assertIn(BRANCH, risk["explanation"])
         self.assertEqual(" " + risk["branch_note"], BRANCH)
         self.assertEqual(risk["incidents"], INCIDENTS + ["I69"])
         finding = self.hook_finding(markdown)
@@ -34,7 +35,7 @@ class CodexBranchHookTests(CodexHookOutputs, ConfigCase, ReportRuns):
         self.assertIn("*Check:* Read the command or script in each of these hooks before deciding which to keep."
                       + BRANCH_CHECK, finding)
         self.assertNotIn("disableAllHooks", markdown)
-        self.assertTrue(self.sarif_text(sarif).endswith(BRANCH), sarif)
+        self.assertIn(BRANCH, self.sarif_text(sarif))
         for output in (data, markdown, sarif):
             self.assertNotIn("private-", output)
             self.assertNotIn("scripts/", output)

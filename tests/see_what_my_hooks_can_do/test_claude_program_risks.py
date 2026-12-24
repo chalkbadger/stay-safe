@@ -103,7 +103,9 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
         self.assertIn("can block or change a matching tool call, or approve it without asking you.", risk["title"])
         self.assertTrue(risk["explanation"].startswith(
             "Before the tool runs, the `PreToolUse` hook receives the tool name and arguments."))
-        self.assertIn(TOOL_LEAD + APPROVES + TRUST.format("it") + BRANCH, risk["explanation"])
+        self.assertIn(TOOL_LEAD.strip(), risk["explanation"])
+        self.assertIn(TRUST.format("this hook").strip() + BRANCH, risk["explanation"])
+        self.assertNotIn(APPROVES, risk["explanation"])
         self.assertNotIn("seed", run.stdout)
 
     # Why: #163
@@ -231,7 +233,8 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
                     self.assertEqual(risk["explanation"], TOOL_LEAD + sentence)
                 else:
                     self.assertIn("can block or change a matching tool call", risk["title"])
-                    self.assertIn(TOOL_LEAD + sentence, risk["explanation"])
+                    self.assertIn(TOOL_LEAD.strip(), risk["explanation"])
+                    self.assertNotIn(sentence, risk["explanation"])
                 self.assertEqual(self.catalog(report, "hooks"), {"settings-1": ["command withheld", observation]})
                 self.assertNotIn("seed", run.stdout)
 

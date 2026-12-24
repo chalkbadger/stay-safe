@@ -1555,7 +1555,7 @@ def set_finding_text(risk, contexts):
     elif rule == "configured_program" and "terminal_scope_note" in risk:
         additional = (risk["terminal_scope_note"],)
     elif rule == "commands_without_prompts" and title == FULL_ACCESS_COMMANDS[0]:
-        additional = (risk["explanation"],)
+        additional = ("Injected or mistaken instructions could execute code.",)
     risk["title"] = title
     risk["explanation"] = " ".join(filter(None, (opening, *additional)))
     if rule in TOOL_APPROVAL_RULES:

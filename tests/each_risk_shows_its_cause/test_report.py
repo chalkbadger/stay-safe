@@ -101,7 +101,7 @@ class RiskOutputTests(ConfigCase):
                         self.assertEqual(gap_items(run.stdout), [gap_text(gap) for gap in gaps])
             shutil.rmtree(checkout)
 
-    # Why: #1300
+    # Why: #1300, #1345
     def test_cli_risks_have_expected_entries_incidents_and_status_in_both_formats(self):
         expected = [
             ("commands_without_prompts", "config-1:approval_policy", COMMAND_INCIDENTS),
@@ -124,10 +124,11 @@ class RiskOutputTests(ConfigCase):
                     self.assertEqual(report["incident_status"], "reported, not verified")
                     self.assertEqual(set(report["incident_links"]),
                                      {"I2", "I3", "I13", "I14", "I15", "I19", "I21", "I23", "I24", "I33", *FILE_INCIDENTS})
-                    explanation = next(r["explanation"] for r in report["risks"] if r["rule"] == "self_described_tools")
+                    rule = next(r for r in report["risks"] if r["rule"] == "self_described_tools")
+                    explanation = rule["explanation"]
                     self.assertIn("Based on Codex's source code, not yet seen in a live run.", explanation)
-                    self.assertIn("server labels them read-only", explanation)
-                    self.assertIn("read-only", explanation)
+                    self.assertIn("server labels them read-only", rule["title"])
+                    self.assertIn("read-only", rule["title"])
                     for identifier, url in report["incident_links"].items():
                         prefix = "https://github.com/chalkbadger/stay-safe/blob/" + identify()["source_revision"] + "/"
                         if identifier in FILE_INCIDENTS:

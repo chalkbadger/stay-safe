@@ -119,8 +119,7 @@ ALLOWED_DOMAINS = Rule("sandbox_allowed_domains",
 
 SHELL_PREFIX = Rule(
     "sandbox_shell_prefix",
-    "Claude Code uses this setting to run a program outside the sandbox when starting command hooks "
-    "and stdio MCP servers. In tests on Claude Code 2.1.353 on Linux, the program still ran with the sandbox on, "
+    "In tests on Claude Code 2.1.353 on Linux, the program still ran with the sandbox on, "
     "`allowManagedHooksOnly` enabled, and only approved MCP servers allowed. A managed lock for the prefix has been "
     "requested at https://github.com/anthropics/claude-code/issues/119321.",
     ("sandbox-faadcd",),
