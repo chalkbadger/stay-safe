@@ -1872,6 +1872,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
             "_startup_scope": startup_scope,
             "_sandbox_off": sandbox_off,
             "_sandbox_reads": sandbox_reads,
+            "_sandbox_edit_source": sandbox_edit_source,
             "_settings_file_read": settings_file_read,
             "_cloud": cloud,
             "_local_hook_check_requested": hook_check_requested,
@@ -4032,7 +4033,7 @@ def read_context(explanation):
 
 def finding(risk, path, number, details=None, source_scope=None, cloud=False, hosted=False, *, stated, opening_conditions,
             shared_project_approval, mcp_startup_findings, finding_number, push_settings_detail=PUSH_SETTINGS_DETAIL,
-            user_settings_location=DEFAULT_USER_SETTINGS_LOCATION, failure_notes=""):
+            user_settings_location=DEFAULT_USER_SETTINGS_LOCATION, failure_notes="", sandbox_edit_path=None):
     from .report import FINDINGS
     rule = risk["rule"]
     if rule == CLAUDE_STARTUP.id:
@@ -4352,6 +4353,7 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
                 opening_conditions.setdefault(note, []).append(risk["entry"].partition(":")[0])
         title = READ_TITLE
         lead = f"**{title}** {READ_REACH}"
+        path = sandbox_edit_path or path
         change = (f"*Change it:* `sandbox` in {path}, or ask Claude Code: \"Edit {path} to set `sandbox.enabled` to "
                   "`true` and `sandbox.allowUnsandboxedCommands` to `false`; show only what you change.\"")
         check = (f"*Check:* Look for `enabled` and `allowUnsandboxedCommands` under `sandbox` in {path}. "
@@ -5148,6 +5150,8 @@ def markdown(report, files=None):
         for note in notes:
             note_counts[note] = note_counts.get(note, 0) + 1
     change_lines = changes_markdown(report, risks, files, stated) if risks else []
+    sandbox_edit_source = report.get("_sandbox_edit_source")
+    sandbox_edit_path = change_location(sandbox_edit_source, files) if sandbox_edit_source else None
     conditions = {}
     mcp_startup_findings = {}
     auto_findings = {}
@@ -5164,7 +5168,7 @@ def markdown(report, files=None):
                                          mcp_startup_findings=mcp_startup_findings, finding_number=number,
                                          push_settings_detail=push_settings_detail,
                                          user_settings_location=user_settings_location, opening_conditions=conditions,
-                                         failure_notes=failure_notes)
+                                         failure_notes=failure_notes, sandbox_edit_path=sandbox_edit_path)
         step = bash_limit_once(step, stated)
         title, lead = opening_title(title, lead, path)
         if (risk["rule"] == "commands_without_prompts" and title.startswith("This file selects bypassPermissions") or

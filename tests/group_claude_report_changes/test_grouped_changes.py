@@ -143,6 +143,12 @@ class GroupedChangesTests(ConfigCase):
                     self.assertIn(f"`sandbox.allowUnsandboxedCommands` to `false` in `{path}`,", summary)
                     opening = run.stdout.split("\n## Claude Code findings\n", 1)[0]
                     self.assertEqual(opening.count("`sandbox.enabled`"), 1, opening)
+                    number = self.finding_number(run.stdout, "unsandboxed_reads", "settings-1:permissions.defaultMode")
+                    detail = run.stdout.split(f"### Claude Code finding {number}\n", 1)[1].split("\n### ", 1)[0]
+                    self.assertIn(f'*Change it:* `sandbox` in `{path}`, or ask Claude Code: "Edit `{path}` to set '
+                                  "`sandbox.enabled` to `true`", detail)
+                    self.assertIn(f"*Check:* Look for `enabled` and `allowUnsandboxedCommands` under `sandbox` in `{path}`.",
+                                  detail)
                 with self.subTest(mode=mode, sandbox=sandbox, format="json"):
                     run = run_home(self.home, "--agent", "claude", "--format", "json", cwd=self.root)
                     self.assertEqual(run.returncode, status, run.stderr)
