@@ -46,6 +46,40 @@ class CodexChalkbadgerDataTests(ConfigCase):
                     self.assertIn(WARNING, block)
                     self.assertIn(state, block)
 
+    # Why: #1186
+    def test_toolbox_range_matches_older_pins_and_prereleases_in_both_formats(self):
+        cases = (
+            ("older", "1.18.0", "affected", "Affected: `<1.20.0`."),
+            ("candidate", "1.20.0-rc.1", "affected", "Affected: `<1.20.0`."),
+            ("later", "1.21.0", "not affected", "Not affected."),
+            ("listed", "1.19.0", "affected", "Affected: 1.19.0."),
+            ("tag", "latest", "unknown", "Can't tell because the version isn't pinned."),
+        )
+        self.config.write_text(BASE + "".join(
+            f"\n[mcp_servers.{name}]\n" + command_server("npx", "-y", f"@toolbox-sdk/server@{version}")
+            for name, version, _, _ in cases), encoding="utf-8")
+        data = json.loads(DATA.read_bytes())
+        warning = next(row for row in data["warnings"] if row["id"] == WARNING)
+        warning.update(affected="<1.20.0", complete=True)
+        path = self.root / "range.json"
+        path.write_text(json.dumps(data), encoding="utf-8")
+        for fmt in ("json", "markdown"):
+            scan = run_home(self.home, "--config", str(self.config), "--data", str(path), "--format", fmt)
+            self.assertEqual(scan.returncode, 0, scan.stderr)
+            for name, _, state, wording in cases:
+                with self.subTest(format=fmt, server=name):
+                    if fmt == "json":
+                        entry, = [row for row in json.loads(scan.stdout)["catalog"]
+                                  if row["name"] == f"mcp_servers.{name}"]
+                        match, = entry["chalkbadger"]["warnings"]
+                        self.assertEqual((match["id"], match["state"], match.get("affected"),
+                                          match["versions"], match["fixed"]),
+                                         (WARNING, state, "<1.20.0", ["1.19.0"], "1.20.0"))
+                    else:
+                        block = scan.stdout.split(f"- MCP server `{name}`:", 1)[1].split("\n- ", 1)[0]
+                        self.assertIn(WARNING, block)
+                        self.assertIn(wording, block)
+
     def test_missing_or_unusable_local_data_adds_a_gap(self):
         invalid = self.root / "invalid.json"
         invalid.write_text("invalid", encoding="utf-8")

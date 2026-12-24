@@ -78,6 +78,81 @@ class ChalkbadgerDataTests(ConfigCase):
         self.assertIn("CBW-2026-0009", block)
         self.assertIn("Can't tell from the listed releases", block)
 
+    # Why: #1186
+    def test_mysql_pins_at_or_after_the_fix_are_not_affected_in_both_formats(self):
+        self.config.write_text(json.dumps({"mcpServers": {
+            name: {"command": "uvx", "args": [f"awslabs.mysql-mcp-server=={version}"]}
+            for name, version in (("fixed", "1.1.8"), ("later", "1.1.9"))
+        }}), encoding="utf-8")
+        for fmt in ("json", "markdown"):
+            result = self.scan(fmt)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            for name in ("fixed", "later"):
+                with self.subTest(format=fmt, server=name):
+                    if fmt == "json":
+                        entry, = [row for row in json.loads(result.stdout)["catalog"]
+                                  if row["name"] == f"mcpServers.{name}"]
+                        warning, = entry["chalkbadger"]["warnings"]
+                        self.assertEqual((warning["id"], warning["state"], warning["fixed"]),
+                                         ("CBW-2026-0009", "not affected", "1.1.8"))
+                        self.assertNotIn("affected", warning)
+                    else:
+                        block = result.stdout.split(f"- MCP server `{name}`:", 1)[1].split("\n- ", 1)[0]
+                        self.assertIn("CBW-2026-0009", block)
+                        self.assertIn("Not affected. First fixed release: 1.1.8.", block)
+
+    # Why: #1186
+    def test_mysql_range_is_reported_in_both_formats_and_leads_the_startup_notice(self):
+        self.config.write_text(json.dumps({"mcpServers": {
+            name: {"command": "uvx", "args": [f"awslabs.mysql-mcp-server{spec}"]}
+            for name, spec in (("older", "==1.1.6"), ("later", "==1.1.9"), ("ranged", ">=1.1.6"))
+        }}), encoding="utf-8")
+        data = json.loads((ROOT / "stay_safe" / "stay-safe-v1.json").read_bytes())
+        next(row for row in data["warnings"] if row["id"] == "CBW-2026-0009")["affected"] = "<=1.1.7"
+        path = self.root / "range.json"
+        path.write_text(json.dumps(data), encoding="utf-8")
+        options = ("--data", str(path))
+        for fmt in ("json", "markdown"):
+            result = self.scan(fmt, *options)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            for name, state, wording in (("older", "affected", "Affected: `<=1.1.7`."),
+                                         ("later", "not affected", "Not affected."),
+                                         ("ranged", "unknown", "Can't tell because the version isn't pinned.")):
+                with self.subTest(format=fmt, server=name):
+                    if fmt == "json":
+                        entry, = [row for row in json.loads(result.stdout)["catalog"]
+                                  if row["name"] == f"mcpServers.{name}"]
+                        warning, = entry["chalkbadger"]["warnings"]
+                        self.assertEqual((warning["id"], warning["state"], warning.get("affected"),
+                                          warning["versions"], warning["fixed"]),
+                                         ("CBW-2026-0009", state, "<=1.1.7", ["1.1.7"], "1.1.8"))
+                    else:
+                        block = result.stdout.split(f"- MCP server `{name}`:", 1)[1].split("\n- ", 1)[0]
+                        self.assertIn("CBW-2026-0009", block)
+                        self.assertIn(wording, block)
+        notice = run_home(self.home, "--agent", "claude", *options, "--startup-summary", cwd=self.root)
+        self.assertEqual(notice.returncode, 0, notice.stderr)
+        self.assertTrue(notice.stdout.startswith("Stay Safe. A configured MCP pin matches public warning CBW-2026-0009."),
+                        notice.stdout)
+
+    # Why: #1186
+    def test_invalid_affected_range_rejects_the_selected_data_in_both_formats(self):
+        data = json.loads((ROOT / "stay_safe" / "stay-safe-v1.json").read_bytes())
+        warning = next(row for row in data["warnings"] if row["id"] == "CBW-2026-0009")
+        path = self.root / "invalid-range.json"
+        for value in (">=1.0", "<latest", None):
+            warning["affected"] = value
+            path.write_text(json.dumps(data), encoding="utf-8")
+            for fmt in ("json", "markdown"):
+                with self.subTest(format=fmt, affected=value):
+                    result = self.scan(fmt, "--data", str(path))
+                    self.assertEqual(result.returncode, 2, result.stderr)
+                    self.assertIn("Chalkbadger data: invalid-range.json: invalid structure", result.stdout)
+                    self.assertIn("Package matches were not checked", result.stdout)
+                    self.assertNotIn("CBW-2026-0009", result.stdout)
+                    if fmt == "json":
+                        self.assertFalse(any("chalkbadger" in row for row in json.loads(result.stdout)["catalog"]))
+
     # Why: #1104
     def test_boundary_badge_is_enforced_in_both_formats(self):
         data = json.loads((ROOT / "stay_safe" / "stay-safe-v1.json").read_text(encoding="utf-8"))
