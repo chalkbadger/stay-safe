@@ -9,6 +9,7 @@ BASE = 'approval_policy="on-request"\nsandbox_mode="read-only"\n'
 DEFAULTS = ['inherit: all (default)', 'ignore_default_excludes: true (default)']
 BASE_CATALOG = {'approval_policy': ['on-request'], 'approvals_reviewer': REVIEWER_UNSET, 'sandbox_mode': ['read-only'], 'shell_environment_policy': DEFAULTS,
                 'features.apps': CHATGPT_APPS}
+WORKSPACE_WRITE = ("workspace_write_without_prompts", "sandbox_mode")
 HOOK_POLICY = 'config-1: Hook execution policy is outside reader coverage.'
 TEMPLATE_OFF = '[apps._default]\nenabled=false\ndefault_tools_approval_mode="approve"\ndestructive_enabled=true\n'
 PROFILE_GAPS = ['config-1: Named permission profiles are outside reader coverage; sandbox settings are not effective-permission evidence.',
@@ -27,8 +28,8 @@ class ConfiguredConditionTests(ConfigCase):
                          + [("environment_inheritance", "config-1:shell_environment_policy")])
         return report
 
-    def assert_silent(self, text, catalog, gaps):
-        report = self.assert_risks(text, [])
+    def assert_setup(self, text, catalog, gaps, expected=()):
+        report = self.assert_risks(text, expected)
         self.assertEqual({e['name']: e['observations'] for e in report['catalog']}, {**BASE_CATALOG, **catalog})
         self.assertEqual(report['inspection_gaps'], gaps)
         return report
@@ -43,8 +44,10 @@ class ConfiguredConditionTests(ConfigCase):
                 self.assert_risks(f'approval_policy="{approval}"\nsandbox_mode="{mode}"', expected)
         for mode in ("read-only", "workspace-write"):
             with self.subTest(approval="on-request", mode=mode):
-                self.assert_silent(f'approval_policy="on-request"\nsandbox_mode="{mode}"', {'sandbox_mode': [mode]}, [])
-        self.assert_silent('approval_policy="on-request"\nsandbox_mode="danger-full-access"\ndefault_permissions=":read-only"', {
+                expected = [WORKSPACE_WRITE] if mode == "workspace-write" else []
+                self.assert_setup(f'approval_policy="on-request"\nsandbox_mode="{mode}"', {'sandbox_mode': [mode]}, [],
+                                  expected)
+        self.assert_setup('approval_policy="on-request"\nsandbox_mode="danger-full-access"\ndefault_permissions=":read-only"', {
             'sandbox_mode': ['danger-full-access', 'permission-profile selection is uninspected'],
         }, PROFILE_GAPS)
 
@@ -100,8 +103,9 @@ class ConfiguredConditionTests(ConfigCase):
             ('approval_policy="never"\n' + full + server + 'enabled=false\n' + apps_off,
              [("commands_without_prompts", "approval_policy"), ("unrestricted_filesystem", "sandbox_mode")], ["never"]),
             ('approval_policy="never"\nsandbox_mode="workspace-write"\n' + server,
-             [("commands_without_prompts", "approval_policy"), ("self_described_tools", "mcp_servers.r")], ["never"]),
-            ('approval_policy="on-request"\nsandbox_mode="workspace-write"\n', [], ["on-request"]),
+             [("commands_without_prompts", "approval_policy"), ("self_described_tools", "mcp_servers.r"),
+              WORKSPACE_WRITE], ["never"]),
+            ('approval_policy="on-request"\nsandbox_mode="workspace-write"\n', [WORKSPACE_WRITE], ["on-request"]),
         ]:
             with self.subTest(config=text):
                 report = self.assert_risks(text, expected)
@@ -138,7 +142,7 @@ class ConfiguredConditionTests(ConfigCase):
             ('[hooks]\nSessionStart=[]', {'hooks.SessionStart': ['contents withheld']}, [HOOK_POLICY]),
         ]:
             with self.subTest(tail=tail):
-                self.assert_silent(BASE + tail, catalog, gaps)
+                self.assert_setup(BASE + tail, catalog, gaps)
 
     def test_preapproved_and_destructive_tools_stop_when_disabled_not_when_only_apps_default_is_off(self):
         for approval in ("approve", "auto", "prompt", "writes"):
@@ -151,7 +155,7 @@ class ConfiguredConditionTests(ConfigCase):
                     if expected:
                         self.assert_risks(BASE + tail, expected)
                     else:
-                        self.assert_silent(BASE + tail, {'mcp_servers.remote': [
+                        self.assert_setup(BASE + tail, {'mcp_servers.remote': [
                             'configured enabled' if enabled else 'disabled', 'HTTP; endpoint withheld', f'tool approval: {approval}']}, [])
         for tail, expected in [
             ('[apps.files]\ndefault_tools_approval_mode="approve"', [("automatic_tools", "apps.files"), ("destructive_tools", "apps.files")]),
@@ -174,7 +178,7 @@ class ConfiguredConditionTests(ConfigCase):
               'mcp_servers.remote.enabled_tools': ['configured names: write']}),
         ]:
             with self.subTest(tail=tail):
-                self.assert_silent(BASE + tail, catalog, [])
+                self.assert_setup(BASE + tail, catalog, [])
 
     def test_preapproved_mcp_tool_stops_when_its_server_or_lists_make_it_unavailable(self):
         tool = '\n[mcp_servers.remote.tools.read]\napproval_mode="approve"'
@@ -204,11 +208,9 @@ class ConfiguredConditionTests(ConfigCase):
                     'sandbox_mode': [mode, 'permission-profile selection is uninspected'] if selected else [mode],
                     'sandbox_workspace_write.network_access': [str(enabled).lower(), label],
                 }
-                if expected:
-                    report = self.assert_risks(text, expected)
-                    self.assertEqual({e['name']: e['observations'] for e in report['catalog']}, {**BASE_CATALOG, **catalog})
-                else:
-                    self.assert_silent(text, catalog, PROFILE_GAPS if selected else [])
+                if mode == "workspace-write" and not selected:
+                    expected = [WORKSPACE_WRITE, *expected]
+                self.assert_setup(text, catalog, PROFILE_GAPS if selected else [], expected)
 
     def test_unknown_web_search_is_a_gap_and_never_a_supported_mode(self):
         for mode in ("disabled", "cached", "indexed", "live"):

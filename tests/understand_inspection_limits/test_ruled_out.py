@@ -61,7 +61,10 @@ class RuledOutTests(ConfigCase):
         for sandbox in ("read-only", "workspace-write"):
             with self.subTest(sandbox=sandbox):
                 report = self.report(f'approval_policy = "on-request"\nsandbox_mode = "{sandbox}"\n' + QUIET)
-                self.assertEqual(self.findings(report), [("legacy_sandbox_credential_reads", "config-1:sandbox_mode")])
+                expected = [("legacy_sandbox_credential_reads", "config-1:sandbox_mode")]
+                if sandbox == "workspace-write":
+                    expected.append(("workspace_write_without_prompts", "config-1:sandbox_mode"))
+                self.assertEqual(self.findings(report), expected)
                 self.assertIn(line(COMMANDS.format(sandbox), "commands_without_prompts", "config-1:approval_policy"),
                               self.ruled_out(report))
         for approval, sandbox in (("never", "read-only"), ("on-request", "danger-full-access")):
@@ -109,7 +112,8 @@ class RuledOutTests(ConfigCase):
             with self.subTest(reviewer=reviewer):
                 report = self.report(base + f'approvals_reviewer = "{reviewer}"\n' + RELAY.format("prompt"))
                 self.assertEqual((report["inspection_gaps"], self.findings(report)),
-                                 ([], [("legacy_sandbox_credential_reads", "config-1:sandbox_mode")]))
+                                 ([], [("legacy_sandbox_credential_reads", "config-1:sandbox_mode"),
+                                       ("workspace_write_without_prompts", "config-1:sandbox_mode")]))
                 self.assertEqual(self.ruled_out(report), [sandbox])
                 self.assertEqual([item["rule"] for item in report["ruled_out"]], ["unrestricted_filesystem"])
                 data = json.loads(render(report, "json"))

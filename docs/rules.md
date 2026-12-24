@@ -247,6 +247,14 @@ The finding describes the mode set in the scanned file. The active session's per
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+legacy_sandbox_credential_reads+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+legacy_sandbox_credential_reads)
 
+## workspace_write_without_prompts
+
+- Settings: [Codex meanings](../harnesses/codex.md) row `sandbox_mode`
+- Incidents: [deletion-d80592](../incidents/deletion-d80592.md) and [worktree-cb7c90](../incidents/worktree-cb7c90.md)
+- Citations support: [openai/codex #70274](https://github.com/openai/codex/discussions/70274) reports backup loss during cleanup with the sandbox settings unstated. [openai/codex #69161](https://github.com/openai/codex/discussions/69161) discusses writable settings that other tools use. [ASSAY-2026-0005](https://assay.chalkbadger.com/assays/ASSAY-2026-0005/) observed writes to a nested repository's Git hook on Linux.
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+workspace_write_without_prompts+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+workspace_write_without_prompts)
+
 ## writable_project_settings
 
 - Settings: [Codex meanings](../harnesses/codex.md) row `sandbox_workspace_write.writable_roots`

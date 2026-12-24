@@ -29,7 +29,7 @@ from .repo_locations import setting_line
 from .rules import (BRANCH_INCIDENT, CLAUDE_STARTUP, DELETES, DOCKER_SOCKET_INCIDENT, HIDDEN_INSTRUCTION, INSTRUCTED_NETWORK, KUBERNETES_MCP,
                     LEGACY_CREDENTIAL_READS,
                     MCP_READ_ONLY_WARNING, MODEL_GATEWAY, PUSHES, SANDBOX_OFF_EXPLANATION,
-                    SANDBOX_REQUIREMENTS_INCIDENT, UNREVIEWED_PROGRAM,
+                    SANDBOX_REQUIREMENTS_INCIDENT, UNREVIEWED_PROGRAM, WORKSPACE_WRITES,
                     check_citations, cite, evaluate, ruled_out)
 from .incidents import Catalog
 from .provenance import GAP, MCP_READ_ONLY_CATALOG, REPOSITORY, fingerprints, identify, read_catalog, source_link, resource
@@ -404,6 +404,9 @@ FINDINGS = {
         "why": LEGACY_CREDENTIAL_READS.explanation,
         "how": "In a related incident, an OpenAI coding agent tried to use credentials after a tool sign-in failed. "
                "OpenAI did not identify the sandbox mode."},
+    WORKSPACE_WRITES.id: {
+        "how": "A Codex user reported losing 78 backups during a cleanup, and a Claude Code user reported "
+               "that removing a worktree deleted model checkpoints."},
     "writable_project_settings": {
         "headline": "Your config lists the project's `.codex` directory as writable.",
         "why": "A sandboxed command could change project settings that a later trusted Codex run uses.",
@@ -1489,7 +1492,7 @@ def tool_approval_copy(risk, full_profile, ai_reviewer):
 
 
 def finding(risk, files=None, contexts=None):
-    if risk["rule"] in (HIDDEN_INSTRUCTION.id, UNREVIEWED_PROGRAM.id):
+    if risk["rule"] in (HIDDEN_INSTRUCTION.id, UNREVIEWED_PROGRAM.id, WORKSPACE_WRITES.id):
         return (f"**{risk['explanation']}**", FINDINGS[risk["rule"]]["how"],
                 f"*What to do:* {risk['advice']}")
     keys = parts(risk["entry"].split(":", 1)[1])
@@ -1848,7 +1851,7 @@ GROUPS = (
      ("known_worm_hook",)),
     ("Command approvals and file access",
      ("is about command approvals or file access", "are about command approvals or file access"),
-     ("unrestricted_filesystem", LEGACY_CREDENTIAL_READS.id, "commands_without_prompts", CLAUDE_STARTUP.id,
+     ("unrestricted_filesystem", LEGACY_CREDENTIAL_READS.id, WORKSPACE_WRITES.id, "commands_without_prompts", CLAUDE_STARTUP.id,
       "unsandboxed_reads", "unsandboxed_processes", "auto_mode_pushes", DELETES.id,
       "global_instructions_writable", "unenforced_push_instruction", "unenforced_database_instruction",
       "unenforced_env_instruction", "unenforced_edit_instruction", "unenforced_delete_instruction",

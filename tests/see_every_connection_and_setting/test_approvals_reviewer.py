@@ -63,7 +63,7 @@ class ApprovalsReviewerTests(ConfigCase):
                 self.assertNotIn("aren't ones stay-safe reads", text)
         sarif = json.loads(render(report, "sarif"))
         self.assertEqual([risk["ruleId"] for risk in sarif["runs"][0]["results"]],
-                         ["legacy_sandbox_credential_reads"])
+                         ["legacy_sandbox_credential_reads", "workspace_write_without_prompts"])
         self.assertEqual(sarif["runs"][0]["invocations"][0].get("toolExecutionNotifications", []), [])
 
     def test_the_user_reviewer_says_codex_asks_me(self):
