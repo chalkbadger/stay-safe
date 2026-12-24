@@ -93,6 +93,19 @@ class MissingHookScriptTests(ConfigCase):
                 self.assertEqual(entry, f"**Hook 1 runs a command on `Stop`.** {MISSING} To stop it, delete hook 1.")
 
     # Why: #1260
+    def test_missing_background_pretool_and_permission_request_entries_describe_running_the_command(self):
+        home = agent_home(self.root, claude="{}")
+        path = home / ".claude/settings.json"
+        for event, fields in (("PreToolUse", {"async": True}), ("PermissionRequest", {})):
+            with self.subTest(event=event):
+                path.write_text(json.dumps(settings([{"command": "~/missing.sh", **fields}], event=event)),
+                                encoding="utf-8")
+                markdown, risk = hook_report(self, home)
+                entry, = [line for line in findings(markdown).splitlines() if line.startswith("**Hook 1 ")]
+                self.assertEqual(entry, f"**Hook 1 runs a command on `{event}`.** {MISSING} To stop it, delete hook 1.")
+                self.assertEqual(risk["configured_evidence"], ["command withheld", f"{event}: matcher group 1, hook 1"])
+
+    # Why: #1260
     def test_mixed_stop_scripts_preserve_only_the_working_hooks_effect(self):
         home = agent_home(self.root, claude=json.dumps(settings([
             {"command": "~/missing.sh"}, {"command": "~/working.sh"},
