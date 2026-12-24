@@ -77,9 +77,12 @@ def effect_text(record, label, short):
     return f"**{label} {lead}.**", f"If you want to stop this check from {undo}, delete {short}."
 
 
+def hook_location(record):
+    return f"`hooks.{record['event']}`, matcher group {record['group']}, hook {record['position']}."
+
+
 def where_to_edit(record, path):
-    return (f"**Where to edit:** {path}, under `hooks.{record['event']}`, matcher group {record['group']}, "
-            f"hook {record['position']}.")
+    return f"**Where to edit:** {path}, under {hook_location(record)}"
 
 
 def disabled_hook(entry):
@@ -458,6 +461,8 @@ def hook_headline(rule, facts, cloud, *, include_coverage=True, group_missing=Fa
     source = plugin or "This file's `hooks` setting"
     if not remaining:
         lead = ""
+    elif decision and not plugin:
+        lead = " ".join(f"Under {hook_location(record)}" for record in remaining)
     elif invalid or facts.get("private_hooks_off") or facts.get("managed_hook_block"):
         lead = f"{plugin or 'This file'} configures {count}: {places}."
     elif cloud and not plugin:
@@ -485,9 +490,8 @@ def hook_headline(rule, facts, cloud, *, include_coverage=True, group_missing=Fa
             lead += f" {subject(record)} can also approve tool calls without asking you and change what they do."
         if effect(record, False):
             lead += f" {subject(record)} {effect(record, False)}."
-        if adds_context(record):
-            who = "this hook" if len(running) == 1 else "the" + subject(record)[3:]
-            lead += " " + CONTEXT_OUTPUT.format(who)
+        if not decision and adds_context(record):
+            lead += " " + context_output(record, len(running))
         if record["event"] == "PreSkillShellCommand" and runs(record):
             lead += f" {subject(record)} needs Claude Code v2.1.332 or later."
         if record["invalid"]:
@@ -512,6 +516,11 @@ def hook_headline(rule, facts, cloud, *, include_coverage=True, group_missing=Fa
     return lead if decision else lead + hook_trust(running, facts, cloud) + branch_notes(rule, facts, cloud)
 
 
+def context_output(record, hook_count):
+    who = "this hook" if hook_count == 1 else "the" + subject(record)[3:]
+    return CONTEXT_OUTPUT.format(who)
+
+
 def hook_finding_text(rule, details, cloud, hosted, source_scope):
     records = details["handlers"]
     rendered = hook_headline(rule, details, cloud, include_coverage=False, group_missing=True)
@@ -532,6 +541,9 @@ def hook_finding_text(rule, details, cloud, hosted, source_scope):
         if "from_plugin" in details:
             held = "This hook is" if len(running) == 1 else "These hooks are"
             opening += f" {held} in the cached hooks file of {details['from_plugin']}."
+        for record in running:
+            if adds_context(record):
+                opening += " " + context_output(record, len(running))
         named = sum(decides(record) for record in records) if decision[2] else 0
         opening = (opening + hook_trust(running, details, cloud, named=named) + branch_notes(rule, details, cloud)).strip()
     elif rule == "configured_program" and len(records) > 1 and all(r.get("missing_script") for r in records):

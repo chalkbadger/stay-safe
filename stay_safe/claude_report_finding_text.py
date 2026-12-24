@@ -149,7 +149,6 @@ READ_MODES = {
     None: f"Your sessions start in auto mode, where {AUTO_BASH_APPROVAL}.",
     "VS Code": f"VS Code sessions start in auto mode, where {AUTO_BASH_APPROVAL}.",
 }
-READ_WRITES = "These commands can also delete or change any file your account can, including your home directory."
 RETRIED_WRITES = ("A command retried outside the sandbox can also delete or change any file your account can, "
                   "including your home directory.")
 READ_SANDBOX_CHECK = {

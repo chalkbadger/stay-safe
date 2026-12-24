@@ -1552,10 +1552,6 @@ def set_finding_text(risk, contexts):
     additional = ()
     if rule in TOOL_APPROVAL_RULES:
         additional = (risk["_tool_edit"],)
-    elif rule == "environment_inheritance":
-        additional = ("The selected configuration starts shell command environments from the parent process environment, "
-                      "apart from a few Codex launch variables. "
-                      "Inherited credentials could be misused, even with automatic name filtering enabled.",)
     elif rule == "configured_program" and "terminal_scope_note" in risk:
         additional = (risk["terminal_scope_note"],)
     elif rule == "commands_without_prompts" and title == FULL_ACCESS_COMMANDS[0]:

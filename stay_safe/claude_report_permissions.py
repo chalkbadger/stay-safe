@@ -20,7 +20,7 @@ from .claude_report_context import (
 )
 from .claude_report_finding_text import (
     AUTO_START_CHECK, blocked_allowance, blocked_elsewhere, READ_CHECKS, READ_INCIDENTS,
-    READ_MODES, READ_SANDBOX_CHECK, READ_WRITES, read_what, read_why, READS, RETRIED_WRITES,
+    READ_MODES, READ_SANDBOX_CHECK, read_what, read_why, READS, RETRIED_WRITES,
     scope, SCOPED_DENY, SELECTED_READ_CHECK, WHAT, WHY,
 )
 from .claude_report_sandbox import (
@@ -117,8 +117,8 @@ def global_instruction_risks(entry, sources, competing_rules, mode=None, *, vers
     if mode is None and not version_reported:
         explanation += f" {AUTO_START_CHECK}"
     return [{"rule": GLOBAL_INSTRUCTIONS.id, "entry": entry, "incidents": list(GLOBAL_INSTRUCTIONS.incidents),
-             "title": f"When this setting starts Claude Code in `{mode}`, {title}" if mode else title,
-             "_title": title, "explanation": explanation, "advice": advice, "_mode": mode or "auto",
+             "title": title, "explanation": explanation, "advice": advice, "_mode": mode or "auto",
+             "_export_notes": (READ_MODES[mode],) if mode else (),
              "_permission_change": ("user", "permissions.ask", [ask])}]
 
 
@@ -540,7 +540,7 @@ def read_risk(entry, state, mode, check):
                "including home files and credentials in `~/.ssh`, `~/.aws` and `.env` files.")
     title = "Unsandboxed Bash commands can read your credentials and change or delete your files."
     context = tuple(filter(None, (mode, READ_SANDBOX_CHECK[state])))
-    writes = READ_WRITES if state == "off" else RETRIED_WRITES
+    writes = "" if state == "off" else RETRIED_WRITES
     sandbox = READ_SANDBOX_CHECK[state] if mode or state == "off" else ""
     return {"rule": READS, "entry": entry, "incidents": list(READ_INCIDENTS), "title": title,
             "explanation": f"{opening} {read_why()}", "_export_notes": tuple(filter(None, (mode or AUTO_CONDITION, sandbox, writes))),
