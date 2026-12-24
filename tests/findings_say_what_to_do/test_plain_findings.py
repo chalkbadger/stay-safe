@@ -10,6 +10,8 @@ AUTO = ("A read-only label can clear this check. Without it, the server must exp
         "is non-destructive and closed to outside interactions (open-world hint false). " + SOURCE_ONLY)
 DEFAULT_AUTO = "With `default_tools_approval_mode` unset, Codex uses `auto`. " + AUTO
 HOW = {
+    "workspace_write_without_prompts":
+        "A Codex user reported losing 78 backups during a cleanup without naming their sandbox settings.",
     "legacy_sandbox_credential_reads":
         "In a related incident, an OpenAI coding agent tried to use credentials after a tool sign-in failed. "
         "OpenAI did not identify the sandbox mode.",
@@ -46,6 +48,9 @@ SEEDS = ["seed-notify-program", "seed-notify-arg", "seed-github-command", "seed-
          "seed-docs-host", "seed-hook-command", "seed-rule-word"]
 
 EXPECTED = {
+    ("workspace_write_without_prompts", "config-2:sandbox_mode"):
+        "**Commands Codex runs without asking can delete or change files in your workspace and its writable folders, "
+        "including files other programs run later.**",
     ("legacy_sandbox_credential_reads", "config-2:sandbox_mode"):
         "**Your configured sandbox mode allows reads of credential files.** When Codex uses this mode, "
         "sandboxed commands can read credential files your account can read, including files in ~/.ssh and ~/.aws.",
@@ -118,7 +123,7 @@ EXPECTED = {
 }
 ALL_RULES = {"saved_approval", "commands_without_prompts", "unrestricted_filesystem", "configured_program",
              "automatic_tools", "destructive_tools", "network_access", "self_described_tools",
-             "environment_inheritance", "legacy_sandbox_credential_reads"}
+             "environment_inheritance", "legacy_sandbox_credential_reads", "workspace_write_without_prompts"}
 
 
 class PlainFindingTests(ConfigCase):

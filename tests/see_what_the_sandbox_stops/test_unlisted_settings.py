@@ -12,7 +12,8 @@ ON_REQUEST = 'approval_policy="on-request"\n'
 SANDBOX = (ON_REQUEST + 'sandbox_mode="workspace-write"\n[sandbox_workspace_write]\nnetwork_access=true\n')
 SANDBOX_CATALOG = {"approval_policy": ["on-request"], "sandbox_mode": ["workspace-write"],
                    "sandbox_workspace_write.network_access": ["true", "workspace-write option"], **DEFAULTS}
-SANDBOX_RISKS = {("network_access", "config-1:sandbox_workspace_write.network_access"), SHELL_RISK}
+SANDBOX_RISKS = {("network_access", "config-1:sandbox_workspace_write.network_access"),
+                 ("workspace_write_without_prompts", "config-1:sandbox_mode"), SHELL_RISK}
 
 APP = ["configured enabled", "destructive tools enabled by Codex default", "tool approval: auto (default)"]
 APP_CATALOG = {"approval_policy": ["on-request"], "sandbox_mode": ["read-only"], "apps.files": APP, **DEFAULTS}

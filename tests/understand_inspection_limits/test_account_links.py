@@ -28,5 +28,6 @@ class AppAccountPolicyTests(ConfigCase):
                 self.assertEqual(report["inspection_gaps"], expected_gaps)
                 self.assertEqual(run.returncode, 2 if expected_gaps else 0)
                 self.assertEqual({(risk["entry"], risk["rule"]) for risk in report["risks"]},
-                                 findings | {("config-1:sandbox_mode", "legacy_sandbox_credential_reads")})
+                                 findings | {("config-1:sandbox_mode", "legacy_sandbox_credential_reads"),
+                                             ("config-1:sandbox_mode", "workspace_write_without_prompts")})
                 self.assertNotIn("private_account", run.stdout + run.stderr)

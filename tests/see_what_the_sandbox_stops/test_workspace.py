@@ -13,7 +13,8 @@ from tests.support import ConfigCase, closing_line, ROOT, finding_items, section
 
 
 def other_risks(report):
-    return [risk for risk in report["risks"] if risk["rule"] != "legacy_sandbox_credential_reads"]
+    return [risk for risk in report["risks"]
+            if risk["rule"] not in ("legacy_sandbox_credential_reads", "workspace_write_without_prompts")]
 
 
 class WorkspaceSettingsTests(ConfigCase):
@@ -33,7 +34,7 @@ class WorkspaceSettingsTests(ConfigCase):
             lines += ["[sandbox_workspace_write]", "writable_roots=" + json.dumps(roots)]
         return self.config("\n".join(lines), name)
 
-    def run_report(self, *paths, workspace=True, fmt="json", status=2):
+    def run_report(self, *paths, workspace=True, fmt="json", status=2, workspace_sources=(1,)):
         args = ["--agent", "codex", "--format", fmt]
         if workspace:
             args += ["--workspace", str(self.workspace)]
@@ -48,7 +49,13 @@ class WorkspaceSettingsTests(ConfigCase):
         self.assertEqual((result, err.getvalue()), (status, closing_line(out.getvalue()) if status == 2 else ""))
         self.assertNotIn("private-project-name", out.getvalue())
         self.assertNotIn(str(self.root), out.getvalue())
-        return json.loads(out.getvalue()) if fmt == "json" else out.getvalue()
+        if fmt != "json":
+            return out.getvalue()
+        report = json.loads(out.getvalue())
+        self.assertEqual([risk["entry"] for risk in report["risks"]
+                          if risk["rule"] == "workspace_write_without_prompts"],
+                         [f"config-{index}:sandbox_mode" for index in workspace_sources])
+        return report
 
     # Why: #35
     def test_direct_grant_warns_once_and_keeps_the_unchecked_effects_visible(self):
@@ -177,7 +184,7 @@ class WorkspaceSettingsTests(ConfigCase):
         self.assertEqual(other_risks(report), [])
         self.assertIn("config-2: sandbox_mode is absent", " ".join(report["inspection_gaps"]))
         eligible = self.settings([str(self.target)], name="eligible.toml")
-        self.assertEqual([r["entry"] for r in other_risks(self.run_report(roots, eligible))],
+        self.assertEqual([r["entry"] for r in other_risks(self.run_report(roots, eligible, workspace_sources=(2,)))],
                          ["config-2:sandbox_workspace_write.writable_roots"])
 
     # Why: #35
@@ -191,7 +198,9 @@ class WorkspaceSettingsTests(ConfigCase):
                                  ('default_permissions="private-profile"', root, "profile"),
                                  ('sandbox_mode="workspace-write"\nprofile="private-profile"', root, "profile")]:
             with self.subTest(mode=mode, roots=roots):
-                report = self.run_report(self.settings(roots, mode=mode), status=2 if gap else 0)
+                sources = (1,) if 'sandbox_mode="workspace-write"' in mode else ()
+                report = self.run_report(self.settings(roots, mode=mode), status=2 if gap else 0,
+                                         workspace_sources=sources)
                 self.assertEqual(other_risks(report), [])
                 if gap:
                     self.assertIn(gap, " ".join(report["inspection_gaps"]).lower())
@@ -224,7 +233,7 @@ class WorkspaceSettingsTests(ConfigCase):
             self.settings([str(self.target)], name=project, extra='profile="work"')
             for path in paths[:2]:
                 os.link(project, path)
-            report = self.run_report(*paths)
+            report = self.run_report(*paths, workspace_sources=(1, 2, 3))
             self.assertEqual([r["entry"] for r in other_risks(report)], ["config-3:sandbox_workspace_write.writable_roots"])
             self.assertTrue(any(g.startswith("config-1:") and "rejects a top-level profile selector" in g
                                 for g in report["inspection_gaps"]))
@@ -444,4 +453,6 @@ raise SystemExit(main(["--agent", "codex", "--workspace", str(workspace), "--for
                              capture_output=True, text=True, timeout=10)
         self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
         self.assertNotIn("private-", run.stdout)
-        self.assertEqual([r["rule"] for r in other_risks(json.loads(run.stdout))], ["writable_project_settings"])
+        self.assertEqual([r["rule"] for r in json.loads(run.stdout)["risks"]
+                          if r["rule"] != "legacy_sandbox_credential_reads"],
+                         ["workspace_write_without_prompts", "writable_project_settings"])

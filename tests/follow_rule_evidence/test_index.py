@@ -12,6 +12,10 @@ REPO = 'https://github.com/chalkbadger/stay-safe'
 REVISION = '1234567890abcdef1234567890abcdef12345678'
 CODEX = '/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/'
 NOTES = {
+    'workspace_write_without_prompts': {'rules': [], 'incidents': [], 'external': [
+        ('/openai/codex/discussions/70274', ''),
+        ('/openai/codex/discussions/69161', '')], 'docs': [
+        'https://assay.chalkbadger.com/assays/ASSAY-2026-0005/']},
     'network_access': {'rules': ['unrestricted_filesystem'], 'incidents': ['I15', 'I21'], 'external': []},
     'commands_without_prompts': {'rules': [], 'incidents': ['I2', 'I3'], 'external': [
         ('/chalkbadger/stay-safe/issues/141', ''),
@@ -86,7 +90,7 @@ class RuleIndexTests(ConfigCase):
                         self.assertIn(f'[`{name}`](#{name})', note)
                         self.assertIn(name, ids)
                     note_sources = NOTES[rule.id]['external']
-                    self.assertCountEqual([link for _, link in links if urlsplit(link).netloc == 'code.claude.com'],
+                    self.assertCountEqual([link for _, link in links if urlsplit(link).netloc in ('code.claude.com', 'assay.chalkbadger.com')],
                                           note_docs)
                 settings = next(line for line in section.splitlines() if line.startswith('- Settings:'))
                 if '../harnesses/claude-code.md' in settings:
@@ -163,7 +167,7 @@ class RuleIndexTests(ConfigCase):
                 self.assertEqual({risk['rule'] for risk in report['risks']}, {
                     'saved_approval', 'commands_without_prompts', 'unrestricted_filesystem', 'configured_program',
                     'automatic_tools', 'destructive_tools', 'network_access', 'self_described_tools',
-                    'environment_inheritance', 'legacy_sandbox_credential_reads'})
+                    'environment_inheritance', 'legacy_sandbox_credential_reads', 'workspace_write_without_prompts'})
                 before = copy.deepcopy(report)
                 for format_name in ('markdown', 'html', 'plain'):
                     output = render(report, format_name)

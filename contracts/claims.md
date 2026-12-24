@@ -1963,6 +1963,14 @@ Tests: [test_conditions.py](../tests/see_what_the_sandbox_stops/test_conditions.
 - With `read-only` and `never` I see the command-approval warning. With `on-request` in either legacy write-restricted mode, I see neither the command-approval nor the sandbox-off warning. <!-- test_conditions.py::test_command_prompt_and_filesystem_rules_have_independent_positive_and_negative_cases -->
 - With `danger-full-access`, `on-request` lets ordinary commands run without asking, and `never` lets tool calls. <!-- test_conditions.py::test_full_access_lets_on_request_commands_and_never_tool_calls_run_without_asking -->
 
+### Codex workspace-write commands that can delete or change files
+Tests: [test_codex_workspace_writes.py](../tests/see_what_the_sandbox_stops/test_codex_workspace_writes.py)
+
+- With `workspace-write`, no selected permission profile, and approvals set to `on-request`, `never`, or left unset, I see a finding in Markdown and JSON about commands deleting or changing writable files without asking, including files other programs run later. <!-- test_codex_workspace_writes.py::test_workspace_write_finding_names_the_risk_advice_and_incidents -->
+- I see where to keep my backups and how to plan a cleanup with `--sandbox read-only` in both reports. <!-- test_codex_workspace_writes.py::test_workspace_write_finding_names_the_risk_advice_and_incidents -->
+- I see `deletion-d80592` and `worktree-cb7c90` cited in both reports. <!-- test_codex_workspace_writes.py::test_workspace_write_finding_names_the_risk_advice_and_incidents -->
+- With `read-only`, `danger-full-access`, or a selected permission profile, I see no workspace-write finding in either report. <!-- test_codex_workspace_writes.py::test_other_sandbox_modes_and_selected_permission_profiles_omit_the_finding -->
+
 ### Codex `default_permissions = ":danger-full-access"`
 Tests: [test_permission_profile.py](../tests/see_what_the_sandbox_stops/test_permission_profile.py)
 
