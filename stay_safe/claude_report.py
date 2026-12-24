@@ -4963,9 +4963,9 @@ def socket_opening(rule, title, lead):
     if rule == UNIX_SOCKET.id:
         line = "On macOS, sandboxed commands can reach programs outside the sandbox through listed sockets."
     elif title.startswith("On macOS,"):
-        line = "On macOS, sandboxed commands can control Docker and reach your whole machine."
+        line = "On macOS, sandboxed commands can control the Docker daemon and reach your whole machine."
     else:
-        line = "Sandboxed commands can reach your whole machine through Docker when it runs."
+        line = "Sandboxed commands can reach your whole machine through the Docker daemon when it runs."
     grant = title.partition(", so they can control the Docker daemon")[0]
     if rule == UNIX_SOCKET.id:
         grant = title.partition(", which runs outside the sandbox")[0]
