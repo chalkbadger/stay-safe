@@ -44,12 +44,12 @@ class SandboxSummary(ConfigCase):
         self.assertIn(run.returncode, (0, 2), run.stderr)
         return run.stdout.split("stay-safe read", 1)[0]
 
-    # Why: #588, #1282
+    # Why: #588, #1282, #1317
     def test_opening_gives_the_sandbox_step_or_the_sandbox_off_paragraph(self):
         for user, project, has_step, has_paragraph in (
             ("{}", None, True, False),
             ('{"sandbox":{"enabled":false}}', "{}", True, False),
-            ('{"sandbox":{"enabled":true}}', '{"sandbox":{"enabled":false}}', True, True),
+            ('{"sandbox":{"enabled":true}}', '{"sandbox":{"enabled":false}}', True, False),
             ('{"permissions":{"defaultMode":"default"}}', None, False, True),
             ('{"permissions":{"defaultMode":"acceptEdits"}}', None, False, True),
         ):
@@ -74,14 +74,14 @@ class SandboxSummary(ConfigCase):
                 self.assertEqual(opening.count("`sandbox.enabled`"), 1)
                 self.assertNotIn("leave " + SANDBOX_PARAGRAPH, opening)
 
-    # Why: #1282
-    def test_discovery_keeps_the_paragraph_when_a_different_file_turns_the_sandbox_off(self):
-        run = self.run_scan('{"permissions":{"defaultMode":"auto"}}', '{"sandbox":{"enabled":false}}',
+    # Why: #1282, #1317
+    def test_discovery_gives_the_project_sandbox_edit_once_when_it_overrides_the_user_setting(self):
+        run = self.run_scan('{"permissions":{"defaultMode":"auto"},"sandbox":{"enabled":true}}',
+                            '{"sandbox":{"enabled":false}}',
                             "--format", "markdown")
         self.assertIn(f"{SANDBOX_STEP} and `sandbox.allowUnsandboxedCommands` to `false` "
-                      "in `~/.claude/settings.json`", section(run.stdout, "What to change"))
-        self.assertIn("The settings in `~/.claude/settings.json` and `.claude/settings.json` leave " + SANDBOX_PARAGRAPH,
-                      self.opening(run))
+                      "in `.claude/settings.json`", section(run.stdout, "What to change"))
+        self.assertEqual(self.opening(run).count("`sandbox.enabled`"), 1)
 
     # Why: #1282
     def test_selected_files_keep_the_sandbox_paragraph_for_the_file_without_an_edit(self):
@@ -95,10 +95,12 @@ class SandboxSummary(ConfigCase):
         self.assertNotIn("`settings-1` leaves " + SANDBOX_PARAGRAPH, opening)
         self.assertIn("`settings-2` leaves " + SANDBOX_PARAGRAPH, opening)
 
-    # Why: #792
+    # Why: #792, #1317
     def test_project_sandbox_reports_off_without_user_settings(self):
         run = self.run_scan(None, '{"sandbox":{"enabled":false}}')
-        self.assertIn("These settings leave the Bash sandbox off", self.opening(run))
+        self.assertIn(f"{SANDBOX_STEP} and `sandbox.allowUnsandboxedCommands` to `false` "
+                      "in `.claude/settings.json`", self.opening(run))
+        self.assertNotIn(SANDBOX_PARAGRAPH, self.opening(run))
 
     # Why: #588
     def test_an_override_unknown_or_project_only_omission_does_not_report_sandbox_off(self):
