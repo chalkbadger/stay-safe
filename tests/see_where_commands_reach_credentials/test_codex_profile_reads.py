@@ -37,9 +37,9 @@ class CodexProfileReadTests(ConfigCase):
         expected = READS + directories + "."
         self.assertIn(expected, " ".join(finding.get(key, "") for key in ("title", "explanation")))
         self.assertIn(expected, item)
-        for text in (finding["advice"], item):
-            self.assertIn("filesystem", text)
-            self.assertIn("deny", text)
+        self.assertIn("filesystem", finding["advice"])
+        self.assertIn("deny", finding["advice"])
+        self.assertIn(finding["advice"], item)
         return finding
 
     # Why: #1144

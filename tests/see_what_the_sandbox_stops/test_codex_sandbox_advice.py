@@ -26,7 +26,7 @@ class CodexSandboxAdviceTests(WhatToDoCase):
                 ("", '`sandbox_mode = "read-only"`', 'and `sandbox_mode = "read-only"`'),
                 (FULL, '`sandbox_mode = "workspace-write"`', 'and `sandbox_mode = "workspace-write"`'),
                 ('default_permissions = "work"', 'check that any profile you use blocks writes', 'without changing `sandbox_mode`'),
-                (PROFILE, '`default_permissions = ":workspace"`', 'and `default_permissions = ":workspace"`'),
+                (PROFILE, '`extends = ":workspace"`', 'and use the credential-safe profile above'),
             ]:
                 with self.subTest(reviewer=reviewer, setting=setting):
                     report = inspect([self.config(f'{NEVER}approvals_reviewer = "{reviewer}"\n{setting}\n')])
@@ -47,7 +47,7 @@ class CodexSandboxAdviceTests(WhatToDoCase):
     def test_full_access_tool_edits_offer_user_review_or_a_restricted_sandbox(self):
         for reviewer in ("auto_review", "guardian_subagent"):
             for setting, key, restriction in [(FULL, "sandbox_mode", "workspace-write"),
-                                              (PROFILE, "default_permissions", ":workspace")]:
+                                              (PROFILE, "default_permissions", "credential-safe")]:
                 with self.subTest(reviewer=reviewer, setting=setting):
                     report = inspect([self.config(f'{NEVER}approvals_reviewer = "{reviewer}"\n{setting}\n{SERVER}')])
                     item = next(item for item in finding_items(render(report, "markdown"))
@@ -120,8 +120,7 @@ class CodexSandboxAdviceTests(WhatToDoCase):
                             "Check the sandbox setting wherever you run Codex (the app or the command line). "
                             'To set it in a file, add `sandbox_mode = "read-only"` or `"workspace-write"` to your config file.')
                 self.assertEqual(step, expected)
-                self.assertIn("**Not checked: your permission profiles.** Stay-safe doesn't check permission profiles "
-                              "or what commands they allow.", report)
+                self.assertIn("**Not checked: your permission profiles.**", report)
 
         found = self.findings(*self.files(profile, never + 'sandbox_mode="workspace-write"\n'))
         project = passed("config-2")

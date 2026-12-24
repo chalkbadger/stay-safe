@@ -16,14 +16,23 @@ SANDBOX_OFF_EXPLANATION = (
     "the approval it would otherwise need."
 )
 
+CREDENTIAL_READS = "sandboxed commands can read credential files your account can read, including files in "
+CREDENTIAL_DENIES = ("[filesystem deny entries](https://learn.chatgpt.com/docs/permissions"
+                     "#deny-reads-with-exact-paths-or-globs) for your credential directories.")
+
 LEGACY_CREDENTIAL_READS = Rule(
     "legacy_sandbox_credential_reads",
-    "When Codex uses this mode, sandboxed commands can read credential files your account can read, "
-    "including files in ~/.ssh and ~/.aws.",
+    "When Codex uses this mode, " + CREDENTIAL_READS + "~/.ssh and ~/.aws.",
     ("credentials-bf682e",),
     "To also limit reads of credential files, use a permission profile that keeps the write limits you need and adds "
-    "[filesystem deny entries](https://learn.chatgpt.com/docs/permissions#deny-reads-with-exact-paths-or-globs) "
-    "for your credential directories.",
+    + CREDENTIAL_DENIES,
+)
+
+PROFILE_CREDENTIAL_READS = Rule(
+    "profile_credential_reads",
+    "With your selected permission profile, " + CREDENTIAL_READS + "{directories}.",
+    LEGACY_CREDENTIAL_READS.incidents,
+    "Add " + CREDENTIAL_DENIES,
 )
 
 WORKSPACE_WRITES = Rule(
@@ -294,6 +303,7 @@ RULES = (
     FALLBACK,
     Rule("unrestricted_filesystem", SANDBOX_OFF_EXPLANATION, ("I1", "I3", "I32", "I20", "I33")),
     LEGACY_CREDENTIAL_READS,
+    PROFILE_CREDENTIAL_READS,
     WORKSPACE_WRITES,
     Rule("writable_project_settings",
          "This file explicitly grants sandboxed commands write access to the selected workspace's .codex directory. "

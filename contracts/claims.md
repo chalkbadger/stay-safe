@@ -1104,9 +1104,21 @@ Tests: [test_codex_legacy_reads.py](../tests/see_where_commands_reach_credential
 
 - With legacy `read-only` or `workspace-write` set, I see a warning about credential reads at the configured setting in the structured report and Markdown. <!-- test_codex_legacy_reads.py::test_explicit_legacy_modes_warn_at_the_setting_and_link_to_read_denies -->
 - Both reports point me to filesystem deny entries to restrict reads. <!-- test_codex_legacy_reads.py::test_explicit_legacy_modes_warn_at_the_setting_and_link_to_read_denies -->
-- With the mode unset or a named profile selected, I see no legacy credential-read warning. <!-- test_codex_legacy_reads.py::test_unset_and_selected_profile_modes_leave_the_legacy_warning_out -->
+- With the mode unset or a named profile selected, I see no legacy credential-read warning, and a profile that permits credential reads gives its own warning. <!-- test_codex_legacy_reads.py::test_unset_and_selected_profile_modes_leave_the_legacy_warning_out -->
 - With a named profile selected, I still see my permission profiles under Not checked. <!-- test_codex_legacy_reads.py::test_unset_and_selected_profile_modes_leave_the_legacy_warning_out -->
 - With `danger-full-access` set, I still see the warning that the sandbox is off. <!-- test_codex_legacy_reads.py::test_full_access_still_warns_that_the_sandbox_is_off -->
+
+### Credential files readable in Codex permission profiles
+Tests: [test_codex_profile_reads.py](../tests/see_where_commands_reach_credentials/test_codex_profile_reads.py)
+
+- With `:workspace` or `:read-only` selected, I see a profile credential-read warning naming SSH and AWS directories in Markdown and JSON. <!-- test_codex_profile_reads.py::test_builtin_profiles_warn_about_both_credential_directories -->
+- When I deny SSH reads, the warning names AWS, and denying both clears the warning. <!-- test_codex_profile_reads.py::test_denying_each_directory_takes_it_out_of_the_warning -->
+- When I deny one file in my SSH directory, the warning still names the directory. <!-- test_codex_profile_reads.py::test_partial_denies_still_leave_the_directory_readable -->
+- With minimal reads and workspace writes, I see no profile credential-read warning. <!-- test_codex_profile_reads.py::test_minimal_and_workspace_only_access_gives_no_warning -->
+- With a glob or absolute-path deny, I see the profile gap without a credential-read warning. <!-- test_codex_profile_reads.py::test_unchecked_absolute_and_glob_denies_keep_the_gap_without_the_warning -->
+- When I deny home reads and reopen my SSH directory, the warning names SSH. <!-- test_codex_profile_reads.py::test_home_denies_inherit_and_specific_reads_reopen_a_directory -->
+- When scoped and direct rules disagree on my SSH directory, a deny keeps it out of the warning. <!-- test_codex_profile_reads.py::test_scoped_and_direct_entries_at_the_same_path_honor_deny_before_write_or_read -->
+- When I follow the built-in profile advice, the profile credential-read warning clears and Not checked still names the unread settings. <!-- test_codex_profile_reads.py::test_following_the_builtin_profile_advice_clears_the_warning -->
 
 ### Showing the credential names a command received with `--check-env`
 Tests: [test_environment.py](../tests/see_where_commands_reach_credentials/test_environment.py)
@@ -1938,6 +1950,16 @@ Tests: [test_sockets.py](../tests/see_what_the_sandbox_stops/test_sockets.py)
 - The project warning tells me when my user settings still allow the Docker socket under an admin-required sandbox. <!-- test_sockets.py::test_the_project_warning_explains_what_the_user_socket_grant_still_allows -->
 - Trailing slashes on other names or glob spellings give no Docker socket warning. <!-- test_sockets.py::test_trailing_slashes_do_not_match_other_names_or_glob_spellings -->
 
+### Codex sandbox access to the Docker socket
+Tests: [test_codex_profile_sockets.py](../tests/see_what_the_sandbox_stops/test_codex_profile_sockets.py)
+
+- A Docker socket allowed by my selected profile warns about host access on macOS with the network proxy on, identifies `permissions` and cites I16 in Markdown and JSON. <!-- test_codex_profile_sockets.py::test_selected_docker_grant_warns_without_showing_the_socket_path -->
+- The report withholds the socket path in Markdown, JSON, plain text, HTML and SARIF. <!-- test_codex_profile_sockets.py::test_selected_docker_grant_warns_without_showing_the_socket_path -->
+- An all-sockets grant gives one warning about every Unix socket, even with a Docker socket entry. <!-- test_codex_profile_sockets.py::test_all_sockets_warns_once_even_with_a_docker_entry -->
+- An inherited Docker socket grant gives a warning that clears when my child profile denies the socket. <!-- test_codex_profile_sockets.py::test_an_inherited_docker_grant_warns_until_the_child_denies_it -->
+- I see no Docker socket warning for a denied socket, a different socket, an unselected profile, a conflicting selector or an unresolved parent. <!-- test_codex_profile_sockets.py::test_unselected_denied_and_unresolved_grants_stay_out -->
+- When I scan separate files and one defines the parent of the other's selected profile, the other file's Docker grant gives no warning. <!-- test_codex_profile_sockets.py::test_selected_snapshot_cannot_inherit_a_profile_from_another_file -->
+
 ### Codex workspace network findings on macOS
 Tests: [test_codex_network_docker_note.py](../tests/see_what_the_sandbox_stops/test_codex_network_docker_note.py)
 
@@ -2070,7 +2092,7 @@ Tests: [test_permission_profile.py](../tests/see_what_the_sandbox_stops/test_per
 
 - Setting `default_permissions = ":danger-full-access"` at the top level gives the sandbox-off warning on that setting. <!-- test_permission_profile.py::test_the_full_access_profile_gets_the_sandbox_off_finding_naming_default_permissions -->
 - With a `[permissions.locked]` table beside the full-access profile, the summary counts `default_permissions` as interpreted. <!-- test_permission_profile.py::test_the_full_access_profile_gets_the_sandbox_off_finding_naming_default_permissions -->
-- That warning advises `":workspace"`, or `":read-only"` for an untrusted repository, without mentioning `sandbox_mode`. <!-- test_permission_profile.py::test_the_full_access_profile_gets_the_sandbox_off_finding_naming_default_permissions -->
+- That warning advises a credential-denying profile extending `:workspace`, or `:read-only` for an untrusted repository, without mentioning `sandbox_mode`. <!-- test_permission_profile.py::test_the_full_access_profile_gets_the_sandbox_off_finding_naming_default_permissions -->
 - Changing it to `":workspace"` or `":read-only"` clears the warning and keeps the profile under Not checked. <!-- test_permission_profile.py::test_following_the_advice_clears_the_finding_and_keeps_the_not_checked_item -->
 - With the full-access profile and a recognized mode in one file, I get one sandbox warning on the profile. <!-- test_permission_profile.py::test_the_full_access_profile_replaces_each_recognized_mode_in_the_same_file -->
 - The sandbox warning names the setting Codex ignores in that file. <!-- test_permission_profile.py::test_the_full_access_profile_replaces_each_recognized_mode_in_the_same_file -->
@@ -2084,12 +2106,12 @@ Tests: [test_permission_profile.py](../tests/see_what_the_sandbox_stops/test_per
 - Under `[tui]` or a `[profiles.<name>]` table, the full-access profile gives no sandbox warning. <!-- test_permission_profile.py::test_the_profile_under_a_table_gets_no_finding -->
 - With permission settings in `[tui]`, I get a full-access warning when the top-level sandbox mode or permission profile sets full access. <!-- test_permission_profile.py::test_misplaced_permission_settings_leave_the_top_level_sandbox_warning -->
 - With `on-request`, the full-access profile also warns that ordinary commands can run without asking. <!-- test_permission_profile.py::test_the_profile_carries_the_full_access_approval_facts -->
-- That command warning advises `default_permissions = ":workspace"` and keeping `on-request`, without mentioning `sandbox_mode`. <!-- test_permission_profile.py::test_the_profile_carries_the_full_access_approval_facts -->
-- With `never`, the full-access profile's command warning advises `on-request` and `default_permissions = ":workspace"`, not `sandbox_mode`. <!-- test_permission_profile.py::test_the_profile_carries_the_full_access_approval_facts -->
-- With `never` and an MCP server, the full-access tool warning names `default_permissions` and advises `":workspace"`. <!-- test_permission_profile.py::test_the_profile_carries_the_full_access_approval_facts -->
+- That command warning advises a credential-denying profile extending `:workspace` and keeping `on-request`, without mentioning `sandbox_mode`. <!-- test_permission_profile.py::test_the_profile_carries_the_full_access_approval_facts -->
+- With `never`, the full-access profile's command warning advises `on-request` and a credential-denying profile extending `:workspace`. <!-- test_permission_profile.py::test_the_profile_carries_the_full_access_approval_facts -->
+- With `never` and an MCP server, the full-access tool warning names `default_permissions` and advises a credential-denying profile extending `:workspace`. <!-- test_permission_profile.py::test_the_profile_carries_the_full_access_approval_facts -->
 - With `on-request`, or `never` and an MCP server, the approval line under Your setup names `:danger-full-access`. <!-- test_permission_profile.py::test_the_profile_carries_the_full_access_approval_facts -->
 - With `web_search = "cached"`, the full-access profile explains when Codex can switch to live search. <!-- test_permission_profile.py::test_the_profile_carries_the_full_access_approval_facts -->
-- With `web_search = "cached"` and the full-access profile, the live-search Not checked item advises `default_permissions = ":read-only"`. <!-- test_permission_profile.py::test_the_profile_carries_the_full_access_approval_facts -->
+- With `web_search = "cached"` and the full-access profile, the live-search Not checked item advises a credential-denying profile extending `:read-only`. <!-- test_permission_profile.py::test_the_profile_carries_the_full_access_approval_facts -->
 
 ### Network instructions in Codex instruction files
 Tests: [test_codex_instructions.py](../tests/see_what_the_sandbox_stops/test_codex_instructions.py)

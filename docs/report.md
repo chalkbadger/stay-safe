@@ -142,6 +142,7 @@ the JSON report keeps its own order.
 | 1 | A known worm's startup command | `known_worm_hook` |
 | 2 | Command approvals and file access | `unrestricted_filesystem` |
 | 2 | Command approvals and file access | `legacy_sandbox_credential_reads` |
+| 2 | Command approvals and file access | `profile_credential_reads` |
 | 2 | Command approvals and file access | `workspace_write_without_prompts` |
 | 2 | Command approvals and file access | `commands_without_prompts` |
 | 2 | Command approvals and file access | `claude_startup_permission_flag` |
