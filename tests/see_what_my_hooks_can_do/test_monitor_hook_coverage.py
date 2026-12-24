@@ -1,7 +1,7 @@
 import json
 
 from tests.see_what_plugins_and_mcp_servers_add.test_plugin_hooks import PluginHookCase
-from tests.support import run_home, section
+from tests.support import agent_home, run_home, section
 
 
 HOOK = {"type": "command", "command": "guard-command"}
@@ -23,6 +23,35 @@ class MonitorHookCoverage(PluginHookCase):
     def selected(self, matcher, permissions, handler=HOOK, event="PreToolUse", **settings):
         return self.config(json.dumps({"hooks": hooks(matcher, handler, event), "permissions": permissions,
                                        **settings}), "settings.json")
+
+    # Why: #1260
+    def test_monitor_notes_only_describe_working_hooks_in_auto_mode(self):
+        home = agent_home(self.root, claude="{}")
+        path = home / ".claude/settings.json"
+        script = home / "cover.sh"
+        (home / "bash.sh").touch()
+        for matcher, present, notes in (("Bash", False, (False, True)),
+                                        ("Bash|Monitor", False, (False, True)),
+                                        ("Bash|Monitor", True, (False, False))):
+            with self.subTest(matcher=matcher, present=present):
+                if present:
+                    script.touch()
+                groups = [{"matcher": name, "hooks": [{**HOOK, "command": command}]}
+                          for name, command in ((matcher, "~/cover.sh"), ("Bash", "~/bash.sh"))]
+                path.write_text(json.dumps({"permissions": {"defaultMode": "auto"},
+                                            "hooks": {"PreToolUse": groups}}), encoding="utf-8")
+                result = run_home(home, "--agent", "claude", "--format", "json",
+                                  USERPROFILE=str(home), STAY_SAFE_TEST_NO_NETWORK="1")
+                self.assertEqual(result.returncode, 2, result.stderr)
+                finding, = [item for item in json.loads(result.stdout)["risks"]
+                            if item["rule"] == "configured_program"]
+                first, second = finding["configured_evidence"][1:]
+                for group, evidence, warned in zip((1, 2), (first, second), notes):
+                    with self.subTest(group=group):
+                        self.assertTrue(evidence.startswith(f"PreToolUse: matcher group {group}, hook 1"), evidence)
+                        self.assertEqual("Monitor changes and approvals ignored" in evidence, warned, evidence)
+                if not present:
+                    self.assertEqual(first, "PreToolUse: matcher group 1, hook 1")
 
     # Why: #848
     def test_matcher_limit_and_permission_appear_on_the_hook_in_every_report(self):
