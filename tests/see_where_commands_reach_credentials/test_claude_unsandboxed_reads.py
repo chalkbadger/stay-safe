@@ -118,7 +118,7 @@ class UnsandboxedReads(ConfigCase):
         self.assertEqual(run.returncode, 2, run.stderr)
         block = self.finding(run)
         self.assertIn(READ_TITLE, block)
-        self.assertEqual(block.count("credential files"), 1)
+        self.assertEqual(block.count("read your credentials"), 1)
         self.assertIn("These settings leave the Bash sandbox off.", run.stdout.split("## Claude Code findings", 1)[0])
         for words in ("`~/.ssh`", "`.env` files", SHELL_PATHS,
                       "a local web server", "`sandbox.enabled` to `true`", "`sandbox.filesystem.denyRead`",

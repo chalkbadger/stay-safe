@@ -35,7 +35,9 @@ class NativeReaderTests(ConfigCase):
         self.assertIn("# Codex configuration diagnostic", markdown.stdout)
         self.assertIn("# Claude Code configuration diagnostic", markdown.stdout)
         self.assertIn("With these settings, Codex runs commands without asking you.", markdown.stdout)
-        expected = claude["risks"][0]["explanation"].replace("cannot enable this mode", "cannot enable bypassPermissions")
+        scope = claude["risks"][0]["explanation"].partition(". ")[2]
+        expected = ("Claude can skip permission prompts when this file selects `bypassPermissions`. "
+                    + scope.replace("cannot enable this mode", "cannot enable bypassPermissions"))
         self.assertIn(expected, without_bold(with_claude_finding_titles(markdown.stdout)))
         for report in (codex, claude):
             self.assertEqual(report["inspection_gaps"], [])
