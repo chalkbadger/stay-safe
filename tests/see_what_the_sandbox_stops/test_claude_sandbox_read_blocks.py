@@ -250,6 +250,17 @@ class SandboxReadBlocks(ConfigCase):
                 self.assertIn("add `~/**/.env` to `sandbox.filesystem.denyRead`.", opening)
 
     # Why: #1238
+    def test_credential_denies_share_the_project_path_and_allow_read_rules(self):
+        entries = [{"path": path, "mode": "deny"} for path in ("~/.ssh", "~/.aws/", "**/.env")]
+        project = sandbox({"allowRead": ["~/.ssh/known_hosts"]}, credentials={"files": entries})
+        opening = self.opening(self.run_scan({}, project))
+        self.assertIn("`sandbox.credentials.files` blocks sandboxed commands from reading `~/.aws` and "
+                      "`.env` files in this project, but not `~/.ssh` or `.env` files in your home folder.", opening)
+        self.assertIn("`sandbox.filesystem.allowRead` can re-open part of `~/.ssh`.", opening)
+        self.assertIn("`sandbox.credentials.files` entries ending in `/` block reads only from Claude Code "
+                      "v2.1.224, so on earlier versions sandboxed commands can still read `~/.aws`.", opening)
+
+    # Why: #1238
     def test_mask_and_other_entries_do_not_count_as_read_blocks(self):
         entries = [{"path": "~/.ssh", "mode": "mask"}, {"path": "~/.aws"}, "~/**/.env"]
         opening = self.opening(self.run_scan(sandbox(credentials={"files": entries})))
