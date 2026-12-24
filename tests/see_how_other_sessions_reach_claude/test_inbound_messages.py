@@ -25,7 +25,7 @@ class InboundMessages(ConfigCase):
         return inspect([self.config(json.dumps(data), f"settings-{i}.json") for i, data in enumerate(settings)])
 
     def setup(self, report, output):
-        result = report if isinstance(report, str) else render(report, output)
+        result = render(report, output)
         if output == "json":
             report = json.loads(result)
             notes = [note for entry in report["catalog"] if entry["name"] == "crossSessionInbound"
@@ -102,23 +102,27 @@ class InboundMessages(ConfigCase):
         home = agent_home(self.root)
         with_rule = self.config('{"permissions": {"defaultMode": "auto", "allow": ["Bash(npm test)"]}}', "with-rule.json")
         without_rule = self.config('{"permissions": {"defaultMode": "auto"}}', "without-rule.json")
-        for output in FORMATS:
+        run = run_home(home, "--agent", "claude", "--config", str(without_rule), "--config", str(with_rule),
+                       "--format", "json")
+        self.assertEqual(run.returncode, 2, run.stderr)
+        report = json.loads(run.stdout)
+        warned = [risk["entry"] for risk in report["risks"] if risk["rule"] == "auto_mode_peer_messages"]
+        self.assertEqual(warned, ["settings-2:permissions.defaultMode"])
+        self.assertEqual(report["cross_session_inbound_defaults"], {"settings-2": f"{CAN_START}."})
+
+    # Why: #1347
+    def test_rendered_unset_note_belongs_to_the_snapshot_with_the_finding(self):
+        report = self.selected({"permissions": {"defaultMode": "auto"}},
+                               {"permissions": {"defaultMode": "auto", "allow": ["Bash(npm test)"]}})
+        for output in ("markdown", "plain", "html"):
             with self.subTest(output=output):
-                run = run_home(home, "--agent", "claude", "--config", str(without_rule), "--config", str(with_rule),
-                               "--format", output)
-                self.assertEqual(run.returncode, 2, run.stderr)
-                if output == "json":
-                    report = json.loads(run.stdout)
-                    warned = [risk["entry"] for risk in report["risks"] if risk["rule"] == "auto_mode_peer_messages"]
-                    self.assertEqual(warned, ["settings-2:permissions.defaultMode"])
-                    self.assertEqual(report["cross_session_inbound_defaults"], {"settings-2": f"{CAN_START}."})
-                else:
-                    setup = self.setup(run.stdout, output)
-                    without, with_finding = setup.split("settings-2", 1)
-                    self.assertIn("settings-1", without)
-                    self.assertNotIn("crossSessionInbound: unset", without)
-                    self.assertIn(f"{CAN_START}.", with_finding)
-                    self.assertNotIn(HOLD_ADVICE, with_finding)
+                setup = self.setup(report, output)
+                without, with_finding = setup.split("settings-2", 1)
+                self.assertIn("settings-1", without)
+                self.assertNotIn("crossSessionInbound: unset", without)
+                self.assertNotIn(CAN_START, without)
+                self.assertIn(f"{CAN_START}.", with_finding)
+                self.assertNotIn(HOLD_ADVICE, with_finding)
 
     # Why: #1030
     def test_hold_and_refuse_explain_what_happens_in_four_formats(self):
