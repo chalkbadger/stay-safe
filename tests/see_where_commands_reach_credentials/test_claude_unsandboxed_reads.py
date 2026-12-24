@@ -377,7 +377,7 @@ class UnsandboxedReads(ConfigCase):
                                           for risk in report["results"] if risk["ruleId"] == RULE],
                                          [(f"{headline} {SHELL_PATHS}", entry)])
                         notices = report["invocations"][0]["toolExecutionNotifications"]
-                        gaps = [note["message"]["text"] for note in notices]
+                        gaps = [note["message"]["text"] for note in notices if note["level"] == "warning"]
                     other = "settings-2" if source == "settings-1" else "settings-1"
                     self.assertCountEqual([gap.split(". ", 1)[0].rstrip(".") for gap in gaps], [
                         f"{source}: permissions.deny contains rules that can take precedence over allow",
@@ -435,6 +435,42 @@ class UnsandboxedReads(ConfigCase):
             [instructions] = [block for block in findings if f"`{GLOBAL}`" in block]
             self.assertIn("`claude -p` and the Agent SDK start in `default` when no mode is selected. " + exceptions,
                           instructions)
+
+    # Why: #1229
+    def test_discovery_states_the_built_in_starting_mode_once_in_sarif(self):
+        version = "terminal and VS Code sessions start in auto mode from Claude Code 2.1.283."
+        exceptions = ("Sessions eligible for your organization's HIPAA configuration on Claude Code 2.1.285 through "
+                      "2.1.325, and sessions where auto mode isn't available, start in `default`.")
+        for user, status, level in (({}, 0, "note"), (None, 2, "warning")):
+            with self.subTest(user=user):
+                run = self.scan(user, None, "--format", "sarif")
+                self.assertEqual((run.returncode, run.stderr), (status, closing_line(run.stdout) if status else ""))
+                invocation, = json.loads(run.stdout)["runs"][0]["invocations"]
+                self.assertIs(invocation["executionSuccessful"], status == 0)
+                notifications = invocation["toolExecutionNotifications"]
+                self.assertEqual(run.stdout.count("2.1.283"), 1)
+                self.assertEqual(run.stdout.count(exceptions), 1)
+                notice, = [note for note in notifications if version in note["message"]["text"]]
+                self.assertEqual(notice["level"], level)
+                self.assertIn(exceptions, notice["message"]["text"])
+                if user is not None:
+                    note, = [entry for entry in self.data(user)["catalog"]
+                             if entry["name"] == "permission_mode_omitted"]
+                    self.assertEqual(notifications, [{"level": "note", "message": {"text": note["observations"][0]}}])
+
+    # Why: #1229
+    def test_a_selected_file_without_a_mode_explains_the_starting_mode_limit_in_sarif(self):
+        limit = "This scan cannot establish your session’s starting mode from the selected file."
+        run = self.selected({}, output="sarif")
+        self.assertEqual((run.returncode, run.stderr), (0, ""))
+        invocation, = json.loads(run.stdout)["runs"][0]["invocations"]
+        self.assertIs(invocation["executionSuccessful"], True)
+        notifications = invocation["toolExecutionNotifications"]
+        self.assertEqual(run.stdout.count(json.dumps(limit)[1:-1]), 1)
+        notice, = notifications
+        self.assertEqual(notice["level"], "note")
+        self.assertIn(limit, notice["message"]["text"])
+        self.assertNotIn("2.1.283", run.stdout)
 
     # Why: #621
     def test_restating_the_starting_mode_keeps_counts_and_exit_status(self):
