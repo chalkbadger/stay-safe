@@ -70,5 +70,5 @@ class NpmAllowanceTests(ConfigCase):
                 self.assertNotIn("project script", block)
                 self.assertNotIn("project script", risk["explanation"])
                 if case == "whole Bash deny":
-                    self.assertIn("This file blocks Claude Code from using Bash.", block)
+                    self.assertIn("A deny rule blocks all Bash commands", block)
                     self.assertIn("This file blocks Claude Code from using Bash.", risk["explanation"])

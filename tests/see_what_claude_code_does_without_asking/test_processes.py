@@ -22,7 +22,8 @@ class Processes(ConfigCase):
         blocks = section(with_claude_finding_titles(without_rule_links(run.stdout)), "Claude Code findings").split("\n---\n")
         self.assertIn(RULE, run.stdout)
         block, = [block for block in blocks if f"Rule `{RULE}`" in block]
-        for words in ("auto mode", "outside the Bash sandbox", "stop other programs", "desktop session",
+        self.assertIn("auto mode", section(run.stdout, "What Claude can do without asking you"))
+        for words in ("outside the Bash sandbox", "stop programs it didn't start", "desktop session",
                       "without asking", "permissions.deny", *BOTH, "These rules can't see commands inside a script",
                       "I76", "reported, not verified", "settings-1:permissions.defaultMode"):
             self.assertIn(words, block)

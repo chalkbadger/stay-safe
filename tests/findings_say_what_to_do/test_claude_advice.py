@@ -38,7 +38,7 @@ class ClaudeAdviceTests(ConfigCase):
         self.assertEqual(run.returncode, 0, run.stderr)
         found = items(section(with_claude_finding_titles(run.stdout), "Claude Code findings").split("\n\n", 1)[1])
         opening = section(run.stdout, "What Claude can do without asking you")
-        self.assertIn("[This file selects bypassPermissions, which can skip permission prompts.]", opening)
+        self.assertIn("[Claude can skip permission prompts when this file selects `bypassPermissions`.]", opening)
         self.assertIn("These settings leave the Bash sandbox off.", run.stdout.split("## Claude Code findings", 1)[0])
         steps = [[p for p in item.split("\n\n") if p.startswith(("*What to do:*", "*Change it:*", "*Check:*"))]
                  for item in found]
@@ -141,7 +141,8 @@ class ClaudeAdviceTests(ConfigCase):
         shortcut = ("*What to do:* Keep this shortcut for commands you want Claude Code to run without asking. Remove "
                     "it to withdraw this allowance. Your other rules can still allow matching commands.")
         self.assertEqual(advice, [fix, shortcut, shortcut, fix])
-        self.assertIn(without_bold(f"**{colon}**"), without_bold(found[0]))
+        self.assertIn("Matching Bash commands can skip prompts when allow rule 1 applies.", found[0])
+        self.assertIn(colon.removeprefix(plain + " "), without_bold(found[0]))
         setup = [line for line in run.stdout.splitlines() if line.startswith("- Allow rule")]
         self.assertEqual(setup, ["- Allow rule 1: `Bash`, Claude Code reads its `:*` as text",
                                  "- Allow rule 2: `Bash`, starts with `git`",

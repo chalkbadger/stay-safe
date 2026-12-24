@@ -48,13 +48,15 @@ class Deletes(ConfigCase):
                             warning, = [finding for finding in findings if f"`{RULE}`" in finding]
                             self.assertIn("*Change it:* Edit `permissions.ask` in `<settings-1>`.", warning)
                             self.assertIn(
-                                "**In auto mode, Bash commands can delete files in your working folder, "
-                                "even with the sandbox on.**", warning)
+                                "**Bash can delete files in your working folder even with the sandbox on.**", warning)
                             self.assertIn("open pull requests, publish releases or delete files with `rm`, "
                                           "stay-safe recognizes", shown)
                     classifier = "a classifier, not you, approves Bash commands"
                     if output in ("json", "sarif"):
                         consequence = "Even with the sandbox on, they can delete files in the folder you're working in."
+                    elif output in ("markdown", "html"):
+                        consequence = "Bash can delete files in your working folder even with the sandbox on."
+                        self.assertEqual(shown.count(classifier), 1)
                     else:
                         consequence = "In auto mode, Bash commands can delete files in your working folder, even with the sandbox on."
                         self.assertEqual(shown.count(classifier), 1)

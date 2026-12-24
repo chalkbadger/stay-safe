@@ -56,23 +56,21 @@ class Pushes(ConfigCase):
     # Why: #1218, #1249
     def test_push_and_release_title_and_body_in_markdown(self):
         cases = (
-            ([], "push to any branch of the repository you're working in, including the default branch, "
-                 "and open pull requests there without asking you"),
-            ([PR_COVERING[0]], "push to any branch of the repository you're working in, including the default branch, "
-                               "without asking you"),
-            ([PUSH_COVERING[0]], "open pull requests in the repository you're working in without asking you"),
+            ([], "push to any branch (including the default branch), open pull requests and try publishing releases"),
+            ([PR_COVERING[0]], "push to any branch (including the default branch) and try publishing releases"),
+            ([PUSH_COVERING[0]], "open pull requests and try publishing releases"),
         )
         for rules, push_text in cases:
             with self.subTest(rules=rules):
                 report = self.selected({"permissions": {"ask": rules}})
                 markdown = render(report, "markdown")
-                title = f"In auto mode, Claude can {push_text}, and it can try to publish a release."
-                titles = re.findall(r"^(?:-|\d+\.) \[(In auto mode, Claude can (?:push|open pull requests).*?)\]"
+                title = f"Claude can {push_text}."
+                titles = re.findall(r"^\d+\. \[(Claude can (?:push|open pull requests).*?)\]"
                                     r"\(#claude-code-finding-\d+\)", markdown, re.MULTILINE)
                 self.assertEqual(titles, [title])
                 self.assertEqual(markdown.count(title), 1)
                 lead = f"In auto mode, {RELEASE_DECISION}. A push or a pull request publishes commits where others can "
-                self.assertIn(f"\n{lead}pull, review, merge or deploy them before you've seen them.\n", markdown)
+                self.assertIn(f"\n{lead}pull, review, merge or deploy them before you've seen them. This can happen without asking in your working repository.\n", markdown)
 
     # Why: #1056
     def test_push_and_pull_request_rules_leave_only_release_explanation_and_advice(self):
@@ -86,7 +84,7 @@ class Pushes(ConfigCase):
         self.assertNotIn(ASK, risk["advice"])
         self.assertNotIn(PR_ASK, risk["advice"])
         markdown = render(report, "markdown")
-        self.assertIn(f"[In auto mode, {RELEASE_DECISION}.](#claude-code-finding-", markdown)
+        self.assertIn("[Claude can publish a release if the classifier approves.](#claude-code-finding-", markdown)
         self.assertIn("\nPublishing a release puts it in front of other people.\n", markdown)
 
     # Why: #1056
@@ -164,9 +162,10 @@ class Pushes(ConfigCase):
         block, = [block for block in blocks if f"Rule `{RULE}`" in block]
         number = re.search(r"### Claude Code finding (\d+)", block)[1]
         title = re.search(rf"(?m)^{number}\. \[(.*)\]\(#claude-code-finding-{number}\)", run.stdout)[1]
-        for words in ("default branch", "without asking"):
+        for words in ("any branch", "default branch"):
             self.assertIn(words, title)
-        for words in ("Bash(git push *)", "Bash(gh pr create *)", "permissions.ask", "A push written another way",
+        for words in ("without asking", "Bash(git push *)", "Bash(gh pr create *)", "permissions.ask",
+                      "A push written another way",
                       "I67", "I64", "settings-1:permissions.defaultMode"):
             self.assertIn(words, block)
         self.assertIn("Bash rules match the command as written.", section(run.stdout, "What to change"))
