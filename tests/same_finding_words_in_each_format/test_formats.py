@@ -23,10 +23,32 @@ FIXTURE_EXIT_STATUS = {
 
 
 def finding_sentences(text):
+    text = re.sub(r"(?m)^\*\*Where to edit:\*\* `[^`\n]+`, under ", "Under ", text)
     text = re.sub(r"(?m)^\*(?:Check|What to check|What to do|Evidence|How it has gone wrong):\* *", "", text)
     for sentence in sentences(without_link_targets(text).replace("**", "")):
         if sentence:
             yield sentence.replace("`", "")
+
+
+def shared_repeats(missing, visible, shared):
+    auto = "This file selects auto mode, where a classifier, not you, approves Bash commands."
+    bypass = "This file selects bypassPermissions, where Bash commands run without asking you."
+    mode_summary = {
+        "In auto mode, a classifier, not you, approves Bash commands.": auto,
+        "This file selects bypassPermissions.": bypass,
+        auto: auto,
+        bypass: bypass,
+        "The Bash sandbox is off.": "The Bash sandbox is off.",
+    }
+    repeats = {sentence for sentence, summary in mode_summary.items() if summary in shared or sentence in shared}
+    bash_limit = "Bash rules match the command as written."
+    if bash_limit in shared:
+        for sentence in missing:
+            if sentence.startswith(bash_limit[:-1] + ", so "):
+                remainder = sentence.removeprefix(bash_limit[:-1] + ", so ")
+                if remainder[:1].upper() + remainder[1:] in visible:
+                    repeats.add(sentence)
+    return repeats
 
 
 class FormatTests(ConfigCase):
@@ -110,14 +132,16 @@ class FormatTests(ConfigCase):
         self.assert_finding_opening(heading, block, f"{risk['title']} {risk['explanation']}", message)
         self.assertNotIn(title, risk["explanation"])
         self.assertNotIn("can also block or change a matching tool call", risk["explanation"])
-        for text in (risk["explanation"], message):
-            self.assertIn("`PreToolUse` (matcher group 1, hook 2)", text)
-            self.assertIn("`PreToolUse` (matcher group 1, hook 3)", text)
+        for hook in (2, 3):
+            location = f"under `hooks.PreToolUse`, matcher group 1, hook {hook}."
+            self.assertIn(location, block)
+            for text in (risk["explanation"], message):
+                self.assertIn("Under" + location.removeprefix("under"), text)
 
 
     # Why: #1381
     def test_all_fixture_opening_sentences_appear_in_json_and_sarif(self):
-        for name, markdown, json_risks, sarif_risks in self.fixture_findings():
+        for name, markdown, json_risks, sarif_risks, _ in self.fixture_findings():
             for key, blocks in markdown.items():
                 with self.subTest(fixture=name, finding=key):
                     (title, block), = blocks
@@ -128,13 +152,14 @@ class FormatTests(ConfigCase):
 
     # Why: #1381
     def test_all_exported_fixture_finding_sentences_appear_in_markdown(self):
-        for name, markdown, json_risks, sarif_risks in self.fixture_findings():
+        for name, markdown, json_risks, sarif_risks, shared in self.fixture_findings():
             for key, blocks in markdown.items():
                 (title, block), = blocks
                 visible = set(finding_sentences(f"{title}\n{block}"))
                 for fmt, exported in (("json", json_risks[key]), ("sarif", sarif_risks[key])):
                     with self.subTest(fixture=name, finding=key, format=fmt):
-                        self.assertEqual(set(finding_sentences(exported)) - visible, set())
+                        missing = set(finding_sentences(exported)) - visible
+                        self.assertEqual(missing - shared_repeats(missing, visible, shared), set())
 
     # Why: #1381
     def test_mixed_hooks_report_the_startup_output_warning_once(self):
@@ -143,7 +168,7 @@ class FormatTests(ConfigCase):
                    "plain text is added to Claude's context, so it can tell Claude to install or run something. "
                    "Claude may follow it without asking you, depending on your permission settings.")
         key = ("configured_program", "settings-1:hooks")
-        markdown, json_risks, sarif_risks = self.scan_findings(config, 2)
+        markdown, json_risks, sarif_risks, _ = self.scan_findings(config, 2)
         (_, block), = markdown[key]
         for fmt, text in (("markdown", block), ("json", json_risks[key]), ("sarif", sarif_risks[key])):
             with self.subTest(format=fmt):
@@ -177,4 +202,5 @@ class FormatTests(ConfigCase):
                        risk["message"]["text"] for risk in json.loads(outputs["sarif"])["runs"][0]["results"]}
         self.assertEqual(markdown.keys(), json_risks.keys(), name)
         self.assertEqual(markdown.keys(), sarif_risks.keys(), name)
-        return markdown, json_risks, sarif_risks
+        overview = outputs["markdown"].split("\n### ", 1)[0]
+        return markdown, json_risks, sarif_risks, set(finding_sentences(overview))

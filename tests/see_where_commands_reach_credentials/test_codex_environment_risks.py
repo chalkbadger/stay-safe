@@ -10,10 +10,6 @@ from tests.support import ConfigCase, ROOT, finding_items
 
 BASE = 'approval_policy="on-request"\nsandbox_mode="read-only"\n'
 DEFAULTS = ['inherit: all (default)', 'ignore_default_excludes: true (default)']
-EXPLANATION = ('The selected configuration starts shell command environments from the parent process environment, '
-               'apart from a few Codex launch variables. '
-               'Inherited credentials could be misused, even with automatic name filtering enabled.')
-
 DEFAULT_TITLE = "By default, Codex passes environment variables to the commands it runs."
 EXPLICIT_TITLE = "Your config tells Codex to pass environment variables to the commands it runs."
 TOKEN_EXAMPLE = ("For example, a command that receives `GITHUB_TOKEN` can read code from private repositories "
@@ -108,7 +104,7 @@ class EnvironmentInheritanceTests(ConfigCase):
                 self.assertNotIn('PRIVATE_NAME', render(report))
                 self.assertNotIn('private-value', render(report, 'json'))
 
-    # Why: #244, #1345
+    # Why: #1381
     def test_extra_fields_preserve_the_starting_policy_and_leave_the_final_environment_unknown(self):
         gap = ("stay-safe doesn't read the other fields under [shell_environment_policy], so it can't tell "
                "which variables commands receive.")
@@ -132,7 +128,7 @@ class EnvironmentInheritanceTests(ConfigCase):
                     markdown = render(report)
                     environment_risks = [r for r in report["risks"] if r["rule"] == "environment_inheritance"]
                     if environment_risks:
-                        self.assertEqual(environment_risks[0]["explanation"], f"{TOKEN_EXAMPLE} {scope} {EXPLANATION}")
+                        self.assertEqual(environment_risks[0]["explanation"], f"{TOKEN_EXAMPLE} {scope}")
                         title = EXPLICIT_TITLE if inherit else DEFAULT_TITLE
                         self.assertIn(f"**{title}** {TOKEN_EXAMPLE} {scope}", markdown)
                     self.assertIn("**Not checked: other fields under `[shell_environment_policy]`.** " + scope, markdown)
@@ -157,6 +153,7 @@ class EnvironmentInheritanceTests(ConfigCase):
         self.assertEqual((report['catalog'], report['risks'], report['inspection_gaps']), ([], [], [
             'config-1: Selected config file could not be read. Check its permissions and that it is a readable regular file.']))
 
+    # Why: #1381
     def test_cli_formats_keep_evidence_citations_and_honest_status(self):
         for config, status in [('model="example"', 2), (BASE, 0)]:
             path = self.config(config)
@@ -167,9 +164,9 @@ class EnvironmentInheritanceTests(ConfigCase):
                                          capture_output=True, timeout=10)
                     self.assertEqual((run.returncode, run.stderr), (status, closing_line(run.stdout) if status == 2 else ""))
                     if format_name == 'json':
-                        self.assertIn(EXPLANATION, run.stdout)
                         report = json.loads(run.stdout)
                         risk, = [risk for risk in report['risks'] if risk['rule'] == 'environment_inheritance']
+                        self.assertEqual(risk["explanation"], TOKEN_EXAMPLE)
                         self.assertEqual((risk['rule'], risk['entry'], risk['configured_evidence'], risk['incidents']),
                                          ('environment_inheritance', 'config-1:shell_environment_policy', DEFAULTS, ['I23']))
                         self.assertEqual(report['incident_status'], 'reported, not verified')

@@ -25,7 +25,7 @@ class GlobalInstructions(ConfigCase):
     def findings(self, report):
         return [risk for risk in report["risks"] if risk["rule"] == RULE]
 
-    # Why: #955, #1345
+    # Why: #1381
     def test_modes_report_global_instructions_and_ask_advice_in_markdown_and_json(self):
         for mode in MODES:
             with self.subTest(mode=mode):
@@ -36,7 +36,7 @@ class GlobalInstructions(ConfigCase):
                 self.assertEqual(risk["entry"], "settings-1:permissions.defaultMode")
                 self.assertEqual(risk["configured_evidence"], [mode])
                 self.assertEqual(risk["incidents"], ["instructions-d00cc6"])
-                title = f"When this setting starts Claude Code in `{mode}`, Claude can rewrite `{PATH}` without asking."
+                title = f"Claude can rewrite `{PATH}` without asking."
                 self.assertEqual(risk["title"], title)
                 result, = [item for item in json.loads(render(report, "sarif"))["runs"][0]["results"]
                            if item["ruleId"] == RULE]
@@ -165,7 +165,7 @@ class GlobalInstructions(ConfigCase):
                             self.assertIn("Add `Edit` to `permissions.ask`", findings[0]["advice"])
                             self.assertNotIn("private-config-directory", render(report, "json"))
 
-    # Why: #955, #1231, #1345
+    # Why: #1381
     def test_an_ignored_project_auto_request_keeps_the_user_mode(self):
         home = agent_home(self.root, claude="{}")
         (self.root / ".claude").mkdir()
@@ -184,7 +184,8 @@ class GlobalInstructions(ConfigCase):
                     risk = findings[0]
                     self.assertEqual(risk["entry"], "settings-1:permissions.defaultMode")
                     if mode:
-                        self.assertIn(f"When this setting starts Claude Code in `{mode}`", risk["title"])
+                        self.assertEqual(risk["title"], f"Claude can rewrite `{PATH}` without asking.")
+                        self.assertEqual(risk["configured_evidence"], [mode])
                     else:
                         self.assertIn("built-in auto mode", risk["title"])
                     if mode is None:

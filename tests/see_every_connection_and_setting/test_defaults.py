@@ -27,9 +27,7 @@ GAPS = [
 READ_GAP = 'config-1: Input is missing, unreadable, a symlink, or invalid UTF-8 TOML; raw errors were withheld.'
 BASE = 'approval_policy="on-request"\nsandbox_mode="read-only"\n'
 ALLOW = 'prefix_rule(pattern=["curl"], decision="allow")\n'
-EXPLANATION = ('The selected configuration starts shell command environments from the parent process environment, '
-               'apart from a few Codex launch variables. '
-               'Inherited credentials could be misused, even with automatic name filtering enabled.')
+
 
 
 class DefaultConfigTests(ConfigCase):
@@ -42,7 +40,7 @@ class DefaultConfigTests(ConfigCase):
     def cli(self, *args, home=None):
         return run_home(self.root, *args, CODEX_HOME=str(home or self.root))
 
-    # Why: #1345
+    # Why: #1381
     def test_both_formats_report_cited_defaults_and_retained_gaps(self):
         self.require_no_system_folder()
         expected_entry = {'id': 'config-1:shell_environment_policy', 'source': 'config-1',
@@ -75,7 +73,7 @@ class DefaultConfigTests(ConfigCase):
                         'rule': 'environment_inheritance', 'entry': expected_entry['id'],
                         'title': 'By default, Codex passes environment variables to the commands it runs.',
                         'explanation': ("For example, a command that receives `GITHUB_TOKEN` can read code from private "
-                                        "repositories the token has permission to read. " + EXPLANATION),
+                                        "repositories the token has permission to read."),
                         'incidents': ['I23'], 'configured_evidence': DEFAULTS,
                         'rule_source': prefix + 'stay_safe/rules.py', 'interpretation_source': prefix + 'harnesses/codex.md',
                     }])
