@@ -88,6 +88,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     monitor_permissions = {}
     project_guard_sources = []
     cloud_push_notes = []
+    memory_sources = set()
     settings_that_may_not_load = set()
     for index, path in enumerate(paths, 1):
         source = f"settings-{index}"
@@ -99,7 +100,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                                    marketplaces=marketplaces, remote_control_overrides=overrides,
                                    mode_omissions=mode_omissions, mcp_denies=mcp_denies,
                                    project_guard_sources=project_guard_sources, monitor_permissions=monitor_permissions,
-                                   cloud_push_notes=cloud_push_notes)
+                                   cloud_push_notes=cloud_push_notes, memory_sources=memory_sources)
         if scopes[index - 1] == "project" and source not in sources_read and not found:
             project_unread = True
         entries.extend(found)
@@ -234,8 +235,10 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                     entry["state_note"] = " ".join(filter(None, (note, entry.get("state_note"))))
             monitor_permissions.clear()
     claude.check_hook_scripts(entries, local_hook_state)
-    memory = auto_memory(entries, paths, scopes, discovered_files, discovered, memory_project)
-    if discovered and claude.MEMORY_DISABLE_ENV in os.environ:
+    memory_environment = discovered and claude.MEMORY_DISABLE_ENV in os.environ
+    memory = (auto_memory(entries, paths, scopes, discovered_files, discovered, memory_project)
+              if memory_sources or memory_environment else None)
+    if memory_environment:
         environment = claude.SettingsReader("environment")
         environment.auto_memory_environment(os.environ[claude.MEMORY_DISABLE_ENV])
         entries.extend(environment.entries)
@@ -571,8 +574,11 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     peer_warning_sources = {by_id[risk["entry"]]["source"] for risk in risks if risk["rule"] == PEERS.id}
     peer_defaults = {}
     for sources in ([peer_sources] if discovered else [(source,) for source in peer_sources]):
-        note = PEER_DELIVERY + ("." if peer_warning_sources.intersection(sources) else PEER_HOLD_ADVICE)
-        if peer_setup(sources, by_id, note):
+        warned = bool(peer_warning_sources.intersection(sources))
+        note = PEER_DELIVERY + ("." if warned else PEER_HOLD_ADVICE)
+        if peer_setup(sources, by_id, note) and (warned or any(
+                by_id.get(f"{source}:permissions.defaultMode", {}).get("observations", [None])[0] == "bypassPermissions"
+                for source in sources)):
             peer_defaults[sources[0]] = note
     goal_loop_hooks(entries)
     if mode_omissions:
@@ -647,7 +653,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             "_cloud": cloud,
             "_local_hook_check_requested": hook_check_requested,
             "_hosted": cloud or hosted,
-            "auto_memory": memory,
+            **({"auto_memory": memory} if memory else {}),
             **({"unloaded_parent_settings": unloaded_note} if unloaded_settings else {}),
             **({"cross_session_inbound_defaults": peer_defaults} if peer_defaults else {}),
             **({"project_settings_note": {"source": project_guard_sources[0], "message": PROJECT_SETTINGS_NOTE}}

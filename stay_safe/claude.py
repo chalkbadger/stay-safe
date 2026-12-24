@@ -1452,6 +1452,7 @@ class SettingsReader(Reader):
     cloud_push_notes = None
     folder = None
     marketplaces = {}
+    memory_configured = False
 
     def read(self, data, remote_control_overrides=None):
         if "cleanupPeriodDays" in data and type(data["cleanupPeriodDays"]) not in (int, float):
@@ -1513,6 +1514,7 @@ class SettingsReader(Reader):
         self.add([AUTO_CONTINUE], "setting", [str(value).lower(), *notes], {})
 
     def auto_memory(self, data):
+        self.memory_configured = MEMORY_ENABLED in data or MEMORY_DIRECTORY in data
         if MEMORY_ENABLED in data:
             value = self.boolean(data, MEMORY_ENABLED, None, MEMORY_ENABLED)
             if value is not None:
@@ -1548,6 +1550,7 @@ class SettingsReader(Reader):
         return True
 
     def auto_memory_environment(self, value, prefix=()):
+        self.memory_configured = True
         if value in ("0", "1"):
             self.add([*prefix, MEMORY_DISABLE_ENV], "setting", [value])
         else:
@@ -2775,7 +2778,7 @@ def resolve(entries, discovered, local=False):
 @exclude_account_files
 def read_file(path, source, *, discovered=False, sources_read=None, scope=None, competing_rules=None, cloud=False,
               marketplaces=None, remote_control_overrides=None, mode_omissions=None, mcp_denies=None,
-              project_guard_sources=None, monitor_permissions=None, cloud_push_notes=None):
+              project_guard_sources=None, monitor_permissions=None, cloud_push_notes=None, memory_sources=None):
     reader = SettingsReader(source)
     reader.scope = scope
     reader.cloud = cloud
@@ -2821,6 +2824,8 @@ def read_file(path, source, *, discovered=False, sources_read=None, scope=None, 
     if sources_read is not None:
         sources_read.append(source)
     result = reader.read(data, remote_control_overrides)
+    if memory_sources is not None and reader.memory_configured:
+        memory_sources.add(source)
     if monitor_permissions is not None:
         monitor_permissions[source] = reader.monitor_allows, reader.monitor_blocked
     if project_guard_sources is not None and discovered and not cloud and scope == "project" and (
