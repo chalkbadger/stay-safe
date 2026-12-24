@@ -394,7 +394,7 @@ class UnsandboxedReads(ConfigCase):
                 self.assertNotIn("**/.env", run.stdout)
                 self.assertNotIn("~/.ssh/**", run.stdout)
 
-    # Why: #621, #657
+    # Why: #621, #657, #1256
     def test_the_starting_mode_is_stated_once_where_the_finding_relies_on_the_built_in_auto_mode(self):
         exceptions = ("Sessions eligible for your organization's HIPAA configuration on Claude Code 2.1.285 through "
                       "2.1.325, and sessions where auto mode isn't available, start in `default`.")
@@ -425,6 +425,17 @@ class UnsandboxedReads(ConfigCase):
                 self.assertIn("2.1.283", check)
                 self.assertEqual(run.stdout.count(exceptions), 1)
                 self.assertIn(exceptions, check)
+        with self.subTest(mode="two selected files"):
+            run = self.selected({}, {})
+            self.assertEqual(run.returncode, 0, run.stderr)
+            findings = section(without_rule_links(run.stdout), "Claude Code findings").split("\n---\n")
+            for source in ("settings-1", "settings-2"):
+                with self.subTest(source=source):
+                    [finding] = [block for block in findings
+                                 if f"Rule `{RULE}` · setting `{source}:sandbox.enabled`" in block]
+                    check = finding.split("*Check:*", 1)[1].splitlines()[0]
+                    self.assertEqual(check.count(exceptions), 1, check)
+            self.assertEqual(run.stdout.count(exceptions), 2)
         with self.subTest(mode="full sandbox"):
             full = self.scan({"sandbox": FULL})
             self.assertIn("This file omits `permissions.defaultMode`. The built-in mode depends on the version "

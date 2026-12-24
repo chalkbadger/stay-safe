@@ -3469,6 +3469,12 @@ def layered_instruction_risks(files, entries, competing_rules, sandbox, unread, 
     return risks
 
 
+HOSTS_MANAGED_SETTING = "Your organization can set `sandbox.network.allowManagedDomainsOnly` in managed settings"
+HOSTS_DOMAIN_LISTS = (
+    "`strictAllowlist` also changes which allowed-domain lists apply: "
+    "https://code.claude.com/docs/en/settings-reference#sandbox-network-strictallowlist")
+
+
 def host_risks(entry, sources, entries, gaps, scopes, location=DEFAULT_USER_SETTINGS_LOCATION):
     if sandbox_setting("enabled", sources, entries, gaps)[0] != "true":
         return []
@@ -3477,10 +3483,8 @@ def host_risks(entry, sources, entries, gaps, scopes, location=DEFAULT_USER_SETT
         if strict and scopes.get(source) != "project" and strict["observations"][0] == "true":
             return []
     advice = (f"To keep sandboxed commands to your allowed domains, set `sandbox.network.strictAllowlist` to `true` "
-              f"in {location}; Claude Code doesn't read it from project settings. Your organization can set "
-              "`sandbox.network.allowManagedDomainsOnly` in managed settings instead. `strictAllowlist` also changes "
-              "which allowed-domain lists apply: "
-              "https://code.claude.com/docs/en/settings-reference#sandbox-network-strictallowlist")
+              f"in {location}; Claude Code doesn't read it from project settings. "
+              f"{HOSTS_MANAGED_SETTING} instead. {HOSTS_DOMAIN_LISTS}")
     return [{"rule": HOSTS.id, "entry": entry, "incidents": list(HOSTS.incidents),
              "explanation": HOSTS.explanation, "advice": advice}]
 
@@ -4303,6 +4307,8 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
         if ENV_UNSURE in risk["explanation"]:
             change = "*Change it:* Edit a settings file only when your check finds a setting missing."
     elif rule == HOSTS.id:
+        what = ("Claude Code skips `sandbox.network.strictAllowlist` in project settings. "
+                f"{HOSTS_MANAGED_SETTING}. {HOSTS_DOMAIN_LISTS}")
         change = (f'*Change it:* Add `"strictAllowlist": true` under `sandbox.network` in {user_settings_location}. '
                   "Keep any existing entries.")
         check = ("*Check:* Managed settings and `--settings` can also set `strictAllowlist` or "

@@ -177,8 +177,38 @@
     "entry": "sandbox_workspace_write.network_access"
   },
   {
+    "setting": "sandbox_workspace_write.exclude_slash_tmp",
+    "value": "boolean",
+    "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\n[sandbox_workspace_write]\nexclude_slash_tmp=true",
+    "entry": "sandbox_workspace_write.exclude_slash_tmp"
+  },
+  {
+    "setting": "sandbox_workspace_write.exclude_slash_tmp",
+    "value": "non-boolean",
+    "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\n[sandbox_workspace_write]\nexclude_slash_tmp=\"yes\"",
+    "entry": "sandbox_workspace_write.exclude_slash_tmp",
+    "gaps": [
+      "Codex cannot load this configuration file because sandbox_workspace_write.exclude_slash_tmp is not a boolean."
+    ]
+  },
+  {
+    "setting": "sandbox_workspace_write.exclude_tmpdir_env_var",
+    "value": "boolean",
+    "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\n[sandbox_workspace_write]\nexclude_tmpdir_env_var=true",
+    "entry": "sandbox_workspace_write.exclude_tmpdir_env_var"
+  },
+  {
+    "setting": "sandbox_workspace_write.exclude_tmpdir_env_var",
+    "value": "non-boolean",
+    "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\n[sandbox_workspace_write]\nexclude_tmpdir_env_var=\"yes\"",
+    "entry": "sandbox_workspace_write.exclude_tmpdir_env_var",
+    "gaps": [
+      "Codex cannot load this configuration file because sandbox_workspace_write.exclude_tmpdir_env_var is not a boolean."
+    ]
+  },
+  {
     "setting": "sandbox_workspace_write.*",
-    "value": "under read-only",
+    "value": "under read-only with valid values",
     "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\n[sandbox_workspace_write]\nnetwork_access=true",
     "entry": "sandbox_workspace_write.network_access"
   },
@@ -277,6 +307,42 @@
     "value": "HTTP reference",
     "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\n[mcp_servers.docs]\nurl=\"https://example.invalid\"\ndefault_tools_approval_mode=\"prompt\"\nbearer_token_env_var=\"REF\"\n",
     "entry": "mcp_servers.docs.bearer_token_env_var"
+  },
+  {
+    "setting": "mcp_servers.*.args",
+    "value": "on an HTTP server",
+    "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\n[mcp_servers.remote]\nurl=\"https://example.invalid/mcp\"\nargs=[]",
+    "entry": "mcp_servers.remote",
+    "gaps": [
+      "Codex cannot load this configuration because HTTP MCP server remote sets args."
+    ]
+  },
+  {
+    "setting": "mcp_servers.*.env",
+    "value": "on an HTTP server",
+    "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\n[mcp_servers.remote]\nurl=\"https://example.invalid/mcp\"\nenv={}",
+    "entry": "mcp_servers.remote",
+    "gaps": [
+      "Codex cannot load this configuration because HTTP MCP server remote sets env."
+    ]
+  },
+  {
+    "setting": "mcp_servers.*.env_vars",
+    "value": "on an HTTP server",
+    "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\n[mcp_servers.remote]\nurl=\"https://example.invalid/mcp\"\nenv_vars=[]",
+    "entry": "mcp_servers.remote",
+    "gaps": [
+      "Codex cannot load this configuration because HTTP MCP server remote sets env_vars."
+    ]
+  },
+  {
+    "setting": "mcp_servers.*.cwd",
+    "value": "on an HTTP server",
+    "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\n[mcp_servers.remote]\nurl=\"https://example.invalid/mcp\"\ncwd=\"\"",
+    "entry": "mcp_servers.remote",
+    "gaps": [
+      "Codex cannot load this configuration because HTTP MCP server remote sets cwd."
+    ]
   },
   {
     "setting": "mcp_servers.*.http_headers",
