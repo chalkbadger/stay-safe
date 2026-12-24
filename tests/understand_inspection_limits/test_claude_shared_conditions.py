@@ -14,14 +14,19 @@ class ClaudeSharedConditions(ConfigCase):
             settings = folder / ".claude" / "settings.json"
             settings.parent.mkdir(parents=True)
             settings.write_text(json.dumps({
-                "permissions": {"defaultMode": "default"},
+                "permissions": {"defaultMode": "auto" if folder == home else "default"},
+                "sandbox": {"enabled": True, "allowUnsandboxedCommands": folder == project},
+                **({"enableAllProjectMcpServers": True} if folder == project else {}),
                 "hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": handlers}]},
             }), encoding="utf-8")
-        (project / ".claude" / "settings.local.json").write_text("{}", encoding="utf-8")
+        local = project / ".claude" / "settings.local.json"
+        local.write_text("{}", encoding="utf-8")
         (project / ".mcp.json").write_text(json.dumps({
             "mcpServers": {name: {"command": "npx"} for name in ("files", "db")},
         }), encoding="utf-8")
         discovered = run_home(home, "--agent", "claude", cwd=project)
+        local.unlink()
+        older_retry = run_home(home, "--agent", "claude", cwd=project)
         selected = []
         for name, settings in (
                 ("auto", {"permissions": {"defaultMode": "auto"}}),
@@ -38,7 +43,14 @@ class ClaudeSharedConditions(ConfigCase):
             )),
             (discovered, "Claude Code findings", (
                 "`claude -p`, the Agent SDK and cloud sessions start the servers in `.mcp.json` without asking",
+                "When you trust this folder, an interactive session starts the servers your project approves without asking.",
+                "stay-safe could not determine this project's recorded trust mark. "
+                "The repository's own approval does not count without exact-folder trust. "
+                "An interactive session then asks before connecting unless another approval or exception applies.",
                 "Only managed settings keep a hook running when a project's settings set",
+            )),
+            (older_retry, "What Claude can do without asking you", (
+                "but `.claude/settings.json` turns retries outside the sandbox back on.",
             )),
             (snapshots, "What Claude can do without asking you", (
                 "selects auto mode, where a classifier, not you, approves Bash commands.",
