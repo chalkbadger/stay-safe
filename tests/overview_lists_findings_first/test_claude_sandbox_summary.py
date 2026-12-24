@@ -70,6 +70,15 @@ class SandboxSummary(ConfigCase):
                 self.assertNotIn("leave " + SANDBOX_PARAGRAPH, opening)
 
     # Why: #1282
+    def test_discovery_keeps_the_paragraph_when_a_different_file_turns_the_sandbox_off(self):
+        run = self.run_scan('{"permissions":{"defaultMode":"auto"}}', '{"sandbox":{"enabled":false}}',
+                            "--format", "markdown")
+        self.assertIn(f"{SANDBOX_STEP} and `sandbox.allowUnsandboxedCommands` to `false` "
+                      "in `~/.claude/settings.json`", section(run.stdout, "What to change"))
+        self.assertIn("The settings in `~/.claude/settings.json` and `.claude/settings.json` leave " + SANDBOX_PARAGRAPH,
+                      self.opening(run))
+
+    # Why: #1282
     def test_selected_files_keep_the_sandbox_paragraph_for_the_file_without_an_edit(self):
         auto = self.config(json.dumps({**OFF, "permissions": {"defaultMode": "auto"}}), "auto.json")
         quiet = self.config(json.dumps(OFF), "default.json")

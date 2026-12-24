@@ -262,6 +262,7 @@ Tests: [test_claude_sandbox_summary.py](../tests/overview_lists_findings_first/t
 
 - When my settings leave the sandbox off and What to change has no sandbox step, the opening says to set `sandbox.enabled` to `true`. <!-- test_claude_sandbox_summary.py::test_count_is_followed_by_the_sandbox_consequence_and_edit -->
 - When my user settings select auto or bypass mode and leave the sandbox off, the opening gives the sandbox edit once. <!-- test_claude_sandbox_summary.py::test_discovery_gives_one_sandbox_edit_in_the_opening -->
+- When my project settings turn the sandbox off and What to change gives a sandbox step for my user settings, I still see the sandbox-off paragraph. <!-- test_claude_sandbox_summary.py::test_discovery_keeps_the_paragraph_when_a_different_file_turns_the_sandbox_off -->
 - When I select two files that turn the sandbox off and What to change gives a sandbox step for one file, I still see the sandbox-off paragraph for the other file. <!-- test_claude_sandbox_summary.py::test_selected_files_keep_the_sandbox_paragraph_for_the_file_without_an_edit -->
 - When I have no user settings file and turn the sandbox off in project settings, I see the sandbox-off sentence in the report opening. <!-- test_claude_sandbox_summary.py::test_project_sandbox_reports_off_without_user_settings -->
 - If my project turns the sandbox on, the opening has no sandbox-off sentence. <!-- test_claude_sandbox_summary.py::test_an_override_unknown_or_project_only_omission_does_not_report_sandbox_off -->
