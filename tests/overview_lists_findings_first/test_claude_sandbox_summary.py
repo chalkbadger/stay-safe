@@ -107,6 +107,12 @@ class SandboxSummary(ConfigCase):
                     context = section(run.stdout, "What Claude can do without asking you").split("\n\n", 1)[0]
                     self.assertIn(expected, context)
                     self.assertEqual(context.count("The Bash sandbox is off"), 1)
+        with self.subTest(mode="auto", scope="user", sandbox="omitted"):
+            run = self.run_scan('{"permissions":{"defaultMode":"auto"}}', None, "--format", "markdown")
+            self.assertEqual(run.returncode, 2, run.stderr)
+            context = section(run.stdout, "What Claude can do without asking you").split("\n\n", 1)[0]
+            self.assertIn("The Bash sandbox is off.", context)
+            self.assertEqual(context.count("The Bash sandbox is off"), 1)
 
     # Why: #1282
     def test_selected_files_keep_the_sandbox_paragraph_for_the_file_without_an_edit(self):
