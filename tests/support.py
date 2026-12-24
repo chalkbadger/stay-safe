@@ -333,7 +333,7 @@ def closing_line(report):
     if isinstance(data, dict):
         if "runs" in data:
             gaps = [note["message"]["text"] for run in data["runs"]
-                    for note in run["invocations"][0]["toolExecutionNotifications"]]
+                    for note in run["invocations"][0]["toolExecutionNotifications"] if note["level"] == "warning"]
             place = "toolExecutionNotifications"
         else:
             gaps = [gap for one in data.get("reports", [data]) for gap in one["inspection_gaps"]]
