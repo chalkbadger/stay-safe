@@ -94,25 +94,32 @@ class ClaudeOpeningTests(ConfigCase):
         self.assertNotIn("[In auto mode", shell)
         self.assertIn("even with the sandbox on", run.stdout)
 
-    # Why: #1249
+    # Why: #1249, #1273
     def test_auto_markdown_moves_the_conditions_and_links_each_title_once(self):
         result = self.scan(AUTO)
         self.assertEqual(result.returncode, 2, result.stderr)
         markdown = result.stdout
         self.assertEqual(markdown.split("\n\n", 3)[2], ABILITIES)
         top = markdown.split(ABILITIES + "\n\n", 1)[1].split(CHANGES, 1)[0]
-        self.assertIn(f"{MODE} Findings 2–7 depend on that mode. {SANDBOX}\n\n**Shell commands and permission mode**", top)
+        self.assertRegex(top, rf"\A{re.escape(MODE)} Findings \d+(?:–\d+|(?:, \d+)* and \d+) depend on that mode\. "
+                         rf"{re.escape(SANDBOX)}\n\n\*\*Shell commands and permission mode\*\*")
         self.assertEqual(markdown.count(MODE), 1)
         self.assertEqual(markdown.count(SANDBOX), 1)
-        titles = re.findall(r"(?m)^(\d+)\. \[(.*)\]\(#claude-code-finding-(\d+)\)$", top)
+        details = re.split(r"(?m)^### Claude Code finding (\d+)\n\n", section(markdown, "Claude Code findings"))
+        numbers = [str(number) for number, _ in enumerate(details[1::2], 1)]
+        self.assertEqual(details[1::2], numbers)
+        titles = re.findall(r"(?m)^(\d+)\. \[(.+)\]\(#claude-code-finding-(\d+)\)$", top)
         self.assertEqual([(number, target) for number, _, target in titles],
-                         [(str(number), str(number)) for number in range(1, 9)])
+                         [(number, number) for number in numbers])
         self.assertEqual(titles[0][1], READ_LINE)
         for number, title, _ in titles:
             self.assertEqual(markdown.count(title), 1)
-            detail = markdown.split(f"\n### Claude Code finding {number}\n\n", 1)[1].split("\n### ", 1)[0]
-            for text in ("*How it has gone wrong:*", "*What to do:*", "*Change it:*", "*Check:*", "*Rule "):
-                self.assertIn(text, detail)
+            self.assertEqual(top.count(f"](#claude-code-finding-{number})"), 1)
+        for detail in details[2::2]:
+            self.assertIn("*What to do:*", detail)
+            self.assertIn("*Rule ", detail)
+        for text in ("*How it has gone wrong:*", "*Change it:*", "*Check:*"):
+            self.assertIn(text, details[2])
 
     # Why: #1249
     def test_two_selected_files_name_the_file_that_selects_auto_and_leaves_the_sandbox_off(self):

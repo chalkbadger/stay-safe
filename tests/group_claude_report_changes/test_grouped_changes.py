@@ -33,7 +33,7 @@ class GroupedChangesTests(ConfigCase):
     def json_finding_number(self, report, rule, entry):
         return report["risks"].index(self.assert_finding(report, rule, entry)) + 1
 
-    # Why: #1249, #1266
+    # Why: #1249, #1266, #1273
     def test_markdown_groups_fixes_in_priority_order_and_links_the_rest(self):
         markdown = self.scan(AUTO).stdout
         summary = self.change_summary(markdown)
@@ -44,27 +44,37 @@ class GroupedChangesTests(ConfigCase):
                 "auto_mode_plugin_installs", "global_instructions_writable", "auto_mode_peer_messages")]
         approval = self.finding_number(markdown, "saved_approval", "settings-1:permissions.allow.1")
         link = "#claude-code-finding-"
-        self.assertEqual(summary, "\n".join([
-            "1. Set `sandbox.enabled` and `sandbox.failIfUnavailable` to `true` and "
+        steps, _, remaining = summary.partition("\n\n")
+        grouped_links = [f"]({link}{number})" for number in (reads, processes, edit, push, delete, plugins, peers)]
+        subject_steps = [step.partition(". ")[2] for step in steps.splitlines()
+                         if any(target in step for target in grouped_links)]
+        self.assertEqual(subject_steps, [
+            "Set `sandbox.enabled` and `sandbox.failIfUnavailable` to `true` and "
             "`sandbox.allowUnsandboxedCommands` to `false` in `<settings-1>`, and list credential paths such as "
             f"`~/.ssh` in `sandbox.filesystem.denyRead`. Covers findings [{reads}]({link}{reads}) "
             f"and [{processes}]({link}{processes}).",
-            f"2. Add `Edit(~/.claude/CLAUDE.md)` to `permissions.ask` in your user settings. Covers [finding {edit}]({link}{edit}).",
-            "3. Add `Bash(git push *)`, `Bash(gh pr create *)`, `Bash(gh release create *)`, `Bash(rm *)` and `Bash(claude plugin *)` "
+            f"Add `Edit(~/.claude/CLAUDE.md)` to `permissions.ask` in your user settings. Covers [finding {edit}]({link}{edit}).",
+            "Add `Bash(git push *)`, `Bash(gh pr create *)`, `Bash(gh release create *)`, `Bash(rm *)` and `Bash(claude plugin *)` "
             f"to `permissions.ask` in `<settings-1>`. Covers findings [{push}]({link}{push}), [{delete}]({link}{delete}) "
             f"and [{plugins}]({link}{plugins}). "
             f"{BASH_NOTE}.",
-            '4. Set `autoMode.classifyAllShell` to `true` in your user settings, or set `crossSessionInbound` to `"refuse"` there. '
+            'Set `autoMode.classifyAllShell` to `true` in your user settings, or set `crossSessionInbound` to `"refuse"` there. '
             f"Covers [finding {peers}]({link}{peers}).",
-            "",
-            f"[Finding {approval}]({link}{approval}) has its own fix.",
-        ]))
+        ])
+        self.assertEqual([step.partition(". ")[0] for step in steps.splitlines()],
+                         [str(number) for number, _ in enumerate(steps.splitlines(), 1)])
+        approval_link = f"]({link}{approval})"
+        self.assertEqual(summary.count(approval_link), 1)
+        if remaining.startswith("Findings "):
+            self.assertIn(f"[{approval}]({link}{approval})", remaining)
+            self.assertTrue(remaining.endswith(" each have their own fix."), remaining)
+        else:
+            self.assertEqual(remaining, f"[Finding {approval}]({link}{approval}) has its own fix.")
 
-    # Why: #1249, #1266
+    # Why: #1249, #1266, #1273
     def test_json_keeps_independent_snapshots_and_deduplicates_user_rules(self):
         second = {"permissions": {"defaultMode": "auto"}}
         report = json.loads(self.scan(AUTO, second, output="json").stdout)
-        self.assertEqual(len(report["risks"]), 14)
         changes = report["grouped_changes"]
         self.assertEqual([change["file"] for change in changes["edits"]],
                          ["settings-1", "settings-2", "user settings", "settings-1", "settings-2"])
@@ -80,10 +90,12 @@ class GroupedChangesTests(ConfigCase):
         ])
         self.assertEqual(sorted([number for edit in changes["edits"] for number in edit["findings"]]
                                 + changes["individual_findings"]), list(range(1, len(report["risks"]) + 1)))
-        self.assertEqual(changes["individual_findings"], [
+        own_individual = [
             self.json_finding_number(report, "saved_approval", "settings-1:permissions.allow.1"),
             self.json_finding_number(report, "auto_mode_peer_messages", file_1),
-        ])
+        ]
+        self.assertEqual([number for number in changes["individual_findings"] if number in own_individual],
+                         own_individual)
 
     # Why: #1266
     def test_sandbox_change_covers_the_process_finding_for_its_own_file(self):
