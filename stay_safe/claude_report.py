@@ -58,7 +58,7 @@ from .claude_report_sandbox import (
     project_place, sandbox_off_sources, sandbox_project_env, sandbox_read_blocks, sandbox_setting,
     socket_risks, unread_settings, whole_bash_deny,
 )
-from .claude_report_setup import (
+from .claude_report_configuration import (
     auto_continue, auto_memory, CLOUD_CONTEXT, CLOUD_SCOPE, COMPUTER_USE_ADVICE, computer_use_headline,
     explain_workspace_trust, gap_blocks, INHERITED_CREDENTIALS_INCIDENT, managed_access_risk,
     MANAGED_HELPER_LIMIT, managed_policy_markdown, managed_policy_report, MANAGED_POLICY_SCOPE,

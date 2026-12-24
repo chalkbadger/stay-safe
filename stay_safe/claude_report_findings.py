@@ -33,7 +33,7 @@ from .claude_report_permissions import (
     ENV_UNSURE, HOSTS_DOMAIN_LISTS, HOSTS_MANAGED_SETTING, RELEASE_EXPLANATION, RELIANCE_HOW,
 )
 from .claude_report_sandbox import sandbox_setting, whole_bash_deny
-from .claude_report_setup import COMPUTER_USE_REACH, STARTUP_HOW, WINDOWS_MANAGED_RULES
+from .claude_report_configuration import COMPUTER_USE_REACH, STARTUP_HOW, WINDOWS_MANAGED_RULES
 
 
 def connection_positions(positions):
