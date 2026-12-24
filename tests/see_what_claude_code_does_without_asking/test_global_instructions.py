@@ -53,14 +53,14 @@ class GlobalInstructions(ConfigCase):
             with self.subTest(mode=mode):
                 self.assertEqual(self.findings(self.selected({"permissions": {"defaultMode": mode}})), [])
 
-    # Why: #955
+    # Why: #955, #1231
     def test_unset_mode_warns_about_built_in_auto_in_discovery_and_selected_snapshots(self):
         home = agent_home(self.root, claude="{}")
         for output in ("markdown", "json"):
             with self.subTest(output=output):
                 run = run_home(home, "--agent", "claude", "--format", output, cwd=self.root)
                 self.assertIn(run.returncode, (0, 2), run.stderr)
-                for rendered, anchor in ((run.stdout, "settings-1:sandbox.enabled"),
+                for rendered, anchor in ((run.stdout, "settings-1:permissions.defaultMode"),
                                          (render(self.selected({}), output), "settings-1:permissions.defaultMode")):
                     if output == "json":
                         findings = self.findings(json.loads(rendered))
