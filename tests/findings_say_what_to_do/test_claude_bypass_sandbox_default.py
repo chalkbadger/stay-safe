@@ -8,16 +8,21 @@ from tests.support import ConfigCase, section
 RULE = "commands_without_prompts"
 ENTRY = "settings-1:permissions.defaultMode"
 OVERRIDES = "Check .claude/settings.local.json, --settings and managed settings for overrides."
+KNOWN_OVERRIDE_ADVICE = ("Before switching to default, check .claude/settings.local.json, --settings and managed "
+                         "settings for sandbox.autoAllowBashIfSandboxed overrides.")
 BEFORE = "can still leave eligible sandboxed Bash commands running without a prompt before v2.1.324"
 AFTER = "From v2.1.324, the default uses regular permission checks"
 
 
 @skipUnless(NATIVE_PLATFORM, "native Claude Code launcher")
 class ClaudeBypassSandboxDefaultAdvice(ConfigCase):
-    def settings(self, fixture, **sandbox):
+    def settings(self, fixture, *, deny=(), **sandbox):
+        permissions = {"defaultMode": "bypassPermissions"}
+        if deny:
+            permissions["deny"] = list(deny)
         path = fixture.home / ".claude/settings.json"
         path.write_text(json.dumps({
-            "permissions": {"defaultMode": "bypassPermissions"},
+            "permissions": permissions,
             "sandbox": {"enabled": True, "allowUnsandboxedCommands": False, **sandbox},
         }), encoding="utf-8")
         return path
@@ -49,9 +54,21 @@ class ClaudeBypassSandboxDefaultAdvice(ConfigCase):
                 self.assertEqual(report["scope"].count(note), 1)
                 self.assertEqual(markdown.count(note), 1)
                 for finding in (explanation, section(markdown, "Claude Code findings")):
-                    self.assertIn(OVERRIDES, finding)
+                    self.assertIn(KNOWN_OVERRIDE_ADVICE, finding)
                     self.assertNotIn(BEFORE, finding)
                     self.assertNotIn(AFTER, finding)
+
+    # Why: #1519
+    def test_bypass_keeps_the_whole_bash_deny_advice_with_a_known_launcher(self):
+        fixture = NativeLauncherFixture(self.root)
+        fixture.point_to(fixture.executable(fixture.versions / "2.1.323"))
+        self.settings(fixture, deny=["Bash"])
+        report, explanation, markdown = self.reports(fixture, status=0)
+        self.assertTrue(any("defaults to `true` and automatically approves eligible sandboxed Bash commands"
+                            in note for note in report["scope"]))
+        for finding in (explanation, section(markdown, "Claude Code findings")):
+            self.assertIn("If the settings checked apply after the mode change, rule 1 in permissions.deny "
+                          "keeps Bash blocked, including sandboxed commands.", finding)
 
     # Why: #1519
     def test_bypass_keeps_the_two_release_explanation_when_the_default_is_unresolved(self):

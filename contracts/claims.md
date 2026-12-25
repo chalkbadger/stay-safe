@@ -752,7 +752,8 @@ Tests: [test_claude_advice.py](../tests/findings_say_what_to_do/test_claude_advi
 ### Bypass advice when Bash sandboxing is enabled
 Tests: [test_claude_bypass_sandbox_default.py](../tests/findings_say_what_to_do/test_claude_bypass_sandbox_default.py)
 
-- With a known native launcher and no explicit Bash auto-approval setting, I see the applicable default once and still see where to check for overrides. <!-- test_claude_bypass_sandbox_default.py::test_bypass_report_states_the_known_sandbox_default_once_and_keeps_override_checks -->
+- With a known native launcher and no explicit Bash auto-approval setting, I see the applicable default once and see where to check for Bash auto-approval overrides before switching to default. <!-- test_claude_bypass_sandbox_default.py::test_bypass_report_states_the_known_sandbox_default_once_and_keeps_override_checks -->
+- With a known native launcher and a rule denying all Bash, the finding says that rule keeps Bash blocked after switching modes if the checked settings apply. <!-- test_claude_bypass_sandbox_default.py::test_bypass_keeps_the_whole_bash_deny_advice_with_a_known_launcher -->
 - When the report cannot establish the default, I still see the release boundary in the bypass finding. <!-- test_claude_bypass_sandbox_default.py::test_bypass_keeps_the_two_release_explanation_when_the_default_is_unresolved -->
 - When Bash auto-approval is explicitly set, the bypass finding follows that setting. <!-- test_claude_bypass_sandbox_default.py::test_bypass_keeps_advice_for_explicit_sandbox_approval_with_a_known_launcher -->
 
