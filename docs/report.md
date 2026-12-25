@@ -133,11 +133,14 @@ Suppose you want Claude Code to check a tool call before it runs. If your `PreTo
 
 ## The order of findings
 
-Each rule belongs to one group, fixed by what the rule's condition removes, as its
-cited incidents show. See the [rule index](rules.md) for each rule's incidents. The list and the detailed findings follow the rows below from
-top to bottom; inside a rule, findings follow the order of the files, then the
-setting name. A group with no findings is left out. The order is not a score, and
-the JSON report keeps its own order.
+The first four groups order settings findings by what their conditions remove, as
+their cited incidents show. The Claude Code release advisory follows those groups
+when the version read from the launcher falls in the advisory's published affected
+range. See the [rule index](rules.md) for the evidence behind each rule.
+
+The list and the detailed findings follow the rows below from top to bottom.
+Within a rule, findings follow file order, then setting name. The report leaves
+out groups with no findings. The JSON report keeps its own order.
 
 | Group | Heading in the report | Rule |
 | --- | --- | --- |
@@ -194,6 +197,7 @@ the JSON report keeps its own order.
 | 3 | Network access, credentials, and connected tools | `kubernetes_mcp_kubeconfig` |
 | 3 | Network access, credentials, and connected tools | `mcp_read_only_warning` |
 | 4 | Something else has to be tampered with first | `configured_program` |
+| 5 | Claude Code release advisory | `claude_code_release_advisory` |
 | Not ranked | Based on Codex's source code and not yet seen in a live run, so stay-safe has no basis to rank these. That does not make them minor. | `self_described_tools`<br>`writable_project_settings` |
 
 ## Entry IDs
@@ -359,6 +363,8 @@ The report's "can't see" section summarizes these limits. In full
   environment network policy, setup scripts and organization policy are outside this scan.
 
 ### Claude Code launch and permissions
+
+- [Native launcher version and advisory check](../harnesses/claude-code.md#native-launcher-version)
 
 - A scan with --config checks the selected files. It leaves Claude Code start-up flags unchecked.
 - Other launch options, such as `--settings`, `--allowedTools` and `--mcp-config`, go unchecked.

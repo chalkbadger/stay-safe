@@ -96,6 +96,16 @@ Claude Code combines rules across its settings files and can apply session overr
 | File format | Settings files are JSON. `NaN`, `Infinity` and `-Infinity`, which Python's JSON reader accepts, are invalid values. | [JSON settings] |
 | Spend limits | The [settings index][Settings index] lists no key that caps spending, so the settings files stay-safe reads can't limit what Claude Code spends. Where a limit is set depends on how you pay: on a Pro, Max or Ultra plan, the monthly spend limit in claude.ai **Settings > Usage**; on a Team or Enterprise plan, spend limits in the organization's admin settings; with the Claude Console, workspace spend limits; on Amazon Bedrock, Google Cloud's Agent Platform or Microsoft Foundry, the cloud's own budget controls. `--max-budget-usd` and `--max-turns` apply only in print mode (`claude -p`), and stay-safe leaves those flags unchecked. Reports in [I51](../incidents.md#i51-agent-created-recurring-job-cost-about-630-overnight), [I52](../incidents.md#i52-unattended-goal-loop-used-most-of-a-days-usage), [I73](../incidents.md#i73-auto-continue-restarted-an-unapproved-six-agent-workflow) and [I36](../incidents.md#i36-paid-api-key-in-the-environment-used-without-asking) describe the loss. | [Subscription spend limit], [Spend caps by setup], [Console spend limits], [Cloud spend controls], [Print-mode spend flags] |
 
+## Native launcher version
+
+On macOS and Linux, the native installer manages `~/.local/bin/claude` as a
+symbolic link into `~/.local/share/claude/versions/`, with the release number as
+the executable's filename. The scan uses the first executable `claude` on its
+PATH and checks that layout. Shell aliases and other terminals can select a
+different executable. An unknown launcher version appears as a coverage note.
+[Native launcher layout](https://github.com/pleaseai/claude-code-docs/blob/53c38741671dca929d8b716d302cabbf32d2aed0/docs/setup.md#L210-L231) ·
+[Inspection evidence](../contracts/claims.md#claude-code-native-launcher-version)
+
 ## Session start-up flags
 
 Claude Code sets `CLAUDECODE=1` in subprocesses it launches, and its IDE extensions also set it in their integrated terminals. In discovery, stay-safe uses that marker to look for the nearest native Claude Code process in the scan's parent chain on Linux or macOS. Older launches through Node go unchecked. See [report coverage for launch flags](../contracts/claims.md#claude-code-session-start-up-flags). It leaves the current mode, other launches, and the mode selected by your settings or policy to other checks. [Claude Code environment variables][startup marker] ([pinned copy][startup marker pinned])
