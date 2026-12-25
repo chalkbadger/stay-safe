@@ -377,6 +377,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                 entry["facts"]["failure_context"] = LOCAL_FAILURE_CONTEXT
     user_sources = [source for source, scope in source_scopes.items() if scope == "user"]
     user_bypass_disabled = discovered and not cloud and bypass_turned_off(by_id, user_sources)
+    version, launcher_scope, launcher_risks = claude_launcher.inspect() if check_launcher else (None, {}, [])
+    sandbox_default_noted = version is not None and any(gap.endswith(": " + AUTO_APPROVAL_UNSET) for gap in gaps)
     for risk in risks:
         entry = by_id[risk["entry"]]
         risk["configured_evidence"] = list(entry["observations"])
@@ -577,7 +579,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                 risk["_mode"] = "bypassPermissions"
                 risk["_export_notes"] = ("This file selects bypassPermissions.",)
                 risk["explanation"] = (PROJECT_BYPASS_VERSION
-                                       + sandbox_mode_change(source, by_id, gaps, discovered_files, project_unread)
+                                       + sandbox_mode_change(source, by_id, gaps, discovered_files, project_unread,
+                                                             sandbox_default_noted=sandbox_default_noted)
                                        + " " + WHY[risk["rule"]])
                 reliance = (discovered and not cloud and source_scopes.get(source) == "user"
                             and project_reliance(by_id, gaps, source_scopes, competing_rules, bool(mcp_files),
@@ -723,7 +726,6 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     startup_scope, startup_risks, startup_gaps = claude_startup.inspect(discovered)
     risks.extend(startup_risks)
     gaps.extend(startup_gaps)
-    version, launcher_scope, launcher_risks = claude_launcher.inspect() if check_launcher else (None, {}, [])
     launcher_notes = []
     if version:
         if (claude_launcher.release_key(version) < claude_launcher.release_key(HOOK_FAILURE_RELEASE)
@@ -737,7 +739,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                 advisory["explanation"] += f" The advisory fix shipped in `{claude_launcher.FIXED}`."
             else:
                 launcher_notes.append(f"{upgrade} Then set the hook to block on failure.")
-        if any(gap.endswith(": " + AUTO_APPROVAL_UNSET) for gap in gaps):
+        if sandbox_default_noted:
             gaps = [gap for gap in gaps if not gap.endswith(": " + AUTO_APPROVAL_UNSET)]
             if claude_launcher.release_key(version) < (2, 1, 324):
                 effect = "defaults to `true` and automatically approves eligible sandboxed Bash commands"
