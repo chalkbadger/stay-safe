@@ -93,10 +93,7 @@ def sentence_counts(text, *, prose_only=False):
 
 
 def measure(checkout, fixture):
-    env = os.environ.copy()
-    for name in ("CLAUDE_CONFIG_DIR", "CLAUDE_CODE_REMOTE", "CLAUDE_CODE_PLUGIN_CACHE_DIR",
-                 "CODEX_HOME", "PYTHONPATH"):
-        env.pop(name, None)
+    env = {name: os.environ[name] for name in ("PATH", "SYSTEMROOT") if name in os.environ}
     with TemporaryDirectory() as home:
         env.update(HOME=home, USERPROFILE=home, PYTHONIOENCODING="utf-8")
         if fixture.is_dir():

@@ -61,6 +61,14 @@ class Pushes(ConfigCase):
                 self.assertIn(RELEASE_ASK, text)
                 self.assertNotIn(",,", text)
 
+    # Why: #1428
+    def test_merge_ask_rule_keeps_the_release_decision_in_the_combined_finding(self):
+        for rules in ([MERGE_ASK], [MERGE_ASK, PUSH_COVERING[0]], [MERGE_ASK, PR_COVERING[0]]):
+            with self.subTest(rules=rules):
+                report = self.selected({"permissions": {"defaultMode": "auto", "ask": rules}})
+                risk, = self.pushes(report)
+                self.assertIn(RELEASE_DECISION, risk["explanation"])
+
     # Why: #1422
     def test_github_ask_limit_names_only_uncovered_actions_once(self):
         actions = ((PR_ASK.strip("`"), "opening pull requests"),

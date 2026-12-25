@@ -214,6 +214,21 @@ class ReportSizeTests(unittest.TestCase):
         self.assertIn("Cloud threads in projects skip this file's hooks and permission rules.", markdown)
         self.assertIn("The script file this hook runs is missing", markdown)
 
+    # Why: #1428
+    def test_discovery_fixture_metrics_ignore_the_callers_claude_code_marker(self):
+        env = os.environ.copy()
+        env.pop("CLAUDECODE", None)
+        rows = []
+        for caller_env in (env, {**env, "CLAUDECODE": "1"}):
+            result = subprocess.run(
+                [sys.executable, str(ROOT / "scripts" / "report_size.py")], cwd=ROOT,
+                env=caller_env, capture_output=True, encoding="utf-8", timeout=60,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            row, = [line for line in result.stdout.splitlines() if line.startswith("| cc-discovery |")]
+            rows.append(row)
+        self.assertEqual(rows[0], rows[1])
+
     # Why: #1301, #1422, #1423
     def test_comparison_reports_a_discovery_only_change_under_its_fixture(self):
         with TemporaryDirectory() as directory:
