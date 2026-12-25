@@ -86,6 +86,7 @@ import sys
 
 def trap(event, args):
     if event in %r or (event == "open" and isinstance(args[0], (str, bytes))
+                       and not args[2] & os.O_DIRECTORY
                        and os.path.basename(os.fsdecode(args[0])) == "agent-launch-guard"):
         raise RuntimeError("unexpected action: " + event)
 
