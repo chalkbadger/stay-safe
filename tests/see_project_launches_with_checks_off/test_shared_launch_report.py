@@ -59,6 +59,8 @@ class SharedLaunchReportTests(DirectLaunchCase):
                         self.assertIn(f"Remove `{flag}` from this launch and scan again.", risk["advice"])
                         self.assertIn(f"{position} `{name}`", markdown)
                         self.assertIn(f"Remove `{flag}`", markdown)
+                    if "helper.sh" in locations:
+                        self.assertIn("Referenced from Script 2 in `package.json`, Line 3 of `Makefile`.", markdown)
                     self.assertEqual(markdown.count(CONTEXT), bool(locations))
                     self.assertEqual(markdown.count(f"[{INCIDENT}]("), bool(locations))
                     self.assertEqual(markdown.count("permissions.disableBypassPermissionsMode"),
@@ -68,3 +70,31 @@ class SharedLaunchReportTests(DirectLaunchCase):
                 self.assertEqual(combined.returncode, 0, combined.stderr)
                 self.assertEqual(combined.stdout.count(CONTEXT), bool(locations))
                 self.assertNotIn(SOURCE_MARKER, combined.stdout)
+
+    # Why: #1463
+    def test_two_options_on_one_line_share_a_location_with_both_repairs(self):
+        path = self.project / "Makefile"
+        other = "--permission-mode=bypassPermissions"
+        command = f"check:\n\tclaude {CLAUDE_OPTION} {other} -p {SOURCE_MARKER}\n"
+        path.write_text(command, encoding="utf-8")
+        for agent in ("codex", "claude"):
+            with self.subTest(agent=agent):
+                findings = self.findings(agent)
+                self.assertEqual(len(findings), 1)
+                risk, = findings
+                self.assertEqual(risk["entry"], "project-Makefile:launch-1")
+                self.assertEqual(risk["related_entries"], ["project-Makefile:launch-2"])
+                for flag in (CLAUDE_OPTION, other):
+                    self.assertIn(f"Remove `{flag}` from this launch and scan again.", risk["advice"])
+                report = json.loads(self.scan_project(agent, "sarif"))["runs"][0]
+                result, = [item for item in report["results"] if item["ruleId"] == RULE]
+                self.assertEqual([location["fullyQualifiedName"]
+                                  for location in result["locations"][0]["logicalLocations"]],
+                                 [risk["entry"], *risk["related_entries"]])
+                path.write_text(command.replace(CLAUDE_OPTION, ""), encoding="utf-8")
+                remaining, = self.findings(agent)
+                self.assertNotIn(CLAUDE_OPTION, remaining["advice"])
+                self.assertIn(f"Remove `{other}`", remaining["advice"])
+                path.write_text(command.replace(CLAUDE_OPTION, "").replace(other, ""), encoding="utf-8")
+                self.assertEqual(self.findings(agent), [])
+                path.write_text(command, encoding="utf-8")
