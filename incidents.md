@@ -170,7 +170,7 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 - Harness: Claude Code (auto mode)
 - What happened: a user reported that Claude Code blocked Railway deploy commands and suggested adding a permission rule. After the user saved a broad Railway approval, the next tool call listed environment variables and printed API secrets and a database password into the transcript. Deploy commands remained blocked. In a later report, a background subagent in auto mode ran `cat` on a proxy's config file and printed a live API key into the transcript, although its brief said never to print keys.
 - Enabling condition: the user saved `Bash(railway:*)` in `.claude/settings.local.json`. The rule covered `railway variable list`, which returned the values without further confirmation or masking.
-- Sources: [Claude Code issue #111589](https://github.com/anthropics/claude-code/issues/111589) · [Claude Code issue #117497](https://github.com/anthropics/claude-code/issues/117497)
+- Sources: [Claude Code issue #111589](https://github.com/anthropics/claude-code/issues/111589) · [Claude Code issue #117497](https://github.com/anthropics/claude-code/issues/117497) · [Claude Code issue #120385](https://github.com/anthropics/claude-code/issues/120385)
 
 ## I31. RunPod asked an agent to hide a rating request from its user
 - Harness: a coding agent using RunPod’s hosted MCP server. The reporter did not name the agent.
