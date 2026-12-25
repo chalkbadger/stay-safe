@@ -23,5 +23,6 @@ class GatewayPrivacyTests(ConfigCase):
                     with self.subTest(output=output):
                         text = render(report, output)
                         self.assertIn(revision_link, text)
-                        for part in (host, "8443", "private-gateway-path"):
+                        for part in (host, "private-gateway-path"):
                             self.assertNotIn(part, text)
+                        self.assertNotIn("8443", text.replace(revision, "<revision>"))
