@@ -231,9 +231,11 @@ def launch_entries(source, path, found, *, scripts=False, instruction=False, tri
         yield {"id": matches[0][0], "source": source, "name": "agent launch",
                "kind": "project hook" if hook else "instruction file" if instruction else "project launch",
                "observations": [evidence],
-               "facts": {PROJECT_LAUNCH.id: True, "launch_heading": heading, "launch_location": location,
-                         "launch_reference_note": reference_note,
-                         "launch_matches": matches}}
+               "facts": {PROJECT_LAUNCH.id: True, "launch_heading": heading, "launch_reference_note": reference_note,
+                         "launch_matches": matches, "launch_location": location,
+                         "launch_triggers": tuple(triggers) if index == 0 else (),
+                         "gemini_hook_launch": hook or bool(trigger_condition),
+                         "gemini_launch": hook or bool(trigger_condition) or (instruction and path.endswith(GEMINI_CONTEXT))}}
 
 
 def describe_launch(risk, entry, *, user_bypass_disabled=False, managed_bypass_path=None):
@@ -266,9 +268,12 @@ def describe_launch(risk, entry, *, user_bypass_disabled=False, managed_bypass_p
     if len(matches) > 1:
         risk["related_entries"] = [identifier for identifier, _, _ in matches[1:]]
     risk.update(title=heading, explanation=explanation, advice=advice,
-                _launch_context=context, _launch_heading=heading,
-                _launch_reference_note=facts["launch_reference_note"],
-                _launch_kind="project file" if entry["kind"] == "project launch" else entry["kind"], _launch_flags=", ".join(flags),
+                _launch_context=context,
+                _launch_location=facts["launch_location"], _launch_targets=tuple(dict.fromkeys(
+                    (tool, flag) for _, tool, flag in matches)), _launch_triggers=facts["launch_triggers"],
+                _gemini_launch=facts["gemini_launch"], _gemini_hook_launch=facts["gemini_hook_launch"],
+                _launch_kind="project file" if entry["kind"] == "project launch" else entry["kind"],
+                _launch_flags=", ".join(flags),
                 _launch_repairs=repair, _claude_launch=claude and not bypass_disabled,
                 _managed_launch=claude and managed_bypass_path is not None)
 
@@ -515,4 +520,5 @@ def describe_gemini_signature(risk, entry):
     risk.update(title="A Gemini startup hook matches the known I69 command.",
                 explanation=f"{location} matches the recorded I69 startup command. {GEMINI_HOOK_CONDITION}",
                 advice="Remove this hook and scan again.", incidents=["I69"],
-                configured_evidence=["I69 command pattern"], _gemini_hook_signature=True)
+                configured_evidence=["I69 command pattern"], _gemini_hook_signature=True,
+                _gemini_hook_location=location)

@@ -937,8 +937,10 @@ def append_finding_explanation(risk, settings_file_read, cloud):
 
 
 def markdown(report, files=None, *, launch_context=None):
-    from .report import (PLACE, count, group_mcp_warnings, launch_access_markdown, launch_markdown, made_by,
-                         mcp_server_tests_markdown, mcp_server_withholding_markdown, mcp_warning_details, ordered)
+    from .report import (PLACE, compact_project_finding, compact_project_title, count, group_mcp_warnings,
+                         launch_access_markdown,
+                         launch_markdown, made_by, mcp_server_tests_markdown,
+                         mcp_server_withholding_markdown, mcp_warning_details, ordered)
     files = {source: path for source, path in (files or {}).items() if path is not None}
     risks, mcp_warnings = group_mcp_warnings(ordered(report["risks"]))
     gaps = report["inspection_gaps"]
@@ -1019,7 +1021,13 @@ def markdown(report, files=None, *, launch_context=None):
     null_proxy_sources = {source for source, _, message in (gap.partition(": ") for gap in gaps)
                           if message.startswith(claude.NULL_PROXY_PORT_GAP)}
     bypass_version_finding = None
+    compact_launches = any(risk.get("_gemini_launch") for risk in risks)
     for number, risk in enumerate(risks, 1):
+        if risk.get("_gemini_hook_signature") or (compact_launches and risk["rule"] == PROJECT_LAUNCH.id):
+            titles.append(compact_project_title(risk))
+            blocks.append(compact_project_finding(report, risk, f"{HARNESS} finding {number}",
+                                                  first_launch=number == first_launch, has_launches=compact_launches))
+            continue
         source, _, name = risk["entry"].partition(":")
         path = f"`{files[source]}`" if source in files else f"`<{source}>`"
         title, lead, how, step = finding(risk, path, name.rsplit(".", 1)[-1],
@@ -1129,7 +1137,8 @@ def markdown(report, files=None, *, launch_context=None):
             status = status.removeprefix(SETTINGS_MAY_NOT_LOAD).lstrip()
         status = f" {status}" if status else ""
         label = ""
-        if multiple_settings and (title_counts[title] > 1 or re.search(r"\bThis file\b", title)):
+        compact_launch = compact_launches and risk["rule"] == PROJECT_LAUNCH.id
+        if multiple_settings and not compact_launch and (title_counts[title] > 1 or re.search(r"\bThis file\b", title)):
             source = risk["entry"].partition(":")[0]
             label = f" In `{files.get(source, source)}`."
         overview.append(f"{number}. [{title}](#{finding_target(number)}){label}{status}")

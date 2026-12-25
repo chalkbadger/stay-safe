@@ -1,6 +1,7 @@
 import json
+import re
 
-from tests.project_launch_support import DirectLaunchCase, SOURCE_MARKER
+from tests.project_launch_support import DirectLaunchCase, SOURCE_MARKER, formatted_scan
 
 
 SETTINGS = ".gemini/settings.json"
@@ -33,7 +34,21 @@ class GeminiProjectTests(DirectLaunchCase):
                     for location in locations:
                         self.assertIn(location, report)
                     self.assertIn("Gemini CLI", report)
-                    self.assertIn(f"Remove `{OPTION}`", report)
+                    if output == "markdown":
+                        self.assertEqual(report.count("Remove each listed option from its launch and scan again."), 1)
+                        self.assertEqual(report.count("This source can start an agent with its checks off."), 1)
+                        self.assertEqual(report.count("Gemini runs enabled, trusted hooks on matching events."), 1)
+                        for location in locations:
+                            self.assertEqual(report.count(location), 1)
+                            line, = [line for line in report.splitlines() if location in line]
+                            self.assertIn(f"Gemini CLI (`{OPTION}`)", line)
+                        targets = re.findall(r"(?m)^\d+\. \[Project launch with checks off\]\(#([^)]*)\)$", report)
+                        self.assertEqual(len(set(targets)), 2)
+                        _, html = formatted_scan(self.home, agent, self.project)
+                        for target in targets:
+                            self.assertIn(f'id="{target}"', html)
+                    else:
+                        self.assertIn(f"Remove `{OPTION}`", report)
                     self.assertIn("project hook", report)
                 self.write_hooks(f"gemini {SOURCE_MARKER}")
                 finding, = self.findings(agent)
@@ -56,7 +71,11 @@ class GeminiProjectTests(DirectLaunchCase):
                 self.assertIn(f"`{HOOK}` in `{SETTINGS}`", markdown)
                 self.assertIn(f"`hooks.SessionStart[0].hooks[1]` in `{SETTINGS}`", markdown)
                 self.assertIn("Script 1 in `package.json`", markdown)
-                self.assertIn(f"Remove `{OPTION}`", markdown)
+                self.assertEqual(markdown.count("Remove each listed option from its launch and scan again."), 1)
+                self.assertEqual(markdown.count("Gemini runs enabled, trusted hooks on matching events."), 1)
+                line, = [line for line in markdown.splitlines() if "Line 2 of `check.sh`" in line]
+                self.assertIn(f"Gemini CLI (`{OPTION}`)", line)
+                self.assertIn(f"`{HOOK}` in `{SETTINGS}`", line)
                 script.write_text(f"gemini {SOURCE_MARKER}\n", encoding="utf-8")
                 self.assertEqual(self.findings(agent), [])
 
