@@ -19,13 +19,13 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ReportSizeTests(unittest.TestCase):
-    # Why: #1234, #1239
+    # Why: #1234, #1239, #1407
     def test_reports_all_fixture_metrics_and_totals_with_optional_base_differences(self):
         script = ROOT / "scripts" / "report_size.py"
         self.assertTrue(script.is_file(), "The report-size command is missing")
         fixtures = [
             "cc-auto.json", "cc-bypass.json", "cc-default.json", "cc-discovery", "cc-hooks-mcp.json",
-            "cc-http-hook-allowlist.json", "cc-pretool-hooks.json", "codex-default.toml", "codex-ww.toml",
+            "cc-http-hook-allowlist.json", "cc-pretool-hooks.json", "codex-default.toml", "codex-profile.toml", "codex-ww.toml",
         ]
         columns = [
             "Characters", "Findings", "Not checked items", "Repeated sentences",

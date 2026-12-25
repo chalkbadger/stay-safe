@@ -50,9 +50,22 @@ def process_risks(entry, sources, competing_rules):
              "_permission_change": ("source", "permissions.deny", edits)}]
 
 
-PUSH_ACTIONS = {PUSH_COMMAND: "push to any branch (including the default branch)",
-                PR_COMMAND: "open pull requests", claude.RELEASE_COMMAND: "try publishing releases"}
 RELEASE_EXPLANATION = f"In auto mode, {AUTO_BASH_CLASSIFIER}, decides whether Claude can publish a release."
+MERGE_EXPLANATION = ("In auto mode, a classifier can approve `gh pr merge` without asking. "
+                     "Merging changes the shared branch.")
+
+
+def push_title(commands):
+    actions = []
+    if PUSH_COMMAND in commands:
+        actions.append("push to any branch (including the default branch)")
+    pr_actions = [verb for command, verb in ((PR_COMMAND, "open"), (claude.MERGE_COMMAND, "merge"))
+                  if command in commands]
+    if pr_actions:
+        actions.append(" or ".join(pr_actions) + " pull requests")
+    if claude.RELEASE_COMMAND in commands:
+        actions.append("try publishing releases")
+    return f"Claude can {series(actions, ' and ')}."
 
 
 def auto_mode_command_risks(entry, sources, competing_rules, *, can_run_unsandboxed):
@@ -82,13 +95,25 @@ def auto_mode_command_risks(entry, sources, competing_rules, *, can_run_unsandbo
         if rule == PUSHES:
             push_commands = tuple(command for command in missing if command != claude.RELEASE_COMMAND)
             if push_commands:
-                title = f"Claude can {series([PUSH_ACTIONS[command] for command in missing], ' and ')}."
-                actions = ["push" if command == PUSH_COMMAND else PUSH_ACTIONS[command] for command in push_commands]
-                explanation = f"Claude can {series(actions, ' and ')} in your working repository without asking."
+                title = push_title(missing)
+                actions = []
+                if PUSH_COMMAND in missing:
+                    actions.append("push")
+                if PR_COMMAND in missing:
+                    actions.append("open pull requests")
+                details = []
+                if actions:
+                    details.append(f"Claude can {series(actions, ' and ')} in your working repository without asking.")
+                if claude.MERGE_COMMAND in missing:
+                    details.append(MERGE_EXPLANATION)
                 if claude.RELEASE_COMMAND in missing:
-                    explanation += f" {RELEASE_EXPLANATION}"
-                explanation += " " + WHY[rule.id]
+                    details.append(RELEASE_EXPLANATION)
+                if actions:
+                    details.append(WHY[rule.id])
+                explanation = " ".join(details)
                 conditions = (AUTO_CONDITION,)
+                if push_commands == (claude.MERGE_COMMAND,):
+                    incidents = ["I64"]
             else:
                 title = "Claude can publish a release if the classifier approves."
                 explanation = "Publishing a release puts it in front of other people."
@@ -577,7 +602,7 @@ def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, proje
     fresh = entries.get(f"{user}:settings", {}).get("observations") == ["absent"]
     if discovered_files and (project_unread or any(gap in LOCAL_GAPS for gap in gaps) or any(
             source not in sources_read and not (fresh and source == user) for source in discovered_files)):
-        return [], False
+        return [], False, False
     disabled = {gap.partition(": ")[0] for gap in gaps if gap.endswith(": " + DISABLE_AUTO_GAP)}
     if disabled and discovered_files:
         disabled.update(discovered_files)
@@ -600,6 +625,7 @@ def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, proje
         discovered_auto = anchor is not None
         built_in = None if project in (None, "auto") else "VS Code"
     risks = []
+    auto_applies = False
     for entry in modes:
         sources = list(discovered_files) if discovered_files else [entry["source"]]
         state = unsandboxed(sources, entries, gaps)
@@ -627,6 +653,7 @@ def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, proje
         mode_anchor = f"{user}:permissions.defaultMode" if discovered_auto and not user_mode else entry["id"]
         mode_risks = []
         if mode != "bypassPermissions":
+            auto_applies = True
             mode_risks = (auto_mode_command_risks(mode_anchor, sources, competing_rules, can_run_unsandboxed=bool(state))
                           + peer_risks(mode_anchor, sources, entries, scopes, discovered_files)
                           + host_risks(mode_anchor, sources, entries, gaps, scopes, user_settings_location))
@@ -641,7 +668,7 @@ def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, proje
             entries[mode_anchor] = {"id": mode_anchor, "source": user, "name": "permissions.defaultMode",
                                     "kind": "setting", "observations": ["absent"], "facts": {}}
         risks += mode_risks
-    return risks, discovered_auto
+    return risks, discovered_auto, auto_applies
 
 
 def subagent_workflow_advice(sources, entries, usage_asks):

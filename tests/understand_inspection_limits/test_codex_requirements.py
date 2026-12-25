@@ -1,7 +1,9 @@
 import json
 import os
+from pathlib import Path
 import subprocess
 import sys
+from unittest import skipUnless
 from unittest.mock import patch
 
 from tests.codex_requirements import APPROVAL, FEATURE_REQUIREMENTS, LISTS, PLUGINS, PROFILES, SANDBOX, SOURCE
@@ -14,6 +16,33 @@ FOLDER_GAP = "System config folder: /etc/codex holds Codex configuration that wa
 
 
 class CodexRequirementsLimitsTests(RequirementsCase):
+    # Why: #1363
+    @skipUnless(sys.platform in ("darwin", "linux"), "Unix system requirements discovery")
+    def test_unchecked_requirements_access_blocks_ruled_out_statements(self):
+        self.requirements.write_text(LISTS, encoding="utf-8")
+        control = json.loads(self.scan("json"))
+        self.assertEqual(control["inspection_gaps"], [])
+        self.assertTrue(control["ruled_out"])
+        self.assertIn("## Ruled out", self.scan("markdown"))
+        actual_lstat = Path.lstat
+
+        def deny_metadata(path):
+            if path == self.requirements:
+                raise PermissionError(13, "fixture metadata denied")
+            return actual_lstat(path)
+
+        cases = [(deny_metadata, {}, f"{SOURCE}: stay-safe could not check ownership and permissions.")]
+        if sys.platform == "linux":
+            cases.append((actual_lstat, {self.requirements: (65534, 65534)},
+                          "Stay Safe can't tell who owns the system policy files from where it runs."))
+        for read_metadata, ownership, gap in cases:
+            with self.subTest(gap=gap), patch.object(Path, "lstat", read_metadata):
+                data = json.loads(self.scan("json", expected_status=2, ownership=ownership))
+                self.assertEqual(data["inspection_gaps"], [gap])
+                self.assertEqual(data["ruled_out"], [])
+                markdown = self.scan("markdown", expected_status=2, ownership=ownership)
+                self.assertNotIn("## Ruled out", markdown)
+
     # Why: #1068
     def test_legacy_system_file_skips_mcp_identity_matching_but_checks_names(self):
         self.settings.write_text(SETTINGS + '[mcp_servers.docs]\ncommand = "test-program"\n'

@@ -5,9 +5,10 @@ from .claude import (
     CREDENTIAL_NOTE, decides, HELPER_USE, LOCAL_COMMAND_SCOPE, LOCAL_MCP_SOURCE, MCP_FILE, PROJECT, runs,
     USER_MCP_SOURCE, WORKSPACE_COMMANDS,
 )
+from .claude_skills import UPSTREAM as FORKED_SKILL_REPORT
 from .rules import (
     ALLOWED_DOMAINS, BROAD_WRITES, CLAUDE_STARTUP, CREDENTIALS, DELETES, EXCLUDED_COMMANDS, EXTERNAL_IMPORT,
-    FALLBACK, GLOBAL_INSTRUCTIONS, HIDDEN_INSTRUCTION, HOSTS, INSTRUCTED_DATABASE, INSTRUCTED_DELETES,
+    FALLBACK, FORKED_SKILL_HOOKS, GLOBAL_INSTRUCTIONS, HIDDEN_INSTRUCTION, HOSTS, INSTRUCTED_DATABASE, INSTRUCTED_DELETES,
     INSTRUCTED_EDITS, INSTRUCTED_ENV_READS, INSTRUCTED_NETWORK, INSTRUCTED_PUSHES, KUBERNETES_MCP,
     MANAGED_SETTINGS_MODE, MCP_READ_ONLY_WARNING, MODEL_GATEWAY, PARENT_INSTRUCTION, PEERS, PLUGIN_INSTALLS,
     PROCESSES, PROJECT_MEMORY, PUSHES, SHELL_PREFIX, SOCKETS, UNIX_SOCKET, UNREVIEWED_PROGRAM,
@@ -128,7 +129,7 @@ def helper_words(name, source_scope):
 def finding(risk, path, number, details=None, source_scope=None, cloud=False, hosted=False, *, conditions,
             finding_number,
             user_settings_location=DEFAULT_USER_SETTINGS_LOCATION, sandbox_edit_path=None, change_reference=None):
-    from .report import FINDINGS
+    from .report import AUTO_MODE_DEPLOY, FINDINGS
     rule = risk["rule"]
     title = risk.get("_title") or risk["title"]
     lead = risk.get("_opening", risk["explanation"])
@@ -167,6 +168,8 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
             advice += (f"\n\n*Change it:* Edit `{settings}` and keep your existing rules."
                        "\n\n*Check:* Scan again to see whether the warning clears.")
         return title, lead, FINDINGS[rule]["how"], advice
+    if rule == FORKED_SKILL_HOOKS.id:
+        return title, lead, f"[Claude Code issue #120102]({FORKED_SKILL_REPORT})", f"*What to do:* {risk['advice']}"
     if rule in (EXTERNAL_IMPORT.id, HIDDEN_INSTRUCTION.id, UNREVIEWED_PROGRAM.id, PROJECT_MEMORY.id):
         return title, lead, FINDINGS[rule]["how"], f"*What to do:* {risk['advice']}"
     if rule == "known_worm_hook":
@@ -346,8 +349,11 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
         check = (f"*Check:* Look for `failIfUnavailable` under `sandbox` in {path}. "
                  "`.claude/settings.local.json`, `--settings` and managed settings can also set it.")
     elif rule in (PROCESSES.id, PUSHES.id, DELETES.id, PLUGIN_INSTALLS.id):
-        if rule == PUSHES.id and not risk["incidents"]:
-            how = ""
+        if rule == PUSHES.id:
+            if not risk["incidents"]:
+                how = ""
+            elif risk["incidents"] == ["I64"]:
+                how = f"A user reported that {AUTO_MODE_DEPLOY}"
         if change_reference and rule != PROCESSES.id:
             change, check = change_reference, None
         else:

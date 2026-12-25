@@ -164,6 +164,7 @@ the JSON report keeps its own order.
 | 2 | Command approvals and file access | `hidden_instruction_text` |
 | 2 | Command approvals and file access | `unreviewed_program_instruction` |
 | 2 | Command approvals and file access | `project_auto_memory_directory` |
+| 2 | Command approvals and file access | `forked_skill_hooks` |
 | 2 | Command approvals and file access | `auto_mode_peer_messages` |
 | 2 | Command approvals and file access | `sandbox_docker_socket` |
 | 2 | Command approvals and file access | `sandbox_unix_socket` |
@@ -298,6 +299,10 @@ The report's "can't see" section summarizes these limits. In full
   - Higher requirements can change any configured limits in /etc/codex/requirements.toml. stay-safe leaves cloud requirements, legacy managed_config.toml fields and macOS managed preferences (MDM) unchecked.
 - For other Codex scans:
   - CLI flags, profile selection, trusted project layers, managed policies and runtime overrides are not inspected. A separately selected profile file can override the main config.
+- The Codex spending line describes `goals.max_goal_token_budget` in each settings snapshot. It says
+  unset when readable settings omit the budget and distinguishes unavailable settings from an invalid
+  value. Stay-safe can't see whether your account has a spend limit.
+  See [the setting's meaning](../harnesses/codex.md#goal-token-budget).
 - Connection reachability, authentication, active tools and effective permissions are not tested.
 - Codex’s [model gateway finding](rules.md#model_gateway) describes the provider selection in the scanned file. It does not verify the endpoint Codex uses at runtime.
 - For recorded Claude Code trust marks, discovery counts confirmed missing paths using only filesystem metadata. It checks up to 128 marked paths, skips ambiguous paths and symbolic links, and reports incomplete checks without exposing the paths.
@@ -363,7 +368,7 @@ The report's "can't see" section summarizes these limits. In full
   terminals, aliases or apps.” Other agents in this session, including the main conversation or a subagent,
   can run in another mode.
 - Claude Code combines permission rules across its settings files. Stay-safe names ask and deny rules it doesn't
-  recognize, and deny rules that block a whole tool. For commands that stop programs, push, open pull requests,
+  recognize, and deny rules that block a whole tool. For commands that stop programs, push, open or merge pull requests,
   publish releases or delete files with `rm`, stay-safe recognizes rules for all shell commands and specific command prefixes.
   The same check covers direct `psql`, `mysql` or `sqlite3` commands. Stay-safe also recognizes rules for an explicitly named
   MCP `execute_sql` tool and some rules that cover edits to your global instructions. Other matches were not checked.

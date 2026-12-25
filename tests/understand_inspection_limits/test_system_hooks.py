@@ -97,16 +97,22 @@ class SystemHooksTests(ConfigCase):
         self.assertTrue(gaps[0].endswith(FILE_LABEL), gaps[0])
         self.assertNotIn('Your `PreToolUse` hooks can start a program', out)
 
-    # Why: #908
+    # Why: #908, #1363
     def test_a_system_folder_that_cannot_be_searched_gets_the_hooks_read_gap(self):
         self.hooks.write_text(COMMAND)
         path_stat = Path.stat
+        path_lstat = Path.lstat
         listdir = os.listdir
 
         def denied_stat(path, *args, **kwargs):
             if path.parent == self.system:
                 raise PermissionError(13, 'private-system-stat-error')
             return path_stat(path, *args, **kwargs)
+
+        def denied_lstat(path):
+            if path.parent == self.system:
+                raise PermissionError(13, 'private-system-stat-error')
+            return path_lstat(path)
 
         def denied_open(path):
             if path == self.hooks:
@@ -118,16 +124,18 @@ class SystemHooksTests(ConfigCase):
                 raise PermissionError(13, 'private-system-list-error')
             return listdir(path)
 
-        with patch.object(Path, 'stat', denied_stat), \
+        with patch.object(Path, 'stat', denied_stat), patch.object(Path, 'lstat', denied_lstat), \
                 patch('stay_safe.cli.os.listdir', side_effect=denied_listdir), \
                 patch('stay_safe.codex.open_input', side_effect=denied_open):
             status, out = self.scan('markdown')
         self.assertEqual(status, 2)
         gaps = gap_items(out)
-        self.assertEqual(len(gaps), 2, gaps)
+        self.assertEqual(len(gaps), 3, gaps)
         self.assertIn("**Not checked: Codex's system folder.**", gaps[0])
-        self.assertIn("Stay-safe couldn't read it.", gaps[1])
-        self.assertTrue(gaps[1].endswith(FILE_LABEL), gaps[1])
+        self.assertIn("**Not checked: `/etc/codex/requirements.toml`.** stay-safe could not check ownership and permissions.",
+                      gaps[1])
+        self.assertIn("Stay-safe couldn't read it.", gaps[2])
+        self.assertTrue(gaps[2].endswith(FILE_LABEL), gaps[2])
         self.assertNotIn('Your `PreToolUse` hooks can start a program', out)
 
         status, out = self.scan('markdown')

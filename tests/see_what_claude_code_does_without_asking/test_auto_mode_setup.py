@@ -14,7 +14,7 @@ DRAFT = {"autoMode": {
     "allow": ["Running secret-allow-command is allowed"],
 }}
 FIXED = {
-    "permissions": {"ask": ["Bash(git push *)", "Bash(gh pr create *)", "Bash(gh release create *)"]},
+    "permissions": {"ask": ["Bash(git push *)", "Bash(gh pr create *)", "Bash(gh pr merge *)", "Bash(gh release create *)"]},
     "autoMode": {
         "environment": ["$defaults", "Key internal services: secret-ci.example.com"],
         "allow": ["$defaults", "Running secret-allow-command is allowed"],

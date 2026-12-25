@@ -2,6 +2,7 @@ from contextlib import redirect_stderr, redirect_stdout
 import io
 import json
 import os
+from pathlib import Path
 from unittest.mock import patch
 
 from stay_safe.cli import main
@@ -18,9 +19,25 @@ BRANCH_CHECK = (" Before you check out a branch or pull request you didn't write
 INCIDENTS = ["I13", "I14", "I19", "I33"]
 
 
-def system_scan(folder, *args, env):
+def system_scan(folder, *args, env, ownership=None):
     out, err = io.StringIO(), io.StringIO()
+    stat_path = Path.stat
+    lstat_path = Path.lstat
+    owners = {folder: (0, 0), folder / "requirements.toml": (0, 0), **(ownership or {})}
+
+    def fixture_ownership(path, info):
+        if path in owners:
+            return os.stat_result((*info[:4], *owners[path], *info[6:]))
+        return info
+
+    def fixture_stat(path, *args, **kwargs):
+        return fixture_ownership(path, stat_path(path, *args, **kwargs))
+
+    def fixture_lstat(path):
+        return fixture_ownership(path, lstat_path(path))
+
     with patch("stay_safe.cli.SYSTEM", folder), patch.dict(os.environ, env, clear=True), \
+            patch.object(Path, "stat", fixture_stat), patch.object(Path, "lstat", fixture_lstat), \
             redirect_stdout(out), redirect_stderr(err):
         status = main(list(args))
     return status, out.getvalue(), err.getvalue()

@@ -5,7 +5,7 @@ import re
 import stat
 import sys
 
-from . import chalkbadger_data, claude_report, claude_startup
+from . import chalkbadger_data, claude_report, claude_skills, claude_startup
 from .codex import REQUIREMENTS_FILE, codex_home_override, public_name, read_system_requirements, user_home
 from .git_objects import metadata
 from .instructions import read_instructions
@@ -444,8 +444,8 @@ def claude_instructions():
 
 
 def claude_run(home, label, status, path, local_gaps, project_gap, required, has_mcp=False, has_local=False,
-               root_gap=None, root=None):
-    paths, scopes, files, gaps = [], [], {}, []
+               root_gap=None, root=None, skill_entries=(), skill_gaps=()):
+    paths, scopes, files, gaps = [], [], {}, list(skill_gaps)
     if status == "directory":
         paths, scopes, files = [home / "settings.json"], ["user"], {"settings-1": f"{label}/settings.json"}
     elif required:
@@ -470,7 +470,29 @@ def claude_run(home, label, status, path, local_gaps, project_gap, required, has
                                  plugin_home=(home if status == "directory" else None, label),
                                  mcp_files=mcp_files + parents, instructions=instructions, account_file=account_file(home),
                                  has_local=has_local, memory_project=memory_project,
-                                 unloaded_settings=unloaded), files
+                                 unloaded_settings=unloaded, skill_entries=skill_entries), files
+
+
+def claude_skill_roots(home=None):
+    try:
+        start = Path(".").resolve(strict=True)
+    except (OSError, RuntimeError):
+        if home is not None and home.is_absolute():
+            yield home, ("skills",), "user"
+        return
+    try:
+        checkout = git_checkout(start)
+    except (OSError, ValueError, RuntimeError):
+        checkout = None
+    if home is not None:
+        home = start / home
+        yield home, ("skills",), "user"
+    project = start if checkout is None else checkout[0]
+    for folder in (start, *start.parents):
+        if folder / ".claude" != home:
+            yield folder, (".claude", "skills"), "project"
+        if folder == project:
+            break
 
 
 def discover_runs(args, agents):
@@ -480,9 +502,12 @@ def discover_runs(args, agents):
         path = Path(".claude/settings.json")
         files = {"settings-1": str(path)}
         runs = [codex_run(args)] if "codex" in agents or args.workspace is not None else []
-        report = claude_report.inspect([path], discovered=True, scopes=["project"], discovered_files=files, cloud=True)
+        skill_entries, skill_gaps = claude_skills.inspect(claude_skill_roots())
+        report = claude_report.inspect([path], discovered=True, scopes=["project"], discovered_files=files, cloud=True,
+                                       skill_entries=skill_entries, gaps=skill_gaps)
         return [*runs, (report, files)]
     home, label, status = claude_home()
+    skill_entries, skill_gaps = claude_skills.inspect(claude_skill_roots(home if status == "directory" else None))
     path, has_local, project_gap = claude_project(home if status == "directory" else None)
     local_gaps = [claude_report.PROJECT_LOCAL_GAP] if has_local else []
     root_gap, root, has_root_local = repository_local_gap()
@@ -493,7 +518,8 @@ def discover_runs(args, agents):
     if agents:
         include_claude, include_codex = "claude" in agents, "codex" in agents
     else:
-        found_project = path is not None or has_local or has_mcp or has_root_local
+        found_project = (path is not None or has_local or has_mcp or has_root_local
+                         or bool(skill_entries or skill_gaps))
         include_claude = (status != "missing" or configured or found_project or project_gap is not None
                           or os.environ.get(claude_startup.MARKER) == "1")
         include_codex = True
@@ -504,7 +530,8 @@ def discover_runs(args, agents):
     if include_claude:
         required = bool(agents) or configured or status != "missing"
         runs.append(claude_run(home, label, status, path, local_gaps, project_gap, required, has_mcp,
-                               has_local=has_local, root_gap=root_gap, root=root))
+                               has_local=has_local, root_gap=root_gap, root=root,
+                               skill_entries=skill_entries, skill_gaps=skill_gaps))
     return runs
 
 
@@ -669,6 +696,7 @@ def codex_run(args):
     gaps, files = [], {}
     managed_hooks_source = instruction_home = requirements = mcp_allowlist = None
     legacy_config = False
+    system_policy_folder = None
     if args.rules:
         files["rules-1"] = None
     if defaults:
@@ -676,6 +704,7 @@ def codex_run(args):
             requirements, mcp_allowlist, error = read_system_requirements(SYSTEM / "requirements.toml")
             if error:
                 gaps.append(f"{REQUIREMENTS_FILE}: {error}")
+            system_policy_folder = SYSTEM
         home, gap = codex_home()
         if home is None:
             paths, rules = [], None
@@ -708,4 +737,5 @@ def codex_run(args):
     return inspect(paths, rules_path=rules, discovered=defaults, gaps=gaps, workspace=args.workspace,
                    check_header_credentials=args.check_header_credentials,
                    managed_hooks_source=managed_hooks_source, instruction_home=instruction_home,
-                   system_requirements=requirements, mcp_allowlist=mcp_allowlist, legacy_config=legacy_config), files
+                   system_requirements=requirements, mcp_allowlist=mcp_allowlist, legacy_config=legacy_config,
+                   system_policy_folder=system_policy_folder), files

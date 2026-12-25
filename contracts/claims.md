@@ -220,6 +220,7 @@ Tests: [test_terminal.py](../tests/overview_lists_findings_first/test_terminal.p
 - The Markdown overview lists each finding once, in a fixed order by group. <!-- test_overview.py::test_every_finding_appears_once_in_policy_order_with_matching_details -->
 - Each Markdown overview entry links the finding with the same number, headline and file. <!-- test_overview.py::test_every_finding_appears_once_in_policy_order_with_matching_details -->
 - The network access, credentials and connected tools group says how many findings it holds. <!-- test_overview.py::test_network_credentials_and_tools_group_uses_topic_and_count -->
+- With a system policy access warning, the Markdown overview describes the access check and counts it as a finding. <!-- test_overview.py::test_system_policy_access_overview_counts_findings_and_names_access_check -->
 - With no findings, the report reminds me that a scan can still miss risks. <!-- test_overview.py::test_no_findings_does_not_imply_safety_or_hide_incomplete_checks -->
 - With no findings, a setting that wasn't checked still shows its reason under "Not checked". <!-- test_overview.py::test_no_findings_does_not_imply_safety_or_hide_incomplete_checks -->
 
@@ -656,6 +657,11 @@ Tests: [test_claude_managed_settings_mode.py](../tests/each_risk_shows_its_cause
 - When my empty system folder and its parent are both sticky and other-writable and my system folder belongs to root, I see the warning naming my system folder alone. <!-- test_claude_managed_policy_access.py::test_sticky_ancestors_protect_root_owned_children_but_empty_system_folders_can_accept_policy -->
 - When my system folder and policy file allow group writes to GID 0 or the macOS `admin` group, the access check clears them in Markdown and JSON. <!-- test_claude_managed_policy_access.py::test_group_write_by_root_group_or_macos_admin_group_is_allowed -->
 
+### Codex system policy access warning
+Tests: [test_codex_system_policy_access.py](../tests/each_risk_shows_its_cause/test_codex_system_policy_access.py)
+
+- When ownership or mode lets ordinary users change my Codex system requirements file or add policy in its folder, the local scan names the affected paths and causes in Markdown and JSON and tells me what to ask my administrator to fix. <!-- test_codex_system_policy_access.py::test_requirements_file_and_folder_warnings_name_the_path_and_cause -->
+
 ### Claude Code managed policy warnings on Windows
 Tests: [test_claude_windows_managed_settings.py](../tests/each_risk_shows_its_cause/test_claude_windows_managed_settings.py)
 
@@ -694,6 +700,12 @@ Tests: [test_what_to_do.py](../tests/findings_say_what_to_do/test_what_to_do.py)
 
 - Codex sandbox, approval, MCP server, app, hook, `notify`, environment, network and saved-approval findings tell me what to do and which setting to change. <!-- test_what_to_do.py::test_each_finding_gives_lower_friction_then_stricter_option_then_how_to_change_it -->
 - A report with findings adds one note saying it doesn't test which calls Codex allows. <!-- test_what_to_do.py::test_shared_note_keeps_approval_outcomes_unassessed_for_each_policy -->
+
+### Advice on keeping cached search when leaving full access
+Tests: [test_codex_cached_profile_advice.py](../tests/findings_say_what_to_do/test_codex_cached_profile_advice.py)
+
+- I follow the shared permission profile recipe for my file with either offered base and rescan with cached search and no live-search item. <!-- test_codex_cached_profile_advice.py::test_each_cached_search_step_reuses_its_files_profile_and_the_edit_clears_the_gap -->
+- I can make the same edit from the live-search item when my file has no shared recipe. <!-- test_codex_cached_profile_advice.py::test_cached_search_step_keeps_a_complete_recipe_without_one_for_its_file -->
 
 ### Model gateway advice
 Tests: [test_model_gateway_advice.py](../tests/findings_say_what_to_do/test_model_gateway_advice.py)
@@ -925,6 +937,16 @@ Tests: [test_selected_config_failures.py](../tests/understand_inspection_limits/
 - Moving a JSON syntax error in my Claude Code settings changes the reported line number. <!-- test_selected_config_failures.py::test_skipped_claude_file_shows_its_reason_and_fix_without_exposing_private_input -->
 - A readable Claude Code file beside a skipped one keeps its own label. <!-- test_selected_config_failures.py::test_skipped_claude_file_and_readable_finding_keep_their_labels_in_either_order -->
 
+### Codex Goal token budget
+Tests: [test_codex_goal_budget.py](../tests/understand_inspection_limits/test_codex_goal_budget.py)
+
+- When I scan a configured Goal token budget, I see the value in the spending line in Markdown and JSON. <!-- test_codex_goal_budget.py::test_both_reports_show_the_configured_goal_token_budget_without_adding_a_finding -->
+- When the settings I select omit the Goal token budget, both reports say it is unset in the inspected settings. <!-- test_codex_goal_budget.py::test_both_reports_say_unset_for_readable_settings_without_a_goal_token_budget -->
+- When the setting has an invalid value, both reports say so and withhold the value. <!-- test_codex_goal_budget.py::test_both_reports_withhold_invalid_goal_budget_values -->
+- When I apply the edit shown for an invalid Goal token budget, the next report clears the gap. <!-- test_codex_goal_budget.py::test_the_goal_budget_edit_in_the_report_clears_the_gap -->
+- When a selected input cannot establish whether a budget is set, both reports distinguish it from readable settings. <!-- test_codex_goal_budget.py::test_both_reports_distinguish_unavailable_files_from_readable_snapshots -->
+- When discovery finds no Codex settings to read, both reports say the Goal token budget is unavailable. <!-- test_codex_goal_budget.py::test_discovery_only_reports_unset_after_reading_codex_settings -->
+
 ### Claude Code spending limits
 Tests: [test_spend_limits.py](../tests/understand_inspection_limits/test_spend_limits.py)
 
@@ -966,6 +988,7 @@ Tests: [test_system_hooks.py](../tests/understand_inspection_limits/test_system_
 Tests: [test_codex_requirements.py](../tests/understand_inspection_limits/test_codex_requirements.py)
 
 - I see which higher requirements are outside the scan in Markdown and JSON, with exit status 0 when the scan is otherwise complete. <!-- test_codex_requirements.py::test_higher_requirements_are_unchecked_without_an_inspection_error -->
+- When the requirements file's ownership or permissions cannot be checked, the scan shows an inspection gap and leaves out ruled-out statements. <!-- test_codex_requirements.py::test_unchecked_requirements_access_blocks_ruled_out_statements -->
 - When the system file or a supported requirement cannot be read as documented, I see a gap for the file and exit status 2, with its configured choices left out. <!-- test_codex_requirements.py::test_unusable_file_or_invalid_shape_gives_a_file_gap_and_withholds_all_choices -->
 - When the system file has an invalid features table or plugins pin, I see the file gap and exit status 2, with its configured choices left out of Markdown and JSON. <!-- test_codex_requirements.py::test_invalid_features_or_plugins_gives_a_file_gap_and_withholds_choices -->
 - When the system MCP allowlist has an invalid shape, I see the file gap and exit status 2, with its configured choices left out of Markdown and JSON. <!-- test_codex_requirements.py::test_invalid_mcp_allowlist_gives_a_file_gap_and_withholds_choices -->
@@ -1462,6 +1485,15 @@ Tests: [test_pushes.py](../tests/see_what_claude_code_does_without_asking/test_p
 - When an ask or deny rule covers `gh release create`, I no longer see the release warning. <!-- test_pushes.py::test_covering_ask_or_deny_rules_clear_the_release_warning -->
 - With a narrower rule or an allow rule for release creation, I still see the release warning. <!-- test_pushes.py::test_narrow_or_unrelated_rules_leave_the_release_warning -->
 - My user-level release ask rule leaves no gap or cloud push note. The JSON scope and full scope guide include releases among the supported permission checks. <!-- test_pushes.py::test_release_rule_is_recognized_without_a_cloud_push_note -->
+
+### Whether Claude Code in auto mode could merge pull requests or change shared records through MCP
+Tests: [test_shared_writes.py](../tests/see_what_claude_code_does_without_asking/test_shared_writes.py)
+
+- With auto mode and no covering merge rule, I see that the classifier can approve a merge without asking, with advice to add `Bash(gh pr merge *)`. <!-- test_shared_writes.py::test_uncovered_merge_names_the_classifier_and_the_ask_rule -->
+- When merging is the only uncovered push or pull request action, I see I64 as the incident cited in the finding. <!-- test_shared_writes.py::test_merge_as_the_only_uncovered_push_or_pr_command_cites_the_deploy_incident -->
+- When an ask or deny rule covers `gh pr merge`, I see that the push advice leaves out the merge rule. <!-- test_shared_writes.py::test_recognized_ask_or_deny_removes_merge_advice -->
+- When I copy the printed Bash rules into `permissions.ask`, the push finding clears with or without configured MCP servers. <!-- test_shared_writes.py::test_printed_bash_ask_rules_clear_the_finding_with_or_without_servers -->
+- When I scan auto mode with configured MCP servers, setup gives one exact-tool ask example beside the server listing. <!-- test_shared_writes.py::test_auto_mode_mcp_setup_names_an_exact_tool_ask_once -->
 
 ### Where Claude Code cloud sessions apply hooks and permission rules
 Tests: [test_cloud_push_rules.py](../tests/see_what_claude_code_does_without_asking/test_cloud_push_rules.py)
@@ -2160,7 +2192,7 @@ Tests: [test_permission_profile.py](../tests/see_what_the_sandbox_stops/test_per
 - With `never` and an MCP server, the full-access tool warning names `default_permissions` and advises a credential-denying profile extending `:workspace`. <!-- test_permission_profile.py::test_the_profile_carries_the_full_access_approval_facts -->
 - With `on-request`, or `never` and an MCP server, the approval line under Your setup names `:danger-full-access`. <!-- test_permission_profile.py::test_the_profile_carries_the_full_access_approval_facts -->
 - With `web_search = "cached"`, the full-access profile explains when Codex can switch to live search. <!-- test_permission_profile.py::test_the_profile_carries_the_full_access_approval_facts -->
-- With `web_search = "cached"` and the full-access profile, the live-search Not checked item advises a credential-denying profile extending `:read-only`. <!-- test_permission_profile.py::test_the_profile_carries_the_full_access_approval_facts -->
+- With `web_search = "cached"` and the full-access profile, the live-search Not checked item links to the finding's credential-safe profile and offers `:read-only` or `:workspace` as its base. <!-- test_permission_profile.py::test_the_profile_carries_the_full_access_approval_facts -->
 
 ### Network instructions in Codex instruction files
 Tests: [test_codex_instructions.py](../tests/see_what_the_sandbox_stops/test_codex_instructions.py)
@@ -2300,6 +2332,8 @@ Tests: [test_claude_program_risks.py](../tests/see_what_my_hooks_can_do/test_cla
 - When my HTTP hook address matches a recognized allowlist pattern, I still see the network finding without the unchecked-match wording. <!-- test_claude_program_risks.py::test_a_matching_http_allowlist_keeps_the_network_finding_without_the_unchecked_wording -->
 - When my HTTP hook and its covering patterns have tested forms with no match, or the lists are empty, I see the hook listed as blocked with a gap naming settings that could add patterns. <!-- test_claude_program_risks.py::test_an_unmatched_http_allowlist_blocks_the_hook_with_an_unread_settings_gap -->
 - With matching, blocked and unchecked HTTP hooks in one file, I see the block in Setup and the other hooks as senders in the network finding. <!-- test_claude_program_risks.py::test_mixed_http_hooks_report_the_block_by_position_and_keep_the_other_hooks_in_the_finding -->
+- When my allowlist blocks one of two HTTP hooks in a file, I see the block on its own hook's line in Setup. <!-- test_claude_program_risks.py::test_setup_gives_each_mixed_http_hook_its_own_line -->
+- When my allowlist blocks one of two HTTP hooks in a file or across my settings files, Not checked says it blocks some HTTP hooks, points to Setup for their locations and names settings that could add patterns. <!-- test_claude_program_risks.py::test_the_http_allowlist_gap_names_a_partial_block_across_settings_files -->
 - In Markdown Setup, I see whether my HTTP hook allowlist is empty or has patterns withheld. <!-- test_claude_program_risks.py::test_http_hook_setup_shows_allowlist_state_and_omits_the_blocked_hooks_effect -->
 - When my empty allowlist blocks an HTTP Stop or PreToolUse hook, Markdown Setup shows the block and the hook's location without describing what the hook can do. <!-- test_claude_program_risks.py::test_http_hook_setup_shows_allowlist_state_and_omits_the_blocked_hooks_effect -->
 - When one of my user and project files has an empty list and the other has a pattern, I still see the HTTP hook's network finding. <!-- test_claude_program_risks.py::test_a_non_empty_http_allowlist_in_either_file_keeps_the_network_finding -->
@@ -2597,6 +2631,21 @@ Tests: [test_claude_hook_pairs.py](../tests/see_what_my_hooks_can_do/test_claude
 - A project `disableAllHooks` of `true` drops the blocking claim from my user `PreSkillShellCommand` hook. <!-- test_claude_hook_pairs.py::test_a_project_setting_that_disables_a_user_skill_hook_drops_the_blocking_effect -->
 - A prompt or agent hook turned off in its own file keeps its version note. <!-- test_claude_hook_pairs.py::test_a_disabled_prompt_or_agent_skill_hook_keeps_its_version_note_and_drops_the_blocking_effect -->
 
+### Hooks in forked Claude Code skills
+Tests: [test_claude_skill_hooks.py](../tests/see_what_my_hooks_can_do/test_claude_skill_hooks.py)
+
+- I see a warning for my forked user and project skills with configured hooks, with no warning for the inline or hookless fixtures. <!-- test_claude_skill_hooks.py::test_forked_user_and_project_skills_with_hooks_get_guard_advice -->
+- The warning points me to hooks in settings, permission denies and sandbox read denies. <!-- test_claude_skill_hooks.py::test_forked_user_and_project_skills_with_hooks_get_guard_advice -->
+- When stay-safe cannot read or interpret a project skill's frontmatter, I see a gap naming the skill. <!-- test_claude_skill_hooks.py::test_unsupported_and_unreadable_frontmatter_get_scoped_gaps -->
+- When the skill directory has a private name, my report withholds it. <!-- test_claude_skill_hooks.py::test_a_private_skill_name_and_frontmatter_stay_out_of_shared_reports -->
+- When the project has a forked skill with hooks and no settings file, I see the warning in default discovery. <!-- test_claude_skill_hooks.py::test_default_discovery_finds_a_project_with_just_a_skill -->
+- The setup lists the frontmatter under the discovered user or project skill name. <!-- test_claude_skill_hooks.py::test_forked_user_and_project_skills_with_hooks_get_guard_advice -->
+- I see that stay-safe skipped a linked skills root and a linked skill directory. <!-- test_claude_skill_hooks.py::test_linked_skill_folders_give_gaps_without_opening_a_skill_file -->
+- I see an inspection gap naming a project skill whose directory cannot be opened. <!-- test_claude_skill_hooks.py::test_a_skill_directory_denied_access_leaves_its_sibling_inspected -->
+- When stay-safe cannot list the project's skills folder, I see an inspection gap for it. <!-- test_claude_skill_hooks.py::test_an_unlistable_skills_root_gives_a_gap -->
+- An indentless list of allowed tools leaves the forked-hook finding visible. <!-- test_claude_skill_hooks.py::test_forked_user_and_project_skills_with_hooks_get_guard_advice -->
+- When I scan from a checkout subdirectory, I see a warning for the configured skill at the checkout root. <!-- test_claude_skill_hooks.py::test_discovery_from_a_subdirectory_includes_checkout_root_skills -->
+
 ### Claude Code pre-tool hooks whose `Edit` rule may miss `Write`
 Tests: [test_edit_if_rule_may_skip_write.py](../tests/see_what_my_hooks_can_do/test_edit_if_rule_may_skip_write.py)
 
@@ -2750,6 +2799,7 @@ Tests: [test_plugin_hooks.py](../tests/see_what_plugins_and_mcp_servers_add/test
 - The Markdown gap for an invalid hook event names the plugin's hooks file. <!-- test_plugin_hooks.py::test_a_plugin_hooks_gap_names_the_plugin_in_markdown -->
 - My plugin's HTTP hook finding handles a matching or untested `allowedHttpHookUrls` pattern like a hook in my user settings. <!-- test_plugin_hooks.py::test_the_http_address_limit_applies_to_plugin_hooks -->
 - When my user file sets an empty `allowedHttpHookUrls`, I see the plugin's HTTP hook listed as blocked with a gap naming settings that could add patterns. <!-- test_plugin_hooks.py::test_an_empty_http_allowlist_blocks_a_plugin_hook_with_an_unread_settings_gap -->
+- When my allowlist blocks a settings hook and a plugin hook still sends, Not checked says the allowlist blocks some HTTP hooks and points to Setup. <!-- test_plugin_hooks.py::test_a_sending_plugin_hook_keeps_a_settings_block_partial -->
 - A manifest declaring extra hooks, or a hooks file with `modules`, gives one gap. <!-- test_plugin_hooks.py::test_manifest_hooks_and_modules_each_give_one_gap -->
 - A symlinked hooks file or folder gives one gap, and its target's hooks give no findings. <!-- test_plugin_hooks.py::test_a_symlinked_hooks_file_or_folder_is_not_read -->
 - A symlinked manifest file or folder gives one gap, and the hooks its target declares aren't reported. <!-- test_plugin_hooks.py::test_a_symlinked_manifest_file_or_folder_is_not_read -->

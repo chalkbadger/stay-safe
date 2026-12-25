@@ -105,14 +105,14 @@ class CloudPushRules(InstructionCase):
 
     # Why: #1277
     def test_discovered_project_deny_puts_the_cloud_note_under_not_checked(self):
-        report, files = self.scan({}, project=user(deny=["Bash(gh pr merge *)"]))
+        report, files = self.scan({}, project=user(deny=["Bash(gh issue create *)"]))
         self.assert_project_cloud_note(report, files)
         self.assertIn(PROJECT_CLOUD, next(gap for gap in report["inspection_gaps"]
                                           if gap.startswith("settings-2: Rule 1 in permissions.deny ")))
 
     # Why: #1277
     def test_discovered_project_hooks_and_rules_put_the_cloud_note_under_not_checked(self):
-        project = {**user(deny=["Bash(gh pr merge *)"], ask=["Bash(echo *)"]), "hooks": PROJECT_HOOKS}
+        project = {**user(deny=["Bash(gh issue create *)"], ask=["Bash(echo *)"]), "hooks": PROJECT_HOOKS}
         report, files = self.scan({}, project=project)
         self.assert_project_cloud_note(report, files)
         self.assertIn(PROJECT_CLOUD, next(gap for gap in report["inspection_gaps"]
@@ -164,7 +164,7 @@ class CloudPushRules(InstructionCase):
             (user(deny=[PUSH]), False),
             (user(ask=[PR]), False),
             (user(ask=[PR], deny=[PUSH]), False),
-            (user(ask=[PUSH], deny=["Bash(gh pr merge *)"]), True),
+            (user(ask=[PUSH], deny=["Bash(gh issue create *)"]), True),
         ):
             for environment, source in (({}, "settings-2"),
                                         ({"CLAUDE_CONFIG_DIR": str(override)}, "settings-2"),

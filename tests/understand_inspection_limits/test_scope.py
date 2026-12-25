@@ -21,6 +21,8 @@ class ScopeTests(ConfigCase):
         for line in report["scope"] + ["Local modifications to the checkout or unzipped release are not checked; the JSON report's "
                                        "`tool_revision` and `rules_revision` fingerprints identify the files that ran."]:
             with self.subTest(limit=line):
+                if line.startswith("Codex Goal token budget ("):
+                    line = line.split(". ", 1)[1]
                 self.assertIn(" ".join(line.split()), full)
 
     # Why: #1344

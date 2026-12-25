@@ -17,7 +17,7 @@ SOURCE_FILES = (
     "stay_safe/claude_report_hooks.py", "stay_safe/claude_report_opening.py",
     "stay_safe/claude_report_permissions.py", "stay_safe/claude_report_sandbox.py",
     "stay_safe/claude_report_configuration.py",
-    "stay_safe/claude_startup.py", "stay_safe/macos_process.py",
+    "stay_safe/claude_skills.py", "stay_safe/claude_startup.py", "stay_safe/macos_process.py",
     "stay_safe/cli.py", "stay_safe/codex.py", "stay_safe/codex_instructions.py", "stay_safe/codex_permissions.py",
     "stay_safe/codex_rules.py", "stay_safe/incidents.py", "stay_safe/instructions.py", "stay_safe/provenance.py", "stay_safe/report.py", "stay_safe/rules.py",
     "stay_safe/git_objects.py", "stay_safe/repo_locations.py", "stay_safe/save.py", "stay_safe/toml.py",

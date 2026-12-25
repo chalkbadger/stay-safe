@@ -217,6 +217,7 @@ class FullAccessProfileTests(ConfigCase):
         with self.subTest(item="cached web search advice"):
             live_search = render(cached, "markdown").split("**Not checked: whether Codex can use live search.**")[1]
             live_search = live_search.split("\n## ")[0]
-            for advice in (PROFILE_SELECTION, PROFILE_READ_ONLY, PROFILE_DENIES):
+            for advice in ('credential-safe [profile in Finding 1](#finding-1)', PROFILE_READ_ONLY, PROFILE_WORKSPACE):
                 self.assertIn(advice, live_search)
+            self.assertNotIn(PROFILE_SELECTION, live_search)
             self.assertNotIn("sandbox_mode", live_search)

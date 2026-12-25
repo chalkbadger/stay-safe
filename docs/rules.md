@@ -53,8 +53,9 @@ The [Balistid credential-read incident](../incidents/credentials-59c7a2.md) reco
 
 The Claude Code meanings row links the upstream report (anthropics/claude-code#117131, reported, not verified) that prompted this rule and our reply.
 
-- Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `permissions.defaultMode`, `disableAutoMode`, and `permissions.ask` and `permissions.deny` for `git push`, `gh pr create` and `gh release create`
-- Incidents: [I67](../incidents.md#i67-force-push-from-a-stopped-rebase-replaced-pr-branch), [I64](../incidents.md#i64-agent-merged-a-pull-request-that-started-a-deploy). A finding that covers only `gh release create` cites no incident.
+- Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `permissions.defaultMode`, `disableAutoMode`, and `permissions.ask` and `permissions.deny` for `git push`, `gh pr create`, `gh pr merge` and `gh release create`
+- Incidents: [I67](../incidents.md#i67-force-push-from-a-stopped-rebase-replaced-pr-branch), [I64](../incidents.md#i64-agent-merged-a-pull-request-that-started-a-deploy). A finding that covers only `gh release create` cites no incident. When `gh pr merge` is the only uncovered push or pull request command, the finding cites I64.
+- Citations support: [scope-251645](../incidents/scope-251645.md) and its [upstream report](https://github.com/anthropics/claude-code/issues/118563) describe both merges and tracker writes. [I64](../incidents.md#i64-agent-merged-a-pull-request-that-started-a-deploy) describes a merge that started a deploy. [approval-9ca90e](../incidents/approval-9ca90e.md) and its [upstream report](https://github.com/anthropics/claude-code/issues/117189) describe an extension tool sending a message without a prompt.
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+auto_mode_pushes+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+auto_mode_pushes)
 
@@ -292,6 +293,14 @@ The finding describes the mode set in the scanned file. The active session's per
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+known_worm_hook+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+known_worm_hook)
 
+## forked_skill_hooks
+
+- Settings: [Skill frontmatter](../harnesses/claude-code.md#skill-frontmatter)
+- Incidents: [hook-425cfa](../incidents/hook-425cfa.md)
+- Citations support: [anthropics/claude-code#120102](https://github.com/anthropics/claude-code/issues/120102) reports that Claude Code 2.1.357 skipped a skill's `PreToolUse` hook with `context: fork`. [anthropics/claude-code#40630](https://github.com/anthropics/claude-code/issues/40630) reports the behavior on 2.1.87.
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+forked_skill_hooks+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+forked_skill_hooks)
+
 ## configured_program
 
 - Settings: [Codex meanings](../harnesses/codex.md) rows `mcp_servers.*.command`, `mcp_servers.*.http_headers_helper`, `notify`, `hooks.*`, `hooks.PreToolUse`, `hooks.state`
@@ -316,7 +325,7 @@ The finding describes the mode set in the scanned file. The active session's per
 
 ## writable_managed_settings
 
-- Settings: [Claude Code configuration meanings](../harnesses/claude-code.md) and [system policy access checks](usage.md#system-hook-policy-on-macos-and-linux).
+- Settings: [Claude Code configuration meanings](../harnesses/claude-code.md), [Claude Code system policy access checks](usage.md#system-hook-policy-on-macos-and-linux), and [Codex system requirements access](../contracts/claims.md#codex-system-policy-access-warning).
 - Incidents: [I33](../incidents.md#i33-intruders-changed-claude-code-project-settings-to-download-a-backdoor) shows the consequences of changes to Claude Code project settings.
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+writable_managed_settings+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+writable_managed_settings)
