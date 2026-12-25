@@ -674,6 +674,8 @@ Tests: [test_formats.py](../tests/same_finding_words_in_each_format/test_formats
 - When Codex inherits my environment by default, I read the same finding title and opening in Markdown, JSON and SARIF. <!-- test_formats.py::test_codex_inherited_environment_has_the_same_title_and_opening_in_each_format -->
 - When two Claude Code hooks can decide a tool call, I read the same finding title and opening in Markdown, JSON and SARIF. <!-- test_formats.py::test_two_pretool_hooks_keep_their_title_opening_and_positions_in_exports -->
 - When I scan the report fixtures, each Markdown finding title and opening sentence appears in JSON and SARIF. <!-- test_formats.py::test_all_fixture_opening_sentences_appear_in_json_and_sarif -->
+- When I scan the report fixtures, each sentence of a finding's JSON title and explanation and of its SARIF message appears in its Markdown finding, apart from the named repeats Markdown shares. <!-- test_formats.py::test_all_exported_fixture_finding_sentences_appear_in_markdown -->
+- With a startup hook and a pre-tool hook together, I see the startup output warning once in the hook finding in Markdown, JSON and SARIF. <!-- test_formats.py::test_mixed_hooks_report_the_startup_output_warning_once -->
 - When I compare auto and bypass settings, the Bash file access finding has the same title in Markdown, JSON and SARIF. <!-- test_formats.py::test_auto_and_bypass_snapshot_labels_stay_outside_exported_titles -->
 
 ## [findings_say_what_to_do] Each finding explains what is wrong and what I can do.
