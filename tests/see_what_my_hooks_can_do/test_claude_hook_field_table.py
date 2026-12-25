@@ -45,12 +45,16 @@ class ClaudeHookFieldTableTests(ConfigCase):
         for kind in HOOKS:
             foreign = [field for field in ALL_FIELDS
                        if field not in PINNED["common"] + PINNED[kind] and field != "args"]
+            baseline = self.report(f"{kind}-without", HOOKS[kind])
             for field in foreign:
                 with self.subTest(kind=kind, field=field):
-                    self.assert_same_report(f"{kind}-{field}", kind, {field: 5})
+                    current = self.report(f"{kind}-{field}-with", {**HOOKS[kind], field: 5})
+                    self.assertEqual(current, baseline)
             for value in ("true", True):
                 with self.subTest(kind=kind, fields=f"all set to {value!r}"):
-                    self.assert_same_report(f"{kind}-all-{type(value).__name__}", kind, dict.fromkeys(foreign, value))
+                    current = self.report(f"{kind}-all-{type(value).__name__}-with",
+                                          {**HOOKS[kind], **dict.fromkeys(foreign, value)})
+                    self.assertEqual(current, baseline)
 
     # Why: #297
     def test_a_field_name_the_reference_does_not_list_leaves_the_report_unchanged(self):
