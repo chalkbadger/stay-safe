@@ -214,7 +214,7 @@ class ReportSizeTests(unittest.TestCase):
         self.assertIn("Cloud threads in projects skip this file's hooks and permission rules.", markdown)
         self.assertIn("The script file this hook runs is missing", markdown)
 
-    # Why: #1301, #1423
+    # Why: #1301, #1422, #1423
     def test_comparison_reports_a_discovery_only_change_under_its_fixture(self):
         with TemporaryDirectory() as directory:
             checkout = Path(directory) / "head"
@@ -223,6 +223,10 @@ class ReportSizeTests(unittest.TestCase):
             try:
                 script = "scripts/report_size.py"
                 shutil.copyfile(ROOT / script, checkout / script)
+                settings = checkout / report_size.FIXTURES.relative_to(ROOT) / "cc-discovery" / ".claude" / "settings.json"
+                data = json.loads(settings.read_text(encoding="utf-8"))
+                data["permissions"]["deny"] = ["Bash(gh issue create *)"]
+                settings.write_text(json.dumps(data), encoding="utf-8")
                 source = checkout / "stay_safe" / "claude.py"
                 original = source.read_text(encoding="utf-8")
                 note = "Cloud threads in projects skip this file's hooks and permission rules."

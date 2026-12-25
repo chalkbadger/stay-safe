@@ -9,10 +9,10 @@ from tests.support import ConfigCase, ReportRuns, agent_home, section
 
 SETTING = "`goals.max_goal_token_budget`"
 PREFIX = f"Codex Goal token budget ({SETTING})"
-ACCOUNT_LIMIT = "Stay-safe can't see whether your account has a spend limit."
-UNSET = "unset in the inspected settings"
+ACCOUNT_LIMIT = "Account spend limits aren't checked."
+UNSET = "unset in inspected settings"
 UNREAD = "unavailable because no settings were inspected"
-INVALID = "invalid in the inspected settings"
+INVALID = "invalid in inspected settings"
 QUIET = 'approval_policy = "on-request"\nsandbox_mode = "read-only"\nshell_environment_policy.inherit = "none"\n'
 
 
@@ -80,7 +80,7 @@ class CodexGoalBudgetTests(ConfigCase, ReportRuns):
             with self.subTest(invalid=invalid):
                 original = inspect([self.config(QUIET + invalid)])
                 unchecked = section(render(original), "Not checked")
-                self.assertIn("**Not checked: the Codex Goal token budget.**", unchecked)
+                self.assertIn("**Not checked: the Codex Goal token budget.** Invalid value withheld.", unchecked)
                 advice, = re.findall(r"^\*What to do:\* (.+)$", unchecked, re.MULTILINE)
                 self.assertIn("from 1 to 9,223,372,036,854,775,807", advice)
                 table, entry = re.findall(r"`([^`]+)`", advice)
@@ -113,7 +113,7 @@ class CodexGoalBudgetTests(ConfigCase, ReportRuns):
             report = inspect([good, unset, denied, hooks, excluded])
         markdown, data = render(report), render(report, "json")
         self.assert_spending_line(markdown, data, "`config-1` has 193,000 tokens configured, "
-                                  "`config-2` is unset in the inspected settings, `config-3` was not inspected, "
+                                  "`config-2` is unset in inspected settings, `config-3` was not inspected, "
                                   "`config-5` was not inspected")
         for output in (markdown, data):
             self.assertNotIn("private-path.toml", output)

@@ -51,8 +51,6 @@ def process_risks(entry, sources, competing_rules):
 
 
 RELEASE_EXPLANATION = f"In auto mode, {AUTO_BASH_CLASSIFIER}, decides whether Claude can publish a release."
-MERGE_EXPLANATION = ("In auto mode, a classifier can approve `gh pr merge` without asking. "
-                     "Merging changes the shared branch.")
 
 
 def push_title(commands):
@@ -88,7 +86,12 @@ def auto_mode_command_risks(entry, sources, competing_rules, *, can_run_unsandbo
         edits = [f"Bash({command}{wildcard})" for command in missing]
         rules = series([f"`{edit}`" for edit in edits], " and ")
         asks = series([commands[command][1] for command in missing], " and ")
-        limits = series([commands[command][2].removesuffix(",") for command in missing], ", or ")
+        alternatives = [limit.removesuffix(",") for command in missing if (limit := commands[command][2])]
+        if rule == PUSHES:
+            github_actions = [commands[command][0] for command in missing if command != PUSH_COMMAND]
+            if github_actions:
+                alternatives.append(f"{series(github_actions, ' or ')} another way, such as with `gh api` or from a script")
+        limits = series(alternatives, ", or ")
         advice = (f"Add {rules} to `permissions.ask` so Claude Code asks before {asks}. "
                   f"{claude.BASH_COMMAND_SPELLING} {limits}, won't trigger the prompt.")
         title, _, explanation = rule.explanation.partition(". ")
@@ -108,8 +111,12 @@ def auto_mode_command_risks(entry, sources, competing_rules, *, can_run_unsandbo
                 if actions:
                     details.append(f"Claude can {series(actions, ' and ')} in your working repository without asking.")
                 if claude.MERGE_COMMAND in missing:
-                    details.append(MERGE_EXPLANATION)
-                if claude.RELEASE_COMMAND in missing:
+                    gated = "`gh pr merge`"
+                    if claude.RELEASE_COMMAND in missing:
+                        gated += " or `gh release create`"
+                    details.append(f"In auto mode, a classifier can approve {gated} without asking. "
+                                   "Merging changes the shared branch.")
+                elif claude.RELEASE_COMMAND in missing:
                     details.append(RELEASE_EXPLANATION)
                 if actions:
                     details.append(WHY[rule.id])

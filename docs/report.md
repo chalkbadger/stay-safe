@@ -302,7 +302,7 @@ The report's "can't see" section summarizes these limits. In full
   - CLI flags, profile selection, trusted project layers, managed policies and runtime overrides are not inspected. A separately selected profile file can override the main config.
 - The Codex spending line describes `goals.max_goal_token_budget` in each settings snapshot. It says
   unset when readable settings omit the budget and distinguishes unavailable settings from an invalid
-  value. Stay-safe can't see whether your account has a spend limit.
+  value. Account spend limits aren't checked.
   See [the setting's meaning](../harnesses/codex.md#goal-token-budget).
 - During project discovery, the [direct launch check](rules.md#project_checks_off_launch) follows one level of project-local shell script references from `package.json` scripts and Make recipes. It reads literal `./path.sh` invocations and literal relative `.sh` operands to `sh` or `bash`, with an optional `--` before the operand. Not checked names unreadable and nested script references and the line where unsupported syntax stops the scan. Other script reference forms, command wrappers and shell expressions remain outside the check.
 - Connection reachability, authentication, active tools and effective permissions are not tested.
