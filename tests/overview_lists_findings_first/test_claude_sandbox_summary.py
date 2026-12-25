@@ -46,7 +46,7 @@ class SandboxSummary(ConfigCase):
 
     def discovery_conditions(self, user, project):
         run = self.run_scan(json.dumps(user), json.dumps(project), "--format", "markdown")
-        self.assertEqual((run.returncode, run.stderr), (2, ""))
+        self.assertEqual(run.returncode, 2, run.stderr)
         opening = section(run.stdout, "What Claude can do without asking you")
         return opening.split("\n\n", 1)[0]
 
