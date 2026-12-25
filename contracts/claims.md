@@ -1838,7 +1838,12 @@ Tests: [test_project_reliance.py](../tests/see_what_claude_code_does_without_ask
 Tests: [test_background_bypass.py](../tests/see_what_claude_code_does_without_asking/test_background_bypass.py)
 
 - In Markdown and JSON, a discovered user or managed setting that accepts the bypass warning gives one finding about background sessions skipping usual permission prompts. <!-- test_background_bypass.py::test_only_saved_user_or_managed_acceptance_warns_even_in_manual_mode -->
-- An inspected setting that disables bypass keeps that finding out. <!-- test_background_bypass.py::test_a_bypass_disable_in_any_inspected_scope_clears_the_warning -->
+- A user setting or a selected local managed setting that disables bypass keeps that finding out. <!-- test_background_bypass.py::test_a_user_or_selected_managed_disable_clears_the_warning -->
+- A project or project-local setting that disables bypass leaves the finding visible. <!-- test_background_bypass.py::test_project_disables_leave_the_background_warning_visible -->
+- A managed disable replaced by another local policy source leaves the finding visible. <!-- test_background_bypass.py::test_a_managed_disable_overridden_by_policy_precedence_leaves_the_warning_visible -->
+- Markdown and JSON report an inspection gap for invalid managed acceptance without showing its value. <!-- test_background_bypass.py::test_invalid_managed_acceptance_has_a_gap_that_withholds_the_value -->
+- For acceptance in a macOS configuration profile, the finding names the profile and directs the change to the administrator. <!-- test_background_bypass.py::test_profile_acceptance_names_the_configuration_profile_for_the_administrator -->
+- For acceptance in Windows registry policy, the finding names the policy and directs the change to the administrator. <!-- test_background_bypass.py::test_registry_acceptance_names_the_policy_for_the_administrator -->
 - Each advised edit clears the finding when more than one source saves acceptance. <!-- test_background_bypass.py::test_each_advised_edit_clears_the_warning_when_several_sources_save_acceptance -->
 - Settings selected with `--config` do not establish the user or managed scope needed for the finding. <!-- test_background_bypass.py::test_explicit_snapshots_do_not_infer_user_or_managed_scope -->
 

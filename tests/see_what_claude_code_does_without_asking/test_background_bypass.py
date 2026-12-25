@@ -2,6 +2,7 @@ import json
 import re
 
 from tests.managed_settings import ManagedSettingsCase
+from tests.windows_managed_settings import HKLM, WindowsManagedSettingsCase
 
 
 RULE = "claude_background_bypass"
@@ -51,13 +52,65 @@ class BackgroundBypassTests(ManagedSettingsCase):
                     self.assertEqual(self.background(), [])
 
     # Why: #1435
-    def test_a_bypass_disable_in_any_inspected_scope_clears_the_warning(self):
-        for disabled in ("user", "project", "managed"):
+    def test_a_user_or_selected_managed_disable_clears_the_warning(self):
+        for disabled in ("user", "managed", "drop-in"):
             with self.subTest(disabled=disabled):
                 self.write_settings({**ACCEPTED, **(DISABLE if disabled == "user" else {})}, "user")
-                self.write_settings(DISABLE if disabled == "project" else {}, "project")
                 self.write_managed({**ACCEPTED, **(DISABLE if disabled == "managed" else {})})
+                self.write_drop_in("policy.json", DISABLE if disabled == "drop-in" else {})
                 self.assertEqual(self.background(), [])
+
+    # Why: #1435
+    def test_project_disables_leave_the_background_warning_visible(self):
+        for scope in ("project", "local"):
+            for user, managed, location in ((ACCEPTED, {}, USER_SETTINGS),
+                                            ({}, ACCEPTED, self.system_path(self.managed))):
+                with self.subTest(scope=scope, location=location):
+                    self.write_settings(user, "user")
+                    self.write_settings(DISABLE if scope == "project" else {}, "project")
+                    self.write_settings(DISABLE if scope == "local" else {}, "local")
+                    self.write_managed(managed)
+                    self.warning(location)
+
+    # Why: #1435
+    def test_a_managed_disable_overridden_by_policy_precedence_leaves_the_warning_visible(self):
+        self.write_settings(ACCEPTED, "user")
+        self.write_managed(DISABLE)
+        self.write_profile({"cleanupPeriodDays": 7})
+        self.warning(USER_SETTINGS)
+        self.profile.unlink()
+        self.write_drop_in("20-last.json", {"permissions": {"allow": []}})
+        self.warning(USER_SETTINGS)
+        self.write_drop_in("20-last.json", DISABLE)
+        self.assertEqual(self.background(), [])
+
+    # Why: #1435
+    def test_invalid_managed_acceptance_has_a_gap_that_withholds_the_value(self):
+        value = "private-test-value"
+        self.write_managed({ACCEPT: value})
+        gap = f"{self.system_path(self.managed)}: {ACCEPT} must be true or false."
+        for fmt in ("json", "markdown"):
+            with self.subTest(format=fmt):
+                run = self.scan(fmt)
+                self.assertEqual(run.returncode, 2, run.stderr)
+                self.assertNotIn(value, run.stdout + run.stderr)
+                if fmt == "json":
+                    report = json.loads(run.stdout)
+                    self.assertIn(gap, report["inspection_gaps"])
+                    self.assert_no_finding(report, RULE)
+                else:
+                    self.assertIn(self.system_path(self.managed), run.stdout)
+                    self.assertIn(f"{ACCEPT} must be true or false", run.stdout.replace("`", ""))
+
+    # Why: #1435
+    def test_profile_acceptance_names_the_configuration_profile_for_the_administrator(self):
+        self.write_profile(ACCEPTED)
+        location = self.system_path(self.profile)
+        advice = self.warning(location)
+        self.assertIn(f"Ask your administrator to remove `{ACCEPT}` or set it to `false` in the "
+                      f"macOS configuration profile `{location}`.", advice)
+        self.write_profile({ACCEPT: False})
+        self.assertEqual(self.background(), [])
 
     # Why: #1435
     def test_each_advised_edit_clears_the_warning_when_several_sources_save_acceptance(self):
@@ -103,3 +156,17 @@ class BackgroundBypassTests(ManagedSettingsCase):
         disable = self.config(json.dumps(DISABLE), "disable.json")
         self.assertEqual(self.background("--config", str(user), "--config", str(disable)), [])
         self.assertEqual(self.background("--config", str(self.managed)), [])
+
+
+class WindowsBackgroundBypassTests(WindowsManagedSettingsCase):
+    # Why: #1435
+    def test_registry_acceptance_names_the_policy_for_the_administrator(self):
+        self.registry["HKLM"] = ACCEPTED
+        markdown, report = self.reports()
+        finding, = self.findings_for_rule(report, RULE)
+        self.assertIn(f"Ask your administrator to remove `{ACCEPT}` or set it to `false` in the "
+                      f"Windows registry policy `{HKLM}`.", finding["advice"])
+        self.assertIn(finding["advice"], markdown)
+        self.registry["HKLM"] = {ACCEPT: False}
+        _, report = self.reports()
+        self.assert_no_finding(report, RULE)
