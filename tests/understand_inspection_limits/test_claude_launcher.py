@@ -17,6 +17,10 @@ class ClaudeLauncherTests(ConfigCase):
         fixture = NativeLauncherFixture(self.root)
         old = fixture.executable(fixture.versions / "2.1.128")
         fixture.point_to(old)
+        earlier = self.root / "earlier"
+        earlier.mkdir()
+        (earlier / "claude").touch()
+        fixture.path.insert(0, earlier)
         affected, _ = fixture.scan("--format", "json")
         self.assertIn(RULE, [risk["rule"] for risk in json.loads(affected.stdout)["risks"]])
         fixture.executable(fixture.versions / "2.1.129")
@@ -30,7 +34,9 @@ class ClaudeLauncherTests(ConfigCase):
         self.assertNotIn("Update Claude Code", fixed.stdout)
         self.assertNotIn(GAP, fixed.stdout)
         report, _ = fixture.scan("--format", "json")
-        self.assert_no_finding(json.loads(report.stdout), RULE)
+        fixed_report = json.loads(report.stdout)
+        self.assertIn("pointing to `2.1.129`.", fixed_report["launcher_version_status"])
+        self.assert_no_finding(fixed_report, RULE)
 
         fixture.point_to(fixture.executable(fixture.versions / "2.10.0"))
         later, _ = fixture.scan()
@@ -49,12 +55,15 @@ class ClaudeLauncherTests(ConfigCase):
         shadow = self.root / "shadow"
         shadow.mkdir()
         fixture.executable(shadow / "claude")
+        nonexecutable = fixture.versions / "2.1.125"
+        nonexecutable.touch()
         cases = (
             ("missing", None, []),
             ("dangling", fixture.versions / "2.1.126", []),
             ("outside the native directory", other, []),
             ("indirect version target", version_link, []),
             ("prerelease", prerelease, []),
+            ("non-executable target", nonexecutable, []),
             ("shadowed on PATH", old, [shadow]),
         )
         for name, target, earlier in cases:
@@ -62,14 +71,16 @@ class ClaudeLauncherTests(ConfigCase):
                 if target is not None:
                     fixture.point_to(target)
                 fixture.path = [*earlier, fixture.launcher.parent]
-                run, _ = fixture.scan("--format", "json")
+                run, audit = fixture.scan("--format", "json")
+                self.assertEqual(run.returncode, 0, run.stderr)
+                self.assertEqual(audit, {"started": [], "status": 2}, run.stderr)
                 report = json.loads(run.stdout)
-                self.assertEqual(run.returncode, 2, run.stderr)
                 self.assertEqual(report["inspection_gaps"], [GAP])
                 self.assert_no_finding(report, RULE)
 
-        text, _ = fixture.scan()
-        self.assertEqual(text.returncode, 2, text.stderr)
+        text, audit = fixture.scan()
+        self.assertEqual(text.returncode, 0, text.stderr)
+        self.assertEqual(audit, {"started": [], "status": 2}, text.stderr)
         self.assertEqual(text.stdout.count(GAP), 1)
         self.assertIn(GAP, section(text.stdout, "Claude Code not checked"))
 
@@ -79,7 +90,8 @@ class ClaudeLauncherTests(ConfigCase):
         settings = fixture.home / ".claude/settings.json"
         affected = fixture.executable(fixture.versions / "2.1.128")
         fixture.point_to(affected)
-        with_launcher, _ = fixture.scan("--config", str(settings))
+        with_launcher, audit = fixture.scan("--config", str(settings))
+        self.assertEqual(audit, {"started": [], "status": 0}, with_launcher.stderr)
         fixture.launcher.unlink()
         without_launcher, _ = fixture.scan("--config", str(settings))
         self.assertEqual((with_launcher.returncode, without_launcher.returncode), (0, 0))
