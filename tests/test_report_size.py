@@ -18,10 +18,10 @@ from scripts import report_size
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def run_report_size(checkout, *args):
+def compare_checkout_reports(checkout, *fixtures):
     script = checkout / "scripts" / "report_size.py"
     return subprocess.run(
-        [sys.executable, "-m", "tests.report_size_runner", str(script), *args],
+        [sys.executable, "-m", "tests.report_size_runner", str(script), *fixtures],
         cwd=ROOT, capture_output=True, encoding="utf-8", timeout=60,
     )
 
@@ -197,7 +197,7 @@ class ReportSizeTests(unittest.TestCase):
 
     # Why: #1284, #1423
     def test_comparing_head_to_itself_reports_unchanged_fixture_text(self):
-        result = run_report_size(ROOT, "--base", "HEAD")
+        result = compare_checkout_reports(ROOT, "cc-discovery", "codex-default.toml")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.splitlines()[-1], "No report text changed on the fixtures.")
 
@@ -248,7 +248,7 @@ class ReportSizeTests(unittest.TestCase):
                 note = "Cloud threads in projects skip this file's hooks and permission rules."
                 self.assertEqual(original.count(note), 1)
                 source.write_text(original.replace(note, note + " Fixture-only wording."), encoding="utf-8")
-                result = run_report_size(checkout, "--base", "HEAD")
+                result = compare_checkout_reports(checkout, "cc-discovery", "cc-multi-warning", "codex-default.toml")
             finally:
                 subprocess.run(["git", "worktree", "remove", "--force", str(checkout)],
                                cwd=ROOT, check=True, timeout=60)

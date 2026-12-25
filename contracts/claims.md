@@ -982,6 +982,10 @@ Tests: [test_claude_sandbox_gaps.py](../tests/understand_inspection_limits/test_
 - When I give `allowWrite` a non-list value inside a filesystem object, Not checked names `sandbox.filesystem.allowWrite` and withholds its value. <!-- test_claude_sandbox_gaps.py::test_malformed_filesystem_and_malformed_write_list_name_the_field_to_fix -->
 - When I give `sandbox.credentials.files` a non-list value, Not checked names the field and withholds its value. <!-- test_claude_sandbox_gaps.py::test_non_list_credential_files_name_the_field_to_fix -->
 - When I configure `sandbox.credentials.envVars`, the report still marks other sandbox settings unchecked. <!-- test_claude_sandbox_gaps.py::test_credential_env_vars_still_leave_an_inspection_gap -->
+- A selected file whose only filesystem setting is a valid `denyRead` list exits 0 when there are no other gaps. <!-- test_claude_sandbox_gaps.py::test_selected_deny_read_is_covered_and_other_filesystem_fields_still_leave_a_gap -->
+- When I add an unsupported filesystem setting beside `denyRead`, Not checked still identifies other sandbox settings. <!-- test_claude_sandbox_gaps.py::test_selected_deny_read_is_covered_and_other_filesystem_fields_still_leave_a_gap -->
+- When my `denyRead` list contains a non-text entry, I still see the "Not checked: other `sandbox` settings" item. <!-- test_claude_sandbox_gaps.py::test_selected_deny_read_is_covered_and_other_filesystem_fields_still_leave_a_gap -->
+- When my `denyRead` value is a non-list and there are no unsupported sandbox settings, the "Not checked: other `sandbox` settings" item is absent. <!-- test_claude_sandbox_gaps.py::test_selected_deny_read_is_covered_and_other_filesystem_fields_still_leave_a_gap -->
 
 ### Exit status and the last stderr line
 Tests: [test_status.py](../tests/understand_inspection_limits/test_status.py)
@@ -2113,6 +2117,7 @@ Tests: [tests/see_project_launches_with_checks_off/](../tests/see_project_launch
 - Removing the requested bypass option clears the project launch finding. `test_claude_bypass_settings.py::test_discovered_request_stays_visible_when_user_settings_disable_bypass`
 - When my home has a guard marker, I see the same flag removal advice. Applying it clears the launch finding and leaves the guard observation visible. `test_launcher_guard_repair.py::test_the_same_launch_repair_clears_the_finding_with_the_guard_marker_present`
 - With a configured managed bypass lock, Markdown and JSON keep the launch request's location and removal advice and identify the managed policy that disables bypass. `test_claude_bypass_settings.py::test_managed_bypass_lock_replaces_admin_advice_but_keeps_the_request`
+- When I scan both agents with a configured managed bypass lock, each Markdown and JSON report gives the project hook's location and removal advice with the same managed policy explanation. `test_claude_bypass_settings.py::test_both_agent_reports_show_the_managed_bypass_lock_until_i_remove_the_hook_request`
 - When two requests share a managed bypass lock, the second Markdown finding links to the first for the policy explanation. `test_claude_bypass_settings.py::test_managed_bypass_lock_replaces_admin_advice_but_keeps_the_request`
 - When my saved bypass acceptance may not load, setup qualifies it and still links to the discovered request. `test_claude_bypass_settings.py::test_uncertain_saved_acceptance_keeps_the_launch_link_and_mcp_exception_until_repaired`
 - The project MCP finding keeps the bypass exception and qualifies it until I repair the saved acceptance's file. `test_claude_bypass_settings.py::test_uncertain_saved_acceptance_keeps_the_launch_link_and_mcp_exception_until_repaired`
@@ -2139,6 +2144,29 @@ Tests: [tests/see_project_launches_with_checks_off/](../tests/see_project_launch
 - Folder-open tasks use their configured command type, and an unlabeled task gives an inspection gap. `test_editor_and_git_hooks.py::test_task_uses_its_configured_runtime_and_reports_an_unlabeled_folder_open_task_as_unchecked`
 - Markdown counts numbered findings and links to shared guidance for additional task and hook locations. JSON and SARIF give each location separately. `test_editor_and_git_hooks.py::test_new_launch_locations_share_one_markdown_block_and_keep_structured_findings`
 - A grouped Claude Code launch keeps the setup link for saved bypass acceptance and names the scope of a user bypass restriction when present. `test_editor_and_git_hooks.py::test_grouped_claude_locations_keep_bypass_settings_context`
+- When local timers point to a service with a checks-off launch, I see its line and repair in one finding that clears when I remove the flag or the schedules. `test_scheduled_launches.py::test_timer_pairs_show_one_service_location_and_the_repair_clears_it`
+- A scheduled user LaunchAgent shows the launch's key and repair, and removing its schedule clears the finding. `test_scheduled_launches.py::test_scheduled_plists_show_program_arguments_and_clear_when_schedule_is_removed`
+- With unsupported or unreadable local scheduler definitions, I see their locations and the user crontab gap under Not checked. `test_scheduled_launches.py::test_unsupported_or_unreadable_scheduled_definitions_are_named_without_contents`
+- I see where a Gemini project hook and root instruction request checks-off launches, and removing an option clears its finding. `test_gemini_project.py::test_gemini_project_hook_and_instruction_have_distinct_locations_and_repairs`
+- In a report with Gemini and Claude Code project launches, I still see when my Claude Code user settings disable bypass mode. `test_gemini_project.py::test_gemini_launch_report_keeps_the_claude_bypass_restriction`
+- When a project also has a Gemini launch, I see the grouped VS Code task and Git hook locations with their scope. `test_gemini_project.py::test_gemini_launch_report_keeps_grouped_task_and_hook_locations`
+- In a report with Gemini and scheduled launches, I see the service, its timer, and its repair alongside the Gemini launch. `test_scheduled_launches.py::test_gemini_and_scheduled_launches_keep_their_sources_and_shared_guidance`
+- In a report with a Gemini launch, I can follow a scheduled Claude Code launch's guidance link to the shared bypass restriction. `test_scheduled_launches.py::test_scheduled_launch_links_to_the_shared_bypass_guidance_with_gemini`
+- When a Gemini project hook and a package script name the same shell script, I see the launch once with its triggers. `test_gemini_project.py::test_gemini_hook_references_show_one_shell_location_and_its_triggers`
+- I see unreadable Gemini inputs under Not checked. `test_gemini_project.py::test_gemini_unreadable_input_is_named_under_not_checked`
+- A nested instruction, a user hook and a launch mentioned inside another command give no Gemini project launch finding. `test_gemini_project.py::test_gemini_project_scan_does_not_treat_other_inputs_as_hooks_or_instructions`
+- I see a project-directory shell reference's launch, with paths withheld for rejected references. `test_gemini_project.py::test_gemini_reference_uses_project_directory_without_exposing_external_path`
+- A Gemini project with more than 32 shell references shows that some were left unchecked. `test_gemini_project.py::test_gemini_shell_reference_budget_reports_unchecked_hooks`
+- I see where an installed npm lifecycle script requests a checks-off launch. Removing the option or the affected package clears its location on rescan. An ordinary lifecycle command or an unrelated script gives no finding. `test_npm_lifecycle.py::test_npm_lifecycle_locations_and_repairs_in_both_scanners`
+- I see which installed npm inputs could not be read. `test_npm_lifecycle.py::test_npm_lifecycle_gaps_name_unreadable_inputs_and_keep_valid_siblings`
+- Linked npm inputs give a scoped gap. `test_npm_lifecycle.py::test_npm_lifecycle_does_not_follow_linked_packages_or_manifests`
+- I see the launch in a late package in a large installed layout. `test_npm_lifecycle.py::test_npm_lifecycle_finds_a_late_package_in_a_large_install`
+- I see where the installed npm scan hits its file limit. `test_npm_lifecycle.py::test_npm_lifecycle_file_count_limit_checks_a_deterministic_subset`
+- I see where the installed npm scan hits its read limit. `test_npm_lifecycle.py::test_npm_lifecycle_byte_limit_includes_referenced_scripts`
+- An npm scope that exceeds the entry limit gives a gap and I still see launches in sibling packages. `test_npm_lifecycle.py::test_npm_lifecycle_directory_limit_names_the_scope_and_keeps_siblings`
+- I see the project and npm triggers for a shared launch at one location. `test_npm_lifecycle.py::test_npm_lifecycle_shares_a_script_location_with_a_project_trigger`
+- I see the locations and repairs for project and installed npm launches together with one rescan instruction. `test_npm_lifecycle.py::test_npm_and_project_launches_share_framing_with_location_specific_repairs`
+- An npm lifecycle entry and a Gemini project hook that reference the same script give one launch location with both triggers. `test_npm_lifecycle.py::test_npm_and_gemini_hook_keep_both_triggers_for_one_shell_location`
 
 ## [see_what_the_sandbox_stops] I see what my sandbox actually stops.
 Issue: https://github.com/chalkbadger/stay-safe/issues/795
@@ -2180,9 +2208,10 @@ Tests: [test_claude_shell_prefix.py](../tests/see_what_the_sandbox_stops/test_cl
 - An unrecognized environment name still adds a Not checked item. <!-- test_claude_shell_prefix.py::test_the_env_gap_remains_for_other_names_and_the_prefix_alone_has_no_gap -->
 
 ### Claude Code Bash auto-approval inside the sandbox
-Tests: [test_claude_sandbox_settings.py](../tests/see_what_the_sandbox_stops/test_claude_sandbox_settings.py), [test_claude_sandbox_advice.py](../tests/see_what_the_sandbox_stops/test_claude_sandbox_advice.py)
+Tests: [test_claude_sandbox_settings.py](../tests/see_what_the_sandbox_stops/test_claude_sandbox_settings.py), [test_claude_sandbox_advice.py](../tests/see_what_the_sandbox_stops/test_claude_sandbox_advice.py), [test_sandbox_fallback.py](../tests/see_what_the_sandbox_stops/test_sandbox_fallback.py)
 
 - Leaving `sandbox.autoAllowBashIfSandboxed` unset adds a Not checked item about its version-dependent default. <!-- test_claude_sandbox_settings.py::test_sandbox_approval_is_version_dependent_only_when_enabled_and_unset -->
+- With a managed sandbox, I still see the version-dependent Bash auto-approval gap in Markdown and JSON after switching to default mode, until I set Bash auto-approval explicitly. <!-- test_sandbox_fallback.py::test_managed_sandbox_keeps_the_unset_bash_approval_gap_after_switching_to_default -->
 - Advice on my broad Bash rule also says to turn off `sandbox.autoAllowBashIfSandboxed`, and where. <!-- test_claude_sandbox_advice.py::test_bash_allowance_edit_names_the_remaining_sandbox_approval -->
 - Advice on a broad Bash rule still reminds me to check for overlapping rules. <!-- test_claude_sandbox_advice.py::test_broad_bash_advice_keeps_the_overlap_reminder_with_sandbox_auto_approval -->
 - With `sandbox.autoAllowBashIfSandboxed` off, the advice just says to remove my broad Bash rule. <!-- test_claude_sandbox_advice.py::test_sandbox_edit_applies_only_to_a_broad_bash_allowance_with_both_options_on -->
@@ -2308,6 +2337,10 @@ Tests: [test_claude_sandbox_read_blocks.py](../tests/see_what_the_sandbox_stops/
 Tests: [test_claude_sandbox_project_env.py](../tests/see_what_the_sandbox_stops/test_claude_sandbox_project_env.py), [test_claude_sandbox_read_blocks.py](../tests/see_what_the_sandbox_stops/test_claude_sandbox_read_blocks.py)
 
 - A `**/.env` deny in my project's `.claude/settings.json` blocks this project's `.env` files. <!-- test_claude_sandbox_project_env.py::test_a_project_env_deny_counts_this_projects_env_files -->
+- When I add the paths the report recommends to my user and project settings, the report shows the configured read blocks. <!-- test_claude_sandbox_project_env.py::test_following_the_rendered_deny_read_advice -->
+- After I make the recommended edits, the open-read advice clears. <!-- test_claude_sandbox_project_env.py::test_following_the_rendered_deny_read_advice -->
+- After I make the recommended edits, I see no "Not checked: other `sandbox` settings" item for the new lists. <!-- test_claude_sandbox_project_env.py::test_following_the_rendered_deny_read_advice -->
+- When managed policy enables my sandbox, following the rendered advice gives the same results for the read blocks, open-read advice and inspection gap. <!-- test_claude_sandbox_project_env.py::test_following_the_rendered_deny_read_advice_when_managed_policy_enables_the_sandbox -->
 - When I deny `**/.env` in my project's credential-file rules, I see this project's `.env` files blocked. <!-- test_claude_sandbox_read_blocks.py::test_credential_denies_share_the_project_path_and_allow_read_rules -->
 - When I mask `**/.env` in my project's credential-file rules, the read-block line says this project's `.env` files are open and tells me what to add to `denyRead`. <!-- test_claude_sandbox_read_blocks.py::test_a_project_mask_leaves_project_env_reads_open_in_the_line_and_finding -->
 - With a project `**/.env` mask and an instruction against reading `.env` files, the instruction finding says no setting enforces it. <!-- test_claude_sandbox_read_blocks.py::test_a_project_mask_leaves_project_env_reads_open_in_the_line_and_finding -->
@@ -2747,7 +2780,7 @@ Tests: [test_startup_hook_choices.py](../tests/see_what_my_hooks_can_do/test_sta
 - With `disableAllHooks` set, a project startup hook gets no advice to remove it. <!-- test_startup_hook_choices.py::test_other_commands_and_disabled_hooks_do_not_get_a_placeholder_or_directory_recommendation -->
 
 ### Project startup hooks planted by a known worm
-Tests: [test_worm_hooks.py](../tests/see_what_my_hooks_can_do/test_worm_hooks.py)
+Tests: [test_worm_hooks.py](../tests/see_what_my_hooks_can_do/test_worm_hooks.py), [test_gemini_worm_hook.py](../tests/see_what_my_hooks_can_do/test_gemini_worm_hook.py)
 
 - A matching `.claude/setup.mjs` names Mini Shai-Hulud (I19) in the Markdown and JSON reports. <!-- test_worm_hooks.py::test_a_matching_loader_names_mini_shai_hulud_in_markdown_and_json -->
 - When `.claude/setup.mjs` has either published SHA-256, the Markdown and JSON reports say it matches a known copy of the worm's loader. <!-- test_worm_hooks.py::test_a_loader_with_the_published_sha256_is_named_and_another_is_not -->
@@ -2755,6 +2788,7 @@ Tests: [test_worm_hooks.py](../tests/see_what_my_hooks_can_do/test_worm_hooks.py
 - A `.claude` folder that's a symbolic link gives "didn't recognize" with that reason. <!-- test_worm_hooks.py::test_a_linked_claude_folder_is_not_followed_to_the_loader -->
 - A missing, unreadable or oversized `.claude/setup.mjs` gets "didn't recognize" with the reason. <!-- test_worm_hooks.py::test_an_unrecognized_loader_gives_its_reason_and_no_match -->
 - A hook running `node .github/setup.js` matches the AI Hulud command (I69) without opening the file. <!-- test_worm_hooks.py::test_the_ai_hulud_command_matches_without_opening_its_file -->
+- I see where a Gemini project startup hook matches the I69 command, and removing the hook clears that warning. <!-- test_gemini_worm_hook.py::test_gemini_known_startup_command_is_reported_as_a_signature_and_clears -->
 - When Claude Code skips my startup hook, I still see the matching worm command. <!-- test_worm_hooks.py::test_a_skipped_startup_command_keeps_the_incident_and_explains_the_skip -->
 - I see why Claude Code skipped the startup hook in local, hosted and selected-file reports. <!-- test_worm_hooks.py::test_a_skipped_startup_command_keeps_the_incident_and_explains_the_skip -->
 - Beside a skipped startup hook, I still see that the working hook runs. <!-- test_worm_hooks.py::test_the_skip_note_identifies_the_affected_startup_hook_beside_a_working_one -->

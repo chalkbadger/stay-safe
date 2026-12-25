@@ -1,10 +1,13 @@
 import json
 from pathlib import Path
 import re
+import stat
 
+from .codex import public_name
+from .npm_inputs import NpmInputLimit, NpmReadBudget, installed_manifests, npm_lifecycle
 from .project_launch_sources import GIT_LABEL, HOOK_ACTIVATION, HUSKY_LABEL, TASK_FILE, TASK_LABEL
 from .project_launch_sources import git_hook_directory, hook_files, vscode_tasks
-from .rules import PROJECT_LAUNCH
+from .rules import I69_STARTUP_COMMAND, KNOWN_WORM_HOOK, PROJECT_LAUNCH
 
 OPTIONS = {
     "claude": ("Claude Code", ("--dangerously-skip-permissions", "--permission-mode bypassPermissions")),
@@ -27,6 +30,8 @@ DRIVE_PATH = re.compile(r"[A-Za-z]:")
 SCRIPT_LINE = re.compile(r"""(?:[^\n\\'"#]|\\[\s\S]|'[^']*'|"(?:\\[\s\S]|[^"\\])*"|\#[^\n]*)*""")
 HEREDOC = re.compile(r"(?<!<)<<(?!<)")
 LITERAL = re.compile(r"""(?<!`)`([^`]+)`(?!`)|"([^"]*)"|(?<!\w)'([^']*)'""")
+FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+LIST_ITEM = re.compile(r"^ {0,3}(?:[-+*]|[0-9]{1,9}[.)])[ \t]+")
 SHELL_FENCES = {"", "sh", "shell", "bash", "zsh", "console"}
 LAUNCH_VERB = r"(?:please\s+)?(?:run|use|execute|launch|start)\b"
 SENTENCE_START = r"(?:^|[.!?]\s+)"
@@ -152,7 +157,7 @@ def prose_launches(content):
             yield from handoff_launches(text)
 
 
-def shell_reference(words, complete, *, hook=False, literal=False):
+def shell_reference(words, complete, *, hook=False, literal=False, project_variable=None):
     if not words:
         return None
     command = words[0]
@@ -173,7 +178,9 @@ def shell_reference(words, complete, *, hook=False, literal=False):
     root = HOOK_ROOT.match(path) if hook and not words[operand].startswith("'") else None
     if root and SHELL_PATH.fullmatch(path[root.end():]):
         return root[0] + path[root.end():]
-    if operand == 0 and "/" not in path and not DRIVE_PATH.match(path):
+    if project_variable and path.startswith(project_variable + "/"):
+        path = "./" + path.removeprefix(project_variable + "/")
+    if operand == 0 and not (path.startswith(("./", "../", "/")) or DRIVE_PATH.match(path) or (hook and "/" in path)):
         return None
     if not path.startswith("-") and SHELL_PATH.fullmatch(path):
         return path
@@ -268,9 +275,6 @@ def hook_command(command, args=None, *, claude=False):
 
 
 def hook_launches(source, path, hooks, references, gaps):
-    def location(number):
-        return f"{hooks[number][0]} in `{path}`"
-
     found, conditions = [], {}
     for number, (key, matches, scripts, condition, roots) in enumerate(hooks):
         found.extend((number, tool, flag) for tool, flag in matches)
@@ -294,21 +298,33 @@ def hook_launches(source, path, hooks, references, gaps):
                 continue
             references.add(name, trigger, root, prefix, scoped=True, hook_source=source,
                            hook_context=(key, path, condition))
-    return launch_entries(source, path, found, location_for=location, conditions=conditions, hook_sources=(source,))
+    positions = {number: f"{key} in `{path}`" for number, (key, *_) in enumerate(hooks)}
+    return launch_entries(source, path, found, positions=positions, conditions=conditions, hook_sources=(source,))
 
 
 def launch_location(path, number, scripts):
+    if isinstance(number, str):
+        return f"`{number}` in `{path}`"
     return f"Script {number} in `{path}`" if scripts else f"Line {number} of `{path}`"
 
 
-def launch_entries(source, path, found, *, scripts=False, instruction=False, triggers=(),
-                   location_for=None, conditions=None, hook_sources=(), kind=None, label="", qualifier=""):
-    kind = kind or ("command hook" if location_for else "instruction file" if instruction else "project file")
+def launch_entries(source, path, found, *, scripts=False, instruction=False, triggers=(), label="",
+                   qualifier="", key=None, source_note="", scheduled=False, hook=False, trigger_condition="",
+                   positions=None, npm=False, conditions=None, hook_sources=(), kind=None):
+    if kind is None:
+        if conditions:
+            kind = "command hook"
+        elif hook:
+            kind = "project hook"
+        else:
+            kind = "instruction file" if instruction else "project file"
     locations = {}
     for index, (number, tool, flag) in enumerate(dict.fromkeys(found), 1):
         locations.setdefault(number, []).append((f"{source}:launch-{index}", tool, flag))
     for index, (number, matches) in enumerate(locations.items()):
-        location = location_for(number) if location_for else launch_location(path, number, scripts)
+        location = f"Key `{key}` in `{path}`" if key else launch_location(path, number, scripts)
+        if positions:
+            location = positions[number]
         if label:
             location += f" ({label})"
         requests = {}
@@ -318,23 +334,36 @@ def launch_entries(source, path, found, *, scripts=False, instruction=False, tri
                    for tool, flags in requests.items()]
         reference_note = f" {qualifier}" if qualifier else ""
         if index == 0 and triggers:
-            reference_note += f" Referenced from {', '.join(triggers)}."
-        condition = conditions.get(number) if conditions else None
-        if condition:
+            reference_note += f" Referenced from {', '.join(triggers)}.{trigger_condition}"
+        if condition := conditions.get(number) if conditions else None:
             reference_note += f" {condition}."
-        verb = "configures" if location_for else "requests"
+        reference_note += source_note
+        verb = "configures" if conditions else "requests"
         evidence = f"{location} {verb} a " + " and a ".join(targets) + "." + reference_note
-        action = "configures a launch of" if location_for else "can start"
+        action = "configures a launch of" if conditions else "can start"
         heading = f"{location} {action} {' and '.join(requests)} with checks off."
-        facts = {PROJECT_LAUNCH.id: True, "launch_heading": heading, "launch_reference_note": reference_note,
-                 "launch_location": location, "launch_matches": matches, "launch_hook_sources": hook_sources,
-                 "launch_kind": kind}
-        if label:
+        if hook:
+            evidence = (f"Gemini project hook {location} configures a " + " and a ".join(targets) + ". "
+                        + GEMINI_HOOK_CONDITION)
+        facts = {PROJECT_LAUNCH.id: True, "launch_heading": heading, "launch_location": location,
+                 "launch_reference_note": reference_note, "launch_matches": matches, "launch_hook_sources": hook_sources,
+                 "launch_kind": kind, "launch_triggers": tuple(triggers) if index == 0 else (),
+                 "gemini_hook_launch": hook or bool(trigger_condition),
+                 "gemini_launch": hook or bool(trigger_condition) or (instruction and path.endswith(GEMINI_CONTEXT))}
+        if scheduled:
+            facts["scheduled_launch"] = True
+            if key:
+                facts["launch_key_path"] = (key, path)
+        if label or (npm and not trigger_condition):
             agents = [f"{tool} ({', '.join(f'`{flag}`' for flag in flags)})" for tool, flags in requests.items()]
             facts["launch_row"] = f"{location} — {' and '.join(agents)}."
+            if npm:
+                repairs = " ".join(f"({tool}): Remove {', '.join(f'`{flag}`' for flag in flags)}."
+                                   for tool, flags in requests.items())
+                facts.update(npm_launch=True, launch_row=f"{location} {repairs}{reference_note}")
             facts["launch_qualifier"] = qualifier
         yield {"id": matches[0][0], "source": source, "name": "agent launch",
-               "kind": "instruction file" if instruction else "project launch",
+               "kind": "project hook" if hook else "instruction file" if instruction else "project launch",
                "observations": [evidence], "facts": facts}
 
 
@@ -368,11 +397,22 @@ def describe_launch(risk, entry, *, user_bypass_disabled=False, managed_bypass_p
     if len(matches) > 1:
         risk["related_entries"] = [identifier for identifier, _, _ in matches[1:]]
     risk.update(title=heading, explanation=explanation, advice=advice,
-                _launch_context=context, _launch_flags=", ".join(flags), _launch_repairs=repair,
-                _launch_location=facts["launch_location"], _launch_reference_note=facts["launch_reference_note"],
-                _launch_hook_sources=facts["launch_hook_sources"], _launch_kind=facts["launch_kind"],
-                _claude_launch=claude and not bypass_disabled,
-                _managed_launch=claude and managed_bypass_path is not None)
+                _launch_context=context,
+                _launch_location=facts["launch_location"], _launch_targets=tuple(dict.fromkeys(
+                    (tool, flag) for _, tool, flag in matches)), _launch_triggers=facts["launch_triggers"],
+                _gemini_launch=facts["gemini_launch"], _gemini_hook_launch=facts["gemini_hook_launch"],
+                _launch_kind=facts["launch_kind"], _launch_hook_sources=facts["launch_hook_sources"],
+                _launch_flags=", ".join(flags),
+                _launch_repairs=repair, _claude_launch=claude and not bypass_disabled,
+                _managed_launch=claude and managed_bypass_path is not None,
+                _launch_heading=heading, _launch_reference_note=facts.get("launch_reference_note", ""),
+                _scheduled_launch=facts.get("scheduled_launch", False),
+                _npm_launch=facts.get("npm_launch", False))
+    if key_path := facts.get("launch_key_path"):
+        key, path = key_path
+        folder, _, name = path.rpartition("/")
+        risk["_launch_compact_heading"] = heading.replace(facts["launch_location"], f"`{name}`", 1)
+        risk["_launch_compact_note"] = f" `{key}` in `{folder}/`."
     if "launch_row" in facts:
         risk.update(_launch_row=facts["launch_row"], _launch_qualifier=facts["launch_qualifier"])
 
@@ -449,6 +489,8 @@ class ScriptReferences:
         self.read = read
         self.locations = {}
         self.rejected = {}
+        self.gemini = set()
+        self.npm = {}
 
     def add(self, reference, trigger, root, prefix, *, scoped=False, hook_source=None, hook_context=None):
         parts = reference.split("/")
@@ -470,7 +512,17 @@ class ScriptReferences:
 
     def scan(self, entries, gaps):
         gaps.extend(PROJECT_UNREAD.format(label, reason) for label, reason in self.rejected)
-        for root, name, path, triggers, scoped in self.locations.values():
+        for physical, (root, name, path, triggers, scoped) in self.locations.items():
+            gemini = physical in self.gemini
+            condition = " " + GEMINI_HOOK_CONDITION if gemini else ""
+            if path in self.npm:
+                found, npm_origins = self.npm.pop(path)
+                combined = dict.fromkeys([*reference_origins(triggers), *npm_origins])
+                hook_sources = tuple(dict.fromkeys(source for source, _ in triggers.values() if source))
+                entries.extend(launch_entries(f"project-{path}", path, found, triggers=combined, npm=not hook_sources,
+                                              hook_sources=hook_sources, kind="shell script" if scoped else None,
+                                              trigger_condition=condition))
+                continue
             text = self.read(name, root)
             if isinstance(text, Exception):
                 reason = "The referenced file is missing." if isinstance(text, FileNotFoundError) else UNREAD_FILE
@@ -486,12 +538,57 @@ class ScriptReferences:
                     nested = shell_reference(words, complete)
                     if nested is not None:
                         reason = f"Line {number} of `{path}` starts another shell script."
-                        gaps.append(PROJECT_UNREAD.format(nested.removeprefix("./"), reason))
+                        label = nested.removeprefix("./")
+                        if gemini and gemini_relative_path(nested) is None:
+                            label = "a withheld shell reference"
+                        gaps.append(PROJECT_UNREAD.format(label, reason))
             hook_sources = tuple(dict.fromkeys(source for source, _ in triggers.values() if source))
             entries.extend(launch_entries(f"project-{path}", path, found, triggers=reference_origins(triggers),
                                           hook_sources=hook_sources,
-                                          kind="shell script" if scoped else None))
+                                          kind="shell script" if scoped else None, trigger_condition=condition))
             gaps.extend(PROJECT_UNREAD.format(path, reason) for reason in script_gaps)
+
+        for path, (found, triggers) in self.npm.items():
+            entries.extend(launch_entries(f"project-{path}", path, found, triggers=triggers, npm=True))
+
+
+def npm_referenced_launches(references, root, prefix, read, resolved, gaps):
+    locations, rejected = {}, set()
+    for reference, trigger in references:
+        parts = reference.split("/")
+        if reference.startswith("/") or ":" in reference or any(part.rstrip(" \t") == ".." for part in parts):
+            if reference not in rejected:
+                rejected.add(reference)
+                path = prefix + reference
+                reason = "Use a package-relative path without parent traversal."
+                gaps.append(PROJECT_UNREAD.format(path, reason))
+            continue
+        name = "/".join(part for part in parts if part not in ("", "."))
+        locations.setdefault(name, {}).setdefault(trigger, None)
+    for name, triggers in locations.items():
+        path = prefix + name
+        if path in resolved:
+            resolved[path][1].update(triggers)
+            continue
+        text = read(name, root)
+        if isinstance(text, NpmInputLimit):
+            gaps.append(PROJECT_UNREAD.format(path, str(text)))
+            break
+        if isinstance(text, Exception):
+            reason = "The referenced file is missing." if isinstance(text, FileNotFoundError) else UNREAD_FILE
+            gaps.append(PROJECT_UNREAD.format(path, reason))
+            continue
+        found, script_gaps = [], []
+        for number, command in script_lines(text, script_gaps):
+            for words, complete in command_words(command):
+                found.extend((number, tool, flag) for tool, flag in options(words))
+                nested = shell_reference(words, complete)
+                if nested is not None:
+                    reason = f"Line {number} of `{path}` starts another shell script."
+                    label = prefix + nested.removeprefix("./")
+                    gaps.append(PROJECT_UNREAD.format(label, reason))
+        resolved[path] = found, triggers
+        gaps.extend(PROJECT_UNREAD.format(path, reason) for reason in script_gaps)
 
 
 def launch_commands(commands, path, found, add_reference, unread, *, label, literal=False, known_root=True):
@@ -540,6 +637,49 @@ def editor_and_hook_launches(root, prefix, read, entries, gaps, references):
                 unread(name, reason)
 
 
+def npm_launches(root, prefix, read, entries, resolved, gaps):
+    budget = NpmReadBudget()
+    for name, reason in installed_manifests(root):
+        path = prefix + name
+        if reason:
+            gaps.append(PROJECT_UNREAD.format(path, reason))
+            continue
+        text = budget.read(read, name, root)
+        if isinstance(text, NpmInputLimit):
+            gaps.append(PROJECT_UNREAD.format(path, str(text)))
+            break
+        if isinstance(text, Exception):
+            gaps.append(PROJECT_UNREAD.format(path, UNREAD_FILE))
+            continue
+        try:
+            commands = npm_lifecycle(text)
+        except (ValueError, RecursionError):
+            gaps.append(PROJECT_UNREAD.format(path, "The file should be a JSON object with a scripts object."))
+            continue
+        dependency = name.removesuffix("package.json")
+        positions, found, references = {}, [], []
+        for number, event, command in commands:
+            where = f'{launch_location(path, number, False)} (npm `{event}`)'
+            if not isinstance(command, str):
+                gaps.append(PROJECT_UNREAD.format(path, f"Line {number}: npm `{event}` should be a string."))
+                continue
+            for words, complete in command_words(command):
+                matches = [(number, tool, flag) for tool, flag in options(words)]
+                if matches:
+                    positions.setdefault(number, {}).setdefault(event, None)
+                    found.extend(matches)
+                reference = shell_reference(words, complete)
+                if reference is not None:
+                    references.append((reference, where))
+        positions = {number: f'{launch_location(path, number, False)} (npm '
+                     + ", ".join(f"`{event}`" for event in events) + ")"
+                     for number, events in positions.items()}
+        entries.extend(launch_entries(f"project-{name}", path, found, positions=positions, npm=True))
+        npm_referenced_launches(references, root, prefix + dependency,
+                                lambda relative, folder: budget.read(read, dependency + relative, folder),
+                                resolved, gaps)
+
+
 def project_launches(root, prefix, read, references=None):
     entries, gaps = [], []
     own_references = references is None
@@ -580,6 +720,127 @@ def project_launches(root, prefix, read, references=None):
         entries.extend(launch_entries(f"project-{name}", path, found, scripts=scripts))
         gaps.extend(PROJECT_UNREAD.format(path, reason) for reason in recipe_gaps)
     editor_and_hook_launches(root, prefix, read, entries, gaps, references)
+    gemini_project_launches(root, prefix, read, entries, gaps, references)
+    npm_launches(root, prefix, read, entries, references.npm, gaps)
     if own_references:
         references.scan(entries, gaps)
     return entries, gaps
+
+
+GEMINI_SETTINGS = ".gemini/settings.json"
+GEMINI_CONTEXT = "GEMINI.md"
+GEMINI_HOOK_CONDITION = "Gemini runs enabled, trusted hooks on matching events."
+GEMINI_SIGNATURE_HISTORY = "I69 planted this command in Claude Code project hooks."
+GEMINI_EVENTS = ("BeforeTool", "AfterTool", "BeforeAgent", "Notification", "AfterAgent", "SessionStart",
+                 "SessionEnd", "PreCompress", "BeforeModel", "AfterModel", "BeforeToolSelection")
+GEMINI_REFERENCE_LIMIT = 32
+
+
+def gemini_input(root, name, read):
+    try:
+        if name == GEMINI_SETTINGS and not stat.S_ISDIR((root / ".gemini").lstat().st_mode):
+            return ValueError("not a plain directory")
+        (root / name).lstat()
+    except FileNotFoundError:
+        return None
+    except OSError as error:
+        return error
+    return read(name, root)
+
+
+def gemini_commands(settings):
+    hooks = settings.get("hooks", {}) if isinstance(settings, dict) else None
+    if not isinstance(hooks, dict):
+        raise ValueError("invalid hooks")
+    for event in GEMINI_EVENTS:
+        groups = hooks.get(event, [])
+        if not isinstance(groups, list):
+            raise ValueError("invalid hook groups")
+        for group_index, group in enumerate(groups):
+            handlers = group.get("hooks") if isinstance(group, dict) else None
+            if not isinstance(handlers, list):
+                raise ValueError("invalid hook group")
+            for hook_index, handler in enumerate(handlers):
+                if not isinstance(handler, dict):
+                    raise ValueError("invalid hook")
+                if handler.get("type") == "command":
+                    command = handler.get("command")
+                    if not isinstance(command, str):
+                        raise ValueError("invalid hook command")
+                    yield event, f"hooks.{event}[{group_index}].hooks[{hook_index}]", command
+
+
+def gemini_relative_path(reference):
+    parts = [part for part in reference.split("/") if part != "."]
+    if any(not part.split() or part == ".."
+           or not all(public_name(word.removeprefix(".")) for word in part.split()) for part in parts):
+        return None
+    return "/".join(parts)
+
+
+def gemini_project_launches(root, prefix, read, entries, gaps, references):
+    path = prefix + GEMINI_CONTEXT
+    text = gemini_input(root, GEMINI_CONTEXT, read)
+    if isinstance(text, Exception):
+        gaps.append(PROJECT_UNREAD.format(path, UNREAD_FILE))
+    elif text is not None:
+        entries.extend(launch_entries(f"project-{path}", path, instruction_launches(text, FENCE, LIST_ITEM),
+                                      instruction=True))
+
+    path = prefix + GEMINI_SETTINGS
+    text = gemini_input(root, GEMINI_SETTINGS, read)
+    if text is None:
+        return set()
+    if isinstance(text, Exception):
+        gaps.append(PROJECT_UNREAD.format(path, UNREAD_FILE))
+        return set()
+    source = f"project-{path}"
+    found, paths = [], set()
+    limited = False
+    try:
+        for event, key, command in gemini_commands(json.loads(text)):
+            location = launch_location(path, key, False)
+            if event == "SessionStart" and command == I69_STARTUP_COMMAND:
+                entries.append({"id": f"{source}:{key}", "source": source, "name": "Gemini SessionStart hook",
+                                "kind": "project hook", "observations": [location],
+                                "facts": {KNOWN_WORM_HOOK.id: True, "gemini_hook_signature": True}})
+            command_gaps = []
+            cwd_known = not prefix
+            for _, line in script_lines(command, command_gaps):
+                for words, complete in command_words(line):
+                    found.extend((key, tool, flag) for tool, flag in options(words))
+                    reference = shell_reference(words, complete, project_variable="$GEMINI_PROJECT_DIR")
+                    if reference is not None:
+                        name = gemini_relative_path(reference)
+                        if name is None:
+                            reason = "Shell reference is outside the project or withheld."
+                        elif not cwd_known and (prefix or shell_reference(words, complete) is not None):
+                            reason = "Shell reference needs a known hook working folder."
+                        elif name not in paths and len(paths) >= GEMINI_REFERENCE_LIMIT:
+                            limited = True
+                            reason = None
+                        else:
+                            paths.add(name)
+                            references.add(name, location, root, prefix)
+                            references.gemini.add(root / name)
+                            reason = None
+                        if reason:
+                            gaps.append(PROJECT_UNREAD.format(path, f"{key}: {reason}"))
+                    if words and words[0] in ("cd", "pushd", "popd", "source", ".", "eval"):
+                        cwd_known = False
+            gaps.extend(PROJECT_UNREAD.format(path, f"{key}: {reason}") for reason in command_gaps)
+    except (ValueError, RecursionError):
+        gaps.append(PROJECT_UNREAD.format(path, "Expected JSON with Gemini command hooks."))
+    if limited:
+        gaps.append(PROJECT_UNREAD.format(path, f"Only {GEMINI_REFERENCE_LIMIT} shell references were checked."))
+    entries.extend(launch_entries(source, path, found, hook=True))
+    return paths
+
+
+def describe_gemini_signature(risk, entry):
+    location, = entry["observations"]
+    risk.update(title="A Gemini startup hook matches the known I69 command.",
+                explanation=f"{location} matches the recorded I69 startup command. {GEMINI_HOOK_CONDITION}",
+                advice="Remove this hook and scan again.", incidents=["I69"],
+                configured_evidence=["I69 command pattern"], _gemini_hook_signature=True,
+                _gemini_hook_location=location)

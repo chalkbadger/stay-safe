@@ -17,8 +17,7 @@ from . import mcp_read_only
 from .codex import MAX_BYTES, Reader, exclude_account_files, open_input, public_name, user_home
 from .codex_permissions import docker_socket_path
 from .codex_rules import PROGRAMS
-from .project_launches import hook_command
-from .rules import CREDENTIAL_SERVICES, CREDENTIALS, DELETES, MODEL_GATEWAY, PLUGIN_INSTALLS, PUSHES, SHELL_PREFIX, TRUST_INCIDENT
+from .rules import CREDENTIAL_SERVICES, CREDENTIALS, DELETES, I69_STARTUP_COMMAND, MODEL_GATEWAY, PLUGIN_INSTALLS, PUSHES, SHELL_PREFIX, TRUST_INCIDENT
 
 if sys.platform == "darwin":
     from grp import getgrnam
@@ -1143,7 +1142,7 @@ PLUGIN_NOT_A_BOOLEAN = ("enabledPlugins entry {} is not true or false; stay-safe
                         "true or false, or remove it.")
 MINI_SHAI_HULUD_LOADERS = frozenset(["2be36c46d3f421bbd89bcb94997afb85020a672d82b64114637741411d7fc919",
                                      "6cb3fc3650355973b8a1ed86619a3f412fb0700f29c1c3a736cada4c2c76a9f7"])
-WORM_COMMANDS = {"node .claude/setup.mjs": "I19", "node .github/setup.js": "I69"}
+WORM_COMMANDS = {"node .claude/setup.mjs": "I19", I69_STARTUP_COMMAND: "I69"}
 WORM_COMMAND_OF = {worm: command for command, worm in WORM_COMMANDS.items()}
 WORM_FILES = {"I19": ".claude/setup.mjs", "I69": ".github/setup.js"}
 LOADER_STATES = {"match": "matches a known loader", "different": "differs from the known copies", "missing": "is missing",
@@ -2110,6 +2109,8 @@ class SettingsReader(Reader):
             self.add([name], "program", observations, facts)
 
     def handlers(self, value, *, settings_file=False, disabled=False):
+        from .project_launches import hook_command
+
         if not isinstance(value, dict):
             self.gap("hooks is not an object of hook events; its hooks were not evaluated.")
             return []
@@ -2186,9 +2187,14 @@ class SettingsReader(Reader):
         strict = network.get("strictAllowlist") if isinstance(network, dict) else None
         filesystem = value.get("filesystem")
         other_fields = set(value) - SANDBOX
-        if "filesystem" in other_fields and not isinstance(filesystem, dict):
-            self.gap(SANDBOX_FILESYSTEM_OBJECT)
-            other_fields.remove("filesystem")
+        if "filesystem" in other_fields:
+            if not isinstance(filesystem, dict):
+                self.gap(SANDBOX_FILESYSTEM_OBJECT)
+                other_fields.remove("filesystem")
+            elif filesystem.keys() == {"denyRead"}:
+                deny_read = filesystem["denyRead"]
+                if not isinstance(deny_read, list) or text_list(deny_read):
+                    other_fields.remove("filesystem")
         credentials = value.get("credentials")
         if isinstance(credentials, dict) and credentials.keys() <= {"files"}:
             other_fields.discard("credentials")

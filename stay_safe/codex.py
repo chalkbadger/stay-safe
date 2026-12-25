@@ -8,7 +8,6 @@ import stat
 import sys
 import unicodedata
 from . import codex_permissions, mcp_read_only, toml
-from .project_launches import hook_command
 from .rules import (CODEX_AI_APPROVAL_REVIEWER, KUBERNETES_MCP, MODEL_GATEWAY,
                     PROFILE_CREDENTIAL_READS, SOCKETS, WORKSPACE_WRITES)
 
@@ -43,6 +42,7 @@ INVALID_PROFILE_SELECTOR = "Codex expects a string for the top-level profile set
 EMPTY_PROFILES = "The profiles table is empty. No profile names are defined. Startup profile selection was not checked."
 INVALID_APPROVAL = "Codex cannot load this configuration file because {label} is not one of " + ", ".join(APPROVALS) + "."
 INVALID_BOOLEAN = "Codex cannot load this configuration file because {label} is not a boolean."
+INVALID_BOOLEAN_GAP = "{label} has an invalid boolean; its behavior is unknown."
 INVALID_MODEL_PROVIDER = "model_provider must be a string."
 INVALID_PROVIDER_BASE_URL = "The selected model provider's base_url must be a string."
 BEDROCK_PROVIDERS = {"amazon-bedrock", "amazon-bedrock-runtime"}
@@ -392,7 +392,7 @@ class Reader:
     def boolean(self, table, key, default, label):
         value = table.get(key, default)
         if type(value) is not bool:
-            self.gap(f"{label} has an invalid boolean; its behavior is unknown.")
+            self.gap(INVALID_BOOLEAN_GAP.format(label=label))
             return None
         return value
 
@@ -923,6 +923,8 @@ class Reader:
                 self.gap(LEGACY_PROFILE_TABLES if isinstance(value, dict) else "profiles contains an entry that is not a table.")
 
     def hooks(self, data, *, json_file=False):
+        from .project_launches import hook_command
+
         self.settings = ("hooks",)
         if "hooks" in data:
             if json_file and not isinstance(data["hooks"], dict):
