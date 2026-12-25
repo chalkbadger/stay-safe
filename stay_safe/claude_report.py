@@ -1,7 +1,7 @@
 import os
 import re
 import sys
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 from . import chalkbadger_data, claude, claude_launcher, claude_skills, claude_startup, mcp_advisories, mcp_read_only, mcp_read_only_warnings
 from .claude import (
@@ -11,7 +11,7 @@ from .claude import (
     TRUST_KEY, TRUST_SOURCE, USER_MCP_SOURCE,
 )
 from .instructions import (
-    HIDDEN_TEXT_ADVICE, INSTRUCTION_SOURCE, OTHER_INSTRUCTIONS, read_instruction, unreviewed_program_explanation,
+    HIDDEN_TEXT_ADVICE, INSTRUCTION_SOURCE, OTHER_INSTRUCTIONS, read_instruction, unreviewed_program_explanation, within,
 )
 from .project_launches import (
     AUTO_SCRIPT_SCOPE, GEMINI_SETTINGS, LAUNCH_ACCESS, SCRIPT_ALLOWANCE, ScriptReferences,
@@ -110,7 +110,15 @@ def hook_launch_entries(hook, label, references, gaps, *, project=None, conditio
             notes.append(hook["state_note"].rstrip("."))
         event, group, position = (handler[key] for key in ("event", "group", "position"))
         key = f"`hooks.{event}` group {group}, hook {position}"
-        hooks.append((key, *launch, ". ".join(notes), roots))
+        matches, scripts = launch
+        scoped = []
+        for script in scripts:
+            candidate = Path(script)
+            if script.startswith("/") or PureWindowsPath(script).is_absolute():
+                if project is None or (".." not in candidate.parts and not within(candidate, project[0])):
+                    continue
+            scoped.append(script)
+        hooks.append((key, matches, scoped, ". ".join(notes), roots))
     return hook_launches(hook["id"], label, hooks, references, gaps)
 
 

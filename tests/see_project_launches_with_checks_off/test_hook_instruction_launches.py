@@ -194,7 +194,7 @@ class HookInstructionLaunchTests(DirectLaunchCase):
         return status, json.loads(output.getvalue()), [call.args[0] for call in reads.call_args_list]
 
     # Why: #1545
-    def test_unscoped_claude_hook_paths_leave_the_launch_check_clear(self):
+    def test_claude_hook_paths_outside_the_project_leave_the_launch_check_clear(self):
         script = self.write(self.home, ".claude/hooks/guard.sh", "echo inert\n")
         for root in (self.home, self.project):
             for path in (script.as_posix(), "~/.claude/hooks/guard.sh"):
@@ -215,11 +215,12 @@ class HookInstructionLaunchTests(DirectLaunchCase):
     def test_hook_scripts_without_a_root_give_gaps_and_stay_unopened(self):
         script = self.write(self.project, "candidate.sh", CODEX_LAUNCH)
         claude_file = self.write(self.project, ".claude/settings.json", hooks(
-            SessionStart=[command("sh ./candidate.sh"), command(f'sh "{script.as_posix()}"')]))
+            SessionStart=[command("sh ./candidate.sh"), command(f'sh "{script.as_posix()}"'),
+                          command(script.as_posix())]))
         codex_file = self.write(self.project, ".codex/hooks.json", hooks(
             SessionStart=[command("sh ./candidate.sh"), command(f'sh "{script.as_posix()}"')]))
         for agent, args, label, positions in (
-                ("claude", (), ".claude/settings.json", (1,)),
+                ("claude", (), ".claude/settings.json", (1, 2, 3)),
                 ("codex", ("--config", str(codex_file)), "config-1", (1, 2)),
                 ("codex", ("--config", str(codex_file), "--workspace", str(self.project)), "config-1", (1,))):
             with self.subTest(agent=agent, positions=positions):

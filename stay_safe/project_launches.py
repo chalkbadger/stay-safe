@@ -192,8 +192,6 @@ def shell_reference(words, complete, *, hook=False, literal=False, gemini=False)
     root = HOOK_ROOT.match(path) if hook and not words[operand].startswith("'") else None
     if root and SHELL_PATH.fullmatch(path[root.end():]):
         return root[0] + path[root.end():]
-    if hook and (path.startswith("/") or (DRIVE_PATH.match(path) and path[2:3] == "/")):
-        return None
     if operand == 0 and not (path.startswith(("./", "../", "/")) or DRIVE_PATH.match(path) or (hook and "/" in path)):
         return None
     if not path.startswith("-") and SHELL_PATH.fullmatch(path):
