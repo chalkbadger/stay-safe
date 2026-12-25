@@ -154,3 +154,46 @@ class ManagedBypassLaunchSettingsTests(ManagedSettingsCase):
         finding = self.assert_finding(merged, RULE, "project-Makefile:launch-1")
         self.assertIn(path, finding["explanation"])
         self.assertEqual(finding["advice"], repair)
+
+    # Why: #1532
+    def test_both_agent_reports_show_the_managed_bypass_lock_until_i_remove_the_hook_request(self):
+        codex = self.home / ".codex"
+        codex.mkdir()
+        (codex / "config.toml").write_text('sandbox_mode = "read-only"\n', encoding="utf-8")
+        hook = self.project / ".git/hooks/pre-commit"
+        hook.parent.mkdir(parents=True)
+        (hook.parent.parent / "HEAD").write_text("ref: refs/heads/main\n", encoding="utf-8")
+        (hook.parent.parent / "config").touch()
+        command = f"#!/bin/sh\nclaude {CLAUDE_OPTION} -p fixture\n"
+        hook.write_text(command, encoding="utf-8")
+        hook.chmod(0o755)
+        self.write_managed({"permissions": {BLOCK: "disable"}})
+        location = "Line 2 of `.git/hooks/pre-commit`"
+        path = self.system_path(self.managed)
+        policy = (f"Managed policy in `{path}` configures `permissions.{BLOCK}` to disable bypass "
+                  "when that policy applies.")
+        repair = f"Remove `{CLAUDE_OPTION}` from this launch and scan again."
+        for removed in (False, True):
+            if removed:
+                hook.write_text(command.replace(CLAUDE_OPTION, ""), encoding="utf-8")
+            md = self.scan("markdown", agent=None)
+            raw = self.scan("json", agent=None)
+            self.assertEqual((md.returncode, raw.returncode), (2, 2), (md.stderr, raw.stderr))
+            reports = json.loads(raw.stdout)["reports"]
+            self.assertEqual([report["harness"] for report in reports], ["Codex", "Claude Code"])
+            for report in reports:
+                harness = report["harness"]
+                markdown = md.stdout.split(f"# {harness} configuration diagnostic", 1)[1].split("\n# ", 1)[0]
+                with self.subTest(harness=harness, removed=removed, output="markdown"):
+                    self.assertEqual(location in markdown, not removed)
+                    self.assertEqual(repair in markdown, not removed)
+                    self.assertEqual(policy in markdown, not removed)
+                    self.assertNotIn("An administrator can set", markdown)
+                with self.subTest(harness=harness, removed=removed, output="json"):
+                    if removed:
+                        self.assert_no_finding(report, RULE)
+                    else:
+                        finding = self.assert_finding(report, RULE, "project-.git/hooks/pre-commit:launch-1")
+                        self.assertIn(location, finding["explanation"])
+                        self.assertIn(policy, finding["explanation"])
+                        self.assertEqual(finding["advice"], repair)

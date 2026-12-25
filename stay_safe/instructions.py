@@ -7,7 +7,7 @@ from pathlib import Path
 from posixpath import normpath
 
 from .codex import MAX_BYTES, account_or_credential_file, open_input
-from .project_launches import instruction_launches
+from .project_launches import FENCE, LIST_ITEM, instruction_launches
 
 INSTRUCTION_FILES = ("CLAUDE.md", ".claude/CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", ".claude/AGENTS.md")
 INSTRUCTION_SOURCE = "instructions-{}"
@@ -24,9 +24,7 @@ IMPORT_ACCOUNT_EXCLUDED = "stay-safe didn't check the account or credential file
 IMPORT_EXCLUDED = "stay-safe didn't check the user-scope file imported through line {} of `{}`."
 IMPORT_HOME_UNKNOWN = "stay-safe couldn't determine the home folder for the import on line {} of `{}`."
 IMPORT_DEPTH = 4
-FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 QUOTE = re.compile(r"^(?: {0,3}>[ \t]?)+")
-LIST_ITEM = re.compile(r"^ {0,3}(?:[-+*]|[0-9]{1,9}[.)])[ \t]+")
 TICKS = re.compile(r"`+")
 IMPORT = re.compile(r"""(?<![\w@\\])@((?:\\ |[^\s\\`"'])+)""")
 RECOGNIZED = ("instructions not to push, read `.env` files, edit a folder, delete outside the project or use the "

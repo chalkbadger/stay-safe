@@ -1,8 +1,12 @@
 import json
 import re
+import stat
 
+from .codex import public_name
 from .npm_inputs import NpmInputLimit, NpmReadBudget, installed_manifests, npm_lifecycle
-from .rules import PROJECT_LAUNCH
+from .project_launch_sources import GIT_LABEL, HOOK_ACTIVATION, HUSKY_LABEL, TASK_FILE, TASK_LABEL
+from .project_launch_sources import git_hook_directory, hook_files, vscode_tasks
+from .rules import I69_STARTUP_COMMAND, KNOWN_WORM_HOOK, PROJECT_LAUNCH
 
 OPTIONS = {
     "claude": ("Claude Code", ("--dangerously-skip-permissions", "--permission-mode bypassPermissions")),
@@ -19,6 +23,8 @@ DRIVE_PATH = re.compile(r"[A-Za-z]:")
 SCRIPT_LINE = re.compile(r"""(?:[^\n\\'"#]|\\[\s\S]|'[^']*'|"(?:\\[\s\S]|[^"\\])*"|\#[^\n]*)*""")
 HEREDOC = re.compile(r"(?<!<)<<(?!<)")
 LITERAL = re.compile(r"""(?<!`)`([^`]+)`(?!`)|"([^"]*)"|(?<!\w)'([^']*)'""")
+FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+LIST_ITEM = re.compile(r"^ {0,3}(?:[-+*]|[0-9]{1,9}[.)])[ \t]+")
 SHELL_FENCES = {"", "sh", "shell", "bash", "zsh", "console"}
 LAUNCH_VERB = r"(?:please\s+)?(?:run|use|execute|launch|start)\b"
 SENTENCE_START = r"(?:^|[.!?]\s+)"
@@ -50,13 +56,14 @@ def without_assignments(words):
     return words[first:]
 
 
-def flag_options(words):
+def flag_options(words, *, literal=False):
     agent = OPTIONS.get(words[0]) if words else None
     if agent is None:
         return
     tool, flags = agent
-    arguments = [word[1:-1] if word.startswith(("'", '"')) and word[-1] == word[0] else word
-                 for word in words[1:]]
+    arguments = words[1:] if literal else [
+        word[1:-1] if word.startswith(("'", '"')) and word[-1] == word[0] else word for word in words[1:]
+    ]
     if "--" in arguments:
         arguments = arguments[:arguments.index("--")]
     for flag in flags:
@@ -69,9 +76,9 @@ def flag_options(words):
                 yield tool, "--permission-mode=bypassPermissions"
 
 
-def options(words):
-    yield from flag_options(words)
-    if (len(words) > 2 and words[0] == "claude" and words[-2] == "-p" and "--" not in words
+def options(words, *, literal=False):
+    yield from flag_options(words, literal=literal)
+    if (not literal and len(words) > 2 and words[0] == "claude" and words[-2] == "-p" and "--" not in words
             and words[-1].startswith(("'", '"')) and words[-1][-1] == words[-1][0]):
         yield from handoff_launches(words[-1][1:-1])
 
@@ -143,7 +150,7 @@ def prose_launches(content):
             yield from handoff_launches(text)
 
 
-def shell_reference(words, complete):
+def shell_reference(words, complete, *, literal=False, project_variable=None):
     if not words:
         return None
     command = words[0]
@@ -153,8 +160,10 @@ def shell_reference(words, complete):
     if operand >= len(words) or (operand == len(words) - 1 and not complete):
         return None
     path = words[operand]
-    if path.startswith(("'", '"')) and path[-1] == path[0]:
+    if not literal and path.startswith(("'", '"')) and path[-1] == path[0]:
         path = path[1:-1]
+    if project_variable and path.startswith(project_variable + "/"):
+        path = "./" + path.removeprefix(project_variable + "/")
     if operand == 0 and not (path.startswith(("./", "../", "/")) or DRIVE_PATH.match(path)):
         return None
     if not path.startswith("-") and SHELL_PATH.fullmatch(path):
@@ -198,28 +207,56 @@ def instruction_launches(text, fence_pattern, list_pattern):
 
 
 def launch_location(path, number, scripts):
+    if isinstance(number, str):
+        return f"`{number}` in `{path}`"
     return f"Script {number} in `{path}`" if scripts else f"Line {number} of `{path}`"
 
 
-def launch_entries(source, path, found, *, scripts=False, instruction=False, triggers=(), positions=None, npm=False):
+def launch_entries(source, path, found, *, scripts=False, instruction=False, triggers=(), label="",
+                   qualifier="", key=None, source_note="", scheduled=False, hook=False, trigger_condition="",
+                   positions=None, npm=False):
     locations = {}
     for index, (number, tool, flag) in enumerate(dict.fromkeys(found), 1):
         locations.setdefault(number, []).append((f"{source}:launch-{index}", tool, flag))
     for index, (number, matches) in enumerate(locations.items()):
-        location = positions[number] if positions else launch_location(path, number, scripts)
+        location = f"Key `{key}` in `{path}`" if key else launch_location(path, number, scripts)
+        if positions:
+            location = positions[number]
+        if label:
+            location += f" ({label})"
         requests = {}
         for _, tool, flag in matches:
             requests.setdefault(tool, []).append(flag)
         targets = [f"{tool} launch with checks off ({', '.join(f'`{flag}`' for flag in flags)})"
                    for tool, flags in requests.items()]
-        reference_note = f" Referenced from {', '.join(triggers)}." if index == 0 and triggers else ""
+        reference_note = f" {qualifier}" if qualifier else ""
+        if index == 0 and triggers:
+            reference_note += f" Referenced from {', '.join(triggers)}.{trigger_condition}"
+        reference_note += source_note
         evidence = f"{location} requests a " + " and a ".join(targets) + "." + reference_note
         heading = f"{location} can start {' and '.join(requests)} with checks off."
+        if hook:
+            evidence = (f"Gemini project hook {location} configures a " + " and a ".join(targets) + ". "
+                        + GEMINI_HOOK_CONDITION)
+        facts = {PROJECT_LAUNCH.id: True, "launch_heading": heading, "launch_location": location,
+                 "launch_matches": matches, "launch_triggers": tuple(triggers) if index == 0 else (),
+                 "gemini_hook_launch": hook or bool(trigger_condition),
+                 "gemini_launch": hook or bool(trigger_condition) or (instruction and path.endswith(GEMINI_CONTEXT))}
+        if scheduled:
+            facts.update(scheduled_launch=True, launch_reference_note=reference_note)
+            if key:
+                facts["launch_key_path"] = (key, path)
+        if label or (npm and not trigger_condition):
+            agents = [f"{tool} ({', '.join(f'`{flag}`' for flag in flags)})" for tool, flags in requests.items()]
+            facts["launch_row"] = f"{location} — {' and '.join(agents)}."
+            if npm:
+                repairs = " ".join(f"({tool}): Remove {', '.join(f'`{flag}`' for flag in flags)}."
+                                   for tool, flags in requests.items())
+                facts.update(npm_launch=True, launch_row=f"{location} {repairs}{reference_note}")
+            facts["launch_qualifier"] = qualifier
         yield {"id": matches[0][0], "source": source, "name": "agent launch",
-               "kind": "instruction file" if instruction else "project launch",
-               "observations": [evidence],
-               "facts": {PROJECT_LAUNCH.id: True, "launch_heading": heading, "launch_reference_note": reference_note,
-                         "launch_location": location, "launch_matches": matches, "npm_launch": npm}}
+               "kind": "project hook" if hook else "instruction file" if instruction else "project launch",
+               "observations": [evidence], "facts": facts}
 
 
 def describe_launch(risk, entry, *, user_bypass_disabled=False, managed_bypass_path=None):
@@ -252,11 +289,24 @@ def describe_launch(risk, entry, *, user_bypass_disabled=False, managed_bypass_p
     if len(matches) > 1:
         risk["related_entries"] = [identifier for identifier, _, _ in matches[1:]]
     risk.update(title=heading, explanation=explanation, advice=advice,
-                _launch_context=context, _launch_flags=", ".join(flags), _launch_repairs=repair,
-                _launch_reference_note=facts["launch_reference_note"], _launch_location=facts["launch_location"],
-                _launch_matches=matches, _npm_launch=facts["npm_launch"],
-                _claude_launch=claude and not bypass_disabled,
-                _managed_launch=claude and managed_bypass_path is not None)
+                _launch_context=context,
+                _launch_location=facts["launch_location"], _launch_targets=tuple(dict.fromkeys(
+                    (tool, flag) for _, tool, flag in matches)), _launch_triggers=facts["launch_triggers"],
+                _gemini_launch=facts["gemini_launch"], _gemini_hook_launch=facts["gemini_hook_launch"],
+                _launch_kind="project file" if entry["kind"] == "project launch" else entry["kind"],
+                _launch_flags=", ".join(flags),
+                _launch_repairs=repair, _claude_launch=claude and not bypass_disabled,
+                _managed_launch=claude and managed_bypass_path is not None,
+                _launch_heading=heading, _launch_reference_note=facts.get("launch_reference_note", ""),
+                _scheduled_launch=facts.get("scheduled_launch", False),
+                _npm_launch=facts.get("npm_launch", False))
+    if key_path := facts.get("launch_key_path"):
+        key, path = key_path
+        folder, _, name = path.rpartition("/")
+        risk["_launch_compact_heading"] = heading.replace(facts["launch_location"], f"`{name}`", 1)
+        risk["_launch_compact_note"] = f" `{key}` in `{folder}/`."
+    if "launch_row" in facts:
+        risk.update(_launch_row=facts["launch_row"], _launch_qualifier=facts["launch_qualifier"])
 
 
 def recipe_lines(text, gaps):
@@ -312,7 +362,7 @@ def package_scripts(text):
     return enumerate(scripts.values(), 1)
 
 
-def referenced_launches(references, root, prefix, read, resolved, gaps, *, dependency=False):
+def referenced_launches(references, root, prefix, read, resolved, gaps, *, gemini_paths=(), dependency=False):
     locations, rejected = {}, set()
     for reference, trigger in references:
         parts = reference.split("/")
@@ -346,11 +396,56 @@ def referenced_launches(references, root, prefix, read, resolved, gaps, *, depen
                 nested = shell_reference(words, complete)
                 if nested is not None:
                     reason = f"Line {number} of `{path}` starts another shell script."
-                    nested_name = nested.removeprefix("./")
-                    gaps.append(PROJECT_UNREAD.format(prefix + nested_name if dependency else nested_name,
-                                                      reason))
-        resolved[path] = found, triggers
+                    label = (prefix if dependency else "") + nested.removeprefix("./")
+                    if name in gemini_paths and gemini_relative_path(nested) is None:
+                        label = "a withheld shell reference"
+                    gaps.append(PROJECT_UNREAD.format(label, reason))
+        condition = " " + GEMINI_HOOK_CONDITION if name in gemini_paths else ""
+        resolved[path] = found, triggers, condition
         gaps.extend(PROJECT_UNREAD.format(path, reason) for reason in script_gaps)
+
+
+def launch_commands(commands, path, found, references, unread, *, label, literal=False, known_root=True):
+    for number, command in commands:
+        parts = [(command, True)] if literal else command_words(command)
+        for words, complete in parts:
+            found.extend((number, tool, flag) for tool, flag in options(words, literal=literal))
+            reference = shell_reference(words, complete, literal=literal)
+            if reference is not None:
+                location = f"{launch_location(path, number, False)} ({label})"
+                if known_root:
+                    references.append((reference, location))
+                else:
+                    unread(f"{location} starts a shell script from an unchecked working directory.")
+
+
+def editor_and_hook_launches(root, prefix, read, entries, gaps, references):
+    def unread(name, reason=UNREAD_FILE):
+        gaps.append(PROJECT_UNREAD.format(prefix + name, reason))
+
+    tasks = []
+    for number, payload, literal, known_root in vscode_tasks(root, read, unread):
+        script_gaps = []
+        commands = [(number, payload)] if literal else (
+            (number, command) for _, command in script_lines(payload, script_gaps)
+        )
+        launch_commands(commands, prefix + TASK_FILE, tasks, references, lambda reason: unread(TASK_FILE, reason),
+                        label=TASK_LABEL, literal=literal, known_root=known_root)
+        for reason in script_gaps:
+            unread(TASK_FILE, f"Task command on line {number}: {reason}")
+    entries.extend(launch_entries(f"project-{prefix}{TASK_FILE}", prefix + TASK_FILE, tasks, label=TASK_LABEL))
+
+    directory = git_hook_directory(root, read, unread)
+    checked = set()
+    for folder, label in ((directory, GIT_LABEL), (".husky", HUSKY_LABEL)):
+        for name, text, known_root in hook_files(root, folder, label, read, unread, checked):
+            found, script_gaps = [], []
+            launch_commands(script_lines(text, script_gaps), prefix + name, found, references,
+                            lambda reason: unread(name, reason), label=label, known_root=known_root)
+            entries.extend(launch_entries(f"project-{prefix}{name}", prefix + name, found,
+                                          label=label, qualifier=HOOK_ACTIVATION))
+            for reason in script_gaps:
+                unread(name, reason)
 
 
 def npm_launches(root, prefix, read, entries, resolved, gaps):
@@ -432,9 +527,130 @@ def project_launches(root, prefix, read):
                     references.append((reference, launch_location(path, position, scripts)))
         entries.extend(launch_entries(f"project-{name}", path, found, scripts=scripts))
         gaps.extend(PROJECT_UNREAD.format(path, reason) for reason in recipe_gaps)
+    editor_and_hook_launches(root, prefix, read, entries, gaps, references)
+    gemini_paths = gemini_project_launches(root, prefix, read, entries, gaps, references)
     resolved = {}
-    referenced_launches(references, root, prefix, read, resolved, gaps)
+    referenced_launches(references, root, prefix, read, resolved, gaps, gemini_paths=gemini_paths)
     npm_launches(root, prefix, read, entries, resolved, gaps)
-    for path, (found, triggers) in resolved.items():
-        entries.extend(launch_entries(f"project-{path}", path, found, triggers=triggers, npm=any(triggers.values())))
+    for path, (found, triggers, condition) in resolved.items():
+        entries.extend(launch_entries(f"project-{path}", path, found, triggers=triggers,
+                                      trigger_condition=condition, npm=any(triggers.values())))
     return entries, gaps
+
+
+GEMINI_SETTINGS = ".gemini/settings.json"
+GEMINI_CONTEXT = "GEMINI.md"
+GEMINI_HOOK_CONDITION = "Gemini runs enabled, trusted hooks on matching events."
+GEMINI_SIGNATURE_HISTORY = "I69 planted this command in Claude Code project hooks."
+GEMINI_EVENTS = ("BeforeTool", "AfterTool", "BeforeAgent", "Notification", "AfterAgent", "SessionStart",
+                 "SessionEnd", "PreCompress", "BeforeModel", "AfterModel", "BeforeToolSelection")
+GEMINI_REFERENCE_LIMIT = 32
+
+
+def gemini_input(root, name, read):
+    try:
+        if name == GEMINI_SETTINGS and not stat.S_ISDIR((root / ".gemini").lstat().st_mode):
+            return ValueError("not a plain directory")
+        (root / name).lstat()
+    except FileNotFoundError:
+        return None
+    except OSError as error:
+        return error
+    return read(name, root)
+
+
+def gemini_commands(settings):
+    hooks = settings.get("hooks", {}) if isinstance(settings, dict) else None
+    if not isinstance(hooks, dict):
+        raise ValueError("invalid hooks")
+    for event in GEMINI_EVENTS:
+        groups = hooks.get(event, [])
+        if not isinstance(groups, list):
+            raise ValueError("invalid hook groups")
+        for group_index, group in enumerate(groups):
+            handlers = group.get("hooks") if isinstance(group, dict) else None
+            if not isinstance(handlers, list):
+                raise ValueError("invalid hook group")
+            for hook_index, handler in enumerate(handlers):
+                if not isinstance(handler, dict):
+                    raise ValueError("invalid hook")
+                if handler.get("type") == "command":
+                    command = handler.get("command")
+                    if not isinstance(command, str):
+                        raise ValueError("invalid hook command")
+                    yield event, f"hooks.{event}[{group_index}].hooks[{hook_index}]", command
+
+
+def gemini_relative_path(reference):
+    parts = [part for part in reference.split("/") if part != "."]
+    if any(not part.split() or part == ".."
+           or not all(public_name(word.removeprefix(".")) for word in part.split()) for part in parts):
+        return None
+    return "/".join(parts)
+
+
+def gemini_project_launches(root, prefix, read, entries, gaps, references):
+    path = prefix + GEMINI_CONTEXT
+    text = gemini_input(root, GEMINI_CONTEXT, read)
+    if isinstance(text, Exception):
+        gaps.append(PROJECT_UNREAD.format(path, UNREAD_FILE))
+    elif text is not None:
+        entries.extend(launch_entries(f"project-{path}", path, instruction_launches(text, FENCE, LIST_ITEM),
+                                      instruction=True))
+
+    path = prefix + GEMINI_SETTINGS
+    text = gemini_input(root, GEMINI_SETTINGS, read)
+    if text is None:
+        return set()
+    if isinstance(text, Exception):
+        gaps.append(PROJECT_UNREAD.format(path, UNREAD_FILE))
+        return set()
+    source = f"project-{path}"
+    found, paths = [], set()
+    limited = False
+    try:
+        for event, key, command in gemini_commands(json.loads(text)):
+            location = launch_location(path, key, False)
+            if event == "SessionStart" and command == I69_STARTUP_COMMAND:
+                entries.append({"id": f"{source}:{key}", "source": source, "name": "Gemini SessionStart hook",
+                                "kind": "project hook", "observations": [location],
+                                "facts": {KNOWN_WORM_HOOK.id: True, "gemini_hook_signature": True}})
+            command_gaps = []
+            cwd_known = not prefix
+            for _, line in script_lines(command, command_gaps):
+                for words, complete in command_words(line):
+                    found.extend((key, tool, flag) for tool, flag in options(words))
+                    reference = shell_reference(words, complete, project_variable="$GEMINI_PROJECT_DIR")
+                    if reference is not None:
+                        name = gemini_relative_path(reference)
+                        if name is None:
+                            reason = "Shell reference is outside the project or withheld."
+                        elif not cwd_known and (prefix or shell_reference(words, complete) is not None):
+                            reason = "Shell reference needs a known hook working folder."
+                        elif name not in paths and len(paths) >= GEMINI_REFERENCE_LIMIT:
+                            limited = True
+                            reason = None
+                        else:
+                            paths.add(name)
+                            references.append((name, location))
+                            reason = None
+                        if reason:
+                            gaps.append(PROJECT_UNREAD.format(path, f"{key}: {reason}"))
+                    if words and words[0] in ("cd", "pushd", "popd", "source", ".", "eval"):
+                        cwd_known = False
+            gaps.extend(PROJECT_UNREAD.format(path, f"{key}: {reason}") for reason in command_gaps)
+    except (ValueError, RecursionError):
+        gaps.append(PROJECT_UNREAD.format(path, "Expected JSON with Gemini command hooks."))
+    if limited:
+        gaps.append(PROJECT_UNREAD.format(path, f"Only {GEMINI_REFERENCE_LIMIT} shell references were checked."))
+    entries.extend(launch_entries(source, path, found, hook=True))
+    return paths
+
+
+def describe_gemini_signature(risk, entry):
+    location, = entry["observations"]
+    risk.update(title="A Gemini startup hook matches the known I69 command.",
+                explanation=f"{location} matches the recorded I69 startup command. {GEMINI_HOOK_CONDITION}",
+                advice="Remove this hook and scan again.", incidents=["I69"],
+                configured_evidence=["I69 command pattern"], _gemini_hook_signature=True,
+                _gemini_hook_location=location)

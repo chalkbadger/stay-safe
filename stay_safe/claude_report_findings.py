@@ -6,6 +6,7 @@ from .claude import (
     USER_MCP_SOURCE, WORKSPACE_COMMANDS,
 )
 from .claude_skills import UPSTREAM as FORKED_SKILL_REPORT
+from .project_launches import GEMINI_SIGNATURE_HISTORY
 from .rules import (
     ALLOWED_DOMAINS, BACKGROUND_BYPASS, BROAD_WRITES, CLAUDE_RELEASE_ADVISORY, CLAUDE_STARTUP, CREDENTIALS,
     DELETES, EXCLUDED_COMMANDS, EXTERNAL_IMPORT,
@@ -72,7 +73,7 @@ def headline(risk, facts):
     return lead
 
 
-def sandbox_mode_change(source, entries, gaps, discovered_files, project_unread):
+def sandbox_mode_change(source, entries, gaps, discovered_files, project_unread, *, sandbox_default_noted=False):
     override_check = (" Check .claude/settings.local.json, --settings and managed settings for overrides."
                       if discovered_files else " Check where this snapshot applies in settings precedence.")
     if project_unread:
@@ -102,6 +103,9 @@ def sandbox_mode_change(source, entries, gaps, discovered_files, project_unread)
             return (f" If the settings checked apply after the mode change, rule {found[1]} in permissions.deny{where} "
                     f"keeps Bash blocked, including sandboxed commands.{override_check}")
     if auto == "unset":
+        if sandbox_default_noted:
+            return (" Before switching to default, check .claude/settings.local.json, --settings and managed settings "
+                    "for sandbox.autoAllowBashIfSandboxed overrides.")
         subject = "The settings checked omit" if len(sources) > 1 else "This file omits"
         return (f" {subject} sandbox.autoAllowBashIfSandboxed. If the settings checked apply, switching to default "
                 "can still leave eligible sandboxed Bash commands running without a prompt before v2.1.324. "
@@ -179,6 +183,8 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
         return title, lead, f"[Claude Code issue #120102]({FORKED_SKILL_REPORT})", f"*What to do:* {risk['advice']}"
     if rule in (EXTERNAL_IMPORT.id, HIDDEN_INSTRUCTION.id, UNREVIEWED_PROGRAM.id, PROJECT_LAUNCH.id, PROJECT_MEMORY.id):
         return title, lead, FINDINGS[rule]["how"], f"*What to do:* {risk['advice']}"
+    if risk.get("_gemini_hook_signature"):
+        return title, f"**{title}** {lead}", GEMINI_SIGNATURE_HISTORY, f"*What to do:* {risk['advice']}"
     if rule == "known_worm_hook":
         title, lead, how, step = worm_finding(risk, path, details, cloud)
         return title, lead, how, step + (f" {risk['check']}" if "check" in risk else "")

@@ -60,35 +60,44 @@ class NpmLifecycleTests(DirectLaunchCase):
         scoped = self.write_package("@scope/demo", {"postinstall": "sh check.sh"})
         (scoped / "check.sh").write_text(
             f"echo ordinary\nclaude -p 'Run claude {CLAUDE_OPTION}'\n", encoding="utf-8")
-        title = "This source can start an agent with its checks off."
-        project = "Script 1 in `package.json` (Gemini CLI): Remove `--yolo`."
+        title = "Project launch with checks off"
+        guidance = "This source can start an agent with its checks off."
+        project = "Script 1 in `package.json` — Gemini CLI (`--yolo`)."
         dependency = f"Line 2 of `node_modules/@scope/demo/check.sh` (Claude Code): Remove `{CLAUDE_OPTION}`."
         trigger = "Referenced from Line 3 of `node_modules/@scope/demo/package.json` (npm `postinstall`)."
         for agent, anchor, label in (("codex", "finding", "Finding"), ("claude", "claude-code-finding", "Claude Code finding")):
             with self.subTest(agent=agent):
                 markdown = self.scan_project(agent, "markdown")
-                link, = re.findall(rf"(?m)^(\d+)\. \[{re.escape(title)}\]\(#{anchor}-\1\)", markdown)
-                heading = f"### {label} {link}\n\n**{title}**"
+                links = re.findall(rf"(?m)^(\d+)\. \[{re.escape(title)}\]\(#{anchor}-\1\)", markdown)
+                self.assertEqual(len(links), 1, markdown)
+                link, = links
+                heading = f"### {label} {link}\n\n**{guidance}**"
                 self.assertIn(heading, markdown)
                 body = markdown.split(heading, 1)[1].split("\n### ", 1)[0].split("\n## ", 1)[0]
-                footer, = [line for line in body.splitlines() if line.startswith("*Rule ")]
-                self.assertIn("project_checks_off_launch", footer)
-                self.assertEqual(body.count("scan again"), 1)
-                self.assertIn(f"- {project}", body)
+                self.assertEqual(body.count("[monitor-1b7b58]("), 1)
+                self.assertEqual(body.count("Remove each listed option from its launch and scan again."), 1)
+                self.assertIn(project, body)
                 self.assertIn(f"- {dependency} {trigger}", body)
                 self.assertNotIn("[Script 1 in `package.json` can start", markdown)
                 plain, html = formatted_scan(self.home, agent, self.project)
                 self.assertIn(f'<a href="#{anchor}-{link}">{title}</a>', html)
                 self.assertIn(f'<h3 id="{anchor}-{link}">{label} {link}</h3>', html)
-                self.assertIn(f"{link}. {title}\n", plain)
-                self.assertIn(f"{label} {link}\n\n{title}", plain)
+                self.assertIn(f"{link}. {title} Also covers 1 more launch location.", plain)
+                self.assertIn(f"{label} {link}\n\n{guidance}", plain)
                 self.assertIn(project.replace("`", ""), plain)
                 self.assertIn(dependency.replace("`", ""), plain)
+                findings = self.findings(agent)
+                self.assertCountEqual([risk["entry"] for risk in findings], [
+                    "project-package.json:launch-1", "project-node_modules/@scope/demo/check.sh:launch-1",
+                ])
+                for risk in findings:
+                    self.assertEqual(risk["rule"], "project_checks_off_launch")
 
         settings = {"permissions": {"defaultMode": "default", "disableBypassPermissionsMode": "disable"}}
         (self.home / ".claude/settings.json").write_text(json.dumps(settings), encoding="utf-8")
         markdown = self.scan_project("claude", "markdown")
         self.assertEqual(markdown.count("Your user settings disable Claude Code bypass mode through"), 1)
+        self.assertIn("**Project launch requests.**", markdown)
         self.assertNotIn("managed settings to turn off Claude Code's bypass mode.", markdown)
         self.assertIn(dependency, markdown)
 
@@ -193,3 +202,29 @@ class NpmLifecycleTests(DirectLaunchCase):
                 self.assertIn("Line 2 of `Makefile`", evidence)
                 self.assertIn("Line 3 of `node_modules/shared/package.json` (npm `install`)", evidence)
                 self.assertIn("Line 4 of `node_modules/shared/package.json` (npm `postinstall`)", evidence)
+
+    # Why: #1468, #1470
+    def test_npm_and_gemini_hook_keep_both_triggers_for_one_shell_location(self):
+        package = self.write_package("shared", {"install": "sh check.sh"})
+        (package / "check.sh").write_text("gemini --yolo\n", encoding="utf-8")
+        hooks = self.project / ".gemini/settings.json"
+        hooks.parent.mkdir()
+        hooks.write_text(json.dumps({"hooks": {"SessionStart": [{"hooks": [
+            {"type": "command", "command": "sh node_modules/shared/check.sh"},
+        ]}]}}), encoding="utf-8")
+        location = "Line 1 of `node_modules/shared/check.sh`"
+        triggers = ("Line 3 of `node_modules/shared/package.json` (npm `install`)",
+                    "`hooks.SessionStart[0].hooks[0]` in `.gemini/settings.json`")
+        condition = "Gemini runs enabled, trusted hooks on matching events."
+        for agent in ("codex", "claude"):
+            with self.subTest(agent=agent):
+                finding, = self.findings(agent)
+                self.assertEqual(finding["entry"], "project-node_modules/shared/check.sh:launch-1")
+                self.assertIn(location, finding["explanation"])
+                for trigger in triggers:
+                    self.assertIn(trigger, finding["explanation"])
+                markdown = self.scan_project(agent, "markdown")
+                self.assertEqual(markdown.count(location), 1)
+                self.assertEqual(markdown.count(condition), 1)
+                for trigger in triggers:
+                    self.assertIn(trigger, markdown)

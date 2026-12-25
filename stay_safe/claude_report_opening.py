@@ -94,12 +94,9 @@ def individual_change(risk, report, files):
     return ""
 
 
-def changes_markdown(report, risks, files, conditions, *, launches=()):
+def changes_markdown(report, risks, files, conditions, overview_only_links):
     changes = report["grouped_changes"]
     markdown_numbers = {id(risk): number for number, risk in enumerate(risks, 1)}
-    if launches:
-        shared = markdown_numbers[id(launches[0])]
-        markdown_numbers.update(dict.fromkeys(map(id, launches), shared))
     links = {position: markdown_numbers[id(risk)] for position, risk in enumerate(report["risks"], 1)
              if id(risk) in markdown_numbers}
     steps = []
@@ -123,7 +120,7 @@ def changes_markdown(report, risks, files, conditions, *, launches=()):
     bypass_steps, remaining = [], []
     hook_failures, hook_findings = {}, []
     bypass_findings = dict(conditions.for_placement("bypassPermissions"))
-    for finding_number in sorted({links[position] for position in changes["individual_findings"] if position in links}):
+    for finding_number in sorted(links[position] for position in changes["individual_findings"] if position in links):
         risk = risks[finding_number - 1]
         details = report.get("_hooks", {}).get(risk["entry"], {})
         failing = ([record for record in details.get("handlers", ()) if record.get("bypass_on_failure")]
@@ -138,7 +135,7 @@ def changes_markdown(report, risks, files, conditions, *, launches=()):
                 bypass_steps.append((f"{step} Covers {finding_links(bypass_findings[source])}.", [finding_number]))
             else:
                 steps.append((f"{step} Covers {finding_links([finding_number])}.", [finding_number]))
-        elif not failing:
+        elif not failing and finding_number not in overview_only_links:
             remaining.append(finding_number)
     if hook_failures:
         targets = []
@@ -217,7 +214,7 @@ class SharedConditions:
                       lambda match: match[1].upper(), text)
 
     def opening(self, files, settings, sandbox_paragraphs, catalog, sandbox_edit_source, *, selected,
-                uncertain_sources, uncertain_project_auto, uncertain_sandbox_findings):
+                sandbox_on_source, uncertain_sources, uncertain_project_auto, uncertain_sandbox_findings):
         multiple_settings = len(settings) > 1
         off = READ_SANDBOX_CHECK["off"]
         reads = self.for_placement("read")
@@ -258,6 +255,8 @@ class SharedConditions:
                     if note == off and sandbox_edit_source:
                         names = [change_location(entry["source"], files) for entry in catalog
                                  if entry["name"] == "sandbox.enabled" and entry["observations"] == ["false"]]
+                    elif note in READ_SANDBOX_CHECK.values() and sandbox_on_source:
+                        names = [f"`{files.get(sandbox_on_source, sandbox_on_source)}`"]
                     else:
                         names = [f"`{files.get(source, source)}`" for source in sources]
                     names = list(dict.fromkeys(names))

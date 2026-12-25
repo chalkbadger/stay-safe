@@ -224,6 +224,14 @@ PROJECT_LAUNCH = Rule("project_checks_off_launch",
                       "This source can start an agent with its checks off.", ("monitor-1b7b58",))
 
 
+I69_STARTUP_COMMAND = "node .github/setup.js"
+KNOWN_WORM_HOOK = Rule(
+    "known_worm_hook",
+    "A project startup hook runs the command a known worm planted in repositories' Claude Code settings.",
+    ("I19", "I69"),
+)
+
+
 FORKED_SKILL_HOOKS = Rule(
     "forked_skill_hooks",
     "Claude Code 2.1.357 was reported to skip hooks in a skill's frontmatter when it runs with `context: fork`.",
@@ -360,9 +368,7 @@ RULES = (
          "This file explicitly grants sandboxed commands write access to the selected workspace's .codex directory. "
          "A command could change project settings that a later trusted Codex run uses.",
          ("I20", "I33")),
-    Rule("known_worm_hook",
-         "A project startup hook runs the command a known worm planted in repositories' Claude Code settings.",
-         ("I19", "I69")),
+    KNOWN_WORM_HOOK,
     Rule("configured_program",
          "The configuration can launch a program; a compromised command or configuration could execute unwanted code.",
          ("I13", "I14", "I19", "I33")),
