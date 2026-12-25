@@ -935,10 +935,12 @@ def append_finding_explanation(risk, settings_file_read, cloud):
 
 
 def markdown(report, files=None, *, launch_context=None):
-    from .report import (PLACE, count, group_mcp_warnings, launch_access_markdown, launch_markdown, made_by,
+    from .report import (PLACE, count, group_markdown_launches, group_mcp_warnings, launch_access_markdown, launch_markdown,
+                         launch_overview_note, made_by,
                          mcp_server_tests_markdown, mcp_server_withholding_markdown, mcp_warning_details, ordered)
     files = {source: path for source, path in (files or {}).items() if path is not None}
     risks, mcp_warnings = group_mcp_warnings(ordered(report["risks"]))
+    risks, grouped_launches = group_markdown_launches(risks)
     gaps = report["inspection_gaps"]
     script_scope = report.get("auto_mode_script_scope")
     not_checked = len(gaps) + bool(script_scope)
@@ -1013,6 +1015,8 @@ def markdown(report, files=None, *, launch_context=None):
     first_launch = next((number for number, risk in enumerate(risks, 1) if risk["rule"] == PROJECT_LAUNCH.id), None)
     claude_launches = [number for number, risk in enumerate(risks, 1)
                        if risk["rule"] == PROJECT_LAUNCH.id and risk.get("_claude_launch")]
+    if any(risk.get("_claude_launch") for risk in grouped_launches) and first_launch not in claude_launches:
+        claude_launches.insert(0, first_launch)
     load_notes = {}
     null_proxy_sources = {source for source, _, message in (gap.partition(": ") for gap in gaps)
                           if message.startswith(claude.NULL_PROXY_PORT_GAP)}
@@ -1062,7 +1066,7 @@ def markdown(report, files=None, *, launch_context=None):
                 lead += f"\n\n**{remaining}**"
         if risk["rule"] == PROJECT_LAUNCH.id:
             title = risk["title"]
-            lead, how, step = launch_markdown(risk, number, first_launch, finding_target, risks)
+            lead, how, step = launch_markdown(risk, number, first_launch, finding_target, risks, grouped_launches)
         titles.append(title)
         citations = ", ".join(f"[{i}]({report['incident_links'][i]})" if i in report["incident_links"] else i
                               for i in risk["incidents"])
@@ -1131,7 +1135,8 @@ def markdown(report, files=None, *, launch_context=None):
         if multiple_settings and (title_counts[title] > 1 or re.search(r"\bThis file\b", title)):
             source = risk["entry"].partition(":")[0]
             label = f" In `{files.get(source, source)}`."
-        overview.append(f"{number}. [{title}](#{finding_target(number)}){label}{status}")
+        suffix = launch_overview_note(grouped_launches) if number == first_launch else ""
+        overview.append(f"{number}. [{title}](#{finding_target(number)}){label}{status}{suffix}")
     if risks:
         overview.append("")
         lines[after_counts:after_counts] = ["## What Claude can do without asking you", "",
