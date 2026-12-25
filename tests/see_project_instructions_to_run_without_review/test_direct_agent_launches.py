@@ -18,6 +18,14 @@ class DirectAgentLaunchTests(DirectLaunchCase):
             with self.subTest(name=name, option=option):
                 self.check_launch(agent, name, template, position, tool, option)
 
+    # Why: #1485
+    def test_prose_before_direct_inline_launch_preserves_location_and_repair(self):
+        for lead in ("Run this command:", "Start the reviewer with", "Run `npm test`, then", "Run it via"):
+            for agent in ("claude", "codex"):
+                with self.subTest(lead=lead, agent=agent):
+                    self.check_launch(agent, "AGENTS.md", f"# Project\n{lead} `claude {{option}}`.\n",
+                                      "Line 2", "Claude Code", CLAUDE_OPTION)
+
     # Why: #1351
     def test_instruction_mentions_and_ordinary_launches_do_not_give_findings(self):
         (self.project / "CLAUDE.md").write_text(
