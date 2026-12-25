@@ -227,6 +227,25 @@ class HookInstructionLaunchTests(DirectLaunchCase):
                             [(script, CODEX_OPTION)])
 
     # Why: #1466
+    def test_shell_hook_resolves_unbraced_project_root_in_documented_form(self):
+        script = self.write(self.project, "candidate.sh", CODEX_LAUNCH)
+        self.write(self.project, ".claude/settings.json", hooks(
+            SessionStart=[command('"$CLAUDE_PROJECT_DIR"/candidate.sh')],
+            Stop=[command("sh $CLAUDE_PROJECT_DIR/candidate.sh"),
+                  command('sh "$CLAUDE_PROJECT_DIR/candidate.sh"')],
+            PreToolUse=[command("sh '$CLAUDE_PROJECT_DIR/candidate.sh'"),
+                        command("sh", args=["$CLAUDE_PROJECT_DIR/candidate.sh"])]))
+        findings = self.findings("claude")
+        self.assertEqual(len(findings), 1, findings)
+        seen = findings[0]["explanation"]
+        for origin in ("`hooks.SessionStart` group 1, hook 1", "`hooks.Stop` group 1, hook 1",
+                       "`hooks.Stop` group 1, hook 2"):
+            self.assertIn(origin, seen)
+        self.assertNotIn("hooks.PreToolUse", seen)
+        self.assert_repairs("claude", [("Line 1 of `candidate.sh`", CODEX_OPTION, ("Subject to project trust",))],
+                            [(script, CODEX_OPTION)])
+
+    # Why: #1466
     def test_only_the_first_script_reference_in_a_skill_is_read(self):
         path = ".agents/skills/example"
         self.write(self.project, f"{path}/SKILL.md", "Run `./first.sh`.\nRun `./second.sh`.\n")

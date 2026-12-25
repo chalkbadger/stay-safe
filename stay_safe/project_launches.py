@@ -21,6 +21,7 @@ PROJECT_BASE_AFTER = re.compile(r"^\s+(?:from|in|at) the (?:project|repository) 
 SCRIPT_LEAD = re.compile(r"^(?:please\s+)?(?:run|execute|launch|start)\s*$", re.I)
 PROJECT_FENCE_LEAD = re.compile(r"^(?:from|in|at) the (?:project|repository) root(?:(?:,?\s+)run)?\s*:$", re.I)
 HOOK_ROOT = re.compile(r"^\$\{(CLAUDE_PROJECT_DIR|CLAUDE_PLUGIN_ROOT)\}/")
+UNBRACED_PROJECT_ROOT = re.compile(r'^(?:"\$CLAUDE_PROJECT_DIR"|\$CLAUDE_PROJECT_DIR)/')
 SHELL_PATH = re.compile(r"[\w./:+@%=-]+(?:[ \t]+[\w./:+@%=-]+)*\.sh")
 DRIVE_PATH = re.compile(r"[A-Za-z]:")
 SCRIPT_LINE = re.compile(r"""(?:[^\n\\'"#]|\\[\s\S]|'[^']*'|"(?:\\[\s\S]|[^"\\])*"|\#[^\n]*)*""")
@@ -167,6 +168,8 @@ def shell_reference(words, complete, *, hook=False, literal=False):
         head, tail = path[1:].split('"/', 1)
         if HOOK_ROOT.fullmatch(head + "/"):
             path = head + "/" + tail
+    if hook and not literal and not words[operand].startswith("'"):
+        path = UNBRACED_PROJECT_ROOT.sub("${CLAUDE_PROJECT_DIR}/", path)
     root = HOOK_ROOT.match(path) if hook and not words[operand].startswith("'") else None
     if root and SHELL_PATH.fullmatch(path[root.end():]):
         return root[0] + path[root.end():]

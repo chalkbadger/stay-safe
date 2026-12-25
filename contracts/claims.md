@@ -2122,6 +2122,7 @@ Tests: [tests/see_project_launches_with_checks_off/](../tests/see_project_launch
 - A shell script reached through several launch sources gives one location and names the sources. `test_hook_instruction_launches.py::test_hook_and_instruction_triggers_share_the_scripts_physical_line`
 - A literal script reference in instructions gives the script's line and repair. `test_hook_instruction_launches.py::test_codex_instructions_follow_fences_and_explicit_project_base_and_ignore_mentions`
 - A reference the scan cannot follow gives a scoped inspection gap. `test_hook_instruction_launches.py::test_reference_gaps_name_the_scope_and_leave_targets_unopened`
+- A shell-form Claude Code hook that uses the unbraced project-root variable gives the script's line and repair. `test_hook_instruction_launches.py::test_shell_hook_resolves_unbraced_project_root_in_documented_form`
 - A hook script with no established folder gives a scoped inspection gap, and the candidate script stays unopened. `test_hook_instruction_launches.py::test_hook_scripts_without_a_root_give_gaps_and_stay_unopened`
 - A skill's second script reference stays unopened and gives a scoped inspection gap. `test_hook_instruction_launches.py::test_only_the_first_script_reference_in_a_skill_is_read`
 - Project skill folders beyond the launch scan's limit give an inspection gap. `test_hook_instruction_launches.py::test_skill_folder_limit_reports_the_unchecked_launches`
