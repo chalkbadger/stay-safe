@@ -23,7 +23,7 @@ may omit heading anchors, so pasted reports use the matching finding numbers the
 In the terminal, look for the same number, such as `Finding 3`.
 See [how the introduction reports an empty or comment-only file passed to `--rules`](../contracts/claims.md#what-a-report-says-it-covers).
 When stay-safe cannot read any selected file, the introduction points to Not checked for the reason. Multiple config labels share one description.
-For each Codex config file it read, the introduction counts the file's top-level keys and tables: how many stay-safe interpreted, how many a Not checked item names, and how many it doesn't recognize. [See how the counts add up](../contracts/claims.md#how-much-of-a-codex-file-the-report-interpreted). The JSON report gives them as numbers under `top_level_settings`.
+For each Codex config file it read, the introduction counts the file's top-level keys and tables as interpreted, not checked, or not recognized. [See how the counts add up](../contracts/claims.md#how-much-of-a-codex-file-the-report-interpreted). The JSON report gives them as numbers under `top_level_settings`.
 The detailed findings come next, in the list's order. Each finding says what it means for you, how it has gone wrong in reported incidents when one is recorded,
 and what to do, then ends with one line giving its rule ID, entry ID and configured
 values. What to do gives a lower-friction option where the
