@@ -479,17 +479,22 @@ class WormHookTests(ConfigCase):
         self.assertIn(VSCODE_TASK.format("Both worms", "plant", "`disableAllHooks`"), item)
         self.assertIn("`git log -p -- .claude/ .github/setup.js .vscode/`", item)
 
-    def test_the_vscode_warning_needs_no_vscode_folder_and_never_opens_one(self):
+    # Why: #1467
+    def test_the_vscode_warning_is_independent_of_the_folder_open_task_check(self):
         for present in (False, True):
             with self.subTest(vscode_folder=present):
                 home, folder = self.project(startup(I19_COMMAND), LOADER, name=f"vscode-{present}")
                 if present:
                     (folder / ".vscode").mkdir()
                     (folder / ".vscode" / "tasks.json").write_text("{}", encoding="utf-8")
+                    (folder / ".vscode" / "other.json").write_text("{}", encoding="utf-8")
                 shown, record = self.scan(home, folder)
                 self.assertEqual((folder / ".vscode").exists(), present)
                 self.assertIn(VSCODE_LOCAL, shown.stdout)
-                self.assertFalse([path for path in record["opened"] if ".vscode" in path], record["opened"])
+                opened = {os.path.basename(path) for path in record["opened"]}
+                self.assertEqual("tasks.json" in opened, present)
+                self.assertNotIn("other.json", opened)
+                self.assertNotIn("project_checks_off_launch", shown.stdout)
 
     # Why: #497
     def test_the_check_starts_nothing_and_opens_no_connection(self):

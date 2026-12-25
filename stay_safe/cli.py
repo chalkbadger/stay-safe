@@ -7,6 +7,7 @@ import sys
 
 from . import chalkbadger_data, claude_report, claude_skills, claude_startup, launcher_guard, mcp_advisories
 from .codex import REQUIREMENTS_FILE, codex_home_override, public_name, read_system_requirements, user_home
+from .codex_instructions import project_folders
 from .git_objects import metadata
 from .instructions import read_instruction, read_instructions
 from .project_launches import project_launches
@@ -442,9 +443,15 @@ def claude_instructions():
     if project is None and any(record.name.startswith("../") for record in read):
         gaps.append("Parent instruction files: stay-safe couldn't determine which files are above the Git project.")
     launches = []
-    if memory_project is not None:
-        prefix = "../" * len(start.relative_to(memory_project).parts)
-        launches, missing = project_launches(memory_project, prefix, read_instruction)
+    launch_project = memory_project
+    if launch_project is None:
+        try:
+            launch_project = next(iter(project_folders()))
+        except (OSError, RuntimeError):
+            gaps.append("Project launches weren't checked because stay-safe couldn't locate the project root.")
+    if launch_project is not None:
+        prefix = "../" * len(start.relative_to(launch_project).parts)
+        launches, missing = project_launches(launch_project, prefix, read_instruction)
         gaps.extend(missing)
     return read, gaps, memory_project, launches
 
