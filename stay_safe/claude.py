@@ -1287,7 +1287,10 @@ AUTO_MODE_COMMANDS = {
 
 PLUGIN_COMMAND_ALIAS = "claude plugins"
 AUTO_MODE_COMMAND_PREFIXES = tuple(command for commands in AUTO_MODE_COMMANDS.values() for command in commands)
-CHECKED_COMMANDS = (*PROCESS_COMMANDS, *AUTO_MODE_COMMAND_PREFIXES, PLUGIN_COMMAND_ALIAS, *DATABASE_CLIENTS)
+COMMIT_COMMAND = "git commit"
+PR_REVIEW_COMMAND = "gh pr review"
+CHECKED_COMMANDS = (*PROCESS_COMMANDS, *AUTO_MODE_COMMAND_PREFIXES, PLUGIN_COMMAND_ALIAS, *DATABASE_CLIENTS,
+                    COMMIT_COMMAND, PR_REVIEW_COMMAND)
 
 
 def covered_commands(specifier):
@@ -1726,6 +1729,9 @@ class SettingsReader(Reader):
                 recognized = bool(commands)
                 if tool in ("Bash", "Monitor") and specifier in (None, "*"):
                     self.monitor_blocked = recognized = True
+                if specifier in (None, "*") and tool in ("Bash", "Edit"):
+                    self.covered_commands.add("Bash" if tool == "Bash" else "Edit(*)")
+                    recognized = True
                 if item in global_instruction_rules:
                     self.covered_commands.add(item)
                     recognized = True

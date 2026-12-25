@@ -1011,7 +1011,8 @@ def setup_line(entry, files, cloud=False, report=None):
         if entry["name"] in ("imports", "hidden text"):
             return f"- {entry['name'].capitalize()}: {entry['observations'][0]}"
         label = {"edit": "Folder edit", "delete": "Delete", "network": "Network",
-                 "database": "Database"}.get(entry["name"], "Push")
+                 "database": "Database", "commit": "Commit", "pr-approval": "Pull request approval",
+                 "confirmation": "Confirmation"}.get(entry["name"], "Push")
         return f"- {label} instruction: {entry['observations'][0]}"
     if entry["kind"] == "monitor":
         first, *rest = entry["observations"]

@@ -29,7 +29,8 @@ from . import mcp_advisories, mcp_read_only, mcp_read_only_warnings
 from .codex_rules import UNBALANCED, UNBALANCED_WITHHELD, UNBALANCED_WITHHELD_MANY, UNCHECKED_RULE_LINES, other_files, read_file as read_rules
 from .instructions import HIDDEN_TEXT_ADVICE, INSTRUCTION_SOURCE, unreviewed_program_explanation
 from .project_launches import CLAUDE_BYPASS_CONTROL, LAUNCH_ACCESS, PROJECT_UNREAD, describe_launch
-from .rules import (BACKGROUND_BYPASS, BRANCH_INCIDENT, CLAUDE_RELEASE_ADVISORY, CLAUDE_STARTUP, DELETES,
+from .rules import (BACKGROUND_BYPASS, BRANCH_INCIDENT, CLAUDE_RELEASE_ADVISORY, CLAUDE_STARTUP,
+                    CONFIRMATION_INSTRUCTION_RULES, DELETES,
                     DOCKER_SOCKET_INCIDENT, FORKED_SKILL_HOOKS,
                     HIDDEN_INSTRUCTION, INSTRUCTED_NETWORK, KUBERNETES_MCP, LEGACY_CREDENTIAL_READS,
                     MANAGED_SETTINGS_MODE, MCP_PACKAGE_ADVISORY, MCP_READ_ONLY_WARNING, MODEL_GATEWAY,
@@ -428,6 +429,12 @@ FINDINGS = {
         "how": "A user reported that Claude Code chained a force push to a rebase that stopped on conflicts, which "
                "replaced an approved pull request's branch with main and closed the pull request. Nothing required "
                "approval for the push."},
+    "unenforced_commit_instruction": {
+        "how": "A user reported that Claude Code committed despite an instruction to ask."},
+    "unenforced_pr_approval_instruction": {
+        "how": "A user reported that Claude Code approved a pull request after reading only part of the change."},
+    "unenforced_confirmation_instruction": {
+        "how": "Users reported that Claude Code wrote, ran or copied files despite instructions to wait for confirmation."},
     "unenforced_database_instruction": {
         "how": "One developer reported that Claude Code changed production data despite a migrations-only rule. "
                "Another reported that a Cursor agent reset a database despite instructions to leave it alone."},
@@ -1979,7 +1986,7 @@ GROUPS = (
      ("unrestricted_filesystem", LEGACY_CREDENTIAL_READS.id, PROFILE_CREDENTIAL_READS.id, WORKSPACE_WRITES.id, "commands_without_prompts", CLAUDE_STARTUP.id,
       BACKGROUND_BYPASS.id,
       "unsandboxed_reads", "unsandboxed_processes", "auto_mode_pushes", DELETES.id, PLUGIN_INSTALLS.id,
-      "global_instructions_writable", "unenforced_push_instruction", "unenforced_database_instruction",
+      "global_instructions_writable", "unenforced_push_instruction", *CONFIRMATION_INSTRUCTION_RULES, "unenforced_database_instruction",
       "unenforced_env_instruction", "unenforced_edit_instruction", "unenforced_delete_instruction",
       "parent_instruction_file", "external_instruction_import", "hidden_instruction_text", "unreviewed_program_instruction",
       PROJECT_LAUNCH.id,
@@ -2597,7 +2604,8 @@ def sarif_run(report):
                                          for entry in (risk["entry"], *risk.get("related_entries", ()))]}
         fields = ("state_note",)
         if rule in (CLAUDE_RELEASE_ADVISORY.id, CLAUDE_STARTUP.id, DELETES.id, FORKED_SKILL_HOOKS.id,
-                    MCP_PACKAGE_ADVISORY.id, PLUGIN_INSTALLS.id, PROJECT_LAUNCH.id, PUSHES.id):
+                    MCP_PACKAGE_ADVISORY.id, PLUGIN_INSTALLS.id, PROJECT_LAUNCH.id, PUSHES.id,
+                    *CONFIRMATION_INSTRUCTION_RULES):
             fields += ("advice",)
         else:
             fields = ("workspace_trust", *fields)
