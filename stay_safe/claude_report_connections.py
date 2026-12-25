@@ -4,7 +4,7 @@ from . import claude, mcp_read_only
 from .claude import (
     cached_folder, COLON_TEXT, decides, ECOSYSTEM_NAMES, list_plugin_bin, MCP_ASKS, MCP_SERVER_GAPS,
     OUTSIDE_CACHE, plugin_label, PLUGIN_MCP_HELPER, PLUGIN_WITHHELD, project_record, read_plugin_hooks,
-    read_plugin_mcp, read_plugin_monitors, RECORD_FILE, resolve, unread_origin, without_trailing_slash,
+    read_plugin_manifest, read_plugin_mcp, read_plugin_monitors, RECORD_FILE, resolve, unread_origin, without_trailing_slash,
 )
 from .mcp_read_only import KUBECONFIG_EVIDENCE, KUBECONFIG_TOOL
 from pathlib import Path
@@ -249,8 +249,8 @@ def plugin_mcp_headline(facts, source):
     subject = f"The `{label}` MCP server" if facts["mcp_named"] else f"MCP server {label}"
     program = facts["mcp_program"]
     starts = f"starts `{program}`" if program else "starts a program"
-    location = claude.plugin_mcp_location(source)
-    title = f"{subject} in the cached `{location}` of {facts['from_plugin']} {starts} on your computer."
+    location = claude.plugin_mcp_place(source, "the cached ")
+    title = f"{subject} in {location} of {facts['from_plugin']} {starts} on your computer."
     return title, PLUGIN_MCP_STARTS
 
 
@@ -392,20 +392,23 @@ def plugin_hooks(turned_on, entries, files, scopes, coverage, http_inputs):
     off = flags[-1]["source"] if flags and flags[-1]["facts"]["disable_all_hooks"] is True else None
     for number, entry in enumerate(readable, 1):
         source, plugin = f"plugin-{number}", entry["facts"]["plugin"]
-        hooks, missing = read_plugin_hooks(entry["facts"]["install_folder"], source, plugin, off, http_inputs=http_inputs)
+        folder = entry["facts"]["install_folder"]
+        manifest_read = read_plugin_manifest(folder)
+        hooks, missing = read_plugin_hooks(folder, source, plugin, off, http_inputs=http_inputs,
+                                           manifest_read=manifest_read)
         advice = plugin_advice(plugin, plugin_label(plugin), files[entry["source"]])
         for hook in hooks:
             hook["facts"]["plugin_advice"] = advice
             hook["facts"]["from_project"] = scopes.get(entry["source"]) == "project"
-        servers, unread, server_files = read_plugin_mcp(entry["facts"]["install_folder"], f"{source}-mcp", plugin, coverage)
+        servers, unread, server_files = read_plugin_mcp(folder, f"{source}-mcp", plugin, coverage, manifest_read)
         for server in servers:
             server["facts"]["plugin_advice"] = advice
-        monitors, skipped = read_plugin_monitors(entry["facts"]["install_folder"], f"{source}-monitors", plugin)
+        monitors, skipped = read_plugin_monitors(folder, f"{source}-monitors", plugin, manifest_read)
         for monitor in monitors:
             monitor["facts"]["plugin_advice"] = f"{advice} {STARTED_MONITOR}"
         for trigger in hooks + monitors:
             trigger["facts"]["plugin_id"] = plugin
-        programs, unlisted = list_plugin_bin(entry["facts"]["install_folder"], f"{source}-bin", plugin)
+        programs, unlisted = list_plugin_bin(folder, f"{source}-bin", plugin)
         found.extend(hooks + servers + monitors + programs)
         gaps.extend(missing + unread + skipped + unlisted)
         copy = f"(cached copy of {plugin_label(plugin).removeprefix('the plugin ').strip('`')})"

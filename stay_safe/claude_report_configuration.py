@@ -771,20 +771,26 @@ def gap(text, files, entries, gaps):
         lead_step = (f"**Not checked: `{field}`.** `{field}` {place} {reason}",
                      "Review the `hooks` block yourself." if plugin else step + " Use a text editor.")
     user_file = files.get(source, "~/.claude.json") if source in (USER_MCP_SOURCE, LOCAL_MCP_SOURCE) else None
-    plugin_file = claude.plugin_mcp_location(source) if plugin else None
     if plugin and message.startswith(PLUGIN_MANIFEST_MCP.partition("{0}")[0]):
         lead_step = (f"**Not checked: plugin manifest MCP declarations.** {message}",
                      "Check `mcpServers` and `channels` in the cached manifest.")
+    if plugin and message.startswith(PLUGIN_MANIFEST_UNREAD.partition("{0}")[0]):
+        lead_step = (f"**Not checked: plugin manifest.** {message}",
+                     "Check `hooks`, `mcpServers` and `channels` in the cached manifest.")
     for key, pattern in MCP_SERVER_PATTERNS.items():
         if pattern.fullmatch(message):
+            place = f"`{user_file or MCP_FILE}`"
             if source == LOCAL_MCP_SOURCE:
                 step = f"Check this server under this project's `mcpServers` in `{user_file}` yourself."
             elif user_file:
                 step = f"Check this server under the top-level `mcpServers` in `{user_file}` yourself."
+            elif source and plugin:
+                place = claude.plugin_mcp_place(source)
+                cached_place = claude.plugin_mcp_place(source, "the plugin's cached ")
+                step = f"Check this server in {cached_place} yourself."
             else:
-                step = (f"Check this server in the plugin's cached `{plugin_file}` yourself."
-                        if plugin else MCP_SERVER_STEPS[key])
-            lead_step = (f"**Not checked: an MCP server in `{user_file or plugin_file or MCP_FILE}`.** {message}", step)
+                step = MCP_SERVER_STEPS[key]
+            lead_step = (f"**Not checked: an MCP server in {place}.** {message}", step)
     if user_file and message == USER_MCP_NOT_AN_OBJECT.format(user_file):
         lead_step = (f"**Not checked: user-scope MCP servers in `{user_file}`.** {message} Claude Code loads these "
                      "servers in every project.",
@@ -828,7 +834,11 @@ def gap(text, files, entries, gaps):
     if plugin and message.startswith(PLUGIN_OWN_GAPS):
         source = None
     lead, step = lead_step or (UNKNOWN[0].format(message), UNKNOWN[1])
-    return f"{lead}\n\n*What to do:* {step}" + (f"\n\n*File `{files.get(source, source)}`*" if source else "")
+    if claude.plugin_mcp_reference_number(source):
+        footer = f"\n\n*{files[source]}*"
+    else:
+        footer = f"\n\n*File `{files.get(source, source)}`*" if source else ""
+    return f"{lead}\n\n*What to do:* {step}{footer}"
 
 
 def gap_blocks(gaps, files, entries, notes):

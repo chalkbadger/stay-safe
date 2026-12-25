@@ -2,7 +2,7 @@ import json
 
 from tests.support import without_bold, with_claude_finding_titles
 from tests.support import run_home
-from tests.see_what_plugins_and_mcp_servers_add.test_plugin_hooks import LABEL, PLUGIN, PluginHookCase
+from tests.see_what_plugins_and_mcp_servers_add.test_plugin_hooks import LABEL, MANIFEST_UNREAD, PLUGIN, PluginHookCase
 
 SERVERS = {"db": {"command": "seed-db-server", "args": ["--token", "seed-secret"], "env": {"SEED_KEY": "seed-env"}},
            "remote": {"type": "http", "url": "https://seed-remote.example/mcp",
@@ -147,21 +147,37 @@ class PluginMcpServerTests(PluginMcpCase):
         run, report, gaps = self.scan(home, folder)
         self.assertEqual((self.servers(report), report["risks"], gaps), ([], [], [UNREAD]))
 
-    # Why: #468, #1345
+    # Why: #468, #1345, #1445
     def test_a_withheld_plugin_id_hides_the_id_and_the_server_names(self):
         plugin = "seed-private@seed-private@seed-market"
-        servers = {"seed-private-db": SERVERS["db"], "seed-private-web": SERVERS["remote"]}
-        home, folder, _ = self.mcp_case("withheld", {"mcpServers": servers}, plugin=plugin)
-        run, report, gaps = self.scan(home, folder)
-        risk, = report["risks"]
-        self.assertEqual(risk["explanation"],
-                         "MCP server 1 (name withheld) in the cached `.mcp.json` of a plugin whose name stay-safe "
-                         f"withholds starts a program on your computer. {STARTS} If that command or this file were changed, Claude Code could run code you didn't intend.")
-        self.assertEqual([name for _, name, _, _ in self.servers(report)], ["mcpServers.#1", "mcpServers.#2"])
-        for arguments in ((), ("--format", "markdown"), ("--format", "json"), ("--format", "sarif")):
-            shown = run_home(home, *arguments, cwd=folder)
-            for private in ("seed-private", *PRIVATE):
-                self.assertNotIn(private, shown.stdout + shown.stderr)
+        reference = "./hidden-reference.json"
+        for origin, source, location in (
+            ("root", "plugin-1-mcp", "the cached `.mcp.json`"),
+            ("inline", "plugin-1-mcp-manifest", "the cached `.claude-plugin/plugin.json`"),
+            ("file", "plugin-1-mcp-file-1", "the JSON file named by entry 1 of mcpServers in .claude-plugin/plugin.json"),
+        ):
+            with self.subTest(origin=origin):
+                servers = {f"seed-private-{origin}-db": SERVERS["db"], f"seed-private-{origin}-web": SERVERS["remote"]}
+                if origin == "root":
+                    home, folder, install = self.mcp_case(origin, {"mcpServers": servers}, plugin=plugin)
+                else:
+                    value = servers if origin == "inline" else reference
+                    home, folder, install = self.mcp_case(origin, manifest={"mcpServers": value}, plugin=plugin)
+                    if origin == "file":
+                        (install / reference).write_text(json.dumps({"mcpServers": servers}), encoding="utf-8")
+                _, report, gaps = self.scan(home, folder)
+                self.assertEqual(gaps, [])
+                risk, = report["risks"]
+                self.assertEqual(risk["explanation"],
+                                 f"MCP server 1 (name withheld) in {location} of a plugin whose name stay-safe "
+                                 f"withholds starts a program on your computer. {STARTS} If that command or this file "
+                                 "were changed, Claude Code could run code you didn't intend.")
+                self.assertEqual([(origin, name) for origin, name, _, _ in self.servers(report)],
+                                 [(source, "mcpServers.#1"), (source, "mcpServers.#2")])
+                for arguments in ((), ("--format", "markdown"), ("--format", "json"), ("--format", "sarif")):
+                    shown = run_home(home, *arguments, cwd=folder)
+                    for private in (plugin, *servers, "seed-private", *PRIVATE, "hidden-reference", str(install)):
+                        self.assertNotIn(private, shown.stdout + shown.stderr)
 
     # Why: #468
     def test_a_malformed_server_or_a_headers_helper_gives_one_gap_naming_the_server(self):
@@ -236,14 +252,18 @@ class PluginManifestMcpTests(PluginMcpCase):
         self.assertEqual(gaps, [file_source + ": Server bad should have type stdio, http, sse or ws; stay-safe skipped it."])
         markdown = run_home(home, "--agent", "claude", "--format", "markdown", cwd=folder).stdout
         self.assertIn("`.mcp.json (cached copy of convex@seed-market)` (`plugin-1-mcp`)", markdown)
-        self.assertIn("`MCP JSON declaration 2 (cached copy of convex@seed-market)` (`plugin-1-mcp-file-2`)", markdown)
-        self.assertIn("Not checked: an MCP server in `MCP JSON declaration 2`", markdown)
+        location = "JSON file named by entry 2 of mcpServers in .claude-plugin/plugin.json"
+        self.assertIn(f"Plugin {location} (cached copy of convex@seed-market) (`plugin-1-mcp-file-2`)", markdown)
+        self.assertIn(f"Not checked: an MCP server in the {location}", markdown)
+        self.assertIn(f"Check this server in the {location} yourself.", markdown)
+        file_risk, = [risk for risk in report["risks"] if risk["entry"].startswith(file_source)]
+        self.assertIn(f"The `file` MCP server in the {location} of {LABEL}", file_risk["explanation"])
         sarif = run_home(home, "--agent", "claude", "--format", "sarif", cwd=folder).stdout
         sarif_run, = json.loads(sarif)["runs"]
         locations = {finding["locations"][0]["logicalLocations"][0]["fullyQualifiedName"]
                      for finding in sarif_run["results"]}
         self.assertEqual(locations, {"plugin-1-mcp:mcpServers.root", "plugin-1-mcp-file-2:mcpServers.file"})
-        self.assertIn("In the plugin's cached `MCP JSON declaration 2`, this server's `command` and `args`", markdown)
+        self.assertIn(f"In the {location}, this server's `command` and `args`", markdown)
         for output in (run.stdout, markdown, sarif):
             for private in (*PRIVATE, str(install), "seed-private", "seed-servers"):
                 self.assertNotIn(private, output)
@@ -284,8 +304,27 @@ class PluginManifestMcpTests(PluginMcpCase):
         home, folder, _ = self.mcp_case("bad-manifest", {"root": SERVERS["db"]}, "{")
         run, report, gaps = self.scan(home, folder)
         self.assertEqual(run.returncode, 2)
-        self.assertEqual([gap for gap in gaps if gap.startswith("plugin-1-mcp")], [MANIFEST])
+        self.assertEqual(gaps, [MANIFEST_UNREAD])
         self.assertEqual([(s[0], s[1]) for s in self.servers(report)], [("plugin-1-mcp", "mcpServers.root")])
+
+    # Why: #1445
+    def test_an_unread_manifest_without_root_servers_still_names_unchecked_hooks_and_mcp(self):
+        content = json.dumps({"hooks": {}, "mcpServers": SERVERS})
+        for name in ("oversized", "symlink"):
+            with self.subTest(manifest=name):
+                home, folder, install = self.mcp_case(name, manifest=content)
+                manifest = install / ".claude-plugin" / "plugin.json"
+                if name == "oversized":
+                    manifest.write_text(content + " " * (1024 * 1024), encoding="utf-8")
+                else:
+                    target = manifest.with_name("target.json")
+                    manifest.rename(target)
+                    manifest.symlink_to(target)
+                run, report, gaps = self.scan(home, folder)
+                self.assertEqual((run.returncode, self.servers(report), gaps), (2, [], [MANIFEST_UNREAD]))
+                markdown = run_home(home, "--agent", "claude", "--format", "markdown", cwd=folder).stdout
+                self.assertIn("extra hooks and MCP additions or overrides stay unchecked.", markdown)
+                self.assertEqual(markdown.count("couldn't read the cached manifest of"), 1)
 
     # Why: #1445
     def test_an_unread_manifest_reference_keeps_a_matching_allow_rules_server_state_unknown(self):

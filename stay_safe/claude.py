@@ -729,7 +729,11 @@ def plugin_json(folder, directories, name, shape=dict, *, regular_only=False):
     return (data, False) if isinstance(data, shape) else (None, True)
 
 
-def read_plugin_hooks(folder, source, plugin, off=None, *, http_inputs=None):
+def read_plugin_manifest(folder):
+    return plugin_json(folder, (".claude-plugin",), "plugin.json")
+
+
+def read_plugin_hooks(folder, source, plugin, off=None, *, http_inputs=None, manifest_read=None):
     reader = SettingsReader(source)
     reader.http_inputs = HttpHookInputs() if http_inputs is None else http_inputs
     label = plugin_label(plugin)
@@ -743,12 +747,11 @@ def read_plugin_hooks(folder, source, plugin, off=None, *, http_inputs=None):
             reader.add_hooks(data["hooks"], from_plugin=label)
         elif "modules" not in data:
             reader.gap(PLUGIN_NO_WRAPPER.format(label))
-    manifest, unread = plugin_json(folder, (".claude-plugin",), "plugin.json")
+    manifest, unread = read_plugin_manifest(folder) if manifest_read is None else manifest_read
     if unread:
         reader.gap(PLUGIN_MANIFEST_UNREAD.format(label))
-    elif manifest is not None:
-        if manifest.get("hooks", "./hooks/hooks.json") != "./hooks/hooks.json":
-            reader.gap(PLUGIN_MANIFEST_HOOKS.format(label))
+    elif manifest is not None and manifest.get("hooks", "./hooks/hooks.json") != "./hooks/hooks.json":
+        reader.gap(PLUGIN_MANIFEST_HOOKS.format(label))
     return reader.entries, sorted(reader.gaps)
 
 
@@ -766,10 +769,10 @@ def monitor_trigger(entry):
     return None
 
 
-def read_plugin_monitors(folder, source, plugin):
+def read_plugin_monitors(folder, source, plugin, manifest_read):
     reader = SettingsReader(source)
     label = plugin_label(plugin)
-    manifest, manifest_unread = plugin_json(folder, (".claude-plugin",), "plugin.json")
+    manifest, manifest_unread = manifest_read
     if manifest is not None and manifest_monitors(manifest):
         reader.gap(PLUGIN_MANIFEST_MONITORS.format(label))
         return [], sorted(reader.gaps)
@@ -816,16 +819,22 @@ def plugin_mcp_reference(folder, value):
     return servers if isinstance(servers, dict) else None
 
 
+def plugin_mcp_reference_number(source):
+    return source.partition("-mcp-file-")[2] if source and source.startswith("plugin-") else ""
+
+
 def plugin_mcp_location(source):
-    suffix = source.partition("-mcp")[2]
-    if suffix == "-manifest":
-        return ".claude-plugin/plugin.json"
-    if suffix.startswith("-file-"):
-        return f"MCP JSON declaration {suffix.removeprefix('-file-')}"
-    return MCP_FILE
+    if number := plugin_mcp_reference_number(source):
+        return f"JSON file named by entry {number} of mcpServers in .claude-plugin/plugin.json"
+    return ".claude-plugin/plugin.json" if source.endswith("-mcp-manifest") else MCP_FILE
 
 
-def read_plugin_mcp(folder, source, plugin, coverage):
+def plugin_mcp_place(source, prefix=""):
+    location = plugin_mcp_location(source)
+    return f"the {location}" if plugin_mcp_reference_number(source) else f"{prefix}`{location}`"
+
+
+def read_plugin_mcp(folder, source, plugin, coverage, manifest_read):
     label = plugin_label(plugin)
     data, unread = plugin_json(folder, (), MCP_FILE)
     servers = data.get("mcpServers", data) if data is not None else {}
@@ -837,7 +846,7 @@ def read_plugin_mcp(folder, source, plugin, coverage):
     declarations = {source: servers}
 
     manifest_source = f"{source}-manifest"
-    manifest, manifest_unread = plugin_json(folder, (".claude-plugin",), "plugin.json")
+    manifest, manifest_unread = manifest_read
     manifest = manifest or {}
     values = manifest.get("mcpServers", [])
     uninspected = "channels" in manifest
@@ -855,7 +864,7 @@ def read_plugin_mcp(folder, source, plugin, coverage):
     entries, gaps = [], []
     if uninspected or manifest_unread:
         coverage.unread_plugin(plugin, manifest=True)
-    if uninspected or (manifest_unread and servers):
+    if uninspected:
         gaps.append(f"{manifest_source}: {PLUGIN_MANIFEST_MCP.format(label)}")
     server_gaps = {**MCP_SERVER_GAPS, "helper": PLUGIN_MCP_HELPER}
     for origin, mapping in declarations.items():
@@ -1118,8 +1127,8 @@ PLUGIN_MCP_HELPER = "Server {} sets headersHelper, a command Claude Code runs wh
 PLUGIN_BIN_UNREAD = ("stay-safe couldn't list the `bin` folder in the cached copy of {0}, so the names in it stay "
                      "unlisted. Check that `bin` is a folder you can read and not a symbolic link.")
 PROGRAM_NAME = re.compile(r"[A-Za-z0-9._-]{1,100}")
-PLUGIN_MANIFEST_UNREAD = ("stay-safe couldn't read the cached manifest of {0}, so it can't tell whether the manifest "
-                          "declares more hooks.")
+PLUGIN_MANIFEST_UNREAD = ("stay-safe couldn't read the cached manifest of {0}, so its extra hooks and MCP "
+                          "additions or overrides stay unchecked.")
 PLUGIN_CACHE_SET = (RECORD_LEAD + "CLAUDE_CODE_PLUGIN_CACHE_DIR is set, so Claude Code keeps plugins in a folder "
                     "stay-safe doesn't read, " + RECORD_TAIL)
 PLUGINS_NOT_AN_OBJECT = ("enabledPlugins is not an object of plugin IDs, so stay-safe did not evaluate it. Make it an "
