@@ -26,7 +26,7 @@ class SharedWrites(ConfigCase):
                 findings = self.merge_findings(ask=OTHER_RULES + extra, allow=[MERGE])
                 self.assertEqual(len(findings), 1, "The uncovered merge needs an auto-mode finding.")
                 finding, = findings
-                self.assertIn("merge pull requests", finding["title"])
+                self.assertIn("try merging pull requests", finding["title"])
                 self.assertIn("a classifier can approve", finding["explanation"])
                 self.assertIn("without asking", finding["explanation"])
                 self.assertIn("changes the shared branch", finding["explanation"])
@@ -70,7 +70,7 @@ class SharedWrites(ConfigCase):
                          "Bash(gh pr *)", "Bash(gh pr:*)", "Bash(gh *)", "Bash(gh:*)"):
                 with self.subTest(key=key, rule=rule):
                     finding, = self.merge_findings(**{key: [rule]})
-                    self.assertNotIn("merge pull requests", finding["title"])
+                    self.assertNotIn("try merging", finding["title"])
                     self.assertNotIn(MERGE, finding["advice"])
                     self.assertIn("Bash(git push *)", finding["advice"])
 

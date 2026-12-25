@@ -1421,7 +1421,7 @@ ENV_UNCHECKED_NAMES = "env has other names outside reader coverage; their names 
 CLOUD_THREADS = "cloudThreads"
 PROJECT_CLOUD_NOTE = "Cloud threads in projects skip this file's hooks and permission rules."
 CLOUD_PUSH_LIMITS = ("The GitHub access you give Claude and your repository's branch rules limit where it "
-                     "can push or open pull requests there.")
+                     "can push, open pull requests or merge them there.")
 
 
 @dataclass
@@ -1439,6 +1439,7 @@ class SettingsReader(Reader):
     project_folder = None
     marketplaces = {}
     memory_configured = False
+    defer_permission_gaps = False
 
     def read(self, data, remote_control_overrides=None):
         if "cleanupPeriodDays" in data and type(data["cleanupPeriodDays"]) not in (int, float):
@@ -1629,6 +1630,7 @@ class SettingsReader(Reader):
         self.uncertain_bash_deny = False
         self.mcp_competing = []
         self.mcp_competing_checked = set()
+        mcp_positions = set()
         global_instruction_rules = ("Edit",) if os.environ.get("CLAUDE_CONFIG_DIR") else GLOBAL_INSTRUCTION_RULES
         rule_gaps = []
         unchecked_rules = {}
@@ -1637,7 +1639,7 @@ class SettingsReader(Reader):
         for key in ("deny", "ask"):
             value = table.get(key, [])
             if not isinstance(value, list):
-                rule_gaps.append(f"permissions.{key} must be a list of rule strings. Its rules were not evaluated.")
+                rule_gaps.append((f"permissions.{key} must be a list of rule strings. Its rules were not evaluated.", False))
                 continue
             has_rule = False
             unchecked = []
@@ -1645,13 +1647,15 @@ class SettingsReader(Reader):
             for position, item in enumerate(value, 1):
                 label = f"Rule {position} in permissions.{key}"
                 if not isinstance(item, str):
-                    rule_gaps.append(f"{label} must be written as text.")
+                    rule_gaps.append((f"{label} must be written as text.", False))
                     continue
                 if not item.strip():
-                    rule_gaps.append(f"{label} cannot be blank.")
+                    rule_gaps.append((f"{label} cannot be blank.", False))
                     continue
+                if item.startswith("mcp__"):
+                    mcp_positions.add((key, position))
                 if not (found := RULE.fullmatch(item)):
-                    rule_gaps.append(f"{label} must use Tool or Tool(specifier).")
+                    rule_gaps.append((f"{label} must use Tool or Tool(specifier).", (key, position) in mcp_positions))
                     continue
                 has_rule = self.has_permission_rules = True
                 tool, specifier = found.groups()
@@ -1671,6 +1675,7 @@ class SettingsReader(Reader):
                     recognized = True
                 if specifier is None and (tool.startswith("mcp__") or
                                           "*" in tool and "mcp__".startswith(tool.partition("*")[0])):
+                    mcp_positions.add((key, position))
                     mcp_parts = mcp_rule(tool)
                     self.mcp_competing.append((key, position, tool, mcp_parts))
                     if mcp_parts is not None and mcp_parts[1] == DATABASE_MCP_TOOL:
@@ -1685,12 +1690,12 @@ class SettingsReader(Reader):
                              [f"tool: {tool}", f"blocks Claude Code from using {tool}"], {})
                     continue
                 if key == "deny" and tool == "Bash" and uncertain_bash_pattern(specifier):
-                    rule_gaps.append(f"Could not determine the Bash pattern's scope in rule {position} of permissions.deny.")
+                    rule_gaps.append((f"Could not determine the Bash pattern's scope in rule {position} of permissions.deny.", False))
                     self.uncertain_bash_deny = self.has_unrecognized_rules = True
                     continue
                 if key == "deny" and tool == "WebFetch" and webfetch_scope(specifier) is None:
-                    rule_gaps.append(f"Could not check rule {position} in permissions.deny. It uses an unsupported "
-                                     "WebFetch specifier. Its value was withheld.")
+                    rule_gaps.append((f"Could not check rule {position} in permissions.deny. It uses an unsupported "
+                                      "WebFetch specifier. Its value was withheld.", False))
                     self.has_unrecognized_rules = True
                     continue
                 project_rules = True
@@ -1712,9 +1717,22 @@ class SettingsReader(Reader):
         for number, rule in enumerate(rules, 1):
             self.allow(number, rule)
 
+        self.permission_gaps = unchecked_rules, rule_gaps, project_rules, push_or_pr, mcp_positions
+        self.cloud_note_index = len(self.entries)
+        if not self.defer_permission_gaps:
+            self.finish_permission_rules()
+
+    def finish_permission_rules(self, mcp_names=()):
+        unchecked_rules, rule_gaps, project_rules, push_or_pr, mcp_positions = self.permission_gaps
+        self.mcp_competing_checked.update(
+            (key, position) for key, position, _, parts in self.mcp_competing
+            if key == "ask" and parts is not None and parts[0] in mcp_names
+            and parts[1] is not None and parts[1] == mcp_tool_name(parts[1])
+        )
         unrecognized_rules = []
         for key, (positions, git_example) in unchecked_rules.items():
-            unchecked = [str(position) for position in positions if (key, position) not in self.mcp_competing_checked]
+            positions = [position for position in positions if (key, position) not in self.mcp_competing_checked]
+            unchecked = list(map(str, positions))
             if not unchecked:
                 continue
             if len(unchecked) == 1:
@@ -1725,7 +1743,7 @@ class SettingsReader(Reader):
             if git_example is not None:
                 alternative = git_command_alternative(f"a `git {git_example}`", git_example)
                 message += f" {BASH_COMMAND_SPELLING} {alternative} won't match it."
-            unrecognized_rules.append(message)
+            unrecognized_rules.append((message, any((key, position) in mcp_positions for position in positions)))
         self.has_unrecognized_rules |= bool(unrecognized_rules)
         rule_gaps = unrecognized_rules + rule_gaps
         notes = []
@@ -1739,12 +1757,22 @@ class SettingsReader(Reader):
                 notes.append(CLOUD_PUSH_LIMITS)
                 self.cloud_push_notes.append(self.source)
         if notes:
-            if rule_gaps:
-                rule_gaps[0] += " " + " ".join(notes)
+            note = " ".join(notes)
+            gap_index = next((index for index, (_, mcp) in enumerate(rule_gaps)
+                              if not mcp or CLOUD_PUSH_LIMITS not in notes), None)
+            if gap_index is None:
+                self.add([CLOUD_THREADS], "setup note", [note])
+                self.entries.insert(self.cloud_note_index, self.entries.pop())
             else:
-                self.add([CLOUD_THREADS], "setup note", [" ".join(notes)])
-        for message in rule_gaps:
+                message, mcp = rule_gaps[gap_index]
+                rule_gaps[gap_index] = (f"{message} {note}", mcp)
+        for message, _ in rule_gaps:
             self.gap(message)
+
+    def record_competing_rules(self, competing_rules):
+        if competing_rules is not None and self.competing_kinds:
+            competing_rules[self.source] = (self.scope, self.competing_kinds, self.covered_commands,
+                                            self.has_unrecognized_rules)
 
     def overrides(self, tool):
         notes = []
@@ -2915,8 +2943,9 @@ def http_hook_allowlist_gap(entries, discovered):
 def read_file(path, source, *, discovered=False, sources_read=None, scope=None, competing_rules=None, cloud=False,
               marketplaces=None, remote_control_overrides=None, mode_omissions=None, mcp_denies=None,
               project_guard_sources=None, monitor_permissions=None, cloud_push_notes=None, memory_sources=None,
-              project_folder=None, http_inputs=None):
+              project_folder=None, http_inputs=None, permission_readers=None):
     reader = SettingsReader(source)
+    reader.defer_permission_gaps = permission_readers is not None
     reader.http_inputs = HttpHookInputs() if http_inputs is None else http_inputs
     reader.scope = scope
     reader.project_folder = project_folder
@@ -2974,8 +3003,10 @@ def read_file(path, source, *, discovered=False, sources_read=None, scope=None, 
     if (mode_omissions is not None and scope != "project"
             and isinstance(permissions, dict) and "defaultMode" not in permissions):
         mode_omissions[source] = False
-    if competing_rules is not None and reader.competing_kinds:
-        competing_rules[source] = (scope, reader.competing_kinds, reader.covered_commands, reader.has_unrecognized_rules)
+    if permission_readers is None:
+        reader.record_competing_rules(competing_rules)
+    else:
+        permission_readers[source] = reader
     if mcp_denies is not None:
         mcp_denies.update(rule for kind, _, _, rule in reader.mcp_competing if kind == "deny" and rule is not None)
     if marketplaces is not None:

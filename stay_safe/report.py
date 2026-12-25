@@ -2277,8 +2277,9 @@ def markdown(report, files=None):
         citations = ", ".join(f"[{i}]({report['incident_links'][i]})" if i in report["incident_links"] else i for i in risk["incidents"])
         source = risk["entry"].partition(":")[0]
         recipe = profile_findings.get(source)
-        if recipe is not None and number != recipe:
+        if recipe is not None and number != recipe and WORKSPACE_PROFILE_ADVICE in step:
             step = step.replace(WORKSPACE_PROFILE_ADVICE, f"Use the {profile_recipe_link(recipe)}.")
+            step = step.replace("In either profile, ", "In that profile, ")
         configured = "; ".join(risk["configured_evidence"])
         if risk["rule"] in (HIDDEN_INSTRUCTION.id, UNREVIEWED_PROGRAM.id):
             kind = "instruction file"

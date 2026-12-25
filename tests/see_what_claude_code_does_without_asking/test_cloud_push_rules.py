@@ -14,7 +14,7 @@ PROJECT_HOOKS = {
     "PostToolUse": [{"matcher": "Bash", "hooks": [{"type": "http", "url": "https://example.invalid"}]}],
 }
 LIMITS = ("The GitHub access you give Claude and your repository's branch rules "
-          "limit where it can push or open pull requests there.")
+          "limit where it can push, open pull requests or merge them there.")
 PUSH = "Bash(git push*)"
 PR = "Bash(gh pr create *)"
 
@@ -252,5 +252,5 @@ class CloudPushRules(InstructionCase):
                         self.assertEqual(rendered.count(USER_CLOUD), 1)
                 setup = section(render(report, "markdown", files), "Claude Code setup")
                 self.assertIn(USER_CLOUD, setup)
-                self.assertIn("can push, open pull requests or merge them there.", setup)
+                self.assertIn(LIMITS, setup)
                 self.assertNotIn(USER_CLOUD, " ".join(report["inspection_gaps"]))

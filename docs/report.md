@@ -320,6 +320,9 @@ The report's "can't see" section summarizes these limits. In full
   `autoConnectIde` and older `remoteControlAtStartup` in your `.claude.json` and this project's
   `mcpServers`, `enabledMcpServers` and `disabledMcpServers` there, and
   `.claude/settings.json` and `.mcp.json` in the current folder.
+  It checks frontmatter in `skills/*/SKILL.md` under the Claude Code settings folder
+  and in `.claude/skills/*/SKILL.md` from the current folder up to the Git root,
+  if one exists, for hooks in forked skills.
   Discovery counts the entries in other projects' `mcpServers` in `.claude.json` without listing their names or paths.
   It checks `hasTrustDialogAccepted` for this project and counts absolute project keys with a true flag,
   withholding project paths. It flags broad marks and uses a limited number of metadata checks to count missing
