@@ -139,7 +139,13 @@ class ClaudeNullProxyPortTests(ConfigCase):
                     user_setup, project_setup = setup.split("**Settings file `.claude/settings.json`", 1)
                     self.assertIn(BYPASS_OFF, user_setup)
                     self.assertNotIn(MAY_NOT_LOAD, user_setup)
-                    self.assertIn(f"{BYPASS_CONFIGURED}\n  - {MAY_NOT_LOAD}", project_setup)
+                    self.assertIn(BYPASS_CONFIGURED, project_setup)
+                    reference = re.search(r"\[finding (\d+)\]\(#claude-code-finding-\1\) about loading this file",
+                                          project_setup)
+                    self.assertIsNotNone(reference)
+                    detail = findings.split(f"### Claude Code finding {reference[1]}\n", 1)[1]
+                    self.assertIn(f"**{MAY_NOT_LOAD}**", detail.split("\n### ", 1)[0])
+                    self.assertEqual(run.stdout.count(MAY_NOT_LOAD), 1)
                     self.assertNotIn(BYPASS_OFF, project_setup)
 
         del settings["sandbox"]["network"]["httpProxyPort"]
