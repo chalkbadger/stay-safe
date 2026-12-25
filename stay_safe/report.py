@@ -2427,7 +2427,7 @@ def launch_markdown(risk, number, first, target, risks, grouped, *, shared_bypas
     if bypass_guide not in (first, number):
         step += f" See [bypass guidance](#{target(bypass_guide)})."
 
-    notes = risk.get("_export_notes", ())
+    scope_notes = risk.get("_export_notes", ())
     if compact_scheduled_launch(risk, number, first):
         if shared_bypass:
             bypass_guide = first
@@ -2442,7 +2442,7 @@ def launch_markdown(risk, number, first, target, risks, grouped, *, shared_bypas
         guidance = f" [Why](#{target(first)})"
         if bypass_guide not in (first, number):
             guidance += f" See [bypass guidance](#{target(bypass_guide)})."
-        return " ".join((f"{lead} {repair}{guidance}", *notes)), "", ""
+        return " ".join((f"{lead} {repair}{guidance}", *scope_notes)), "", ""
     if number == first and grouped:
         notes = dict.fromkeys(item["_launch_qualifier"] for item in grouped)
         qualifiers = [note for note in notes if note and note != risk.get("_launch_qualifier")]
@@ -2456,7 +2456,7 @@ def launch_markdown(risk, number, first, target, risks, grouped, *, shared_bypas
         heading = "Other launch locations. Remove the listed options and scan again."
         step += "\n\n" + " ".join([heading, *qualifiers]) + "\n\n" + "\n".join(
             f"- {item['_launch_row']}" for item in grouped)
-    return " ".join((lead, *notes)), how, step
+    return " ".join((lead, *scope_notes)), how, step
 
 
 def compact_project_finding(report, risk, target, *, first_launch, has_launches, grouped):
