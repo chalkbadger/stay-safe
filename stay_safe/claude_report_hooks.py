@@ -57,6 +57,7 @@ def warn_about_hook_ask(risks, entries, auto_sources, discovered_files):
     locations = series([change_location(source, discovered_files or {}) for source in mode_sources], " and ")
     advice = default_mode_edit(locations)
     risk["_hook_ask_advice"] = advice
+    risk["_hook_ask_sources"] = mode_sources
     risk["advice"] = " ".join(filter(None, (risk.get("advice"), advice)))
     risk["explanation"] += " " + HOOK_ASK_WARNING
     risk["_opening"] = " ".join(filter(None, (risk["_opening"], HOOK_ASK_WARNING)))

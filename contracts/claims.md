@@ -2413,7 +2413,9 @@ Tests: [test_claude_program_risks.py](../tests/see_what_my_hooks_can_do/test_cla
 - With grouped pre-tool hooks and auto mode, I see one reported skipped prompt with its source, and the advised default-mode edit clears it while the hooks stay listed. <!-- test_auto_mode_hook_ask.py::test_grouped_pretool_hooks_report_one_skipped_prompt_and_the_advised_edit_clears_it -->
 - With an HTTP pre-tool hook and auto mode, I see the reported skipped prompt and its incident ID in JSON and SARIF. <!-- test_auto_mode_hook_ask.py::test_auto_mode_hook_warning_and_source_are_in_json_and_sarif -->
 - With a background, invalid, turned-off or blocked hook, a prompt hook, a permission-request hook, or a standalone ask rule in auto mode, I see no hook-ask warning. <!-- test_auto_mode_hook_ask.py::test_auto_mode_without_a_pretool_permission_decision_has_no_hook_ask_warning -->
-- For a project hook with auto mode in my user settings, the warning's advice names my user settings. <!-- test_auto_mode_hook_ask.py::test_project_hook_inherits_user_auto_mode_and_the_edit_names_user_settings -->
+- When my discovered settings select or use built-in auto mode, the reported skipped prompt for my project hook clears after I make the default-mode edit the report names. <!-- test_auto_mode_hook_ask.py::test_project_hook_uses_the_applied_auto_mode_and_the_advised_edit_clears_it -->
+- When my selected settings omit the mode, I see the reported skipped prompt with built-in auto and can clear it by making the default-mode edit in the report. <!-- test_auto_mode_hook_ask.py::test_hook_in_a_selected_file_with_built_in_auto_loses_the_warning_after_the_advised_edit -->
+- With an unread project-local settings file, my project hook stays listed with the inspection gap and no hook-ask warning. <!-- test_auto_mode_hook_ask.py::test_unread_local_settings_leave_the_hook_listed_without_the_auto_mode_warning -->
 
 ### Keeping a Claude Code pre-tool hook I rely on
 Tests: [test_keep_a_pretool_hook.py](../tests/see_what_my_hooks_can_do/test_keep_a_pretool_hook.py)
