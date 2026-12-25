@@ -205,7 +205,7 @@ UNREVIEWED_PROGRAM = Rule("unreviewed_program_instruction",
 
 
 PROJECT_LAUNCH = Rule("project_checks_off_launch",
-                      "A project file requests an agent launch with checks off.", ("monitor-1b7b58",))
+                      "This source can start an agent with its checks off.", ("monitor-1b7b58",))
 
 
 FORKED_SKILL_HOOKS = Rule(
