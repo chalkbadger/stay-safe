@@ -10,7 +10,7 @@ from .rules import (
     ALLOWED_DOMAINS, BACKGROUND_BYPASS, BROAD_WRITES, CLAUDE_RELEASE_ADVISORY, CLAUDE_STARTUP, CREDENTIALS,
     DELETES, EXCLUDED_COMMANDS, EXTERNAL_IMPORT,
     FALLBACK, FORKED_SKILL_HOOKS, GLOBAL_INSTRUCTIONS, HIDDEN_INSTRUCTION, HOSTS, INSTRUCTED_DATABASE, INSTRUCTED_DELETES,
-    INSTRUCTED_EDITS, INSTRUCTED_ENV_READS, INSTRUCTED_NETWORK, INSTRUCTED_PUSHES, KUBERNETES_MCP,
+    CONFIRMATION_INSTRUCTION_RULES, INSTRUCTED_CONFIRMATION, INSTRUCTED_EDITS, INSTRUCTED_ENV_READS, INSTRUCTED_NETWORK, INSTRUCTED_PUSHES, KUBERNETES_MCP,
     MANAGED_SETTINGS_MODE, MCP_PACKAGE_ADVISORY, MCP_READ_ONLY_WARNING, MODEL_GATEWAY, PARENT_INSTRUCTION, PEERS, PLUGIN_INSTALLS,
     PROCESSES, PROJECT_LAUNCH, PROJECT_MEMORY, PUSHES, SHELL_PREFIX, SOCKETS, UNIX_SOCKET, UNREVIEWED_PROGRAM,
     USER_MANAGED_SETTINGS,
@@ -310,8 +310,9 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
         change = "*Change it:* Add one of these settings. Keep any existing entries."
         check = ("*Check:* Run `claude --version`. Managed settings and `--settings` can also set "
                  "`crossSessionInbound` and `autoMode.classifyAllShell`, and stay-safe can't see them.")
-    elif rule in (INSTRUCTED_PUSHES.id, INSTRUCTED_DATABASE.id):
-        change = ("*Change it:* Add the rule to `permissions.ask` in `.claude/settings.json` to cover everyone who uses "
+    elif rule in (INSTRUCTED_PUSHES.id, INSTRUCTED_DATABASE.id, *CONFIRMATION_INSTRUCTION_RULES):
+        rule_word = "rules" if rule == INSTRUCTED_CONFIRMATION.id else "rule"
+        change = (f"*Change it:* Add the {rule_word} to `permissions.ask` in `.claude/settings.json` to cover everyone who uses "
                   "this project, or in your user settings to cover every project. Keep any existing entries.")
         check = ("*Check:* Review `permissions.ask` and `permissions.deny` in your settings files, then scan again. "
                  "`.claude/settings.local.json`, `--settings` and managed settings can also hold rules stay-safe "

@@ -20,7 +20,7 @@ from .provenance import (
 from .rules import (
     ALLOWED_DOMAINS, BRANCH_INCIDENT, BROAD_WRITES, cite, CLAUDE_RELEASE_ADVISORY, CLAUDE_STARTUP, CREDENTIALS, DELETES, evaluate,
     EXCLUDED_COMMANDS, EXTERNAL_IMPORT, FALLBACK, FORKED_SKILL_HOOKS, GLOBAL_INSTRUCTIONS, GOAL_INCIDENT, HIDDEN_INSTRUCTION,
-    HOSTS, INSTRUCTED_DATABASE, INSTRUCTED_DELETES, INSTRUCTED_EDITS, INSTRUCTED_ENV_READS,
+    CONFIRMATION_INSTRUCTION_RULES, HOSTS, INSTRUCTED_DATABASE, INSTRUCTED_DELETES, INSTRUCTED_EDITS, INSTRUCTED_ENV_READS,
     INSTRUCTED_NETWORK, INSTRUCTED_PUSHES, KUBERNETES_MCP, MANAGED_SETTINGS_MODE, MCP_PACKAGE_ADVISORY, MCP_READ_ONLY_WARNING,
     MODEL_GATEWAY, PARENT_INSTRUCTION, PEERS, PLUGIN_INSTALLS, PROCESSES, PROJECT_LAUNCH, PROJECT_MEMORY, PUSHES,
     RELIANCE_INCIDENTS, SHELL_PREFIX, SOCKETS, UNIX_SOCKET, UNREVIEWED_PROGRAM,
@@ -51,8 +51,9 @@ from .claude_report_opening import (
     SharedConditions,
 )
 from .claude_report_permissions import (
-    auto_mode_risks, bash_allowance_advice, database_instruction_risks, env_instruction_risks, env_messages,
-    ENV_OBSERVED, fallback_risks, flag_bypass_setting, instruction_risks, layered_instruction_risks, UNREAD_LAUNCHES,
+    auto_mode_risks, bash_allowance_advice, confirmation_mode, database_instruction_risks, env_instruction_risks,
+    env_messages, ENV_OBSERVED, fallback_risks, flag_bypass_setting, instruction_risks, layered_instruction_risks,
+    UNREAD_LAUNCHES,
     LAYERED_KINDS, mode_omission, NO_ENV_OBSERVED, NO_PUSH_INSTRUCTION, peer_setup, project_reliance,
     saved_approval_title, selected_default_risks, SERVERS_BYPASS, SERVERS_UNASKED, SERVERS_UNREAD, subagent_workflow_advice,
 )
@@ -224,6 +225,13 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         entries.append({"id": f"{source}:push", "source": source, "name": "push", "kind": "instruction file",
                         "observations": [f"asks Claude not to {kind}" if kind else NO_PUSH_INSTRUCTION],
                         "facts": {"push_instruction": kind}})
+        for key, action in (("commit", "commit"), ("pr-approval", "approve a pull request"),
+                            ("confirmation", None)):
+            if kinds[key]:
+                observation = (f"asks Claude not to {action}" if action else
+                               "asks Claude to wait for confirmation before acting")
+                entries.append({"id": f"{source}:{key}", "source": source, "name": key, "kind": "instruction file",
+                                "observations": [observation], "facts": {f"{key}_instruction": action}})
         entries.append({"id": f"{source}:env", "source": source, "name": "env", "kind": "instruction file",
                         "observations": [ENV_OBSERVED if kinds["env"] else NO_ENV_OBSERVED],
                         "facts": {"env_instruction": kinds["env"]}})
@@ -289,7 +297,6 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     servers_unread = servers_bypass = False
     revision = provenance["source_revision"]
     by_id = {entry["id"]: entry for entry in entries}
-    risks += instruction_risks(recognized_files, by_id, competing_rules)
     settings_file_read = bool(sources_read) or any(
         document.source in ("file", "drop-ins", "plist") and not document.gap for document in documents
     )
@@ -321,10 +328,13 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             gaps[index] += sandbox_mode_change(source, by_id, gaps, discovered_files, project_unread)
     user_settings_location = next((f"`{path}`" for source, path in (discovered_files or {}).items()
                                    if source_scopes.get(source) == "user"), DEFAULT_USER_SETTINGS_LOCATION)
-    mode_risks, discovered_auto, auto_sources = auto_mode_risks(
+    mode_risks, discovered_auto, auto_sources, auto_surface = auto_mode_risks(
         by_id, gaps, discovered_files, sources_read, source_scopes, project_unread, competing_rules,
         mode_omissions, user_settings_location)
     risks += mode_risks
+    if recognized_files:
+        mode_note = confirmation_mode(by_id, source_scopes, gaps, discovered_auto, auto_surface)
+        risks += instruction_risks(recognized_files, by_id, competing_rules, mode_note)
     risks += socket_risks(by_id, gaps, discovered_files, sources_read, source_scopes)
     risks += allowed_domain_risks(by_id, gaps, discovered_files, sources_read)
     risks += configured_sandbox_exceptions(discovered_files, sources_read, by_id, gaps, project_unread)
@@ -394,7 +404,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             risk["explanation"] = f"{subject}. {risk['explanation']}"
             continue
         if risk["rule"] in (READS, PROCESSES.id, PUSHES.id, DELETES.id, PLUGIN_INSTALLS.id,
-                            GLOBAL_INSTRUCTIONS.id, INSTRUCTED_PUSHES.id,
+                            GLOBAL_INSTRUCTIONS.id, INSTRUCTED_PUSHES.id, *CONFIRMATION_INSTRUCTION_RULES,
                             INSTRUCTED_DATABASE.id, INSTRUCTED_ENV_READS.id, INSTRUCTED_EDITS.id,
                             INSTRUCTED_DELETES.id, INSTRUCTED_NETWORK.id, PEERS.id, HOSTS.id, CREDENTIALS.id,
                             SOCKETS.id, UNIX_SOCKET.id, ALLOWED_DOMAINS.id, EXCLUDED_COMMANDS.id, BROAD_WRITES.id,
