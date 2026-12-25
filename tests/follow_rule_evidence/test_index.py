@@ -24,6 +24,14 @@ NOTES = {
         ('/chalkbadger/stay-safe/issues/141', ''),
         (CODEX + 'core/src/exec_policy.rs', 'L897-L925'),
         (CODEX + 'shell-command/src/command_safety/is_dangerous_command.rs', '')]},
+    'unenforced_commit_instruction': {'rules': [], 'incidents': [], 'external': [
+        ('/anthropics/claude-code/issues/119313', '')]},
+    'unenforced_pr_approval_instruction': {'rules': [], 'incidents': [], 'external': [
+        ('/anthropics/claude-code/issues/119328', '')]},
+    'unenforced_confirmation_instruction': {'rules': [], 'incidents': [], 'external': [
+        ('/anthropics/claude-code/issues/118986', ''),
+        ('/anthropics/claude-code/issues/119000', ''),
+        ('/anthropics/claude-code/issues/119328', '')]},
     'claude_background_bypass': {'rules': [], 'incidents': ['background-8c0d44'], 'external': [
         ('/anthropics/claude-code/issues/120369', '')], 'docs': [
         'https://code.claude.com/docs/en/permission-modes#bypass-permissions-acceptance']},
