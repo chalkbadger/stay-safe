@@ -874,7 +874,8 @@ def markdown(report, files=None):
             kind = "policy access"
         lead = lead.strip()
         blocks.append("\n\n".join([
-            f"### {HARNESS} finding {number}", *filter(None, (lead, evidence)), step,
+            f"### {HARNESS} finding {number}", *filter(None, (lead, evidence)),
+            *chalkbadger_data.finding_warning_lines(risk), step,
             f"*Rule {rule} · {kind} "
             f"`{risk['entry']}` = `{'; '.join(risk['configured_evidence'])}`*"]))
     overview = []

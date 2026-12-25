@@ -47,6 +47,9 @@ select another copy, or `--fetch-data` to use one public download for this run.
 The download is a single HTTPS GET to the [versioned data file](https://chalkbadger.com/data/stay-safe-v1.json) and includes no
 information from your setup. The scanner keeps the download in memory.
 
+When the data names the exact rule ID of a finding, the finding links to the
+chalkbadger warning and related incidents it has not already cited.
+
 The report names the data source and publication date. If the data cannot be
 read, the report lists the failed check under **Not checked**. If a supplied or
 downloaded copy was published before the bundled one, the gap shows both dates.
