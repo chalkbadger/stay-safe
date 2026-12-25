@@ -31,8 +31,8 @@ class RequirementsCase(ConfigCase):
         self.requirements = self.system / "requirements.toml"
         self.env = {"HOME": str(self.root)}
 
-    def scan(self, format_name, *args, expected_status=0):
-        status, output, errors = system_scan(self.system, "--format", format_name, *args, env=self.env)
+    def scan(self, format_name, *args, expected_status=0, ownership=None):
+        status, output, errors = system_scan(self.system, "--format", format_name, *args, env=self.env, ownership=ownership)
         self.assertEqual(status, expected_status, errors)
         self.assertEqual(errors, closing_line(output) if status == 2 else "")
         self.assertNotIn(str(self.system), output + errors)
