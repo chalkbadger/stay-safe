@@ -33,6 +33,33 @@ class GroupedChangesTests(ConfigCase):
     def json_finding_number(self, report, rule, entry):
         return report["risks"].index(self.assert_finding(report, rule, entry)) + 1
 
+    # Why: #1478
+    def test_what_to_change_names_the_failing_hook_and_links_its_finding_in_bypass_mode(self):
+        for mode, policy in (("bypassPermissions", {}), ("bypassPermissions", {"onFailure": "block"}),
+                             ("default", {})):
+            with self.subTest(mode=mode, policy=policy):
+                settings = self.home / ".claude"
+                settings.mkdir(exist_ok=True)
+                hook = {"type": "command", "command": "echo crashed >&2; exit 1", **policy}
+                (settings / "settings.json").write_text(json.dumps({
+                    "permissions": {"defaultMode": mode}, "skipDangerousModePermissionPrompt": True,
+                    "hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [hook]}]},
+                }), encoding="utf-8")
+                run = run_home(self.home, cwd=self.root, STAY_SAFE_TEST_NO_NETWORK="1")
+                self.assertEqual((run.returncode, run.stderr), (0, ""))
+                summary = self.change_summary(run.stdout)
+                steps = [line for line in summary.splitlines() if '`"onFailure": "block"`' in line]
+                if mode == "bypassPermissions" and not policy:
+                    finding = self.finding_number(run.stdout, "configured_program", "settings-1:hooks")
+                    self.assertEqual(len(steps), 1, summary)
+                    step, = steps
+                    self.assertRegex(step, r"^\d+\. Set ")
+                    self.assertIn("`~/.claude/settings.json`", step)
+                    self.assertIn("`hooks.PreToolUse`, matcher group 1, hook 1", step)
+                    self.assertTrue(step.endswith(f"Covers [finding {finding}](#claude-code-finding-{finding})."), step)
+                else:
+                    self.assertEqual(steps, [])
+
     # Why: #1346
     def test_auto_findings_point_to_their_steps_in_selected_and_discovered_reports(self):
         (self.home / ".claude").mkdir()

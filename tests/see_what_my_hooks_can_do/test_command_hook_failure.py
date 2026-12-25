@@ -1,6 +1,6 @@
 import json
 
-from tests.support import ConfigCase, run_home, section
+from tests.support import ConfigCase, agent_home, run_home, section
 
 
 SCOPE = "Outside Code Mode, Claude Code 2.1.295 or later applies these hook failure rules."
@@ -9,6 +9,43 @@ WINDOWS_EXCEPTION = "With `onFailure` unset, some Windows shell hooks block inst
 
 
 class CommandHookFailure(ConfigCase):
+    # Why: #1478
+    def test_bypass_and_on_failure_determine_what_a_failed_pretool_hook_does(self):
+        command = {"type": "command", "command": "echo crashed >&2; exit 1"}
+        http = {"type": "http", "url": "https://example.invalid/check"}
+        cases = (
+            ("bypassPermissions", command, {}, "When this hook fails or times out, the call runs without asking you because bypass mode is on."),
+            ("bypassPermissions", http, {"onFailure": "continue"},
+             "When this hook's service is down, returns an error, or is too slow, the call runs without asking you because bypass mode is on."),
+            ("bypassPermissions", command, {"onFailure": "block"},
+             "Claude Code blocks the matching call when this hook fails or times out."),
+            ("default", command, {},
+             "Claude Code usually continues to its normal permission checks when this hook fails or times out."),
+            ("default", http, {},
+             "When this hook's service is down, returns an error, or is too slow, the call goes ahead to your normal permission checks."),
+        )
+        for mode, hook, policy, expected in cases:
+            with self.subTest(mode=mode, kind=hook["type"], policy=policy):
+                home = agent_home(self.root)
+                settings = home / ".claude"
+                settings.mkdir(exist_ok=True)
+                (settings / "settings.json").write_text(json.dumps({
+                    "permissions": {"defaultMode": mode}, "skipDangerousModePermissionPrompt": True,
+                    "hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{**hook, **policy}]}]},
+                }), encoding="utf-8")
+                folder = self.root / "project"
+                folder.mkdir(exist_ok=True)
+                run = run_home(home, cwd=folder, STAY_SAFE_TEST_NO_NETWORK="1")
+                self.assertEqual((run.returncode, run.stderr), (0, ""))
+                findings = section(run.stdout, "Claude Code findings")
+                entry, = [part for part in findings.split("\n\n") if part.startswith("**Hook 1 ")]
+                self.assertIn(expected, entry)
+                bypass = mode == "bypassPermissions" and policy.get("onFailure") != "block"
+                self.assertEqual("the call runs without asking you because bypass mode is on" in entry, bypass)
+                if bypass:
+                    self.assertNotIn("normal permission checks", entry)
+                    self.assertIn('`"onFailure": "block"`', entry)
+
     def scan(self, handlers, event="PreToolUse", **other):
         path = self.config(json.dumps({"permissions": {"defaultMode": "default"}, **other,
                                        "hooks": {event: [{"hooks": [{"type": "command", "command": "private-guard",
