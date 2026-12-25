@@ -192,6 +192,8 @@ def shell_reference(words, complete, *, hook=False, literal=False, gemini=False)
     root = HOOK_ROOT.match(path) if hook and not words[operand].startswith("'") else None
     if root and SHELL_PATH.fullmatch(path[root.end():]):
         return root[0] + path[root.end():]
+    if hook and (path.startswith("/") or (DRIVE_PATH.match(path) and path[2:3] == "/")):
+        return None
     if operand == 0 and not (path.startswith(("./", "../", "/")) or DRIVE_PATH.match(path) or (hook and "/" in path)):
         return None
     if not path.startswith("-") and SHELL_PATH.fullmatch(path):
@@ -420,6 +422,8 @@ def describe_launch(risk, entry, *, user_bypass_disabled=False, managed_bypass_p
                 _launch_heading=heading, _launch_reference_note=facts.get("launch_reference_note", ""),
                 _scheduled_launch=facts.get("scheduled_launch", False),
                 _npm_launch=facts.get("npm_launch", False))
+    if scope := facts.get("scheduler_scope"):
+        risk["_export_notes"] = (scope,)
     if key_path := facts.get("launch_key_path"):
         key, path = key_path
         folder, _, name = path.rpartition("/")

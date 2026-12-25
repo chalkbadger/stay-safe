@@ -18,7 +18,6 @@ from .project_launches import (
     describe_gemini_signature, describe_launch, hook_launches, launch_entries,
 )
 from .launcher_guard import LOCAL_SETUP
-from .scheduled_launches import CRONTAB
 from .provenance import (
     fingerprints, GAP, identify, MCP_READ_ONLY_CATALOG, read_catalog, REPOSITORY, source_link,
 )
@@ -1259,7 +1258,7 @@ def markdown(report, files=None, *, launch_context=None):
                                                                 uncertain_sandbox_findings=uncertain_sandbox_findings),
                                             *overview,
                                             *change_lines]
-    if not_checked and not (gaps == [CRONTAB] and not script_scope):
+    if not_checked:
         lines += [f"{count(not_checked, 'thing', 'things')} not checked: see [Not checked]"
                   f"(#{heading_id(f'{HARNESS} not checked')}).", ""]
     if risks:
@@ -1276,8 +1275,7 @@ def markdown(report, files=None, *, launch_context=None):
         by_id = {entry["id"]: entry for entry in report["catalog"]}
         gap_details = gap_blocks(gaps, files, by_id, report.get("gap_notes", {}), mode_edits=hook_mode_edits, load_notes=load_notes)
         gap_details = [conditions.bash_advice(detail, gap) for gap, detail in enumerate(gap_details, 1)]
-        if gaps != [CRONTAB]:
-            lines += [NOT_CHECKED, ""]
+        lines += [NOT_CHECKED, ""]
         lines += ["\n\n---\n\n".join(gap_details), ""]
         if advice := report.get("_local_copy_advice"):
             lines += [advice["markdown"], ""]
