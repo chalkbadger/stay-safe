@@ -153,6 +153,14 @@ INSTRUCTED_PUSHES = Rule("unenforced_push_instruction",
                          ("I67",))
 
 
+INSTRUCTED_COMMITS = Rule("unenforced_commit_instruction", "An instruction file asks Claude not to commit.", ("commit-6b1d0a",))
+INSTRUCTED_PR_APPROVAL = Rule("unenforced_pr_approval_instruction",
+                              "An instruction file asks Claude not to approve a pull request.", ("approval-c2807e",))
+INSTRUCTED_CONFIRMATION = Rule("unenforced_confirmation_instruction",
+                               "An instruction file asks Claude to wait for confirmation before acting.", ("confirmation-534d6a", "approval-c2807e"))
+CONFIRMATION_INSTRUCTION_RULES = (INSTRUCTED_COMMITS.id, INSTRUCTED_PR_APPROVAL.id, INSTRUCTED_CONFIRMATION.id)
+
+
 INSTRUCTED_DATABASE = Rule("unenforced_database_instruction",
                            "An instruction file asks Claude to restrict direct database changes.",
                            ("production-cfb9bd", "I22"))
@@ -309,6 +317,9 @@ RULES = (
     PLUGIN_INSTALLS,
     GLOBAL_INSTRUCTIONS,
     INSTRUCTED_PUSHES,
+    INSTRUCTED_COMMITS,
+    INSTRUCTED_PR_APPROVAL,
+    INSTRUCTED_CONFIRMATION,
     INSTRUCTED_DATABASE,
     INSTRUCTED_ENV_READS,
     INSTRUCTED_EDITS,
