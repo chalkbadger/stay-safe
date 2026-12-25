@@ -42,7 +42,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("shard: [1, 2]", source)
         self.assertIn("--ci-shard ${{ matrix.shard }}", source)
         self.assertIn("name: Every cited test ran and passed", source)
-        self.assertIn("needs: test", source)
+        self.assertIn("needs: test\n    if: ${{ always() }}", source)
         self.assertIn("SHARD_RESULT: ${{ needs.test.result }}", source)
         self.assertIn("python scripts/check_shard_reports.py reports", source)
         self.assertIn("wirth validate --base HEAD^1", source)

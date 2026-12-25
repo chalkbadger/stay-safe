@@ -5,6 +5,10 @@ import subprocess
 
 TITLE = "macOS Checks fail on main"
 TRACKER_JOB = "Track workflow failures on main"
+WORKFLOW_TITLES = {
+    "Checks": "Checks fail on main",
+    "Daily arm64 Mac": "Daily arm64 Mac fails on main",
+}
 
 
 def run_json(*args):
@@ -40,7 +44,7 @@ def main():
         title, scope, run_name = TITLE, "macOS", "Checks"
     else:
         jobs = [job for job in jobs if job["name"] != TRACKER_JOB]
-        title, scope, run_name = f"{workflow} fail{'s' if workflow != 'Checks' else ''} on main", workflow, workflow
+        title, scope, run_name = WORKFLOW_TITLES[workflow], workflow, workflow
 
     failed = [job["name"] for job in jobs if job["conclusion"] in ("failure", "timed_out")]
     green = bool(jobs) and all(job["conclusion"] == "success" for job in jobs)

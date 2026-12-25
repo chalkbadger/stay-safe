@@ -107,10 +107,11 @@ jobs:
           name: junit-linux-${{ matrix.shard }}
           path: ${{ runner.temp }}/junit-linux-${{ matrix.shard }}.xml
           if-no-files-found: error
+          overwrite: true
   cited-tests:
     name: Every cited test ran and passed
     needs: test
-    if: ${{ always() && !cancelled() }}
+    if: ${{ always() }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
