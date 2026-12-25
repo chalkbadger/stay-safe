@@ -1834,6 +1834,14 @@ Tests: [test_project_reliance.py](../tests/see_what_claude_code_does_without_ask
 - The scan opens `.mcp.json` once and starts no program. <!-- test_project_reliance.py::test_the_scan_opens_mcp_json_once_and_starts_no_process_or_connection -->
 - The scan opens no network connection. <!-- test_project_reliance.py::test_the_scan_opens_mcp_json_once_and_starts_no_process_or_connection -->
 
+### Saved acceptance for background bypass
+Tests: [test_background_bypass.py](../tests/see_what_claude_code_does_without_asking/test_background_bypass.py)
+
+- In Markdown and JSON, a discovered user or managed setting that accepts the bypass warning gives one finding about background sessions skipping usual permission prompts. <!-- test_background_bypass.py::test_only_saved_user_or_managed_acceptance_warns_even_in_manual_mode -->
+- An inspected setting that disables bypass keeps that finding out. <!-- test_background_bypass.py::test_a_bypass_disable_in_any_inspected_scope_clears_the_warning -->
+- Each advised edit clears the finding when more than one source saves acceptance. <!-- test_background_bypass.py::test_each_advised_edit_clears_the_warning_when_several_sources_save_acceptance -->
+- Settings selected with `--config` do not establish the user or managed scope needed for the finding. <!-- test_background_bypass.py::test_explicit_snapshots_do_not_infer_user_or_managed_scope -->
+
 ### The bypass warning my user settings skip
 Tests: [test_project_reliance.py](../tests/see_what_claude_code_does_without_asking/test_project_reliance.py)
 
