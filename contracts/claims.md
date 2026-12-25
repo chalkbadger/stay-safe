@@ -256,6 +256,8 @@ Tests: [test_overview.py](../tests/overview_lists_findings_first/test_overview.p
 - When I select one bypass-mode file and one auto-mode file, Markdown names each file and the findings that depend on its mode. <!-- test_claude_opening.py::test_bypass_and_auto_conditions_name_their_own_findings -->
 - When I select two bypass-mode files, Markdown gives each file its own mode sentence with that file's dependent findings. <!-- test_claude_opening.py::test_two_bypass_files_list_only_their_own_mode_findings -->
 - When I compare two snapshots with WebFetch findings, titles that say "This file" name their snapshot after the link. <!-- test_claude_snapshot_labels.py::test_this_file_titles_name_their_snapshots_even_when_distinct -->
+- When discovery reads my user and project settings, the WebFetch finding names the project settings path after the link. <!-- test_claude_snapshot_labels.py::test_discovery_uses_the_project_path_and_leaves_out_the_setup_pointer -->
+- When two selected snapshots have MCP findings with a server state note, the file label comes before that note. <!-- test_claude_snapshot_labels.py::test_mcp_labels_precede_the_state_note -->
 - When I scan the bypass-mode fixture in Markdown, the opening states the mode once above the consequences and names the findings that depend on it. <!-- test_claude_opening.py::test_bypass_mode_uses_the_linked_title_and_keeps_the_bash_consequence_in_details -->
 - When I scan the bypass-mode fixture in the terminal, the opening states the mode once above the consequences and names the findings that depend on it. <!-- test_terminal.py::test_claude_size_fixtures_open_with_abilities_and_changes_and_show_titles_once -->
 - The bypass-mode fixture's Markdown details say what happens to Bash prompts when bypass mode applies. <!-- test_claude_opening.py::test_bypass_mode_uses_the_linked_title_and_keeps_the_bash_consequence_in_details -->
@@ -275,6 +277,7 @@ Tests: [test_claude_sandbox_summary.py](../tests/overview_lists_findings_first/t
 - If my project turns the sandbox on, the opening has no sandbox-off sentence. <!-- test_claude_sandbox_summary.py::test_an_override_unknown_or_project_only_omission_does_not_report_sandbox_off -->
 - When I select files that turn the sandbox on, turn it off and omit the setting, and What to change has no sandbox step, the sandbox-off sentence names only the file that turns it off. <!-- test_claude_sandbox_summary.py::test_selected_files_identify_only_the_snapshot_with_sandbox_explicitly_off -->
 - When I compare an auto-mode file with a default-mode file and the sandbox-off sentence names only the auto-mode file, the opening points me to Claude Code setup for the other file's sandbox state. <!-- test_claude_snapshot_labels.py::test_sandbox_sentence_points_to_setup_when_it_leaves_out_a_selected_file -->
+- When discovery reads my auto-mode user settings and default-mode project settings, the opening leaves out the pointer to other snapshots. <!-- test_claude_snapshot_labels.py::test_discovery_uses_the_project_path_and_leaves_out_the_setup_pointer -->
 - When I scan on native Windows without an `unsandboxed_reads` finding, the sandbox-off opening says once to use WSL2. <!-- test_claude_sandbox_summary.py::test_on_native_windows_without_the_reads_finding_the_opening_says_the_sandbox_needs_wsl2_once -->
 - When I scan on native Windows with an `unsandboxed_reads` finding, the opening gives the sandbox step for WSL2 without the full Windows note. <!-- test_claude_sandbox_summary.py::test_on_native_windows_with_the_reads_finding_the_opening_leaves_out_the_windows_note -->
 - When I scan on macOS or Linux, the sandbox-off opening leaves out the Windows note. <!-- test_claude_sandbox_summary.py::test_on_macos_and_linux_the_opening_leaves_out_the_windows_note -->
@@ -666,6 +669,7 @@ Tests: [test_formats.py](../tests/same_finding_words_in_each_format/test_formats
 - When Codex inherits my environment by default, I read the same finding title and opening in Markdown, JSON and SARIF. <!-- test_formats.py::test_codex_inherited_environment_has_the_same_title_and_opening_in_each_format -->
 - When two Claude Code hooks can decide a tool call, I read the same finding title and opening in Markdown, JSON and SARIF. <!-- test_formats.py::test_two_pretool_hooks_keep_their_title_opening_and_positions_in_exports -->
 - When I scan the report fixtures, each Markdown finding title and opening sentence appears in JSON and SARIF. <!-- test_formats.py::test_all_fixture_opening_sentences_appear_in_json_and_sarif -->
+- When I compare auto and bypass settings, the Bash file access finding has the same title in Markdown, JSON and SARIF. <!-- test_formats.py::test_auto_and_bypass_snapshot_labels_stay_outside_exported_titles -->
 
 ## [findings_say_what_to_do] Each finding explains what is wrong and what I can do.
 Issue: https://github.com/chalkbadger/stay-safe/issues/12

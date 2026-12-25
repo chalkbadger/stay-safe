@@ -899,7 +899,7 @@ def markdown(report, files=None):
         if multiple_settings and (title_counts[title] > 1 or re.search(r"\bThis file\b", title)):
             source = risk["entry"].partition(":")[0]
             label = f" In `{files.get(source, source)}`."
-        overview.append(f"{number}. [{title}](#{finding_target(number)}){status}{label}")
+        overview.append(f"{number}. [{title}](#{finding_target(number)}){label}{status}")
     if risks:
         overview.append("")
         lines[after_counts:after_counts] = ["## What Claude can do without asking you", "",

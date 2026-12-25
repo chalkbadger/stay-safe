@@ -16,6 +16,29 @@ class FormatTests(ConfigCase):
             self.assertIn(sentence.replace("`", ""), exported.replace("`", ""))
             self.assertIn(sentence.replace("`", ""), sarif.replace("`", ""))
 
+    # Why: #1268
+    def test_auto_and_bypass_snapshot_labels_stay_outside_exported_titles(self):
+        fixtures = ROOT / "tests" / "report_size_fixtures"
+        args = ("--agent", "claude", "--config", str(fixtures / "cc-auto.json"),
+                "--config", str(fixtures / "cc-bypass.json"))
+        markdown, report, sarif = (run_home(self.root, *args, "--format", fmt).stdout
+                                   for fmt in ("markdown", "json", "sarif"))
+        report = json.loads(report)
+        results = json.loads(sarif)["runs"][0]["results"]
+        reads = "Unsandboxed Bash commands can read your credentials and change or delete your files."
+        for number, mode in enumerate(("auto", "bypassPermissions"), 1):
+            entry = f"settings-{number}:permissions.defaultMode"
+            self.assertIn(f"{number + 1}. [{reads}](#claude-code-finding-{number + 1}) In `settings-{number}`.",
+                          markdown.splitlines())
+            rewrite = (f"When this setting starts Claude Code in `{mode}`, "
+                       "Claude can rewrite `~/.claude/CLAUDE.md` without asking.")
+            for rule, title in (("unsandboxed_reads", reads), ("global_instructions_writable", rewrite)):
+                with self.subTest(mode=mode, rule=rule):
+                    self.assert_finding(report, rule, entry, title=title)
+                    result, = (item for item in results if item["ruleId"] == rule
+                               and item["locations"][0]["logicalLocations"][0]["fullyQualifiedName"] == entry)
+                    self.assertTrue(result["message"]["text"].startswith(f"{title} "))
+
     # Why: #1345
     def test_auto_mode_cleanup_has_the_same_title_and_opening_in_each_format(self):
         config = self.config('{"permissions": {"defaultMode": "auto"}}', "settings.json")
