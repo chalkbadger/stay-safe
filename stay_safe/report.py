@@ -2297,6 +2297,12 @@ def launch_markdown(risk, number, first, first_anchor, risks):
     return lead, how, step
 
 
+def launcher_guard_setup(report):
+    if note := report.get("launcher_guard_note"):
+        return [f"- {note}", ""]
+    return []
+
+
 def markdown(report, files=None, *, launch_context=None):
     if report.get("harness") == "Claude Code":
         from .claude_report import markdown as claude_markdown
@@ -2393,7 +2399,7 @@ def markdown(report, files=None, *, launch_context=None):
                   "What this report can't see, below, still applies.", ""]
     if SYSTEM_REQUIREMENTS_SCOPE in report["scope"]:
         lines += ["### System requirements scope", "", SYSTEM_REQUIREMENTS_SCOPE, ""]
-    lines += ["## Your setup", "", *chalkbadger_data.provenance_lines(report)]
+    lines += ["## Your setup", "", *launcher_guard_setup(report), *chalkbadger_data.provenance_lines(report)]
     groups = {}
     network_scope = network_scope_by_source(report["catalog"])
     for entry in report["catalog"]:
@@ -2618,6 +2624,8 @@ def sarif_run(report):
         if entry["kind"] == "setup note":
             notifications.append({"level": "note", "message": {
                 "text": f"{entry['source']}: {entry['observations'][0]}"}})
+    if note := report.get("launcher_guard_note"):
+        notifications.append({"level": "note", "message": {"text": note}})
     driver = {"name": "stay-safe", "rules": list(rules.values())}
     properties = {}
     if scope := report.get("_startup_scope"):
