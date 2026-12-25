@@ -3,11 +3,11 @@ import os
 import re
 import subprocess
 import sys
-import tempfile
 import unittest
 
 from tests.support import (
-    REPORT, ConfigCase, agent_home, closing_line, copy_checkout, fixture_pythonpath, full_scope, run_checkout, run_home, section,
+    REPORT, ConfigCase, agent_home, closing_line, copy_checkout, fixture_pythonpath, full_scope, run_checkout,
+    run_home, scan_bytecode_cache, section,
 )
 
 USER = {"permissions": {"defaultMode": "default"}}
@@ -346,10 +346,9 @@ finally:
         file.write(json.dumps(seen))
 """
         record = self.root / "record.json"
-        cache = tempfile.TemporaryDirectory()
-        self.addCleanup(cache.cleanup)
         run = subprocess.run([sys.executable, "-B", "-c", script, str(record)], cwd=folder,
-                             env={"HOME": str(home), "PYTHONPATH": fixture_pythonpath(), "PYTHONPYCACHEPREFIX": cache.name},
+                             env={"HOME": str(home), "PYTHONPATH": fixture_pythonpath(),
+                                  "PYTHONPYCACHEPREFIX": scan_bytecode_cache(__name__).name},
                              capture_output=True, text=True, timeout=10)
         self.assertEqual(json.loads(record.read_text(encoding="utf-8")), [], run.stderr)
         report = json.loads(run.stdout)
@@ -765,15 +764,13 @@ finally:
     os.chmod(locked, 0o700)
 sys.exit(code)
 """
-        cache = tempfile.TemporaryDirectory()
-        self.addCleanup(cache.cleanup)
         for cwd_lookup in ("native", "denied"):
             with self.subTest(cwd_lookup=cwd_lookup):
                 shown, raw = [
                     subprocess.run([sys.executable, "-B", "-c", script, str(folder), str(locked), cwd_lookup,
                                     "--agent", "claude", *arguments],
                                    env={"HOME": str(self.home), "PYTHONPATH": fixture_pythonpath(),
-                                        "PYTHONPYCACHEPREFIX": cache.name},
+                                        "PYTHONPYCACHEPREFIX": scan_bytecode_cache(__name__).name},
                                    cwd=self.root, capture_output=True, text=True, timeout=10)
                     for arguments in ((), ("--format", "json"))
                 ]
