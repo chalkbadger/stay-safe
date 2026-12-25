@@ -58,7 +58,8 @@ class HomeHooksTests(ConfigCase):
                 self.assertEqual(run.returncode, 2)
                 expected = [("configured_program", f"{source}:hooks.PreToolUse")]
                 if not args:
-                    expected.insert(0, ("legacy_sandbox_credential_reads", "config-1:sandbox_mode"))
+                    expected[:0] = [("codex_ai_approval_reviewer", "config-1:approvals_reviewer"),
+                                    ("legacy_sandbox_credential_reads", "config-1:sandbox_mode")]
                 self.assertEqual([(r["rule"], r["entry"]) for r in report["risks"]], expected)
                 self.assertTrue(any("description" in gap for gap in report["inspection_gaps"]))
                 self.assertIn(f"{source}: Hook execution policy is outside reader coverage.", report["inspection_gaps"])
@@ -100,7 +101,7 @@ class HomeHooksTests(ConfigCase):
                 report = json.loads(run.stdout)
                 self.assertEqual((report["file_inspection"], report["inspection_gaps"]), ("incomplete", [gap]))
                 self.assertEqual(([risk["rule"] for risk in report["risks"]], report["ruled_out"]),
-                                 (["legacy_sandbox_credential_reads"], []))
+                                 (["codex_ai_approval_reviewer", "legacy_sandbox_credential_reads"], []))
                 self.assertEqual([e for e in report["catalog"] if e["source"] == "config-2"], [])
                 self.assertNotIn("private-program", run.stdout)
 
@@ -120,5 +121,6 @@ class HomeHooksTests(ConfigCase):
         self.assertEqual((run.returncode, report["inspection_gaps"]),
                          (2, ["config-2: Hook execution policy is outside reader coverage."]))
         self.assertEqual([(r["rule"], r["entry"]) for r in report["risks"]],
-                         [("legacy_sandbox_credential_reads", "config-1:sandbox_mode"),
+                         [("codex_ai_approval_reviewer", "config-1:approvals_reviewer"),
+                          ("legacy_sandbox_credential_reads", "config-1:sandbox_mode"),
                                   ("configured_program", "config-2:hooks.PreToolUse")])

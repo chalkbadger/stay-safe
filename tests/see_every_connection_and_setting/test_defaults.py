@@ -133,7 +133,7 @@ class DefaultConfigTests(ConfigCase):
                 self.assertNotIn(NOTICE, json.dumps(report))
                 policy, = [e for e in report['catalog'] if e['name'] == 'shell_environment_policy']
                 self.assertEqual(policy['observations'], expected)
-                self.assertEqual([r['rule'] for r in report['risks']], ['environment_inheritance'] if not content else ['legacy_sandbox_credential_reads'])
+                self.assertEqual([r['rule'] for r in report['risks']], ['environment_inheritance'] if not content else ['codex_ai_approval_reviewer', 'legacy_sandbox_credential_reads'])
 
     def test_rejected_defaults_never_gain_default_observations(self):
         cases = [('malformed', b'model="private-secret', READ_GAP),
@@ -196,7 +196,7 @@ class DefaultConfigTests(ConfigCase):
                 self.assertEqual((status, report['inspection_gaps']),
                                  (2, [source + ': ' + 'Selected config file is missing. Check the path supplied to --config.']))
                 self.assertEqual([risk["rule"] for risk in report["risks"]],
-                                 ["legacy_sandbox_credential_reads"] if len(args) > 2 else [])
+                                 ["codex_ai_approval_reviewer", "legacy_sandbox_credential_reads"] if len(args) > 2 else [])
                 self.assertNotIn(NOTICE, json.dumps(report))
                 if len(args) > 2:
                     self.assertEqual({e['source'] for e in report['catalog']}, {'config-1' if source == 'config-2' else 'config-2'})

@@ -115,7 +115,8 @@ class FullAccessProfileTests(ConfigCase):
         for profile, mode, gaps in cases:
             with self.subTest(profile=profile, mode=mode):
                 report = self.report('approval_policy = "on-request"\n' + profile + mode)
-                self.assertEqual(self.risks(report), [("environment_inheritance", "config-1:shell_environment_policy")])
+                self.assertEqual(self.risks(report), [("codex_ai_approval_reviewer", "config-1:approvals_reviewer"),
+                                                     ("environment_inheritance", "config-1:shell_environment_policy")])
                 self.assertEqual(report["inspection_gaps"], sorted(gaps))
 
     # Why: #788
@@ -180,6 +181,7 @@ class FullAccessProfileTests(ConfigCase):
         server = '[mcp_servers.r]\nurl = "https://example.com"\n'
         on_request = self.report('approval_policy = "on-request"\n' + FULL)
         self.assertCountEqual(self.risks(on_request), [("commands_without_prompts", "config-1:approval_policy"),
+                                                       ("codex_ai_approval_reviewer", "config-1:approvals_reviewer"),
                                                   ("environment_inheritance", "config-1:shell_environment_policy"),
                                                   ("unrestricted_filesystem", "config-1:default_permissions")])
         markdown = render(on_request, "markdown")

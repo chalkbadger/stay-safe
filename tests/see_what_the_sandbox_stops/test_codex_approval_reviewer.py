@@ -1,3 +1,4 @@
+from html import unescape
 import json
 
 from stay_safe.report import inspect, render
@@ -38,12 +39,12 @@ class CodexApprovalReviewerTests(ConfigCase):
                             results = json.loads(text)["runs"][0]["results"]
                             exported, = [risk for risk in results if risk["ruleId"] == RULE]
                             self.assertEqual(exported["properties"]["incidents"], [INCIDENT])
-                            text = exported["message"]["text"] + " " + INCIDENT
+                            text = exported["message"]["text"]
                         if output == "html":
-                            from html import unescape
                             text = unescape(text)
                         self.assertIn(TITLE, text)
-                        self.assertIn(INCIDENT, text)
+                        if output != "sarif":
+                            self.assertIn(INCIDENT, text)
                         self.assertIn('approvals_reviewer = "user"', text)
                         if reviewer is None:
                             self.assertIn("0.180.0", text)

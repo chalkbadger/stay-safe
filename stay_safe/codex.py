@@ -8,7 +8,7 @@ import stat
 import sys
 import unicodedata
 from . import codex_permissions, mcp_read_only, toml
-from .rules import KUBERNETES_MCP, MODEL_GATEWAY, PROFILE_CREDENTIAL_READS, SOCKETS, WORKSPACE_WRITES
+from .rules import CODEX_AI_APPROVAL_REVIEWER, KUBERNETES_MCP, MODEL_GATEWAY, PROFILE_CREDENTIAL_READS, SOCKETS, WORKSPACE_WRITES
 
 MAX_BYTES = 1024 * 1024
 NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,79}\Z")
@@ -19,12 +19,10 @@ SELECTED_CONFIG_UNREADABLE = "Selected config file could not be read. " + CONFIG
 APPROVALS = ("auto", "prompt", "writes", "approve")
 AUTO_REVIEW_VALUES = ("auto_review", "guardian_subagent")
 REVIEWERS = ("user", *AUTO_REVIEW_VALUES)
-AUTO_REVIEW_DOCS = "https://learn.chatgpt.com/docs/sandboxing/auto-review"
 AI_REVIEWER_ANSWERS = "an AI reviewer, not you, answers requests to run outside the sandbox or call tools that need approval"
 USER_REVIEWER = "Codex asks you"
 NO_APPROVAL_REQUESTS = "with approval_policy never, Codex sends no approval requests"
-DESKTOP_REVIEWER_DEFAULT = ("the Codex desktop app picks an AI reviewer by default for accounts with no approval setting "
-                            f"or policy; approvals_reviewer = \"user\" keeps the decision with you ({AUTO_REVIEW_DOCS})")
+CLI_REVIEWER_DEFAULT = "from Codex 0.180.0, the CLI defaults to AI review in eligible workspace-write sessions"
 INVALID_REVIEWER = ("Codex cannot load this configuration file because {label} is not "
                     "user, auto_review or guardian_subagent.")
 APP_TOOL_REVIEWER_GAP = ("{label} requests AI review if this tool needs approval. "
@@ -423,17 +421,19 @@ class Reader:
             self.gap("approval_policy is unsupported or invalid; its value was withheld.")
 
     def reviewer(self, data):
-        value = data.get("approvals_reviewer", "not set")
-        if value != "not set" and not (isinstance(value, str) and value in REVIEWERS):
+        value = data.get("approvals_reviewer")
+        if "approvals_reviewer" in data and value not in REVIEWERS:
             self.gap(INVALID_REVIEWER.format(label="approvals_reviewer"))
             return
         if data.get("approval_policy") == "never":
             meaning = NO_APPROVAL_REQUESTS
-        elif value == "not set":
-            meaning = DESKTOP_REVIEWER_DEFAULT
+        elif value is None:
+            meaning = CLI_REVIEWER_DEFAULT
         else:
             meaning = USER_REVIEWER if value == "user" else AI_REVIEWER_ANSWERS
-        self.add(["approvals_reviewer"], "permission", [value, meaning])
+        ai_review = data.get("approval_policy") == "on-request" and (value is None or value in AUTO_REVIEW_VALUES)
+        self.add(["approvals_reviewer"], "permission", [value or "not set", meaning],
+                 {CODEX_AI_APPROVAL_REVIEWER.id: ai_review})
 
     def writable_roots(self, roots, selected_profile):
         if self.workspace is None:
@@ -1132,7 +1132,7 @@ class Reader:
         restricted = ("default_permissions" not in data
                       and data.get("sandbox_mode") in ("read-only", "workspace-write"))
         on_request = data.get("approval_policy") == "on-request"
-        asks_you = data.get("approvals_reviewer") not in AUTO_REVIEW_VALUES
+        asks_you = data.get("approvals_reviewer") == "user"
         for entry in self.entries:
             facts, ruled_out = entry["facts"], []
             if entry["name"] == "approval_policy" and on_request and restricted and asks_you:

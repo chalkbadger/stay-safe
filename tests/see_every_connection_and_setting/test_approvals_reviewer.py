@@ -57,7 +57,7 @@ class ApprovalsReviewerTests(ConfigCase):
                 self.assertNotIn("aren't ones stay-safe reads", text)
         sarif = json.loads(render(report, "sarif"))
         self.assertEqual([risk["ruleId"] for risk in sarif["runs"][0]["results"]],
-                         ["legacy_sandbox_credential_reads", "workspace_write_without_prompts"])
+                         ["codex_ai_approval_reviewer", "legacy_sandbox_credential_reads", "workspace_write_without_prompts"])
         self.assertEqual(sarif["runs"][0]["invocations"][0].get("toolExecutionNotifications", []), [])
 
     def test_the_user_reviewer_says_codex_asks_me(self):
@@ -91,7 +91,7 @@ class ApprovalsReviewerTests(ConfigCase):
 
     # Why: #1252
     def test_another_reviewer_value_is_a_config_problem(self):
-        for value in ('"human"', '"Auto_Review"', "1", "true", '["user"]'):
+        for value in ('"human"', '"not set"', '"Auto_Review"', "1", "true", '["user"]'):
             for base in (BASE, BASE.replace("on-request", "never")):
                 with self.subTest(value=value, base=base):
                     self.check_invalid_value(base, value)

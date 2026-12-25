@@ -63,7 +63,7 @@ class CodexRequirementsLimitsTests(RequirementsCase):
                 markdown = self.scan("markdown", expected_status=status)
                 self.assertEqual(report["system_requirements"][MCP], {"configured_allowed": ["docs"], "source": SOURCE})
                 self.assertEqual(report["inspection_gaps"], [FOLDER_GAP] if present else [])
-                entries = {"config-1:sandbox_mode"}
+                entries = {"config-1:approvals_reviewer", "config-1:sandbox_mode"}
                 if present:
                     entries.add("config-1:mcp_servers.docs")
                 expected_risks = [risk for risk in baseline["risks"] if risk["entry"] in entries]

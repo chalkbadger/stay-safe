@@ -154,6 +154,7 @@ out groups with no findings. The JSON report keeps its own order.
 | 2 | Command approvals and file access | `profile_credential_reads` |
 | 2 | Command approvals and file access | `workspace_write_without_prompts` |
 | 2 | Command approvals and file access | `commands_without_prompts` |
+| 2 | Command approvals and file access | `codex_ai_approval_reviewer` |
 | 2 | Command approvals and file access | `claude_startup_permission_flag` |
 | 2 | Command approvals and file access | `claude_background_bypass` |
 | 2 | Command approvals and file access | `unsandboxed_reads` |

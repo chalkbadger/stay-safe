@@ -287,7 +287,8 @@ class RuleIndexTests(ConfigCase):
                 self.assertEqual({risk['rule'] for risk in report['risks']}, {
                     'saved_approval', 'commands_without_prompts', 'unrestricted_filesystem', 'configured_program',
                     'automatic_tools', 'destructive_tools', 'network_access', 'self_described_tools',
-                    'environment_inheritance', 'legacy_sandbox_credential_reads', 'workspace_write_without_prompts'})
+                    'environment_inheritance', 'legacy_sandbox_credential_reads', 'workspace_write_without_prompts',
+                    'codex_ai_approval_reviewer'})
                 before = copy.deepcopy(report)
                 before_json = json.loads(render(report, 'json'))
                 for format_name in ('markdown', 'html', 'plain'):

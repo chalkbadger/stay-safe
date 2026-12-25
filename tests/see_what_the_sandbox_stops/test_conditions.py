@@ -22,9 +22,12 @@ class ConfiguredConditionTests(ConfigCase):
 
     def assert_risks(self, text, expected):
         report = self.report(text)
+        reviewer = [("codex_ai_approval_reviewer", "config-1:approvals_reviewer")] if 'approval_policy="on-request"' in text else []
         self.assertEqual([(r["rule"], r["entry"]) for r in report["risks"]
                           if r["rule"] != "legacy_sandbox_credential_reads"],
-                         [(rule, "config-1:" + entry) for rule, entry in expected]
+                         [(rule, "config-1:" + entry) for rule, entry in expected if entry == "approval_policy"]
+                         + reviewer
+                         + [(rule, "config-1:" + entry) for rule, entry in expected if entry != "approval_policy"]
                          + [("environment_inheritance", "config-1:shell_environment_policy")])
         return report
 

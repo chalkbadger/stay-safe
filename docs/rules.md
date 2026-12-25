@@ -295,6 +295,13 @@ The finding describes the mode set in the scanned file. The active session's per
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+profile_credential_reads+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+profile_credential_reads)
 
+## codex_ai_approval_reviewer
+
+- Settings: [Codex meanings](../harnesses/codex.md) row `approvals_reviewer`
+- Incidents: [injection-05c9ba](../incidents/injection-05c9ba.md)
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+codex_ai_approval_reviewer+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+codex_ai_approval_reviewer)
+
 ## workspace_write_without_prompts
 
 - Settings: [Codex meanings](../harnesses/codex.md) rows `sandbox_mode`, `default_permissions`
