@@ -1,5 +1,3 @@
-"""Report local apply_patch targets covered by the Codex home's legacy write list."""
-
 import hashlib
 import json
 import os
@@ -34,7 +32,6 @@ def patch_targets(command):
 
 
 def absolute_path(base, name):
-    # Codex folds parent components before invoking the local patch tool.
     return Path(os.path.normpath(base / name))
 
 
@@ -62,8 +59,6 @@ def home_relative(root):
 
 
 def first_notice(state, session, key):
-    # Empty, exclusive markers keep deduplication atomic across simultaneous hooks.
-    # The names contain neither raw paths nor session IDs.
     marker = hashlib.sha256(os.fsencode(json.dumps([session, key]))).hexdigest()
     state.mkdir(mode=0o700, exist_ok=True)
     try:

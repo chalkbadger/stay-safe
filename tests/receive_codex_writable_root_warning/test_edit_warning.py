@@ -8,8 +8,6 @@ from tests.support import ConfigCase, ROOT
 
 PLUGIN = ROOT / "plugins" / "stay-safe-codex"
 UNCHECKED = "Stay Safe: Edits outside the project aren't being checked in this session."
-# The patch grammar and the PreToolUse envelope are from Codex rust-v0.180.0:
-# codex-rs/apply-patch/src/parser.rs and codex-rs/hooks/src/events/pre_tool_use.rs.
 LOCAL_ONLY = """
 import runpy
 import sys
@@ -46,9 +44,8 @@ class CodexEditWarningCase(ConfigCase):
              if group.get("matcher") == "apply_patch"), None,
         )
 
-    def call(self, patch, session="fixture-session", tool="apply_patch", python=None):
+    def call(self, patch, session="fixture-session", tool="apply_patch"):
         group = self.handler()
-        # On the before commit, the plugin emits no reply for an edit.
         if group is None:
             return {}
         hook, = group["hooks"]
@@ -60,12 +57,11 @@ class CodexEditWarningCase(ConfigCase):
             "tool_input": {"command": f"*** Begin Patch\n{patch}\n*** End Patch"},
             "session_id": session, "tool_target_is_remote": False, "permission_mode": "default",
         })
-        if python is None:
-            python = sys.executable
-            if sys.version_info < (3, 11):
-                python = os.environ.get("STAY_SAFE_REFERENCE_PYTHON")
-                if not python:
-                    self.skipTest("Edit warning checks require Python 3.11 or later")
+        python = sys.executable
+        if sys.version_info < (3, 11):
+            python = os.environ.get("STAY_SAFE_REFERENCE_PYTHON")
+            if not python:
+                self.skipTest("Edit warning checks require Python 3.11 or later")
         result = subprocess.run(
             [python, "-I", "-B", "-c", LOCAL_ONLY, script],
             cwd=self.project, env={"HOME": str(self.home), "USERPROFILE": str(self.home),
