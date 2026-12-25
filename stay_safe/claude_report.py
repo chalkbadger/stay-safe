@@ -626,6 +626,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                                                        blocked, elsewhere[0] if elsewhere else None)
             if entry["facts"].get("script_runner") and not (blocked or elsewhere):
                 risk["explanation"] += " " + SCRIPT_ALLOWANCE
+                risk["_runner_origins"] = references.runner_origins.get(entry["facts"].get("runner_command"), ())
             if (source_scopes.get(entry["source"]) == "user" and "program: npm" in risk["configured_evidence"]
                     and not blocked):
                 risk["explanation"] += (" If this rule allows an npm command that runs a project script, "
@@ -1034,7 +1035,7 @@ def append_finding_explanation(risk, settings_file_read, cloud):
 def markdown(report, files=None, *, launch_context=None):
     from .report import (
         PLACE, compact_project_finding, compact_project_title, compact_scheduled_launch, count, finding_footer_value,
-        group_markdown_launches, group_mcp_warnings, hook_launch_links, launch_access_markdown, launch_markdown,
+        group_markdown_launches, group_mcp_warnings, launch_source_links, launch_access_markdown, launch_markdown,
         launch_markdown_heading, launch_overview_note, local_setup_lines, made_by,
         mcp_server_tests_markdown, mcp_server_withholding_markdown, mcp_warning_details, ordered,
         shared_launch_guidance, shares_numbered_launch_guidance,
@@ -1134,7 +1135,7 @@ def markdown(report, files=None, *, launch_context=None):
     null_proxy_sources = {source for source, _, message in (gap.partition(": ") for gap in gaps)
                           if message.startswith(claude.NULL_PROXY_PORT_GAP)}
     bypass_version_finding = None
-    launch_links = hook_launch_links(risks, finding_target)
+    launch_links = launch_source_links(risks, finding_target, grouped_launches)
     for number, risk in enumerate(risks, 1):
         if risk.get("_gemini_hook_signature") or number in shared_launches:
             titles.append(compact_project_title(risk, grouped_launches, shared))
@@ -1218,7 +1219,7 @@ def markdown(report, files=None, *, launch_context=None):
         if risk["rule"] == PROJECT_LAUNCH.id:
             kind = risk["_launch_kind"]
             configured = risk["_launch_flags"]
-        if risk["rule"] == "configured_program":
+        if risk["rule"] in ("configured_program", "saved_approval"):
             lead += launch_links.get(risk["entry"], "")
         warnings = mcp_warnings.get(risk["entry"], ()) if risk["rule"] == "configured_program" else ()
         details, step = mcp_warning_details(warnings, report, step)

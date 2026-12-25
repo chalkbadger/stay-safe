@@ -2358,10 +2358,21 @@ def launch_access_markdown(reports):
     return LAUNCH_ACCESS + (f" See {related} in this scan." if related else "")
 
 
-def hook_launch_links(risks, target):
+def launch_source_links(risks, target, grouped=()):
+    rules = {}
+    for risk in risks:
+        for origin in risk.get("_runner_origins", ()):
+            rules.setdefault(origin, []).append(risk["entry"])
     links = {}
     for number, risk in enumerate(risks, 1):
-        for source in risk.get("_launch_hook_sources", ()):
+        if risk["rule"] != PROJECT_LAUNCH.id:
+            continue
+        sources = list(risk.get("_launch_hook_sources", ()))
+        for launch in (risk, *grouped):
+            for origin in (launch["_launch_location"], *launch["_launch_triggers"]):
+                sources.extend(rules.get(origin, ()))
+        grouped = ()
+        for source in dict.fromkeys(sources):
             links.setdefault(source, []).append(f"[Launch {number}](#{target(number)})")
     return {source: " " + ", ".join(findings) + "."
             for source, findings in links.items()}
@@ -2582,7 +2593,7 @@ def markdown(report, files=None, *, launch_context=None):
     def launch_target(number):
         return anchor(TARGET.format(number))
 
-    launch_links = hook_launch_links(risks, launch_target)
+    launch_links = launch_source_links(risks, launch_target)
     compact_launches = shared_launch_guidance(report["risks"], grouped_launches)
     shared = compact_launches and shares_numbered_launch_guidance(risks)
 

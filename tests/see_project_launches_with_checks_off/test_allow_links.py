@@ -16,7 +16,7 @@ class AllowLinkTests(DirectLaunchCase):
         rule, = [block for block in blocks if f"· setting `settings-1:permissions.allow.{position}`" in block]
         links = re.findall(r"\[Launch (\d+)\]\(#claude-code-finding-\1\)", rule)
         self.assertEqual(len(links), 1, rule)
-        target, = [block for block in blocks if block.startswith(f"### Claude Code finding {links[0]}\n")]
+        target, = [block for block in blocks if f"### Claude Code finding {links[0]}" in block.splitlines()]
         self.assertIn(location, target)
         self.assertIn("project_checks_off_launch", target)
         self.assertIn(f"Remove `{CLAUDE_OPTION}`", target)
@@ -63,3 +63,12 @@ class AllowLinkTests(DirectLaunchCase):
         self.assertNotIn("[Launch ", after)
         self.assertIn("saved_approval", after)
         self.assertIn("Remove it to withdraw this allowance.", after)
+
+    # Why: #1465
+    def test_competing_recipes_do_not_identify_a_launch_for_the_rule(self):
+        (self.project / "Makefile").write_text(
+            f"check:\n\tclaude {CLAUDE_OPTION}\ncheck:\n\ttrue\n", encoding="utf-8")
+        report = "".join(self.report(["Bash(make check)"]))
+        self.assertIn("Line 2 of `Makefile`", report)
+        self.assertIn("saved_approval", report)
+        self.assertNotIn("[Launch ", report)
