@@ -59,7 +59,7 @@ class ScopeTests(ConfigCase):
             reports = [
                 claude_report.inspect([config]),
                 claude_report.inspect([config], discovered=True, cloud=True),
-                claude_report.inspect([config], discovered=True, discovered_files={}, local_hook_state=False,
+                claude_report.inspect([config], discovered=True, discovered_files={},
                                       instructions=instructions,
                                       mcp_files=[("../.mcp.json", mcp)]),
             ]
