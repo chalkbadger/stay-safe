@@ -94,7 +94,7 @@ def individual_change(risk, report, files):
     return ""
 
 
-def changes_markdown(report, risks, files, conditions):
+def changes_markdown(report, risks, files, conditions, overview_only_links):
     changes = report["grouped_changes"]
     markdown_numbers = {id(risk): number for number, risk in enumerate(risks, 1)}
     links = {position: markdown_numbers[id(risk)] for position, risk in enumerate(report["risks"], 1)
@@ -135,7 +135,7 @@ def changes_markdown(report, risks, files, conditions):
                 bypass_steps.append((f"{step} Covers {finding_links(bypass_findings[source])}.", [finding_number]))
             else:
                 steps.append((f"{step} Covers {finding_links([finding_number])}.", [finding_number]))
-        elif not failing:
+        elif not failing and finding_number not in overview_only_links:
             remaining.append(finding_number)
     if hook_failures:
         targets = []

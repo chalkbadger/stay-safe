@@ -18,8 +18,7 @@ DIRECT_EXECUTABLE = re.compile(r"(?:/[^/]+)*/[\w.+-]+|[\w.+-]+")
 WRAPPERS = {"sh", "bash", "dash", "zsh", "fish", "ksh", "csh", "tcsh", "env", "busybox"}
 UNIT_WORD = r"""(?:[^\s'"\\`$%#;&|()<>]+|'[^'\\$%]*'|"[^"\\$%]*")"""
 DIRECT_COMMAND = re.compile(UNIT_WORD + rf"(?:[ \t]+{UNIT_WORD})*")
-CRONTAB = "User crontab was not read."
-FILE_SCOPE = "Files describe the job. Runtime unchecked."
+CRONTAB = "User crontab was not read. Job status was not checked."
 
 
 def source_label(root, name):
@@ -134,7 +133,7 @@ def systemd_launches(directory, names, gaps):
     for name, timers in services.items():
         path = source_label(SYSTEMD, name)
         triggers = ", ".join(f"`{timer}`" for timer in timers)
-        note = f" systemd timers {triggers}. {FILE_SCOPE}"
+        note = f" The systemd timer files {triggers} select this service."
         try:
             found = list(service_launches(directory, name, path, gaps))
         except (OSError, ValueError):
@@ -183,12 +182,12 @@ def launch_agent_launches(directory, names, gaps):
         path = source_label(LAUNCH_AGENTS, name)
         try:
             found = plist_launches(directory, name)
-        except (OSError, ValueError, InvalidFileException, ExpatError, RecursionError, IndexError, AttributeError,
+        except (OSError, ValueError, InvalidFileException, ExpatError, RecursionError, LookupError, AttributeError,
                 OverflowError):
             gaps.append(PROJECT_UNREAD.format(path, "The plist or its scheduled ProgramArguments could not be checked."))
             continue
         yield from launch_entries(f"launch-agent-{name}", path, found, key="ProgramArguments",
-                                  source_note=" From a scheduled LaunchAgent file. Runtime unchecked.",
+                                  source_note=" The LaunchAgent file specifies a schedule.",
                                   scheduled=True)
 
 
@@ -208,14 +207,20 @@ def inspect():
         (home / root).lstat()
         directory = os.open(home, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
         descriptors.append(directory)
+        label = "~"
         for part in root.split("/"):
+            label += "/" + part
+            if stat.S_ISLNK(os.stat(part, dir_fd=directory, follow_symlinks=False).st_mode):
+                gaps.append(PROJECT_UNREAD.format(f"~/{root}", f"`{label}` is a symbolic link."))
+                break
             directory = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=directory)
             descriptors.append(directory)
-        names = selected_names(directory, suffix, gaps, root)
-        visible = [name for name in names if public_name(name)]
-        if len(visible) != len(names):
-            gaps.append(PROJECT_UNREAD.format(f"~/{root}", "Some selected names were withheld and not checked."))
-        entries.extend(reader(directory, visible, gaps))
+        else:
+            names = selected_names(directory, suffix, gaps, root)
+            visible = [name for name in names if public_name(name)]
+            if len(visible) != len(names):
+                gaps.append(PROJECT_UNREAD.format(f"~/{root}", "Some selected names were withheld and not checked."))
+            entries.extend(reader(directory, visible, gaps))
     except FileNotFoundError:
         pass
     except OSError:

@@ -2269,14 +2269,12 @@ def introduction(report, files, read, problems, gaps, absent):
     return paragraphs
 
 
-def findings_list(risks, titles, labelled, unchecked, first_launch):
+def findings_list(risks, titles, labelled, unchecked):
     paragraphs, group = [], None
     for number, (risk, title) in enumerate(zip(risks, titles), 1):
         if PLACE[risk["rule"]][0] != group:
             group = PLACE[risk["rule"]][0]
             paragraphs += [f"**{GROUPS[group][0]}**", ""]
-        if compact_scheduled_launch(risk, number, first_launch):
-            title = "Scheduled launch"
         label = f" (`{risk['entry'].partition(':')[0]}`)" if labelled else ""
         paragraphs[-1] += ("\n" if paragraphs[-1] else "") + f"{number}. [{title}](#{anchor(TARGET.format(number))}){label}"
     if unchecked:
@@ -2364,7 +2362,7 @@ def launch_markdown(risk, number, first, target, risks):
         repair = f"{risk['_launch_repairs']}."
         if risk.get("_claude_launch") and bypass_guide == number:
             repair += f" {CLAUDE_BYPASS_CONTROL}"
-        guidance = f" See [launch guidance](#{target(first)})."
+        guidance = f" [Why](#{target(first)})"
         if bypass_guide not in (first, number):
             guidance += f" See [bypass guidance](#{target(bypass_guide)})."
         return f"{lead} {repair}{guidance}", "", ""
@@ -2451,7 +2449,7 @@ def markdown(report, files=None, *, launch_context=None):
         lines += [paragraph, ""]
     if risks:
         overview_gaps = 0 if gaps == [CRONTAB] else len(gaps)
-        for paragraph in findings_list(risks, titles, len(read) > 1, overview_gaps, first_launch):
+        for paragraph in findings_list(risks, titles, len(read) > 1, overview_gaps):
             lines += [paragraph, ""]
     lines += [f"## Findings ({len(risks)})", ""]
     if risks:

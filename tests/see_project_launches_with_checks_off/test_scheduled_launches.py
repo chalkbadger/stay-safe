@@ -3,6 +3,7 @@ from io import StringIO
 import json
 import os
 import plistlib
+import re
 from unittest.mock import patch
 
 from stay_safe.cli import main
@@ -28,7 +29,7 @@ class ScheduledLaunchTests(DirectLaunchCase):
         try:
             os.chdir(self.project)
             with (patch.dict(os.environ, {"HOME": str(self.home)}, clear=True),
-                  patch("sys.platform", platform), patch("stay_safe.claude_launcher.inspect", return_value=({}, [])),
+                  patch("sys.platform", platform), patch("stay_safe.claude_launcher.inspect", return_value=(None, {}, [])),
                   patch("subprocess.Popen", side_effect=AssertionError("launched a process")),
                   patch("socket.socket", side_effect=AssertionError("opened a socket")),
                   redirect_stdout(stdout), redirect_stderr(stderr)):
@@ -43,6 +44,18 @@ class ScheduledLaunchTests(DirectLaunchCase):
 
     def launches(self, report):
         return [risk for risk in report["risks"] if risk["rule"] == RULE]
+
+    def check_mixed_markdown(self, markdown, agent, headline, option):
+        anchor = "finding" if agent == "codex" else "claude-code-finding"
+        label = "Finding" if agent == "codex" else "Claude Code finding"
+        matches = re.findall(rf"(?m)^(\d+)\. \[{re.escape(headline)}\]\(#{anchor}-\1\)$", markdown)
+        self.assertEqual(len(matches), 1, headline)
+        overview = matches[0]
+        detail = markdown.split(f"### {label} {overview}\n\n", 1)[1].splitlines()[0]
+        self.assertTrue(detail.startswith(f"**{headline}**"), detail)
+        self.assertIn(f"Remove `{option}` from this launch", detail)
+        self.assertIn("](#" + anchor + "-", detail)
+        self.assertEqual(markdown.count("[monitor-1b7b58]("), 1)
 
     # Why: #1469
     def test_timer_pairs_show_one_service_location_and_the_repair_clears_it(self):
@@ -61,10 +74,10 @@ class ScheduledLaunchTests(DirectLaunchCase):
                 self.assertIn("Codex launch", finding["explanation"])
                 for name in ("daily.timer", "alternate.timer", "systemd"):
                     self.assertIn(name, finding["explanation"])
-                self.assertIn("Files describe the job", finding["explanation"])
+                self.assertIn("select this service.", finding["explanation"])
                 self.assertEqual(finding["advice"], f"Remove `{CODEX_OPTION}` from this launch and scan again.")
                 cron, = [gap for gap in report["inspection_gaps"] if "crontab" in gap]
-                self.assertIn("User crontab was not read.", cron)
+                self.assertIn("User crontab was not read. Job status was not checked.", cron)
                 markdown = self.scan("linux", agent, "markdown", status=2)
                 for expected in ("Line 2", "daily.service", "alternate.timer", "daily.timer",
                                  f"Remove `{CODEX_OPTION}`", "User crontab was not read."):
@@ -75,13 +88,11 @@ class ScheduledLaunchTests(DirectLaunchCase):
         recipe = self.project / "Makefile"
         recipe.write_text("check:\n\tgemini --yolo\n", encoding="utf-8")
         try:
-            markdown = self.scan("linux", "codex", "markdown", status=2)
-            lines = [line for line in markdown.splitlines() if "`~/.config/systemd/user/daily.service`" in line]
-            self.assertEqual(len(lines), 1, lines)
-            line = lines[0]
-            self.assertIn(f"Remove `{CODEX_OPTION}`", line)
-            self.assertIn("[launch guidance]", line)
-            self.assertEqual(markdown.count("[monitor-1b7b58]("), 1)
+            headline = "Line 2 of `~/.config/systemd/user/daily.service` can start Codex with checks off."
+            for agent in ("codex", "claude"):
+                with self.subTest(mixed_agent=agent):
+                    self.check_mixed_markdown(self.scan("linux", agent, "markdown", status=2),
+                                              agent, headline, CODEX_OPTION)
         finally:
             recipe.unlink()
         service.write_text(SERVICE.replace(CODEX_OPTION, ""), encoding="utf-8")
@@ -96,7 +107,8 @@ class ScheduledLaunchTests(DirectLaunchCase):
         folder = "Library/LaunchAgents/"
         self.write(folder + "ordinary.plist", plistlib.dumps(JOB))
         cases = (("interval", {"StartInterval": 300}, plistlib.FMT_XML),
-                 ("calendar", {"StartCalendarInterval": [{"Hour": 2}]}, plistlib.FMT_BINARY))
+                 ("calendar-dictionary", {"StartCalendarInterval": {"Hour": 2}}, plistlib.FMT_XML),
+                 ("calendar-array", {"StartCalendarInterval": [{"Hour": 2}]}, plistlib.FMT_BINARY))
         for name, schedule, encoding in cases:
             with self.subTest(name=name):
                 path = self.write(folder + name + ".plist", plistlib.dumps({**JOB, **schedule}, fmt=encoding))
@@ -105,19 +117,16 @@ class ScheduledLaunchTests(DirectLaunchCase):
                 self.assertIn("Claude Code launch", finding["explanation"])
                 self.assertIn(f"Key `ProgramArguments` in `~/Library/LaunchAgents/{name}.plist`",
                               finding["explanation"])
-                self.assertIn("scheduled LaunchAgent", finding["explanation"])
+                self.assertIn("The LaunchAgent file specifies a schedule.", finding["explanation"])
                 self.assertIn(f"Remove `{CLAUDE_OPTION}` from this launch and scan again.", finding["advice"])
                 self.assertIn("permissions.disableBypassPermissionsMode", finding["advice"])
                 recipe = self.project / "Makefile"
                 recipe.write_text("check:\n\tgemini --yolo\n", encoding="utf-8")
                 try:
                     markdown = self.scan("darwin", "claude", "markdown", status=2)
-                    lines = [line for line in markdown.splitlines() if f"`~/Library/LaunchAgents/{name}.plist`" in line]
-                    self.assertEqual(len(lines), 1, lines)
-                    line = lines[0]
-                    self.assertIn(f"Remove `{CLAUDE_OPTION}`", line)
-                    self.assertIn("[launch guidance]", line)
-                    self.assertEqual(markdown.count("[monitor-1b7b58]("), 1)
+                    headline = (f"Key `ProgramArguments` in `~/Library/LaunchAgents/{name}.plist` "
+                                "can start Claude Code with checks off.")
+                    self.check_mixed_markdown(markdown, "claude", headline, CLAUDE_OPTION)
                     self.assertEqual(markdown.count("permissions.disableBypassPermissionsMode"), 1)
                 finally:
                     recipe.unlink()
@@ -148,17 +157,31 @@ class ScheduledLaunchTests(DirectLaunchCase):
         malformed_date = plistlib.dumps({**JOB, "StartInterval": 300, "Other": "invalid-date"})
         self.write(agents + "invalid-date.plist",
                    malformed_date.replace(b"<string>invalid-date</string>", b"<date>invalid-date</date>"))
+        legacy = plistlib.dumps({"Label": "legacy", "StartInterval": 300, "ProgramArguments": ["/usr/bin/true"]})
+        self.write(agents + "legacy.plist", legacy.replace(b'encoding="UTF-8"', b'encoding="x-mac-roman"'))
+        self.write(agents + "safe.plist", legacy)
+        self.write(agents + "zz-unreadable.plist", b"invalid plist")
         for platform, names in (
             ("linux", ("expanded.timer", "absent.service", "invalid.timer", "wrapped.service", "linked.service",
                        "large.service")),
-            ("darwin", ("invalid.plist", "unsupported.plist", "invalid-interval.plist", "invalid-date.plist")),
+            ("darwin", ("invalid.plist", "unsupported.plist", "invalid-interval.plist", "invalid-date.plist", "legacy.plist",
+                         "zz-unreadable.plist")),
         ):
             with self.subTest(platform=platform):
                 report = self.scan(platform, "codex", "json", status=2)
                 self.assertEqual(self.launches(report), [])
                 for name in names:
                     self.assertTrue(any(name in gap for gap in report["inspection_gaps"]), name)
+                self.assertFalse(any("safe.plist" in gap for gap in report["inspection_gaps"]))
                 self.assertEqual(sum("User crontab was not read." in gap for gap in report["inspection_gaps"]), 1)
         explicit = self.scan("linux", "codex", "json", "--config", str(self.home / ".codex/config.toml"))
         self.assertEqual(self.launches(explicit), [])
         self.assertFalse(any("crontab" in gap for gap in explicit["inspection_gaps"]))
+
+        config = self.home / ".config"
+        target = self.root / "linked-config"
+        config.rename(target)
+        config.symlink_to(target, target_is_directory=True)
+        linked = self.scan("linux", "codex", "json", status=2)
+        self.assertEqual(self.launches(linked), [])
+        self.assertTrue(any("`~/.config` is a symbolic link" in gap for gap in linked["inspection_gaps"]))

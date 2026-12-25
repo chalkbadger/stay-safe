@@ -982,10 +982,13 @@ def markdown(report, files=None, *, launch_context=None):
         if risk["rule"] in ("configured_program", "network_access") and risk["entry"] in hooks:
             for condition in hook_conditions(hooks[risk["entry"]]):
                 conditions.add("hook", condition, number)
-    change_lines, change_references = changes_markdown(report, risks, files, conditions) if risks else ([], {})
+    first_launch = next((number for number, risk in enumerate(risks, 1) if risk["rule"] == PROJECT_LAUNCH.id), None)
+    compact_launches = {number for number, risk in enumerate(risks, 1)
+                        if compact_scheduled_launch(risk, number, first_launch)}
+    change_lines, change_references = (
+        changes_markdown(report, risks, files, conditions, compact_launches) if risks else ([], {}))
     sandbox_edit_source = report.get("_sandbox_edit_source")
     sandbox_edit_path = change_location(sandbox_edit_source, files) if sandbox_edit_source else None
-    first_launch = next((number for number, risk in enumerate(risks, 1) if risk["rule"] == PROJECT_LAUNCH.id), None)
     claude_launches = [number for number, risk in enumerate(risks, 1)
                        if risk["rule"] == PROJECT_LAUNCH.id and risk.get("_claude_launch")]
     load_notes = {}
@@ -1071,7 +1074,7 @@ def markdown(report, files=None, *, launch_context=None):
         warnings = mcp_warnings.get(risk["entry"], ()) if risk["rule"] == "configured_program" else ()
         details, step = mcp_warning_details(warnings, report, step)
         lead = lead.strip()
-        footer = "" if compact_scheduled_launch(risk, number, first_launch) else (
+        footer = "" if number in compact_launches else (
             f"*Rule {rule} · {kind} `{risk['entry']}` = `{configured}`*")
         blocks.append("\n\n".join([
             f"### {HARNESS} finding {number}", *filter(None, (lead, evidence)),
@@ -1086,8 +1089,6 @@ def markdown(report, files=None, *, launch_context=None):
     group = None
     writable_policy = any(risk["rule"] == MANAGED_SETTINGS_MODE.id for risk in risks)
     for number, (risk, title) in enumerate(zip(risks, titles), 1):
-        if compact_scheduled_launch(risk, number, first_launch):
-            continue
         if PLACE[risk["rule"]][0] != group:
             group = PLACE[risk["rule"]][0]
             if number > 1:
