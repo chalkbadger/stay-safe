@@ -29,7 +29,7 @@ class CodexGoalBudgetTests(ConfigCase, ReportRuns):
     # Why: #958
     def test_both_reports_show_the_configured_goal_token_budget_without_adding_a_finding(self):
         path = self.config(QUIET)
-        baseline = inspect([path])
+        baseline = json.loads(self.run_cli("--config", str(path), "--format", "json").stdout)
         for value in (1, 250000, 9223372036854775807):
             with self.subTest(value=value):
                 path = self.config(QUIET + f"goals.max_goal_token_budget = {value}\n")
@@ -61,15 +61,13 @@ class CodexGoalBudgetTests(ConfigCase, ReportRuns):
             "goals.max_goal_token_budget = 12.345",
             "goals.max_goal_token_budget = 9223372036854775808",
             'goals = "private-budget-marker"',
-            'goals.private-budget-marker = true',
-            'goals = { max_goal_token_budget = 193000, private-budget-marker = true }',
         ):
             with self.subTest(contents=contents):
                 report = inspect([self.config(QUIET + contents)])
                 markdown, data = render(report), render(report, "json")
                 self.assert_spending_line(markdown, data, INVALID)
                 for output in (markdown, data):
-                    for private_value in ("private-budget-marker", "-876543", "12.345", "9223372036854775808", "193,000"):
+                    for private_value in ("private-budget-marker", "-876543", "12.345", "9223372036854775808"):
                         self.assertNotIn(private_value, output)
                 self.assertEqual(report["top_level_settings"], {
                     "config-1": {"interpreted": 3, "not_checked": 1, "not_recognized": 0},
@@ -77,7 +75,7 @@ class CodexGoalBudgetTests(ConfigCase, ReportRuns):
 
     # Why: #958
     def test_both_reports_distinguish_unavailable_files_from_readable_snapshots(self):
-        good = self.config(QUIET + "[goals]\nmax_goal_token_budget = 193000\n")
+        good = self.config(QUIET + "[goals]\nmax_goal_token_budget = 193000\nprivate-budget-marker = true\n")
         unset = self.config(QUIET, "other.toml")
         invalid_toml = self.config('goals.max_goal_token_budget = "private-budget-marker', "broken.toml")
         denied = self.config(QUIET, "private-path.toml")
@@ -100,6 +98,7 @@ class CodexGoalBudgetTests(ConfigCase, ReportRuns):
                                   "`config-2` is unset in the inspected settings, `config-3` was not inspected")
         for output in (markdown, data):
             self.assertNotIn("private-path.toml", output)
+            self.assertNotIn("private-budget-marker", output)
 
     # Why: #958
     def test_discovery_only_reports_unset_after_reading_codex_settings(self):

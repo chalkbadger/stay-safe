@@ -6,6 +6,7 @@ import re
 from .claude import BUILT_IN_MCP
 from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEWER_GAP, CACHED_FULL_ACCESS_GAP, FULL_ACCESS_PROFILE,
                     CONFIG_READ_ACTION, DEFAULT_CONFIG_UNREADABLE, EMPTY_PROFILES, ENV_GAP, EXCLUDED_ACCOUNT, HEADER_ACTION,
+                    GOAL_BUDGET_KEY, INVALID_GOAL_BUDGET,
                     HEADER_CHECK_HINT, HEADER_REASON, HEADER_REVIEW, HOME_HOOKS_INVALID, HOME_HOOKS_UNREADABLE,
                     HOOK_DESCRIPTION_INVALID, HOOKS_FILE_INVALID, HOOKS_NOT_OBJECT, JSON_ACTION,
                     INLINE_HTTP_HEADERS, INLINE_MCP_VALUES, INLINE_PROFILE_OVERRIDE,
@@ -58,6 +59,9 @@ OVERRIDE_SCOPE = "CLI flags, profile selection, trusted project layers"
 RUNTIME_SCOPE = (" and runtime overrides are not inspected. "
                  "A separately selected profile file can override the main config.")
 MANAGED_POLICY_SCOPE = OVERRIDE_SCOPE + ", managed policies" + RUNTIME_SCOPE
+GOAL_BUDGET_SCOPE = f"Codex Goal token budget (`goals.{GOAL_BUDGET_KEY}`): "
+GOAL_BUDGET_UNREAD = object()
+NO_GOAL_SETTINGS = "unavailable because no settings were inspected"
 
 
 def incident_links(path=INCIDENTS, revision=None, catalog=None):
@@ -141,6 +145,29 @@ def kubernetes_mcp_messages(entry):
             "Also turn off the `config` toolset and give the server a kubeconfig for an identity with read-only cluster permissions.")
 
 
+def goal_budget_scope(budgets):
+    observations = []
+    for source, budget in budgets.items():
+        label = f"`{source}`" if len(budgets) > 1 else ""
+        if budget is GOAL_BUDGET_UNREAD:
+            observation = f"{label} was not inspected" if label else NO_GOAL_SETTINGS
+        elif budget is INVALID_GOAL_BUDGET:
+            observation = "invalid in the inspected settings"
+            if label:
+                observation = f"{label} is {observation}"
+        elif budget is None:
+            observation = "unset in the inspected settings"
+            if label:
+                observation = f"{label} is {observation}"
+        else:
+            observation = f"{budget:,} tokens configured"
+            if label:
+                observation = f"{label} has {observation}"
+        observations.append(observation)
+    return (GOAL_BUDGET_SCOPE + (", ".join(observations) or NO_GOAL_SETTINGS)
+            + ". Stay-safe can't see whether your account has a spend limit.")
+
+
 def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None,
             check_header_credentials=False, managed_hooks_source=None, instruction_home=None, system_requirements=None,
             mcp_allowlist=None, legacy_config=False):
@@ -151,11 +178,14 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
     hashes = fingerprints(catalog=catalog, snapshots={MCP_READ_ONLY_CATALOG: read_only_bytes})
     provenance = identify(hashes=hashes)
     discovery_settings = {}
+    goal_budgets = {}
     blocked_settings = set() if legacy_config else blocked_system_settings(system_requirements)
     plugins = (system_requirements or {}).get(PLUGINS_REQUIREMENT)
     for index, path in enumerate(paths, 1):
         source = f"config-{index}"
         home_config = instruction_home is not None and index == 1
+        if Path(path).name.casefold() != "hooks.json":
+            goal_budgets[source] = GOAL_BUDGET_UNREAD
         found, missing = read_file(path, source, discovered=discovered, workspace=workspace,
                                    check_header_credentials=check_header_credentials, coverage=coverage,
                                    suppress_ruled_out=suppress_ruled_out, managed_hooks=source == managed_hooks_source,
@@ -163,7 +193,7 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
                                    discovery_settings=discovery_settings if home_config else None,
                                    plugins_pinned=home_config and plugins is not None,
                                    mcp_allowlist=mcp_allowlist if home_config else None, legacy_config=legacy_config,
-                                   read_only_catalog=read_only_catalog)
+                                   read_only_catalog=read_only_catalog, goal_budgets=goal_budgets)
         entries.extend(found)
         gaps.extend(missing)
     if plugins is not None:
@@ -267,7 +297,7 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
     if revision is None:
         gaps.append(GAP)
     unchecked = set(report_problems(gaps)[1])
-    scope = list(SCOPE)
+    scope = [*SCOPE, goal_budget_scope(goal_budgets)]
     if instructions is not None:
         scope.append(codex_instructions.SCOPE)
     if system_requirements is not None:
@@ -2283,6 +2313,7 @@ def markdown(report, files=None):
               "shown as written: names can identify a project or a person, so check them before sharing."]
     if MANAGED_POLICY_SCOPE in report["scope"]:
         lines.append("- Managed policies are outside this scan.")
+    lines.extend(f"- {line}" for line in report["scope"] if line.startswith(GOAL_BUDGET_SCOPE))
     unread = {text.partition(": ")[0] for text in report["inspection_gaps"]
               if re.fullmatch(r"(config|rules)-\d+", text.partition(": ")[0])}
     if len((set(groups) | unread) - missing) > 1:

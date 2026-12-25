@@ -123,10 +123,12 @@ PREFERENCES = {"model", "review_model", "model_reasoning_effort", "model_reasoni
                "check_for_update_on_startup", "disable_paste_burst", "hide_agent_reasoning",
                "show_raw_agent_reasoning", "suppress_unstable_features_warning"}
 UNCHECKED_SECTIONS = {"plugins", "marketplaces", "desktop"}
+GOAL_BUDGET_KEY = "max_goal_token_budget"
+INVALID_GOAL_BUDGET = object()
 TOP_LEVEL = PREFERENCES | UNCHECKED_SECTIONS | {
     "projects", "approval_policy", "sandbox_mode", "sandbox_workspace_write", "mcp_servers", "apps", "model_providers",
     "notify", "hooks", "web_search", "default_permissions", "permissions", "shell_environment_policy", "profile",
-    "profiles", "features", "approvals_reviewer", "model_provider"}
+    "profiles", "features", "approvals_reviewer", "model_provider", "goals"}
 
 
 def full_access_profile(data):
@@ -367,6 +369,17 @@ class Reader:
             self.gap(f"{label} must be a table.")
             return {}
         return value
+
+    def goal_token_budget(self, data):
+        goals = data.get("goals", {})
+        if isinstance(goals, dict):
+            if goals.keys() - {GOAL_BUDGET_KEY}:
+                self.gap("goals contains fields outside reader coverage; their values were withheld.", "goals")
+            value = goals.get(GOAL_BUDGET_KEY)
+            if value is None or (type(value) is int and 0 < value <= (1 << 63) - 1):
+                return value
+        self.gap("goals has an invalid table or token budget; its values were withheld.", "goals")
+        return INVALID_GOAL_BUDGET
 
     def unknown(self, table, known, label):
         found = bool(set(table) - known)
@@ -1344,7 +1357,8 @@ def reject_json_constant(value):
 @exclude_account_files
 def read_file(path: Path, source: str, *, discovered=False, workspace=None, check_header_credentials=False,
               coverage=None, suppress_ruled_out=False, managed_hooks=False, discovery_settings=None,
-              blocked_settings=None, plugins_pinned=False, mcp_allowlist=None, legacy_config=False, read_only_catalog=None):
+              blocked_settings=None, plugins_pinned=False, mcp_allowlist=None, legacy_config=False, read_only_catalog=None,
+              goal_budgets=None):
     path = Path(path)
     hooks_file = path.name.casefold() == "hooks.json"
     reader = Reader(source, workspace, check_header_credentials=check_header_credentials,
@@ -1408,8 +1422,12 @@ def read_file(path: Path, source: str, *, discovered=False, workspace=None, chec
                 reader.project_only_config = outside_codex_home(path.parent)
             except (OSError, ValueError):
                 pass
-    if discovery_settings is not None and not hooks_file:
-        discovery_settings.update(data)
+    if not hooks_file:
+        if discovery_settings is not None:
+            discovery_settings.update(data)
+        budget = reader.goal_token_budget(data)
+        if goal_budgets is not None:
+            goal_budgets[source] = budget
     result = reader.read_hooks_file(data) if hooks_file else reader.read(data, plugins_pinned=plugins_pinned)
     if coverage is not None:
         coverage[source] = reader.top_level(data, HOOKS_FILE if hooks_file else TOP_LEVEL)

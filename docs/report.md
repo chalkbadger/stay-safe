@@ -298,6 +298,10 @@ The report's "can't see" section summarizes these limits. In full
   - Higher requirements can change any configured limits in /etc/codex/requirements.toml. stay-safe leaves cloud requirements, legacy managed_config.toml fields and macOS managed preferences (MDM) unchecked.
 - For other Codex scans:
   - CLI flags, profile selection, trusted project layers, managed policies and runtime overrides are not inspected. A separately selected profile file can override the main config.
+- The Codex spending line describes `goals.max_goal_token_budget` in each settings snapshot. It says
+  unset when readable settings omit the budget and distinguishes unavailable settings from an invalid
+  value. Stay-safe can't see whether your account has a spend limit.
+  See [the setting's meaning](../harnesses/codex.md#goal-token-budget).
 - Connection reachability, authentication, active tools and effective permissions are not tested.
 - Codex’s [model gateway finding](rules.md#model_gateway) describes the provider selection in the scanned file. It does not verify the endpoint Codex uses at runtime.
 - For recorded Claude Code trust marks, discovery counts confirmed missing paths using only filesystem metadata. It checks up to 128 marked paths, skips ambiguous paths and symbolic links, and reports incomplete checks without exposing the paths.
