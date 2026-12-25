@@ -1,4 +1,5 @@
 approval_policy = "on-request"
+approvals_reviewer = "user"
 sandbox_mode = "read-only"
 shell_environment_policy = { inherit = "none" }
 [features]

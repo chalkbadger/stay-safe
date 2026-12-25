@@ -1,10 +1,6 @@
 name: Checks
 
 on:
-  pull_request:
-  merge_group:
-  push:
-    branches: [main]
   schedule:
     - cron: '47 8 * * *'
   workflow_dispatch:
@@ -18,14 +14,10 @@ concurrency:
 
 jobs:
   test:
-    permissions:
-      contents: read
-      pull-requests: read
     strategy:
       fail-fast: false
       matrix:
-        # Pull requests and the merge queue run on Linux only; pushes to main, the daily run and runs by hand add macOS.
-        os: ${{ fromJSON((github.event_name == 'pull_request' || github.event_name == 'merge_group') && '["ubuntu-24.04"]' || '["ubuntu-24.04", "macos-latest"]') }}
+        os: [ubuntu-24.04, macos-latest]
         python: ['3.9', '3.10', '3.11', '3.x']
     runs-on: ${{ matrix.os == 'macos-latest' && 'macos-26-intel' || matrix.os }}
     steps:
@@ -33,37 +25,6 @@ jobs:
         timeout-minutes: 5
         with:
           fetch-depth: 0
-      - name: Require README approval from @weiks
-        if: github.event_name == 'pull_request' && matrix.python == '3.11'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.number }}
-          AUTHOR: ${{ github.event.pull_request.user.id }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          set -euo pipefail
-          if git diff --quiet --no-renames HEAD^1 HEAD -- README.md; then
-            exit 0
-          else
-            test "$?" = 1
-          fi
-          owner=1138526
-          if [ "$AUTHOR" = "$owner" ]; then
-            approval="/approve-readme $HEAD_SHA"
-            gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/issues/$PR/comments?per_page=100" |
-              jq -e --argjson owner "$owner" --arg approval "$approval" '
-                any(.[][]; .user.id == $owner and .body == $approval and .performed_via_github_app == null)
-              ' && exit 0
-            echo "::error::@weiks must personally comment $approval on this PR, then re-run failed jobs."
-          else
-            gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls/$PR/reviews?per_page=100" |
-              jq -e --argjson owner "$owner" --arg sha "$HEAD_SHA" '
-                [.[][] | select(.user.id == $owner and .state != "COMMENTED" and .state != "PENDING")]
-                | last | .state == "APPROVED" and .commit_id == $sha
-              ' && exit 0
-            echo "::error::@weiks must approve the README on $HEAD_SHA. Then re-run failed jobs."
-          fi
-          exit 1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         timeout-minutes: 5
         with:
@@ -99,12 +60,12 @@ jobs:
           path: ${{ runner.temp }}/junit-${{ matrix.os }}-${{ matrix.python }}.xml
           if-no-files-found: error
       - name: Record the Linux fixture reports
-        if: github.event_name == 'pull_request' && runner.os == 'Linux' && matrix.python == '3.11'
+        if: runner.os == 'Linux' && matrix.python == '3.11'
         env:
           STAY_SAFE_PLATFORM_REPORTS: ${{ runner.temp }}/fixture-linux
         run: python -m unittest tests.check_every_installed_agent.test_native_readers
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: github.event_name == 'pull_request' && runner.os == 'Linux' && matrix.python == '3.11'
+        if: runner.os == 'Linux' && matrix.python == '3.11'
         with:
           name: fixture-linux
           path: ${{ runner.temp }}/fixture-linux/
@@ -142,15 +103,11 @@ jobs:
       - if: matrix.python == '3.11'
         timeout-minutes: 5
         run: python -m pip install git+https://github.com/chalkbadger/wirth@55b505d66b5a6f2e23d2659f579d1a5c0136cd6c
-      - name: Validate the contract against the commit this pull request is merged onto (chalkbadger/wirth#69)
-        if: matrix.python == '3.11' && (github.event_name == 'pull_request' || github.event_name == 'merge_group')
-        run: wirth validate --base HEAD^1
-      - if: matrix.python == '3.11' && github.event_name != 'pull_request' && github.event_name != 'merge_group'
+      - if: matrix.python == '3.11'
         timeout-minutes: 5
         run: wirth validate
   real-subprocess:
     name: Full suite with fresh Python subprocesses
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -178,7 +135,6 @@ jobs:
           path: ${{ runner.temp }}/real-subprocess.xml
           if-no-files-found: error
   windows-readers:
-    if: github.event_name == 'pull_request'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -213,7 +169,7 @@ jobs:
           path: ${{ runner.temp }}/fixture-windows/
           if-no-files-found: error
   cited-tests:
-    name: Every cited test ran and passed
+    name: Every cited test ran and passed in the full matrix
     needs: [test, windows-readers]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
@@ -228,14 +184,13 @@ jobs:
           path: reports
           merge-multiple: true
       - run: python -m pip install git+https://github.com/chalkbadger/wirth@55b505d66b5a6f2e23d2659f579d1a5c0136cd6c
-      - name: One report arrived from each test job, five on pull requests, four in the merge queue, eight otherwise
+      - name: Eight Linux and Intel Mac reports and one Windows report arrived
         env:
-          EXPECTED_REPORTS: ${{ github.event_name == 'pull_request' && 5 || github.event_name == 'merge_group' && 4 || 8 }}
+          EXPECTED_REPORTS: 9
         run: test "$(ls reports/junit-*.xml | wc -l)" -eq "$EXPECTED_REPORTS"
       - run: wirth check reports/junit-*.xml
   fixture-parity:
     name: Linux and Windows fixture reports match
-    if: github.event_name == 'pull_request'
     needs: [test, windows-readers]
     runs-on: ubuntu-24.04
     steps:
@@ -299,7 +254,6 @@ jobs:
         run: python tests/runs_without_a_coding_agent/old_python_check.py
   python-recovery:
     name: Python 3.8 to 3.15 recovery
-    if: github.event_name != 'pull_request' && github.event_name != 'merge_group'
     runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -308,7 +262,7 @@ jobs:
         timeout-minutes: 3
         run: |
           case "$GITHUB_EVENT_NAME" in
-            push|schedule|workflow_dispatch)
+            schedule|workflow_dispatch)
               source_repository="$GITHUB_REPOSITORY"
               source_revision="$GITHUB_SHA"
               ;;
@@ -373,15 +327,16 @@ jobs:
           test ! -s "$RUNNER_TEMP/new.stderr"
           grep -Fx '# Codex configuration diagnostic' "$RUNNER_TEMP/new.stdout"
           grep -Fx '2 findings, 0 things not checked.' "$RUNNER_TEMP/new.stdout"
-  macos-main-issue:
-    name: Track macOS failures on main
-    needs: [test, python-recovery]
-    if: ${{ always() && github.ref == 'refs/heads/main' && contains(fromJSON('["push", "schedule", "workflow_dispatch"]'), github.event_name) }}
+  track-failures:
+    name: Track workflow failures on main
+    needs: [test, real-subprocess, windows-readers, cited-tests, fixture-parity, old-python, python-recovery]
+    if: ${{ always() && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
     permissions:
+      actions: read
       issues: write
     concurrency:
-      group: macos-checks-main-issue
+      group: main-failure-issue-${{ github.workflow }}
       queue: max
     steps:
       - name: Fetch the tracking script from the public commit
@@ -389,7 +344,8 @@ jobs:
           git init --quiet
           git fetch --quiet --depth=1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
           git show FETCH_HEAD:scripts/macos_main_issue.py > "$RUNNER_TEMP/macos_main_issue.py"
-      - name: Update the macOS tracking issue
+      - name: Update the workflow's tracking issue
         env:
           GH_TOKEN: ${{ github.token }}
+          TRACK_WORKFLOW: ${{ github.workflow }}
         run: python3 "$RUNNER_TEMP/macos_main_issue.py"

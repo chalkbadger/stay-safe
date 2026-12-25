@@ -21,7 +21,7 @@ NO_FINDINGS = ("None of stay-safe's rules matched your settings. That doesn't me
 
 SANDBOX_OFF = "Your config turns off Codex’s sandbox."
 
-QUIET = 'approval_policy = "on-request"\nsandbox_mode = "read-only"\nshell_environment_policy = { inherit = "none" }\n'
+QUIET = 'approval_policy = "on-request"\napprovals_reviewer = "user"\nsandbox_mode = "read-only"\nshell_environment_policy = { inherit = "none" }\n'
 EVERY_GROUP = """approval_policy = "never"
 sandbox_mode = "danger-full-access"
 profile = "work"
@@ -302,7 +302,7 @@ class OverviewTests(OverviewCase):
             "stay-safe read two files: your Codex settings (`~/.codex/config.toml`) and your saved approvals "
             "(`~/.codex/rules/default.rules`). This report describes what those files say, without running any tests "
             "in Codex.",
-            "`~/.codex/config.toml` has 7 top-level settings: stay-safe interpreted 5, lists 1 under Not checked "
+            "`~/.codex/config.toml` has 8 top-level settings: stay-safe interpreted 6, lists 1 under Not checked "
             "and doesn't recognize 1.",
             "stay-safe found 4 risky settings. 1 is about command approvals or file access. "
             "2 matter only if something else is tampered with first. "
@@ -419,10 +419,10 @@ class CodexSystemPolicyOverviewTests(RequirementsCase):
     def test_system_policy_access_overview_counts_findings_and_names_access_check(self):
         self.requirements.write_text(LISTS, encoding="utf-8")
         control = "\n".join(overview(self.scan("markdown", "--agent", "codex")))
-        self.assertIn("stay-safe found 2 risky settings.", control)
+        self.assertIn("stay-safe found 3 risky settings.", control)
         self.assertNotIn("system policy access", control)
         self.system.chmod(0o777)
         intro = "\n".join(overview(self.scan("markdown", "--agent", "codex")))
-        self.assertIn("stay-safe found 3 findings.", intro)
+        self.assertIn("stay-safe found 4 findings.", intro)
         self.assertIn("system policy access", intro)
         self.assertNotIn("risky settings", intro)

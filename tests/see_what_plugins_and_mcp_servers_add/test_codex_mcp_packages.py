@@ -2,6 +2,7 @@ import json
 import subprocess
 import sys
 
+from stay_safe import report as codex_report
 from tests.support import ROOT, ConfigCase, agent_home, closing_line, fixture_pythonpath, section, with_claude_finding_titles
 from tests.see_what_plugins_and_mcp_servers_add.test_mcp_packages import DIGEST
 
@@ -21,7 +22,7 @@ GIT_PACKAGE = "mcp-server-git"
 GIT_SECURITY_MODEL = ("https://github.com/modelcontextprotocol/servers/blob/"
                       "27190e142ff46b7795382ebdb54bff916d751726/src/git/README.md#security-model")
 GIT_ADVICE = "Point the server only at repositories you trust."
-GIT_DOCKER_MODEL = ("The maintainers document that the `mcp/git` image treats every repository "
+GIT_DOCKER_MODEL = ("the maintainers document that the `mcp/git` image treats every repository "
                     "you mount into it as trusted.")
 GIT_DOCKER_SOURCE = f"[Upstream security model]({GIT_SECURITY_MODEL})."
 GIT_DOCKER_ADVICE = "Remove this MCP server's entry from the configuration file to clear this warning."
@@ -59,10 +60,10 @@ class CodexMcpPackageTests(ConfigCase):
             (self.root / ".mcp.json").write_text(json.dumps({"mcpServers": claude_servers}), encoding="utf-8")
         return self.scan_reports(home, both_agents=claude_servers is not None, exit_status=exit_status, options=options)
 
-    def scan_reports(self, home, *, both_agents, exit_status=0, options=()):
+    def scan_reports(self, home, *, both_agents, exit_status=0, options=(), formats=("markdown", "json")):
         outputs = []
         for agent in ("codex", "claude") if both_agents else ("codex",):
-            for fmt in ("markdown", "json"):
+            for fmt in formats:
                 run = subprocess.run(
                     [sys.executable, "-B", "-c", OFFLINE_SCAN, "--agent", agent, "--format", fmt, *options],
                     cwd=self.root, env={"HOME": str(home), "PYTHONPATH": fixture_pythonpath(),
@@ -565,7 +566,7 @@ class CodexMcpPackageTests(ConfigCase):
                             self.assertNotIn("GHSA-6hqx-gqrx-c5r2", warning)
                         if name not in ("unpinned", "range"):
                             self.assertNotIn(selection, warning)
-                        self.assertNotIn("or later", warning)
+                        self.assertNotRegex(warning, r"`2026\.11\.11` or later")
 
     # Why: #1151
     def test_git_docker_trust_guidance_matches_only_recognized_enabled_images(self):
@@ -615,7 +616,9 @@ class CodexMcpPackageTests(ConfigCase):
                     self.assertEqual(risks[0]["advice"], GIT_DOCKER_ADVICE)
                     self.assertIn(explanation, warning_blocks[0])
                     self.assertIn(GIT_DOCKER_SOURCE, warning_blocks[0])
-                    self.assertIn(f"*What to do:* {GIT_DOCKER_ADVICE}", warning_blocks[0])
+                    action = "`enabled = false`" if agent == "codex" else "`disabledMcpjsonServers`"
+                    self.assertRegex(warning_blocks[0], rf"\*What to do:\* [^\n]+{action}")
+                    self.assertNotIn(GIT_DOCKER_ADVICE, warning_blocks[0])
 
     # Why: #1151
     def test_removing_the_reported_git_docker_server_entry_clears_its_warning(self):
@@ -780,3 +783,53 @@ class CodexMcpPackageTests(ConfigCase):
                     line, = [line for line in block.splitlines() if warning_id in line]
                     sentence = "Not affected." if state == "not affected" else "Can't tell because the version isn't pinned."
                     self.assertIn(sentence, line)
+
+    # Why: #1497
+    def test_bundled_git_evidence_and_actions_appear_with_each_servers_startup_finding(self):
+        servers = {
+            "image": {"command": "docker", "args": ["run", "mcp/git"]},
+            "package": {"command": "uvx", "args": [GIT_PACKAGE + "==2026.11.4"]},
+        }
+        codex_md, codex_json, claude_md, claude_json = self.reports(
+            {name: command_server(server["command"], *server["args"]) for name, server in servers.items()},
+            claude_servers=servers,
+        )
+        codex_sarif, claude_sarif = self.scan_reports(self.root / "home", both_agents=True, formats=("sarif",))
+        for prefix, markdown, report, sarif in (
+            ("mcp_servers", codex_md, codex_json, codex_sarif),
+            ("mcpServers", claude_md, claude_json, claude_sarif),
+        ):
+            for name in servers:
+                with self.subTest(agent=prefix, server=name):
+                    entry = f":{prefix}.{name}"
+                    expected = (GIT_DOCKER_MODEL, GIT_SECURITY_MODEL) if name == "image" else (
+                        GIT_ADVISORY, "First patched release for this advisory: `2026.11.11`.", GIT_ADVICE)
+                    matching = [risk for risk in report["risks"] if risk["entry"].endswith(entry)]
+                    warning, = [risk for risk in matching if risk["rule"] == "mcp_read_only_warning"]
+                    exported, = [result["message"]["text"] for result in sarif["runs"][0]["results"]
+                                 if result["ruleId"] == warning["rule"] and
+                                 result["locations"][0]["logicalLocations"][0]["fullyQualifiedName"] == warning["entry"]]
+                    for value in expected:
+                        self.assertIn(value, warning["explanation"] + " " + warning["advice"])
+                        self.assertIn(value, exported)
+                    block, = [block for block in markdown.split("\n\n---\n\n")
+                              if f"{entry}`" in block and "configured_program" in block]
+                    for value in expected:
+                        self.assertIn(value, block)
+                    self.assertIn("mcp_read_only_warning", block)
+                    self.assertNotIn(GIT_DOCKER_ADVICE, markdown)
+
+    # Why: #1497
+    def test_git_guidance_stays_visible_when_the_report_has_no_startup_finding_for_it(self):
+        image = command_server("docker", "run", "mcp/git")
+        package = command_server("uvx", GIT_PACKAGE + "==2026.11.4")
+        path = self.config(BASE + f"\n[mcp_servers.image]\n{image}\n[mcp_servers.package]\n{package}", "config.toml")
+        report = codex_report.inspect([path])
+        self.assertEqual(sum(risk["rule"] == "configured_program" for risk in report["risks"]), 2)
+        report["risks"] = [risk for risk in report["risks"] if risk["rule"] != "configured_program"]
+        markdown = codex_report.render(report)
+        self.assertIn(GIT_DOCKER_SOURCE, markdown)
+        self.assertIn(GIT_DOCKER_ADVICE, markdown)
+        self.assertIn(GIT_ADVISORY, markdown)
+        self.assertIn("First patched release for this advisory: `2026.11.11`.", markdown)
+        self.assertIn(GIT_ADVICE, markdown)

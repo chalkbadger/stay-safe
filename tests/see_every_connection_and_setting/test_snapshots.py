@@ -1,5 +1,5 @@
 from tests.support import ReportRuns
-from tests.support import AUTO_REVIEW_DOCS, ConfigCase
+from tests.support import REVIEWER_UNSET, ConfigCase
 
 
 class SnapshotTests(ReportRuns, ConfigCase):
@@ -17,9 +17,7 @@ class SnapshotTests(ReportRuns, ConfigCase):
                                    'Approval reviewer: not set, with `approval_policy = "never"`, Codex sends no '
                                    "approval requests"],
                                   ["Approval: `on-request` (Codex can ask before commands)",
-                                   "Approval reviewer: not set (the Codex desktop app picks an AI reviewer by default "
-                                   "for accounts with no approval setting or policy; `approvals_reviewer = \"user\"` "
-                                   f"keeps the decision with you, see [Auto-review]({AUTO_REVIEW_DOCS}))"])}
+                                   f"Approval reviewer: not set ({REVIEWER_UNSET[1]})"])}
         user = self.config('approval_policy="never"\nsandbox_mode="read-only"\n', "user.toml")
         project = self.config('approval_policy="on-request"\nsandbox_mode="workspace-write"\n', "project.toml")
         for format_name in ("markdown", "json"):
