@@ -3153,6 +3153,7 @@ Tests: [test_local_mcp_advisories.py](../tests/see_what_plugins_and_mcp_servers_
 - When two advisories match one MCP server, I see a finding with its own source for each. <!-- test_local_mcp_advisories.py::test_local_advisories_cite_two_matching_records_for_one_server -->
 - When my local advisory includes optional catalog source fields, I see the finding with its advisory source. <!-- test_local_mcp_advisories.py::test_local_advisory_accepts_the_catalogs_optional_source_fields -->
 - When my local npm advisory gives a fixed release without an exact pin, I see an inspection gap. <!-- test_local_mcp_advisories.py::test_npm_fixed_release_must_pin_an_exact_version -->
+- When a local advisory gives a fixed release too early to clear its affected range, I see an inspection gap. <!-- test_local_mcp_advisories.py::test_local_fix_must_clear_the_entire_affected_boundary -->
 - When I follow the pin advice for an affected MCP package, the local warning clears on rescan. <!-- test_local_mcp_advisories.py::test_local_advisories_follow_enabled_package_pins_and_cite_each_source -->
 - When the selected file is unusable, Codex and Claude Code report the incomplete local check and still show bundled advisory findings. <!-- test_local_mcp_advisories.py::test_unusable_local_advisories_leave_an_inspection_gap_and_keep_other_results -->
 - I see local advisory summaries as literal text and get an inspection gap for unsafe source links. <!-- test_local_mcp_advisories.py::test_untrusted_advisory_text_is_literal_and_unsafe_sources_are_rejected -->

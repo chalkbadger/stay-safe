@@ -187,6 +187,52 @@ class LocalAdvisoryTests(ConfigCase):
                 self.assertEqual(self.warnings(output), {})
 
     # Why: #1143
+    def test_local_fix_must_clear_the_entire_affected_boundary(self):
+        self.require_no_system_folder()
+        cases = (
+            ("codex", f"npm:{NPM}", "TEST-2026-001", "npx", f"{NPM}@", (
+                ("<2.0.0", "0.5.0", "1.9.0", 2),
+                ("<2.0.0", "2.0.0", "1.9.0", 0),
+                ("<2.0.0", "2.1.0", "1.9.0", 0),
+                ("<=1.9.0", "1.9.0", "1.9.0", 2),
+                ("<=1.9.0", "1.10.0", "1.9.0", 0),
+                ("==1.9.0", "1.8.0", "1.9.0", 2),
+                ("==1.9.0", "1.9.0", "1.9.0", 2),
+                ("==1.9.0", "1.10.0", "1.9.0", 0),
+            )),
+            ("claude", "pypi:sample-notes-mcp", "TEST-2026-002", "uvx", f"{PYPI}==", (
+                ("<2.0.0", "0.5", "1.9", 2),
+                ("<2.0.0", "2.0", "1.9", 0),
+                ("<2.0.0", "2.1", "1.9", 0),
+                ("<=1.9.0", "1.9", "1.9", 2),
+                ("<=1.9.0", "1.10", "1.9", 0),
+                ("==1.9.0", "1.8", "1.9", 2),
+                ("==1.9.0", "1.9", "1.9", 2),
+                ("==1.9.0", "1.10", "1.9", 0),
+            )),
+        )
+        for agent, package, identifier, runner, pin, boundaries in cases:
+            for affected, fixed, old, status in boundaries:
+                with self.subTest(agent=agent, affected=affected, fixed=fixed):
+                    self.configure({
+                        "affected": (runner, pin + old),
+                        "at_fix": (runner, pin + fixed),
+                        "git": ("uvx", "mcp-server-git==2026.11.4"),
+                    })
+                    path = self.select({package: {"warnings": [advisory(identifier, affected, fixed)]}})
+                    output = self.scan(agent, "json", OPTION, path, status=status)
+                    self.assertIn(BUNDLED, output)
+                    warnings = self.warnings(output)
+                    if status == 2:
+                        self.assertIn("Local MCP advisories: unsupported advisory format. "
+                                      "The local advisory check was incomplete.", json.loads(output)["inspection_gaps"])
+                        self.assertEqual(warnings, {})
+                    else:
+                        self.assertEqual(set(warnings), {"affected"})
+                        self.assertIn(f"Pin `{pin + fixed}`", warnings["affected"]["advice"])
+                        self.assertIn(SOURCES[identifier], warnings["affected"]["explanation"])
+
+    # Why: #1143
     def test_unusable_local_advisories_leave_an_inspection_gap_and_keep_other_results(self):
         self.require_no_system_folder()
         self.configure({"git": ("uvx", "mcp-server-git==2026.11.4")})

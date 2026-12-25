@@ -82,7 +82,9 @@ The report cites the record's `source` link. Here is a fictional example.
 Use `npm:` or `pypi:` before the package name and keep the version out of the key.
 Use `==`, `<`, or `<=` before the numeric affected release and give a numeric
 fixed release with no operator. For npm, give all three version components in
-`fixed`. Use a direct public HTTPS link without credentials or a query string.
+`fixed`. For `<`, give a fixed release at or above the boundary. For `<=` or
+`==`, give one above the boundary. Use a direct public HTTPS link without
+credentials or a query string.
 
 See [local advisory evidence](../contracts/claims.md#local-mcp-package-advisories)
 for matching, pin advice and inspection gaps.

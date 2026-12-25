@@ -5,7 +5,7 @@ import re
 from . import chalkbadger_data
 from .claude import NPM_EXACT, NPM_NAME, PYPI_NAME
 from .mcp_read_only import catalog_key
-from .mcp_read_only_warnings import applies, configured_lower_bound, configured_packages
+from .mcp_read_only_warnings import applies, compare_with_release, configured_lower_bound, configured_packages
 from .mcp_warning_versions import parse_boundary
 from .rules import MCP_PACKAGE_ADVISORY
 
@@ -27,17 +27,21 @@ def unique_object(pairs):
 
 
 def valid_warning(row, ecosystem):
-    return (
+    if not (
         isinstance(row, dict) and REQUIRED_FIELDS <= row.keys() <= REQUIRED_FIELDS | OPTIONAL_SOURCES
         and all(chalkbadger_data.text(value) for value in row.values())
         and IDENTIFIER.fullmatch(row["id"])
-        and parse_boundary(row["affected"], affected=True)
+        and (affected := parse_boundary(row["affected"], affected=True))
         and parse_boundary(row["fixed"])
         and (ecosystem != "npm" or NPM_EXACT.fullmatch(row["fixed"]))
         and SOURCE.fullmatch(row["source"])
         and all(SOURCE.fullmatch(row[key]) for key in OPTIONAL_SOURCES & row.keys())
         and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", row["checked"])
-    )
+    ):
+        return False
+    operator, boundary = affected.groups()
+    order = compare_with_release(ecosystem, row["fixed"], boundary)
+    return order == 1 or (operator == "<" and order == 0)
 
 
 def parse(raw):
