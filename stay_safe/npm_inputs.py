@@ -1,4 +1,3 @@
-from contextlib import contextmanager
 import json
 import os
 import re
@@ -44,17 +43,16 @@ class NpmReadBudget:
         return content
 
 
-@contextmanager
-def npm_folder(name, parent=None):
+def directory_manifests(name, label, parent=None):
     folder = open_folder(name, parent)
     try:
         if os.name == "nt":
             from .windows_readers import checked_directory
 
             with checked_directory(folder) as checked:
-                yield checked
+                yield from npm_manifests(checked, label)
         else:
-            yield folder
+            yield from npm_manifests(folder, label)
     finally:
         close_folder(folder)
 
@@ -74,16 +72,28 @@ def npm_entries(folder):
     return sorted(result)
 
 
+def manifest_absent(package):
+    try:
+        folder_entry_metadata("package.json", package)
+    except FileNotFoundError:
+        return True
+    return False
+
+
 def missing_manifest(folder, name):
     try:
-        with npm_folder(name, folder) as package:
-            try:
-                folder_entry_metadata("package.json", package)
-            except FileNotFoundError:
-                return True
+        if os.name == "nt":
+            from .windows_readers import checked_directory
+
+            with checked_directory(folder / name) as package:
+                return manifest_absent(package)
+        package = open_folder(name, folder)
+        try:
+            return manifest_absent(package)
+        finally:
+            close_folder(package)
     except OSError:
-        pass
-    return False
+        return False
 
 
 def npm_manifests(folder, path):
@@ -101,8 +111,7 @@ def npm_manifests(folder, path):
                 continue
             scope = f"{path}/{name}"
             try:
-                with npm_folder(name, folder) as scoped:
-                    yield from npm_manifests(scoped, scope)
+                yield from directory_manifests(name, scope, folder)
             except OSError:
                 yield scope, "The npm scope should be a readable directory without links."
         else:
@@ -113,16 +122,15 @@ def installed_manifests(root):
     path = root / NPM_DIRECTORY
     try:
         path.lstat()
-        with npm_folder(path) as folder:
-            missing = 0
-            for name, reason in npm_manifests(folder, NPM_DIRECTORY):
-                if reason == MISSING:
-                    missing += 1
-                    if missing == 2:
-                        yield NPM_DIRECTORY, "Other installed packages are missing package.json."
-                    if missing > 1:
-                        continue
-                yield name, reason
+        missing = 0
+        for name, reason in directory_manifests(path, NPM_DIRECTORY):
+            if reason == MISSING:
+                missing += 1
+                if missing == 2:
+                    yield NPM_DIRECTORY, "Other installed packages are missing package.json."
+                if missing > 1:
+                    continue
+            yield name, reason
     except FileNotFoundError:
         return
     except OSError:
