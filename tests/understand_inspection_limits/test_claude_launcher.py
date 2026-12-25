@@ -1,8 +1,7 @@
 import json
-import sys
 from unittest import skipUnless
 
-from tests.claude_launcher_support import NativeLauncherFixture
+from tests.claude_launcher_support import NATIVE_PLATFORM, NativeLauncherFixture
 from tests.support import ConfigCase, section
 
 RULE = "claude_code_release_advisory"
@@ -10,7 +9,7 @@ GAP = "Claude Code version is unknown. Check the version in your shell."
 ADVISORY = "GHSA-5j29-h97v-84ch"
 
 
-@skipUnless(sys.platform == "darwin" or sys.platform.startswith("linux"), "native Claude Code launcher")
+@skipUnless(NATIVE_PLATFORM, "native Claude Code launcher")
 class ClaudeLauncherTests(ConfigCase):
     # Why: #1142
     def test_switching_the_launcher_to_the_first_fixed_release_clears_the_warning(self):
@@ -73,16 +72,17 @@ class ClaudeLauncherTests(ConfigCase):
                 fixture.path = [*earlier, fixture.launcher.parent]
                 run, audit = fixture.scan("--format", "json")
                 self.assertEqual(run.returncode, 0, run.stderr)
-                self.assertEqual(audit, {"started": [], "status": 2}, run.stderr)
+                self.assertEqual(audit, {"started": [], "status": 0}, run.stderr)
                 report = json.loads(run.stdout)
-                self.assertEqual(report["inspection_gaps"], [GAP])
+                self.assertEqual(report["launcher_version_gap"], GAP)
+                self.assertEqual(report["inspection_gaps"], [])
                 self.assert_no_finding(report, RULE)
 
         text, audit = fixture.scan()
         self.assertEqual(text.returncode, 0, text.stderr)
-        self.assertEqual(audit, {"started": [], "status": 2}, text.stderr)
+        self.assertEqual(audit, {"started": [], "status": 0}, text.stderr)
         self.assertEqual(text.stdout.count(GAP), 1)
-        self.assertIn(GAP, section(text.stdout, "Claude Code not checked"))
+        self.assertIn(GAP, section(text.stdout, "What the Claude Code report can't see"))
 
     # Why: #1142
     def test_selected_settings_snapshot_omits_the_launcher_check(self):

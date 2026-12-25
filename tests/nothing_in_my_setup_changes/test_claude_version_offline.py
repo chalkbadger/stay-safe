@@ -1,11 +1,10 @@
-import sys
 from unittest import skipUnless
 
-from tests.claude_launcher_support import NativeLauncherFixture
+from tests.claude_launcher_support import NATIVE_PLATFORM, NativeLauncherFixture
 from tests.support import ConfigCase
 
 
-@skipUnless(sys.platform == "darwin" or sys.platform.startswith("linux"), "native Claude Code launcher")
+@skipUnless(NATIVE_PLATFORM, "native Claude Code launcher")
 class ClaudeVersionOfflineTests(ConfigCase):
     # Why: #1142
     def test_scanning_the_native_launcher_reports_the_advisory_without_running_programs_or_network(self):

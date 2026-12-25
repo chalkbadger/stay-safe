@@ -1,13 +1,17 @@
 import os
+import sys
 
 from tests.nothing_in_my_setup_changes.process_support import trapped_run
 from tests.support import ROOT, agent_home
 
 
+NATIVE_PLATFORM = sys.platform == "darwin" or sys.platform.startswith("linux")
+
+
 class NativeLauncherFixture:
-    def __init__(self, root):
+    def __init__(self, root, home=None):
         self.root = root
-        self.home = agent_home(root, claude='{"permissions":{"defaultMode":"default"}}')
+        self.home = home if home is not None else agent_home(root, claude='{"permissions":{"defaultMode":"default"}}')
         self.launcher = self.home / ".local/bin/claude"
         self.launcher.parent.mkdir(parents=True)
         self.versions = self.home / ".local/share/claude/versions"
