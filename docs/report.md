@@ -194,6 +194,7 @@ the JSON report keeps its own order.
 | 3 | Network access, credentials, and connected tools | `kubernetes_mcp_kubeconfig` |
 | 3 | Network access, credentials, and connected tools | `mcp_read_only_warning` |
 | 4 | Something else has to be tampered with first | `configured_program` |
+| 5 | Claude Code release advisory | `claude_code_release_advisory` |
 | Not ranked | Based on Codex's source code and not yet seen in a live run, so stay-safe has no basis to rank these. That does not make them minor. | `self_described_tools`<br>`writable_project_settings` |
 
 ## Entry IDs
@@ -359,6 +360,8 @@ The report's "can't see" section summarizes these limits. In full
   environment network policy, setup scripts and organization policy are outside this scan.
 
 ### Claude Code launch and permissions
+
+- [Native launcher version and advisory check](../harnesses/claude-code.md#native-launcher-version)
 
 - A scan with --config checks the selected files. It leaves Claude Code start-up flags unchecked.
 - Other launch options, such as `--settings`, `--allowedTools` and `--mcp-config`, go unchecked.

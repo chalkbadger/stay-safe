@@ -9,9 +9,9 @@ NATIVE_PLATFORM = sys.platform == "darwin" or sys.platform.startswith("linux")
 
 
 class NativeLauncherFixture:
-    def __init__(self, root, home=None):
+    def __init__(self, root):
         self.root = root
-        self.home = home if home is not None else agent_home(root, claude='{"permissions":{"defaultMode":"default"}}')
+        self.home = agent_home(root, claude='{"permissions":{"defaultMode":"default"}}')
         self.launcher = self.home / ".local/bin/claude"
         self.launcher.parent.mkdir(parents=True)
         self.versions = self.home / ".local/share/claude/versions"

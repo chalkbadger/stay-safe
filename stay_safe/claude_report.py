@@ -3,7 +3,7 @@ import re
 import sys
 from pathlib import Path
 
-from . import chalkbadger_data, claude, claude_startup, mcp_read_only, mcp_read_only_warnings
+from . import chalkbadger_data, claude, claude_launcher, claude_startup, mcp_read_only, mcp_read_only_warnings
 from .claude import (
     AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, BUILT_IN_MCP, COLON_TEXT, CREDENTIAL_NOTE, DISABLE_AUTO_GAP,
     GLOBAL_CONFIG_SOURCE, hook_notes, install_records, LOCAL_MCP_SOURCE, MCP_FILE, McpCoverage,
@@ -18,7 +18,7 @@ from .provenance import (
     fingerprints, GAP, identify, MCP_READ_ONLY_CATALOG, read_catalog, REPOSITORY, source_link,
 )
 from .rules import (
-    ALLOWED_DOMAINS, BRANCH_INCIDENT, BROAD_WRITES, cite, CLAUDE_STARTUP, CREDENTIALS, DELETES, evaluate,
+    ALLOWED_DOMAINS, BRANCH_INCIDENT, BROAD_WRITES, cite, CLAUDE_RELEASE_ADVISORY, CLAUDE_STARTUP, CREDENTIALS, DELETES, evaluate,
     EXCLUDED_COMMANDS, EXTERNAL_IMPORT, FALLBACK, FORKED_SKILL_HOOKS, GLOBAL_INSTRUCTIONS, GOAL_INCIDENT, HIDDEN_INSTRUCTION,
     HOSTS, INSTRUCTED_DATABASE, INSTRUCTED_DELETES, INSTRUCTED_EDITS, INSTRUCTED_ENV_READS,
     INSTRUCTED_NETWORK, INSTRUCTED_PUSHES, KUBERNETES_MCP, MANAGED_SETTINGS_MODE, MCP_READ_ONLY_WARNING,
@@ -78,7 +78,8 @@ AUTO_MCP_ADVICE = ("In auto mode, the classifier can approve MCP write tools wit
 
 def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=None, cloud=False,
             plugin_home=None, mcp_files=(), hosted=False, instructions=(), account_file=None,
-            has_local=False, memory_project=None, unloaded_settings=(), skill_entries=(), project_entries=()):
+            has_local=False, memory_project=None, unloaded_settings=(), skill_entries=(), project_entries=(),
+            check_launcher=False):
     entries, gaps, sources_read = [*project_entries, *skill_entries], list(gaps), []
     http_inputs = claude.HttpHookInputs()
     project_unread = PROJECT_FOLDER_GAP in gaps
@@ -673,6 +674,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     startup_scope, startup_risks, startup_gaps = claude_startup.inspect(discovered)
     risks.extend(startup_risks)
     gaps.extend(startup_gaps)
+    launcher_scope, launcher_risks = claude_launcher.inspect() if check_launcher else ({}, [])
+    risks.extend(launcher_risks)
     report_scope = [*(CLOUD_SCOPE if cloud else SCOPE if discovered else SCOPE[1:]), *startup_scope]
     report_scope.append("The auto memory check reports the settings it reads and includes the scanner's environment "
                         "switch during discovery. Memory files, managed memory settings and Claude Code's `--settings` "
@@ -760,6 +763,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     parent_mcp_note = parent_note(mcp_labels)
     return {"format_version": 3, "harness": HARNESS, "provenance": provenance, "scope": report_scope + read_note + parent_mcp_note,
             "_discovered": discovered,
+            **launcher_scope,
             "_scope_file_notes": read_note + parent_mcp_note,
             "_startup_scope": startup_scope,
             "_local_copy_advice": local_copy_advice,
@@ -861,6 +865,8 @@ def markdown(report, files=None):
         lines += [f"{NO_SETTINGS_READ} See Not checked for the reason.", ""]
     else:
         lines += ["stay-safe found no Claude Code settings file to read.", ""]
+    if launcher_status := report.get("launcher_version_status"):
+        lines += [launcher_status, ""]
     cloud = report.get("_cloud", False)
     user_settings_location = report.get("_user_settings_location", DEFAULT_USER_SETTINGS_LOCATION)
     if cloud:
@@ -916,6 +922,8 @@ def markdown(report, files=None):
             kind = "skill frontmatter"
         elif risk["rule"] == CLAUDE_STARTUP.id:
             kind = "permission mode" if risk["entry"] == claude_startup.LIVE_BYPASS else "start-up option"
+        elif risk["rule"] == CLAUDE_RELEASE_ADVISORY.id:
+            kind = "launcher"
         elif risk["rule"] in (MANAGED_SETTINGS_MODE.id, *WINDOWS_MANAGED_RULES):
             kind = "policy access"
         configured = "; ".join(risk["configured_evidence"])
@@ -1079,6 +1087,8 @@ def markdown(report, files=None):
         lines.append("- Files selected with `--config` are independent snapshots.")
     if report.get("_discovered"):
         lines.extend(f"- {line}" for line in startup_scope if line not in claude_startup.LIMIT)
+    if launcher_gap := report.get("launcher_version_gap"):
+        lines.append(f"- **Not checked:** {launcher_gap}")
     if MANAGED_HELPER_LIMIT in report["scope"]:
         lines.append(f"- {MANAGED_HELPER_LIMIT}")
     lines.extend(f"- {line}" for line in report.get("_scope_file_notes", ()))

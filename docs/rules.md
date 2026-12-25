@@ -29,6 +29,14 @@ Anthropic documents [whole-tool rules](https://github.com/pleaseai/claude-code-d
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+claude_startup_permission_flag+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+claude_startup_permission_flag)
 
+## claude_code_release_advisory
+
+- Settings: [Native launcher version](../harnesses/claude-code.md#native-launcher-version)
+- Incidents: No incident is cited for this release check.
+- Citations support: [GHSA-5j29-h97v-84ch](https://github.com/anthropics/claude-code/security/advisories/GHSA-5j29-h97v-84ch) supplies the affected range and first fixed release.
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+claude_code_release_advisory+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+claude_code_release_advisory)
+
 ## unsandboxed_reads
 
 I35 and I57 happened on Windows. When stay-safe runs on native Windows, the finding says to run Claude Code in WSL2 to get the sandbox.
