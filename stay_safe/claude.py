@@ -1120,10 +1120,10 @@ COMMAND = "command withheld"
 DISABLED = "turned off by disableAllHooks in this file"
 UNREAD_ENABLE = ("disableAllHooks turns off the hooks found, but .claude/settings.local.json, managed settings and "
                  "--settings were not read and could turn them back on.")
-UNREAD_HTTP_LIST = "allowedHttpHookUrls blocks HTTP hooks in the settings checked, but other"
+UNREAD_HTTP_LIST = ("allowedHttpHookUrls blocks HTTP hooks in the settings checked, but other settings that stay-safe "
+                    "didn't combine with these could add patterns: {}.")
 PARTIAL_HTTP_LIST = ("allowedHttpHookUrls blocks some HTTP hooks in the settings checked. See Setup for their locations. "
-                     "Other")
-UNREAD_HTTP_PATTERNS = "settings that stay-safe didn't combine with these could add patterns: {}."
+                     "Other settings that stay-safe didn't combine with these could add patterns: {}.")
 OTHER_HTTP_LISTS = ".claude/settings.local.json, managed settings and --settings"
 PROJECT = "project settings"
 HTTP = "HTTP hook"
@@ -2926,7 +2926,7 @@ def http_hook_allowlist_gap(entries, discovered):
     if True in blocked:
         other = OTHER_HTTP_LISTS if discovered else f"other user and project settings, {OTHER_HTTP_LISTS}"
         message = PARTIAL_HTTP_LIST if False in blocked else UNREAD_HTTP_LIST
-        return f"{message} {UNREAD_HTTP_PATTERNS.format(other)}"
+        return message.format(other)
 
 
 @exclude_account_files

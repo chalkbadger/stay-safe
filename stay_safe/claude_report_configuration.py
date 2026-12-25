@@ -689,6 +689,8 @@ PLUGIN_OWN_GAPS = tuple(text.partition("{0}")[0] for text in (
     PLUGIN_HOOKS_UNREAD, PLUGIN_NO_WRAPPER, PLUGIN_MODULES, PLUGIN_MANIFEST_HOOKS, PLUGIN_MANIFEST_UNREAD,
     PLUGIN_MANIFEST_MCP, PLUGIN_MCP_UNREAD, PLUGIN_MANIFEST_MONITORS, PLUGIN_MONITORS_UNREAD, PLUGIN_MONITORS_MANIFEST_UNREAD,
     PLUGIN_MONITOR_ENTRY, PLUGIN_BIN_UNREAD))
+ALL_HTTP_BLOCKED, SOME_HTTP_BLOCKED = (template.partition("{}")[0] for template in
+                                     (claude.UNREAD_HTTP_LIST, claude.PARTIAL_HTTP_LIST))
 
 
 def gap(text, files, entries, gaps):
@@ -709,10 +711,10 @@ def gap(text, files, entries, gaps):
     elif message.startswith(AUTO_MODE_GAP):
         lead, step = GAPS[AUTO_MODE_GAP]
         lead_step = lead, step + message.removeprefix(AUTO_MODE_GAP)
-    elif message.startswith((claude.UNREAD_HTTP_LIST, claude.PARTIAL_HTTP_LIST)):
+    elif message.startswith((ALL_HTTP_BLOCKED, SOME_HTTP_BLOCKED)):
         detail = message.replace("allowedHttpHookUrls", "`allowedHttpHookUrls`").replace(
             ".claude/settings.local.json", "`.claude/settings.local.json`").replace("--settings", "`--settings`")
-        hooks = "those HTTP hooks" if message.startswith(claude.PARTIAL_HTTP_LIST) else "HTTP hooks"
+        hooks = "those HTTP hooks" if message.startswith(SOME_HTTP_BLOCKED) else "HTTP hooks"
         lead_step = (f"**Not checked: whether {hooks} stay blocked.** {detail}",
                      "Look for `allowedHttpHookUrls` in those settings.")
     elif message.startswith(JSON_STOPPED):
