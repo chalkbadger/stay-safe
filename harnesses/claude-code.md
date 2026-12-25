@@ -282,7 +282,7 @@ For ordinary tool calls outside Code Mode, a synchronous `PreToolUse` HTTP hook 
 
 ### Pre-tool hook failures in bypass mode
 
-For command and HTTP hooks that continue on failure, the usual permission flow described above can let the call run without asking in [bypass mode][mode exceptions]. See [anthropics/claude-code#116910, item 4](https://github.com/anthropics/claude-code/issues/116910) for a reported command-hook case. The scanner uses the same configured bypass-mode check as the [Monitor finding](../contracts/claims.md#claude-code-pre-tool-hooks-that-cannot-rewrite-monitor-commands). See the report evidence for [hook failure wording](../contracts/claims.md#when-a-claude-code-pre-tool-hook-fails-or-times-out) and the [settings edit](../contracts/claims.md#group_claude_report_changes-i-can-see-which-settings-to-change-to-address-claude-code-findings).
+For command and HTTP hooks that continue on failure, the usual permission flow described above can let the call run without asking in [bypass mode][mode exceptions]. Ask rules still prompt for matching calls. See [anthropics/claude-code#116910, item 4](https://github.com/anthropics/claude-code/issues/116910) for a reported command-hook case. The scanner uses the configured bypass-mode check it shares with the [Monitor finding](../contracts/claims.md#claude-code-pre-tool-hooks-that-cannot-rewrite-monitor-commands) independently of that finding's rule checks. See the report evidence for [hook failure wording](../contracts/claims.md#when-a-claude-code-pre-tool-hook-fails-or-times-out) and the [settings edit](../contracts/claims.md#group_claude_report_changes-i-can-see-which-settings-to-change-to-address-claude-code-findings).
 
 ### `PreToolUse` HTTP hook timeouts in Claude Code 2.1.336
 

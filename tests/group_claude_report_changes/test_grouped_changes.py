@@ -35,21 +35,26 @@ class GroupedChangesTests(ConfigCase):
 
     # Why: #1478
     def test_what_to_change_names_the_failing_hook_and_links_its_finding_in_bypass_mode(self):
-        for mode, policy in (("bypassPermissions", {}), ("bypassPermissions", {"onFailure": "block"}),
-                             ("default", {})):
-            with self.subTest(mode=mode, policy=policy):
+        bypass = {"defaultMode": "bypassPermissions"}
+        cases = (
+            (bypass, {}, True), ({**bypass, "deny": ["Monitor"]}, {}, True),
+            (bypass, {"onFailure": "block"}, False), (bypass, {"command": "guard || true"}, False),
+            (bypass, {"async": True}, False), ({"defaultMode": "default"}, {}, False),
+        )
+        for permissions, fields, should_edit in cases:
+            with self.subTest(permissions=permissions, fields=fields):
                 settings = self.home / ".claude"
                 settings.mkdir(exist_ok=True)
-                hook = {"type": "command", "command": "echo crashed >&2; exit 1", **policy}
+                hook = {"type": "command", "command": "echo crashed >&2; exit 1", **fields}
                 (settings / "settings.json").write_text(json.dumps({
-                    "permissions": {"defaultMode": mode}, "skipDangerousModePermissionPrompt": True,
+                    "permissions": permissions, "skipDangerousModePermissionPrompt": True,
                     "hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [hook]}]},
                 }), encoding="utf-8")
                 run = run_home(self.home, cwd=self.root, STAY_SAFE_TEST_NO_NETWORK="1")
                 self.assertEqual((run.returncode, run.stderr), (0, ""))
                 summary = self.change_summary(run.stdout)
                 steps = [line for line in summary.splitlines() if '`"onFailure": "block"`' in line]
-                if mode == "bypassPermissions" and not policy:
+                if should_edit:
                     finding = self.finding_number(run.stdout, "configured_program", "settings-1:hooks")
                     self.assertEqual(len(steps), 1, summary)
                     step, = steps
@@ -57,6 +62,8 @@ class GroupedChangesTests(ConfigCase):
                     self.assertIn("`~/.claude/settings.json`", step)
                     self.assertIn("`hooks.PreToolUse`, matcher group 1, hook 1", step)
                     self.assertTrue(step.endswith(f"Covers [finding {finding}](#claude-code-finding-{finding})."), step)
+                    closing = summary.partition("\n\n")[2]
+                    self.assertNotIn(f"#claude-code-finding-{finding})", closing)
                 else:
                     self.assertEqual(steps, [])
 

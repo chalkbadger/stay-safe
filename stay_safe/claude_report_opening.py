@@ -122,7 +122,8 @@ def changes_markdown(report, risks, files, conditions):
     for finding_number in sorted(links[position] for position in changes["individual_findings"]):
         risk = risks[finding_number - 1]
         details = report.get("_hooks", {}).get(risk["entry"], {})
-        failing = [record for record in details.get("handlers", ()) if record.get("bypass_on_failure")]
+        failing = ([record for record in details.get("handlers", ()) if record.get("bypass_on_failure")]
+                   if "from_plugin" not in details else [])
         if failing:
             source = risk["entry"].partition(":")[0]
             hook_failures.setdefault(source, []).extend(failing)
