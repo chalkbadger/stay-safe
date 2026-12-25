@@ -724,6 +724,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             **mcp_server_tests(entries),
             **mcp_server_withholding(entries, revision),
             "_source_scopes": source_scopes,
+            "_skill_labels": {entry["source"]: entry["facts"]["skill"] for entry in skill_entries},
             "_user_settings_location": user_settings_location,
             "_hooks": {entry["id"]: {key: entry["facts"][key] for key in ("handlers", "allowlist", "project", "from_plugin",
                                                                     "from_project", "plugin_advice", "failure_context",
@@ -965,7 +966,11 @@ def markdown(report, files=None):
         groups.setdefault(note["source"], []).append(f"- {message}")
     for source, note in report.get("cross_session_inbound_defaults", {}).items():
         groups.setdefault(source, []).append(f"- `{claude.INBOUND}`: unset. {note}")
+    skill_labels = report.get("_skill_labels", {})
     for source, entries in groups.items():
+        if source in skill_labels:
+            lines += [f"**Discovered {skill_labels[source]} frontmatter (`{source}`)**", *entries, ""]
+            continue
         where = f"`{files[source]}` (`{source}`)" if source in files else f"`{source}`, the file you passed with `--config`"
         kind = ("Plugin" if source.startswith("plugin-") else "MCP" if (from_mcp_file(source) or source in (USER_MCP_SOURCE, LOCAL_MCP_SOURCE))
                 else "Instruction" if source.startswith(INSTRUCTION_SOURCE.format(""))

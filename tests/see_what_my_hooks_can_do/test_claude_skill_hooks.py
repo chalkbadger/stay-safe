@@ -1,4 +1,8 @@
+import errno
 import json
+from unittest.mock import patch
+
+from stay_safe import claude_skills
 
 from tests.support import agent_home, ConfigCase, run_home, section
 
@@ -64,6 +68,10 @@ class ClaudeSkillHooks(ConfigCase):
                 self.assertIn(phrase, output)
         self.assertIn(UPSTREAM, markdown.stdout)
         self.assertIn("hook-425cfa", markdown.stdout)
+        setup = section(markdown.stdout, "Claude Code setup")
+        for scope in ("user", "project"):
+            self.assertIn(f"Discovered {scope} skill `{scope}-guard` frontmatter", setup)
+        self.assertNotIn("the file you passed with `--config`", setup)
 
     # Why: #1321
     def test_unsupported_and_unreadable_frontmatter_get_scoped_gaps(self):
@@ -104,3 +112,61 @@ class ClaudeSkillHooks(ConfigCase):
         findings = self.findings_for_rule(report, RULE)
         self.assertEqual(len(findings), 1, findings)
         self.assertIn("project skill `project-guard`", findings[0]["explanation"])
+
+    # Why: #1321
+    def test_linked_skill_folders_give_gaps_without_opening_a_skill_file(self):
+        outside = self.root / "private-linked-target"
+        self.skill(outside, "external-guard", f"---\ncontext: fork\n{HOOKS}---\n".encode())
+        self.project_skills.parent.mkdir()
+        self.user_skills.mkdir()
+        linked = self.user_skills / "linked-skill"
+        try:
+            self.project_skills.symlink_to(outside, target_is_directory=True)
+            linked.symlink_to(outside / "external-guard", target_is_directory=True)
+        except OSError as error:
+            if error.errno not in (errno.EPERM, errno.EACCES, errno.ENOSYS, errno.ENOTSUP):
+                raise
+            self.skipTest(f"Directory symlink setup failed: {error}")
+
+        roots = [(self.project, (".claude", "skills"), "project"),
+                 (self.home / ".claude", ("skills",), "user")]
+        with patch.object(claude_skills, "open_input", side_effect=AssertionError("opened a linked skill file")):
+            entries, gaps = claude_skills.inspect(roots)
+        self.assertEqual(entries, [])
+        self.assertEqual(gaps, ["Could not check the Claude Code project skills folder.",
+                                "Could not read `SKILL.md` frontmatter for user skill `linked-skill`."])
+
+    # Why: #1321
+    def test_a_skill_directory_denied_access_leaves_its_sibling_inspected(self):
+        for name in ("locked-guard", "readable-guard"):
+            self.skill(self.project_skills, name, f"---\ncontext: fork\n{HOOKS}---\n".encode())
+        open_folder = claude_skills.open_folder
+
+        def deny_one_folder(name, parent=None):
+            if name == "locked-guard":
+                raise PermissionError(errno.EACCES, "private-error-canary")
+            return open_folder(name, parent)
+
+        roots = [(self.project, (".claude", "skills"), "project")]
+        with patch.object(claude_skills, "open_folder", side_effect=deny_one_folder):
+            entries, gaps = claude_skills.inspect(roots)
+        self.assertEqual(gaps, ["Could not read `SKILL.md` frontmatter for project skill `locked-guard`."])
+        self.assertEqual([entry["facts"]["skill"] for entry in entries], ["project skill `readable-guard`"])
+
+    # Why: #1321
+    def test_discovery_from_a_subdirectory_includes_checkout_root_skills(self):
+        git_dir = self.project / ".git"
+        git_dir.mkdir()
+        (git_dir / "HEAD").write_text("ref: refs/heads/main\n", encoding="utf-8")
+        start = self.project / "nested"
+        self.skill(start / ".claude" / "skills", "nested-guard", f"---\ncontext: fork\n{HOOKS}---\n".encode())
+        self.skill(self.project_skills, "root-guard", f"---\ncontext: fork\n{HOOKS}---\n".encode())
+        self.skill(self.root / ".claude" / "skills", "outside-guard", f"---\ncontext: fork\n{HOOKS}---\n".encode())
+
+        run = run_home(self.home, "--agent", "claude", "--format", "json", cwd=start)
+        report = json.loads(run.stdout)
+        findings = self.findings_for_rule(report, RULE)
+        self.assertEqual(len(findings), 2, findings)
+        for name in ("nested-guard", "root-guard"):
+            self.assertTrue(any(f"project skill `{name}`" in finding["explanation"] for finding in findings))
+        self.assertNotIn("outside-guard", run.stdout)

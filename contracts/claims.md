@@ -2604,6 +2604,10 @@ Tests: [test_claude_skill_hooks.py](../tests/see_what_my_hooks_can_do/test_claud
 - When stay-safe cannot read or interpret a project skill's frontmatter, I see a gap naming the skill. <!-- test_claude_skill_hooks.py::test_unsupported_and_unreadable_frontmatter_get_scoped_gaps -->
 - When the skill directory has a private name, my report withholds it. <!-- test_claude_skill_hooks.py::test_a_private_skill_name_and_frontmatter_stay_out_of_shared_reports -->
 - When the project has a forked skill with hooks and no settings file, I see the warning in default discovery. <!-- test_claude_skill_hooks.py::test_default_discovery_finds_a_project_with_just_a_skill -->
+- The setup lists the frontmatter under the discovered user or project skill name. <!-- test_claude_skill_hooks.py::test_forked_user_and_project_skills_with_hooks_get_guard_advice -->
+- I get inspection gaps for a linked skills root and a linked skill directory. <!-- test_claude_skill_hooks.py::test_linked_skill_folders_give_gaps_without_opening_a_skill_file -->
+- I see an inspection gap naming a project skill whose directory cannot be opened. <!-- test_claude_skill_hooks.py::test_a_skill_directory_denied_access_leaves_its_sibling_inspected -->
+- When I scan from a checkout subdirectory, I see a warning for the configured skill at the checkout root. <!-- test_claude_skill_hooks.py::test_discovery_from_a_subdirectory_includes_checkout_root_skills -->
 
 ### Claude Code pre-tool hooks whose `Edit` rule may miss `Write`
 Tests: [test_edit_if_rule_may_skip_write.py](../tests/see_what_my_hooks_can_do/test_edit_if_rule_may_skip_write.py)
