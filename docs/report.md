@@ -337,7 +337,8 @@ The report's "can't see" section summarizes these limits. In full
   outside this scan.
   It reads `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and `.claude/AGENTS.md` in the current
   folder and above it for instructions not to push, read `.env` files, edit a folder, delete outside the project or use the
-  network, instructions to run programs while skipping review, and instructions restricting direct database changes.
+  network, instructions to run programs while skipping review, and instructions restricting direct database changes,
+  as well as instructions to ask before committing, approving a pull request or acting.
   It checks project instruction files and their imports for hidden text and follows imports up to four hops.
   It skips `~/.claude/CLAUDE.md` when scanning above this folder.
   It skips imported account and credential files. It does not check the remaining settings in `.claude.json`.
@@ -356,7 +357,8 @@ The report's "can't see" section summarizes these limits. In full
   It found the files listed beside their source IDs in the report.
 - Instruction notes use the form “stay-safe read `<files>` for instructions not to push, read `.env` files,
   edit a folder, delete outside the project or use the network, instructions to run programs while skipping
-  review, and instructions restricting direct database changes. It didn't check what else `<it asks or they ask>`
+  review, and instructions restricting direct database changes, as well as instructions to ask before committing,
+  approving a pull request or acting. It didn't check what else `<it asks or they ask>`
   Claude to do; settings, not instructions, decide what Claude Code does without asking.”
 
 ### Claude Code hosted sessions
