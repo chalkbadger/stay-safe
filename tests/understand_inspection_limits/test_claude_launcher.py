@@ -19,7 +19,10 @@ class ClaudeLauncherTests(ConfigCase):
         earlier = self.root / "earlier"
         earlier.mkdir()
         (earlier / "claude").touch()
-        fixture.path.insert(0, earlier)
+        loop = self.root / "loop"
+        loop.mkdir()
+        (loop / "claude").symlink_to("claude")
+        fixture.path[:0] = [earlier, loop]
         affected, _ = fixture.scan("--format", "json")
         self.assertIn(RULE, [risk["rule"] for risk in json.loads(affected.stdout)["risks"]])
         fixture.executable(fixture.versions / "2.1.129")

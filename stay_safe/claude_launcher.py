@@ -23,7 +23,7 @@ def first_executable():
     for folder in search_path.split(os.pathsep):
         path = Path(folder) / "claude"
         try:
-            if stat.S_ISREG(path.stat().st_mode) and os.access(path, os.X_OK):
+            if os.access(path, os.X_OK) and stat.S_ISREG(path.stat().st_mode):
                 return path.absolute()
         except (FileNotFoundError, NotADirectoryError):
             continue
