@@ -195,6 +195,9 @@ class SharedConditions:
         multiple_settings = len(settings) > 1
         off = READ_SANDBOX_CHECK["off"]
         reads = self.for_placement("read")
+        sandbox_on_sources = {source for note, uses in reads
+                              if note != off and note in READ_SANDBOX_CHECK.values()
+                              for _, source in uses}
         auto_notes = {source: note for note, uses in reads if AUTO_BASH_APPROVAL in note for _, source in uses}
         explicit_auto = {entry["source"] for entry in catalog
                          if entry["name"] == "permissions.defaultMode" and entry["observations"][0] == "auto"}
@@ -223,7 +226,7 @@ class SharedConditions:
                     names = list(dict.fromkeys(names))
                     if note == off:
                         note = f"The Bash sandbox is off in {series(names, ' and ')}."
-                        if selected and multiple_settings and set(settings).difference(sources):
+                        if selected and multiple_settings and set(settings).difference(sources, sandbox_on_sources):
                             note += " See Claude Code setup for the sandbox state of the other files."
                     else:
                         note = label_condition(note, names)
