@@ -6,7 +6,7 @@ from tests.support import section
 class ServerSettingsTests(ReportLayoutCase):
     # Why: #347
     def test_fixing_server_switches_one_at_a_time_removes_only_the_completed_edits(self):
-        settings = ('approval_policy = "on-request"\nsandbox_mode = "read-only"\n'
+        settings = ('approval_policy = "on-request"\napprovals_reviewer = "user"\nsandbox_mode = "read-only"\n'
                     'shell_environment_policy.inherit = "none"\n'
                     '[mcp_servers.docs]\ncommand = "fixture-program"\nenabled = {}\n'
                     '[mcp_servers.calendar]\nurl = "https://fixture.invalid"\nenabled = {}\n')
@@ -72,7 +72,7 @@ class ServerSettingsTests(ReportLayoutCase):
 
     # Why: #347
     def test_rejected_server_header_opens_with_the_edit_and_counts_once(self):
-        settings = ('approval_policy = "on-request"\nsandbox_mode = "read-only"\n'
+        settings = ('approval_policy = "on-request"\napprovals_reviewer = "user"\nsandbox_mode = "read-only"\n'
                     'shell_environment_policy.inherit = "none"\n[mcp_servers."team.git"]\n'
                     'command = "fixture-program"\nhttp_headers = { Accept = "private-value" }\n')
         run = self.run_cli(settings)
@@ -90,7 +90,7 @@ class ServerSettingsTests(ReportLayoutCase):
 
     # Why: #347
     def test_fixing_only_the_header_keeps_the_folder_question_and_reveals_the_program(self):
-        settings = ('approval_policy = "on-request"\nshell_environment_policy.inherit = "none"\n'
+        settings = ('approval_policy = "on-request"\napprovals_reviewer = "user"\nshell_environment_policy.inherit = "none"\n'
                     '[mcp_servers.git]\ncommand = "fixture-program"\n')
         for header, counts, total in (("http_headers = {}\n", "1 config problem, 0 findings", 0),
                                       ("", "2 findings", 2)):
@@ -112,7 +112,7 @@ class ServerSettingsTests(ReportLayoutCase):
 
     # Why: #347
     def test_only_the_file_with_the_rejected_header_gets_the_repair_first_instruction(self):
-        settings = 'approval_policy = "on-request"\nshell_environment_policy.inherit = "none"\n'
+        settings = 'approval_policy = "on-request"\napprovals_reviewer = "user"\nshell_environment_policy.inherit = "none"\n'
         broken = self.config(settings + '[mcp_servers.git]\ncommand = "fixture-program"\nhttp_headers = {}\n', "a.toml")
         valid = self.config(settings, "b.toml")
         for paths in ([broken, valid], [valid, broken]):

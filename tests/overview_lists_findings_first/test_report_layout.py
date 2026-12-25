@@ -53,13 +53,13 @@ class ReportLayoutTests(ReportLayoutCase):
         self.assertIn("2 findings, 0 things not checked.", findings_only.stdout.splitlines())
         self.assertNotIn(EMPTY_FINDINGS, section(findings_only.stdout, "Findings"))
         self.assertEqual(section(findings_only.stdout, "Not checked"), EMPTY_GAPS)
-        gaps_only = self.run_cli('approval_policy = "on-request"\nshell_environment_policy = { inherit = "none" }\n')
+        gaps_only = self.run_cli('approval_policy = "on-request"\napprovals_reviewer = "user"\nshell_environment_policy = { inherit = "none" }\n')
         self.assertIn("0 findings, 1 thing not checked.", gaps_only.stdout.splitlines())
         self.assertEqual(section(gaps_only.stdout, "Findings"), EMPTY_FINDINGS)
         self.assertNotIn(EMPTY_GAPS, section(gaps_only.stdout, "Not checked"))
         home = self.root / "codex-home"
         home.mkdir()
-        (home / "config.toml").write_text('approval_policy = "on-request"\nsandbox_mode = "read-only"\n'
+        (home / "config.toml").write_text('approval_policy = "on-request"\napprovals_reviewer = "user"\nsandbox_mode = "read-only"\n'
                                           'shell_environment_policy = { inherit = "none" }\n')
         (home / "hooks.json").write_text("{}")
         runs = [run_home(self.root, "--format", f, CODEX_HOME=str(home)) for f in ("json", "markdown")]

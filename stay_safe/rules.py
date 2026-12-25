@@ -44,6 +44,14 @@ WORKSPACE_WRITES = Rule(
 )
 
 
+CODEX_AI_APPROVAL_REVIEWER = Rule(
+    "codex_ai_approval_reviewer",
+    "Repository text can steer Codex's AI reviewer into approving a command outside the sandbox.",
+    ("injection-05c9ba",),
+    "For repositories you don't control, set " '`approvals_reviewer = "user"` so you can decide on requests yourself.',
+)
+
+
 PROCESSES = Rule("unsandboxed_processes",
                  "In auto mode, Claude could run a command outside the Bash sandbox without asking and stop other "
                  "programs, even ending your desktop session.",
@@ -307,6 +315,7 @@ RULES = (
     Rule("commands_without_prompts",
          "Permitted commands run without asking; injected or mistaken instructions could execute code.",
          ("I2", "I3", "I24")),
+    CODEX_AI_APPROVAL_REVIEWER,
     CLAUDE_STARTUP,
     BACKGROUND_BYPASS,
     CLAUDE_RELEASE_ADVISORY,

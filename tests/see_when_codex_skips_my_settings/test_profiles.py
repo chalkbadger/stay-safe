@@ -4,7 +4,7 @@ from tests.support import INLINE_OVERRIDE, SELECTOR_GAP, TABLES_GAP
 from tests.support import ConfigCase, closing_line, copy_checkout, run_checkout, section
 
 
-BASE = 'approval_policy="on-request"\nsandbox_mode="read-only"\nshell_environment_policy.inherit="none"\n'
+BASE = 'approval_policy="on-request"\napprovals_reviewer="user"\nsandbox_mode="read-only"\nshell_environment_policy.inherit="none"\n'
 
 
 class ProfileTests(ConfigCase):

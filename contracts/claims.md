@@ -413,7 +413,7 @@ Tests: [test_approvals_reviewer.py](../tests/see_every_connection_and_setting/te
 - With `on-request` and `auto_review` or `guardian_subagent`, Markdown and JSON say an AI reviewer answers requests. <!-- test_approvals_reviewer.py::test_an_ai_reviewer_answers_requests_instead_of_me -->
 - Setting `approvals_reviewer = "auto_review"` adds no unread-setting item in Markdown, JSON or SARIF. <!-- test_approvals_reviewer.py::test_a_recognized_reviewer_is_not_listed_as_an_unread_setting -->
 - With `on-request` and `user`, the reviewer line says Codex asks me, without a desktop-app note. <!-- test_approvals_reviewer.py::test_the_user_reviewer_says_codex_asks_me -->
-- With `on-request` and no reviewer set, the reviewer line explains the desktop app's AI default and links its docs. <!-- test_approvals_reviewer.py::test_without_the_setting_the_report_explains_the_desktop_default -->
+- With `on-request` and no reviewer set, the reviewer line explains the CLI default from Codex 0.180.0 for eligible workspace-write sessions. <!-- test_approvals_reviewer.py::test_without_the_setting_the_report_explains_the_cli_default -->
 - With `never` and `auto_review`, `user` or no reviewer, the report doesn't say who answers requests. <!-- test_approvals_reviewer.py::test_with_approval_never_the_report_does_not_say_the_reviewer_answers -->
 - With `approvals_reviewer = "human"` or `1`, Problems in your config file names `approvals_reviewer` and withholds the value. <!-- test_approvals_reviewer.py::test_another_reviewer_value_is_a_config_problem -->
 
@@ -1073,11 +1073,11 @@ Tests: [test_codex_requirement_blocks.py](../tests/understand_inspection_limits/
 ### What a Codex check rules out
 Tests: [test_ruled_out.py](../tests/understand_inspection_limits/test_ruled_out.py)
 
-- With `on-request` and a restricted sandbox, "Ruled out" says Codex asks before leaving the sandbox. <!-- test_ruled_out.py::test_on_request_with_a_restricted_sandbox_rules_out_commands_without_prompts -->
+- With `on-request`, a restricted sandbox and `approvals_reviewer = "user"`, "Ruled out" says Codex asks before leaving the sandbox. <!-- test_ruled_out.py::test_on_request_with_a_restricted_sandbox_rules_out_commands_without_prompts -->
 - With `never` or `danger-full-access`, I get the `commands_without_prompts` finding instead. <!-- test_ruled_out.py::test_on_request_with_a_restricted_sandbox_rules_out_commands_without_prompts -->
 - With a `read-only` or `workspace-write` sandbox, "Ruled out" says the sandbox limits writes. <!-- test_ruled_out.py::test_a_restricted_sandbox_rules_out_unrestricted_filesystem -->
 - With `danger-full-access`, I get the `unrestricted_filesystem` finding instead. <!-- test_ruled_out.py::test_a_restricted_sandbox_rules_out_unrestricted_filesystem -->
-- "Ruled out" says an MCP server set to `prompt` asks before each call. <!-- test_ruled_out.py::test_a_prompting_mcp_server_rules_out_automatic_tools -->
+- With the user reviewer, "Ruled out" says an MCP server set to `prompt` asks before each call. <!-- test_ruled_out.py::test_a_prompting_mcp_server_rules_out_automatic_tools -->
 - When the legacy sandbox warns about credential reads, "Ruled out" still says my MCP server set to `prompt` asks before each call. <!-- test_ruled_out.py::test_credential_read_warning_keeps_the_relay_approval_ruled_out -->
 - Setting that server or one of its tools to `approve` gives the `automatic_tools` finding. <!-- test_ruled_out.py::test_a_prompting_mcp_server_rules_out_automatic_tools -->
 - With `auto`, the server off, or `approval_policy = "never"`, nothing says its tools ask. <!-- test_ruled_out.py::test_a_prompting_mcp_server_rules_out_automatic_tools -->
@@ -1092,8 +1092,8 @@ Tests: [test_ruled_out.py](../tests/understand_inspection_limits/test_ruled_out.
 - A profile file whose name can't be shared gets the item with its name withheld. <!-- test_ruled_out.py::test_a_profile_file_beside_the_config_is_named_and_blocks_its_statements -->
 - With a profile file, Markdown and JSON give no ruled-out statements and don't claim a complete check. <!-- test_ruled_out.py::test_a_profile_file_beside_the_config_is_named_and_blocks_its_statements -->
 - A `notes.toml` beside `config.toml` leaves the ruled-out statements in place. <!-- test_ruled_out.py::test_a_profile_file_beside_the_config_is_named_and_blocks_its_statements -->
-- With `approvals_reviewer` left out, both asking lines say the desktop app may send requests to an AI reviewer. <!-- test_ruled_out.py::test_a_reviewer_left_out_says_the_desktop_app_may_send_requests_to_an_ai_reviewer -->
-- Markdown and JSON both show that sentence, and `approvals_reviewer = "user"` leaves it out. <!-- test_ruled_out.py::test_a_reviewer_left_out_says_the_desktop_app_may_send_requests_to_an_ai_reviewer -->
+- In Markdown and JSON, a workspace-write file with no reviewer set keeps its sandbox line and drops both asking lines. A separate file with the user reviewer keeps its asking lines. <!-- test_ruled_out.py::test_an_omitted_reviewer_drops_both_asking_lines_in_its_own_snapshot -->
+- With `on-request` and `read-only`, leaving the reviewer unset keeps the sandbox line and both asking lines in Markdown and JSON. <!-- test_ruled_out.py::test_read_only_with_an_omitted_reviewer_keeps_the_asking_lines -->
 - Two selected files get the separate-snapshots line, even when one isn't valid TOML or is a folder. <!-- test_ruled_out.py::test_two_selected_files_are_called_separate_snapshots_when_one_cannot_be_read -->
 - One selected file gets no separate-snapshots line. <!-- test_ruled_out.py::test_two_selected_files_are_called_separate_snapshots_when_one_cannot_be_read -->
 - Gaps about stay-safe itself, such as its revision, leave the ruled-out statements in place. <!-- test_ruled_out.py::test_gaps_about_stay_safe_itself_leave_the_statements -->
@@ -2073,6 +2073,15 @@ Tests: [tests/see_project_launches_with_checks_off/](../tests/see_project_launch
 ## [see_what_the_sandbox_stops] I see what my sandbox actually stops.
 Issue: https://github.com/chalkbadger/stay-safe/issues/795
 Tests: [tests/see_what_the_sandbox_stops/](../tests/see_what_the_sandbox_stops/)
+
+### Codex AI review for commands outside the sandbox
+
+Tests: [test_codex_approval_reviewer.py](../tests/see_what_the_sandbox_stops/test_codex_approval_reviewer.py)
+
+- With `approval_policy = "on-request"`, an AI reviewer setting or an omitted reviewer in a workspace-write sandbox gives one finding in each format. It cites `injection-05c9ba` and advises setting `approvals_reviewer = "user"` for repositories I don't control. When the reviewer is omitted, the finding names Codex 0.180.0. <!-- test_codex_approval_reviewer.py::test_ai_review_warns_and_gives_the_human_reviewer_edit_in_every_format -->
+- With the user reviewer or `approval_policy = "never"`, I get no reviewer finding. <!-- test_codex_approval_reviewer.py::test_human_review_or_no_approval_requests_produces_no_reviewer_finding -->
+- With `on-request` and a configured `read-only` or `danger-full-access` sandbox, I get a finding for either AI reviewer spelling and none if I omit the reviewer or select `user`. <!-- test_codex_approval_reviewer.py::test_only_the_omitted_reviewer_observes_known_sandbox_exclusions -->
+- If the file does not establish the sandbox mode, the omitted-reviewer finding describes the default for eligible workspace-write sessions. <!-- test_codex_approval_reviewer.py::test_unknown_sandbox_keeps_a_conditional_default_warning -->
 
 ### Claude Code commands that run unsandboxed when the sandbox can't start
 Tests: [test_sandbox_fallback.py](../tests/see_what_the_sandbox_stops/test_sandbox_fallback.py)
