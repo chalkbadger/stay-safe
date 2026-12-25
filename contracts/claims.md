@@ -1954,6 +1954,10 @@ Tests: [tests/see_project_launches_with_checks_off/](../tests/see_project_launch
 - Ordinary commands and unrelated mentions do not give a launch finding. `test_project_scripts.py::test_ordinary_commands_and_unrelated_flag_mentions_give_no_finding`
 - A scan from a subfolder locates the project-root script. `test_project_scripts.py::test_package_script_in_repository_root_is_checked_from_subfolder`
 - The report names unreadable project inputs under Not checked. `test_project_scripts.py::test_unreadable_project_inputs_have_gaps_without_parser_details`
+- When a package script or recipe starts a local shell script, both scanners show the checks-off launch's line and repair there. `test_referenced_scripts.py::test_referenced_scripts_show_location_and_repair_in_both_scanners`
+- Both scanners name unreadable, out-of-bound and nested references under Not checked. `test_referenced_scripts.py::test_unreadable_and_nested_references_show_named_gaps_in_both_scanners`
+- A script reached through a file or directory link gives a gap. `test_referenced_scripts.py::test_references_through_links_give_gaps_without_launch_findings`
+- The scan reads the named shell script and leaves an unreferenced script unopened. `test_referenced_scripts.py::test_scan_reads_referenced_files_without_opening_unreferenced_scripts`
 
 ## [see_what_the_sandbox_stops] I see what my sandbox actually stops.
 Issue: https://github.com/chalkbadger/stay-safe/issues/795
