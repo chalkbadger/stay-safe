@@ -2109,6 +2109,8 @@ class SettingsReader(Reader):
             self.add([name], "program", observations, facts)
 
     def handlers(self, value, *, settings_file=False, disabled=False):
+        from .project_launches import hook_command
+
         if not isinstance(value, dict):
             self.gap("hooks is not an object of hook events; its hooks were not evaluated.")
             return []
@@ -2140,6 +2142,10 @@ class SettingsReader(Reader):
                         if (settings_file and handler["type"] == "command" and "args" not in handler
                                 and prismor_installer_command(handler["command"], self.project_folder)):
                             record["prismor_installer"] = True
+                        if handler["type"] == "command" and "shell" not in bad:
+                            launches, references = hook_command(handler["command"], handler.get("args"), claude=True)
+                            if launches or references:
+                                record["hook_launches"] = launches, references
                         if self.collect_hook_scripts and handler["type"] == "command" and "args" not in handler:
                             record["script_command"] = handler["command"]
                         if (self.scope == "project" and event == "SessionStart" and handler["type"] == "command"

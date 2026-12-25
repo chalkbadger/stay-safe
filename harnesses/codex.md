@@ -425,7 +425,7 @@ the configured sandbox and leaves web search, MCP servers, apps and runtime over
 ## Codex projects marked untrusted
 
 - A file can mark a project `trust_level = "untrusted"` under `[projects."<path>"]`. A source-level report on codex-cli 0.167.0, [openai/codex#68473](https://github.com/openai/codex/issues/68473), says Codex then skips the project's `config.toml` and `AGENTS.md` but still loads its `.codex/skills` and `.agents/skills` into the developer instructions (reported, not verified).
-- See [report guidance for projects marked untrusted](../contracts/claims.md#codex-projects-marked-untrusted). The scan leaves skills unopened.
+- See [report guidance for projects marked untrusted](../contracts/claims.md#codex-projects-marked-untrusted). The project skill scan checks [literal launch instructions and script references](../contracts/claims.md#see_project_launches_with_checks_off-i-see-where-project-scripts-request-agent-launches-with-checks-off).
 
 ## Codex hooks that fail
 
@@ -448,7 +448,7 @@ Checked against openai/codex at `3d86e43b075adeba2193ec5c22ac92f55afd82e6` for [
 - Codex compares that hash with the `trusted_hash` saved for the hook: the same hash is trusted, a different one is modified, and none is untrusted; managed hooks need no approval ([status][hook-trust-check]). It runs trusted and managed hooks and skips untrusted and modified ones, unless hook trust is bypassed ([gate][hook-trust]).
 - So a project's hooks, and any project script they run, come from the branch that's checked out. A branch that changes a hook's script but keeps its entry runs the new script under your earlier approval. A branch that changes the entry makes the hook modified, and Codex skips it until you approve it again. [openai/codex#68409](https://github.com/openai/codex/issues/68409) reports the same (reported, not verified).
 - See [branch notes for project `config.toml`](../contracts/claims.md#codex-project-hooks-after-a-branch-checkout) and [branch notes for project `hooks.json`](../contracts/claims.md#codex-hooks-in-a-selected-hooksjson). JSON carries the sentence in `branch_note`.
-- The report gives no step to review a branch with project hooks off: stay-safe found no documented Codex switch for that. It doesn't check whether a script changed since you approved its hook.
+- The report gives no step to review a branch with project hooks off: stay-safe found no documented Codex switch for that. It doesn't check whether a script changed since you approved its hook. Codex supplies [the working directory of the turn or tool environment][hook-command-cwd]. The [launch scan](../contracts/claims.md#see_project_launches_with_checks_off-i-see-where-project-scripts-request-agent-launches-with-checks-off) can follow a literal absolute script path inside an explicitly selected workspace.
 
 ## Codex hooks in a selected `hooks.json`
 
@@ -708,6 +708,7 @@ observations, not source readings. The environment Check lists variable names wi
 [hook-pre-tool-parse]: https://github.com/openai/codex/blob/93fa3c4db59f6e85703253ce68cd54c8fac4f958/codex-rs/hooks/src/events/pre_tool_use.rs#L216-L322
 [hook-pre-tool-output]: https://github.com/openai/codex/blob/93fa3c4db59f6e85703253ce68cd54c8fac4f958/codex-rs/hooks/src/engine/output_parser.rs#L444-L475
 [hook-pre-tool-universal]: https://github.com/openai/codex/blob/93fa3c4db59f6e85703253ce68cd54c8fac4f958/codex-rs/hooks/src/engine/output_parser.rs#L372-L382
+[hook-command-cwd]: https://github.com/openai/codex/blob/93fa3c4db59f6e85703253ce68cd54c8fac4f958/codex-rs/core/src/hook_runtime.rs#L242-L252
 [hook-block-async]: https://github.com/openai/codex/blob/93fa3c4db59f6e85703253ce68cd54c8fac4f958/codex-rs/hooks/src/engine/discovery.rs#L694-L713
 [hook-pre-tool-stop]: https://github.com/openai/codex/blob/93fa3c4db59f6e85703253ce68cd54c8fac4f958/codex-rs/core/src/hook_runtime.rs#L284-L304
 [hook-mcp-empty]: https://github.com/openai/codex/blob/93fa3c4db59f6e85703253ce68cd54c8fac4f958/codex-rs/hooks/src/engine/discovery.rs#L815-L824

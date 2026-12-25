@@ -42,8 +42,8 @@ finally:
 
 
 class PluginReadTests(ConfigCase):
-    # Why: #545
-    def test_a_plugin_scan_opens_only_the_five_plugin_files_and_starts_no_process(self):
+    # Why: #545, #1466
+    def test_a_plugin_scan_reads_its_configuration_and_referenced_hook_script_without_starting_a_process(self):
         enabled = {"decoy@market": True, "linked@market": True}
         home = agent_home(self.root, claude=json.dumps({"permissions": {"defaultMode": "default"},
                                                         "enabledPlugins": enabled}))
@@ -96,7 +96,7 @@ class PluginReadTests(ConfigCase):
         missing_system_folder = {"darwin": {"Library"}, "linux": {"etc"}}.get(sys.platform, set())
         self.assertEqual(beside, missing_system_folder | {
             "cache", "market", "decoy", "linked", "1.0.0", "hooks", "hooks.json",
-            ".claude-plugin", "plugin.json", ".mcp.json", "monitors", "monitors.json", "bin",
+            ".claude-plugin", "plugin.json", ".mcp.json", "monitors", "monitors.json", "bin", "run.sh",
         })
 
 

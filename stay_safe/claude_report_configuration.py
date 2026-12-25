@@ -24,6 +24,7 @@ from .instructions import (
     IMPORT_UNREAD, INSTRUCTION_UNREAD, outside_place, RECOGNIZED, UTF16_INSTRUCTION_ADVICE,
     within as path_within,
 )
+from .project_launches import PROJECT_UNREAD
 from .rules import (
     BACKGROUND_BYPASS, BROAD_WRITES, LEGACY_MANAGED_SETTINGS, MANAGED_SETTINGS_MODE, PROJECT_MEMORY, TRUST_INCIDENT,
     USER_MANAGED_SETTINGS,
@@ -786,6 +787,8 @@ ALL_HTTP_BLOCKED, SOME_HTTP_BLOCKED = (template.partition("{}")[0] for template 
 
 
 def gap(text, files, entries, gaps, mode_edits=None, *, share_encoding_advice=False, load_notes=None):
+    if text.startswith(PROJECT_UNREAD.partition("{}")[0]):
+        return f"**Not checked: {text}**"
     if text == CRONTAB:
         return f"**Not checked:** {text}"
     if text.startswith(chalkbadger_data.GAP_PREFIX):

@@ -3,7 +3,7 @@ import re
 import sys
 from pathlib import Path
 
-from . import chalkbadger_data, claude, claude_launcher, claude_startup, mcp_advisories, mcp_read_only, mcp_read_only_warnings
+from . import chalkbadger_data, claude, claude_launcher, claude_skills, claude_startup, mcp_advisories, mcp_read_only, mcp_read_only_warnings
 from .claude import (
     AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, BUILT_IN_MCP, COLON_TEXT, CREDENTIAL_NOTE, DISABLE_AUTO_GAP,
     GLOBAL_CONFIG_SOURCE, hook_notes, install_records, LOCAL_MCP_SOURCE, MCP_FILE, McpCoverage,
@@ -11,13 +11,13 @@ from .claude import (
     TRUST_KEY, TRUST_SOURCE, USER_MCP_SOURCE,
 )
 from .instructions import (
-    HIDDEN_TEXT_ADVICE, INSTRUCTION_SOURCE, OTHER_INSTRUCTIONS, unreviewed_program_explanation,
+    HIDDEN_TEXT_ADVICE, INSTRUCTION_SOURCE, OTHER_INSTRUCTIONS, read_instruction, unreviewed_program_explanation,
+)
+from .project_launches import (
+    AUTO_SCRIPT_SCOPE, GEMINI_SETTINGS, LAUNCH_ACCESS, SCRIPT_ALLOWANCE, ScriptReferences,
+    describe_gemini_signature, describe_launch, hook_launches, launch_entries,
 )
 from .launcher_guard import LOCAL_SETUP
-from .project_launches import (
-    AUTO_SCRIPT_SCOPE, GEMINI_SETTINGS, LAUNCH_ACCESS, SCRIPT_ALLOWANCE, describe_gemini_signature, describe_launch,
-    launch_entries,
-)
 from .scheduled_launches import CRONTAB
 from .provenance import (
     fingerprints, GAP, identify, MCP_READ_ONLY_CATALOG, read_catalog, REPOSITORY, source_link,
@@ -85,11 +85,66 @@ AUTO_MCP_ADVICE = ("In auto mode, the classifier can approve MCP write tools wit
 SETTINGS_MAY_NOT_LOAD = claude.NULL_PROXY_PORT_GAP
 
 
+def hook_launch_entries(hook, label, references, gaps, *, project=None, conditions=()):
+    facts = hook["facts"]
+    if facts.get("kind") != "command":
+        return []
+    roots = {}
+    if project is not None:
+        root, prefix = project
+        roots["CLAUDE_PROJECT_DIR"] = root, prefix
+    if plugin := facts.get("hook_launch_root"):
+        roots["CLAUDE_PLUGIN_ROOT"] = plugin, hook["source"] + "/"
+    hooks = []
+    for handler in facts["handlers"]:
+        if not (launch := handler.get("hook_launches")):
+            continue
+        _, detail = claude.hook_state(handler, facts.get("hook_switch", False))
+        notes = list(conditions)
+        if detail:
+            notes.append(detail[0].upper() + detail[1:])
+        if facts.get("project") or facts.get("from_project"):
+            notes.append("Subject to project trust")
+        if facts.get("from_plugin"):
+            notes.append("Requires the plugin to be enabled")
+        if hook.get("state_note"):
+            notes.append(hook["state_note"].rstrip("."))
+        event, group, position = (handler[key] for key in ("event", "group", "position"))
+        key = f"`hooks.{event}` group {group}, hook {position}"
+        hooks.append((key, *launch, ". ".join(notes), roots))
+    return hook_launches(hook["id"], label, hooks, references, gaps)
+
+
+def managed_hook_launches(documents, resolution, references, gaps, project):
+    entries = []
+    for position, document in enumerate(documents, 1):
+        if not document.data or document.source == claude.MANAGED_MCP_SOURCE or "hooks" not in document.data:
+            continue
+        source = f"managed-hooks-{position}"
+        reader = claude.SettingsReader(source)
+        reader.add_hooks(document.data["hooks"])
+        label = document.source if document.source in {"HKLM", "HKCU"} else document.path.name
+        chosen = next((source for source in resolution.chosen if source.data.get("hooks") is document.data["hooks"]), None)
+        if chosen is None and not resolution.uncertain:
+            condition = "This managed hook block is overridden by the policy sources inspected"
+        else:
+            condition = f"Managed hook, if the {document.source} policy applies"
+        effective = chosen.data if chosen is not None else document.data
+        switch = claude.managed_boolean(effective.get("disableAllHooks"))
+        if switch is None and "disableAllHooks" in effective:
+            switch = "invalid"
+        for hook in reader.entries:
+            hook["facts"]["hook_switch"] = switch
+            entries.extend(hook_launch_entries(hook, label, references, gaps, project=project, conditions=(condition,)))
+    return entries
+
+
 def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=None, cloud=False,
             plugin_home=None, mcp_files=(), hosted=False, instructions=(), account_file=None,
             has_local=False, memory_project=None, unloaded_settings=(), skill_entries=(), project_entries=(),
-            check_launcher=False, advisories=None):
+            check_launcher=False, advisories=None, launch_references=None):
     entries, gaps, sources_read = [*project_entries, *skill_entries], list(gaps), []
+    references = launch_references if launch_references is not None else ScriptReferences(read_instruction)
     http_inputs = claude.HttpHookInputs()
     project_unread = PROJECT_FOLDER_GAP in gaps
     scopes = list(scopes) + [None] * (len(paths) - len(scopes))
@@ -142,6 +197,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     if any(gap == MCP_PARENTS_UNKNOWN or MCP_PARENT_GAP.fullmatch(gap) for gap in gaps):
         coverage.unread = "a parent .mcp.json"
     plugin_files = {}
+    plugin_skill_roots = []
     source_scopes = {f"settings-{index}": scope for index, scope in enumerate(scopes, 1) if scope}
     if plugin_home is not None and turned_on:
         if os.environ.get("CLAUDE_CODE_PLUGIN_CACHE_DIR"):
@@ -152,7 +208,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             if records is not None:
                 gaps.extend(match_installs(turned_on, records, *plugin_home, marketplaces))
                 found, missing, plugin_files = plugin_hooks(turned_on, entries, discovered_files, source_scopes, coverage,
-                                                           http_inputs, settings_that_may_not_load)
+                                                           http_inputs, settings_that_may_not_load, plugin_skill_roots)
                 entries.extend(found)
                 gaps.extend(gap for gap in missing if gap not in gaps)
     if http_gap := claude.http_hook_allowlist_gap(entries, discovered):
@@ -221,6 +277,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                             "kind": "instruction file", "observations": [label.replace("`", "") + " contains hidden text"],
                             "facts": {HIDDEN_INSTRUCTION.id: True, "label": label}})
         entries.extend(launch_entries(source, name, record.launches, instruction=True))
+        for reference, trigger, root, prefix in record.launch_references:
+            references.add(reference, trigger, root, prefix, scoped=True)
         for line in record.unreviewed_programs:
             entries.append({"id": f"{source}:unreviewed-program-{line}", "source": source, "name": "unreviewed program",
                             "kind": "instruction file", "observations": [f"line {line} asks Claude to skip review"],
@@ -294,6 +352,26 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                         and entry["kind"] in ("allow rule", "ask rule", "deny rule")):
                     entry["state_note"] = " ".join(filter(None, (note, entry.get("state_note"))))
             monitor_permissions.clear()
+    project = None
+    if memory_project is not None:
+        project = memory_project, "../" * len(Path(".").resolve(strict=True).relative_to(memory_project).parts)
+    elif cloud:
+        project = Path(".").resolve(strict=True), ""
+    hook_entries = []
+    for hook in entries:
+        if hook["kind"] != "hook":
+            continue
+        source = hook["source"]
+        label = plugin_files.get(source) or (discovered_files or {}).get(source) or source
+        context = (SETTINGS_MAY_NOT_LOAD.rstrip("."),) if source in settings_that_may_not_load else ()
+        hook_entries.extend(hook_launch_entries(hook, label, references, gaps, project=project, conditions=context))
+    entries.extend(hook_entries)
+    if resolution is not None:
+        entries.extend(managed_hook_launches(documents, resolution, references, gaps, project))
+    for folder, source, plugin in plugin_skill_roots:
+        claude_skills.launch_skills(folder, ("skills",), f"{source}/", plugin, references, entries, gaps,
+                                  condition=f"Requires {plugin} to be enabled", project=project)
+    references.scan(entries, gaps)
     claude.check_hook_scripts(entries)
     memory_environment = discovered and claude.MEMORY_DISABLE_ENV in os.environ
     memory = (auto_memory(entries, paths, scopes, discovered_files, discovered, memory_project)
@@ -948,8 +1026,8 @@ def append_finding_explanation(risk, settings_file_read, cloud):
 
 def markdown(report, files=None, *, launch_context=None):
     from .report import (
-        PLACE, compact_project_finding, compact_project_title, compact_scheduled_launch, count,
-        group_markdown_launches, group_mcp_warnings, launch_access_markdown, launch_markdown,
+        PLACE, compact_project_finding, compact_project_title, compact_scheduled_launch, count, finding_footer_value,
+        group_markdown_launches, group_mcp_warnings, hook_launch_links, launch_access_markdown, launch_markdown,
         launch_markdown_heading, launch_overview_note, local_setup_lines, made_by,
         mcp_server_tests_markdown, mcp_server_withholding_markdown, mcp_warning_details, ordered,
         shared_launch_guidance,
@@ -1040,6 +1118,7 @@ def markdown(report, files=None, *, launch_context=None):
     null_proxy_sources = {source for source, _, message in (gap.partition(": ") for gap in gaps)
                           if message.startswith(claude.NULL_PROXY_PORT_GAP)}
     bypass_version_finding = None
+    launch_links = hook_launch_links(risks, finding_target)
     shared_guidance = shared_launch_guidance(report["risks"], grouped_launches)
     for number, risk in enumerate(risks, 1):
         if risk.get("_gemini_hook_signature") or (shared_guidance and risk["rule"] == PROJECT_LAUNCH.id
@@ -1124,11 +1203,13 @@ def markdown(report, files=None, *, launch_context=None):
         if risk["rule"] == PROJECT_LAUNCH.id:
             kind = risk["_launch_kind"]
             configured = risk["_launch_flags"]
+        if risk["rule"] == "configured_program":
+            lead += launch_links.get(risk["entry"], "")
         warnings = mcp_warnings.get(risk["entry"], ()) if risk["rule"] == "configured_program" else ()
         details, step = mcp_warning_details(warnings, report, step)
         lead = lead.strip()
         footer = "" if number in compact_launches else (
-            f"*Rule {rule} · {kind} `{risk['entry']}` = `{configured}`*")
+            f"*Rule {rule} · {kind} `{risk['entry']}`{finding_footer_value(kind, configured)}*")
         blocks.append("\n\n".join([
             f"### {HARNESS} finding {number}", *filter(None, (lead, evidence)),
             *chalkbadger_data.finding_warning_lines(risk), *details, *filter(None, (step, footer))]))
