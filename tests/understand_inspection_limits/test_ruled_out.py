@@ -317,29 +317,25 @@ class RuledOutTests(ConfigCase):
             self.assertEqual((status, report["inspection_gaps"], len(report["ruled_out"])), (0, [], 3))
             self.assertEqual(report["file_inspection"], "complete for supported fields")
 
-    def test_a_reviewer_left_out_says_the_desktop_app_may_send_requests_to_an_ai_reviewer(self):
-        base = 'approval_policy = "on-request"\nsandbox_mode = "read-only"\n' + QUIET
-        for reviewer, commands, tools in (("", COMMANDS, TOOLS),
-                                          ('approvals_reviewer = "user"\n', COMMANDS_USER, TOOLS_USER)):
-            with self.subTest(reviewer=reviewer):
-                report = self.report(base + reviewer + RELAY.format("prompt"))
-                expected = [("commands_without_prompts", "config-1:approval_policy", commands.format("read-only")),
-                            ("automatic_tools", "config-1:mcp_servers.relay", tools.format("relay")),
-                            ("unrestricted_filesystem", "config-1:sandbox_mode", SANDBOX.format("read-only"))]
-                self.assertEqual(sorted(self.ruled_out(report)), sorted(line(s, r, e) for r, e, s in expected))
-                data = json.loads(render(report, "json"))
-                self.assertEqual(sorted((item["rule"], item["statement"]) for item in data["ruled_out"]),
-                                 sorted((r, plain_words(s)) for r, _, s in expected))
-                if reviewer:
-                    self.assertNotIn("`approvals_reviewer` left out", render(report, "markdown"))
-        user = self.config(base + 'approvals_reviewer = "user"\n', "u.toml")
-        left_out = self.config(base, "n.toml")
-        lines = self.ruled_out(inspect([user, left_out]))
-        asking = [entry for entry in lines if "`commands_without_prompts`" in entry]
-        self.assertEqual(asking, [line(COMMANDS_USER.format("read-only"), "commands_without_prompts",
-                                       "config-1:approval_policy"),
-                                  line(COMMANDS.format("read-only"), "commands_without_prompts",
-                                       "config-2:approval_policy")])
+    # Why: #1032
+    def test_an_omitted_reviewer_drops_both_asking_lines_in_its_own_snapshot(self):
+        base = 'approval_policy = "on-request"\nsandbox_mode = "workspace-write"\n' + QUIET
+        human = self.config(base + 'approvals_reviewer = "user"\n' + RELAY.format("prompt"), "human.toml")
+        omitted = self.config(base + RELAY.format("prompt"), "omitted.toml")
+        report = inspect([human, omitted])
+        sandbox = SANDBOX.format("workspace-write")
+        expected = [
+            ("commands_without_prompts", "config-1:approval_policy", COMMANDS_USER.format("workspace-write")),
+            ("automatic_tools", "config-1:mcp_servers.relay", TOOLS_USER.format("relay")),
+            ("unrestricted_filesystem", "config-1:sandbox_mode", sandbox),
+            ("unrestricted_filesystem", "config-2:sandbox_mode", sandbox),
+        ]
+        self.assertCountEqual(self.ruled_out(report), [line(s, r, e) for r, e, s in expected])
+        data = json.loads(render(report, "json"))
+        self.assertCountEqual(data["ruled_out"],
+                              [{"rule": r, "entry": e, "statement": plain_words(s)} for r, e, s in expected])
+        for output in ("markdown", "plain", "html", "json"):
+            self.assertNotIn("the Codex desktop app may send these requests", render(report, output))
 
     def test_two_selected_files_are_called_separate_snapshots_when_one_cannot_be_read(self):
         snapshots = ("- These files are read as separate snapshots, not combined: Codex may apply several of them "
