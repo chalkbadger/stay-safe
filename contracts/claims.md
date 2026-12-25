@@ -676,6 +676,8 @@ Tests: [test_formats.py](../tests/same_finding_words_in_each_format/test_formats
 - When I scan the report fixtures, each Markdown finding title and opening sentence appears in JSON and SARIF. <!-- test_formats.py::test_all_fixture_opening_sentences_appear_in_json_and_sarif -->
 - When I scan the report fixtures, each sentence of a finding's JSON title and explanation and of its SARIF message appears in its Markdown finding, apart from the named repeats Markdown shares. <!-- test_formats.py::test_all_exported_fixture_finding_sentences_appear_in_markdown -->
 - With a startup hook and a pre-tool hook together, I see the startup output warning once in the hook finding in Markdown, JSON and SARIF. <!-- test_formats.py::test_mixed_hooks_report_the_startup_output_warning_once -->
+- With one Claude Code pre-tool hook, I read the same hook finding words and see where to edit it in Markdown, JSON and SARIF. <!-- test_formats.py::test_single_pretool_hook_finding_uses_the_same_words_in_exports -->
+- With two deciding hooks and a startup hook, I read the same decision and startup output warnings and see where to edit the hooks in Markdown, JSON and SARIF. <!-- test_formats.py::test_two_pretool_hooks_and_startup_hook_finding_use_the_same_words_in_exports -->
 - When I compare auto and bypass settings, the Bash file access finding has the same title in Markdown, JSON and SARIF. <!-- test_formats.py::test_auto_and_bypass_snapshot_labels_stay_outside_exported_titles -->
 
 ## [findings_say_what_to_do] Each finding explains what is wrong and what I can do.
