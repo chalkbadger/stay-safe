@@ -822,6 +822,17 @@ Tests: [test_claude_trust_advice.py](../tests/findings_say_what_to_do/test_claud
 Issue: https://github.com/chalkbadger/stay-safe/issues/97
 Tests: [tests/understand_inspection_limits/](../tests/understand_inspection_limits/)
 
+### Local launcher guard setup
+Tests: [test_launcher_guard.py](../tests/understand_inspection_limits/test_launcher_guard.py)
+
+- When I have either or both default guard markers, Setup names what it found and says that launch handling still needs checking in the Codex and Claude Code reports. <!-- test_launcher_guard.py::test_setup_names_the_markers_found_and_the_launch_check_limit -->
+- A combined scan gives me a guard observation in each report without opening the executable, starting a program or reaching the network. <!-- test_launcher_guard.py::test_reporting_a_guard_file_does_not_open_it_or_start_anything -->
+- An edited startup block or a block in an unsupported startup file gives no guard observation. <!-- test_launcher_guard.py::test_setup_omits_lookalikes_and_markers_outside_the_default_layout -->
+- When a default marker path is symlinked or a startup file exceeds the read limit or is not UTF-8, Not checked lists the affected candidates and Setup keeps the markers it could verify. <!-- test_launcher_guard.py::test_setup_reports_unchecked_candidates_and_keeps_verified_markers -->
+- A block in `.zprofile` or `.bash_profile` gives me a startup observation under macOS path selection and gives none under Linux path selection. <!-- test_launcher_guard.py::test_platform_selection_checks_the_two_additional_startup_files_on_macos -->
+- A hosted Claude Code scan omits the guard observation from my local setup. <!-- test_launcher_guard.py::test_hosted_scan_omits_local_guard_markers -->
+- When I choose settings files explicitly, the reports omit local guard setup. <!-- test_launcher_guard.py::test_selected_configuration_snapshots_omit_local_guard_markers -->
+
 ### Unread Claude Code local settings
 Tests: [test_unread_claude_settings.py](../tests/understand_inspection_limits/test_unread_claude_settings.py)
 
@@ -2100,6 +2111,7 @@ Tests: [tests/see_project_launches_with_checks_off/](../tests/see_project_launch
 - My user-level bypass restriction leaves the launch request and its removal advice visible with the restriction's scope. `test_claude_bypass_settings.py::test_discovered_request_stays_visible_when_user_settings_disable_bypass`
 - If my user file may not load, the launch result does not credit its bypass restriction. `test_claude_bypass_settings.py::test_discovered_request_stays_visible_when_user_settings_disable_bypass`
 - Removing the requested bypass option clears the project launch finding. `test_claude_bypass_settings.py::test_discovered_request_stays_visible_when_user_settings_disable_bypass`
+- When my home has a guard marker, I see the same flag removal advice. Applying it clears the launch finding and leaves the guard observation visible. `test_launcher_guard_repair.py::test_the_same_launch_repair_clears_the_finding_with_the_guard_marker_present`
 - With a configured managed bypass lock, Markdown and JSON keep the launch request's location and removal advice and identify the managed policy that disables bypass. `test_claude_bypass_settings.py::test_managed_bypass_lock_replaces_admin_advice_but_keeps_the_request`
 - When two requests share a managed bypass lock, the second Markdown finding links to the first for the policy explanation. `test_claude_bypass_settings.py::test_managed_bypass_lock_replaces_admin_advice_but_keeps_the_request`
 - When my saved bypass acceptance may not load, setup qualifies it and still links to the discovered request. `test_claude_bypass_settings.py::test_uncertain_saved_acceptance_keeps_the_launch_link_and_mcp_exception_until_repaired`

@@ -5,7 +5,7 @@ import re
 import stat
 import sys
 
-from . import chalkbadger_data, claude_report, claude_skills, claude_startup, mcp_advisories
+from . import chalkbadger_data, claude_report, claude_skills, claude_startup, launcher_guard, mcp_advisories
 from .codex import REQUIREMENTS_FILE, codex_home_override, public_name, read_system_requirements, user_home
 from .codex_instructions import project_folders
 from .git_objects import metadata
@@ -510,6 +510,19 @@ def claude_skill_roots(home=None):
 
 
 def discover_runs(args, agents, *, check_launcher=True, advisories=None):
+    runs = discovered_agent_reports(args, agents, check_launcher=check_launcher, advisories=advisories)
+    if check_launcher and os.environ.get("CLAUDE_CODE_REMOTE") != "true":
+        note, gap = launcher_guard.inspect()
+        for report, _ in runs:
+            if note:
+                report["catalog"].append(note)
+            if gap:
+                report["inspection_gaps"].append(gap)
+                report["file_inspection"] = "incomplete"
+    return runs
+
+
+def discovered_agent_reports(args, agents, *, check_launcher, advisories):
     if agents == ["codex"]:
         return [codex_run(args, advisories=advisories)]
     if os.environ.get("CLAUDE_CODE_REMOTE") == "true":
