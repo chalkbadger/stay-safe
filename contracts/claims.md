@@ -2024,6 +2024,13 @@ Tests: [tests/see_project_launches_with_checks_off/](../tests/see_project_launch
 - The scan reads the named shell script and leaves an unreferenced script unopened. `test_referenced_scripts.py::test_scan_reads_referenced_files_without_opening_unreferenced_scripts`
 - In a report with package, recipe, referenced script and instruction launches, I see one sentence about what the launched agent can reach. Removing the last flagged option clears the final finding and that sentence. `test_shared_launch_report.py::test_shared_launch_context_and_each_location_clear_as_options_are_removed`
 - I see one finding with both repairs when two checks-off options share a location. `test_shared_launch_report.py::test_two_options_on_one_line_share_a_location_with_both_repairs`
+- I see where an installed npm lifecycle script requests a checks-off launch. Removing the option or the affected package clears its location on rescan. `test_npm_lifecycle.py::test_npm_lifecycle_locations_and_repairs_in_both_scanners`
+- I see which installed npm inputs could not be read. `test_npm_lifecycle.py::test_npm_lifecycle_gaps_name_unreadable_inputs_and_keep_valid_siblings`
+- Linked npm inputs give a scoped gap. `test_npm_lifecycle.py::test_npm_lifecycle_does_not_follow_linked_packages_or_manifests`
+- I see where the installed npm scan hits its file limit. `test_npm_lifecycle.py::test_npm_lifecycle_file_count_limit_checks_a_deterministic_subset`
+- I see where the installed npm scan hits its read limit. `test_npm_lifecycle.py::test_npm_lifecycle_byte_limit_includes_referenced_scripts`
+- An npm scope that exceeds the entry limit gives a gap and I still see launches in sibling packages. `test_npm_lifecycle.py::test_npm_lifecycle_directory_limit_names_the_scope_and_keeps_siblings`
+- I see the project and npm triggers for a shared launch at one location. `test_npm_lifecycle.py::test_npm_lifecycle_shares_a_script_location_with_a_project_trigger`
 
 ## [see_what_the_sandbox_stops] I see what my sandbox actually stops.
 Issue: https://github.com/chalkbadger/stay-safe/issues/795
