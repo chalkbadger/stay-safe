@@ -30,6 +30,7 @@ from . import mcp_advisories, mcp_read_only, mcp_read_only_warnings
 from .codex_rules import UNBALANCED, UNBALANCED_WITHHELD, UNBALANCED_WITHHELD_MANY, UNCHECKED_RULE_LINES, other_files, read_file as read_rules
 from .instructions import HIDDEN_TEXT_ADVICE, INSTRUCTION_SOURCE, unreviewed_program_explanation
 from .project_launches import CLAUDE_BYPASS_CONTROL, LAUNCH_ACCESS, PROJECT_UNREAD, describe_launch
+from .scheduled_launches import CRONTAB
 from .rules import (BACKGROUND_BYPASS, BRANCH_INCIDENT, CLAUDE_RELEASE_ADVISORY, CLAUDE_STARTUP,
                     CODEX_AI_APPROVAL_REVIEWER, CONFIRMATION_INSTRUCTION_RULES, DELETES,
                     DOCKER_SOCKET_INCIDENT, FORKED_SKILL_HOOKS,
@@ -1726,6 +1727,8 @@ def profile_recipe_link(number):
 
 
 def gap(text, absent, files, contexts=None, profile_findings=None):
+    if text == CRONTAB:
+        return f"**Not checked:** {text}"
     if text.startswith(PROJECT_UNREAD.partition("{}")[0]):
         return f"**Not checked: {text}**"
     source, separator, message = text.partition(": ")
@@ -2444,8 +2447,9 @@ def markdown(report, files=None, *, launch_context=None):
         lines.append("")
     lines += [f"## Not checked ({len(gaps)})", ""]
     if gaps:
-        lines += [NOT_CHECKED, "", "\n\n---\n\n".join(gap(text, absent, files, contexts, profile_findings)
-                                                      for text in gaps), ""]
+        if gaps != [CRONTAB]:
+            lines += [NOT_CHECKED, ""]
+        lines += ["\n\n---\n\n".join(gap(text, absent, files, contexts, profile_findings) for text in gaps), ""]
     elif problems:
         lines += ["No other checks are outstanding.", ""]
     else:

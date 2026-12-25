@@ -14,6 +14,7 @@ from .instructions import (
     HIDDEN_TEXT_ADVICE, INSTRUCTION_SOURCE, OTHER_INSTRUCTIONS, unreviewed_program_explanation,
 )
 from .project_launches import AUTO_SCRIPT_SCOPE, LAUNCH_ACCESS, SCRIPT_ALLOWANCE, describe_launch, launch_entries
+from .scheduled_launches import CRONTAB
 from .provenance import (
     fingerprints, GAP, identify, MCP_READ_ONLY_CATALOG, read_catalog, REPOSITORY, source_link,
 )
@@ -1134,7 +1135,9 @@ def markdown(report, files=None, *, launch_context=None):
         by_id = {entry["id"]: entry for entry in report["catalog"]}
         gap_details = gap_blocks(gaps, files, by_id, report.get("gap_notes", {}), mode_edits=hook_mode_edits, load_notes=load_notes)
         gap_details = [conditions.bash_advice(detail, gap) for gap, detail in enumerate(gap_details, 1)]
-        lines += [NOT_CHECKED, "", "\n\n---\n\n".join(gap_details), ""]
+        if gaps != [CRONTAB]:
+            lines += [NOT_CHECKED, ""]
+        lines += ["\n\n---\n\n".join(gap_details), ""]
         if advice := report.get("_local_copy_advice"):
             lines += [advice["markdown"], ""]
     elif not script_scope:

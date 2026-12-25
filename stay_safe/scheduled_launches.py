@@ -18,8 +18,8 @@ DIRECT_EXECUTABLE = re.compile(r"(?:/[^/]+)*/[\w.+-]+|[\w.+-]+")
 WRAPPERS = {"sh", "bash", "dash", "zsh", "fish", "ksh", "csh", "tcsh", "env", "busybox"}
 UNIT_WORD = r"""(?:[^\s'"\\`$%#;&|()<>]+|'[^'\\$%]*'|"[^"\\$%]*")"""
 DIRECT_COMMAND = re.compile(UNIT_WORD + rf"(?:[ \t]+{UNIT_WORD})*")
-CRONTAB = "Scheduled jobs: User crontab was not read."
-FILE_SCOPE = "Files describe the job. Its loading and timing were not checked."
+CRONTAB = "User crontab was not read."
+FILE_SCOPE = "Files describe the job. Loading and timing were not checked."
 
 
 def source_label(root, name):
