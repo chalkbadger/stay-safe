@@ -582,6 +582,21 @@ def managed_path_label(path):
     return "".join(char if char.isprintable() else ascii(char)[1:-1] for char in str(path).replace("`", "\\x60"))
 
 
+def managed_mode_words(causes, is_folder):
+    descriptions = {
+        "non-root ownership": "is owned by an account other than root",
+        "non-administrator group-write bit set": "has the group-write bit set for a group other than administrators",
+        "POSIX other-write bit set": "has the other-write bit set",
+    }
+    cause = series([descriptions[item] for item in causes], " and ")
+    action = "could add or replace policy files under this folder" if is_folder else "could have changed the file"
+    effect = f"Depending on ACLs and other access controls, a program running as an ordinary user {action}."
+    kind = "folder" if is_folder else "file"
+    advice = (f"Ask your administrator to check the policy and secure the {kind}'s permissions. "
+              f"The {kind} should be owned by root and writable only by administrators.")
+    return cause, effect, advice
+
+
 def managed_access_risk(folder, path, causes, is_folder):
     label = managed_path_label(path)
     if claude.MANAGED_LINK_OUTSIDE in causes:
@@ -589,17 +604,7 @@ def managed_access_risk(folder, path, causes, is_folder):
         effect = "Claude Code reads policy through the link when the target is available."
         advice = "Ask your administrator to replace the link with a file in the system folder."
     else:
-        descriptions = {
-            "non-root ownership": "is owned by an account other than root",
-            "non-administrator group-write bit set": "has the group-write bit set for a group other than administrators",
-            "POSIX other-write bit set": "has the other-write bit set",
-        }
-        cause = series([descriptions[item] for item in causes], " and ")
-        action = "could add or replace policy files under this folder" if is_folder else "could have changed the file"
-        effect = f"Depending on ACLs and other access controls, a program running as an ordinary user {action}."
-        kind = "folder" if is_folder else "file"
-        advice = (f"Ask your administrator to check the policy and secure the {kind}'s permissions. "
-                  f"The {kind} should be owned by root and writable only by administrators.")
+        cause, effect, advice = managed_mode_words(causes, is_folder)
     entry = "mode" if path == folder / claude.MANAGED_SETTINGS_FILE else label
     return {"rule": MANAGED_SETTINGS_MODE.id,
             "entry": f"{claude.MANAGED_SETTINGS_SOURCE}:{entry}",

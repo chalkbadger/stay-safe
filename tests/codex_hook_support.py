@@ -2,7 +2,6 @@ from contextlib import redirect_stderr, redirect_stdout
 import io
 import json
 import os
-from pathlib import Path
 from unittest.mock import patch
 
 from stay_safe.cli import main
@@ -21,7 +20,7 @@ INCIDENTS = ["I13", "I14", "I19", "I33"]
 
 def system_scan(folder, *args, env, ownership=None):
     out, err = io.StringIO(), io.StringIO()
-    stat_path = Path.stat
+    stat_path = os.stat
     owners = {folder: (0, 0), folder / "requirements.toml": (0, 0), **(ownership or {})}
 
     def fixture_stat(path, *args, **kwargs):
@@ -31,7 +30,7 @@ def system_scan(folder, *args, env, ownership=None):
         return info
 
     with patch("stay_safe.cli.SYSTEM", folder), patch.dict(os.environ, env, clear=True), \
-            patch.object(Path, "stat", fixture_stat), redirect_stdout(out), redirect_stderr(err):
+            patch("os.stat", side_effect=fixture_stat), redirect_stdout(out), redirect_stderr(err):
         status = main(list(args))
     return status, out.getvalue(), err.getvalue()
 

@@ -1,9 +1,12 @@
 from html import escape, unescape
 import json
+import os
 from pathlib import Path
 import re
+import stat
 
-from .claude import BUILT_IN_MCP
+from .claude import BUILT_IN_MCP, managed_admin_groups, managed_mode_causes
+from .claude_report_configuration import managed_mode_words
 from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEWER_GAP, CACHED_FULL_ACCESS_GAP, FULL_ACCESS_PROFILE,
                     CONFIG_READ_ACTION, DEFAULT_CONFIG_UNREADABLE, EMPTY_PROFILES, ENV_GAP, EXCLUDED_ACCOUNT, HEADER_ACTION,
                     HEADER_CHECK_HINT, HEADER_REASON, HEADER_REVIEW, HOME_HOOKS_INVALID, HOME_HOOKS_UNREADABLE,
@@ -26,7 +29,7 @@ from . import mcp_read_only, mcp_read_only_warnings
 from .codex_rules import UNBALANCED, UNBALANCED_WITHHELD, UNBALANCED_WITHHELD_MANY, UNCHECKED_RULE_LINES, other_files, read_file as read_rules
 from .instructions import HIDDEN_TEXT_ADVICE, unreviewed_program_explanation
 from .rules import (BRANCH_INCIDENT, CLAUDE_STARTUP, DELETES, DOCKER_SOCKET_INCIDENT, HIDDEN_INSTRUCTION, INSTRUCTED_NETWORK, KUBERNETES_MCP,
-                    LEGACY_CREDENTIAL_READS, PROFILE_CREDENTIAL_READS, SOCKETS,
+                    LEGACY_CREDENTIAL_READS, MANAGED_SETTINGS_MODE, PROFILE_CREDENTIAL_READS, SOCKETS,
                     MCP_READ_ONLY_WARNING, MODEL_GATEWAY, PLUGIN_INSTALLS, PUSHES, SANDBOX_OFF_EXPLANATION,
                     SANDBOX_REQUIREMENTS_INCIDENT, UNREVIEWED_PROGRAM, WORKSPACE_WRITES,
                     check_citations, cite, evaluate, ruled_out)
@@ -141,9 +144,36 @@ def kubernetes_mcp_messages(entry):
             "Also turn off the `config` toolset and give the server a kubeconfig for an identity with read-only cluster permissions.")
 
 
+def system_policy_access(folder, gaps, revision):
+    requirements = Path(REQUIREMENTS_FILE)
+    admin_groups = managed_admin_groups()
+    protected_child = False
+    for path, label, is_folder in ((folder / requirements.name, requirements, False),
+                                   (folder, requirements.parent, True)):
+        try:
+            info = os.stat(path, follow_symlinks=is_folder)
+        except (FileNotFoundError, NotADirectoryError):
+            continue
+        except OSError:
+            gaps.append(f"{label}: stay-safe could not check ownership and permissions.")
+            continue
+        if not (stat.S_ISDIR(info.st_mode) if is_folder else stat.S_ISREG(info.st_mode)):
+            continue
+        causes = managed_mode_causes(info, admin_groups, gaps, protected_child=protected_child)
+        if not is_folder:
+            protected_child = info.st_uid == 0
+        if causes:
+            cause, effect, advice = managed_mode_words(causes, is_folder)
+            yield {"rule": MANAGED_SETTINGS_MODE.id, "entry": f"system-policy:{label}",
+                   "title": f"`{label}` {cause}.", "explanation": effect,
+                   "configured_evidence": causes, "advice": advice, "incidents": [],
+                   "rule_source": source_link(revision, "stay_safe/rules.py"),
+                   "interpretation_source": source_link(revision, "harnesses/codex.md")}
+
+
 def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None,
             check_header_credentials=False, managed_hooks_source=None, instruction_home=None, system_requirements=None,
-            mcp_allowlist=None, legacy_config=False):
+            mcp_allowlist=None, legacy_config=False, system_policy_folder=None):
     entries, gaps, coverage = [], list(gaps), {}
     suppress_ruled_out = bool(gaps) or (discovered and len(paths) > 1)
     catalog = read_catalog()
@@ -259,6 +289,8 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
             risk["explanation"] += " " + ENV_SCOPE
         risk["rule_source"] = source_link(revision, "stay_safe/rules.py")
         risk["interpretation_source"] = source_link(revision, "harnesses/codex.md")
+    if system_policy_folder is not None:
+        risks.extend(system_policy_access(system_policy_folder, gaps, revision))
     contexts = finding_context({"catalog": entries, "inspection_gaps": gaps}, {})
     for risk in risks:
         set_finding_text(risk, contexts)
@@ -1475,6 +1507,8 @@ def tool_approval_copy(risk, full_profile, ai_reviewer):
 
 
 def finding_words(risk, contexts):
+    if risk["rule"] == MANAGED_SETTINGS_MODE.id:
+        return risk["title"], risk["explanation"], "", f"*What to do:* {risk['advice']}"
     if risk["rule"] in (HIDDEN_INSTRUCTION.id, UNREVIEWED_PROGRAM.id, WORKSPACE_WRITES.id):
         return (risk["explanation"], "", FINDINGS[risk["rule"]]["how"],
                 f"*What to do:* {risk['advice']}")
@@ -2179,6 +2213,8 @@ def markdown(report, files=None):
                                                    "*What to do:* Review this setting yourself.")
         if risk["rule"] in (HIDDEN_INSTRUCTION.id, UNREVIEWED_PROGRAM.id):
             kind = "instruction file"
+        elif risk["rule"] == MANAGED_SETTINGS_MODE.id:
+            kind = "policy access"
         else:
             kind = "rules entry" if risk["entry"].startswith("rules-") else "setting"
         headline = re.search(r"^\*\*(.+?)\*\*(?: |$)", lead)
@@ -2190,12 +2226,13 @@ def markdown(report, files=None):
         rule_url = source_link(report["provenance"]["source_revision"], f"docs/rules.md#{risk['rule']}")
         if rule_url:
             rule = f"[{rule}]({rule_url})"
-        blocks.append("\n\n".join([
+        evidence = f"*How it has gone wrong:* {how} {citations} ({report['incident_status']})." if how else ""
+        blocks.append("\n\n".join(filter(None, [
             f"### {TARGET.format(number)}",
             lead,
-            f"*How it has gone wrong:* {how} {citations} ({report['incident_status']}).",
+            evidence,
             step,
-            f"*Rule {rule} · {kind} `{risk['entry']}` = `{'; '.join(risk['configured_evidence'])}`*"]))
+            f"*Rule {rule} · {kind} `{risk['entry']}` = `{'; '.join(risk['configured_evidence'])}`*"])))
     lines += fix_first(risks, fixes)
     for paragraph in intro:
         lines += [paragraph, ""]

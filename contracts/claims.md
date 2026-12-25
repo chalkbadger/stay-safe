@@ -647,8 +647,8 @@ Tests: [test_claude_startup_config.py](../tests/each_risk_shows_its_cause/test_c
 
 - I turn on the three startup settings and each warning names my global config, the key and the connection it can start. <!-- test_claude_startup_config.py::test_startup_findings_name_the_global_config_and_reach -->
 
-### Claude Code system policy file warning
-Tests: [test_claude_managed_settings_mode.py](../tests/each_risk_shows_its_cause/test_claude_managed_settings_mode.py), [test_claude_managed_policy_access.py](../tests/each_risk_shows_its_cause/test_claude_managed_policy_access.py)
+### System policy file warnings
+Tests: [test_claude_managed_settings_mode.py](../tests/each_risk_shows_its_cause/test_claude_managed_settings_mode.py), [test_claude_managed_policy_access.py](../tests/each_risk_shows_its_cause/test_claude_managed_policy_access.py), [test_codex_system_policy_access.py](../tests/each_risk_shows_its_cause/test_codex_system_policy_access.py)
 
 - When my readable system policy file grants write access to others in its mode, I see a warning naming the file and the mode risk in Markdown and JSON. <!-- test_claude_managed_settings_mode.py::test_other_write_warns_on_readable_policy_without_hiding_the_switch -->
 - When my other-writable system policy file contains a JSON array, I see the inspection gap without a mode finding. <!-- test_claude_managed_settings_mode.py::test_an_unusable_policy_object_gets_a_gap_without_a_mode_finding -->
@@ -656,6 +656,7 @@ Tests: [test_claude_managed_settings_mode.py](../tests/each_risk_shows_its_cause
 - When ownership or mode permits ordinary users to change my system policy, I see the file or folder and the cause in Markdown and JSON. <!-- test_claude_managed_policy_access.py::test_policy_file_and_folder_warnings_name_the_path_and_untrusted_owner_or_mode -->
 - When my empty system folder and its parent are both sticky and other-writable and my system folder belongs to root, I see the warning naming my system folder alone. <!-- test_claude_managed_policy_access.py::test_sticky_ancestors_protect_root_owned_children_but_empty_system_folders_can_accept_policy -->
 - When my system folder and policy file allow group writes to GID 0 or the macOS `admin` group, the access check clears them in Markdown and JSON. <!-- test_claude_managed_policy_access.py::test_group_write_by_root_group_or_macos_admin_group_is_allowed -->
+- When ownership or mode lets ordinary users change my Codex system requirements, the local scan names the file or folder and the cause in Markdown and JSON and tells me what to ask my administrator to fix. <!-- test_codex_system_policy_access.py::test_requirements_file_and_folder_warnings_name_the_path_and_cause -->
 
 ### Claude Code managed policy warnings on Windows
 Tests: [test_claude_windows_managed_settings.py](../tests/each_risk_shows_its_cause/test_claude_windows_managed_settings.py)
