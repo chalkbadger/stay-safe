@@ -228,6 +228,8 @@ Tests: [test_overview.py](../tests/overview_lists_findings_first/test_overview.p
 Tests: [test_fix_first.py](../tests/overview_lists_findings_first/test_fix_first.py)
 
 - When my Codex scan has more than three findings, its Markdown report and saved page open with the three highest-priority fixes linked to their details. <!-- test_fix_first.py::test_codex_markdown_and_saved_page_put_three_fixes_before_the_full_list -->
+- In the Markdown report and saved page, I see each Fix first link as `Finding N` beside its advice. <!-- test_fix_first.py::test_codex_markdown_and_saved_page_put_three_fixes_before_the_full_list -->
+- When I compare Codex configuration files, I see the file label beside each numbered Fix first link. <!-- test_fix_first.py::test_numbered_fixes_keep_configuration_labels -->
 - Every finding remains in its original place in the overview. <!-- test_fix_first.py::test_codex_markdown_and_saved_page_put_three_fixes_before_the_full_list -->
 - When there are one to three findings, I see each one in priority order. <!-- test_fix_first.py::test_markdown_lists_every_fix_when_there_are_one_to_three_findings -->
 - When there are no findings, the report leaves out Fix first. <!-- test_fix_first.py::test_no_findings_leave_out_fix_first -->
