@@ -99,17 +99,19 @@ def shell_reference(words, complete):
         return path
 
 
-def script_lines(text):
+def script_lines(text, gaps):
     offset, number = 0, 1
     while offset < len(text):
         line = SCRIPT_LINE.match(text, offset)
         end = line.end()
         if end < len(text) and text[end] != "\n":
+            gaps.append(f"Line {number} starts an incomplete quoted or escaped command.")
             return
         content = line[0]
         joined = RECIPE_CONTINUATION.sub(lambda match: "" if match[0] == "\\\n" else match[0], content)
         yield number, joined
         if "<<" in joined and any(HEREDOC.match(joined, token.start()) for token in shell_tokens(joined)):
+            gaps.append(f"Line {number} starts a here-document, so the check stops there.")
             return
         number += content.count("\n") + 1
         offset = end + 1
@@ -220,8 +222,8 @@ def referenced_launches(references, root, prefix, read, entries, gaps):
             reason = "The referenced file is missing." if isinstance(text, FileNotFoundError) else UNREAD_FILE
             gaps.append(PROJECT_UNREAD.format(path, reason))
             continue
-        found = []
-        for number, command in script_lines(text):
+        found, script_gaps = [], []
+        for number, command in script_lines(text, script_gaps):
             for words, complete in command_words(command):
                 found.extend((number, tool, flag) for tool, flag in options(words))
                 nested = shell_reference(words, complete)
@@ -229,6 +231,7 @@ def referenced_launches(references, root, prefix, read, entries, gaps):
                     reason = f"Line {number} of `{path}` starts another shell script."
                     gaps.append(PROJECT_UNREAD.format(nested.removeprefix("./"), reason))
         entries.extend(launch_entries(f"project-{path}", path, found))
+        gaps.extend(PROJECT_UNREAD.format(path, reason) for reason in script_gaps)
 
 
 def project_launches(root, prefix, read):

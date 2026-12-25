@@ -304,7 +304,7 @@ The report's "can't see" section summarizes these limits. In full
   unset when readable settings omit the budget and distinguishes unavailable settings from an invalid
   value. Stay-safe can't see whether your account has a spend limit.
   See [the setting's meaning](../harnesses/codex.md#goal-token-budget).
-- During project discovery, the [direct launch check](rules.md#project_checks_off_launch) also reads a project-local `.sh` file started by a literal path in a `package.json` script or Make recipe. Not checked names unreadable and nested script references. Command wrappers and shell expressions remain outside the check.
+- During project discovery, the [direct launch check](rules.md#project_checks_off_launch) follows one level of project-local shell script references from `package.json` scripts and Make recipes. It reads literal `./path.sh` invocations and literal relative `.sh` operands to `sh` or `bash`, with an optional `--` before the operand. Not checked names unreadable and nested script references and the line where unsupported syntax stops the scan. Other script reference forms, command wrappers and shell expressions remain outside the check.
 - Connection reachability, authentication, active tools and effective permissions are not tested.
 - Codex’s [model gateway finding](rules.md#model_gateway) describes the provider selection in the scanned file. It does not verify the endpoint Codex uses at runtime.
 - For recorded Claude Code trust marks, discovery counts confirmed missing paths using only filesystem metadata. It checks up to 128 marked paths, skips ambiguous paths and symbolic links, and reports incomplete checks without exposing the paths.
