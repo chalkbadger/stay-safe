@@ -3,7 +3,7 @@ import sys
 
 from .claude import COLON_TEXT, HTTP, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY
 from .rules import (
-    AUTO_BASH_APPROVAL, BROAD_WRITES, CREDENTIALS, DELETES, EXCLUDED_COMMANDS, FALLBACK, HOSTS,
+    AUTO_BASH_APPROVAL, BROAD_WRITES, DELETES, EXCLUDED_COMMANDS, FALLBACK, HOSTS,
     INSTRUCTED_DATABASE, INSTRUCTED_DELETES, INSTRUCTED_EDITS, INSTRUCTED_ENV_READS, INSTRUCTED_NETWORK,
     INSTRUCTED_PUSHES, PEERS, PLUGIN_INSTALLS, PROCESSES, PUSHES, READS as READ_RULE, SOCKETS, UNIX_SOCKET,
 )
@@ -115,8 +115,6 @@ WHY = {
               "there on to this session in its message.",
     HOSTS.id: "Instructions in a web page or an issue can have a command name their own host. If the classifier "
               "approves it, your domain list doesn't stop the connection.",
-    CREDENTIALS.id: "A command, or a program it starts, can act with the credential's access or show its value in "
-                    "its output.",
     SOCKETS.id: "Claude Code's docs warn that a socket like this can lead to sandbox bypasses.",
     UNIX_SOCKET.id: "The listening program's own access determines what it can do with a request.",
     EXCLUDED_COMMANDS.id: "The sandbox's file and network limits no longer constrain a matching command that runs.",
