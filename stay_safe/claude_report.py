@@ -909,8 +909,7 @@ def append_finding_explanation(risk, settings_file_read, cloud):
 
 def markdown(report, files=None, *, launch_context=None):
     from .report import (PLACE, count, launch_access_markdown, launch_markdown, launcher_guard_setup, made_by,
-                         mcp_server_tests_markdown,
-                         mcp_server_withholding_markdown, ordered)
+                         mcp_server_tests_markdown, mcp_server_withholding_markdown, ordered)
     files = {source: path for source, path in (files or {}).items() if path is not None}
     risks, gaps = ordered(report["risks"]), report["inspection_gaps"]
     script_scope = report.get("auto_mode_script_scope")

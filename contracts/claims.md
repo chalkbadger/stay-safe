@@ -805,7 +805,7 @@ Tests: [test_launcher_guard.py](../tests/understand_inspection_limits/test_launc
 
 - When I have either or both default guard markers, Setup names what it found and says that launch handling still needs checking in the Codex and Claude Code reports. <!-- test_launcher_guard.py::test_setup_names_the_markers_found_and_the_launch_check_limit -->
 - A combined scan gives me a guard observation in each report without opening the executable, starting a program or reaching the network. <!-- test_launcher_guard.py::test_reporting_a_guard_file_does_not_open_it_or_start_anything -->
-- When my home contains only lookalikes or an unsupported startup file, Setup omits the guard observation. <!-- test_launcher_guard.py::test_setup_omits_lookalikes_and_markers_outside_the_default_layout -->
+- An edited startup block or a block in an unsupported startup file gives no guard observation. <!-- test_launcher_guard.py::test_setup_omits_lookalikes_and_markers_outside_the_default_layout -->
 - When my marker paths lead through symbolic links or the startup file exceeds the read limit, Setup omits those markers. <!-- test_launcher_guard.py::test_setup_omits_symlinks_and_oversized_startup_files -->
 - When I choose settings files explicitly, the reports omit local guard setup. <!-- test_launcher_guard.py::test_selected_configuration_snapshots_omit_local_guard_markers -->
 

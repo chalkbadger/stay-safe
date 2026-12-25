@@ -100,8 +100,10 @@ raise SystemExit(main(["--format", "markdown"]))
                                 capture_output=True, text=True, timeout=10)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stderr, "")
-        self.assertEqual(result.stdout.count(
-            f"{GUARD}: guard file and startup marker found. {LIMIT}"), 2)
+        self.assertEqual(result.stdout.count(GUARD), 2)
+        for heading in ("Your setup", "Claude Code setup"):
+            setup = result.stdout.split(f"## {heading}\n", 1)[1].split("\n## ", 1)[0]
+            self.assertIn(f"- {GUARD}: guard file and startup marker found. {LIMIT}\n", setup)
 
     # Why: #1464
     def test_setup_omits_lookalikes_and_markers_outside_the_default_layout(self):

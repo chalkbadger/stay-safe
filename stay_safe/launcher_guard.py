@@ -1,4 +1,3 @@
-from contextlib import ExitStack
 import os
 from pathlib import Path
 import stat
@@ -18,18 +17,33 @@ MAC_SHELL_FILES = (".zprofile", ".bash_profile")
 FISH_FILE = ".config/fish/conf.d/agent-launch-guard.fish"
 
 
-def guard_file(home):
+def regular_candidate(home, relative):
     try:
-        with ExitStack() as folders:
-            directory = open_folder(home)
-            folders.callback(close_folder, directory)
-            for component in INSTALL.parts:
-                directory = open_folder(component, directory)
-                folders.callback(close_folder, directory)
-            mode = folder_entry_metadata(NAME, directory).st_mode
-            return stat.S_ISREG(mode) and bool(mode & 0o111)
+        for component in reversed(relative.parents):
+            if component.parts and not stat.S_ISDIR((home / component).lstat().st_mode):
+                return False
+        return stat.S_ISREG((home / relative).lstat().st_mode)
     except (OSError, ValueError):
         return False
+
+
+def guard_file(home):
+    if not regular_candidate(home, INSTALL / NAME):
+        return False
+    folders = []
+    try:
+        directory = open_folder(home)
+        folders.append(directory)
+        for component in INSTALL.parts:
+            directory = open_folder(component, directory)
+            folders.append(directory)
+        mode = folder_entry_metadata(NAME, directory).st_mode
+        return stat.S_ISREG(mode) and bool(mode & 0o111)
+    except (OSError, ValueError):
+        return False
+    finally:
+        for folder in reversed(folders):
+            close_folder(folder)
 
 
 def shell_marker(content, assignment):
@@ -51,9 +65,13 @@ def startup_marker(home):
     assignment = f'export PATH="{shims}:$PATH"'
     shell_files = SHELL_FILES + MAC_SHELL_FILES if sys.platform == "darwin" else SHELL_FILES
     for name in shell_files:
+        if not regular_candidate(home, Path(name)):
+            continue
         content = read_instruction(name, home)
         if isinstance(content, str) and shell_marker(content, assignment):
             return True
+    if not regular_candidate(home, Path(FISH_FILE)):
+        return False
     content = read_instruction(FISH_FILE, home)
     return isinstance(content, str) and f"fish_add_path --move --path {shims}" in content.split("\n")
 
