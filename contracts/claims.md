@@ -982,6 +982,9 @@ Tests: [test_claude_sandbox_gaps.py](../tests/understand_inspection_limits/test_
 - When I give `allowWrite` a non-list value inside a filesystem object, Not checked names `sandbox.filesystem.allowWrite` and withholds its value. <!-- test_claude_sandbox_gaps.py::test_malformed_filesystem_and_malformed_write_list_name_the_field_to_fix -->
 - When I give `sandbox.credentials.files` a non-list value, Not checked names the field and withholds its value. <!-- test_claude_sandbox_gaps.py::test_non_list_credential_files_name_the_field_to_fix -->
 - When I configure `sandbox.credentials.envVars`, the report still marks other sandbox settings unchecked. <!-- test_claude_sandbox_gaps.py::test_credential_env_vars_still_leave_an_inspection_gap -->
+- A selected file whose only filesystem setting is a valid `denyRead` list exits 0 when there are no other gaps. <!-- test_claude_sandbox_gaps.py::test_selected_deny_read_is_covered_and_other_filesystem_fields_still_leave_a_gap -->
+- When I add an unsupported filesystem setting beside `denyRead`, Not checked still identifies other sandbox settings. <!-- test_claude_sandbox_gaps.py::test_selected_deny_read_is_covered_and_other_filesystem_fields_still_leave_a_gap -->
+- When I give `denyRead` a non-list value, Not checked names that setting without showing the value. <!-- test_claude_sandbox_gaps.py::test_selected_deny_read_is_covered_and_other_filesystem_fields_still_leave_a_gap -->
 
 ### Exit status and the last stderr line
 Tests: [test_status.py](../tests/understand_inspection_limits/test_status.py)
@@ -2296,6 +2299,12 @@ Tests: [test_claude_sandbox_read_blocks.py](../tests/see_what_the_sandbox_stops/
 Tests: [test_claude_sandbox_project_env.py](../tests/see_what_the_sandbox_stops/test_claude_sandbox_project_env.py), [test_claude_sandbox_read_blocks.py](../tests/see_what_the_sandbox_stops/test_claude_sandbox_read_blocks.py)
 
 - A `**/.env` deny in my project's `.claude/settings.json` blocks this project's `.env` files. <!-- test_claude_sandbox_project_env.py::test_a_project_env_deny_counts_this_projects_env_files -->
+- When I add the paths the report recommends to my user and project settings, the report shows the configured read blocks. <!-- test_claude_sandbox_project_env.py::test_following_the_rendered_deny_read_advice -->
+- After I make the recommended edits, the open-read advice clears. <!-- test_claude_sandbox_project_env.py::test_following_the_rendered_deny_read_advice -->
+- The recommended lists add no generic sandbox inspection gap. <!-- test_claude_sandbox_project_env.py::test_following_the_rendered_deny_read_advice -->
+- When managed policy enables my sandbox, following the rendered advice shows the configured read blocks. <!-- test_claude_sandbox_project_env.py::test_following_the_rendered_deny_read_advice_when_managed_policy_enables_the_sandbox -->
+- The open-read advice clears after the recommended edits with managed policy in place. <!-- test_claude_sandbox_project_env.py::test_following_the_rendered_deny_read_advice_when_managed_policy_enables_the_sandbox -->
+- The recommended lists add no generic sandbox inspection gap with managed policy in place. <!-- test_claude_sandbox_project_env.py::test_following_the_rendered_deny_read_advice_when_managed_policy_enables_the_sandbox -->
 - When I deny `**/.env` in my project's credential-file rules, I see this project's `.env` files blocked. <!-- test_claude_sandbox_read_blocks.py::test_credential_denies_share_the_project_path_and_allow_read_rules -->
 - When I mask `**/.env` in my project's credential-file rules, the read-block line says this project's `.env` files are open and tells me what to add to `denyRead`. <!-- test_claude_sandbox_read_blocks.py::test_a_project_mask_leaves_project_env_reads_open_in_the_line_and_finding -->
 - With a project `**/.env` mask and an instruction against reading `.env` files, the instruction finding says no setting enforces it. <!-- test_claude_sandbox_read_blocks.py::test_a_project_mask_leaves_project_env_reads_open_in_the_line_and_finding -->
