@@ -503,10 +503,9 @@ def env_messages(facts, may_not_load):
     storage = (f"Claude can expose {listed(names)} by reading this settings file, "
                f"where `env` stores {them} in plain text.")
     kept = [name for name in names if name in SCRUB_KEEPS]
-    removable = [name for name in names if name not in SCRUB_KEEPS]
     if scrub:
-        removed = [name for name in removable if name in claude.SCRUB_REMOVES]
-        uncertain = [name for name in removable if name not in claude.SCRUB_REMOVES]
+        removed = [name for name in names if name in claude.SCRUB_REMOVES]
+        uncertain = [name for name in names if name not in SCRUB_KEEPS and name not in claude.SCRUB_REMOVES]
         command = (f"`{ENV_SCRUB}` is on in this `env`. It removes credentials it recognizes by name or by the "
                    "shape of their value from Bash commands, hooks and stdio MCP servers, and leaves GitHub tokens "
                    "and proxy settings in place.")
@@ -523,19 +522,8 @@ def env_messages(facts, may_not_load):
     if may_not_load:
         command = f"If Claude Code loads this file, {command[0].lower()}{command[1:]}"
     advice = f"Remove {listed(names)} from `env`."
-    others = [name for name in names if name != "ANTHROPIC_API_KEY"]
-    if "ANTHROPIC_API_KEY" in names:
-        advice += " Set `apiKeyHelper` to a command that retrieves the Anthropic key from outside this file."
-        if others:
-            advice += " Supply each other credential only to the program that needs it."
-    else:
-        advice += (" Supply it only to the program that needs it." if len(names) == 1
-                   else " Supply each credential only to the program that needs it.")
-    if not scrub and removable:
-        advice += (f" To limit what commands inherit, set `{ENV_SCRUB}` to `1` in `env`. It strips recognized "
-                   "credentials from Bash commands, hooks and stdio MCP servers.")
-        if kept:
-            advice += f" It leaves {listed(kept)} in place."
+    advice += (" Supply it only to the program that needs it." if len(names) == 1
+               else " Supply each credential only to the program that needs it.")
     return f"{storage} {command}", advice
 
 
