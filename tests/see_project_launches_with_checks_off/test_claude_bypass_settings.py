@@ -1,0 +1,99 @@
+import json
+
+from tests.project_launch_support import CLAUDE_OPTION, DirectLaunchCase, RULE
+from tests.support import run_home, section
+
+
+BACKGROUND = "claude_background_bypass"
+BLOCK = "disableBypassPermissionsMode"
+LOCATION = "Line 2 of `Makefile`"
+
+
+class ClaudeBypassLaunchSettingsTests(DirectLaunchCase):
+    def scan(self, output):
+        return run_home(self.home, "--agent", "claude", "--format", output, cwd=self.project,
+                        STAY_SAFE_TEST_NO_NETWORK="1")
+
+    # Why: #1496
+    def test_discovered_request_stays_visible_when_user_settings_disable_bypass(self):
+        makefile = self.project / "Makefile"
+        recipe = f"check:\n\tclaude {CLAUDE_OPTION} -p fixture\n"
+        makefile.write_text(recipe, encoding="utf-8")
+        (self.project / ".mcp.json").write_text('{"mcpServers":{"fixture":{"command":"offline-fixture-server"}}}',
+                                                     encoding="utf-8")
+        path = self.home / ".claude" / "settings.json"
+        settings = {"skipDangerousModePermissionPrompt": True, "permissions": {"defaultMode": "default"}}
+
+        for state in ("accepted", "disabled", "uncertain", "removed"):
+            if state == "disabled":
+                settings["permissions"][BLOCK] = "disable"
+            if state == "uncertain":
+                settings["sandbox"] = {"network": {"httpProxyPort": None}}
+            if state == "removed":
+                del settings["sandbox"]
+                makefile.write_text(recipe.replace(CLAUDE_OPTION, ""), encoding="utf-8")
+            path.write_text(json.dumps(settings), encoding="utf-8")
+            run = self.scan("markdown")
+            self.assertEqual(run.returncode, 2 if state == "uncertain" else 0)
+            findings = json.loads(self.scan("json").stdout)["risks"]
+            with self.subTest(state=state, surface="background"):
+                self.assertEqual(any(f["rule"] == BACKGROUND for f in findings), state == "accepted")
+                if state == "uncertain":
+                    self.assertIn("may ignore this entire settings file", run.stdout)
+            with self.subTest(state=state, surface="setup"):
+                setup = section(run.stdout, "Claude Code setup")
+                if state == "accepted":
+                    self.assertNotIn("how Claude Code starts", setup)
+                    self.assertRegex(setup, r"\[.*project launch.*\]\(#claude-code-finding-\d+\)")
+                elif state == "removed":
+                    self.assertNotIn("project launch", setup)
+            with self.subTest(state=state, surface="launch"):
+                launch = [f for f in findings if f["rule"] == RULE]
+                if state == "removed":
+                    self.assertEqual(launch, [])
+                    continue
+                finding, = launch
+                self.assertIn(LOCATION, finding["explanation"])
+                self.assertIn(f"Remove `{CLAUDE_OPTION}` from this launch and scan again.", finding["advice"])
+                if state == "disabled":
+                    self.assertNotIn(f"{LOCATION} can start Claude Code with checks off", run.stdout)
+                    self.assertIn(f"{LOCATION} requests", run.stdout)
+                    self.assertIn(f"`permissions.{BLOCK}`", finding["explanation"])
+                    self.assertIn("user settings", finding["explanation"])
+                    self.assertNotIn("rejects", finding["explanation"])
+                else:
+                    self.assertNotIn(f"`permissions.{BLOCK}`", finding["explanation"])
+
+    # Why: #1496
+    def test_uncertain_saved_acceptance_keeps_the_launch_link_and_mcp_exception_until_repaired(self):
+        (self.project / "Makefile").write_text(f"check:\n\tclaude {CLAUDE_OPTION} -p fixture\n", encoding="utf-8")
+        (self.project / ".mcp.json").write_text('{"mcpServers":{"fixture":{"command":"offline-fixture-server"}}}',
+                                               encoding="utf-8")
+        path = self.home / ".claude" / "settings.json"
+        settings = {"skipDangerousModePermissionPrompt": True, "permissions": {"defaultMode": "default"}}
+        note = "Claude Code may not load this settings file."
+        for uncertain in (True, False):
+            if uncertain:
+                settings["sandbox"] = {"network": {"httpProxyPort": None}}
+            else:
+                del settings["sandbox"]
+            path.write_text(json.dumps(settings), encoding="utf-8")
+            markdown = self.scan("markdown")
+            self.assertEqual(markdown.returncode, 2 if uncertain else 0)
+            report = json.loads(self.scan("json").stdout)
+            server = self.assert_finding(report, "configured_program", "mcp-1:mcpServers.fixture")
+            launch = self.assert_finding(report, RULE, "project-Makefile:launch-1")
+            self.assertIn(LOCATION, launch["explanation"])
+            self.assertIn(f"Remove `{CLAUDE_OPTION}`", launch["advice"])
+            self.assertEqual(bool(self.findings_for_rule(report, BACKGROUND)), not uncertain)
+            setup = section(markdown.stdout, "Claude Code setup")
+            with self.subTest(uncertain=uncertain, surface="setup"):
+                self.assertRegex(setup, r"\[project launch \d+\]\(#claude-code-finding-\d+\)")
+                self.assertIn("can start without asking once you trust the folder", setup)
+                if uncertain:
+                    self.assertIn("if Claude Code loads this file", setup)
+            with self.subTest(uncertain=uncertain, surface="finding"):
+                self.assertIn(f"except after you trust the folder if you start Claude Code with `{CLAUDE_OPTION}`",
+                              server["explanation"])
+                self.assertEqual(note in server.get("state_note", ""), uncertain)
+                self.assertEqual(markdown.stdout.count(note), int(uncertain))
