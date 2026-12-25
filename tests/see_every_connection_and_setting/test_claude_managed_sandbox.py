@@ -48,7 +48,8 @@ class ManagedSandboxTests(ManagedSettingsCase):
                     with self.subTest(surface="setup"):
                         for name, value in ((ENABLED, "true"), (FALLBACK, "true"), (RETRY, "false"), (BYPASS, "disable")):
                             self.assert_setting(report, md, name, value, path)
-                        self.assertIn("`~/.ssh`", md)
+                        self.assertIn("`sandbox.credentials.files` blocks sandboxed commands from reading `~/.ssh`", md)
+                        self.assert_setting(report, md, "sandbox.credentials.files", "entries withheld", path)
                         for output in (md, raw.stdout):
                             self.assertNotIn("/private-fixture-credential", output)
                 else:
@@ -85,3 +86,20 @@ class ManagedSandboxTests(ManagedSettingsCase):
         self.assertIn("20-unread.json", md.stdout)
         self.assertFalse(any(entry["name"] == ENABLED and entry["observations"] == ["true"]
                              for entry in report["catalog"]))
+
+    # Why: #1459
+    def test_managed_retry_advice_targets_the_policy_and_clears_after_the_edit(self):
+        self.write_settings({"permissions": {"defaultMode": "auto"},
+                             "sandbox": {"enabled": False, "autoAllowBashIfSandboxed": False}}, "user")
+        self.write_managed({"sandbox": {**LOCK, "allowUnsandboxedCommands": True}})
+        path = self.system_path(self.managed)
+        action = f"Ask your administrator to set `{RETRY}` to `false` in `{path}`."
+        report = json.loads(self.scan().stdout)
+        finding = self.assert_finding(report, SHELL_READS, "settings-1:permissions.defaultMode")
+        self.assertEqual(finding["advice"], action)
+        markdown = self.scan("markdown").stdout
+        self.assertEqual(markdown.count(action), 1)
+        self.assertNotIn("Set `sandbox.enabled` and `sandbox.failIfUnavailable`", markdown)
+        self.write_managed({"sandbox": LOCK})
+        self.assertFalse(self.findings_for_rule(json.loads(self.scan().stdout), SHELL_READS))
+        self.assertNotIn(action, self.scan("markdown").stdout)

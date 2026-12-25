@@ -2284,7 +2284,12 @@ def launch_access_markdown(reports):
 
 def launch_markdown(risk, number, first, first_anchor, risks):
     lead = f"**{risk['_launch_heading']}**{risk['_launch_reference_note']}"
-    if context := risk.get("_launch_context"):
+    if risk.get("_managed_launch"):
+        first_managed = next(index for index, other in enumerate(risks, 1) if other.get("_managed_launch"))
+        context = (risk["_launch_context"] if number == first_managed else
+                   f"See [managed bypass policy](#claude-code-finding-{first_managed}).")
+        lead = f"{risk['_launch_location']}.{risk['_launch_reference_note']} {context}"
+    elif context := risk.get("_launch_context"):
         lead += f" {context}"
     if number == first:
         how = FINDINGS[PROJECT_LAUNCH.id]["how"]

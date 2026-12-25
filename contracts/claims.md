@@ -533,6 +533,16 @@ Tests: [test_claude_managed_settings.py](../tests/see_every_connection_and_setti
 - When a later drop-in turns the lock off or first-wins skips the source that turns it on, my hooks have no blocked mark. In merge mode I see which source turns it on. <!-- test_claude_managed_settings.py::test_hook_lock_uses_last_drop_in_and_only_the_contributing_sources -->
 - When I select a snapshot or scan only Codex, Claude Code profiles and drop-ins stay unopened. <!-- test_claude_managed_settings.py::test_selected_snapshots_and_codex_leave_all_local_policy_unopened -->
 
+### Claude Code managed sandbox and bypass settings
+Tests: [test_claude_managed_sandbox.py](../tests/see_every_connection_and_setting/test_claude_managed_sandbox.py)
+
+- When the local managed recipe enables the sandbox and forbids retries, Markdown and JSON clear the unsandboxed-read finding and the proposed user-file edit, even if my user file turns the sandbox off. <!-- test_claude_managed_sandbox.py::test_managed_sandbox_recipe_supersedes_user_values_in_both_reports -->
+- I see the managed sandbox and bypass switches with their source in Markdown and JSON. <!-- test_claude_managed_sandbox.py::test_managed_sandbox_recipe_supersedes_user_values_in_both_reports -->
+- I see the managed credential-file setting in Markdown and JSON with private paths withheld. <!-- test_claude_managed_sandbox.py::test_managed_sandbox_recipe_supersedes_user_values_in_both_reports -->
+- When managed sources compete, first-wins skips the lower source and merge keeps its sibling sandbox settings with their original sources, including the later drop-in that sets the startup stop switch. <!-- test_claude_managed_sandbox.py::test_competing_managed_sources_preserve_siblings_and_name_the_winning_documents -->
+- When a contributing drop-in cannot be read, Markdown and JSON keep the inspection gap and the scan exits 2. <!-- test_claude_managed_sandbox.py::test_unread_contributing_policy_keeps_selection_uncertain -->
+- When managed policy allows unsandboxed retries, the advice names the policy to change, and setting its switch to `false` clears the finding. <!-- test_claude_managed_sandbox.py::test_managed_retry_advice_targets_the_policy_and_clears_after_the_edit -->
+
 ### Claude Code managed permission rules
 Tests: [test_claude_managed_permissions.py](../tests/see_every_connection_and_setting/test_claude_managed_permissions.py)
 
@@ -2048,6 +2058,7 @@ Tests: [tests/see_project_launches_with_checks_off/](../tests/see_project_launch
 - My user-level bypass restriction leaves the launch request and its removal advice visible with the restriction's scope. `test_claude_bypass_settings.py::test_discovered_request_stays_visible_when_user_settings_disable_bypass`
 - If my user file may not load, the launch result does not credit its bypass restriction. `test_claude_bypass_settings.py::test_discovered_request_stays_visible_when_user_settings_disable_bypass`
 - Removing the requested bypass option clears the project launch finding. `test_claude_bypass_settings.py::test_discovered_request_stays_visible_when_user_settings_disable_bypass`
+- With a configured managed bypass lock, Markdown and JSON keep the launch request's location and removal advice and identify the managed policy that disables bypass. `test_claude_bypass_settings.py::test_managed_bypass_lock_replaces_admin_advice_but_keeps_the_request`
 - When my saved bypass acceptance may not load, setup qualifies it and still links to the discovered request. `test_claude_bypass_settings.py::test_uncertain_saved_acceptance_keeps_the_launch_link_and_mcp_exception_until_repaired`
 - The project MCP finding keeps the bypass exception and qualifies it until I repair the saved acceptance's file. `test_claude_bypass_settings.py::test_uncertain_saved_acceptance_keeps_the_launch_link_and_mcp_exception_until_repaired`
 
@@ -2069,6 +2080,7 @@ Tests: [test_sandbox_fallback.py](../tests/see_what_the_sandbox_stops/test_sandb
 - When I select several files, each is warned based only on its own settings. <!-- test_sandbox_fallback.py::test_each_selected_file_is_its_own_snapshot -->
 - During discovery, the warning follows my user and project settings combined. <!-- test_sandbox_fallback.py::test_discovery_combines_user_and_project_settings -->
 - My setup shows whether Claude Code stops when the sandbox can't start. <!-- test_sandbox_fallback.py::test_the_setup_shows_whether_claude_code_stops_when_the_sandbox_cant_start -->
+- When managed policy enables the sandbox without requiring the startup stop, Markdown and JSON name the policy for my administrator to edit. Setting `sandbox.failIfUnavailable` to `true` there clears the warning in both reports. <!-- test_sandbox_fallback.py::test_managed_sandbox_stop_advice_clears_after_editing_the_named_policy -->
 - The rule's docs and the `sandbox.failIfUnavailable` row cite the reports and incident I11. <!-- test_sandbox_fallback.py::test_the_rule_cites_the_reports_that_prompted_it -->
 
 ### Claude Code shell prefixes outside the sandbox

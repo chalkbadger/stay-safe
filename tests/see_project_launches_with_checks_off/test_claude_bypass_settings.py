@@ -121,7 +121,14 @@ class ManagedBypassLaunchSettingsTests(ManagedSettingsCase):
         self.assertNotIn("An administrator can set", markdown)
         self.assertNotIn(f"{LOCATION} can start Claude Code with checks off", markdown)
 
-        self.write_managed({"permissions": {}})
+        self.write_drop_in("20-rules.json", {"permissions": {"deny": ["Read"]}})
+        self.write_profile({"allowManagedHooksOnly": False})
         unlocked = self.scan("markdown").stdout
         self.assertIn(f"{LOCATION} can start Claude Code with checks off", unlocked)
         self.assertIn("An administrator can set", unlocked)
+
+        self.write_profile({"managedSourcesBehavior": "merge", "allowManagedHooksOnly": False})
+        merged = json.loads(self.scan().stdout)
+        finding = self.assert_finding(merged, RULE, "project-Makefile:launch-1")
+        self.assertIn(path, finding["explanation"])
+        self.assertEqual(finding["advice"], repair)
