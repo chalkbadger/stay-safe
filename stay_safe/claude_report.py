@@ -952,6 +952,7 @@ def markdown(report, files=None, *, launch_context=None):
         group_markdown_launches, group_mcp_warnings, launch_access_markdown, launch_markdown,
         launch_markdown_heading, launch_overview_note, local_setup_lines, made_by,
         mcp_server_tests_markdown, mcp_server_withholding_markdown, mcp_warning_details, ordered,
+        shared_launch_guidance,
     )
     files = {source: path for source, path in (files or {}).items() if path is not None}
     risks, mcp_warnings = group_mcp_warnings(ordered(report["risks"]))
@@ -1039,13 +1040,13 @@ def markdown(report, files=None, *, launch_context=None):
     null_proxy_sources = {source for source, _, message in (gap.partition(": ") for gap in gaps)
                           if message.startswith(claude.NULL_PROXY_PORT_GAP)}
     bypass_version_finding = None
-    compact_gemini = any(risk.get("_gemini_launch") for risk in risks)
+    shared_guidance = shared_launch_guidance(report["risks"], grouped_launches)
     for number, risk in enumerate(risks, 1):
-        if risk.get("_gemini_hook_signature") or (compact_gemini and risk["rule"] == PROJECT_LAUNCH.id
+        if risk.get("_gemini_hook_signature") or (shared_guidance and risk["rule"] == PROJECT_LAUNCH.id
                                                  and not risk.get("_scheduled_launch")):
-            titles.append(compact_project_title(risk))
+            titles.append(compact_project_title(risk, grouped_launches))
             blocks.append(compact_project_finding(report, risk, f"{HARNESS} finding {number}",
-                                                  first_launch=number == first_launch, has_launches=compact_gemini,
+                                                  first_launch=number == first_launch, has_launches=shared_guidance,
                                                   grouped=grouped_launches))
             continue
         source, _, name = risk["entry"].partition(":")
@@ -1093,7 +1094,7 @@ def markdown(report, files=None, *, launch_context=None):
         if risk["rule"] == PROJECT_LAUNCH.id:
             title = launch_markdown_heading(risk, number in compact_launches)
             lead, how, step = launch_markdown(risk, number, first_launch, finding_target, risks,
-                                              grouped_launches, shared_bypass=compact_gemini)
+                                              grouped_launches, shared_bypass=shared_guidance)
         titles.append(title)
         citations = ", ".join(f"[{i}]({report['incident_links'][i]})" if i in report["incident_links"] else i
                               for i in risk["incidents"])
@@ -1159,7 +1160,7 @@ def markdown(report, files=None, *, launch_context=None):
         status = f" {status}" if status else ""
         label = ""
         compact_launch = number in compact_launches or (
-            compact_gemini and risk["rule"] == PROJECT_LAUNCH.id and not risk.get("_scheduled_launch"))
+            shared_guidance and risk["rule"] == PROJECT_LAUNCH.id and not risk.get("_scheduled_launch"))
         if multiple_settings and not compact_launch and (title_counts[title] > 1 or re.search(r"\bThis file\b", title)):
             source = risk["entry"].partition(":")[0]
             label = f" In `{files.get(source, source)}`."

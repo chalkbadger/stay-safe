@@ -2360,6 +2360,11 @@ def group_markdown_launches(risks):
     return visible, [risk for risk in compact if risk is not primary]
 
 
+def shared_launch_guidance(risks, grouped_launches):
+    return (any(risk.get("_gemini_launch") for risk in risks)
+            or any(risk.get("_npm_launch") for risk in grouped_launches))
+
+
 def launch_overview_note(grouped_launches):
     if grouped_launches:
         return f" Also covers {count(len(grouped_launches), 'more launch location', 'more launch locations')}."
@@ -2437,7 +2442,8 @@ def compact_project_finding(report, risk, target, *, first_launch, has_launches,
     origin = (" (Gemini project hook)" if risk["_launch_kind"] == "project hook" else
               " (instruction)" if risk["_launch_kind"] == "instruction file" else "")
     trigger_text = f" Referenced from {', '.join(triggers)}." if triggers else ""
-    detail = f"{location}{origin} — {launches}.{trigger_text}"
+    detail = (risk["_launch_row"] if risk.get("_npm_launch")
+              else f"{location}{origin} — {launches}.{trigger_text}")
     sections = [f"### {target}"]
     if first_launch:
         incident_id, = PROJECT_LAUNCH.incidents
@@ -2446,8 +2452,11 @@ def compact_project_finding(report, risk, target, *, first_launch, has_launches,
         how = FINDINGS[PROJECT_LAUNCH.id]["how"]
         control = (" " + CLAUDE_BYPASS_CONTROL if any(other.get("_claude_launch") for other in report["risks"])
                    else "")
+        heading = PROJECT_LAUNCH.explanation
+        if npm_bypass_restricted(risk, grouped):
+            heading = "Project launch requests."
         sections.extend([
-            f"**{PROJECT_LAUNCH.explanation}** {how}{citation}",
+            f"**{heading}** {how}{citation}",
             f"*What to do:* Remove each listed option from its launch and scan again.{control}",
         ])
         context = next((other["_launch_context"] for other in report["risks"]
@@ -2463,9 +2472,16 @@ def compact_project_finding(report, risk, target, *, first_launch, has_launches,
     return "\n\n".join([*sections, detail, *warning_lines])
 
 
-def compact_project_title(risk):
+def npm_bypass_restricted(risk, grouped):
+    return (any(item.get("_npm_launch") for item in grouped)
+            and (risk.get("_launch_context") or any(item.get("_launch_context") for item in grouped)))
+
+
+def compact_project_title(risk, grouped):
     if risk.get("_gemini_hook_signature"):
         return "Gemini startup hook matches I69"
+    if npm_bypass_restricted(risk, grouped):
+        return "Project launch requests"
     return "Project launch with checks off"
 
 
@@ -2499,7 +2515,7 @@ def markdown(report, files=None, *, launch_context=None):
     def launch_target(number):
         return anchor(TARGET.format(number))
 
-    compact_launches = any(risk.get("_gemini_launch") for risk in risks)
+    compact_launches = shared_launch_guidance(report["risks"], grouped_launches)
 
     profile_findings = {}
     for number, (risk, (_, _, step)) in enumerate(zip(risks, findings), 1):
@@ -2511,7 +2527,7 @@ def markdown(report, files=None, *, launch_context=None):
         if risk.get("_gemini_hook_signature") or (compact_launches and risk["rule"] == PROJECT_LAUNCH.id
                                                  and not risk.get("_scheduled_launch")):
             target = TARGET.format(number)
-            titles.append(compact_project_title(risk))
+            titles.append(compact_project_title(risk, grouped_launches))
             summary = "Review the I69 startup hook." if risk.get("_gemini_hook_signature") else "See launch guidance."
             fixes.append(fix_line(target, anchor(target), summary))
             blocks.append(compact_project_finding(report, risk, target, first_launch=number == first_launch,

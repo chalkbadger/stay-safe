@@ -3,6 +3,7 @@ import re
 import stat
 
 from .codex import public_name
+from .npm_inputs import NpmInputLimit, NpmReadBudget, installed_manifests, npm_lifecycle
 from .project_launch_sources import GIT_LABEL, HOOK_ACTIVATION, HUSKY_LABEL, TASK_FILE, TASK_LABEL
 from .project_launch_sources import git_hook_directory, hook_files, vscode_tasks
 from .rules import I69_STARTUP_COMMAND, KNOWN_WORM_HOOK, PROJECT_LAUNCH
@@ -212,12 +213,15 @@ def launch_location(path, number, scripts):
 
 
 def launch_entries(source, path, found, *, scripts=False, instruction=False, triggers=(), label="",
-                   qualifier="", key=None, source_note="", scheduled=False, hook=False, trigger_condition=""):
+                   qualifier="", key=None, source_note="", scheduled=False, hook=False, trigger_condition="",
+                   positions=None, npm=False):
     locations = {}
     for index, (number, tool, flag) in enumerate(dict.fromkeys(found), 1):
         locations.setdefault(number, []).append((f"{source}:launch-{index}", tool, flag))
     for index, (number, matches) in enumerate(locations.items()):
         location = f"Key `{key}` in `{path}`" if key else launch_location(path, number, scripts)
+        if positions:
+            location = positions[number]
         if label:
             location += f" ({label})"
         requests = {}
@@ -242,9 +246,13 @@ def launch_entries(source, path, found, *, scripts=False, instruction=False, tri
             facts.update(scheduled_launch=True, launch_reference_note=reference_note)
             if key:
                 facts["launch_key_path"] = (key, path)
-        if label:
+        if label or (npm and not trigger_condition):
             agents = [f"{tool} ({', '.join(f'`{flag}`' for flag in flags)})" for tool, flags in requests.items()]
             facts["launch_row"] = f"{location} — {' and '.join(agents)}."
+            if npm:
+                repairs = " ".join(f"({tool}): Remove {', '.join(f'`{flag}`' for flag in flags)}."
+                                   for tool, flags in requests.items())
+                facts.update(npm_launch=True, launch_row=f"{location} {repairs}{reference_note}")
             facts["launch_qualifier"] = qualifier
         yield {"id": matches[0][0], "source": source, "name": "agent launch",
                "kind": "project hook" if hook else "instruction file" if instruction else "project launch",
@@ -290,7 +298,8 @@ def describe_launch(risk, entry, *, user_bypass_disabled=False, managed_bypass_p
                 _launch_repairs=repair, _claude_launch=claude and not bypass_disabled,
                 _managed_launch=claude and managed_bypass_path is not None,
                 _launch_heading=heading, _launch_reference_note=facts.get("launch_reference_note", ""),
-                _scheduled_launch=facts.get("scheduled_launch", False))
+                _scheduled_launch=facts.get("scheduled_launch", False),
+                _npm_launch=facts.get("npm_launch", False))
     if key_path := facts.get("launch_key_path"):
         key, path = key_path
         folder, _, name = path.rpartition("/")
@@ -353,20 +362,29 @@ def package_scripts(text):
     return enumerate(scripts.values(), 1)
 
 
-def referenced_launches(references, root, prefix, read, entries, gaps, gemini_paths):
+def referenced_launches(references, root, prefix, read, resolved, gaps, *, gemini_paths=(), dependency=False):
     locations, rejected = {}, set()
     for reference, trigger in references:
         parts = reference.split("/")
         if reference.startswith("/") or ":" in reference or any(part.rstrip(" \t") == ".." for part in parts):
             if reference not in rejected:
                 rejected.add(reference)
-                gaps.append(PROJECT_UNREAD.format(reference, "Use a project-relative path without parent traversal."))
+                path = prefix + reference if dependency else reference
+                reason = ("Use a package-relative path without parent traversal." if dependency
+                          else "Use a project-relative path without parent traversal.")
+                gaps.append(PROJECT_UNREAD.format(path, reason))
             continue
         name = "/".join(part for part in parts if part not in ("", "."))
-        locations.setdefault(name, {}).setdefault(trigger, None)
+        locations.setdefault(name, {}).setdefault(trigger, dependency)
     for name, triggers in locations.items():
         path = prefix + name
+        if path in resolved:
+            resolved[path][1].update(triggers)
+            continue
         text = read(name, root)
+        if isinstance(text, NpmInputLimit):
+            gaps.append(PROJECT_UNREAD.format(path, str(text)))
+            break
         if isinstance(text, Exception):
             reason = "The referenced file is missing." if isinstance(text, FileNotFoundError) else UNREAD_FILE
             gaps.append(PROJECT_UNREAD.format(path, reason))
@@ -378,12 +396,12 @@ def referenced_launches(references, root, prefix, read, entries, gaps, gemini_pa
                 nested = shell_reference(words, complete)
                 if nested is not None:
                     reason = f"Line {number} of `{path}` starts another shell script."
-                    label = nested.removeprefix("./")
+                    label = (prefix if dependency else "") + nested.removeprefix("./")
                     if name in gemini_paths and gemini_relative_path(nested) is None:
                         label = "a withheld shell reference"
                     gaps.append(PROJECT_UNREAD.format(label, reason))
         condition = " " + GEMINI_HOOK_CONDITION if name in gemini_paths else ""
-        entries.extend(launch_entries(f"project-{path}", path, found, triggers=triggers, trigger_condition=condition))
+        resolved[path] = found, triggers, condition
         gaps.extend(PROJECT_UNREAD.format(path, reason) for reason in script_gaps)
 
 
@@ -430,6 +448,49 @@ def editor_and_hook_launches(root, prefix, read, entries, gaps, references):
                 unread(name, reason)
 
 
+def npm_launches(root, prefix, read, entries, resolved, gaps):
+    budget = NpmReadBudget()
+    for name, reason in installed_manifests(root):
+        path = prefix + name
+        if reason:
+            gaps.append(PROJECT_UNREAD.format(path, reason))
+            continue
+        text = budget.read(read, name, root)
+        if isinstance(text, NpmInputLimit):
+            gaps.append(PROJECT_UNREAD.format(path, str(text)))
+            break
+        if isinstance(text, Exception):
+            gaps.append(PROJECT_UNREAD.format(path, UNREAD_FILE))
+            continue
+        try:
+            commands = npm_lifecycle(text)
+        except (ValueError, RecursionError):
+            gaps.append(PROJECT_UNREAD.format(path, "The file should be a JSON object with a scripts object."))
+            continue
+        dependency = name.removesuffix("package.json")
+        positions, found, references = {}, [], []
+        for number, event, command in commands:
+            where = f'{launch_location(path, number, False)} (npm `{event}`)'
+            if not isinstance(command, str):
+                gaps.append(PROJECT_UNREAD.format(path, f"Line {number}: npm `{event}` should be a string."))
+                continue
+            for words, complete in command_words(command):
+                matches = [(number, tool, flag) for tool, flag in options(words)]
+                if matches:
+                    positions.setdefault(number, {}).setdefault(event, None)
+                    found.extend(matches)
+                reference = shell_reference(words, complete)
+                if reference is not None:
+                    references.append((reference, where))
+        positions = {number: f'{launch_location(path, number, False)} (npm '
+                     + ", ".join(f"`{event}`" for event in events) + ")"
+                     for number, events in positions.items()}
+        entries.extend(launch_entries(f"project-{name}", path, found, positions=positions, npm=True))
+        referenced_launches(references, root, prefix + dependency,
+                            lambda relative, folder: budget.read(read, dependency + relative, folder),
+                            resolved, gaps, dependency=True)
+
+
 def project_launches(root, prefix, read):
     entries, gaps, references = [], [], []
     for name in ("package.json", "Makefile"):
@@ -468,7 +529,12 @@ def project_launches(root, prefix, read):
         gaps.extend(PROJECT_UNREAD.format(path, reason) for reason in recipe_gaps)
     editor_and_hook_launches(root, prefix, read, entries, gaps, references)
     gemini_paths = gemini_project_launches(root, prefix, read, entries, gaps, references)
-    referenced_launches(references, root, prefix, read, entries, gaps, gemini_paths)
+    resolved = {}
+    referenced_launches(references, root, prefix, read, resolved, gaps, gemini_paths=gemini_paths)
+    npm_launches(root, prefix, read, entries, resolved, gaps)
+    for path, (found, triggers, condition) in resolved.items():
+        entries.extend(launch_entries(f"project-{path}", path, found, triggers=triggers,
+                                      trigger_condition=condition, npm=any(triggers.values())))
     return entries, gaps
 
 

@@ -2145,6 +2145,16 @@ Tests: [tests/see_project_launches_with_checks_off/](../tests/see_project_launch
 - A nested instruction, a user hook and a launch mentioned inside another command give no Gemini project launch finding. `test_gemini_project.py::test_gemini_project_scan_does_not_treat_other_inputs_as_hooks_or_instructions`
 - I see a project-directory shell reference's launch, with paths withheld for rejected references. `test_gemini_project.py::test_gemini_reference_uses_project_directory_without_exposing_external_path`
 - A Gemini project with more than 32 shell references shows that some were left unchecked. `test_gemini_project.py::test_gemini_shell_reference_budget_reports_unchecked_hooks`
+- I see where an installed npm lifecycle script requests a checks-off launch. Removing the option or the affected package clears its location on rescan. An ordinary lifecycle command or an unrelated script gives no finding. `test_npm_lifecycle.py::test_npm_lifecycle_locations_and_repairs_in_both_scanners`
+- I see which installed npm inputs could not be read. `test_npm_lifecycle.py::test_npm_lifecycle_gaps_name_unreadable_inputs_and_keep_valid_siblings`
+- Linked npm inputs give a scoped gap. `test_npm_lifecycle.py::test_npm_lifecycle_does_not_follow_linked_packages_or_manifests`
+- I see the launch in a late package in a large installed layout. `test_npm_lifecycle.py::test_npm_lifecycle_finds_a_late_package_in_a_large_install`
+- I see where the installed npm scan hits its file limit. `test_npm_lifecycle.py::test_npm_lifecycle_file_count_limit_checks_a_deterministic_subset`
+- I see where the installed npm scan hits its read limit. `test_npm_lifecycle.py::test_npm_lifecycle_byte_limit_includes_referenced_scripts`
+- An npm scope that exceeds the entry limit gives a gap and I still see launches in sibling packages. `test_npm_lifecycle.py::test_npm_lifecycle_directory_limit_names_the_scope_and_keeps_siblings`
+- I see the project and npm triggers for a shared launch at one location. `test_npm_lifecycle.py::test_npm_lifecycle_shares_a_script_location_with_a_project_trigger`
+- I see the locations and repairs for project and installed npm launches together with one rescan instruction. `test_npm_lifecycle.py::test_npm_and_project_launches_share_framing_with_location_specific_repairs`
+- An npm lifecycle entry and a Gemini project hook that reference the same script give one launch location with both triggers. `test_npm_lifecycle.py::test_npm_and_gemini_hook_keep_both_triggers_for_one_shell_location`
 
 ## [see_what_the_sandbox_stops] I see what my sandbox actually stops.
 Issue: https://github.com/chalkbadger/stay-safe/issues/795

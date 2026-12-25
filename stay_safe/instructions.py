@@ -249,7 +249,7 @@ def env_kind(text):
     return KINDS["env"].recognize(text)
 
 
-def read_instruction(name, folder):
+def read_instruction(name, folder, *, read_bytes=None):
     *parents, leaf = name.split("/")
     descriptors = []
     try:
@@ -272,12 +272,12 @@ def read_instruction(name, folder):
                 raise IsADirectoryError()
             if not stat.S_ISREG(mode):
                 raise ValueError("not a regular file")
-            stream = os.fdopen(fd, "rb")
+            stream = os.fdopen(fd, "rb", buffering=0 if read_bytes is not None else -1)
         except BaseException:
             os.close(fd)
             raise
         with stream:
-            content = stream.read(MAX_BYTES + 1)
+            content = stream.read(MAX_BYTES + 1) if read_bytes is None else read_bytes(stream, MAX_BYTES + 1)
         if len(content) > MAX_BYTES:
             raise ValueError("too large")
         return content.decode("utf-8")
