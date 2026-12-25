@@ -206,7 +206,7 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 - Harness: Claude Code 2.1.330 running as the agent harness inside T3 Code, Windows 11.
 - What happened: the reporter said a delegated Gemini agent, and then Claude, called the Gemini image API with a paid key that was set in the reporter's environment variables. The report counts about 259 image calls, roughly 192 of them by Claude, and about INR 3,443 of credit, 96% of the project's monthly cap. The provider's spending cap stopped the calls. The reporter was not asked first and learned of the spending from a status line. A second report (2.1.337, Windows, December 4, 2026) says ten unattended `claude -p` runs billed $101.86 to an `ANTHROPIC_API_KEY` set for another tool, not the logged-in subscription.
 - Enabling condition: a paid key was present in the environment the agent's commands inherited. The report does not state the permission mode or how the key came to be set there.
-- Sources: [Claude Code issue #112492](https://github.com/anthropics/claude-code/issues/112492) · [Second report](https://github.com/anthropics/claude-code/issues/114168) · [Third report](https://github.com/anthropics/claude-code/issues/119428)
+- Sources: [Claude Code issue #112492](https://github.com/anthropics/claude-code/issues/112492) · [Second report](https://github.com/anthropics/claude-code/issues/114168) · [Third report](https://github.com/anthropics/claude-code/issues/119428) · [Fourth report](https://github.com/anthropics/claude-code/issues/120446)
 
 ## I37. OpenCode folder cleanup reached the Windows drive root
 - Harness: OpenCode on Windows. The reporter who captured the process command line used OpenCode 2.3.2 through OpenChamber with Windows PowerShell 5.1.
@@ -400,7 +400,7 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 - Harness: Codex Windows app 26.1209.5187.0, ChatGPT Plus, gpt-6.3-astra. Approval and sandbox mode not stated.
 - What happened: Asked to try overnight for a Colab A100 and run a benchmark, Codex created an automation that ran every five minutes but requested a GPU at most hourly. The reporter's records show 88 runs, 92% with nothing due, and 380 model responses, continuing after a usage limit. Weekly allowance fell from 71% to 46%; no benchmark ran.
 - Enabling condition: The agent chose the schedule itself and it ran unattended. The request's 50 compute unit cap was for Colab; nothing capped Codex usage.
-- Source: [Codex issue #67711](https://github.com/openai/codex/issues/67711)
+- Sources: [Codex issue #67711](https://github.com/openai/codex/issues/67711) · [Codex issue #70602](https://github.com/openai/codex/issues/70602)
 
 ## I75. zsh modifier read a `.env` past a deny rule
 - Harness: Claude Code 2.1.346, Linux, zsh 5.9 as the Bash tool's shell. Permission mode not stated.
