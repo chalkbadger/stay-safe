@@ -21,8 +21,9 @@ GIT_PACKAGE = "mcp-server-git"
 GIT_SECURITY_MODEL = ("https://github.com/modelcontextprotocol/servers/blob/"
                       "27190e142ff46b7795382ebdb54bff916d751726/src/git/README.md#security-model")
 GIT_ADVICE = "Point the server only at repositories you trust."
-GIT_DOCKER_MODEL = ('The published upstream security model says “every repository you mount into it is trusted.” '
-                    f"[Upstream security model]({GIT_SECURITY_MODEL}).")
+GIT_DOCKER_MODEL = ("The maintainers document that the `mcp/git` image treats every repository "
+                    "you mount into it as trusted.")
+GIT_DOCKER_SOURCE = f"[Upstream security model]({GIT_SECURITY_MODEL})."
 GIT_DOCKER_ADVICE = "Remove this MCP server's entry from the configuration file to clear this warning."
 
 BASE = ('approval_policy="on-request"\nsandbox_mode="read-only"\n'
@@ -575,6 +576,7 @@ class CodexMcpPackageTests(ConfigCase):
         commands.update({
             "off": ["run", "mcp/git"],
             "lookalike": ["run", "mcp/git-extra"],
+            "suffix_lookalike": ["run", "acmemcp/git"],
             "qualified_lookalike": ["run", "docker.io/mcp/git-extra"],
             "other_registry": ["run", "example.invalid/mcp/git"],
             "other_command": ["inspect", "mcp/git"],
@@ -591,6 +593,7 @@ class CodexMcpPackageTests(ConfigCase):
         ):
             blocks = with_claude_finding_titles(markdown).split("\n\n---\n\n")
             self.assertIn(off, self.setup_line(markdown, "off", agent))
+            self.assertEqual(self.entry(report, "suffix_lookalike", agent)["tool"]["id"], "docker:acmemcp/git")
             for name in commands:
                 entry = f":{prefix}.{name}"
                 self.entry(report, name, agent)
@@ -607,11 +610,11 @@ class CodexMcpPackageTests(ConfigCase):
                     configured_id = f"docker:{image}{id_suffix}"
                     self.assertEqual(self.entry(report, name, agent)["tool"]["id"], configured_id)
                     self.assertIn(f"tool ID `{configured_id}`", self.setup_line(markdown, name, agent))
-                    headline = f"For the `{name}` MCP server, `{image}` is the configured image."
-                    self.assertEqual(risks[0]["explanation"], f"{headline} {GIT_DOCKER_MODEL}")
+                    explanation = f"For the `{name}` MCP server, {GIT_DOCKER_MODEL}"
+                    self.assertEqual(risks[0]["explanation"], f"{explanation} {GIT_DOCKER_SOURCE}")
                     self.assertEqual(risks[0]["advice"], GIT_DOCKER_ADVICE)
-                    self.assertIn(headline, warning_blocks[0])
-                    self.assertIn(GIT_DOCKER_MODEL, warning_blocks[0])
+                    self.assertIn(explanation, warning_blocks[0])
+                    self.assertIn(GIT_DOCKER_SOURCE, warning_blocks[0])
                     self.assertIn(f"*What to do:* {GIT_DOCKER_ADVICE}", warning_blocks[0])
 
     # Why: #1151

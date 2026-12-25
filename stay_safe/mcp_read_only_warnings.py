@@ -94,8 +94,8 @@ def findings(entries, catalog):
             if tool["package"] in ("mcp/git", GIT_DOCKER_IMAGE) and (
                 guidance := catalog.get(catalog_key("docker", GIT_DOCKER_IMAGE))
             ):
-                explanation = (f"`{tool['package']}` is the configured image. "
-                               "The published upstream security model says “every repository you mount into it is trusted.” "
+                explanation = ("The maintainers document that the `mcp/git` image treats every repository "
+                               "you mount into it as trusted. "
                                + guidance_link(guidance))
                 advice = "Remove this MCP server's entry from the configuration file to clear this warning."
                 risks.append(warning_finding(entry, explanation, advice, ()))

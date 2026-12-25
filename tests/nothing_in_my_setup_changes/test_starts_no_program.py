@@ -1,7 +1,7 @@
 import json
 
 from tests.nothing_in_my_setup_changes.process_support import setup_with_programs, trapped_run
-from tests.support import FIRST, REPORT, ROOT, ConfigCase, agent_home
+from tests.support import FIRST, REPORT, ROOT, ConfigCase, agent_home, section, with_claude_finding_titles
 
 CODEX = ("Your `PreToolUse` hooks can start a program on your computer.",
          "Your `github` MCP server can start a program on your computer.",
@@ -103,7 +103,9 @@ class StartsNoProgramTests(ConfigCase):
         run, record = trapped_run(ROOT, home, self.root, self.root / "git-docker-record.json", forbid_network=True)
         self.assertEqual((run.returncode, run.stderr), (0, ""))
         self.assertEqual(record, {"started": [], "status": 0})
-        self.assertEqual(run.stdout.count("every repository you mount into it is trusted."), 2)
+        report = with_claude_finding_titles(run.stdout)
+        for heading in ("Findings", "Claude Code findings"):
+            self.assertIn("treats every repository you mount into it as trusted.", section(report, heading))
 
     # Why: #937
     def test_selected_files_workspace_header_check_json_and_sarif_start_no_program(self):
