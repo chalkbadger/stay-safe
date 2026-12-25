@@ -69,6 +69,10 @@ actual server permissions remain outside the check.
 
 A JSON finding can carry a `title` field. When it is absent, the first sentence of `explanation` is the title.
 
+When several checks-off launch options share a location, the JSON finding keeps the
+additional identifiers in `related_entries`. SARIF lists the identifiers together under
+`logicalLocations`. Launch access context appears in JSON `scope` and SARIF `projectLaunchScope`.
+
 In the JSON report, a Codex finding under `risks` can carry these optional fields:
 
 - `advice` gives the administrator sentence for the approval policy or sandbox mode warning.
@@ -197,6 +201,7 @@ out groups with no findings. The JSON report keeps its own order.
 | 3 | Network access, credentials, and connected tools | `inline_bearer_token` |
 | 3 | Network access, credentials, and connected tools | `kubernetes_mcp_kubeconfig` |
 | 3 | Network access, credentials, and connected tools | `mcp_read_only_warning` |
+| 3 | Network access, credentials, and connected tools | `mcp_package_advisory` |
 | 4 | Something else has to be tampered with first | `configured_program` |
 | 5 | Claude Code release advisory | `claude_code_release_advisory` |
 | Not ranked | Based on Codex's source code and not yet seen in a live run, so stay-safe has no basis to rank these. That does not make them minor. | `self_described_tools`<br>`writable_project_settings` |

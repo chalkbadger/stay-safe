@@ -95,7 +95,7 @@ CREDENTIAL_SERVICES = {
 
 
 CREDENTIALS = Rule("environment_credentials",
-                   "Claude Code settings put a credential into the environment of every command Claude runs.",
+                   "Claude Code settings store a credential in plain text under env.",
                    ("I36", "I23"))
 
 
@@ -205,7 +205,7 @@ UNREVIEWED_PROGRAM = Rule("unreviewed_program_instruction",
 
 
 PROJECT_LAUNCH = Rule("project_checks_off_launch",
-                      "A project file requests an agent launch with checks off.", ("monitor-1b7b58",))
+                      "This source can start an agent with its checks off.", ("monitor-1b7b58",))
 
 
 FORKED_SKILL_HOOKS = Rule(
@@ -226,6 +226,7 @@ KUBERNETES_MCP = Rule("kubernetes_mcp_kubeconfig",
                       ("I7",))
 
 
+MCP_PACKAGE_ADVISORY = Rule("mcp_package_advisory", "A local advisory matches the configured MCP package.", ())
 MCP_READ_ONLY_WARNING = Rule("mcp_read_only_warning", "A public report describes a gap in MCP read-only mode.", ("I8",))
 
 
@@ -362,6 +363,7 @@ RULES = (
          ("I7", "I8")),
     KUBERNETES_MCP,
     MCP_READ_ONLY_WARNING,
+    MCP_PACKAGE_ADVISORY,
     Rule("approved_mcp_tools",
          "An allow rule lets Claude Code use matching MCP tools without asking; injected text could steer it to "
          "call them.",

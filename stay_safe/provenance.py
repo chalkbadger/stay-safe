@@ -23,7 +23,7 @@ SOURCE_FILES = (
     "stay_safe/git_objects.py", "stay_safe/repo_locations.py", "stay_safe/save.py", "stay_safe/toml.py",
     "stay_safe/startup_summary.py",
     "stay_safe/windows_readers.py", "stay_safe/chalkbadger_data.py",
-    "stay_safe/mcp_read_only.py", "stay_safe/mcp_read_only_warnings.py", "stay_safe/mcp_warning_versions.py",
+    "stay_safe/mcp_advisories.py", "stay_safe/mcp_read_only.py", "stay_safe/mcp_read_only_warnings.py", "stay_safe/mcp_warning_versions.py",
     MCP_READ_ONLY_CATALOG, "stay_safe/stay-safe-v1.json",
     "stay_safe/_tomli/__init__.py", "stay_safe/_tomli/_parser.py", "stay_safe/_tomli/_re.py", "stay_safe/_tomli/_types.py",
     "harnesses/codex.md", "harnesses/claude-code.md",

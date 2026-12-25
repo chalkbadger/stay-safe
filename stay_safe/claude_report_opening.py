@@ -117,17 +117,33 @@ def changes_markdown(report, risks, files, conditions):
             step += conditions.first(claude.BASH_RULE_LIMIT, numbers[0], suffix=".")
         steps.append((step, numbers))
     bypass_steps, remaining = [], []
+    hook_failures, hook_findings = {}, []
     bypass_findings = dict(conditions.for_placement("bypassPermissions"))
     for finding_number in sorted(links[position] for position in changes["individual_findings"]):
         risk = risks[finding_number - 1]
+        details = report.get("_hooks", {}).get(risk["entry"], {})
+        failing = ([record for record in details.get("handlers", ()) if record.get("bypass_on_failure")]
+                   if "from_plugin" not in details else [])
+        if failing:
+            source = risk["entry"].partition(":")[0]
+            hook_failures.setdefault(source, []).extend(failing)
+            hook_findings.append(finding_number)
         if step := individual_change(risk, report, files):
             if risk["rule"] == "commands_without_prompts":
                 source = risk["entry"].partition(":")[0]
                 bypass_steps.append((f"{step} Covers {finding_links(bypass_findings[source])}.", [finding_number]))
             else:
                 steps.append((f"{step} Covers {finding_links([finding_number])}.", [finding_number]))
-        else:
+        elif not failing:
             remaining.append(finding_number)
+    if hook_failures:
+        targets = []
+        for source, hooks in hook_failures.items():
+            positions = series([f"matcher group {hook['group']}, hook {hook['position']}"
+                                for hook in sorted(hooks, key=lambda hook: (hook["group"], hook["position"]))], " and ")
+            targets.append(f"in {change_location(source, files)} under `hooks.PreToolUse`, {positions}")
+        step = f'Set `"onFailure": "block"` {series(targets, " and ")}. Covers {finding_links(hook_findings)}.'
+        steps.append((step, hook_findings))
     heading = "What to change"
     lines = [f"## {heading}", ""]
     references = {}

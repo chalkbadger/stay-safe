@@ -3,7 +3,7 @@ import re
 import sys
 from pathlib import Path
 
-from . import chalkbadger_data, claude, claude_launcher, claude_startup, mcp_read_only, mcp_read_only_warnings
+from . import chalkbadger_data, claude, claude_launcher, claude_startup, mcp_advisories, mcp_read_only, mcp_read_only_warnings
 from .claude import (
     AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, BUILT_IN_MCP, COLON_TEXT, CREDENTIAL_NOTE, DISABLE_AUTO_GAP,
     GLOBAL_CONFIG_SOURCE, hook_notes, install_records, LOCAL_MCP_SOURCE, MCP_FILE, McpCoverage,
@@ -13,7 +13,7 @@ from .claude import (
 from .instructions import (
     HIDDEN_TEXT_ADVICE, INSTRUCTION_SOURCE, OTHER_INSTRUCTIONS, unreviewed_program_explanation,
 )
-from .project_launches import AUTO_SCRIPT_SCOPE, SCRIPT_ALLOWANCE, launch_entries
+from .project_launches import AUTO_SCRIPT_SCOPE, LAUNCH_ACCESS, SCRIPT_ALLOWANCE, describe_launch, launch_entries
 from .provenance import (
     fingerprints, GAP, identify, MCP_READ_ONLY_CATALOG, read_catalog, REPOSITORY, source_link,
 )
@@ -21,7 +21,7 @@ from .rules import (
     ALLOWED_DOMAINS, BRANCH_INCIDENT, BROAD_WRITES, cite, CLAUDE_RELEASE_ADVISORY, CLAUDE_STARTUP, CREDENTIALS, DELETES, evaluate,
     EXCLUDED_COMMANDS, EXTERNAL_IMPORT, FALLBACK, FORKED_SKILL_HOOKS, GLOBAL_INSTRUCTIONS, GOAL_INCIDENT, HIDDEN_INSTRUCTION,
     HOSTS, INSTRUCTED_DATABASE, INSTRUCTED_DELETES, INSTRUCTED_EDITS, INSTRUCTED_ENV_READS,
-    INSTRUCTED_NETWORK, INSTRUCTED_PUSHES, KUBERNETES_MCP, MANAGED_SETTINGS_MODE, MCP_READ_ONLY_WARNING,
+    INSTRUCTED_NETWORK, INSTRUCTED_PUSHES, KUBERNETES_MCP, MANAGED_SETTINGS_MODE, MCP_PACKAGE_ADVISORY, MCP_READ_ONLY_WARNING,
     MODEL_GATEWAY, PARENT_INSTRUCTION, PEERS, PLUGIN_INSTALLS, PROCESSES, PROJECT_LAUNCH, PROJECT_MEMORY, PUSHES,
     RELIANCE_INCIDENTS, SHELL_PREFIX, SOCKETS, UNIX_SOCKET, UNREVIEWED_PROGRAM,
 )
@@ -81,7 +81,7 @@ SETTINGS_MAY_NOT_LOAD = "Claude Code may not load this settings file."
 def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=None, cloud=False,
             plugin_home=None, mcp_files=(), hosted=False, instructions=(), account_file=None,
             has_local=False, memory_project=None, unloaded_settings=(), skill_entries=(), project_entries=(),
-            check_launcher=False):
+            check_launcher=False, advisories=None):
     entries, gaps, sources_read = [*project_entries, *skill_entries], list(gaps), []
     http_inputs = claude.HttpHookInputs()
     project_unread = PROJECT_FOLDER_GAP in gaps
@@ -279,7 +279,10 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         facts = entry["facts"]
         if facts.get("configured_program") and mcp_read_only.kubernetes_package(facts.get("mcp_tool")):
             facts[KUBERNETES_MCP.id] = True
-    risks = evaluate(entries) + mcp_read_only_warnings.findings(entries, read_only_catalog)
+    local_advisories, advisory_gaps = advisories or ({}, ())
+    gaps.extend(advisory_gaps)
+    risks = (evaluate(entries) + mcp_read_only_warnings.findings(entries, read_only_catalog)
+             + mcp_advisories.findings(entries, local_advisories))
     servers_unread = servers_bypass = False
     revision = provenance["source_revision"]
     by_id = {entry["id"]: entry for entry in entries}
@@ -355,11 +358,15 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             risk["state_note"] = " ".join(filter(None, (SETTINGS_MAY_NOT_LOAD, risk.get("state_note"))))
         risk["rule_source"] = source_link(revision, "stay_safe/rules.py")
         risk["interpretation_source"] = source_link(revision, "harnesses/claude-code.md")
+        if risk["rule"] == MCP_PACKAGE_ADVISORY.id:
+            risk["interpretation_source"] = source_link(revision, mcp_advisories.INTERPRETATION)
+            continue
         if risk["rule"] == MCP_READ_ONLY_WARNING.id:
             risk["interpretation_source"] = source_link(revision, MCP_READ_ONLY_CATALOG)
             continue
         if risk["rule"] == CREDENTIALS.id:
-            risk["explanation"], risk["advice"] = env_messages(entry["facts"])
+            risk["explanation"], risk["advice"] = env_messages(
+                entry["facts"], entry["source"] in settings_that_may_not_load)
         if risk["rule"] == MODEL_GATEWAY.id:
             name = entry["name"].removeprefix("env.")
             risk["explanation"] = (risk["explanation"].format(setting=f"`{name}`", tool="Claude Code") +
@@ -411,8 +418,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             risk["explanation"] = f"{entry['facts']['label']} contains hidden text."
             risk["advice"] = HIDDEN_TEXT_ADVICE
         elif risk["rule"] == PROJECT_LAUNCH.id:
-            risk["explanation"] = entry["observations"][0]
-            risk["advice"] = entry["facts"]["launch_advice"]
+            describe_launch(risk, entry)
         elif risk["rule"] == UNREVIEWED_PROGRAM.id:
             name = instruction_files[entry["source"]]
             risk["explanation"] = unreviewed_program_explanation("Claude", name, entry["facts"]["line"])
@@ -774,6 +780,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             risk["explanation"] += " " + MCP_PROJECT_TRUST
         if risk.get("_mcp_without_asking"):
             risk["explanation"] += " " + MCP_WITHOUT_ASKING
+    if any(risk["rule"] == PROJECT_LAUNCH.id for risk in risks):
+        report_scope.append(LAUNCH_ACCESS)
     parent_mcp_note = parent_note(mcp_labels)
     return {"format_version": 3, "harness": HARNESS, "provenance": provenance, "scope": report_scope + read_note + parent_mcp_note,
             "_discovered": discovered,
@@ -815,7 +823,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
 def append_finding_explanation(risk, settings_file_read, cloud):
     rule = risk["rule"]
     if rule in (INSTRUCTED_PUSHES.id, INSTRUCTED_DATABASE.id, INSTRUCTED_ENV_READS.id,
-                INSTRUCTED_EDITS.id, INSTRUCTED_DELETES.id, INSTRUCTED_NETWORK.id, HOSTS.id, CREDENTIALS.id,
+                INSTRUCTED_EDITS.id, INSTRUCTED_DELETES.id, INSTRUCTED_NETWORK.id, HOSTS.id,
                 "approved_mcp_tools", "network_access", "configured_program", "computer_use"):
         if "_decision" in risk:
             return
@@ -838,8 +846,9 @@ def append_finding_explanation(risk, settings_file_read, cloud):
             risk["_opening"] = " ".join(filter(None, (risk["_opening"], why)))
 
 
-def markdown(report, files=None):
-    from .report import PLACE, count, made_by, mcp_server_tests_markdown, mcp_server_withholding_markdown, ordered
+def markdown(report, files=None, *, launch_context=None):
+    from .report import (PLACE, count, launch_access_markdown, launch_markdown, made_by, mcp_server_tests_markdown,
+                         mcp_server_withholding_markdown, ordered)
     files = {source: path for source, path in (files or {}).items() if path is not None}
     risks, gaps = ordered(report["risks"]), report["inspection_gaps"]
     script_scope = report.get("auto_mode_script_scope")
@@ -898,6 +907,7 @@ def markdown(report, files=None):
     change_lines, change_references = changes_markdown(report, risks, files, conditions) if risks else ([], {})
     sandbox_edit_source = report.get("_sandbox_edit_source")
     sandbox_edit_path = change_location(sandbox_edit_source, files) if sandbox_edit_source else None
+    first_launch = next((number for number, risk in enumerate(risks, 1) if risk["rule"] == PROJECT_LAUNCH.id), None)
     for number, risk in enumerate(risks, 1):
         source, _, name = risk["entry"].partition(":")
         path = f"`{files[source]}`" if source in files else f"`<{source}>`"
@@ -923,6 +933,9 @@ def markdown(report, files=None):
             lead += f"\n\n{risk['workspace_trust']}"
         if "state_note" in risk:
             lead += f"\n\n**{risk['state_note']}**"
+        if risk["rule"] == PROJECT_LAUNCH.id:
+            title = risk["_launch_heading"]
+            lead, how, step = launch_markdown(risk, number, first_launch, finding_target(first_launch), risks)
         titles.append(title)
         citations = ", ".join(f"[{i}]({report['incident_links'][i]})" if i in report["incident_links"] else i
                               for i in risk["incidents"])
@@ -952,7 +965,7 @@ def markdown(report, files=None):
         if risk["rule"] == PROJECT_LAUNCH.id:
             if kind == "setting":
                 kind = "project file"
-            configured = configured.replace("`", "")
+            configured = risk["_launch_flags"]
         lead = lead.strip()
         blocks.append("\n\n".join([
             f"### {HARNESS} finding {number}", *filter(None, (lead, evidence)),
@@ -977,7 +990,7 @@ def markdown(report, files=None):
             if group == 1 and writable_policy:
                 label = "Command permissions and file access"
             if group == 2 and any(other["rule"] in ("approved_mcp_tools", "computer_use", "startup_connection",
-                                                   KUBERNETES_MCP.id, MCP_READ_ONLY_WARNING.id) for other in risks):
+                                                   KUBERNETES_MCP.id, MCP_READ_ONLY_WARNING.id, MCP_PACKAGE_ADVISORY.id) for other in risks):
                 label = ("Network access and connected tools" if any(
                     other["rule"] in ("network_access", ALLOWED_DOMAINS.id) for other in risks) else "Connected tools")
             overview += [f"**{label}**", ""]
@@ -1106,6 +1119,8 @@ def markdown(report, files=None):
         "- Private values such as commands, addresses and tokens are left out, but names like `github` are shown as written. "
         "Plugin, marketplace, MCP server and package names can identify a project or a person, so check them before sharing.",
     ]
+    if first_launch and launch_context != "":
+        lines.append(f"- {launch_context or launch_access_markdown([report])}")
     if cloud:
         lines.append(f"- {CLOUD_SCOPE[1]}")
     elif report.get("_discovered"):

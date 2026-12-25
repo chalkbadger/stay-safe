@@ -59,6 +59,9 @@ NOTES = {
         ('/anthropics/claude-code/issues/119949', '')]},
     'global_instructions_writable': {'rules': [], 'incidents': [], 'external': [
         ('/anthropics/claude-code/issues/118336', '')]},
+    'environment_credentials': {'rules': [], 'incidents': [], 'external': [
+        ('/anthropics/claude-code/issues/120385', '')], 'related_incidents': {
+        'I30': '../incidents.md#i30-railway-credentials-printed-in-a-claude-code-transcript'}},
 }
 INCIDENT_ID = r'(?:I\d+|[a-z]+-[0-9a-f]{6})'
 INCIDENT = re.compile(rf'\[({INCIDENT_ID})\]\(')
@@ -186,7 +189,9 @@ class RuleIndexTests(ConfigCase):
                 self.assertEqual(INCIDENT.findall(always), list(rule.incidents),
                                  f'{rule.id} incidents differ from the rule')
                 links = LINK.findall(line)
-                if rule == CLAUDE_RELEASE_ADVISORY:
+                if rule.id == 'mcp_package_advisory':
+                    self.assertEqual(line, 'The finding cites the source in the selected advisory.')
+                if rule == CLAUDE_RELEASE_ADVISORY or rule.id == 'mcp_package_advisory':
                     self.assertEqual(links, [])
                 else:
                     self.assertTrue(links, f'{rule.id} links no incidents')

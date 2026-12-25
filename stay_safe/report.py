@@ -25,15 +25,15 @@ from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEW
                     UNTRUSTED_SKILLS_VERSION, WORKSPACE_HOME,
                     WORKSPACE_HOME_UNKNOWN, WORKSPACE_UNKNOWN, blocked_system_settings, config_name, read_file)
 from . import chalkbadger_data, codex_instructions, codex_permissions
-from . import mcp_read_only, mcp_read_only_warnings
+from . import mcp_advisories, mcp_read_only, mcp_read_only_warnings
 from .codex_rules import UNBALANCED, UNBALANCED_WITHHELD, UNBALANCED_WITHHELD_MANY, UNCHECKED_RULE_LINES, other_files, read_file as read_rules
 from .instructions import HIDDEN_TEXT_ADVICE, INSTRUCTION_SOURCE, unreviewed_program_explanation
-from .project_launches import PROJECT_UNREAD
+from .project_launches import CLAUDE_BYPASS_CONTROL, LAUNCH_ACCESS, PROJECT_UNREAD, describe_launch
 from .rules import (BACKGROUND_BYPASS, BRANCH_INCIDENT, CLAUDE_RELEASE_ADVISORY, CLAUDE_STARTUP, DELETES,
                     DOCKER_SOCKET_INCIDENT, FORKED_SKILL_HOOKS,
                     HIDDEN_INSTRUCTION, INSTRUCTED_NETWORK, KUBERNETES_MCP, LEGACY_CREDENTIAL_READS,
-                    MANAGED_SETTINGS_MODE, PROFILE_CREDENTIAL_READS, SOCKETS,
-                    MCP_READ_ONLY_WARNING, MODEL_GATEWAY, PLUGIN_INSTALLS, PROJECT_LAUNCH, PUSHES, SANDBOX_OFF_EXPLANATION,
+                    MANAGED_SETTINGS_MODE, MCP_PACKAGE_ADVISORY, MCP_READ_ONLY_WARNING, MODEL_GATEWAY,
+                    PLUGIN_INSTALLS, PROFILE_CREDENTIAL_READS, PROJECT_LAUNCH, PUSHES, SANDBOX_OFF_EXPLANATION, SOCKETS,
                     SANDBOX_REQUIREMENTS_INCIDENT, UNREVIEWED_PROGRAM, WORKSPACE_WRITES,
                     check_citations, cite, evaluate, ruled_out)
 from .incidents import Catalog
@@ -193,7 +193,7 @@ def goal_budget_scope(budgets):
 
 def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None,
             check_header_credentials=False, managed_hooks_source=None, instruction_home=None, system_requirements=None,
-            mcp_allowlist=None, legacy_config=False, system_policy_folder=None):
+            mcp_allowlist=None, legacy_config=False, system_policy_folder=None, advisories=None):
     entries, gaps, coverage = [], list(gaps), {}
     policy_risks = list(system_policy_access(system_policy_folder, gaps)) if system_policy_folder is not None else []
     suppress_ruled_out = bool(gaps) or (discovered and len(paths) > 1)
@@ -238,7 +238,10 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
             instructions = inspected
         gaps.extend(instruction_gaps)
         entries.extend(instruction_entries)
-    risks = evaluate(entries) + mcp_read_only_warnings.findings(entries, read_only_catalog) + instruction_risks
+    local_advisories, advisory_gaps = advisories or ({}, ())
+    gaps.extend(advisory_gaps)
+    risks = (evaluate(entries) + mcp_read_only_warnings.findings(entries, read_only_catalog)
+             + mcp_advisories.findings(entries, local_advisories) + instruction_risks)
     revision = provenance["source_revision"]
     by_id = {entry["id"]: entry for entry in entries}
     for risk in risks:
@@ -248,8 +251,7 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
             risk["explanation"] = entry["observations"][0] + "."
             risk["advice"] = HIDDEN_TEXT_ADVICE
         elif risk["rule"] == PROJECT_LAUNCH.id:
-            risk["explanation"] = entry["observations"][0]
-            risk["advice"] = entry["facts"]["launch_advice"]
+            describe_launch(risk, entry)
         elif risk["rule"] == UNREVIEWED_PROGRAM.id:
             facts = entry["facts"]
             risk["explanation"] = unreviewed_program_explanation("Codex", facts["path"], facts["line"])
@@ -321,6 +323,8 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
     for risk in risks:
         risk["rule_source"] = source_link(revision, "stay_safe/rules.py")
         risk["interpretation_source"] = source_link(revision, "harnesses/codex.md")
+        if risk["rule"] == MCP_PACKAGE_ADVISORY.id:
+            risk["interpretation_source"] = source_link(revision, mcp_advisories.INTERPRETATION)
         set_finding_text(risk, contexts)
     links = cited_links(risks, revision, gaps, catalog)
     gaps.extend(f"Incomplete fingerprint: {name} could not be read." for name, value in hashes.items() if value is None)
@@ -331,6 +335,8 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
     scope = [*SCOPE, goal_budget_scope(goal_budgets)]
     if instructions is not None:
         scope.append(codex_instructions.SCOPE)
+    if any(risk["rule"] == PROJECT_LAUNCH.id for risk in risks):
+        scope.append(LAUNCH_ACCESS)
     if system_requirements is not None:
         scope[scope.index(MANAGED_POLICY_SCOPE)] = OVERRIDE_SCOPE + RUNTIME_SCOPE
         scope.append(SYSTEM_REQUIREMENTS_SCOPE)
@@ -1547,9 +1553,9 @@ def tool_approval_copy(risk, full_profile, ai_reviewer):
 
 
 def finding_words(risk, contexts):
-    if risk["rule"] == MANAGED_SETTINGS_MODE.id:
+    if risk["rule"] in (MANAGED_SETTINGS_MODE.id, PROJECT_LAUNCH.id):
         return risk["title"], risk["explanation"], "", f"*What to do:* {risk['advice']}"
-    if risk["rule"] in (HIDDEN_INSTRUCTION.id, UNREVIEWED_PROGRAM.id, PROJECT_LAUNCH.id, WORKSPACE_WRITES.id):
+    if risk["rule"] in (HIDDEN_INSTRUCTION.id, UNREVIEWED_PROGRAM.id, WORKSPACE_WRITES.id):
         return (risk["explanation"], "", FINDINGS[risk["rule"]]["how"],
                 f"*What to do:* {risk['advice']}")
     if risk["rule"] in (SOCKETS.id, PROFILE_CREDENTIAL_READS.id):
@@ -1564,6 +1570,8 @@ def finding_words(risk, contexts):
         headline, _, explanation = risk["explanation"].partition(". ")
         return (headline + ".", explanation, FINDINGS[MODEL_GATEWAY.id]["how"],
                 f"*What to do:* {risk['advice']}")
+    if risk["rule"] == MCP_PACKAGE_ADVISORY.id:
+        return risk["title"], risk["explanation"], "", f"*What to do:* {risk['advice']}"
     if risk["rule"] in (KUBERNETES_MCP.id, MCP_READ_ONLY_WARNING.id):
         headline, _, explanation = risk["explanation"].partition(". ")
         return headline + ".", "", explanation, f"*What to do:* {risk['advice']}"
@@ -1664,7 +1672,7 @@ def set_finding_text(risk, contexts):
     rule = risk["rule"]
     risk["_presentation"] = title, opening, evidence, step
     if rule in (HIDDEN_INSTRUCTION.id, UNREVIEWED_PROGRAM.id, PROJECT_LAUNCH.id, WORKSPACE_WRITES.id, MODEL_GATEWAY.id,
-                KUBERNETES_MCP.id, MCP_READ_ONLY_WARNING.id):
+                KUBERNETES_MCP.id, MCP_READ_ONLY_WARNING.id, MCP_PACKAGE_ADVISORY.id):
         return
     additional = ()
     if rule in TOOL_APPROVAL_RULES:
@@ -1987,7 +1995,7 @@ GROUPS = (
       "auto_mode_sandbox_hosts", "environment_inheritance",
       "environment_credentials", "model_gateway", "automatic_tools", "approved_mcp_tools", "computer_use",
       "startup_connection",
-      "inline_bearer_token", KUBERNETES_MCP.id, MCP_READ_ONLY_WARNING.id)),
+      "inline_bearer_token", KUBERNETES_MCP.id, MCP_READ_ONLY_WARNING.id, MCP_PACKAGE_ADVISORY.id)),
     ("Something else has to be tampered with first",
      ("matters only if something else is tampered with first", "matter only if something else is tampered with first"),
      ("configured_program",)),
@@ -2256,10 +2264,41 @@ def system_requirements_markdown(requirements):
     return [*lines, ""]
 
 
-def markdown(report, files=None):
+def launch_access_markdown(reports):
+    from .claude_report_opening import finding_target
+
+    links = {}
+    for report in reports:
+        claude = report["harness"] == "Claude Code"
+        for number, risk in enumerate(ordered(report["risks"]), 1):
+            if risk["rule"] in ("environment_credentials", "environment_inheritance", LEGACY_CREDENTIAL_READS.id,
+                                PROFILE_CREDENTIAL_READS.id):
+                target = finding_target(number) if claude else anchor(TARGET.format(number))
+                links.setdefault("credentials", target)
+                break
+        if report.get("mcp_server_tests"):
+            links.setdefault("MCP servers", "claude-code-setup" if claude else "your-setup")
+    related = " and ".join(f"[{label}](#{target})" for label, target in links.items())
+    return LAUNCH_ACCESS + (f" See {related} in this scan." if related else "")
+
+
+def launch_markdown(risk, number, first, first_anchor, risks):
+    lead = f"**{risk['_launch_heading']}**{risk['_launch_reference_note']}"
+    if number == first:
+        how = FINDINGS[PROJECT_LAUNCH.id]["how"]
+        step = f"*What to do:* {risk['_launch_repairs']} and scan again."
+        if any(other.get("_claude_launch") for other in risks):
+            step += " " + CLAUDE_BYPASS_CONTROL
+    else:
+        how = ""
+        step = f"*What to do:* {risk['_launch_repairs']}. See [launch guidance](#{first_anchor})."
+    return lead, how, step
+
+
+def markdown(report, files=None, *, launch_context=None):
     if report.get("harness") == "Claude Code":
         from .claude_report import markdown as claude_markdown
-        return claude_markdown(report, files)
+        return claude_markdown(report, files, launch_context=launch_context)
     files = files or {}
     risks = ordered(report["risks"])
     problems, gaps = report_problems(report["inspection_gaps"])
@@ -2274,6 +2313,7 @@ def markdown(report, files=None):
     contexts = finding_context(report, files)
     fallback = "See the cited incidents.", "*What to do:* Review this setting yourself."
     findings = [finding(risk, files, contexts) or (risk["explanation"], *fallback) for risk in risks]
+    first_launch = next((number for number, risk in enumerate(risks, 1) if risk["rule"] == PROJECT_LAUNCH.id), None)
     profile_findings = {}
     for number, (risk, (_, _, step)) in enumerate(zip(risks, findings), 1):
         source = risk["entry"].partition(":")[0]
@@ -2293,7 +2333,8 @@ def markdown(report, files=None):
         elif risk["rule"] == PROJECT_LAUNCH.id:
             kind = ("instruction file" if risk["entry"].startswith(INSTRUCTION_SOURCE.format(""))
                     else "project file")
-            configured = configured.replace("`", "")
+            configured = risk["_launch_flags"]
+            lead, how, step = launch_markdown(risk, number, first_launch, anchor(TARGET.format(first_launch)), risks)
         elif risk["rule"] == MANAGED_SETTINGS_MODE.id:
             kind = "policy access"
         else:
@@ -2302,6 +2343,8 @@ def markdown(report, files=None):
         titles.append(headline[1] if headline else lead)
         label = f" (`{source}`)" if len(read) > 1 else ""
         summary_step = step.replace(" " + HOOK_TERMINAL_SCOPE, "", 1)
+        if risk["rule"] == PROJECT_LAUNCH.id:
+            summary_step = risk["_launch_repairs"] + "."
         if number == recipe:
             summary_step = summary_step.replace(WORKSPACE_PROFILE_ADVICE, "Set up a credential-safe permission profile.")
         target = TARGET.format(number)
@@ -2402,6 +2445,8 @@ def markdown(report, files=None):
               "Watch what Codex asks before it acts.",
               "- Private values such as commands, addresses and tokens are left out, but names like `github` are "
               "shown as written: names can identify a project or a person, so check them before sharing."]
+    if first_launch and launch_context != "":
+        lines.append(f"- {launch_context or launch_access_markdown([report])}")
     if MANAGED_POLICY_SCOPE in report["scope"]:
         lines.append("- Managed policies are outside this scan.")
     lines.extend(f"- {line}" for line in report["scope"] if line.startswith(GOAL_BUDGET_SCOPE))
@@ -2419,7 +2464,7 @@ def markdown(report, files=None):
     return "\n".join(lines) + "\n"
 
 
-INLINE = re.compile(r"`([^`\n]*)`|\[((?:`[^`\n]*`|[^\]`\n])*)\]\((https://[^)\s]*|#finding-\d+|#not-checked-\d+|#claude-code-finding-\d+|#claude-code-not-checked|#what-to-change)\)|\*\*|\*")
+INLINE = re.compile(r"`([^`\n]*)`|\[((?:`[^`\n]*`|[^\]`\n])*)\]\((https://[^)\s]*|#finding-\d+|#not-checked-\d+|#claude-code-finding-\d+|#claude-code-not-checked|#what-to-change|#your-setup|#claude-code-setup)\)|\*\*|\*")
 NUMBERED = re.compile(r"(\d+)\. (.*)")
 STYLE = """body { font-family: system-ui, sans-serif; line-height: 1.5; max-width: 52rem; margin: 2rem auto; padding: 0 1rem; }
 p, li { overflow-wrap: anywhere; }
@@ -2504,6 +2549,10 @@ def page(report, files=None, text=None, title=None):
 
 
 def plain(report, files=None):
+    return plain_markdown(markdown(report, files))
+
+
+def plain_markdown(markdown_text):
     def words(line):
         pieces, position = [], 0
         for found in INLINE.finditer(line):
@@ -2517,7 +2566,7 @@ def plain(report, files=None):
         return "".join(pieces)
 
     lines = []
-    for line in markdown(report, files).splitlines():
+    for line in markdown_text.splitlines():
         if line == "---":
             continue
         line = line.removeprefix("### ").removeprefix("## ").removeprefix("# ")
@@ -2537,13 +2586,16 @@ def sarif_run(report):
             if url:
                 descriptor["helpUri"] = url
             rules[rule] = descriptor
-        location = {"logicalLocations": [{"fullyQualifiedName": risk["entry"]}]}
-        fields = (("explanation", "advice") if rule in (CLAUDE_RELEASE_ADVISORY.id, CLAUDE_STARTUP.id, DELETES.id, FORKED_SKILL_HOOKS.id, PLUGIN_INSTALLS.id, PROJECT_LAUNCH.id, PUSHES.id)
-                  else ("explanation", "workspace_trust", "state_note"))
+        location = {"logicalLocations": [{"fullyQualifiedName": entry}
+                                         for entry in (risk["entry"], *risk.get("related_entries", ()))]}
+        fields = (("advice",) if rule in (CLAUDE_RELEASE_ADVISORY.id, CLAUDE_STARTUP.id, DELETES.id,
+                                        FORKED_SKILL_HOOKS.id, MCP_PACKAGE_ADVISORY.id, PLUGIN_INSTALLS.id,
+                                        PROJECT_LAUNCH.id, PUSHES.id)
+                  else ("workspace_trust", "state_note"))
         if risk["entry"] in report.get("_hooks", {}):
             fields += ("check", "_hook_ask_advice")
         message = " ".join(filter(None, (risk.get("title"), risk["explanation"], *export_notes(risk),
-                                           *(risk[key] for key in fields[1:] if key in risk))))
+                                           *(risk[key] for key in fields if key in risk))))
         messages = {"text": message}
         if warning_lines := chalkbadger_data.finding_warning_lines(risk):
             literal_message = re.sub(r"[^\w\s]", lambda match: f"&#{ord(match[0])};", message)
@@ -2566,6 +2618,8 @@ def sarif_run(report):
     properties = {}
     if scope := report.get("_startup_scope"):
         properties["startupScope"] = scope
+    if LAUNCH_ACCESS in report.get("scope", ()):
+        properties["projectLaunchScope"] = LAUNCH_ACCESS
     if status := report.get("launcher_version_status"):
         properties["launcherVersionStatus"] = status
     if note := report.get("launcher_version_note"):
@@ -2620,8 +2674,18 @@ def render_all(runs, format_name="markdown"):
         return render(runs[0][0], format_name, runs[0][1])
     if format_name == "json":
         return json.dumps({"reports": [public(report) for report, _ in runs]}, ensure_ascii=True, indent=2) + "\n"
+    sections = []
+    include_launch_context = True
+    for report, files in runs:
+        context = ""
+        if include_launch_context and LAUNCH_ACCESS in report.get("scope", ()):
+            context = launch_access_markdown([snapshot for snapshot, _ in runs])
+            include_launch_context = False
+        sections.append(markdown(report, files, launch_context=context))
+    text = "\n".join(sections)
     if format_name == "html":
-        text = "\n".join(markdown(report, files) for report, files in runs)
         return page(None, text=text, title=" and ".join(report["harness"] for report, _ in runs)
                     + " configuration diagnostic")
-    return "\n".join(render(report, format_name, files) for report, files in runs)
+    if format_name == "plain":
+        return plain_markdown(text)
+    return text
