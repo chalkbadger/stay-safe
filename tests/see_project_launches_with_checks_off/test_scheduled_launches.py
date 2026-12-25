@@ -56,6 +56,7 @@ class ScheduledLaunchTests(DirectLaunchCase):
         self.assertIn(f"Remove `{option}` from this launch", detail)
         self.assertIn("](#" + anchor + "-", detail)
         self.assertEqual(markdown.count("[monitor-1b7b58]("), 1)
+        return detail
 
     # Why: #1469
     def test_timer_pairs_show_one_service_location_and_the_repair_clears_it(self):
@@ -123,11 +124,16 @@ class ScheduledLaunchTests(DirectLaunchCase):
                 recipe = self.project / "Makefile"
                 recipe.write_text("check:\n\tgemini --yolo\n", encoding="utf-8")
                 try:
-                    markdown = self.scan("darwin", "claude", "markdown", status=2)
-                    headline = (f"Key `ProgramArguments` in `~/Library/LaunchAgents/{name}.plist` "
-                                "can start Claude Code with checks off.")
-                    self.check_mixed_markdown(markdown, "claude", headline, CLAUDE_OPTION)
-                    self.assertEqual(markdown.count("permissions.disableBypassPermissionsMode"), 1)
+                    headline = f"`{name}.plist` can start Claude Code with checks off."
+                    for agent in ("claude", "codex"):
+                        with self.subTest(mixed_agent=agent):
+                            markdown = self.scan("darwin", agent, "markdown", status=2)
+                            detail = self.check_mixed_markdown(markdown, agent, headline, CLAUDE_OPTION)
+                            self.assertIn("`ProgramArguments` in `~/Library/LaunchAgents/`.", detail)
+                            control = ('An administrator can set `permissions.disableBypassPermissionsMode` to '
+                                       '`"disable"` in managed settings to turn off Claude Code\'s bypass mode.')
+                            self.assertEqual(markdown.count(control), 1)
+                            self.assertEqual(markdown.count("permissions.disableBypassPermissionsMode"), 1)
                 finally:
                     recipe.unlink()
                     path.write_bytes(plistlib.dumps(JOB, fmt=encoding))

@@ -2334,6 +2334,10 @@ def compact_scheduled_launch(risk, number, first):
     return risk.get("_scheduled_launch") and number != first
 
 
+def launch_markdown_heading(risk, compact):
+    return risk.get("_launch_compact_heading", risk["_launch_heading"]) if compact else risk["_launch_heading"]
+
+
 def launch_markdown(risk, number, first, target, risks):
     lead = risk["explanation"]
     previous = risks[:number - 1]
@@ -2356,7 +2360,9 @@ def launch_markdown(risk, number, first, target, risks):
         step += f" See [bypass guidance](#{target(bypass_guide)})."
 
     if compact_scheduled_launch(risk, number, first):
-        lead = f"**{risk['_launch_heading']}**{risk['_launch_reference_note']}"
+        heading = launch_markdown_heading(risk, True)
+        note = risk.get("_launch_compact_note", risk["_launch_reference_note"])
+        lead = f"**{heading}**{note}"
         if context and bypass_guide == number:
             lead += f" {context}"
         repair = f"{risk['_launch_repairs']}."
@@ -2419,8 +2425,8 @@ def markdown(report, files=None, *, launch_context=None):
         warnings = mcp_warnings.get(risk["entry"], ()) if risk["rule"] == "configured_program" else ()
         details, step = mcp_warning_details(warnings, report, step)
         headline = re.search(r"^\*\*(.+?)\*\*(?: |$)", lead)
-        titles.append(risk["title"] if risk["rule"] == PROJECT_LAUNCH.id else
-                      headline[1] if headline else lead)
+        titles.append(launch_markdown_heading(risk, compact_scheduled_launch(risk, number, first_launch))
+                      if risk["rule"] == PROJECT_LAUNCH.id else headline[1] if headline else lead)
         label = f" (`{source}`)" if len(read) > 1 else ""
         summary_step = step.replace(" " + HOOK_TERMINAL_SCOPE, "", 1)
         if risk["rule"] == PROJECT_LAUNCH.id:

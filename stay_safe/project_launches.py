@@ -219,9 +219,10 @@ def launch_entries(source, path, found, *, scripts=False, instruction=False, tri
         yield {"id": matches[0][0], "source": source, "name": "agent launch",
                "kind": "instruction file" if instruction else "project launch",
                "observations": [evidence],
-               "facts": {PROJECT_LAUNCH.id: True, "launch_heading": heading, "launch_location": location,
-                         "launch_matches": matches, "scheduled_launch": scheduled,
-                         "launch_reference_note": reference_note}}
+               "facts": {PROJECT_LAUNCH.id: True, "launch_heading": heading, "launch_reference_note": reference_note,
+                         "launch_location": location, "launch_matches": matches,
+                         "scheduled_launch": scheduled,
+                         "launch_key_path": (key, path) if scheduled and key else None}}
 
 
 def describe_launch(risk, entry, *, user_bypass_disabled=False):
@@ -254,6 +255,11 @@ def describe_launch(risk, entry, *, user_bypass_disabled=False):
                 _launch_repairs=repair, _claude_launch=claude and not user_bypass_disabled,
                 _launch_heading=heading, _launch_reference_note=facts["launch_reference_note"],
                 _scheduled_launch=facts.get("scheduled_launch", False))
+    if key_path := facts.get("launch_key_path"):
+        key, path = key_path
+        folder, _, name = path.rpartition("/")
+        risk["_launch_compact_heading"] = heading.replace(facts["launch_location"], f"`{name}`", 1)
+        risk["_launch_compact_note"] = f" `{key}` in `{folder}/`."
 
 
 def recipe_lines(text, gaps):

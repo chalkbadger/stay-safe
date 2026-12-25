@@ -919,7 +919,8 @@ def append_finding_explanation(risk, settings_file_read, cloud):
 
 
 def markdown(report, files=None, *, launch_context=None):
-    from .report import (PLACE, count, compact_scheduled_launch, group_mcp_warnings, launch_access_markdown, launch_markdown, made_by,
+    from .report import (PLACE, count, compact_scheduled_launch, group_mcp_warnings, launch_access_markdown, launch_markdown,
+                         launch_markdown_heading, made_by,
                          mcp_server_tests_markdown, mcp_server_withholding_markdown, mcp_warning_details, ordered)
     files = {source: path for source, path in (files or {}).items() if path is not None}
     risks, mcp_warnings = group_mcp_warnings(ordered(report["risks"]))
@@ -1039,7 +1040,7 @@ def markdown(report, files=None, *, launch_context=None):
             if remaining:
                 lead += f"\n\n**{remaining}**"
         if risk["rule"] == PROJECT_LAUNCH.id:
-            title = risk["title"]
+            title = launch_markdown_heading(risk, number in compact_launches)
             lead, how, step = launch_markdown(risk, number, first_launch, finding_target, risks)
         titles.append(title)
         citations = ", ".join(f"[{i}]({report['incident_links'][i]})" if i in report["incident_links"] else i
