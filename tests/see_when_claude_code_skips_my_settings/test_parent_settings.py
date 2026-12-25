@@ -118,7 +118,8 @@ class ParentSettingsTests(ConfigCase):
         note = report["unloaded_parent_settings"]
         self.assertIn("../.claude/settings.json", note)
         gaps = report["inspection_gaps"]
-        self.assertIn("Project launch check for `../.git`: Git metadata indirection is outside this check.", gaps)
+        self.assertIn("Project launch check for `../.git`: Git hooks were not checked because Git metadata "
+                      "indirection is outside this check.", gaps)
         self.assertEqual(len(gaps), 2 if root_unknown else 1, gaps)
         if root_unknown:
             self.assertTrue(any("The location of .claude/settings.local.json could not be checked" in gap

@@ -40,7 +40,8 @@ class LocalSettingsTests(ConfigCase):
         hook_gaps = [gap for gap in gaps if gap.startswith("Project launch check for `")]
         if project_hook_gap:
             hook_gap, = hook_gaps
-            self.assertIn(".git`: Git metadata indirection is outside this check.", hook_gap)
+            self.assertIn(".git`: Git hooks were not checked because Git metadata indirection is outside this check.",
+                          hook_gap)
         else:
             self.assertEqual(hook_gaps, [])
         self.assertEqual(len(gaps), len(roles) + project_hook_gap, gaps)
