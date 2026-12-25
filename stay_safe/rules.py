@@ -273,6 +273,12 @@ CLAUDE_STARTUP = Rule(
 )
 
 
+CLAUDE_RELEASE_ADVISORY = Rule(
+    "claude_code_release_advisory",
+    "The Claude Code launcher points to an affected release",
+    (),
+)
+
 TRUST_INCIDENT = "trust-6a07b4"
 
 
@@ -287,6 +293,7 @@ RULES = (
          "Permitted commands run without asking; injected or mistaken instructions could execute code.",
          ("I2", "I3", "I24")),
     CLAUDE_STARTUP,
+    CLAUDE_RELEASE_ADVISORY,
     READS,
     PROCESSES,
     PUSHES,

@@ -7,7 +7,7 @@ from .claude import (
 )
 from .claude_skills import UPSTREAM as FORKED_SKILL_REPORT
 from .rules import (
-    ALLOWED_DOMAINS, BROAD_WRITES, CLAUDE_STARTUP, CREDENTIALS, DELETES, EXCLUDED_COMMANDS, EXTERNAL_IMPORT,
+    ALLOWED_DOMAINS, BROAD_WRITES, CLAUDE_RELEASE_ADVISORY, CLAUDE_STARTUP, CREDENTIALS, DELETES, EXCLUDED_COMMANDS, EXTERNAL_IMPORT,
     FALLBACK, FORKED_SKILL_HOOKS, GLOBAL_INSTRUCTIONS, HIDDEN_INSTRUCTION, HOSTS, INSTRUCTED_DATABASE, INSTRUCTED_DELETES,
     INSTRUCTED_EDITS, INSTRUCTED_ENV_READS, INSTRUCTED_NETWORK, INSTRUCTED_PUSHES, KUBERNETES_MCP,
     MANAGED_SETTINGS_MODE, MCP_PACKAGE_ADVISORY, MCP_READ_ONLY_WARNING, MODEL_GATEWAY, PARENT_INSTRUCTION, PEERS, PLUGIN_INSTALLS,
@@ -133,6 +133,8 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
     rule = risk["rule"]
     title = risk.get("_title") or risk["title"]
     lead = risk.get("_opening", risk["explanation"])
+    if rule == CLAUDE_RELEASE_ADVISORY.id:
+        return title, lead, "", f"*What to do:* {risk['advice']}"
     if rule == CLAUDE_STARTUP.id:
         evidence = ("The permission mode Claude Code passed to the Stay Safe plugin."
                     if risk["entry"] == claude_startup.LIVE_BYPASS else "The launch options of this Claude Code session.")
