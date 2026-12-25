@@ -27,10 +27,6 @@ To scan a particular Claude file, append `--agent claude --config /path/to/setti
 
 Claude Code command hooks appear as programs and HTTP hooks as network access. Commands and addresses are withheld. In the JSON catalog, each `enabledPlugins` entry lists `on` or `off`, then a plugin field: ``the plugin `ID` `` when the ID has exactly one `@`, uses only letters, digits, `.`, `_` and `-`, and is at most 100 characters, and `a plugin whose name stay-safe withholds` otherwise. When a settings file turns a plugin on, discovery also reads `plugins/installed_plugins.json` in the Claude Code folder and, in that plugin's cached copy, `hooks/hooks.json`, `.claude-plugin/plugin.json`, `.mcp.json` and `monitors/monitors.json`. It also lists the names in the plugin's `bin/` folder without opening any file there. Discovery also reads the top-level `mcpServers` of `~/.claude.json`, or of `$CLAUDE_CONFIG_DIR/.claude.json` when that variable is set, and lists those servers as user scope. It also lists the servers in this project's entry under `projects` there as local scope for this project, and reads that entry's `enabledMcpServers` and `disabledMcpServers` to mark servers you turned off in `/mcp` and to report `computer-use` when this project turns it on; for other projects it gives how many local-scope servers they have. Discovery reports whether `hasTrustDialogAccepted` marks this project as trusted and counts the absolute project keys with a Boolean true flag. Discovery reads three startup settings from the same file. `claudeInChromeDefaultEnabled` can connect to Chrome, `autoConnectIde` can connect to a running IDE, and the older `remoteControlAtStartup` can connect interactive sessions to Remote Control. See the [startup settings and precedence](../harnesses/claude-code.md#startup-connections-and-older-global-copies). These findings describe configured defaults. Live connection state is outside discovery. Project paths and other account data stay out of the report. The rest of each plugin is outside discovery. For private local settings, see [the opt-in hook switch check](#check-your-private-hook-switch). Local discovery on macOS and Linux also checks for an unread local file at the repository root, or at the main checkout for a linked worktree. An older copy can still exist in the starting folder. [Claude Code’s local settings locations](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings.md#L83-L95). A `.mcp.json` in the starting folder is also named as unchecked, with exit status 2. See the [Claude Code meanings table](../harnesses/claude-code.md) for supported settings and sources.
 
-For each local settings file it finds in a supported Git checkout, stay-safe reports whether Git already tracks it or an ordinary `git add .` from the repository root would pick it up. A tracked file stays tracked after you ignore it. For untracked files, the check considers global, repository and per-folder [Git ignore rules](https://git-scm.com/docs/gitignore). The result describes this checkout today. It cannot tell whether anyone received a copy.
-
-stay-safe reads Git metadata without running Git, opening local settings or printing ignore rules. It supports ordinary indexes and common ignore patterns, including negation and ignored parent folders. If a setup needs other Git configuration, a split or sparse index, or rules it cannot interpret, the report gives a read-only Git command for that copy.
-
 With `--format json`, a single report is an object with a `harness` field. For two agents the outer object contains a `reports` array, with Codex first and Claude Code second.
 
 ### Match MCP packages with chalkbadger records
@@ -70,6 +66,24 @@ python3 -I -B /path/to/stay-safe/stay_safe --agent claude --config .claude/setti
 ```
 
 If the file sets `disableAllHooks: true`, the report shows its hooks as turned off.
+
+### Check Git status for local settings
+
+Discovery names the local settings copies it leaves unread. Check Git status yourself from the folder named in the report, such as your starting folder, the repository root, or the main checkout of a linked worktree.
+
+First check whether Git already tracks that copy:
+
+```sh
+git -c core.fsmonitor=false ls-files --error-unmatch -- .claude/settings.local.json
+```
+
+If Git lists the file, it is tracked. An ignore rule leaves it tracked. If Git reports that the path did not match any files, check the ignore rules:
+
+```sh
+git -c core.fsmonitor=false check-ignore -q -- .claude/settings.local.json
+```
+
+Exit status 0 means ignored and 1 means unignored. Another status means the check failed. These commands leave the file and the repository unchanged and disable Git's filesystem monitor for the check.
 
 ### System hook policy on macOS and Linux
 

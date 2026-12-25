@@ -37,15 +37,19 @@ class UnreadClaudeSettingsTests(ConfigCase):
                 self.assertEqual((result.returncode, result.stderr), (2, closing_line(result.stdout)))
             report = json.loads(structured.stdout)
             self.assertEqual(report["risks"], [])
-            reports[state] = report["inspection_gaps"], markdown.stdout
+            reports[state] = report["inspection_gaps"], markdown.stdout, report["scope"]
         for state in ("tracked", "ignored"):
             with self.subTest(state=state):
                 self.assertEqual(reports[state][0], reports["eligible"][0])
                 self.assertEqual(reports[state][1], reports["eligible"][1])
+                self.assertEqual(reports[state][2], reports["eligible"][2])
         gap, = reports["eligible"][0]
         self.assertEqual(gap, ".claude/settings.local.json is present and was not inspected. "
                               "It can override settings in the user and shared project files.")
         markdown = reports["eligible"][1]
         self.assertIn("the starting folder", markdown)
+        self.assertIn("can override the user and shared project settings", markdown)
         self.assertEqual(markdown.count("docs/usage.md#check-git-status-for-local-settings"), 1)
+        self.assertEqual(sum("docs/usage.md#check-git-status-for-local-settings" in line
+                             for line in reports["eligible"][2]), 1)
         self.assertIn("--agent claude --config .claude/settings.local.json", markdown)

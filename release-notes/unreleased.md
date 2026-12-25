@@ -5,5 +5,6 @@
 
 ## Removed
 
+- Claude Code discovery no longer reports Git tracking or ignore verdicts for unread local settings. It still names the unread copies and links to [manual Git checks](../docs/usage.md#check-git-status-for-local-settings) ([#618](https://github.com/chalkbadger/stay-safe/issues/618)).
 - Removed `--sarif-repo-locations`. Use `--format sarif` to export findings with logical setting locations.
 - Removed `--check-local-hooks` and the combined message that your local file turns the project's hooks off.

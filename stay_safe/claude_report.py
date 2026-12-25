@@ -31,8 +31,8 @@ from .claude_report_connections import (
     mcp_finding_text, mcp_unread_names, MCP_WITHOUT_ASKING, monitor_headline, plugin_hooks,
 )
 from .claude_report_context import (
-    DEFAULT_USER_SETTINGS_LOCATION, from_mcp_file, GIT_LOCAL_GAPS, HARNESS, LOCAL_GAPS, LOCAL_GIT,
-    LOCAL_LOCATION_GAP, PROJECT_FOLDER_GAP, PROJECT_LOCAL_GAP, series, SKIPPED_LOCAL_HOOK_NOTE,
+    DEFAULT_USER_SETTINGS_LOCATION, from_mcp_file, HARNESS, LOCAL_COPY_GAPS, LOCAL_GAPS,
+    LOCAL_LOCATION_GAP, PROJECT_FOLDER_GAP, PROJECT_LOCAL_GAP, ROOT_LOCAL_GAPS, series, SKIPPED_LOCAL_HOOK_NOTE,
 )
 from .claude_report_finding_text import (
     blocked_allowance, blocked_elsewhere, COLON_EDIT, COMMAND_MESSAGES, competing_rule_note, DATABASE_INSTRUCTION,
@@ -637,6 +637,13 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     if discovered and has_local:
         report_scope.append("To check auto memory in this project's `.claude/settings.local.json`, "
                             "select the file with `--agent claude --config .claude/settings.local.json`.")
+    local_copy_advice = None
+    if LOCAL_COPY_GAPS.intersection(gaps):
+        usage = source_link(revision, "docs/usage.md") or f"{REPOSITORY}/blob/main/docs/usage.md"
+        local_copy_advice = ("To inspect a copy, run stay-safe from its named folder with "
+                             "`--agent claude --config .claude/settings.local.json`. "
+                             f"[Check Git tracking and ignore status in Usage]({usage}#check-git-status-for-local-settings).")
+        report_scope.append(local_copy_advice)
     managed_policy = {}
     if resolution is not None:
         if windows_policy:
@@ -704,6 +711,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             "_discovered": discovered,
             "_scope_file_notes": read_note + parent_mcp_note,
             "_startup_scope": startup_scope,
+            "_local_copy_advice": local_copy_advice,
             "_sandbox_off": sandbox_off,
             "_sandbox_reads": sandbox_reads,
             "_sandbox_edit_source": sandbox_edit_source,
@@ -913,6 +921,8 @@ def markdown(report, files=None):
         gap_details = gap_blocks(gaps, files, by_id, report.get("gap_notes", {}))
         gap_details = [conditions.bash_advice(detail, gap) for gap, detail in enumerate(gap_details, 1)]
         lines += [NOT_CHECKED, "", "\n\n---\n\n".join(gap_details), ""]
+        if advice := report.get("_local_copy_advice"):
+            lines += [advice, ""]
     else:
         lines += ["stay-safe checked every Claude Code setting it supports in the files it read.", ""]
     lines += [f"## {HARNESS} setup", ""]

@@ -42,13 +42,26 @@ class LocalSettingsTests(ConfigCase):
             self.assertTrue(any(role in gap and "settings.local.json" in gap for gap in gaps), gaps)
         return gaps
 
-    # Why: #331
+    # Why: #618, #331
     def test_subfolder_discovery_names_both_root_and_starting_copies(self):
         self.git(self.repo, "init", "-q")
         self.local(self.repo)
         self.check(self.sub, "repository root", args=())
+        empty_home = self.root / "empty-home"
+        empty_home.mkdir()
+        automatic = run_home(empty_home, "--format", "json", cwd=self.sub)
+        self.assertEqual(automatic.returncode, 2, automatic.stderr)
+        automatic_report = json.loads(automatic.stdout)
+        self.assertEqual(automatic_report["harness"], "Claude Code")
+        self.assertTrue(any("repository root was not inspected" in gap
+                            for gap in automatic_report["inspection_gaps"]))
         self.local(self.sub)
         self.check(self.sub, "repository root", "is present and was not inspected")
+        markdown = run_home(self.home, "--agent", "claude", "--format", "markdown", cwd=self.sub)
+        self.assertEqual(markdown.returncode, 2, markdown.stderr)
+        self.assertIn("the starting folder unread", markdown.stdout)
+        self.assertIn("at the repository root were not inspected", markdown.stdout)
+        self.assertEqual(markdown.stdout.count("docs/usage.md#check-git-status-for-local-settings"), 1)
         self.check(self.repo, "was not inspected")
 
     # Why: #331

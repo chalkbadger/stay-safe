@@ -34,13 +34,10 @@ class LocalSettingsReadOnlyTests(ConfigCase):
 
     # Why: #618
     def test_ordinary_reports_leave_settings_unopened_and_the_repository_unchanged(self):
-        self.git(self.repo, "config", "core.excludesFile", str(self.repo / LOCAL))
         excludes = self.home / ".gitignore_global"
         excludes.write_text("fixture-only-pattern\n")
-        self.git(self.repo, "config", "--add", "core.excludesFile", str(excludes))
         (self.repo / ".gitignore").write_text("fixture-only-pattern\n")
         (self.repo / ".git/info/exclude").write_text("fixture-only-pattern\n")
-        before = tree_state(self.repo, excludes)
         script = """
 import os
 import sys
@@ -55,18 +52,21 @@ def guard(event, args):
 sys.addaudithook(guard)
 raise SystemExit(main(sys.argv[1:]))
 """
-        for kind in ("markdown", "json", "sarif"):
-            with self.subTest(kind=kind):
-                result = subprocess.run([sys.executable, "-B", "-c", script, "--agent", "claude", "--format", kind],
-                                        cwd=self.repo, env={"HOME": str(self.home), "PYTHONPATH": fixture_pythonpath(),
-                                                            "GIT_CONFIG_NOSYSTEM": "1"}, capture_output=True,
-                                        text=True, timeout=10)
-                self.assertEqual(result.returncode, 2, result.stderr)
-                self.assertEqual(result.stderr, closing_line(result.stdout))
-                self.assertIn(LOCAL, result.stdout)
-                self.assertNotIn(str(self.home), result.stdout)
-                self.assertNotIn("PRIVATE-CONTENTS", result.stdout)
-        self.assertEqual(tree_state(self.repo, excludes), before)
+        for configured_ignore in (excludes, self.repo / LOCAL):
+            self.git(self.repo, "config", "core.excludesFile", str(configured_ignore))
+            before = tree_state(self.repo, excludes)
+            for kind in ("markdown", "json", "sarif"):
+                with self.subTest(configured_ignore=configured_ignore.name, kind=kind):
+                    result = subprocess.run([sys.executable, "-B", "-c", script, "--agent", "claude", "--format", kind],
+                                            cwd=self.repo, env={"HOME": str(self.home), "PYTHONPATH": fixture_pythonpath(),
+                                                                "GIT_CONFIG_NOSYSTEM": "1"}, capture_output=True,
+                                            text=True, timeout=10)
+                    self.assertEqual(result.returncode, 2, result.stderr)
+                    self.assertEqual(result.stderr, closing_line(result.stdout))
+                    self.assertIn(LOCAL, result.stdout)
+                    self.assertNotIn(str(self.home), result.stdout)
+                    self.assertNotIn("PRIVATE-CONTENTS", result.stdout)
+            self.assertEqual(tree_state(self.repo, excludes), before)
 
     # Why: #618
     def test_usage_status_checks_run_with_the_configured_filesystem_monitor_disabled(self):

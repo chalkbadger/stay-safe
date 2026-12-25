@@ -19,43 +19,10 @@ SKIPPED_LOCAL_HOOK_NOTE = ("stay-safe skipped .claude/settings.local.json. It co
                            "Run stay-safe with `--agent claude --config .claude/settings.local.json` "
                            "to inspect it separately.")
 
-
-def local_git_message(place, status):
-    previous = PROJECT_LOCAL_GAP if place == "starting folder" else ROOT_LOCAL_GAPS[place]
-    if place == "starting folder":
-        previous = "In the starting folder, " + previous
-    location = f"in the {place}" if place == "starting folder" else f"at the {place}"
-    ignore = f"add `/settings.local.json` at the end of `.claude/.gitignore` in the {place}"
-    check = (f"Run `git -c core.fsmonitor=false check-ignore -q -- .claude/settings.local.json` from the {place}. "
-             "Exit 0 means ignored, 1 means unignored. Any other status means the check failed.")
-    check_index = (f"Run `git -c core.fsmonitor=false ls-files --error-unmatch -- .claude/settings.local.json` from the {place}. "
-                   f"If Git lists the file, it is tracked. If it reports no match, check the ignore rules. {check}")
-    diagnosis, step = {
-        "tracked": ("Git tracks this file. A commit can include its local settings.",
-                    f"An ignore rule alone cannot untrack it. To keep your copy on disk, run "
-                    f"`git rm --cached -- .claude/settings.local.json` from the {place}, then {ignore}."),
-        "eligible": ("An ordinary `git add .` from the repository root can pick up this untracked file.",
-                     f"To keep its settings local, {ignore} before staging."),
-        "ignored": ("Git ignores this untracked file.",
-                    "No change is needed. An ordinary `git add .` skips this file."),
-        "unknown index": ("stay-safe could not check the Git index for this copy.", check_index),
-        "unknown config": ("stay-safe could not check the Git configuration that applies to this copy.", check_index),
-        "unknown ignore": ("Git does not track this file. stay-safe could not check all the ignore rules for this copy.", check),
-    }[status]
-    raw = f"{diagnosis} {previous} {step}".replace("`", "")
-    lead = (f"**{diagnosis}** The contents of `.claude/settings.local.json` {location} were not inspected. "
-            "Its settings can override the user and shared project files.")
-    return raw, (lead, step)
-
-
-LOCAL_GIT_STATUSES = ("tracked", "eligible", "ignored", "unknown index", "unknown config", "unknown ignore")
-LOCAL_GIT = {(place, status): local_git_message(place, status)
-             for place in ("starting folder", *ROOT_LOCAL_GAPS)
-             for status in LOCAL_GIT_STATUSES}
-GIT_LOCAL_GAPS = dict(LOCAL_GIT.values())
 LOCAL_LOCATION_GAP = ("The location of .claude/settings.local.json could not be checked. "
                       "Repository metadata or the settings folder was inaccessible or invalid.")
-LOCAL_GAPS = {PROJECT_LOCAL_GAP, LOCAL_LOCATION_GAP, *ROOT_LOCAL_GAPS.values(), *GIT_LOCAL_GAPS}
+LOCAL_COPY_GAPS = {PROJECT_LOCAL_GAP, *ROOT_LOCAL_GAPS.values()}
+LOCAL_GAPS = {LOCAL_LOCATION_GAP, *LOCAL_COPY_GAPS}
 DATABASE_COMMAND_SCOPE = "direct `psql`, `mysql` or `sqlite3` commands"
 DATABASE_MCP_SCOPE = f"an explicitly named MCP `{claude.DATABASE_MCP_TOOL}` tool"
 AUTO_START_EXCEPTIONS = ("Sessions eligible for your organization's HIPAA configuration on Claude Code 2.1.285 through "

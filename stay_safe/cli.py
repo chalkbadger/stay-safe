@@ -8,7 +8,6 @@ import sys
 from . import chalkbadger_data, claude_report, claude_startup
 from .codex import REQUIREMENTS_FILE, codex_home_override, public_name, read_system_requirements, user_home
 from .git_objects import metadata
-from .git_local_status import status as local_git_status
 from .instructions import read_instructions
 from .report import count, inspect, render_all, report_problems
 from .repo_locations import index_entries
@@ -290,29 +289,26 @@ def git_checkout(start):
     return worktree, gitdir, common, root, label
 
 
-def repository_local_gap(local_gaps):
+def repository_local_gap():
     if sys.platform == "win32":
-        return None, None
+        return None, None, False
     root = None
     try:
         start = Path(".").resolve(strict=True)
         checkout = git_checkout(start)
         if checkout is None:
-            return None, None
-        worktree, gitdir, common, root, label = checkout
-        if local_gaps:
-            status = local_git_status(worktree, gitdir, common, start)
-            local_gaps[0] = claude_report.LOCAL_GIT["starting folder", status][0]
+            return None, None, False
+        root, label = checkout[3:]
         home = user_home()
         if root == start or (home is not None and folder_identity(root) == folder_identity(home)):
-            return None, root
+            return None, root, False
         try:
             (root / ".claude" / "settings.local.json").lstat()
         except (FileNotFoundError, NotADirectoryError):
-            return None, root
-        return claude_report.LOCAL_GIT[label, local_git_status(root, common, common, root)][0], root
+            return None, root, False
+        return claude_report.ROOT_LOCAL_GAPS[label], root, True
     except (OSError, ValueError, RuntimeError):
-        return claude_report.LOCAL_LOCATION_GAP, root
+        return claude_report.LOCAL_LOCATION_GAP, root, False
 
 
 def claude_project(home):
@@ -489,7 +485,7 @@ def discover_runs(args, agents):
     home, label, status = claude_home()
     path, has_local, project_gap = claude_project(home if status == "directory" else None)
     local_gaps = [claude_report.PROJECT_LOCAL_GAP] if has_local else []
-    root_gap, root = repository_local_gap(local_gaps)
+    root_gap, root, has_root_local = repository_local_gap()
     if root_gap:
         local_gaps.append(root_gap)
     has_mcp = has_mcp_json()
@@ -497,7 +493,7 @@ def discover_runs(args, agents):
     if agents:
         include_claude, include_codex = "claude" in agents, "codex" in agents
     else:
-        found_project = path is not None or has_local or has_mcp or root_gap in claude_report.GIT_LOCAL_GAPS
+        found_project = path is not None or has_local or has_mcp or has_root_local
         include_claude = (status != "missing" or configured or found_project or project_gap is not None
                           or os.environ.get(claude_startup.MARKER) == "1")
         include_codex = True
