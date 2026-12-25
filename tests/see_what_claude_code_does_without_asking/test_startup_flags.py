@@ -5,7 +5,7 @@ import sys
 from tempfile import TemporaryDirectory
 import unittest
 
-from tests.support import copy_checkout, fixture_pythonpath
+from tests.support import copy_checkout, fixture_pythonpath, full_scope, section
 
 
 FLAG_RULE = "claude_startup_permission_flag"
@@ -75,7 +75,7 @@ class StartupFlagsTests(unittest.TestCase):
     def findings(run):
         return [risk for risk in json.loads(run.stdout)["risks"] if risk["rule"] == FLAG_RULE]
 
-    # Why: #1173
+    # Why: #1173, #1344
     @unittest.skipUnless(sys.platform.startswith("linux") or sys.platform == "darwin", "requires Linux or macOS")
     def test_session_launch_reports_flags_with_what_to_do(self):
         examples = (
@@ -91,8 +91,13 @@ class StartupFlagsTests(unittest.TestCase):
                 self.assertIn(f"Started with `{flag}`", run.stdout)
                 self.assertIn(explanation, run.stdout)
                 self.assertIn(f"Restart Claude Code without `{flag}`.", run.stdout)
-                self.assertIn(LIMIT, run.stdout)
-                self.assertIn(OTHER_OPTIONS, run.stdout)
+                scope = section(run.stdout, "What the Claude Code report can't see")
+                self.assertIn("This report cannot see mode changes after startup.", scope)
+                self.assertIn("`--settings`, `--permission-mode`, `--allowedTools` and `--mcp-config`", scope)
+                data = self.scan("--agent", "claude", "--format", "json", launch=words, marker="1")
+                for output in (" ".join(json.loads(data.stdout)["scope"]), " ".join(full_scope().split())):
+                    self.assertIn(LIMIT, output)
+                    self.assertIn(OTHER_OPTIONS, output)
 
     # Why: #1173
     @unittest.skipUnless(sys.platform.startswith("linux") or sys.platform == "darwin", "requires Linux or macOS")

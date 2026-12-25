@@ -8,8 +8,8 @@ from tests.support import section
 
 RULE = "unenforced_edit_instruction"
 NEVER = "Never edit the tests folder."
-UNENFORCED = "asks Claude not to edit a folder, but stay-safe found no setting that enforces it."
-PARTLY = "asks Claude not to edit a folder, but stay-safe found it only partly enforced"
+UNENFORCED = "asks Claude not to edit a folder. Stay-safe found no setting that enforces it."
+PARTLY = "asks Claude not to edit a folder. Stay-safe found it only partly enforced"
 BASH_OFF = "with the sandbox off, Bash commands can still write there"
 NO_DENY_WRITE = "stay-safe found no `sandbox.filesystem.denyWrite` entry that stops sandboxed commands from writing there"
 TOOLS_CAVEAT = "Claude's file tools can still edit it"

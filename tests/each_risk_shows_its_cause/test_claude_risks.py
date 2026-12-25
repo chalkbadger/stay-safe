@@ -8,7 +8,8 @@ from tests.support import closing_line, ConfigCase, ReportRuns, agent_home, item
 
 SETTINGS = {"permissions": {"defaultMode": "bypassPermissions", "allow": ["Bash", "Bash(git push:*)", "WebFetch"]},
             "sandbox": {"enabled": False}}
-BYPASS_SCOPE = "From v2.1.257, project and project-local settings cannot enable this mode."
+BYPASS_SCOPE = "From v2.1.257, project and project-local settings cannot enable bypassPermissions."
+BYPASS_CONDITION = " This file selects bypassPermissions."
 PROJECT_CLOUD = " Cloud threads in projects skip this file's hooks and permission rules."
 
 
@@ -57,7 +58,7 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
                               ("network_access", "settings-1:permissions.allow.3")):
             self.assertIn(f"*Rule `{rule}` · setting `{setting}`", text)
 
-    # Why: #163, #1287
+    # Why: #163, #1287, #1345
     def test_bypass_finding_explains_file_scope_and_version_in_json_and_markdown(self):
         project = self.root / "project/.claude"
         project.mkdir(parents=True)
@@ -71,7 +72,7 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
         markdown = self.run_cli(*args, "--format", "markdown")
         self.assertEqual((markdown.returncode, markdown.stderr), (0, ""))
         expected = ("Claude can skip permission prompts. "
-                    + risk["explanation"].partition(". ")[2].replace("cannot enable this mode", "cannot enable bypassPermissions"))
+                    + risk["explanation"].removesuffix(BYPASS_CONDITION))
         self.assertIn(expected, without_bold(section(with_claude_finding_titles(markdown.stdout), "Claude Code findings")))
 
         path.write_text('{"permissions":{"defaultMode":"default"}}')
@@ -79,7 +80,60 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
         self.assertNotIn("project and project-local settings cannot enable bypassPermissions.",
                          self.run_cli(*args, "--format", "markdown").stdout)
 
-    # Why: #387
+    # Why: #1380
+    def test_a_recognized_ask_rule_keeps_its_note_without_an_unchecked_match(self):
+        path = self.config('{"permissions":{"allow":["Bash(npm *)"],"ask":["Bash(rm *)"]}}')
+        run = self.run_cli("--agent", "claude", "--config", str(path), "--format", "markdown")
+        self.assertEqual((run.returncode, run.stderr), (0, ""))
+        findings = section(run.stdout, "Claude Code findings")
+        self.assertIn("This file also has ask rules that could require approval.", findings)
+        self.assertNotIn("Their matches were not checked.", findings)
+        self.assertIn("stay-safe checked every Claude Code setting it supports", section(run.stdout, "Claude Code not checked"))
+
+    # Why: #1380
+    def test_a_checked_mcp_ask_rule_keeps_the_bash_note_without_an_unchecked_match(self):
+        path = self.config(json.dumps({"permissions": {"allow": ["Bash(npm *)", "mcp__github"],
+                                                       "ask": ["mcp__github__create_pull_request"]}}))
+        run = self.run_cli("--agent", "claude", "--config", str(path), "--format", "json")
+        self.assertEqual((run.returncode, run.stderr), (0, ""))
+        report = json.loads(run.stdout)
+        self.assertEqual(report["inspection_gaps"], [])
+        bash, = (risk for risk in report["risks"] if risk["rule"] == "saved_approval")
+        self.assertIn("This file also has ask rules that could require approval.", bash["explanation"])
+        self.assertNotIn("Their matches were not checked.", bash["explanation"])
+
+    # Why: #1380
+    def test_discovered_allowance_names_a_recognized_project_deny_without_an_unchecked_match(self):
+        home = agent_home(self.root, claude='{"permissions":{"allow":["Bash"]}}')
+        project = self.root / "project"
+        shared = project / ".claude/settings.json"
+        shared.parent.mkdir(parents=True)
+        shared.write_text('{"permissions":{"deny":["Bash(rm *)"]}}')
+        run = run_home(home, "--agent", "claude", cwd=project)
+        self.assertEqual((run.returncode, run.stderr), (0, ""))
+        findings = section(run.stdout, "Claude Code findings")
+        self.assertIn("Your project settings (settings-2) have deny rules that could block this action.", findings)
+        self.assertNotIn("Their matches were not checked.", findings)
+
+    # Why: #1380
+    def test_discovered_allowance_marks_an_unsupported_project_deny_as_unchecked(self):
+        home = agent_home(self.root, claude='{"permissions":{"allow":["Bash(npm *)"]}}')
+        project = self.root / "project"
+        shared = project / ".claude/settings.json"
+        shared.parent.mkdir(parents=True)
+        shared.write_text('{"permissions":{"deny":["WebFetch(foo:bar)"]}}')
+        run = run_home(home, "--agent", "claude", "--format", "json", cwd=project)
+        self.assertEqual(run.returncode, 2, run.stderr)
+        self.assertEqual(run.stderr, closing_line(run.stdout))
+        report = json.loads(run.stdout)
+        self.assertEqual(report["inspection_gaps"], ["settings-2: Could not check rule 1 in permissions.deny. "
+                                                    "It uses an unsupported WebFetch specifier. Its value was withheld."
+                                                    + PROJECT_CLOUD])
+        bash, = (risk for risk in report["risks"] if risk["rule"] == "saved_approval")
+        self.assertIn("Your project settings (settings-2) have deny rules that could block this action. "
+                      "Their matches were not checked.", bash["explanation"])
+
+    # Why: #387, #1345, #1380
     def test_competing_permission_rules_are_visible_on_each_affected_finding(self):
         rules = ["Bash(git status)", "WebFetch"]
         for ask, status, gaps in (
@@ -101,15 +155,16 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
                 for risk in report["risks"]:
                     lead = risk["explanation"]
                     self.assertIn("ask rules", lead)
-                    self.assertIn("matches were not checked", lead)
+                    self.assertEqual("Their matches were not checked." in lead, bool(gaps))
                     self.assertNotIn("outside the sandbox", lead)
                     first, _, rest = lead.partition(". ")
                     title = (first + "." if risk["rule"] == "network_access" else
                              "Bash can skip prompts when a command starts with `git` and allow rule 1 applies.")
                     self.assertIn(f"[{title}](#claude-code-finding-", overview)
-                    self.assertIn(f"{title} {rest}", without_bold(details))
+                    explanation = lead if risk["rule"] == "saved_approval" else rest
+                    self.assertIn(f"{title} {explanation}", without_bold(details))
 
-    # Why: #272
+    # Why: #272, #1345
     def test_discovered_allowance_names_competing_rules_in_the_other_file(self):
         home = agent_home(self.root, claude="{}")
         user = home / ".claude/settings.json"
@@ -142,7 +197,8 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
                     title = (first + "." if risk["rule"] == "network_access" else
                              f"Bash can skip prompts when a command starts with `git` and allow rule 1 in {target} applies.")
                     self.assertIn(f"[{title}](#claude-code-finding-", overview)
-                    self.assertIn(f"{title} {rest}", without_bold(details))
+                    explanation = lead if risk["rule"] == "saved_approval" else rest
+                    self.assertIn(f"{title} {explanation}", without_bold(details))
 
                     selected = run_home(home, *args, "--config", str(user), "--config", str(shared),
                                         "--format", "json", cwd=project)
@@ -150,7 +206,7 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
                     independent, = json.loads(selected.stdout)["risks"]
                     self.assertNotIn(f"{key} rules", independent["explanation"])
 
-    # Why: #272
+    # Why: #272, #1345, #1380
     def test_malformed_ask_and_deny_entries_keep_valid_competitors_visible(self):
         home = agent_home(self.root, claude='{"permissions":{"defaultMode":"default","allow":["Bash"]}}')
         project = self.root / "project"
@@ -173,10 +229,7 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
                     gaps.append(f"settings-2: Rule 2 in permissions.{kind} cannot be blank.")
                     gaps.append(f"settings-2: Rule 3 in permissions.{kind} must use Tool or Tool(specifier).")
                     if valid_rule:
-                        if valid_rule.startswith("Read"):
-                            gaps.append(f"settings-2: Rule 4 in permissions.{kind} was not checked." + PROJECT_CLOUD)
-                        else:
-                            gaps[0] += PROJECT_CLOUD
+                        gaps.append(f"settings-2: Rule 4 in permissions.{kind} was not checked." + PROJECT_CLOUD)
                         self.assertIn(f"project settings (settings-2) have {kind} rules that could {effect}",
                                       risk["explanation"])
                     else:
@@ -189,6 +242,6 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
                     self.assertNotIn("private-competitor", markdown.stdout)
                     overview, details = with_claude_finding_titles(markdown.stdout).split("## Claude Code findings", 1)
                     title = "Any Bash command can run without asking when allow rule 1 in `~/.claude/settings.json` applies."
-                    tail = risk["explanation"].partition(". ")[2]
+                    tail = risk["explanation"]
                     self.assertIn(f"[{title}](#claude-code-finding-", overview)
                     self.assertIn(f"{title} {tail}".rstrip(), without_bold(details))

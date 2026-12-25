@@ -42,7 +42,7 @@ class NpmAllowanceTests(ConfigCase):
                 self.assertIn("Remove it to withdraw this allowance.", block)
                 self.assertIn("rule 1 of `permissions.allow` in `~/.claude/settings.json`", block)
 
-    # Why: #786
+    # Why: #786, #1345
     def test_npm_script_risk_is_absent_outside_discovered_unblocked_user_npm_rules(self):
         settings = {"permissions": {"defaultMode": "default", "allow": ["Bash(npm test)"]}}
         for case in ("another program", "project only", "selected user file", "whole Bash deny"):
@@ -71,4 +71,5 @@ class NpmAllowanceTests(ConfigCase):
                 self.assertNotIn("project script", risk["explanation"])
                 if case == "whole Bash deny":
                     self.assertIn("A deny rule blocks all Bash commands", block)
-                    self.assertIn("This file blocks Claude Code from using Bash.", risk["explanation"])
+                    self.assertIn("A deny rule blocks all Bash commands", risk["title"])
+                    self.assertIn("this allow rule has no effect", risk["explanation"])

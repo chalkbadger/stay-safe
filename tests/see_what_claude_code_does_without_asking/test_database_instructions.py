@@ -2,7 +2,7 @@ import json
 
 from stay_safe.report import render
 from tests.instruction_support import MARKER, InstructionCase, user
-from tests.support import run_home, section, without_rule_links, with_claude_finding_titles
+from tests.support import full_scope, run_home, section, without_rule_links, with_claude_finding_titles
 
 
 RULE = "unenforced_database_instruction"
@@ -15,17 +15,18 @@ CHECKED_TOOLS = ("psql", "mysql", "sqlite3", "execute_sql")
 
 
 class DatabaseInstructions(InstructionCase):
-    # Why: #1160
+    # Why: #1160, #1344
     def test_general_scope_names_database_tools_with_and_without_a_recognized_rule(self):
         self.write("CLAUDE.md", RESET)
         for ask in (["Bash(psql *)"], []):
             with self.subTest(ask=ask):
                 report, files = self.scan(user(ask=ask))
                 text = render(report, "markdown", files)
-                scope = section(text, "What the Claude Code report can't see")
-                permission_scope, = [line for line in scope.splitlines() if "For commands that stop programs" in line]
-                self.assertIn("direct `psql`, `mysql` or `sqlite3` commands", permission_scope)
-                self.assertIn("an explicitly named MCP `execute_sql` tool", permission_scope)
+                self.assertIn("docs/report.md#full-scope)", section(text, "What the Claude Code report can't see"))
+                permission_scope, = [line for line in report["scope"] if "For commands that stop programs" in line]
+                for scope in (permission_scope, " ".join(full_scope().split())):
+                    self.assertIn("direct `psql`, `mysql` or `sqlite3` commands", scope)
+                    self.assertIn("an explicitly named MCP `execute_sql` tool", scope)
                 self.assertEqual(report["inspection_gaps"], [])
 
     # Why: #1160, #1255
@@ -76,7 +77,7 @@ class DatabaseInstructions(InstructionCase):
                             explanation = result["message"]["text"]
                         self.assertNotIn(no_settings, explanation)
 
-    # Why: #1116
+    # Why: #1116, #1345
     def test_recognized_database_instructions_name_each_project_file(self):
         for name in FILE_NAMES:
             for instruction in (MIGRATIONS, SQL, RESET, "Database changes must go through migrations."):
@@ -85,7 +86,8 @@ class DatabaseInstructions(InstructionCase):
                     try:
                         risks = self.found(self.scan()[0], RULE)
                         self.assertEqual(len(risks), 1, risks)
-                        self.assertIn(f"`{name}` asks Claude to restrict direct database changes", risks[0]["explanation"])
+                        self.assertIn(f"The restriction comes from `{name}`.", risks[0]["explanation"])
+                        self.assertEqual(risks[0]["title"], "Claude may still make direct database changes despite your instruction.")
                     finally:
                         path.unlink()
 

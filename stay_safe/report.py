@@ -21,12 +21,12 @@ from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEW
                     WINDOWS_READ_LIMITS_ISSUE, WINDOWS_READ_LIMITS_REPLY, UNTRUSTED_PROJECT_SKILLS, UNTRUSTED_SKILLS_ISSUE,
                     UNTRUSTED_SKILLS_VERSION, WORKSPACE_HOME,
                     WORKSPACE_HOME_UNKNOWN, WORKSPACE_UNKNOWN, blocked_system_settings, config_name, read_file)
-from . import chalkbadger_data, codex_instructions
+from . import chalkbadger_data, codex_instructions, codex_permissions
 from . import mcp_read_only, mcp_read_only_warnings
 from .codex_rules import UNBALANCED, UNBALANCED_WITHHELD, UNBALANCED_WITHHELD_MANY, UNCHECKED_RULE_LINES, other_files, read_file as read_rules
 from .instructions import HIDDEN_TEXT_ADVICE, unreviewed_program_explanation
 from .rules import (BRANCH_INCIDENT, CLAUDE_STARTUP, DELETES, DOCKER_SOCKET_INCIDENT, HIDDEN_INSTRUCTION, INSTRUCTED_NETWORK, KUBERNETES_MCP,
-                    LEGACY_CREDENTIAL_READS,
+                    LEGACY_CREDENTIAL_READS, PROFILE_CREDENTIAL_READS, SOCKETS,
                     MCP_READ_ONLY_WARNING, MODEL_GATEWAY, PLUGIN_INSTALLS, PUSHES, SANDBOX_OFF_EXPLANATION,
                     SANDBOX_REQUIREMENTS_INCIDENT, UNREVIEWED_PROGRAM, WORKSPACE_WRITES,
                     check_citations, cite, evaluate, ruled_out)
@@ -189,8 +189,6 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
     risks = evaluate(entries) + mcp_read_only_warnings.findings(entries, read_only_catalog) + instruction_risks
     revision = provenance["source_revision"]
     by_id = {entry["id"]: entry for entry in entries}
-    full_profiles = full_access_profiles(entries)
-    ai_reviewers = ai_review_sources(entries)
     for risk in risks:
         entry = by_id[risk["entry"]]
         risk["configured_evidence"] = list(entry["observations"])
@@ -210,6 +208,15 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
         if risk["rule"] == "network_access":
             risk["explanation"] += " " + DOCKER_DESKTOP_NOTE
             cite(risk, DOCKER_SOCKET_INCIDENT)
+        if risk["rule"] == SOCKETS.id:
+            all_sockets = entry["observations"] == ["dangerously_allow_all_unix_sockets"]
+            risk["explanation"], risk["advice"] = PROFILE_SOCKET_COPY[all_sockets]
+        if risk["rule"] == PROFILE_CREDENTIAL_READS.id:
+            directories = " and ".join(entry["facts"]["credential_directories"])
+            risk["explanation"] = risk["explanation"].format(directories=directories)
+            selected = entry["observations"][0]
+            if selected in codex_permissions.BUILTINS:
+                risk["advice"] = credential_safe_profile(selected)
         if entry["name"] in SYSTEM_REQUIREMENT_RULES:
             key, rejected, rule = SYSTEM_REQUIREMENT_RULES[entry["name"]]
             if risk["rule"] == rule and entry["observations"][0] == rejected:
@@ -219,9 +226,6 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
         if risk["rule"] in TOOL_APPROVAL_RULES:
             if entry["facts"].get("inherits_app_approval"):
                 risk["configured_evidence"].append("tool approval inherited from apps._default")
-            source = entry["source"]
-            copy = tool_approval_copy(risk, source in full_profiles, source in ai_reviewers)
-            risk["explanation"] = " ".join(copy).replace("`", "")
         if risk["rule"] == KUBERNETES_MCP.id:
             risk["explanation"], risk["advice"] = kubernetes_mcp_messages(entry)
         if risk["rule"] == MODEL_GATEWAY.id:
@@ -255,6 +259,9 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
             risk["explanation"] += " " + ENV_SCOPE
         risk["rule_source"] = source_link(revision, "stay_safe/rules.py")
         risk["interpretation_source"] = source_link(revision, "harnesses/codex.md")
+    contexts = finding_context({"catalog": entries, "inspection_gaps": gaps}, {})
+    for risk in risks:
+        set_finding_text(risk, contexts)
     links = cited_links(risks, revision, gaps, catalog)
     gaps.extend(f"Incomplete fingerprint: {name} could not be read." for name, value in hashes.items() if value is None)
     if revision is None:
@@ -341,8 +348,7 @@ FINDINGS = {
                "outside the sandbox."},
     "sandbox_broad_writes": {
         "how": "A user asked Claude Code to clean up packages and reported that it deleted their home directory."},
-    "sandbox_docker_socket": {
-        "how": DOCKER_SOCKET_INCIDENT_SUMMARY},
+    SOCKETS.id: {"how": DOCKER_SOCKET_INCIDENT_SUMMARY},
     "sandbox_unix_socket": {
         "how": "OpenAI reported that agents' commands were forwarded to a program outside their sandbox."},
     "sandbox_allowed_domains": {
@@ -477,6 +483,34 @@ INHERITED_APPROVAL_EDIT = ('If you set `approval_policy = "on-request"`, Codex c
                            "that it would ask about in a project marked untrusted.")
 SANDBOX_CHOICE = ("Check the sandbox setting wherever you run Codex (the app or the command line). "
                   'To set it in a file, add `sandbox_mode = "{first}"` or `"{second}"` to your config file.')
+
+PROFILE_SOCKET_COPY = {
+    False: ("On macOS, when Codex's network proxy is on, your selected permission profile lets sandboxed commands "
+            "connect to a Docker socket, so they can control the Docker daemon and, through it, reach your whole machine.",
+            'Remove the Docker socket entry from `network.unix_sockets` or set it to `"deny"`.'),
+    True: ("When Codex's network proxy is on, your selected permission profile lets sandboxed commands connect to "
+           "every Unix socket, including the Docker socket when Docker runs, so they can control the Docker daemon "
+           "and, through it, reach your whole machine.",
+           "Remove `dangerously_allow_all_unix_sockets` and list only the sockets you need in `network.unix_sockets`."),
+}
+
+
+def credential_safe_profile(builtin):
+    return (
+        'Set `default_permissions = "credential-safe"` at the top of the file. In `[permissions.credential-safe]`, '
+        f'set `extends = "{builtin}"`. In `[permissions.credential-safe.filesystem]`, set '
+        '`"~/.ssh" = "deny"` and `"~/.aws" = "deny"`.'
+    )
+
+
+WORKSPACE_PROFILE_ADVICE = (
+    "For everyday work, use this profile so commands can write in your workspace. "
+    + credential_safe_profile(":workspace")
+    + " For a repository you don't trust yet, use `extends = \":read-only\"` so commands can't write files."
+)
+PROFILE_EDIT = "use the credential-safe profile above"
+
+
 COMMANDS = {
     "profile": {
         "what": '{command_intro}{approval}. ' + ORDINARY_STILL_RUN +
@@ -504,11 +538,10 @@ COMMANDS = {
         "ask": "Edit {file} to set `sandbox_mode = \"workspace-write\"` without changing `approval_policy`",
         "check": COMMANDS_CHECK},
     "full-on-request-profile": {
-        "what": 'Set `default_permissions = ":workspace"` and keep `approval_policy = "on-request"` (commands can write '
-                "in your workspace). " + ORDINARY_STILL_RUN + " For a repository you don't trust yet, use "
-                "`default_permissions = \":read-only\"` (commands can't write files). Either way, " + SAVED_STILL,
+        "what": 'Keep `approval_policy = "on-request"`. ' + WORKSPACE_PROFILE_ADVICE
+                + " " + ORDINARY_STILL_RUN + " In either profile, " + SAVED_STILL,
         "where": "`default_permissions` " + TOP,
-        "ask": 'Edit {file} to set `default_permissions = ":workspace"` without changing `approval_policy`',
+        "ask": "Edit {file} to " + PROFILE_EDIT + " without changing `approval_policy`",
         "check": "Look for `approval_policy` and `default_permissions` in {where}."},
     "full-on-request-read-only": {
         "what": "Set `sandbox_mode = \"read-only\"`, as `{label}` does, and keep `approval_policy = \"on-request\"` "
@@ -517,11 +550,10 @@ COMMANDS = {
         "ask": "Edit {file} to set `sandbox_mode = \"read-only\"` without changing `approval_policy`",
         "check": COMMANDS_CHECK},
     "full-profile": {
-        "what": '{command_intro}{approval} with `default_permissions = ":workspace"` '
-                "(commands can write in your workspace). " + ORDINARY_STILL_RUN + " Stricter: "
-                "`default_permissions = \":read-only\"` (commands can't write files). Either way, " + SAVED_STILL,
+        "what": "{command_intro}{approval}. " + WORKSPACE_PROFILE_ADVICE + " " + ORDINARY_STILL_RUN
+                + " In either profile, " + SAVED_STILL,
         "where": TOP,
-        "ask": 'Edit {file} to set {approval} and `default_permissions = ":workspace"`',
+        "ask": "Edit {file} to set {approval} and " + PROFILE_EDIT,
         "check": "Look for `approval_policy`{reviewer_check} and `default_permissions` in {where}."},
     "missing": {
         "what": '{command_intro}{approval} with `sandbox_mode = "read-only"` '
@@ -549,10 +581,9 @@ SANDBOX = {
                 "`sandbox_mode = \"read-only\"` (commands can't write files).",
         "where": TOP, "ask": "Edit {file} to set `sandbox_mode = \"workspace-write\"`"},
     "profile": {
-        "what": 'Set `default_permissions = ":workspace"` for everyday work (commands can write in your workspace). '
-                "For a repository you don't trust yet, use `default_permissions = \":read-only\"` "
-                "(commands can't write files).",
-        "where": TOP, "ask": 'Edit {file} to set `default_permissions = ":workspace"`'}}
+        "what": WORKSPACE_PROFILE_ADVICE,
+        "where": TOP, "ask": "Edit {file} to " + PROFILE_EDIT}}
+
 FULL_ACCESS_TOOLS = {"what": "{tool_edit}", "where": APPROVAL_ONLY, "ask": KEEP_SANDBOX}
 FULL_ACCESS_SETTING = {False: '`sandbox_mode = "danger-full-access"`', True: '`default_permissions = ":danger-full-access"`'}
 FULL_ACCESS_COMMANDS = ("With these settings, Codex runs most commands without approval.",
@@ -717,8 +748,8 @@ def finding_context(report, files):
     ai_reviewers = ai_review_sources(report["catalog"])
     profiles = [source for source, messages in gaps.items()
                 if "default_permissions and sandbox_mode conflict; effective sandbox selection is unknown." in messages
-                or ("Named permission profiles are outside reader coverage; sandbox settings are not "
-                    "effective-permission evidence." in messages
+                or ({codex_permissions.PROFILE_UNRESOLVED, codex_permissions.PROFILE_GAP,
+                     codex_permissions.PROFILE_CREDENTIAL_GAP} & messages
                     and MISSING_SANDBOX not in messages
                     and "sandbox_mode is unsupported or invalid; its value was withheld." not in messages
                     and source not in own)]
@@ -896,6 +927,10 @@ GAPS = {
         "`mcp_servers.codex_apps`. Stay-safe did not check whether other Codex operations can start it.",
         "Before checking MCP server status without an active session, review `command` or `http_headers_helper` "
         "under `[mcp_servers.codex_apps]` in your config file."),
+    f"For MCP server `{{label}}`, stay-safe did not check the regex matcher in `{REQUIREMENTS_FILE}`.": (
+        f"**Not checked: whether `{REQUIREMENTS_FILE}` allows the `{{label}}` MCP server.** "
+        "The file uses a regex for this server, and stay-safe did not check it.",
+        "Check with your administrator whether the regex allows this server's command or URL, then rerun stay-safe."),
     ENV_GAP: (
         "**Not checked: other fields under `[shell_environment_policy]`.** " + ENV_SCOPE,
         "Review the other fields under `[shell_environment_policy]`, including any filters or added variables."),
@@ -1022,7 +1057,10 @@ GAPS = {
         "**Not checked: your sandbox setting.** Your `sandbox_mode` value isn't one stay-safe supports, so it "
         f"can't tell what commands Codex runs are allowed to do. {WITHHELD}",
         "Set it to `\"read-only\"`, `\"workspace-write\"` or `\"danger-full-access\"`."),
-    "Named permission profiles are outside reader coverage; sandbox settings are not effective-permission evidence.": (
+    **{message: ("**Not checked: your permission profiles.** " + message,
+                 "Review those settings in the files Codex uses.")
+       for message in (codex_permissions.PROFILE_GAP, codex_permissions.PROFILE_CREDENTIAL_GAP)},
+    codex_permissions.PROFILE_UNRESOLVED: (
         "**Not checked: your permission profiles.** Stay-safe doesn't check permission profiles or what commands "
         "they allow.",
         "Review your permission profiles yourself; findings about this file's sandbox may not apply."),
@@ -1436,22 +1474,29 @@ def tool_approval_copy(risk, full_profile, ai_reviewer):
     return headline, cause, edit
 
 
-def finding(risk, files=None, contexts=None):
+def finding_words(risk, contexts):
     if risk["rule"] in (HIDDEN_INSTRUCTION.id, UNREVIEWED_PROGRAM.id, WORKSPACE_WRITES.id):
-        return (f"**{risk['explanation']}**", FINDINGS[risk["rule"]]["how"],
+        return (risk["explanation"], "", FINDINGS[risk["rule"]]["how"],
                 f"*What to do:* {risk['advice']}")
+    if risk["rule"] in (SOCKETS.id, PROFILE_CREDENTIAL_READS.id):
+        title, how = {
+            SOCKETS.id: ("Your permission profile can expose the Docker socket.", FINDINGS[SOCKETS.id]["how"]),
+            PROFILE_CREDENTIAL_READS.id: ("Your permission profile allows reads of credential files.",
+                                          FINDINGS[LEGACY_CREDENTIAL_READS.id]["how"]),
+        }[risk["rule"]]
+        return title, risk["explanation"], how, f"*What to do:* {risk['advice']}"
     keys = parts(risk["entry"].split(":", 1)[1])
     if risk["rule"] == MODEL_GATEWAY.id:
         headline, _, explanation = risk["explanation"].partition(". ")
-        return (f"**{headline}.** {explanation}", FINDINGS[MODEL_GATEWAY.id]["how"],
+        return (headline + ".", explanation, FINDINGS[MODEL_GATEWAY.id]["how"],
                 f"*What to do:* {risk['advice']}")
     if risk["rule"] in (KUBERNETES_MCP.id, MCP_READ_ONLY_WARNING.id):
         headline, _, explanation = risk["explanation"].partition(". ")
-        return f"**{headline}.**", explanation, f"*What to do:* {risk['advice']}"
+        return headline + ".", "", explanation, f"*What to do:* {risk['advice']}"
     if risk["rule"] == INSTRUCTED_NETWORK.id:
         step = ('Set `sandbox_mode = "read-only"`, or choose `"workspace-write"` with its network access off.'
                 if keys == ["sandbox_mode"] else "Set `network_access = false` under `[sandbox_workspace_write]`.")
-        return ("**A network instruction disagrees with your shell settings.** " + risk["explanation"],
+        return ("A network instruction disagrees with your shell settings.", risk["explanation"],
                 "An agent can follow injected instructions and send data to an outside service.", f"*What to do:* {step}")
     if risk["rule"] == "inline_bearer_token":
         table = risk["entry"].split(":", 1)[1].removesuffix(".http_headers")
@@ -1464,7 +1509,7 @@ def finding(risk, files=None, contexts=None):
             remove = f"Remove all the listed bearer entries ({', '.join(entries)})"
             move = "Choose the token you intend to use and put its text after `Bearer `"
             revoke = "Revoke each exposed token with the service and use a replacement."
-        return (f"**Sharing this file would also share the {tokens} configured for `{keys[1]}`.** "
+        return (f"Sharing this file would also share the {tokens} configured for `{keys[1]}`.",
                 "Anyone who gets a working token can use the access it grants.",
                 "An agent found an API token and used its access to delete production data.",
                 f"*What to do:* {move} in an environment variable such as `EXAMPLE_TOKEN`. "
@@ -1473,18 +1518,18 @@ def finding(risk, files=None, contexts=None):
                 f"**Already shared it?** Moving this value does not revoke the token or erase earlier copies. {revoke}")
     if risk["rule"] in TOOL_APPROVAL_RULES:
         source = risk["entry"].split(":", 1)[0]
-        context = (contexts or {}).get(source, {})
+        context = contexts.get(source, {})
         headline, why, edit = tool_approval_copy(risk, context.get("full_profile", False), context.get("ai_reviewer"))
-        step = advice(risk, files or {}, contexts or {}, edit)
-        return f"**{headline}** {why}", FINDINGS[risk["rule"]]["how"], step
+        risk["_tool_edit"] = edit
+        return headline, why, FINDINGS[risk["rule"]]["how"], None
     shape = (keys[0], len(keys))
     subject = SUBJECTS.get(shape, "").format(*[f"`{key}`" for key in keys[1::2]])
     plain = FINDINGS.get(risk["rule"])
-    if plain is None:
+    if plain is None or "headline" not in plain:
         return None
     pick = lambda text: (text.get(keys[0]) if isinstance(text, dict)
                          else text[len(keys) == 4] if isinstance(text, tuple) else text)
-    headline, why, step = pick(plain["headline"]), pick(plain["why"]), advice(risk, files or {}, contexts or {})
+    headline, why, step = pick(plain["headline"]), pick(plain["why"]), None
     if risk["rule"] == "configured_program" and "program host not checked" in risk["configured_evidence"]:
         headline = "{Subject} is configured to start a program in a named environment."
         why = "Stay-safe did not check whether that environment exists or where the program runs. " + PROGRAM
@@ -1497,7 +1542,7 @@ def finding(risk, files=None, contexts=None):
     if keys == ["apps", "_default"]:
         headline = TEMPLATE_HEADLINES.get(risk["rule"], headline)
     source = risk["entry"].split(":", 1)[0]
-    context = (contexts or {}).get(source, {})
+    context = contexts.get(source, {})
     if "credential_warning" in risk:
         headline = risk["credential_warning"]
         why = risk["explanation"].removeprefix(headline + " ")
@@ -1530,17 +1575,54 @@ def finding(risk, files=None, contexts=None):
         if not subject:
             return None
         headline = headline.replace("{Subject}", subject[:1].upper() + subject[1:])
-    if step is None:
-        return None
     how = plain["how"]
     if risk["rule"] == "network_access":
         how += " " + DOCKER_SOCKET_INCIDENT_SUMMARY
-    return f"**{headline}** {why}", how, step
+    return headline, why, how, step
 
 
-CACHED_FULL_ACCESS_PROFILE_STEP = ('Set `web_search = "disabled"` to turn off the built-in search tool, or keep `"cached"` '
-                                   'and switch to a restricted profile such as `default_permissions = ":read-only"` so '
-                                   "full access no longer promotes it to live search.")
+
+def set_finding_text(risk, contexts):
+    words = finding_words(risk, contexts)
+    if words is None:
+        return
+    title, opening, evidence, step = words
+    rule = risk["rule"]
+    risk["_presentation"] = title, opening, evidence, step
+    if rule in (HIDDEN_INSTRUCTION.id, UNREVIEWED_PROGRAM.id, WORKSPACE_WRITES.id, MODEL_GATEWAY.id,
+                KUBERNETES_MCP.id, MCP_READ_ONLY_WARNING.id):
+        return
+    additional = ()
+    if rule in TOOL_APPROVAL_RULES:
+        additional = (risk["_tool_edit"],)
+    elif rule == "configured_program" and "terminal_scope_note" in risk:
+        additional = (risk["terminal_scope_note"],)
+    elif rule == "commands_without_prompts" and title == FULL_ACCESS_COMMANDS[0]:
+        additional = ("Injected or mistaken instructions could execute code.",)
+    risk["title"] = title
+    risk["explanation"] = " ".join(filter(None, (opening, *additional)))
+    if rule in TOOL_APPROVAL_RULES:
+        for field in ("title", "explanation"):
+            risk[field] = risk[field].replace("`", "")
+
+
+def finding(risk, files, contexts):
+    if "_presentation" not in risk:
+        return None
+    title, opening, how, step = risk["_presentation"]
+    if "title" in risk and risk["rule"] not in TOOL_APPROVAL_RULES:
+        title = risk["title"]
+    if step is None:
+        step = advice(risk, files, contexts, risk.get("_tool_edit", ""))
+    if step is None:
+        return None
+    return " ".join(filter(None, (f"**{title}**", opening))), how, step
+
+
+CACHED_FULL_ACCESS_PROFILE_STEP = (
+    'Set `web_search = "disabled"` to turn off the built-in search tool, or keep `"cached"` and switch to a '
+    'restricted profile so full access no longer promotes it to live search. ' + credential_safe_profile(":read-only")
+)
 
 
 def gap(text, absent, files, contexts=None):
@@ -1796,7 +1878,7 @@ GROUPS = (
      ("known_worm_hook",)),
     ("Command approvals and file access",
      ("is about command approvals or file access", "are about command approvals or file access"),
-     ("unrestricted_filesystem", LEGACY_CREDENTIAL_READS.id, WORKSPACE_WRITES.id, "commands_without_prompts", CLAUDE_STARTUP.id,
+     ("unrestricted_filesystem", LEGACY_CREDENTIAL_READS.id, PROFILE_CREDENTIAL_READS.id, WORKSPACE_WRITES.id, "commands_without_prompts", CLAUDE_STARTUP.id,
       "unsandboxed_reads", "unsandboxed_processes", "auto_mode_pushes", DELETES.id, PLUGIN_INSTALLS.id,
       "global_instructions_writable", "unenforced_push_instruction", "unenforced_database_instruction",
       "unenforced_env_instruction", "unenforced_edit_instruction", "unenforced_delete_instruction",
@@ -1824,7 +1906,7 @@ GROUPS = (
 )
 PLACE = {rule: (group, position) for group, (_, _, rules) in enumerate(GROUPS) for position, rule in enumerate(rules)}
 FIX_FIRST_ORDER = (
-    ("unrestricted_filesystem", LEGACY_CREDENTIAL_READS.id, CLAUDE_STARTUP.id, "unsandboxed_reads", "environment_credentials",
+    ("unrestricted_filesystem", LEGACY_CREDENTIAL_READS.id, PROFILE_CREDENTIAL_READS.id, CLAUDE_STARTUP.id, "unsandboxed_reads", "environment_credentials",
      "environment_inheritance", "global_instructions_writable", "unenforced_env_instruction",
      "unenforced_delete_instruction", "sandbox_broad_writes",
      "sandbox_excluded_commands", "sandbox_fallback", "sandbox_docker_socket", "sandbox_shell_prefix"),
@@ -2336,7 +2418,8 @@ def sarif_run(report):
                   else ("explanation", "workspace_trust", "state_note"))
         if risk["entry"] in report.get("_hooks", {}):
             fields += ("check",)
-        message = " ".join(risk[key] for key in fields if key in risk)
+        message = " ".join(filter(None, (risk.get("title"), risk["explanation"], *export_notes(risk),
+                                           *(risk[key] for key in fields[1:] if key in risk))))
         results.append({"ruleId": rule, "level": "warning", "message": {"text": message},
                         "locations": [location], "properties": {"incidents": list(risk["incidents"])}})
     notes = report.get("gap_notes", {})
@@ -2363,8 +2446,17 @@ def sarif(reports):
     return json.dumps({"version": "2.1.0", "runs": [sarif_run(report) for report in reports]}, indent=2) + "\n"
 
 
+def export_notes(risk):
+    return risk.get("_export_notes", risk.get("_conditions", ()))
+
 def public(report):
-    return {key: value for key, value in report.items() if not key.startswith("_")}
+    result = {key: value for key, value in report.items() if not key.startswith("_")}
+    result["risks"] = [
+        {**{key: value for key, value in risk.items() if not key.startswith("_")},
+         "explanation": " ".join(filter(None, (risk["explanation"], *export_notes(risk))))}
+        for risk in report["risks"]
+    ]
+    return result
 
 
 def render(report, format_name="markdown", files=None):

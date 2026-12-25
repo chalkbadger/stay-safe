@@ -25,7 +25,7 @@ class GlobalInstructions(ConfigCase):
     def findings(self, report):
         return [risk for risk in report["risks"] if risk["rule"] == RULE]
 
-    # Why: #955
+    # Why: #955, #1345, #1381
     def test_modes_report_global_instructions_and_ask_advice_in_markdown_and_json(self):
         for mode in MODES:
             with self.subTest(mode=mode):
@@ -36,8 +36,18 @@ class GlobalInstructions(ConfigCase):
                 self.assertEqual(risk["entry"], "settings-1:permissions.defaultMode")
                 self.assertEqual(risk["configured_evidence"], [mode])
                 self.assertEqual(risk["incidents"], ["instructions-d00cc6"])
-                for words in (PATH, "without asking", "later sessions"):
-                    self.assertIn(words, risk["explanation"])
+                title = f"Claude can rewrite `{PATH}` without asking."
+                self.assertEqual(risk["title"], title)
+                result, = [item for item in json.loads(render(report, "sarif"))["runs"][0]["results"]
+                           if item["ruleId"] == RULE]
+                self.assertTrue(result["message"]["text"].startswith(title))
+                mode_summary = {
+                    "auto": "This file selects auto mode, where a classifier, not you, approves Bash commands.",
+                    "bypassPermissions": "This file selects bypassPermissions, where Bash commands run without asking you.",
+                }[mode]
+                self.assertIn(mode_summary, result["message"]["text"])
+                self.assertIn(mode_summary, risk["explanation"])
+                self.assertIn("later sessions", risk["explanation"])
                 for words in (f"Add `Edit({PATH})` to `permissions.ask`", BASH_NOTE):
                     self.assertIn(words, risk["advice"])
 
@@ -53,7 +63,7 @@ class GlobalInstructions(ConfigCase):
             with self.subTest(mode=mode):
                 self.assertEqual(self.findings(self.selected({"permissions": {"defaultMode": mode}})), [])
 
-    # Why: #955, #1231
+    # Why: #955, #1231, #1345
     def test_unset_mode_warns_about_built_in_auto_in_discovery_and_selected_snapshots(self):
         home = agent_home(self.root, claude="{}")
         for output in ("markdown", "json"):
@@ -67,7 +77,7 @@ class GlobalInstructions(ConfigCase):
                         self.assertEqual(len(findings), 1, "the built-in mode should warn")
                         risk = findings[0]
                         self.assertEqual(risk["entry"], anchor)
-                        evidence = risk["explanation"]
+                        evidence = risk["title"]
                     else:
                         details = section(with_claude_finding_titles(without_rule_links(rendered)), "Claude Code findings")
                         blocks = [block for block in details.split("\n---\n") if f"Rule `{RULE}`" in block]
@@ -85,24 +95,24 @@ class GlobalInstructions(ConfigCase):
                     self.assertIn("Claude Code 2.1.283", rendered)
         self.assertEqual(self.findings(self.selected({"permissions": {"ask": [f"Edit({PATH})"]}})), [])
 
-        instructions = ("In built-in auto mode, Claude can rewrite `~/.claude/CLAUDE.md` without asking you. "
-                        "The change can shape what later sessions follow as your instructions.")
+        title = f"Claude can rewrite `{PATH}` without asking in built-in auto mode."
+        instructions = "Changing your global instructions can shape what later sessions follow as your instructions."
         protected = {"sandbox": {"enabled": True, "allowUnsandboxedCommands": False, "failIfUnavailable": True},
                      "disableAutoMode": "disable"}
         for snapshots, source in ((({}, protected), "settings-1"), ((protected, {}), "settings-2")):
             with self.subTest(source=source):
                 report = self.selected(*snapshots)
                 entry = f"{source}:permissions.defaultMode"
-                self.assert_finding(report, RULE, entry, explanation=instructions)
+                self.assert_finding(report, RULE, entry, title=title, explanation=instructions)
                 results = json.loads(render(report, "sarif"))["runs"][0]["results"]
                 self.assertEqual([(item["locations"][0]["logicalLocations"][0]["fullyQualifiedName"],
                                    item["message"]["text"]) for item in results if item["ruleId"] == RULE],
-                                 [(entry, instructions)])
+                                 [(entry, f"{title} {instructions}")])
 
-    # Why: #1231
+    # Why: #1231, #1367
     def test_global_instructions_as_the_only_mode_finding_names_the_absent_mode(self):
         ask = ["Bash(git push *)", "Bash(gh pr create *)", "Bash(gh release create *)",
-               "Bash(rm *)", "Bash(claude plugin *)"]
+               "Bash(rm *)", "Bash(claude plugin*)"]
         home = agent_home(self.root, claude=json.dumps({"permissions": {"ask": ask}}))
         anchor = "settings-1:permissions.defaultMode"
 
@@ -145,7 +155,7 @@ class GlobalInstructions(ConfigCase):
         self.assertEqual([risk["entry"] for risk in self.findings(self.selected(user, project))],
                          ["settings-1:permissions.defaultMode"])
 
-    # Why: #955
+    # Why: #955, #1345
     def test_a_custom_config_directory_requires_a_whole_edit_rule(self):
         with patch.dict("os.environ", {"CLAUDE_CONFIG_DIR": str(self.root / "private-config-directory")}):
             for key in ("ask", "deny"):
@@ -157,11 +167,11 @@ class GlobalInstructions(ConfigCase):
                             self.assertEqual(findings, [])
                         else:
                             self.assertEqual(len(findings), 1)
-                            self.assertIn("$CLAUDE_CONFIG_DIR/CLAUDE.md", findings[0]["explanation"])
+                            self.assertIn("$CLAUDE_CONFIG_DIR/CLAUDE.md", findings[0]["title"])
                             self.assertIn("Add `Edit` to `permissions.ask`", findings[0]["advice"])
                             self.assertNotIn("private-config-directory", render(report, "json"))
 
-    # Why: #955, #1231
+    # Why: #955, #1231, #1345, #1381
     def test_an_ignored_project_auto_request_keeps_the_user_mode(self):
         home = agent_home(self.root, claude="{}")
         (self.root / ".claude").mkdir()
@@ -179,7 +189,11 @@ class GlobalInstructions(ConfigCase):
                     self.assertEqual(len(findings), 1, "the ignored project mode should leave the warning")
                     risk = findings[0]
                     self.assertEqual(risk["entry"], "settings-1:permissions.defaultMode")
-                    self.assertIn(mode or "built-in auto mode", risk["explanation"])
+                    if mode:
+                        self.assertEqual(risk["title"], f"Claude can rewrite `{PATH}` without asking.")
+                        self.assertEqual(risk["configured_evidence"], [mode])
+                    else:
+                        self.assertIn("built-in auto mode", risk["title"])
                     if mode is None:
                         self.assertIn("Claude Code 2.1.283", run.stdout)
 

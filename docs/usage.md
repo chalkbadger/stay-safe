@@ -40,6 +40,7 @@ beside supported Codex and Claude Code MCP packages. A warning compares the conf
 version with the releases the published data names. Its scope and advice explain
 which setups it concerns. A badge names its tested release and displays
 Enforced for a boundary badge or Guarded for a pattern badge.
+Prismor's installed Claude Code hooks show Assay badges beside the settings file's `hooks` entry when the hook runs Prismor's dispatcher from outside the project.
 
 A plain run checks the copy bundled with stay-safe offline. Use `--data FILE` to
 select another copy, or `--fetch-data` to use one public download for this run.

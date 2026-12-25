@@ -13,7 +13,7 @@ class Processes(ConfigCase):
     def selected(self, *settings):
         return inspect([self.config(json.dumps(data), f"settings-{i}.json") for i, data in enumerate(settings)])
 
-    # Why: #682, #1266
+    # Why: #682, #1266, #1345
     def test_auto_mode_warns_about_other_programs_and_shows_both_edits_and_limits(self):
         home = agent_home(self.root, claude=json.dumps(AUTO))
         run = run_home(home, "--agent", "claude", cwd=self.root)
@@ -30,21 +30,22 @@ class Processes(ConfigCase):
         self.assertIn("Bash rules match the command as written.", section(run.stdout, "What to change"))
         self.assertIn("unsandboxed_reads", run.stdout)
 
-        process = ("In auto mode, Claude could run a command outside the Bash sandbox without asking and stop other "
-                   "programs, even ending your desktop session.")
+        title = "Claude can stop your programs or end your desktop session."
+        process = "A cleanup command outside the Bash sandbox can stop programs it didn't start without asking."
+        mode = "In auto mode, a classifier, not you, approves Bash commands."
         protected = {"sandbox": {"enabled": True, "allowUnsandboxedCommands": False, "failIfUnavailable": True},
                      "disableAutoMode": "disable"}
         for snapshots, source in ((({}, protected), "settings-1"), ((protected, {}), "settings-2")):
             with self.subTest(source=source):
                 report = self.selected(*snapshots)
                 entry = f"{source}:sandbox.enabled"
-                self.assert_finding(report, RULE, entry, explanation=process)
+                self.assert_finding(report, RULE, entry, title=title, explanation=process)
                 results = json.loads(render(report, "sarif"))["runs"][0]["results"]
                 self.assertEqual([(item["locations"][0]["logicalLocations"][0]["fullyQualifiedName"],
                                    item["message"]["text"]) for item in results if item["ruleId"] == RULE],
-                                 [(entry, process)])
+                                 [(entry, f"{title} {process} {mode}")])
 
-    # Why: #682
+    # Why: #682, #1345
     def test_ask_or_deny_leaves_only_the_other_edit(self):
         for key in ("ask", "deny"):
             for first, second in (BOTH, BOTH[::-1]):
@@ -56,7 +57,8 @@ class Processes(ConfigCase):
                         risk, = risks
                         self.assertIn(second, risk["advice"])
                         self.assertNotIn(first, risk["advice"])
-                        self.assertIn("auto mode", risk["explanation"])
+                        exported, = self.findings_for_rule(json.loads(render(report, "json")), RULE)
+                        self.assertIn("In auto mode", exported["explanation"])
                         self.assertEqual(report["inspection_gaps"], [])
 
     def test_a_trailing_star_without_a_space_covers_the_command_it_starts(self):

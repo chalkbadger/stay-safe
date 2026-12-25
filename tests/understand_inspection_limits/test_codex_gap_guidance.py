@@ -6,11 +6,13 @@ import unittest
 from unittest.mock import patch
 
 from stay_safe import codex, report
+from tests.codex_requirements import RequirementsCase
+from tests.support import section
 
 
 class CodexGapGuidanceTests(unittest.TestCase):
-    # Why: #1331, #1349
-    def test_codex_reader_gaps_get_guidance_with_the_exception_in_1335(self):
+    # Why: #1331, #1335, #1349
+    def test_codex_reader_gaps_get_guidance(self):
         calls = set()
         emitted = set()
         original_gap = codex.Reader.gap
@@ -39,6 +41,7 @@ class CodexGapGuidanceTests(unittest.TestCase):
             }
             for data in (
                 {},
+                {"default_permissions": ":workspace"},
                 {"approval_policy": "untrusted", "shell_environment_policy": False, "profiles": {}},
                 {"approval_policy": False, "approvals_reviewer": False, "default_permissions": "example",
                  "sandbox_mode": False, "sandbox_workspace_write": {"writable_roots": False, "exclude_slash_tmp": "false"},
@@ -125,6 +128,20 @@ class CodexGapGuidanceTests(unittest.TestCase):
                     missing.add(message)
             elif report.cell(message) in problems["config-1"]:
                 missing.add(message)
-        exception = "For MCP server `demo`, stay-safe did not check the regex matcher in `/etc/codex/requirements.toml`."
-        self.assertEqual(missing, {exception})
-        self.assertIsNone(report.lookup(report.GAPS, exception))
+        self.assertEqual(missing, set())
+
+
+class CodexRegexMatcherGuidanceTests(RequirementsCase):
+    # Why: #1335
+    def test_regex_matcher_gap_names_the_server_and_gives_a_next_step(self):
+        with self.settings.open("a", encoding="utf-8") as settings:
+            settings.write('[mcp_servers.demo]\nurl = "https://example.invalid"\n')
+        self.requirements.write_text(
+            '[mcp_servers.demo]\nidentity = { url = { match = "regex", expression = "sample.*" } }\n',
+            encoding="utf-8",
+        )
+        unchecked = section(self.scan("markdown", expected_status=2), "Not checked")
+        self.assertIn("**Not checked: whether `/etc/codex/requirements.toml` allows the `demo` MCP server.**", unchecked)
+        self.assertIn("*What to do:* Check with your administrator whether the regex allows this server's command or URL, "
+                      "then rerun stay-safe.", unchecked)
+        self.assertNotIn("Review this part of your setup yourself.", unchecked)

@@ -57,14 +57,20 @@ class SarifTests(ConfigCase):
         self.assertEqual([(n["level"], n["message"]["text"]) for n in invocation["toolExecutionNotifications"]],
                          [("warning", "rules-1: Selected rules input is missing; its path was withheld.")])
 
+    # Why: #1345
     def test_each_risk_keeps_its_rule_explanation_and_logical_entry_and_each_gap_is_a_warning(self):
         rules = self.config('\nprefix_rule(pattern=["seed-private"], decision="allow")\n'
                             'prefix_rule(pattern=["second-private"], decision="allow")\n', "personal.rules")
         run, = self.export("--rules", str(rules), status=0)["runs"]
         self.assertEqual(run["tool"]["driver"]["name"], "stay-safe")
         results = run["results"]
-        self.assertEqual([(r["ruleId"], r["level"], r["message"]["text"]) for r in results],
-                         [("saved_approval", "warning", "A saved rule declares matching commands allowed outside the sandbox without prompting.")] * 2)
+        self.assertEqual([(r["ruleId"], r["level"], r["message"]["text"]) for r in results], [
+            ("saved_approval", "warning",
+             f"A saved approval on line {line} of your rules file says matching commands may run outside the "
+             "sandbox without asking you. It covers every command that starts with its saved words. A rule that "
+             "asks first or forbids the command can override it, and stay-safe doesn't check whether one does.")
+            for line in (2, 3)
+        ])
         self.assertEqual([r["locations"] for r in results],
                          [[{"logicalLocations": [{"fullyQualifiedName": f"rules-1:prefix_rule.{line}"}]}] for line in (2, 3)])
         rule, = run["tool"]["driver"]["rules"]

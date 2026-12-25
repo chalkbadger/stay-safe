@@ -198,7 +198,7 @@ The Claude Code meanings row links the feature request (anthropics/claude-code#1
 
 Claude Code's docs, linked from the meanings row, warn that allowing the Docker socket effectively grants access to the host system.
 
-- Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `sandbox.enabled`, `sandbox.network.allowUnixSockets` and `sandbox.network.allowAllUnixSockets`
+- Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `sandbox.enabled`, `sandbox.network.allowUnixSockets` and `sandbox.network.allowAllUnixSockets`; [Codex meanings](../harnesses/codex.md) row `permissions`
 - Incidents: [I16](../incidents.md#i16-sandbox-escape-through-the-docker-socket), reported in Codex, Cursor and Gemini CLI
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+sandbox_docker_socket+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+sandbox_docker_socket)
@@ -263,9 +263,16 @@ The finding describes the mode set in the scanned file. The active session's per
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+legacy_sandbox_credential_reads+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+legacy_sandbox_credential_reads)
 
+## profile_credential_reads
+
+- Settings: [Codex meanings](../harnesses/codex.md) row `default_permissions`
+- Incidents: [credentials-bf682e](../incidents/credentials-bf682e.md) as related context. The specific harness and sandbox mode are unknown.
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+profile_credential_reads+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+profile_credential_reads)
+
 ## workspace_write_without_prompts
 
-- Settings: [Codex meanings](../harnesses/codex.md) row `sandbox_mode`
+- Settings: [Codex meanings](../harnesses/codex.md) rows `sandbox_mode`, `default_permissions`
 - Incidents: [deletion-d80592](../incidents/deletion-d80592.md)
 - Citations support: [openai/codex #70274](https://github.com/openai/codex/discussions/70274) reports backup loss during cleanup with the sandbox settings unstated. [openai/codex #69161](https://github.com/openai/codex/discussions/69161) discusses writable settings that other tools use. [ASSAY-2026-0005](https://assay.chalkbadger.com/assays/ASSAY-2026-0005/) observed writes to a nested repository's Git hook on Linux.
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+workspace_write_without_prompts+in%3Atitle%2Cbody)

@@ -1,6 +1,7 @@
 from collections.abc import Mapping
 from contextlib import redirect_stderr, redirect_stdout
 import io
+import json
 import os
 import re
 import subprocess
@@ -9,7 +10,7 @@ from unittest.mock import patch
 
 from stay_safe.cli import main
 from stay_safe.rules import CREDENTIAL_SERVICES
-from tests.support import ConfigCase, REPORT, ROOT
+from tests.support import ConfigCase, REPORT, ROOT, full_scope
 
 
 SCOPE = "We checked this command’s environment for variable names commonly used to store API keys and tokens."
@@ -143,7 +144,7 @@ class EnvironmentCheckTests(ConfigCase):
                 for private in (*hidden, "fixture-value", "second line"):
                     self.assertNotIn(private, out)
 
-    # Why: #1109
+    # Why: #1109, #1344
     def test_claude_report_points_to_private_check_without_inspecting_credential_names(self):
         name, value = "PAID_GEMINI_API_KEY", "gemini-fixture-value"
         config = self.config('{"permissions": {"defaultMode": "default"}}', "settings.json")
@@ -160,13 +161,21 @@ class EnvironmentCheckTests(ConfigCase):
                 self.assertEqual((status, out, err), plain)
                 self.assertEqual((status, err), (0, ""))
                 self.assertIn("# Claude Code configuration diagnostic", out)
-                self.assertEqual(out.count("`--check-env`"), 1)
-                self.assertRegex(out, r"API keys.*Claude Code starts with can reach its commands\.")
-                self.assertRegex(out, r"`--check-env`.*Claude Code session you want to check")
-                self.assertRegex(out, r"\[I36\]\(https://github.com/chalkbadger/stay-safe/blob/[0-9a-f]{40}/"
-                                      r"incidents\.md#i36-paid-api-key-in-the-environment-used-without-asking\)")
+                self.assertIn("docs/report.md#full-scope)", out)
+                self.assertNotIn("`--check-env`", out)
+                json_status, encoded, json_err = self.check(env, "", (*args[:-1], "json"))
+                self.assertEqual((json_status, json_err), (0, ""))
+                scope = " ".join(json.loads(encoded)["scope"])
+                guide = " ".join(full_scope().split())
+                for text in (scope, guide):
+                    self.assertEqual(text.count("`--check-env`"), 1)
+                    self.assertRegex(text, r"API keys.*Claude Code starts with can reach its commands\.")
+                    self.assertRegex(text, r"`--check-env`.*Claude Code session you want to check")
+                self.assertRegex(scope, r"\[I36\]\(https://github.com/chalkbadger/stay-safe/blob/[0-9a-f]{40}/"
+                                       r"incidents\.md#i36-paid-api-key-in-the-environment-used-without-asking\)")
+                self.assertIn("[I36](../incidents.md#i36-paid-api-key-in-the-environment-used-without-asking)", guide)
                 for private in (name, value, REVEAL):
-                    self.assertNotIn(private, out)
+                    self.assertNotIn(private, out + encoded)
 
     # Why: #58
     def test_names_are_withheld_until_the_recipient_notice_and_exact_choice(self):
@@ -225,7 +234,7 @@ class EnvironmentCheckTests(ConfigCase):
                 self.assertNotIn("GH_TOKEN", err)
                 self.assertNotIn("fixture-value", err)
 
-    # Why: #58
+    # Why: #58, #1345
     def test_revealing_then_saving_and_exporting_keeps_the_inventory_private(self):
         env = {"GITHUB_TOKEN": "multiline\nfixture-value", "GH_TOKEN": "other-fixture-value",
                "UNLISTED_FIXTURE_TOKEN": "unlisted-value"}
@@ -257,8 +266,7 @@ class EnvironmentCheckTests(ConfigCase):
                     self.assertIn("environment_inheritance", output)
                     example = ("For example, a command that receives {} can read code from private repositories "
                                "the token has permission to read.")
-                    if flags in ((), ("--save",)):
-                        output = output.replace(example.format("`GITHUB_TOKEN`"), "", 1)
+                    output = output.replace(example.format("`GITHUB_TOKEN`"), "", 1)
                     if flags == ("--save",):
                         output = output.replace(example.format("<code>GITHUB_TOKEN</code>"), "", 1)
                     for private in (*env, "multiline", "fixture-value", "other-fixture-value", "unlisted-value", REVEAL, NOTICE):

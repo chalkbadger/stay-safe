@@ -7,7 +7,9 @@ from stay_safe.report import render
 from tests.support import ConfigCase, section
 
 RULE = "auto_mode_plugin_installs"
-ASK = "Bash(claude plugin *)"
+ASK = "Bash(claude plugin*)"
+SINGULAR = "Bash(claude plugin *)"
+PLURAL = "Bash(claude plugins *)"
 INCIDENT = "plugins-f66245"
 TITLE = "Claude can install plugins and add plugin marketplaces if the classifier approves."
 ENTRY = "settings-1:permissions.defaultMode"
@@ -26,7 +28,7 @@ class PluginInstalls(ConfigCase):
             settings["sandbox"] = sandbox
         return inspect([self.config(json.dumps(settings), "settings.json")])
 
-    # Why: #1276, #1346
+    # Why: #1276, #1346, #1345, #1367
     def test_auto_mode_shows_the_plugin_decision_and_ask_rule_in_each_format(self):
         report = self.report()
         for output in ("markdown", "plain", "html", "json", "sarif"):
@@ -35,7 +37,7 @@ class PluginInstalls(ConfigCase):
                 if output == "json":
                     warning = self.assert_finding(json.loads(shown), RULE, ENTRY)
                     self.assertEqual(warning["incidents"], [INCIDENT])
-                    shown = warning["explanation"] + " " + warning["advice"]
+                    shown = f"{warning['title']} {warning['explanation']} {warning['advice']}"
                 elif output == "sarif":
                     run, = json.loads(shown)["runs"]
                     warning, = [warning for warning in run["results"] if warning["ruleId"] == RULE]
@@ -73,20 +75,31 @@ class PluginInstalls(ConfigCase):
                                "~/.claude/settings.json", "plugin files", "script", "won't trigger the prompt"):
                     self.assertIn(phrase, shown)
 
-    # Why: #1276
+    # Why: #1276, #1367
     def test_covering_ask_and_deny_rules_clear_the_plugin_finding(self):
-        for key in ("ask", "deny"):
-            for rule in ("Bash", "Bash(*)", "Bash(claude *)", "Bash(claude:*)",
-                         ASK, "Bash(claude plugin:*)", "Bash(claude plugin*)"):
-                with self.subTest(key=key, rule=rule):
-                    report = self.report(**{key: [rule]})
-                    self.assertNotIn(RULE, [warning["rule"] for warning in report["risks"]])
-
-    # Why: #1276
-    def test_a_narrow_ask_or_covering_allow_rule_leaves_the_plugin_finding(self):
-        for rules in ({"ask": ["Bash(claude plugin install *)"]}, {"allow": [ASK]}):
+        for rules in (
+            *({key: [rule]} for key in ("ask", "deny")
+              for rule in ("Bash", "Bash(*)", "Bash(claude *)", "Bash(claude:*)", ASK)),
+            {"ask": [SINGULAR, PLURAL]},
+            {"deny": [SINGULAR, PLURAL]},
+            {"ask": [PLURAL], "deny": [SINGULAR]},
+        ):
             with self.subTest(rules=rules):
-                self.assert_finding(self.report(**rules), RULE, "settings-1:permissions.defaultMode")
+                self.assertNotIn(RULE, [warning["rule"] for warning in self.report(**rules)["risks"]])
+
+    # Why: #1276, #1298, #1367
+    def test_a_narrow_ask_or_covering_allow_rule_leaves_the_plugin_finding(self):
+        for rules in (
+            {"ask": ["Bash(claude plugin install *)"]},
+            {"ask": ["Bash(claude plugin install *)", "Bash(claude plugin marketplace *)"]},
+            {"allow": [ASK]},
+            *({key: [rule]} for key in ("ask", "deny")
+              for rule in (SINGULAR, "Bash(claude plugin:*)", PLURAL)),
+            {"ask": [SINGULAR], "allow": [PLURAL]},
+        ):
+            with self.subTest(rules=rules):
+                finding = self.assert_finding(self.report(**rules), RULE, ENTRY)
+                self.assertIn(ASK, finding["advice"])
 
     # Why: #1276
     def test_default_mode_does_not_warn_about_plugin_installs(self):

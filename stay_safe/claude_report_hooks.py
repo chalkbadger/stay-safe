@@ -9,7 +9,7 @@ from .rules import GOAL_INCIDENT
 from .claude_report_context import (
     place, series, STARTUP_CHOICES, subject, where,
 )
-from .claude_report_finding_text import WHAT, WHY
+from .claude_report_finding_text import finding_sentences, HTTP_HOOK_ACTION, WHAT, WHY
 from .claude_report_sandbox import bash_write_fixes, instruction_sandbox
 
 
@@ -382,10 +382,11 @@ def command_decision(records, place=None):
                 f"Before the tool runs, {which} matching `PreToolUse` hook receives the tool name and arguments "
                 f"and can also block the call. To see what {check} set up to do, {where}")
     others = any(runs(record) and not decides(record) for record in records)
-    subject = ("the hook receives" if len(pretool) == 1 else
-               "each matching `PreToolUse` hook receives" if others else "each matching hook receives")
+    subject = ("the `PreToolUse` hook receives the tool name and arguments" if len(pretool) == 1 else
+               "each matching `PreToolUse` hook receives its name and arguments" if others else
+               "each matching hook receives its name and arguments")
     check = "this hook is" if len(pretool) == 1 else "each of those hooks is" if others else "each hook is"
-    detail = f"Before the tool runs, {subject} its name and arguments. To see what {check} set up to do, {where}"
+    detail = f"Before the tool runs, {subject}. To see what {check} set up to do, {where}"
     return f"{who} {PRETOOL_PERMISSION}", action, detail
 
 
@@ -430,8 +431,8 @@ def branch_notes(rule, details, cloud):
     return branch + rejects
 
 
-def hook_headline(rule, facts, cloud, *, include_coverage=True, group_missing=False):
-    records = facts["handlers"]
+def hook_headline(rule, facts, cloud, *, include_coverage=True, group_missing=False, decision=None, edit_path=None):
+    records = [record for record in facts["handlers"] if not record.get("http_blocked")]
     running = [record for record in records if runs(record)]
     remaining = [record for record in running if not record.get("missing_script")]
     places = series([f"on {place(record)}" for record in remaining], " and ") if remaining else ""
@@ -449,6 +450,8 @@ def hook_headline(rule, facts, cloud, *, include_coverage=True, group_missing=Fa
         action = "run" if rule == "configured_program" else "send event data to a web address through"
         lead = (f"In a standalone hosted session with one repository, Claude Code can {action} {count} "
                 f"in the cloud workspace: {places}.")
+    elif decision and not plugin and len(remaining) > 1 and edit_path is not None:
+        lead = " ".join(where_to_edit(record, edit_path) for record in remaining)
     elif rule == "configured_program":
         lead = f"{source} runs {count} on your computer: {places}."
     else:
@@ -456,20 +459,22 @@ def hook_headline(rule, facts, cloud, *, include_coverage=True, group_missing=Fa
     missing = [record for record in records if record.get("missing_script")]
     if group_missing and len(missing) > 1:
         lead = f"{lead} {missing_script_headline(missing)}".lstrip()
+    deciding = [record for record in remaining if decides(record)]
+    other_decisions = not decision or (len(deciding) > 1 and (
+        len(deciding) != len(remaining) or len({record["event"] for record in deciding}) > 1))
     for record in records:
         if record.get("missing_script"):
-            if not group_missing or len(missing) == 1:
+            if not decision and (not group_missing or len(missing) == 1):
                 lead = f"{lead} {missing_script_headline([record])}".lstrip()
             continue
-        if decides(record) and record["event"] == "PreToolUse":
+        if other_decisions and decides(record) and record["event"] == "PreToolUse":
             lead += f" {subject(record)} can also {PRETOOL_DECISION}"
-        elif decides(record):
+        elif other_decisions and decides(record):
             lead += f" {subject(record)} can also approve tool calls without asking you and change what they do."
         if effect(record, False):
             lead += f" {subject(record)} {effect(record, False)}."
-        if adds_context(record):
-            who = "this hook" if len(running) == 1 else "the" + subject(record)[3:]
-            lead += " " + CONTEXT_OUTPUT.format(who)
+        if not decision and adds_context(record):
+            lead += " " + context_output(record, len(running))
         if record["event"] == "PreSkillShellCommand" and runs(record):
             lead += f" {subject(record)} needs Claude Code v2.1.332 or later."
         if record["invalid"]:
@@ -486,12 +491,57 @@ def hook_headline(rule, facts, cloud, *, include_coverage=True, group_missing=Fa
             lead += f" {subject(record)} has an `if` rule on an event without tool calls, so it never runs."
         if include_coverage and (limit := hook_coverage_limit(record)):
             lead += " " + limit
-    if facts["allowlist"] and invalid:
+    if facts["allowlist"] and len(running) > 1:
+        lead += " `allowedHttpHookUrls` is set. stay-safe didn't check whether every address matches it."
+    elif facts["allowlist"] and invalid:
         lead += " `allowedHttpHookUrls` is set. stay-safe didn't check whether the configured address matches it."
     elif facts["allowlist"]:
         lead += (" `allowedHttpHookUrls` is set, so Claude Code sends only if the address matches it; stay-safe didn't "
                  "check whether it does.")
-    return lead + hook_trust(running, facts, cloud) + branch_notes(rule, facts, cloud)
+    return lead if decision else lead + hook_trust(running, facts, cloud) + branch_notes(rule, facts, cloud)
+
+
+def context_output(record, hook_count):
+    who = "this hook" if hook_count == 1 else "the" + subject(record)[3:]
+    return CONTEXT_OUTPUT.format(who)
+
+
+def hook_finding_text(rule, details, cloud, hosted, source_scope, edit_path):
+    records = details["handlers"]
+    rendered = hook_headline(rule, details, cloud, include_coverage=False, group_missing=True)
+    if rule == "network_access":
+        rendered = rendered.replace(" " + SKIPS_WRITE.format(GUARD_CHECK["http"]).rstrip(), "")
+    title, opening = finding_sentences(rendered)
+    decision = None
+    if rule == "configured_program":
+        decision = command_decision(records, None if hosted or details.get("managed_hook_block")
+                                    else source_scope or "selected")
+    if decision:
+        title, _, opening = decision
+        if details.get("managed_hook_block"):
+            title = "If this hook policy does not apply, " + title[0].lower() + title[1:]
+        running = [record for record in records if runs(record)]
+        if missing := [record for record in records if record.get("missing_script")]:
+            title, opening = missing_script_headline(missing), f"{title} {opening}".rstrip()
+        if "from_plugin" in details:
+            held = "This hook is" if len(running) == 1 else "These hooks are"
+            opening += f" {held} in the cached hooks file of {details['from_plugin']}."
+        for record in running:
+            if adds_context(record):
+                opening += " " + context_output(record, len(running))
+        named = sum(decides(record) for record in records) if decision[2] else 0
+        opening = (opening + hook_trust(running, details, cloud, named=named) + branch_notes(rule, details, cloud)).strip()
+    elif rule == "configured_program" and len(records) > 1 and all(r.get("missing_script") for r in records):
+        title = missing_script_headline(records)
+        opening = rendered.removeprefix(title).strip()
+
+    remaining = hook_headline(rule, details, cloud, decision=decision, edit_path=edit_path)
+    why = WHY[rule]
+    if rule == "network_access":
+        why = ("A working HTTP hook can send event details such as commands, file paths and prompts."
+               if any(record["invalid"] for record in records if runs(record)) else WHY[rule, HTTP])
+    explanation = " ".join(filter(None, (opening if decision else "", remaining, why)))
+    return title, " ".join(filter(None, (opening, why))), explanation, decision
 
 
 WORM_MATCH = ("{} `node .claude/setup.mjs`, and `.claude/setup.mjs` matches a known copy of the Mini Shai-Hulud "
@@ -536,15 +586,20 @@ def worm_headline(entry, cloud):
     return " ".join(sentences)
 
 
+def worm_run(records, cloud):
+    files = list(dict.fromkeys(WORM_FILES[record["worm"]] for record in records))
+    named = series([f"`{file}`" for file in files], " and ")
+    hooks = "this hook" if len(records) == 1 else "these hooks"
+    verb = "runs" if len(files) == 1 else "run"
+    where_run = "in the cloud workspace with the session's access" if cloud else "on your computer with your account's access"
+    return f"When {hooks} {'runs' if len(records) == 1 else 'run'}, {named} {verb} {where_run}."
+
+
 def worm_finding(risk, path, details, cloud):
     records = details["handlers"]
     files = list(dict.fromkeys(WORM_FILES[record["worm"]] for record in records))
     named = series([f"`{file}`" for file in files], " and ")
     hooks = "this hook" if len(records) == 1 else "these hooks"
-    title = risk["explanation"]
-    verb = "runs" if len(files) == 1 else "run"
-    where_run = "in the cloud workspace with the session's access" if cloud else "on your computer with your account's access"
-    lead = f"**{title}** When {hooks} {'runs' if len(records) == 1 else 'run'}, {named} {verb} {where_run}."
     places = series([where(record) for record in records], " and ")
     worms = "The worm also plants" if len(files) == 1 else "Both worms also plant"
     keeps = f"Removing {hooks}" if cloud else "`disableAllHooks`"
@@ -562,7 +617,7 @@ def worm_finding(risk, path, details, cloud):
     check = (f"*Check:* Ask the maintainer whether they added {places} in {path}. In a git repository, "
              f"`git log -p -- .claude/{extra} .vscode/` shows who changed the settings, {changed}.")
     from .report import FINDINGS
-    return title, lead, FINDINGS["known_worm_hook"]["how"], f"{what}\n\n{check}"
+    return risk["_title"], risk["_opening"], FINDINGS["known_worm_hook"]["how"], f"{what}\n\n{check}"
 
 
 def startup_advice(records):
@@ -610,17 +665,15 @@ def hook_advice(rule, details, path):
     if any(record["invalid"] for record in running):
         if rule == "network_access":
             check = f"*Check:* In {path}, review each HTTP hook's configured `url` and who controls it."
-            why = "A working HTTP hook can send event details such as commands, file paths and prompts."
         else:
             check = (f"*Check:* In {path}, review the configured `command` and any `args` for each hook. "
                      "Read any script they name before trusting it.")
-            why = WHY[rule]
         if details["allowlist"]:
             check += " Check which configured addresses `allowedHttpHookUrls` permits."
         if details["project"]:
             check += " In a git repository, `git log -p -- .claude/` shows who changed the settings and scripts there."
         return ("If you need this automation, review the invalid fields below before relying on these hooks. "
-                "Fixing a skipped hook can make it start running.", change, check, why)
+                "Fixing a skipped hook can make it start running.", change, check)
     owner = "this hook's" if len(running) == 1 else "each hook's"
     what = (WHAT[rule, HTTP] if rule == "network_access" else
             "Keep a hook if you rely on the automation it provides when this event occurs. "
@@ -629,8 +682,9 @@ def hook_advice(rule, details, path):
         check = (f"*Check:* In {path}, {owner} `url` is the address it sends to. Find out who controls it before you "
                  "trust it.")
         if details["allowlist"]:
-            what = ("Keep the hook if its recipient needs those event details. Remove it to stop this handoff, or check that "
-                    "`allowedHttpHookUrls` lists only addresses you trust.")
+            what = HTTP_HOOK_ACTION + ", or check that `allowedHttpHookUrls` lists only addresses you trust."
+        elif details.get("http_list_matched"):
+            what = HTTP_HOOK_ACTION + "."
     else:
         if not any(record["exec"] for record in running):
             target = f"{owner} `command` is what it runs"
@@ -643,5 +697,4 @@ def hook_advice(rule, details, path):
                  f"don't show in {path}. Find out who wrote them before you trust them.")
     if details["project"]:
         check += " In a git repository, `git log -p -- .claude/` shows who changed the settings and scripts there."
-    why = WHY[rule, HTTP] if rule == "network_access" else WHY[rule]
-    return what, change, check, why
+    return what, change, check

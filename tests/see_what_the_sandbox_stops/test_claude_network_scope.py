@@ -86,7 +86,7 @@ class ClaudeNetworkScope(ConfigCase):
         self.assertEqual(self.sandbox_line(self.with_servers(servers={"disabled-fixture": SERVERS["disabled-fixture"]})),
                          "- Sandbox: on")
 
-    # Why: #1060
+    # Why: #1060, #1345
     def test_non_docker_socket_warns_about_the_listening_program_on_macos(self):
         report = self.selected(sandbox(allowUnixSockets=[SOCKET]))
         risks = [risk for risk in report["risks"] if risk["rule"] == SOCKET_RULE]
@@ -94,7 +94,7 @@ class ClaudeNetworkScope(ConfigCase):
         risk, = risks
         self.assertEqual(risk["incidents"], ["sandbox-faadcd"])
         for word in ("On macOS", "sandboxed commands", "listening program", "outside the sandbox", "Linux and WSL2"):
-            self.assertIn(word, risk["explanation"])
+            self.assertIn(word, f"{risk['title']} {risk['explanation']}")
         self.assertIn(f"Remove entries you don't need from `{LIST}`", risk["advice"])
         finding = section(with_claude_finding_titles(render(report)), "Claude Code findings")
         for word in ("On macOS", "listening program", "outside the sandbox", "sandbox-faadcd"):

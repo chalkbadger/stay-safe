@@ -27,12 +27,13 @@ class ClaudeShellPrefix(ConfigCase):
         self.assertEqual([risk["entry"] for risk in risks], [f"{source}:{SETTING}"])
         return risks[0]
 
-    # Why: #1096
+    # Why: #1096, #1345
     def test_project_finding_names_the_file_and_withholds_the_prefix_in_each_format(self):
         report = self.scan({KEY: MARKER})
         risk = self.finding(report)
-        for words in ("This project", "outside the sandbox", "command hooks", "stdio MCP servers",
-                      "managed", "approved MCP servers", "2.1.353", "Linux", REQUEST):
+        self.assertEqual(risk["title"],
+                         "A program can run outside the sandbox when Claude starts command hooks or stdio MCP servers.")
+        for words in ("This project", "managed", "approved MCP servers", "2.1.353", "Linux", REQUEST):
             self.assertIn(words, risk["explanation"])
         self.assertEqual(risk["incidents"], ["sandbox-faadcd"])
         self.assertIn(f"Remove `{KEY}` from `env`", risk["advice"])

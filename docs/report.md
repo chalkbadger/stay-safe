@@ -9,6 +9,7 @@ The report opens with counts for findings and unchecked items. When stay-safe fi
 For Codex reports only, **Fix first** puts up to three fixes below the counts when there are findings.
 When Claude Code has findings, the terminal, Markdown and the saved page open with **What Claude can do without asking you** and **What to change**.
 The first section puts the mode and sandbox context above the numbered finding titles. The second combines fixes that edit the same permission list in the same settings file and links the findings with individual fixes.
+When **What to change** gives the fix for a finding about pushing, deleting files, installing plugins or editing global instructions, the finding points to its numbered step (“What to change step N”).
 When present, the bypass-mode step comes first, and the sandbox step replaces the longer sandbox paragraph in the opening and names the applicable settings file in discovery.
 In Claude Code JSON, the finding numbers in `grouped_changes` are 1-based positions in `risks` for both grouped edits and individual fixes.
 
@@ -26,8 +27,9 @@ For each Codex config file it read, the introduction counts the file's top-level
 The detailed findings come next, in the list's order. Each finding says what it means for you, how it has gone wrong in reported incidents when one is recorded,
 and what to do, then ends with one line giving its rule ID, entry ID and configured
 values. What to do gives a lower-friction option where the
-[meanings table](../harnesses/codex.md) backs one, a stricter one, and how to change it; some
-findings add a Check that changes nothing. In a Codex report, a Ruled out section can follow, listing
+[meanings table](../harnesses/codex.md) backs one, a stricter one, and how to change it.
+When a Claude Code finding points to a numbered step, that step gives the edit instructions.
+Some findings add a Check that changes nothing. In a Codex report, a Ruled out section can follow, listing
 [what stay-safe ruled out](../harnesses/codex.md#ruled-out-statements). Each line says what
 the file rules out and ends with the rule and entry ID, so I can challenge it
 like a finding; the JSON report lists the same statements under `ruled_out`. Each thing not checked says what is missing, why and what to do, followed by
@@ -64,6 +66,8 @@ has a `read_only` object with `status` (`on`, `not_turned_on`, `ignored`, or `un
 the [bundled catalog](../stay_safe/mcp_read_only.json), including documented
 defaults. It shows the setting name and the configured status. Runtime environment and
 actual server permissions remain outside the check.
+
+A JSON finding can carry a `title` field. When it is absent, the first sentence of `explanation` is the title.
 
 In the JSON report, a Codex finding under `risks` can carry these optional fields:
 
@@ -140,6 +144,7 @@ the JSON report keeps its own order.
 | 1 | A known worm's startup command | `known_worm_hook` |
 | 2 | Command approvals and file access | `unrestricted_filesystem` |
 | 2 | Command approvals and file access | `legacy_sandbox_credential_reads` |
+| 2 | Command approvals and file access | `profile_credential_reads` |
 | 2 | Command approvals and file access | `workspace_write_without_prompts` |
 | 2 | Command approvals and file access | `commands_without_prompts` |
 | 2 | Command approvals and file access | `claude_startup_permission_flag` |
@@ -283,7 +288,7 @@ Passing software tests does not prove your live setup safe. See [Full scope](#fu
 
 ## Full scope
 
-The report's "What this report can't see" section summarizes these limits. In full
+The report's "can't see" section summarizes these limits. In full
 ("the catalog" is the JSON report's name for Your setup):
 
 - Selected files are independent snapshots and are not merged. Other rules files in the Codex folder are checked only for unbalanced brackets and quotes; their rules are not read.
@@ -293,14 +298,132 @@ The report's "What this report can't see" section summarizes these limits. In fu
   - Higher requirements can change any configured limits in /etc/codex/requirements.toml. stay-safe leaves cloud requirements, legacy managed_config.toml fields and macOS managed preferences (MDM) unchecked.
 - For other Codex scans:
   - CLI flags, profile selection, trusted project layers, managed policies and runtime overrides are not inspected. A separately selected profile file can override the main config.
-- For Claude Code, see the [local managed policy and inspection limits](usage.md#system-hook-policy-on-macos-and-linux).
 - Connection reachability, authentication, active tools and effective permissions are not tested.
 - Codex’s [model gateway finding](rules.md#model_gateway) describes the provider selection in the scanned file. It does not verify the endpoint Codex uses at runtime.
-- Claude Code discovery can show [permission options from the current session’s launch](../harnesses/claude-code.md#session-start-up-flags).
 - For recorded Claude Code trust marks, discovery counts confirmed missing paths using only filesystem metadata. It checks up to 128 marked paths, skips ambiguous paths and symbolic links, and reports incomplete checks without exposing the paths.
 - During local Claude Code discovery, stay-safe checks whether a command hook's script exists when the hook can run and its command is a literal absolute or `~/` path without arguments. The report withholds the path. See [which hooks get the missing-script note](../contracts/claims.md#when-a-claude-code-pre-tool-hook-fails-or-times-out).
 - Source links point to the reported commit; whether that commit exists in the published GitHub repository is not checked.
 - The catalog contains configured entries, documented defaults and source-status observations. Commands and arguments are withheld, with exceptions for recognized MCP package IDs, catalog-listed read-only setting names and status, and the first word of saved approvals on stay-safe's program list. Account, endpoint and environment values are withheld. See [MCP tool IDs and read-only settings](#mcp-servers) for the host and package details the report can show.
-- stay-safe reads one script, `.claude/setup.mjs`, and only when a project's startup hook runs it the way a known worm does, to compare it with known copies of the worm's loader.
 - Configuration names in the report, such as server, app, tool, provider, plugin and marketplace names, are shown as written and should be reviewed before sharing.
 - Local modifications to the checkout or unzipped release are not checked; the JSON report's `tool_revision` and `rules_revision` fingerprints identify the files that ran.
+
+### Claude Code discovery and selected files
+
+- Discovery reads the user settings file, the top-level `mcpServers`, `claudeInChromeDefaultEnabled`,
+  `autoConnectIde` and older `remoteControlAtStartup` in your `.claude.json` and this project's
+  `mcpServers`, `enabledMcpServers` and `disabledMcpServers` there, and
+  `.claude/settings.json` and `.mcp.json` in the current folder.
+  Discovery counts the entries in other projects' `mcpServers` in `.claude.json` without listing their names or paths.
+  It checks `hasTrustDialogAccepted` for this project and counts absolute project keys with a true flag,
+  withholding project paths. It flags broad marks and uses a limited number of metadata checks to count missing
+  marked paths. It opens no files at those paths for this check. Who set the marks and what Claude Code ran are
+  outside this scan.
+  It reads `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and `.claude/AGENTS.md` in the current
+  folder and above it for instructions not to push, read `.env` files, edit a folder, delete outside the project or use the
+  network, instructions to run programs while skipping review, and instructions restricting direct database changes.
+  It checks project instruction files and their imports for hidden text and follows imports up to four hops.
+  It skips `~/.claude/CLAUDE.md` when scanning above this folder.
+  It skips imported account and credential files. It does not check the remaining settings in `.claude.json`.
+  For other MCP approvals, check `.claude/settings.local.json`, managed settings and
+  command-line flags, which can also approve or reject `.mcp.json` servers. You can also select settings files
+  with --agent claude --config. Startup connection findings describe configured defaults. Sign-ins and live
+  connections are outside discovery.
+- Discovery checks user and project settings together. Files selected with --config are independent snapshots.
+- When the project's `.claude/settings.json` has a `SessionStart` hook that runs `node .claude/setup.mjs`,
+  stay-safe also reads `.claude/setup.mjs` to compare it with a known worm loader. It reads no other script a hook
+  names.
+- The opt-in checks disableAllHooks in the current folder's private local settings. Use `--check-local-hooks` to select it.
+- Discovery also looks for `.mcp.json` in each folder above the current one, following its resolved path.
+  It found the files listed beside their source IDs in the report.
+- Instruction notes use the form “stay-safe read `<files>` for instructions not to push, read `.env` files,
+  edit a folder, delete outside the project or use the network, instructions to run programs while skipping
+  review, and instructions restricting direct database changes. It didn't check what else `<it asks or they ask>`
+  Claude to do; settings, not instructions, decide what Claude Code does without asking.”
+
+### Claude Code hosted sessions
+
+- The file findings describe the checked-out repository in a standalone Anthropic-hosted session with one
+  connected repository. A Claude Project thread skips repository hooks and permission rules.
+  Hosted sessions with multiple repositories skip repository hooks. For either case or an unknown
+  session type, open a standalone hosted session outside Projects and select just this repository.
+- Hosted discovery reads `.claude/settings.json` in the current cloud checkout. Laptop settings,
+  environment network policy, setup scripts and organization policy are outside this scan.
+
+### Claude Code launch and permissions
+
+- A scan with --config checks the selected files. It leaves Claude Code start-up flags unchecked.
+- Other launch options, such as `--settings`, `--allowedTools` and `--mcp-config`, go unchecked.
+- This report cannot see mode changes after startup or how Claude Code starts from other terminals, aliases or apps.
+- Discovery can show [permission options from the current session’s launch](../harnesses/claude-code.md#session-start-up-flags).
+  When it can read them, the report says “Claude Code started with `--permission-mode <mode>`.” or
+  “stay-safe found no supported permission options on this Claude Code session's launch.” when no supported
+  options were present. Outside Claude Code it says “Claude Code start-up flags weren't visible because
+  this scan ran outside Claude Code.”
+- With a recent mode observation, the report says “Claude Code reported `<mode>` for the latest Stay Safe
+  command in this session, just before this scan, and this report cannot see how Claude Code starts from other
+  terminals, aliases or apps.” Other agents in this session, including the main conversation or a subagent,
+  can run in another mode.
+- Claude Code combines permission rules across its settings files. Stay-safe names ask and deny rules it doesn't
+  recognize, and deny rules that block a whole tool. For commands that stop programs, push, open pull requests,
+  publish releases or delete files with `rm`, stay-safe recognizes rules for all shell commands and specific command prefixes.
+  The same check covers direct `psql`, `mysql` or `sqlite3` commands. Stay-safe also recognizes rules for an explicitly named
+  MCP `execute_sql` tool and some rules that cover edits to your global instructions. Other matches were not checked.
+
+### Claude Code managed policy
+
+See [macOS and Linux](usage.md#system-hook-policy-on-macos-and-linux) and [Windows](usage.md#managed-policy-on-windows) for locations and precedence.
+
+- On macOS and Linux, local discovery reads the system `managed-settings.json` and its drop-ins.
+  It checks ownership and mode on those files, `managed-mcp.json` and their folders. ACLs and other access
+  controls remain unchecked. It judges symbolic links by their text and leaves their targets unread.
+  The contents of `managed-mcp.json` remain unread.
+  On macOS it checks the computer-wide configuration profile and leaves per-user profiles unread.
+  Fetched remote settings rank above these local sources. stay-safe can't read remote policy or the server-managed
+  cache. The local documents alone can't establish which policy Claude Code applies or whether a hook ran.
+- On Windows, local discovery reads the HKLM and HKCU policy values, the Program Files policy file and its drop-ins.
+  It checks the legacy ProgramData file's presence. Windows file and registry ACLs remain unchecked.
+  Fetched remote settings rank above these local sources. stay-safe leaves remote policy, the server-managed cache
+  and host-supplied policy unchecked.
+  The local documents alone can't establish which policy Claude Code applies or whether a hook ran.
+- For a selected policy helper, the report says “A chosen local source specifies `policyHelper`.
+  The helper's output can change the policy, and stay-safe doesn't run it.”
+
+### Claude Code values and names in the report
+
+- Commands, addresses, paths and other values in rules and settings are withheld, except a first word on
+  stay-safe's program list, the standard project startup commands `true` and `pwd`, the known worm commands
+  `node .claude/setup.mjs` and `node .github/setup.js`, a pre-tool hook command's ending `|| true`, `|| :`
+  or `; exit 0`, and an MCP server's package runner (`npx`, `bunx`, `uvx`, `pipx run` or `docker run`) with
+  the package name and version it runs when they match the registry's own form. The host of a URL-based MCP
+  server can appear when it matches the bundled catalog.
+- Plugin IDs and MCP server package names that stay-safe shows are written as they appear in your files.
+  Plugin and marketplace names and package names can identify a project, a person or an employer, so review
+  them before you share the report.
+
+### Claude Code spending limits
+
+Nothing in the settings files stay-safe reads limits what Claude Code can spend, and stay-safe can't see
+whether your account has a spend limit. You set one in claude.ai
+[Settings > Usage](https://claude.ai/settings/usage) on a Pro, Max or Ultra plan, in your organization's
+[admin settings](https://claude.ai/admin-settings/usage) on a Team or Enterprise plan, as a
+[workspace spend limit](https://platform.claude.com/docs/en/build-with-claude/workspaces#workspace-limits)
+in the Claude Console when you pay with an API key, and with your cloud provider's
+[budget controls](https://code.claude.com/docs/en/costs#cloud-providers) on Amazon Bedrock, Google Cloud
+or Microsoft Foundry. `--max-budget-usd` and `--max-turns` limit only `claude -p` runs. This scan leaves
+those flags unchecked.
+
+### Claude Code auto memory
+
+The auto memory check reports the settings it reads and includes the scanner's environment
+switch during discovery. Memory files, managed memory settings and Claude Code's `--settings`
+are outside that check.
+
+To check auto memory in this project's `.claude/settings.local.json`,
+select the file with `--agent claude --config .claude/settings.local.json`.
+
+### Claude Code inherited API keys
+
+API keys in the environment Claude Code starts with can reach its commands.
+To check which names a command receives, run stay-safe with only `--check-env`
+in an interactive terminal in the Claude Code session you want to check. See
+[I36](../incidents.md#i36-paid-api-key-in-the-environment-used-without-asking) (reported, not verified).

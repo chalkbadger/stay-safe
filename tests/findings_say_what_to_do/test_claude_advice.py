@@ -31,8 +31,8 @@ class ClaudeAdviceTests(ConfigCase):
                         self.assertIn(f"To stop using {command}, remove `{name}` from `{path}`.", block)
                 self.assertNotIn("private-", run.stdout)
 
-    # Why: #163, #1287, #1346
-    def test_each_claude_code_finding_says_what_to_change_where_and_how_to_check(self):
+    # Why: #163, #1287, #1346, #1384
+    def test_bypass_off_sandbox_and_bash_webfetch_allow_rules_show_changes_locations_and_checks(self):
         home = agent_home(self.root, claude=SETTINGS)
         run = run_home(home, "--agent", "claude")
         self.assertEqual(run.returncode, 0, run.stderr)
@@ -112,7 +112,7 @@ class ClaudeAdviceTests(ConfigCase):
                     self.assertIn("trust", advice)
                 self.assertNotIn("private.example", text)
 
-    # Why: #459
+    # Why: #459, #1345
     def test_a_bash_rule_with_a_colon_wildcard_before_the_end_says_claude_code_reads_it_as_text(self):
         home = agent_home(self.root)
         rules = ["Bash(git:* seed-private-word)", "Bash(git seed-private-word:*)", "Bash(git:seed-private-word)",
@@ -120,9 +120,10 @@ class ClaudeAdviceTests(ConfigCase):
         path = self.config(json.dumps({"permissions": {"defaultMode": "default", "allow": rules},
                                        "sandbox": {"enabled": False}}))
         args = ("--agent", "claude", "--config", str(path))
-        plain = "This file has an allow rule for matching Bash commands."
-        colon = (plain + " Claude Code reads a `:*` that isn't at the end of a rule as text, so this rule doesn't "
-                 "match the program its first word names.")
+        plain = ("An allow rule can cover more than the command you remember. A rule for a program you use to "
+                 "download a file can cover uploads too. Sandbox restrictions still apply when the command runs sandboxed.")
+        colon = ("Claude Code reads a `:*` that isn't at the end of a rule as text, so this rule doesn't "
+                 f"match the program its first word names. {plain}")
         data = json.loads(run_home(home, *args, "--format", "json").stdout)
         self.assertEqual(data["inspection_gaps"], [])
         self.assertEqual([(r["entry"], r["explanation"], r["configured_evidence"]) for r in data["risks"]], [

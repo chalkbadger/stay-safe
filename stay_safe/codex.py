@@ -7,8 +7,8 @@ import re
 import stat
 import sys
 import unicodedata
-from . import mcp_read_only, toml
-from .rules import KUBERNETES_MCP, MODEL_GATEWAY
+from . import codex_permissions, mcp_read_only, toml
+from .rules import KUBERNETES_MCP, MODEL_GATEWAY, PROFILE_CREDENTIAL_READS, SOCKETS, WORKSPACE_WRITES
 
 MAX_BYTES = 1024 * 1024
 NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,79}\Z")
@@ -460,10 +460,29 @@ class Reader:
         self.settings = ("sandbox_mode",)
         profile = "default_permissions" in data
         full_profile = full_access_profile(data)
+        ordinary_commands_without_prompts = data.get("approval_policy") in (None, "on-request", "never")
         if full_profile:
             self.add(["default_permissions"], "permission", [FULL_ACCESS_PROFILE], {"unrestricted_filesystem": True})
-        if (profile and not full_profile) or "permissions" in data:
-            self.gap("Named permission profiles are outside reader coverage; sandbox settings are not effective-permission evidence.",
+        resolved = codex_permissions.selected_profile(data) if profile and not full_profile else None
+        if resolved is not None:
+            permissions, workspace_writes = resolved
+            directories = codex_permissions.credential_reads(permissions)
+            gap = codex_permissions.PROFILE_CREDENTIAL_GAP if directories is None else codex_permissions.PROFILE_GAP
+            self.gap(gap, "default_permissions", "permissions")
+            grant = codex_permissions.docker_socket_grant(permissions)
+            if grant:
+                self.add(["permissions"], "permission", [grant], {SOCKETS.id: True})
+            facts = {}
+            if directories:
+                facts.update({PROFILE_CREDENTIAL_READS.id: True, "credential_directories": directories})
+            if workspace_writes and ordinary_commands_without_prompts:
+                facts[WORKSPACE_WRITES.id] = True
+            if facts:
+                name = data["default_permissions"]
+                builtin = name if name in codex_permissions.BUILTINS else None
+                self.add(["default_permissions"], "permission", [builtin or "named permission profile selected"], facts)
+        elif (profile and not full_profile) or "permissions" in data:
+            self.gap(codex_permissions.PROFILE_UNRESOLVED,
                      *(("permissions",) if full_profile else ("default_permissions", "permissions")))
         mode = data.get("sandbox_mode")
         if isinstance(mode, str) and mode in SANDBOXES:
@@ -478,10 +497,7 @@ class Reader:
             self.add(["sandbox_mode"], "permission", observations,
                      {"unrestricted_filesystem": not profile and mode == "danger-full-access",
                       "legacy_sandbox_credential_reads": not profile and mode in ("read-only", "workspace-write"),
-                      "workspace_write_without_prompts": (
-                          not profile and mode == "workspace-write"
-                          and data.get("approval_policy") in (None, "on-request", "never")
-                      )},
+                      WORKSPACE_WRITES.id: not profile and mode == "workspace-write" and ordinary_commands_without_prompts},
                      **details)
         elif "sandbox_mode" in data:
             self.gap("sandbox_mode is unsupported or invalid; its value was withheld.")

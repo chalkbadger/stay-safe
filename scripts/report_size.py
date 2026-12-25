@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -21,6 +22,11 @@ METRICS = (
 FINDING_METADATA_PREFIXES = (
     "*Rule ", "**Where to edit:** ", "Covers [finding ", "Covers findings [",
 )
+LINK = r"\[((?:`[^`]*`|[^\[\]`\n])*)\]\((?:[^()\n]|\([^()\n]*\))*\)"
+LIST_MARKER = re.compile(r"^(?:\d+\.|[-+*])\s+")
+LEADING_LINK = re.compile(LINK + r"(?=$| — )")
+EMPHASIS = re.compile(r"^(\*{1,3}|_{1,3})(.+?)\1(?![\*_])(?=\s|$)")
+SOURCE_REVISION = re.compile(r"(https://github\.com/chalkbadger/stay-safe/blob/)[0-9a-f]{7,40}/")
 
 
 def looks_alike(left, right):
@@ -32,10 +38,15 @@ def looks_alike(left, right):
 
 def scan(checkout, fixture, output_format, env):
     agent = AGENTS[fixture.name.split("-", 1)[0]]
+    if fixture.is_dir():
+        command = [sys.executable, str(checkout / "stay_safe" / "__main__.py")]
+        cwd = fixture
+    else:
+        command = [sys.executable, "-m", "stay_safe", "--config", str(fixture)]
+        cwd = checkout
     result = subprocess.run(
-        [sys.executable, "-m", "stay_safe", "--agent", agent, "--config",
-         str(fixture), "--format", output_format],
-        cwd=checkout, env=env, capture_output=True, encoding="utf-8",
+        [*command, "--agent", agent, "--format", output_format],
+        cwd=cwd, env=env, capture_output=True, encoding="utf-8",
     )
     if result.returncode < 0 or not result.stdout.strip():
         raise SystemExit(f"{fixture.name} ({output_format}): exit {result.returncode}\n{result.stderr}")
@@ -53,7 +64,7 @@ def sentences(text):
 
 def without_link_targets(markdown):
     return re.sub(
-        r"`[^`]*`|\[((?:`[^`]*`|[^\[\]`\n])*)\]\((?:[^()\n]|\([^()\n]*\))*\)",
+        r"`[^`]*`|" + LINK,
         lambda match: match[1] if match[1] is not None else match[0],
         markdown,
     )
@@ -61,13 +72,23 @@ def without_link_targets(markdown):
 
 def sentence_counts(text, *, prose_only=False):
     counts, examples = Counter(), {}
-    for sentence in sentences(text):
-        if prose_only and sentence.startswith(FINDING_METADATA_PREFIXES):
+    for line in text.splitlines():
+        if prose_only and line.startswith(FINDING_METADATA_PREFIXES):
             continue
-        masked = re.sub(r"`[^`]*`", "X", sentence)
-        if len(masked) > 40:
-            counts[masked] += 1
-            examples.setdefault(masked, sentence)
+        line = LIST_MARKER.sub("", line.strip())
+        if link := LEADING_LINK.match(line):
+            line = link[1] + line[link.end():].replace(" — ", "\n", 1)
+        if not prose_only:
+            line = without_link_targets(line)
+        line = EMPHASIS.sub(r"\2", line)
+        for sentence in sentences(line):
+            if prose_only and sentence.startswith(FINDING_METADATA_PREFIXES):
+                continue
+            masked = re.sub(r"`[^`]*`", "X", sentence)
+            key = masked.removesuffix(".")
+            if len(key) > 40:
+                counts[key] += 1
+                examples.setdefault(key, sentence)
     return counts, examples
 
 
@@ -78,11 +99,17 @@ def measure(checkout, fixture):
         env.pop(name, None)
     with TemporaryDirectory() as home:
         env.update(HOME=home, USERPROFILE=home, PYTHONIOENCODING="utf-8")
+        if fixture.is_dir():
+            project = Path(home) / fixture.name
+            shutil.copytree(fixture, project)
+            subprocess.run(["git", "init", "--quiet", "--template="], cwd=project, env=env, check=True)
+            fixture = project
         markdown = scan(checkout, fixture, "markdown", env)
-        report = json.loads(scan(checkout, fixture, "json", env))
+        report = json.loads(SOURCE_REVISION.sub(r"\1", scan(checkout, fixture, "json", env)))
+        sarif = json.loads(SOURCE_REVISION.sub(r"\1", scan(checkout, fixture, "sarif", env)))
     markdown = re.sub(r"blob/[0-9a-f]{7,40}/", "blob/", markdown)
     report.pop("provenance", None)
-    counts, _ = sentence_counts(without_link_targets(markdown))
+    counts, _ = sentence_counts(markdown)
     near_duplicate_counts, _ = sentence_counts(markdown, prose_only=True)
     metrics = (
         len(markdown), len(report["risks"]), len(report["inspection_gaps"]),
@@ -91,7 +118,7 @@ def measure(checkout, fixture):
     )
     markdown = re.sub(r"^Made by stay-safe `[0-9a-f]{7}`(?= · report format )",
                       "Made by stay-safe", markdown, flags=re.MULTILINE)
-    return metrics, markdown
+    return metrics, (markdown, report, sarif)
 
 
 def measure_all(checkout, fixtures):
@@ -141,8 +168,8 @@ def findings(markdown):
 
 
 def report_changes(base, head):
-    previous, _ = sentence_counts(without_link_targets(base))
-    counts, examples = sentence_counts(without_link_targets(head))
+    previous, _ = sentence_counts(base)
+    counts, examples = sentence_counts(head)
     for sentence, count in counts.items():
         if count > max(1, previous[sentence]):
             example = " ".join(examples[sentence].splitlines())
@@ -162,18 +189,28 @@ def print_report_changes(base, head):
     if head == base:
         print("\nNo report text changed on the fixtures.")
         return
-    for fixture, markdown in head.items():
-        if markdown != base[fixture]:
-            changes = list(report_changes(base[fixture], markdown))
+    for fixture, (markdown, report, sarif) in head.items():
+        base_markdown, base_report, base_sarif = base[fixture]
+        changes = []
+        if markdown != base_markdown:
+            changes.extend(report_changes(base_markdown, markdown))
+            if not changes:
+                changes.append("Report text changed.")
+        if report != base_report:
+            changes.append("- JSON output changed.")
+        if sarif != base_sarif:
+            changes.append("- SARIF output changed.")
+        if changes:
             print(f"\n### {fixture}\n")
-            print("\n".join(changes) if changes else "Report text changed.")
+            print("\n".join(changes))
 
 
 def main():
     parser = argparse.ArgumentParser(description="Measure stay-safe reports on fixed fixtures.")
     parser.add_argument("--base", metavar="REF", help="compare the metrics with a Git revision")
     args = parser.parse_args()
-    fixtures = sorted([*FIXTURES.glob("*.json"), *FIXTURES.glob("*.toml")])
+    fixtures = sorted([*FIXTURES.glob("*.json"), *FIXTURES.glob("*.toml"),
+                       *(path for path in FIXTURES.glob("cc-*") if path.is_dir())])
     if not fixtures:
         parser.error(f"no report-size fixtures in {FIXTURES}")
 

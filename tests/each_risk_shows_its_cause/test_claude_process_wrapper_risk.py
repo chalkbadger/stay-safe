@@ -4,7 +4,8 @@ from tests.support import ConfigCase, agent_home, run_home
 
 USER = {"permissions": {"defaultMode": "default"}, "processWrapper": "/seed/corp-launcher --flag"}
 PROJECT = {"processWrapper": "/seed/corp-launcher --flag"}
-RISKS = [["settings-1:processWrapper", 'On macOS and Linux, Claude Code 2.1.210 or later can use `processWrapper` when it starts another Claude Code process, including a background session or a split-pane teammate. If you set `CLAUDE_CODE_PROCESS_WRAPPER`, Claude Code uses that launcher instead.']]
+RISKS = [["settings-1:processWrapper", 'On macOS and Linux, Claude Code 2.1.210 or later can use `processWrapper` when it starts another Claude Code process, including a background session or a split-pane teammate. If you set `CLAUDE_CODE_PROCESS_WRAPPER`, Claude Code uses that launcher instead. '
+          "If that command or this file were changed, Claude Code could run code you didn't intend."]]
 MARKDOWN = [
     "Remove `processWrapper` from `~/.claude/settings.json`",
     "Claude Code ignores `processWrapper` in `.claude/settings.json`.",
@@ -13,7 +14,7 @@ MARKDOWN = [
 
 
 class ClaudeProcessWrapperRiskTests(ConfigCase):
-    # Why: #163
+    # Why: #163, #1345
     def test_process_wrapper_finding_names_its_file_and_withholds_the_command(self):
         home = agent_home(self.root, claude=json.dumps(USER))
         project = self.root / "repo"

@@ -5,7 +5,7 @@ from .claude import ADDITIONAL_DIRECTORIES, ALLOW_WRITE, EXCLUDED_COMMANDS_FIELD
 from .rules import ALLOWED_DOMAINS, BROAD_WRITES, EXCLUDED_COMMANDS, SOCKETS, UNIX_SOCKET
 from pathlib import Path, PurePosixPath
 from .claude_report_context import LOCAL_GAPS, series
-from .claude_report_finding_text import NO_UNSANDBOXED
+from .claude_report_finding_text import NO_UNSANDBOXED, WHY
 
 
 def bash_write_fixes(sandbox, has_deny_write):
@@ -356,19 +356,24 @@ def unsandboxed(sources, entries, gaps):
 EXCEPTIONS = "with exceptions in "
 SOCKET_SETTINGS = {
     "allowAllUnixSockets": (
+        "Sandboxed commands can reach your whole machine through the Docker daemon when it runs.",
         "`sandbox.network.allowAllUnixSockets` {access} sandboxed commands connect to every Unix socket, including the "
-        "Docker socket when Docker runs, so they can control the Docker daemon and, through it, reach your whole "
-        "machine.",
+        "Docker socket when Docker runs.",
         "Set `sandbox.network.allowAllUnixSockets` to `false`, or remove it. On macOS, list only the sockets you "
         "need in `sandbox.network.allowUnixSockets`, leaving out Docker's. On Linux and WSL2, `false` blocks Unix "
         "sockets for sandboxed commands when the sandbox's seccomp filter is installed."),
     "allowUnixSockets": (
-        "On macOS, `sandbox.network.allowUnixSockets` {access} sandboxed commands connect to a Docker socket, so they can "
-        "control the Docker daemon and, through it, reach your whole machine. Claude Code ignores this list on "
-        "Linux and WSL2.",
+        "On macOS, sandboxed commands can control the Docker daemon and reach your whole machine.",
+        "On macOS, `sandbox.network.allowUnixSockets` {access} sandboxed commands connect to a Docker socket. "
+        "Claude Code ignores this list on Linux and WSL2.",
         "Remove the Docker socket's path from `sandbox.network.allowUnixSockets` and keep the entries for other "
         "sockets you use. Sandboxed commands that need Docker will then stop working inside the sandbox."),
 }
+UNIX_SOCKET_TEXT = (
+    "On macOS, sandboxed commands can reach programs outside the sandbox through listed sockets.",
+    "On macOS, `sandbox.network.allowUnixSockets` {access} sandboxed commands reach the listening program. "
+    "Claude Code ignores this list on Linux and WSL2.",
+)
 UNIX_SOCKET_ADVICE = ("Remove entries you don't need from `sandbox.network.allowUnixSockets`. "
                       "Keep only sockets for programs you trust to accept requests from sandboxed commands.")
 
@@ -392,8 +397,7 @@ def socket_risks(entries, gaps, discovered_files, sources_read, scopes):
             key, source = "allowUnixSockets", lists[0]["source"]
         else:
             continue
-        explanation, advice = (SOCKET_SETTINGS[key] if rule == SOCKETS else
-                               (UNIX_SOCKET.explanation, UNIX_SOCKET_ADVICE))
+        title, explanation, advice = SOCKET_SETTINGS[key] if rule == SOCKETS else (*UNIX_SOCKET_TEXT, UNIX_SOCKET_ADVICE)
         repository = (discovered_files or {}).get(source) in (".claude/settings.json", ".claude/settings.local.json")
         explanation = explanation.format(access="can let" if repository else "lets")
         if repository:
@@ -408,7 +412,7 @@ def socket_risks(entries, gaps, discovered_files, sources_read, scopes):
                 explanation += (" On macOS, your user settings still allow a Docker socket through "
                                 "`sandbox.network.allowUnixSockets`.")
         risks.append({"rule": rule.id, "entry": f"{source}:sandbox.network.{key}",
-                      "incidents": list(rule.incidents), "explanation": explanation, "advice": advice})
+                      "incidents": list(rule.incidents), "title": title, "explanation": f"{explanation} {WHY[rule.id]}", "advice": advice})
     return risks
 
 
@@ -446,8 +450,13 @@ def configured_sandbox_exceptions(discovered_files, sources_read, entries, gaps,
             advice = (f"Remove patterns you don't need from {settings}." if rule == EXCLUDED_COMMANDS else
                       f"Replace broad entries in {settings} with the specific directories the command needs.")
             source, field = matches[0]
+            title = ("Commands matching `sandbox.excludedCommands` can run unsandboxed with your account's access."
+                     if rule == EXCLUDED_COMMANDS else
+                     f"{settings} can let sandboxed commands write across your home directory.")
+            explanation = ("Claude Code still applies its normal permission rules." if rule == EXCLUDED_COMMANDS else
+                           "Sandbox deny rules and protected paths can still limit writes.")
             risks.append({"rule": rule.id, "entry": f"{source}:{field}", "incidents": list(rule.incidents),
-                          "explanation": rule.explanation.format(settings), "advice": advice,
+                          "title": title, "explanation": f"{explanation} {WHY[rule.id]}", "advice": advice,
                           "exception_locations": locations})
         if opened:
             state = entries[f"{origin}:sandbox.enabled"]["observations"]

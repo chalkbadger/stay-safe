@@ -2,7 +2,7 @@ import json
 import tempfile
 from pathlib import Path
 
-from tests.support import ConfigCase, run_home, section
+from tests.support import ConfigCase, full_scope, run_home, section
 
 
 SPEND = ("Nothing in the settings files stay-safe reads limits what Claude Code can spend, and stay-safe can't see "
@@ -36,7 +36,7 @@ class SpendLimitScopeTests(ConfigCase):
         return [run_home(home, "--agent", "claude", *selected, "--format", output, cwd=project, **env)
                 for output in formats]
 
-    # Why: #445
+    # Why: #445, #1344
     def test_every_claude_code_report_says_its_settings_cannot_limit_spending(self):
         cases = {
             "auto mode in user settings": ("user", '{"permissions":{"defaultMode":"auto"}}', {}),
@@ -48,7 +48,9 @@ class SpendLimitScopeTests(ConfigCase):
             with self.subTest(case=name):
                 markdown, data = self.scan(where, text, "markdown", "json", **env)
                 limits = section(markdown.stdout, HEADING).splitlines()
-                self.assertEqual(limits.count("- " + SPEND), 1, limits)
+                self.assertNotIn("- " + SPEND, limits)
+                self.assertIn("docs/report.md#full-scope)", "\n".join(limits))
+                self.assertEqual(" ".join(full_scope().split()).count(SPEND), 1)
                 self.assertEqual(json.loads(data.stdout)["scope"].count(SPEND), 1)
 
     # Why: #445

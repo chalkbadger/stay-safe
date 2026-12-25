@@ -39,13 +39,13 @@ class SandboxFallback(ConfigCase):
         return run_home(home, "--agent", "claude", "--format", "json", cwd=root)
 
     def assert_warning(self, risk):
-        for words in ("can't start", "native Windows", "unsandboxed"):
-            self.assertIn(words, risk["explanation"])
+        for words in ("can't start", "Native Windows", "unsandboxed"):
+            self.assertIn(words, f"{risk['title']} {risk['explanation']}")
         for words in ("`sandbox.failIfUnavailable`", "`true`", "every machine"):
             self.assertIn(words, risk["advice"])
         self.assertEqual(risk["incidents"], [INCIDENT])
 
-    # Why: #679
+    # Why: #679, #1345
     def test_the_issue_settings_warn_in_all_five_formats(self):
         report = self.selected(ISSUE_SETTINGS)
         risk, = self.fallbacks(report)
@@ -54,7 +54,7 @@ class SandboxFallback(ConfigCase):
         for output in ("markdown", "plain", "html", "json", "sarif"):
             with self.subTest(output=output):
                 text = render(report, output)
-                self.assertIn("native Windows", text)
+                self.assertIn("Native Windows", text)
                 if output == "sarif":
                     self.assertIn(f"docs/rules.md#{RULE}", text)
                 else:

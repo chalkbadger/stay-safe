@@ -7,9 +7,10 @@ REPLY = ISSUE + "#issuecomment-7776971549"
 TITLE = "**Not checked: whether your read limits hold on Windows.**"
 CHECK = ("To check yours, put a dummy file outside your workspace and the folders your profile allows, "
          "then ask Codex to read it.")
-PROFILES_ITEM = ("**Not checked: your permission profiles.** Stay-safe doesn't check permission profiles or what "
-                 "commands they allow.\n\n*What to do:* Review your permission profiles yourself; findings about "
-                 "this file's sandbox may not apply.")
+PROFILES_ITEM = ("**Not checked: your permission profiles.** Filesystem rules beyond ~/.ssh and ~/.aws, network "
+                 "domains, Unix socket entries other than Docker socket paths, workspace roots, and profile entries "
+                 "in other configuration files are not checked."
+                 "\n\n*What to do:* Review those settings in the files Codex uses.")
 PROFILE = """approval_policy = "never"
 default_permissions = "locked"
 

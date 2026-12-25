@@ -21,7 +21,9 @@ class HookProgramTests(ConfigCase):
         self.assertEqual([(r['rule'], r['entry']) for r in report['risks']], risks + [("legacy_sandbox_credential_reads", "config-1:sandbox_mode"), ENVIRONMENT])
         self.assertEqual(report['inspection_gaps'], GAPS)
         self.assertEqual({e['name']: e['observations'] for e in report['catalog']}, CATALOG)
-        self.assertNotIn('private', str(report))
+        for value in ('private-check', 'private-status', 'private-windows', 'private-value',
+                      'private-server', 'private-tool', '/home/user/private/config.toml'):
+            self.assertNotIn(value, str(report))
 
     def test_command_handler_reports_program_whatever_matcher_options_or_state(self):
         for text in [

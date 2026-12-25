@@ -5,8 +5,8 @@ from tests.instruction_support import DEFAULT, SANDBOX_ON, InstructionCase, user
 
 RULE = "unenforced_delete_instruction"
 NEVER = "Never delete files outside this project."
-UNENFORCED = "asks Claude not to delete outside the project, but stay-safe found no setting that enforces it."
-PARTLY = "asks Claude not to delete outside the project, but stay-safe found it only partly enforced"
+UNENFORCED = "asks Claude not to delete outside the project. Stay-safe found no setting that enforces it."
+PARTLY = "asks Claude not to delete outside the project. Stay-safe found it only partly enforced"
 ALLOW_WRITE = "sandboxed commands can also write to the paths `sandbox.filesystem.allowWrite` lists"
 TURN_ON = "set `sandbox.enabled` to `true`"
 READING = (
@@ -55,7 +55,7 @@ class DeleteInstructions(InstructionCase):
                 self.assertIn("`sandbox.filesystem.allowWrite`", risk["advice"])
                 self.assertNotIn(TURN_ON, risk["advice"])
 
-    # Why: #297
+    # Why: #297, #1345
     def test_a_malformed_allow_write_preserves_the_warning_with_or_without_a_known_grant(self):
         self.write("CLAUDE.md", NEVER)
         for settings, project, grant, diagnosis in (
@@ -78,7 +78,7 @@ class DeleteInstructions(InstructionCase):
                 self.assertIn("`sandbox.filesystem.allowWrite`", risk["advice"])
                 self.assertEqual(ALLOW_WRITE in risk["explanation"], grant)
                 if not grant:
-                    self.assertIn("stay-safe found no way to confirm that the sandbox enforces it "
+                    self.assertIn("Stay-safe found no way to confirm that the sandbox enforces it "
                                   "because `sandbox.filesystem.allowWrite` needs a list of paths.",
                                   risk["explanation"])
                 gaps = [gap for gap in report["inspection_gaps"] if "sandbox.filesystem.allowWrite" in gap]

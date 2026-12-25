@@ -3,7 +3,7 @@ import re
 
 from stay_safe.claude_report import inspect
 from stay_safe.report import render
-from tests.support import ConfigCase, agent_home, run_home, section, without_rule_links
+from tests.support import ConfigCase, agent_home, full_scope, run_home, section, without_rule_links
 
 PROMPTED_BY = "https://github.com/anthropics/claude-code/issues/117131"
 OUR_REPLY = "https://github.com/anthropics/claude-code/issues/117131#issuecomment-7751988145"
@@ -28,11 +28,11 @@ class Pushes(ConfigCase):
         return [risk for risk in report["risks"] if risk["rule"] == RULE]
 
     def assert_warning(self, risk):
-        for words in ("auto mode", "push", "default branch", "without asking"):
-            self.assertIn(words, risk["explanation"])
+        self.assertIn("push to any branch (including the default branch)", risk["title"])
+        self.assertIn("without asking", risk["explanation"])
         for words in (ASK, PR_ASK, "`permissions.ask`", "as written", "script", "pull request"):
             self.assertIn(words, risk["advice"])
-        self.assertIn("open pull requests", risk["explanation"])
+        self.assertIn("open pull requests", risk["title"])
         self.assertEqual(risk["incidents"], ["I67", "I64"])
 
     # Why: #1056
@@ -74,13 +74,13 @@ class Pushes(ConfigCase):
                 self.assertIn(f"\n{lead} A push or a pull request publishes commits where others can "
                               "pull, review, merge or deploy them before you've seen them.\n", markdown)
 
-    # Why: #1056
+    # Why: #1056, #1345
     def test_push_and_pull_request_rules_leave_only_release_explanation_and_advice(self):
         report = self.selected({"permissions": {"defaultMode": "auto", "ask": [PUSH_COVERING[0], PR_COVERING[0]]}})
         risks = self.pushes(report)
         self.assertEqual(len(risks), 1, "expected a finding for the uncovered release command")
         risk, = risks
-        self.assertEqual(risk["explanation"], f"In auto mode, {RELEASE_DECISION}.")
+        self.assertEqual(risk["explanation"], "Publishing a release puts it in front of other people.")
         self.assertIn(f"Add `{RELEASE_ASK}` to `permissions.ask`", risk["advice"])
         self.assertIn("such as with `gh api` or from a script", risk["advice"])
         self.assertNotIn(ASK, risk["advice"])
@@ -134,28 +134,31 @@ class Pushes(ConfigCase):
                     permissions[key].extend((PUSH_COVERING[0], PR_COVERING[0]))
                     self.assertEqual(self.pushes(self.selected({"permissions": permissions})), [])
 
-    # Why: #1056
+    # Why: #1056, #1345
     def test_narrow_or_unrelated_rules_leave_the_release_warning(self):
         for key, rule in (("ask", "Bash(gh release view *)"), ("deny", "Bash(gh release create v1 *)"),
                           ("allow", RELEASE_ASK)):
             with self.subTest(key=key, rule=rule):
                 permissions = {"defaultMode": "auto", "ask": [PUSH_COVERING[0], PR_COVERING[0]]}
                 permissions.setdefault(key, []).append(rule)
-                risks = self.pushes(self.selected({"permissions": permissions}))
+                report = self.selected({"permissions": permissions})
+                risks = self.pushes(report)
                 self.assertEqual(len(risks), 1, "expected a finding for the uncovered release command")
                 risk, = risks
-                self.assertIn(RELEASE_DECISION, risk["explanation"])
+                self.assertIn(RELEASE_DECISION, self.pushes(json.loads(render(report, "json")))[0]["explanation"])
                 self.assertIn(RELEASE_ASK, risk["advice"])
                 self.assertNotIn("v1", risk["advice"])
 
-    # Why: #1056
+    # Why: #1056, #1344
     def test_release_rule_is_recognized_without_a_cloud_push_note(self):
         home = agent_home(self.root, claude=json.dumps({"permissions": {"ask": [RELEASE_ASK]}}))
         run = run_home(home, "--agent", "claude", cwd=self.root)
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertIn("0 things not checked.", run.stdout)
-        self.assertIn("push, open pull requests, publish releases",
-                      section(run.stdout, "What the Claude Code report can't see"))
+        self.assertIn("docs/report.md#full-scope)", section(run.stdout, "What the Claude Code report can't see"))
+        data = run_home(home, "--agent", "claude", "--format", "json", cwd=self.root)
+        for scope in (" ".join(json.loads(data.stdout)["scope"]), " ".join(full_scope().split())):
+            self.assertIn("push, open pull requests, publish releases", scope)
         self.assertNotIn("Cloud sessions, including cloud threads", run.stdout)
 
     # Why: #678, #1266, #1280
@@ -198,7 +201,7 @@ class Pushes(ConfigCase):
             self.assertIn(words, block)
         self.assertIn("Bash rules match the command as written.", section(run.stdout, "What to change"))
 
-    # Why: #678
+    # Why: #678, #1345
     def test_built_in_auto_mode_warns(self):
         home = agent_home(self.root, claude=json.dumps({}))
         run = run_home(home, "--agent", "claude", "--format", "json", cwd=self.root)
@@ -215,9 +218,12 @@ class Pushes(ConfigCase):
                 self.assertEqual(risk["entry"], "settings-1:permissions.defaultMode")
                 self.assertIn("default branch", render(report, "markdown"))
 
-        push = ("In auto mode, Claude can push to any branch of the repository you're working in, including the "
-                "default branch, and open pull requests there without asking you, and it can try to publish a release. "
-                "In auto mode, a classifier, not you, decides whether Claude can publish a release.")
+        title = "Claude can push to any branch (including the default branch), open pull requests and try publishing releases."
+        push = ("Claude can push and open pull requests in your working repository without asking. "
+                "In auto mode, a classifier, not you, decides whether Claude can publish a release. "
+                "A push or a pull request publishes commits where others can pull, review, merge or deploy them "
+                "before you've seen them.")
+        mode = "In auto mode, a classifier, not you, approves Bash commands."
         push_advice = (
             "Add `Bash(git push *)`, `Bash(gh pr create *)` and `Bash(gh release create *)` to `permissions.ask` so "
             "Claude Code asks before each push, each new pull request and each release. Bash rules match the command "
@@ -230,11 +236,11 @@ class Pushes(ConfigCase):
             with self.subTest(source=source):
                 report = self.selected(*snapshots)
                 entry = f"{source}:permissions.defaultMode"
-                self.assert_finding(report, RULE, entry, explanation=push)
+                self.assert_finding(report, RULE, entry, title=title, explanation=push)
                 results = json.loads(render(report, "sarif"))["runs"][0]["results"]
                 self.assertEqual([(item["locations"][0]["logicalLocations"][0]["fullyQualifiedName"],
                                    item["message"]["text"]) for item in results if item["ruleId"] == RULE],
-                                 [(entry, f"{push} {push_advice}")])
+                                 [(entry, f"{title} {push} {mode} {push_advice}")])
 
     # Why: #678, #712
     def test_a_file_with_no_mode_names_the_mode_and_the_sandbox_findings_keep_the_sandbox(self):
@@ -303,7 +309,7 @@ class Pushes(ConfigCase):
                                                 "deny": ["Bash(gh pr create *)", RELEASE_ASK]}})
         self.assertEqual(self.pushes(report), [])
 
-    # Why: #678
+    # Why: #678, #1345
     def test_one_covered_command_leaves_advice_for_the_other(self):
         for key in ("ask", "deny"):
             for rule in PUSH_COVERING:
@@ -311,17 +317,18 @@ class Pushes(ConfigCase):
                     risk, = self.pushes(self.selected({"permissions": {"defaultMode": "auto", key: [rule, RELEASE_ASK]}}))
                     self.assertIn(PR_ASK, risk["advice"])
                     self.assertNotIn(ASK, risk["advice"])
-                    self.assertIn("open pull requests", risk["explanation"])
-                    self.assertNotIn("default branch", risk["explanation"])
+                    self.assertIn("open pull requests", risk["title"])
+                    self.assertNotIn("default branch", risk["title"])
                     self.assertEqual(risk["incidents"], ["I67", "I64"])
             for rule in PR_COVERING:
                 with self.subTest(key=key, rule=rule):
                     risk, = self.pushes(self.selected({"permissions": {"defaultMode": "auto", key: [rule, RELEASE_ASK]}}))
                     self.assertIn(ASK, risk["advice"])
                     self.assertNotIn(PR_ASK, risk["advice"])
-                    self.assertIn("default branch", risk["explanation"])
-                    self.assertNotIn("pull request", risk["explanation"])
+                    self.assertIn("default branch", risk["title"])
+                    self.assertNotIn("pull request", risk["title"])
 
+    # Why: #1345
     def test_a_trailing_star_without_a_space_covers_commands_that_start_with_its_text(self):
         for key in ("ask", "deny"):
             with self.subTest(key=key, rule="Bash(git push*)"):
@@ -329,13 +336,13 @@ class Pushes(ConfigCase):
                 risk, = self.pushes(self.selected(settings))
                 self.assertIn(PR_ASK, risk["advice"])
                 self.assertNotIn(ASK, risk["advice"])
-                self.assertNotIn("default branch", risk["explanation"])
+                self.assertNotIn("default branch", risk["title"])
             with self.subTest(key=key, rule="Bash(gh pr create*)"):
                 settings = {"permissions": {"defaultMode": "auto", key: ["Bash(gh pr create*)", RELEASE_ASK]}}
                 risk, = self.pushes(self.selected(settings))
                 self.assertIn(ASK, risk["advice"])
                 self.assertNotIn(PR_ASK, risk["advice"])
-                self.assertNotIn("pull request", risk["explanation"])
+                self.assertNotIn("pull request", risk["title"])
             with self.subTest(key=key, rules="all three"):
                 settings = {"permissions": {"defaultMode": "auto",
                                             key: ["Bash(git push*)", "Bash(gh pr create*)", "Bash(gh release create*)"]}}
