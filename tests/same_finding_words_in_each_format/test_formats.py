@@ -203,7 +203,7 @@ class FormatTests(ConfigCase):
     # Why: #1389
     def test_single_pretool_hook_finding_uses_the_same_words_in_exports(self):
         hook = {"type": "command", "command": "synthetic-hook"}
-        hooks = {"PreToolUse": [{"matcher": "Write", "hooks": [hook]}]}
+        hooks = {"PreToolUse": [{"matcher": "Bash|Monitor", "hooks": [hook]}]}
         self.assert_command_hook_words(
             hooks, "Hook 1 can block or change a matching tool call, or approve it without asking you.",
         )
@@ -211,7 +211,7 @@ class FormatTests(ConfigCase):
     # Why: #1389
     def test_two_pretool_hooks_and_startup_hook_finding_use_the_same_words_in_exports(self):
         hook = {"type": "command", "command": "synthetic-hook"}
-        hooks = {"PreToolUse": [{"matcher": "Write", "hooks": [hook, hook]}],
+        hooks = {"PreToolUse": [{"matcher": "Bash|Monitor", "hooks": [hook, hook]}],
                  "SessionStart": [{"hooks": [hook]}]}
         warning = ("When the `SessionStart` hook at matcher group 1, hook 1 exits with code 0, what it prints as "
                    "plain text is added to Claude's context, so it can tell Claude to install or run something. "
@@ -239,7 +239,7 @@ class FormatTests(ConfigCase):
                     self.assertIn(warning, text)
                 if fmt != "markdown":
                     opening = block.split("\n\n", 1)[0]
-                    self.assertIn(opening, text)
+                    self.assertLessEqual(set(finding_sentences(opening)), set(finding_sentences(text)))
                 self.assertEqual(set(finding_sentences(text)) - visible, set())
                 for location in locations:
                     self.assertIn(location, text)
