@@ -2632,8 +2632,7 @@ Tests: [test_worm_hooks.py](../tests/see_what_my_hooks_can_do/test_worm_hooks.py
 - I scan a worm command in a hosted session and the Markdown says removing the hook leaves that task in place. <!-- test_worm_hooks.py::test_each_worm_command_warns_about_the_vscode_task_local_and_hosted -->
 - I scan either worm command, locally or hosted, and the Markdown Check command includes `.vscode/`. <!-- test_worm_hooks.py::test_each_worm_command_warns_about_the_vscode_task_local_and_hosted -->
 - I scan both worm commands in one project and the Markdown gives the VS Code warning once, for both worms. <!-- test_worm_hooks.py::test_two_worm_hooks_get_one_vscode_warning_for_both -->
-- I scan a worm command with no `.vscode` folder and still get the VS Code warning. <!-- test_worm_hooks.py::test_the_vscode_warning_needs_no_vscode_folder_and_never_opens_one -->
-- I scan a worm command beside a `.vscode/tasks.json` and stay-safe doesn't open that file. <!-- test_worm_hooks.py::test_the_vscode_warning_needs_no_vscode_folder_and_never_opens_one -->
+- The worm warning about VS Code appears with no `.vscode` folder and beside a tasks file with no checks-off launch. <!-- test_worm_hooks.py::test_the_vscode_warning_is_independent_of_the_folder_open_task_check -->
 - When `disableAllHooks` turns off my startup hook during discovery, the finding shows the configured command with no claim that the hook runs, in Markdown and JSON. <!-- test_worm_hooks.py::test_a_hook_turned_off_by_disable_all_hooks_is_not_described_as_running -->
 - Setup also shows the disabled startup hook's configured command with no claim that it runs, in both formats. <!-- test_worm_hooks.py::test_a_hook_turned_off_by_disable_all_hooks_is_not_described_as_running -->
 - Each selected file's startup warning respects its own `disableAllHooks` setting. <!-- test_worm_hooks.py::test_each_selected_startup_gap_respects_its_own_hook_switch -->

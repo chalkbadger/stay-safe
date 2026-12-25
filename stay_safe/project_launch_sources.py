@@ -1,7 +1,6 @@
 from bisect import bisect_right
 import json
 import os
-from pathlib import PureWindowsPath
 import re
 import stat
 
@@ -35,6 +34,7 @@ CONFIG_SECTION = re.compile(r'\[([A-Za-z0-9.-]+)(?:\s+"(?:[^"\\]|\\.)*")?\]')
 CONFIG_VARIABLE = re.compile(r'([A-Za-z][A-Za-z0-9-]*)\s*(=\s*)?')
 CONFIG_VALUE = re.compile(r'(?:[^"\\;#]|"(?:[^"\\]|\\[ntb"\\])*"|\\[ntb"\\])*')
 PORTABLE_DIRECTORY = re.compile(r"[\w./@+ -]+")
+WINDOWS_DEVICE_NAME = re.compile(r"(?:CON|PRN|AUX|NUL|(?:COM|LPT)[1-9¹²³]) *(?:\.|$)", re.I)
 SHELL_SHEBANG = re.compile(r"^#!\s*(?:\S*/)?(?:env\s+(?:-S\s+)?(?:\S*/)?)?(?:sh|bash|dash|zsh|ksh)(?:\s|$)")
 
 
@@ -188,7 +188,7 @@ def normalize_hook_path(path):
     parts = path.split("/")
     if (len(path.encode("utf-8")) > 4096 or not PORTABLE_DIRECTORY.fullmatch(path) or path.startswith("/")
             or any(part not in ("", ".") and part.endswith((" ", ".")) for part in parts)
-            or (os.name == "nt" and any(PureWindowsPath(part).is_reserved() for part in parts))):
+            or (os.name == "nt" and any(WINDOWS_DEVICE_NAME.match(part) for part in parts))):
         raise ValueError("core.hooksPath should be a literal project-relative directory without parent traversal.")
     return "/".join(part for part in parts if part not in ("", ".")) or "."
 
