@@ -193,15 +193,34 @@ class HookInstructionLaunchTests(DirectLaunchCase):
             status = cli.main(["--agent", agent, "--format", "json", *args])
         return status, json.loads(output.getvalue()), [call.args[0] for call in reads.call_args_list]
 
-    # Why: #1466
+    # Why: #1545
+    def test_claude_hook_paths_outside_the_project_leave_the_launch_check_clear(self):
+        script = self.write(self.home, ".claude/hooks/guard.sh", "echo inert\n")
+        for root in (self.home, self.project):
+            for path in (script.as_posix(), "~/.claude/hooks/guard.sh"):
+                for invocation in ("{}", "bash {}"):
+                    with self.subTest(root=root, path=path, invocation=invocation):
+                        self.write(root, ".claude/settings.json", {
+                            "permissions": {"defaultMode": "default"},
+                            **hooks(SessionStart=[command(invocation.format(path))]),
+                        })
+                        status, scan, opened = self.observed_scan("claude")
+                        self.assertEqual((status, scan["inspection_gaps"]), (0, []))
+                        self.assertEqual(opened, [])
+                        self.assertFalse(any(risk["rule"] == RULE for risk in scan["risks"]))
+            if root == self.home:
+                self.write(root, ".claude/settings.json", {"permissions": {"defaultMode": "default"}})
+
+    # Why: #1466, #1545
     def test_hook_scripts_without_a_root_give_gaps_and_stay_unopened(self):
         script = self.write(self.project, "candidate.sh", CODEX_LAUNCH)
         claude_file = self.write(self.project, ".claude/settings.json", hooks(
-            SessionStart=[command("sh ./candidate.sh"), command(f'sh "{script.as_posix()}"')]))
+            SessionStart=[command("sh ./candidate.sh"), command(f'sh "{script.as_posix()}"'),
+                          command(script.as_posix())]))
         codex_file = self.write(self.project, ".codex/hooks.json", hooks(
             SessionStart=[command("sh ./candidate.sh"), command(f'sh "{script.as_posix()}"')]))
         for agent, args, label, positions in (
-                ("claude", (), ".claude/settings.json", (1, 2)),
+                ("claude", (), ".claude/settings.json", (1, 2, 3)),
                 ("codex", ("--config", str(codex_file)), "config-1", (1, 2)),
                 ("codex", ("--config", str(codex_file), "--workspace", str(self.project)), "config-1", (1,))):
             with self.subTest(agent=agent, positions=positions):
@@ -212,8 +231,9 @@ class HookInstructionLaunchTests(DirectLaunchCase):
                     [f"Project launch check for `{label}`: `hooks.SessionStart` group 1, hook {position}: "
                      "script folder unknown." for position in positions],
                 )
-                self.assertEqual(opened, ["candidate.sh"] if len(positions) == 1 else [])
-                self.assertEqual(len([risk for risk in scan["risks"] if risk["rule"] == RULE]), 2 - len(positions))
+                followed = agent == "codex" and "--workspace" in args
+                self.assertEqual(opened, ["candidate.sh"] if followed else [])
+                self.assertEqual(len([risk for risk in scan["risks"] if risk["rule"] == RULE]), int(followed))
         claude_file.write_text(json.dumps(hooks(
             SessionStart=[command('sh "${CLAUDE_PROJECT_DIR}/candidate.sh"')])), encoding="utf-8")
         with patch.object(cli, "git_checkout", side_effect=OSError):

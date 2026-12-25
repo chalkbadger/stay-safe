@@ -420,6 +420,8 @@ def describe_launch(risk, entry, *, user_bypass_disabled=False, managed_bypass_p
                 _launch_heading=heading, _launch_reference_note=facts.get("launch_reference_note", ""),
                 _scheduled_launch=facts.get("scheduled_launch", False),
                 _npm_launch=facts.get("npm_launch", False))
+    if scope := facts.get("scheduler_scope"):
+        risk["_export_notes"] = (scope,)
     if key_path := facts.get("launch_key_path"):
         key, path = key_path
         folder, _, name = path.rpartition("/")

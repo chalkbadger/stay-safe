@@ -35,7 +35,6 @@ from .project_launches import (
     CLAUDE_BYPASS_CONTROL, GEMINI_HOOK_CONDITION, GEMINI_SIGNATURE_HISTORY, LAUNCH_ACCESS, PROJECT_UNREAD,
     ScriptReferences, describe_gemini_signature, describe_launch, hook_launches,
 )
-from .scheduled_launches import CRONTAB
 from .rules import (BACKGROUND_BYPASS, BRANCH_INCIDENT, CLAUDE_RELEASE_ADVISORY, CLAUDE_STARTUP,
                     CODEX_AI_APPROVAL_REVIEWER, CONFIRMATION_INSTRUCTION_RULES, DELETES,
                     DOCKER_SOCKET_INCIDENT, FORKED_SKILL_HOOKS,
@@ -1754,8 +1753,6 @@ def profile_recipe_link(number):
 
 
 def gap(text, absent, files, contexts=None, profile_findings=None):
-    if text == CRONTAB:
-        return f"**Not checked:** {text}"
     if text.startswith(PROJECT_UNREAD.partition("{}")[0]):
         return f"**Not checked: {text}**"
     source, separator, message = text.partition(": ")
@@ -2430,6 +2427,7 @@ def launch_markdown(risk, number, first, target, risks, grouped, *, shared_bypas
     if bypass_guide not in (first, number):
         step += f" See [bypass guidance](#{target(bypass_guide)})."
 
+    scope_notes = risk.get("_export_notes", ())
     if compact_scheduled_launch(risk, number, first):
         if shared_bypass:
             bypass_guide = first
@@ -2444,7 +2442,7 @@ def launch_markdown(risk, number, first, target, risks, grouped, *, shared_bypas
         guidance = f" [Why](#{target(first)})"
         if bypass_guide not in (first, number):
             guidance += f" See [bypass guidance](#{target(bypass_guide)})."
-        return f"{lead} {repair}{guidance}", "", ""
+        return " ".join((f"{lead} {repair}{guidance}", *scope_notes)), "", ""
     if number == first and grouped:
         notes = dict.fromkeys(item["_launch_qualifier"] for item in grouped)
         qualifiers = [note for note in notes if note and note != risk.get("_launch_qualifier")]
@@ -2458,7 +2456,7 @@ def launch_markdown(risk, number, first, target, risks, grouped, *, shared_bypas
         heading = "Other launch locations. Remove the listed options and scan again."
         step += "\n\n" + " ".join([heading, *qualifiers]) + "\n\n" + "\n".join(
             f"- {item['_launch_row']}" for item in grouped)
-    return lead, how, step
+    return " ".join((lead, *scope_notes)), how, step
 
 
 def compact_project_finding(report, risk, target, *, first_launch, has_launches, grouped):
@@ -2542,7 +2540,7 @@ def markdown(report, files=None, *, launch_context=None):
     problem_count = count(len(report["inspection_gaps"]) - len(gaps), "config problem", "config problems") + ", " if problems else ""
     lines = ["# Codex configuration diagnostic", "",
              f"{problem_count}{count(finding_count, 'finding', 'findings')}, {count(len(gaps), 'thing', 'things')} not checked.", ""]
-    intro = introduction(report, files, read, problems, [text for text in gaps if text != CRONTAB], absent, risks)
+    intro = introduction(report, files, read, problems, gaps, absent, risks)
     files = {source: path for source, path in files.items() if path is not None}
     blocks, titles, fixes = [], [], []
     contexts = finding_context(report, files)
@@ -2626,8 +2624,7 @@ def markdown(report, files=None, *, launch_context=None):
     for paragraph in intro:
         lines += [paragraph, ""]
     if risks:
-        overview_gaps = 0 if gaps == [CRONTAB] else len(gaps)
-        for paragraph in findings_list(risks, titles, len(read) > 1, overview_gaps, first_launch, grouped_launches):
+        for paragraph in findings_list(risks, titles, len(read) > 1, len(gaps), first_launch, grouped_launches):
             lines += [paragraph, ""]
     lines += [f"## Findings ({finding_count})", ""]
     if risks:
@@ -2644,8 +2641,7 @@ def markdown(report, files=None, *, launch_context=None):
         lines.append("")
     lines += [f"## Not checked ({len(gaps)})", ""]
     if gaps:
-        if gaps != [CRONTAB]:
-            lines += [NOT_CHECKED, ""]
+        lines += [NOT_CHECKED, ""]
         lines += ["\n\n---\n\n".join(gap(text, absent, files, contexts, profile_findings) for text in gaps), ""]
     elif problems:
         lines += ["No other checks are outstanding.", ""]

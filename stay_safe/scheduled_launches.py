@@ -18,7 +18,7 @@ DIRECT_EXECUTABLE = re.compile(r"(?:/[^/]+)*/[\w.+-]+|[\w.+-]+")
 WRAPPERS = {"sh", "bash", "dash", "zsh", "fish", "ksh", "csh", "tcsh", "env", "busybox"}
 UNIT_WORD = r"""(?:[^\s'"\\`$%#;&|()<>]+|'[^'\\$%]*'|"[^"\\$%]*")"""
 DIRECT_COMMAND = re.compile(UNIT_WORD + rf"(?:[ \t]+{UNIT_WORD})*")
-CRONTAB = "User crontab was not read. Job status was not checked."
+SCHEDULER_SCOPE = "User crontab was not read. Job status was not checked."
 
 
 def source_label(root, name):
@@ -228,6 +228,6 @@ def inspect():
     finally:
         for directory in descriptors:
             os.close(directory)
-    if entries or gaps:
-        gaps.append(CRONTAB)
+    if entries:
+        entries[0]["facts"]["scheduler_scope"] = SCHEDULER_SCOPE
     return entries, gaps

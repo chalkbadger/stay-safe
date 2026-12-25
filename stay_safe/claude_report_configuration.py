@@ -19,7 +19,6 @@ from .claude import (
     UNREAD_PLUGINS_LOCAL, USER_MCP_NOT_AN_OBJECT, USER_MCP_SOURCE, USER_MCP_UNREAD, WORKSPACE_COMMANDS,
 )
 from .codex import INVALID_BOOLEAN_GAP, user_home
-from .scheduled_launches import CRONTAB
 from .instructions import (
     IMPORT_UNREAD, INSTRUCTION_UNREAD, outside_place, RECOGNIZED, UTF16_INSTRUCTION_ADVICE,
     within as path_within,
@@ -789,8 +788,6 @@ ALL_HTTP_BLOCKED, SOME_HTTP_BLOCKED = (template.partition("{}")[0] for template 
 def gap(text, files, entries, gaps, mode_edits=None, *, share_encoding_advice=False, load_notes=None):
     if text.startswith(PROJECT_UNREAD.partition("{}")[0]):
         return f"**Not checked: {text}**"
-    if text == CRONTAB:
-        return f"**Not checked:** {text}"
     if text.startswith(chalkbadger_data.GAP_PREFIX):
         return f"**Not checked:** {chalkbadger_data.markdown_text(text)}"
     source, separator, message = text.partition(": ")

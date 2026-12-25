@@ -1,7 +1,7 @@
 import os
 import re
 import sys
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 from . import chalkbadger_data, claude, claude_launcher, claude_skills, claude_startup, mcp_advisories, mcp_read_only, mcp_read_only_warnings
 from .claude import (
@@ -11,14 +11,13 @@ from .claude import (
     TRUST_KEY, TRUST_SOURCE, USER_MCP_SOURCE,
 )
 from .instructions import (
-    HIDDEN_TEXT_ADVICE, INSTRUCTION_SOURCE, OTHER_INSTRUCTIONS, read_instruction, unreviewed_program_explanation,
+    HIDDEN_TEXT_ADVICE, INSTRUCTION_SOURCE, OTHER_INSTRUCTIONS, read_instruction, unreviewed_program_explanation, within,
 )
 from .project_launches import (
     AUTO_SCRIPT_SCOPE, GEMINI_SETTINGS, LAUNCH_ACCESS, SCRIPT_ALLOWANCE, ScriptReferences,
     describe_gemini_signature, describe_launch, hook_launches, launch_entries,
 )
 from .launcher_guard import LOCAL_SETUP
-from .scheduled_launches import CRONTAB
 from .provenance import (
     fingerprints, GAP, identify, MCP_READ_ONLY_CATALOG, read_catalog, REPOSITORY, source_link,
 )
@@ -111,7 +110,15 @@ def hook_launch_entries(hook, label, references, gaps, *, project=None, conditio
             notes.append(hook["state_note"].rstrip("."))
         event, group, position = (handler[key] for key in ("event", "group", "position"))
         key = f"`hooks.{event}` group {group}, hook {position}"
-        hooks.append((key, *launch, ". ".join(notes), roots))
+        matches, scripts = launch
+        scoped = []
+        for script in scripts:
+            candidate = Path(script)
+            if script.startswith("/") or PureWindowsPath(script).is_absolute():
+                if project is None or (".." not in candidate.parts and not within(candidate, project[0])):
+                    continue
+            scoped.append(script)
+        hooks.append((key, matches, scoped, ". ".join(notes), roots))
     return hook_launches(hook["id"], label, hooks, references, gaps)
 
 
@@ -1259,7 +1266,7 @@ def markdown(report, files=None, *, launch_context=None):
                                                                 uncertain_sandbox_findings=uncertain_sandbox_findings),
                                             *overview,
                                             *change_lines]
-    if not_checked and not (gaps == [CRONTAB] and not script_scope):
+    if not_checked:
         lines += [f"{count(not_checked, 'thing', 'things')} not checked: see [Not checked]"
                   f"(#{heading_id(f'{HARNESS} not checked')}).", ""]
     if risks:
@@ -1276,8 +1283,7 @@ def markdown(report, files=None, *, launch_context=None):
         by_id = {entry["id"]: entry for entry in report["catalog"]}
         gap_details = gap_blocks(gaps, files, by_id, report.get("gap_notes", {}), mode_edits=hook_mode_edits, load_notes=load_notes)
         gap_details = [conditions.bash_advice(detail, gap) for gap, detail in enumerate(gap_details, 1)]
-        if gaps != [CRONTAB]:
-            lines += [NOT_CHECKED, ""]
+        lines += [NOT_CHECKED, ""]
         lines += ["\n\n---\n\n".join(gap_details), ""]
         if advice := report.get("_local_copy_advice"):
             lines += [advice["markdown"], ""]
