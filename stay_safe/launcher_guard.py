@@ -15,15 +15,22 @@ END = "# <<< agent-launch-guard <<<"
 SHELL_FILES = (".bashrc", ".zshrc", ".profile")
 MAC_SHELL_FILES = (".zprofile", ".bash_profile")
 FISH_FILE = ".config/fish/conf.d/agent-launch-guard.fish"
+LOCAL_SETUP = "local setup"
+STARTUP_LINE = (
+    r"""case ":$PATH:" in *":{shims}:"*) PATH=$(printf %s "$PATH" | tr ':' '\n' | """
+    """grep -vxF '{shims}' | paste -sd: -);; esac; export PATH="{shims}:$PATH" """
+).rstrip()
 
 
 def regular_candidate(home, relative):
     try:
         for component in reversed(relative.parents):
             if component.parts and not stat.S_ISDIR((home / component).lstat().st_mode):
-                return False
-        return stat.S_ISREG((home / relative).lstat().st_mode)
-    except (OSError, ValueError):
+                raise ValueError("marker parent is not a regular directory")
+        if not stat.S_ISREG((home / relative).lstat().st_mode):
+            raise ValueError("marker is not a regular file")
+        return True
+    except FileNotFoundError:
         return False
 
 
@@ -38,15 +45,15 @@ def guard_file(home):
             directory = open_folder(component, directory)
             folders.append(directory)
         mode = folder_entry_metadata(NAME, directory).st_mode
-        return stat.S_ISREG(mode) and bool(mode & 0o111)
-    except (OSError, ValueError):
-        return False
+        if not stat.S_ISREG(mode):
+            raise ValueError("guard is not a regular file")
+        return bool(mode & 0o111)
     finally:
         for folder in reversed(folders):
             close_folder(folder)
 
 
-def shell_marker(content, assignment):
+def shell_marker(content, startup_line):
     in_block = matching_path = False
     for line in content.split("\n"):
         if line == START:
@@ -55,38 +62,52 @@ def shell_marker(content, assignment):
             if in_block and matching_path:
                 return True
             in_block = False
-        elif in_block and line == assignment:
+        elif in_block and line == startup_line:
             matching_path = True
     return False
 
 
-def startup_marker(home):
-    shims = home / INSTALL / "shims"
-    assignment = f'export PATH="{shims}:$PATH"'
-    shell_files = SHELL_FILES + MAC_SHELL_FILES if sys.platform == "darwin" else SHELL_FILES
-    for name in shell_files:
-        if not regular_candidate(home, Path(name)):
-            continue
-        content = read_instruction(name, home)
-        if isinstance(content, str) and shell_marker(content, assignment):
-            return True
-    if not regular_candidate(home, Path(FISH_FILE)):
+def startup_marker(home, name):
+    if not regular_candidate(home, Path(name)):
         return False
-    content = read_instruction(FISH_FILE, home)
-    return isinstance(content, str) and f"fish_add_path --move --path {shims}" in content.split("\n")
+    content = read_instruction(name, home)
+    if isinstance(content, Exception):
+        raise content
+    shims = home / INSTALL / "shims"
+    if name == FISH_FILE:
+        return f"fish_add_path --move --path {shims}" in content.split("\n")
+    return shell_marker(content, STARTUP_LINE.format(shims=shims))
 
 
-def observation():
+def inspect():
     if os.name != "posix":
-        return None
+        return None, None
     home = user_home()
     if home is None or not home.is_absolute():
-        return None
-    markers = []
-    if guard_file(home):
-        markers.append("guard file")
-    if startup_marker(home):
+        return None, None
+    markers, unchecked = [], []
+    try:
+        if guard_file(home):
+            markers.append("guard file")
+    except (OSError, ValueError):
+        unchecked.append(INSTALL / NAME)
+    shell_files = SHELL_FILES + MAC_SHELL_FILES if sys.platform == "darwin" else SHELL_FILES
+    startup_found = False
+    for name in (*shell_files, FISH_FILE):
+        try:
+            if startup_marker(home, name):
+                startup_found = True
+        except (OSError, ValueError):
+            unchecked.append(name)
+    if startup_found:
         markers.append("startup marker")
+    note = None
     if markers:
-        return f"{NAME}: {' and '.join(markers)} found. Launch handling was not checked."
-    return None
+        observation = f"{NAME}: {' and '.join(markers)} found. Launch handling was not checked."
+        note = {"id": "local-setup:launcher-guard", "name": "launcher guard", "source": LOCAL_SETUP,
+                "kind": "setup note", "observations": [observation]}
+    gap = None
+    if unchecked:
+        paths = ", ".join(f"`~/{name}`" for name in unchecked)
+        gap = f"Launcher guard markers: Could not check {paths}."
+    return note, gap

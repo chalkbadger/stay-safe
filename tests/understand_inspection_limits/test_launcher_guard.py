@@ -54,7 +54,11 @@ class LauncherGuardTests(DirectLaunchCase):
                 setup = markdown.split(f"## {heading}\n", 1)[1].split("\n## ", 1)[0]
                 report = json.loads(structured)
                 run, = json.loads(sarif)["runs"]
-                notices = run["invocations"][0]["toolExecutionNotifications"]
+                invocation, = run["invocations"]
+                notices = invocation["toolExecutionNotifications"]
+                self.assertEqual(invocation["executionSuccessful"], not unchecked)
+                self.assertEqual(report["file_inspection"],
+                                 "incomplete" if unchecked else "complete for supported fields")
                 guard_notes = [entry for entry in report["catalog"]
                                if entry["kind"] == "setup note" and
                                any(word.startswith(GUARD) for word in entry["observations"])]
