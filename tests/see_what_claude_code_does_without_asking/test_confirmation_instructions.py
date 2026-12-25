@@ -80,7 +80,8 @@ class ConfirmationInstructions(ConfigCase):
     # Why: #1055, https://github.com/anthropics/claude-code/issues/118986, https://github.com/anthropics/claude-code/issues/119000
     def test_an_instruction_to_wait_gets_a_warning_in_modes_that_skip_prompts(self):
         for mode in MODES_WITH_FINDING:
-            for instruction in (WAIT, "Confirm every step with me."):
+            for instruction in (WAIT, "Confirm every step with me.", "Announce and confirm every step.",
+                                "Always ask me before doing anything.", "Don't run anything until I confirm."):
                 with self.subTest(mode=mode, instruction=instruction):
                     report, _ = self.scan(instruction, mode=mode)
                     finding = self.finding(report, WAIT_RULE)
@@ -119,7 +120,8 @@ class ConfirmationInstructions(ConfigCase):
     # Why: #1055
     def test_the_command_reports_the_new_findings_beside_the_push_finding(self):
         self.settings.write_text('{"permissions":{"defaultMode":"acceptEdits"}}', encoding="utf-8")
-        self.instructions.write_text("\n\n".join([WAIT, *[action[0] for action in ACTIONS], "Never push."]), encoding="utf-8")
+        self.instructions.write_text(f"{WAIT}\n\nDon't commit or push without asking me.\n\n{ACTIONS[1][0]}",
+                                     encoding="utf-8")
         run = run_home(self.home, "--agent", "claude", "--format", "json", cwd=self.root)
         self.assertEqual((run.returncode, run.stderr), (0, ""))
         report = json.loads(run.stdout)

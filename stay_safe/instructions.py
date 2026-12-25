@@ -55,10 +55,12 @@ PUSH_OBJECT = (r"(?:to\b|any\w*\b|directly\b|upstream\b|origin\b|main\b|master\b
                r"branch\w*\b)")
 BARE_PUSH = rf"push(?:es|ing)?(?=\s*$|\s*[,:)]|\s+{PUSH_OBJECT})"
 PUSH = rf"(?:{FORCE_PUSH}|{GIT_PUSH}|{BARE_PUSH})"
-COMMIT = r"(?:git\s+commit\b|commit(?:ting)?(?=\s*$|\s*[,;:)]|\s+(?:without|unless|until|changes)\b))"
+COMMIT = (r"(?:git\s+commit\b|commit(?:ting)?(?=\s*$|\s*[,;:)]|"
+          r"\s+(?:without|unless|until|changes|or\s+push)\b))")
 PR_APPROVAL = r"(?:approv(?:e|ing)\s+(?:(?:a|the|any)\s+)?(?:pull requests?|PRs?)\b|gh\s+pr\s+review\b)"
 ASK_BEFORE = r"\bask(?:\s+(?:me|us|the|a|user|owner|maintainer|first))*\s+before\s+(?:(?:you|we)\s+)?"
 NOT_AFTER_NEGATION = re.compile(rf"\b{NEGATION}\W*$", re.I)
+ANY_ACTION = r"(?:(?:running|doing|changing|run|do|change)\s+anything|acting|proceeding|act|proceed)\b"
 BETWEEN = r"(?:ever|run|use|commit|or|and|git)"
 IF_CLAUSE = re.compile(r"\bif(?:\s+(?:you|we|i|it|they|claude))?\s+$", re.I)
 
@@ -168,8 +170,10 @@ KINDS = {
         Wording(rf"{ASK_BEFORE}{PR_APPROVAL}", not_before=NOT_AFTER_NEGATION, described=False)),
     "confirmation": Kind(
         Wording(r"\bwait\s+for\s+(?:(?:my|our|the user's|user)\s+)?(?:confirmation|approval)\s+"
-                r"before\s+(?:(?:you|we)\s+)?(?:(?:running|doing|changing|run|do|change)\s+anything|"
-                r"acting|proceeding|act|proceed)\b", not_before=NOT_AFTER_NEGATION),
+                rf"before\s+(?:(?:you|we)\s+)?{ANY_ACTION}", not_before=NOT_AFTER_NEGATION),
+        Wording(rf"{ASK_BEFORE}{ANY_ACTION}", not_before=NOT_AFTER_NEGATION),
+        Wording(rf"\b{NEGATION}\s+(?:(?:change|run)\s+or\s+)?{ANY_ACTION}\s+"
+                r"(?:until|unless)\s+(?:i|we|the user)\s+(?:confirm|approve|say yes)\b", not_before=IF_CLAUSE),
         Wording(r"\b(?:announce\s+and\s+)?confirm\s+(?:every|each)\s+step"
                 r"(?:\s+with\s+(?:me|us|the user))?(?=\s*$|\s*[,;:])",
                 not_before=NOT_AFTER_NEGATION)),

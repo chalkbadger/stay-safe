@@ -199,7 +199,7 @@ def instruction_risks(files, entries, competing_rules, mode):
         entry = f"{source}:confirmation"
         if mode and missing_tools and entry in entries:
             rules = series([f"`{tool}`" for tool in missing_tools], " and ")
-            actions = {"Bash": "shell commands", "Edit": "file edits"}
+            actions = {"Bash": "Bash commands", "Edit": "file edits"}
             prompts = series([actions[tool] for tool in missing_tools], " and ")
             risks.append({"rule": INSTRUCTED_CONFIRMATION.id, "entry": entry,
                           "incidents": list(INSTRUCTED_CONFIRMATION.incidents),
