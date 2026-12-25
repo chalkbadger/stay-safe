@@ -2141,8 +2141,7 @@ def report_problems(messages):
     return problems, unchecked
 
 
-def introduction(report, files, read, problems, gaps, absent):
-    risks = report["risks"]
+def introduction(report, files, read, problems, gaps, absent, risks):
     policy_access = any(risk["rule"] == MANAGED_SETTINGS_MODE.id for risk in risks)
     paragraphs = ["No Codex config file found. Stay-safe checked the defaults."] if absent else []
     if read:
@@ -2221,14 +2220,16 @@ def introduction(report, files, read, problems, gaps, absent):
     return paragraphs
 
 
-def findings_list(risks, titles, labelled, unchecked):
+def findings_list(risks, titles, labelled, unchecked, first_launch, grouped_launches):
     paragraphs, group = [], None
     for number, (risk, title) in enumerate(zip(risks, titles), 1):
         if PLACE[risk["rule"]][0] != group:
             group = PLACE[risk["rule"]][0]
             paragraphs += [f"**{GROUPS[group][0]}**", ""]
         label = f" (`{risk['entry'].partition(':')[0]}`)" if labelled else ""
-        paragraphs[-1] += ("\n" if paragraphs[-1] else "") + f"{number}. [{title}](#{anchor(TARGET.format(number))}){label}"
+        suffix = launch_overview_note(grouped_launches) if number == first_launch else ""
+        paragraphs[-1] += ("\n" if paragraphs[-1] else "") + (
+            f"{number}. [{title}](#{anchor(TARGET.format(number))}){label}{suffix}")
     if unchecked:
         paragraphs.append(f"{count(unchecked, 'thing', 'things')} not checked: "
                           f"see [Not checked](#not-checked-{unchecked}).")
@@ -2293,6 +2294,12 @@ def group_markdown_launches(risks):
     return visible, [risk for risk in compact if risk is not primary]
 
 
+def launch_overview_note(grouped_launches):
+    if grouped_launches:
+        return f" Also covers {count(len(grouped_launches), 'more launch location', 'more launch locations')}."
+    return ""
+
+
 def launch_markdown(risk, number, first, first_anchor, risks, grouped):
     lead = f"**{risk['_launch_heading']}**{risk['_launch_reference_note']}"
     if number == first:
@@ -2318,14 +2325,14 @@ def markdown(report, files=None, *, launch_context=None):
         return claude_markdown(report, files, launch_context=launch_context)
     files = files or {}
     risks, grouped_launches = group_markdown_launches(ordered(report["risks"]))
-    finding_count = len(report["risks"])
+    finding_count = len(risks)
     problems, gaps = report_problems(report["inspection_gaps"])
     read = files_read(report, files)
     absent = {entry["source"] for entry in report["catalog"] if entry["kind"] == "configuration file"}
     problem_count = count(len(report["inspection_gaps"]) - len(gaps), "config problem", "config problems") + ", " if problems else ""
     lines = ["# Codex configuration diagnostic", "",
              f"{problem_count}{count(finding_count, 'finding', 'findings')}, {count(len(gaps), 'thing', 'things')} not checked.", ""]
-    intro = introduction(report, files, read, problems, gaps, absent)
+    intro = introduction(report, files, read, problems, gaps, absent, risks)
     files = {source: path for source, path in files.items() if path is not None}
     blocks, titles, fixes = [], [], []
     contexts = finding_context(report, files)
@@ -2384,7 +2391,7 @@ def markdown(report, files=None, *, launch_context=None):
     for paragraph in intro:
         lines += [paragraph, ""]
     if risks:
-        for paragraph in findings_list(risks, titles, len(read) > 1, len(gaps)):
+        for paragraph in findings_list(risks, titles, len(read) > 1, len(gaps), first_launch, grouped_launches):
             lines += [paragraph, ""]
     lines += [f"## Findings ({finding_count})", ""]
     if risks:

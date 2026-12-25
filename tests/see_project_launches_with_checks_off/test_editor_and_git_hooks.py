@@ -1,5 +1,6 @@
 import json
 import os
+import re
 
 from tests.project_launch_support import CLAUDE_OPTION, DirectLaunchCase, SOURCE_MARKER
 
@@ -170,7 +171,7 @@ class EditorAndGitHookTests(DirectLaunchCase):
                 with self.subTest(agent=agent, target=target):
                     self.assertEqual(self.findings(agent, status=2), [])
                     self.assertRegex(self.scan_project(agent, "markdown", status=2),
-                                     r"Not checked[^\n]*`\.git`[^\n]*indirection")
+                                     r"Not checked[^\n]*`\.git`[^\n]*Git hooks[^\n]*indirection")
 
     # Why: #1467
     def test_linked_hook_directory_and_task_inputs_are_named_without_following_the_links(self):
@@ -214,6 +215,55 @@ class EditorAndGitHookTests(DirectLaunchCase):
                                  r"Not checked[^\n]*`\.vscode/tasks\.json`[^\n]*tasks\[0\][^\n]*label")
 
     # Why: #1467
+    def test_shell_task_arguments_require_unambiguous_words_but_process_arguments_stay_literal(self):
+        self.git_metadata()
+        for agent in ("codex", "claude"):
+            for command, args in (
+                ("echo", ["first", "&&", "echo", "second"]),
+                ("echo", ["*.txt"]),
+                ("echo", ["'word'"]),
+                ("echo", ["two words"]),
+                ("echo first", ["second"]),
+            ):
+                with self.subTest(agent=agent, command=command, args=args):
+                    task = {"label": "Check", "type": "shell", "command": command, "args": args,
+                            "runOptions": {"runOn": "folderOpen"}}
+                    self.put(TASKS, json.dumps({"tasks": [task]}))
+                    report = self.scan_project(agent, "markdown", status=2)
+                    self.assertRegex(report, r"Not checked[^\n]*`\.vscode/tasks\.json`[^\n]*tasks\[0\]"
+                                             r"[^\n]*Shell commands with args need simple words\.")
+                    self.assertEqual(self.findings(agent, status=2), [])
+                    task["type"] = "process"
+                    self.put(TASKS, json.dumps({"tasks": [task]}))
+                    self.assertEqual(self.findings(agent), [])
+            with self.subTest(agent=agent, args="literal launch"):
+                self.put(TASKS, json.dumps({"tasks": [{
+                    "label": "Check", "type": "shell", "command": "claude", "args": [CLAUDE_OPTION],
+                    "runOptions": {"runOn": "folderOpen"},
+                }]}))
+                finding, = self.findings(agent)
+                self.assertEqual(finding["entry"], f"project-{TASKS}:launch-1")
+                self.assertIn(CLAUDE_OPTION, finding["advice"])
+
+    # Why: #1467
+    def test_non_root_tasks_and_push_hooks_do_not_resolve_scripts_from_the_project_root(self):
+        self.git_metadata()
+        self.put("helper.sh", f"claude {CLAUDE_OPTION}\n")
+        self.put("sub/helper.sh", "echo ok\n")
+        self.put(TASKS, json.dumps({"tasks": [{
+            "label": "Check", "type": "shell", "command": "sh helper.sh",
+            "options": {"cwd": "${workspaceFolder}/sub"}, "runOptions": {"runOn": "folderOpen"},
+        }]}))
+        hook = ".git/hooks/pre-receive"
+        self.put(hook, "#!/bin/sh\nsh helper.sh\n", executable=True)
+        for agent in ("codex", "claude"):
+            with self.subTest(agent=agent):
+                report = self.scan_project(agent, "markdown", status=2)
+                for path in (TASKS, hook):
+                    self.assertRegex(report, rf"Not checked[^\n]*`{re.escape(path)}`[^\n]*unchecked working directory")
+                self.assertEqual(self.findings(agent, status=2), [])
+
+    # Why: #1467
     def test_new_launch_locations_share_one_markdown_block_and_keep_structured_findings(self):
         self.git_metadata()
         self.put("package.json", json.dumps({"scripts": {"check": f"codex {CODEX_OPTION}"}}))
@@ -233,6 +283,19 @@ class EditorAndGitHookTests(DirectLaunchCase):
                     (husky_hook, "Line 2", "Husky hook candidate", "Claude Code", CLAUDE_OPTION),
                 )
                 markdown = self.scan_project(agent, "markdown")
+                report = json.loads(self.scan_project(agent, "json"))
+                block_count = len(report["risks"]) - len(expected)
+                numbered = "Claude Code finding" if agent == "claude" else "Finding"
+                self.assertRegex(markdown, rf"(?m)^{block_count} findings?, \d+ things? not checked\.$")
+                self.assertRegex(markdown, rf"(?m)^### {numbered} {block_count}$")
+                self.assertNotIn(f"\n### {numbered} {block_count + 1}\n", markdown)
+                if agent == "codex":
+                    self.assertIn(f"## Findings ({block_count})", markdown)
+                    self.assertIn(f"stay-safe found {block_count} risky settings. "
+                                  "2 are about command approvals or file access.", markdown)
+                overview = markdown.split(f"\n### {numbered} 1\n", 1)[0]
+                self.assertRegex(overview, r"(?m)^\d+\. \[Script 1 in `package\.json`[^\n]+\)"
+                                           r"[^\n]*Also covers 3 more launch locations\.$")
                 self.assertEqual(markdown.count("Hook activation was not checked."), 1)
                 self.assertEqual(markdown.count("permissions.disableBypassPermissionsMode"), 1)
                 self.assertIn("Remove the listed options and scan again.", markdown)

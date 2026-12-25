@@ -847,8 +847,8 @@ def append_finding_explanation(risk, settings_file_read, cloud):
 
 
 def markdown(report, files=None, *, launch_context=None):
-    from .report import (PLACE, count, group_markdown_launches, launch_access_markdown, launch_markdown, made_by,
-                         mcp_server_tests_markdown, mcp_server_withholding_markdown, ordered)
+    from .report import (PLACE, count, group_markdown_launches, launch_access_markdown, launch_markdown,
+                         launch_overview_note, made_by, mcp_server_tests_markdown, mcp_server_withholding_markdown, ordered)
     files = {source: path for source, path in (files or {}).items() if path is not None}
     risks, grouped_launches = group_markdown_launches(ordered(report["risks"]))
     gaps = report["inspection_gaps"]
@@ -860,7 +860,7 @@ def markdown(report, files=None, *, launch_context=None):
     assessed = bool(sources or risks)
     if assessed:
         lines = [f"# {HARNESS} configuration diagnostic", "",
-                 f"{count(len(report['risks']), 'finding', 'findings')}, {count(not_checked, 'thing', 'things')} not checked.", ""]
+                 f"{count(len(risks), 'finding', 'findings')}, {count(not_checked, 'thing', 'things')} not checked.", ""]
     else:
         lines = [f"# {HARNESS}: not assessed.", ""]
     after_counts = len(lines)
@@ -1000,7 +1000,8 @@ def markdown(report, files=None, *, launch_context=None):
         if multiple_settings and (title_counts[title] > 1 or re.search(r"\bThis file\b", title)):
             source = risk["entry"].partition(":")[0]
             label = f" In `{files.get(source, source)}`."
-        overview.append(f"{number}. [{title}](#{finding_target(number)}){label}{status}")
+        suffix = launch_overview_note(grouped_launches) if number == first_launch else ""
+        overview.append(f"{number}. [{title}](#{finding_target(number)}){label}{status}{suffix}")
     if risks:
         overview.append("")
         lines[after_counts:after_counts] = ["## What Claude can do without asking you", "",

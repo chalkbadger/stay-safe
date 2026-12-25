@@ -36,6 +36,7 @@ CONFIG_VALUE = re.compile(r'(?:[^"\\;#]|"(?:[^"\\]|\\[ntb"\\])*"|\\[ntb"\\])*')
 PORTABLE_DIRECTORY = re.compile(r"[\w./@+ -]+")
 WINDOWS_DEVICE_NAME = re.compile(r"(?:CON|PRN|AUX|NUL|(?:COM|LPT)[1-9¹²³]) *(?:\.|$)", re.I)
 SHELL_SHEBANG = re.compile(r"^#!\s*(?:\S*/)?(?:env\s+(?:-S\s+)?(?:\S*/)?)?(?:sh|bash|dash|zsh|ksh)(?:\s|$)")
+SHELL_TASK_WORD = re.compile(r"[A-Za-z0-9_./+=:-]+")
 
 
 def plain_mode(path):
@@ -104,6 +105,9 @@ def task_payload(task, config):
             or any(key in task for key in PLATFORMS)
             or any(key in config for key in PLATFORMS)):
         return None
+    if kind == "shell" and args:
+        if "=" in command or not all(SHELL_TASK_WORD.fullmatch(word) for word in (command, *args)):
+            return None
     options = (config.get("options", {}), task.get("options", {}))
     if any(not isinstance(item, dict) or "shell" in item for item in options):
         return None
@@ -138,7 +142,7 @@ def vscode_tasks(root, read, unread):
             continue
         payload = task_payload(task, config)
         if payload is None:
-            unread(TASK_FILE, f"tasks[{index}] needs a literal shell command or command and string arguments.")
+            unread(TASK_FILE, f"tasks[{index}] needs a literal command. Shell commands with args need simple words.")
             continue
         _, _, command_key = dict(json_items(text, offset))["command"]
         yield bisect_right(newlines, command_key) + 1, *payload
@@ -202,7 +206,7 @@ def git_hook_directory(root, read, unread):
         unread(".git", "The Git metadata directory could not be checked.")
         return None
     if not stat.S_ISDIR(mode):
-        unread(".git", "Git metadata indirection is outside this check.")
+        unread(".git", "Git hooks were not checked because Git metadata indirection is outside this check.")
         return None
     text = read(GIT_CONFIG, root)
     if isinstance(text, FileNotFoundError):

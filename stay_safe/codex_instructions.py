@@ -52,7 +52,7 @@ def project_folders():
     folders = (cwd, *cwd.parents)
     for depth, folder in enumerate(folders):
         try:
-            (folder / ".git").lstat()
+            (folder / ".git").stat()
         except FileNotFoundError:
             continue
         return reversed(folders[:depth + 1])
