@@ -124,10 +124,12 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             settings_that_may_not_load.add(source)
         if source in settings_that_may_not_load:
             for entry in found:
-                if entry["name"] == "permissions.disableBypassPermissionsMode":
+                if (entry["name"] == "permissions.disableBypassPermissionsMode"
+                        or entry["facts"].get("disable_all_hooks") is True):
                     entry["state_note"] = SETTINGS_MAY_NOT_LOAD
     settings_end = len(entries)
-    gaps.extend(resolve(entries, discovered, local=plugin_home is not None, http_inputs=http_inputs))
+    gaps.extend(resolve(entries, discovered, local=plugin_home is not None, http_inputs=http_inputs,
+                        settings_that_may_not_load=settings_that_may_not_load))
     turned_on = [entry for entry in entries if entry["facts"].get("plugin_on")]
     coverage = McpCoverage(read_only_catalog)
     if any(gap == MCP_PARENTS_UNKNOWN or MCP_PARENT_GAP.fullmatch(gap) for gap in gaps):
@@ -143,7 +145,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             if records is not None:
                 gaps.extend(match_installs(turned_on, records, *plugin_home, marketplaces))
                 found, missing, plugin_files = plugin_hooks(turned_on, entries, discovered_files, source_scopes, coverage,
-                                                           http_inputs)
+                                                           http_inputs, settings_that_may_not_load)
                 entries.extend(found)
                 gaps.extend(gap for gap in missing if gap not in gaps)
     if http_gap := claude.http_hook_allowlist_gap(entries, discovered):
@@ -595,24 +597,30 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                                                     for risk in risks),
                               servers_unread, by_id, source_scopes)
     skip = flag_bypass_setting(by_id, gaps, source_scopes) if discovered and not cloud else None
-    if skip and skip["source"] in settings_that_may_not_load:
-        skip = None
+    uncertain_acceptance = skip is not None and skip["source"] in settings_that_may_not_load
     if skip is not None:
         advice = project_reliance(by_id, gaps, source_scopes, competing_rules, bool(mcp_files), project_unread,
                                   from_flag=True)
         if advice:
+            if uncertain_acceptance:
+                advice = advice.replace("Your saved setting skips the bypass warning.",
+                                        "Your saved setting skips the bypass warning if Claude Code loads this file.")
             skip["advice"] = advice
     unread_names = mcp_unread_names(discovered_files, gaps, sources_read) if mcp_files else []
     bypass_off = bypass_turned_off(by_id, source_scopes)
     wording = mcp_asks_wording(exception, unread_names, bypass_off, flag_bypass=False)
-    flag_wording = (mcp_asks_wording(exception, unread_names, bypass_off, flag_bypass=True)
+    flag_wording = (mcp_asks_wording(exception, unread_names, bypass_off, flag_bypass=True,
+                                    uncertain_acceptance=uncertain_acceptance)
                     if skip is not None and mcp_files else wording)
     if wording[0] or flag_wording[0]:
         for risk in risks:
             if from_mcp_file(risk["entry"]):
                 sentence, note = flag_wording if "state_note" not in by_id[risk["entry"]] else wording
                 if sentence:
-                    risk["explanation"] = risk["explanation"].replace(f"{MCP_ASKS_CORE}.", sentence)
+                    explanation = risk["explanation"].replace(f"{MCP_ASKS_CORE}.", sentence)
+                    if uncertain_acceptance and sentence == flag_wording[0] and explanation != risk["explanation"]:
+                        risk.setdefault("_settings_dependencies", []).append(skip["source"])
+                    risk["explanation"] = explanation
                     risk["configured_evidence"] = [asks_note(item, note) for item in risk["configured_evidence"]]
         for entry in entries:
             if from_mcp_file(entry["source"]) and entry["kind"] == "MCP server":
@@ -800,6 +808,11 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             "_sandbox_off": sandbox_off,
             "_sandbox_reads": sandbox_reads,
             "_settings_that_may_not_load": sorted(settings_that_may_not_load),
+            "_uncertain_mcp_approvals": [
+                entry["id"] for entry in entries if (facts := entry.get("facts", {})).get("mcp_approval")
+                and settings_that_may_not_load.intersection(facts.get("settings_dependencies", ()))],
+            "_uncertain_project_auto": discovered_auto and any(
+                source_scopes.get(source) == "project" and source in settings_that_may_not_load for source in auto_sources),
             "_sandbox_edit_source": sandbox_edit_source,
             "_cloud": cloud,
             "_hosted": cloud or hosted,
@@ -881,6 +894,9 @@ def markdown(report, files=None, *, launch_context=None):
     sources = report["sources_read"]
     settings = [source for source in sources if source.startswith("settings-") or source == claude.MANAGED_SETTINGS_SOURCE]
     multiple_settings = len(settings) > 1
+    uncertain_sources = set(report.get("_settings_that_may_not_load", ()))
+    uncertain_sandbox_findings = {number for number, risk in enumerate(risks, 1)
+                                  if uncertain_sources.intersection(risk.get("_sandbox_dependencies", ()))}
     assessed = bool(sources or risks)
     if assessed:
         lines = [f"# {HARNESS} configuration diagnostic", "",
@@ -1048,8 +1064,9 @@ def markdown(report, files=None, *, launch_context=None):
                                             *conditions.opening(files, settings, sandbox_paragraphs,
                                                                 report["catalog"], sandbox_edit_source,
                                                                 selected=report.get("_discovered") is False,
-                                                                uncertain_findings={number for number, risk in enumerate(risks, 1)
-                                                                                    if risk.get("_uncertain_settings")}),
+                                                                uncertain_sources=uncertain_sources,
+                                                                uncertain_project_auto=report.get("_uncertain_project_auto", False),
+                                                                uncertain_sandbox_findings=uncertain_sandbox_findings),
                                             *overview,
                                             *change_lines]
     if not_checked:
@@ -1112,8 +1129,14 @@ def markdown(report, files=None, *, launch_context=None):
             links = series([f"[project launch {number}](#{finding_target(number)})" for number in claude_launches], " and ")
             line = line.replace(UNREAD_LAUNCHES,
                                 f"See {links} for requests stay-safe read.")
-        if entry["name"] == "sandbox.enabled" and entry["source"] in report.get("_settings_that_may_not_load", ()):
-            line = line.replace("- Sandbox:", "- Sandbox configured:", 1)
+        if entry["source"] in uncertain_sources:
+            value = entry["observations"][:1]
+            if entry["name"] == "sandbox.enabled" and value in (["true"], ["false"]):
+                line = line.replace("- Sandbox:", "- Sandbox configured:", 1)
+            if entry["name"] == "disableAllHooks" and value == ["true"]:
+                line = line.replace("`disableAllHooks`: on", "`disableAllHooks`: configured on", 1)
+        if entry["id"] in report.get("_uncertain_mcp_approvals", ()):
+            line = line.replace("approved by ", "configured approval by ", 1)
         if entry["name"] == MODE_OMITTED and (reference := hook_mode_edits.get(entry["source"])):
             line = line.replace(CHOOSE_MODE, reference)
         sandbox_on = entry["name"] == "sandbox.enabled" and entry["observations"][0] == "true"

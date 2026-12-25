@@ -212,7 +212,8 @@ class SharedConditions:
         return re.sub(re.escape(claude.BASH_COMMAND_SPELLING) + r" ([a-z])",
                       lambda match: match[1].upper(), text)
 
-    def opening(self, files, settings, sandbox_paragraphs, catalog, sandbox_edit_source, *, selected, uncertain_findings):
+    def opening(self, files, settings, sandbox_paragraphs, catalog, sandbox_edit_source, *, selected,
+                uncertain_sources, uncertain_project_auto, uncertain_sandbox_findings):
         multiple_settings = len(settings) > 1
         off = READ_SANDBOX_CHECK["off"]
         reads = self.for_placement("read")
@@ -220,21 +221,23 @@ class SharedConditions:
                               if note != off and note in READ_SANDBOX_CHECK.values()
                               for _, source in uses}
         auto_notes = {source: note for note, uses in reads if AUTO_BASH_APPROVAL in note for _, source in uses}
-        explicit_auto = {entry["source"] for entry in catalog
-                         if entry["name"] == "permissions.defaultMode" and entry["observations"][0] == "auto"}
+        explicit_modes = {entry["source"]: entry["observations"][0] for entry in catalog
+                          if entry["name"] == "permissions.defaultMode"}
+        def mode_may_not_load(mode, sources):
+            return ((mode == "auto" and uncertain_project_auto)
+                    or any(source in uncertain_sources and explicit_modes.get(source) == mode for source in sources))
+
         sentences, placed = [], set()
         for mode in ("auto", "bypassPermissions"):
             for source, numbers in self.for_placement(mode):
                 note = READ_MODES[mode]
                 if mode == "auto":
-                    note = auto_notes.get(source, note if source in explicit_auto else f"In auto mode, {AUTO_BASH_APPROVAL}.")
+                    default = note if explicit_modes.get(source) == "auto" else f"In auto mode, {AUTO_BASH_APPROVAL}."
+                    note = auto_notes.get(source, default)
                 placed.add((mode, source))
-                note_findings = [number for text, uses in reads if text == note
-                                 for number, origin in uses if origin == source]
-                uncertain = uncertain_findings.intersection([*numbers, *note_findings])
                 if multiple_settings:
                     note = label_condition(note, [f"`{files.get(source, source)}`"])
-                if uncertain:
+                if mode_may_not_load(mode, (source,)):
                     note = conditional_settings(note)
                 sentences.append(f"{note} {mode_dependencies(numbers)}")
         for note, uses in reads:
@@ -243,7 +246,10 @@ class SharedConditions:
             sources = [source for _, source in uses if (mode, source) not in placed
                        and (note != off or (None not in sandbox_paragraphs and source not in sandbox_paragraphs))]
             if sources:
-                uncertain = any(number in uncertain_findings for number, source in uses if source in sources)
+                if mode:
+                    uncertain = mode_may_not_load(mode, sources)
+                else:
+                    uncertain = any(number in uncertain_sandbox_findings for number, source in uses if source in sources)
                 if multiple_settings or (note == off and sandbox_edit_source):
                     if note == off and sandbox_edit_source:
                         names = [change_location(entry["source"], files) for entry in catalog

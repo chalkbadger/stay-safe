@@ -158,11 +158,13 @@ def mcp_unread_names(discovered_files, gaps, sources_read):
     return names + ([PROJECT_FOLDER_NAME] if PROJECT_FOLDER_GAP in gaps else [])
 
 
-def mcp_asks_wording(exception, unread_names, bypass_off, flag_bypass):
+def mcp_asks_wording(exception, unread_names, bypass_off, flag_bypass, *, uncertain_acceptance=False):
     suffix, note = MCP_EXCEPTIONS.get(exception, ("", ""))
     if flag_bypass:
         join = ", or " if exception else ", except "
         condition = f"after you trust the folder if you {FLAG_BYPASS}"
+        if uncertain_acceptance:
+            condition += " and Claude Code loads the saved acceptance"
         suffix += join + condition
         note += join + condition.replace("`", "")
     if not unread_names:
@@ -386,11 +388,13 @@ def plugin_advice(plugin, label, file):
             "If the plugin still loads, check which settings enable it.")
 
 
-def plugin_hooks(turned_on, entries, files, scopes, coverage, http_inputs):
+def plugin_hooks(turned_on, entries, files, scopes, coverage, http_inputs, settings_that_may_not_load):
     found, gaps, labels = [], [], {}
     readable = [entry for entry in turned_on if entry["facts"].get("install_folder")]
     flags = [entry for entry in entries if "disable_all_hooks" in entry["facts"]]
-    off = flags[-1]["source"] if flags and flags[-1]["facts"]["disable_all_hooks"] is True else None
+    off = None
+    if flags and flags[-1]["facts"]["disable_all_hooks"] is True and flags[-1]["source"] not in settings_that_may_not_load:
+        off = flags[-1]["source"]
     for number, entry in enumerate(readable, 1):
         source, plugin = f"plugin-{number}", entry["facts"]["plugin"]
         folder = entry["facts"]["install_folder"]
@@ -424,5 +428,6 @@ def plugin_hooks(turned_on, entries, files, scopes, coverage, http_inputs):
         if programs or unlisted:
             labels[f"{source}-bin"] = f"bin/ {copy}"
     switches = [entry for entry in entries if "disable_all_hooks" in entry["facts"]]
-    gaps.extend(resolve([*switches, *found], True, http_inputs=http_inputs))
+    gaps.extend(resolve([*switches, *found], True, http_inputs=http_inputs,
+                        settings_that_may_not_load=settings_that_may_not_load))
     return found, gaps, labels

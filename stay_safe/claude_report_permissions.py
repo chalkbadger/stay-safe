@@ -582,7 +582,7 @@ def mode_omission(source, discovered, explains_auto, offer_edit):
             "observations": observations, "facts": {}}
 
 
-def read_risk(entry, state, mode, check):
+def read_risk(entry, state, mode, check, sandbox_dependencies, mode_dependencies=()):
     opening = ("Unsandboxed Bash and programs it starts can reach any file your account can, "
                "including home files and credentials in `~/.ssh`, `~/.aws` and `.env` files.")
     title = "Unsandboxed Bash commands can read your credentials and change or delete your files."
@@ -592,6 +592,8 @@ def read_risk(entry, state, mode, check):
     return {"rule": READS, "entry": entry, "incidents": list(READ_INCIDENTS), "title": title,
             "explanation": f"{opening} {read_why()}", "_export_notes": tuple(filter(None, (mode or AUTO_CONDITION, sandbox, writes))),
             "_conditions": context, "advice": read_what(),
+            "_sandbox_dependencies": sandbox_dependencies,
+            "_settings_dependencies": [*sandbox_dependencies, *mode_dependencies],
             **({"check": check} if check else {})}
 
 
@@ -609,11 +611,11 @@ def selected_default_risks(entries, gaps, competing_rules, built_in_auto):
             entries[anchor] = {"id": anchor, "source": source, "name": "permissions.defaultMode", "kind": "setting",
                                "observations": ["absent"], "facts": {}}
         if state:
-            sandbox_risks = [read_risk(entry, state, "", SELECTED_READ_CHECK),
-                             *process_risks(entry, (source,), competing_rules)]
             dependencies = unsandboxed_dependencies((source,), entries, gaps)
-            for risk in sandbox_risks:
+            processes = process_risks(entry, (source,), competing_rules)
+            for risk in processes:
                 risk["_settings_dependencies"] = dependencies
+            sandbox_risks = [read_risk(entry, state, "", SELECTED_READ_CHECK, dependencies), *processes]
             for risk in mode_risks:
                 if risk["rule"] == PLUGIN_INSTALLS.id:
                     risk["_settings_dependencies"] = dependencies
@@ -666,7 +668,8 @@ def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, proje
         sources = list(discovered_files) if discovered_files else [entry["source"]]
         state = unsandboxed(sources, entries, gaps)
         project_auto = [project_modes[0]["source"]] if discovered_auto and project == "auto" else []
-        sandbox_dependencies = unsandboxed_dependencies(sources, entries, gaps) + project_auto
+        sandbox_dependencies = unsandboxed_dependencies(sources, entries, gaps)
+        read_dependencies = sandbox_dependencies + project_auto
         mode = entry["observations"][0] if entry["name"] == "permissions.defaultMode" else built_in
         if state:
             notes = []
@@ -684,13 +687,12 @@ def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, proje
                 if not restated:
                     notes.append(READ_CHECKS["version"])
             notes.append(READ_CHECKS.get(state, ""))
-            risk = read_risk(entry["id"], state, READ_MODES[mode], " ".join(filter(None, notes)))
-            risk["_settings_dependencies"] = sandbox_dependencies
-            risks.append(risk)
+            risks.append(read_risk(entry["id"], state, READ_MODES[mode], " ".join(filter(None, notes)),
+                                   sandbox_dependencies, project_auto))
             if mode != "bypassPermissions":
                 processes = process_risks(entry["id"], sources, competing_rules)
                 for risk in processes:
-                    risk["_settings_dependencies"] = sandbox_dependencies
+                    risk["_settings_dependencies"] = read_dependencies
                 risks += processes
         mode_anchor = f"{user}:permissions.defaultMode" if discovered_auto and not user_mode else entry["id"]
         mode_risks = []
@@ -710,7 +712,7 @@ def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, proje
             entries[mode_anchor] = {"id": mode_anchor, "source": user, "name": "permissions.defaultMode",
                                     "kind": "setting", "observations": ["absent"], "facts": {}}
         for risk in mode_risks:
-            dependencies = sandbox_dependencies if risk["rule"] == PLUGIN_INSTALLS.id else project_auto
+            dependencies = read_dependencies if risk["rule"] == PLUGIN_INSTALLS.id else project_auto
             if dependencies:
                 risk.setdefault("_settings_dependencies", []).extend(dependencies)
         risks += mode_risks

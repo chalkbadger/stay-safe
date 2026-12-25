@@ -63,3 +63,37 @@ class ClaudeBypassLaunchSettingsTests(DirectLaunchCase):
                     self.assertNotIn("rejects", finding["explanation"])
                 else:
                     self.assertNotIn(f"`permissions.{BLOCK}`", finding["explanation"])
+
+    # Why: #1496
+    def test_uncertain_saved_acceptance_keeps_the_launch_link_and_mcp_exception_until_repaired(self):
+        (self.project / "Makefile").write_text(f"check:\n\tclaude {CLAUDE_OPTION} -p fixture\n", encoding="utf-8")
+        (self.project / ".mcp.json").write_text('{"mcpServers":{"fixture":{"command":"offline-fixture-server"}}}',
+                                               encoding="utf-8")
+        path = self.home / ".claude" / "settings.json"
+        settings = {"skipDangerousModePermissionPrompt": True, "permissions": {"defaultMode": "default"}}
+        note = "Claude Code may not load this settings file."
+        for uncertain in (True, False):
+            if uncertain:
+                settings["sandbox"] = {"network": {"httpProxyPort": None}}
+            else:
+                del settings["sandbox"]
+            path.write_text(json.dumps(settings), encoding="utf-8")
+            markdown = self.scan("markdown")
+            self.assertEqual(markdown.returncode, 2 if uncertain else 0)
+            report = json.loads(self.scan("json").stdout)
+            server = self.assert_finding(report, "configured_program", "mcp-1:mcpServers.fixture")
+            launch = self.assert_finding(report, RULE, "project-Makefile:launch-1")
+            self.assertIn(LOCATION, launch["explanation"])
+            self.assertIn(f"Remove `{CLAUDE_OPTION}`", launch["advice"])
+            self.assertEqual(bool(self.findings_for_rule(report, BACKGROUND)), not uncertain)
+            setup = section(markdown.stdout, "Claude Code setup")
+            with self.subTest(uncertain=uncertain, surface="setup"):
+                self.assertRegex(setup, r"\[project launch \d+\]\(#claude-code-finding-\d+\)")
+                self.assertIn("can start without asking once you trust the folder", setup)
+                if uncertain:
+                    self.assertIn("if Claude Code loads this file", setup)
+            with self.subTest(uncertain=uncertain, surface="finding"):
+                self.assertIn(f"except after you trust the folder if you start Claude Code with `{CLAUDE_OPTION}`",
+                              server["explanation"])
+                self.assertEqual(note in server.get("state_note", ""), uncertain)
+                self.assertEqual(markdown.stdout.count(note), int(uncertain))
