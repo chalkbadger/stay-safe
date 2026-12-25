@@ -86,8 +86,9 @@ class ScheduledLaunchTests(DirectLaunchCase):
                                  f"Remove `{CODEX_OPTION}`"):
                     self.assertIn(expected, markdown)
                 self.assertEqual(markdown.count(SCHEDULER_SCOPE), 1)
-                finding_section = markdown.split(" findings" if agent == "claude" else "## Findings", 1)[1]
-                self.assertIn(SCHEDULER_SCOPE, finding_section.split("not checked" if agent == "claude" else "## Not checked", 1)[0])
+                heading = "## Claude Code findings" if agent == "claude" else "## Findings"
+                end = "## Claude Code not checked" if agent == "claude" else "## Not checked"
+                self.assertIn(SCHEDULER_SCOPE, markdown.split(heading, 1)[1].split(end, 1)[0])
                 sarif = self.scan("linux", agent, "sarif")["runs"][0]
                 result, = [item for item in sarif["results"] if item["ruleId"] == RULE]
                 self.assertIn(finding["entry"], result["locations"][0]["logicalLocations"][0]["fullyQualifiedName"])
@@ -99,8 +100,10 @@ class ScheduledLaunchTests(DirectLaunchCase):
             headline = "Line 2 of `~/.config/systemd/user/daily.service` can start Codex with checks off."
             for agent in ("codex", "claude"):
                 with self.subTest(mixed_agent=agent):
-                    self.check_mixed_markdown(self.scan("linux", agent, "markdown"),
-                                              agent, headline, CODEX_OPTION)
+                    markdown = self.scan("linux", agent, "markdown")
+                    detail = self.check_mixed_markdown(markdown, agent, headline, CODEX_OPTION)
+                    self.assertIn(SCHEDULER_SCOPE, detail)
+                    self.assertEqual(markdown.count(SCHEDULER_SCOPE), 1)
         finally:
             recipe.unlink()
         service.write_text(SERVICE.replace(CODEX_OPTION, ""), encoding="utf-8")
@@ -130,6 +133,8 @@ class ScheduledLaunchTests(DirectLaunchCase):
                 self.assertIn(f"Key `ProgramArguments` in `~/Library/LaunchAgents/{name}.plist`",
                               finding["explanation"])
                 self.assertIn("The LaunchAgent file specifies a schedule.", finding["explanation"])
+                self.assertIn(SCHEDULER_SCOPE, finding["explanation"])
+                self.assertEqual(report["inspection_gaps"], [])
                 self.assertIn(f"Remove `{CLAUDE_OPTION}` from this launch and scan again.", finding["advice"])
                 self.assertIn("permissions.disableBypassPermissionsMode", finding["advice"])
                 recipe = self.project / "Makefile"
@@ -141,6 +146,8 @@ class ScheduledLaunchTests(DirectLaunchCase):
                             markdown = self.scan("darwin", agent, "markdown")
                             detail = self.check_mixed_markdown(markdown, agent, headline, CLAUDE_OPTION)
                             self.assertIn("`ProgramArguments` in `~/Library/LaunchAgents/`.", detail)
+                            self.assertIn(SCHEDULER_SCOPE, detail)
+                            self.assertEqual(markdown.count(SCHEDULER_SCOPE), 1)
                             control = ('An administrator can set `permissions.disableBypassPermissionsMode` to '
                                        '`"disable"` in managed settings to turn off Claude Code\'s bypass mode.')
                             self.assertEqual(markdown.count(control), 1)

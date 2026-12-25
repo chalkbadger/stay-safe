@@ -200,13 +200,16 @@ class HookInstructionLaunchTests(DirectLaunchCase):
             for path in (script.as_posix(), "~/.claude/hooks/guard.sh"):
                 for invocation in ("{}", "bash {}"):
                     with self.subTest(root=root, path=path, invocation=invocation):
-                        self.write(root, ".claude/settings.json", hooks(
-                            SessionStart=[command(invocation.format(path))]))
+                        self.write(root, ".claude/settings.json", {
+                            "permissions": {"defaultMode": "default"},
+                            **hooks(SessionStart=[command(invocation.format(path))]),
+                        })
                         status, scan, opened = self.observed_scan("claude")
                         self.assertEqual((status, scan["inspection_gaps"]), (0, []))
                         self.assertEqual(opened, [])
                         self.assertFalse(any(risk["rule"] == RULE for risk in scan["risks"]))
-            (root / ".claude/settings.json").unlink()
+            if root == self.home:
+                self.write(root, ".claude/settings.json", {"permissions": {"defaultMode": "default"}})
 
     # Why: #1466, #1545
     def test_hook_scripts_without_a_root_give_gaps_and_stay_unopened(self):
