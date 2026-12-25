@@ -245,12 +245,16 @@ def fixture_pythonpath(source=ROOT):
 @cache
 def scan_bytecode_cache(module_name):
     cache_dir = tempfile.TemporaryDirectory(prefix=f"stay-safe-{module_name.rsplit('.', 1)[-1]}-")
+    warm_scan_bytecode(ROOT, cache_dir.name)
+    return cache_dir
+
+
+def warm_scan_bytecode(checkout, cache_directory):
     warm_imports = "import sys; sys.path.append(sys.argv[1]); import unittest.mock; import stay_safe.cli"
     subprocess.run(
-        [sys.executable, "-I", "-S", "-X", f"pycache_prefix={cache_dir.name}", "-c", warm_imports, str(ROOT)],
-        cwd=cache_dir.name, check=True, timeout=60,
+        [sys.executable, "-I", "-S", "-X", f"pycache_prefix={cache_directory}", "-c", warm_imports, str(checkout)],
+        cwd=cache_directory, check=True, timeout=60,
     )
-    return cache_dir
 
 
 def run_checkout(checkout, *args, cwd, env=None, user=None):
