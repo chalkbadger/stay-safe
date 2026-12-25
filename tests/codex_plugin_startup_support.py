@@ -81,7 +81,6 @@ class CodexStartupCase(ConfigCase):
         config = PLUGIN / "hooks" / "hooks.json"
         self.assertTrue(config.is_file(), "The Stay Safe Codex plugin does not register a startup hook")
         hooks = json.loads(config.read_bytes())["hooks"]
-        self.assertEqual(set(hooks), {"SessionStart"})
         group, = hooks["SessionStart"]
         self.assertEqual(group["matcher"], "startup")
         hook, = group["hooks"]

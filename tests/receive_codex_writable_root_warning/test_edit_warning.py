@@ -1,5 +1,5 @@
 import json
-from pathlib import Path
+import os
 import shlex
 import subprocess
 import sys
@@ -46,21 +46,28 @@ class CodexEditWarningCase(ConfigCase):
              if group.get("matcher") == "apply_patch"), None,
         )
 
-    def call(self, patch, session="fixture-session", tool="apply_patch"):
+    def call(self, patch, session="fixture-session", tool="apply_patch", python=None):
         group = self.handler()
         # On the before commit, the plugin emits no reply for an edit.
         if group is None:
             return {}
         hook, = group["hooks"]
         command = shlex.split(hook["command"])
+        self.assertEqual(command[:-1], ["python3", "-I", "-B"])
         script = command[-1].replace("${PLUGIN_ROOT}", str(PLUGIN))
         payload = json.dumps({
             "hook_event_name": "PreToolUse", "tool_name": tool, "cwd": str(self.project),
             "tool_input": {"command": f"*** Begin Patch\n{patch}\n*** End Patch"},
             "session_id": session, "tool_target_is_remote": False, "permission_mode": "default",
         })
+        if python is None:
+            python = sys.executable
+            if sys.version_info < (3, 11):
+                python = os.environ.get("STAY_SAFE_REFERENCE_PYTHON")
+                if not python:
+                    self.skipTest("Edit warning checks require Python 3.11 or later")
         result = subprocess.run(
-            [sys.executable, "-I", "-B", "-c", LOCAL_ONLY, script],
+            [python, "-I", "-B", "-c", LOCAL_ONLY, script],
             cwd=self.project, env={"HOME": str(self.home), "USERPROFILE": str(self.home),
                                    "CODEX_HOME": str(self.codex_home)},
             input=payload, text=True, encoding="utf-8", capture_output=True, timeout=5,

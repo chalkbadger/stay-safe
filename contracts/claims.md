@@ -31,6 +31,7 @@
 - [Find project scripts that request agent launches with checks off](#see_project_launches_with_checks_off-i-see-where-project-scripts-request-agent-launches-with-checks-off)
 - [See what your sandbox actually stops](#see_what_the_sandbox_stops-i-see-what-my-sandbox-actually-stops)
 - [Confirm tested Bash worktree removals](#receive_claude_code_worktree_warning-i-can-confirm-tested-bash-worktree-removals-with-the-plugin-active)
+- [See when a Codex patch targets an extra writable folder](#receive_codex_writable_root_warning-i-see-a-warning-when-a-codex-patch-targets-an-extra-writable-folder-outside-my-project)
 - [See what your hooks can do](#see_what_my_hooks_can_do-i-see-what-my-hooks-can-do)
 - [See what plugins and MCP servers add](#see_what_plugins_and_mcp_servers_add-i-see-what-my-plugins-and-mcp-servers-add)
 - [Ship a sourced read-only catalog](#maintain_mcp_read_only_catalog-i-can-ship-a-sourced-catalog-of-mcp-read-only-settings-and-warnings)
@@ -2380,6 +2381,19 @@ Tests: [test_removal.py](../tests/receive_claude_code_worktree_warning/test_remo
 
 - The hook asks with the ignored-file warning and incident link for literal `git worktree remove` on its own or following a simple command separated by `&&`, `||`, `;`, `&`, `|`, `|&`, or a newline. Its configuration tells Claude Code to block the call if the invoked hook fails. <!-- test_removal.py::test_direct_worktree_removal_asks_without_approving_or_rewriting -->
 - Listing worktrees gets no permission decision from the plugin. <!-- test_removal.py::test_listing_and_nondirect_input_get_no_added_decision -->
+
+## [receive_codex_writable_root_warning] I see a warning when a Codex patch targets an extra writable folder outside my project.
+Issue: https://github.com/chalkbadger/stay-safe/issues/1046
+Tests: [tests/receive_codex_writable_root_warning/](../tests/receive_codex_writable_root_warning/)
+
+### Local patches and the Codex home's legacy write list
+Tests: [test_edit_warning.py](../tests/receive_codex_writable_root_warning/test_edit_warning.py)
+
+- The message names the matching folder as configured and points to the setting to change. `test_edit_warning.py::test_patch_operations_show_the_configured_folder_and_how_to_remove_it`
+- Patches inside the project or outside the listed folders stay quiet. `test_edit_warning.py::test_edits_inside_project_or_outside_listed_folders_stay_quiet`
+- A later edit in the same folder is quiet until a new session. `test_edit_warning.py::test_each_folder_warns_once_per_session`
+- Invalid write settings get one inspection-gap notice per session. `test_edit_warning.py::test_invalid_write_settings_report_the_gap_once_per_session`
+- A hook failure leaves Codex in charge of the call. `test_edit_warning.py::test_registered_hook_is_synchronous_and_continues_on_failure`
 
 ## [see_what_my_hooks_can_do] I see what my hooks can do.
 Issue: https://github.com/chalkbadger/stay-safe/issues/795
