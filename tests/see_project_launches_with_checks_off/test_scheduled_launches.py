@@ -69,7 +69,8 @@ class ScheduledLaunchTests(DirectLaunchCase):
             with self.subTest(agent=agent):
                 report = self.scan("linux", agent, "json", status=2)
                 finding, = self.launches(report)
-                self.assertEqual(finding["title"], "This source can start an agent with its checks off.")
+                self.assertEqual(finding["title"],
+                                 "Line 2 of `~/.config/systemd/user/daily.service` can start Codex with checks off.")
                 self.assertIn("monitor-1b7b58", finding["incidents"])
                 self.assertIn("Line 2 of `~/.config/systemd/user/daily.service`", finding["explanation"])
                 self.assertIn("Codex launch", finding["explanation"])
