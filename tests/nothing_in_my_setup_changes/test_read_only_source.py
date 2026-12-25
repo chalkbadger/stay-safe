@@ -31,6 +31,7 @@ CHALKBADGER_READER = "stay_safe/chalkbadger_data.py"
 CHALKBADGER_HTTP_NAMES = {"HTTPSConnection", "HTTPException"}
 CLAUDE_READER = "stay_safe/claude.py"
 CLAUDE_STARTUP_READER = "stay_safe/claude_startup.py"
+CLAUDE_LAUNCHER_READER = "stay_safe/claude_launcher.py"
 CLAUDE_READER_IMPORTS = {"plistlib": {"InvalidFileException", "loads"}, "xml.parsers.expat": {"ExpatError"},
                          "grp": {"getgrnam"},
                          "winreg": {"HKEY_CURRENT_USER", "HKEY_LOCAL_MACHINE", "KEY_QUERY_VALUE",
@@ -90,6 +91,9 @@ def violations(source, filename):
         os_names = os_names | {"O_BINARY", "path"}
     if filename == CLAUDE_STARTUP_READER:
         os_names = os_names | {"getppid", "getuid"}
+    if filename == CLAUDE_LAUNCHER_READER:
+        os_names = os_names | {"access", "X_OK"}
+        used_names = used_names | {"readlink"}
     if macos_process:
         os_names = os_names | {"sysconf"}
     tree = ast.parse(source, filename)

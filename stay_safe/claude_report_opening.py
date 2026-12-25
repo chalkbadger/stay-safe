@@ -8,7 +8,8 @@ from .claude_report_context import HARNESS, series
 from .claude_report_finding_text import heading_id, NO_UNSANDBOXED, READ_MODES, READ_SANDBOX_CHECK, READS
 
 
-GROUP_LABELS = ("Known worm commands", "Shell commands and permission mode", "Network access", "Programs Claude Code starts")
+GROUP_LABELS = ("Known worm commands", "Shell commands and permission mode", "Network access", "Programs Claude Code starts",
+                "Claude Code release advisory")
 NOTE = ("*Before you change anything:* Claude Code combines settings from several files, and a `--permission-mode` "
         "flag or managed settings can override yours. If you change a setting, run stay-safe again.")
 

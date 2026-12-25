@@ -5,7 +5,7 @@ import re
 import stat
 import sys
 
-from . import chalkbadger_data, claude_report, claude_skills, claude_startup
+from . import chalkbadger_data, claude_report, claude_skills, claude_startup, mcp_advisories
 from .codex import REQUIREMENTS_FILE, codex_home_override, public_name, read_system_requirements, user_home
 from .git_objects import metadata
 from .instructions import read_instruction, read_instructions
@@ -450,7 +450,7 @@ def claude_instructions():
 
 
 def claude_run(home, label, status, path, local_gaps, project_gap, required, has_mcp=False, has_local=False,
-               root_gap=None, root=None, skill_entries=(), skill_gaps=()):
+               root_gap=None, root=None, skill_entries=(), skill_gaps=(), check_launcher=True, advisories=None):
     paths, scopes, files, gaps = [], [], {}, list(skill_gaps)
     if status == "directory":
         paths, scopes, files = [home / "settings.json"], ["user"], {"settings-1": f"{label}/settings.json"}
@@ -476,7 +476,8 @@ def claude_run(home, label, status, path, local_gaps, project_gap, required, has
                                  plugin_home=(home if status == "directory" else None, label),
                                  mcp_files=mcp_files + parents, instructions=instructions, account_file=account_file(home),
                                  has_local=has_local, memory_project=memory_project,
-                                 unloaded_settings=unloaded, skill_entries=skill_entries, project_entries=launches), files
+                                 unloaded_settings=unloaded, skill_entries=skill_entries, project_entries=launches,
+                                 check_launcher=check_launcher, advisories=advisories), files
 
 
 def claude_skill_roots(home=None):
@@ -501,16 +502,16 @@ def claude_skill_roots(home=None):
             break
 
 
-def discover_runs(args, agents):
+def discover_runs(args, agents, *, check_launcher=True, advisories=None):
     if agents == ["codex"]:
-        return [codex_run(args)]
+        return [codex_run(args, advisories=advisories)]
     if os.environ.get("CLAUDE_CODE_REMOTE") == "true":
         path = Path(".claude/settings.json")
         files = {"settings-1": str(path)}
-        runs = [codex_run(args)] if "codex" in agents or args.workspace is not None else []
+        runs = [codex_run(args, advisories=advisories)] if "codex" in agents or args.workspace is not None else []
         skill_entries, skill_gaps = claude_skills.inspect(claude_skill_roots())
         report = claude_report.inspect([path], discovered=True, scopes=["project"], discovered_files=files, cloud=True,
-                                       skill_entries=skill_entries, gaps=skill_gaps)
+                                       skill_entries=skill_entries, gaps=skill_gaps, advisories=advisories)
         return [*runs, (report, files)]
     home, label, status = claude_home()
     skill_entries, skill_gaps = claude_skills.inspect(claude_skill_roots(home if status == "directory" else None))
@@ -532,12 +533,13 @@ def discover_runs(args, agents):
         if args.workspace is None and (status == "directory" or found_project) and not codex_home_override():
             codex, _ = codex_home()
             include_codex = codex is not None and directory_status(codex) != "missing"
-    runs = [codex_run(args)] if include_codex else []
+    runs = [codex_run(args, advisories=advisories)] if include_codex else []
     if include_claude:
         required = bool(agents) or configured or status != "missing"
         runs.append(claude_run(home, label, status, path, local_gaps, project_gap, required, has_mcp,
                                has_local=has_local, root_gap=root_gap, root=root,
-                               skill_entries=skill_entries, skill_gaps=skill_gaps))
+                               skill_entries=skill_entries, skill_gaps=skill_gaps,
+                               check_launcher=check_launcher, advisories=advisories))
     return runs
 
 
@@ -597,6 +599,7 @@ def main(argv=None):
                         help="Check this coding agent; repeat for both. With no files selected, inspect the agent folders found.")
     parser.add_argument("--format", choices=("markdown", "json", "sarif"),
                         help="Choose the report format.")
+    parser.add_argument("--mcp-advisories", metavar="FILE", help="Check MCP packages against local advisories.")
     data = parser.add_mutually_exclusive_group()
     data.add_argument("--data", metavar="FILE", help="Match MCP packages against a local chalkbadger data file.")
     data.add_argument("--fetch-data", action="store_true",
@@ -633,15 +636,16 @@ def main(argv=None):
         parser.exit(1, "--workspace checks Codex settings only.\n")
     if args.rules and "claude" in agents:
         parser.exit(1, "--rules reads Codex files only.\n")
+    advisories = mcp_advisories.load(args.mcp_advisories)
     if args.config or args.rules:
         paths = [Path(p) for p in args.config or []]
         if "claude" in agents:
             hosted = os.environ.get("CLAUDE_CODE_REMOTE") == "true"
-            runs = [(claude_report.inspect(paths, hosted=hosted), {})]
+            runs = [(claude_report.inspect(paths, hosted=hosted, advisories=advisories), {})]
         else:
-            runs = [codex_run(args)]
+            runs = [codex_run(args, advisories=advisories)]
     else:
-        runs = discover_runs(args, agents)
+        runs = discover_runs(args, agents, check_launcher=not startup_summary, advisories=advisories)
     chalkbadger_data.check(runs, selected=args.data, download=args.fetch_data)
     status = 2 if any(result["inspection_gaps"] for result, _ in runs) else 0
     if startup_summary:
@@ -697,7 +701,7 @@ def closing_line(runs, format_name):
     return f"{' and '.join(parts)}. See {listed} in the report.\n"
 
 
-def codex_run(args):
+def codex_run(args, *, advisories=None):
     paths = [Path(p) for p in args.config or []]
     rules = Path(args.rules[0]) if args.rules else None
     defaults = not args.config and not args.rules
@@ -746,4 +750,4 @@ def codex_run(args):
                    check_header_credentials=args.check_header_credentials,
                    managed_hooks_source=managed_hooks_source, instruction_home=instruction_home,
                    system_requirements=requirements, mcp_allowlist=mcp_allowlist, legacy_config=legacy_config,
-                   system_policy_folder=system_policy_folder), files
+                   system_policy_folder=system_policy_folder, advisories=advisories), files

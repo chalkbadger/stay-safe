@@ -276,8 +276,25 @@ def cached_checkout_package(cache_directory, checkout):
     return Path(cache_directory) / path.lstrip(os.sep) / "stay_safe"
 
 
+SCAN_TIMEOUT = 10
+
+
+def scan_can_fork(cwd, overrides):
+    if (not hasattr(os, "fork") or os.environ.get("STAY_SAFE_TEST_REAL_SUBPROCESS") == "1"
+            or any(key.startswith(("PYTHON", "LC_", "LD_", "DYLD_")) for key in overrides)
+            or {"LANG", "__PYVENV_LAUNCHER__", "STAY_SAFE_TEST_NO_NETWORK", "CLAUDECODE"} & overrides.keys()):
+        return False
+    directory = Path(cwd)
+    return directory.is_dir() and not any((directory / name).exists() for name in ("stay_safe", "stay_safe.py"))
+
+
 def run_checkout(checkout, *args, cwd, env=None, user=None):
+    overrides = env or {}
+    environment = {"HOME": _TEST_HOME.name, **overrides, "PYTHONPATH": fixture_pythonpath(checkout)}
     python = [sys.executable, "-B"]
+    if checkout == ROOT and user is None and scan_can_fork(cwd, overrides):
+        from tests.scan_worker import scan
+        return scan([*python, "-m", "stay_safe", *args], cwd, environment, SCAN_TIMEOUT)
     if user is None:
         directory = checkout_bytecode_cache().name
         package = cached_checkout_package(directory, checkout)
@@ -285,8 +302,7 @@ def run_checkout(checkout, *args, cwd, env=None, user=None):
             shutil.copytree(cached_checkout_package(directory, ROOT), package)
         python.extend(("-X", f"pycache_prefix={directory}"))
     return subprocess.run([*python, "-m", "stay_safe", *args], cwd=cwd,
-                          env={"HOME": _TEST_HOME.name, **(env or {}), "PYTHONPATH": fixture_pythonpath(checkout)}, user=user,
-                          text=True, capture_output=True, timeout=10)
+                          env=environment, user=user, text=True, capture_output=True, timeout=SCAN_TIMEOUT)
 
 
 def tree_state(*roots):
@@ -450,9 +466,13 @@ def plugin_home(root, settings, hooks, plugin="convex@seed-market"):
 
 
 def run_home(home, *args, cwd=None, **env):
-    return subprocess.run([sys.executable, "-B", "-m", "stay_safe", *args], cwd=cwd or home,
-                          env={"HOME": str(home), "PYTHONPATH": fixture_pythonpath(), **env},
-                          text=True, capture_output=True, timeout=10)
+    cwd = cwd or home
+    command = [sys.executable, "-B", "-m", "stay_safe", *args]
+    environment = {"HOME": str(home), "PYTHONPATH": fixture_pythonpath(), **env}
+    if scan_can_fork(cwd, env):
+        from tests.scan_worker import scan
+        return scan(command, cwd, environment, SCAN_TIMEOUT)
+    return subprocess.run(command, cwd=cwd, env=environment, text=True, capture_output=True, timeout=SCAN_TIMEOUT)
 
 
 def cached_installs(home, plugins):
