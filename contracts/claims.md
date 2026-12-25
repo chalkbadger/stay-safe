@@ -2139,6 +2139,7 @@ Tests: [tests/see_project_launches_with_checks_off/](../tests/see_project_launch
 - In a report with Gemini and Claude Code project launches, I still see when my Claude Code user settings disable bypass mode. `test_gemini_project.py::test_gemini_launch_report_keeps_the_claude_bypass_restriction`
 - When a project also has a Gemini launch, I see the grouped VS Code task and Git hook locations with their scope. `test_gemini_project.py::test_gemini_launch_report_keeps_grouped_task_and_hook_locations`
 - In a report with Gemini and scheduled launches, I see the service, its timer, and its repair alongside the Gemini launch. `test_scheduled_launches.py::test_gemini_and_scheduled_launches_keep_their_sources_and_shared_guidance`
+- In a report with a Gemini launch, I can follow a scheduled Claude Code launch's guidance link to the shared bypass restriction. `test_scheduled_launches.py::test_scheduled_launch_links_to_the_shared_bypass_guidance_with_gemini`
 - When a Gemini project hook and a package script name the same shell script, I see the launch once with its triggers. `test_gemini_project.py::test_gemini_hook_references_show_one_shell_location_and_its_triggers`
 - I see unreadable Gemini inputs under Not checked. `test_gemini_project.py::test_gemini_unreadable_input_is_named_under_not_checked`
 - A nested instruction, a user hook and a launch mentioned inside another command give no Gemini project launch finding. `test_gemini_project.py::test_gemini_project_scan_does_not_treat_other_inputs_as_hooks_or_instructions`

@@ -2366,7 +2366,7 @@ def launch_overview_note(grouped_launches):
     return ""
 
 
-def launch_markdown(risk, number, first, target, risks, grouped):
+def launch_markdown(risk, number, first, target, risks, grouped, *, shared_bypass=False):
     lead = risk["explanation"]
     previous = risks[:number - 1]
     bypass_guide = number
@@ -2391,6 +2391,8 @@ def launch_markdown(risk, number, first, target, risks, grouped):
         step += f" See [bypass guidance](#{target(bypass_guide)})."
 
     if compact_scheduled_launch(risk, number, first):
+        if shared_bypass:
+            bypass_guide = first
         heading = launch_markdown_heading(risk, True)
         note = risk.get("_launch_compact_note", risk["_launch_reference_note"])
         lead = f"**{heading}**{note}"
@@ -2528,7 +2530,8 @@ def markdown(report, files=None, *, launch_context=None):
             kind = ("instruction file" if risk["entry"].startswith(INSTRUCTION_SOURCE.format(""))
                     else "project file")
             configured = risk["_launch_flags"]
-            lead, how, step = launch_markdown(risk, number, first_launch, launch_target, risks, grouped_launches)
+            lead, how, step = launch_markdown(risk, number, first_launch, launch_target, risks,
+                                              grouped_launches, shared_bypass=compact_launches)
         elif risk["rule"] == MANAGED_SETTINGS_MODE.id:
             kind = "policy access"
         else:
