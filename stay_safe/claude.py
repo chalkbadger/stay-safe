@@ -243,6 +243,10 @@ def open_folder(name, parent=None):
     return os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY, dir_fd=parent)
 
 
+def folder_entry_metadata(name, folder):
+    return os.stat(name, dir_fd=folder, follow_symlinks=False) if isinstance(folder, int) else (folder / name).lstat()
+
+
 def close_folder(folder):
     if os.name != "nt":
         os.close(folder)
@@ -410,7 +414,7 @@ def read_managed_document(source, path, directory, *, optional=True, system=None
 
 def read_managed_mcp_metadata(path, directory):
     try:
-        info = os.stat(path.name, dir_fd=directory, follow_symlinks=False)
+        info = folder_entry_metadata(path.name, directory)
     except FileNotFoundError:
         return None
     except OSError as error:

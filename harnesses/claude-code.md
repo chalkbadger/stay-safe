@@ -175,6 +175,19 @@ does not open memory files or the directories they name.
 [Outside-reads block]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings-reference.md#L1060
 [Settings precedence]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings.md#L222-L236
 
+## Skill frontmatter
+
+[Claude Code skills](https://code.claude.com/docs/en/skills.md#frontmatter-reference)
+can set `context: fork` and define hooks in `SKILL.md`. See the
+[forked skill hook rule](../docs/rules.md#forked_skill_hooks) for the reported runtime behavior.
+
+Discovery checks `skills/<name>/SKILL.md` in the Claude Code home and
+`.claude/skills/<name>/SKILL.md` from the starting folder up to the Git checkout
+root when known. It recognizes literal `context` values and block-style hook definitions.
+Unsupported frontmatter, unreadable files, and skipped linked skills give inspection gaps.
+Skills below the starting folder, skills in a linked worktree's main checkout,
+and plugin skills are outside this check. Scans with `--config` omit skill discovery.
+
 ## What changed
 
 This comparison covers the Claude Code docs update from `161fdcb` to `cd01e4e`.

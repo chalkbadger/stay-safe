@@ -28,8 +28,9 @@ from . import chalkbadger_data, codex_instructions, codex_permissions
 from . import mcp_read_only, mcp_read_only_warnings
 from .codex_rules import UNBALANCED, UNBALANCED_WITHHELD, UNBALANCED_WITHHELD_MANY, UNCHECKED_RULE_LINES, other_files, read_file as read_rules
 from .instructions import HIDDEN_TEXT_ADVICE, unreviewed_program_explanation
-from .rules import (BRANCH_INCIDENT, CLAUDE_STARTUP, DELETES, DOCKER_SOCKET_INCIDENT, HIDDEN_INSTRUCTION, INSTRUCTED_NETWORK, KUBERNETES_MCP,
-                    LEGACY_CREDENTIAL_READS, MANAGED_SETTINGS_MODE, PROFILE_CREDENTIAL_READS, SOCKETS,
+from .rules import (BRANCH_INCIDENT, CLAUDE_STARTUP, DELETES, DOCKER_SOCKET_INCIDENT, FORKED_SKILL_HOOKS,
+                    HIDDEN_INSTRUCTION, INSTRUCTED_NETWORK, KUBERNETES_MCP, LEGACY_CREDENTIAL_READS,
+                    MANAGED_SETTINGS_MODE, PROFILE_CREDENTIAL_READS, SOCKETS,
                     MCP_READ_ONLY_WARNING, MODEL_GATEWAY, PLUGIN_INSTALLS, PUSHES, SANDBOX_OFF_EXPLANATION,
                     SANDBOX_REQUIREMENTS_INCIDENT, UNREVIEWED_PROGRAM, WORKSPACE_WRITES,
                     check_citations, cite, evaluate, ruled_out)
@@ -1958,7 +1959,7 @@ GROUPS = (
       "global_instructions_writable", "unenforced_push_instruction", "unenforced_database_instruction",
       "unenforced_env_instruction", "unenforced_edit_instruction", "unenforced_delete_instruction",
       "parent_instruction_file", "external_instruction_import", "hidden_instruction_text", "unreviewed_program_instruction",
-      "project_auto_memory_directory",
+      "project_auto_memory_directory", FORKED_SKILL_HOOKS.id,
       "auto_mode_peer_messages",
       "sandbox_docker_socket", "sandbox_unix_socket", "sandbox_excluded_commands", "sandbox_broad_writes", "saved_approval", "sandbox_fallback",
       "sandbox_shell_prefix", "writable_managed_settings", "user_writable_managed_settings", "legacy_windows_managed_settings",
@@ -2515,7 +2516,7 @@ def sarif_run(report):
                 descriptor["helpUri"] = url
             rules[rule] = descriptor
         location = {"logicalLocations": [{"fullyQualifiedName": risk["entry"]}]}
-        fields = (("explanation", "advice") if rule in (CLAUDE_STARTUP.id, DELETES.id, PLUGIN_INSTALLS.id, PUSHES.id)
+        fields = (("explanation", "advice") if rule in (CLAUDE_STARTUP.id, DELETES.id, FORKED_SKILL_HOOKS.id, PLUGIN_INSTALLS.id, PUSHES.id)
                   else ("explanation", "workspace_trust", "state_note"))
         if risk["entry"] in report.get("_hooks", {}):
             fields += ("check",)

@@ -204,6 +204,15 @@ UNREVIEWED_PROGRAM = Rule("unreviewed_program_instruction",
                           ("injection-c1edfa",))
 
 
+FORKED_SKILL_HOOKS = Rule(
+    "forked_skill_hooks",
+    "Claude Code 2.1.357 was reported to skip hooks in a skill's frontmatter when it runs with `context: fork`.",
+    ("hook-425cfa",),
+    "Move the guard to hooks in Claude Code settings. For a restriction that must hold, use `permissions.deny` "
+    "for tool calls or `sandbox.filesystem.denyRead` to restrict sandboxed file reads.",
+)
+
+
 PROJECT_MEMORY = Rule("project_auto_memory_directory",
                       "Project settings configure a Claude Code auto memory directory.", ("memory-67d832",))
 
@@ -289,6 +298,7 @@ RULES = (
     EXTERNAL_IMPORT,
     HIDDEN_INSTRUCTION,
     UNREVIEWED_PROGRAM,
+    FORKED_SKILL_HOOKS,
     PROJECT_MEMORY,
     PEERS,
     HOSTS,
