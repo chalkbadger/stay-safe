@@ -20,7 +20,7 @@ class ReferencedScriptTests(DirectLaunchCase):
         cases = (
             ("scripts/package.sh", "#!/bin/sh\nclaude {option} " + SOURCE_MARKER, "Line 2",
              "Claude Code", CLAUDE_OPTION),
-            ("scripts/make.sh", "#!/bin/bash\n\necho ready; gemini {option}", "Line 3", "Gemini CLI", "--yolo"),
+            ("scripts/make.sh", "#!/bin/bash\necho one \\\n  two\ngemini {option}", "Line 4", "Gemini CLI", "--yolo"),
         )
         for agent in ("codex", "claude"):
             for name, template, position, tool, option in cases:
@@ -54,6 +54,23 @@ class ReferencedScriptTests(DirectLaunchCase):
                 for name in (*refs, "second.sh"):
                     self.assertTrue(any(f"Project launch check for `{name}`" in line for line in not_checked),
                                     (name, not_checked))
+
+    # Why: #1401
+    def test_unsupported_shell_syntax_names_the_file_and_line_in_both_scanners(self):
+        (self.project / "Makefile").write_text("check:\n\t./run.sh\n", encoding="utf-8")
+        script = self.project / "run.sh"
+        launch = f"claude {CLAUDE_OPTION}\n"
+        cases = (
+            ("here-document", f"echo ready\ncat <<EOF\n{launch}EOF\n{launch}", "Line 2"),
+            ("incomplete quote", f'echo ready\necho ready\necho "start\n{launch}', "Line 3"),
+        )
+        for agent in ("codex", "claude"):
+            for syntax, text, position in cases:
+                with self.subTest(agent=agent, syntax=syntax):
+                    script.write_text(text, encoding="utf-8")
+                    self.assertEqual(self.findings(agent, status=2), [])
+                    markdown = self.scan_project(agent, "markdown", status=2)
+                    self.assertRegex(markdown, rf"Not checked[^\n]*`run\.sh`[^\n]*{position}\b")
 
     # Why: #1401
     def test_references_through_links_give_gaps_without_launch_findings(self):
