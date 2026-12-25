@@ -819,6 +819,8 @@ def markdown(report, files=None):
     conditions = SharedConditions()
     hooks = report.get("_hooks", {})
     for number, risk in enumerate(risks, 1):
+        if mode := risk.get("_mode"):
+            conditions.add(mode, risk["entry"].partition(":")[0], number)
         if risk["rule"] in ("configured_program", "network_access") and risk["entry"] in hooks:
             for condition in hook_conditions(hooks[risk["entry"]]):
                 conditions.add("hook", condition, number)
@@ -837,8 +839,6 @@ def markdown(report, files=None):
                                          sandbox_edit_path=sandbox_edit_path,
                                          change_reference=change_references.get(number))
         step = conditions.bash_advice(step, number)
-        if mode := risk.get("_mode"):
-            conditions.add(mode, source, number)
         if multiple_settings and (allowance := risk.get("_allowance")):
             title = risk["_title_template"].format(allowance=f"{allowance} in `{files.get(source, source)}`")
         if "workspace_trust" in risk and not from_mcp_file(risk["entry"]):
@@ -896,7 +896,7 @@ def markdown(report, files=None):
         overview.append("")
         lines[after_counts:after_counts] = ["## What Claude can do without asking you", "",
                                             *conditions.opening(files, multiple_settings, sandbox_paragraphs,
-                                                                report["catalog"], sandbox_edit_path),
+                                                                report["catalog"], sandbox_edit_source),
                                             *overview,
                                             *change_lines]
     if gaps:
