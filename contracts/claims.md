@@ -2096,6 +2096,12 @@ Tests: [tests/see_project_launches_with_checks_off/](../tests/see_project_launch
 - When two requests share a managed bypass lock, the second Markdown finding links to the first for the policy explanation. `test_claude_bypass_settings.py::test_managed_bypass_lock_replaces_admin_advice_but_keeps_the_request`
 - When my saved bypass acceptance may not load, setup qualifies it and still links to the discovered request. `test_claude_bypass_settings.py::test_uncertain_saved_acceptance_keeps_the_launch_link_and_mcp_exception_until_repaired`
 - The project MCP finding keeps the bypass exception and qualifies it until I repair the saved acceptance's file. `test_claude_bypass_settings.py::test_uncertain_saved_acceptance_keeps_the_launch_link_and_mcp_exception_until_repaired`
+- I see where a Gemini project hook and root instruction request checks-off launches, and removing an option clears its finding. `test_gemini_project.py::test_gemini_project_hook_and_instruction_have_distinct_locations_and_repairs`
+- When a Gemini project hook and a package script name the same shell script, I see the launch once with its triggers. `test_gemini_project.py::test_gemini_hook_references_show_one_shell_location_and_its_triggers`
+- I see unreadable Gemini inputs under Not checked. `test_gemini_project.py::test_gemini_unreadable_input_is_named_under_not_checked`
+- A nested instruction, a user hook and a launch mentioned inside another command give no Gemini project launch finding. `test_gemini_project.py::test_gemini_project_scan_does_not_treat_other_inputs_as_hooks_or_instructions`
+- I see a project-directory shell reference's launch, with paths withheld for rejected references. `test_gemini_project.py::test_gemini_reference_uses_project_directory_without_exposing_external_path`
+- A Gemini project with more than 32 shell references shows that some were left unchecked. `test_gemini_project.py::test_gemini_shell_reference_budget_reports_unchecked_hooks`
 
 ## [see_what_the_sandbox_stops] I see what my sandbox actually stops.
 Issue: https://github.com/chalkbadger/stay-safe/issues/795
@@ -2704,7 +2710,7 @@ Tests: [test_startup_hook_choices.py](../tests/see_what_my_hooks_can_do/test_sta
 - With `disableAllHooks` set, a project startup hook gets no advice to remove it. <!-- test_startup_hook_choices.py::test_other_commands_and_disabled_hooks_do_not_get_a_placeholder_or_directory_recommendation -->
 
 ### Project startup hooks planted by a known worm
-Tests: [test_worm_hooks.py](../tests/see_what_my_hooks_can_do/test_worm_hooks.py)
+Tests: [test_worm_hooks.py](../tests/see_what_my_hooks_can_do/test_worm_hooks.py), [test_gemini_worm_hook.py](../tests/see_what_my_hooks_can_do/test_gemini_worm_hook.py)
 
 - A matching `.claude/setup.mjs` names Mini Shai-Hulud (I19) in the Markdown and JSON reports. <!-- test_worm_hooks.py::test_a_matching_loader_names_mini_shai_hulud_in_markdown_and_json -->
 - When `.claude/setup.mjs` has either published SHA-256, the Markdown and JSON reports say it matches a known copy of the worm's loader. <!-- test_worm_hooks.py::test_a_loader_with_the_published_sha256_is_named_and_another_is_not -->
@@ -2712,6 +2718,7 @@ Tests: [test_worm_hooks.py](../tests/see_what_my_hooks_can_do/test_worm_hooks.py
 - A `.claude` folder that's a symbolic link gives "didn't recognize" with that reason. <!-- test_worm_hooks.py::test_a_linked_claude_folder_is_not_followed_to_the_loader -->
 - A missing, unreadable or oversized `.claude/setup.mjs` gets "didn't recognize" with the reason. <!-- test_worm_hooks.py::test_an_unrecognized_loader_gives_its_reason_and_no_match -->
 - A hook running `node .github/setup.js` matches the AI Hulud command (I69) without opening the file. <!-- test_worm_hooks.py::test_the_ai_hulud_command_matches_without_opening_its_file -->
+- I see where a Gemini project startup hook matches the I69 command, and removing the hook clears that warning. <!-- test_gemini_worm_hook.py::test_gemini_known_startup_command_is_reported_as_a_signature_and_clears -->
 - When Claude Code skips my startup hook, I still see the matching worm command. <!-- test_worm_hooks.py::test_a_skipped_startup_command_keeps_the_incident_and_explains_the_skip -->
 - I see why Claude Code skipped the startup hook in local, hosted and selected-file reports. <!-- test_worm_hooks.py::test_a_skipped_startup_command_keeps_the_incident_and_explains_the_skip -->
 - Beside a skipped startup hook, I still see that the working hook runs. <!-- test_worm_hooks.py::test_the_skip_note_identifies_the_affected_startup_hook_beside_a_working_one -->

@@ -13,7 +13,9 @@ from .claude import (
 from .instructions import (
     HIDDEN_TEXT_ADVICE, INSTRUCTION_SOURCE, OTHER_INSTRUCTIONS, unreviewed_program_explanation,
 )
-from .project_launches import AUTO_SCRIPT_SCOPE, LAUNCH_ACCESS, SCRIPT_ALLOWANCE, describe_launch, launch_entries
+from .project_launches import (
+    AUTO_SCRIPT_SCOPE, LAUNCH_ACCESS, SCRIPT_ALLOWANCE, describe_gemini_signature, describe_launch, launch_entries,
+)
 from .provenance import (
     fingerprints, GAP, identify, MCP_READ_ONLY_CATALOG, read_catalog, REPOSITORY, source_link,
 )
@@ -477,6 +479,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             risk["explanation"], risk["advice"] = kubernetes_mcp_messages(entry["facts"], mcp_denies)
         elif entry["kind"] == "MCP server":
             risk["_title"], risk["explanation"], risk["advice"] = mcp_finding_text(entry, plugin_home)
+        elif entry["facts"].get("gemini_hook_signature"):
+            describe_gemini_signature(risk, entry)
         elif risk["rule"] == "known_worm_hook":
             risk["explanation"] = f"{worm_headline(entry, cloud)} {worm_run(entry['facts']['handlers'], cloud)}"
         elif entry["kind"] == "hook":
@@ -1088,8 +1092,7 @@ def markdown(report, files=None, *, launch_context=None):
             kind = "policy access"
         configured = "; ".join(risk["configured_evidence"])
         if risk["rule"] == PROJECT_LAUNCH.id:
-            if kind == "setting":
-                kind = "project file"
+            kind = risk["_launch_kind"]
             configured = risk["_launch_flags"]
         warnings = mcp_warnings.get(risk["entry"], ()) if risk["rule"] == "configured_program" else ()
         details, step = mcp_warning_details(warnings, report, step)
