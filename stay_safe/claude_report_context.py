@@ -15,28 +15,13 @@ PROJECT_LOCAL_GAP = (".claude/settings.local.json is present and was not inspect
 ROOT_LOCAL_GAPS = {place: f".claude/settings.local.json at the {place} was not inspected. "
                           "It can override settings in the user and shared project files."
                    for place in ("repository root", "main checkout")}
-LOCAL_SWITCH_RESULTS = {
-    True: "disableAllHooks is true.",
-    False: "disableAllHooks is false.",
-    "unset": "The file does not set disableAllHooks.",
-    "invalid": "The disableAllHooks value must be true or false.",
-    "duplicate": "The disableAllHooks key appears more than once.",
-    "unreadable": "The file could not be read as a JSON object. The check needs a regular UTF-8 file of at most 1 MiB "
-                  "with no links.",
-}
-LOCAL_SWITCH_GAPS = {state: f".claude/settings.local.json: {result} Other settings were not checked."
-                     for state, result in LOCAL_SWITCH_RESULTS.items()}
-LOCAL_SWITCH_NOTES = {
-    "skipped": "stay-safe skipped .claude/settings.local.json. It could turn these hooks off. "
-               "Rerun with --check-local-hooks from this folder to check disableAllHooks.",
-    True: "These hooks are turned off in your private local settings (disableAllHooks is true).",
-    False: "The disableAllHooks switch in your private local settings is false and does not turn these hooks off.",
-    "unset": "Your private local settings do not set disableAllHooks.",
-}
+SKIPPED_LOCAL_HOOK_NOTE = ("stay-safe skipped .claude/settings.local.json. It could turn these hooks off. "
+                           "Run stay-safe with `--agent claude --config .claude/settings.local.json` "
+                           "to inspect it separately.")
 
 
-def local_git_message(place, status, switch_gap=None):
-    previous = switch_gap or (PROJECT_LOCAL_GAP if place == "starting folder" else ROOT_LOCAL_GAPS[place])
+def local_git_message(place, status):
+    previous = PROJECT_LOCAL_GAP if place == "starting folder" else ROOT_LOCAL_GAPS[place]
     if place == "starting folder":
         previous = "In the starting folder, " + previous
     location = f"in the {place}" if place == "starting folder" else f"at the {place}"
@@ -60,8 +45,6 @@ def local_git_message(place, status, switch_gap=None):
     raw = f"{diagnosis} {previous} {step}".replace("`", "")
     lead = (f"**{diagnosis}** The contents of `.claude/settings.local.json` {location} were not inspected. "
             "Its settings can override the user and shared project files.")
-    if switch_gap:
-        lead = f"**{diagnosis}** {switch_gap}"
     return raw, (lead, step)
 
 
@@ -69,14 +52,10 @@ LOCAL_GIT_STATUSES = ("tracked", "eligible", "ignored", "unknown index", "unknow
 LOCAL_GIT = {(place, status): local_git_message(place, status)
              for place in ("starting folder", *ROOT_LOCAL_GAPS)
              for status in LOCAL_GIT_STATUSES}
-LOCAL_SWITCH_GIT = {(status, state): local_git_message("starting folder", status, message)
-                    for status in LOCAL_GIT_STATUSES for state, message in LOCAL_SWITCH_GAPS.items()}
-GIT_LOCAL_GAPS = dict([*LOCAL_GIT.values(), *LOCAL_SWITCH_GIT.values()])
+GIT_LOCAL_GAPS = dict(LOCAL_GIT.values())
 LOCAL_LOCATION_GAP = ("The location of .claude/settings.local.json could not be checked. "
                       "Repository metadata or the settings folder was inaccessible or invalid.")
-UNREAD_LOCAL_GAPS = {PROJECT_LOCAL_GAP, LOCAL_LOCATION_GAP, *ROOT_LOCAL_GAPS.values(),
-                     *(message for message, _ in LOCAL_GIT.values())}
-LOCAL_GAPS = UNREAD_LOCAL_GAPS | {*LOCAL_SWITCH_GAPS.values(), *(message for message, _ in LOCAL_SWITCH_GIT.values())}
+LOCAL_GAPS = {PROJECT_LOCAL_GAP, LOCAL_LOCATION_GAP, *ROOT_LOCAL_GAPS.values(), *GIT_LOCAL_GAPS}
 DATABASE_COMMAND_SCOPE = "direct `psql`, `mysql` or `sqlite3` commands"
 DATABASE_MCP_SCOPE = f"an explicitly named MCP `{claude.DATABASE_MCP_TOOL}` tool"
 AUTO_START_EXCEPTIONS = ("Sessions eligible for your organization's HIPAA configuration on Claude Code 2.1.285 through "

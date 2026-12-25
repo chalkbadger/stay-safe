@@ -51,54 +51,6 @@ class LocalSettingsTests(ConfigCase):
         self.check(self.sub, "repository root", "is present and was not inspected")
         self.check(self.repo, "was not inspected")
 
-    # Why: #909
-    def test_opt_in_does_not_open_copies_at_the_root_or_in_the_main_checkout(self):
-        self.git(self.repo, "init", "-q")
-        self.git(self.repo, "commit", "--allow-empty", "-qm", "fixture")
-        wt = self.home / "private-linked-tree"
-        self.git(self.repo, "worktree", "add", "--detach", str(wt))
-        self.local(self.repo)
-        script = """
-import os
-import sys
-from stay_safe.cli import main
-
-def guard(event, args):
-    if event == "open" and isinstance(args[0], (str, bytes)):
-        if os.path.basename(os.fsdecode(args[0])) == "settings.local.json":
-            raise AssertionError("opened another checkout's local settings")
-
-sys.addaudithook(guard)
-raise SystemExit(main(sys.argv[1:]))
-"""
-        for folder, role in ((self.sub, "repository root"), (wt, "main checkout")):
-            with self.subTest(role=role):
-                run = subprocess.run([sys.executable, "-B", "-c", script, "--check-local-hooks", "--format", "json"],
-                                     cwd=folder, env={"HOME": str(self.home), "PYTHONPATH": fixture_pythonpath()},
-                                     capture_output=True, text=True, timeout=10)
-                self.assertEqual(run.returncode, 2, run.stderr)
-                self.assertEqual(run.stderr, closing_line(run.stdout))
-                gap, = json.loads(run.stdout)["inspection_gaps"]
-                self.assertIn(f"at the {role} was not inspected", gap)
-                self.assertNotIn(str(self.repo), run.stdout)
-
-    # Why: #909
-    def test_an_unchecked_root_copy_still_qualifies_the_hook_failure_advice(self):
-        self.git(self.repo, "init", "-q")
-        self.local(self.repo)
-        self.local(self.sub)
-        folder = self.sub / ".claude"
-        (folder / "settings.local.json").write_text('{"disableAllHooks": false}', encoding="utf-8")
-        (folder / "settings.json").write_text(json.dumps({"hooks": {"PreToolUse": [{"hooks": [
-            {"type": "command", "command": "./check.sh", "onFailure": "block"}]}]}}), encoding="utf-8")
-        run = run_home(self.home, "--check-local-hooks", "--agent", "claude", cwd=self.sub)
-        self.assertEqual(run.returncode, 2, run.stderr)
-        self.assertIn("does not turn these hooks off", run.stdout)
-        self.assertIn("as long as hooks stay on", run.stdout)
-        self.assertIn("Other locations for `.claude/settings.local.json` remain unchecked", run.stdout)
-        self.assertIn("at the repository root", run.stdout)
-        self.assertNotIn("which stay-safe didn't read", run.stdout)
-
     # Why: #331
     def test_worktree_discovery_reports_the_unread_main_checkout_file_privately(self):
         self.git(self.repo, "init", "-q")

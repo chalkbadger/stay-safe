@@ -6,7 +6,6 @@ import stat
 import sys
 
 from . import chalkbadger_data, claude_report, claude_skills, claude_startup
-from .claude import read_local_hook_switch
 from .codex import REQUIREMENTS_FILE, codex_home_override, public_name, read_system_requirements, user_home
 from .git_objects import metadata
 from .git_local_status import status as local_git_status
@@ -291,7 +290,7 @@ def git_checkout(start):
     return worktree, gitdir, common, root, label
 
 
-def repository_local_gap(local_gaps, local_hook_state=None):
+def repository_local_gap(local_gaps):
     if sys.platform == "win32":
         return None, None
     root = None
@@ -303,10 +302,7 @@ def repository_local_gap(local_gaps, local_hook_state=None):
         worktree, gitdir, common, root, label = checkout
         if local_gaps:
             status = local_git_status(worktree, gitdir, common, start)
-            if local_hook_state in claude_report.LOCAL_SWITCH_RESULTS:
-                local_gaps[0] = claude_report.LOCAL_SWITCH_GIT[status, local_hook_state][0]
-            else:
-                local_gaps[0] = claude_report.LOCAL_GIT["starting folder", status][0]
+            local_gaps[0] = claude_report.LOCAL_GIT["starting folder", status][0]
         home = user_home()
         if root == start or (home is not None and folder_identity(root) == folder_identity(home)):
             return None, root
@@ -451,7 +447,7 @@ def claude_instructions():
     return read, gaps, memory_project
 
 
-def claude_run(home, label, status, path, local_gaps, project_gap, required, has_mcp=False, local_hook_state=None,
+def claude_run(home, label, status, path, local_gaps, project_gap, required, has_mcp=False, has_local=False,
                root_gap=None, root=None, skill_entries=(), skill_gaps=()):
     paths, scopes, files, gaps = [], [], {}, list(skill_gaps)
     if status == "directory":
@@ -477,7 +473,7 @@ def claude_run(home, label, status, path, local_gaps, project_gap, required, has
     return claude_report.inspect(paths, discovered=True, scopes=scopes, gaps=gaps, discovered_files=files,
                                  plugin_home=(home if status == "directory" else None, label),
                                  mcp_files=mcp_files + parents, instructions=instructions, account_file=account_file(home),
-                                 local_hook_state=local_hook_state, memory_project=memory_project,
+                                 has_local=has_local, memory_project=memory_project,
                                  unloaded_settings=unloaded, skill_entries=skill_entries), files
 
 
@@ -498,7 +494,7 @@ def claude_skill_roots(home=None):
             break
 
 
-def discover_runs(args, agents, *, check_local_hooks=False):
+def discover_runs(args, agents):
     if agents == ["codex"]:
         return [codex_run(args)]
     if os.environ.get("CLAUDE_CODE_REMOTE") == "true":
@@ -512,11 +508,8 @@ def discover_runs(args, agents, *, check_local_hooks=False):
     home, label, status = claude_home()
     skill_entries, skill_gaps = claude_skills.inspect(claude_skill_roots(home if status == "directory" else None))
     path, has_local, project_gap = claude_project(home if status == "directory" else None)
-    local_hook_state, local_gaps = None, []
-    if has_local:
-        local_hook_state = read_local_hook_switch() if check_local_hooks else "skipped"
-        local_gaps.append(claude_report.LOCAL_SWITCH_GAPS.get(local_hook_state, claude_report.PROJECT_LOCAL_GAP))
-    root_gap, root = repository_local_gap(local_gaps, local_hook_state)
+    local_gaps = [claude_report.PROJECT_LOCAL_GAP] if has_local else []
+    root_gap, root = repository_local_gap(local_gaps)
     if root_gap:
         local_gaps.append(root_gap)
     has_mcp = has_mcp_json()
@@ -536,7 +529,7 @@ def discover_runs(args, agents, *, check_local_hooks=False):
     if include_claude:
         required = bool(agents) or configured or status != "missing"
         runs.append(claude_run(home, label, status, path, local_gaps, project_gap, required, has_mcp,
-                               local_hook_state=local_hook_state, root_gap=root_gap, root=root,
+                               has_local=has_local, root_gap=root_gap, root=root,
                                skill_entries=skill_entries, skill_gaps=skill_gaps))
     return runs
 
@@ -590,9 +583,6 @@ def main(argv=None):
                              "Inspect this file independently; repeat for more files.")
     parser.add_argument("--check-header-credentials", action="store_true",
                         help="Check inline headers of enabled Codex HTTP servers for bearer tokens.")
-    parser.add_argument("--check-local-hooks", action="store_true",
-                        help="In local Claude Code discovery, read .claude/settings.local.json in the current folder "
-                             "for disableAllHooks only.")
     parser.add_argument("--workspace", action="append", metavar="DIR",
                         help="Compare Codex extra writable folders with this project's .codex directory.")
     parser.add_argument("--rules", action="append", metavar="FILE", help="Inspect one saved-rules file independently.")
@@ -630,9 +620,6 @@ def main(argv=None):
     agents = list(dict.fromkeys(args.agent or []))
     if startup_summary and (len(agents) != 1 or args.save or args.format):
         parser.error("A startup summary requires one agent and no other output format.")
-    if args.check_local_hooks and (args.config or args.rules or agents == ["codex"]
-                                  or os.environ.get("CLAUDE_CODE_REMOTE") == "true"):
-        parser.exit(1, "--check-local-hooks requires local Claude Code discovery. Use --help.\n")
     if args.config and len(agents) > 1:
         parser.exit(1, "--config needs one --agent: choose codex or claude.\n")
     if args.workspace is not None and agents == ["claude"]:
@@ -647,7 +634,7 @@ def main(argv=None):
         else:
             runs = [codex_run(args)]
     else:
-        runs = discover_runs(args, agents, check_local_hooks=args.check_local_hooks)
+        runs = discover_runs(args, agents)
     chalkbadger_data.check(runs, selected=args.data, download=args.fetch_data)
     status = 2 if any(result["inspection_gaps"] for result, _ in runs) else 0
     if startup_summary:
