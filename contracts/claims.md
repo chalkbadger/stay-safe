@@ -580,6 +580,7 @@ Tests: [test_finding_warnings.py](../tests/each_risk_shows_its_cause/test_findin
 
 - With selected chalkbadger data, I see a linked warning and a new incident beside my Claude Code startup-hook finding, with its existing citations intact in Markdown, JSON and SARIF. <!-- test_finding_warnings.py::test_claude_hook_keeps_its_existing_citations_and_links_the_matching_warning -->
 - With selected chalkbadger data, I see a linked warning and a new incident beside my Codex saved-approval finding, with its existing citations intact in Markdown, JSON and SARIF. <!-- test_finding_warnings.py::test_codex_saved_approval_keeps_its_existing_citations_and_links_the_matching_warning -->
+- When the bundled data names my saved-approval finding in a settings-only scan, Markdown links the warning beside the finding and names the bundled source. <!-- test_finding_warnings.py::test_bundled_data_links_the_warning_in_a_settings_only_scan -->
 - When the selected warning names a longer rule ID than the one on my finding, my report matches the report from data without the warning field. <!-- test_finding_warnings.py::test_unmatched_rule_leaves_reports_unchanged_from_version_one_without_the_field -->
 - When the selected warning ID contains an external link, I see an invalid-data gap and still get my saved-approval finding. <!-- test_finding_warnings.py::test_selected_data_rejects_warning_links_outside_the_fixed_site -->
 

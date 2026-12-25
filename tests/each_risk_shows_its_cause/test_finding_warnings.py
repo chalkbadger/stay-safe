@@ -2,7 +2,7 @@ from html import unescape
 import json
 
 from scripts.report_size import findings
-from tests.support import ROOT, ConfigCase, run_home
+from tests.support import ROOT, ConfigCase, copy_checkout, run_checkout, run_home
 
 DATA = ROOT / "stay_safe" / "stay-safe-v1.json"
 WARNING_URL = "https://chalkbadger.com/#warnings/"
@@ -61,6 +61,7 @@ class FindingWarningTests(ConfigCase):
         self.assertEqual((unescape(markdown), separator, warning), (original, "\n\n", expected))
         message["text"] = original
         self.assertEqual(after, before)
+        return markdown
 
     # Why: #1185
     def test_claude_hook_keeps_its_existing_citations_and_links_the_matching_warning(self):
@@ -72,8 +73,27 @@ class FindingWarningTests(ConfigCase):
     # Why: #1185
     def test_codex_saved_approval_keeps_its_existing_citations_and_links_the_matching_warning(self):
         rules = self.config('prefix_rule(pattern=["git", "status"], decision="allow")\n', "selected.rules")
-        self.assert_warning_beside_finding(("--agent", "codex", "--rules", str(rules)),
-                                          "saved_approval", "CBW-2026-0006", "I26")
+        markdown = self.assert_warning_beside_finding(("--agent", "codex", "--rules", str(rules)),
+                                                     "saved_approval", "CBW-2026-0006", "I26")
+        self.assertEqual(markdown,
+                         "A saved approval on line 1 of your rules file says matching commands may run outside "
+                         "the sandbox without asking you&#46; It covers every command that starts with its saved "
+                         "words&#46; A rule that asks first or forbids the command can override it&#44; and "
+                         "stay&#45;safe doesn&#39;t check whether one does&#46;")
+
+    # Why: #1185
+    def test_bundled_data_links_the_warning_in_a_settings_only_scan(self):
+        checkout = copy_checkout(self.root / "checkout")
+        bundle = checkout / "stay_safe" / DATA.name
+        bundle.write_bytes(self.write_data("CBW-2026-0006", "saved_approval", "I26").read_bytes())
+        rules = self.config('prefix_rule(pattern=["git", "status"], decision="allow")\n', "selected.rules")
+        run = run_checkout(checkout, "--agent", "codex", "--rules", str(rules), "--format", "markdown",
+                           cwd=self.root, env={"STAY_SAFE_TEST_NO_NETWORK": "1"})
+        self.assertEqual((run.returncode, run.stderr), (0, ""))
+        blocks, = [blocks for (rule, _), blocks in findings(run.stdout).items() if rule == "saved_approval"]
+        (_, block), = blocks
+        self.assertIn(f"chalkbadger warning [CBW-2026-0006]({WARNING_URL}CBW-2026-0006).", block)
+        self.assertIn("bundled with this release.", run.stdout)
 
     # Why: #1185
     def test_unmatched_rule_leaves_reports_unchanged_from_version_one_without_the_field(self):
