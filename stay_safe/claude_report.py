@@ -13,7 +13,7 @@ from .claude import (
 from .instructions import (
     HIDDEN_TEXT_ADVICE, INSTRUCTION_SOURCE, OTHER_INSTRUCTIONS, unreviewed_program_explanation,
 )
-from .project_launches import AUTO_SCRIPT_SCOPE, SCRIPT_ALLOWANCE, launch_entries
+from .project_launches import AUTO_SCRIPT_SCOPE, LAUNCH_ACCESS, SCRIPT_ALLOWANCE, describe_launch, launch_entries
 from .provenance import (
     fingerprints, GAP, identify, MCP_READ_ONLY_CATALOG, read_catalog, REPOSITORY, source_link,
 )
@@ -410,8 +410,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             risk["explanation"] = f"{entry['facts']['label']} contains hidden text."
             risk["advice"] = HIDDEN_TEXT_ADVICE
         elif risk["rule"] == PROJECT_LAUNCH.id:
-            risk["explanation"] = entry["observations"][0]
-            risk["advice"] = entry["facts"]["launch_advice"]
+            describe_launch(risk, entry)
         elif risk["rule"] == UNREVIEWED_PROGRAM.id:
             name = instruction_files[entry["source"]]
             risk["explanation"] = unreviewed_program_explanation("Claude", name, entry["facts"]["line"])
@@ -766,6 +765,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             risk["explanation"] += " " + MCP_PROJECT_TRUST
         if risk.get("_mcp_without_asking"):
             risk["explanation"] += " " + MCP_WITHOUT_ASKING
+    if any(risk["rule"] == PROJECT_LAUNCH.id for risk in risks):
+        report_scope.append(LAUNCH_ACCESS)
     parent_mcp_note = parent_note(mcp_labels)
     return {"format_version": 3, "harness": HARNESS, "provenance": provenance, "scope": report_scope + read_note + parent_mcp_note,
             "_discovered": discovered,
@@ -829,8 +830,9 @@ def append_finding_explanation(risk, settings_file_read, cloud):
             risk["_opening"] = " ".join(filter(None, (risk["_opening"], why)))
 
 
-def markdown(report, files=None):
-    from .report import PLACE, count, made_by, mcp_server_tests_markdown, mcp_server_withholding_markdown, ordered
+def markdown(report, files=None, *, launch_context=None):
+    from .report import (PLACE, count, launch_access_markdown, launch_markdown, made_by, mcp_server_tests_markdown,
+                         mcp_server_withholding_markdown, ordered)
     files = {source: path for source, path in (files or {}).items() if path is not None}
     risks, gaps = ordered(report["risks"]), report["inspection_gaps"]
     script_scope = report.get("auto_mode_script_scope")
@@ -887,6 +889,7 @@ def markdown(report, files=None):
     change_lines, change_references = changes_markdown(report, risks, files, conditions) if risks else ([], {})
     sandbox_edit_source = report.get("_sandbox_edit_source")
     sandbox_edit_path = change_location(sandbox_edit_source, files) if sandbox_edit_source else None
+    first_launch = next((number for number, risk in enumerate(risks, 1) if risk["rule"] == PROJECT_LAUNCH.id), None)
     for number, risk in enumerate(risks, 1):
         source, _, name = risk["entry"].partition(":")
         path = f"`{files[source]}`" if source in files else f"`<{source}>`"
@@ -912,6 +915,9 @@ def markdown(report, files=None):
             lead += f"\n\n{risk['workspace_trust']}"
         if "state_note" in risk:
             lead += f"\n\n**{risk['state_note']}**"
+        if risk["rule"] == PROJECT_LAUNCH.id:
+            title = risk["_launch_location"]
+            lead, how, step = launch_markdown(risk, number, first_launch, finding_target(first_launch), risks)
         titles.append(title)
         citations = ", ".join(f"[{i}]({report['incident_links'][i]})" if i in report["incident_links"] else i
                               for i in risk["incidents"])
@@ -939,7 +945,7 @@ def markdown(report, files=None):
         if risk["rule"] == PROJECT_LAUNCH.id:
             if kind == "setting":
                 kind = "project file"
-            configured = configured.replace("`", "")
+            configured = risk["_launch_flags"]
         lead = lead.strip()
         blocks.append("\n\n".join([
             f"### {HARNESS} finding {number}", *filter(None, (lead, evidence)),
@@ -1090,6 +1096,8 @@ def markdown(report, files=None):
         "- Private values such as commands, addresses and tokens are left out, but names like `github` are shown as written. "
         "Plugin, marketplace, MCP server and package names can identify a project or a person, so check them before sharing.",
     ]
+    if first_launch and launch_context != "":
+        lines.append(f"- {launch_context or launch_access_markdown([report])}")
     if cloud:
         lines.append(f"- {CLOUD_SCOPE[1]}")
     elif report.get("_discovered"):

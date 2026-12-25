@@ -29,6 +29,8 @@ class SharedLaunchReportTests(DirectLaunchCase):
             "helper.sh": ("project-helper.sh:launch-1", "Line 2 of", "Codex", CODEX_OPTION),
             "AGENTS.md": ("instructions-1:launch-1", "Line 2 of", "Claude Code", CLAUDE_OPTION),
         }
+        (self.project / ".mcp.json").write_text(
+            json.dumps({"mcpServers": {"inert": {"command": "unused-example"}}}), encoding="utf-8")
         for name, content in inputs.items():
             (self.project / name).write_text(content, encoding="utf-8")
         for removed in (None, *inputs):
@@ -70,6 +72,10 @@ class SharedLaunchReportTests(DirectLaunchCase):
                 self.assertEqual(combined.returncode, 0, combined.stderr)
                 self.assertEqual(combined.stdout.count(CONTEXT), bool(locations))
                 self.assertNotIn(SOURCE_MARKER, combined.stdout)
+                if locations:
+                    access_line, = [line for line in combined.stdout.splitlines() if CONTEXT in line]
+                    self.assertRegex(access_line, r"\[credentials\]\(#finding-\d+\)")
+                    self.assertIn("[MCP servers](#claude-code-setup)", access_line)
 
     # Why: #1463
     def test_two_options_on_one_line_share_a_location_with_both_repairs(self):

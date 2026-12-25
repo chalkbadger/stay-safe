@@ -1990,6 +1990,8 @@ Tests: [tests/see_project_launches_with_checks_off/](../tests/see_project_launch
 - When unsupported shell syntax stops the check, both scanners name the script and line under Not checked. `test_referenced_scripts.py::test_unsupported_shell_syntax_names_the_file_and_line_in_both_scanners`
 - A script reached through a file or directory link gives a gap. `test_referenced_scripts.py::test_references_through_links_give_gaps_without_launch_findings`
 - The scan reads the named shell script and leaves an unreferenced script unopened. `test_referenced_scripts.py::test_scan_reads_referenced_files_without_opening_unreferenced_scripts`
+- The report gives shared access context and exact repairs while any checks-off launch remains. `test_shared_launch_report.py::test_shared_launch_context_and_each_location_clear_as_options_are_removed`
+- I see one finding with both repairs when two checks-off options share a location. `test_shared_launch_report.py::test_two_options_on_one_line_share_a_location_with_both_repairs`
 
 ## [see_what_the_sandbox_stops] I see what my sandbox actually stops.
 Issue: https://github.com/chalkbadger/stay-safe/issues/795

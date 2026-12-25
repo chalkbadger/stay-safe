@@ -69,6 +69,10 @@ actual server permissions remain outside the check.
 
 A JSON finding can carry a `title` field. When it is absent, the first sentence of `explanation` is the title.
 
+When several checks-off launch options share a location, the JSON finding keeps the
+additional identifiers in `related_entries`. SARIF lists the identifiers together under
+`logicalLocations`. Launch access context appears in JSON `scope` and SARIF `projectLaunchScope`.
+
 In the JSON report, a Codex finding under `risks` can carry these optional fields:
 
 - `advice` gives the administrator sentence for the approval policy or sandbox mode warning.
