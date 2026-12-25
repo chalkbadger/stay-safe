@@ -26,6 +26,13 @@ PROJECT_FENCE_LEAD = re.compile(r"^(?:from|in|at) the (?:project|repository) roo
 HOOK_ROOT = re.compile(r"^\$\{(CLAUDE_PROJECT_DIR|CLAUDE_PLUGIN_ROOT)\}/")
 UNBRACED_PROJECT_ROOT = re.compile(r'^(?:"\$CLAUDE_PROJECT_DIR"|\$CLAUDE_PROJECT_DIR)/')
 SHELL_PATH = re.compile(r"[\w./:+@%=-]+(?:[ \t]+[\w./:+@%=-]+)*\.sh")
+GEMINI_PROJECT_DIR = r"(?:GEMINI|CLAUDE)_PROJECT_DIR"
+GEMINI_PROJECT_VARIABLE = re.compile(rf"""['"]?\$\{{?{GEMINI_PROJECT_DIR}\b""")
+GEMINI_PROJECT_EXPANSION = rf"\$(?:{GEMINI_PROJECT_DIR}|\{{{GEMINI_PROJECT_DIR}\}})"
+GEMINI_PROJECT_REFERENCE = re.compile(
+    rf'(?:(?:{GEMINI_PROJECT_EXPANSION}|"{GEMINI_PROJECT_EXPANSION}")/([^\s"]+)'
+    rf'|"{GEMINI_PROJECT_EXPANSION}/([^"]+)")'
+)
 DRIVE_PATH = re.compile(r"[A-Za-z]:")
 SCRIPT_LINE = re.compile(r"""(?:[^\n\\'"#]|\\[\s\S]|'[^']*'|"(?:\\[\s\S]|[^"\\])*"|\#[^\n]*)*""")
 HEREDOC = re.compile(r"(?<!<)<<(?!<)")
@@ -157,16 +164,23 @@ def prose_launches(content):
             yield from handoff_launches(text)
 
 
-def shell_reference(words, complete, *, hook=False, literal=False, project_variable=None):
+def shell_reference(words, complete, *, hook=False, literal=False, gemini=False):
     if not words:
         return None
     command = words[0]
     operand = 0
     if command in {"sh", "bash"}:
         operand = 2 if words[1:2] == ["--"] else 1
-    if operand >= len(words) or (operand == len(words) - 1 and not complete):
+    if operand >= len(words):
         return None
     path = words[operand]
+    operand_complete = complete or operand < len(words) - 1
+    if gemini and GEMINI_PROJECT_VARIABLE.match(path) and path.rstrip("'\"").endswith(".sh"):
+        match = GEMINI_PROJECT_REFERENCE.fullmatch(path)
+        path = "./" + literal_text(match) if match and operand_complete else ""
+        return path if SHELL_PATH.fullmatch(path) else ""
+    if not operand_complete:
+        return None
     if not literal and path.startswith(("'", '"')) and path[-1] == path[0]:
         path = path[1:-1]
     if hook and not literal and path.startswith('"') and '"/' in path:
@@ -178,8 +192,6 @@ def shell_reference(words, complete, *, hook=False, literal=False, project_varia
     root = HOOK_ROOT.match(path) if hook and not words[operand].startswith("'") else None
     if root and SHELL_PATH.fullmatch(path[root.end():]):
         return root[0] + path[root.end():]
-    if project_variable and path.startswith(project_variable + "/"):
-        path = "./" + path.removeprefix(project_variable + "/")
     if operand == 0 and not (path.startswith(("./", "../", "/")) or DRIVE_PATH.match(path) or (hook and "/" in path)):
         return None
     if not path.startswith("-") and SHELL_PATH.fullmatch(path):
@@ -809,7 +821,7 @@ def gemini_project_launches(root, prefix, read, entries, gaps, references):
             for _, line in script_lines(command, command_gaps):
                 for words, complete in command_words(line):
                     found.extend((key, tool, flag) for tool, flag in options(words))
-                    reference = shell_reference(words, complete, project_variable="$GEMINI_PROJECT_DIR")
+                    reference = shell_reference(words, complete, gemini=True)
                     if reference is not None:
                         name = gemini_relative_path(reference)
                         if name is None:
