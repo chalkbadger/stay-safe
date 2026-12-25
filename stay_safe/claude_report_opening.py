@@ -26,7 +26,7 @@ def grouped_changes(risks, source_scopes, sandbox_edit_source):
         source = risk["entry"].partition(":")[0]
         sandbox_key = (sandbox_edit_source or source, "sandbox")
         permission = risk.get("_permission_change")
-        if rule == READS:
+        if rule == READS and not risk.get("_managed_advice"):
             key = sandbox_key
             extra = {"set": {"sandbox.enabled": True, "sandbox.failIfUnavailable": True,
                              "sandbox.allowUnsandboxedCommands": False},
@@ -214,7 +214,7 @@ class SharedConditions:
                       lambda match: match[1].upper(), text)
 
     def opening(self, files, settings, sandbox_paragraphs, catalog, sandbox_edit_source, *, selected,
-                uncertain_sources, uncertain_project_auto, uncertain_sandbox_findings):
+                sandbox_on_source, uncertain_sources, uncertain_project_auto, uncertain_sandbox_findings):
         multiple_settings = len(settings) > 1
         off = READ_SANDBOX_CHECK["off"]
         reads = self.for_placement("read")
@@ -255,6 +255,8 @@ class SharedConditions:
                     if note == off and sandbox_edit_source:
                         names = [change_location(entry["source"], files) for entry in catalog
                                  if entry["name"] == "sandbox.enabled" and entry["observations"] == ["false"]]
+                    elif note in READ_SANDBOX_CHECK.values() and sandbox_on_source:
+                        names = [f"`{files.get(sandbox_on_source, sandbox_on_source)}`"]
                     else:
                         names = [f"`{files.get(source, source)}`" for source in sources]
                     names = list(dict.fromkeys(names))
