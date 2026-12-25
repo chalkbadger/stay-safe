@@ -111,8 +111,8 @@ class GeminiProjectTests(DirectLaunchCase):
         outside = self.root / f"{SOURCE_MARKER}.sh"
         outside.write_text(f"gemini {OPTION}\n", encoding="utf-8")
         script = self.project / ".gemini/check.sh"
-        self.write_hooks('bash "$GEMINI_PROJECT_DIR/.gemini/check.sh"', f"sh '{outside.as_posix()}'",
-                         "cd .gemini && sh other.sh")
+        self.write_hooks("cd .gemini && sh other.sh", "sh .gemini/check.sh",
+                         'bash "$GEMINI_PROJECT_DIR/.gemini/check.sh"', f"sh '{outside.as_posix()}'")
         (self.project / "other.sh").write_text(f"gemini {OPTION}\n", encoding="utf-8")
         script.write_text(f"gemini {OPTION}\nsh '../{outside.name}'\n", encoding="utf-8")
         for agent in ("claude", "codex"):
@@ -120,7 +120,9 @@ class GeminiProjectTests(DirectLaunchCase):
                 finding, = self.findings(agent, status=2)
                 self.assertIn("Line 1 of `.gemini/check.sh`", finding["explanation"])
                 markdown = self.scan_project(agent, "markdown", status=2)
-                self.assertIn(f"`{HOOK}` in `{SETTINGS}`", markdown)
+                launch_line, = [line for line in markdown.splitlines() if line.startswith("Line 1 of `.gemini/check.sh`")]
+                self.assertIn(f"`hooks.SessionStart[0].hooks[1]` in `{SETTINGS}`", launch_line)
+                self.assertIn(f"`hooks.SessionStart[0].hooks[2]` in `{SETTINGS}`", launch_line)
                 self.assertIn("Shell reference is outside the project or withheld", markdown)
                 self.assertIn("Shell reference needs a known hook working folder", markdown)
                 self.assertNotIn("other.sh", markdown)
