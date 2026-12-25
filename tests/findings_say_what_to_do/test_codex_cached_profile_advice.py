@@ -20,17 +20,15 @@ class CachedProfileAdviceTests(ConfigCase, ReportRuns):
         self.assertIn('`web_search = "disabled"`', step)
         return step
 
-    def apply_profile(self, path, *advice):
+    def apply_profile(self, path, *advice, expected_base, base_edit=None):
         inline = [code for block in advice for code in re.findall(r'`([^`\n]+)`', block)]
         selection, = set(code for code in inline if code.startswith('default_permissions = '))
-        gap_base = next((code for code in re.findall(r'`([^`\n]+)`', advice[-1])
-                         if code.startswith('extends = ')), None)
         table_lines = []
         for index, code in enumerate(inline):
             if code == PROFILE_TABLE:
                 base = inline[index + 1]
                 self.assertTrue(base.startswith('extends = '), base)
-                table_lines.extend((code, gap_base if PROFILE_TABLE not in advice[-1] and gap_base else base))
+                table_lines.extend((code, base_edit or base))
             if code == '[permissions.credential-safe.filesystem]':
                 table_lines.extend((code, *inline[index + 1:index + 3]))
         text = '\n'.join([selection, 'approval_policy = "on-request"', 'web_search = "cached"',
@@ -38,7 +36,7 @@ class CachedProfileAdviceTests(ConfigCase, ReportRuns):
         parsed = loads(text)
         self.assertEqual(parsed['default_permissions'], 'credential-safe')
         self.assertEqual(parsed['permissions'], {'credential-safe': {
-            'extends': ':read-only', 'filesystem': {'~/.ssh': 'deny', '~/.aws': 'deny'},
+            'extends': expected_base, 'filesystem': {'~/.ssh': 'deny', '~/.aws': 'deny'},
         }})
         path.write_text(text, encoding='utf-8')
         rescan = self.run_cli('--agent', 'codex', '--config', str(path), '--format', 'json')
@@ -64,7 +62,10 @@ class CachedProfileAdviceTests(ConfigCase, ReportRuns):
                                                     ('unrestricted_filesystem', 'commands_without_prompts', 'automatic_tools'))]
                 number = re.search(r'^### Finding (\d+)$', sandbox, re.MULTILINE)[1]
                 step = self.live_search_step(run.stdout, source)
-                self.apply_profile(path, sandbox, step)
+                read_only, workspace = re.findall(r'`(extends = "[^"]+")`', step)
+                for base_edit, expected_base in ((read_only, ':read-only'), (workspace, ':workspace')):
+                    with self.subTest(base=expected_base):
+                        self.apply_profile(path, sandbox, step, expected_base=expected_base, base_edit=base_edit)
                 for advice in (commands, tools, step):
                     self.assertIn(f'](#finding-{number})', advice)
                     self.assertNotIn(PROFILE_TABLE, advice)
@@ -78,4 +79,4 @@ class CachedProfileAdviceTests(ConfigCase, ReportRuns):
         report['risks'] = [risk for risk in report['risks'] if risk['entry'].startswith('config-1:')]
         step = self.live_search_step(render(report), 'config-2')
         self.assertNotIn('](#finding-', step)
-        self.apply_profile(second, step)
+        self.apply_profile(second, step, expected_base=':read-only')
