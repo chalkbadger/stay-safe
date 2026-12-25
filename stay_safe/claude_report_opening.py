@@ -97,7 +97,8 @@ def individual_change(risk, report, files):
 def changes_markdown(report, risks, files, conditions):
     changes = report["grouped_changes"]
     markdown_numbers = {id(risk): number for number, risk in enumerate(risks, 1)}
-    links = {position: markdown_numbers[id(risk)] for position, risk in enumerate(report["risks"], 1)}
+    links = {position: markdown_numbers[id(risk)] for position, risk in enumerate(report["risks"], 1)
+             if id(risk) in markdown_numbers}
     steps = []
     for edit in changes["edits"]:
         source, setting = edit["file"], edit["setting"]
@@ -119,7 +120,7 @@ def changes_markdown(report, risks, files, conditions):
     bypass_steps, remaining = [], []
     hook_failures, hook_findings = {}, []
     bypass_findings = dict(conditions.for_placement("bypassPermissions"))
-    for finding_number in sorted(links[position] for position in changes["individual_findings"]):
+    for finding_number in sorted(links[position] for position in changes["individual_findings"] if position in links):
         risk = risks[finding_number - 1]
         details = report.get("_hooks", {}).get(risk["entry"], {})
         failing = ([record for record in details.get("handlers", ()) if record.get("bypass_on_failure")]

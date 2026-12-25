@@ -6,7 +6,7 @@ from tests.support import ConfigCase, closing_line, ROOT, run_checkout, section
 
 
 FIXTURE = Path(__file__).with_name("inline-env.toml")
-BASE = 'approval_policy="on-request"\nsandbox_mode="read-only"\nshell_environment_policy.inherit="none"\nfeatures.apps=false\n'
+BASE = 'approval_policy="on-request"\napprovals_reviewer="user"\nsandbox_mode="read-only"\nshell_environment_policy.inherit="none"\nfeatures.apps=false\n'
 STDIO = 'command="private-command"\ndefault_tools_approval_mode="prompt"\n'
 HTTP = 'url="https://example.invalid"\ndefault_tools_approval_mode="approve"\n'
 

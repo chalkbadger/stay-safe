@@ -1,0 +1,5 @@
+{
+  "permissions": {"defaultMode": "default"},
+  "sandbox": {"network": {"httpProxyPort": null, "socksProxyPort": null}},
+  "hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "unused-example"}]}]}
+}

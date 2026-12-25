@@ -68,7 +68,7 @@ from .claude_report_configuration import (
     MANAGED_HELPER_LIMIT, managed_policy_markdown, managed_policy_report, managed_settings_readers, MANAGED_POLICY_SCOPE,
     MCP_HIGHER_PARENTS_UNCHECKED, MCP_PARENT_GAP, MCP_PARENT_UNCHECKED, MCP_PARENTS_UNKNOWN,
     memory_destination, named_gap, NO_SETTINGS_READ, NOT_CHECKED, parent_note, PEER_DELIVERY,
-    PEER_HOLD_ADVICE, PROJECT_BYPASS, project_memory_finding, PROJECT_SETTINGS_NOTE, sandbox_mcp_scope,
+    PEER_HOLD_ADVICE, PROJECT_BYPASS, PROJECT_BYPASS_VERSION, project_memory_finding, PROJECT_SETTINGS_NOTE, sandbox_mcp_scope,
     SCOPE, setup_line, startup_connection, UNLOADED_SETTINGS_NOTE, windows_managed_policy_risks,
     WINDOWS_MANAGED_POLICY_SCOPE, WINDOWS_MANAGED_RULES,
 )
@@ -77,7 +77,7 @@ from .claude_report_configuration import (
 AUTO_MCP_ADVICE = ("In auto mode, the classifier can approve MCP write tools without asking. "
                    "Add `mcp__<server>__<tool>` to `permissions.ask` for a tool that changes shared records, "
                    "using its full name from Claude Code.")
-SETTINGS_MAY_NOT_LOAD = "Claude Code may not load this settings file."
+SETTINGS_MAY_NOT_LOAD = claude.NULL_PROXY_PORT_GAP
 
 
 def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=None, cloud=False,
@@ -574,7 +574,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                 risk["title"] = "Claude can skip permission prompts."
                 risk["_mode"] = "bypassPermissions"
                 risk["_export_notes"] = ("This file selects bypassPermissions.",)
-                risk["explanation"] = ("From v2.1.257, project and project-local settings cannot enable bypassPermissions."
+                risk["explanation"] = (PROJECT_BYPASS_VERSION
                                        + sandbox_mode_change(source, by_id, gaps, discovered_files, project_unread)
                                        + " " + WHY[risk["rule"]])
                 reliance = (discovered and not cloud and source_scopes.get(source) == "user"
@@ -930,10 +930,11 @@ def append_finding_explanation(risk, settings_file_read, cloud):
 
 
 def markdown(report, files=None, *, launch_context=None):
-    from .report import (PLACE, count, launch_access_markdown, launch_markdown, made_by, mcp_server_tests_markdown,
-                         mcp_server_withholding_markdown, ordered)
+    from .report import (PLACE, count, group_mcp_warnings, launch_access_markdown, launch_markdown, made_by,
+                         mcp_server_tests_markdown, mcp_server_withholding_markdown, mcp_warning_details, ordered)
     files = {source: path for source, path in (files or {}).items() if path is not None}
-    risks, gaps = ordered(report["risks"]), report["inspection_gaps"]
+    risks, mcp_warnings = group_mcp_warnings(ordered(report["risks"]))
+    gaps = report["inspection_gaps"]
     script_scope = report.get("auto_mode_script_scope")
     not_checked = len(gaps) + bool(script_scope)
     sources = report["sources_read"]
@@ -1008,6 +1009,9 @@ def markdown(report, files=None, *, launch_context=None):
     claude_launches = [number for number, risk in enumerate(risks, 1)
                        if risk["rule"] == PROJECT_LAUNCH.id and risk.get("_claude_launch")]
     load_notes = {}
+    null_proxy_sources = {source for source, _, message in (gap.partition(": ") for gap in gaps)
+                          if message.startswith(claude.NULL_PROXY_PORT_GAP)}
+    bypass_version_finding = None
     for number, risk in enumerate(risks, 1):
         source, _, name = risk["entry"].partition(":")
         path = f"`{files[source]}`" if source in files else f"`<{source}>`"
@@ -1027,6 +1031,13 @@ def markdown(report, files=None, *, launch_context=None):
             step = step.replace("*What to do:* ", f"*What to do:* {reference if shared else advice} ", 1)
             hook_mode_edits.update(dict.fromkeys(risk["_hook_ask_sources"], reference))
         step = conditions.bash_advice(step, number)
+        if report.get("_discovered") and risk["rule"] == "commands_without_prompts" and PROJECT_BYPASS_VERSION in lead:
+            if bypass_version_finding is None:
+                bypass_version_finding = number
+            else:
+                target = finding_target(bypass_version_finding)
+                lead = lead.replace(PROJECT_BYPASS_VERSION,
+                                    f"See [finding {bypass_version_finding}](#{target}) for the version limit.", 1)
         if multiple_settings and (allowance := risk.get("_allowance")):
             title = risk["_title_template"].format(allowance=f"{allowance} in `{files.get(source, source)}`")
         if "workspace_trust" in risk and not from_mcp_file(risk["entry"]):
@@ -1045,8 +1056,8 @@ def markdown(report, files=None, *, launch_context=None):
             if remaining:
                 lead += f"\n\n**{remaining}**"
         if risk["rule"] == PROJECT_LAUNCH.id:
-            title = risk["_launch_heading"]
-            lead, how, step = launch_markdown(risk, number, first_launch, finding_target(first_launch), risks)
+            title = risk["title"]
+            lead, how, step = launch_markdown(risk, number, first_launch, finding_target, risks)
         titles.append(title)
         citations = ", ".join(f"[{i}]({report['incident_links'][i]})" if i in report["incident_links"] else i
                               for i in risk["incidents"])
@@ -1077,10 +1088,12 @@ def markdown(report, files=None, *, launch_context=None):
             if kind == "setting":
                 kind = "project file"
             configured = risk["_launch_flags"]
+        warnings = mcp_warnings.get(risk["entry"], ()) if risk["rule"] == "configured_program" else ()
+        details, step = mcp_warning_details(warnings, report, step)
         lead = lead.strip()
         blocks.append("\n\n".join([
             f"### {HARNESS} finding {number}", *filter(None, (lead, evidence)),
-            *chalkbadger_data.finding_warning_lines(risk), step,
+            *chalkbadger_data.finding_warning_lines(risk), *details, step,
             f"*Rule {rule} · {kind} "
             f"`{risk['entry']}` = `{configured}`*"]))
     overview = []
@@ -1140,7 +1153,7 @@ def markdown(report, files=None, *, launch_context=None):
     lines += [f"## {HARNESS} not checked", ""]
     if gaps:
         by_id = {entry["id"]: entry for entry in report["catalog"]}
-        gap_details = gap_blocks(gaps, files, by_id, report.get("gap_notes", {}), mode_edits=hook_mode_edits)
+        gap_details = gap_blocks(gaps, files, by_id, report.get("gap_notes", {}), mode_edits=hook_mode_edits, load_notes=load_notes)
         gap_details = [conditions.bash_advice(detail, gap) for gap, detail in enumerate(gap_details, 1)]
         lines += [NOT_CHECKED, "", "\n\n---\n\n".join(gap_details), ""]
         if advice := report.get("_local_copy_advice"):
@@ -1204,9 +1217,11 @@ def markdown(report, files=None, *, launch_context=None):
                          "even with `sandbox.allowAppleEvents` set to `false`.")
         state_note = entry.get("state_note")
         mixed_http = entry["name"] == "hooks.http" and "\n  - " in line
-        if state_note == SETTINGS_MAY_NOT_LOAD and entry["source"] in load_notes:
-            number = load_notes[entry["source"]]
-            state_note = f"See [finding {number}](#{finding_target(number)}) about loading this file."
+        if state_note == SETTINGS_MAY_NOT_LOAD:
+            if number := load_notes.get(entry["source"]):
+                state_note = f"See [finding {number}](#{finding_target(number)}) about loading this file."
+            elif entry["source"] in null_proxy_sources:
+                state_note = "See [Not checked](#claude-code-not-checked) for the warning about loading this file."
         if state_note and not (mixed_http and state_note.endswith(" is turned off by disableAllHooks.")):
             prefix = "\n  " if "\n  - " in line else "  - "
             group.append(f"{prefix}{state_note}")

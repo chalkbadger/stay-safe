@@ -10,6 +10,7 @@ AUTO = ("A read-only label can clear this check. Without it, the server must exp
         "is non-destructive and closed to outside interactions (open-world hint false). " + SOURCE_ONLY)
 DEFAULT_AUTO = "With `default_tools_approval_mode` unset, Codex uses `auto`. " + AUTO
 HOW = {
+    "codex_ai_approval_reviewer": "An incident report describes a reviewer approving a command that changed SSH access.",
     "workspace_write_without_prompts":
         "A Codex user reported losing 78 backups during a cleanup.",
     "legacy_sandbox_credential_reads":
@@ -48,6 +49,9 @@ SEEDS = ["seed-notify-program", "seed-notify-arg", "seed-github-command", "seed-
          "seed-docs-host", "seed-hook-command", "seed-rule-word"]
 
 EXPECTED = {
+    ("codex_ai_approval_reviewer", "config-2:approvals_reviewer"):
+        "**Repository text can steer Codex's AI reviewer into approving a command outside the sandbox.** "
+        "From Codex CLI 0.180.0, an AI reviewer answers approval requests by default in eligible workspace-write sessions.",
     ("workspace_write_without_prompts", "config-2:sandbox_mode"):
         "**Commands Codex runs without asking can delete or change files in your workspace and its writable folders, "
         "including files other programs run later.**",
@@ -123,7 +127,8 @@ EXPECTED = {
 }
 ALL_RULES = {"saved_approval", "commands_without_prompts", "unrestricted_filesystem", "configured_program",
              "automatic_tools", "destructive_tools", "network_access", "self_described_tools",
-             "environment_inheritance", "legacy_sandbox_credential_reads", "workspace_write_without_prompts"}
+             "environment_inheritance", "legacy_sandbox_credential_reads", "workspace_write_without_prompts",
+             "codex_ai_approval_reviewer"}
 
 
 class PlainFindingTests(ConfigCase):

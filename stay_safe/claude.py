@@ -1464,7 +1464,7 @@ CLASSIFY_INVALID = "autoMode.classifyAllShell should be true or false; stay-safe
 AUTO_CONTINUE = "autoContinueAtUsageLimit"
 CLEANUP_PERIOD_GAP = ("Claude Code can skip this configuration file, including its hooks and permission rules, "
                       "because cleanupPeriodDays must be a number.")
-NULL_PROXY_PORT_GAP = "Claude Code may ignore this entire settings file."
+NULL_PROXY_PORT_GAP = "Claude Code may not load this settings file."
 DISABLE_WORKFLOWS = "disableWorkflows"
 USAGE_ASK_TOOLS = ("Agent", "Workflow")
 AUTO_CONTINUE_PROJECT = ("Claude Code reads this key from user settings, `--settings` and managed settings. When none of "

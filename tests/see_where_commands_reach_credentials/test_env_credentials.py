@@ -116,7 +116,7 @@ class EnvCredentials(ConfigCase):
                 self.assertIn(f"If Claude Code loads this file, {command[0].lower()}{command[1:]}", risk["explanation"])
                 if scrub:
                     self.assertIn("leaves `GH_TOKEN` in place, so commands still get it", risk["explanation"])
-                self.assertEqual(render(report, "markdown").count("Claude Code may ignore this entire settings file."), 1)
+                self.assertEqual(render(report, "markdown").count("Claude Code may not load this settings file."), 1)
                 del settings["sandbox"]
                 self.config(json.dumps(settings), path.name)
                 repaired, = self.found(inspect([path]))
