@@ -216,13 +216,14 @@ class ReportSizeTests(unittest.TestCase):
 
     # Why: #1428
     def test_discovery_fixture_metrics_ignore_the_callers_claude_code_marker(self):
-        with patch.dict(os.environ):
-            os.environ.pop("CLAUDECODE", None)
-            without_marker = run_report_size(ROOT)
-            os.environ["CLAUDECODE"] = "1"
-            with_marker = run_report_size(ROOT)
+        env = os.environ.copy()
+        env.pop("CLAUDECODE", None)
         rows = []
-        for result in (without_marker, with_marker):
+        for caller_env in (env, {**env, "CLAUDECODE": "1"}):
+            result = subprocess.run(
+                [sys.executable, str(ROOT / "scripts" / "report_size.py")], cwd=ROOT,
+                env=caller_env, capture_output=True, encoding="utf-8", timeout=60,
+            )
             self.assertEqual(result.returncode, 0, result.stderr)
             row, = [line for line in result.stdout.splitlines() if line.startswith("| cc-discovery |")]
             rows.append(row)
