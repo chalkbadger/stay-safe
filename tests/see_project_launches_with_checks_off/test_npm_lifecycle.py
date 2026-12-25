@@ -217,12 +217,12 @@ class NpmLifecycleTests(DirectLaunchCase):
         self.assertRegex(report, r"Not checked[^\n]*`node_modules/pkg-1024/package.json`[^\n]*file limit")
         self.assertNotIn("Line 3 of `node_modules/pkg-1024/package.json`", report)
 
-    # Why: #1468
+    # Why: #1468, #1554
     def test_npm_lifecycle_byte_limit_includes_referenced_scripts(self):
         for number in range(9):
             package = self.write_package(f"pkg-{number}", {"install": "sh check.sh"})
             script = package / "check.sh"
-            script.write_text("gemini --yolo\n" + " " * (1024 * 1024 - 32), encoding="utf-8")
+            script.write_text("gemini --yolo\n" + "#" * (1024 * 1024 - 32), encoding="utf-8")
         findings = self.findings("codex", status=2)
         self.assertEqual(len(findings), 7)
         self.assertIn("Line 1 of `node_modules/pkg-6/check.sh`", findings[-1]["explanation"])
