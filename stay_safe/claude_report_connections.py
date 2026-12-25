@@ -147,7 +147,8 @@ def mcp_exception(user_bypass, unread, entries, scopes):
 
 
 def bypass_turned_off(entries, scopes):
-    return any(f"{source}:permissions.disableBypassPermissionsMode" in entries for source in scopes)
+    return any((entry := entries.get(f"{source}:permissions.disableBypassPermissionsMode"))
+               and not entry.get("state_note") for source in scopes)
 
 
 def mcp_unread_names(discovered_files, gaps, sources_read):

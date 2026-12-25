@@ -977,6 +977,8 @@ def setup_line(entry, files, cloud=False, report=None):
         tool, rest = words[0], words[1:]
         return f"- Allow rule {keys[2]}: `{tool}`" + (f", {', '.join(rest)}" if rest else " (details left out)")
     if entry["name"] == "permissions.disableBypassPermissionsMode":
+        if entry.get("state_note"):
+            return '- Bypass mode: `permissions.disableBypassPermissionsMode` is set to `"disable"`.'
         return "- Bypass mode: turned off by `permissions.disableBypassPermissionsMode`"
     label = {"permissions.defaultMode": "Permission mode", "sandbox.enabled": "Sandbox",
              "skipDangerousModePermissionPrompt": "Skip the bypass warning (`skipDangerousModePermissionPrompt`)",

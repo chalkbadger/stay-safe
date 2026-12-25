@@ -758,14 +758,12 @@ def flag_bypass_setting(entries, gaps, scopes):
 
 def project_reliance(entries, gaps, scopes, competing_rules, mcp_present, project_unread, *, from_flag=False):
     project = [source for source, scope in scopes.items() if scope == "project"]
-    if not (project or mcp_present):
+    if not (project or mcp_present) or bypass_turned_off(entries, scopes):
         return None
     unread = project_unread or any(gap in LOCAL_GAPS for gap in gaps)
     mode_set = project_bypass = False
     for source in scopes:
         mine = [gap.partition(": ")[2] for gap in gaps if gap.startswith(f"{source}: ")]
-        if f"{source}:permissions.disableBypassPermissionsMode" in entries:
-            return None
         unread = unread or BYPASS_DISABLE_INVALID in mine or any(
             gap.startswith(RULES_UNREAD) or gap in HOOKS_UNREAD or RULE_UNREAD.match(gap) for gap in mine)
         if source in project:

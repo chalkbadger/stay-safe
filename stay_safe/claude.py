@@ -2994,7 +2994,6 @@ def read_file(path, source, *, discovered=False, sources_read=None, scope=None, 
                       if port in network and network[port] is None]
         if null_ports:
             reader.gap(f"{NULL_PROXY_PORT_GAP} Remove {' and '.join(null_ports)}.")
-            return [], sorted(reader.gaps)
     if sources_read is not None:
         sources_read.append(source)
     result = reader.read(data, remote_control_overrides)

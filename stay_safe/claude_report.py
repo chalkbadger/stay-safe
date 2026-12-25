@@ -74,6 +74,7 @@ from .claude_report_configuration import (
 AUTO_MCP_ADVICE = ("In auto mode, the classifier can approve MCP write tools without asking. "
                    "Add `mcp__<server>__<tool>` to `permissions.ask` for a tool that changes shared records, "
                    "using its full name from Claude Code.")
+SETTINGS_MAY_NOT_LOAD = "Claude Code may not load this settings file."
 
 
 def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=None, cloud=False,
@@ -116,8 +117,13 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             project_unread = True
         entries.extend(found)
         settings_results[source] = found, missing
-        if f"{source}: {claude.CLEANUP_PERIOD_GAP}" in missing:
+        null_proxy_ports = any(gap.startswith(f"{source}: {claude.NULL_PROXY_PORT_GAP}") for gap in missing)
+        if null_proxy_ports or f"{source}: {claude.CLEANUP_PERIOD_GAP}" in missing:
             settings_that_may_not_load.add(source)
+        if null_proxy_ports:
+            for entry in found:
+                if entry["name"] == "permissions.disableBypassPermissionsMode":
+                    entry["state_note"] = SETTINGS_MAY_NOT_LOAD
     settings_end = len(entries)
     gaps.extend(resolve(entries, discovered, local=plugin_home is not None, http_inputs=http_inputs))
     turned_on = [entry for entry in entries if entry["facts"].get("plugin_on")]
@@ -344,8 +350,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         if "state_note" in entry:
             risk["state_note"] = entry["state_note"]
         if entry["kind"] == "hook" and entry["source"] in settings_that_may_not_load:
-            note = "Claude Code may not load this settings file."
-            risk["state_note"] = " ".join(filter(None, (note, risk.get("state_note"))))
+            risk["state_note"] = " ".join(filter(None, (SETTINGS_MAY_NOT_LOAD, risk.get("state_note"))))
         risk["rule_source"] = source_link(revision, "stay_safe/rules.py")
         risk["interpretation_source"] = source_link(revision, "harnesses/claude-code.md")
         if risk["rule"] == MCP_READ_ONLY_WARNING.id:

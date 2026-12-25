@@ -9,6 +9,8 @@ STRICT_SETTINGS = Path(__file__).with_name("claude-settings-strict.json")
 PROXY_PORTS = ("httpProxyPort", "socksProxyPort")
 WARNING = "Claude Code may ignore this entire settings file."
 BYPASS_OFF = "Bypass mode: turned off by `permissions.disableBypassPermissionsMode`"
+BYPASS_CONFIGURED = 'Bypass mode: `permissions.disableBypassPermissionsMode` is set to `"disable"`.'
+MAY_NOT_LOAD = "Claude Code may not load this settings file."
 
 
 class ClaudeNullProxyPortTests(ConfigCase):
@@ -27,22 +29,26 @@ class ClaudeNullProxyPortTests(ConfigCase):
         return re.findall(r"`sandbox\.network\.(\w+)`", problems)
 
     # Why: #1440
-    def test_the_strict_example_is_skipped_until_i_remove_the_keys_listed(self):
+    def test_the_strict_examples_bypass_restriction_is_qualified_until_i_remove_the_keys_listed(self):
         path = self.config(STRICT_SETTINGS.read_text(encoding="utf-8"), "strict.json")
         args = ("--config", str(path))
         broken = self.scan(*args)
         keys_to_remove = self.assert_load_warning(broken, "settings-1", PROXY_PORTS)
-        self.assertEqual(broken.stderr, "1 thing not checked. See Claude Code not checked in the report.\n")
-        self.assertNotIn(BYPASS_OFF, broken.stdout)
+        setup = section(broken.stdout, "Claude Code setup")
+        self.assertIn(f"{BYPASS_CONFIGURED}\n  - {MAY_NOT_LOAD}", setup)
+        self.assertNotIn(BYPASS_OFF, setup)
         result = self.scan(*args, "--format", "json")
         report = json.loads(result.stdout)
         self.assertEqual(report["file_inspection"], "incomplete")
-        self.assertEqual(report["sources_read"], [])
-        self.assertEqual(report["risks"], [])
-        self.assertEqual(report["catalog"], [])
-        self.assertEqual(report["inspection_gaps"], [
+        self.assertIn("settings-1", report["sources_read"])
+        bypass, = (entry for entry in report["catalog"] if entry["id"] ==
+                   "settings-1:permissions.disableBypassPermissionsMode")
+        self.assertEqual((bypass["observations"], bypass["state_note"]), (["disable"], MAY_NOT_LOAD))
+        self.assertIn(
             f"settings-1: {WARNING} Remove sandbox.network.httpProxyPort and sandbox.network.socksProxyPort.",
-        ])
+            report["inspection_gaps"],
+        )
+        self.assert_finding(report, "unsandboxed_reads", "settings-1:sandbox.enabled")
 
         settings = json.loads(path.read_text(encoding="utf-8"))
         for key in keys_to_remove:
@@ -50,6 +56,7 @@ class ClaudeNullProxyPortTests(ConfigCase):
         self.config(json.dumps(settings), path.name)
         fixed = self.scan(*args)
         self.assertNotIn(WARNING, fixed.stdout)
+        self.assertNotIn(MAY_NOT_LOAD, fixed.stdout)
         self.assertIn(BYPASS_OFF, section(fixed.stdout, "Claude Code setup"))
         self.assertIn("Unsandboxed Bash and programs it starts can reach any file your account can",
                       section(fixed.stdout, "Claude Code findings"))
@@ -93,6 +100,50 @@ class ClaudeNullProxyPortTests(ConfigCase):
         self.assertNotIn(BYPASS_OFF, setup)
         result = run_home(home, *args, "--format", "json", **options)
         report = json.loads(result.stdout)
-        self.assertNotIn("settings-1", report["sources_read"])
+        self.assertIn("settings-1", report["sources_read"])
         self.assertIn("settings-2", report["sources_read"])
-        self.assertEqual([entry for entry in report["catalog"] if entry["source"] == "settings-1"], [])
+        self.assertIn(BYPASS_CONFIGURED, setup)
+
+    # Why: #1440
+    def test_the_file_load_warning_keeps_and_qualifies_the_inert_hook_finding(self):
+        hook = {"type": "command", "command": "offline-fixture-command"}
+        user = {"permissions": {"defaultMode": "plan", "disableBypassPermissionsMode": "disable"},
+                "hooks": {"SessionEnd": [{"hooks": [hook]}]}}
+        home = agent_home(self.root, claude=json.dumps(user))
+        project = self.root / "project"
+        (project / ".claude").mkdir(parents=True)
+        path = project / ".claude" / "settings.json"
+        settings = {"permissions": {"disableBypassPermissionsMode": "disable"},
+                    "hooks": {"SessionStart": [{"hooks": [hook]}]},
+                    "sandbox": {"network": {"httpProxyPort": None}}}
+        path.write_text(json.dumps(settings), encoding="utf-8")
+        options = {"cwd": project, "STAY_SAFE_TEST_NO_NETWORK": "1"}
+        for args, source, label in (
+            ((), "settings-2", ".claude/settings.json"),
+            (("--config", str(path)), "settings-1", "settings-1"),
+        ):
+            with self.subTest(source=source):
+                run = run_home(home, "--agent", "claude", *args, **options)
+                self.assert_load_warning(run, label, ("httpProxyPort",))
+                findings = section(run.stdout, "Claude Code findings")
+                self.assertIn(f"**{MAY_NOT_LOAD}**", findings)
+                self.assertIn(f"setting `{source}:hooks`", findings)
+                result = run_home(home, "--agent", "claude", *args, "--format", "json", **options)
+                report = json.loads(result.stdout)
+                self.assert_finding(report, "configured_program", f"{source}:hooks", state_note=MAY_NOT_LOAD)
+                if not args:
+                    other = self.assert_finding(report, "configured_program", "settings-1:hooks")
+                    self.assertNotIn("state_note", other)
+                    setup = section(run.stdout, "Claude Code setup")
+                    user_setup, project_setup = setup.split("**Settings file `.claude/settings.json`", 1)
+                    self.assertIn(BYPASS_OFF, user_setup)
+                    self.assertNotIn(MAY_NOT_LOAD, user_setup)
+                    self.assertIn(f"{BYPASS_CONFIGURED}\n  - {MAY_NOT_LOAD}", project_setup)
+                    self.assertNotIn(BYPASS_OFF, project_setup)
+
+        del settings["sandbox"]["network"]["httpProxyPort"]
+        path.write_text(json.dumps(settings), encoding="utf-8")
+        run = run_home(home, "--agent", "claude", **options)
+        self.assertNotIn(WARNING, run.stdout)
+        self.assertNotIn(MAY_NOT_LOAD, run.stdout)
+        self.assertIn("setting `settings-2:hooks`", section(run.stdout, "Claude Code findings"))
