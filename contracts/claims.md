@@ -2097,6 +2097,7 @@ Tests: [tests/see_project_launches_with_checks_off/](../tests/see_project_launch
 - When my saved bypass acceptance may not load, setup qualifies it and still links to the discovered request. `test_claude_bypass_settings.py::test_uncertain_saved_acceptance_keeps_the_launch_link_and_mcp_exception_until_repaired`
 - The project MCP finding keeps the bypass exception and qualifies it until I repair the saved acceptance's file. `test_claude_bypass_settings.py::test_uncertain_saved_acceptance_keeps_the_launch_link_and_mcp_exception_until_repaired`
 - I see where a Gemini project hook and root instruction request checks-off launches, and removing an option clears its finding. `test_gemini_project.py::test_gemini_project_hook_and_instruction_have_distinct_locations_and_repairs`
+- In a report with Gemini and Claude Code project launches, I still see when my Claude Code user settings disable bypass mode. `test_gemini_project.py::test_gemini_launch_report_keeps_the_claude_bypass_restriction`
 - When a Gemini project hook and a package script name the same shell script, I see the launch once with its triggers. `test_gemini_project.py::test_gemini_hook_references_show_one_shell_location_and_its_triggers`
 - I see unreadable Gemini inputs under Not checked. `test_gemini_project.py::test_gemini_unreadable_input_is_named_under_not_checked`
 - A nested instruction, a user hook and a launch mentioned inside another command give no Gemini project launch finding. `test_gemini_project.py::test_gemini_project_scan_does_not_treat_other_inputs_as_hooks_or_instructions`

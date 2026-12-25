@@ -1,7 +1,7 @@
 import json
 import re
 
-from tests.project_launch_support import DirectLaunchCase, SOURCE_MARKER, formatted_scan
+from tests.project_launch_support import CLAUDE_OPTION, DirectLaunchCase, SOURCE_MARKER, formatted_scan
 
 
 SETTINGS = ".gemini/settings.json"
@@ -52,6 +52,17 @@ class GeminiProjectTests(DirectLaunchCase):
                 self.assertIn(locations[1], finding["explanation"])
                 document.write_text(f"A mention of `gemini {OPTION}`.\n", encoding="utf-8")
                 self.assertEqual(self.findings(agent), [])
+
+    # Why: #1470
+    def test_gemini_launch_report_keeps_the_claude_bypass_restriction(self):
+        self.write_hooks(f"gemini {OPTION}", f"claude {CLAUDE_OPTION}")
+        settings = self.home / ".claude" / "settings.json"
+        settings.write_text('{"permissions":{"disableBypassPermissionsMode":"disable"}}', encoding="utf-8")
+        report = self.scan_project("claude", "markdown")
+        self.assertIn("Your user settings disable Claude Code bypass mode", report)
+        self.assertIn("when those settings apply", report)
+        self.assertIn(f"Claude Code (`{CLAUDE_OPTION}`)", report)
+        self.assertIn(f"Gemini CLI (`{OPTION}`)", report)
 
     # Why: #1470
     def test_gemini_hook_references_show_one_shell_location_and_its_triggers(self):

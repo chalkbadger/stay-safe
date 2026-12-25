@@ -227,11 +227,10 @@ def launch_entries(source, path, found, *, scripts=False, instruction=False, tri
         if hook:
             evidence = (f"Gemini project hook {location} configures a " + " and a ".join(targets) + ". "
                         + GEMINI_HOOK_CONDITION)
-            reference_note = " Gemini project hook. " + GEMINI_HOOK_CONDITION
         yield {"id": matches[0][0], "source": source, "name": "agent launch",
                "kind": "project hook" if hook else "instruction file" if instruction else "project launch",
                "observations": [evidence],
-               "facts": {PROJECT_LAUNCH.id: True, "launch_heading": heading, "launch_reference_note": reference_note,
+               "facts": {PROJECT_LAUNCH.id: True, "launch_heading": heading,
                          "launch_matches": matches, "launch_location": location,
                          "launch_triggers": tuple(triggers) if index == 0 else (),
                          "gemini_hook_launch": hook or bool(trigger_condition),

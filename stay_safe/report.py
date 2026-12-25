@@ -2386,6 +2386,10 @@ def compact_project_finding(report, risk, target, *, first_launch, has_launches)
             f"**{PROJECT_LAUNCH.explanation}** {how}{citation}",
             f"*What to do:* Remove each listed option from its launch and scan again.{control}",
         ])
+        context = next((other["_launch_context"] for other in report["risks"]
+                        if other.get("_launch_context")), "")
+        if context:
+            sections.append(context)
         if any(other.get("_gemini_hook_launch") or other.get("_gemini_hook_signature") for other in report["risks"]):
             sections.append(GEMINI_HOOK_CONDITION)
     return "\n\n".join([*sections, detail, *warning_lines])
