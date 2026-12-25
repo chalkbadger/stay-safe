@@ -33,7 +33,7 @@ try:
         return open_folder(sys.argv[2] if name == "/" and parent is None else name, parent)
 
     with patch.object(claude, "open_folder", side_effect=fixture_root):
-        main(["--agent", "claude", "--format", "json"])
+        raise SystemExit(main(["--agent", "claude", "--format", "json"]))
 finally:
     record = json.dumps({"opened": opened, "started": started})
     with open(sys.argv[1], "w", encoding="utf-8") as file:
@@ -146,7 +146,7 @@ class ManifestFileReadTests(PluginHookCase):
         self.assertEqual(opened.intersection({"parent-escape.json", "absolute-escape.json", "file-target.json",
                                              "through-link.json", "remote.json", "drive-escape.json", "unc-escape.json",
                                              "bundle.dxt", "pipe.json", "not-declared.json"}), set())
-        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(run.returncode, 2, run.stderr)
         report = json.loads(run.stdout)
         self.assertEqual([risk["entry"] for risk in report["risks"]], ["plugin-1-mcp-file-1:mcpServers.selected"])
         self.assertEqual([gap.partition(": ")[0] for gap in report["inspection_gaps"] if gap.startswith("plugin-")],

@@ -282,3 +282,19 @@ class PluginManifestMcpTests(PluginMcpCase):
         self.assertEqual(run.returncode, 2)
         self.assertEqual([gap for gap in gaps if gap.startswith("plugin-1-mcp")], [MANIFEST])
         self.assertEqual([(s[0], s[1]) for s in self.servers(report)], [("plugin-1-mcp", "mcpServers.root")])
+
+    # Why: #1445
+    def test_an_unread_manifest_reference_keeps_a_matching_allow_rules_server_state_unknown(self):
+        name = "plugin_convex_db"
+        user = {"permissions": {"defaultMode": "default", "allow": [f"mcp__{name}__*"]},
+                "disabledMcpjsonServers": [name]}
+        home, folder, install = self.mcp_case("permissions", manifest={"mcpServers": "./servers.json"}, user=user)
+        (folder / ".mcp.json").write_text(json.dumps({"mcpServers": {name: SERVERS["db"]}}), encoding="utf-8")
+        _, report, _ = self.scan(home, folder)
+        risk, = [risk for risk in report["risks"] if risk["entry"] == "settings-1:permissions.allow.1"]
+        self.assertIn("state unknown", risk.get("state_note", ""))
+        self.assertIn("manifest", risk["state_note"])
+        (install / "servers.json").write_text(json.dumps({"db": SERVERS["db"]}), encoding="utf-8")
+        _, report, _ = self.scan(home, folder)
+        risk, = [risk for risk in report["risks"] if risk["entry"] == "settings-1:permissions.allow.1"]
+        self.assertNotIn("state_note", risk)

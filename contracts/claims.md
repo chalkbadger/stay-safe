@@ -2895,6 +2895,7 @@ Tests: [test_plugin_mcp_servers.py](../tests/see_what_plugins_and_mcp_servers_ad
 - I reference a local JSON file with a bare server map and see its remote server. <!-- test_plugin_mcp_servers.py::test_a_local_json_reference_accepts_a_bare_server_map -->
 - I declare bundles, channels, a missing file or unsupported values and see one manifest MCP gap with the readable servers still listed. <!-- test_plugin_mcp_servers.py::test_unchecked_manifest_declarations_give_one_gap_and_keep_the_readable_servers -->
 - With an invalid manifest, I see the root file's server and a gap about unchecked MCP declarations. <!-- test_plugin_mcp_servers.py::test_an_unread_manifest_keeps_the_root_server_and_reports_mcp_uncertainty -->
+- With an unread manifest reference, a matching MCP allow rule says the server state is unknown. <!-- test_plugin_mcp_servers.py::test_an_unread_manifest_reference_keeps_a_matching_allow_rules_server_state_unknown -->
 
 ### Managed policy for Claude Code plugin hooks and monitors
 Tests: [test_managed_plugin_hooks.py](../tests/see_what_plugins_and_mcp_servers_add/test_managed_plugin_hooks.py)
