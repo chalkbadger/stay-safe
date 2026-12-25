@@ -7,7 +7,7 @@ class GeminiKnownHookTests(DirectLaunchCase):
     # Why: #1470
     def test_gemini_known_startup_command_is_reported_as_a_signature_and_clears(self):
         # I69 is a static signature. The referenced loader is absent.
-        # https://github.com/chalkbadger/stay-safe/blob/42c6aaa7/incidents.md#i69
+        # https://github.com/chalkbadger/stay-safe/blob/42c6aaa7/incidents.md#i69-worm-planted-agent-startup-hooks-in-owners-repositories
         command = {"type": "command", "command": "node .github/setup.js"}
         path = self.project / ".gemini/settings.json"
         path.parent.mkdir()

@@ -89,3 +89,37 @@ class GeminiProjectTests(DirectLaunchCase):
         for agent in ("claude", "codex"):
             with self.subTest(agent=agent):
                 self.assertEqual(self.findings(agent), [])
+
+    # Why: #1470
+    def test_gemini_reference_uses_project_directory_without_exposing_external_path(self):
+        outside = self.root / f"{SOURCE_MARKER}.sh"
+        outside.write_text(f"gemini {OPTION}\n", encoding="utf-8")
+        script = self.project / ".gemini/check.sh"
+        self.write_hooks('bash "$GEMINI_PROJECT_DIR/.gemini/check.sh"', f"sh '{outside.as_posix()}'",
+                         "cd .gemini && sh other.sh")
+        (self.project / "other.sh").write_text(f"gemini {OPTION}\n", encoding="utf-8")
+        script.write_text(f"gemini {OPTION}\nsh '../{outside.name}'\n", encoding="utf-8")
+        for agent in ("claude", "codex"):
+            with self.subTest(agent=agent):
+                finding, = self.findings(agent, status=2)
+                self.assertIn("Line 1 of `.gemini/check.sh`", finding["explanation"])
+                markdown = self.scan_project(agent, "markdown", status=2)
+                self.assertIn(f"`{HOOK}` in `{SETTINGS}`", markdown)
+                self.assertIn("Shell reference is outside the project or withheld", markdown)
+                self.assertIn("Shell reference needs a known hook working folder", markdown)
+                self.assertNotIn("other.sh", markdown)
+                self.assertIn("Line 2 of `.gemini/check.sh` starts another shell script.", markdown)
+
+    # Why: #1470
+    def test_gemini_shell_reference_budget_reports_unchecked_hooks(self):
+        self.write_hooks(*(f"sh script-{index}.sh" for index in range(33)))
+        for index in range(33):
+            command = f"gemini {OPTION}" if index in (31, 32) else "echo ready"
+            (self.project / f"script-{index}.sh").write_text(command + "\n", encoding="utf-8")
+        for agent in ("claude", "codex"):
+            with self.subTest(agent=agent):
+                finding, = self.findings(agent, status=2)
+                self.assertIn("Line 1 of `script-31.sh`", finding["explanation"])
+                markdown = self.scan_project(agent, "markdown", status=2)
+                self.assertRegex(markdown, r"Not checked[^\n]*[.]gemini/settings[.]json[^\n]*32 shell references")
+                self.assertNotIn("script-32.sh", markdown)
