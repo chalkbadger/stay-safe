@@ -13,6 +13,8 @@ CONTEXT = re.compile(r"""(?:([A-Za-z0-9_-]+)|'([A-Za-z0-9_-]+)'|"([A-Za-z0-9_-]+
 UNREADABLE = "Could not read `SKILL.md` frontmatter for {}."
 UNSUPPORTED = "Unsupported `SKILL.md` frontmatter for {}."
 ROOT_GAP = "Could not check the Claude Code {} skills folder."
+LINKED_ROOT = "Skipped the Claude Code {} skills folder because its path uses a link."
+LINKED_SKILL = "Skipped linked folder for {}."
 
 
 def fields(lines, *, indentless=False):
@@ -93,7 +95,7 @@ def forked_hooks(text):
     end = next((index for index, line in enumerate(lines[1:], 1) if line.rstrip(" \t") == "---"), None)
     if end is None or lines[0].startswith((" ", "\t")):
         raise ValueError()
-    frontmatter = fields(lines[1:end])
+    frontmatter = fields(lines[1:end], indentless=True)
     value, nested = frontmatter.get("context", ("inline", []))
     context = CONTEXT.fullmatch(literal(value))
     if nested or context is None or not {"inline", "fork"}.intersection(context.groups()):
@@ -114,35 +116,48 @@ def read_skill(folder):
     return content.decode("utf-8-sig")
 
 
+def is_link(info):
+    return stat.S_ISLNK(info.st_mode) or (
+        os.name == "nt" and bool(info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT))
+
+
 def directory_entries(folder):
     for name in sorted(os.listdir(folder)):
         info = folder_entry_metadata(name, folder)
-        if stat.S_ISDIR(info.st_mode) or stat.S_ISLNK(info.st_mode):
-            yield name
+        linked = is_link(info)
+        if stat.S_ISDIR(info.st_mode) or linked:
+            yield name, linked
 
 
-def check_root_path(base, parts):
+def linked_root_path(base, parts):
     path = base
     for part in ("", *parts):
         path /= part
         info = path.lstat()
-        if not stat.S_ISDIR(info.st_mode) or (
-                os.name == "nt" and info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+        if is_link(info):
+            return True
+        if not stat.S_ISDIR(info.st_mode):
             raise NotADirectoryError()
+    return False
 
 
 def scan_root(base, parts, scope, matches, gaps):
     opened = []
     try:
-        check_root_path(base, parts)
+        if linked_root_path(base, parts):
+            gaps.append(LINKED_ROOT.format(scope))
+            return
         folder = open_folder(base)
         opened.append(folder)
         for part in parts:
             folder = open_folder(part, folder)
             opened.append(folder)
-        for name in directory_entries(folder):
+        for name, linked in directory_entries(folder):
             label = f"`{name}`" if public_name(name) else "(name withheld)"
             skill = f"{scope} skill {label}"
+            if linked:
+                gaps.append(LINKED_SKILL.format(skill))
+                continue
             try:
                 child = open_folder(name, folder)
                 try:

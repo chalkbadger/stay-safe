@@ -181,11 +181,12 @@ does not open memory files or the directories they name.
 can set `context: fork` and define hooks in `SKILL.md`. See the
 [forked skill hook rule](../docs/rules.md#forked_skill_hooks) for the reported runtime behavior.
 
-Discovery checks `SKILL.md` in the Claude Code home skills folder and in project
-skills folders from the starting folder up to the Git checkout root when known.
-It recognizes literal `context` values and block-style hook definitions.
-Unsupported frontmatter and unreadable or linked skill files and folders give
-inspection gaps. Plugin skills and scans with `--config` are outside skill discovery.
+Discovery checks `skills/<name>/SKILL.md` in the Claude Code home and
+`.claude/skills/<name>/SKILL.md` from the starting folder up to the Git checkout
+root when known. It recognizes literal `context` values and block-style hook definitions.
+Unsupported frontmatter, unreadable files, and skipped linked skills give inspection gaps.
+Skills below the starting folder, skills in a linked worktree's main checkout,
+and plugin skills are outside this check. Scans with `--config` omit skill discovery.
 
 ## What changed
 

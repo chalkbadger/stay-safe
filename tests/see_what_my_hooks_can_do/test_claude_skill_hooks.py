@@ -39,8 +39,11 @@ class ClaudeSkillHooks(ConfigCase):
     def test_forked_user_and_project_skills_with_hooks_get_guard_advice(self):
         for root, scope, context in ((self.user_skills, "user", "fork"),
                                      (self.project_skills, "project", '"fork" # Run in a subagent')):
-            self.skill(root, f"{scope}-guard", f"---\ncontext: {context}\n{HOOKS}---\nFixture.\n".encode())
+            frontmatter = f"---\ncontext: {context}\nallowed-tools:\n- Read\n{HOOKS}---\nFixture.\n"
+            self.skill(root, f"{scope}-guard", frontmatter.encode())
             self.skill(root, f"{scope}-inline", f"---\n{HOOKS}---\nFixture.\n".encode())
+        self.skill(self.project_skills, "indentless-list",
+                   b"---\nallowed-tools:\n- Read\n---\nFixture.\n")
         self.skill(self.project_skills, "fork-without-hooks", b"---\ncontext: fork\n---\nFixture.\n")
         self.skill(self.project_skills, "empty-hooks", b"---\ncontext: fork\nhooks: {}\n---\nFixture.\n")
         self.skill(self.project_skills, "empty-handlers",
@@ -53,7 +56,7 @@ class ClaudeSkillHooks(ConfigCase):
         for run in (markdown, machine, sarif):
             self.assertEqual(run.returncode, 0, run.stderr)
             for marker in ("private-project-canary", "withheld-command-canary", "user-inline",
-                           "project-inline", "fork-without-hooks", "empty-hooks", "empty-handlers", "body-example"):
+                           "project-inline", "indentless-list", "fork-without-hooks", "empty-hooks", "empty-handlers", "body-example"):
                 self.assertNotIn(marker, run.stdout + run.stderr)
 
         findings = self.findings_for_rule(json.loads(machine.stdout), RULE)
@@ -63,7 +66,7 @@ class ClaudeSkillHooks(ConfigCase):
                           json.loads(sarif.stdout)["runs"][0]["results"] if result["ruleId"] == RULE]
         self.assertEqual(len(sarif_findings), 2, sarif_findings)
         for output in (md_findings, json.dumps(findings), " ".join(sarif_findings)):
-            for phrase in ("user-guard", "project-guard", "reported", "2.1.357",
+            for phrase in ("user skill `user-guard`", "project skill `project-guard`", "reported", "2.1.357",
                            "settings", "permissions.deny", "sandbox.filesystem.denyRead"):
                 self.assertIn(phrase, output)
         self.assertIn(UPSTREAM, markdown.stdout)
@@ -133,8 +136,8 @@ class ClaudeSkillHooks(ConfigCase):
         with patch.object(claude_skills, "open_input", side_effect=AssertionError("opened a linked skill file")):
             entries, gaps = claude_skills.inspect(roots)
         self.assertEqual(entries, [])
-        self.assertEqual(gaps, ["Could not check the Claude Code project skills folder.",
-                                "Could not read `SKILL.md` frontmatter for user skill `linked-skill`."])
+        self.assertEqual(gaps, ["Skipped the Claude Code project skills folder because its path uses a link.",
+                                "Skipped linked folder for user skill `linked-skill`."])
 
     # Why: #1321
     def test_a_skill_directory_denied_access_leaves_its_sibling_inspected(self):
@@ -152,6 +155,15 @@ class ClaudeSkillHooks(ConfigCase):
             entries, gaps = claude_skills.inspect(roots)
         self.assertEqual(gaps, ["Could not read `SKILL.md` frontmatter for project skill `locked-guard`."])
         self.assertEqual([entry["facts"]["skill"] for entry in entries], ["project skill `readable-guard`"])
+
+    # Why: #1321
+    def test_an_unlistable_skills_root_gives_a_gap(self):
+        self.project_skills.mkdir(parents=True)
+        roots = [(self.project, (".claude", "skills"), "project")]
+        with patch.object(claude_skills.os, "listdir", side_effect=PermissionError(errno.EACCES, "private-error")):
+            entries, gaps = claude_skills.inspect(roots)
+        self.assertEqual(entries, [])
+        self.assertEqual(gaps, ["Could not check the Claude Code project skills folder."])
 
     # Why: #1321
     def test_discovery_from_a_subdirectory_includes_checkout_root_skills(self):
