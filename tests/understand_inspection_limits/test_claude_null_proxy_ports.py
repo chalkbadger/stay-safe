@@ -154,3 +154,18 @@ class ClaudeNullProxyPortTests(ConfigCase):
         self.assertNotIn(WARNING, run.stdout)
         self.assertNotIn(MAY_NOT_LOAD, run.stdout)
         self.assertIn("setting `settings-2:hooks`", section(run.stdout, "Claude Code findings"))
+
+    # Why: #1497
+    def test_the_settings_and_gap_use_the_same_file_load_warning(self):
+        path = self.config(json.dumps({
+            "permissions": {"defaultMode": "default", "disableBypassPermissionsMode": "disable"},
+            "sandbox": {"network": {"httpProxyPort": None}},
+            "hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "unused-example"}]}]},
+        }), "project.json")
+        run = self.scan("--config", str(path))
+        self.assertEqual(run.returncode, 2)
+        warning = "Claude Code may not load this settings file."
+        self.assertIn(warning, section(run.stdout, "Claude Code findings"))
+        gaps = section(run.stdout, "Claude Code not checked")
+        self.assertIn(warning, gaps)
+        self.assertIn("Remove `sandbox.network.httpProxyPort`.", gaps)

@@ -141,3 +141,19 @@ class SharedLaunchReportTests(DirectLaunchCase):
                 path.write_text(command.replace(CLAUDE_OPTION, "").replace(other, ""), encoding="utf-8")
                 self.assertEqual(self.findings(agent), [])
                 path.write_text(command, encoding="utf-8")
+
+    # Why: #1497
+    def test_markdown_lists_each_launch_heading_once_and_groups_repairs(self):
+        other = "--permission-mode=bypassPermissions"
+        (self.project / "package.json").write_text(json.dumps({"scripts": {
+            "first": f"claude {CLAUDE_OPTION} {other} -p example",
+            "second": f"claude {CLAUDE_OPTION} -p example",
+        }}), encoding="utf-8")
+        markdown = self.scan_project("claude", "markdown")
+        for position in (1, 2):
+            self.assertEqual(markdown.count(f"Script {position} in `package.json` can start Claude Code with checks off."), 1)
+        repair = f"Remove `{CLAUDE_OPTION}` and `{other}` from this launch and scan again."
+        self.assertIn(repair, markdown)
+        self.assertEqual(markdown.count("managed settings to turn off Claude Code's bypass mode."), 1)
+        for output in ("json", "sarif"):
+            self.assertIn(repair, self.scan_project("claude", output))

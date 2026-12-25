@@ -780,3 +780,31 @@ class CodexMcpPackageTests(ConfigCase):
                     line, = [line for line in block.splitlines() if warning_id in line]
                     sentence = "Not affected." if state == "not affected" else "Can't tell because the version isn't pinned."
                     self.assertIn(sentence, line)
+
+    # Why: #1497
+    def test_bundled_git_evidence_and_actions_appear_with_each_servers_startup_finding(self):
+        servers = {
+            "image": {"command": "docker", "args": ["run", "mcp/git"]},
+            "package": {"command": "uvx", "args": [GIT_PACKAGE + "==2026.11.4"]},
+        }
+        codex_md, codex_json, claude_md, claude_json = self.reports(
+            {name: command_server(server["command"], *server["args"]) for name, server in servers.items()},
+            claude_servers=servers,
+        )
+        for prefix, markdown, report in (("mcp_servers", codex_md, codex_json),
+                                         ("mcpServers", claude_md, claude_json)):
+            for name in servers:
+                with self.subTest(agent=prefix, server=name):
+                    entry = f":{prefix}.{name}"
+                    expected = (GIT_DOCKER_MODEL, GIT_SECURITY_MODEL) if name == "image" else (
+                        GIT_ADVISORY, "First patched release for this advisory: `2026.11.11`.", GIT_ADVICE)
+                    matching = [risk for risk in report["risks"] if risk["entry"].endswith(entry)]
+                    warning, = [risk for risk in matching if risk["rule"] == "mcp_read_only_warning"]
+                    for value in expected:
+                        self.assertIn(value, warning["explanation"] + " " + warning["advice"])
+                    block, = [block for block in markdown.split("\n\n---\n\n")
+                              if f"{entry}`" in block and "configured_program" in block]
+                    for value in expected:
+                        self.assertIn(value, block)
+                    self.assertIn("mcp_read_only_warning", block)
+                    self.assertNotIn(GIT_DOCKER_ADVICE, markdown)

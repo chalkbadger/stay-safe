@@ -412,3 +412,22 @@ class PushInstructions(ConfigCase):
                 self.write("CLAUDE.md", text)
                 risk, = self.found(self.scan()[0])
                 self.assertIn("asks Claude not to push", risk["explanation"])
+
+    # Why: #1497
+    def test_two_utf16_instruction_gaps_share_one_attributed_repair_in_markdown(self):
+        home = agent_home(self.root, claude=json.dumps(DEFAULT))
+        for name in ("CLAUDE.md", "CLAUDE.local.md"):
+            (self.root / name).write_bytes(BOM_UTF16_LE + "Example instruction.\n".encode("utf-16-le"))
+        run = run_home(home, "--agent", "claude", cwd=self.root)
+        self.assertEqual(run.returncode, 2, run.stderr)
+        notes = section(run.stdout, NOT_CHECKED)
+        self.assertEqual(notes.count(UTF16_REPORT), 1)
+        self.assertIn("save these files as UTF-8", notes)
+        for name in ("CLAUDE.md", "CLAUDE.local.md"):
+            self.assertIn(f"**Not checked: `{name}`.** It should be a regular UTF-8 file of at most 1 MiB", notes)
+        self.assertEqual(notes.count("without a symbolic link"), 2)
+        for fmt in ("json", "sarif"):
+            exported = run_home(home, "--agent", "claude", "--format", fmt, cwd=self.root)
+            self.assertEqual(exported.returncode, 2, exported.stderr)
+            for name in ("CLAUDE.md", "CLAUDE.local.md"):
+                self.assertRegex(exported.stdout, rf"`{re.escape(name)}`[^\n]+{re.escape(UTF16_REPORT)}")
