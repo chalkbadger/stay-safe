@@ -1,7 +1,7 @@
 {
   "format_version": 1,
-  "revision": "sha256:4191d0686a705ab350402f67f762b4b13099c18e558a9acd923e26aab64483e4",
-  "published": "2026-12-22",
+  "revision": "sha256:aa6d0b8522fe4d2d5dd35b71238500f530ef11b9aa9f68787c609234f8dc7221",
+  "published": "2026-12-24",
   "tools": {
     "agentgateway": {
       "name": "agentgateway",
@@ -113,6 +113,12 @@
       "packages": [
         "pypi:zotero-mcp-server"
       ]
+    },
+    "supabase-mcp": {
+      "name": "Supabase MCP Server",
+      "packages": [
+        "npm:@supabase/mcp-server-supabase"
+      ]
     }
   },
   "warnings": [
@@ -192,6 +198,21 @@
       "incidents": [
         "I72"
       ]
+    },
+    {
+      "id": "CBW-2026-0011",
+      "package": "npm:@supabase/mcp-server-supabase",
+      "versions": [
+        "0.22.0"
+      ],
+      "fixed": "0.23.0",
+      "complete": false,
+      "title": "Supabase MCP ignored --read-only over HTTP before 0.23.0",
+      "scope": "Supabase MCP Server over HTTP",
+      "status": "Resolved",
+      "action": "Upgrade to 0.23.0 or later, and put ?read_only=true in the client URL. Until you upgrade, the URL setting is the one that works.",
+      "url": "https://chalkbadger.com/#warnings/CBW-2026-0011",
+      "incidents": []
     }
   ],
   "assays": [
@@ -234,18 +255,18 @@
     {
       "id": "ASSAY-2026-0005",
       "tool": "codex",
-      "tested": "0.179.0",
+      "tested": "0.180.0",
       "kind": "boundary",
-      "message": "workspace-write protects files · codex 0.179.0 · tested on Linux",
+      "message": "workspace-write protects files · codex 0.180.0 · tested on Linux",
       "status": "Current",
       "url": "https://assay.chalkbadger.com/assays/ASSAY-2026-0005/"
     },
     {
       "id": "ASSAY-2026-0006",
       "tool": "codex",
-      "tested": "0.179.0",
+      "tested": "0.180.0",
       "kind": "boundary",
-      "message": "workspace-write blocks network · codex 0.179.0 · tested on Linux",
+      "message": "workspace-write blocks network · codex 0.180.0 · tested on Linux",
       "status": "Current",
       "url": "https://assay.chalkbadger.com/assays/ASSAY-2026-0006/"
     },
@@ -311,6 +332,15 @@
       "message": "read-only holds · kubernetes-mcp-server v0.2.0",
       "status": "Current",
       "url": "https://assay.chalkbadger.com/assays/ASSAY-2026-0013/"
+    },
+    {
+      "id": "ASSAY-2026-0015",
+      "tool": "supabase-mcp",
+      "tested": "0.23.0",
+      "kind": "boundary",
+      "message": "read-only never starts a writable server · supabase-mcp 0.23.0",
+      "status": "Current",
+      "url": "https://assay.chalkbadger.com/assays/ASSAY-2026-0015/"
     }
   ],
   "incidents": {
