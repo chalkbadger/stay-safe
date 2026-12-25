@@ -33,6 +33,45 @@ class GroupedChangesTests(ConfigCase):
     def json_finding_number(self, report, rule, entry):
         return report["risks"].index(self.assert_finding(report, rule, entry)) + 1
 
+    # Why: #1546
+    def test_what_to_change_points_one_gemini_launch_to_its_own_fix(self):
+        (self.home / ".claude").mkdir()
+        (self.home / ".claude/settings.json").write_text("{}", encoding="utf-8")
+        (self.root / "GEMINI.md").write_text("Run `gemini --yolo`.\n", encoding="utf-8")
+        run = run_home(self.home, "--agent", "claude", "--format", "markdown", cwd=self.root,
+                       STAY_SAFE_TEST_NO_NETWORK="1")
+        self.assertEqual((run.returncode, run.stderr), (0, ""))
+        summary = self.change_summary(run.stdout)
+        link = re.search(r"(?m)^\[Finding (\d+)\]\(#claude-code-finding-\1\) has its own fix\.$", summary)
+        self.assertIsNotNone(link, summary)
+        self.assertNotIn("shared", summary)
+        detail = run.stdout.split(f"### Claude Code finding {link[1]}\n", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("Remove each listed option", detail)
+        self.assertIn("Line 1 of `GEMINI.md`", detail)
+        self.assertIn("`--yolo`", detail)
+
+    # Why: #1546
+    def test_what_to_change_points_mixed_launches_to_their_shared_fix(self):
+        (self.home / ".claude").mkdir()
+        (self.home / ".claude/settings.json").write_text("{}", encoding="utf-8")
+        (self.root / "GEMINI.md").write_text("Run `gemini --yolo`.\n", encoding="utf-8")
+        (self.root / "Makefile").write_text("check:\n\tclaude --dangerously-skip-permissions -p fixture\n",
+                                           encoding="utf-8")
+        run = run_home(self.home, "--agent", "claude", "--format", "markdown", cwd=self.root,
+                       STAY_SAFE_TEST_NO_NETWORK="1")
+        self.assertEqual((run.returncode, run.stderr), (0, ""))
+        summary = self.change_summary(run.stdout)
+        link = re.search(r"(?im)^.*\[(?:launch|removal) (?:fix|guidance|options|advice)\]\(#claude-code-finding-(\d+)\).*$", summary)
+        self.assertIsNotNone(link, summary)
+        self.assertRegex(link[0], r"(?i)shared")
+        launches = re.findall(
+            r"(?m)^\d+\. \[(?:Project launch|Launch) with checks off\]\(#claude-code-finding-(\d+)\)", run.stdout)
+        self.assertEqual(len(launches), 2)
+        for number in launches:
+            self.assertNotRegex(summary, rf"(?m)^.*#claude-code-finding-{number}\).+own fix")
+        self.assertRegex(run.stdout.split(f"### Claude Code finding {link[1]}\n", 1)[1]
+                         .split("\n### ", 1)[0], r"Remove (?:each|the) listed options?")
+
     # Why: #1478
     def test_what_to_change_names_the_failing_hook_and_links_its_finding_in_bypass_mode(self):
         bypass = {"defaultMode": "bypassPermissions"}
