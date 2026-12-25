@@ -14,7 +14,8 @@ from .instructions import (
     HIDDEN_TEXT_ADVICE, INSTRUCTION_SOURCE, OTHER_INSTRUCTIONS, unreviewed_program_explanation,
 )
 from .project_launches import (
-    AUTO_SCRIPT_SCOPE, LAUNCH_ACCESS, SCRIPT_ALLOWANCE, describe_gemini_signature, describe_launch, launch_entries,
+    AUTO_SCRIPT_SCOPE, GEMINI_SETTINGS, LAUNCH_ACCESS, SCRIPT_ALLOWANCE, describe_gemini_signature, describe_launch,
+    launch_entries,
 )
 from .provenance import (
     fingerprints, GAP, identify, MCP_READ_ONLY_CATALOG, read_catalog, REPOSITORY, source_link,
@@ -1255,7 +1256,10 @@ def markdown(report, files=None, *, launch_context=None):
         if claude.plugin_mcp_reference_number(source):
             lines += [f"**Plugin {files[source]} (`{source}`)**", *entries, ""]
             continue
-        where = f"`{files[source]}` (`{source}`)" if source in files else f"`{source}`, the file you passed with `--config`"
+        file = files.get(source)
+        if file is None and report.get("_discovered") and source.startswith("project-") and source.endswith(GEMINI_SETTINGS):
+            file = source.removeprefix("project-")
+        where = f"`{file}` (`{source}`)" if file is not None else f"`{source}`, the file you passed with `--config`"
         kind = ("Plugin" if source.startswith("plugin-") else "MCP" if (from_mcp_file(source) or source in (USER_MCP_SOURCE, LOCAL_MCP_SOURCE))
                 else "Instruction" if source.startswith(INSTRUCTION_SOURCE.format(""))
                 else "Global config" if source == GLOBAL_CONFIG_SOURCE else "Account" if source == TRUST_SOURCE

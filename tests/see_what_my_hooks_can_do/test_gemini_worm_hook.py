@@ -23,6 +23,10 @@ class GeminiKnownHookTests(DirectLaunchCase):
                                      "matches", "I69", "Remove"):
                         self.assertIn(expected, text)
                     self.assertNotIn("hooks.AfterAgent", text)
+                    if agent == "claude" and output == "markdown":
+                        setup = text.split("## Claude Code setup", 1)[1].split("## Claude Code sources", 1)[0]
+                        self.assertIn("**Settings file `.gemini/settings.json` (`project-.gemini/settings.json`)**", setup)
+                        self.assertNotIn("the file you passed with `--config`", setup)
                 self.assertEqual(self.findings(agent), [])
                 hooks["SessionStart"][0]["hooks"] = [{"type": "command", "command": "echo I69"}]
                 path.write_text(json.dumps({"hooks": hooks}), encoding="utf-8")
