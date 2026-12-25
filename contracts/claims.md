@@ -200,6 +200,7 @@ Tests: [test_starts_no_program.py](../tests/nothing_in_my_setup_changes/test_sta
 - When I scan an MCP server with an unpinned lookalike package scope, the scan starts no program and makes no network lookup. <!-- test_starts_no_program.py::test_scanning_an_unpinned_lookalike_package_starts_no_program_or_network_lookup -->
 - When I scan a Supabase MCP server with read-only mode configured, I see the read-only result without starting a program or making a network lookup. <!-- test_starts_no_program.py::test_catalog_read_only_check_starts_no_program_and_makes_no_network_lookup -->
 - When I run an ordinary scan with an affected MCP Git server pin, I see the bundled advisory and the maintainers' trust guidance without starting a program or making a network lookup. <!-- test_starts_no_program.py::test_default_scan_reports_the_bundled_git_advisory_without_a_network_lookup -->
+- When I run an ordinary scan with the MCP Git Docker image configured in both agents, I see the upstream trust guidance without starting a program or making a network lookup. <!-- test_starts_no_program.py::test_default_scan_reports_git_docker_guidance_without_running_a_program_or_using_network -->
 - Scanning a rules file with `--rules` starts no program. <!-- test_starts_no_program.py::test_codex_and_claude_code_scans_rules_save_and_check_env_start_no_program -->
 - Saving a Codex and Claude Code report with `--save` starts no program. <!-- test_starts_no_program.py::test_codex_and_claude_code_scans_rules_save_and_check_env_start_no_program -->
 - Checking environment names with `--check-env` starts no program. <!-- test_starts_no_program.py::test_codex_and_claude_code_scans_rules_save_and_check_env_start_no_program -->
@@ -818,6 +819,18 @@ Tests: [test_claude_cleanup_period.py](../tests/understand_inspection_limits/tes
 - The finding about the default sandbox state stays unqualified when the same file has an invalid cleanup period. <!-- test_claude_cleanup_period.py::test_cleanup_period_leaves_default_based_findings_unqualified -->
 - With a numeric cleanup period, both reports leave the hook finding unqualified, including when a different file has an invalid cleanup period. <!-- test_claude_cleanup_period.py::test_cleanup_period_qualifies_the_hook_in_its_own_file -->
 - When a malformed permission rule is the problem in my file, both reports keep the hook finding free of the file-loading note and show the gap about the rule. <!-- test_claude_cleanup_period.py::test_malformed_permission_entry_leaves_the_hook_unqualified -->
+
+### Claude Code settings with a null sandbox proxy port
+Tests: [test_claude_null_proxy_ports.py](../tests/understand_inspection_limits/test_claude_null_proxy_ports.py)
+
+- When I scan Anthropic's strict example, I see one file-load warning with the keys to remove and exit status 2. <!-- test_claude_null_proxy_ports.py::test_the_strict_examples_bypass_restriction_is_qualified_until_i_remove_the_keys_listed -->
+- I see the example's configured bypass restriction with a note that its file may not load. <!-- test_claude_null_proxy_ports.py::test_the_strict_examples_bypass_restriction_is_qualified_until_i_remove_the_keys_listed -->
+- After I remove the keys the warning names, I see the ordinary bypass setup wording. <!-- test_claude_null_proxy_ports.py::test_the_strict_examples_bypass_restriction_is_qualified_until_i_remove_the_keys_listed -->
+- With either proxy port set to null, I see the file-load warning naming that key. <!-- test_claude_null_proxy_ports.py::test_either_null_port_triggers_the_warning_and_numeric_ports_keep_the_report -->
+- With numeric proxy ports, I get the same report as when I leave the ports out. <!-- test_claude_null_proxy_ports.py::test_either_null_port_triggers_the_warning_and_numeric_ports_keep_the_report -->
+- When my user settings may not load, I see the warning for that file alongside the settings from my project. <!-- test_claude_null_proxy_ports.py::test_discovery_warns_about_user_settings_and_keeps_project_settings -->
+- With a null proxy port in my hook's file, I still see its finding with a note that its file may not load. <!-- test_claude_null_proxy_ports.py::test_the_file_load_warning_keeps_and_qualifies_the_inert_hook_finding -->
+- My user hook finding stays unqualified when only my project settings file may not load. <!-- test_claude_null_proxy_ports.py::test_the_file_load_warning_keeps_and_qualifies_the_inert_hook_finding -->
 
 ### What a report says it covers
 Tests: [test_scope.py](../tests/understand_inspection_limits/test_scope.py)
@@ -3132,6 +3145,8 @@ Tests: [test_codex_mcp_packages.py](../tests/see_what_plugins_and_mcp_servers_ad
 - When I scan servers pinned to the same affected version, each read-only report headline names its server in Markdown and JSON. <!-- test_codex_mcp_packages.py::test_read_only_report_headlines_name_each_server_with_the_same_pin -->
 - When I configure MCP Git without a version, with a range that overlaps affected releases, or pin 2026.11.4, 2026.12.11 or 2026.12.18, my Claude Code and Codex reports show the relevant trust guidance and advisory details in Markdown and JSON. <!-- test_codex_mcp_packages.py::test_git_warnings_show_the_advisory_and_trust_guidance_by_pin -->
 - When I pin the first patched MCP Git version or turn the server off, my Claude Code and Codex reports still show the configured package in Markdown and JSON. <!-- test_codex_mcp_packages.py::test_fixed_and_disabled_git_servers_keep_their_usual_reports -->
+- When I configure `mcp/git` or `docker.io/mcp/git`, my Claude Code and Codex reports show the published upstream repository trust guidance in Markdown and JSON. Lookalike images and servers that are off get no trust warning. <!-- test_codex_mcp_packages.py::test_git_docker_trust_guidance_matches_only_recognized_enabled_images -->
+- When I remove the MCP Git Docker server entry as the warning advises, rescanning clears its finding in Markdown and JSON. <!-- test_codex_mcp_packages.py::test_removing_the_reported_git_docker_server_entry_clears_its_warning -->
 
 ### MCP package lower bounds in Claude Code and Codex
 Tests: [test_codex_mcp_packages.py](../tests/see_what_plugins_and_mcp_servers_add/test_codex_mcp_packages.py)
