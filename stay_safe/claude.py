@@ -2181,9 +2181,12 @@ class SettingsReader(Reader):
         strict = network.get("strictAllowlist") if isinstance(network, dict) else None
         filesystem = value.get("filesystem")
         other_fields = set(value) - SANDBOX
-        if "filesystem" in other_fields and not isinstance(filesystem, dict):
-            self.gap(SANDBOX_FILESYSTEM_OBJECT)
-            other_fields.remove("filesystem")
+        if "filesystem" in other_fields:
+            if not isinstance(filesystem, dict):
+                self.gap(SANDBOX_FILESYSTEM_OBJECT)
+                other_fields.remove("filesystem")
+            elif filesystem.keys() == {"denyRead"}:
+                other_fields.remove("filesystem")
         credentials = value.get("credentials")
         if isinstance(credentials, dict) and credentials.keys() <= {"files"}:
             other_fields.discard("credentials")
