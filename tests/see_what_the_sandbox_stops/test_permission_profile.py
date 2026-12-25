@@ -9,12 +9,14 @@ PROFILE_GAP = ("config-1: Named permission profiles are outside reader coverage;
                "effective-permission evidence.")
 CONFLICT_GAP = "config-1: default_permissions and sandbox_mode conflict; effective sandbox selection is unknown."
 SANDBOX_OFF = "**Your config turns off Codex’s sandbox.**"
-PROFILE_ADVICE = ('*What to do:* Set `default_permissions = ":workspace"` for everyday work (commands can write in '
-                  'your workspace). For a repository you don\'t trust yet, use `default_permissions = ":read-only"` '
-                  "(commands can't write files). Keep full access only if the task needs to change files you cannot "
-                  "limit to specific folders.")
-PROFILE_EDIT = ('*Change it:* near the top of the file, before any `[section]`, or ask Codex: "Edit `<config-1>` to set '
-                '`default_permissions = ":workspace"`; show only what you change."')
+RESOLVED_GAP = ("config-1: Filesystem rules beyond ~/.ssh and ~/.aws, network domains, Unix socket entries other "
+                "than Docker socket paths, workspace roots, and profile entries in other configuration files are not checked.")
+PROFILE_SELECTION = '`default_permissions = "credential-safe"`'
+PROFILE_WORKSPACE = '`extends = ":workspace"`'
+PROFILE_READ_ONLY = '`extends = ":read-only"`'
+PROFILE_DENIES = '`"~/.ssh" = "deny"` and `"~/.aws" = "deny"`'
+PROFILE_EDIT = ('*Change it:* near the top of the file, before any `[section]`, or ask Codex: "Edit `<config-1>` to use '
+                'the credential-safe profile above; show only what you change."')
 
 
 class FullAccessProfileTests(ConfigCase):
@@ -43,7 +45,9 @@ class FullAccessProfileTests(ConfigCase):
                 item = self.finding(markdown, "unrestricted_filesystem")
                 self.assertTrue(item.startswith(SANDBOX_OFF), item)
                 self.assertIn("setting `config-1:default_permissions` = `:danger-full-access`", item)
-                self.assertIn(PROFILE_ADVICE, item)
+                for advice in (PROFILE_SELECTION, PROFILE_WORKSPACE, PROFILE_READ_ONLY, PROFILE_DENIES):
+                    self.assertIn(advice, item)
+                self.assertIn("Keep full access only if the task needs to change files you cannot limit to specific folders.", item)
                 self.assertIn(PROFILE_EDIT, item)
                 self.assertNotIn("sandbox_mode", item)
 
@@ -52,7 +56,7 @@ class FullAccessProfileTests(ConfigCase):
             with self.subTest(profile=profile):
                 report = self.report(f'approval_policy = "on-request"\ndefault_permissions = "{profile}"\n')
                 self.assertNotIn("unrestricted_filesystem", [rule for rule, _ in self.risks(report)])
-                self.assertEqual(report["inspection_gaps"], [PROFILE_GAP])
+                self.assertEqual(report["inspection_gaps"], [RESOLVED_GAP])
                 self.assertNotIn(SANDBOX_OFF, render(report, "markdown"))
 
     # Why: #788, #1345
@@ -85,7 +89,7 @@ class FullAccessProfileTests(ConfigCase):
                         rules.append("automatic_tools")
                     for rule in rules:
                         self.assertEqual(self.finding(markdown, rule), self.finding(alone_markdown, rule))
-                    self.assertIn('switch to a restricted profile such as `default_permissions = ":read-only"`',
+                    self.assertIn('switch to a restricted profile so full access no longer promotes it to live search',
                                   markdown)
 
     # Why: #788
@@ -181,7 +185,8 @@ class FullAccessProfileTests(ConfigCase):
         commands = self.finding(markdown, "commands_without_prompts")
         self.assertIn('With `default_permissions = ":danger-full-access"`, ordinary commands can run without asking',
                       commands)
-        self.assertIn('Set `default_permissions = ":workspace"` and keep `approval_policy = "on-request"`', commands)
+        for advice in ('Keep `approval_policy = "on-request"`', PROFILE_SELECTION, PROFILE_WORKSPACE, PROFILE_DENIES):
+            self.assertIn(advice, commands)
         self.assertNotIn("sandbox_mode", commands)
         never = self.report('approval_policy = "never"\n' + FULL + server)
         self.assertIn(("automatic_tools", "config-1:approval_policy"), self.risks(never))
@@ -193,14 +198,15 @@ class FullAccessProfileTests(ConfigCase):
         tools = self.finding(never_markdown, "automatic_tools")
         self.assertIn('`approval_policy = "never"` with `default_permissions = ":danger-full-access"`', tools)
         self.assertIn('without changing `default_permissions`', tools)
-        self.assertIn('Set `default_permissions = ":workspace"`', tools)
+        for advice in (PROFILE_SELECTION, PROFILE_WORKSPACE, PROFILE_DENIES):
+            self.assertIn(advice, tools)
         self.assertNotIn("sandbox_mode", tools)
         with self.subTest(approval="never", item="commands_without_prompts"):
             never_commands = self.finding(render(self.report('approval_policy = "never"\n' + FULL), "markdown"),
                                           "commands_without_prompts")
             self.assertIn('`approval_policy = "on-request"`', never_commands)
-            self.assertIn('`default_permissions = ":workspace"`', never_commands)
-            self.assertIn('`default_permissions = ":read-only"`', never_commands)
+            for advice in (PROFILE_SELECTION, PROFILE_WORKSPACE, PROFILE_READ_ONLY, PROFILE_DENIES):
+                self.assertIn(advice, never_commands)
             self.assertIn("*Check:* Look for `approval_policy` and `default_permissions`", never_commands)
             self.assertNotIn("sandbox_mode", never_commands)
         cached = self.report('approval_policy = "on-request"\n' + FULL + 'web_search = "cached"\n')
@@ -211,5 +217,6 @@ class FullAccessProfileTests(ConfigCase):
         with self.subTest(item="cached web search advice"):
             live_search = render(cached, "markdown").split("**Not checked: whether Codex can use live search.**")[1]
             live_search = live_search.split("\n## ")[0]
-            self.assertIn('`default_permissions = ":read-only"`', live_search)
+            for advice in (PROFILE_SELECTION, PROFILE_READ_ONLY, PROFILE_DENIES):
+                self.assertIn(advice, live_search)
             self.assertNotIn("sandbox_mode", live_search)
