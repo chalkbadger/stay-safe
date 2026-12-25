@@ -144,10 +144,9 @@ def kubernetes_mcp_messages(entry):
             "Also turn off the `config` toolset and give the server a kubeconfig for an identity with read-only cluster permissions.")
 
 
-def system_policy_access(folder, gaps, revision):
+def system_policy_access(folder, gaps):
     requirements = Path(REQUIREMENTS_FILE)
     admin_groups = managed_admin_groups()
-    protected_child = False
     for path, label, is_folder in ((folder / requirements.name, requirements, False),
                                    (folder, requirements.parent, True)):
         try:
@@ -159,22 +158,20 @@ def system_policy_access(folder, gaps, revision):
             continue
         if not (stat.S_ISDIR(info.st_mode) if is_folder else stat.S_ISREG(info.st_mode)):
             continue
-        causes = managed_mode_causes(info, admin_groups, gaps, protected_child=protected_child)
-        if not is_folder:
-            protected_child = info.st_uid == 0
+        causes = managed_mode_causes(info, admin_groups, gaps)
         if causes:
-            cause, effect, advice = managed_mode_words(causes, is_folder)
+            cause, effect, advice = managed_mode_words(causes, is_folder,
+                                                       folder_action="could add system policy files in this folder")
             yield {"rule": MANAGED_SETTINGS_MODE.id, "entry": f"system-policy:{label}",
                    "title": f"`{label}` {cause}.", "explanation": effect,
-                   "configured_evidence": causes, "advice": advice, "incidents": [],
-                   "rule_source": source_link(revision, "stay_safe/rules.py"),
-                   "interpretation_source": source_link(revision, "harnesses/codex.md")}
+                   "configured_evidence": causes, "advice": advice, "incidents": []}
 
 
 def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None,
             check_header_credentials=False, managed_hooks_source=None, instruction_home=None, system_requirements=None,
             mcp_allowlist=None, legacy_config=False, system_policy_folder=None):
     entries, gaps, coverage = [], list(gaps), {}
+    policy_risks = list(system_policy_access(system_policy_folder, gaps)) if system_policy_folder is not None else []
     suppress_ruled_out = bool(gaps) or (discovered and len(paths) > 1)
     catalog = read_catalog()
     read_only_bytes, read_only_catalog = mcp_read_only.load_catalog(gaps)
@@ -287,12 +284,11 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
         if entry["facts"].get("unchecked_environment_fields"):
             risk["scope_note"] = ENV_SCOPE
             risk["explanation"] += " " + ENV_SCOPE
-        risk["rule_source"] = source_link(revision, "stay_safe/rules.py")
-        risk["interpretation_source"] = source_link(revision, "harnesses/codex.md")
-    if system_policy_folder is not None:
-        risks.extend(system_policy_access(system_policy_folder, gaps, revision))
+    risks.extend(policy_risks)
     contexts = finding_context({"catalog": entries, "inspection_gaps": gaps}, {})
     for risk in risks:
+        risk["rule_source"] = source_link(revision, "stay_safe/rules.py")
+        risk["interpretation_source"] = source_link(revision, "harnesses/codex.md")
         set_finding_text(risk, contexts)
     links = cited_links(risks, revision, gaps, catalog)
     gaps.extend(f"Incomplete fingerprint: {name} could not be read." for name, value in hashes.items() if value is None)
@@ -2075,6 +2071,7 @@ def report_problems(messages):
 
 def introduction(report, files, read, problems, gaps, absent):
     risks = report["risks"]
+    policy_access = any(risk["rule"] == MANAGED_SETTINGS_MODE.id for risk in risks)
     paragraphs = ["No Codex config file found. Stay-safe checked the defaults."] if absent else []
     if read:
         names = []
@@ -2084,10 +2081,11 @@ def introduction(report, files, read, problems, gaps, absent):
                 joined = ", ".join(labels[:-1]) + (" and " if labels[:-1] else "") + labels[-1]
                 names.append(f"{description} ({joined})")
         number = NUMBERS[len(read) - 1] if len(read) <= len(NUMBERS) else str(len(read))
+        policy_scope = " and what stay-safe found when checking system policy access" if policy_access else ""
         paragraphs.append(
             f"stay-safe read {number} {'file' if len(read) == 1 else 'files'}: "
             f"{', '.join(names[:-1])}{' and ' if names[:-1] else ''}{names[-1]}. This report describes what "
-            f"{'that file says' if len(read) == 1 else 'those files say'}, without running any tests in Codex.")
+            f"{'that file says' if len(read) == 1 else 'those files say'}{policy_scope}, without running any tests in Codex.")
         for source in read:
             counts = report.get("top_level_settings", {}).get(source)
             if counts:
@@ -2101,6 +2099,8 @@ def introduction(report, files, read, problems, gaps, absent):
             paragraphs.append(UNREADABLE_TITLE + " See Not checked for details.")
         else:
             paragraphs.append("stay-safe could not read any configuration files. See Not checked for the reason.")
+    if policy_access and not read:
+        paragraphs.append("The report includes a system policy access check.")
     if ("rules-1" in read and files.get("rules-1") is None
             and not any(entry["source"] == "rules-1" for entry in report["catalog"])
             and not any(gap.startswith("rules-1: ") for gap in gaps)):
@@ -2121,7 +2121,8 @@ def introduction(report, files, read, problems, gaps, absent):
         if gaps or risks:
             paragraphs.append("## What else the report found")
     if risks:
-        sentences = [f"stay-safe found {count(len(risks), 'risky setting', 'risky settings')}."]
+        names = ("finding", "findings") if policy_access else ("risky setting", "risky settings")
+        sentences = [f"stay-safe found {count(len(risks), *names)}."]
         for group, (_, (one, several), _) in enumerate(GROUPS):
             number = sum(PLACE[risk["rule"]][0] == group for risk in risks)
             if number:

@@ -582,14 +582,14 @@ def managed_path_label(path):
     return "".join(char if char.isprintable() else ascii(char)[1:-1] for char in str(path).replace("`", "\\x60"))
 
 
-def managed_mode_words(causes, is_folder):
+def managed_mode_words(causes, is_folder, *, folder_action="could add or replace policy files under this folder"):
     descriptions = {
         "non-root ownership": "is owned by an account other than root",
         "non-administrator group-write bit set": "has the group-write bit set for a group other than administrators",
         "POSIX other-write bit set": "has the other-write bit set",
     }
     cause = series([descriptions[item] for item in causes], " and ")
-    action = "could add or replace policy files under this folder" if is_folder else "could have changed the file"
+    action = folder_action if is_folder else "could have changed the file"
     effect = f"Depending on ACLs and other access controls, a program running as an ordinary user {action}."
     kind = "folder" if is_folder else "file"
     advice = (f"Ask your administrator to check the policy and secure the {kind}'s permissions. "

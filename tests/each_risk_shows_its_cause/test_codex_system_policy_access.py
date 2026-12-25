@@ -42,6 +42,20 @@ class CodexSystemPolicyAccessTests(RequirementsCase):
                                 for text in (f"`{label}`", cause, "Ask your administrator", advice):
                                     self.assertIn(text, warnings[0])
 
+        self.system.chmod(0o1777)
+        self.requirements.chmod(0o666)
+        with self.subTest(sticky_folder=True):
+            data = json.loads(self.scan("json", "--agent", "codex"))
+            findings = self.findings_for_rule(data, rule)
+            self.assertCountEqual([risk["title"] for risk in findings],
+                                  [f"`{path}` has the other-write bit set." for path in (folder, SOURCE)])
+            folder_risk = next(risk for risk in findings if risk["title"].startswith(f"`{folder}`"))
+            self.assertIn("could add system policy files", folder_risk["explanation"])
+            markdown = [item for item in finding_items(self.scan("markdown", "--agent", "codex")) if rule in item]
+            self.assertEqual(len(markdown), 2, markdown)
+            for path in (folder, SOURCE):
+                self.assertTrue(any(f"`{path}` has the other-write bit set." in item for item in markdown), markdown)
+
         with patch("stay_safe.cli.read_system_requirements",
                    side_effect=AssertionError("selected config inspected system requirements")):
             for fmt in ("json", "markdown"):

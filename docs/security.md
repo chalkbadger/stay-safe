@@ -24,8 +24,8 @@ chalkbadger data file as untrusted. How to check skill text is still open in
 - Your agent rewrites your settings or instructions.
 
 On macOS and Linux, stay-safe [warns when ownership or permissions let ordinary
-users or an agent running as you change Claude Code’s system policy or Codex’s system
-requirements](../contracts/claims.md#system-policy-file-warnings),
+users or an agent running as you change Claude Code’s system policy](../contracts/claims.md#claude-code-system-policy-file-warning)
+or [change Codex’s system requirements or add policy in their folder](../contracts/claims.md#codex-system-policy-access-warning),
 because you can fix that access.
 
 ## Outside scope
