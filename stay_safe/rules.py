@@ -274,7 +274,7 @@ CLAUDE_STARTUP = Rule(
 
 BACKGROUND_BYPASS = Rule(
     "claude_background_bypass",
-    "With this saved acceptance, a background session that requests bypass mode can skip the usual permission prompts.",
+    "With this acceptance saved in your user settings, a background session that requests bypass mode can skip the usual permission prompts.",
     ("background-8c0d44",),
 )
 

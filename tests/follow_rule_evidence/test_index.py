@@ -24,8 +24,7 @@ NOTES = {
         (CODEX + 'shell-command/src/command_safety/is_dangerous_command.rs', '')]},
     'claude_background_bypass': {'rules': [], 'incidents': ['background-8c0d44'], 'external': [
         ('/anthropics/claude-code/issues/120369', '')], 'docs': [
-        'https://code.claude.com/docs/en/permission-modes#bypass-permissions-acceptance',
-        'https://code.claude.com/docs/en/managed-settings#split-a-file-based-policy-across-teams']},
+        'https://code.claude.com/docs/en/permission-modes#bypass-permissions-acceptance']},
     'saved_approval': {'rules': [], 'incidents': [], 'external': [('/chalkbadger/stay-safe/issues/690', '')]},
     'unrestricted_filesystem': {'rules': [], 'incidents': [], 'external': [
         (CODEX + 'protocol/src/models.rs', 'L415-L422'),

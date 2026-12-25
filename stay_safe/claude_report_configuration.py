@@ -580,59 +580,30 @@ def managed_path_label(path):
     return "".join(char if char.isprintable() else ascii(char)[1:-1] for char in str(path).replace("`", "\\x60"))
 
 
-def managed_bypass_disabled(documents, resolution):
-    if resolution is None or resolution.uncertain:
-        return False
-    chosen = {kind for source in resolution.chosen for kind in source.label.split(" + ")}
-    disables = {}
-    for document in documents:
-        if document.gap or document.source not in chosen or "permissions" not in document.data:
-            continue
-        source = "file" if document.source == "drop-ins" else document.source
-        permissions = document.data["permissions"]
-        if not isinstance(permissions, dict):
-            disables.pop(source, None)
-        elif claude.BYPASS_DISABLE in permissions:
-            disables[source] = permissions[claude.BYPASS_DISABLE]
-    return claude.BYPASS_DISABLED in disables.values()
+MANAGED_BACKGROUND_BYPASS_GAP = "Managed background bypass: Check the bypass settings with your administrator."
 
 
-def background_bypass_risk(entries, scopes, user_location, documents, resolution):
-    users = [source for source, scope in scopes.items() if scope == "user"]
-    if bypass_turned_off(entries, users) or managed_bypass_disabled(documents, resolution):
-        return None
-
+def background_bypass_risk(entries, scopes, user_location, documents, gaps):
     setting = claude.BYPASS_ACCEPTANCE
-    user = next((source for source in users
-                 if entries.get(f"{source}:{setting}", {}).get("observations") == ["true"]), None)
-    files = [user_location] if user is not None else []
-    admin_sources = []
-    admin_kinds = {"plist": "macOS configuration profile",
-                   "HKLM": "Windows registry policy", "HKCU": "Windows registry policy"}
+    user = next((source for source, scope in scopes.items() if scope == "user"), None)
+    user_accepts = entries.get(f"{user}:{setting}", {}).get("observations") == ["true"]
+    user_warning = user_accepts and not bypass_turned_off(entries, (user,))
     for document in documents:
-        if document.gap or document.source == claude.MANAGED_MCP_SOURCE or document.data.get(setting) is not True:
+        if document.source == claude.MANAGED_MCP_SOURCE:
             continue
-        location = f"`{managed_path_label(document.path)}`"
-        if document.source in admin_kinds:
-            admin_sources.append(f"the {admin_kinds[document.source]} {location}")
-        else:
-            files.append(location)
-    if not (files or admin_sources):
+        data = document.data or {}
+        permissions = data.get("permissions")
+        if ((document.gap and user_warning) or setting in data
+                or (isinstance(permissions, dict) and claude.BYPASS_DISABLE in permissions)):
+            gaps.append(MANAGED_BACKGROUND_BYPASS_GAP)
+            return None
+    if not user_warning:
         return None
-
-    change = f"`{setting}` or set it to `false` in "
-    if files:
-        advice = f"Remove {change}{series(files, ' and ')}."
-        if admin_sources:
-            advice += f" Ask your administrator to make the same change in {series(admin_sources, ' and ')}."
-    else:
-        advice = f"Ask your administrator to remove {change}{series(admin_sources, ' and ')}."
-    advice += (f" To turn off bypass mode, set `permissions.{claude.BYPASS_DISABLE}` to "
-               f'`"{claude.BYPASS_DISABLED}"` in {user_location}.')
 
     rule = BACKGROUND_BYPASS
-    source = user or claude.MANAGED_SETTINGS_SOURCE
-    return {"rule": rule.id, "entry": f"{source}:{setting}", "title": "Background bypass accepted.",
+    advice = (f"Remove `{setting}` or set it to `false` in {user_location}. To turn off bypass mode, "
+              f'set `permissions.{claude.BYPASS_DISABLE}` to `"{claude.BYPASS_DISABLED}"` in {user_location}.')
+    return {"rule": rule.id, "entry": f"{user}:{setting}", "title": "Background bypass accepted.",
             "explanation": rule.explanation, "configured_evidence": ["true"],
             "advice": advice, "incidents": list(rule.incidents)}
 
@@ -702,9 +673,6 @@ def managed_policy_report(documents, resolution, gaps):
         record = {"source": document.source, "path": path, "status": document.status}
         if not document.gap:
             locks = document.data
-            acceptance = claude.BYPASS_ACCEPTANCE
-            if acceptance in locks and not claude.boolean(locks[acceptance]):
-                gaps.append(f"{path}: {acceptance} must be true or false.")
             hooks = claude.managed_boolean(locks.get(claude.MANAGED_HOOKS))
             if hooks is not None:
                 record[claude.MANAGED_HOOKS] = hooks
