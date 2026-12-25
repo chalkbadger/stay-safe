@@ -27,9 +27,13 @@ class ClaudeHookFieldTableTests(ConfigCase):
         data = run_home(home, "--format", "json", cwd=root)
         return markdown.returncode, markdown.stdout.replace(str(root), "ROOT"), data.stdout.replace(str(root), "ROOT")
 
-    def assert_same_report(self, name, kind, extra):
-        self.assertEqual(self.report(f"{name}-with", {**HOOKS[kind], **extra}),
-                         self.report(f"{name}-without", HOOKS[kind]))
+    def assert_same_report(self, name, kind, extra, *, controls=None):
+        current = self.report(f"{name}-with", {**HOOKS[kind], **extra})
+        if controls is None:
+            controls = {}
+        if kind not in controls:
+            controls[kind] = self.report(f"{name}-without", HOOKS[kind])
+        self.assertEqual(current, controls[kind])
 
     # Why: #297
     def test_each_hook_type_has_the_fields_the_pinned_tables_document_and_no_others(self):
@@ -42,19 +46,17 @@ class ClaudeHookFieldTableTests(ConfigCase):
 
     # Why: #297
     def test_a_field_documented_only_for_other_hook_types_leaves_the_report_unchanged(self):
+        controls = {}
         for kind in HOOKS:
             foreign = [field for field in ALL_FIELDS
                        if field not in PINNED["common"] + PINNED[kind] and field != "args"]
-            baseline = self.report(f"{kind}-without", HOOKS[kind])
             for field in foreign:
                 with self.subTest(kind=kind, field=field):
-                    current = self.report(f"{kind}-{field}-with", {**HOOKS[kind], field: 5})
-                    self.assertEqual(current, baseline)
+                    self.assert_same_report(f"{kind}-{field}", kind, {field: 5}, controls=controls)
             for value in ("true", True):
                 with self.subTest(kind=kind, fields=f"all set to {value!r}"):
-                    current = self.report(f"{kind}-all-{type(value).__name__}-with",
-                                          {**HOOKS[kind], **dict.fromkeys(foreign, value)})
-                    self.assertEqual(current, baseline)
+                    self.assert_same_report(f"{kind}-all-{type(value).__name__}", kind,
+                                            dict.fromkeys(foreign, value), controls=controls)
 
     # Why: #297
     def test_a_field_name_the_reference_does_not_list_leaves_the_report_unchanged(self):
