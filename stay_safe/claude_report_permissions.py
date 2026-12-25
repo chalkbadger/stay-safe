@@ -59,10 +59,13 @@ def push_title(commands):
     actions = []
     if PUSH_COMMAND in commands:
         actions.append("push to any branch (including the default branch)")
-    pr_actions = [verb for command, verb in ((PR_COMMAND, "open"), (claude.MERGE_COMMAND, "merge"))
-                  if command in commands]
-    if pr_actions:
-        actions.append(" or ".join(pr_actions) + " pull requests")
+    if PR_COMMAND in commands:
+        action = "open pull requests"
+        if claude.MERGE_COMMAND in commands:
+            action += " or try merging them"
+        actions.append(action)
+    elif claude.MERGE_COMMAND in commands:
+        actions.append("try merging pull requests")
     if claude.RELEASE_COMMAND in commands:
         actions.append("try publishing releases")
     return f"Claude can {series(actions, ' and ')}."

@@ -97,6 +97,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     cloud_push_notes = []
     memory_sources = set()
     settings_that_may_not_load = set()
+    settings_results, permission_readers = {}, {}
+    settings_start, settings_gap_start = len(entries), len(gaps)
     for index, path in enumerate(paths, 1):
         source = f"settings-{index}"
         file_scope = scopes[index - 1]
@@ -108,17 +110,15 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                                    mode_omissions=mode_omissions, mcp_denies=mcp_denies,
                                    project_guard_sources=project_guard_sources, monitor_permissions=monitor_permissions,
                                    cloud_push_notes=cloud_push_notes, memory_sources=memory_sources,
-                                   project_folder=memory_project, http_inputs=http_inputs)
+                                   project_folder=memory_project, http_inputs=http_inputs,
+                                   permission_readers=permission_readers)
         if scopes[index - 1] == "project" and source not in sources_read and not found:
             project_unread = True
         entries.extend(found)
-        gaps.extend(missing)
+        settings_results[source] = found, missing
         if f"{source}: {claude.CLEANUP_PERIOD_GAP}" in missing:
             settings_that_may_not_load.add(source)
-    if discovered and any(entry["name"] == "permissions.defaultMode" and
-                          entry["observations"][0] not in ("auto", "bypassPermissions") for entry in entries):
-        gaps = [gap for gap in gaps if gap.partition(": ")[2] != MISSING_FILE_MODE]
-        mode_omissions.clear()
+    settings_end = len(entries)
     gaps.extend(resolve(entries, discovered, local=plugin_home is not None, http_inputs=http_inputs))
     turned_on = [entry for entry in entries if entry["facts"].get("plugin_on")]
     coverage = McpCoverage(read_only_catalog)
@@ -166,6 +166,18 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         gaps.extend(missing)
     elif discovered and not cloud:
         coverage.unread = coverage.switch = "the Claude Code home"
+    mcp_names = {claude.mcp_tool_name(entry["facts"]["mcp_toggle_name"])
+                 for entry in entries if entry["kind"] == "MCP server"}
+    for source, reader in permission_readers.items():
+        reader.finish_permission_rules(mcp_names)
+        reader.record_competing_rules(competing_rules)
+        settings_results[source] = reader.entries, sorted(reader.gaps, key=claude.gap_order)
+    entries[settings_start:settings_end] = [entry for found, _ in settings_results.values() for entry in found]
+    gaps[settings_gap_start:settings_gap_start] = [gap for _, missing in settings_results.values() for gap in missing]
+    if discovered and any(entry["name"] == "permissions.defaultMode" and
+                          entry["observations"][0] not in ("auto", "bypassPermissions") for entry in entries):
+        gaps = [gap for gap in gaps if gap.partition(": ")[2] != MISSING_FILE_MODE]
+        mode_omissions.clear()
     gap_notes = resolve_mcp(entries, computer_use, coverage)
     gap_notes.update(hook_notes(entries, gaps))
     instruction_files, recognized_files = {}, {}
@@ -1015,9 +1027,11 @@ def markdown(report, files=None):
         if sandbox_on:
             group.append("- On macOS, sandboxed commands may still be able to script other apps through Apple Events, "
                          "even with `sandbox.allowAppleEvents` set to `false`.")
-        if "state_note" in entry:
+        state_note = entry.get("state_note")
+        mixed_http = entry["name"] == "hooks.http" and "\n  - " in line
+        if state_note and not (mixed_http and state_note.endswith(" is turned off by disableAllHooks.")):
             prefix = "\n  " if "\n  - " in line else "  - "
-            group.append(f"{prefix}{entry['state_note']}")
+            group.append(f"{prefix}{state_note}")
         groups[entry["source"]] += effect_entries(entry, report.get("_hooks", {}), files, report)
     if note := report.get("project_settings_note"):
         message = note["message"].replace("~/.claude/settings.json", "`~/.claude/settings.json`")

@@ -47,7 +47,7 @@ class ClaudeOpeningTests(ConfigCase):
                 self.assertEqual(lines[0], READ_LINE)
                 self.assertEqual(lines[1], "Claude can stop your programs or end your desktop session.")
                 self.assertEqual(lines[2], "Claude can push to any branch (including the default branch), "
-                                 "open or merge pull requests and try publishing releases.")
+                                 "open pull requests or try merging them and try publishing releases.")
                 self.assertIn("delete files in your working folder", lines[3])
                 self.assertEqual(lines[4], "Claude can install plugins and add plugin marketplaces if the classifier approves.")
                 self.assertIn("rewrite", lines[5])

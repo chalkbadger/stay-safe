@@ -1505,6 +1505,11 @@ Tests: [test_shared_writes.py](../tests/see_what_claude_code_does_without_asking
 - When an ask or deny rule covers `gh pr merge`, I see that the push advice leaves out the merge rule. <!-- test_shared_writes.py::test_recognized_ask_or_deny_removes_merge_advice -->
 - When I copy the printed Bash rules into `permissions.ask`, the push finding clears with or without configured MCP servers. <!-- test_shared_writes.py::test_printed_bash_ask_rules_clear_the_finding_with_or_without_servers -->
 - When I scan auto mode with configured MCP servers, setup gives one exact-tool ask example beside the server listing. <!-- test_shared_writes.py::test_auto_mode_mcp_setup_names_an_exact_tool_ask_once -->
+- I copy the exact ask example for a listed MCP server and the auto-mode gap stays as it was. <!-- test_shared_writes.py::test_copying_the_mcp_ask_example_preserves_existing_gaps_and_setup_tip -->
+- I still see the general MCP ask tip after adding the example. <!-- test_shared_writes.py::test_copying_the_mcp_ask_example_preserves_existing_gaps_and_setup_tip -->
+- Unsupported MCP ask rules still have a gap. <!-- test_shared_writes.py::test_copying_the_mcp_ask_example_preserves_existing_gaps_and_setup_tip -->
+- An exact MCP deny rule for a listed server still has a gap. <!-- test_shared_writes.py::test_copying_the_mcp_ask_example_preserves_existing_gaps_and_setup_tip -->
+- The merge title says Claude can try merging, and the explanation says what the classifier can approve. <!-- test_shared_writes.py::test_merge_title_qualifies_only_the_classifier_gated_action -->
 
 ### Where Claude Code cloud sessions apply hooks and permission rules
 Tests: [test_cloud_push_rules.py](../tests/see_what_claude_code_does_without_asking/test_cloud_push_rules.py)
@@ -1519,6 +1524,7 @@ Tests: [test_cloud_push_rules.py](../tests/see_what_claude_code_does_without_ask
 - With a recognized push rule and an unrecognized deny rule in my discovered user settings, I see the cloud note with the deny rule gap in all five formats. <!-- test_cloud_push_rules.py::test_recognized_user_push_rule_keeps_the_cloud_note_with_the_unrecognized_rule -->
 - When discovery finds unrelated user rules and scoped project rules, I see the project cloud-thread note under Not checked in all five formats, and no user-settings note or GitHub limits sentence. <!-- test_cloud_push_rules.py::test_unrelated_user_and_unread_or_selected_rules_leave_out_their_cloud_notes -->
 - Rules in private local settings or a file I select with `--config` get no cloud note of their own. <!-- test_cloud_push_rules.py::test_unrelated_user_and_unread_or_selected_rules_leave_out_their_cloud_notes -->
+- After GitHub Bash ask rules clear the push finding, the cloud limits stay in user setup alongside exact or unsupported MCP ask rules. <!-- test_cloud_push_rules.py::test_mcp_ask_rules_leave_cloud_limits_in_user_setup_after_the_push_finding_clears -->
 
 ### Whether Claude Code in auto mode could delete files without asking
 Tests: [test_deletes.py](../tests/see_what_claude_code_does_without_asking/test_deletes.py)
@@ -2254,6 +2260,7 @@ Tests: [test_codex_sandbox_advice.py](../tests/see_what_the_sandbox_stops/test_c
 - The full-access tool warning offers a copyable edit setting `approval_policy` to `on-request`. <!-- test_codex_sandbox_advice.py::test_full_access_tool_finding_offers_a_copyable_approval_edit_and_a_separate_sandbox_option -->
 - After I follow the sandbox advice, `writable_roots` stays listed under Not checked. <!-- test_codex_sandbox_advice.py::test_following_the_sandbox_advice_with_writable_roots_leaves_them_to_review -->
 - When another file sets `read-only`, the advice for my `danger-full-access` file suggests `read-only` too. <!-- test_codex_sandbox_advice.py::test_full_access_advice_matches_the_read_only_edit_when_another_file_sets_read_only -->
+- The advice refers to the one profile it links and keeps the saved-approval caveat for that profile. <!-- test_codex_sandbox_advice.py::test_cross_referenced_profile_keeps_the_saved_approval_caveat -->
 
 ### Codex Plan mode and sandbox writes
 Tests: [test_codex_plan_mode.py](../tests/see_what_the_sandbox_stops/test_codex_plan_mode.py)
@@ -2646,6 +2653,8 @@ Tests: [test_claude_program_risks.py](../tests/see_what_my_hooks_can_do/test_cla
 - `true` in one `--config` file doesn't turn off a hook in another. <!-- test_claude_program_risks.py::test_explicit_files_keep_their_own_disable_flag -->
 - An MCP tool hook is a gap only while it can run. <!-- test_claude_program_risks.py::test_an_mcp_tool_hook_is_a_gap_only_while_it_can_run -->
 - Beside a working hook, the MCP gap tells me which hook Claude Code skipped. <!-- test_claude_program_risks.py::test_an_mcp_hook_gap_distinguishes_skipped_uncertain_and_working_handlers -->
+- When discovery finds mixed HTTP hooks turned off, I see both hook lines under one disabled summary. <!-- test_claude_program_risks.py::test_setup_gives_each_mixed_http_hook_its_own_line -->
+- In a selected file with mixed HTTP hooks turned off, I see each hook on its own line with its details and one disabled summary. <!-- test_claude_program_risks.py::test_selected_disabled_mixed_http_hooks_keep_both_list_items -->
 
 ### Hook types each Claude Code event supports
 Tests: [test_claude_hook_pairs.py](../tests/see_what_my_hooks_can_do/test_claude_hook_pairs.py)

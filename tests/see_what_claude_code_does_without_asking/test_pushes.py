@@ -33,7 +33,7 @@ class Pushes(ConfigCase):
         self.assertIn("without asking", risk["explanation"])
         for words in (ASK, PR_ASK, "`permissions.ask`", "as written", "script", "pull request"):
             self.assertIn(words, risk["advice"])
-        self.assertIn("open or merge pull requests", risk["title"])
+        self.assertIn("open pull requests or try merging them", risk["title"])
         self.assertEqual(risk["incidents"], ["I67", "I64"])
 
     # Why: #1056
@@ -56,16 +56,16 @@ class Pushes(ConfigCase):
     # Why: #1218, #1249
     def test_push_and_release_title_and_body_in_markdown(self):
         cases = (
-            ([], "push to any branch (including the default branch), open or merge pull requests and try publishing releases"),
-            ([PR_COVERING[0]], "push to any branch (including the default branch), merge pull requests and try publishing releases"),
-            ([PUSH_COVERING[0]], "open or merge pull requests and try publishing releases"),
+            ([], "push to any branch (including the default branch), open pull requests or try merging them and try publishing releases"),
+            ([PR_COVERING[0]], "push to any branch (including the default branch), try merging pull requests and try publishing releases"),
+            ([PUSH_COVERING[0]], "open pull requests or try merging them and try publishing releases"),
         )
         for rules, push_text in cases:
             with self.subTest(rules=rules):
                 report = self.selected({"permissions": {"ask": rules}})
                 markdown = render(report, "markdown")
                 title = f"Claude can {push_text}."
-                titles = re.findall(r"^\d+\. \[(Claude can (?:push|open or merge pull requests).*?)\]"
+                titles = re.findall(r"^\d+\. \[(Claude can (?:push|open pull requests or try merging them).*?)\]"
                                     r"\(#claude-code-finding-\d+\)", markdown, re.MULTILINE)
                 self.assertEqual(titles, [title])
                 self.assertEqual(markdown.count(title), 1)
@@ -224,7 +224,7 @@ class Pushes(ConfigCase):
                 self.assertEqual(risk["entry"], "settings-1:permissions.defaultMode")
                 self.assertIn("default branch", render(report, "markdown"))
 
-        title = "Claude can push to any branch (including the default branch), open or merge pull requests and try publishing releases."
+        title = "Claude can push to any branch (including the default branch), open pull requests or try merging them and try publishing releases."
         push = ("Claude can push and open pull requests in your working repository without asking. "
                 "In auto mode, a classifier can approve `gh pr merge` without asking. Merging changes the shared branch. "
                 "In auto mode, a classifier, not you, decides whether Claude can publish a release. "
