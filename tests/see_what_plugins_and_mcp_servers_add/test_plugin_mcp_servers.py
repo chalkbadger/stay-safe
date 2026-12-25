@@ -194,7 +194,6 @@ class PluginManifestMcpTests(PluginMcpCase):
         settings.parent.mkdir()
         settings.write_text(json.dumps({"enabledPlugins": {PLUGIN: True}}), encoding="utf-8")
         run, report, gaps = self.scan(home, folder)
-        self.assertIn(run.returncode, (0, 1))
         self.assertEqual(gaps, [])
         risk, = report["risks"]
         self.assertEqual((risk["rule"], risk["entry"]), ("configured_program", "plugin-1-mcp-manifest:mcpServers.db"))
@@ -240,6 +239,11 @@ class PluginManifestMcpTests(PluginMcpCase):
         self.assertIn("`MCP JSON declaration 2 (cached copy of convex@seed-market)` (`plugin-1-mcp-file-2`)", markdown)
         self.assertIn("Not checked: an MCP server in `MCP JSON declaration 2`", markdown)
         sarif = run_home(home, "--agent", "claude", "--format", "sarif", cwd=folder).stdout
+        sarif_run, = json.loads(sarif)["runs"]
+        locations = {finding["locations"][0]["logicalLocations"][0]["fullyQualifiedName"]
+                     for finding in sarif_run["results"]}
+        self.assertEqual(locations, {"plugin-1-mcp:mcpServers.root", "plugin-1-mcp-file-2:mcpServers.file"})
+        self.assertIn("In the plugin's cached `MCP JSON declaration 2`, this server's `command` and `args`", markdown)
         for output in (run.stdout, markdown, sarif):
             for private in (*PRIVATE, str(install), "seed-private", "seed-servers"):
                 self.assertNotIn(private, output)

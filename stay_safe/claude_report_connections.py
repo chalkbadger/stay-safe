@@ -244,12 +244,13 @@ PLUGIN_MCP_STARTS = ("Claude Code starts it automatically while the plugin is on
                      "`true`. A `/mcp` toggle can turn it off for one project.")
 
 
-def plugin_mcp_headline(facts):
+def plugin_mcp_headline(facts, source):
     label = facts["mcp_label"]
     subject = f"The `{label}` MCP server" if facts["mcp_named"] else f"MCP server {label}"
     program = facts["mcp_program"]
     starts = f"starts `{program}`" if program else "starts a program"
-    title = f"{subject} in the cached `.mcp.json` of {facts['from_plugin']} {starts} on your computer."
+    location = claude.plugin_mcp_location(source)
+    title = f"{subject} in the cached `{location}` of {facts['from_plugin']} {starts} on your computer."
     return title, PLUGIN_MCP_STARTS
 
 
@@ -327,7 +328,7 @@ def mcp_finding_text(entry, plugin_home):
         title, details = user_mcp_headline(facts)
         advice = user_mcp_advice(facts)
     elif "from_plugin" in facts:
-        title, details = plugin_mcp_headline(facts)
+        title, details = plugin_mcp_headline(facts, entry["source"])
         advice = facts["plugin_advice"]
     else:
         title, details = mcp_headline(facts)
@@ -396,7 +397,7 @@ def plugin_hooks(turned_on, entries, files, scopes, coverage, http_inputs):
         for hook in hooks:
             hook["facts"]["plugin_advice"] = advice
             hook["facts"]["from_project"] = scopes.get(entry["source"]) == "project"
-        servers, unread = read_plugin_mcp(entry["facts"]["install_folder"], f"{source}-mcp", plugin, coverage)
+        servers, unread, server_files = read_plugin_mcp(entry["facts"]["install_folder"], f"{source}-mcp", plugin, coverage)
         for server in servers:
             server["facts"]["plugin_advice"] = advice
         monitors, skipped = read_plugin_monitors(entry["facts"]["install_folder"], f"{source}-monitors", plugin)
@@ -410,8 +411,7 @@ def plugin_hooks(turned_on, entries, files, scopes, coverage, http_inputs):
         copy = f"(cached copy of {plugin_label(plugin).removeprefix('the plugin ').strip('`')})"
         if hooks or missing:
             labels[source] = f"hooks/hooks.json {copy}"
-        if servers or unread:
-            labels[f"{source}-mcp"] = f".mcp.json {copy}"
+        labels.update({origin: f"{file} {copy}" for origin, file in server_files.items()})
         if monitors or skipped:
             labels[f"{source}-monitors"] = f"monitors/monitors.json {copy}"
         if programs or unlisted:

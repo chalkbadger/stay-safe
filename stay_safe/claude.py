@@ -700,18 +700,17 @@ def cached_folder(install_path, home):
     return current / "cache" / Path(*parts)
 
 
-def plugin_json(folder, directory, name, shape=dict):
+def plugin_json(folder, directories, name, shape=dict, *, regular_only=False):
     held = []
     try:
         try:
             held.append(open_folder(folder))
         except FileNotFoundError:
             return None, False
-        try:
-            if directory is not None:
-                held.append(open_folder(directory, held[0]))
-        except FileNotFoundError:
-            return None, False
+        for directory in directories:
+            held.append(open_folder(directory, held[-1]))
+        if regular_only and not stat.S_ISREG(folder_entry_metadata(name, held[-1]).st_mode):
+            return None, True
         descriptor = open_input(name, dir_fd=held[-1])
         with os.fdopen(descriptor, "rb") as stream:
             if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
@@ -734,7 +733,7 @@ def read_plugin_hooks(folder, source, plugin, off=None, *, http_inputs=None):
     reader = SettingsReader(source)
     reader.http_inputs = HttpHookInputs() if http_inputs is None else http_inputs
     label = plugin_label(plugin)
-    data, unread = plugin_json(folder, "hooks", "hooks.json")
+    data, unread = plugin_json(folder, ("hooks",), "hooks.json")
     if unread:
         reader.gap(PLUGIN_HOOKS_UNREAD.format(label))
     elif data is not None:
@@ -744,14 +743,12 @@ def read_plugin_hooks(folder, source, plugin, off=None, *, http_inputs=None):
             reader.add_hooks(data["hooks"], from_plugin=label)
         elif "modules" not in data:
             reader.gap(PLUGIN_NO_WRAPPER.format(label))
-    manifest, unread = plugin_json(folder, ".claude-plugin", "plugin.json")
+    manifest, unread = plugin_json(folder, (".claude-plugin",), "plugin.json")
     if unread:
         reader.gap(PLUGIN_MANIFEST_UNREAD.format(label))
     elif manifest is not None:
         if manifest.get("hooks", "./hooks/hooks.json") != "./hooks/hooks.json":
             reader.gap(PLUGIN_MANIFEST_HOOKS.format(label))
-        if "mcpServers" in manifest or "channels" in manifest:
-            reader.gap(PLUGIN_MANIFEST_MCP.format(label))
     return reader.entries, sorted(reader.gaps)
 
 
@@ -772,11 +769,11 @@ def monitor_trigger(entry):
 def read_plugin_monitors(folder, source, plugin):
     reader = SettingsReader(source)
     label = plugin_label(plugin)
-    manifest, manifest_unread = plugin_json(folder, ".claude-plugin", "plugin.json")
+    manifest, manifest_unread = plugin_json(folder, (".claude-plugin",), "plugin.json")
     if manifest is not None and manifest_monitors(manifest):
         reader.gap(PLUGIN_MANIFEST_MONITORS.format(label))
         return [], sorted(reader.gaps)
-    data, unread = plugin_json(folder, "monitors", "monitors.json", list)
+    data, unread = plugin_json(folder, ("monitors",), "monitors.json", list)
     if unread:
         reader.gap(PLUGIN_MONITORS_UNREAD.format(label))
         return [], sorted(reader.gaps)
@@ -806,19 +803,70 @@ def read_plugin_monitors(folder, source, plugin):
     return reader.entries, sorted(reader.gaps)
 
 
+def plugin_mcp_reference(folder, value):
+    if not isinstance(value, str) or not value.endswith(".json"):
+        return None
+    path, windows = Path(value), PureWindowsPath(value)
+    if path.anchor or windows.anchor or ".." in windows.parts:
+        return None
+    if ":" in value or (os.name == "nt" and any(part.endswith((".", " ")) for part in path.parts)):
+        return None
+    data, _ = plugin_json(folder, path.parts[:-1], path.name, regular_only=True)
+    servers = data.get("mcpServers", data) if data is not None else None
+    return servers if isinstance(servers, dict) else None
+
+
+def plugin_mcp_location(source):
+    suffix = source.partition("-mcp")[2]
+    if suffix == "-manifest":
+        return ".claude-plugin/plugin.json"
+    if suffix.startswith("-file-"):
+        return f"MCP JSON declaration {suffix.removeprefix('-file-')}"
+    return MCP_FILE
+
+
 def read_plugin_mcp(folder, source, plugin, coverage):
-    reader = SettingsReader(source)
     label = plugin_label(plugin)
-    data, unread = plugin_json(folder, None, MCP_FILE)
+    root = SettingsReader(source)
+    data, unread = plugin_json(folder, (), MCP_FILE)
     servers = data.get("mcpServers", data) if data is not None else {}
     if unread or not isinstance(servers, dict):
-        reader.gap(PLUGIN_MCP_UNREAD.format(label))
+        root.gap(PLUGIN_MCP_UNREAD.format(label))
         coverage.unread_plugin(plugin)
-    else:
-        gaps = {**MCP_SERVER_GAPS, "helper": PLUGIN_MCP_HELPER}
-        mcp_servers(reader, source, servers, gaps, coverage, hide=label == PLUGIN_WITHHELD,
-                    prefix=plugin_prefix(plugin), from_plugin=label)
-    return reader.entries, sorted(reader.gaps)
+        servers = {}
+    owners = dict.fromkeys(servers, source)
+    declarations = {source: servers}
+
+    manifest_source = f"{source}-manifest"
+    manifest, manifest_unread = plugin_json(folder, (".claude-plugin",), "plugin.json")
+    manifest = manifest or {}
+    values = manifest.get("mcpServers", [])
+    uninspected = "channels" in manifest
+    for index, value in enumerate(values if isinstance(values, list) else [values], 1):
+        if isinstance(value, dict):
+            origin, mapping = manifest_source, value
+        else:
+            origin, mapping = f"{source}-file-{index}", plugin_mcp_reference(folder, value)
+            if mapping is None:
+                uninspected = True
+                continue
+        declarations.setdefault(origin, {}).update(mapping)
+        owners.update(dict.fromkeys(mapping, origin))
+
+    entries, gaps = [], list(root.gaps)
+    if uninspected or manifest_unread:
+        coverage.unread_plugin(plugin, manifest=True)
+    if uninspected or (manifest_unread and servers):
+        gaps.append(f"{manifest_source}: {PLUGIN_MANIFEST_MCP.format(label)}")
+    server_gaps = {**MCP_SERVER_GAPS, "helper": PLUGIN_MCP_HELPER}
+    for origin, mapping in declarations.items():
+        reader = SettingsReader(origin)
+        mcp_servers(reader, origin, {name: server for name, server in mapping.items() if owners[name] == origin},
+                    server_gaps, coverage, hide=label == PLUGIN_WITHHELD, prefix=plugin_prefix(plugin), from_plugin=label)
+        entries.extend(reader.entries)
+        gaps.extend(reader.gaps)
+    sources = dict.fromkeys([*(entry["source"] for entry in entries), *(gap.partition(":")[0] for gap in gaps)])
+    return entries, sorted(gaps), {origin: plugin_mcp_location(origin) for origin in sources}
 
 
 def list_plugin_bin(folder, source, plugin):
@@ -1059,7 +1107,8 @@ PLUGIN_MONITORS_MANIFEST_UNREAD = ("stay-safe couldn't read the cached manifest 
 PLUGIN_MONITOR_ENTRY = ("The cached monitors file of {0} has an entry stay-safe can't read. Each entry needs a `name` "
                         "and a `command`, and `when` must be `always` or `on-skill-invoke:` followed by a skill name.")
 SKILL_TRIGGER = "on-skill-invoke:"
-PLUGIN_MANIFEST_MCP = "The cached manifest of {0} declares MCP servers or channels, which stay-safe doesn't read."
+PLUGIN_MANIFEST_MCP = ("Some MCP declarations or channels in the cached manifest of {0} are unchecked. "
+                       "The report uses readable declarations. Unchecked declarations may add or replace servers.")
 PLUGIN_MCP_UNREAD = ("stay-safe couldn't read the cached `.mcp.json` of {0}, so that plugin's MCP servers stay unchecked. "
                      "It must be a regular file of at most 1 MiB that holds a JSON object, with no symbolic link on the "
                      "way.")
@@ -3245,15 +3294,18 @@ class McpCoverage:
     def __init__(self, read_only_catalog):
         self.unread = None
         self.switch = None
-        self.unread_prefixes = set()
+        self.unread_prefixes = {}
         self.unknown = {}
         self.read_only_catalog = read_only_catalog
 
-    def unread_plugin(self, plugin):
-        self.unread_prefixes.add(mcp_tool_name(plugin_prefix(plugin)))
+    def unread_plugin(self, plugin, *, manifest=False):
+        prefix = mcp_tool_name(plugin_prefix(plugin))
+        if manifest:
+            self.unread_prefixes[prefix] = "a matching plugin has unchecked MCP declarations in its cached manifest"
+        else:
+            self.unread_prefixes.setdefault(prefix, "a matching plugin's .mcp.json couldn't be read")
 
-    def invalid_server(self, name, scope):
-        source = ".claude.json" if scope else ".mcp.json"
+    def invalid_server(self, name, source):
         self.unknown[mcp_tool_name(name)] = f"a matching entry in {source} is invalid"
 
     def reason(self, name):
@@ -3261,24 +3313,23 @@ class McpCoverage:
             return self.unknown[name]
         if self.unread:
             return f"{self.unread} couldn't be read"
-        if any(name.startswith(prefix) for prefix in self.unread_prefixes):
-            return "a matching plugin's .mcp.json couldn't be read"
-        return None
+        return next((reason for prefix, reason in self.unread_prefixes.items() if name.startswith(prefix)), None)
 
 
 def mcp_servers(reader, source, servers, gaps, coverage, decide=None, hide=False, scope=None, helper_finding=False,
                 prefix="", **plugin):
+    location = plugin_mcp_location(source) if "from_plugin" in plugin else ".claude.json" if scope else MCP_FILE
     for position, (name, server) in enumerate(servers.items(), 1):
         named = public_name(name) and not hide
         label = name if named else f"{position} (name withheld)"
         if not isinstance(server, dict):
             reader.gap(gaps["object"].format(label))
-            coverage.invalid_server(prefix + name, scope)
+            coverage.invalid_server(prefix + name, location)
             continue
         transport = server.get("type", "stdio")
         if transport not in MCP_TRANSPORTS:
             reader.gap(gaps["type"].format(label))
-            coverage.invalid_server(prefix + name, scope)
+            coverage.invalid_server(prefix + name, location)
             continue
         transport = MCP_ALIASES.get(transport, transport)
         observations = [f"transport: {transport}"]
@@ -3290,7 +3341,7 @@ def mcp_servers(reader, source, servers, gaps, coverage, decide=None, hide=False
             command = server.get("command")
             if not (isinstance(command, str) and command.strip()):
                 reader.gap(gaps["command"].format(label))
-                coverage.invalid_server(prefix + name, scope)
+                coverage.invalid_server(prefix + name, location)
                 continue
             arguments = package_arguments(command, server.get("args")) if command in RUNNERS else None
             if arguments:

@@ -134,7 +134,9 @@ class ManifestFileReadTests(PluginHookCase):
         record, system_root = self.root / "record.json", self.root / "system-root"
         system_root.mkdir()
         run = subprocess.run([sys.executable, "-B", "-c", SCAN, str(record), str(system_root)], cwd=folder,
-                             env={"HOME": str(home), "PYTHONPATH": str(ROOT),
+                             env={**{key: os.environ[key] for key in ("SYSTEMROOT", "PATH") if key in os.environ},
+                                  "HOME": str(home), "USERPROFILE": str(home), "PYTHONPATH": str(ROOT),
+                                  "PYTHONIOENCODING": "utf-8",
                                   "PYTHONPYCACHEPREFIX": scan_bytecode_cache(__name__).name},
                              capture_output=True, text=True, timeout=10)
         self.assertTrue(record.exists(), run.stderr)
@@ -145,7 +147,7 @@ class ManifestFileReadTests(PluginHookCase):
                         <= opened, opened.intersection({"selected.json", *unread}))
         self.assertEqual(opened.intersection({"parent-escape.json", "absolute-escape.json", "file-target.json",
                                              "through-link.json", "remote.json", "drive-escape.json", "unc-escape.json",
-                                             "bundle.dxt", "pipe.json", "not-declared.json"}), set())
+                                             "bundle.dxt", "pipe.json", "file-link.json", "not-declared.json"}), set())
         self.assertEqual(run.returncode, 2, run.stderr)
         report = json.loads(run.stdout)
         self.assertEqual([risk["entry"] for risk in report["risks"]], ["plugin-1-mcp-file-1:mcpServers.selected"])

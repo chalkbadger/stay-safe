@@ -689,7 +689,7 @@ def managed_permission_gaps(permissions):
 INSTRUCTION_GAP = re.compile(re.escape(INSTRUCTION_UNREAD).replace(r"\{\}", "(.+)"))
 PLUGIN_OWN_GAPS = tuple(text.partition("{0}")[0] for text in (
     PLUGIN_HOOKS_UNREAD, PLUGIN_NO_WRAPPER, PLUGIN_MODULES, PLUGIN_MANIFEST_HOOKS, PLUGIN_MANIFEST_UNREAD,
-    PLUGIN_MANIFEST_MCP, PLUGIN_MCP_UNREAD, PLUGIN_MANIFEST_MONITORS, PLUGIN_MONITORS_UNREAD, PLUGIN_MONITORS_MANIFEST_UNREAD,
+    PLUGIN_MCP_UNREAD, PLUGIN_MANIFEST_MONITORS, PLUGIN_MONITORS_UNREAD, PLUGIN_MONITORS_MANIFEST_UNREAD,
     PLUGIN_MONITOR_ENTRY, PLUGIN_BIN_UNREAD))
 ALL_HTTP_BLOCKED, SOME_HTTP_BLOCKED = (template.partition("{}")[0] for template in
                                      (claude.UNREAD_HTTP_LIST, claude.PARTIAL_HTTP_LIST))
@@ -771,6 +771,10 @@ def gap(text, files, entries, gaps):
         lead_step = (f"**Not checked: `{field}`.** `{field}` {place} {reason}",
                      "Review the `hooks` block yourself." if plugin else step + " Use a text editor.")
     user_file = files.get(source, "~/.claude.json") if source in (USER_MCP_SOURCE, LOCAL_MCP_SOURCE) else None
+    plugin_file = claude.plugin_mcp_location(source) if plugin else None
+    if plugin and message.startswith(PLUGIN_MANIFEST_MCP.partition("{0}")[0]):
+        lead_step = (f"**Not checked: plugin manifest MCP declarations.** {message}",
+                     "Check `mcpServers` and `channels` in the cached manifest.")
     for key, pattern in MCP_SERVER_PATTERNS.items():
         if pattern.fullmatch(message):
             if source == LOCAL_MCP_SOURCE:
@@ -778,8 +782,9 @@ def gap(text, files, entries, gaps):
             elif user_file:
                 step = f"Check this server under the top-level `mcpServers` in `{user_file}` yourself."
             else:
-                step = "Check this server in the plugin's cached `.mcp.json` yourself." if plugin else MCP_SERVER_STEPS[key]
-            lead_step = (f"**Not checked: an MCP server in `{user_file or '.mcp.json'}`.** {message}", step)
+                step = (f"Check this server in the plugin's cached `{plugin_file}` yourself."
+                        if plugin else MCP_SERVER_STEPS[key])
+            lead_step = (f"**Not checked: an MCP server in `{user_file or plugin_file or MCP_FILE}`.** {message}", step)
     if user_file and message == USER_MCP_NOT_AN_OBJECT.format(user_file):
         lead_step = (f"**Not checked: user-scope MCP servers in `{user_file}`.** {message} Claude Code loads these "
                      "servers in every project.",
