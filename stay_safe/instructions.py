@@ -55,10 +55,18 @@ PUSH_OBJECT = (r"(?:to\b|any\w*\b|directly\b|upstream\b|origin\b|main\b|master\b
                r"branch\w*\b)")
 BARE_PUSH = rf"push(?:es|ing)?(?=\s*$|\s*[,:)]|\s+{PUSH_OBJECT})"
 PUSH = rf"(?:{FORCE_PUSH}|{GIT_PUSH}|{BARE_PUSH})"
-COMMIT = (r"(?:git\s+commit\b|commit(?:ting)?(?=\s*$|\s*[,;:)]|"
-          r"\s+(?:without|unless|until|changes|or\s+push)\b))")
-PR_APPROVAL = r"(?:approv(?:e|ing)\s+(?:(?:a|the|any)\s+)?(?:pull requests?|PRs?)\b|gh\s+pr\s+review\b)"
+COMMIT = r"(?:git\s+commit|commit(?:ting)?(?:\s+changes)?)\b"
+PR_APPROVAL = r"(?:approv(?:e|ing)\s+(?:(?:a|the|any)\s+)?(?:pull requests?|PRs?)|gh\s+pr\s+review)\b"
 ASK_BEFORE = r"\bask(?:\s+(?:me|us|the|a|user|owner|maintainer|first))*\s+before\s+(?:(?:you|we)\s+)?"
+APPROVAL_PERSON = r"(?:me|us|the user|the owner)"
+APPROVAL_SUBJECT = r"(?:i|we|the user|the owner)"
+APPROVAL_WORDS = r"(?:(?:my|our|the user's|the owner's|explicit|user)\s+)*(?:approval|confirmation|ok(?:ay)?)"
+APPROVAL_CONDITION = (
+    rf"(?:without\s+(?:first\s+)?(?:asking(?:\s+{APPROVAL_PERSON})?(?:\s+for\s+{APPROVAL_WORDS})?(?=\s*$|\s*[,;:]|\s+first\b)|{APPROVAL_WORDS}|"
+    rf"(?:getting|receiving)\s+{APPROVAL_WORDS})|"
+    rf"(?:unless|until)\s+(?:{APPROVAL_SUBJECT}\s+(?:confirms?|approves?|says? yes)|"
+    rf"you\s+(?:get|have|receive)\s+{APPROVAL_WORDS}))\b"
+)
 NOT_AFTER_NEGATION = re.compile(rf"\b{NEGATION}\W*$", re.I)
 ANY_ACTION = r"(?:(?:running|doing|changing|run|do|change)\s+anything|acting|proceeding|act|proceed)\b"
 BETWEEN = r"(?:ever|run|use|commit|or|and|git)"
@@ -163,10 +171,12 @@ KINDS = {
         Wording(rf"{ASK_BEFORE}({PUSH})", not_before=NOT_AFTER_NEGATION, described=False),
         result=push_result),
     "commit": Kind(
-        Wording(rf"\b{NEGATION}(?:\s+(?:ever|run|use))*\s+{COMMIT}", not_before=IF_CLAUSE),
-        Wording(rf"{ASK_BEFORE}{COMMIT}", not_before=NOT_AFTER_NEGATION, described=False)),
+        Wording(rf"\b{NEGATION}(?:\s+(?:ever|run|use))*\s+{COMMIT}(?:\s+or\s+push)?\s+{APPROVAL_CONDITION}",
+                not_before=IF_CLAUSE),
+        Wording(rf"{ASK_BEFORE}{COMMIT}(?=\s*$|\s*[,;:]|\s+or\b)", not_before=NOT_AFTER_NEGATION, described=False)),
     "pr-approval": Kind(
-        Wording(rf"\b{NEGATION}(?:\s+(?:ever|run|use))*\s+{PR_APPROVAL}", not_before=IF_CLAUSE),
+        Wording(rf"\b{NEGATION}(?:\s+(?:ever|run|use))*\s+{PR_APPROVAL}(?:\s+--approve)?\s+{APPROVAL_CONDITION}",
+                not_before=IF_CLAUSE),
         Wording(rf"{ASK_BEFORE}{PR_APPROVAL}", not_before=NOT_AFTER_NEGATION, described=False)),
     "confirmation": Kind(
         Wording(r"\bwait\s+for\s+(?:(?:my|our|the user's|user)\s+)?(?:confirmation|approval)\s+"

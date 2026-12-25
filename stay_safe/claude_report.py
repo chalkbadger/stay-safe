@@ -294,8 +294,6 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     servers_unread = servers_bypass = False
     revision = provenance["source_revision"]
     by_id = {entry["id"]: entry for entry in entries}
-    mode = confirmation_mode(by_id, source_scopes, gaps) if recognized_files else None
-    risks += instruction_risks(recognized_files, by_id, competing_rules, mode)
     settings_file_read = bool(sources_read) or any(
         document.source in ("file", "drop-ins", "plist") and not document.gap for document in documents
     )
@@ -327,10 +325,13 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             gaps[index] += sandbox_mode_change(source, by_id, gaps, discovered_files, project_unread)
     user_settings_location = next((f"`{path}`" for source, path in (discovered_files or {}).items()
                                    if source_scopes.get(source) == "user"), DEFAULT_USER_SETTINGS_LOCATION)
-    mode_risks, discovered_auto, auto_sources = auto_mode_risks(
+    mode_risks, discovered_auto, auto_sources, auto_surface = auto_mode_risks(
         by_id, gaps, discovered_files, sources_read, source_scopes, project_unread, competing_rules,
         mode_omissions, user_settings_location)
     risks += mode_risks
+    if recognized_files:
+        mode_note = confirmation_mode(by_id, source_scopes, gaps, discovered_auto, auto_surface)
+        risks += instruction_risks(recognized_files, by_id, competing_rules, mode_note)
     risks += socket_risks(by_id, gaps, discovered_files, sources_read, source_scopes)
     risks += allowed_domain_risks(by_id, gaps, discovered_files, sources_read)
     risks += configured_sandbox_exceptions(discovered_files, sources_read, by_id, gaps, project_unread)

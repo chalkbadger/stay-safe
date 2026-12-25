@@ -167,13 +167,13 @@ NO_PUSH_INSTRUCTION = "no instruction not to push recognized"
 COMMAND_INSTRUCTIONS = {
     "push": (INSTRUCTED_PUSHES, PUSH_COMMAND, "each push, including a force push,",
              claude.AUTO_MODE_COMMANDS[PUSHES][PUSH_COMMAND][2]),
-    "commit": (INSTRUCTED_COMMITS, claude.COMMIT_COMMAND, "each commit", "a commit through an alias or from a script,"),
+    "commit": (INSTRUCTED_COMMITS, claude.COMMIT_COMMAND, "each commit", "a commit through an alias or from a script"),
     "pr-approval": (INSTRUCTED_PR_APPROVAL, claude.PR_REVIEW_COMMAND, "reviewing a pull request through that command",
-                    "an approval through an alias or from a script,"),
+                    "an approval through an alias or from a script"),
 }
 
 
-def instruction_risks(files, entries, competing_rules, mode):
+def instruction_risks(files, entries, competing_rules, mode_note):
     covered = set().union(*(rules[2] for rules in competing_rules.values()))
     missing_tools = [tool for tool in ("Bash", "Edit") if covered.isdisjoint((tool, f"{tool}(*)"))]
     risks = []
@@ -197,7 +197,7 @@ def instruction_risks(files, entries, competing_rules, mode):
                           "title": f"Claude may still {kind} despite your instruction.", "explanation": explanation,
                           "advice": advice, "_permission_change": ("project", "permissions.ask", [ask])})
         entry = f"{source}:confirmation"
-        if mode and missing_tools and entry in entries:
+        if mode_note and missing_tools and entry in entries:
             rules = series([f"`{tool}`" for tool in missing_tools], " and ")
             actions = {"Bash": "Bash commands", "Edit": "file edits"}
             prompts = series([actions[tool] for tool in missing_tools], " and ")
@@ -205,29 +205,37 @@ def instruction_risks(files, entries, competing_rules, mode):
                           "incidents": list(INSTRUCTED_CONFIRMATION.incidents),
                           "title": "Claude may still act without waiting despite your instruction.",
                           "explanation": (f"`{name}` asks Claude to wait for confirmation before acting. "
-                                          f"The configured `{mode}` mode can skip prompts. "
+                                          f"{mode_note} "
                                           + INSTRUCTION_WHY.format(".")),
                           "advice": f"Add {rules} to `permissions.ask` so Claude Code asks before {prompts}.",
                           "_permission_change": ("project", "permissions.ask", missing_tools)})
     return risks
 
 
-def confirmation_mode(entries, scopes, gaps):
+def confirmation_mode(entries, scopes, gaps, discovered_auto, auto_surface):
     for scope in ("project", "user"):
-        for source, setting_scope in scopes.items():
-            if setting_scope != scope:
-                continue
-            entry = entries.get(f"{source}:permissions.defaultMode")
-            if entry is None:
-                continue
-            mode, *notes = entry["observations"]
-            if notes or scope == "project" and mode in ("auto", "bypassPermissions"):
-                return None
-            if mode == "auto" and any(gap.endswith(": " + DISABLE_AUTO_GAP) for gap in gaps):
-                return None
-            if mode == "bypassPermissions" and bypass_turned_off(entries, scopes):
-                return None
-            return mode if mode in ("auto", "acceptEdits", "bypassPermissions") else None
+        entry = next((entries[f"{source}:permissions.defaultMode"]
+                      for source, setting_scope in scopes.items() if setting_scope == scope
+                      and f"{source}:permissions.defaultMode" in entries), None)
+        if entry is None or entry["observations"] == ["absent"]:
+            continue
+        mode, *notes = entry["observations"]
+        if notes or scope == "project" and mode == "bypassPermissions":
+            return None
+        if scope == "project" and mode == "auto":
+            break
+        if mode == "auto" and any(gap.endswith(": " + DISABLE_AUTO_GAP) for gap in gaps):
+            return None
+        if mode == "bypassPermissions" and bypass_turned_off(entries, scopes):
+            return None
+        if mode in ("auto", "acceptEdits", "bypassPermissions"):
+            return f"The configured `{mode}` mode can skip prompts."
+        if scope == "user":
+            return None
+        break
+    if discovered_auto:
+        surface = " in VS Code" if auto_surface else ""
+        return f"Claude can skip prompts in built-in auto mode{surface}. {AUTO_START_CHECK}"
     return None
 
 
@@ -650,7 +658,7 @@ def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, proje
     fresh = entries.get(f"{user}:settings", {}).get("observations") == ["absent"]
     if discovered_files and (project_unread or any(gap in LOCAL_GAPS for gap in gaps) or any(
             source not in sources_read and not (fresh and source == user) for source in discovered_files)):
-        return [], False, []
+        return [], False, [], None
     disabled = {gap.partition(": ")[0] for gap in gaps if gap.endswith(": " + DISABLE_AUTO_GAP)}
     if disabled and discovered_files:
         disabled.update(discovered_files)
@@ -719,7 +727,7 @@ def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, proje
     if discovered_auto and project == "auto":
         user_default = entries.get(f"{user}:permissions.defaultMode", {}).get("observations") == ["default"]
         auto_sources = ([] if user_default else [user]) + [project_modes[0]["source"]]
-    return risks, discovered_auto, auto_sources
+    return risks, discovered_auto, auto_sources, built_in
 
 
 def subagent_workflow_advice(sources, entries, usage_asks):
