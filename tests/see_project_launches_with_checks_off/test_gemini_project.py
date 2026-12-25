@@ -65,6 +65,26 @@ class GeminiProjectTests(DirectLaunchCase):
         self.assertIn(f"Gemini CLI (`{OPTION}`)", report)
 
     # Why: #1470
+    def test_gemini_launch_report_keeps_grouped_task_and_hook_locations(self):
+        self.write_hooks(f"gemini {OPTION}")
+        task = self.project / ".vscode" / "tasks.json"
+        task.parent.mkdir()
+        task.write_text(json.dumps({"tasks": [{
+            "label": "Open", "type": "shell", "command": f"gemini {OPTION}",
+            "runOptions": {"runOn": "folderOpen"},
+        }]}), encoding="utf-8")
+        hook = self.project / ".husky" / "pre-push"
+        hook.parent.mkdir()
+        hook.write_text(f"#!/bin/sh\nclaude {CLAUDE_OPTION}\n", encoding="utf-8")
+        for agent in ("claude", "codex"):
+            with self.subTest(agent=agent):
+                report = self.scan_project(agent, "markdown")
+                for location in (SETTINGS, ".vscode/tasks.json", ".husky/pre-push"):
+                    self.assertEqual(report.count(f"`{location}`"), 1)
+                self.assertEqual(report.count("Hook activation was not checked."), 1)
+                self.assertEqual(len(self.findings(agent)), 3)
+
+    # Why: #1470
     def test_gemini_hook_references_show_one_shell_location_and_its_triggers(self):
         script = self.project / "check.sh"
         self.write_hooks("bash ./check.sh", "sh ./check.sh")

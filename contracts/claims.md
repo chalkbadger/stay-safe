@@ -763,6 +763,14 @@ Tests: [test_claude_advice.py](../tests/findings_say_what_to_do/test_claude_advi
 - For a Bash rule like `Bash(git:* push)`, the finding says Claude Code reads `:*` as text. <!-- test_claude_advice.py::test_a_bash_rule_with_a_colon_wildcard_before_the_end_says_claude_code_reads_it_as_text -->
 - A `WebFetch` or `WebFetch(domain:*)` rule gets advice to remove it. <!-- test_claude_advice.py::test_all_domain_rule_gets_broad_advice_and_distinct_evidence -->
 
+### Bypass advice when Bash sandboxing is enabled
+Tests: [test_claude_bypass_sandbox_default.py](../tests/findings_say_what_to_do/test_claude_bypass_sandbox_default.py)
+
+- With a known native launcher and no explicit Bash auto-approval setting, I see the applicable default once and see where to check for Bash auto-approval overrides before switching to default. <!-- test_claude_bypass_sandbox_default.py::test_bypass_report_states_the_known_sandbox_default_once_and_keeps_override_checks -->
+- With a known native launcher and a rule denying all Bash, the finding says that rule keeps Bash blocked after switching modes if the checked settings apply. <!-- test_claude_bypass_sandbox_default.py::test_bypass_keeps_the_whole_bash_deny_advice_with_a_known_launcher -->
+- When the report cannot establish the default, I still see the release boundary in the bypass finding. <!-- test_claude_bypass_sandbox_default.py::test_bypass_keeps_the_two_release_explanation_when_the_default_is_unresolved -->
+- When Bash auto-approval is explicitly set, the bypass finding follows that setting. <!-- test_claude_bypass_sandbox_default.py::test_bypass_keeps_advice_for_explicit_sandbox_approval_with_a_known_launcher -->
+
 ### Advice on npm rules in Claude Code user settings
 Tests: [test_npm_allowance.py](../tests/findings_say_what_to_do/test_npm_allowance.py)
 
@@ -2096,8 +2104,20 @@ Tests: [tests/see_project_launches_with_checks_off/](../tests/see_project_launch
 - When two requests share a managed bypass lock, the second Markdown finding links to the first for the policy explanation. `test_claude_bypass_settings.py::test_managed_bypass_lock_replaces_admin_advice_but_keeps_the_request`
 - When my saved bypass acceptance may not load, setup qualifies it and still links to the discovered request. `test_claude_bypass_settings.py::test_uncertain_saved_acceptance_keeps_the_launch_link_and_mcp_exception_until_repaired`
 - The project MCP finding keeps the bypass exception and qualifies it until I repair the saved acceptance's file. `test_claude_bypass_settings.py::test_uncertain_saved_acceptance_keeps_the_launch_link_and_mcp_exception_until_repaired`
+- A VS Code folder-open task gives the location and repair of its literal launch. Removing the flag or making the task manual clears its finding. `test_editor_and_git_hooks.py::test_folder_open_shell_and_process_tasks_show_the_launch_and_clear_after_edits`
+- A local Git hooks path takes precedence over the default. Executable hooks and conventional Husky candidates give the launch location and repair with activation left unchecked. `test_editor_and_git_hooks.py::test_local_hook_path_overrides_default_and_husky_candidates_keep_their_qualification`
+- A shell script referenced from both a folder-open task and a Git hook gives one finding, and a further reference gives an inspection gap. `test_editor_and_git_hooks.py::test_task_and_hook_follow_one_local_shell_reference_and_group_shared_locations`
+- Identified unreadable or unsupported task and hook inputs give scoped inspection gaps. `test_editor_and_git_hooks.py::test_identified_unreadable_or_unsupported_inputs_give_scoped_gaps`
+- Git config includes and worktree pointers leave hook selection unchecked. `test_editor_and_git_hooks.py::test_includes_and_worktree_pointers_leave_hook_selection_unchecked`
+- Shell task arguments outside simple words give a scoped inspection gap. Process task arguments stay literal. `test_editor_and_git_hooks.py::test_shell_task_arguments_require_unambiguous_words_but_process_arguments_stay_literal`
+- A task or hook that names a relative script from an unchecked working directory gives a scoped gap. `test_editor_and_git_hooks.py::test_non_root_tasks_and_push_hooks_do_not_resolve_scripts_from_the_project_root`
+- Linked task files and Git hook directories give scoped inspection gaps without revealing link targets. `test_editor_and_git_hooks.py::test_linked_hook_directory_and_task_inputs_are_named_without_following_the_links`
+- Folder-open tasks use their configured command type, and an unlabeled task gives an inspection gap. `test_editor_and_git_hooks.py::test_task_uses_its_configured_runtime_and_reports_an_unlabeled_folder_open_task_as_unchecked`
+- Markdown counts numbered findings and links to shared guidance for additional task and hook locations. JSON and SARIF give each location separately. `test_editor_and_git_hooks.py::test_new_launch_locations_share_one_markdown_block_and_keep_structured_findings`
+- A grouped Claude Code launch keeps the setup link for saved bypass acceptance and names the scope of a user bypass restriction when present. `test_editor_and_git_hooks.py::test_grouped_claude_locations_keep_bypass_settings_context`
 - I see where a Gemini project hook and root instruction request checks-off launches, and removing an option clears its finding. `test_gemini_project.py::test_gemini_project_hook_and_instruction_have_distinct_locations_and_repairs`
 - In a report with Gemini and Claude Code project launches, I still see when my Claude Code user settings disable bypass mode. `test_gemini_project.py::test_gemini_launch_report_keeps_the_claude_bypass_restriction`
+- When a project also has a Gemini launch, I see the grouped VS Code task and Git hook locations with their scope. `test_gemini_project.py::test_gemini_launch_report_keeps_grouped_task_and_hook_locations`
 - When a Gemini project hook and a package script name the same shell script, I see the launch once with its triggers. `test_gemini_project.py::test_gemini_hook_references_show_one_shell_location_and_its_triggers`
 - I see unreadable Gemini inputs under Not checked. `test_gemini_project.py::test_gemini_unreadable_input_is_named_under_not_checked`
 - A nested instruction, a user hook and a launch mentioned inside another command give no Gemini project launch finding. `test_gemini_project.py::test_gemini_project_scan_does_not_treat_other_inputs_as_hooks_or_instructions`
@@ -2731,8 +2751,7 @@ Tests: [test_worm_hooks.py](../tests/see_what_my_hooks_can_do/test_worm_hooks.py
 - I scan a worm command in a hosted session and the Markdown says removing the hook leaves that task in place. <!-- test_worm_hooks.py::test_each_worm_command_warns_about_the_vscode_task_local_and_hosted -->
 - I scan either worm command, locally or hosted, and the Markdown Check command includes `.vscode/`. <!-- test_worm_hooks.py::test_each_worm_command_warns_about_the_vscode_task_local_and_hosted -->
 - I scan both worm commands in one project and the Markdown gives the VS Code warning once, for both worms. <!-- test_worm_hooks.py::test_two_worm_hooks_get_one_vscode_warning_for_both -->
-- I scan a worm command with no `.vscode` folder and still get the VS Code warning. <!-- test_worm_hooks.py::test_the_vscode_warning_needs_no_vscode_folder_and_never_opens_one -->
-- I scan a worm command beside a `.vscode/tasks.json` and stay-safe doesn't open that file. <!-- test_worm_hooks.py::test_the_vscode_warning_needs_no_vscode_folder_and_never_opens_one -->
+- The worm warning about VS Code appears with no `.vscode` folder and beside a tasks file with no checks-off launch. <!-- test_worm_hooks.py::test_the_vscode_warning_is_independent_of_the_folder_open_task_check -->
 - When `disableAllHooks` turns off my startup hook during discovery, the finding shows the configured command with no claim that the hook runs, in Markdown and JSON. <!-- test_worm_hooks.py::test_a_hook_turned_off_by_disable_all_hooks_is_not_described_as_running -->
 - Setup also shows the disabled startup hook's configured command with no claim that it runs, in both formats. <!-- test_worm_hooks.py::test_a_hook_turned_off_by_disable_all_hooks_is_not_described_as_running -->
 - Each selected file's startup warning respects its own `disableAllHooks` setting. <!-- test_worm_hooks.py::test_each_selected_startup_gap_respects_its_own_hook_switch -->
