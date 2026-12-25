@@ -82,7 +82,11 @@ class HookOutputTests(ConfigCase):
             for source, home in self.homes(name.replace(" ", "-"), hooks).items():
                 with self.subTest(case=name, source=source):
                     text = self.explanation(home)
-                    self.assertIn("runs a command hook", text)
+                    if name == "PreToolUse" and source == "settings":
+                        self.assertIn("**Where to edit:** `~/.claude/settings.json`, under `hooks.PreToolUse`, "
+                                      "matcher group 1, hook 1.", text)
+                    else:
+                        self.assertIn("runs a command hook", text)
                     self.assertNotIn("Claude's context", text)
         skipped = {"invalid SessionStart": ({"SessionStart": [{"hooks": [command(timeout="x")]}]},
                                             "has an invalid `timeout`"),

@@ -211,16 +211,18 @@ class FormatTests(ConfigCase):
     # Why: #1389
     def test_two_pretool_hooks_and_startup_hook_finding_use_the_same_words_in_exports(self):
         hook = {"type": "command", "command": "synthetic-hook"}
-        hooks = {"PreToolUse": [{"matcher": "Bash|Monitor", "hooks": [hook, hook]}],
-                 "SessionStart": [{"hooks": [hook]}]}
-        warning = ("When the `SessionStart` hook at matcher group 1, hook 1 exits with code 0, what it prints as "
+        title = "Two hooks can block or change a matching tool call, or approve it without asking you."
+        warning = ("When the `SessionStart` hook at matcher group 1, hook {} exits with code 0, what it prints as "
                    "plain text is added to Claude's context, so it can tell Claude to install or run something. "
                    "Claude may follow it without asking you, depending on your permission settings.")
-        self.assert_command_hook_words(
-            hooks, "Two hooks can block or change a matching tool call, or approve it without asking you.", warning,
-        )
+        for count in (1, 2):
+            with self.subTest(startup_hooks=count):
+                hooks = {"PreToolUse": [{"matcher": "Bash|Monitor", "hooks": [hook, hook]}],
+                         "SessionStart": [{"hooks": [hook] * count}]}
+                warnings = [warning.format(position) for position in range(1, count + 1)]
+                self.assert_command_hook_words(hooks, title, warnings)
 
-    def assert_command_hook_words(self, hooks, title, warning=""):
+    def assert_command_hook_words(self, hooks, title, warnings=()):
         config = self.config(json.dumps({"hooks": hooks}), "cc-test.json")
         markdown, json_risks, sarif_risks, _ = self.scan_findings(config, 0)
         key = ("configured_program", "settings-1:hooks")
@@ -235,7 +237,7 @@ class FormatTests(ConfigCase):
         for fmt, text in (("markdown", f"{heading}\n{block}"), ("json", json_risks[key]), ("sarif", sarif_risks[key])):
             with self.subTest(format=fmt):
                 self.assertIn(title, text)
-                if warning:
+                for warning in warnings:
                     self.assertIn(warning, text)
                 if fmt != "markdown":
                     opening = block.split("\n\n", 1)[0]

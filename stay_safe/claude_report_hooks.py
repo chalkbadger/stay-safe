@@ -476,7 +476,7 @@ def hook_headline(rule, facts, cloud, *, include_coverage=True, group_missing=Fa
     if group_missing and len(missing) > 1:
         lead = f"{lead} {missing_script_headline(missing)}".lstrip()
     deciding = [record for record in remaining if decides(record)]
-    pretool_with_startup = (not plugin and len(records) == len(remaining) == 3 and len(deciding) == 2
+    pretool_with_startup = (not plugin and len(records) == len(remaining)
                             and all(record["event"] == "PreToolUse" and record["kind"] == "command" for record in deciding)
                             and any(record["event"] == "SessionStart" and adds_context(record) for record in remaining))
     other_decisions = not decision or (not pretool_with_startup and len(deciding) > 1 and (
