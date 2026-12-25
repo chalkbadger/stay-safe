@@ -4,6 +4,11 @@ import subprocess
 
 
 TITLE = "macOS Checks fail on main"
+TRACKER_JOB = "Track workflow failures on main"
+WORKFLOW_TITLES = {
+    "Checks": "Checks fail on main",
+    "Daily arm64 Mac": "Daily arm64 Mac fails on main",
+}
 
 
 def run_json(*args):
@@ -32,12 +37,17 @@ def main():
     repository_url = f"{os.environ['GITHUB_SERVER_URL']}/{repository}"
     run_url = f"{repository_url}/actions/runs/{run_id}"
 
-    macos = [
-        job for job in run_jobs(repo, run_id)
-        if any(label.startswith("macos-") for label in job["labels"])
-    ]
-    failed = [job["name"] for job in macos if job["conclusion"] in ("failure", "timed_out")]
-    green = bool(macos) and all(job["conclusion"] == "success" for job in macos)
+    workflow = os.environ.get("TRACK_WORKFLOW")
+    jobs = list(run_jobs(repo, run_id))
+    if workflow is None:
+        jobs = [job for job in jobs if any(label.startswith("macos-") for label in job["labels"])]
+        title, scope, run_name = TITLE, "macOS", "Checks"
+    else:
+        jobs = [job for job in jobs if job["name"] != TRACKER_JOB]
+        title, scope, run_name = WORKFLOW_TITLES[workflow], workflow, workflow
+
+    failed = [job["name"] for job in jobs if job["conclusion"] in ("failure", "timed_out")]
+    green = bool(jobs) and all(job["conclusion"] == "success" for job in jobs)
     if not failed and not green:
         return
 
@@ -47,25 +57,25 @@ def main():
     )
     head = main_ref.stdout.split()[0]
     if head != commit:
-        print(f"Skipped macOS tracking issue update for {commit}: main is now at {head}.")
+        print(f"Skipped {scope} tracking issue update for {commit}: main is now at {head}.")
         return
 
     issues = f"{repo}/issues"
     pages = run_json("gh", "api", "--paginate", "--slurp", f"{issues}?state=open&per_page=100")
     number = next(
         (issue["number"] for page in pages for issue in page
-         if issue["title"] == TITLE and "pull_request" not in issue),
+         if issue["title"] == title and "pull_request" not in issue),
         None,
     )
     if failed:
         job_list = "\n".join(f"- {name}" for name in failed)
-        body = f"macOS jobs failed at `{commit}` in this [Checks run]({run_url}).\n\n{job_list}"
+        body = f"{scope} jobs failed at `{commit}` in this [{run_name} run]({run_url}).\n\n{job_list}"
         if number is None:
-            write_issue("POST", issues, title=TITLE, body=body)
+            write_issue("POST", issues, title=title, body=body)
         else:
             write_issue("POST", f"{issues}/{number}/comments", body=body)
     elif number is not None:
-        body = f"All macOS jobs passed at `{commit}` in this [Checks run]({run_url})."
+        body = f"All {scope} jobs passed at `{commit}` in this [{run_name} run]({run_url})."
         write_issue("POST", f"{issues}/{number}/comments", body=body)
         write_issue("PATCH", f"{issues}/{number}", state="closed")
 
