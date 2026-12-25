@@ -10,6 +10,7 @@ PROFILE_GAP = "Filesystem rules beyond ~/.ssh and ~/.aws, " + PROFILE_UNCHECKED_
 PROFILE_CREDENTIAL_GAP = "Filesystem rules, including rules for ~/.ssh and ~/.aws, " + PROFILE_UNCHECKED_SCOPE
 ACCESS_PRIORITY = {"read": 1, "write": 2, "deny": 3, "none": 3}
 CREDENTIAL_DIRECTORIES = ("~/.ssh", "~/.aws")
+WORKSPACE_ROOTS = (":workspace_roots", ":project_roots")
 
 
 def merge_tables(parent, child):
@@ -41,9 +42,13 @@ def selected_profile(data):
         if not isinstance(name, str):
             return None
     resolved = {"filesystem": {":root": "read"}} if name in BUILTINS else {}
+    workspace_writes = name == ":workspace"
     for profile in reversed(ancestry):
+        filesystem = profile.get("filesystem")
+        if isinstance(filesystem, dict) and any(root in filesystem for root in WORKSPACE_ROOTS):
+            workspace_writes = False
         resolved = merge_tables(resolved, profile)
-    return resolved
+    return resolved, workspace_writes
 
 
 def docker_socket_path(path):
