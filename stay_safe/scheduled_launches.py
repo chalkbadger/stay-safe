@@ -183,7 +183,8 @@ def launch_agent_launches(directory, names, gaps):
         path = source_label(LAUNCH_AGENTS, name)
         try:
             found = plist_launches(directory, name)
-        except (OSError, ValueError, OverflowError, ExpatError, InvalidFileException, RecursionError):
+        except (OSError, ValueError, InvalidFileException, ExpatError, RecursionError, IndexError, AttributeError,
+                OverflowError):
             gaps.append(PROJECT_UNREAD.format(path, "The plist or its scheduled ProgramArguments could not be checked."))
             continue
         yield from launch_entries(f"launch-agent-{name}", path, found, key="ProgramArguments",

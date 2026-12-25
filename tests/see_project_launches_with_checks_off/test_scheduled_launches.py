@@ -119,10 +119,13 @@ class ScheduledLaunchTests(DirectLaunchCase):
         self.write(agents + "unsupported.plist", plistlib.dumps({**JOB, "StartInterval": 300,
                                                                 "ProgramArguments": [23, SOURCE_MARKER]}))
         self.write(agents + "invalid-interval.plist", plistlib.dumps({**JOB, "StartInterval": True}))
+        malformed_date = plistlib.dumps({**JOB, "StartInterval": 300, "Other": "invalid-date"})
+        self.write(agents + "invalid-date.plist",
+                   malformed_date.replace(b"<string>invalid-date</string>", b"<date>invalid-date</date>"))
         for platform, names in (
             ("linux", ("expanded.timer", "absent.service", "invalid.timer", "wrapped.service", "linked.service",
                        "large.service")),
-            ("darwin", ("invalid.plist", "unsupported.plist", "invalid-interval.plist")),
+            ("darwin", ("invalid.plist", "unsupported.plist", "invalid-interval.plist", "invalid-date.plist")),
         ):
             with self.subTest(platform=platform):
                 report = self.scan(platform, "codex", "json", status=2)
