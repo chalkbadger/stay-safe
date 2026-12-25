@@ -782,7 +782,8 @@ Tests: [test_npm_allowance.py](../tests/findings_say_what_to_do/test_npm_allowan
 ### Advice on shell rules that allow script runners
 Tests: [test_script_allowance.py](../tests/findings_say_what_to_do/test_script_allowance.py)
 
-- When I allow `npm test`, `npm run`, `make`, `python`, `python3`, `node`, `sh` or `bash` with a Bash rule, I see that the matched command can start other programs without a separate prompt. <!-- test_script_allowance.py::test_literal_runner_rules_explain_what_the_allowed_command_can_start -->
+- When I allow `npm test`, `npm run`, `make`, `python`, `python3`, `node`, `sh` or `bash` with a Bash rule, I see that the matched command can start an agent with its checks off without a separate Claude Code prompt. <!-- test_script_allowance.py::test_literal_runner_rules_explain_what_the_allowed_command_can_start -->
+- When I remove the npm install allow rule as advised, its warning about starting an agent without a separate prompt clears on rescan. <!-- test_script_allowance.py::test_npm_install_consequence_and_rule_repair_without_a_launch -->
 
 ### Claude Code upgrades for hook edits
 Tests: [test_claude_upgrade.py](../tests/findings_say_what_to_do/test_claude_upgrade.py)
@@ -2094,6 +2095,13 @@ Tests: [test_direct_agent_launches.py](../tests/see_project_instructions_to_run_
 Issue: https://github.com/chalkbadger/stay-safe/issues/1351
 Tests: [tests/see_project_launches_with_checks_off/](../tests/see_project_launches_with_checks_off/)
 
+- I can follow an exact npm script or Make target approval to the reported launch in the command or its referenced shell script. `test_allow_links.py::test_exact_script_and_target_point_to_their_direct_and_referenced_launches`
+- I see no launch link from an unrelated, ambiguous or blocked approval. `test_allow_links.py::test_unrelated_ambiguous_and_blocked_rules_have_no_link`
+- I see no link from an approved Make target with competing recipes. `test_allow_links.py::test_competing_recipes_do_not_identify_a_launch_for_the_rule`
+- I see no link when a second recipe lists the approved target alongside another target. `test_allow_links.py::test_competing_target_in_a_list_withholds_the_link`
+- I see no link to a Makefile launch when a different, higher-priority makefile is present. `test_allow_links.py::test_higher_priority_makefile_withholds_the_link`
+- I can follow an npm test approval to its referenced script's launch row grouped with another launch. `test_allow_links.py::test_script_link_reaches_a_grouped_launch_row`
+- When I remove the launch flag and scan again, the approval warning remains without the launch or its link. `test_allow_links.py::test_launch_edit_removes_link_but_leaves_allowance`
 - A direct checks-off launch in a package script or recipe gives its location and repair. `test_project_scripts.py::test_project_scripts_show_location_and_repair_in_each_format`
 - I see the starting line for a continued recipe launch and an inspection gap when the continuation is incomplete or the recipe prefix is customized. `test_project_scripts.py::test_continued_recipe_preserves_its_starting_line_and_reports_an_incomplete_recipe`
 - Ordinary commands and unrelated mentions do not give a launch finding. `test_project_scripts.py::test_ordinary_commands_and_unrelated_flag_mentions_give_no_finding`

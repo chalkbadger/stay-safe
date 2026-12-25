@@ -58,7 +58,7 @@ RECIPE_PREFIX = re.compile(r"^\s*\.RECIPEPREFIX\s*[:+?]?=")
 PROJECT_UNREAD = "Project launch check for `{}`: {}"
 UNREAD_FILE = "It should be a regular UTF-8 file of at most 1 MiB, without a symbolic link."
 AUTO_SCRIPT_SCOPE = "Stay-safe doesn't check what a script started in auto mode goes on to run."
-SCRIPT_ALLOWANCE = "A matched command can start other programs without a separate Claude Code prompt."
+SCRIPT_ALLOWANCE = "A matched command can start another program, including an agent with its checks off, without a separate Claude Code prompt."
 LAUNCH_ACCESS = ("When an agent starts with its checks off, its own settings and the account it runs under "
                  "determine what it can reach.")
 CLAUDE_BYPASS_CONTROL = ('An administrator can set `permissions.disableBypassPermissionsMode` to `"disable"` in '
@@ -431,7 +431,8 @@ def describe_launch(risk, entry, *, user_bypass_disabled=False, managed_bypass_p
         risk.update(_launch_row=facts["launch_row"], _launch_qualifier=facts["launch_qualifier"])
 
 
-def recipe_lines(text, gaps):
+def recipe_lines(text, gaps, ambiguous):
+    seen = set()
     recipe, continued, definitions = False, False, 0
     command_line, parts = None, []
     for line_number, line in enumerate(text.splitlines(), 1):
@@ -456,6 +457,12 @@ def recipe_lines(text, gaps):
                     target = TARGET.match(line)
                     recipe = target is not None
                     if target:
+                        names = target[0][:-1].split()
+                        for name in names:
+                            if name in seen:
+                                ambiguous.add("make " + name)
+                            seen.add(name)
+                        target_name = "make " + names[0] if len(names) == 1 else None
                         prerequisites, separator, body = line[target.end():].partition(";")
                         if separator and "#" not in prerequisites and "=" not in prerequisites:
                             command = body.lstrip(" \t@+-")
@@ -469,10 +476,10 @@ def recipe_lines(text, gaps):
         else:
             parts.append(command)
             joined = RECIPE_CONTINUATION.sub(lambda match: "" if match[0] == "\\\n" else match[0], "\n".join(parts))
-            yield command_line, joined
+            yield command_line, joined, target_name
             command_line, parts = None, []
     if command_line is not None:
-        yield command_line, "\n".join(parts)
+        yield command_line, "\n".join(parts), target_name
         gaps.append(f"Recipe on line {command_line} ends with an incomplete continuation.")
 
 
@@ -481,7 +488,7 @@ def package_scripts(text):
     scripts = package.get("scripts", {}) if isinstance(package, dict) else None
     if not isinstance(scripts, dict) or any(not isinstance(value, str) for value in scripts.values()):
         raise ValueError("invalid package scripts")
-    return enumerate(scripts.values(), 1)
+    return ((index, command, f"npm run {name}") for index, (name, command) in enumerate(scripts.items(), 1))
 
 
 def reference_origins(triggers):
@@ -502,6 +509,7 @@ class ScriptReferences:
     def __init__(self, read):
         self.read = read
         self.locations = {}
+        self.runner_origins = {}
         self.rejected = {}
         self.gemini = set()
         self.npm = {}
@@ -694,15 +702,29 @@ def npm_launches(root, prefix, read, entries, resolved, gaps):
                                 resolved, gaps)
 
 
+def unambiguous_makefile(root, scanned):
+    for name in ("GNUmakefile", "makefile"):
+        try:
+            other = (root / name).lstat()
+        except FileNotFoundError:
+            continue
+        except OSError:
+            return False
+        if (other.st_dev, other.st_ino) != (scanned.st_dev, scanned.st_ino):
+            return False
+    return True
+
+
 def project_launches(root, prefix, read, references=None):
     entries, gaps = [], []
     own_references = references is None
     if own_references:
         references = ScriptReferences(read)
+    ambiguous = set()
     for name in ("package.json", "Makefile"):
         path = prefix + name
         try:
-            (root / name).lstat()
+            scanned = (root / name).lstat()
         except FileNotFoundError:
             continue
         except OSError as error:
@@ -715,6 +737,7 @@ def project_launches(root, prefix, read, references=None):
             gaps.append(PROJECT_UNREAD.format(path, UNREAD_FILE))
             continue
         scripts = name == "package.json"
+        linkable = scripts or unambiguous_makefile(root, scanned)
         recipe_gaps = []
         if scripts:
             try:
@@ -723,16 +746,22 @@ def project_launches(root, prefix, read, references=None):
                 gaps.append(PROJECT_UNREAD.format(path, "The file should be a JSON object with string script values."))
                 continue
         else:
-            commands = recipe_lines(text, recipe_gaps)
+            commands = recipe_lines(text, recipe_gaps, ambiguous)
         found = []
-        for position, command in commands:
+        for position, command, runner in commands:
+            origin = launch_location(path, position, scripts)
             for words, complete in command_words(command):
-                found.extend((position, tool, flag) for tool, flag in options(words))
+                matches = tuple(options(words))
+                found.extend((position, tool, flag) for tool, flag in matches)
                 reference = shell_reference(words, complete)
                 if reference is not None:
-                    references.add(reference, launch_location(path, position, scripts), root, prefix)
+                    references.add(reference, origin, root, prefix)
+                if linkable and runner and (matches or reference is not None):
+                    references.runner_origins.setdefault(runner, set()).add(origin)
         entries.extend(launch_entries(f"project-{name}", path, found, scripts=scripts))
         gaps.extend(PROJECT_UNREAD.format(path, reason) for reason in recipe_gaps)
+    for target in ambiguous:
+        references.runner_origins.pop(target, None)
     editor_and_hook_launches(root, prefix, read, entries, gaps, references)
     gemini_project_launches(root, prefix, read, entries, gaps, references)
     npm_launches(root, prefix, read, entries, references.npm, gaps)
