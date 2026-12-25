@@ -125,6 +125,7 @@ class ClaudeNullProxyPortTests(ConfigCase):
             with self.subTest(source=source):
                 run = run_home(home, "--agent", "claude", *args, **options)
                 self.assert_load_warning(run, label, ("httpProxyPort",))
+                self.assertNotIn("other `sandbox` settings", section(run.stdout, "Claude Code not checked"))
                 findings = section(run.stdout, "Claude Code findings")
                 self.assertIn(f"**{MAY_NOT_LOAD}**", findings)
                 self.assertIn(f"setting `{source}:hooks`", findings)
