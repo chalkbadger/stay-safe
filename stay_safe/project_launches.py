@@ -49,12 +49,12 @@ def without_assignments(words):
     return words[first:]
 
 
-def flag_options(words):
+def flag_options(words, *, literal=False):
     agent = OPTIONS.get(words[0]) if words else None
     if agent is None:
         return
     tool, flags = agent
-    arguments = [word[1:-1] if word.startswith(("'", '"')) and word[-1] == word[0] else word
+    arguments = words[1:] if literal else [word[1:-1] if word.startswith(("'", '"')) and word[-1] == word[0] else word
                  for word in words[1:]]
     if "--" in arguments:
         arguments = arguments[:arguments.index("--")]
@@ -200,18 +200,20 @@ def launch_location(path, number, scripts):
     return f"Script {number} in `{path}`" if scripts else f"Line {number} of `{path}`"
 
 
-def launch_entries(source, path, found, *, scripts=False, instruction=False, triggers=()):
+def launch_entries(source, path, found, *, scripts=False, instruction=False, triggers=(), key=None,
+                   source_note=""):
     locations = {}
     for index, (number, tool, flag) in enumerate(dict.fromkeys(found), 1):
         locations.setdefault(number, []).append((f"{source}:launch-{index}", tool, flag))
     for index, (number, matches) in enumerate(locations.items()):
-        location = launch_location(path, number, scripts)
+        location = f"Key `{key}` in `{path}`" if key else launch_location(path, number, scripts)
         requests = {}
         for _, tool, flag in matches:
             requests.setdefault(tool, []).append(flag)
         targets = [f"{tool} launch with checks off ({', '.join(f'`{flag}`' for flag in flags)})"
                    for tool, flags in requests.items()]
         reference_note = f" Referenced from {', '.join(triggers)}." if index == 0 and triggers else ""
+        reference_note += source_note
         evidence = f"{location} requests a " + " and a ".join(targets) + "." + reference_note
         heading = f"{location} can start {' and '.join(requests)} with checks off."
         yield {"id": matches[0][0], "source": source, "name": "agent launch",

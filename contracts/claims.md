@@ -2080,6 +2080,9 @@ Tests: [tests/see_project_launches_with_checks_off/](../tests/see_project_launch
 - Removing the requested bypass option clears the project launch finding. `test_claude_bypass_settings.py::test_discovered_request_stays_visible_when_user_settings_disable_bypass`
 - When my saved bypass acceptance may not load, setup qualifies it and still links to the discovered request. `test_claude_bypass_settings.py::test_uncertain_saved_acceptance_keeps_the_launch_link_and_mcp_exception_until_repaired`
 - The project MCP finding keeps the bypass exception and qualifies it until I repair the saved acceptance's file. `test_claude_bypass_settings.py::test_uncertain_saved_acceptance_keeps_the_launch_link_and_mcp_exception_until_repaired`
+- When local timers point to a service with a checks-off launch, I see its line and repair in one finding that clears when I remove the flag or the schedules. `test_scheduled_launches.py::test_timer_pairs_show_one_service_location_and_the_repair_clears_it`
+- A scheduled user LaunchAgent shows the launch's key and repair, and removing its schedule clears the finding. `test_scheduled_launches.py::test_scheduled_plists_show_program_arguments_and_clear_when_schedule_is_removed`
+- With unsupported or unreadable local scheduler definitions, I see their locations and the user crontab gap under Not checked. `test_scheduled_launches.py::test_unsupported_or_unreadable_scheduled_definitions_are_named_without_contents`
 
 ## [see_what_the_sandbox_stops] I see what my sandbox actually stops.
 Issue: https://github.com/chalkbadger/stay-safe/issues/795

@@ -195,7 +195,7 @@ def goal_budget_scope(budgets):
 
 def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None,
             check_header_credentials=False, managed_hooks_source=None, instruction_home=None, system_requirements=None,
-            mcp_allowlist=None, legacy_config=False, system_policy_folder=None, advisories=None):
+            mcp_allowlist=None, legacy_config=False, system_policy_folder=None, advisories=None, launch_sources=((), ())):
     entries, gaps, coverage = [], list(gaps), {}
     policy_risks = list(system_policy_access(system_policy_folder, gaps)) if system_policy_folder is not None else []
     suppress_ruled_out = bool(gaps) or (discovered and len(paths) > 1)
@@ -240,6 +240,9 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
             instructions = inspected
         gaps.extend(instruction_gaps)
         entries.extend(instruction_entries)
+    launch_entries, launch_gaps = launch_sources
+    entries.extend(launch_entries)
+    gaps.extend(launch_gaps)
     local_advisories, advisory_gaps = advisories or ({}, ())
     gaps.extend(advisory_gaps)
     risks = (evaluate(entries) + mcp_read_only_warnings.findings(entries, read_only_catalog)
