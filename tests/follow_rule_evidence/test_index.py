@@ -54,6 +54,9 @@ NOTES = {
         ('/anthropics/claude-code/issues/119949', '')]},
     'global_instructions_writable': {'rules': [], 'incidents': [], 'external': [
         ('/anthropics/claude-code/issues/118336', '')]},
+    'environment_credentials': {'rules': [], 'incidents': [], 'external': [
+        ('/anthropics/claude-code/issues/120385', '')], 'related_incidents': {
+        'I30': '../incidents.md#i30-railway-credentials-printed-in-a-claude-code-transcript'}},
 }
 INCIDENT_ID = r'(?:I\d+|[a-z]+-[0-9a-f]{6})'
 INCIDENT = re.compile(rf'\[({INCIDENT_ID})\]\(')
