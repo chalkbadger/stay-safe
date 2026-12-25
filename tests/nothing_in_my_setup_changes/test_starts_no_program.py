@@ -1,7 +1,7 @@
 import json
 
 from tests.nothing_in_my_setup_changes.process_support import setup_with_programs, trapped_run
-from tests.support import FIRST, REPORT, ROOT, ConfigCase, agent_home
+from tests.support import FIRST, REPORT, ROOT, ConfigCase, agent_home, section, with_claude_finding_titles
 
 CODEX = ("Your `PreToolUse` hooks can start a program on your computer.",
          "Your `github` MCP server can start a program on your computer.",
@@ -89,6 +89,23 @@ class StartsNoProgramTests(ConfigCase):
         self.assertIn("https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-6hqx-gqrx-c5r2",
                       run.stdout)
         self.assertIn("Point the server only at repositories you trust.", run.stdout)
+
+    # Why: #1151
+    def test_default_scan_reports_git_docker_guidance_without_running_a_program_or_using_network(self):
+        self.require_no_system_folder()
+        home = agent_home(self.root, codex='approval_policy = "on-request"\nsandbox_mode = "read-only"\n'
+                          'shell_environment_policy.inherit = "none"\nfeatures.apps = false\n'
+                          '\n[mcp_servers.git]\ncommand = "docker"\n'
+                          'args = ["run", "docker.io/mcp/git"]\n',
+                          claude='{"permissions":{"defaultMode":"default"}}')
+        servers = {"git": {"command": "docker", "args": ["run", "mcp/git"]}}
+        (self.root / ".mcp.json").write_text(json.dumps({"mcpServers": servers}), encoding="utf-8")
+        run, record = trapped_run(ROOT, home, self.root, self.root / "git-docker-record.json", forbid_network=True)
+        self.assertEqual((run.returncode, run.stderr), (0, ""))
+        self.assertEqual(record, {"started": [], "status": 0})
+        report = with_claude_finding_titles(run.stdout)
+        for heading in ("Findings", "Claude Code findings"):
+            self.assertIn("treats every repository you mount into it as trusted.", section(report, heading))
 
     # Why: #937
     def test_selected_files_workspace_header_check_json_and_sarif_start_no_program(self):

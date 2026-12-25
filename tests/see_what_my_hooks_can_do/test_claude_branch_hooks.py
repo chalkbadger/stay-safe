@@ -162,7 +162,7 @@ class BranchHookTests(ClaudeHookReportCase):
         for output in (risk["explanation"], markdown, sarif):
             self.assertNotIn("checked out", output)
         self.assertNotIn(BRANCH_CHECK, markdown)
-        self.assertEqual(risk["incidents"], ["I13", "I14", "I19", "I33", "I52"])
+        self.assertEqual(risk["incidents"], ["I13", "I14", "I19", "I33", "I52", "hook-2a578a"])
         self.assert_withheld(run.stdout, markdown, sarif)
 
     def test_a_hosted_scan_gets_no_branch_text(self):

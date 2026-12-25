@@ -612,7 +612,7 @@ def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, proje
     fresh = entries.get(f"{user}:settings", {}).get("observations") == ["absent"]
     if discovered_files and (project_unread or any(gap in LOCAL_GAPS for gap in gaps) or any(
             source not in sources_read and not (fresh and source == user) for source in discovered_files)):
-        return [], False, False
+        return [], False, []
     disabled = {gap.partition(": ")[0] for gap in gaps if gap.endswith(": " + DISABLE_AUTO_GAP)}
     if disabled and discovered_files:
         disabled.update(discovered_files)
@@ -622,8 +622,8 @@ def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, proje
              (entry["observations"][0] == "bypassPermissions" or
               entry["observations"][0] == "auto" and entry["source"] not in disabled)]
     global_modes = {entry["source"]: entry for entry in modes if len(entry["observations"]) == 1}
-    project_modes = [entry["observations"][0] for entry in mode_entries if scopes.get(entry["source"]) == "project"]
-    project = project_modes[0] if project_modes else None
+    project_modes = [entry for entry in mode_entries if scopes.get(entry["source"]) == "project"]
+    project = project_modes[0]["observations"][0] if project_modes else None
     user_mode = len(project_modes) < len(mode_entries)
     built_in = None
     discovered_auto = False
@@ -635,7 +635,7 @@ def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, proje
         discovered_auto = anchor is not None
         built_in = None if project in (None, "auto") else "VS Code"
     risks = []
-    auto_applies = False
+    auto_sources = []
     for entry in modes:
         sources = list(discovered_files) if discovered_files else [entry["source"]]
         state = unsandboxed(sources, entries, gaps)
@@ -663,7 +663,7 @@ def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, proje
         mode_anchor = f"{user}:permissions.defaultMode" if discovered_auto and not user_mode else entry["id"]
         mode_risks = []
         if mode != "bypassPermissions":
-            auto_applies = True
+            auto_sources.append(entry["source"])
             mode_risks = (auto_mode_command_risks(mode_anchor, sources, competing_rules, can_run_unsandboxed=bool(state))
                           + peer_risks(mode_anchor, sources, entries, scopes, discovered_files)
                           + host_risks(mode_anchor, sources, entries, gaps, scopes, user_settings_location))
@@ -678,7 +678,10 @@ def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, proje
             entries[mode_anchor] = {"id": mode_anchor, "source": user, "name": "permissions.defaultMode",
                                     "kind": "setting", "observations": ["absent"], "facts": {}}
         risks += mode_risks
-    return risks, discovered_auto, auto_applies
+    if discovered_auto and project == "auto":
+        user_default = entries.get(f"{user}:permissions.defaultMode", {}).get("observations") == ["default"]
+        auto_sources = ([] if user_default else [user]) + [project_modes[0]["source"]]
+    return risks, discovered_auto, auto_sources
 
 
 def subagent_workflow_advice(sources, entries, usage_asks):
@@ -758,14 +761,12 @@ def flag_bypass_setting(entries, gaps, scopes):
 
 def project_reliance(entries, gaps, scopes, competing_rules, mcp_present, project_unread, *, from_flag=False):
     project = [source for source, scope in scopes.items() if scope == "project"]
-    if not (project or mcp_present):
+    if not (project or mcp_present) or bypass_turned_off(entries, scopes):
         return None
     unread = project_unread or any(gap in LOCAL_GAPS for gap in gaps)
     mode_set = project_bypass = False
     for source in scopes:
         mine = [gap.partition(": ")[2] for gap in gaps if gap.startswith(f"{source}: ")]
-        if f"{source}:permissions.disableBypassPermissionsMode" in entries:
-            return None
         unread = unread or BYPASS_DISABLE_INVALID in mine or any(
             gap.startswith(RULES_UNREAD) or gap in HOOKS_UNREAD or RULE_UNREAD.match(gap) for gap in mine)
         if source in project:
