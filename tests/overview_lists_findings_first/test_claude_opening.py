@@ -26,7 +26,7 @@ class ClaudeOpeningTests(ConfigCase):
     def scan(self, *settings, output="markdown"):
         return run_home(self.home, "--agent", "claude", *self.settings_args(settings), "--format", output, cwd=self.root)
 
-    # Why: #1271, #1273
+    # Why: #1271, #1273, #1329
     def test_short_shell_consequences_show_which_lines_depend_on_auto_mode(self):
         shell_rules = ("unsandboxed_reads", "unsandboxed_processes", "auto_mode_pushes", "auto_mode_deletes",
                        "auto_mode_plugin_installs", "global_instructions_writable")
@@ -57,7 +57,7 @@ class ClaudeOpeningTests(ConfigCase):
                 scoped = auto_mode_scope(opening, mode)
                 self.assertTrue(set(scoped) <= titles.keys(), scoped)
                 self.assertEqual([number for number in scoped if number in numbers],
-                                 numbers[1:-1] if settings else numbers[1:5])
+                                 numbers[1:-1] if settings else numbers[1:])
                 if settings:
                     self.assertEqual(opening.count("auto mode"), 1)
                     self.assertNotIn("auto mode", " ".join(lines))
@@ -69,13 +69,13 @@ class ClaudeOpeningTests(ConfigCase):
                     self.assertEqual(opening.count("built-in auto mode"), 1)
                 self.assertIn("even with the sandbox on", run.stdout)
 
-    # Why: #1271
+    # Why: #1271, #1329
     def test_explicit_and_built_in_auto_conditions_name_their_own_findings(self):
         run = self.scan(AUTO, {})
         self.assertEqual(run.returncode, 2, run.stderr)
         opening = section(run.stdout, ABILITIES.removeprefix("## "))
         self.assertRegex(opening, r"`settings-1` selects auto mode[^.]+\. Findings 3, 5, 7, 9, 11 and 13 depend")
-        self.assertRegex(opening, r"In auto mode with `settings-2`[^.]+\. Findings 4, 6, 8 and 10 depend")
+        self.assertRegex(opening, r"In auto mode with `settings-2`[^.]+\. Findings 4, 6, 8, 10 and 12 depend")
         self.assertRegex(opening, r"12\. \[[^\n]+in built-in auto mode\.\]\(#claude-code-finding-12\)")
         self.assertIn(f"1. [{READ_LINE}](#claude-code-finding-1)", opening)
         self.assertIn(f"2. [{READ_LINE}](#claude-code-finding-2)", opening)

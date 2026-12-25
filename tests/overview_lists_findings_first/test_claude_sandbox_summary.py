@@ -114,6 +114,21 @@ class SandboxSummary(ConfigCase):
             self.assertIn("The Bash sandbox is off.", context)
             self.assertEqual(context.count("The Bash sandbox is off"), 1)
 
+    # Why: #1329
+    def test_discovery_names_both_files_that_turn_the_sandbox_off(self):
+        for mode, status in (("bypassPermissions", 0), ("auto", 2)):
+            with self.subTest(mode=mode):
+                user = json.dumps({"permissions": {"defaultMode": mode}, "sandbox": {"enabled": False}})
+                run = self.run_scan(user, '{"sandbox":{"enabled":false}}', "--format", "markdown")
+                self.assertEqual(run.returncode, status, run.stderr)
+                context = section(run.stdout, "What Claude can do without asking you").split("\n\n", 1)[0]
+                changes = section(run.stdout, "What to change")
+                sandbox_steps = [line for line in changes.splitlines() if SANDBOX_STEP in line]
+                self.assertEqual(len(sandbox_steps), 1, changes)
+                self.assertIn("`sandbox.allowUnsandboxedCommands` to `false` in `.claude/settings.json`,", sandbox_steps[0])
+                self.assertIn("The Bash sandbox is off in `~/.claude/settings.json` and `.claude/settings.json`.", context)
+                self.assertEqual(context.count("The Bash sandbox is off"), 1, context)
+
     # Why: #1282
     def test_selected_files_keep_the_sandbox_paragraph_for_the_file_without_an_edit(self):
         auto = self.config(json.dumps({**OFF, "permissions": {"defaultMode": "auto"}}), "auto.json")

@@ -56,6 +56,7 @@ DENY_READ_LIST = "sandbox.filesystem.denyRead must be a list of paths. stay-safe
 CREDENTIAL_FILES = "sandbox.credentials.files"
 CREDENTIAL_FILES_LIST = f"{CREDENTIAL_FILES} must be a list of entries. stay-safe skipped it."
 CREDENTIAL_FILES_UNCHECKED = f"{CREDENTIAL_FILES} has unchecked entries with paths withheld."
+CREDENTIAL_MASK_PROJECT = "Claude Code drops `mask` entries from project settings"
 ALLOW_READ_LIST = "sandbox.filesystem.allowRead must be a list of paths. stay-safe couldn't check it."
 DENY_WRITE_LIST = "sandbox.filesystem.denyWrite must be a list of paths. stay-safe skipped it."
 ALLOW_WRITE_LIST = f"{ALLOW_WRITE} must be a list of paths. stay-safe couldn't check it."
@@ -1241,8 +1242,9 @@ AUTO_MODE_COMMANDS = {
 }
 
 
+PLUGIN_COMMAND_ALIAS = "claude plugins"
 AUTO_MODE_COMMAND_PREFIXES = tuple(command for commands in AUTO_MODE_COMMANDS.values() for command in commands)
-CHECKED_COMMANDS = (*PROCESS_COMMANDS, *AUTO_MODE_COMMAND_PREFIXES, *DATABASE_CLIENTS)
+CHECKED_COMMANDS = (*PROCESS_COMMANDS, *AUTO_MODE_COMMAND_PREFIXES, PLUGIN_COMMAND_ALIAS, *DATABASE_CLIENTS)
 
 
 def covered_commands(specifier):
@@ -2170,12 +2172,18 @@ class SettingsReader(Reader):
         if isinstance(credentials, dict) and "files" in credentials and not isinstance(credential_files, list):
             self.gap(CREDENTIAL_FILES_LIST)
         credential_denies, credential_unchecked = [], []
+        project_mask = False
         for entry in read_list(credential_files):
-            if isinstance(entry, dict) and entry.get("mode") == "deny":
-                credential_denies.append(read_deny_path(entry.get("path"), self.scope))
+            mode = entry.get("mode") if isinstance(entry, dict) else None
+            path = entry.get("path") if isinstance(entry, dict) else None
+            if mode == "deny":
+                credential_denies.append(read_deny_path(path, self.scope))
+            elif mode == "mask" and self.scope == "project":
+                project_mask = True
             else:
-                path = entry.get("path") if isinstance(entry, dict) else None
                 credential_unchecked.append(read_deny_path(path, self.scope))
+        if project_mask:
+            self.add(CREDENTIAL_FILES.split("."), "setting", [CREDENTIAL_MASK_PROJECT])
         if credential_unchecked:
             self.gap(CREDENTIAL_FILES_UNCHECKED)
         deny_read = filesystem.get("denyRead")

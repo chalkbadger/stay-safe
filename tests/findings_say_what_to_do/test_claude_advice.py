@@ -31,8 +31,8 @@ class ClaudeAdviceTests(ConfigCase):
                         self.assertIn(f"To stop using {command}, remove `{name}` from `{path}`.", block)
                 self.assertNotIn("private-", run.stdout)
 
-    # Why: #163, #1287, #1346
-    def test_each_claude_code_finding_says_what_to_change_where_and_how_to_check(self):
+    # Why: #163, #1287, #1346, #1384
+    def test_bypass_off_sandbox_and_bash_webfetch_allow_rules_show_changes_locations_and_checks(self):
         home = agent_home(self.root, claude=SETTINGS)
         run = run_home(home, "--agent", "claude")
         self.assertEqual(run.returncode, 0, run.stderr)
