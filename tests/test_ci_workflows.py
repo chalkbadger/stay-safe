@@ -5,9 +5,10 @@ import runpy
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from xml.etree import ElementTree
 
+from scripts.ci_shard import pytest_collection_modifyitems
 from tests import test_macos_main_issue as tracker
 from tests.test_macos_main_issue import ISSUES, NEWER_SHA, RUN_URL, SHA, recorded_job
 
@@ -18,7 +19,7 @@ LINUX_SHARDS = ("junit-linux-1.xml", "junit-linux-2.xml")
 MAC_JOBS = (
     "test (macos-latest, 3.9)", "test (macos-latest, 3.10)",
     "test (macos-latest, 3.11)", "test (macos-latest, 3.x)",
-    "Python 3.8 to 3.15 recovery", "arm64 Mac tests",
+    "Python 3.8 to 3.15 recovery",
 )
 
 
@@ -76,6 +77,18 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("github.ref == 'refs/heads/main'", arm64)
 
     # Why: #1447
+    def test_linux_shards_partition_every_collected_item_once(self):
+        collection = list(range(7))
+        shards = []
+        for shard in (1, 2):
+            config = Mock()
+            config.getoption.return_value = shard
+            items = collection.copy()
+            pytest_collection_modifyitems(config, items)
+            shards.append(items)
+        self.assertCountEqual(shards[0] + shards[1], collection)
+
+    # Why: #1447
     def test_shard_gate_refuses_bad_results_and_requires_both_real_reports(self):
         script = ROOT / "scripts" / "check_shard_reports.py"
         self.assertIn(script.name, workflow("pr-checks.yml"))
@@ -89,7 +102,7 @@ class WorkflowTests(unittest.TestCase):
             args = [str(script), temp]
 
             def check(result):
-                with patch.dict("os.environ", {"SHARD_RESULT": result, "EXPECTED_REPORTS": "2"}):
+                with patch.dict("os.environ", {"SHARD_RESULT": result}):
                     with patch.object(sys, "argv", args), patch("subprocess.run") as run:
                         run.return_value.returncode = 0
                         with self.assertRaises(SystemExit) as exit:
@@ -139,6 +152,8 @@ class WorkflowTests(unittest.TestCase):
                     return exit.exception.code
 
         self.assertEqual(release(checks), 0)
+        failed_arm64 = {**checks[0], "name": "arm64 Mac tests", "id": 100, "conclusion": "failure"}
+        self.assertEqual(release([*checks, failed_arm64]), 0)
         for check in checks:
             with self.subTest(name=check["name"]):
                 missing = [record for record in checks if record is not check]

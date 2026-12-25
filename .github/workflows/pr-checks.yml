@@ -126,6 +126,5 @@ jobs:
       - run: python -m pip install git+https://github.com/chalkbadger/wirth@55b505d66b5a6f2e23d2659f579d1a5c0136cd6c
       - name: Require two successful shards and validate both reports
         env:
-          EXPECTED_REPORTS: 2
           SHARD_RESULT: ${{ needs.test.result }}
         run: python scripts/check_shard_reports.py reports

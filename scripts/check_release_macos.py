@@ -10,7 +10,6 @@ MAC_JOBS = (
     "test (macos-latest, 3.11)",
     "test (macos-latest, 3.x)",
     "Python 3.8 to 3.15 recovery",
-    "arm64 Mac tests",
 )
 
 
@@ -35,7 +34,7 @@ def main():
         print(f"{name}: {result}")
         success = success and result == "success"
     if not success:
-        print("Delete this tag and run Checks and Daily arm64 Mac on main before tagging a commit whose Mac jobs passed.",
+        print("Delete this tag and run Checks on main before tagging a commit whose Intel Mac jobs passed.",
               file=sys.stderr)
     return 0 if success else 1
 

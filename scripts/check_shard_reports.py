@@ -12,7 +12,7 @@ def main(directory):
 
     reports = sorted(Path(directory).glob("junit-*.xml"))
     expected = {"junit-linux-1.xml", "junit-linux-2.xml"}
-    if len(reports) != int(os.environ["EXPECTED_REPORTS"]) or {path.name for path in reports} != expected:
+    if {path.name for path in reports} != expected:
         print(f"Expected {sorted(expected)}, got {[path.name for path in reports]}.", file=sys.stderr)
         return 1
 
