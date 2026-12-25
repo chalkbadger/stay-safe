@@ -223,7 +223,7 @@ class ClaudeSettingsTests(ConfigCase):
                     self.assertIn("Scripts started in auto mode", gaps)
                 self.assertFalse(any(entry["name"] == "permissions.defaultMode" for entry in report["catalog"]))
 
-    # Why: #273
+    # Why: #273, #1422
     def test_absent_discovered_user_file_gets_optional_creation_advice(self):
         home = agent_home(self.root, claude="{}")
         user = home / ".claude" / "settings.json"
@@ -278,7 +278,7 @@ class ClaudeSettingsTests(ConfigCase):
         setup = section(markdown, "Claude Code setup")
         self.assertIn("This file omits", setup)
         self.assertIn("set `permissions.defaultMode`", setup)
-        self.assertNotIn("create", markdown.lower().replace("gh pr create", "").replace("bash(gh release create *)", ""))
+        self.assertNotIn("create", markdown.lower().replace("gh pr create", "").replace("gh release create", ""))
 
     # Why: #273
     def test_discovery_flags_the_uninspected_project_local_file_above_the_read_mode(self):
