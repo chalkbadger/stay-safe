@@ -665,14 +665,16 @@ def windows_managed_policy_risk(rule, path, evidence, advice):
             "configured_evidence": [evidence], "advice": advice, "incidents": list(rule.incidents)}
 
 
-MANAGED_SANDBOX_SWITCHES = ("enabled", "failIfUnavailable", "allowUnsandboxedCommands", "autoAllowBashIfSandboxed")
+MANAGED_BASH_AUTO_APPROVAL = "autoAllowBashIfSandboxed"
+MANAGED_SANDBOX_SWITCHES = ("enabled", "failIfUnavailable", "allowUnsandboxedCommands", MANAGED_BASH_AUTO_APPROVAL)
 
 
 def managed_settings_readers(resolution):
     if resolution.uncertain:
-        return {}
+        return {}, False
     readers = {}
     claimed = set()
+    has_managed_bash_auto_approval = False
     bypass_locked = False
     for source in resolution.chosen:
         checked_bypass = False
@@ -688,6 +690,9 @@ def managed_settings_readers(resolution):
             for key in MANAGED_SANDBOX_SWITCHES:
                 if key in sandbox and key not in claimed:
                     claimed.add(key)
+                    if key == MANAGED_BASH_AUTO_APPROVAL:
+                        has_managed_bash_auto_approval = isinstance(sandbox[key], bool)
+                        continue
                     value = reader.boolean(sandbox, key, None, f"sandbox.{key}")
                     if value is not None:
                         reader.add(["sandbox", key], "setting", [str(value).lower()])
@@ -711,7 +716,7 @@ def managed_settings_readers(resolution):
                 for entry in reader.entries:
                     entry["configured_in"] = path
                 readers[path] = reader
-    return readers
+    return readers, has_managed_bash_auto_approval
 
 
 def managed_policy_report(documents, resolution, gaps):

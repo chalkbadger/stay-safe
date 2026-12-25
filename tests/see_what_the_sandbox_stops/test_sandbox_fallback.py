@@ -229,22 +229,52 @@ class ManagedSandboxFallback(ManagedSettingsCase):
         gap = ("sandbox.autoAllowBashIfSandboxed is unset. Its default changed from true to false in "
                "v2.1.324. Check your Claude Code version to determine how sandboxed Bash approvals work.")
         path = self.system_path(self.managed)
-        auto_approval_off = {"autoAllowBashIfSandboxed": False}
-        for explicit in (None, "user", "managed"):
-            user_sandbox = {"sandbox": auto_approval_off} if explicit == "user" else {}
+        key = "autoAllowBashIfSandboxed"
+        for explicit, value in ((None, None), ("user", False), ("managed", False), ("managed", True)):
+            user_sandbox = {"sandbox": {key: value}} if explicit == "user" else {}
             if explicit == "managed":
-                self.write_managed(with_sandbox(FAIL, **auto_approval_off))
+                self.write_managed(with_sandbox(FAIL, **{key: value}))
             self.write_settings({**settings, **user_sandbox}, "user")
             md = self.scan("markdown")
             raw = self.scan("json")
-            with self.subTest(explicit=explicit, output="markdown"):
+            with self.subTest(explicit=explicit, value=value, output="markdown"):
                 self.assertNotIn(edit, md.stdout)
                 self.assertEqual(gap in md.stdout, not explicit)
                 if not explicit:
                     self.assertIn(path, section(md.stdout, "Claude Code not checked"))
                 self.assertEqual(md.returncode, 0 if explicit else 2, md.stderr)
-            with self.subTest(explicit=explicit, output="json"):
+            with self.subTest(explicit=explicit, value=value, output="json"):
                 report = json.loads(raw.stdout)
                 matching_gaps = [item for item in report["inspection_gaps"] if gap in item]
                 self.assertEqual(matching_gaps, [] if explicit else [f"{path}: {gap}"])
                 self.assertEqual(raw.returncode, 0 if explicit else 2, raw.stderr)
+
+        cases = (("default", {}), ("auto", {}), ("default", {key: False}))
+        for value in (False, True):
+            self.write_managed(with_sandbox(FAIL, **{key: value}))
+            for mode, sandbox in cases:
+                with self.subTest(value=value, mode=mode, sandbox=sandbox):
+                    permissions = {"defaultMode": mode}
+                    if mode == "default":
+                        permissions["allow"] = ["Bash"]
+                    user = {"permissions": permissions}
+                    if sandbox:
+                        user["sandbox"] = sandbox
+                    self.write_settings(user, "user")
+                    md = self.scan("markdown")
+                    raw = self.scan("json")
+                    status = 2 if mode == "auto" else 0
+                    self.assertEqual((md.returncode, raw.returncode), (status, status), (md.stderr, raw.stderr))
+                    report = json.loads(raw.stdout)
+                    if mode == "auto":
+                        advice, = [item for item in report["inspection_gaps"] if "permissions.defaultMode is auto" in item]
+                        for text in (md.stdout, advice):
+                            self.assertIn(f"The settings checked omit sandbox.{key}.", text)
+                            self.assertNotIn("set that sandbox option", text)
+                    else:
+                        finding, = self.findings_for_rule(report, "saved_approval")
+                        self.assertIn("Remove this rule", finding["advice"])
+                        self.assertNotIn(f"set `sandbox.{key}`", md.stdout)
+                        self.assertNotIn(key, finding["advice"])
+                    self.assertFalse(any(entry["name"] == f"sandbox.{key}" and entry.get("configured_in") == path
+                                         for entry in report["catalog"]))
