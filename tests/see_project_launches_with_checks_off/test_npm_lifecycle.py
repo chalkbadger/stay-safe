@@ -1,0 +1,126 @@
+import json
+import os
+import shutil
+
+from tests.project_launch_support import CLAUDE_OPTION, DirectLaunchCase, SOURCE_MARKER
+
+
+class NpmLifecycleTests(DirectLaunchCase):
+    def write_package(self, name, scripts):
+        package = self.project / "node_modules" / name
+        package.mkdir(parents=True, exist_ok=True)
+        manifest = package / "package.json"
+        manifest.write_text(json.dumps({"scripts": scripts}, indent=2) + "\n", encoding="utf-8")
+        return package
+
+    # Why: #1468
+    def test_npm_lifecycle_locations_and_repairs_in_both_scanners(self):
+        for agent in ("codex", "claude"):
+            with self.subTest(agent=agent):
+                plain = self.write_package("plain", {
+                    "preinstall": "echo ordinary",
+                    "install": f"claude {CLAUDE_OPTION} {SOURCE_MARKER}",
+                    "test": f"gemini --yolo {SOURCE_MARKER}",
+                })
+                scoped = self.write_package("@scope/demo", {"postinstall": "sh check.sh"})
+                (scoped / "check.sh").write_text("echo ordinary\ngemini --yolo\n", encoding="utf-8")
+                (self.project / "check.sh").write_text(f"claude {CLAUDE_OPTION}\n", encoding="utf-8")
+                self.write_package("plain/node_modules/nested", {"install": "gemini --yolo"})
+
+                manifest_location = "Line 4 of `node_modules/plain/package.json`"
+                script_location = "Line 2 of `node_modules/@scope/demo/check.sh`"
+                trigger = "Line 3 of `node_modules/@scope/demo/package.json`"
+                findings = self.findings(agent)
+                self.assertEqual(len(findings), 2)
+                manifest, = [risk for risk in findings if manifest_location in risk["explanation"]]
+                script, = [risk for risk in findings if script_location in risk["explanation"]]
+                self.assertIn("`install`", manifest["explanation"])
+                self.assertIn("Claude Code", manifest["explanation"])
+                self.assertIn(f"Remove `{CLAUDE_OPTION}`", manifest["advice"])
+                self.assertIn("Gemini CLI", script["explanation"])
+                self.assertIn(trigger, script["explanation"])
+                self.assertIn("`postinstall`", script["explanation"])
+                self.assertIn("Remove `--yolo`", script["advice"])
+                for output in ("markdown", "sarif"):
+                    report = self.scan_project(agent, output)
+                    for expected in (manifest_location, script_location, trigger, "Remove `--yolo`"):
+                        self.assertIn(expected, report)
+
+                self.write_package("plain", {"preinstall": "claude", "test": "gemini --yolo"})
+                self.assertEqual([risk["entry"] for risk in self.findings(agent)], [script["entry"]])
+                shutil.rmtree(scoped)
+                self.assertEqual(self.findings(agent), [])
+                shutil.rmtree(plain)
+
+    # Why: #1468
+    def test_npm_lifecycle_gaps_name_unreadable_inputs_and_keep_valid_siblings(self):
+        malformed = self.write_package("malformed", {})
+        (malformed / "package.json").write_bytes(b"\xff")
+        (self.project / "node_modules/incomplete").mkdir()
+        self.write_package("valid", {"preinstall": "gemini --yolo", "postinstall": "sh ../outside.sh"})
+        (self.project / "node_modules/outside.sh").write_text(f"claude {CLAUDE_OPTION}\n", encoding="utf-8")
+        self.write_package("@scope/unknown", {"install": 2})
+        for agent in ("codex", "claude"):
+            with self.subTest(agent=agent):
+                findings = self.findings(agent, status=2)
+                finding, = findings
+                self.assertIn("Line 3 of `node_modules/valid/package.json`", finding["explanation"])
+                report = self.scan_project(agent, "markdown", status=2)
+                for name in ("malformed/package.json", "incomplete/package.json", "valid/../outside.sh",
+                             "@scope/unknown/package.json"):
+                    self.assertRegex(report, rf"Not checked[^\n]*`node_modules/{name}`")
+
+    # Why: #1468
+    def test_npm_lifecycle_does_not_follow_linked_packages_or_manifests(self):
+        modules = self.project / "node_modules"
+        outside = self.root / "outside"
+        outside.mkdir()
+        target = outside / "package.json"
+        target.write_text('{"scripts":{"install":"gemini --yolo"}}', encoding="utf-8")
+        package = modules / "@scope" / "linked-manifest"
+        package.mkdir(parents=True)
+        try:
+            (modules / "linked-package").symlink_to(outside, target_is_directory=True)
+            (package / "package.json").symlink_to(target)
+            (modules / "@linked-scope").symlink_to(package.parent, target_is_directory=True)
+        except OSError as error:
+            if os.name != "nt" or error.winerror != 1314:
+                raise
+            self.skipTest(str(error))
+        self.assertEqual(self.findings("codex", status=2), [])
+        report = self.scan_project("codex", "markdown", status=2)
+        for name in ("linked-package/package.json", "@scope/linked-manifest/package.json", "@linked-scope"):
+            self.assertRegex(report, rf"Not checked[^\n]*`node_modules/{name}`")
+
+    # Why: #1468
+    def test_npm_lifecycle_file_count_limit_checks_a_deterministic_subset(self):
+        for number in reversed(range(129)):
+            self.write_package(f"pkg-{number:03}", {"install": "gemini --yolo" if number in (0, 128) else "echo ok"})
+        finding, = self.findings("codex", status=2)
+        self.assertIn("node_modules/pkg-000/package.json", finding["explanation"])
+        report = self.scan_project("codex", "markdown", status=2)
+        self.assertRegex(report, r"Not checked[^\n]*`node_modules/pkg-128/package.json`[^\n]*file limit")
+        self.assertNotIn("Line 3 of `node_modules/pkg-128/package.json`", report)
+
+    # Why: #1468
+    def test_npm_lifecycle_byte_limit_includes_referenced_scripts(self):
+        for number in range(9):
+            package = self.write_package(f"pkg-{number}", {"install": "sh check.sh"})
+            script = package / "check.sh"
+            script.write_text("gemini --yolo\n" + " " * (1024 * 1024 - 32), encoding="utf-8")
+        findings = self.findings("codex", status=2)
+        self.assertEqual(len(findings), 7)
+        self.assertIn("Line 1 of `node_modules/pkg-6/check.sh`", findings[-1]["explanation"])
+        report = self.scan_project("codex", "markdown", status=2)
+        self.assertRegex(report, r"Not checked[^\n]*`node_modules/pkg-7/check.sh`[^\n]*byte limit")
+        self.assertNotIn("Line 1 of `node_modules/pkg-7/check.sh`", report)
+
+    # Why: #1468
+    def test_npm_lifecycle_directory_limit_names_the_scope_and_keeps_siblings(self):
+        for number in range(513):
+            self.write_package(f"@huge/pkg-{number}", {"install": "gemini --yolo"})
+        self.write_package("valid", {"install": "gemini --yolo"})
+        finding, = self.findings("codex", status=2)
+        self.assertIn("node_modules/valid/package.json", finding["explanation"])
+        report = self.scan_project("codex", "markdown", status=2)
+        self.assertRegex(report, r"Not checked[^\n]*`node_modules/@huge`[^\n]*directory entry limit")
