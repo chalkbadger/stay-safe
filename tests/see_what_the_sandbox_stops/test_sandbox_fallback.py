@@ -214,3 +214,35 @@ class ManagedSandboxFallback(ManagedSettingsCase):
                 after = json.loads(self.scan().stdout)
                 self.assertFalse(any(risk["rule"] == RULE for risk in after["risks"]))
                 self.assertNotIn("Your commands run unsandboxed if the sandbox can't start.", self.scan("markdown").stdout)
+
+    # Why: #1532
+    def test_managed_sandbox_keeps_the_unset_bash_approval_gap_after_switching_to_default(self):
+        self.write_managed(FAIL)
+        settings = {"permissions": {"defaultMode": "auto"}}
+        self.write_settings(settings, "user")
+        edit = "set `permissions.defaultMode` to `default` to stop requesting auto mode here."
+        before = self.scan("markdown")
+        self.assertEqual(before.returncode, 2, before.stderr)
+        self.assertIn(edit, before.stdout)
+
+        settings["permissions"]["defaultMode"] = "default"
+        gap = ("sandbox.autoAllowBashIfSandboxed is unset. Its default changed from true to false in "
+               "v2.1.324. Check your Claude Code version to determine how sandboxed Bash approvals work.")
+        path = self.system_path(self.managed)
+        for explicit in (False, True):
+            if explicit:
+                settings["sandbox"] = {"autoAllowBashIfSandboxed": False}
+            self.write_settings(settings, "user")
+            md = self.scan("markdown")
+            raw = self.scan("json")
+            with self.subTest(explicit=explicit, output="markdown"):
+                self.assertNotIn(edit, md.stdout)
+                self.assertEqual(gap in md.stdout, not explicit)
+                if not explicit:
+                    self.assertIn(path, section(md.stdout, "Claude Code not checked"))
+                self.assertEqual(md.returncode, 0 if explicit else 2, md.stderr)
+            with self.subTest(explicit=explicit, output="json"):
+                report = json.loads(raw.stdout)
+                matching_gaps = [item for item in report["inspection_gaps"] if gap in item]
+                self.assertEqual(matching_gaps, [] if explicit else [f"{path}: {gap}"])
+                self.assertEqual(raw.returncode, 0 if explicit else 2, raw.stderr)

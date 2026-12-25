@@ -137,7 +137,7 @@ class ManagedSettingsCase(StartupConfigCase):
                     owners.append((info.st_dev, info.st_ino, *(ownership or {}).get(path, (0, 0))))
         return subprocess.run(
             [sys.executable, "-B", "-c", SCAN, str(self.fake_root), access, leaves, fmt,
-             "--agent", agent, *args],
+             *(("--agent", agent) if agent is not None else ()), *args],
             cwd=self.project, env={"HOME": str(self.home), "PYTHONPATH": str(ROOT),
                                    "STAY_SAFE_TEST_SYSTEM_OWNERS": json.dumps(owners)},
             capture_output=True, text=True, timeout=10,
