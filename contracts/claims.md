@@ -1841,6 +1841,7 @@ Tests: [test_background_bypass.py](../tests/see_what_claude_code_does_without_as
 - A user setting or a selected local managed setting that disables bypass keeps that finding out. <!-- test_background_bypass.py::test_a_user_or_selected_managed_disable_clears_the_warning -->
 - A project or project-local setting that disables bypass leaves the finding visible. <!-- test_background_bypass.py::test_project_disables_leave_the_background_warning_visible -->
 - A managed disable replaced by another local policy source leaves the finding visible. <!-- test_background_bypass.py::test_a_managed_disable_overridden_by_policy_precedence_leaves_the_warning_visible -->
+- A managed drop-in that changes a different permission key preserves the selected bypass disable. <!-- test_background_bypass.py::test_managed_drop_ins_merge_the_disable_by_nested_key -->
 - Markdown and JSON report an inspection gap for invalid managed acceptance without showing its value. <!-- test_background_bypass.py::test_invalid_managed_acceptance_has_a_gap_that_withholds_the_value -->
 - For acceptance in a macOS configuration profile, the finding names the profile and directs the change to the administrator. <!-- test_background_bypass.py::test_profile_acceptance_names_the_configuration_profile_for_the_administrator -->
 - For acceptance in Windows registry policy, the finding names the policy and directs the change to the administrator. <!-- test_background_bypass.py::test_registry_acceptance_names_the_policy_for_the_administrator -->

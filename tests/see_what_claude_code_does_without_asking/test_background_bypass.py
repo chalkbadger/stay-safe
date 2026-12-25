@@ -78,11 +78,18 @@ class BackgroundBypassTests(ManagedSettingsCase):
         self.write_managed(DISABLE)
         self.write_profile({"cleanupPeriodDays": 7})
         self.warning(USER_SETTINGS)
-        self.profile.unlink()
-        self.write_drop_in("20-last.json", {"permissions": {"allow": []}})
-        self.warning(USER_SETTINGS)
-        self.write_drop_in("20-last.json", DISABLE)
+        self.write_profile({"managedSourcesBehavior": "merge", "cleanupPeriodDays": 7})
         self.assertEqual(self.background(), [])
+        self.profile.unlink()
+
+    # Why: #1435
+    def test_managed_drop_ins_merge_the_disable_by_nested_key(self):
+        self.write_settings(ACCEPTED, "user")
+        self.write_managed(DISABLE)
+        self.write_drop_in("10-unrelated.json", {"permissions": {"allow": []}})
+        self.assertEqual(self.background(), [])
+        self.write_drop_in("20-unchecked-value.json", {"permissions": {"disableBypassPermissionsMode": None}})
+        self.warning(USER_SETTINGS)
 
     # Why: #1435
     def test_invalid_managed_acceptance_has_a_gap_that_withholds_the_value(self):

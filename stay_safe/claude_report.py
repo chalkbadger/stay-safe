@@ -696,7 +696,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         else:
             report_scope.append(local_copy_advice["markdown"])
     if discovered and not cloud and (
-        background_bypass := background_bypass_risk(by_id, source_scopes, user_settings_location, documents)
+        background_bypass := background_bypass_risk(by_id, source_scopes, user_settings_location, documents, resolution)
     ):
         risks.append(background_bypass)
     managed_policy = {}
