@@ -10,7 +10,7 @@ FIX_FIRST = "**Fix first**"
 
 
 class FixFirstTests(OverviewCase):
-    # Why: #1174, #1249, #1273
+    # Why: #1174, #1249, #1273, #1383
     def test_codex_markdown_and_saved_page_put_three_fixes_before_the_full_list(self):
         codex = SANDBOX_ONLY.replace('"on-request"', '"never"') + APP
         home = agent_home(self.root, codex=codex)
@@ -38,10 +38,13 @@ class FixFirstTests(OverviewCase):
         targets = Targets(html)
         for bullet, html_bullet, (number, fix) in zip(bullets, html_bullets, fixes):
             target = f"finding-{number}"
-            self.assertRegex(bullet, rf"^- \[.+\]\(#{target}\)")
-            self.assertIn(fix, bullet)
-            self.assertIn(f'href="#{target}"', html_bullet)
-            self.assertIn(fix, "".join(Targets(html_bullet).words))
+            with self.subTest(format="markdown", number=number):
+                self.assertTrue(bullet.startswith(f"- [Finding {number}](#{target}) — "), bullet)
+                self.assertIn(fix, bullet)
+            with self.subTest(format="saved page", number=number):
+                self.assertTrue(html_bullet.startswith(f'<li><a href="#{target}">Finding {number}</a> — '),
+                                html_bullet)
+                self.assertIn(fix, "".join(Targets(html_bullet).words))
         self.assertEqual(re.findall(r"(?m)^\d+\. \[.*\]\(#finding-(\d+)\)", report), ["1", "2", "3", "4"])
         for number, rule in enumerate(rules, 1):
             target = f"finding-{number}"
@@ -68,6 +71,13 @@ class FixFirstTests(OverviewCase):
             target = f"claude-code-finding-{number}"
             self.assertEqual(targets.ids.count(target), 1)
             self.assertIn(f"Rule {rule} · ", targets.text[target])
+
+    # Why: #1383
+    def test_numbered_fixes_keep_configuration_labels(self):
+        report = render(self.report(SANDBOX_ONLY, SANDBOX_ONLY), "markdown")
+        first = report.partition(f"\n\n{FIX_FIRST}\n\n")[2].split("\n\n", 1)[0]
+        self.assertEqual(re.findall(r"(?m)^- \[Finding (\d+)\]\(#finding-(\d+)\) \(`(config-\d+)`\) — ", first),
+                         [("1", "1", "config-1"), ("2", "2", "config-2"), ("3", "3", "config-1")])
 
     # Why: #1174
     def test_markdown_lists_every_fix_when_there_are_one_to_three_findings(self):

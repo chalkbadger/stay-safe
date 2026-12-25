@@ -2199,15 +2199,17 @@ def markdown(report, files=None):
         titles.append(headline[1] if headline else lead)
         label = f" (`{risk['entry'].partition(':')[0]}`)" if len(read) > 1 else ""
         summary_step = step.replace(" " + HOOK_TERMINAL_SCOPE, "", 1)
-        fixes.append(fix_line(titles[-1], anchor(TARGET.format(number)), summary_step, label))
+        target = TARGET.format(number)
+        fixes.append(fix_line(target, anchor(target), summary_step, label))
         rule = f"`{risk['rule']}`"
         rule_url = source_link(report["provenance"]["source_revision"], f"docs/rules.md#{risk['rule']}")
         if rule_url:
             rule = f"[{rule}]({rule_url})"
         blocks.append("\n\n".join([
-            f"### {TARGET.format(number)}",
+            f"### {target}",
             lead,
             f"*How it has gone wrong:* {how} {citations} ({report['incident_status']}).",
+            *chalkbadger_data.finding_warning_lines(risk),
             step,
             f"*Rule {rule} · {kind} `{risk['entry']}` = `{configured}`*"]))
     lines += fix_first(risks, fixes)
@@ -2434,7 +2436,12 @@ def sarif_run(report):
             fields += ("check",)
         message = " ".join(filter(None, (risk.get("title"), risk["explanation"], *export_notes(risk),
                                            *(risk[key] for key in fields[1:] if key in risk))))
-        results.append({"ruleId": rule, "level": "warning", "message": {"text": message},
+        messages = {"text": message}
+        if warning_lines := chalkbadger_data.finding_warning_lines(risk):
+            literal_message = re.sub(r"[^\w\s]", lambda match: f"&#{ord(match[0])};", message)
+            messages["markdown"] = "\n\n".join([literal_message, *warning_lines])
+            messages["text"] = "\n\n".join([message, *chalkbadger_data.finding_warning_lines(risk, markdown=False)])
+        results.append({"ruleId": rule, "level": "warning", "message": messages,
                         "locations": [location], "properties": {"incidents": list(risk["incidents"])}})
     notes = report.get("gap_notes", {})
     notifications = [{"level": "warning", "message": {"text": gap + (" " + notes[gap] if gap in notes else "")}}
@@ -2471,7 +2478,10 @@ def public(report):
     result = {key: value for key, value in report.items() if not key.startswith("_")}
     result["risks"] = [
         {**{key: value for key, value in risk.items() if not key.startswith("_")},
-         "explanation": " ".join(filter(None, (risk["explanation"], *export_notes(risk))))}
+         "explanation": "\n\n".join([
+             " ".join(filter(None, (risk["explanation"], *export_notes(risk)))),
+             *chalkbadger_data.finding_warning_lines(risk),
+         ])}
         for risk in report["risks"]
     ]
     return result

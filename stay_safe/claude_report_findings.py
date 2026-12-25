@@ -228,7 +228,7 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
         check += failure_note
         if from_branch(rule, details, cloud):
             check += BRANCH_REVIEW
-            if not (details.get("private_hooks_off") or details.get("managed_hook_block")):
+            if not details.get("managed_hook_block"):
                 check += BRANCH_CHECK
         if rule == "configured_program":
             records = details["handlers"]

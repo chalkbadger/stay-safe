@@ -76,9 +76,15 @@ class PluginHookTests(PluginHookCase):
         self.assertEqual({rule for rule, _, _ in findings(report, "plugin-1")},
                          {"configured_program", "network_access"})
 
+        direct_location = ("**Where to edit:** `~/.claude/settings.json`, under `hooks.PreToolUse`, "
+                           "matcher group 1, hook 1.")
+        plugin_location = ("SOURCE runs a command hook on your computer: on `PreToolUse` "
+                           "(matcher group 1, hook 1).")
+
         def leads(data, source, label):
             return sorted((r["rule"], r["explanation"].replace(
-                f"This hook is in the cached hooks file of {LABEL}. ", "").replace(label, "SOURCE"))
+                f"This hook is in the cached hooks file of {LABEL}. ", "").replace(label, "SOURCE")
+                .replace(direct_location, plugin_location))
                 for r in data["risks"] if r["entry"].startswith(source))
 
         self.assertEqual(leads(report, "plugin-1", f"The cached hooks file of {LABEL}"),
@@ -86,7 +92,7 @@ class PluginHookTests(PluginHookCase):
         direct_program = next(r for r in direct["risks"] if r["rule"] == "configured_program")
         self.assertIn("Before the tool runs, the `PreToolUse` hook receives the tool name and arguments.",
                       direct_program["explanation"])
-        self.assertIn("runs a command hook on your computer", direct_program["explanation"])
+        self.assertIn(direct_location, direct_program["explanation"])
 
         def capability(home, folder):
             shown = run_home(home, "--agent", "claude", "--format", "markdown", cwd=folder).stdout

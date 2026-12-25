@@ -123,7 +123,6 @@ Tests: [test_agents.py](../tests/check_every_installed_agent/test_agents.py), [t
 - The report's suggested command, run on a file setting `apiKeyHelper`, reports the configured helper. <!-- test_select_claude_settings.py::test_report_command_finds_the_selected_files_credential_helper -->
 - `--help` says `--config` reads Codex settings unless I add `--agent claude`. <!-- test_select_claude_settings.py::test_help_explains_agent_selection_and_independent_files -->
 - `--help` says repeating `--config` checks each file independently. <!-- test_select_claude_settings.py::test_help_explains_agent_selection_and_independent_files -->
-- If I add `--check-local-hooks` to a hosted, Codex-only or selected-file scan, the command exits with status 1 and leaves the current folder's local settings unopened. <!-- test_agents.py::test_the_flag_requires_local_claude_discovery -->
 
 ### Unusual `HOME` and Claude Code folder settings
 Tests: [test_agents.py](../tests/check_every_installed_agent/test_agents.py), [test_account_home.py](../tests/check_every_installed_agent/test_account_home.py)
@@ -153,8 +152,6 @@ Tests: [test_local_settings.py](../tests/check_every_installed_agent/test_local_
 - With a broken `.git` file and no agent settings, I get the default Codex report. <!-- test_local_settings.py::test_an_unresolved_git_marker_alone_keeps_the_default_codex_report -->
 - Outside Git, a copy only in a parent folder produces no finding or inspection gap. <!-- test_local_settings.py::test_outside_git_and_home_root_ignore_a_parent_copy -->
 - When my home folder is the Git root, a copy there gets no warning. <!-- test_local_settings.py::test_outside_git_and_home_root_ignore_a_parent_copy -->
-- With `--check-local-hooks` in a subfolder or linked worktree, the copy at the repository root or main checkout stays unopened. <!-- test_local_settings.py::test_opt_in_does_not_open_copies_at_the_root_or_in_the_main_checkout -->
-- When I check the starting folder's switch and an unchecked repository-root copy remains, the blocking-hook advice still says the other copy leaves the hook state uncertain. <!-- test_local_settings.py::test_an_unchecked_root_copy_still_qualifies_the_hook_failure_advice -->
 - When I scan from a Git subfolder with empty user settings and the root copy is unread or its location is unknown, I see neither the Bash sandbox-off summary nor the advice to set `permissions.defaultMode`. <!-- test_local_settings.py::test_unread_root_or_unknown_location_withholds_sandbox_and_mode_messages -->
 
 ## [nothing_in_my_setup_changes] stay-safe leaves my settings unchanged. It writes the report to a file only when I use `--save`.
@@ -229,6 +226,8 @@ Tests: [test_overview.py](../tests/overview_lists_findings_first/test_overview.p
 Tests: [test_fix_first.py](../tests/overview_lists_findings_first/test_fix_first.py)
 
 - When my Codex scan has more than three findings, its Markdown report and saved page open with the three highest-priority fixes linked to their details. <!-- test_fix_first.py::test_codex_markdown_and_saved_page_put_three_fixes_before_the_full_list -->
+- In the Markdown report and saved page, I see each Fix first link as `Finding N` beside its advice. <!-- test_fix_first.py::test_codex_markdown_and_saved_page_put_three_fixes_before_the_full_list -->
+- When I compare Codex configuration files, I see the file label beside each numbered Fix first link. <!-- test_fix_first.py::test_numbered_fixes_keep_configuration_labels -->
 - Every finding remains in its original place in the overview. <!-- test_fix_first.py::test_codex_markdown_and_saved_page_put_three_fixes_before_the_full_list -->
 - When there are one to three findings, I see each one in priority order. <!-- test_fix_first.py::test_markdown_lists_every_fix_when_there_are_one_to_three_findings -->
 - When there are no findings, the report leaves out Fix first. <!-- test_fix_first.py::test_no_findings_leave_out_fix_first -->
@@ -278,6 +277,8 @@ Tests: [test_claude_sandbox_summary.py](../tests/overview_lists_findings_first/t
 - If my project turns the sandbox on, the opening has no sandbox-off sentence. <!-- test_claude_sandbox_summary.py::test_an_override_unknown_or_project_only_omission_does_not_report_sandbox_off -->
 - When I select files that turn the sandbox on, turn it off and omit the setting, and What to change has no sandbox step, the sandbox-off sentence names only the file that turns it off. <!-- test_claude_sandbox_summary.py::test_selected_files_identify_only_the_snapshot_with_sandbox_explicitly_off -->
 - When I compare an auto-mode file with a default-mode file and the sandbox-off sentence names only the auto-mode file, the opening points me to Claude Code setup for the other file's sandbox state. <!-- test_claude_snapshot_labels.py::test_sandbox_sentence_points_to_setup_when_it_leaves_out_a_selected_file -->
+- When I compare two auto-mode files and the opening has a sandbox-on sentence for one and a sandbox-off sentence for the other, it omits the pointer to Claude Code setup. <!-- test_claude_snapshot_labels.py::test_sandbox_sentences_cover_both_selected_files_without_a_setup_pointer -->
+- When I add a default-mode file whose sandbox state the two sentences leave out, the opening points me to Claude Code setup. <!-- test_claude_snapshot_labels.py::test_sandbox_sentences_keep_the_setup_pointer_for_an_unmentioned_third_file -->
 - When discovery reads my auto-mode user settings and default-mode project settings, the opening leaves out the pointer to other snapshots. <!-- test_claude_snapshot_labels.py::test_discovery_uses_the_project_path_and_leaves_out_the_setup_pointer -->
 - When I scan on native Windows without an `unsandboxed_reads` finding, the sandbox-off opening says once to use WSL2. <!-- test_claude_sandbox_summary.py::test_on_native_windows_without_the_reads_finding_the_opening_says_the_sandbox_needs_wsl2_once -->
 - When I scan on native Windows with an `unsandboxed_reads` finding, the opening gives the sandbox step for WSL2 without the full Windows note. <!-- test_claude_sandbox_summary.py::test_on_native_windows_with_the_reads_finding_the_opening_leaves_out_the_windows_note -->
@@ -551,14 +552,9 @@ Tests: [test_claude_auto_memory.py](../tests/see_every_connection_and_setting/te
 - The full scope guide explains how to select the local file. The JSON scope includes that hint when discovery finds the file, and omits it when I select the file. <!-- test_claude_auto_memory.py::test_local_file_hint_appears_when_discovery_leaves_that_file_unchecked -->
 
 ### Keep local Claude Code settings out of commits
-Tests: [test_git_status.py](../tests/see_every_connection_and_setting/test_git_status.py), [test_claude_local_hook_switch.py](../tests/see_every_connection_and_setting/test_claude_local_hook_switch.py)
+Tests: [test_git_status.py](../tests/see_every_connection_and_setting/test_git_status.py)
 
 - If I stage my local settings before ignoring them, Git still tracks the file. <!-- test_git_status.py::test_ignore_before_staging_and_ignore_after_staging -->
-- With `--check-local-hooks`, I still see whether Git ignores or tracks the current folder's copy. <!-- test_git_status.py::test_checking_the_hook_switch_keeps_the_git_status_of_the_private_file -->
-- With `--check-local-hooks` and a true switch, the inspection gap reports `disableAllHooks` and says other settings remain unchecked. <!-- test_claude_local_hook_switch.py::test_opt_in_reports_the_switch_and_leaves_other_local_settings_unchecked -->
-- My private setting names and values stay out of Markdown, JSON and SARIF when I check the switch. <!-- test_claude_local_hook_switch.py::test_opt_in_reports_the_switch_and_leaves_other_local_settings_unchecked -->
-- When I check the switch, a missing key, invalid value, duplicate key or unusable JSON gets an inspection gap explaining the result. <!-- test_claude_local_hook_switch.py::test_unusable_or_missing_switch_states_are_distinct -->
-- A linked settings file or `.claude` folder leaves the switch unchecked. <!-- test_claude_local_hook_switch.py::test_a_link_cannot_select_another_folders_local_settings -->
 - With an ignore rule added before staging, the report says Git ignores the file. <!-- test_git_status.py::test_ignore_before_staging_and_ignore_after_staging -->
 - When my repository overrides a global ignore rule, the report follows the rule Git applies. <!-- test_git_status.py::test_global_repository_and_nearer_rules_follow_git -->
 - Copies in my starting folder and repository root each get their own Git status. <!-- test_git_status.py::test_separate_starting_folder_and_repository_root -->
@@ -575,6 +571,15 @@ Tests: [test_git_status.py](../tests/see_every_connection_and_setting/test_git_s
 ## [each_risk_shows_its_cause] Each warning identifies the setting and evidence behind it.
 Issue: https://github.com/chalkbadger/stay-safe/issues/13
 Tests: [tests/each_risk_shows_its_cause/](../tests/each_risk_shows_its_cause/)
+
+### Chalkbadger warnings beside findings
+Tests: [test_finding_warnings.py](../tests/each_risk_shows_its_cause/test_finding_warnings.py)
+
+- With selected chalkbadger data, I see a linked warning and a new incident beside my Claude Code startup-hook finding, with its existing citations intact in Markdown, JSON and SARIF. <!-- test_finding_warnings.py::test_claude_hook_keeps_its_existing_citations_and_links_the_matching_warning -->
+- With selected chalkbadger data, I see a linked warning and a new incident beside my Codex saved-approval finding, with its existing citations intact in Markdown, JSON and SARIF. <!-- test_finding_warnings.py::test_codex_saved_approval_keeps_its_existing_citations_and_links_the_matching_warning -->
+- When the bundled data names my saved-approval finding in a settings-only scan, Markdown links the warning beside the finding and names the bundled source. <!-- test_finding_warnings.py::test_bundled_data_links_the_warning_in_a_settings_only_scan -->
+- When the selected warning names a longer rule ID than the one on my finding, my report matches the report from data without the warning field. <!-- test_finding_warnings.py::test_unmatched_rule_leaves_reports_unchanged_from_version_one_without_the_field -->
+- When the selected warning ID contains an external link, I see an invalid-data gap and still get my saved-approval finding. <!-- test_finding_warnings.py::test_selected_data_rejects_warning_links_outside_the_fixed_site -->
 
 ### Codex warnings and the settings behind them
 Tests: [test_report.py](../tests/each_risk_shows_its_cause/test_report.py), [test_json_fields.py](../tests/each_risk_shows_its_cause/test_json_fields.py), [test_single_attribution.py](../tests/each_risk_shows_its_cause/test_single_attribution.py)
@@ -677,6 +682,8 @@ Tests: [test_formats.py](../tests/same_finding_words_in_each_format/test_formats
 - When I scan the report fixtures, each Markdown finding title and opening sentence appears in JSON and SARIF. <!-- test_formats.py::test_all_fixture_opening_sentences_appear_in_json_and_sarif -->
 - When I scan the report fixtures, each sentence of a finding's JSON title and explanation and of its SARIF message appears in its Markdown finding, apart from the named repeats Markdown shares. <!-- test_formats.py::test_all_exported_fixture_finding_sentences_appear_in_markdown -->
 - With a startup hook and a pre-tool hook together, I see the startup output warning once in the hook finding in Markdown, JSON and SARIF. <!-- test_formats.py::test_mixed_hooks_report_the_startup_output_warning_once -->
+- With one Claude Code pre-tool command hook, I read the same hook finding words and see where to edit it in Markdown, JSON and SARIF. <!-- test_formats.py::test_single_pretool_hook_finding_uses_the_same_words_in_exports -->
+- With two deciding pre-tool command hooks and one or two startup hooks, I read the same decision and startup output warnings and see where to edit the hooks in Markdown, JSON and SARIF. <!-- test_formats.py::test_two_pretool_hooks_and_startup_hook_finding_use_the_same_words_in_exports -->
 - When I compare auto and bypass settings, the Bash file access finding has the same title in Markdown, JSON and SARIF. <!-- test_formats.py::test_auto_and_bypass_snapshot_labels_stay_outside_exported_titles -->
 
 ## [findings_say_what_to_do] Each finding explains what is wrong and what I can do.
@@ -2386,7 +2393,7 @@ Tests: [test_command_hook_failure.py](../tests/see_what_my_hooks_can_do/test_com
 - The report withholds the script paths and their private names. <!-- test_missing_hook_script.py::test_missing_script_is_named_at_its_hook_without_exposing_its_path -->
 - A relative path, shell expression or command with arguments gets no missing-script sentence. <!-- test_missing_hook_script.py::test_ambiguous_and_exec_form_commands_get_no_missing_script_sentence -->
 - A missing script gets no sentence when I select the settings file with `--config` or scan it in a hosted session. <!-- test_missing_hook_script.py::test_selected_and_hosted_settings_get_no_missing_script_sentence -->
-- A hook turned off by `disableAllHooks` in user settings or in private local settings checked with `--check-local-hooks`, a hook with an invalid `onFailure` and a startup hook with an `if` rule get no missing-script sentence. <!-- test_missing_hook_script.py::test_turned_off_invalid_and_never_running_hooks_get_no_missing_script_sentence -->
+- A hook turned off by `disableAllHooks` in user settings, a hook with an invalid `onFailure` and a startup hook with an `if` rule get no missing-script sentence. <!-- test_missing_hook_script.py::test_turned_off_invalid_and_never_running_hooks_get_no_missing_script_sentence -->
 - A user hook blocked by `allowManagedHooksOnly` gets no missing-script sentence. <!-- test_missing_hook_script.py::test_managed_hooks_only_suppresses_the_missing_script_sentence -->
 - A cached plugin hook gets no missing-script sentence. <!-- test_missing_hook_script.py::test_plugin_hook_gets_no_missing_script_sentence -->
 - `PostToolUse`, `PermissionRequest`, background or turned-off command hooks get no failure sentence. <!-- test_command_hook_failure.py::test_only_valid_foreground_pretooluse_hooks_get_failure_advice -->
@@ -2521,12 +2528,8 @@ Tests: [test_claude_branch_hooks.py](../tests/see_what_my_hooks_can_do/test_clau
 - I put a hook in my user settings and don't see "the branch that's checked out". <!-- test_claude_branch_hooks.py::test_a_hook_in_user_settings_gets_no_branch_text_but_can_still_reject_prompts -->
 - I set `"disableAllHooks": true` in that project file and see neither "the branch that's checked out" nor I69. <!-- test_claude_branch_hooks.py::test_a_project_file_that_turns_hooks_off_gets_no_branch_text -->
 - I scan Prismor's hooks and see no command text in Markdown, JSON or SARIF. <!-- test_claude_branch_hooks.py::test_prismor_before_the_fix_says_a_branch_runs_its_hooks_and_the_prompt_hook_can_reject_prompts -->
-- When my local file is skipped, the branch finding says the file could turn the hooks off and offers `--check-local-hooks`. <!-- test_claude_branch_hooks.py::test_the_private_switch_note_keeps_the_branch_warning_and_i69 -->
-- With `--check-local-hooks`, the branch finding says what the private switch sets or that its value is unknown. <!-- test_claude_branch_hooks.py::test_the_private_switch_note_keeps_the_branch_warning_and_i69 -->
-- When I check a private file with no switch, the branch finding says the file does not set `disableAllHooks`. <!-- test_claude_branch_hooks.py::test_the_private_switch_note_keeps_the_branch_warning_and_i69 -->
-- When I check the switch, the branch finding's blocking-hook advice no longer calls the starting folder's private file unread. <!-- test_claude_branch_hooks.py::test_the_private_switch_note_keeps_the_branch_warning_and_i69 -->
-- When my private file turns the hooks off, the branch finding still tells me to review the branch changes without asking me to set the switch again. <!-- test_claude_branch_hooks.py::test_the_private_switch_note_keeps_the_branch_warning_and_i69 -->
-- I still see the project hook, branch warning and I69 when my private file turns the hooks off. <!-- test_claude_branch_hooks.py::test_the_private_switch_note_keeps_the_branch_warning_and_i69 -->
+- When my local file is skipped, the branch finding says the file could turn the hooks off and offers `--agent claude --config .claude/settings.local.json` in Markdown, JSON and SARIF. <!-- test_claude_branch_hooks.py::test_the_skipped_local_file_note_points_to_a_separate_scan -->
+- When I select `.claude/settings.local.json` with `--agent claude --config` and it sets `disableAllHooks: true`, the report shows its hook as turned off. <!-- test_claude_branch_hooks.py::test_a_selected_local_file_reports_its_disabled_hook -->
 
 ### Codex project hooks after a branch checkout
 Tests: [test_codex_branch_hooks.py](../tests/see_what_my_hooks_can_do/test_codex_branch_hooks.py)
