@@ -2132,6 +2132,9 @@ Tests: [tests/see_project_launches_with_checks_off/](../tests/see_project_launch
 - Folder-open tasks use their configured command type, and an unlabeled task gives an inspection gap. `test_editor_and_git_hooks.py::test_task_uses_its_configured_runtime_and_reports_an_unlabeled_folder_open_task_as_unchecked`
 - Markdown counts numbered findings and links to shared guidance for additional task and hook locations. JSON and SARIF give each location separately. `test_editor_and_git_hooks.py::test_new_launch_locations_share_one_markdown_block_and_keep_structured_findings`
 - A grouped Claude Code launch keeps the setup link for saved bypass acceptance and names the scope of a user bypass restriction when present. `test_editor_and_git_hooks.py::test_grouped_claude_locations_keep_bypass_settings_context`
+- When local timers point to a service with a checks-off launch, I see its line and repair in one finding that clears when I remove the flag or the schedules. `test_scheduled_launches.py::test_timer_pairs_show_one_service_location_and_the_repair_clears_it`
+- A scheduled user LaunchAgent shows the launch's key and repair, and removing its schedule clears the finding. `test_scheduled_launches.py::test_scheduled_plists_show_program_arguments_and_clear_when_schedule_is_removed`
+- With unsupported or unreadable local scheduler definitions, I see their locations and the user crontab gap under Not checked. `test_scheduled_launches.py::test_unsupported_or_unreadable_scheduled_definitions_are_named_without_contents`
 
 ## [see_what_the_sandbox_stops] I see what my sandbox actually stops.
 Issue: https://github.com/chalkbadger/stay-safe/issues/795

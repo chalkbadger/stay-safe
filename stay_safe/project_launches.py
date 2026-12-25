@@ -203,12 +203,13 @@ def launch_location(path, number, scripts):
     return f"Script {number} in `{path}`" if scripts else f"Line {number} of `{path}`"
 
 
-def launch_entries(source, path, found, *, scripts=False, instruction=False, triggers=(), label="", qualifier=""):
+def launch_entries(source, path, found, *, scripts=False, instruction=False, triggers=(), label="",
+                   qualifier="", key=None, source_note="", scheduled=False):
     locations = {}
     for index, (number, tool, flag) in enumerate(dict.fromkeys(found), 1):
         locations.setdefault(number, []).append((f"{source}:launch-{index}", tool, flag))
     for index, (number, matches) in enumerate(locations.items()):
-        location = launch_location(path, number, scripts)
+        location = f"Key `{key}` in `{path}`" if key else launch_location(path, number, scripts)
         if label:
             location += f" ({label})"
         requests = {}
@@ -219,10 +220,15 @@ def launch_entries(source, path, found, *, scripts=False, instruction=False, tri
         reference_note = f" {qualifier}" if qualifier else ""
         if index == 0 and triggers:
             reference_note += f" Referenced from {', '.join(triggers)}."
+        reference_note += source_note
         evidence = f"{location} requests a " + " and a ".join(targets) + "." + reference_note
         heading = f"{location} can start {' and '.join(requests)} with checks off."
         facts = {PROJECT_LAUNCH.id: True, "launch_heading": heading, "launch_location": location,
                  "launch_matches": matches}
+        if scheduled:
+            facts.update(scheduled_launch=True, launch_reference_note=reference_note)
+            if key:
+                facts["launch_key_path"] = (key, path)
         if label:
             agents = [f"{tool} ({', '.join(f'`{flag}`' for flag in flags)})" for tool, flags in requests.items()]
             facts["launch_row"] = f"{location} — {' and '.join(agents)}."
@@ -264,7 +270,14 @@ def describe_launch(risk, entry, *, user_bypass_disabled=False, managed_bypass_p
     risk.update(title=heading, explanation=explanation, advice=advice,
                 _launch_context=context, _launch_flags=", ".join(flags),
                 _launch_repairs=repair, _claude_launch=claude and not bypass_disabled,
-                _managed_launch=claude and managed_bypass_path is not None)
+                _managed_launch=claude and managed_bypass_path is not None,
+                _launch_heading=heading, _launch_reference_note=facts.get("launch_reference_note", ""),
+                _scheduled_launch=facts.get("scheduled_launch", False))
+    if key_path := facts.get("launch_key_path"):
+        key, path = key_path
+        folder, _, name = path.rpartition("/")
+        risk["_launch_compact_heading"] = heading.replace(facts["launch_location"], f"`{name}`", 1)
+        risk["_launch_compact_note"] = f" `{key}` in `{folder}/`."
     if "launch_row" in facts:
         risk.update(_launch_row=facts["launch_row"], _launch_qualifier=facts["launch_qualifier"])
 

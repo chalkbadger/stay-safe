@@ -31,6 +31,7 @@ from .codex_rules import UNBALANCED, UNBALANCED_WITHHELD, UNBALANCED_WITHHELD_MA
 from .instructions import HIDDEN_TEXT_ADVICE, INSTRUCTION_SOURCE, unreviewed_program_explanation
 from .launcher_guard import LOCAL_SETUP
 from .project_launches import CLAUDE_BYPASS_CONTROL, LAUNCH_ACCESS, PROJECT_UNREAD, describe_launch
+from .scheduled_launches import CRONTAB
 from .rules import (BACKGROUND_BYPASS, BRANCH_INCIDENT, CLAUDE_RELEASE_ADVISORY, CLAUDE_STARTUP,
                     CODEX_AI_APPROVAL_REVIEWER, CONFIRMATION_INSTRUCTION_RULES, DELETES,
                     DOCKER_SOCKET_INCIDENT, FORKED_SKILL_HOOKS,
@@ -196,7 +197,8 @@ def goal_budget_scope(budgets):
 
 def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None,
             check_header_credentials=False, managed_hooks_source=None, instruction_home=None, system_requirements=None,
-            mcp_allowlist=None, legacy_config=False, system_policy_folder=None, advisories=None, managed_bypass_path=None):
+            mcp_allowlist=None, legacy_config=False, system_policy_folder=None, advisories=None,
+            managed_bypass_path=None, launch_sources=((), ())):
     entries, gaps, coverage = [], list(gaps), {}
     policy_risks = list(system_policy_access(system_policy_folder, gaps)) if system_policy_folder is not None else []
     suppress_ruled_out = bool(gaps) or (discovered and len(paths) > 1)
@@ -241,6 +243,9 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
             instructions = inspected
         gaps.extend(instruction_gaps)
         entries.extend(instruction_entries)
+    launch_entries, launch_gaps = launch_sources
+    entries.extend(launch_entries)
+    gaps.extend(launch_gaps)
     local_advisories, advisory_gaps = advisories or ({}, ())
     gaps.extend(advisory_gaps)
     risks = (evaluate(entries) + mcp_read_only_warnings.findings(entries, read_only_catalog)
@@ -1724,6 +1729,8 @@ def profile_recipe_link(number):
 
 
 def gap(text, absent, files, contexts=None, profile_findings=None):
+    if text == CRONTAB:
+        return f"**Not checked:** {text}"
     if text.startswith(PROJECT_UNREAD.partition("{}")[0]):
         return f"**Not checked: {text}**"
     source, separator, message = text.partition(": ")
@@ -2040,7 +2047,7 @@ def source_order(source):
 def ordered(risks):
     def key(risk):
         source, _, name = risk["entry"].partition(":")
-        return (*PLACE[risk["rule"]], source_order(source),
+        return (*PLACE[risk["rule"]], bool(risk.get("_scheduled_launch")), source_order(source),
                 [(0, int(part), "") if part.isdigit() else (1, 0, part) for part in parts(name)])
     return sorted(risks, key=key)
 
@@ -2328,6 +2335,14 @@ def launch_access_markdown(reports):
     return LAUNCH_ACCESS + (f" See {related} in this scan." if related else "")
 
 
+def compact_scheduled_launch(risk, number, first):
+    return risk.get("_scheduled_launch") and number != first
+
+
+def launch_markdown_heading(risk, compact):
+    return risk.get("_launch_compact_heading", risk["_launch_heading"]) if compact else risk["_launch_heading"]
+
+
 def group_markdown_launches(risks):
     compact = [risk for risk in risks if "_launch_row" in risk]
     if not compact:
@@ -2367,6 +2382,20 @@ def launch_markdown(risk, number, first, target, risks, grouped):
         step += f" See [launch guidance](#{target(first)})."
     if bypass_guide not in (first, number):
         step += f" See [bypass guidance](#{target(bypass_guide)})."
+
+    if compact_scheduled_launch(risk, number, first):
+        heading = launch_markdown_heading(risk, True)
+        note = risk.get("_launch_compact_note", risk["_launch_reference_note"])
+        lead = f"**{heading}**{note}"
+        if context and bypass_guide == number:
+            lead += f" {context}"
+        repair = f"{risk['_launch_repairs']}."
+        if risk.get("_claude_launch") and bypass_guide == number:
+            repair += f" {CLAUDE_BYPASS_CONTROL}"
+        guidance = f" [Why](#{target(first)})"
+        if bypass_guide not in (first, number):
+            guidance += f" See [bypass guidance](#{target(bypass_guide)})."
+        return f"{lead} {repair}{guidance}", "", ""
     if number == first and grouped:
         notes = dict.fromkeys(item["_launch_qualifier"] for item in grouped)
         qualifiers = [note for note in notes if note and note != risk.get("_launch_qualifier")]
@@ -2403,7 +2432,7 @@ def markdown(report, files=None, *, launch_context=None):
     problem_count = count(len(report["inspection_gaps"]) - len(gaps), "config problem", "config problems") + ", " if problems else ""
     lines = ["# Codex configuration diagnostic", "",
              f"{problem_count}{count(finding_count, 'finding', 'findings')}, {count(len(gaps), 'thing', 'things')} not checked.", ""]
-    intro = introduction(report, files, read, problems, gaps, absent, risks)
+    intro = introduction(report, files, read, problems, [text for text in gaps if text != CRONTAB], absent, risks)
     files = {source: path for source, path in files.items() if path is not None}
     blocks, titles, fixes = [], [], []
     contexts = finding_context(report, files)
@@ -2441,11 +2470,14 @@ def markdown(report, files=None, *, launch_context=None):
         warnings = mcp_warnings.get(risk["entry"], ()) if risk["rule"] == "configured_program" else ()
         details, step = mcp_warning_details(warnings, report, step)
         headline = re.search(r"^\*\*(.+?)\*\*(?: |$)", lead)
-        titles.append(risk["title"] if risk["rule"] == PROJECT_LAUNCH.id else
-                      headline[1] if headline else lead)
+        titles.append(launch_markdown_heading(risk, compact_scheduled_launch(risk, number, first_launch))
+                      if risk["rule"] == PROJECT_LAUNCH.id else headline[1] if headline else lead)
         label = f" (`{source}`)" if len(read) > 1 else ""
         summary_step = step.replace(" " + HOOK_TERMINAL_SCOPE, "", 1)
-        if risk["rule"] == PROJECT_LAUNCH.id:
+        compact_launch = compact_scheduled_launch(risk, number, first_launch)
+        if compact_launch:
+            summary_step = "See the scheduled launch repair."
+        elif risk["rule"] == PROJECT_LAUNCH.id:
             summary_step = risk["_launch_repairs"] + "."
         if number == recipe:
             summary_step = summary_step.replace(WORKSPACE_PROFILE_ADVICE, "Set up a credential-safe permission profile.")
@@ -2456,6 +2488,8 @@ def markdown(report, files=None, *, launch_context=None):
         if rule_url:
             rule = f"[{rule}]({rule_url})"
         evidence = f"*How it has gone wrong:* {how} {citations} ({report['incident_status']})." if how else ""
+        footer = "" if compact_launch else (
+            f"*Rule {rule} · {kind} `{risk['entry']}` = `{configured}`*")
         blocks.append("\n\n".join(filter(None, [
             f"### {target}",
             lead,
@@ -2463,12 +2497,13 @@ def markdown(report, files=None, *, launch_context=None):
             *chalkbadger_data.finding_warning_lines(risk),
             *details,
             step,
-            f"*Rule {rule} · {kind} `{risk['entry']}` = `{configured}`*"])))
+            footer])))
     lines += fix_first(risks, fixes)
     for paragraph in intro:
         lines += [paragraph, ""]
     if risks:
-        for paragraph in findings_list(risks, titles, len(read) > 1, len(gaps), first_launch, grouped_launches):
+        overview_gaps = 0 if gaps == [CRONTAB] else len(gaps)
+        for paragraph in findings_list(risks, titles, len(read) > 1, overview_gaps, first_launch, grouped_launches):
             lines += [paragraph, ""]
     lines += [f"## Findings ({finding_count})", ""]
     if risks:
@@ -2485,8 +2520,9 @@ def markdown(report, files=None, *, launch_context=None):
         lines.append("")
     lines += [f"## Not checked ({len(gaps)})", ""]
     if gaps:
-        lines += [NOT_CHECKED, "", "\n\n---\n\n".join(gap(text, absent, files, contexts, profile_findings)
-                                                      for text in gaps), ""]
+        if gaps != [CRONTAB]:
+            lines += [NOT_CHECKED, ""]
+        lines += ["\n\n---\n\n".join(gap(text, absent, files, contexts, profile_findings) for text in gaps), ""]
     elif problems:
         lines += ["No other checks are outstanding.", ""]
     else:

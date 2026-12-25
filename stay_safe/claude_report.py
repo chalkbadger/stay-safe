@@ -15,6 +15,7 @@ from .instructions import (
 )
 from .launcher_guard import LOCAL_SETUP
 from .project_launches import AUTO_SCRIPT_SCOPE, LAUNCH_ACCESS, SCRIPT_ALLOWANCE, describe_launch, launch_entries
+from .scheduled_launches import CRONTAB
 from .provenance import (
     fingerprints, GAP, identify, MCP_READ_ONLY_CATALOG, read_catalog, REPOSITORY, source_link,
 )
@@ -941,8 +942,8 @@ def append_finding_explanation(risk, settings_file_read, cloud):
 
 
 def markdown(report, files=None, *, launch_context=None):
-    from .report import (PLACE, count, group_markdown_launches, group_mcp_warnings, launch_access_markdown, launch_markdown,
-                         launch_overview_note, made_by,
+    from .report import (PLACE, count, compact_scheduled_launch, group_markdown_launches, group_mcp_warnings, launch_access_markdown, launch_markdown,
+                         launch_markdown_heading, launch_overview_note, made_by,
                          mcp_server_tests_markdown, mcp_server_withholding_markdown, mcp_warning_details, ordered)
     from .report import local_setup_lines
     files = {source: path for source, path in (files or {}).items() if path is not None}
@@ -1016,10 +1017,13 @@ def markdown(report, files=None, *, launch_context=None):
         if risk["rule"] in ("configured_program", "network_access") and risk["entry"] in hooks:
             for condition in hook_conditions(hooks[risk["entry"]]):
                 conditions.add("hook", condition, number)
-    change_lines, change_references = changes_markdown(report, risks, files, conditions) if risks else ([], {})
+    first_launch = next((number for number, risk in enumerate(risks, 1) if risk["rule"] == PROJECT_LAUNCH.id), None)
+    compact_launches = {number for number, risk in enumerate(risks, 1)
+                        if compact_scheduled_launch(risk, number, first_launch)}
+    change_lines, change_references = (
+        changes_markdown(report, risks, files, conditions, compact_launches) if risks else ([], {}))
     sandbox_edit_source = report.get("_sandbox_edit_source")
     sandbox_edit_path = change_location(sandbox_edit_source, files) if sandbox_edit_source else None
-    first_launch = next((number for number, risk in enumerate(risks, 1) if risk["rule"] == PROJECT_LAUNCH.id), None)
     claude_launches = [number for number, risk in enumerate(risks, 1)
                        if risk["rule"] == PROJECT_LAUNCH.id and risk.get("_claude_launch")]
     if any(risk.get("_claude_launch") for risk in grouped_launches) and first_launch not in claude_launches:
@@ -1072,7 +1076,7 @@ def markdown(report, files=None, *, launch_context=None):
             if remaining:
                 lead += f"\n\n**{remaining}**"
         if risk["rule"] == PROJECT_LAUNCH.id:
-            title = risk["title"]
+            title = launch_markdown_heading(risk, number in compact_launches)
             lead, how, step = launch_markdown(risk, number, first_launch, finding_target, risks, grouped_launches)
         titles.append(title)
         citations = ", ".join(f"[{i}]({report['incident_links'][i]})" if i in report["incident_links"] else i
@@ -1107,11 +1111,11 @@ def markdown(report, files=None, *, launch_context=None):
         warnings = mcp_warnings.get(risk["entry"], ()) if risk["rule"] == "configured_program" else ()
         details, step = mcp_warning_details(warnings, report, step)
         lead = lead.strip()
+        footer = "" if number in compact_launches else (
+            f"*Rule {rule} · {kind} `{risk['entry']}` = `{configured}`*")
         blocks.append("\n\n".join([
             f"### {HARNESS} finding {number}", *filter(None, (lead, evidence)),
-            *chalkbadger_data.finding_warning_lines(risk), *details, step,
-            f"*Rule {rule} · {kind} "
-            f"`{risk['entry']}` = `{configured}`*"]))
+            *chalkbadger_data.finding_warning_lines(risk), *details, *filter(None, (step, footer))]))
     overview = []
     title_counts = {}
     for title in titles:
@@ -1156,7 +1160,7 @@ def markdown(report, files=None, *, launch_context=None):
                                                                 uncertain_sandbox_findings=uncertain_sandbox_findings),
                                             *overview,
                                             *change_lines]
-    if not_checked:
+    if not_checked and not (gaps == [CRONTAB] and not script_scope):
         lines += [f"{count(not_checked, 'thing', 'things')} not checked: see [Not checked]"
                   f"(#{heading_id(f'{HARNESS} not checked')}).", ""]
     if risks:
@@ -1173,7 +1177,9 @@ def markdown(report, files=None, *, launch_context=None):
         by_id = {entry["id"]: entry for entry in report["catalog"]}
         gap_details = gap_blocks(gaps, files, by_id, report.get("gap_notes", {}), mode_edits=hook_mode_edits, load_notes=load_notes)
         gap_details = [conditions.bash_advice(detail, gap) for gap, detail in enumerate(gap_details, 1)]
-        lines += [NOT_CHECKED, "", "\n\n---\n\n".join(gap_details), ""]
+        if gaps != [CRONTAB]:
+            lines += [NOT_CHECKED, ""]
+        lines += ["\n\n---\n\n".join(gap_details), ""]
         if advice := report.get("_local_copy_advice"):
             lines += [advice["markdown"], ""]
     elif not script_scope:

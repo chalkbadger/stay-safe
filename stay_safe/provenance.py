@@ -23,7 +23,7 @@ SOURCE_FILES = (
     "stay_safe/project_launch_sources.py", "stay_safe/provenance.py", "stay_safe/report.py", "stay_safe/rules.py",
     "stay_safe/launcher_guard.py",
     "stay_safe/git_objects.py", "stay_safe/repo_locations.py", "stay_safe/save.py", "stay_safe/toml.py",
-    "stay_safe/startup_summary.py",
+    "stay_safe/scheduled_launches.py", "stay_safe/startup_summary.py",
     "stay_safe/windows_readers.py", "stay_safe/chalkbadger_data.py",
     "stay_safe/mcp_advisories.py", "stay_safe/mcp_read_only.py", "stay_safe/mcp_read_only_warnings.py", "stay_safe/mcp_warning_versions.py",
     MCP_READ_ONLY_CATALOG, "stay_safe/stay-safe-v1.json",
