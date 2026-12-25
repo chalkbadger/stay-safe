@@ -70,11 +70,12 @@ class WindowsReadLimitTests(ConfigCase, ReportRuns):
                     self.assertIn("reported, not verified", found[0])
                     self.assertIn(REPLY, found[0])
 
-    # Why: #723
+    # Why: #723, #740
     def test_the_item_needs_the_elevated_windows_sandbox_and_a_deny_entry(self):
         cases = [("no windows table", PROFILE),
                  ("windows table without sandbox", PROFILE + '\n[windows]\nallow_mxc = false\n'),
                  ("unelevated", PROFILE + '\n[windows]\nsandbox = "unelevated"\n'),
+                 ("mxc", PROFILE + '\n[windows]\nsandbox = "mxc"\n'),
                  ("unelevated overrides the older setting", PROFILE + LEGACY + '\n[windows]\nsandbox = "unelevated"\n'),
                  ("older setting turned off", PROFILE + '\n[features]\nelevated_windows_sandbox = false\n'),
                  ("no deny entry", PROFILE.replace('":root" = "deny"', '":root" = "read"') + ELEVATED),
