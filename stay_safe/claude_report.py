@@ -919,7 +919,7 @@ def append_finding_explanation(risk, settings_file_read, cloud):
 
 
 def markdown(report, files=None, *, launch_context=None):
-    from .report import (PLACE, count, group_mcp_warnings, launch_access_markdown, launch_markdown, made_by,
+    from .report import (PLACE, count, compact_scheduled_launch, group_mcp_warnings, launch_access_markdown, launch_markdown, made_by,
                          mcp_server_tests_markdown, mcp_server_withholding_markdown, mcp_warning_details, ordered)
     files = {source: path for source, path in (files or {}).items() if path is not None}
     risks, mcp_warnings = group_mcp_warnings(ordered(report["risks"]))
@@ -1071,11 +1071,11 @@ def markdown(report, files=None, *, launch_context=None):
         warnings = mcp_warnings.get(risk["entry"], ()) if risk["rule"] == "configured_program" else ()
         details, step = mcp_warning_details(warnings, report, step)
         lead = lead.strip()
+        footer = "" if compact_scheduled_launch(risk, number, first_launch) else (
+            f"*Rule {rule} · {kind} `{risk['entry']}` = `{configured}`*")
         blocks.append("\n\n".join([
             f"### {HARNESS} finding {number}", *filter(None, (lead, evidence)),
-            *chalkbadger_data.finding_warning_lines(risk), *details, step,
-            f"*Rule {rule} · {kind} "
-            f"`{risk['entry']}` = `{configured}`*"]))
+            *chalkbadger_data.finding_warning_lines(risk), *details, *filter(None, (step, footer))]))
     overview = []
     title_counts = {}
     for title in titles:
@@ -1086,6 +1086,8 @@ def markdown(report, files=None, *, launch_context=None):
     group = None
     writable_policy = any(risk["rule"] == MANAGED_SETTINGS_MODE.id for risk in risks)
     for number, (risk, title) in enumerate(zip(risks, titles), 1):
+        if compact_scheduled_launch(risk, number, first_launch):
+            continue
         if PLACE[risk["rule"]][0] != group:
             group = PLACE[risk["rule"]][0]
             if number > 1:
@@ -1118,7 +1120,7 @@ def markdown(report, files=None, *, launch_context=None):
                                                                 uncertain_sandbox_findings=uncertain_sandbox_findings),
                                             *overview,
                                             *change_lines]
-    if not_checked:
+    if not_checked and not (gaps == [CRONTAB] and not script_scope):
         lines += [f"{count(not_checked, 'thing', 'things')} not checked: see [Not checked]"
                   f"(#{heading_id(f'{HARNESS} not checked')}).", ""]
     if risks:

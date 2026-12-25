@@ -19,7 +19,7 @@ WRAPPERS = {"sh", "bash", "dash", "zsh", "fish", "ksh", "csh", "tcsh", "env", "b
 UNIT_WORD = r"""(?:[^\s'"\\`$%#;&|()<>]+|'[^'\\$%]*'|"[^"\\$%]*")"""
 DIRECT_COMMAND = re.compile(UNIT_WORD + rf"(?:[ \t]+{UNIT_WORD})*")
 CRONTAB = "User crontab was not read."
-FILE_SCOPE = "Files describe the job. Loading and timing were not checked."
+FILE_SCOPE = "Files describe the job. Runtime unchecked."
 
 
 def source_label(root, name):
@@ -130,17 +130,17 @@ def systemd_launches(directory, names, gaps):
             gaps.append(PROJECT_UNREAD.format(path, "The timer could not be read as a literal local definition."))
             continue
         if target:
-            services.setdefault(target, []).append(path)
+            services.setdefault(target, []).append(name)
     for name, timers in services.items():
         path = source_label(SYSTEMD, name)
         triggers = ", ".join(f"`{timer}`" for timer in timers)
-        note = f" Defined by systemd timer files {triggers}. {FILE_SCOPE}"
+        note = f" systemd timers {triggers}. {FILE_SCOPE}"
         try:
             found = list(service_launches(directory, name, path, gaps))
         except (OSError, ValueError):
             gaps.append(PROJECT_UNREAD.format(path, f"The service for {triggers} could not be checked."))
             continue
-        yield from launch_entries(f"systemd-{name}", path, found, source_note=note)
+        yield from launch_entries(f"systemd-{name}", path, found, source_note=note, scheduled=True)
 
 
 class UniqueKeys(dict):
@@ -188,7 +188,8 @@ def launch_agent_launches(directory, names, gaps):
             gaps.append(PROJECT_UNREAD.format(path, "The plist or its scheduled ProgramArguments could not be checked."))
             continue
         yield from launch_entries(f"launch-agent-{name}", path, found, key="ProgramArguments",
-                                  source_note=f" This is a scheduled LaunchAgent definition. {FILE_SCOPE}")
+                                  source_note=" From a scheduled LaunchAgent file. Runtime unchecked.",
+                                  scheduled=True)
 
 
 def inspect():

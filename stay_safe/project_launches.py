@@ -201,7 +201,7 @@ def launch_location(path, number, scripts):
 
 
 def launch_entries(source, path, found, *, scripts=False, instruction=False, triggers=(), key=None,
-                   source_note=""):
+                   source_note="", scheduled=False):
     locations = {}
     for index, (number, tool, flag) in enumerate(dict.fromkeys(found), 1):
         locations.setdefault(number, []).append((f"{source}:launch-{index}", tool, flag))
@@ -220,7 +220,8 @@ def launch_entries(source, path, found, *, scripts=False, instruction=False, tri
                "kind": "instruction file" if instruction else "project launch",
                "observations": [evidence],
                "facts": {PROJECT_LAUNCH.id: True, "launch_heading": heading, "launch_location": location,
-                         "launch_matches": matches}}
+                         "launch_matches": matches, "scheduled_launch": scheduled,
+                         "launch_reference_note": reference_note}}
 
 
 def describe_launch(risk, entry, *, user_bypass_disabled=False):
@@ -250,7 +251,9 @@ def describe_launch(risk, entry, *, user_bypass_disabled=False):
         risk["related_entries"] = [identifier for identifier, _, _ in matches[1:]]
     risk.update(title=heading, explanation=explanation, advice=advice,
                 _launch_context=context, _launch_flags=", ".join(flags),
-                _launch_repairs=repair, _claude_launch=claude and not user_bypass_disabled)
+                _launch_repairs=repair, _claude_launch=claude and not user_bypass_disabled,
+                _launch_heading=heading, _launch_reference_note=facts["launch_reference_note"],
+                _scheduled_launch=facts.get("scheduled_launch", False))
 
 
 def recipe_lines(text, gaps):

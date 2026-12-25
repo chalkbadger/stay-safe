@@ -2045,7 +2045,7 @@ def source_order(source):
 def ordered(risks):
     def key(risk):
         source, _, name = risk["entry"].partition(":")
-        return (*PLACE[risk["rule"]], source_order(source),
+        return (*PLACE[risk["rule"]], bool(risk.get("_scheduled_launch")), source_order(source),
                 [(0, int(part), "") if part.isdigit() else (1, 0, part) for part in parts(name)])
     return sorted(risks, key=key)
 
@@ -2269,12 +2269,14 @@ def introduction(report, files, read, problems, gaps, absent):
     return paragraphs
 
 
-def findings_list(risks, titles, labelled, unchecked):
+def findings_list(risks, titles, labelled, unchecked, first_launch):
     paragraphs, group = [], None
     for number, (risk, title) in enumerate(zip(risks, titles), 1):
         if PLACE[risk["rule"]][0] != group:
             group = PLACE[risk["rule"]][0]
             paragraphs += [f"**{GROUPS[group][0]}**", ""]
+        if compact_scheduled_launch(risk, number, first_launch):
+            title = "Scheduled launch"
         label = f" (`{risk['entry'].partition(':')[0]}`)" if labelled else ""
         paragraphs[-1] += ("\n" if paragraphs[-1] else "") + f"{number}. [{title}](#{anchor(TARGET.format(number))}){label}"
     if unchecked:
@@ -2330,6 +2332,10 @@ def launch_access_markdown(reports):
     return LAUNCH_ACCESS + (f" See {related} in this scan." if related else "")
 
 
+def compact_scheduled_launch(risk, number, first):
+    return risk.get("_scheduled_launch") and number != first
+
+
 def launch_markdown(risk, number, first, target, risks):
     lead = risk["explanation"]
     previous = risks[:number - 1]
@@ -2350,6 +2356,18 @@ def launch_markdown(risk, number, first, target, risks):
         step += f" See [launch guidance](#{target(first)})."
     if bypass_guide not in (first, number):
         step += f" See [bypass guidance](#{target(bypass_guide)})."
+
+    if compact_scheduled_launch(risk, number, first):
+        lead = f"**{risk['_launch_heading']}**{risk['_launch_reference_note']}"
+        if context and bypass_guide == number:
+            lead += f" {context}"
+        repair = f"{risk['_launch_repairs']}."
+        if risk.get("_claude_launch") and bypass_guide == number:
+            repair += f" {CLAUDE_BYPASS_CONTROL}"
+        guidance = f" See [launch guidance](#{target(first)})."
+        if bypass_guide not in (first, number):
+            guidance += f" See [bypass guidance](#{target(bypass_guide)})."
+        return f"{lead} {repair}{guidance}", "", ""
     return lead, how, step
 
 
@@ -2365,7 +2383,7 @@ def markdown(report, files=None, *, launch_context=None):
     problem_count = count(len(report["inspection_gaps"]) - len(gaps), "config problem", "config problems") + ", " if problems else ""
     lines = ["# Codex configuration diagnostic", "",
              f"{problem_count}{count(len(risks), 'finding', 'findings')}, {count(len(gaps), 'thing', 'things')} not checked.", ""]
-    intro = introduction(report, files, read, problems, gaps, absent)
+    intro = introduction(report, files, read, problems, [text for text in gaps if text != CRONTAB], absent)
     files = {source: path for source, path in files.items() if path is not None}
     blocks, titles, fixes = [], [], []
     contexts = finding_context(report, files)
@@ -2418,6 +2436,8 @@ def markdown(report, files=None, *, launch_context=None):
         if rule_url:
             rule = f"[{rule}]({rule_url})"
         evidence = f"*How it has gone wrong:* {how} {citations} ({report['incident_status']})." if how else ""
+        footer = "" if compact_scheduled_launch(risk, number, first_launch) else (
+            f"*Rule {rule} · {kind} `{risk['entry']}` = `{configured}`*")
         blocks.append("\n\n".join(filter(None, [
             f"### {target}",
             lead,
@@ -2425,12 +2445,13 @@ def markdown(report, files=None, *, launch_context=None):
             *chalkbadger_data.finding_warning_lines(risk),
             *details,
             step,
-            f"*Rule {rule} · {kind} `{risk['entry']}` = `{configured}`*"])))
+            footer])))
     lines += fix_first(risks, fixes)
     for paragraph in intro:
         lines += [paragraph, ""]
     if risks:
-        for paragraph in findings_list(risks, titles, len(read) > 1, len(gaps)):
+        overview_gaps = 0 if gaps == [CRONTAB] else len(gaps)
+        for paragraph in findings_list(risks, titles, len(read) > 1, overview_gaps, first_launch):
             lines += [paragraph, ""]
     lines += [f"## Findings ({len(risks)})", ""]
     if risks:

@@ -72,6 +72,18 @@ class ScheduledLaunchTests(DirectLaunchCase):
                 sarif = self.scan("linux", agent, "sarif", status=2)["runs"][0]
                 result, = [item for item in sarif["results"] if item["ruleId"] == RULE]
                 self.assertIn(finding["entry"], result["locations"][0]["logicalLocations"][0]["fullyQualifiedName"])
+        recipe = self.project / "Makefile"
+        recipe.write_text("check:\n\tgemini --yolo\n", encoding="utf-8")
+        try:
+            markdown = self.scan("linux", "codex", "markdown", status=2)
+            lines = [line for line in markdown.splitlines() if "`~/.config/systemd/user/daily.service`" in line]
+            self.assertEqual(len(lines), 1, lines)
+            line = lines[0]
+            self.assertIn(f"Remove `{CODEX_OPTION}`", line)
+            self.assertIn("[launch guidance]", line)
+            self.assertEqual(markdown.count("[monitor-1b7b58]("), 1)
+        finally:
+            recipe.unlink()
         service.write_text(SERVICE.replace(CODEX_OPTION, ""), encoding="utf-8")
         self.assertEqual(self.launches(self.scan("linux", "codex", "json")), [])
         service.write_text(SERVICE, encoding="utf-8")
@@ -96,6 +108,20 @@ class ScheduledLaunchTests(DirectLaunchCase):
                 self.assertIn("scheduled LaunchAgent", finding["explanation"])
                 self.assertIn(f"Remove `{CLAUDE_OPTION}` from this launch and scan again.", finding["advice"])
                 self.assertIn("permissions.disableBypassPermissionsMode", finding["advice"])
+                recipe = self.project / "Makefile"
+                recipe.write_text("check:\n\tgemini --yolo\n", encoding="utf-8")
+                try:
+                    markdown = self.scan("darwin", "claude", "markdown", status=2)
+                    lines = [line for line in markdown.splitlines() if f"`~/Library/LaunchAgents/{name}.plist`" in line]
+                    self.assertEqual(len(lines), 1, lines)
+                    line = lines[0]
+                    self.assertIn(f"Remove `{CLAUDE_OPTION}`", line)
+                    self.assertIn("[launch guidance]", line)
+                    self.assertEqual(markdown.count("[monitor-1b7b58]("), 1)
+                    self.assertEqual(markdown.count("permissions.disableBypassPermissionsMode"), 1)
+                finally:
+                    recipe.unlink()
+                    path.write_bytes(plistlib.dumps(JOB, fmt=encoding))
                 safe = {**JOB, "ProgramArguments": ["/opt/example/claude", f"'{CLAUDE_OPTION}'"]}
                 path.write_bytes(plistlib.dumps({**safe, **schedule}, fmt=encoding))
                 self.assertEqual(self.launches(self.scan("darwin", "claude", "json")), [])
