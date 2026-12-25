@@ -2429,7 +2429,10 @@ def markdown(report, files=None, *, launch_context=None):
                       if risk["rule"] == PROJECT_LAUNCH.id else headline[1] if headline else lead)
         label = f" (`{source}`)" if len(read) > 1 else ""
         summary_step = step.replace(" " + HOOK_TERMINAL_SCOPE, "", 1)
-        if risk["rule"] == PROJECT_LAUNCH.id:
+        compact_launch = compact_scheduled_launch(risk, number, first_launch)
+        if compact_launch:
+            summary_step = "See the scheduled launch repair."
+        elif risk["rule"] == PROJECT_LAUNCH.id:
             summary_step = risk["_launch_repairs"] + "."
         if number == recipe:
             summary_step = summary_step.replace(WORKSPACE_PROFILE_ADVICE, "Set up a credential-safe permission profile.")
@@ -2440,7 +2443,7 @@ def markdown(report, files=None, *, launch_context=None):
         if rule_url:
             rule = f"[{rule}]({rule_url})"
         evidence = f"*How it has gone wrong:* {how} {citations} ({report['incident_status']})." if how else ""
-        footer = "" if compact_scheduled_launch(risk, number, first_launch) else (
+        footer = "" if compact_launch else (
             f"*Rule {rule} · {kind} `{risk['entry']}` = `{configured}`*")
         blocks.append("\n\n".join(filter(None, [
             f"### {target}",

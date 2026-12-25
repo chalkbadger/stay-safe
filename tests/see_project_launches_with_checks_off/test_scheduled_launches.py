@@ -143,6 +143,18 @@ class ScheduledLaunchTests(DirectLaunchCase):
                 path.write_bytes(plistlib.dumps(JOB, fmt=encoding))
                 self.assertEqual(self.launches(self.scan("darwin", "claude", "json")), [])
 
+        (self.home / ".codex/config.toml").unlink()
+        self.write(folder + "x.plist", plistlib.dumps({**JOB, "StartInterval": 300}))
+        (self.project / "Makefile").write_text("check:\n\tgemini --yolo\n", encoding="utf-8")
+        markdown = self.scan("darwin", "codex", "markdown", status=2)
+        repair = f"Remove `{CLAUDE_OPTION}` from this launch."
+        self.assertEqual(markdown.count(repair), 1)
+        link = re.search(r"(?m)^- \[Finding (\d+)\]\(#finding-\1\) — See the scheduled launch repair\.$", markdown)
+        self.assertIsNotNone(link)
+        detail = markdown.split(f"### Finding {link[1]}\n\n", 1)[1].splitlines()[0]
+        self.assertIn(repair, detail)
+        self.assertIn("`ProgramArguments` in `~/Library/LaunchAgents/`.", detail)
+
     # Why: #1469
     def test_unsupported_or_unreadable_scheduled_definitions_are_named_without_contents(self):
         units = ".config/systemd/user/"
