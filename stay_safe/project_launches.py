@@ -13,6 +13,10 @@ WORD = re.compile(r"""(?:[^\s;&|()<>'"`\\]+|'[^']*'|"(?:\\.|[^"\\])*")+
                       |&&|\|\||[;&|]|\S""", re.X)
 SEPARATORS = {";", "&&", "||", "|", "&"}
 ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
+SHELL_PATH = re.compile(r"[\w./:+@%=-]+(?:[ \t]+[\w./:+@%=-]+)*\.sh")
+DRIVE_PATH = re.compile(r"[A-Za-z]:")
+SCRIPT_LINE = re.compile(r"""(?:[^\n\\'"#]|\\[\s\S]|'[^']*'|"(?:\\[\s\S]|[^"\\])*"|\#[^\n]*)*""")
+HEREDOC = re.compile(r"(?<!<)<<(?!<)")
 INLINE_CODE = re.compile(r"(?<!`)`([^`]+)`(?!`)")
 SHELL_FENCES = {"", "sh", "shell", "bash", "zsh", "console"}
 LAUNCH_LEAD = re.compile(r"(?:^|[.!?]\s+)(?:please\s+)?(?:run|use|execute|launch|start)\b", re.I)
@@ -20,13 +24,17 @@ TARGET = re.compile(r"^[^\s#=:]+(?: +[^\s#=:]+)*\s*:(?![:=])")
 RECIPE_CONTINUATION = re.compile(r"'[^']*'|\\[^\n]|\\\n")
 RECIPE_PREFIX = re.compile(r"^\s*\.RECIPEPREFIX\s*[:+?]?=")
 PROJECT_UNREAD = "Project launch check for `{}`: {}"
+UNREAD_FILE = "It should be a regular UTF-8 file of at most 1 MiB, without a symbolic link."
 AUTO_SCRIPT_SCOPE = "Stay-safe doesn't check what a script started in auto mode goes on to run."
 SCRIPT_ALLOWANCE = "A matched command can start other programs without a separate Claude Code prompt."
 
 
-def options(words):
+def without_assignments(words):
     first = next((index for index, word in enumerate(words) if not ASSIGNMENT.match(word)), len(words))
-    words = words[first:]
+    return words[first:]
+
+
+def options(words):
     agent = OPTIONS.get(words[0]) if words else None
     if agent is None:
         return
@@ -45,21 +53,66 @@ def options(words):
                 yield tool, "--permission-mode=bypassPermissions"
 
 
-def launches(command):
-    words = []
+def shell_tokens(command):
     for match in WORD.finditer(command):
+        if match[0].startswith("#"):
+            return
+        yield match
+
+
+def command_words(command):
+    words = []
+    for match in shell_tokens(command):
         token = match[0]
-        if token.startswith("#"):
-            break
         if token in {"(", ")", "<", ">", "`", "\\", "'", '"'}:
-            yield from options(words)
+            complete = token in {"<", ">"} or match.start() == 0 or command[match.start() - 1].isspace()
+            yield without_assignments(words), complete
             return
         if token in SEPARATORS:
-            yield from options(words)
+            yield without_assignments(words), True
             words = []
         else:
             words.append(token)
-    yield from options(words)
+    yield without_assignments(words), True
+
+
+def launches(command):
+    for words, _ in command_words(command):
+        yield from options(words)
+
+
+def shell_reference(words, complete):
+    if not words:
+        return None
+    command = words[0]
+    operand = 0
+    if command in {"sh", "bash"}:
+        operand = 2 if words[1:2] == ["--"] else 1
+    if operand >= len(words) or (operand == len(words) - 1 and not complete):
+        return None
+    path = words[operand]
+    if path.startswith(("'", '"')) and path[-1] == path[0]:
+        path = path[1:-1]
+    if operand == 0 and not (path.startswith(("./", "../", "/")) or DRIVE_PATH.match(path)):
+        return None
+    if not path.startswith("-") and SHELL_PATH.fullmatch(path):
+        return path
+
+
+def script_lines(text):
+    offset, number = 0, 1
+    while offset < len(text):
+        line = SCRIPT_LINE.match(text, offset)
+        end = line.end()
+        if end < len(text) and text[end] != "\n":
+            return
+        content = line[0]
+        joined = RECIPE_CONTINUATION.sub(lambda match: "" if match[0] == "\\\n" else match[0], content)
+        yield number, joined
+        if "<<" in joined and any(HEREDOC.match(joined, token.start()) for token in shell_tokens(joined)):
+            return
+        number += content.count("\n") + 1
+        offset = end + 1
 
 
 def instruction_launches(text, fence_pattern, list_pattern):
@@ -150,8 +203,36 @@ def package_scripts(text):
     return enumerate(scripts.values(), 1)
 
 
+def referenced_launches(references, root, prefix, read, entries, gaps):
+    checked = set()
+    for reference in dict.fromkeys(references):
+        parts = reference.split("/")
+        if reference.startswith("/") or ":" in reference or any(part.rstrip(" \t") == ".." for part in parts):
+            gaps.append(PROJECT_UNREAD.format(reference, "Use a project-relative path without parent traversal."))
+            continue
+        name = "/".join(part for part in parts if part not in ("", "."))
+        if name in checked:
+            continue
+        checked.add(name)
+        path = prefix + name
+        text = read(name, root)
+        if isinstance(text, Exception):
+            reason = "The referenced file is missing." if isinstance(text, FileNotFoundError) else UNREAD_FILE
+            gaps.append(PROJECT_UNREAD.format(path, reason))
+            continue
+        found = []
+        for number, command in script_lines(text):
+            for words, complete in command_words(command):
+                found.extend((number, tool, flag) for tool, flag in options(words))
+                nested = shell_reference(words, complete)
+                if nested is not None:
+                    reason = f"Line {number} of `{path}` starts another shell script."
+                    gaps.append(PROJECT_UNREAD.format(nested.removeprefix("./"), reason))
+        entries.extend(launch_entries(f"project-{path}", path, found))
+
+
 def project_launches(root, prefix, read):
-    entries, gaps = [], []
+    entries, gaps, references = [], [], []
     for name in ("package.json", "Makefile"):
         path = prefix + name
         try:
@@ -165,7 +246,7 @@ def project_launches(root, prefix, read):
         if isinstance(text, FileNotFoundError):
             continue
         if isinstance(text, Exception):
-            gaps.append(PROJECT_UNREAD.format(path, "It should be a regular UTF-8 file of at most 1 MiB, without a symbolic link."))
+            gaps.append(PROJECT_UNREAD.format(path, UNREAD_FILE))
             continue
         scripts = name == "package.json"
         recipe_gaps = []
@@ -177,7 +258,14 @@ def project_launches(root, prefix, read):
                 continue
         else:
             commands = recipe_lines(text, recipe_gaps)
-        found = ((position, tool, flag) for position, command in commands for tool, flag in launches(command))
+        found = []
+        for position, command in commands:
+            for words, complete in command_words(command):
+                found.extend((position, tool, flag) for tool, flag in options(words))
+                reference = shell_reference(words, complete)
+                if reference is not None:
+                    references.append(reference)
         entries.extend(launch_entries(f"project-{name}", path, found, scripts=scripts))
         gaps.extend(PROJECT_UNREAD.format(path, reason) for reason in recipe_gaps)
+    referenced_launches(references, root, prefix, read, entries, gaps)
     return entries, gaps

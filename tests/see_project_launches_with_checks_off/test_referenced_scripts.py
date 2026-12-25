@@ -13,7 +13,7 @@ class ReferencedScriptTests(DirectLaunchCase):
         scripts = self.project / "scripts"
         scripts.mkdir()
         (self.project / "package.json").write_text(json.dumps({"scripts": {
-            "check": "./scripts/package.sh && sh 'scripts/ordinary check.sh'",
+            "check": "./scripts/package.sh && sh 'scripts/ordinary check.sh' && sh scripts/package.sh",
         }}), encoding="utf-8")
         (self.project / "Makefile").write_text("check:\n\t@bash scripts/make.sh\n", encoding="utf-8")
         (scripts / "ordinary check.sh").write_text("echo ordinary\n", encoding="utf-8")
@@ -52,7 +52,8 @@ class ReferencedScriptTests(DirectLaunchCase):
                 markdown = self.scan_project(agent, "markdown", status=2)
                 not_checked = [line for line in markdown.splitlines() if "Not checked" in line]
                 for name in (*refs, "second.sh"):
-                    self.assertTrue(any(f"`{name}`" in line for line in not_checked), (name, not_checked))
+                    self.assertTrue(any(f"Project launch check for `{name}`" in line for line in not_checked),
+                                    (name, not_checked))
 
     # Why: #1401
     def test_references_through_links_give_gaps_without_launch_findings(self):
@@ -76,9 +77,10 @@ class ReferencedScriptTests(DirectLaunchCase):
     # Why: #1401
     def test_scan_reads_referenced_files_without_opening_unreferenced_scripts(self):
         (self.project / "package.json").write_text(json.dumps({"scripts": {
-            "check": "sh 'ordinary check.sh'", "notes": "echo ./unreferenced.sh",
+            "check": "sh 'ordinary check.sh'", "notes": "echo ./unreferenced.sh; bash -c ./unreferenced.sh",
         }}), encoding="utf-8")
-        (self.project / "ordinary check.sh").write_text("echo ready\n", encoding="utf-8")
+        (self.project / "ordinary check.sh").write_text(
+            f"echo 'example:\nclaude {CLAUDE_OPTION}\n'\necho ready\n", encoding="utf-8")
         (self.project / "unreferenced.sh").write_text(f"claude {CLAUDE_OPTION}\n", encoding="utf-8")
         read = Mock(wraps=read_instruction)
         self.assertEqual(project_launches(self.project, "", read), ([], []))
