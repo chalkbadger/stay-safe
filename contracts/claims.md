@@ -2763,6 +2763,7 @@ Tests: [test_plugin_hooks.py](../tests/see_what_plugins_and_mcp_servers_add/test
 - The Markdown gap for an invalid hook event names the plugin's hooks file. <!-- test_plugin_hooks.py::test_a_plugin_hooks_gap_names_the_plugin_in_markdown -->
 - My plugin's HTTP hook finding handles a matching or untested `allowedHttpHookUrls` pattern like a hook in my user settings. <!-- test_plugin_hooks.py::test_the_http_address_limit_applies_to_plugin_hooks -->
 - When my user file sets an empty `allowedHttpHookUrls`, I see the plugin's HTTP hook listed as blocked with a gap naming settings that could add patterns. <!-- test_plugin_hooks.py::test_an_empty_http_allowlist_blocks_a_plugin_hook_with_an_unread_settings_gap -->
+- When my allowlist blocks a settings hook and a plugin hook still sends, Not checked says the allowlist blocks some HTTP hooks and points to Setup. <!-- test_plugin_hooks.py::test_a_sending_plugin_hook_keeps_a_settings_block_partial -->
 - A manifest declaring extra hooks, or a hooks file with `modules`, gives one gap. <!-- test_plugin_hooks.py::test_manifest_hooks_and_modules_each_give_one_gap -->
 - A symlinked hooks file or folder gives one gap, and its target's hooks give no findings. <!-- test_plugin_hooks.py::test_a_symlinked_hooks_file_or_folder_is_not_read -->
 - A symlinked manifest file or folder gives one gap, and the hooks its target declares aren't reported. <!-- test_plugin_hooks.py::test_a_symlinked_manifest_file_or_folder_is_not_read -->

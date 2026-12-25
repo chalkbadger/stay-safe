@@ -475,8 +475,8 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
             {"type": "http", "url": "https://hooks.invalid/blocked"},
             {"type": "http", "url": "https://hooks.invalid/allowed"},
         ]}]}}
-        home, folder = self.case("mixed-hook-positions", {"allowedHttpHookUrls": ["https://hooks.invalid/allowed"]},
-                                 hooks)
+        limits = {"allowedHttpHookUrls": ["https://hooks.invalid/allowed"]}
+        home, folder = self.case("mixed-hook-positions", limits, hooks)
         run = run_home(home, cwd=folder)
         setup = section(run.stdout, "Claude Code setup")
         self.assertIn("  - PostToolUse: matcher group 1, hook 1; blocked by `allowedHttpHookUrls` in the settings checked\n"
@@ -484,6 +484,12 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
         change, = [line for line in section(run.stdout, "Claude Code findings").splitlines()
                    if line.startswith("*Change it:*")]
         self.assertIn("remove hook 2 of matcher group 1 under `hooks.PostToolUse`", change)
+
+        home, folder = self.case("disabled-mixed-hook-positions", {**limits, **hooks, "disableAllHooks": True})
+        setup = section(run_home(home, cwd=folder).stdout, "Claude Code setup")
+        self.assertIn("  - PostToolUse: matcher group 1, hook 2\n\n"
+                      "  PostToolUse group 1, hook 1 is turned off by disableAllHooks. "
+                      "PostToolUse group 1, hook 2 is turned off by disableAllHooks.", setup)
 
     # Why: #1408
     def test_the_http_allowlist_gap_names_a_partial_block_across_settings_files(self):

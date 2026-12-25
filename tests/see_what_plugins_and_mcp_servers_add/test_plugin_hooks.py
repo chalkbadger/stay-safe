@@ -317,6 +317,18 @@ class PluginHookTests(PluginHookCase):
         for location in (".claude/settings.local.json", "managed settings", "--settings"):
             self.assertIn(location, gap)
 
+    # Why: #1408
+    def test_a_sending_plugin_hook_keeps_a_settings_block_partial(self):
+        http = {"hooks": {"PostToolUse": HOOKS["PostToolUse"]}}
+        user = {"allowedHttpHookUrls": ["https://seed-collector.example/h"],
+                "hooks": {"Stop": [{"hooks": [{"type": "http", "url": "https://hooks.invalid/blocked"}]}]}}
+        home, folder, _ = self.case("mixed-http-list", hooks=http, user=user)
+        _, report, _ = self.scan(home, folder)
+        self.assertEqual([(risk["entry"], risk["rule"]) for risk in report["risks"]],
+                         [("plugin-1:hooks.http", "network_access")])
+        gap, = [gap for gap in report["inspection_gaps"] if gap.startswith("allowedHttpHookUrls blocks")]
+        self.assertIn("blocks some HTTP hooks in the settings checked. See Setup for their locations.", gap)
+
     # Why: #545
     def test_a_plugin_hooks_gap_names_the_plugin_in_markdown(self):
         home, folder, _ = self.case("gap-markdown", hooks={"hooks": {"NotAnEvent": []}})
