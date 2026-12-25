@@ -192,9 +192,9 @@ and [findings](../contracts/claims.md#command-environment-findings-for-selected-
 
 ## Goal token budget
 
-In [`goals.max_goal_token_budget`](https://github.com/openai/codex/blob/157d33b/codex-rs/config/src/config_toml.rs#L845-L850),
-Codex accepts a positive integer. It is the maximum token budget for a Goal and the default token budget
-for new Goals. See [what the report can establish](../docs/report.md#full-scope).
+In [`goals.max_goal_token_budget`](https://github.com/openai/codex/blob/157d33b49848f1155997c27723e67b6671f7bbb8/codex-rs/config/src/config_toml.rs#L845-L850),
+Codex specifies a positive integer. Stay-safe reads TOML integers from 1 through 9,223,372,036,854,775,807
+for this setting. It gives the maximum token budget for a Goal and the default budget for new Goals. See [what the report can establish](../docs/report.md#full-scope).
 
 ## MCP package findings
 

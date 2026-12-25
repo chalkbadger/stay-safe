@@ -124,7 +124,9 @@ PREFERENCES = {"model", "review_model", "model_reasoning_effort", "model_reasoni
                "show_raw_agent_reasoning", "suppress_unstable_features_warning"}
 UNCHECKED_SECTIONS = {"plugins", "marketplaces", "desktop"}
 GOAL_BUDGET_KEY = "max_goal_token_budget"
+GOAL_BUDGET_UNREAD = object()
 INVALID_GOAL_BUDGET = object()
+INVALID_GOAL_BUDGET_GAP = "goals has an invalid table or token budget; its values were withheld."
 TOP_LEVEL = PREFERENCES | UNCHECKED_SECTIONS | {
     "projects", "approval_policy", "sandbox_mode", "sandbox_workspace_write", "mcp_servers", "apps", "model_providers",
     "notify", "hooks", "web_search", "default_permissions", "permissions", "shell_environment_policy", "profile",
@@ -378,7 +380,7 @@ class Reader:
             value = goals.get(GOAL_BUDGET_KEY)
             if value is None or (type(value) is int and 0 < value <= (1 << 63) - 1):
                 return value
-        self.gap("goals has an invalid table or token budget; its values were withheld.", "goals")
+        self.gap(INVALID_GOAL_BUDGET_GAP, "goals")
         return INVALID_GOAL_BUDGET
 
     def unknown(self, table, known, label):
@@ -1354,13 +1356,16 @@ def reject_json_constant(value):
     raise ValueError
 
 
-@exclude_account_files
 def read_file(path: Path, source: str, *, discovered=False, workspace=None, check_header_credentials=False,
               coverage=None, suppress_ruled_out=False, managed_hooks=False, discovery_settings=None,
               blocked_settings=None, plugins_pinned=False, mcp_allowlist=None, legacy_config=False, read_only_catalog=None,
               goal_budgets=None):
     path = Path(path)
     hooks_file = path.name.casefold() == "hooks.json"
+    if goal_budgets is not None and not hooks_file:
+        goal_budgets[source] = GOAL_BUDGET_UNREAD
+    if account_or_credential_file(path):
+        return [], [f"{source}: {EXCLUDED_ACCOUNT}"]
     reader = Reader(source, workspace, check_header_credentials=check_header_credentials,
                     suppress_ruled_out=suppress_ruled_out, managed_hooks=managed_hooks,
                     blocked_settings=blocked_settings, mcp_allowlist=mcp_allowlist, legacy_config=legacy_config,

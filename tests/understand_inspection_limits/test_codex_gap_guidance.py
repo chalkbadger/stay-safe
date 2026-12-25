@@ -11,7 +11,7 @@ from tests.support import section
 
 
 class CodexGapGuidanceTests(unittest.TestCase):
-    # Why: #1331, #1335, #1349
+    # Why: #1331, #1335, #1349, #958
     def test_codex_reader_gaps_get_guidance(self):
         calls = set()
         emitted = set()
@@ -103,6 +103,7 @@ class CodexGapGuidanceTests(unittest.TestCase):
             for path, contents, discovered in (
                 (config, b"x" * (codex.MAX_BYTES + 1), False), (config, b"\xff", False),
                 (config, b"[", False), (config, b"\xff", True),
+                (config, b"goals.max_goal_token_budget = 0\ngoals.extra = true\n", False),
                 (hooks, b"{", False), (hooks, b"{", True),
             ):
                 path.write_bytes(contents)

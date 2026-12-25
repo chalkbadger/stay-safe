@@ -6,7 +6,7 @@ import re
 from .claude import BUILT_IN_MCP
 from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEWER_GAP, CACHED_FULL_ACCESS_GAP, FULL_ACCESS_PROFILE,
                     CONFIG_READ_ACTION, DEFAULT_CONFIG_UNREADABLE, EMPTY_PROFILES, ENV_GAP, EXCLUDED_ACCOUNT, HEADER_ACTION,
-                    GOAL_BUDGET_KEY, INVALID_GOAL_BUDGET,
+                    GOAL_BUDGET_KEY, GOAL_BUDGET_UNREAD, INVALID_GOAL_BUDGET, INVALID_GOAL_BUDGET_GAP,
                     HEADER_CHECK_HINT, HEADER_REASON, HEADER_REVIEW, HOME_HOOKS_INVALID, HOME_HOOKS_UNREADABLE,
                     HOOK_DESCRIPTION_INVALID, HOOKS_FILE_INVALID, HOOKS_NOT_OBJECT, JSON_ACTION,
                     INLINE_HTTP_HEADERS, INLINE_MCP_VALUES, INLINE_PROFILE_OVERRIDE,
@@ -60,7 +60,6 @@ RUNTIME_SCOPE = (" and runtime overrides are not inspected. "
                  "A separately selected profile file can override the main config.")
 MANAGED_POLICY_SCOPE = OVERRIDE_SCOPE + ", managed policies" + RUNTIME_SCOPE
 GOAL_BUDGET_SCOPE = f"Codex Goal token budget (`goals.{GOAL_BUDGET_KEY}`): "
-GOAL_BUDGET_UNREAD = object()
 NO_GOAL_SETTINGS = "unavailable because no settings were inspected"
 
 
@@ -184,8 +183,6 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
     for index, path in enumerate(paths, 1):
         source = f"config-{index}"
         home_config = instruction_home is not None and index == 1
-        if Path(path).name.casefold() != "hooks.json":
-            goal_budgets[source] = GOAL_BUDGET_UNREAD
         found, missing = read_file(path, source, discovered=discovered, workspace=workspace,
                                    check_header_credentials=check_header_credentials, coverage=coverage,
                                    suppress_ruled_out=suppress_ruled_out, managed_hooks=source == managed_hooks_source,
@@ -1138,6 +1135,11 @@ GAPS = {
         "**Not checked: whether commands get your environment variables.** Your "
         "`shell_environment_policy.ignore_default_excludes` isn't true or false.",
         "Set `ignore_default_excludes` to `true` or `false`."),
+    INVALID_GOAL_BUDGET_GAP: (
+        "**Not checked: the Codex Goal token budget.** Stay-safe left out the invalid value.",
+        "Replace the invalid setting with a `[goals]` table and `max_goal_token_budget = 250000` on the next line. "
+        "If the table already exists, "
+        "edit the entry there. Use an unquoted integer from 1 to 9,223,372,036,854,775,807 and rerun stay-safe."),
     "Configuration contains fields outside reader coverage; their values were withheld.": (
         "**Not checked: some settings in your config file.** Some settings in your config file aren't ones "
         "stay-safe reads, so it can't tell what they change. Their values are left out of this report.",

@@ -930,6 +930,7 @@ Tests: [test_codex_goal_budget.py](../tests/understand_inspection_limits/test_co
 - When I scan a configured Goal token budget, I see the value in the spending line in Markdown and JSON. <!-- test_codex_goal_budget.py::test_both_reports_show_the_configured_goal_token_budget_without_adding_a_finding -->
 - When the settings I select omit the Goal token budget, both reports say it is unset in the inspected settings. <!-- test_codex_goal_budget.py::test_both_reports_say_unset_for_readable_settings_without_a_goal_token_budget -->
 - When the setting has an invalid value, both reports say so and withhold the value. <!-- test_codex_goal_budget.py::test_both_reports_withhold_invalid_goal_budget_values -->
+- When I apply the edit shown for an invalid Goal token budget, the next report clears the gap. <!-- test_codex_goal_budget.py::test_the_goal_budget_edit_in_the_report_clears_the_gap -->
 - When a selected input cannot establish whether a budget is set, both reports distinguish it from readable settings. <!-- test_codex_goal_budget.py::test_both_reports_distinguish_unavailable_files_from_readable_snapshots -->
 - When discovery finds no Codex settings to read, both reports say the Goal token budget is unavailable. <!-- test_codex_goal_budget.py::test_discovery_only_reports_unset_after_reading_codex_settings -->
 
