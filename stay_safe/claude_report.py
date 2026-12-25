@@ -319,11 +319,13 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         risks += env_instruction_risks(recognized_files, by_id, competing_rules, sandbox_on, env_status, unread)
         risks += layered_instruction_risks(recognized_files, by_id, competing_rules,
                                            instruction_sandbox(discovered_files, by_id, gaps, sources_read), unread)
-    sandbox_edit_source = None
+    sandbox_edit_source = sandbox_on_source = None
     if discovered_files:
         enabled, source = sandbox_setting("enabled", discovered_files, by_id, gaps)
         if discovered and enabled == "false":
             sandbox_edit_source = source
+        if discovered and enabled == "true":
+            sandbox_on_source = source
         auto, _ = sandbox_setting("autoAllowBashIfSandboxed", discovered_files, by_id, gaps)
         unresolved = f"{source}: {AUTO_APPROVAL_UNSET}" if enabled == "true" and auto == "unset" else None
         gaps = [gap for gap in gaps if not gap.endswith(": " + AUTO_APPROVAL_UNSET) or gap == unresolved]
@@ -851,6 +853,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             "_startup_scope": startup_scope,
             "_local_copy_advice": local_copy_advice,
             "_sandbox_off": sandbox_off,
+            "_sandbox_on_source": sandbox_on_source,
             "_sandbox_reads": sandbox_reads,
             "_settings_that_may_not_load": sorted(settings_that_may_not_load),
             "_uncertain_mcp_approvals": [
@@ -1133,6 +1136,7 @@ def markdown(report, files=None, *, launch_context=None):
                                             *conditions.opening(files, settings, sandbox_paragraphs,
                                                                 report["catalog"], sandbox_edit_source,
                                                                 selected=report.get("_discovered") is False,
+                                                                sandbox_on_source=report.get("_sandbox_on_source"),
                                                                 uncertain_sources=uncertain_sources,
                                                                 uncertain_project_auto=report.get("_uncertain_project_auto", False),
                                                                 uncertain_sandbox_findings=uncertain_sandbox_findings),

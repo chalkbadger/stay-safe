@@ -22,14 +22,14 @@ class SandboxSummary(ConfigCase):
         for folder in (self.home, self.project):
             (folder / ".claude").mkdir(parents=True)
 
-    def run_scan(self, user, project=None, *args):
+    def run_scan(self, user, project=None, *args, **scan_env):
         for folder, value in ((self.home, user), (self.project, project)):
             path = folder / ".claude" / "settings.json"
             if value is None:
                 path.unlink(missing_ok=True)
             else:
                 path.write_text(value, encoding="utf-8")
-        return run_home(self.home, "--agent", "claude", *args, cwd=self.project)
+        return run_home(self.home, "--agent", "claude", *args, cwd=self.project, **scan_env)
 
     def on(self, platform, *settings, output="markdown"):
         args = []
@@ -43,6 +43,43 @@ class SandboxSummary(ConfigCase):
     def opening(self, run):
         self.assertIn(run.returncode, (0, 2), run.stderr)
         return run.stdout.split("stay-safe read", 1)[0]
+
+    def discovery_conditions(self, user, project):
+        run = self.run_scan(json.dumps(user), json.dumps(project), "--format", "markdown",
+                            STAY_SAFE_TEST_NO_NETWORK="1")
+        self.assertEqual(run.returncode, 2, run.stderr)
+        opening = section(run.stdout, "What Claude can do without asking you")
+        return opening.split("\n\n", 1)[0]
+
+    # Why: #1521
+    def test_discovery_names_the_project_sandbox_and_user_mode(self):
+        conditions = self.discovery_conditions({"permissions": {"defaultMode": "auto"}},
+                                               {"sandbox": {"enabled": True}})
+        self.assertTrue(conditions.startswith(
+            "`~/.claude/settings.json` selects auto mode, where a classifier, not you, approves Bash commands. "),
+            conditions)
+        self.assertTrue(conditions.endswith(
+            "The Bash sandbox is on in `.claude/settings.json`, but "
+            "`sandbox.allowUnsandboxedCommands` lets Claude retry commands outside it."), conditions)
+
+    # Why: #1521
+    def test_discovery_qualifies_the_project_sandbox_when_its_file_may_not_load(self):
+        conditions = self.discovery_conditions({"permissions": {"defaultMode": "auto"}},
+                                               {"sandbox": {"enabled": True, "network": {"httpProxyPort": None}}})
+        self.assertTrue(conditions.startswith(
+            "`~/.claude/settings.json` selects auto mode, where a classifier, not you, approves Bash commands. "),
+            conditions)
+        self.assertTrue(conditions.endswith(
+            "If Claude Code loads these settings, the Bash sandbox is on in `.claude/settings.json`, but "
+            "`sandbox.allowUnsandboxedCommands` lets Claude retry commands outside it."), conditions)
+
+    # Why: #1521
+    def test_discovery_names_the_user_sandbox_when_enabled_there(self):
+        conditions = self.discovery_conditions(
+            {"permissions": {"defaultMode": "auto"}, "sandbox": {"enabled": True}}, {})
+        self.assertTrue(conditions.endswith(
+            "The Bash sandbox is on in `~/.claude/settings.json`, but "
+            "`sandbox.allowUnsandboxedCommands` lets Claude retry commands outside it."), conditions)
 
     # Why: #588, #1282, #1317
     def test_opening_gives_the_sandbox_step_or_the_sandbox_off_paragraph(self):
