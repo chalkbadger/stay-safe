@@ -749,6 +749,13 @@ Tests: [test_claude_advice.py](../tests/findings_say_what_to_do/test_claude_advi
 - For a Bash rule like `Bash(git:* push)`, the finding says Claude Code reads `:*` as text. <!-- test_claude_advice.py::test_a_bash_rule_with_a_colon_wildcard_before_the_end_says_claude_code_reads_it_as_text -->
 - A `WebFetch` or `WebFetch(domain:*)` rule gets advice to remove it. <!-- test_claude_advice.py::test_all_domain_rule_gets_broad_advice_and_distinct_evidence -->
 
+### Bypass advice when Bash sandboxing is enabled
+Tests: [test_claude_bypass_sandbox_default.py](../tests/findings_say_what_to_do/test_claude_bypass_sandbox_default.py)
+
+- With a known native launcher and no explicit Bash auto-approval setting, I see the applicable default once and still see where to check for overrides. <!-- test_claude_bypass_sandbox_default.py::test_bypass_report_states_the_known_sandbox_default_once_and_keeps_override_checks -->
+- When the report cannot establish the default, I still see the release boundary in the bypass finding. <!-- test_claude_bypass_sandbox_default.py::test_bypass_keeps_the_two_release_explanation_when_the_default_is_unresolved -->
+- When Bash auto-approval is explicitly set, the bypass finding follows that setting. <!-- test_claude_bypass_sandbox_default.py::test_bypass_keeps_advice_for_explicit_sandbox_approval_with_a_known_launcher -->
+
 ### Advice on npm rules in Claude Code user settings
 Tests: [test_npm_allowance.py](../tests/findings_say_what_to_do/test_npm_allowance.py)
 
