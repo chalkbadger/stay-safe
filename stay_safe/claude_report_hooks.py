@@ -5,11 +5,12 @@ from .claude import (
     decides, DISABLE_AUTO_GAP, effect, field_names, FIELD_TABLE, HTTP, invalid_field_groups, LOADER_STATES,
     matcher_step, runs, wakes, WORM_FILES,
 )
-from .rules import GOAL_INCIDENT
+from .rules import cite, GOAL_INCIDENT, HOOK_ASK_INCIDENT
 from .claude_report_context import (
     place, series, STARTUP_CHOICES, subject, where,
 )
 from .claude_report_finding_text import finding_sentences, HTTP_HOOK_ACTION, WHAT, WHY
+from .claude_report_opening import change_location, default_mode_edit
 from .claude_report_sandbox import bash_write_fixes, instruction_sandbox
 
 
@@ -29,6 +30,37 @@ GOAL_LOOP = (" In a related case, an unattended `/goal` run, not a hook in a set
 KEEP_WORKING = ("Stop", "SubagentStop", "TeammateIdle")
 WAKES = "can wake Claude after Claude stops, which starts another turn."
 PLUGIN_TRUST = " Claude Code can run this plugin's hooks in a `claude -p` run without asking you to trust the folder."
+
+
+HOOK_ASK_WARNING = ("A Claude Desktop Code tab user reported that in auto mode a tool call ran without a prompt "
+                    "after a `PreToolUse` hook returned `ask`.")
+
+
+def warn_about_hook_ask(risks, entries, auto_sources, discovered_files):
+    affected = []
+    for risk in risks:
+        entry = entries.get(risk["entry"])
+        if not entry or entry["kind"] != "hook" or risk["rule"] not in ("configured_program", "network_access"):
+            continue
+        if not discovered_files and entry["source"] not in auto_sources:
+            continue
+        facts = entry["facts"]
+        if facts["turned_off"] or facts.get("managed_hook_block"):
+            continue
+        if any(record["event"] == "PreToolUse" and decides(record) for record in facts["handlers"]):
+            affected.append((entry["source"], risk))
+    if not affected:
+        return
+    eligible = {source for source, _ in affected}
+    mode_sources = [source for source in auto_sources if discovered_files or source in eligible]
+    _, risk = affected[0]
+    locations = series([change_location(source, discovered_files or {}) for source in mode_sources], " and ")
+    advice = default_mode_edit(locations)
+    risk["_hook_ask_advice"] = advice
+    risk["advice"] = " ".join(filter(None, (risk.get("advice"), advice)))
+    risk["explanation"] += " " + HOOK_ASK_WARNING
+    risk["_opening"] = " ".join(filter(None, (risk["_opening"], HOOK_ASK_WARNING)))
+    cite(risk, HOOK_ASK_INCIDENT)
 
 
 def goal_loop_hooks(entries):

@@ -43,7 +43,7 @@ from .claude_report_findings import finding, headline, helper_words, sandbox_mod
 from .claude_report_hooks import (
     effect_entries, from_branch, goal_loop_hooks, hook_coverage, hook_conditions, hook_finding_text,
     keeps_working, LOCAL_FAILURE_CONTEXT, SELECTED_WORM_GAP, SELECTED_WORM_STEP,
-    worm_headline, worm_run,
+    warn_about_hook_ask, worm_headline, worm_run,
 )
 from .claude_report_opening import (
     change_location, changes_markdown, finding_target, GROUP_LABELS, grouped_changes, NOTE, SharedConditions,
@@ -318,13 +318,13 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     if not discovered:
         built_in_auto = tuple(source for source in mode_omissions if f"{source}: {DISABLE_AUTO_GAP}" not in gaps)
         risks += selected_default_risks(by_id, gaps, competing_rules, built_in_auto)
-    explicit_auto = any(
-        entry["name"] == "permissions.defaultMode" and entry["observations"] == ["auto"]
+    explicit_auto_sources = [
+        entry["source"] for entry in by_id.values()
+        if entry["name"] == "permissions.defaultMode" and entry["observations"] == ["auto"]
         and source_scopes.get(entry["source"]) != "project"
         and not any(gap == f"{entry['source']}: {DISABLE_AUTO_GAP}" or
                     (discovered and gap.endswith(": " + DISABLE_AUTO_GAP)) for gap in gaps)
-        for entry in by_id.values()
-    )
+    ]
     sandbox_snapshots = known_sandbox_snapshots(discovered_files, sources_read, by_id, gaps, project_unread)
     hook_coverage(by_id, monitor_permissions, gaps, source_scopes, discovered, cloud, built_in_auto,
                   sandbox_snapshots, sources_read)
@@ -723,6 +723,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     from .report import INCIDENT_STATUS, cited_links, mcp_server_tests, mcp_server_withholding
     settings_read = any(source.startswith("settings-") or source == claude.MANAGED_SETTINGS_SOURCE
                         for source in sources_read)
+    if explicit_auto_sources and (not discovered or auto_applies):
+        warn_about_hook_ask(ordered(risks), by_id, explicit_auto_sources, discovered_files)
     links = cited_links([*risks, *(entry for entry in entries if "incidents" in entry)], revision, gaps, catalog,
                         additional=(INHERITED_CREDENTIALS_INCIDENT,) if settings_read else ())
     if settings_read:
@@ -789,7 +791,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                        for entry in entries if entry["kind"] == "hook"},
             "risks": risks, "grouped_changes": changes, "incident_status": INCIDENT_STATUS,
             "incident_links": links, "inspection_gaps": gaps, **({"gap_notes": gap_notes} if gap_notes else {}),
-            **({"auto_mode_script_scope": AUTO_SCRIPT_SCOPE} if explicit_auto or discovered_auto else {}),
+            **({"auto_mode_script_scope": AUTO_SCRIPT_SCOPE} if explicit_auto_sources or discovered_auto else {}),
             **({"gap_advice": gap_advice} if gap_advice else {}),
             **({"managed_policy": managed_policy} if managed_policy else {})}
 
@@ -888,6 +890,8 @@ def markdown(report, files=None):
                                          user_settings_location=user_settings_location,
                                          sandbox_edit_path=sandbox_edit_path,
                                          change_reference=change_references.get(number))
+        if advice := risk.get("_hook_ask_advice"):
+            step = step.replace("*What to do:* ", f"*What to do:* {advice} ", 1)
         step = conditions.bash_advice(step, number)
         if multiple_settings and (allowance := risk.get("_allowance")):
             title = risk["_title_template"].format(allowance=f"{allowance} in `{files.get(source, source)}`")

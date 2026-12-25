@@ -2537,7 +2537,7 @@ def sarif_run(report):
         fields = (("explanation", "advice") if rule in (CLAUDE_STARTUP.id, DELETES.id, FORKED_SKILL_HOOKS.id, PLUGIN_INSTALLS.id, PROJECT_LAUNCH.id, PUSHES.id)
                   else ("explanation", "workspace_trust", "state_note"))
         if risk["entry"] in report.get("_hooks", {}):
-            fields += ("check",)
+            fields += ("check", "_hook_ask_advice")
         message = " ".join(filter(None, (risk.get("title"), risk["explanation"], *export_notes(risk),
                                            *(risk[key] for key in fields[1:] if key in risk))))
         messages = {"text": message}
