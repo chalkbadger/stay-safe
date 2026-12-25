@@ -1,6 +1,7 @@
 import re
 
 from .chalkbadger_data import GAP_PREFIX
+from .claude_report_context import LOCAL_COPY_GAPS
 
 
 def affected_warning(catalog):
@@ -33,7 +34,7 @@ def summary(report, agent):
     parts = [lead] if lead else []
     if local_gaps:
         parts.append("Local scan incomplete.")
-        if agent == "claude" and any(gap.startswith(".claude/settings.local.json") for gap in local_gaps):
+        if agent == "claude" and LOCAL_COPY_GAPS.intersection(local_gaps):
             parts.append("Private local settings are unchecked.")
     if public_checked:
         parts.append(f"Public data published {published}.")
