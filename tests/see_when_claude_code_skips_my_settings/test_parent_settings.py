@@ -106,20 +106,24 @@ class ParentSettingsTests(ConfigCase):
             paths.append("../" + local)
         check_reports(self.start, paths + ["../../" + shared, "../../" + local], root_gap)
 
-    # Why: #1031
+    # Why: #1031, #1467
     def test_unknown_repository_root_leaves_parent_local_settings_under_the_location_gap(self):
         self.place(self.repo, "settings.json", "settings.local.json")
         (self.repo / ".git").write_text("gitdir: missing\n", encoding="utf-8")
         run = self.scan(self.start, "--format", "json")
         root_unknown = sys.platform != "win32"
-        self.assertEqual(run.returncode, 2 if root_unknown else 0, run.stderr)
-        self.assertEqual(run.stderr, closing_line(run.stdout) if root_unknown else "")
+        self.assertEqual(run.returncode, 2, run.stderr)
+        self.assertEqual(run.stderr, closing_line(run.stdout))
         report = json.loads(run.stdout)
         note = report["unloaded_parent_settings"]
         self.assertIn("../.claude/settings.json", note)
+        gaps = report["inspection_gaps"]
+        self.assertIn("Project launch check for `../.git`: Git hooks were not checked because Git metadata "
+                      "indirection is outside this check.", gaps)
+        self.assertEqual(len(gaps), 2 if root_unknown else 1, gaps)
         if root_unknown:
-            gap, = report["inspection_gaps"]
-            self.assertIn("The location of .claude/settings.local.json could not be checked", gap)
+            self.assertTrue(any("The location of .claude/settings.local.json could not be checked" in gap
+                                for gap in gaps), gaps)
             self.assertNotIn("settings.local.json", note)
         else:
             self.assertIn("../.claude/settings.local.json", note)

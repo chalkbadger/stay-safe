@@ -5,8 +5,9 @@ import re
 import stat
 import sys
 
-from . import chalkbadger_data, claude_report, claude_skills, claude_startup, mcp_advisories
+from . import chalkbadger_data, claude_report, claude_skills, claude_startup, launcher_guard, mcp_advisories
 from .codex import REQUIREMENTS_FILE, codex_home_override, public_name, read_system_requirements, user_home
+from .codex_instructions import project_folders
 from .git_objects import metadata
 from .instructions import read_instruction, read_instructions
 from .project_launches import ScriptReferences, project_launches
@@ -442,9 +443,15 @@ def claude_instructions(references):
     if project is None and any(record.name.startswith("../") for record in read):
         gaps.append("Parent instruction files: stay-safe couldn't determine which files are above the Git project.")
     launches = []
-    if memory_project is not None:
-        prefix = "../" * len(start.relative_to(memory_project).parts)
-        launches, missing = project_launches(memory_project, prefix, read_instruction, references)
+    launch_project = memory_project
+    if launch_project is None:
+        try:
+            launch_project = next(iter(project_folders()))
+        except (OSError, RuntimeError):
+            gaps.append("Project launches weren't checked because stay-safe couldn't locate the project root.")
+    if launch_project is not None:
+        prefix = "../" * len(start.relative_to(launch_project).parts)
+        launches, missing = project_launches(launch_project, prefix, read_instruction, references)
         gaps.extend(missing)
     return read, gaps, memory_project, launches
 
@@ -524,6 +531,19 @@ def claude_skill_scan(home=None):
 
 
 def discover_runs(args, agents, *, check_launcher=True, advisories=None):
+    runs = discovered_agent_reports(args, agents, check_launcher=check_launcher, advisories=advisories)
+    if check_launcher and os.environ.get("CLAUDE_CODE_REMOTE") != "true":
+        note, gap = launcher_guard.inspect()
+        for report, _ in runs:
+            if note:
+                report["catalog"].append(note)
+            if gap:
+                report["inspection_gaps"].append(gap)
+                report["file_inspection"] = "incomplete"
+    return runs
+
+
+def discovered_agent_reports(args, agents, *, check_launcher, advisories):
     if agents == ["codex"]:
         return [codex_run(args, advisories=advisories)]
     if os.environ.get("CLAUDE_CODE_REMOTE") == "true":
