@@ -555,13 +555,18 @@ def discovered_agent_reports(args, agents, *, check_launcher, advisories):
         if args.workspace is None and (status == "directory" or found_project) and not codex_home_override():
             codex, _ = codex_home()
             include_codex = codex is not None and directory_status(codex) != "missing"
-    runs = [codex_run(args, advisories=advisories)] if include_codex else []
+    runs = []
+    managed_bypass_path = None
     if include_claude:
         required = bool(agents) or configured or status != "missing"
-        runs.append(claude_run(home, label, status, path, local_gaps, project_gap, required, has_mcp,
-                               has_local=has_local, root_gap=root_gap, root=root,
-                               skill_entries=skill_entries, skill_gaps=skill_gaps,
-                               check_launcher=check_launcher, advisories=advisories))
+        claude_scan = claude_run(home, label, status, path, local_gaps, project_gap, required, has_mcp,
+                                 has_local=has_local, root_gap=root_gap, root=root,
+                                 skill_entries=skill_entries, skill_gaps=skill_gaps,
+                                 check_launcher=check_launcher, advisories=advisories)
+        runs.append(claude_scan)
+        managed_bypass_path = claude_scan[0].get("_managed_bypass_path")
+    if include_codex:
+        runs.insert(0, codex_run(args, advisories=advisories, managed_bypass_path=managed_bypass_path))
     return runs
 
 
@@ -723,7 +728,7 @@ def closing_line(runs, format_name):
     return f"{' and '.join(parts)}. See {listed} in the report.\n"
 
 
-def codex_run(args, *, advisories=None):
+def codex_run(args, *, advisories=None, managed_bypass_path=None):
     paths = [Path(p) for p in args.config or []]
     rules = Path(args.rules[0]) if args.rules else None
     defaults = not args.config and not args.rules
@@ -773,4 +778,5 @@ def codex_run(args, *, advisories=None):
                    managed_hooks_source=managed_hooks_source, instruction_home=instruction_home,
                    system_requirements=requirements, mcp_allowlist=mcp_allowlist, legacy_config=legacy_config,
                    system_policy_folder=system_policy_folder, advisories=advisories,
+                   managed_bypass_path=managed_bypass_path,
                    launch_sources=scheduled_launches.inspect() if defaults else ((), ())), files

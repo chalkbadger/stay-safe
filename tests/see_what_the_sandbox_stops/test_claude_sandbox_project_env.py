@@ -1,5 +1,7 @@
 import json
+import re
 
+from tests.managed_settings import ManagedSettingsCase
 from tests.support import ConfigCase, run_home
 
 START = "These settings turn the Bash sandbox on, "
@@ -40,6 +42,39 @@ def project(filesystem):
     return {"sandbox": {"filesystem": filesystem}}
 
 
+def follow_read_block_advice(case, scan, home, folder, *, managed=False):
+    before = scan()
+    case.assertIn(before.returncode, (0, 2), before.stderr)
+    prefix = "As configured, these settings" if managed else "These settings"
+    case.assertIn(NONE.replace("These settings", prefix, 1), before.stdout)
+    advice = re.search(
+        r"To block them, add (.+?) to `sandbox\.filesystem\.denyRead`, and "
+        r"(`[^`]+`) to it in the project's `(\.claude/settings\.json)`\.",
+        before.stdout,
+    )
+    case.assertIsNotNone(advice, before.stdout)
+    user_paths, project_paths, project_file = advice.groups()
+    for path, paths in ((home / ".claude/settings.json", user_paths), (folder / project_file, project_paths)):
+        settings = json.loads(path.read_text(encoding="utf-8"))
+        settings.setdefault("sandbox", {})["filesystem"] = {"denyRead": re.findall(r"`([^`]+)`", paths)}
+        path.write_text(json.dumps(settings), encoding="utf-8")
+
+    after = scan()
+    case.assertIn(after.returncode, (0, 2), after.stderr)
+    case.assertIn(ALL.replace("These settings", prefix, 1), after.stdout)
+    case.assertNotIn("To block them", after.stdout)
+    case.assertNotIn("**Not checked: other `sandbox` settings.**", after.stdout)
+
+
+class ManagedProjectEnvReadBlocks(ManagedSettingsCase):
+    # Why: #1533
+    def test_following_the_rendered_deny_read_advice_when_managed_policy_enables_the_sandbox(self):
+        self.write_managed(sandbox())
+        self.write_settings({}, "user")
+        self.write_settings({}, "project")
+        follow_read_block_advice(self, lambda: self.scan("markdown"), self.home, self.project, managed=True)
+
+
 class ProjectEnvReadBlocks(ConfigCase):
     def setUp(self):
         super().setUp()
@@ -61,6 +96,14 @@ class ProjectEnvReadBlocks(ConfigCase):
         self.assertIn(run.returncode, (0, 2), run.stderr)
         self.assertNotIn(MARKER, run.stdout)
         return run.stdout.split("stay-safe read", 1)[0]
+
+    # Why: #1533
+    def test_following_the_rendered_deny_read_advice(self):
+        (self.home / ".claude/settings.json").write_text(json.dumps(sandbox()), encoding="utf-8")
+        (self.outside / ".claude/settings.json").write_text("{}", encoding="utf-8")
+        follow_read_block_advice(
+            self, lambda: run_home(self.home, "--agent", "claude", cwd=self.outside), self.home, self.outside,
+        )
 
     # Why: #940
     def test_a_malformed_allow_list_leaves_covered_reads_unconfirmed_across_settings_files(self):
