@@ -16,18 +16,27 @@ AGENTS = {
 }
 
 DRIVER = r'''
+from contextlib import suppress
+from functools import cache
 import json
 import os
 from pathlib import Path
+import stat
 import sys
 
 plan = json.loads(sys.stdin.read())
-watched = {os.path.realpath(p): p for p in plan["watch"]}
+posix = os.name == "posix"
+resolve_path = cache(os.path.realpath) if posix else os.path.realpath
+watched = {resolve_path(p): p for p in plan["watch"]}
 state = {"active": False, "inject": None, "events": [], "points": 0, "injected": False, "last": None}
 
 
 def apply(change):
     path = Path(change["path"])
+    if posix:
+        with suppress(FileNotFoundError):
+            if not stat.S_ISREG(path.lstat().st_mode):
+                raise ValueError(f"Catalog mutation target must be a regular file or absent: {path}")
     if change["data"] is None:
         path.unlink(missing_ok=True)
     else:
@@ -41,7 +50,7 @@ def hook(event, args):
     if event == "open" and isinstance(args[2], int) and args[2] & (os.O_WRONLY | os.O_RDWR | os.O_CREAT):
         return
     if isinstance(target, (str, bytes, os.PathLike)):
-        real = os.path.realpath(os.fsdecode(target))
+        real = resolve_path(os.fsdecode(target))
         opener = event == "open" and args[1] is None and state["last"] == ["open", real, True]
         if real in watched and not opener:
             state["events"].append([event, watched[real]])
