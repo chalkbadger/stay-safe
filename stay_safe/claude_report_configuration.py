@@ -666,6 +666,55 @@ def windows_managed_policy_risk(rule, path, evidence, advice):
             "configured_evidence": [evidence], "advice": advice, "incidents": list(rule.incidents)}
 
 
+MANAGED_SANDBOX_SWITCHES = ("enabled", "failIfUnavailable", "allowUnsandboxedCommands")
+
+
+def managed_settings_readers(resolution):
+    if resolution.uncertain:
+        return {}
+    readers = {}
+    claimed = set()
+    bypass_locked = False
+    for source in resolution.chosen:
+        checked_bypass = False
+        for document in reversed(source.documents):
+            if document.gap:
+                continue
+            path = managed_path_label(document.path)
+            reader = claude.SettingsReader(f"{claude.MANAGED_POLICY_SOURCE}{len(readers) + 1}")
+            raw_sandbox = document.data.get("sandbox", {})
+            sandbox = reader.table(raw_sandbox, "sandbox")
+            if not isinstance(raw_sandbox, dict):
+                claimed.update(MANAGED_SANDBOX_SWITCHES)
+            for key in MANAGED_SANDBOX_SWITCHES:
+                if key in sandbox and key not in claimed:
+                    claimed.add(key)
+                    value = reader.boolean(sandbox, key, None, f"sandbox.{key}")
+                    if value is not None:
+                        reader.add(["sandbox", key], "setting", [str(value).lower()])
+            credentials = reader.table(sandbox.get("credentials", {}), "sandbox.credentials")
+            if credentials.keys() - {"files"}:
+                reader.gap("sandbox.credentials contains fields outside reader coverage; their values were withheld.")
+            if "files" in credentials:
+                reader.sandbox_reads({"sandbox": {"credentials": {"files": credentials["files"]}}})
+                if isinstance(files := credentials["files"], list):
+                    reader.add(["sandbox", "credentials", "files"], "setting", ["entries withheld" if files else "empty"])
+            permissions = document.data.get("permissions")
+            if (not bypass_locked and not checked_bypass and isinstance(permissions, dict)
+                    and claude.BYPASS_DISABLE in permissions):
+                checked_bypass = True
+                if permissions[claude.BYPASS_DISABLE] == claude.BYPASS_DISABLED:
+                    bypass_locked = True
+                    reader.add(["permissions", claude.BYPASS_DISABLE], "setting", [claude.BYPASS_DISABLED])
+                else:
+                    reader.gap(claude.BYPASS_DISABLE_INVALID)
+            if reader.entries or reader.gaps:
+                for entry in reader.entries:
+                    entry["configured_in"] = path
+                readers[path] = reader
+    return readers
+
+
 def managed_policy_report(documents, resolution, gaps):
     shown = []
     chosen_types = {kind for source in resolution.chosen for kind in source.label.split(" + ")}
@@ -735,6 +784,8 @@ def gap(text, files, entries, gaps, mode_edits=None, *, share_encoding_advice=Fa
     if text.startswith(chalkbadger_data.GAP_PREFIX):
         return f"**Not checked:** {chalkbadger_data.markdown_text(text)}"
     source, separator, message = text.partition(": ")
+    if separator and source.startswith(claude.MANAGED_POLICY_SOURCE):
+        return f"**Not checked: `{files.get(source, source)}`.** {message}"
     if not (separator and (source.startswith(("settings-", "plugin-", USER_MCP_SOURCE, LOCAL_MCP_SOURCE, GLOBAL_CONFIG_SOURCE, TRUST_SOURCE)) or from_mcp_file(source))):
         source, message = None, text
     plugin = source is not None and source.startswith("plugin-")
@@ -1065,7 +1116,11 @@ def setup_line(entry, files, cloud=False, report=None):
     return line
 
 
-def managed_policy_markdown(policy):
+def managed_policy_markdown(policy, catalog):
+    settings = {}
+    for entry in catalog:
+        if path := entry.get("configured_in"):
+            settings.setdefault(path, []).append(f"`{entry['name']}` = `{entry['observations'][0]}`")
     lines = ["### Local managed policy", ""]
     lines.extend([policy["note"], ""] if policy["uncertain"] else [])
     lines += [f"Behavior: `{policy['behavior']}`", ""]
@@ -1079,6 +1134,8 @@ def managed_policy_markdown(policy):
         if claude.MANAGED_HOOKS in document:
             value = str(document[claude.MANAGED_HOOKS]).lower()
             line += f". `{claude.MANAGED_HOOKS}` = `{value}`"
+        if configured := settings.get(document["path"]):
+            line += ". " + ", ".join(configured)
         lines.append(line + ".")
     if any(document.get(claude.MANAGED_HOOKS) for document in policy["documents"]):
         lines += ["", claude.MANAGED_HOOKS_ON]
