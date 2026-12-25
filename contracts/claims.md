@@ -702,11 +702,13 @@ Tests: [test_what_to_do.py](../tests/findings_say_what_to_do/test_what_to_do.py)
 - Codex sandbox, approval, MCP server, app, hook, `notify`, environment, network and saved-approval findings tell me what to do and which setting to change. <!-- test_what_to_do.py::test_each_finding_gives_lower_friction_then_stricter_option_then_how_to_change_it -->
 - A report with findings adds one note saying it doesn't test which calls Codex allows. <!-- test_what_to_do.py::test_shared_note_keeps_approval_outcomes_unassessed_for_each_policy -->
 
-### Advice on keeping cached search when leaving full access
-Tests: [test_codex_cached_profile_advice.py](../tests/findings_say_what_to_do/test_codex_cached_profile_advice.py)
+### Shared profile advice when leaving full access
+Tests: [test_codex_cached_profile_advice.py](../tests/findings_say_what_to_do/test_codex_cached_profile_advice.py), [test_codex_shared_profile_advice.py](../tests/findings_say_what_to_do/test_codex_shared_profile_advice.py)
 
 - I follow the shared permission profile recipe for my file with either offered base and rescan with cached search and no live-search item. <!-- test_codex_cached_profile_advice.py::test_each_cached_search_step_reuses_its_files_profile_and_the_edit_clears_the_gap -->
 - I can make the same edit from the live-search item when my file has no shared recipe. <!-- test_codex_cached_profile_advice.py::test_cached_search_step_keeps_a_complete_recipe_without_one_for_its_file -->
+- With search unset or set to `live` or `disabled`, I follow the recommendations for each file to its single profile recipe. <!-- test_codex_shared_profile_advice.py::test_each_files_recommendations_share_one_applicable_profile -->
+- When I apply the linked profile and approval advice, the recommendations' full-access warnings clear. <!-- test_codex_shared_profile_advice.py::test_each_files_recommendations_share_one_applicable_profile -->
 
 ### Model gateway advice
 Tests: [test_model_gateway_advice.py](../tests/findings_say_what_to_do/test_model_gateway_advice.py)
@@ -2234,9 +2236,9 @@ Tests: [test_permission_profile.py](../tests/see_what_the_sandbox_stops/test_per
 - Under `[tui]` or a `[profiles.<name>]` table, the full-access profile gives no sandbox warning. <!-- test_permission_profile.py::test_the_profile_under_a_table_gets_no_finding -->
 - With permission settings in `[tui]`, I get a full-access warning when the top-level sandbox mode or permission profile sets full access. <!-- test_permission_profile.py::test_misplaced_permission_settings_leave_the_top_level_sandbox_warning -->
 - With `on-request`, the full-access profile also warns that ordinary commands can run without asking. <!-- test_permission_profile.py::test_the_profile_carries_the_full_access_approval_facts -->
-- That command warning advises a credential-denying profile extending `:workspace` and keeping `on-request`, without mentioning `sandbox_mode`. <!-- test_permission_profile.py::test_the_profile_carries_the_full_access_approval_facts -->
-- With `never`, the full-access profile's command warning advises `on-request` and a credential-denying profile extending `:workspace`. <!-- test_permission_profile.py::test_the_profile_carries_the_full_access_approval_facts -->
-- With `never` and an MCP server, the full-access tool warning names `default_permissions` and advises a credential-denying profile extending `:workspace`. <!-- test_permission_profile.py::test_the_profile_carries_the_full_access_approval_facts -->
+- That command warning advises keeping `on-request` and links to a credential-denying profile extending `:workspace`, without mentioning `sandbox_mode`. <!-- test_permission_profile.py::test_the_profile_carries_the_full_access_approval_facts -->
+- With `never`, the full-access profile's command warning advises `on-request` and links to a credential-denying profile extending `:workspace`. <!-- test_permission_profile.py::test_the_profile_carries_the_full_access_approval_facts -->
+- With `never` and an MCP server, the full-access tool warning names `default_permissions` and links to a credential-denying profile extending `:workspace`. <!-- test_permission_profile.py::test_the_profile_carries_the_full_access_approval_facts -->
 - With `on-request`, or `never` and an MCP server, the approval line under Your setup names `:danger-full-access`. <!-- test_permission_profile.py::test_the_profile_carries_the_full_access_approval_facts -->
 - With `web_search = "cached"`, the full-access profile explains when Codex can switch to live search. <!-- test_permission_profile.py::test_the_profile_carries_the_full_access_approval_facts -->
 - With `web_search = "cached"` and the full-access profile, the live-search Not checked item links to the finding's credential-safe profile and offers `:read-only` or `:workspace` as its base. <!-- test_permission_profile.py::test_the_profile_carries_the_full_access_approval_facts -->

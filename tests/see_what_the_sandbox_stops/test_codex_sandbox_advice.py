@@ -9,6 +9,7 @@ from tests.support import finding_items, section
 NEVER = 'approval_policy = "never"\n'
 FULL = 'sandbox_mode = "danger-full-access"'
 PROFILE = 'default_permissions = ":danger-full-access"'
+PROFILE_LINK = '[profile in Finding 1](#finding-1)'
 SERVER = '[mcp_servers.git]\nurl = "https://example.invalid"\ndefault_tools_approval_mode = "prompt"\n'
 REVIEWERS = "https://github.com/openai/codex/blob/50c90d2e9294930c2a5ee77eb106498f1e2a096e/codex-rs/protocol/src/config_types.rs#L190-L203"
 BOTH = '`approval_policy = "on-request"` and `approvals_reviewer = "user"`'
@@ -26,7 +27,7 @@ class CodexSandboxAdviceTests(WhatToDoCase):
                 ("", '`sandbox_mode = "read-only"`', 'and `sandbox_mode = "read-only"`'),
                 (FULL, '`sandbox_mode = "workspace-write"`', 'and `sandbox_mode = "workspace-write"`'),
                 ('default_permissions = "work"', 'check that any profile you use blocks writes', 'without changing `sandbox_mode`'),
-                (PROFILE, '`extends = ":workspace"`', 'and use the credential-safe profile above'),
+                (PROFILE, PROFILE_LINK, 'and use the credential-safe profile above'),
             ]:
                 with self.subTest(reviewer=reviewer, setting=setting):
                     report = inspect([self.config(f'{NEVER}approvals_reviewer = "{reviewer}"\n{setting}\n')])
@@ -56,7 +57,8 @@ class CodexSandboxAdviceTests(WhatToDoCase):
                     self.assertIn(TOOL_EDIT, what, REVIEWERS)
                     self.assertIn(f'Edit {FILE} to set {BOTH} without changing `{key}`; show only what you change.', change)
                     self.assertIn('Keep `approval_policy = "never"` and restrict the sandbox', alternative)
-                    self.assertIn(f'Set `{key} = "{restriction}"`', alternative)
+                    self.assertIn(PROFILE_LINK if setting == PROFILE else f'Set `{key} = "{restriction}"`',
+                                  alternative)
                     if setting == PROFILE:
                         self.assertNotIn("sandbox_mode", item)
                     risks = json.loads(render(report, "json"))["risks"]
