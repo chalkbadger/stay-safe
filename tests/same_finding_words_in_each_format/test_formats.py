@@ -171,31 +171,25 @@ class FormatTests(ConfigCase):
             for key, blocks in markdown.items():
                 with self.subTest(fixture=name, finding=key):
                     (title, block), = blocks
-                    if key[0] == "project_checks_off_launch":
-                        self.assertIn("can start Claude Code with checks off.", title)
-                        self.assertIn("requests a Claude Code launch with checks off", json_risks[key])
-                        self.assertIn("requests a Claude Code launch with checks off", sarif_risks[key])
-                    else:
-                        self.assert_finding_opening(title, block, json_risks[key], sarif_risks[key])
+                    self.assert_finding_opening(title, block, json_risks[key], sarif_risks[key])
                     if name == "cc-hooks-mcp.json" and key[0] == "configured_program":
                         self.assertNotIn("can also block or change a matching tool call", json_risks[key])
                         self.assertNotIn("can also block or change a matching tool call", sarif_risks[key])
 
     # Why: #1381
     def test_all_exported_fixture_finding_sentences_appear_in_markdown(self):
-        for name, markdown, json_risks, sarif_risks, shared in self.fixture_findings():
+        for name, markdown, json_risks, sarif_risks, (shared, numbered) in self.fixture_findings():
             for key, blocks in markdown.items():
                 (title, block), = blocks
                 visible = set(finding_sentences(f"{title}\n{block}"))
+                bypass_control = ('An administrator can set permissions.disableBypassPermissionsMode to "disable" in '
+                                  "managed settings to turn off Claude Code's bypass mode.")
+                for target in re.findall(r"\[(?:launch|bypass) guidance\]\(#(?:claude-code-)?finding-(\d+)\)", block):
+                    visible.update({bypass_control}.intersection(finding_sentences(numbered[target])))
                 for fmt, exported in (("json", json_risks[key]), ("sarif", sarif_risks[key])):
                     with self.subTest(fixture=name, finding=key, format=fmt):
-                        if key[0] == "project_checks_off_launch":
-                            self.assertIn(title.split(" can start ", 1)[0], exported)
-                            for flag in re.findall(r"`(--[^`]+)`", exported):
-                                self.assertIn(flag, block)
-                        else:
-                            missing = set(finding_sentences(exported)) - visible
-                            self.assertEqual(missing - shared_repeats(missing, visible, shared), set())
+                        missing = set(finding_sentences(exported)) - visible
+                        self.assertEqual(missing - shared_repeats(missing, visible, shared), set())
 
     # Why: #1381
     def test_mixed_hooks_report_the_startup_output_warning_once(self):
@@ -312,4 +306,6 @@ class FormatTests(ConfigCase):
         self.assertEqual(markdown.keys() | grouped, json_risks.keys(), name)
         self.assertEqual(markdown.keys() | grouped, sarif_risks.keys(), name)
         overview = outputs["markdown"].split("\n### ", 1)[0]
-        return markdown, json_risks, sarif_risks, set(finding_sentences(overview))
+        numbered = dict(re.findall(r"(?ms)^### (?:Claude Code finding|Finding) (\d+)\n(.*?)(?=^#{1,3} |\Z)",
+                                   outputs["markdown"]))
+        return markdown, json_risks, sarif_risks, (set(finding_sentences(overview)), numbered)

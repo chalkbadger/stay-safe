@@ -6,7 +6,6 @@ from tests.support import run_home
 
 
 CODEX_OPTION = "--dangerously-bypass-approvals-and-sandbox"
-TITLE = "This source can start an agent with its checks off."
 CONTEXT = ("When an agent starts with its checks off, its own settings and the account it runs under "
            "determine what it can reach.")
 INCIDENT = "monitor-1b7b58"
@@ -61,7 +60,7 @@ class SharedLaunchReportTests(DirectLaunchCase):
                     by_id = {risk["entry"]: risk for risk in risks}
                     for name, (identifier, position, tool, flag) in locations.items():
                         risk = by_id[identifier]
-                        self.assertEqual(risk["title"], TITLE)
+                        self.assertEqual(risk["title"], f"{position} `{name}` can start {tool} with checks off.")
                         self.assertIn(INCIDENT, risk["incidents"])
                         self.assertIn(f"{position} `{name}`", risk["explanation"])
                         self.assertIn(f"{tool} launch", risk["explanation"])
@@ -171,3 +170,29 @@ class SharedLaunchReportTests(DirectLaunchCase):
         self.assertNotIn("managed settings to turn off Claude Code's bypass mode.", markdown)
         self.assertIn(repair, markdown)
         self.assertEqual(self.scan_project("claude", "json").count(note), 2)
+
+    # Why: #1497
+    def test_a_claude_launch_after_codex_links_to_the_launch_incident(self):
+        (self.project / "package.json").write_text(json.dumps({"scripts": {
+            "first": f"codex {CODEX_OPTION} exec example",
+            "second": f"claude {CLAUDE_OPTION} -p example",
+        }}), encoding="utf-8")
+        for restricted in (False, True):
+            with self.subTest(user_restriction=restricted):
+                permissions = {"defaultMode": "default"}
+                if restricted:
+                    permissions["disableBypassPermissionsMode"] = "disable"
+                (self.home / ".claude/settings.json").write_text(json.dumps({"permissions": permissions}),
+                                                                 encoding="utf-8")
+                markdown = self.scan_project("claude", "markdown")
+                incident_block, = [block for block in markdown.split("\n\n---\n\n")
+                                   if f"[{INCIDENT}](" in block]
+                first = re.search(r"### Claude Code finding (\d+)", incident_block)
+                self.assertIsNotNone(first)
+                self.assertIn(f"Remove `{CODEX_OPTION}`", incident_block)
+                claude_block, = [block for block in markdown.split("\n\n---\n\n")
+                                 if f"Remove `{CLAUDE_OPTION}`" in block]
+                self.assertIn(f"[launch guidance](#claude-code-finding-{first[1]})", claude_block)
+                self.assertEqual("managed settings to turn off Claude Code's bypass mode." in claude_block,
+                                 not restricted)
+                self.assertEqual("Your user settings disable Claude Code bypass mode" in claude_block, restricted)

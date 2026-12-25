@@ -164,8 +164,7 @@ def launch_entries(source, path, found, *, scripts=False, instruction=False, tri
         yield {"id": matches[0][0], "source": source, "name": "agent launch",
                "kind": "instruction file" if instruction else "project launch",
                "observations": [evidence],
-               "facts": {PROJECT_LAUNCH.id: True, "launch_heading": heading, "launch_reference_note": reference_note,
-                         "launch_location": location,
+               "facts": {PROJECT_LAUNCH.id: True, "launch_heading": heading, "launch_location": location,
                          "launch_matches": matches}}
 
 
@@ -189,15 +188,13 @@ def describe_launch(risk, entry, *, user_bypass_disabled=False):
         context = ("Your user settings disable Claude Code bypass mode through "
                    "`permissions.disableBypassPermissionsMode` when those settings apply. "
                    "Stay-safe did not run this launch.")
-        explanation = f"{heading}{facts['launch_reference_note']} {context}"
+        explanation += f" {context}"
     elif claude:
         advice += " " + CLAUDE_BYPASS_CONTROL
     if len(matches) > 1:
         risk["related_entries"] = [identifier for identifier, _, _ in matches[1:]]
-    title = "This source requests a checks-off launch." if context else PROJECT_LAUNCH.explanation
-    risk.update(title=title, explanation=explanation, advice=advice,
-                _launch_context=context, _launch_heading=heading, _launch_location=facts["launch_location"],
-                _launch_reference_note=facts["launch_reference_note"], _launch_flags=", ".join(flags),
+    risk.update(title=heading, explanation=explanation, advice=advice,
+                _launch_context=context, _launch_flags=", ".join(flags),
                 _launch_repairs=repair, _claude_launch=claude and not user_bypass_disabled)
 
 

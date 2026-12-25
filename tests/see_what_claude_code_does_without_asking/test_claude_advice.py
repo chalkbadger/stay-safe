@@ -1,4 +1,5 @@
 import json
+import re
 import sys
 from unittest.mock import patch
 
@@ -539,8 +540,13 @@ class ClaudeAdviceTests(ConfigCase):
                 if fmt == "markdown":
                     findings = section(run.stdout, "Claude Code findings")
                     self.assertEqual(findings.count(version), 1)
-                    for source in ("settings-1", "settings-2"):
-                        self.assertIn(f"`{source}:permissions.defaultMode`", findings)
-                    self.assertIn("Earlier versions could use this file to select bypass.", findings)
+                    blocks = dict(re.findall(r"(?ms)^### Claude Code finding (\d+)\n(.*?)(?=^### |\Z)", findings))
+                    boundary, = [number for number, block in blocks.items() if version in block]
+                    self.assertIn("`settings-1:permissions.defaultMode`", blocks[boundary])
+                    project_block, = [block for block in blocks.values()
+                                      if "`settings-2:permissions.defaultMode`" in block]
+                    self.assertIn(f"See [finding {boundary}](#claude-code-finding-{boundary}) for the version limit.",
+                                  project_block)
+                    self.assertIn("Earlier versions could use this file to select bypass.", project_block)
                 else:
                     self.assertEqual(run.stdout.count(version), 2)

@@ -1025,7 +1025,7 @@ def markdown(report, files=None, *, launch_context=None):
             if remaining:
                 lead += f"\n\n**{remaining}**"
         if risk["rule"] == PROJECT_LAUNCH.id:
-            title = risk["_launch_heading"]
+            title = risk["title"]
             lead, how, step = launch_markdown(risk, number, first_launch, finding_target, risks)
         titles.append(title)
         citations = ", ".join(f"[{i}]({report['incident_links'][i]})" if i in report["incident_links"] else i

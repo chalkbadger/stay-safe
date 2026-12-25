@@ -2317,22 +2317,25 @@ def launch_access_markdown(reports):
 
 
 def launch_markdown(risk, number, first, target, risks):
-    lead = f"{risk['_launch_location']}.{risk['_launch_reference_note']}"
+    lead = risk["explanation"]
     previous = risks[:number - 1]
-    guide = first
+    bypass_guide = number
     if context := risk.get("_launch_context"):
-        guide = next((index for index, other in enumerate(previous, 1)
-                      if other.get("_launch_context") == context), number)
-        if guide == number:
-            lead += f" {context}"
+        bypass_guide = next((index for index, other in enumerate(previous, 1)
+                             if other.get("_launch_context") == context), number)
+        if bypass_guide != number:
+            lead = lead.removesuffix(f" {context}")
     how = FINDINGS[PROJECT_LAUNCH.id]["how"] if number == first else ""
-    step = f"*What to do:* {risk['_launch_repairs']} and scan again."
+    advice = risk["advice"]
     if risk.get("_claude_launch"):
-        guide = next((index for index, other in enumerate(previous, 1) if other.get("_claude_launch")), number)
-        if guide == number:
-            step += " " + CLAUDE_BYPASS_CONTROL
-    if guide != number:
-        step += f" See [launch guidance](#{target(guide)})."
+        bypass_guide = next((index for index, other in enumerate(previous, 1) if other.get("_claude_launch")), number)
+        if bypass_guide != number:
+            advice = advice.removesuffix(f" {CLAUDE_BYPASS_CONTROL}")
+    step = f"*What to do:* {advice}"
+    if first != number:
+        step += f" See [launch guidance](#{target(first)})."
+    if bypass_guide not in (first, number):
+        step += f" See [bypass guidance](#{target(bypass_guide)})."
     return lead, how, step
 
 
@@ -2386,7 +2389,7 @@ def markdown(report, files=None, *, launch_context=None):
         warnings = mcp_warnings.get(risk["entry"], ()) if risk["rule"] == "configured_program" else ()
         details, step = mcp_warning_details(warnings, report, step)
         headline = re.search(r"^\*\*(.+?)\*\*(?: |$)", lead)
-        titles.append(risk["_launch_heading"] if risk["rule"] == PROJECT_LAUNCH.id else
+        titles.append(risk["title"] if risk["rule"] == PROJECT_LAUNCH.id else
                       headline[1] if headline else lead)
         label = f" (`{source}`)" if len(read) > 1 else ""
         summary_step = step.replace(" " + HOOK_TERMINAL_SCOPE, "", 1)
