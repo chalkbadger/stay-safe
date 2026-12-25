@@ -36,7 +36,8 @@ NOT_CHECKED = [
     ("approval_policy", 'approval_policy = "untrusted"\nsandbox_mode = "read-only"\n', 1, 1, 0),
     ("sandbox_mode", 'approval_policy = "on-request"\nsandbox_mode = "bogus"\n', 1, 1, 0),
     ("sandbox_workspace_write", BASE + "[sandbox_workspace_write]\nextra = 1\n", 2, 1, 0),
-    ("shell_environment_policy", BASE + 'shell_environment_policy = { set = { A = "b" } }\n', 2, 1, 0),
+    ("shell_environment_policy", BASE + 'shell_environment_policy = { inherit = "none", set = { A = "b" } }\n',
+     2, 1, 0),
     ("mcp_servers", BASE + '[mcp_servers.demo]\ncommand = "demo"\nenv = { A = "b" }\n', 2, 1, 0),
     ("model_providers", BASE + '[model_providers.demo]\nauth = { command = "demo" }\n', 2, 1, 0),
     ("otel with headers_helper", BASE + '[otel]\nheaders_helper = ["x"]\n', 2, 1, 0),
@@ -184,7 +185,8 @@ class TopLevelCountTests(ConfigCase, ReportRuns):
 
     # Why: #1410
     def test_a_finding_counts_its_setting_as_interpreted_in_its_own_file_and_keeps_the_gap(self):
-        workspace = self.config('default_permissions = ":workspace"\n', "workspace.toml")
+        workspace = self.config('default_permissions = ":workspace"\n[permissions.other]\nextends = ":read-only"\n',
+                                "workspace.toml")
         unresolved = self.config('default_permissions = "missing"\n', "unresolved.toml")
         args = ("--config", str(workspace), "--config", str(unresolved))
         for fmt in ("markdown", "plain", "json"):
@@ -207,7 +209,7 @@ class TopLevelCountTests(ConfigCase, ReportRuns):
                     self.assertTrue(any(gap.startswith("config-2: Named permission profiles")
                                         for gap in report["inspection_gaps"]))
                     self.assertEqual(report["top_level_settings"], {
-                        "config-1": {"interpreted": 1, "not_checked": 0, "not_recognized": 0},
+                        "config-1": {"interpreted": 1, "not_checked": 1, "not_recognized": 0},
                         "config-2": {"interpreted": 0, "not_checked": 1, "not_recognized": 0},
                     })
                 else:
@@ -215,8 +217,15 @@ class TopLevelCountTests(ConfigCase, ReportRuns):
                     self.assertIn("Filesystem rules beyond ~/.ssh and ~/.aws", output)
                     self.assertIn("Stay-safe doesn't check permission profiles or what commands they allow.", output)
                     intro = introduction(output) if fmt == "markdown" else output
-                    for expected in (counts("config-1", 1, 1, 0, 0), counts("config-2", 1, 0, 1, 0)):
+                    for expected in (counts("config-1", 2, 1, 1, 0), counts("config-2", 1, 0, 1, 0)):
                         self.assertIn(expected if fmt == "markdown" else expected.replace("`", ""), intro)
+
+    # Why: #1410
+    def test_an_environment_inheritance_finding_counts_its_partially_checked_policy_as_interpreted(self):
+        report, text = self.scan(BASE + 'shell_environment_policy = { set = { A = "b" } }\n')
+        self.assert_finding(report, "environment_inheritance", "config-1:shell_environment_policy")
+        self.assertTrue(any("shell_environment_policy" in gap for gap in report["inspection_gaps"]))
+        self.assertIn(counts("config-1", 3, 3, 0, 0), introduction(text).split("\n\n"))
 
     # Why: #313
     def test_a_table_codex_cannot_load_counts_as_interpreted_when_no_not_checked_item_names_it(self):

@@ -131,7 +131,7 @@ class CodexWorkspaceWritesTests(ConfigCase, ReportRuns):
             self.assertIn(("config-1:default_permissions", [":read-only"]),
                           [(entry["id"], entry["observations"]) for entry in report["catalog"]])
 
-    # Why: #1297
+    # Why: #1297, #1410
     def test_credential_safe_settings_keep_the_workspace_write_finding_without_a_credential_finding(self):
         for profile in (CREDENTIAL_SAFE, CREDENTIAL_SAFE.replace(
                 'extends = ":workspace"', 'extends = "base"') + '\n[permissions.base]\nextends = ":workspace"\n'):
@@ -145,13 +145,13 @@ class CodexWorkspaceWritesTests(ConfigCase, ReportRuns):
                 finding, = findings
                 self.assertIn("setting `config-1:default_permissions`", finding)
                 self.assertIn(f"**{TITLE}**", finding)
-                self.assertIn(f"*What to do:* {BACKUPS}\n\n", finding)
+                self.assertIn(f"*What to do:* {PROFILE_BACKUPS}\n\n", finding)
                 result = self.run_cli(*args, "--format", "json")
                 self.assertEqual((result.returncode, result.stderr), (2, closing_line(result.stdout)))
                 report = json.loads(result.stdout)
                 self.assert_no_finding(report, "profile_credential_reads")
                 self.assert_finding(report, RULE, "config-1:default_permissions",
-                                    explanation=TITLE, advice=BACKUPS, incidents=[INCIDENT])
+                                    explanation=TITLE, advice=PROFILE_BACKUPS, incidents=[INCIDENT])
 
     # Why: #1297
     def test_read_only_unresolved_and_unhandled_workspace_profile_cases_omit_the_finding(self):

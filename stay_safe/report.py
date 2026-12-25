@@ -271,6 +271,10 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
             selected = entry["observations"][0]
             if selected in codex_permissions.BUILTINS:
                 risk["advice"] = credential_safe_profile(selected)
+        if risk["rule"] == WORKSPACE_WRITES.id and entry["name"] == "default_permissions":
+            risk["advice"] = "Keep backups and anything you can't lose outside folders commands can write to."
+            if entry["observations"] == [":workspace"]:
+                risk["advice"] += ' If you can work without workspace writes, set `default_permissions = ":read-only"`.'
         if entry["name"] in SYSTEM_REQUIREMENT_RULES:
             key, rejected, rule = SYSTEM_REQUIREMENT_RULES[entry["name"]]
             if risk["rule"] == rule and entry["observations"][0] == rejected:
@@ -322,6 +326,7 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
     if revision is None:
         gaps.append(GAP)
     unchecked = set(report_problems(gaps)[1])
+    finding_entries = {risk["entry"] for risk in risks}
     scope = [*SCOPE, goal_budget_scope(goal_budgets)]
     if instructions is not None:
         scope.append(codex_instructions.SCOPE)
@@ -333,7 +338,8 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
             **({"system_requirements": system_requirements} if system_requirements else {}),
             **({"project_instructions": instructions} if instructions is not None else {}),
             "file_inspection": "incomplete" if gaps else "complete for supported fields",
-            "top_level_settings": {source: top_level_counts(settings, unchecked) for source, settings in coverage.items()},
+            "top_level_settings": {source: top_level_counts(source, settings, unchecked, finding_entries)
+                                   for source, settings in coverage.items()},
             "catalog": [{k: v for k, v in entry.items() if k != "facts"} for entry in entries],
             **mcp_server_tests(entries),
             **mcp_server_withholding(entries, provenance["source_revision"]),
@@ -1908,10 +1914,13 @@ def network_scope_by_source(entries):
                     + ", ".join(names) + "." for source, names in servers.items()}
 
 
-def top_level_counts(settings, unchecked):
+def top_level_counts(source, settings, unchecked, finding_entries):
     counts = {"interpreted": 0, "not_checked": 0, "not_recognized": 0}
-    for recognized, named_by in settings.values():
-        counts["not_checked" if named_by & unchecked else "interpreted" if recognized else "not_recognized"] += 1
+    for name, (recognized, named_by) in settings.items():
+        if f"{source}:{config_name([name])}" in finding_entries:
+            counts["interpreted"] += 1
+        else:
+            counts["not_checked" if named_by & unchecked else "interpreted" if recognized else "not_recognized"] += 1
     return counts
 
 
