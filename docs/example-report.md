@@ -85,7 +85,7 @@ stay-safe checked every setting it supports in the files it read. What this repo
 - Whether connections work or what Codex allows at runtime. Stay-safe reads your settings from files and doesn't start Codex. Watch what Codex asks before it acts.
 - Private values such as commands, addresses and tokens are left out, but names like `github` are shown as written: names can identify a project or a person, so check them before sharing.
 - Managed policies are outside this scan.
-- Codex Goal token budget (`goals.max_goal_token_budget`): unset in the inspected settings. Stay-safe can't see whether your account has a spend limit.
+- Codex Goal token budget (`goals.max_goal_token_budget`): unset in inspected settings. Account spend limits aren't checked.
 
 [Full scope of this report](https://github.com/chalkbadger/stay-safe/blob/6c7c2cf9c6e13ceab83c6baafac9b0010b7907df/docs/report.md#full-scope)
 

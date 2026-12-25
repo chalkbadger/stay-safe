@@ -174,24 +174,20 @@ def system_policy_access(folder, gaps):
 def goal_budget_scope(budgets):
     observations = []
     for source, budget in budgets.items():
-        label = f"`{source}`" if len(budgets) > 1 else ""
         if budget is GOAL_BUDGET_UNREAD:
-            observation = f"{label} was not inspected" if label else NO_GOAL_SETTINGS
+            observation, labeled = NO_GOAL_SETTINGS, f"`{source}` was not inspected"
         elif budget is INVALID_GOAL_BUDGET:
-            observation = "invalid in the inspected settings"
-            if label:
-                observation = f"{label} is {observation}"
+            observation = "invalid in inspected settings"
+            labeled = f"`{source}` is {observation}"
         elif budget is None:
-            observation = "unset in the inspected settings"
-            if label:
-                observation = f"{label} is {observation}"
+            observation = "unset in inspected settings"
+            labeled = f"`{source}` is {observation}"
         else:
             observation = f"{budget:,} tokens configured"
-            if label:
-                observation = f"{label} has {observation}"
-        observations.append(observation)
+            labeled = f"`{source}` has {observation}"
+        observations.append(labeled if len(budgets) > 1 else observation)
     return (GOAL_BUDGET_SCOPE + (", ".join(observations) or NO_GOAL_SETTINGS)
-            + ". Stay-safe can't see whether your account has a spend limit.")
+            + ". Account spend limits aren't checked.")
 
 
 def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None,
@@ -1173,10 +1169,10 @@ GAPS = {
         "`shell_environment_policy.ignore_default_excludes` isn't true or false.",
         "Set `ignore_default_excludes` to `true` or `false`."),
     INVALID_GOAL_BUDGET_GAP: (
-        "**Not checked: the Codex Goal token budget.** Stay-safe left out the invalid value.",
-        "Replace the invalid setting with a `[goals]` table and `max_goal_token_budget = 250000` on the next line. "
-        "If the table already exists, "
-        "edit the entry there. Use an unquoted integer from 1 to 9,223,372,036,854,775,807 and rerun stay-safe."),
+        "**Not checked: the Codex Goal token budget.** Invalid value withheld.",
+        "Replace the setting with `[goals]` followed by `max_goal_token_budget = 250000` on the next line. "
+        "If the table exists, edit its entry. Use an unquoted integer from 1 to 9,223,372,036,854,775,807 "
+        "and rerun stay-safe."),
     "Configuration contains fields outside reader coverage; their values were withheld.": (
         "**Not checked: some settings in your config file.** Some settings in your config file aren't ones "
         "stay-safe reads, so it can't tell what they change. Their values are left out of this report.",

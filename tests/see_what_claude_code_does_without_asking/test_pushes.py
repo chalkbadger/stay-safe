@@ -52,7 +52,12 @@ class Pushes(ConfigCase):
                 elif output == "json":
                     risk, = self.pushes(json.loads(text))
                     text = risk["explanation"] + " " + risk["advice"]
-                self.assertIn(MERGE_AND_RELEASE_DECISION, text)
+                decision = MERGE_AND_RELEASE_DECISION
+                if output == "plain":
+                    decision = decision.replace("`", "")
+                elif output == "html":
+                    decision = re.sub(r"`([^`]+)`", r"<code>\g<1></code>", decision)
+                self.assertIn(decision, text)
                 self.assertIn(RELEASE_ASK, text)
                 self.assertNotIn(",,", text)
 

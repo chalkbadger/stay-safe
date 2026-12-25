@@ -1492,6 +1492,7 @@ Tests: [test_pushes.py](../tests/see_what_claude_code_does_without_asking/test_p
 - With auto mode and no release rule, I see in all five formats that a classifier decides whether Claude can publish a release, with advice to add `Bash(gh release create *)`. <!-- test_pushes.py::test_auto_mode_shows_the_release_decision_and_ask_rule_in_each_format -->
 - When my Markdown push or pull-request finding also covers releases, I see a short consequence linking to that finding in the Claude Code overview. <!-- test_pushes.py::test_push_and_release_title_and_body_in_markdown -->
 - I see that a classifier decides whether Claude can publish a release in the body of the combined Markdown finding. <!-- test_pushes.py::test_push_and_release_title_and_body_in_markdown -->
+- I see one Bash-rule caveat naming the uncovered GitHub actions. <!-- test_pushes.py::test_github_ask_limit_names_only_uncovered_actions_once -->
 - When my rules cover pushes and pull requests, the explanation and ask advice name only releases. <!-- test_pushes.py::test_push_and_pull_request_rules_leave_only_release_explanation_and_advice -->
 - When an ask or deny rule covers `gh release create`, I no longer see the release warning. <!-- test_pushes.py::test_covering_ask_or_deny_rules_clear_the_release_warning -->
 - With a narrower rule or an allow rule for release creation, I still see the release warning. <!-- test_pushes.py::test_narrow_or_unrelated_rules_leave_the_release_warning -->

@@ -1204,12 +1204,9 @@ AUTO_MODE_COMMANDS = {
     PUSHES: {
         PUSH_COMMAND: ("pushing", "each push",
                        git_command_alternative("a push", "push")),
-        PR_COMMAND: ("opening pull requests", "each new pull request",
-                     "a pull request opened another way, such as with `gh api` or from a script,"),
-        MERGE_COMMAND: ("merging pull requests", "each pull request merge",
-                        "a pull request merged another way, such as with `gh api` or from a script,"),
-        RELEASE_COMMAND: ("publishing releases", "each release",
-                          "a release published another way, such as with `gh api` or from a script,"),
+        PR_COMMAND: ("opening pull requests", "each new pull request", None),
+        MERGE_COMMAND: ("merging pull requests", "each pull request merge", None),
+        RELEASE_COMMAND: ("publishing releases", "each release", None),
     },
     DELETES: {
         "rm": ("deleting files with `rm`", "each `rm` command",
