@@ -365,7 +365,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             risk["interpretation_source"] = source_link(revision, MCP_READ_ONLY_CATALOG)
             continue
         if risk["rule"] == CREDENTIALS.id:
-            risk["explanation"], risk["advice"] = env_messages(entry["facts"])
+            risk["explanation"], risk["advice"] = env_messages(
+                entry["facts"], entry["source"] in settings_that_may_not_load)
         if risk["rule"] == MODEL_GATEWAY.id:
             name = entry["name"].removeprefix("env.")
             risk["explanation"] = (risk["explanation"].format(setting=f"`{name}`", tool="Claude Code") +
@@ -821,7 +822,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
 def append_finding_explanation(risk, settings_file_read, cloud):
     rule = risk["rule"]
     if rule in (INSTRUCTED_PUSHES.id, INSTRUCTED_DATABASE.id, INSTRUCTED_ENV_READS.id,
-                INSTRUCTED_EDITS.id, INSTRUCTED_DELETES.id, INSTRUCTED_NETWORK.id, HOSTS.id, CREDENTIALS.id,
+                INSTRUCTED_EDITS.id, INSTRUCTED_DELETES.id, INSTRUCTED_NETWORK.id, HOSTS.id,
                 "approved_mcp_tools", "network_access", "configured_program", "computer_use"):
         if "_decision" in risk:
             return

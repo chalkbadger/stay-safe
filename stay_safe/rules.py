@@ -95,7 +95,7 @@ CREDENTIAL_SERVICES = {
 
 
 CREDENTIALS = Rule("environment_credentials",
-                   "Claude Code settings put a credential into the environment of every command Claude runs.",
+                   "Claude Code settings store a credential in plain text under env.",
                    ("I36", "I23"))
 
 

@@ -493,45 +493,50 @@ def peer_risks(entry, sources, entries, scopes, files):
              "advice": advice}]
 
 
-def env_messages(facts):
+def env_messages(facts, may_not_load):
     def listed(names):
         return series([f"`{name}`" for name in names], " and ")
 
-    def pronoun(names):
-        return "it" if len(names) == 1 else "them"
-
     names = facts["names"]
+    scrub = facts["scrub"]
+    them = "it" if len(names) == 1 else "them"
+    storage = (f"Claude can expose {listed(names)} by reading this settings file, "
+               f"where `env` stores {them} in plain text.")
     kept = [name for name in names if name in SCRUB_KEEPS]
     removable = [name for name in names if name not in SCRUB_KEEPS]
-    them = pronoun(names)
-    move = (f"To keep commands from getting {them}, remove {them} from `env` and supply "
-            f"{'it' if len(names) == 1 else 'each'} only to the command that needs it.")
-    if facts["scrub"] and removable and kept:
-        title = (f"Every command Claude runs, and every program it starts, gets {listed(kept)} from `env` in this "
-                 f"file, and gets {listed(removable)} unless the credential scrub recognizes {pronoun(removable)}, "
-                 "so Claude can use or print them without asking.")
-    elif facts["scrub"] and removable:
-        title = (f"Claude Code passes {listed(names)} from `env` in this file to the programs it starts unless its "
-                 f"credential scrub recognizes {them}, so Claude could use or print {them} without asking.")
-    else:
-        title = (f"Every command Claude runs, and every program it starts, gets {listed(names)} from `env` in this "
-                 f"file, so Claude can use or print {them} without asking.")
-    if facts["scrub"]:
-        parts = [f"`{ENV_SCRUB}` is on in this `env`. It removes credentials it recognizes by name or by the shape "
-                 "of their value from Bash commands, hooks and stdio MCP servers, and leaves GitHub tokens and proxy "
-                 "settings in place."]
+    if scrub:
+        removed = [name for name in removable if name in claude.SCRUB_REMOVES]
+        uncertain = [name for name in removable if name not in claude.SCRUB_REMOVES]
+        command = (f"`{ENV_SCRUB}` is on in this `env`. It removes credentials it recognizes by name or by the "
+                   "shape of their value from Bash commands, hooks and stdio MCP servers, and leaves GitHub tokens "
+                   "and proxy settings in place.")
+        if removed:
+            command += f" It removes {listed(removed)} from those subprocesses."
         if kept:
-            parts.append(f"It leaves {listed(kept)} in place, so commands still get {pronoun(kept)}.")
-        if removable:
-            parts.append(f"It removes {listed(removable)} only when it recognizes {pronoun(removable)}, and "
-                         "stay-safe doesn't read values.")
-        return title, " ".join(parts + [move])
-    advice = move
-    if removable:
-        advice += (f" Or set `{ENV_SCRUB}` to `1` in `env`, so Claude Code removes credentials it recognizes by name "
-                   "or by the shape of their value from Bash commands, hooks and stdio MCP servers")
-        advice += f"; it leaves {listed(kept)} in place." if kept else "."
-    return title, advice
+            command += f" It leaves {listed(kept)} in place, so commands still get {'it' if len(kept) == 1 else 'them'}."
+        if uncertain:
+            pronoun = "it" if len(uncertain) == 1 else "them"
+            command += f" It removes {listed(uncertain)} only when it recognizes {pronoun}."
+    else:
+        command = (f"Every command Claude runs, and every program it starts, gets {listed(names)} from `env`, "
+                   f"so Claude can use or print {them} without asking.")
+    if may_not_load:
+        command = f"If Claude Code loads this file, {command[0].lower()}{command[1:]}"
+    advice = f"Remove {listed(names)} from `env`."
+    others = [name for name in names if name != "ANTHROPIC_API_KEY"]
+    if "ANTHROPIC_API_KEY" in names:
+        advice += " Set `apiKeyHelper` to a command that retrieves the Anthropic key from outside this file."
+        if others:
+            advice += " Supply each other credential only to the program that needs it."
+    else:
+        advice += (" Supply it only to the program that needs it." if len(names) == 1
+                   else " Supply each credential only to the program that needs it.")
+    if not scrub and removable:
+        advice += (f" To limit what commands inherit, set `{ENV_SCRUB}` to `1` in `env`. It strips recognized "
+                   "credentials from Bash commands, hooks and stdio MCP servers.")
+        if kept:
+            advice += f" It leaves {listed(kept)} in place."
+    return f"{storage} {command}", advice
 
 
 FALLBACK_ADVICE = ("Where every machine using these settings supports the sandbox, set `sandbox.failIfUnavailable` "

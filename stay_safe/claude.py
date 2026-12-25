@@ -1587,8 +1587,7 @@ class SettingsReader(Reader):
         for name in sorted(endpoints):
             self.add(["env", name], "setting", ["configured"], {MODEL_GATEWAY.id: True})
         scrub = table.get(ENV_SCRUB) == "1"
-        names = sorted(name for name in table if name.upper() in ENV_CREDENTIALS
-                       and not (scrub and name in SCRUB_REMOVES))
+        names = sorted(name for name in table if name.upper() in ENV_CREDENTIALS)
         if names:
             self.add(["env"], "setting", [f"names: {', '.join(names)}", *([f"{ENV_SCRUB}: 1"] if scrub else [])],
                      {CREDENTIALS.id: True, "names": names, "scrub": scrub})
