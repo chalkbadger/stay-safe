@@ -395,6 +395,13 @@ The finding describes the mode set in the scanned file. The active session's per
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+mcp_read_only_warning+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+mcp_read_only_warning)
 
+## mcp_package_advisory
+
+- Settings: [Codex MCP package findings](../harnesses/codex.md#mcp-package-findings) and [local MCP package advisory input](usage.md#check-local-mcp-package-advisories)
+- Incidents: The finding cites the source in the selected advisory.
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+mcp_package_advisory+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+mcp_package_advisory)
+
 ## destructive_tools
 
 - Settings: [Codex meanings](../harnesses/codex.md) rows `apps._default.destructive_enabled`, `apps._default.enabled`, `apps.*.default_tools_enabled`, `apps._default.default_tools_enabled`, `apps.*.default_tools_approval_mode`, `apps.*.enabled_tools`, `apps.*.tools.*.enabled`, `apps.*.destructive_enabled`, `apps.*.links`, `apps.*.approvals_reviewer`

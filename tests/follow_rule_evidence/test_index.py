@@ -186,7 +186,9 @@ class RuleIndexTests(ConfigCase):
                 self.assertEqual(INCIDENT.findall(always), list(rule.incidents),
                                  f'{rule.id} incidents differ from the rule')
                 links = LINK.findall(line)
-                if rule == CLAUDE_RELEASE_ADVISORY:
+                if rule.id == 'mcp_package_advisory':
+                    self.assertEqual(line, 'The finding cites the source in the selected advisory.')
+                if rule == CLAUDE_RELEASE_ADVISORY or rule.id == 'mcp_package_advisory':
                     self.assertEqual(links, [])
                 else:
                     self.assertTrue(links, f'{rule.id} links no incidents')
