@@ -103,7 +103,8 @@ def sandbox_mode_change(source, entries, gaps, discovered_files, project_unread,
                     f"keeps Bash blocked, including sandboxed commands.{override_check}")
     if auto == "unset":
         if sandbox_default_noted:
-            return override_check
+            return (" Before switching to default, check .claude/settings.local.json, --settings and managed settings "
+                    "for sandbox.autoAllowBashIfSandboxed overrides.")
         subject = "The settings checked omit" if len(sources) > 1 else "This file omits"
         return (f" {subject} sandbox.autoAllowBashIfSandboxed. If the settings checked apply, switching to default "
                 "can still leave eligible sandboxed Bash commands running without a prompt before v2.1.324. "
