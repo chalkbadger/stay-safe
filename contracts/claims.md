@@ -2024,6 +2024,12 @@ Tests: [tests/see_project_launches_with_checks_off/](../tests/see_project_launch
 - The scan reads the named shell script and leaves an unreferenced script unopened. `test_referenced_scripts.py::test_scan_reads_referenced_files_without_opening_unreferenced_scripts`
 - In a report with package, recipe, referenced script and instruction launches, I see one sentence about what the launched agent can reach. Removing the last flagged option clears the final finding and that sentence. `test_shared_launch_report.py::test_shared_launch_context_and_each_location_clear_as_options_are_removed`
 - I see one finding with both repairs when two checks-off options share a location. `test_shared_launch_report.py::test_two_options_on_one_line_share_a_location_with_both_repairs`
+- A VS Code folder-open task gives the location and repair of its literal launch. Removing the flag or making the task manual clears its finding. `test_editor_and_git_hooks.py::test_folder_open_shell_and_process_tasks_show_the_launch_and_clear_after_edits`
+- A local Git hooks path takes precedence over the default. Executable hooks and conventional Husky candidates give the launch location and repair with activation left unchecked. `test_editor_and_git_hooks.py::test_local_hook_path_overrides_default_and_husky_candidates_keep_their_qualification`
+- A shell script referenced from both a folder-open task and a Git hook gives one finding, and a further reference gives an inspection gap. `test_editor_and_git_hooks.py::test_task_and_hook_follow_one_local_shell_reference_and_group_shared_locations`
+- Identified unreadable or unsupported task and hook inputs give scoped inspection gaps. `test_editor_and_git_hooks.py::test_identified_unreadable_or_unsupported_inputs_give_scoped_gaps`
+- Git config includes and worktree pointers leave hook selection unchecked. `test_editor_and_git_hooks.py::test_includes_and_worktree_pointers_leave_hook_selection_unchecked`
+- Linked task files and Git hook directories give scoped inspection gaps without revealing link targets. `test_editor_and_git_hooks.py::test_linked_hook_directory_and_task_inputs_are_named_without_following_the_links`
 
 ## [see_what_the_sandbox_stops] I see what my sandbox actually stops.
 Issue: https://github.com/chalkbadger/stay-safe/issues/795

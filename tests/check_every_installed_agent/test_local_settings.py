@@ -31,13 +31,19 @@ class LocalSettingsTests(ConfigCase):
         folder.mkdir(exist_ok=True)
         (folder / "settings.local.json").write_text('{"permissions":{"allow":["Bash(private-content)"]}}')
 
-    def check(self, root, *roles, args=("--agent", "claude")):
+    def check(self, root, *roles, args=("--agent", "claude"), project_hook_gap=False):
         run = run_home(self.home, *args, "--format", "json", cwd=root)
         self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)) if roles else (0, ""))
         result = json.loads(run.stdout)
         self.assertEqual(result["risks"], [])
         gaps = result["inspection_gaps"]
-        self.assertEqual(len(gaps), len(roles), gaps)
+        hook_gaps = [gap for gap in gaps if gap.startswith("Project launch check for `")]
+        if project_hook_gap:
+            hook_gap, = hook_gaps
+            self.assertIn(".git`: Git metadata indirection is outside this check.", hook_gap)
+        else:
+            self.assertEqual(hook_gaps, [])
+        self.assertEqual(len(gaps), len(roles) + project_hook_gap, gaps)
         for role in roles:
             self.assertTrue(any(role in gap and "settings.local.json" in gap for gap in gaps), gaps)
         return gaps
@@ -84,7 +90,7 @@ class LocalSettingsTests(ConfigCase):
         wt = self.home / "private-linked-tree"
         self.git(self.repo, "worktree", "add", "--detach", str(wt))
         self.local(self.repo)
-        self.check(wt, "main checkout")
+        self.check(wt, "main checkout", project_hook_gap=True)
         checkout = copy_checkout(self.root / "scanner")
         script = """
 import os
@@ -118,9 +124,9 @@ with patch.object(sys.stdout, "isatty", return_value=True):
     # Why: #331
     def test_uncertain_location_keeps_the_starting_copy_visible(self):
         (self.repo / ".git").write_text("gitdir: missing\n")
-        self.check(self.sub, "could not")
+        self.check(self.sub, "could not", project_hook_gap=True)
         self.local(self.sub)
-        self.check(self.sub, "could not", "was not inspected")
+        self.check(self.sub, "could not", "was not inspected", project_hook_gap=True)
 
     # Why: #602, #1282
     def test_unread_root_or_unknown_location_withholds_sandbox_and_mode_messages(self):

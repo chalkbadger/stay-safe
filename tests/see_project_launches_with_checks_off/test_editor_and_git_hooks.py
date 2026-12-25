@@ -26,6 +26,9 @@ class EditorAndGitHookTests(DirectLaunchCase):
 
     # Why: #1467
     def test_folder_open_shell_and_process_tasks_show_the_launch_and_clear_after_edits(self):
+        self.git_metadata()
+        subfolder = self.project / "subfolder"
+        subfolder.mkdir()
         fixture = f'''{{
   // Task commands are scanner data.
   "tasks": [
@@ -47,6 +50,8 @@ class EditorAndGitHookTests(DirectLaunchCase):
                 findings = self.findings(agent)
                 self.assertCountEqual([item["entry"] for item in findings],
                                       [f"project-{TASKS}:launch-1", f"project-{TASKS}:launch-2"])
+                self.assertCountEqual([item["entry"] for item in self.findings(agent, cwd=subfolder)],
+                                      [f"project-../{TASKS}:launch-1", f"project-../{TASKS}:launch-2"])
                 markdown = self.scan_project(agent, "markdown")
                 for finding, line, tool, option in zip(findings, (4, 7), ("Claude Code", "Codex"),
                                                        (CLAUDE_OPTION, CODEX_OPTION)):
@@ -81,6 +86,7 @@ class EditorAndGitHookTests(DirectLaunchCase):
             with self.subTest(agent=agent):
                 self.git_metadata()
                 self.put(local, contents, executable=True)
+                self.put(husky, contents)
                 self.assertCountEqual([item["entry"] for item in self.findings(agent)],
                                       [f"project-{default}:launch-1", f"project-{husky}:launch-1"])
                 self.git_metadata('[CoRe]\n hooksPath = "local hooks" # local choice\n')
@@ -98,6 +104,8 @@ class EditorAndGitHookTests(DirectLaunchCase):
                 self.put(local, contents.replace(CLAUDE_OPTION, ""), executable=True)
                 remaining, = self.findings(agent)
                 self.assertEqual(remaining["entry"], f"project-{husky}:launch-1")
+                self.put(husky, contents.replace(CLAUDE_OPTION, ""))
+                self.assertEqual(self.findings(agent), [])
 
     # Why: #1467
     def test_task_and_hook_follow_one_local_shell_reference_and_group_shared_locations(self):
@@ -137,7 +145,7 @@ class EditorAndGitHookTests(DirectLaunchCase):
                 report = self.scan_project(agent, "markdown", status=2)
                 self.assertRegex(report, r"Not checked[^\n]*`\.vscode/tasks\.json`[^\n]*tasks\[0\]")
                 self.assertRegex(report, r"Not checked[^\n]*`\.git/config`[^\n]*core\.hooksPath")
-                self.assertNotIn("Not checked: project launch check for `.git/hooks/pre-commit`", report)
+                self.assertNotRegex(report, r"Not checked[^\n]*`\.git/hooks/pre-commit`")
                 self.git_metadata(b"\xff")
                 report = self.scan_project(agent, "markdown", status=2)
                 self.assertRegex(report, r"Not checked[^\n]*`\.git/config`")
@@ -146,7 +154,7 @@ class EditorAndGitHookTests(DirectLaunchCase):
     def test_includes_and_worktree_pointers_leave_hook_selection_unchecked(self):
         contents = f"#!/bin/sh\nclaude {CLAUDE_OPTION}\n"
         self.put(".git/hooks/pre-commit", contents, executable=True)
-        included = self.put("extras.config", "[core]\n hooksPath = extra\n")
+        self.put("extras.config", "[core]\n hooksPath = extra\n")
         self.put("extra/pre-commit", contents, executable=True)
         for agent in ("codex", "claude"):
             with self.subTest(agent=agent):
@@ -156,10 +164,34 @@ class EditorAndGitHookTests(DirectLaunchCase):
                                  r"Not checked[^\n]*`\.git/config`[^\n]*include")
         original = self.project / ".git"
         original.rename(self.project / "metadata")
-        self.put(".git", "gitdir: metadata\n")
-        included.unlink()
+        for target in ("metadata", "missing-metadata"):
+            self.put(".git", f"gitdir: {target}\n")
+            for agent in ("codex", "claude"):
+                with self.subTest(agent=agent, target=target):
+                    self.assertEqual(self.findings(agent, status=2), [])
+                    self.assertRegex(self.scan_project(agent, "markdown", status=2),
+                                     r"Not checked[^\n]*`\.git`[^\n]*indirection")
+
+    # Why: #1467
+    def test_linked_hook_directory_and_task_inputs_are_named_without_following_the_links(self):
+        outside = self.root / SOURCE_MARKER
+        outside.mkdir()
+        (outside / "pre-commit").write_text(f"#!/bin/sh\nclaude {CLAUDE_OPTION}\n", encoding="utf-8")
+        (outside / "tasks.json").write_text(json.dumps({"tasks": [{
+            "type": "shell", "command": f"claude {CLAUDE_OPTION}", "runOptions": {"runOn": "folderOpen"},
+        }]}), encoding="utf-8")
+        self.git_metadata("[core]\n hooksPath = linked-hooks\n")
+        (self.project / ".vscode").mkdir()
+        try:
+            (self.project / "linked-hooks").symlink_to(outside, target_is_directory=True)
+            (self.project / TASKS).symlink_to(outside / "tasks.json")
+        except OSError as error:
+            if os.name != "nt" or error.winerror != 1314:
+                raise
+            self.skipTest(str(error))
         for agent in ("codex", "claude"):
             with self.subTest(agent=agent):
                 self.assertEqual(self.findings(agent, status=2), [])
-                self.assertRegex(self.scan_project(agent, "markdown", status=2),
-                                 r"Not checked[^\n]*`\.git`[^\n]*indirection")
+                report = self.scan_project(agent, "markdown", status=2)
+                self.assertRegex(report, r"Not checked[^\n]*`linked-hooks`")
+                self.assertRegex(report, r"Not checked[^\n]*`\.vscode/tasks\.json`")
