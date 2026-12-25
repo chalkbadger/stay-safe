@@ -248,7 +248,7 @@ def scan_bytecode_cache(module_name):
     warm_imports = "import sys; sys.path.append(sys.argv[1]); import unittest.mock; import stay_safe.cli"
     subprocess.run(
         [sys.executable, "-I", "-S", "-X", f"pycache_prefix={cache_dir.name}", "-c", warm_imports, str(ROOT)],
-        cwd=cache_dir.name, check=True,
+        cwd=cache_dir.name, check=True, timeout=60,
     )
     return cache_dir
 
