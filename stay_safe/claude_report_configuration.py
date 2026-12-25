@@ -24,11 +24,11 @@ from .instructions import (
     within as path_within,
 )
 from .rules import (
-    BROAD_WRITES, LEGACY_MANAGED_SETTINGS, MANAGED_SETTINGS_MODE, PROJECT_MEMORY, TRUST_INCIDENT,
+    BACKGROUND_BYPASS, BROAD_WRITES, LEGACY_MANAGED_SETTINGS, MANAGED_SETTINGS_MODE, PROJECT_MEMORY, TRUST_INCIDENT,
     USER_MANAGED_SETTINGS,
 )
 from pathlib import Path
-from .claude_report_connections import MCP_DECISION, MCP_SERVER_PATTERNS, MCP_TOGGLE, WORDS
+from .claude_report_connections import bypass_turned_off, MCP_DECISION, MCP_SERVER_PATTERNS, MCP_TOGGLE, WORDS
 from .claude_report_context import (
     ALLOW_READ_REPAIR, ALLOW_WRITE_REPAIR, AUTO_START, BUILT_IN_MODE, CHECK_MODE, DATABASE_COMMAND_SCOPE,
     DATABASE_MCP_SCOPE, from_mcp_file, LOCAL_GAPS, LOCAL_LOCATION_GAP,
@@ -579,6 +579,35 @@ UNLOADED_SETTINGS_NOTE = ("Claude Code doesn't load {} for sessions started here
 
 def managed_path_label(path):
     return "".join(char if char.isprintable() else ascii(char)[1:-1] for char in str(path).replace("`", "\\x60"))
+
+
+MANAGED_BACKGROUND_BYPASS_GAP = "Managed background bypass: Check the bypass settings with your administrator."
+
+
+def background_bypass_risk(entries, scopes, user_location, documents, gaps, *, settings_that_may_not_load):
+    setting = claude.BYPASS_ACCEPTANCE
+    user = next((source for source, scope in scopes.items() if scope == "user"), None)
+    user_accepts = (user not in settings_that_may_not_load
+                    and entries.get(f"{user}:{setting}", {}).get("observations") == ["true"])
+    user_warning = user_accepts and not bypass_turned_off(entries, (user,))
+    for document in documents:
+        if document.source == claude.MANAGED_MCP_SOURCE:
+            continue
+        data = document.data or {}
+        permissions = data.get("permissions")
+        if ((document.gap and user_warning) or setting in data
+                or (isinstance(permissions, dict) and claude.BYPASS_DISABLE in permissions)):
+            gaps.append(MANAGED_BACKGROUND_BYPASS_GAP)
+            return None
+    if not user_warning:
+        return None
+
+    rule = BACKGROUND_BYPASS
+    advice = (f"Remove `{setting}` or set it to `false` in {user_location}. To turn off bypass mode, "
+              f'set `permissions.{claude.BYPASS_DISABLE}` to `"{claude.BYPASS_DISABLED}"` in {user_location}.')
+    return {"rule": rule.id, "entry": f"{user}:{setting}", "title": "Background bypass accepted.",
+            "explanation": rule.explanation, "configured_evidence": ["true"],
+            "advice": advice, "incidents": list(rule.incidents)}
 
 
 def managed_mode_words(causes, is_folder, *, folder_action="could add or replace policy files under this folder"):

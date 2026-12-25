@@ -147,7 +147,7 @@ def mcp_exception(user_bypass, unread, entries, scopes):
 
 
 def bypass_turned_off(entries, scopes):
-    return any((entry := entries.get(f"{source}:permissions.disableBypassPermissionsMode"))
+    return any((entry := entries.get(f"{source}:permissions.{claude.BYPASS_DISABLE}"))
                and not entry.get("state_note") for source in scopes)
 
 

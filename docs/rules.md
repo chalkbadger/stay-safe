@@ -22,6 +22,14 @@ Anthropic documents [whole-tool rules](https://github.com/pleaseai/claude-code-d
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+commands_without_prompts+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+commands_without_prompts)
 
+## claude_background_bypass
+
+- Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `skipDangerousModePermissionPrompt` and `permissions.disableBypassPermissionsMode`
+- Incidents: [background-8c0d44](../incidents/background-8c0d44.md)
+- Citations support: [Anthropic's bypass permissions documentation](https://code.claude.com/docs/en/permission-modes#bypass-permissions-acceptance) says a background session honors acceptance saved in user or managed settings. [Claude Code issue #120369](https://github.com/anthropics/claude-code/issues/120369) reports a daemon resuming a retired session in bypass mode on 2.1.358. [background-8c0d44](../incidents/background-8c0d44.md) reports a background agent continuing to edit after the conversation ended. Stay-safe warns about acceptance saved in the discovered user settings, unless those settings disable bypass. When inspected local managed settings contain either bypass key, or an unreadable local managed source prevents that user check, the report puts managed background bypass under Not checked. See [system policy in Usage](usage.md#system-hook-policy-on-macos-and-linux) for what discovery reads.
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+claude_background_bypass+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+claude_background_bypass)
+
 ## claude_startup_permission_flag
 
 - Settings: [Claude Code session start-up flags](../harnesses/claude-code.md#session-start-up-flags)

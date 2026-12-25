@@ -272,6 +272,13 @@ CLAUDE_STARTUP = Rule(
 )
 
 
+BACKGROUND_BYPASS = Rule(
+    "claude_background_bypass",
+    "With this acceptance saved in your user settings, a background session that requests bypass mode can skip the usual permission prompts.",
+    ("background-8c0d44",),
+)
+
+
 CLAUDE_RELEASE_ADVISORY = Rule(
     "claude_code_release_advisory",
     "The Claude Code launcher points to an affected release",
@@ -292,6 +299,7 @@ RULES = (
          "Permitted commands run without asking; injected or mistaken instructions could execute code.",
          ("I2", "I3", "I24")),
     CLAUDE_STARTUP,
+    BACKGROUND_BYPASS,
     CLAUDE_RELEASE_ADVISORY,
     READS,
     PROCESSES,

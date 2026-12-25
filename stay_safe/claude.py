@@ -37,6 +37,9 @@ OTHER_DOCUMENTED_PERMISSIONS = {"additionalDirectories", "blockWritesOutsideWork
 PERMISSION_RULE_PLACEMENT = ("Claude Code ignores rules here, so they have no effect. Put rules in "
                              "`permissions.allow`, `permissions.ask` or `permissions.deny` as `Tool(pattern)`, "
                              "for example `Read(./.env.local)`.")
+BYPASS_DISABLE = "disableBypassPermissionsMode"
+BYPASS_DISABLED = "disable"
+BYPASS_ACCEPTANCE = "skipDangerousModePermissionPrompt"
 BYPASS_DISABLE_INVALID = ('permissions.disableBypassPermissionsMode should be "disable"; stay-safe skipped it.')
 SKIP_PROMPT_INVALID = "skipDangerousModePermissionPrompt should be true or false; stay-safe skipped it."
 SANDBOX = {"enabled", "autoAllowBashIfSandboxed", "allowUnsandboxedCommands", "failIfUnavailable", "network",
@@ -1458,11 +1461,11 @@ class SettingsReader(Reader):
                 self.add([DISABLE_WORKFLOWS], "setting", [str(value).lower()])
         self.auto_memory(data)
         env_read = self.environment(data)
-        skip_read = self.scope == "user" and "skipDangerousModePermissionPrompt" in data
+        skip_read = self.scope == "user" and BYPASS_ACCEPTANCE in data
         if skip_read:
-            value = data["skipDangerousModePermissionPrompt"]
+            value = data[BYPASS_ACCEPTANCE]
             if boolean(value):
-                self.add(["skipDangerousModePermissionPrompt"], "setting", [str(value).lower()], {})
+                self.add([BYPASS_ACCEPTANCE], "setting", [str(value).lower()], {})
             else:
                 self.gap(SKIP_PROMPT_INVALID)
         resolve(self.entries, False, http_inputs=self.http_inputs)
@@ -1470,7 +1473,7 @@ class SettingsReader(Reader):
                   - PREFERENCES - PROGRAM_SETTINGS - {MEMORY_ENABLED, MEMORY_DIRECTORY, DISABLE_WORKFLOWS}
                   - ({"env"} if env_read else set())
                   - ({AUTO_CONTINUE} if isinstance(data.get(AUTO_CONTINUE), bool) else set())
-                  - ({"skipDangerousModePermissionPrompt"} if skip_read else set()))
+                  - ({BYPASS_ACCEPTANCE} if skip_read else set()))
         if remote_control_overrides is not None and REMOTE_CONTROL in others:
             value = data[REMOTE_CONTROL]
             if not (self.scope == "user" and value is True):
@@ -1614,9 +1617,9 @@ class SettingsReader(Reader):
                      {"commands_without_prompts": mode == "bypassPermissions" and not self.cloud})
             if mode == "auto":
                 self.gap(AUTO_MODE_GAP)
-        if "disableBypassPermissionsMode" in table:
-            if table["disableBypassPermissionsMode"] == "disable":
-                self.add(["permissions", "disableBypassPermissionsMode"], "setting", ["disable"], {})
+        if BYPASS_DISABLE in table:
+            if table[BYPASS_DISABLE] == BYPASS_DISABLED:
+                self.add(["permissions", BYPASS_DISABLE], "setting", [BYPASS_DISABLED], {})
             else:
                 self.gap(BYPASS_DISABLE_INVALID)
         self.monitor_allows = set()

@@ -61,7 +61,7 @@ from .claude_report_sandbox import (
     socket_risks, unread_settings, whole_bash_deny,
 )
 from .claude_report_configuration import (
-    auto_continue, auto_memory, CLOUD_CONTEXT, CLOUD_SCOPE, COMPUTER_USE_ADVICE, computer_use_headline,
+    auto_continue, auto_memory, background_bypass_risk, CLOUD_CONTEXT, CLOUD_SCOPE, COMPUTER_USE_ADVICE, computer_use_headline,
     explain_workspace_trust, gap_blocks, INHERITED_CREDENTIALS_INCIDENT, managed_access_risk,
     MANAGED_HELPER_LIMIT, managed_policy_markdown, managed_policy_report, MANAGED_POLICY_SCOPE,
     MCP_HIGHER_PARENTS_UNCHECKED, MCP_PARENT_GAP, MCP_PARENT_UNCHECKED, MCP_PARENTS_UNKNOWN,
@@ -704,6 +704,11 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                                 f"folder and select the file with {inline_command}. {markdown_link}")
         else:
             report_scope.append(local_copy_advice["markdown"])
+    if discovered and not cloud and (
+        background_bypass := background_bypass_risk(by_id, source_scopes, user_settings_location, documents, gaps,
+                                                   settings_that_may_not_load=settings_that_may_not_load)
+    ):
+        risks.append(background_bypass)
     managed_policy = {}
     if resolution is not None:
         if windows_policy:
