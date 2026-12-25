@@ -163,6 +163,7 @@ the JSON report keeps its own order.
 | 2 | Command approvals and file access | `external_instruction_import` |
 | 2 | Command approvals and file access | `hidden_instruction_text` |
 | 2 | Command approvals and file access | `unreviewed_program_instruction` |
+| 2 | Command approvals and file access | `project_checks_off_launch` |
 | 2 | Command approvals and file access | `project_auto_memory_directory` |
 | 2 | Command approvals and file access | `forked_skill_hooks` |
 | 2 | Command approvals and file access | `auto_mode_peer_messages` |
@@ -303,6 +304,7 @@ The report's "can't see" section summarizes these limits. In full
   unset when readable settings omit the budget and distinguishes unavailable settings from an invalid
   value. Stay-safe can't see whether your account has a spend limit.
   See [the setting's meaning](../harnesses/codex.md#goal-token-budget).
+- During project discovery, the [direct launch check](rules.md#project_checks_off_launch) matches direct invocations of the supported clients. It leaves command wrappers, script references and shell expressions unchecked.
 - Connection reachability, authentication, active tools and effective permissions are not tested.
 - Codex’s [model gateway finding](rules.md#model_gateway) describes the provider selection in the scanned file. It does not verify the endpoint Codex uses at runtime.
 - For recorded Claude Code trust marks, discovery counts confirmed missing paths using only filesystem metadata. It checks up to 128 marked paths, skips ambiguous paths and symbolic links, and reports incomplete checks without exposing the paths.

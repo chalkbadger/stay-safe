@@ -158,10 +158,13 @@ class Pushes(ConfigCase):
         home = agent_home(self.root, claude=json.dumps({"permissions": {"ask": [RELEASE_ASK]}}))
         run = run_home(home, "--agent", "claude", cwd=self.root)
         self.assertEqual(run.returncode, 0, run.stderr)
-        self.assertIn("0 things not checked.", run.stdout)
+        self.assertIn("1 thing not checked.", run.stdout)
+        self.assertIn("Scripts started in auto mode", section(run.stdout, "Claude Code not checked"))
         self.assertIn("docs/report.md#full-scope)", section(run.stdout, "What the Claude Code report can't see"))
         data = run_home(home, "--agent", "claude", "--format", "json", cwd=self.root)
-        for scope in (" ".join(json.loads(data.stdout)["scope"]), " ".join(full_scope().split())):
+        report = json.loads(data.stdout)
+        self.assertEqual(report["inspection_gaps"], [])
+        for scope in (" ".join(report["scope"]), " ".join(full_scope().split())):
             self.assertIn("push, open or merge pull requests, publish releases", scope)
         self.assertNotIn("Cloud sessions, including cloud threads", run.stdout)
 

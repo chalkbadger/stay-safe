@@ -160,8 +160,11 @@ class ClaudeSettingsTests(ConfigCase):
                 self.assertIn("If you want to choose a mode in this file", setup)
                 self.assertIn("set `permissions.defaultMode`", setup)
                 self.assertIn("`default`", setup)
-                self.assertEqual(section(run.stdout, "Claude Code not checked"),
-                         "stay-safe checked every Claude Code setting it supports in the files it read.")
+                gaps = section(run.stdout, "Claude Code not checked")
+                if selected:
+                    self.assertEqual(gaps, "stay-safe checked every Claude Code setting it supports in the files it read.")
+                else:
+                    self.assertIn("Scripts started in auto mode", gaps)
                 data = run_home(home, *args, "--format", "json", cwd=folder.parent)
                 self.assertEqual((data.returncode, data.stderr), (0, ""))
                 note, = [item for item in json.loads(data.stdout)["catalog"]
@@ -217,7 +220,7 @@ class ClaudeSettingsTests(ConfigCase):
                     self.assertIn("override", gap)
                 else:
                     self.assertEqual(report["inspection_gaps"], [])
-                    self.assertEqual(gaps, "stay-safe checked every Claude Code setting it supports in the files it read.")
+                    self.assertIn("Scripts started in auto mode", gaps)
                 self.assertFalse(any(entry["name"] == "permissions.defaultMode" for entry in report["catalog"]))
 
     # Why: #273

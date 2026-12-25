@@ -491,8 +491,9 @@ class UnsandboxedReads(ConfigCase):
             with self.subTest(user=user):
                 run = self.scan(user)
                 self.assertEqual(run.returncode, 2 if user is None else 0, run.stderr)
-                self.assertIn(f"{1 if user is None else 0} thing"
-                              f"{'' if user is None else 's'} not checked.", run.stdout)
+                expected = "2 things not checked." if user is None else "1 thing not checked."
+                self.assertIn(expected, run.stdout)
+                self.assertIn("Scripts started in auto mode", section(run.stdout, "Claude Code not checked"))
                 data = json.loads(self.scan(user, None, "--format", "json").stdout)
                 self.assertEqual(len(data["inspection_gaps"]), 1 if user is None else 0)
                 self.assert_finding(data, RULE, SANDBOX_ENTRY)

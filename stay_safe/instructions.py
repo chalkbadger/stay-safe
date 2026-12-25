@@ -7,6 +7,7 @@ from pathlib import Path
 from posixpath import normpath
 
 from .codex import MAX_BYTES, account_or_credential_file, open_input
+from .project_launches import instruction_launches
 
 INSTRUCTION_FILES = ("CLAUDE.md", ".claude/CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", ".claude/AGENTS.md")
 INSTRUCTION_SOURCE = "instructions-{}"
@@ -389,6 +390,7 @@ class Instruction:
         self.external_imports = set()
         self.hidden = []
         self.unreviewed_programs = ()
+        self.launches = ()
 
 
 class ImportScan:
@@ -508,6 +510,8 @@ def read_instructions(start, project, home):
                 read.append(Instruction(relative, None, location))
             else:
                 record = Instruction(relative, recognize(text), location)
+                if name in ("CLAUDE.md", "AGENTS.md") and (not level or (project and within(folder, project))):
+                    record.launches = tuple(instruction_launches(text, FENCE, LIST_ITEM))
                 if folder != home or name != ".claude/CLAUDE.md":
                     record.unreviewed_programs = tuple(dict.fromkeys(unreviewed_program_lines(text)))
                     if hidden_text(text):
