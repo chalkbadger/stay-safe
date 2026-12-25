@@ -794,6 +794,8 @@ def markdown(report, files=None):
     from .report import PLACE, count, made_by, mcp_server_tests_markdown, mcp_server_withholding_markdown, ordered
     files = {source: path for source, path in (files or {}).items() if path is not None}
     risks, gaps = ordered(report["risks"]), report["inspection_gaps"]
+    script_scope = report.get("auto_mode_script_scope")
+    not_checked = len(gaps) + bool(script_scope)
     sources = report["sources_read"]
     settings = [source for source in sources if source.startswith("settings-") or source == claude.MANAGED_SETTINGS_SOURCE]
     multiple_settings = len(settings) > 1
@@ -801,7 +803,7 @@ def markdown(report, files=None):
     assessed = bool(sources or risks or hook_check)
     if assessed:
         lines = [f"# {HARNESS} configuration diagnostic", "",
-                 f"{count(len(risks), 'finding', 'findings')}, {count(len(gaps), 'thing', 'things')} not checked.", ""]
+                 f"{count(len(risks), 'finding', 'findings')}, {count(not_checked, 'thing', 'things')} not checked.", ""]
     else:
         lines = [f"# {HARNESS}: not assessed.", ""]
     after_counts = len(lines)
@@ -887,11 +889,16 @@ def markdown(report, files=None):
             kind = "permission mode" if risk["entry"] == claude_startup.LIVE_BYPASS else "start-up option"
         elif risk["rule"] in (MANAGED_SETTINGS_MODE.id, *WINDOWS_MANAGED_RULES):
             kind = "policy access"
+        configured = "; ".join(risk["configured_evidence"])
+        if risk["rule"] == PROJECT_LAUNCH.id:
+            if kind == "setting":
+                kind = "project file"
+            configured = configured.replace("`", "")
         lead = lead.strip()
         blocks.append("\n\n".join([
             f"### {HARNESS} finding {number}", *filter(None, (lead, evidence)), step,
             f"*Rule {rule} · {kind} "
-            f"`{risk['entry']}` = `{'; '.join(risk['configured_evidence'])}`*"]))
+            f"`{risk['entry']}` = `{configured}`*"]))
     overview = []
     title_counts = {}
     for title in titles:
@@ -928,8 +935,8 @@ def markdown(report, files=None):
                                                                 selected=report.get("_discovered") is False),
                                             *overview,
                                             *change_lines]
-    if gaps:
-        lines += [f"{count(len(gaps), 'thing', 'things')} not checked: see [Not checked]"
+    if not_checked:
+        lines += [f"{count(not_checked, 'thing', 'things')} not checked: see [Not checked]"
                   f"(#{heading_id(f'{HARNESS} not checked')}).", ""]
     if risks:
         lines += [f"## {HARNESS} findings", ""]
@@ -946,9 +953,9 @@ def markdown(report, files=None):
         gap_details = gap_blocks(gaps, files, by_id, report.get("gap_notes", {}))
         gap_details = [conditions.bash_advice(detail, gap) for gap, detail in enumerate(gap_details, 1)]
         lines += [NOT_CHECKED, "", "\n\n---\n\n".join(gap_details), ""]
-    else:
+    elif not script_scope:
         lines += ["stay-safe checked every Claude Code setting it supports in the files it read.", ""]
-    if script_scope := report.get("auto_mode_script_scope"):
+    if script_scope:
         lines += ["### Scripts started in auto mode", "", script_scope, ""]
     lines += [f"## {HARNESS} setup", ""]
     if unloaded := report.get("unloaded_parent_settings"):
@@ -974,6 +981,8 @@ def markdown(report, files=None):
     groups = {}
     mcp_scope = sandbox_mcp_scope(report["catalog"])
     for entry in report["catalog"]:
+        if entry["name"] == "agent launch":
+            continue
         if entry["source"] == "environment" and entry["name"] == claude.MEMORY_DISABLE_ENV:
             continue
         if "managed_policy" in report and entry["source"] == claude.MANAGED_SETTINGS_SOURCE:

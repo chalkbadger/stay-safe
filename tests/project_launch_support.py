@@ -48,31 +48,40 @@ class DirectLaunchCase(ConfigCase):
 
     def check_launch(self, agent, name, template, position, tool, option):
         path = self.project / name
-        self.addCleanup(path.unlink, missing_ok=True)
-        path.write_text(template.replace("{option}", option), encoding="utf-8")
-        findings = self.findings(agent)
-        self.assertEqual(len(findings), 1, "The literal launch should give a finding")
-        finding, = findings
-        self.assertIn("monitor-1b7b58", finding["incidents"])
-        self.assertIn(f"`{name}`", finding["explanation"])
-        self.assertIn(position, finding["explanation"])
-        self.assertIn(tool, finding["explanation"])
-        self.assertIn(f"Remove `{option}`", finding["advice"])
-        if tool == "Claude Code":
-            self.assertIn('`permissions.disableBypassPermissionsMode` to `"disable"`', finding["advice"])
-            self.assertIn("Claude Code's bypass mode", finding["advice"])
-        for output in ("markdown", "sarif"):
-            view = self.scan_project(agent, output)
-            for expected in (tool, name, position, f"Remove `{option}`"):
-                self.assertIn(expected, view)
+        try:
+            path.write_text(template.replace("{option}", option), encoding="utf-8")
+            findings = self.findings(agent)
+            self.assertEqual(len(findings), 1, "The literal launch should give a finding")
+            finding, = findings
+            self.assertIn("monitor-1b7b58", finding["incidents"])
+            self.assertIn(f"`{name}`", finding["explanation"])
+            self.assertIn(position, finding["explanation"])
+            self.assertIn(tool, finding["explanation"])
+            self.assertIn(f"Remove `{option}`", finding["advice"])
             if tool == "Claude Code":
-                self.assertIn("permissions.disableBypassPermissionsMode", view)
-        for view in formatted_scan(self.home, agent, self.project):
-            for expected in (tool, name, position, option):
-                self.assertIn(expected, view)
-            self.assertNotIn(SOURCE_MARKER, view)
-            if tool == "Claude Code":
-                self.assertIn("permissions.disableBypassPermissionsMode", view)
-        path.write_text(template.replace("{option}", ""), encoding="utf-8")
-        self.assertEqual(self.findings(agent), [])
-        path.unlink()
+                self.assertIn('`permissions.disableBypassPermissionsMode` to `"disable"`', finding["advice"])
+                self.assertIn("Claude Code's bypass mode", finding["advice"])
+            for output in ("markdown", "sarif"):
+                view = self.scan_project(agent, output)
+                for expected in (tool, name, position, f"Remove `{option}`"):
+                    self.assertIn(expected, view)
+                if tool == "Claude Code":
+                    self.assertIn("permissions.disableBypassPermissionsMode", view)
+                if agent == "claude" and output == "markdown":
+                    setup = view.split("## Claude Code setup", 1)[1]
+                    self.assertNotIn("launch with checks off", setup)
+                    kind = "instruction file" if name.endswith(".md") else "project file"
+                    footer, = [line for line in view.splitlines()
+                               if line.startswith("*Rule") and "project_checks_off_launch" in line]
+                    self.assertIn(f"· {kind} ", footer)
+                    self.assertEqual(footer.count("`"), 6, footer)
+            for view in formatted_scan(self.home, agent, self.project):
+                for expected in (tool, name, position, option):
+                    self.assertIn(expected, view)
+                self.assertNotIn(SOURCE_MARKER, view)
+                if tool == "Claude Code":
+                    self.assertIn("permissions.disableBypassPermissionsMode", view)
+            path.write_text(template.replace("{option}", ""), encoding="utf-8")
+            self.assertEqual(self.findings(agent), [])
+        finally:
+            path.unlink(missing_ok=True)

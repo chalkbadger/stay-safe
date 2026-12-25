@@ -736,7 +736,7 @@ Tests: [test_npm_allowance.py](../tests/findings_say_what_to_do/test_npm_allowan
 ### Advice on shell rules that allow script runners
 Tests: [test_script_allowance.py](../tests/findings_say_what_to_do/test_script_allowance.py)
 
-- A saved allowance for a supported script runner explains that the matched command can start other programs without a separate prompt. `test_script_allowance.py::test_literal_runner_rules_explain_what_the_allowed_command_can_start`
+- When I allow `npm test`, `npm run`, `make`, `python`, `python3`, `node`, `sh` or `bash` with a Bash rule, I see that the matched command can start other programs without a separate prompt. `test_script_allowance.py::test_literal_runner_rules_explain_what_the_allowed_command_can_start`
 
 ### Advice on Claude Code helper commands
 Tests: [test_claude_advice.py](../tests/findings_say_what_to_do/test_claude_advice.py), [test_keep_or_change.py](../tests/findings_say_what_to_do/test_keep_or_change.py)
@@ -774,7 +774,7 @@ Tests: [tests/understand_inspection_limits/](../tests/understand_inspection_limi
 ### What scripts started in auto mode do
 Tests: [test_auto_script_gap.py](../tests/understand_inspection_limits/test_auto_script_gap.py)
 
-- When the report covers auto mode, Not checked says the scan leaves the script's behavior unchecked. `test_auto_script_gap.py::test_auto_script_limit_appears_under_not_checked`
+- When my report covers auto mode, I see the script behavior limit listed and counted under Not checked. `test_auto_script_gap.py::test_auto_script_limit_appears_under_not_checked`
 
 ### Shared conditions in a Claude Code report
 Tests: [test_claude_shared_conditions.py](../tests/understand_inspection_limits/test_claude_shared_conditions.py)
@@ -1911,6 +1911,7 @@ Issue: https://github.com/chalkbadger/stay-safe/issues/1351
 Tests: [tests/see_project_launches_with_checks_off/](../tests/see_project_launches_with_checks_off/)
 
 - A direct checks-off launch in a package script or recipe gives its location and repair. `test_project_scripts.py::test_project_scripts_show_location_and_repair_in_each_format`
+- I see the starting line for a continued recipe launch and an inspection gap when the continuation is incomplete or the recipe prefix is customized. `test_project_scripts.py::test_continued_recipe_preserves_its_starting_line_and_reports_an_incomplete_recipe`
 - Ordinary commands and unrelated mentions do not give a launch finding. `test_project_scripts.py::test_ordinary_commands_and_unrelated_flag_mentions_give_no_finding`
 - A scan from a subfolder locates the project-root script. `test_project_scripts.py::test_package_script_in_repository_root_is_checked_from_subfolder`
 - The report names unreadable project inputs under Not checked. `test_project_scripts.py::test_unreadable_project_inputs_have_gaps_without_parser_details`

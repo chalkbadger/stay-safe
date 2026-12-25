@@ -19,6 +19,8 @@ INLINE_CODE = re.compile(r"(?<!`)`([^`]+)`(?!`)")
 SHELL_FENCES = {"", "sh", "shell", "bash", "zsh", "console"}
 LAUNCH_LEAD = re.compile(r"(?:^|[.!?]\s+)(?:please\s+)?(?:run|use|execute|launch|start)\b", re.I)
 TARGET = re.compile(r"^[^\s#=:]+(?: +[^\s#=:]+)*\s*:(?![:=])")
+RECIPE_CONTINUATION = re.compile(r"'[^']*'|\\[^\n]|\\\n")
+RECIPE_PREFIX = re.compile(r"^\s*\.RECIPEPREFIX\s*[:+?]?=")
 PROJECT_UNREAD = "Project launch check for `{}`: {}"
 AUTO_SCRIPT_SCOPE = "Stay-safe doesn't check what a script started in auto mode goes on to run."
 SCRIPT_ALLOWANCE = "A matched command can start other programs without a separate Claude Code prompt."
@@ -98,25 +100,49 @@ def launch_entries(source, path, found, *, scripts=False, instruction=False):
                "observations": [evidence], "facts": {PROJECT_LAUNCH.id: True, "launch_advice": advice}}
 
 
-def recipe_lines(text):
+def recipe_lines(text, gaps):
     recipe, continued, definitions = False, False, 0
+    command_line, parts = None, []
     for line_number, line in enumerate(text.splitlines(), 1):
-        definition = line.lstrip().split(None, 1)
-        if not line.startswith("\t") and definition and definition[0] in ("define", "endef"):
-            definitions = max(0, definitions + (1 if definition[0] == "define" else -1))
-            recipe = False
-        if not definitions and not continued:
-            if line.startswith("\t") and recipe:
-                if not line.endswith("\\"):
-                    yield line_number, line.lstrip("\t @+-")
-            elif line.strip() and not line.lstrip().startswith("#"):
-                target = TARGET.match(line)
-                recipe = target is not None
-                if target and not line.endswith("\\"):
-                    prerequisites, separator, command = line[target.end():].partition(";")
-                    if separator and "#" not in prerequisites and "=" not in prerequisites:
-                        yield line_number, command.lstrip(" \t@+-")
+        if command_line is not None:
+            command = line.removeprefix("\t")
+        elif continued:
+            continued = line.endswith("\\")
+            continue
+        else:
+            command = None
+            definition = line.lstrip().split(None, 1)
+            if not line.startswith("\t") and definition and definition[0] in ("define", "endef"):
+                definitions = max(0, definitions + (1 if definition[0] == "define" else -1))
+                recipe = False
+            if not definitions:
+                if line.startswith("\t") and recipe:
+                    command = line.lstrip("\t @+-")
+                elif line.strip() and not line.lstrip().startswith("#"):
+                    if RECIPE_PREFIX.match(line):
+                        gaps.append(f"Recipes from line {line_number} use a recipe prefix stay-safe doesn't check.")
+                        return
+                    target = TARGET.match(line)
+                    recipe = target is not None
+                    if target:
+                        prerequisites, separator, body = line[target.end():].partition(";")
+                        if separator and "#" not in prerequisites and "=" not in prerequisites:
+                            command = body.lstrip(" \t@+-")
         continued = line.endswith("\\")
+        if command is None:
+            continue
+        if command_line is None:
+            command_line = line_number
+        if continued:
+            parts.append(command)
+        else:
+            parts.append(command)
+            joined = RECIPE_CONTINUATION.sub(lambda match: "" if match[0] == "\\\n" else match[0], "\n".join(parts))
+            yield command_line, joined
+            command_line, parts = None, []
+    if command_line is not None:
+        yield command_line, "\n".join(parts)
+        gaps.append(f"Recipe on line {command_line} ends with an incomplete continuation.")
 
 
 def package_scripts(text):
@@ -129,7 +155,7 @@ def package_scripts(text):
 
 def project_launches(root, prefix, read):
     entries, gaps = [], []
-    for name, commands in (("package.json", package_scripts), ("Makefile", recipe_lines)):
+    for name in ("package.json", "Makefile"):
         path = prefix + name
         text = read(name, root)
         if isinstance(text, FileNotFoundError):
@@ -137,10 +163,17 @@ def project_launches(root, prefix, read):
         if isinstance(text, Exception):
             gaps.append(PROJECT_UNREAD.format(path, "It should be a regular UTF-8 file of at most 1 MiB, without a symbolic link."))
             continue
-        try:
-            found = [(position, tool, flag) for position, command in commands(text) for tool, flag in launches(command)]
-        except (ValueError, RecursionError):
-            gaps.append(PROJECT_UNREAD.format(path, "The file should be a JSON object with string script values."))
-            continue
-        entries.extend(launch_entries(f"project-{name}", path, found, scripts=name == "package.json"))
+        scripts = name == "package.json"
+        recipe_gaps = []
+        if scripts:
+            try:
+                commands = package_scripts(text)
+            except (ValueError, RecursionError):
+                gaps.append(PROJECT_UNREAD.format(path, "The file should be a JSON object with string script values."))
+                continue
+        else:
+            commands = recipe_lines(text, recipe_gaps)
+        found = ((position, tool, flag) for position, command in commands for tool, flag in launches(command))
+        entries.extend(launch_entries(f"project-{name}", path, found, scripts=scripts))
+        gaps.extend(PROJECT_UNREAD.format(path, reason) for reason in recipe_gaps)
     return entries, gaps

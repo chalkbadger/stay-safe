@@ -24,6 +24,10 @@ class AutoScriptGapTests(ConfigCase):
                     report = run.stdout
                     if output == "markdown" and mode in ("auto", None):
                         self.assertIn("Scripts started in auto mode", report.split("## Claude Code not checked", 1)[-1])
+                        count = 2 if mode == "auto" else 1
+                        noun = "thing" if count == 1 else "things"
+                        self.assertRegex(report, rf"(?m)^\d+ findings?, {count} {noun} not checked\.$")
+                        self.assertEqual(report.count(NOTE), 1)
                     if output == "json":
                         report = json.loads(report).get("auto_mode_script_scope", "")
                     self.assertEqual(NOTE in report.replace("&#x27;", "'"), mode in ("auto", None))
