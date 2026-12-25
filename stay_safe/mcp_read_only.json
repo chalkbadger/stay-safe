@@ -1,4 +1,8 @@
 {
+  "docker:docker.io/mcp/git": {
+    "source": "https://github.com/modelcontextprotocol/servers/blob/27190e142ff46b7795382ebdb54bff916d751726/src/git/README.md#security-model",
+    "checked": "2026-12-25"
+  },
   "docker:ghcr.io/github/github-mcp-server": {
     "source": "https://github.com/github/github-mcp-server/blob/4bcdcdf8d7beee98c9448e73e257308280924cc4/README.md#L190-L201",
     "checked": "2026-12-21",
