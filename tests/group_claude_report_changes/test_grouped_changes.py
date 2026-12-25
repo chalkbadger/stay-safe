@@ -33,7 +33,6 @@ class GroupedChangesTests(ConfigCase):
     def json_finding_number(self, report, rule, entry):
         return report["risks"].index(self.assert_finding(report, rule, entry)) + 1
 
-
     # Why: #1546
     def test_what_to_change_points_mixed_launches_to_their_shared_fix(self):
         (self.home / ".claude").mkdir()
@@ -45,10 +44,14 @@ class GroupedChangesTests(ConfigCase):
                        STAY_SAFE_TEST_NO_NETWORK="1")
         self.assertEqual((run.returncode, run.stderr), (0, ""))
         summary = self.change_summary(run.stdout)
-        link = re.search(r"(?im)^.*(?:launch|removal).*\[[^\]]+\]\(#claude-code-finding-(\d+)\).*$", summary)
+        link = re.search(r"(?im)^.*\[(?:launch|removal) (?:fix|guidance|options|advice)\]\(#claude-code-finding-(\d+)\).*$", summary)
         self.assertIsNotNone(link, summary)
-        self.assertRegex(link[0], r"(?i)(?:launch|removal) (?:fix|guidance|options|advice)")
-        self.assertNotIn("own fix", link[0])
+        self.assertRegex(link[0], r"(?i)shared")
+        launches = re.findall(
+            r"(?m)^\d+\. \[Project launch with checks off\]\(#claude-code-finding-(\d+)\)", run.stdout)
+        self.assertEqual(len(launches), 2)
+        for number in launches:
+            self.assertNotRegex(summary, rf"(?m)^.*#claude-code-finding-{number}\).+own fix")
         self.assertIn("Remove each listed option", run.stdout.split(f"### Claude Code finding {link[1]}\n", 1)[1]
                       .split("\n### ", 1)[0])
 

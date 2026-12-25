@@ -1030,7 +1030,7 @@ def markdown(report, files=None, *, launch_context=None):
         group_markdown_launches, group_mcp_warnings, hook_launch_links, launch_access_markdown, launch_markdown,
         launch_markdown_heading, launch_overview_note, local_setup_lines, made_by,
         mcp_server_tests_markdown, mcp_server_withholding_markdown, mcp_warning_details, ordered,
-        shared_launch_guidance,
+        shared_launch_guidance, shares_numbered_launch_guidance,
     )
     files = {source: path for source, path in (files or {}).items() if path is not None}
     risks, mcp_warnings = group_mcp_warnings(ordered(report["risks"]))
@@ -1106,8 +1106,16 @@ def markdown(report, files=None, *, launch_context=None):
     first_launch = next((number for number, risk in enumerate(risks, 1) if risk["rule"] == PROJECT_LAUNCH.id), None)
     compact_launches = {number for number, risk in enumerate(risks, 1)
                         if compact_scheduled_launch(risk, number, first_launch)}
+    shared_guidance = shared_launch_guidance(report["risks"], grouped_launches)
+    shared_launches = {number for number, risk in enumerate(risks, 1)
+                       if shared_guidance and risk["rule"] == PROJECT_LAUNCH.id and not risk.get("_scheduled_launch")}
+    shared = shared_guidance and shares_numbered_launch_guidance(risks)
+    compact_launch_numbers = compact_launches | shared_launches
     change_lines, change_references = (
-        changes_markdown(report, risks, files, conditions, compact_launches) if risks else ([], {}))
+        changes_markdown(report, risks, files, conditions, compact_launch_numbers)
+        if risks else ([], {}))
+    if shared_launches:
+        change_lines += [f"Use the shared [launch guidance](#{finding_target(first_launch)}) to remove options.", ""]
     sandbox_edit_source = report.get("_sandbox_edit_source")
     sandbox_edit_path = change_location(sandbox_edit_source, files) if sandbox_edit_source else None
     claude_launches = [number for number, risk in enumerate(risks, 1)
@@ -1119,13 +1127,12 @@ def markdown(report, files=None, *, launch_context=None):
                           if message.startswith(claude.NULL_PROXY_PORT_GAP)}
     bypass_version_finding = None
     launch_links = hook_launch_links(risks, finding_target)
-    shared_guidance = shared_launch_guidance(report["risks"], grouped_launches)
     for number, risk in enumerate(risks, 1):
-        if risk.get("_gemini_hook_signature") or (shared_guidance and risk["rule"] == PROJECT_LAUNCH.id
-                                                 and not risk.get("_scheduled_launch")):
+        if risk.get("_gemini_hook_signature") or number in shared_launches:
             titles.append(compact_project_title(risk, grouped_launches))
+            guidance = finding_target(first_launch) if first_launch and number != first_launch else None
             blocks.append(compact_project_finding(report, risk, f"{HARNESS} finding {number}",
-                                                  first_launch=number == first_launch, has_launches=shared_guidance,
+                                                  guidance=guidance, shared=shared, has_launches=shared_guidance,
                                                   grouped=grouped_launches))
             continue
         source, _, name = risk["entry"].partition(":")
@@ -1240,9 +1247,7 @@ def markdown(report, files=None, *, launch_context=None):
             status = status.removeprefix(SETTINGS_MAY_NOT_LOAD).lstrip()
         status = f" {status}" if status else ""
         label = ""
-        compact_launch = number in compact_launches or (
-            shared_guidance and risk["rule"] == PROJECT_LAUNCH.id and not risk.get("_scheduled_launch"))
-        if multiple_settings and not compact_launch and (title_counts[title] > 1 or re.search(r"\bThis file\b", title)):
+        if multiple_settings and number not in compact_launch_numbers and (title_counts[title] > 1 or re.search(r"\bThis file\b", title)):
             source = risk["entry"].partition(":")[0]
             label = f" In `{files.get(source, source)}`."
         suffix = launch_overview_note(grouped_launches) if number == first_launch else ""
