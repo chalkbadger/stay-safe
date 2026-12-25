@@ -2121,6 +2121,18 @@ Tests: [tests/see_project_launches_with_checks_off/](../tests/see_project_launch
 - When two requests share a managed bypass lock, the second Markdown finding links to the first for the policy explanation. `test_claude_bypass_settings.py::test_managed_bypass_lock_replaces_admin_advice_but_keeps_the_request`
 - When my saved bypass acceptance may not load, setup qualifies it and still links to the discovered request. `test_claude_bypass_settings.py::test_uncertain_saved_acceptance_keeps_the_launch_link_and_mcp_exception_until_repaired`
 - The project MCP finding keeps the bypass exception and qualifies it until I repair the saved acceptance's file. `test_claude_bypass_settings.py::test_uncertain_saved_acceptance_keeps_the_launch_link_and_mcp_exception_until_repaired`
+- A literal command hook gives its event, condition and repair. `test_hook_instruction_launches.py::test_literal_hook_launches_name_the_event_and_condition_and_repair`
+- A managed command hook gives its source and repair. `test_hook_instruction_launches.py::test_managed_hooks_keep_their_source_and_do_not_inherit_user_hook_trust`
+- A Codex project hook gives the script's line and repair when its absolute path stays inside the selected workspace. `test_hook_instruction_launches.py::test_codex_one_hop_uses_an_absolute_path_inside_the_selected_workspace`
+- A shell script reached through several launch sources gives one location and names the sources. `test_hook_instruction_launches.py::test_hook_and_instruction_triggers_share_the_scripts_physical_line`
+- A literal script reference in instructions gives the script's line and repair. `test_hook_instruction_launches.py::test_codex_instructions_follow_fences_and_explicit_project_base_and_ignore_mentions`
+- A reference the scan cannot follow gives a scoped inspection gap. `test_hook_instruction_launches.py::test_reference_gaps_name_the_scope_and_leave_targets_unopened`
+- A shell-form Claude Code hook that uses the unbraced project-root variable gives the script's line and repair. `test_hook_instruction_launches.py::test_shell_hook_resolves_unbraced_project_root_in_documented_form`
+- A hook script with no established folder gives a scoped inspection gap, and the candidate script stays unopened. `test_hook_instruction_launches.py::test_hook_scripts_without_a_root_give_gaps_and_stay_unopened`
+- A skill's second script reference stays unopened and gives a scoped inspection gap. `test_hook_instruction_launches.py::test_only_the_first_script_reference_in_a_skill_is_read`
+- Project skill folders beyond the launch scan's limit give an inspection gap. `test_hook_instruction_launches.py::test_skill_folder_limit_reports_the_unchecked_launches`
+- Project skills and enabled cached plugins give the location and repair for checks-off launches. `test_hook_instruction_launches.py::test_project_and_enabled_plugin_skills_and_plugin_hook_use_known_roots`
+- A Codex project skill can point to a checks-off launch in a script beside its instructions. `test_hook_instruction_launches.py::test_codex_project_skills_read_the_body_and_resolve_the_skill_folder`
 - A VS Code folder-open task gives the location and repair of its literal launch. Removing the flag or making the task manual clears its finding. `test_editor_and_git_hooks.py::test_folder_open_shell_and_process_tasks_show_the_launch_and_clear_after_edits`
 - A local Git hooks path takes precedence over the default. Executable hooks and conventional Husky candidates give the launch location and repair with activation left unchecked. `test_editor_and_git_hooks.py::test_local_hook_path_overrides_default_and_husky_candidates_keep_their_qualification`
 - A shell script referenced from both a folder-open task and a Git hook gives one finding, and a further reference gives an inspection gap. `test_editor_and_git_hooks.py::test_task_and_hook_follow_one_local_shell_reference_and_group_shared_locations`
@@ -2149,6 +2161,16 @@ Tests: [tests/see_project_launches_with_checks_off/](../tests/see_project_launch
 - A Gemini hook that uses another variable to name a script does not attribute a launch to a file of that name in my project. `test_gemini_project.py::test_gemini_other_variables_do_not_point_to_the_project_script`
 - I see which Gemini hook references went unchecked, with private paths withheld and files outside the project left unopened. `test_gemini_project.py::test_gemini_rejected_project_directory_references_name_the_hooks_without_opening_outside_files`
 - A Gemini project with more than 32 shell references shows that some were left unchecked. `test_gemini_project.py::test_gemini_shell_reference_budget_reports_unchecked_hooks`
+- I see where an installed npm lifecycle script requests a checks-off launch. Removing the option or the affected package clears its location on rescan. An ordinary lifecycle command or an unrelated script gives no finding. `test_npm_lifecycle.py::test_npm_lifecycle_locations_and_repairs_in_both_scanners`
+- I see which installed npm inputs could not be read. `test_npm_lifecycle.py::test_npm_lifecycle_gaps_name_unreadable_inputs_and_keep_valid_siblings`
+- Linked npm inputs give a scoped gap. `test_npm_lifecycle.py::test_npm_lifecycle_does_not_follow_linked_packages_or_manifests`
+- I see the launch in a late package in a large installed layout. `test_npm_lifecycle.py::test_npm_lifecycle_finds_a_late_package_in_a_large_install`
+- I see where the installed npm scan hits its file limit. `test_npm_lifecycle.py::test_npm_lifecycle_file_count_limit_checks_a_deterministic_subset`
+- I see where the installed npm scan hits its read limit. `test_npm_lifecycle.py::test_npm_lifecycle_byte_limit_includes_referenced_scripts`
+- An npm scope that exceeds the entry limit gives a gap and I still see launches in sibling packages. `test_npm_lifecycle.py::test_npm_lifecycle_directory_limit_names_the_scope_and_keeps_siblings`
+- I see the project and npm triggers for a shared launch at one location. `test_npm_lifecycle.py::test_npm_lifecycle_shares_a_script_location_with_a_project_trigger`
+- I see the locations and repairs for project and installed npm launches together with one rescan instruction. `test_npm_lifecycle.py::test_npm_and_project_launches_share_framing_with_location_specific_repairs`
+- An npm lifecycle entry and a Gemini project hook that reference the same script give one launch location with both triggers. `test_npm_lifecycle.py::test_npm_and_gemini_hook_keep_both_triggers_for_one_shell_location`
 
 ## [see_what_the_sandbox_stops] I see what my sandbox actually stops.
 Issue: https://github.com/chalkbadger/stay-safe/issues/795
@@ -3440,7 +3462,7 @@ Tests: [test_cached_copy.py](../tests/see_what_plugins_and_mcp_servers_add/test_
 ### Which Claude Code plugin files stay-safe opens
 Tests: [test_plugin_reads.py](../tests/see_what_plugins_and_mcp_servers_add/test_plugin_reads.py), [test_plugin_text.py](../tests/see_what_plugins_and_mcp_servers_add/test_plugin_text.py), [test_install_record.py](../tests/see_what_plugins_and_mcp_servers_add/test_install_record.py)
 
-- Under my home and project folders, a plugin scan opens my settings files, `~/.claude.json` for its user-scope MCP servers, the install record, `hooks.json`, `plugin.json`, `.mcp.json` and `monitors.json` and no other file, and starts no process. <!-- test_plugin_reads.py::test_a_plugin_scan_opens_only_the_five_plugin_files_and_starts_no_process -->
+- In this fixture the plugin scan opens the settings files, `~/.claude.json`, the install record, `hooks.json`, `plugin.json`, `.mcp.json`, `monitors.json` and the script its hook names. It opens no other input file under the home or project folders and starts no process. <!-- test_plugin_reads.py::test_a_plugin_scan_reads_its_configuration_and_referenced_hook_script_without_starting_a_process -->
 - I reference a nested JSON file in the manifest and see its server, with one manifest MCP gap for the rejected references. <!-- test_plugin_reads.py::test_manifest_reads_the_nested_json_and_never_opens_rejected_targets_or_starts_a_process -->
 - When I scan that manifest, the scan opens neither the out-of-cache or symlink targets nor the unreferenced JSON file, and starts no process or connection. <!-- test_plugin_reads.py::test_manifest_reads_the_nested_json_and_never_opens_rejected_targets_or_starts_a_process -->
 - The meanings table and the usage guide list the same plugin files. <!-- test_plugin_text.py::test_the_meanings_table_and_the_list_of_plugin_files_match -->

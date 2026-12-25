@@ -7,7 +7,7 @@ from pathlib import Path
 from posixpath import normpath
 
 from .codex import MAX_BYTES, account_or_credential_file, open_input
-from .project_launches import FENCE, LIST_ITEM, instruction_launches
+from .project_launches import FENCE, LIST_ITEM, instruction_launches, launch_location
 
 INSTRUCTION_FILES = ("CLAUDE.md", ".claude/CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", ".claude/AGENTS.md")
 INSTRUCTION_SOURCE = "instructions-{}"
@@ -249,7 +249,7 @@ def env_kind(text):
     return KINDS["env"].recognize(text)
 
 
-def read_instruction(name, folder):
+def read_instruction(name, folder, *, read_bytes=None):
     *parents, leaf = name.split("/")
     descriptors = []
     try:
@@ -272,12 +272,12 @@ def read_instruction(name, folder):
                 raise IsADirectoryError()
             if not stat.S_ISREG(mode):
                 raise ValueError("not a regular file")
-            stream = os.fdopen(fd, "rb")
+            stream = os.fdopen(fd, "rb", buffering=0 if read_bytes is not None else -1)
         except BaseException:
             os.close(fd)
             raise
         with stream:
-            content = stream.read(MAX_BYTES + 1)
+            content = stream.read(MAX_BYTES + 1) if read_bytes is None else read_bytes(stream, MAX_BYTES + 1)
         if len(content) > MAX_BYTES:
             raise ValueError("too large")
         return content.decode("utf-8")
@@ -429,6 +429,7 @@ class Instruction:
         self.hidden = []
         self.unreviewed_programs = ()
         self.launches = ()
+        self.launch_references = []
 
 
 class ImportScan:
@@ -549,8 +550,20 @@ def read_instructions(start, project, home):
                 read.append(Instruction(relative, None, location))
             else:
                 record = Instruction(relative, recognize(text), location)
-                if name in ("CLAUDE.md", "AGENTS.md") and (not level or (project and within(folder, project))):
-                    record.launches = tuple(instruction_launches(text, FENCE, LIST_ITEM))
+                if name.endswith(("/CLAUDE.md", "/AGENTS.md")) or name in ("CLAUDE.md", "AGENTS.md"):
+                    is_project_instruction = not level or (project and within(folder, project))
+                else:
+                    is_project_instruction = False
+                if is_project_instruction:
+                    references = []
+                    found = tuple(instruction_launches(text, FENCE, LIST_ITEM, references=references))
+                    if name in ("CLAUDE.md", "AGENTS.md"):
+                        record.launches = found
+                    for line, reference, at_project_root in references:
+                        root = project if at_project_root else folder
+                        root_prefix = "../" * len(start.relative_to(root).parts) if root is not None else ""
+                        record.launch_references.append((reference, launch_location(relative, line, False),
+                                                         root, root_prefix))
                 if folder != home or name != ".claude/CLAUDE.md":
                     record.unreviewed_programs = tuple(dict.fromkeys(unreviewed_program_lines(text)))
                     if hidden_text(text):

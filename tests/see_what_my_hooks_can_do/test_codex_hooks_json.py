@@ -8,6 +8,7 @@ HOOKS = {"description": "private-description",
          "hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [COMMAND]}],
                    "Stop": [{"hooks": [{"type": "prompt", "prompt": "private-prompt"}]}]}}
 POLICY_GAP = "config-1: Hook execution policy is outside reader coverage."
+SCRIPT_GAP = "Project launch check for `config-1`: `hooks.PreToolUse` group 1, hook 1: script folder unknown."
 JSON_GAP = ("config-1: Selected hooks file is not a valid JSON object. "
             "Fix the JSON syntax locally, then run stay-safe again.")
 JSON_ITEM = ("**Not checked: your hooks file.** The selected file isn't a valid JSON object. "
@@ -67,7 +68,7 @@ class CodexHooksJsonTests(CodexHookOutputs, ConfigCase, ReportRuns):
         self.assertIn("can start a program on your computer", self.sarif_text(sarif))
         self.assert_no_branch_text(data, markdown, sarif)
 
-    # Why: #1345
+    # Why: #1345, #1466
     def test_a_selected_hooks_json_lists_its_command_hook_as_a_program_without_branch_text(self):
         _, path = self.hooks_file(HOOKS)
         data, markdown, sarif = self.outputs("--config", str(path))
@@ -77,7 +78,7 @@ class CodexHooksJsonTests(CodexHookOutputs, ConfigCase, ReportRuns):
                           "hooks.Stop": ["contents withheld"]})
         self.assertEqual([(risk["rule"], risk["entry"]) for risk in report["risks"]],
                          [("configured_program", "config-1:hooks.PreToolUse")])
-        self.assertEqual(report["inspection_gaps"], [POLICY_GAP])
+        self.assertEqual(report["inspection_gaps"], [POLICY_GAP, SCRIPT_GAP])
         self.assertIn("can start a program on your computer", self.sarif_text(sarif))
         self.hook_finding(markdown)
         self.assert_no_branch_text(data, markdown, sarif)
@@ -144,12 +145,13 @@ class CodexHooksJsonTests(CodexHookOutputs, ConfigCase, ReportRuns):
             for wrong in ("[section]", "TOML", "must be a table"):
                 self.assertNotIn(wrong, output)
 
+    # Why: #1466
     def test_fields_stay_safe_does_not_read_in_a_hooks_json_are_not_checked(self):
         content = {**HOOKS, "version": 1, "hooks": {**HOOKS["hooks"], "state": {"private-key": {"enabled": True}}}}
         folder, path = self.hooks_file(content)
         data, markdown, _ = self.outputs("--config", str(path), "--workspace", str(folder))
         self.assertEqual(sorted(json.loads(data)["inspection_gaps"]),
-                         sorted([POLICY_GAP, FILE_FIELDS_GAP, EVENT_FIELDS_GAP]))
+                         sorted([POLICY_GAP, FILE_FIELDS_GAP, EVENT_FIELDS_GAP, SCRIPT_GAP]))
         titles = [item.split("\n\n", 1)[0] for item in gap_items(markdown)]
         self.assertIn("**Not checked: some `hooks.json` settings.** Some fields in `hooks.json` aren't ones "
                       "stay-safe reads, so it can't tell what they change. Their values are left out of this report.",

@@ -923,6 +923,8 @@ class Reader:
                 self.gap(LEGACY_PROFILE_TABLES if isinstance(value, dict) else "profiles contains an entry that is not a table.")
 
     def hooks(self, data, *, json_file=False):
+        from .project_launches import hook_command
+
         self.settings = ("hooks",)
         if "hooks" in data:
             if json_file and not isinstance(data["hooks"], dict):
@@ -931,18 +933,32 @@ class Reader:
             else:
                 hooks = self.table(data["hooks"], "hooks")
             self.unknown(hooks, HOOKS if json_file else HOOKS | {"state"}, "hooks")
-            for name in HOOKS & hooks.keys():
+            for name in sorted(HOOKS & hooks.keys()):
                 if not isinstance(hooks[name], list):
                     self.gap("hooks contains an invalid event configuration.")
                     continue
                 program, synchronous_command, policies = False, False, set()
-                for group in hooks[name]:
+                launches = []
+                for group_number, group in enumerate(hooks[name], 1):
                     if not isinstance(group, dict) or not isinstance(group.get("hooks", []), list):
                         self.gap("hooks contains an invalid handler group.")
                         continue
                     handlers = group.get("hooks", [])
                     commands = [h for h in handlers if runs_command(h)]
                     program = program or bool(commands)
+                    for position, handler in enumerate(handlers, 1):
+                        if not runs_command(handler):
+                            continue
+                        for field in ("command", "commandWindows", "command_windows"):
+                            value = handler.get(field)
+                            if not isinstance(value, str):
+                                continue
+                            found, references = hook_command(value)
+                            if found or references:
+                                key = f"`hooks.{name}` group {group_number}, hook {position}"
+                                if field != "command":
+                                    key += f" (`{field}`)"
+                                launches.append((key, found, references))
                     if name == "PreToolUse":
                         synchronous_command = synchronous_command or any(can_stop_call(h) for h in commands)
                         for handler in handlers:
@@ -964,7 +980,8 @@ class Reader:
                     self.gap(HOOKS_CONFIG_UNKNOWN)
                 self.add(["hooks", name], "automation", observations,
                          {"configured_program": program, "from_branch": program and self.project_config is True,
-                          "synchronous_pretooluse_command": synchronous_command})
+                          "synchronous_pretooluse_command": synchronous_command,
+                          "hook_launches": launches})
             if not self.managed_hooks:
                 self.gap("Hook execution policy is outside reader coverage.")
 
