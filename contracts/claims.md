@@ -1838,21 +1838,17 @@ Tests: [test_project_reliance.py](../tests/see_what_claude_code_does_without_ask
 - The scan opens `.mcp.json` once and starts no program. <!-- test_project_reliance.py::test_the_scan_opens_mcp_json_once_and_starts_no_process_or_connection -->
 - The scan opens no network connection. <!-- test_project_reliance.py::test_the_scan_opens_mcp_json_once_and_starts_no_process_or_connection -->
 
-### Saved acceptance for background bypass
+### Saved user acceptance for background bypass
 Tests: [test_background_bypass.py](../tests/see_what_claude_code_does_without_asking/test_background_bypass.py)
 
-- In Markdown and JSON, a discovered user or managed setting that accepts the bypass warning gives one finding about background sessions skipping usual permission prompts. <!-- test_background_bypass.py::test_only_saved_user_or_managed_acceptance_warns_even_in_manual_mode -->
-- A user setting or a selected local managed setting that disables bypass keeps that finding out. <!-- test_background_bypass.py::test_a_user_or_selected_managed_disable_clears_the_warning -->
+- Markdown and JSON show a background bypass finding for saved user acceptance when local managed settings are absent or unrelated. <!-- test_background_bypass.py::test_saved_user_acceptance_warns_in_manual_mode_with_absent_or_unrelated_managed_settings -->
+- The finding stays out when user acceptance is missing or the user file disables bypass. <!-- test_background_bypass.py::test_without_user_acceptance_or_with_user_disable_there_is_no_warning -->
 - A project or project-local setting that disables bypass leaves the finding visible. <!-- test_background_bypass.py::test_project_disables_leave_the_background_warning_visible -->
-- A managed disable replaced by another local policy source leaves the finding visible. <!-- test_background_bypass.py::test_a_managed_disable_overridden_by_policy_precedence_leaves_the_warning_visible -->
-- A managed drop-in that changes a different permission key preserves the selected bypass disable. <!-- test_background_bypass.py::test_managed_drop_ins_merge_the_disable_by_nested_key -->
-- Markdown and JSON report an inspection gap for invalid managed acceptance without showing its value. <!-- test_background_bypass.py::test_invalid_managed_acceptance_has_a_gap_that_withholds_the_value -->
-- For acceptance in a macOS configuration profile, the finding names the profile and directs the change to the administrator. <!-- test_background_bypass.py::test_profile_acceptance_names_the_configuration_profile_for_the_administrator -->
-- For acceptance in Windows registry policy, the finding names the policy and directs the change to the administrator. <!-- test_background_bypass.py::test_registry_acceptance_names_the_policy_for_the_administrator -->
-- The warning follows managed source precedence and names the source that supplies acceptance. <!-- test_background_bypass.py::test_managed_acceptance_uses_the_selected_profile_or_merge_value -->
-- A later drop-in can turn off managed acceptance while user acceptance remains visible. <!-- test_background_bypass.py::test_effective_drop_in_acceptance_overrides_the_file_without_overriding_user_acceptance -->
-- When removing a profile's acceptance would expose acceptance in a lower managed source, setting the profile's acceptance to false clears the warning. <!-- test_background_bypass.py::test_removing_profile_acceptance_would_reveal_the_file_acceptance -->
-- Each advised edit clears the finding when both user and managed acceptance apply. <!-- test_background_bypass.py::test_each_advised_edit_clears_the_warning_when_user_and_managed_acceptance_apply -->
+- A bypass setting in local managed policy puts managed background bypass under Not checked, whether or not my user file saves acceptance. <!-- test_background_bypass.py::test_managed_bypass_keys_give_one_gap_with_or_without_user_acceptance -->
+- The managed background bypass gap withholds the invalid value that led to it. <!-- test_background_bypass.py::test_managed_gap_withholds_invalid_acceptance -->
+- An unreadable managed settings file leaves background bypass under Not checked when my user file saves acceptance. <!-- test_background_bypass.py::test_unreadable_managed_settings_leave_a_gap_with_saved_user_acceptance -->
+- Acceptance in Windows registry policy leaves managed background bypass under Not checked. <!-- test_background_bypass.py::test_registry_acceptance_leaves_managed_background_bypass_unchecked -->
+- Each advised edit clears the finding by changing only my user file. <!-- test_background_bypass.py::test_each_advised_edit_clears_the_warning_by_changing_only_the_user_file -->
 - Settings selected with `--config` do not establish the user or managed scope needed for the finding. <!-- test_background_bypass.py::test_explicit_snapshots_do_not_infer_user_or_managed_scope -->
 
 ### The bypass warning my user settings skip
