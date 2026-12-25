@@ -1396,6 +1396,7 @@ CLASSIFY_INVALID = "autoMode.classifyAllShell should be true or false; stay-safe
 AUTO_CONTINUE = "autoContinueAtUsageLimit"
 CLEANUP_PERIOD_GAP = ("Claude Code can skip this configuration file, including its hooks and permission rules, "
                       "because cleanupPeriodDays must be a number.")
+NULL_PROXY_PORT_GAP = "Claude Code may ignore this entire settings file."
 DISABLE_WORKFLOWS = "disableWorkflows"
 USAGE_ASK_TOOLS = ("Agent", "Workflow")
 AUTO_CONTINUE_PROJECT = ("Claude Code reads this key from user settings, `--settings` and managed settings. When none of "
@@ -2986,6 +2987,14 @@ def read_file(path, source, *, discovered=False, sources_read=None, scope=None, 
     except (OSError, RecursionError, ValueError):
         reader.gap(UNREADABLE)
         return [], sorted(reader.gaps)
+    sandbox = data.get("sandbox")
+    network = sandbox.get("network") if isinstance(sandbox, dict) else None
+    if isinstance(network, dict):
+        null_ports = [f"sandbox.network.{port}" for port in ("httpProxyPort", "socksProxyPort")
+                      if port in network and network[port] is None]
+        if null_ports:
+            reader.gap(f"{NULL_PROXY_PORT_GAP} Remove {' and '.join(null_ports)}.")
+            return [], sorted(reader.gaps)
     if sources_read is not None:
         sources_read.append(source)
     result = reader.read(data, remote_control_overrides)

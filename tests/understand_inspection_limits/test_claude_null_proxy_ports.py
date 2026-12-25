@@ -51,7 +51,8 @@ class ClaudeNullProxyPortTests(ConfigCase):
         fixed = self.scan(*args)
         self.assertNotIn(WARNING, fixed.stdout)
         self.assertIn(BYPASS_OFF, section(fixed.stdout, "Claude Code setup"))
-        self.assertIn("Unsandboxed Bash commands can read your credentials", section(fixed.stdout, "Claude Code findings"))
+        self.assertIn("Unsandboxed Bash and programs it starts can reach any file your account can",
+                      section(fixed.stdout, "Claude Code findings"))
 
     # Why: #1440
     def test_either_null_port_triggers_the_warning_and_numeric_ports_keep_the_report(self):
@@ -88,7 +89,7 @@ class ClaudeNullProxyPortTests(ConfigCase):
         self.assert_load_warning(run, "~/.claude/settings.json", PROXY_PORTS)
         setup = section(run.stdout, "Claude Code setup")
         self.assertIn("`.claude/settings.json`", setup)
-        self.assertIn("`permissions.defaultMode`: plan", setup)
+        self.assertIn("Permission mode: `plan`", setup)
         self.assertNotIn(BYPASS_OFF, setup)
         result = run_home(home, *args, "--format", "json", **options)
         report = json.loads(result.stdout)
