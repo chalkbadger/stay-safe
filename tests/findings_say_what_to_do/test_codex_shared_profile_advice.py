@@ -6,7 +6,7 @@ from tests.support import ConfigCase, ReportRuns, items, section
 
 
 class SharedProfileAdviceTests(ConfigCase, ReportRuns):
-    def rescan_with_advice(self, path, recipe, recommendation, expected_policy, expected_base):
+    def rescan_with_advice(self, path, recipe, recommendation, search_setting, expected_policy, expected_base):
         inline = re.findall(r'`([^`\n]+)`', recipe)
         selection, = [code for code in inline if code.startswith('default_permissions = ')]
         workspace, read_only = [code for code in inline if code.startswith('extends = ')]
@@ -14,7 +14,7 @@ class SharedProfileAdviceTests(ConfigCase, ReportRuns):
         filesystem = inline.index('[permissions.credential-safe.filesystem]')
         policy, = re.findall(r'`(approval_policy = "[^"]+")`', recommendation)
         text = '\n'.join([
-            selection, policy, 'shell_environment_policy = { inherit = "core" }',
+            selection, policy, 'shell_environment_policy = { inherit = "core" }', *search_setting,
             inline[profile], read_only if expected_base == ':read-only' else workspace,
             *inline[filesystem:filesystem + 3],
         ])
@@ -35,11 +35,17 @@ class SharedProfileAdviceTests(ConfigCase, ReportRuns):
             self.assert_no_finding(report, 'commands_without_prompts')
 
     # Why: #1418
-    def test_without_search_each_files_recommendations_share_one_applicable_profile(self):
-        paths = [self.config('default_permissions = ":danger-full-access"\n'
-                             f'approval_policy = "{policy}"\n'
-                             'shell_environment_policy = { inherit = "core" }\n',
-                             f'{policy}.toml') for policy in ('never', 'on-request')]
+    def test_each_files_recommendations_share_one_applicable_profile(self):
+        for search in (None, 'live', 'disabled'):
+            with self.subTest(search=search):
+                search_setting = [] if search is None else [f'web_search = "{search}"']
+                self.check_profile_advice(search_setting)
+
+    def check_profile_advice(self, search_setting):
+        paths = [self.config('\n'.join([
+            'default_permissions = ":danger-full-access"', f'approval_policy = "{policy}"',
+            'shell_environment_policy = { inherit = "core" }', *search_setting,
+        ]), f'{policy}.toml') for policy in ('never', 'on-request')]
         args = [arg for path in paths for arg in ('--config', str(path))]
         run = self.run_cli('--agent', 'codex', *args, '--format', 'markdown')
         self.assertEqual((run.returncode, run.stderr), (0, ''))
@@ -59,13 +65,13 @@ class SharedProfileAdviceTests(ConfigCase, ReportRuns):
                 self.assertNotIn('`[permissions.credential-safe]`', summary)
                 recommendation = commands.split('*What to do:* ', 1)[1].split('\n\n', 1)[0]
                 self.assertIn(target, recommendation)
-                self.rescan_with_advice(path, sandbox, recommendation, 'on-request', ':workspace')
+                self.rescan_with_advice(path, sandbox, recommendation, search_setting, 'on-request', ':workspace')
                 if index == 1:
                     tool, = tools
                     self.assertIn('`automatic_tools`', tool.rsplit('\n', 1)[-1])
                     alternative = tool.split('*Alternative if you want to keep prompts off:* ', 1)[1]
                     self.assertIn(target, alternative)
-                    self.rescan_with_advice(path, sandbox, alternative, 'never', ':read-only')
+                    self.rescan_with_advice(path, sandbox, alternative, search_setting, 'never', ':read-only')
                     command_number = re.search(r'^### Finding (\d+)$', commands, re.MULTILINE)[1]
                     command_summary, = [line for line in overview.splitlines()
                                         if f'](#finding-{command_number}) (`{source}`)' in line]
