@@ -76,7 +76,7 @@ class CodexHiddenText(ConfigCase):
         (self.project / "AGENTS.md").write_text(PRIVATE_TEXT + HIDDEN + "\n", encoding="utf-8")
         markdown = self.scan("markdown")
         title = "Repository root: AGENTS.md contains hidden text."
-        self.assertEqual(markdown.count(f"[{title}](#finding-"), 2)
+        self.assertEqual(markdown.count(f"[{title}](#finding-"), 1)
         self.assertNotIn(f"[**{title}**](#finding-", markdown)
 
     # Why: #1113

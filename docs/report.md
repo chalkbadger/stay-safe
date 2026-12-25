@@ -332,7 +332,6 @@ The report's "can't see" section summarizes these limits. In full
 - When the project's `.claude/settings.json` has a `SessionStart` hook that runs `node .claude/setup.mjs`,
   stay-safe also reads `.claude/setup.mjs` to compare it with a known worm loader. It reads no other script a hook
   names.
-- The opt-in checks disableAllHooks in the current folder's private local settings. Use `--check-local-hooks` to select it.
 - Discovery also looks for `.mcp.json` in each folder above the current one, following its resolved path.
   It found the files listed beside their source IDs in the report.
 - Instruction notes use the form “stay-safe read `<files>` for instructions not to push, read `.env` files,

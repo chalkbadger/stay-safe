@@ -18,6 +18,7 @@ FILENAME = "stay-safe-v1.json"
 HOST = "chalkbadger.com"
 ROUTE = "/data/" + FILENAME
 URL = "https://" + HOST + ROUTE
+WARNING_URL = f"https://{HOST}/#warnings/"
 LIMIT = 1_000_000
 KIND = {"boundary": "Enforced", "pattern": "Guarded"}
 GAP_PREFIX = "Chalkbadger data: "
@@ -123,7 +124,7 @@ def validate_records(data):
         versions, fixed, complete, links = (warning[key] for key in ("versions", "fixed", "complete", "incidents"))
         if (package_key(warning["package"]) not in packages
                 or not re.fullmatch(r"CBW-\d{4}-\d{4}", warning["id"])
-                or warning["url"] != "https://chalkbadger.com/#warnings/" + warning["id"]
+                or warning["url"] != WARNING_URL + warning["id"]
                 or not string_list(versions) or not versions or (fixed is not None and not text(fixed))
                 or ("affected" in warning and parse_boundary(warning["affected"], affected=True) is None)
                 or type(complete) is not bool or not string_list(links) or any(link not in incidents for link in links)):
@@ -133,7 +134,66 @@ def validate_records(data):
                 or not re.fullmatch(r"ASSAY-\d{4}-\d{4}", badge["id"])
                 or badge["url"] != f"https://assay.chalkbadger.com/assays/{badge['id']}/"):
             raise ValueError
+    validate_finding_warnings(data.get("finding_warnings", []), incidents)
     return packages
+
+
+def validate_finding_warnings(warnings, incidents):
+    if not records(warnings, "id"):
+        raise ValueError
+    seen = set()
+    for warning in warnings:
+        identifier = warning["id"]
+        rules, links = warning["rule_ids"], warning["incidents"]
+        if (not re.fullmatch(r"CBW-[0-9]{4}-[0-9]{4}", identifier) or identifier in seen
+                or not string_list(rules) or not rules
+                or any(not re.fullmatch(r"[a-z][a-z0-9_]*", rule) for rule in rules)
+                or not string_list(links)
+                or any(link not in incidents or not re.fullmatch(r"[a-zA-Z0-9]+(?:-[a-zA-Z0-9]+)*", link)
+                       for link in links)):
+            raise ValueError
+        seen.add(identifier)
+
+
+def finding_warnings_by_rule(data):
+    by_rule = {}
+    for warning in data.get("finding_warnings", ()):
+        links = tuple((identifier, data["incidents"][identifier]["url"]) for identifier in warning["incidents"])
+        record = (warning["id"], links)
+        for rule in dict.fromkeys(warning["rule_ids"]):
+            by_rule.setdefault(rule, []).append(record)
+    return by_rule
+
+
+def match_findings(report, by_rule):
+    matched = False
+    for risk in report["risks"]:
+        if warnings := by_rule.get(risk["rule"]):
+            risk["_finding_warnings"] = warnings
+            matched = True
+    return matched
+
+
+def finding_warning_lines(risk, *, markdown=True):
+    def link(label, url):
+        return f"[{label}]({url})" if markdown else f"{label} ({url})"
+
+    if not (warnings := risk.get("_finding_warnings")):
+        return []
+    cited = set(risk["incidents"])
+    lines = []
+    for identifier, incidents in warnings:
+        line = f"chalkbadger warning {link(identifier, WARNING_URL + identifier)}."
+        new_links = []
+        for incident, url in incidents:
+            if incident not in cited:
+                new_links.append(link(incident, url))
+                cited.add(incident)
+        if new_links:
+            label = "Incident" if len(new_links) == 1 else "Incidents"
+            line += f" {label} {', '.join(new_links)}."
+        lines.append(line)
+    return lines
 
 
 def package_servers(report):
@@ -234,13 +294,15 @@ def assay_badges(data, tool_id):
 
 
 def check(runs, *, selected=None, download=False):
-    targets = []
+    targets, findings_only = [], []
     for report, _ in runs:
         entries = package_servers(report)
         hooks = prismor_hooks(report)
         if entries or hooks or selected is not None or download:
             targets.append((report, entries, hooks))
-    if not targets:
+        elif report["risks"]:
+            findings_only.append(report)
+    if not targets and not findings_only:
         return
     bundled = Path(__file__).parent / FILENAME
     path = Path(selected) if selected is not None else bundled
@@ -266,6 +328,13 @@ def check(runs, *, selected=None, download=False):
         for report, _, _ in targets:
             report["inspection_gaps"].append(gap)
         return
+    by_rule = finding_warnings_by_rule(data)
+    if by_rule:
+        for report, _, _ in targets:
+            match_findings(report, by_rule)
+        for report in findings_only:
+            if match_findings(report, by_rule):
+                report["chalkbadger_data"] = metadata
     for _, entries, hooks in targets:
         for entry in entries:
             match(entry, data, packages)

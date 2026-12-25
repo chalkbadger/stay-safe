@@ -32,8 +32,7 @@ from .claude_report_connections import (
 )
 from .claude_report_context import (
     DEFAULT_USER_SETTINGS_LOCATION, from_mcp_file, GIT_LOCAL_GAPS, HARNESS, LOCAL_GAPS, LOCAL_GIT,
-    LOCAL_LOCATION_GAP, LOCAL_SWITCH_GAPS, LOCAL_SWITCH_GIT, LOCAL_SWITCH_NOTES, LOCAL_SWITCH_RESULTS,
-    PROJECT_FOLDER_GAP, PROJECT_LOCAL_GAP, series,
+    LOCAL_LOCATION_GAP, PROJECT_FOLDER_GAP, PROJECT_LOCAL_GAP, series, SKIPPED_LOCAL_HOOK_NOTE,
 )
 from .claude_report_finding_text import (
     blocked_allowance, blocked_elsewhere, COLON_EDIT, COMMAND_MESSAGES, competing_rule_note, DATABASE_INSTRUCTION,
@@ -42,7 +41,7 @@ from .claude_report_finding_text import (
 from .claude_report_findings import finding, headline, helper_words, sandbox_mode_change
 from .claude_report_hooks import (
     effect_entries, from_branch, goal_loop_hooks, hook_coverage, hook_conditions, hook_finding_text,
-    keeps_working, local_hook_failure_context, SELECTED_WORM_GAP, SELECTED_WORM_STEP,
+    keeps_working, LOCAL_FAILURE_CONTEXT, SELECTED_WORM_GAP, SELECTED_WORM_STEP,
     worm_headline, worm_run,
 )
 from .claude_report_opening import (
@@ -73,7 +72,7 @@ from .claude_report_configuration import (
 
 def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=None, cloud=False,
             plugin_home=None, mcp_files=(), hosted=False, instructions=(), account_file=None,
-            local_hook_state=None, memory_project=None, unloaded_settings=()):
+            has_local=False, memory_project=None, unloaded_settings=()):
     entries, gaps, sources_read = [], list(gaps), []
     http_inputs = claude.HttpHookInputs()
     project_unread = PROJECT_FOLDER_GAP in gaps
@@ -238,7 +237,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                         and entry["kind"] in ("allow rule", "ask rule", "deny rule")):
                     entry["state_note"] = " ".join(filter(None, (note, entry.get("state_note"))))
             monitor_permissions.clear()
-    claude.check_hook_scripts(entries, local_hook_state)
+    claude.check_hook_scripts(entries)
     memory_environment = discovered and claude.MEMORY_DISABLE_ENV in os.environ
     memory = (auto_memory(entries, paths, scopes, discovered_files, discovered, memory_project)
               if memory_sources or memory_environment else None)
@@ -259,19 +258,14 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     settings_file_read = bool(sources_read) or any(
         document.source in ("file", "drop-ins", "plist") and not document.gap for document in documents
     )
-    hook_check_requested = local_hook_state in LOCAL_SWITCH_RESULTS
-    unread_action = "didn't check the relevant settings in" if hook_check_requested else "didn't read"
     if recognized_files:
         sandbox_on = sandbox_setting("enabled", list(discovered_files or ()), by_id, gaps)[0] == "true"
         env_status = sandbox_project_env(discovered_files, by_id, gaps, sources_read)
         unread = unread_settings(discovered_files or {}, gaps, sources_read)
-        risks += database_instruction_risks(recognized_files, by_id, competing_rules, unread, unread_action,
-                                           settings_file_read)
-        risks += env_instruction_risks(recognized_files, by_id, competing_rules, sandbox_on, env_status, unread,
-                                       unread_action)
+        risks += database_instruction_risks(recognized_files, by_id, competing_rules, unread, settings_file_read)
+        risks += env_instruction_risks(recognized_files, by_id, competing_rules, sandbox_on, env_status, unread)
         risks += layered_instruction_risks(recognized_files, by_id, competing_rules,
-                                           instruction_sandbox(discovered_files, by_id, gaps, sources_read), unread,
-                                           unread_action)
+                                           instruction_sandbox(discovered_files, by_id, gaps, sources_read), unread)
     sandbox_edit_source = None
     if discovered_files:
         enabled, source = sandbox_setting("enabled", discovered_files, by_id, gaps)
@@ -304,8 +298,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         built_in_auto = tuple(source for source in mode_omissions if f"{source}: {DISABLE_AUTO_GAP}" not in gaps)
         risks += selected_default_risks(by_id, gaps, competing_rules, built_in_auto)
     sandbox_snapshots = known_sandbox_snapshots(discovered_files, sources_read, by_id, gaps, project_unread)
-    hook_coverage(by_id, monitor_permissions, gaps, source_scopes, discovered, cloud, local_hook_state,
-                  built_in_auto, sandbox_snapshots, sources_read)
+    hook_coverage(by_id, monitor_permissions, gaps, source_scopes, discovered, cloud, built_in_auto,
+                  sandbox_snapshots, sources_read)
     risks += fallback_risks(by_id, gaps, discovered_files, sources_read, project_unread, paths)
     plugin_sources = set(plugin_files)
     local_settings_gap = any(gap in LOCAL_GAPS for gap in gaps)
@@ -313,10 +307,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     managed_mode = any(isinstance(permissions := (document.data or {}).get("permissions"), dict)
                        and "defaultMode" in permissions for document in documents)
     if local_unread:
-        failure_context = local_hook_failure_context(local_hook_state, gaps)
         for entry in entries:
             if entry["kind"] == "hook":
-                entry["facts"]["failure_context"] = failure_context
+                entry["facts"]["failure_context"] = LOCAL_FAILURE_CONTEXT
     for risk in risks:
         entry = by_id[risk["entry"]]
         risk["configured_evidence"] = list(entry["observations"])
@@ -396,7 +389,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                               f"If you don't recognize a broad mark, remove its `{TRUST_KEY}` flag.")
         elif risk["rule"] == "startup_connection":
             risk["explanation"], risk["advice"] = startup_connection(
-                entry["name"], account_file[1], local_settings_gap, hook_check_requested=hook_check_requested)
+                entry["name"], account_file[1], local_settings_gap)
             if entry["name"] != "claudeInChromeDefaultEnabled":
                 risk["incidents"] = []
         elif entry["kind"] == "monitor":
@@ -415,12 +408,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             details = entry["facts"]
             if from_branch(risk["rule"], details, cloud):
                 cite(risk, BRANCH_INCIDENT)
-                if local_hook_state is not None:
-                    note = LOCAL_SWITCH_NOTES.get(local_hook_state, "stay-safe could not determine whether your private "
-                                                  "local settings turn these hooks off. See Not checked.")
-                    risk["state_note"] = " ".join(filter(None, (risk.get("state_note"), note)))
-                    if local_hook_state is True:
-                        details["private_hooks_off"] = True
+                if has_local:
+                    risk["state_note"] = " ".join(filter(None, (risk.get("state_note"), SKIPPED_LOCAL_HOOK_NOTE)))
             source = entry["source"]
             placeholder = f"<{source}>"
             label = (discovered_files or {}).get(source, placeholder)
@@ -435,10 +424,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                 risk["advice"] = entry["facts"]["plugin_advice"]
         elif "mcp_allow" in entry["facts"]:
             snapshot = (set(discovered_files) if discovered_files else {entry["source"]}) | plugin_sources
-            local_grant = (" stay-safe didn't check local settings for `PermissionRequest` hooks."
-                           if hook_check_requested else GRANT_LOCAL)
             granted = (any(granting_hook(other) for other in entries if other["source"] in snapshot),
-                       local_grant if local_unread else "")
+                       GRANT_LOCAL if local_unread else "")
             risk["explanation"], risk["advice"] = mcp_allow_text(entry["facts"]["mcp_allow"], granted)
             if any(granted):
                 risk["configured_evidence"] = [granted_note(note) for note in risk["configured_evidence"]]
@@ -565,8 +552,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             skip["advice"] = advice
     unread_names = mcp_unread_names(discovered_files, gaps, sources_read) if mcp_files else []
     bypass_off = bypass_turned_off(by_id, source_scopes)
-    wording = mcp_asks_wording(exception, unread_names, bypass_off, flag_bypass=False, unread_action=unread_action)
-    flag_wording = (mcp_asks_wording(exception, unread_names, bypass_off, flag_bypass=True, unread_action=unread_action)
+    wording = mcp_asks_wording(exception, unread_names, bypass_off, flag_bypass=False)
+    flag_wording = (mcp_asks_wording(exception, unread_names, bypass_off, flag_bypass=True)
                     if skip is not None and mcp_files else wording)
     if wording[0] or flag_wording[0]:
         for risk in risks:
@@ -647,7 +634,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     report_scope.append("The auto memory check reports the settings it reads and includes the scanner's environment "
                         "switch during discovery. Memory files, managed memory settings and Claude Code's `--settings` "
                         "are outside that check.")
-    if discovered and local_hook_state is not None:
+    if discovered and has_local:
         report_scope.append("To check auto memory in this project's `.claude/settings.local.json`, "
                             "select the file with `--agent claude --config .claude/settings.local.json`.")
     managed_policy = {}
@@ -690,8 +677,6 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     gaps.extend(f"Incomplete fingerprint: {name} could not be read." for name, value in hashes.items() if value is None)
     if revision is None:
         gaps.append(GAP)
-    if hook_check_requested:
-        report_scope.append("The opt-in checks disableAllHooks in the current folder's private local settings.")
     gap_advice = {gap: SELECTED_WORM_STEP for gap in gaps if SELECTED_WORM_GAP.search(gap)}
     unloaded_note = UNLOADED_SETTINGS_NOTE.format(", ".join(f"`{path}`" for path in unloaded_settings))
     changes = grouped_changes(risks, source_scopes, sandbox_edit_source)
@@ -723,7 +708,6 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             "_sandbox_reads": sandbox_reads,
             "_sandbox_edit_source": sandbox_edit_source,
             "_cloud": cloud,
-            "_local_hook_check_requested": hook_check_requested,
             "_hosted": cloud or hosted,
             **({"auto_memory": memory} if memory else {}),
             **({"unloaded_parent_settings": unloaded_note} if unloaded_settings else {}),
@@ -739,7 +723,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             "_user_settings_location": user_settings_location,
             "_hooks": {entry["id"]: {key: entry["facts"][key] for key in ("handlers", "allowlist", "project", "from_plugin",
                                                                     "from_project", "plugin_advice", "failure_context",
-                                                                    "private_hooks_off", "managed_hook_block",
+                                                                    "managed_hook_block",
                                                                     "http_list_matched")
                                     if key in entry["facts"]}
                        for entry in entries if entry["kind"] == "hook"},
@@ -782,8 +766,7 @@ def markdown(report, files=None):
     sources = report["sources_read"]
     settings = [source for source in sources if source.startswith("settings-") or source == claude.MANAGED_SETTINGS_SOURCE]
     multiple_settings = len(settings) > 1
-    hook_check = report.get("_local_hook_check_requested")
-    assessed = bool(sources or risks or hook_check)
+    assessed = bool(sources or risks)
     if assessed:
         lines = [f"# {HARNESS} configuration diagnostic", "",
                  f"{count(len(risks), 'finding', 'findings')}, {count(len(gaps), 'thing', 'things')} not checked.", ""]
@@ -811,8 +794,6 @@ def markdown(report, files=None):
     if sources:
         names = series(list(dict.fromkeys(f"`{files.get(s) or s}`" for s in sources)), " and ")
         lines += [f"stay-safe read your Claude Code settings in {names} without starting Claude Code.", ""]
-    elif hook_check:
-        lines += ["The private hook switch was the only Claude Code settings check. See Not checked for its result.", ""]
     elif gaps:
         lines += [f"{NO_SETTINGS_READ} See Not checked for the reason.", ""]
     else:
@@ -874,7 +855,8 @@ def markdown(report, files=None):
             kind = "policy access"
         lead = lead.strip()
         blocks.append("\n\n".join([
-            f"### {HARNESS} finding {number}", *filter(None, (lead, evidence)), step,
+            f"### {HARNESS} finding {number}", *filter(None, (lead, evidence)),
+            *chalkbadger_data.finding_warning_lines(risk), step,
             f"*Rule {rule} · {kind} "
             f"`{risk['entry']}` = `{'; '.join(risk['configured_evidence'])}`*"]))
     overview = []

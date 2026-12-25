@@ -151,9 +151,9 @@ require a CI job that fails if the case skips, as in [#411](https://github.com/c
 
 1. Tell the reader what happens to them in one or two sentences, then give a
    concrete action under *What to do*.
-2. Put conditions in *Check*, *Not checked*, what the report can't see, setup,
-   or [the Claude Code notes](harnesses/claude-code.md). State a condition
-   shared by several findings once per report.
+2. Put conditions in *Check*, *Not checked*, what the report can't see, or setup.
+   State a condition shared by several findings once per report.
+   Keep upstream meanings and sources in the harness notes and link to specific [contract evidence](contracts/claims.md) for report conditions and outcomes.
 3. Say what happens or what value to use. Use “when” for conditions.
 4. When review finds a missing condition, move the condition out of the
    finding before adding a clause to it.
@@ -212,7 +212,7 @@ release under that model in `since`, the upstream `advice`, its `source` and the
 ### Comments
 
 stay-safe's Python code has no comments or docstrings, except a line such as
-`# Why: #12` or `# Why: #12, #40` directly above a function or its decorators in
+`# Why: #12` or `# Why: #12, https://github.com/chalkbadger/wirth/issues/1` directly above a function or its decorators in
 `tests/` to name the issues the test comes from; the development tests fail on any other. The bundled [Tomli 2.3.0](https://github.com/hukkin/tomli/tree/3fccd16450d0f1d87c042473d95a07f60955206e/src/tomli) sources retain upstream comments and their MIT license. Development checks verify the pinned sources and apply the read-only source checks to them. Put what a comment would say here instead:
 
 - A fact about Codex or Claude Code: `harnesses/codex.md` or

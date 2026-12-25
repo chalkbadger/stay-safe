@@ -157,7 +157,7 @@ def mcp_unread_names(discovered_files, gaps, sources_read):
     return names + ([PROJECT_FOLDER_NAME] if PROJECT_FOLDER_GAP in gaps else [])
 
 
-def mcp_asks_wording(exception, unread_names, bypass_off, flag_bypass, unread_action="didn't read"):
+def mcp_asks_wording(exception, unread_names, bypass_off, flag_bypass):
     suffix, note = MCP_EXCEPTIONS.get(exception, ("", ""))
     if flag_bypass:
         join = ", or " if exception else ", except "
@@ -169,11 +169,11 @@ def mcp_asks_wording(exception, unread_names, bypass_off, flag_bypass, unread_ac
     files = series(unread_names, " or ")
     if not suffix:
         verb = "approves it" if bypass_off else "approves it or selects bypass mode"
-        return (f"{MCP_ASKS_CORE} unless {files}, which stay-safe {unread_action}, {verb}.",
-                f" unless a settings file stay-safe {unread_action} {verb}")
-    also = f"{files[0].upper()}{files[1:]}, which stay-safe {unread_action}, can also approve it or select bypass mode."
+        return (f"{MCP_ASKS_CORE} unless {files}, which stay-safe didn't read, {verb}.",
+                f" unless a settings file stay-safe didn't read {verb}")
+    also = f"{files[0].upper()}{files[1:]}, which stay-safe didn't read, can also approve it or select bypass mode."
     if exception != "unread bypass":
-        note += f", or when a settings file stay-safe {unread_action} approves it or selects bypass mode"
+        note += ", or when a settings file stay-safe didn't read approves it or selects bypass mode"
     return f"{MCP_ASKS_CORE}{suffix}. {also}", note
 
 
