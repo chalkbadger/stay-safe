@@ -42,7 +42,8 @@ from .claude_report_finding_text import (
 from .claude_report_findings import finding, headline, helper_words, sandbox_mode_change
 from .claude_report_hooks import (
     effect_entries, from_branch, goal_loop_hooks, hook_coverage, hook_conditions, hook_finding_text,
-    keeps_working, LOCAL_FAILURE_CONTEXT, SELECTED_WORM_GAP, SELECTED_WORM_STEP,
+    HOOK_FAILURE_RELEASE, keeps_working, LOCAL_FAILURE_CONTEXT, recommends_failure_block, SELECTED_WORM_GAP,
+    SELECTED_WORM_STEP,
     warn_about_hook_ask, worm_headline, worm_run,
 )
 from .claude_report_opening import (
@@ -686,9 +687,30 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     startup_scope, startup_risks, startup_gaps = claude_startup.inspect(discovered)
     risks.extend(startup_risks)
     gaps.extend(startup_gaps)
-    launcher_scope, launcher_risks = claude_launcher.inspect() if check_launcher else ({}, [])
+    version, launcher_scope, launcher_risks = claude_launcher.inspect() if check_launcher else (None, {}, [])
+    launcher_notes = []
+    if version:
+        if (claude_launcher.release_key(version) < claude_launcher.release_key(HOOK_FAILURE_RELEASE)
+                and any(risk["rule"] in ("configured_program", "network_access")
+                        and by_id[risk["entry"]]["kind"] == "hook"
+                        and recommends_failure_block(by_id[risk["entry"]]["facts"]) for risk in risks)):
+            upgrade = claude_launcher.upgrade_advice(HOOK_FAILURE_RELEASE)
+            if launcher_risks:
+                advisory, = launcher_risks
+                advisory["advice"] = upgrade
+                advisory["explanation"] += f" The advisory fix shipped in `{claude_launcher.FIXED}`."
+            else:
+                launcher_notes.append(f"{upgrade} Then set the hook to block on failure.")
+        if any(gap.endswith(": " + AUTO_APPROVAL_UNSET) for gap in gaps):
+            gaps = [gap for gap in gaps if not gap.endswith(": " + AUTO_APPROVAL_UNSET)]
+            if claude_launcher.release_key(version) < (2, 1, 324):
+                effect = "defaults to `true` and automatically approves eligible sandboxed Bash commands"
+            else:
+                effect = "defaults to `false` and uses regular permission checks"
+            launcher_notes.append(f"With the sandbox enabled, unset `sandbox.autoAllowBashIfSandboxed` {effect} "
+                                  f"in `{version}`.")
     risks.extend(launcher_risks)
-    report_scope = [*(CLOUD_SCOPE if cloud else SCOPE if discovered else SCOPE[1:]), *startup_scope]
+    report_scope = [*(CLOUD_SCOPE if cloud else SCOPE if discovered else SCOPE[1:]), *startup_scope, *launcher_notes]
     report_scope.append("The auto memory check reports the settings it reads and includes the scanner's environment "
                         "switch during discovery. Memory files, managed memory settings and Claude Code's `--settings` "
                         "are outside that check.")
@@ -786,6 +808,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     return {"format_version": 3, "harness": HARNESS, "provenance": provenance, "scope": report_scope + read_note + parent_mcp_note,
             "_discovered": discovered,
             **launcher_scope,
+            "_launcher_notes": launcher_notes,
             "_scope_file_notes": read_note + parent_mcp_note,
             "_startup_scope": startup_scope,
             "_local_copy_advice": local_copy_advice,
@@ -890,6 +913,8 @@ def markdown(report, files=None, *, launch_context=None):
         lines += ["stay-safe found no Claude Code settings file to read.", ""]
     if launcher_status := report.get("launcher_version_status"):
         lines += [launcher_status, ""]
+    for note in report.get("_launcher_notes", ()):
+        lines += [note, ""]
     cloud = report.get("_cloud", False)
     user_settings_location = report.get("_user_settings_location", DEFAULT_USER_SETTINGS_LOCATION)
     if cloud:

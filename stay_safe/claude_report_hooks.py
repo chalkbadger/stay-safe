@@ -218,7 +218,8 @@ def field_fix(field, event):
     return step[0].lower() + step[1:].removesuffix(".")
 
 
-HOOK_SCOPE_PREFIX = "Outside Code Mode, Claude Code 2.1.295 or later applies"
+HOOK_FAILURE_RELEASE = "2.1.295"
+HOOK_SCOPE_PREFIX = f"Outside Code Mode, Claude Code {HOOK_FAILURE_RELEASE} or later applies"
 HOOK_CHECK_SCOPE = f"{HOOK_SCOPE_PREFIX} these hook failure rules."
 WINDOWS_HOOK_FAILURE = "With `onFailure` unset, some Windows shell hooks block instead when Git Bash is missing."
 HTTP_FAILURES = "When this hook's service is down, returns an error, or is too slow,"
@@ -693,9 +694,17 @@ def startup_advice(records):
     return what
 
 
+def pretool_failure_hook(record):
+    return (record["event"] == "PreToolUse" and record["kind"] in ("command", "http")
+            and claude.decision_hook(record))
+
+
+def recommends_failure_block(details):
+    return any(pretool_failure_hook(record) and record["on_failure"] != "block" for record in details["handlers"])
+
+
 def hook_conditions(details):
-    pretool = [record for record in details["handlers"] if record["event"] == "PreToolUse" and claude.decision_hook(record)
-               and record["kind"] in ("command", "http") and not record.get("zero_ending")]
+    pretool = [record for record in details["handlers"] if pretool_failure_hook(record) and not record.get("zero_ending")]
     if not pretool:
         return []
     notes = [(HOOK_CHECK_SCOPE, f"{HOOK_SCOPE_PREFIX} the `PreToolUse` hook failure rules in the findings.")]

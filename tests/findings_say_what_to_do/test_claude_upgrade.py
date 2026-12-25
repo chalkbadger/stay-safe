@@ -31,6 +31,7 @@ class ClaudeUpgradeAdvice(ConfigCase):
         raw, _ = fixture.scan("--format", "json")
         advisory = self.assert_finding(json.loads(raw.stdout), RULE, "launcher:claude", configured_evidence=["2.1.100"])
         self.assertIn("Update Claude Code to `2.1.295` or later.", advisory["advice"])
+        self.assertIn("The advisory fix shipped in `2.1.129`.", advisory["explanation"])
 
         hook.update(json.loads("{" + BLOCK + "}"))
         settings.write_text(json.dumps(config), encoding="utf-8")

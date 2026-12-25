@@ -5,7 +5,7 @@ from tests.claude_launcher_support import NATIVE_PLATFORM, NativeLauncherFixture
 from tests.support import ConfigCase, section
 
 RULE = "claude_code_release_advisory"
-COVERAGE_NOTE = "Unknown Claude Code version. GHSA-5j29-h97v-84ch check skipped (fixed in 2.1.129)."
+COVERAGE_NOTE = "Unknown version. Skipped GHSA-5j29-h97v-84ch (fixed in 2.1.129)."
 ADVISORY = "GHSA-5j29-h97v-84ch"
 
 
@@ -137,10 +137,14 @@ class ClaudeLauncherTests(ConfigCase):
                 self.assertEqual(report["inspection_gaps"], [])
                 note, = [note for note in report["scope"] if "sandbox.autoAllowBashIfSandboxed" in note]
                 self.assertIn(f"defaults to `{default}`", note)
-                effect = "automatically approves eligible sandboxed Bash commands" if default == "true" else "regular permission checks"
-                self.assertIn(effect, note)
+                effects = {"true": "automatically approves eligible sandboxed Bash commands",
+                           "false": "regular permission checks"}
+                self.assertIn(effects[default], note)
                 markdown, _ = fixture.scan()
                 self.assertIn(note, markdown.stdout)
+                sarif, _ = fixture.scan("--format", "sarif")
+                sarif_run, = json.loads(sarif.stdout)["runs"]
+                self.assertEqual(sarif_run["properties"]["launcherNotes"], [note])
                 self.assertNotIn("Check your Claude Code version", markdown.stdout)
                 selected, audit = fixture.scan("--config", str(settings), "--format", "json")
                 self.assertEqual((selected.returncode, audit), (0, {"started": [], "status": 2}), selected.stderr)
