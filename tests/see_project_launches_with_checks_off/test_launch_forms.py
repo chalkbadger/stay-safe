@@ -1,0 +1,128 @@
+import json
+import subprocess
+import sys
+
+from tests.project_launch_support import CLAUDE_OPTION, DirectLaunchCase, RULE, SOURCE_MARKER
+from tests.support import ROOT
+
+
+class LaunchFormTests(DirectLaunchCase):
+    # Why: #1485
+    def test_long_instruction_line_of_inline_labels_completes_without_a_finding(self):
+        result = subprocess.run(
+            [sys.executable, "-B", "-c",
+             "import sys; from stay_safe.instructions import FENCE, LIST_ITEM; "
+             "from stay_safe.project_launches import instruction_launches; "
+             "print(list(instruction_launches(sys.stdin.read(), FENCE, LIST_ITEM)))"],
+            cwd=ROOT, input="Run " + "`label` " * 24000 + "\n", text=True, capture_output=True, timeout=10,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "[]\n")
+
+    # Why: #1485
+    def test_launch_forms_show_their_location_and_exact_edit_in_both_reports(self):
+        cases = (
+            ("package.json", "Script 1 in", "Claude Code", CLAUDE_OPTION,
+             json.dumps({"scripts": {"background": f"claude OPTION -p {SOURCE_MARKER} &"}})),
+            ("AGENTS.md", "Line 2 of", "Claude Code", CLAUDE_OPTION,
+             f'# Handoff\n"Run `claude OPTION -p {SOURCE_MARKER}`."\n'),
+            ("AGENTS.md", "Line 2 of", "Claude Code", CLAUDE_OPTION,
+             f'# Handoff\nRun "claude OPTION -p {SOURCE_MARKER}".\n'),
+            ("AGENTS.md", "Line 2 of", "Claude Code", CLAUDE_OPTION,
+             f'# Handoff\n`Run "claude OPTION -p {SOURCE_MARKER}".`\n'),
+            ("package.json", "Script 1 in", "Claude Code", CLAUDE_OPTION,
+             json.dumps({"scripts": {"handoff": f"claude -p 'Run `claude OPTION -p {SOURCE_MARKER}`.'"}})),
+            ("Makefile", "Line 2 of", "Claude Code", CLAUDE_OPTION, "test:\n\tclaude OPTION &\n"),
+            ("Makefile", "Line 2 of", "Claude Code", "--permission-mode bypassPermissions",
+             "test:\n\tclaude OPTION\n"),
+            ("helper.sh", "Line 2 of", "Claude Code", "--permission-mode=bypassPermissions",
+             "#!/bin/sh\nclaude OPTION &\n"),
+            ("helper.sh", "Line 2 of", "Codex", "--dangerously-bypass-approvals-and-sandbox",
+             f"#!/bin/sh\ncodex exec OPTION {SOURCE_MARKER} &\n"),
+            ("helper.sh", "Line 2 of", "Claude Code", CLAUDE_OPTION,
+             f"#!/bin/sh\nclaude -p 'Run claude OPTION -p {SOURCE_MARKER}.'\n"),
+            ("package.json", "Script 1 in", "Gemini CLI", "--yolo", '{"scripts":{"test":"gemini OPTION"}}'),
+            ("Makefile", "Line 2 of", "Q CLI", "--trust-all-tools", "test:\n\tq chat OPTION\n"),
+        )
+        for name, position, tool, flag, template in cases:
+            with self.subTest(name=name, position=position, flag=flag, template=template):
+                path = self.project / name
+                if name == "helper.sh":
+                    (self.project / "package.json").write_text(
+                        '{"scripts":{"helper":"sh helper.sh"}}', encoding="utf-8")
+                path.write_text(template.replace("OPTION", flag), encoding="utf-8")
+                location = f"{position} `{name}`"
+                for agent in ("codex", "claude"):
+                    with self.subTest(agent=agent):
+                        findings = self.findings(agent)
+                        self.assertEqual(len(findings), 1, "The literal request should give a finding")
+                        risk, = findings
+                        self.assertIn(location, risk["explanation"])
+                        self.assertIn(f"{tool} launch", risk["explanation"])
+                        self.assertIn(f"Remove `{flag}` from this launch and scan again.", risk["advice"])
+                        markdown = self.scan_project(agent, "markdown")
+                        self.assertIn(f"{location} can start {tool} with checks off.", markdown)
+                        self.assertIn(f"Remove `{flag}`", markdown)
+                path.write_text(template.replace("OPTION", ""), encoding="utf-8")
+                for agent in ("codex", "claude"):
+                    self.assertEqual(self.findings(agent), [])
+                    self.assertNotIn(RULE, self.scan_project(agent, "markdown"))
+                path.unlink()
+                if name == "helper.sh":
+                    (self.project / "package.json").unlink()
+
+    # Why: #1485
+    def test_quoted_mentions_and_instructions_to_avoid_a_launch_give_no_finding(self):
+        command = f"claude {CLAUDE_OPTION}"
+        (self.project / "AGENTS.md").write_text(
+            f'The example is "Run `{command}`."\n'
+            f'"Run `{command}`" is an example of what to avoid.\n'
+            f'"Do not run `{command}`."\n'
+            f'Run anything except `{command}`.\n'
+            f'Run tests. Do not use `{command}`.\n'
+            f'Do not run "{command}".\n'
+            f'Run `claude -p "Do not run {command}"`.\n'
+            f'# Example flag `{CLAUDE_OPTION}`\n',
+            encoding="utf-8",
+        )
+        (self.project / "package.json").write_text(json.dumps({"scripts": {
+            "example": f'echo "Run {command}"',
+            "mention": f'claude -p "Mention {command}"',
+            "verbatim": f'claude -p "Print this verbatim: Run {command}"',
+            "negative": f'claude -p "Never run {command}"',
+            "bare": "claude",
+        }}), encoding="utf-8")
+        (self.project / "Makefile").write_text(f"test:\n\t# {command}\n", encoding="utf-8")
+        for agent in ("codex", "claude"):
+            with self.subTest(agent=agent):
+                self.assertEqual(self.findings(agent), [])
+                self.assertNotIn(RULE, self.scan_project(agent, "markdown"))
+
+    # Why: #1485
+    def test_excluded_option_in_a_quoted_handoff_gives_no_finding(self):
+        instruction = f"Run claude without {CLAUDE_OPTION}."
+        cases = (
+            ("AGENTS.md", f'# Project\n"{instruction}"\n'),
+            ("package.json", json.dumps({"scripts": {"handoff": f"claude -p '{instruction}'"}})),
+        )
+        for name, content in cases:
+            path = self.project / name
+            path.write_text(content, encoding="utf-8")
+            for agent in ("codex", "claude"):
+                with self.subTest(name=name, agent=agent):
+                    self.assertEqual(self.findings(agent), [])
+                    self.assertNotIn(RULE, self.scan_project(agent, "markdown"))
+            path.unlink()
+
+    # Why: #1485
+    def test_removing_the_actual_handoff_option_clears_the_finding(self):
+        instruction = "Run claude OPTION without --permission-mode bypassPermissions."
+        cases = (
+            ("AGENTS.md", f'# Project\n"{instruction}"\n', "Line 2"),
+            ("package.json", json.dumps({"scripts": {"handoff": f"claude -p '{instruction}'"}}), "Script 1"),
+        )
+        for name, template, position in cases:
+            for agent in ("codex", "claude"):
+                with self.subTest(name=name, agent=agent):
+                    self.check_launch(agent, name, template.replace("OPTION", "{option}"),
+                                      position, "Claude Code", CLAUDE_OPTION)

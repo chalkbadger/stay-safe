@@ -30,7 +30,7 @@ class WorkspaceSettingsTests(ConfigCase):
         self.target.mkdir()
 
     def settings(self, roots=None, *, mode='sandbox_mode="workspace-write"', name="config.toml", extra=""):
-        lines = ['approval_policy="on-request"', 'shell_environment_policy={inherit="none"}', mode, extra]
+        lines = ['approval_policy="on-request"', 'approvals_reviewer="user"', 'shell_environment_policy={inherit="none"}', mode, extra]
         if roots is not None:
             lines += ["[sandbox_workspace_write]", "writable_roots=" + json.dumps(roots)]
         return self.config("\n".join(lines), name)

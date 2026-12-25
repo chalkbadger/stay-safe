@@ -115,6 +115,8 @@ class InvalidValueTests(ConfigCase):
                 expected = {name: obs for name, obs in {**BASELINE, **entries}.items() if obs is not None}
                 self.assertEqual(catalog(report), expected)
                 expected = [risk for risk in BASELINE_RISKS if risk[1] not in entries] + risks
+                if "sandbox_mode" in entries:
+                    expected.append(("codex_ai_approval_reviewer", "approvals_reviewer"))
                 self.assertCountEqual([(r["rule"], r["entry"].removeprefix("config-1:")) for r in report["risks"]], expected)
 
     def test_a_disabled_app_gives_no_gap_for_unknown_fields_or_valid_links(self):

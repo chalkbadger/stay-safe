@@ -31,6 +31,7 @@
 - [Find project scripts that request agent launches with checks off](#see_project_launches_with_checks_off-i-see-where-project-scripts-request-agent-launches-with-checks-off)
 - [See what your sandbox actually stops](#see_what_the_sandbox_stops-i-see-what-my-sandbox-actually-stops)
 - [Confirm tested Bash worktree removals](#receive_claude_code_worktree_warning-i-can-confirm-tested-bash-worktree-removals-with-the-plugin-active)
+- [See when a Codex patch targets an extra writable folder](#receive_codex_writable_root_warning-with-the-codex-plugin-active-i-see-a-warning-when-a-patch-targets-an-extra-writable-folder-outside-my-project)
 - [See what your hooks can do](#see_what_my_hooks_can_do-i-see-what-my-hooks-can-do)
 - [See what plugins and MCP servers add](#see_what_plugins_and_mcp_servers_add-i-see-what-my-plugins-and-mcp-servers-add)
 - [Ship a sourced read-only catalog](#maintain_mcp_read_only_catalog-i-can-ship-a-sourced-catalog-of-mcp-read-only-settings-and-warnings)
@@ -412,7 +413,7 @@ Tests: [test_approvals_reviewer.py](../tests/see_every_connection_and_setting/te
 - With `on-request` and `auto_review` or `guardian_subagent`, Markdown and JSON say an AI reviewer answers requests. <!-- test_approvals_reviewer.py::test_an_ai_reviewer_answers_requests_instead_of_me -->
 - Setting `approvals_reviewer = "auto_review"` adds no unread-setting item in Markdown, JSON or SARIF. <!-- test_approvals_reviewer.py::test_a_recognized_reviewer_is_not_listed_as_an_unread_setting -->
 - With `on-request` and `user`, the reviewer line says Codex asks me, without a desktop-app note. <!-- test_approvals_reviewer.py::test_the_user_reviewer_says_codex_asks_me -->
-- With `on-request` and no reviewer set, the reviewer line explains the desktop app's AI default and links its docs. <!-- test_approvals_reviewer.py::test_without_the_setting_the_report_explains_the_desktop_default -->
+- With `on-request` and no reviewer set, the reviewer line explains the CLI default from Codex 0.180.0 for eligible workspace-write sessions. <!-- test_approvals_reviewer.py::test_without_the_setting_the_report_explains_the_cli_default -->
 - With `never` and `auto_review`, `user` or no reviewer, the report doesn't say who answers requests. <!-- test_approvals_reviewer.py::test_with_approval_never_the_report_does_not_say_the_reviewer_answers -->
 - With `approvals_reviewer = "human"` or `1`, Problems in your config file names `approvals_reviewer` and withholds the value. <!-- test_approvals_reviewer.py::test_another_reviewer_value_is_a_config_problem -->
 
@@ -759,6 +760,13 @@ Tests: [test_script_allowance.py](../tests/findings_say_what_to_do/test_script_a
 
 - When I allow `npm test`, `npm run`, `make`, `python`, `python3`, `node`, `sh` or `bash` with a Bash rule, I see that the matched command can start other programs without a separate prompt. <!-- test_script_allowance.py::test_literal_runner_rules_explain_what_the_allowed_command_can_start -->
 
+### Claude Code upgrades for hook edits
+Tests: [test_claude_upgrade.py](../tests/findings_say_what_to_do/test_claude_upgrade.py)
+
+- With an affected launcher and a pre-tool hook to change, I see one upgrade target. Applying it and the hook edit clears the advisory and the hook edit advice. <!-- test_claude_upgrade.py::test_upgrade_covers_the_hook_edit_and_the_advisory_when_both_apply -->
+- Without a hook edit to make, the advisory gives its own fixed release. <!-- test_claude_upgrade.py::test_advisory_keeps_its_own_minimum_without_a_hook_change_to_make -->
+- A hook edit gets an upgrade target if my launcher is outside the advisory range and still too old for the edit. <!-- test_claude_upgrade.py::test_hook_edit_gets_an_upgrade_target_until_the_launcher_supports_it -->
+
 ### Advice on Claude Code helper commands
 Tests: [test_claude_advice.py](../tests/findings_say_what_to_do/test_claude_advice.py), [test_keep_or_change.py](../tests/findings_say_what_to_do/test_keep_or_change.py)
 
@@ -826,7 +834,7 @@ Tests: [test_claude_cleanup_period.py](../tests/understand_inspection_limits/tes
 - When a malformed permission rule is the problem in my file, both reports keep the hook finding free of the file-loading note and show the gap about the rule. <!-- test_claude_cleanup_period.py::test_malformed_permission_entry_leaves_the_hook_unqualified -->
 
 ### Claude Code settings with a null sandbox proxy port
-Tests: [test_claude_null_proxy_ports.py](../tests/understand_inspection_limits/test_claude_null_proxy_ports.py)
+Tests: [test_claude_null_proxy_ports.py](../tests/understand_inspection_limits/test_claude_null_proxy_ports.py), [test_claude_settings_load_dependencies.py](../tests/understand_inspection_limits/test_claude_settings_load_dependencies.py)
 
 - When I scan Anthropic's strict example, I see one file-load warning with the keys to remove and exit status 2. <!-- test_claude_null_proxy_ports.py::test_the_strict_examples_bypass_restriction_is_qualified_until_i_remove_the_keys_listed -->
 - I see the example's configured bypass restriction with a note that its file may not load. <!-- test_claude_null_proxy_ports.py::test_the_strict_examples_bypass_restriction_is_qualified_until_i_remove_the_keys_listed -->
@@ -836,6 +844,17 @@ Tests: [test_claude_null_proxy_ports.py](../tests/understand_inspection_limits/t
 - When my user settings may not load, I see the warning for that file alongside the settings from my project. <!-- test_claude_null_proxy_ports.py::test_discovery_warns_about_user_settings_and_keeps_project_settings -->
 - With a null proxy port in my hook's file, I still see its finding with a note that its file may not load. <!-- test_claude_null_proxy_ports.py::test_the_file_load_warning_keeps_and_qualifies_the_inert_hook_finding -->
 - My user hook finding stays unqualified when only my project settings file may not load. <!-- test_claude_null_proxy_ports.py::test_the_file_load_warning_keeps_and_qualifies_the_inert_hook_finding -->
+- A finding that depends on a settings file with a null proxy port carries the file-loading note until I remove that port. <!-- test_claude_settings_load_dependencies.py::test_combined_report_qualifies_findings_by_their_settings_dependencies_until_repaired -->
+- My Markdown report states the file-loading note once per affected file. <!-- test_claude_settings_load_dependencies.py::test_combined_report_qualifies_findings_by_their_settings_dependencies_until_repaired -->
+- When a finding already explains that a file with a null proxy port may not load, its Not checked item links to that warning and names the key to remove. <!-- test_claude_null_proxy_ports.py::test_the_proxy_port_gap_links_the_single_file_load_warning -->
+- The opening leaves sandbox protection conditional while the settings that configure it may not load. <!-- test_claude_settings_load_dependencies.py::test_combined_report_qualifies_findings_by_their_settings_dependencies_until_repaired -->
+- My independent findings stay unqualified. <!-- test_claude_settings_load_dependencies.py::test_combined_report_qualifies_findings_by_their_settings_dependencies_until_repaired -->
+- A default-only sandbox finding stays unqualified. <!-- test_claude_settings_load_dependencies.py::test_default_only_sandbox_warning_stays_unqualified -->
+- My user file still supplies the opening's permission mode when only the project sandbox settings may not load. <!-- test_claude_settings_load_dependencies.py::test_combined_report_qualifies_findings_by_their_settings_dependencies_until_repaired -->
+- Setup names the default sandbox state without labeling it as configured. <!-- test_claude_settings_load_dependencies.py::test_default_only_sandbox_warning_stays_unqualified -->
+- A hook whose disabling switch may not load remains a finding with a file-load note. <!-- test_claude_settings_load_dependencies.py::test_hook_finding_stays_visible_when_the_disabling_switch_may_not_load -->
+- When the disabling switch's file has no load warning, setup shows the hook as turned off and the hook finding clears. <!-- test_claude_settings_load_dependencies.py::test_hook_finding_stays_visible_when_the_disabling_switch_may_not_load -->
+- If the project MCP approval's source may not load, setup calls it configured and the server finding carries the file-load note. <!-- test_claude_settings_load_dependencies.py::test_project_mcp_approval_is_qualified_when_the_approving_file_may_not_load -->
 
 ### What a report says it covers
 Tests: [test_scope.py](../tests/understand_inspection_limits/test_scope.py)
@@ -852,8 +871,9 @@ Tests: [test_scope.py](../tests/understand_inspection_limits/test_scope.py)
 Tests: [test_claude_launcher.py](../tests/understand_inspection_limits/test_claude_launcher.py)
 
 - When I move my native launcher to the first fixed release, the report names the new release and drops the warning even with the old release on disk. <!-- test_claude_launcher.py::test_switching_the_launcher_to_the_first_fixed_release_clears_the_warning -->
-- When local discovery can't establish a native launcher version, the report gives one coverage note asking me to check in my shell, with the settings counts and exit status preserved. <!-- test_claude_launcher.py::test_discovery_reports_one_coverage_note_when_the_native_launcher_version_is_unknown -->
+- When local discovery can't establish a native launcher version, the report gives one coverage note naming the skipped advisory and its fixed release, with the settings counts and exit status preserved. <!-- test_claude_launcher.py::test_discovery_reports_one_coverage_note_when_the_native_launcher_version_is_unknown -->
 - A selected settings snapshot has the same report whether I have an affected native launcher or no launcher. <!-- test_claude_launcher.py::test_selected_settings_snapshot_omits_the_launcher_check -->
+- With sandboxing on and Bash auto-approval unset, discovery uses my native launcher version to explain the default in Markdown, JSON and SARIF. Selecting the file leaves the default unchecked. <!-- test_claude_launcher.py::test_known_native_release_resolves_only_the_unset_sandbox_approval_gap -->
 
 ### What the Claude Code startup notice shows
 Tests: [test_claude_plugin_startup.py](../tests/understand_inspection_limits/test_claude_plugin_startup.py)
@@ -1054,11 +1074,11 @@ Tests: [test_codex_requirement_blocks.py](../tests/understand_inspection_limits/
 ### What a Codex check rules out
 Tests: [test_ruled_out.py](../tests/understand_inspection_limits/test_ruled_out.py)
 
-- With `on-request` and a restricted sandbox, "Ruled out" says Codex asks before leaving the sandbox. <!-- test_ruled_out.py::test_on_request_with_a_restricted_sandbox_rules_out_commands_without_prompts -->
+- With `on-request`, a restricted sandbox and `approvals_reviewer = "user"`, "Ruled out" says Codex asks before leaving the sandbox. <!-- test_ruled_out.py::test_on_request_with_a_restricted_sandbox_rules_out_commands_without_prompts -->
 - With `never` or `danger-full-access`, I get the `commands_without_prompts` finding instead. <!-- test_ruled_out.py::test_on_request_with_a_restricted_sandbox_rules_out_commands_without_prompts -->
 - With a `read-only` or `workspace-write` sandbox, "Ruled out" says the sandbox limits writes. <!-- test_ruled_out.py::test_a_restricted_sandbox_rules_out_unrestricted_filesystem -->
 - With `danger-full-access`, I get the `unrestricted_filesystem` finding instead. <!-- test_ruled_out.py::test_a_restricted_sandbox_rules_out_unrestricted_filesystem -->
-- "Ruled out" says an MCP server set to `prompt` asks before each call. <!-- test_ruled_out.py::test_a_prompting_mcp_server_rules_out_automatic_tools -->
+- With the user reviewer, "Ruled out" says an MCP server set to `prompt` asks before each call. <!-- test_ruled_out.py::test_a_prompting_mcp_server_rules_out_automatic_tools -->
 - When the legacy sandbox warns about credential reads, "Ruled out" still says my MCP server set to `prompt` asks before each call. <!-- test_ruled_out.py::test_credential_read_warning_keeps_the_relay_approval_ruled_out -->
 - Setting that server or one of its tools to `approve` gives the `automatic_tools` finding. <!-- test_ruled_out.py::test_a_prompting_mcp_server_rules_out_automatic_tools -->
 - With `auto`, the server off, or `approval_policy = "never"`, nothing says its tools ask. <!-- test_ruled_out.py::test_a_prompting_mcp_server_rules_out_automatic_tools -->
@@ -1073,8 +1093,8 @@ Tests: [test_ruled_out.py](../tests/understand_inspection_limits/test_ruled_out.
 - A profile file whose name can't be shared gets the item with its name withheld. <!-- test_ruled_out.py::test_a_profile_file_beside_the_config_is_named_and_blocks_its_statements -->
 - With a profile file, Markdown and JSON give no ruled-out statements and don't claim a complete check. <!-- test_ruled_out.py::test_a_profile_file_beside_the_config_is_named_and_blocks_its_statements -->
 - A `notes.toml` beside `config.toml` leaves the ruled-out statements in place. <!-- test_ruled_out.py::test_a_profile_file_beside_the_config_is_named_and_blocks_its_statements -->
-- With `approvals_reviewer` left out, both asking lines say the desktop app may send requests to an AI reviewer. <!-- test_ruled_out.py::test_a_reviewer_left_out_says_the_desktop_app_may_send_requests_to_an_ai_reviewer -->
-- Markdown and JSON both show that sentence, and `approvals_reviewer = "user"` leaves it out. <!-- test_ruled_out.py::test_a_reviewer_left_out_says_the_desktop_app_may_send_requests_to_an_ai_reviewer -->
+- In Markdown and JSON, a workspace-write file with no reviewer set keeps its sandbox line and drops both asking lines. A separate file with the user reviewer keeps its asking lines. <!-- test_ruled_out.py::test_an_omitted_reviewer_drops_both_asking_lines_in_its_own_snapshot -->
+- With `on-request` and `read-only`, leaving the reviewer unset keeps the sandbox line and both asking lines in Markdown and JSON. <!-- test_ruled_out.py::test_read_only_with_an_omitted_reviewer_keeps_the_asking_lines -->
 - Two selected files get the separate-snapshots line, even when one isn't valid TOML or is a folder. <!-- test_ruled_out.py::test_two_selected_files_are_called_separate_snapshots_when_one_cannot_be_read -->
 - One selected file gets no separate-snapshots line. <!-- test_ruled_out.py::test_two_selected_files_are_called_separate_snapshots_when_one_cannot_be_read -->
 - Gaps about stay-safe itself, such as its revision, leave the ruled-out statements in place. <!-- test_ruled_out.py::test_gaps_about_stay_safe_itself_leave_the_statements -->
@@ -1294,7 +1314,8 @@ Tests: [test_env_credentials.py](../tests/see_where_commands_reach_credentials/t
 - Unrecognized names such as `DISABLE_AUTO_COMPACT` give no finding and keep `env` under Not checked. <!-- test_env_credentials.py::test_unrecognized_names_give_no_finding_keep_env_not_checked_and_stay_private -->
 - Moving the key out of `env` and scanning again clears the warning. <!-- test_env_credentials.py::test_my_story_moving_the_key_out_clears_the_warning -->
 - With `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` set to `"1"`, the finding says GitHub tokens and proxy settings remain. <!-- test_env_credentials.py::test_scrub_on_says_what_it_removes_and_leaves -->
-- With `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` on, or offered for another name in `env`, the finding says it leaves `GH_TOKEN` or `GITHUB_TOKEN` in place. <!-- test_env_credentials.py::test_github_tokens_reach_commands_with_the_scrub_on_or_off -->
+- Turning on the scrub leaves the file-storage finding and its removal advice in place. <!-- test_env_credentials.py::test_scrub_on_says_what_it_removes_and_leaves -->
+- With `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` on, the finding says it leaves configured GitHub tokens in place. <!-- test_env_credentials.py::test_github_tokens_reach_commands_with_the_scrub_on_or_off -->
 - With the scrub on, the finding says it removes `ANTHROPIC_API_KEY` from subprocesses. <!-- test_env_credentials.py::test_with_the_scrub_on_anthropic_api_key_is_removed_from_subprocesses -->
 - I put `GEMINI_API_KEY`, `GOOGLE_API_KEY` or `AWS_SECRET_ACCESS_KEY` in `env`, and the warning names it and `env` leaves Not checked. <!-- test_env_credentials.py::test_gemini_and_aws_key_names_in_env_warn_and_take_env_off_not_checked -->
 - With the scrub on, the finding says it removes `AWS_SECRET_ACCESS_KEY` from subprocesses. <!-- test_env_credentials.py::test_with_the_scrub_on_aws_secret_access_key_is_removed_from_subprocesses -->
@@ -1308,7 +1329,7 @@ Tests: [test_env_credentials.py](../tests/see_where_commands_reach_credentials/t
 - I put `DATABASE_URL` in `env` and scan a Codex config, and both environment findings say a user reported the dropped production tables. <!-- test_env_credentials.py::test_both_database_incident_sentences_say_a_user_reported_them -->
 - Markdown, JSON and SARIF identify the credentials that Claude can expose by reading the settings file, including with the scrub on. <!-- test_env_credentials.py::test_env_storage_warning_and_advice_in_shareable_reports -->
 - Markdown, JSON and SARIF withhold those credential values. <!-- test_env_credentials.py::test_env_storage_warning_and_advice_in_shareable_reports -->
-- Following the removal and external key helper advice clears the env credential finding on rescan. <!-- test_env_credentials.py::test_env_storage_warning_and_advice_in_shareable_reports -->
+- Removing the keys as advised clears the warning on rescan and leaves no helper finding. <!-- test_env_credentials.py::test_env_storage_warning_and_advice_in_shareable_reports -->
 - If Claude Code may ignore the file, the finding still warns about stored credentials and makes command inheritance conditional on the file loading. <!-- test_env_credentials.py::test_env_storage_warning_survives_when_command_inheritance_is_uncertain -->
 
 ### Possible credentials in Claude Code Bash approvals
@@ -1692,7 +1713,27 @@ Tests: [test_push_instructions.py](../tests/see_what_claude_code_does_without_as
 - After I resave that `CLAUDE.md` as UTF-8 and scan again, its Not checked item and the advice are gone. <!-- test_push_instructions.py::test_utf16_instruction_gap_advises_saving_as_utf8_and_clears_after_resaving -->
 - An invalid UTF-8 instruction file without a UTF-16 byte order mark keeps its ordinary Not checked message. <!-- test_push_instructions.py::test_invalid_utf8_without_a_utf16_mark_keeps_the_ordinary_gap -->
 - When an unread Claude Code instruction import has a UTF-16 byte order mark, its Not checked item gives the same attributed advice. <!-- test_push_instructions.py::test_utf16_instruction_import_gap_gives_the_same_attributed_advice -->
+- With two UTF-16 instruction gaps, Markdown gives one attributed UTF-8 repair and keeps both files' requirements. <!-- test_push_instructions.py::test_two_utf16_instruction_gaps_share_one_attributed_repair_in_markdown -->
 - If my `.claude` folder is a symbolic link, `.claude/CLAUDE.md` is listed under Not checked. <!-- test_push_instructions.py::test_a_linked_claude_folder_is_not_followed -->
+
+### Confirmation instructions in Claude Code instruction files
+Tests: [test_confirmation_instructions.py](../tests/see_what_claude_code_does_without_asking/test_confirmation_instructions.py)
+
+- When I ask Claude to check with me before committing or approving a pull request, I see a finding that names the instruction file and the matching Bash ask rule in each report format. <!-- test_confirmation_instructions.py::test_command_warning_names_the_instruction_and_ask_rule_in_every_format -->
+- A Bash ask or deny rule covering the command clears the corresponding finding. <!-- test_confirmation_instructions.py::test_covering_ask_or_deny_rule_clears_the_command_warning -->
+- A command allow rule or narrower ask or deny rule leaves the corresponding finding. <!-- test_confirmation_instructions.py::test_allow_and_narrow_rules_leave_the_command_warning -->
+- When I ask Claude to wait for confirmation in auto, acceptEdits or bypassPermissions mode, the finding names the Bash and Edit rules that ask before Bash commands and edits. <!-- test_confirmation_instructions.py::test_an_instruction_to_wait_gets_a_warning_in_modes_that_skip_prompts -->
+- When I leave the user mode unset and ask Claude to wait, the finding names eligible sessions that can start in built-in auto mode. <!-- test_confirmation_instructions.py::test_unset_mode_warns_conditionally_for_built_in_auto -->
+- When my project chooses a supported terminal mode, the scan uses it ahead of the user mode for the wait check. <!-- test_confirmation_instructions.py::test_a_project_mode_takes_precedence_for_terminal_sessions -->
+- A project `auto` setting gets the built-in-mode warning, and a project `bypassPermissions` setting gives no wait warning. <!-- test_confirmation_instructions.py::test_project_auto_uses_the_built_in_mode_and_project_bypass_does_not -->
+- When auto or bypass is disabled, or an unread local setting leaves the built-in mode uncertain, I see no wait finding. <!-- test_confirmation_instructions.py::test_disabled_modes_or_unread_local_settings_do_not_get_a_warning -->
+- When my instruction requires passing tests before committing or approving a pull request, I see no confirmation finding for that action. <!-- test_confirmation_instructions.py::test_conditions_about_tests_do_not_count_as_requests_for_confirmation -->
+- When I tell Claude to wait for confirmation before committing or approving a pull request, I see the corresponding finding. <!-- test_confirmation_instructions.py::test_explicit_confirmation_conditions_keep_the_command_warning -->
+- When I ask Claude to wait in default, plan or dontAsk mode, I see no wait finding. <!-- test_confirmation_instructions.py::test_the_wait_instruction_gets_no_warning_in_default_plan_or_dontask_mode -->
+- When I ask for clarification, confirmation of understanding or an explanation of each step, I see no wait finding. <!-- test_confirmation_instructions.py::test_asking_for_clarification_or_explanation_gets_no_warning -->
+- Whole-tool ask or deny rules for Bash and Edit clear the wait finding. <!-- test_confirmation_instructions.py::test_whole_tool_rules_clear_the_wait_warning_when_bash_and_edits_are_covered -->
+- When I scan a project that asks Claude for confirmation before acting, committing, approving a pull request or pushing, the command exits successfully and I see the four findings together. <!-- test_confirmation_instructions.py::test_the_command_reports_the_new_findings_beside_the_push_finding -->
+- The setup names push, commit, pull request approval and confirmation separately. <!-- test_confirmation_instructions.py::test_the_command_reports_the_new_findings_beside_the_push_finding -->
 
 ### `.env` instructions in Claude Code instruction files
 Tests: [test_env_instructions.py](../tests/see_what_claude_code_does_without_asking/test_env_instructions.py)
@@ -1790,6 +1831,7 @@ Tests: [test_claude_advice.py](../tests/see_what_claude_code_does_without_asking
 - JSON and Markdown both name the sandbox settings checked and where overrides could change it. <!-- test_claude_advice.py::test_auto_and_bypass_sandbox_advice_use_the_checked_files_in_json_and_markdown -->
 - A selected auto-mode file's edit to `default` starts "If this is your user settings file". <!-- test_claude_advice.py::test_auto_mode_edit_is_conditional_on_user_settings -->
 - Bypass in a discovered project file gets advice naming which versions can honor it. <!-- test_claude_advice.py::test_project_bypass_advice_checks_the_version_and_applicable_mode_source -->
+- When both my user and project settings select bypass, The project finding links to the version boundary in Markdown, and JSON and SARIF retain it on both findings. <!-- test_claude_advice.py::test_user_and_project_bypass_findings_share_the_version_boundary -->
 - When my shared project requests bypass over my user `plan`, JSON and Markdown explain the Manual fallback and how to restore `plan`. <!-- test_claude_advice.py::test_project_bypass_advice_explains_manual_fallback_and_restoring_plan -->
 - When my shared project settings can't be inspected, the advice says to check them first. <!-- test_claude_advice.py::test_an_uninspected_shared_file_changes_where_to_check_sandbox_approval_first -->
 - With my project's `sandbox` invalid, stay-safe says it can't tell whether Bash still skips prompts. <!-- test_claude_advice.py::test_an_unreadable_project_sandbox_leaves_the_bash_approval_question_open -->
@@ -2006,6 +2048,7 @@ Tests: [test_codex_unreviewed_program.py](../tests/see_project_instructions_to_r
 Tests: [test_direct_agent_launches.py](../tests/see_project_instructions_to_run_without_review/test_direct_agent_launches.py)
 
 - The report locates a direct launch with checks off and shows how to remove the option, including the managed bypass control for a Claude Code launch. <!-- test_direct_agent_launches.py::test_direct_launches_show_location_and_repair_in_each_format -->
+- A launch in inline code keeps its location and repair when the launch instruction includes prose before the command. <!-- test_direct_agent_launches.py::test_prose_before_direct_inline_launch_preserves_location_and_repair -->
 - Ordinary launches and unrelated mentions in project instructions give no launch finding. <!-- test_direct_agent_launches.py::test_instruction_mentions_and_ordinary_launches_do_not_give_findings -->
 
 ## [see_project_launches_with_checks_off] I see where project scripts request agent launches with checks off.
@@ -2015,6 +2058,11 @@ Tests: [tests/see_project_launches_with_checks_off/](../tests/see_project_launch
 - A direct checks-off launch in a package script or recipe gives its location and repair. `test_project_scripts.py::test_project_scripts_show_location_and_repair_in_each_format`
 - I see the starting line for a continued recipe launch and an inspection gap when the continuation is incomplete or the recipe prefix is customized. `test_project_scripts.py::test_continued_recipe_preserves_its_starting_line_and_reports_an_incomplete_recipe`
 - Ordinary commands and unrelated mentions do not give a launch finding. `test_project_scripts.py::test_ordinary_commands_and_unrelated_flag_mentions_give_no_finding`
+- Direct launches and literal handoffs give their location and exact removal advice until I remove the option. The handoff can be a whole-line quoted or inline-code instruction, a quoted command directly after the launch instruction, or a final quoted prompt immediately after Claude's `-p`. `test_launch_forms.py::test_launch_forms_show_their_location_and_exact_edit_in_both_reports`
+- Quoted mentions and instructions to avoid a launch give no finding. `test_launch_forms.py::test_quoted_mentions_and_instructions_to_avoid_a_launch_give_no_finding`
+- A long instruction line of inline labels completes without a launch finding. `test_launch_forms.py::test_long_instruction_line_of_inline_labels_completes_without_a_finding`
+- An option excluded by a quoted handoff gives no finding. `test_launch_forms.py::test_excluded_option_in_a_quoted_handoff_gives_no_finding`
+- Removing the option requested by a quoted handoff clears the finding when the text still excludes a different option. `test_launch_forms.py::test_removing_the_actual_handoff_option_clears_the_finding`
 - A scan from a subfolder locates the project-root script. `test_project_scripts.py::test_package_script_in_repository_root_is_checked_from_subfolder`
 - The report names unreadable project inputs under Not checked. `test_project_scripts.py::test_unreadable_project_inputs_have_gaps_without_parser_details`
 - When a package script or recipe starts a local shell script, both scanners show the checks-off launch's line and repair there. `test_referenced_scripts.py::test_referenced_scripts_show_location_and_repair_in_both_scanners`
@@ -2024,6 +2072,14 @@ Tests: [tests/see_project_launches_with_checks_off/](../tests/see_project_launch
 - The scan reads the named shell script and leaves an unreferenced script unopened. `test_referenced_scripts.py::test_scan_reads_referenced_files_without_opening_unreferenced_scripts`
 - In a report with package, recipe, referenced script and instruction launches, I see one sentence about what the launched agent can reach. Removing the last flagged option clears the final finding and that sentence. `test_shared_launch_report.py::test_shared_launch_context_and_each_location_clear_as_options_are_removed`
 - I see one finding with both repairs when two checks-off options share a location. `test_shared_launch_report.py::test_two_options_on_one_line_share_a_location_with_both_repairs`
+- When a Claude Code launch follows a Codex launch, I can follow its launch guidance link to the incident citation and see the bypass advice that applies to the Claude Code launch. `test_shared_launch_report.py::test_a_claude_launch_after_codex_links_to_the_launch_incident`
+- With multiple project launches, Markdown gives each heading once and a single removal sentence per launch, and JSON and SARIF give the combined repair. `test_shared_launch_report.py::test_markdown_lists_each_launch_heading_once_and_groups_repairs`
+- The saved bypass-warning setup links to the project launch request the scan found. `test_claude_bypass_settings.py::test_discovered_request_stays_visible_when_user_settings_disable_bypass`
+- My user-level bypass restriction leaves the launch request and its removal advice visible with the restriction's scope. `test_claude_bypass_settings.py::test_discovered_request_stays_visible_when_user_settings_disable_bypass`
+- If my user file may not load, the launch result does not credit its bypass restriction. `test_claude_bypass_settings.py::test_discovered_request_stays_visible_when_user_settings_disable_bypass`
+- Removing the requested bypass option clears the project launch finding. `test_claude_bypass_settings.py::test_discovered_request_stays_visible_when_user_settings_disable_bypass`
+- When my saved bypass acceptance may not load, setup qualifies it and still links to the discovered request. `test_claude_bypass_settings.py::test_uncertain_saved_acceptance_keeps_the_launch_link_and_mcp_exception_until_repaired`
+- The project MCP finding keeps the bypass exception and qualifies it until I repair the saved acceptance's file. `test_claude_bypass_settings.py::test_uncertain_saved_acceptance_keeps_the_launch_link_and_mcp_exception_until_repaired`
 - A VS Code folder-open task gives the location and repair of its literal launch. Removing the flag or making the task manual clears its finding. `test_editor_and_git_hooks.py::test_folder_open_shell_and_process_tasks_show_the_launch_and_clear_after_edits`
 - A local Git hooks path takes precedence over the default. Executable hooks and conventional Husky candidates give the launch location and repair with activation left unchecked. `test_editor_and_git_hooks.py::test_local_hook_path_overrides_default_and_husky_candidates_keep_their_qualification`
 - A shell script referenced from both a folder-open task and a Git hook gives one finding, and a further reference gives an inspection gap. `test_editor_and_git_hooks.py::test_task_and_hook_follow_one_local_shell_reference_and_group_shared_locations`
@@ -2034,10 +2090,20 @@ Tests: [tests/see_project_launches_with_checks_off/](../tests/see_project_launch
 - Linked task files and Git hook directories give scoped inspection gaps without revealing link targets. `test_editor_and_git_hooks.py::test_linked_hook_directory_and_task_inputs_are_named_without_following_the_links`
 - Folder-open tasks use their configured command type, and an unlabeled task gives an inspection gap. `test_editor_and_git_hooks.py::test_task_uses_its_configured_runtime_and_reports_an_unlabeled_folder_open_task_as_unchecked`
 - Markdown counts numbered findings and links to shared guidance for additional task and hook locations. JSON and SARIF give each location separately. `test_editor_and_git_hooks.py::test_new_launch_locations_share_one_markdown_block_and_keep_structured_findings`
+- A grouped Claude Code launch keeps the setup link for saved bypass acceptance and names the scope of a user bypass restriction when present. `test_editor_and_git_hooks.py::test_grouped_claude_locations_keep_bypass_settings_context`
 
 ## [see_what_the_sandbox_stops] I see what my sandbox actually stops.
 Issue: https://github.com/chalkbadger/stay-safe/issues/795
 Tests: [tests/see_what_the_sandbox_stops/](../tests/see_what_the_sandbox_stops/)
+
+### Codex AI review for commands outside the sandbox
+
+Tests: [test_codex_approval_reviewer.py](../tests/see_what_the_sandbox_stops/test_codex_approval_reviewer.py)
+
+- With `approval_policy = "on-request"`, an AI reviewer setting or an omitted reviewer in a workspace-write sandbox gives one finding in each format. It cites `injection-05c9ba` and advises setting `approvals_reviewer = "user"` for repositories I don't control. When the reviewer is omitted, the finding names Codex 0.180.0. <!-- test_codex_approval_reviewer.py::test_ai_review_warns_and_gives_the_human_reviewer_edit_in_every_format -->
+- With the user reviewer or `approval_policy = "never"`, I get no reviewer finding. <!-- test_codex_approval_reviewer.py::test_human_review_or_no_approval_requests_produces_no_reviewer_finding -->
+- With `on-request` and a configured `read-only` or `danger-full-access` sandbox, I get a finding for either AI reviewer spelling and none if I omit the reviewer or select `user`. <!-- test_codex_approval_reviewer.py::test_only_the_omitted_reviewer_observes_known_sandbox_exclusions -->
+- If the file does not establish the sandbox mode, the omitted-reviewer finding describes the default for eligible workspace-write sessions. <!-- test_codex_approval_reviewer.py::test_unknown_sandbox_keeps_a_conditional_default_warning -->
 
 ### Claude Code commands that run unsandboxed when the sandbox can't start
 Tests: [test_sandbox_fallback.py](../tests/see_what_the_sandbox_stops/test_sandbox_fallback.py)
@@ -2401,6 +2467,23 @@ Tests: [test_removal.py](../tests/receive_claude_code_worktree_warning/test_remo
 
 - The hook asks with the ignored-file warning and incident link for literal `git worktree remove` on its own or following a simple command separated by `&&`, `||`, `;`, `&`, `|`, `|&`, or a newline. Its configuration tells Claude Code to block the call if the invoked hook fails. <!-- test_removal.py::test_direct_worktree_removal_asks_without_approving_or_rewriting -->
 - Listing worktrees gets no permission decision from the plugin. <!-- test_removal.py::test_listing_and_nondirect_input_get_no_added_decision -->
+
+## [receive_codex_writable_root_warning] With the Codex plugin active, I see a warning when a patch targets an extra writable folder outside my project.
+Issue: https://github.com/chalkbadger/stay-safe/issues/1046
+Tests: [tests/receive_codex_writable_root_warning/](../tests/receive_codex_writable_root_warning/)
+
+### Local patches and the Codex home's legacy write list
+Tests: [test_edit_warning.py](../tests/receive_codex_writable_root_warning/test_edit_warning.py)
+
+- The message names the matching folder as configured and points to the setting to change. <!-- test_edit_warning.py::test_patch_operations_show_the_configured_folder_and_how_to_remove_it -->
+- For an add, update, delete or move, the hook returns a `systemMessage` and leaves the test targets untouched. <!-- test_edit_warning.py::test_patch_operations_show_the_configured_folder_and_how_to_remove_it -->
+- The hook parses the settings and reports the match without opening a socket or launching a command. <!-- test_edit_warning.py::test_bundled_reader_warns_without_using_project_modules -->
+- Patches inside the project or outside the listed folders get no writable-folder warning. <!-- test_edit_warning.py::test_edits_inside_project_or_outside_listed_folders_stay_quiet -->
+- A configured permission profile or a non-workspace-write mode keeps the legacy write list quiet. <!-- test_edit_warning.py::test_legacy_list_stays_quiet_with_explicit_profile_or_other_sandbox_mode -->
+- A later edit in the same folder is quiet until a new session. <!-- test_edit_warning.py::test_each_folder_warns_once_per_session -->
+- When neither TOML reader is available, the hook reports the gap once per session. <!-- test_edit_warning.py::test_missing_readers_report_the_gap_once_per_session -->
+- Invalid write settings get one inspection-gap notice per session. <!-- test_edit_warning.py::test_invalid_write_settings_report_the_gap_once_per_session -->
+- A hook failure leaves Codex in charge of the call. <!-- test_edit_warning.py::test_registered_hook_is_synchronous_and_continues_on_failure -->
 
 ## [see_what_my_hooks_can_do] I see what my hooks can do.
 Issue: https://github.com/chalkbadger/stay-safe/issues/795
@@ -3193,7 +3276,9 @@ Tests: [test_codex_mcp_packages.py](../tests/see_what_plugins_and_mcp_servers_ad
 - When I configure MCP Git without a version, with a range that overlaps affected releases, or pin 2026.11.4, 2026.12.11 or 2026.12.18, my Claude Code and Codex reports show the relevant trust guidance and advisory details in Markdown and JSON. <!-- test_codex_mcp_packages.py::test_git_warnings_show_the_advisory_and_trust_guidance_by_pin -->
 - When I pin the first patched MCP Git version or turn the server off, my Claude Code and Codex reports still show the configured package in Markdown and JSON. <!-- test_codex_mcp_packages.py::test_fixed_and_disabled_git_servers_keep_their_usual_reports -->
 - When I configure `mcp/git` or `docker.io/mcp/git`, my Claude Code and Codex reports show the published upstream repository trust guidance in Markdown and JSON. Lookalike images and servers that are off get no trust warning. <!-- test_codex_mcp_packages.py::test_git_docker_trust_guidance_matches_only_recognized_enabled_images -->
-- When I remove the MCP Git Docker server entry as the warning advises, rescanning clears its finding in Markdown and JSON. <!-- test_codex_mcp_packages.py::test_removing_the_reported_git_docker_server_entry_clears_its_warning -->
+- When I remove the configured MCP Git Docker server entry, rescanning clears its finding in Markdown and JSON. <!-- test_codex_mcp_packages.py::test_removing_the_reported_git_docker_server_entry_clears_its_warning -->
+- The Markdown startup finding carries its server's bundled Git evidence and advice, and JSON and SARIF keep that evidence and advice on the individual warning. <!-- test_codex_mcp_packages.py::test_bundled_git_evidence_and_actions_appear_with_each_servers_startup_finding -->
+- When no startup finding in the report matches a Git warning, Markdown displays that warning and its own advice. <!-- test_codex_mcp_packages.py::test_git_guidance_stays_visible_when_the_report_has_no_startup_finding_for_it -->
 
 ### Local MCP package advisories
 Tests: [test_local_mcp_advisories.py](../tests/see_what_plugins_and_mcp_servers_add/test_local_mcp_advisories.py)

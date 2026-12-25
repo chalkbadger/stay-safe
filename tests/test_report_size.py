@@ -33,7 +33,8 @@ class ReportSizeTests(unittest.TestCase):
         self.assertTrue(script.is_file(), "The report-size command is missing")
         fixtures = [
             "cc-auto.json", "cc-bypass.json", "cc-default.json", "cc-discovery", "cc-hooks-mcp.json",
-            "cc-http-hook-allowlist.json", "cc-pretool-hooks.json", "codex-default.toml", "codex-profile.toml", "codex-ww.toml",
+            "cc-http-hook-allowlist.json", "cc-multi-warning", "cc-pretool-hooks.json",
+            "codex-default.toml", "codex-profile.toml", "codex-ww.toml",
         ]
         columns = [
             "Characters", "Findings", "Not checked items", "Repeated sentences",
@@ -252,8 +253,10 @@ class ReportSizeTests(unittest.TestCase):
                 subprocess.run(["git", "worktree", "remove", "--force", str(checkout)],
                                cwd=ROOT, check=True, timeout=60)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(re.findall(r"^### .+$", result.stdout, re.MULTILINE), ["### cc-discovery"])
+        self.assertEqual(re.findall(r"^### .+$", result.stdout, re.MULTILINE),
+                         ["### cc-discovery", "### cc-multi-warning"])
         self.assertIn("### cc-discovery\n\nReport text changed.", result.stdout)
+        self.assertIn("### cc-multi-warning\n\n- Changed `configured_program` · `settings-1:hooks`", result.stdout)
         self.assertNotIn("No report text changed", result.stdout)
 
     # Why: #1301

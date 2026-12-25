@@ -7,7 +7,7 @@ from tests.support import ConfigCase, agent_home, run_home, section
 
 STRICT_SETTINGS = Path(__file__).with_name("claude-settings-strict.json")
 PROXY_PORTS = ("httpProxyPort", "socksProxyPort")
-WARNING = "Claude Code may ignore this entire settings file."
+WARNING = "Claude Code may not load this settings file."
 BYPASS_OFF = "Bypass mode: turned off by `permissions.disableBypassPermissionsMode`"
 BYPASS_CONFIGURED = 'Bypass mode: `permissions.disableBypassPermissionsMode` is set to `"disable"`.'
 MAY_NOT_LOAD = "Claude Code may not load this settings file."
@@ -23,7 +23,13 @@ class ClaudeNullProxyPortTests(ConfigCase):
         self.assertEqual(run.stdout.count(WARNING), 1)
         problems = section(run.stdout, "Claude Code not checked")
         fields = " and ".join(f"`sandbox.network.{port}`" for port in ports)
-        self.assertIn(f"**{WARNING}**\n\n*What to do:* Remove {fields}.\n\n*File `{file_label}`*", problems)
+        self.assertIn(f"*What to do:* Remove {fields}.\n\n*File `{file_label}`*", problems)
+        if WARNING not in problems:
+            findings = section(run.stdout, "Claude Code findings")
+            link = re.search(r"\[finding (\d+)\]\(#claude-code-finding-\1\) about loading this file", problems)
+            self.assertIsNotNone(link)
+            detail = findings.split(f"### Claude Code finding {link[1]}\n", 1)[1].split("\n### ", 1)[0]
+            self.assertIn(f"**{WARNING}**", detail)
         for port in ports:
             self.assertEqual(run.stdout.count(f"sandbox.network.{port}"), 1)
         return re.findall(r"`sandbox\.network\.(\w+)`", problems)
@@ -35,7 +41,8 @@ class ClaudeNullProxyPortTests(ConfigCase):
         broken = self.scan(*args)
         keys_to_remove = self.assert_load_warning(broken, "settings-1", PROXY_PORTS)
         setup = section(broken.stdout, "Claude Code setup")
-        self.assertIn(f"{BYPASS_CONFIGURED}\n  - {MAY_NOT_LOAD}", setup)
+        self.assertIn(f"{BYPASS_CONFIGURED}\n  - See [Not checked](#claude-code-not-checked) for the warning "
+                      "about loading this file.", setup)
         self.assertNotIn(BYPASS_OFF, setup)
         result = self.scan(*args, "--format", "json")
         report = json.loads(result.stdout)
@@ -139,7 +146,13 @@ class ClaudeNullProxyPortTests(ConfigCase):
                     user_setup, project_setup = setup.split("**Settings file `.claude/settings.json`", 1)
                     self.assertIn(BYPASS_OFF, user_setup)
                     self.assertNotIn(MAY_NOT_LOAD, user_setup)
-                    self.assertIn(f"{BYPASS_CONFIGURED}\n  - {MAY_NOT_LOAD}", project_setup)
+                    self.assertIn(BYPASS_CONFIGURED, project_setup)
+                    reference = re.search(r"\[finding (\d+)\]\(#claude-code-finding-\1\) about loading this file",
+                                          project_setup)
+                    self.assertIsNotNone(reference)
+                    detail = findings.split(f"### Claude Code finding {reference[1]}\n", 1)[1]
+                    self.assertIn(f"**{MAY_NOT_LOAD}**", detail.split("\n### ", 1)[0])
+                    self.assertEqual(run.stdout.count(MAY_NOT_LOAD), 1)
                     self.assertNotIn(BYPASS_OFF, project_setup)
 
         del settings["sandbox"]["network"]["httpProxyPort"]
@@ -148,3 +161,22 @@ class ClaudeNullProxyPortTests(ConfigCase):
         self.assertNotIn(WARNING, run.stdout)
         self.assertNotIn(MAY_NOT_LOAD, run.stdout)
         self.assertIn("setting `settings-2:hooks`", section(run.stdout, "Claude Code findings"))
+
+    # Why: #1497
+    def test_the_proxy_port_gap_links_the_single_file_load_warning(self):
+        path = self.config(json.dumps({
+            "permissions": {"defaultMode": "default", "disableBypassPermissionsMode": "disable"},
+            "sandbox": {"network": {"httpProxyPort": None}},
+            "hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "unused-example"}]}]},
+        }), "project.json")
+        run = self.scan("--config", str(path))
+        self.assertEqual(run.returncode, 2)
+        warning = "Claude Code may not load this settings file."
+        self.assertIn(warning, section(run.stdout, "Claude Code findings"))
+        gaps = section(run.stdout, "Claude Code not checked")
+        self.assertEqual(run.stdout.count(warning), 1)
+        link = re.search(r"\[finding (\d+)\]\(#claude-code-finding-\1\) about loading this file", gaps)
+        self.assertIsNotNone(link)
+        detail = section(run.stdout, "Claude Code findings").split(f"### Claude Code finding {link[1]}\n", 1)[1]
+        self.assertIn(warning, detail.split("\n### ", 1)[0])
+        self.assertIn("Remove `sandbox.network.httpProxyPort`.", gaps)

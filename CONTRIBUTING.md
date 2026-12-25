@@ -59,8 +59,8 @@ delegated merges and the five-day objection period.
   Agents must never post it on the owner's behalf.
 
 A new commit requires fresh approval. If the check has already failed, re-run
-the failed jobs after approval. The required Linux Python 3.11 job checks
-approval on pull requests before they enter the merge queue.
+the failed jobs after approval. The first Linux Python 3.11 shard checks approval on pull requests.
+The required cited-test check waits for both shards before the pull request can enter the merge queue.
 
 ## Development tests
 
@@ -84,13 +84,17 @@ Run `python3 scripts/report_size.py --base origin/main` to compare report sizes 
 
 Both sentence counts ignore leading list markers, enclosing emphasis and a final period. A linked title at the start of a line is counted on its own when followed by an em dash and advice.
 
-The hosted checks run the same tests on each platform with
-`python3 -m pytest tests -n auto -p no:cacheprovider -o junit_family=xunit1 --junitxml=report.xml`.
-A final job runs
-[`wirth check`](https://github.com/chalkbadger/wirth/blob/main/docs/usage.md#check-cited-test-results)
-on every platform's report. To run it locally on the report that command writes,
-use `wirth check report.xml` from the repository root. One platform's report can
-fail it for a test that runs only on another platform.
+[Pull request and merge queue checks](.github/workflows/pr-checks.yml) run the
+entire Linux Python 3.11 suite in two shards. The final job requires both shards
+to succeed and runs [`wirth check`](https://github.com/chalkbadger/wirth/blob/main/docs/usage.md#check-cited-test-results)
+on their reports.
+
+[Checks](.github/workflows/checks.yml) runs the full platform matrix nightly and
+on request. Its final cited-test job checks the Linux, Intel Mac and Windows
+reports together. To write a report for local inspection, run
+`python3 -m pytest tests -n auto -p no:cacheprovider -o junit_family=xunit1 --junitxml=report.xml`
+and use `wirth check report.xml` from the repository root. A platform-specific
+test can require a report from its own platform.
 
 ### Checking open Codex cases
 
@@ -225,7 +229,7 @@ stay-safe's Python code has no comments or docstrings, except a line such as
 - stay-safe's own behaviour: a test whose name states it.
 - Reasons and history: the issue or pull request.
 
-For stay-safe's own PRs, a passing [check](.github/workflows/checks.yml) on the PR's
+For stay-safe's own PRs, a passing [check](.github/workflows/pr-checks.yml) on the PR's
 latest push replaces the
 [verification procedure](https://github.com/chalkbadger/wirth/blob/main/docs/workflow.md#record-execution-results);
 link that run in the PR. Follow the procedure when no check ran on the latest push,

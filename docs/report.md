@@ -154,6 +154,7 @@ out groups with no findings. The JSON report keeps its own order.
 | 2 | Command approvals and file access | `profile_credential_reads` |
 | 2 | Command approvals and file access | `workspace_write_without_prompts` |
 | 2 | Command approvals and file access | `commands_without_prompts` |
+| 2 | Command approvals and file access | `codex_ai_approval_reviewer` |
 | 2 | Command approvals and file access | `claude_startup_permission_flag` |
 | 2 | Command approvals and file access | `claude_background_bypass` |
 | 2 | Command approvals and file access | `unsandboxed_reads` |
@@ -163,6 +164,9 @@ out groups with no findings. The JSON report keeps its own order.
 | 2 | Command approvals and file access | `auto_mode_plugin_installs` |
 | 2 | Command approvals and file access | `global_instructions_writable` |
 | 2 | Command approvals and file access | `unenforced_push_instruction` |
+| 2 | Command approvals and file access | `unenforced_commit_instruction` |
+| 2 | Command approvals and file access | `unenforced_pr_approval_instruction` |
+| 2 | Command approvals and file access | `unenforced_confirmation_instruction` |
 | 2 | Command approvals and file access | `unenforced_database_instruction` |
 | 2 | Command approvals and file access | `unenforced_env_instruction` |
 | 2 | Command approvals and file access | `unenforced_edit_instruction` |
@@ -337,7 +341,8 @@ The report's "can't see" section summarizes these limits. In full
   outside this scan.
   It reads `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and `.claude/AGENTS.md` in the current
   folder and above it for instructions not to push, read `.env` files, edit a folder, delete outside the project or use the
-  network, instructions to run programs while skipping review, and instructions restricting direct database changes.
+  network, instructions to run programs while skipping review, and instructions restricting direct database changes,
+  as well as instructions to ask before committing, approving a pull request or acting.
   It checks project instruction files and their imports for hidden text and follows imports up to four hops.
   It skips `~/.claude/CLAUDE.md` when scanning above this folder.
   It skips imported account and credential files. It does not check the remaining settings in `.claude.json`.
@@ -356,7 +361,8 @@ The report's "can't see" section summarizes these limits. In full
   It found the files listed beside their source IDs in the report.
 - Instruction notes use the form “stay-safe read `<files>` for instructions not to push, read `.env` files,
   edit a folder, delete outside the project or use the network, instructions to run programs while skipping
-  review, and instructions restricting direct database changes. It didn't check what else `<it asks or they ask>`
+  review, and instructions restricting direct database changes, as well as instructions to ask before committing,
+  approving a pull request or acting. It didn't check what else `<it asks or they ask>`
   Claude to do; settings, not instructions, decide what Claude Code does without asking.”
 
 ### Claude Code hosted sessions

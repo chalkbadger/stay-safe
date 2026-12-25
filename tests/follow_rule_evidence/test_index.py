@@ -24,6 +24,14 @@ NOTES = {
         ('/chalkbadger/stay-safe/issues/141', ''),
         (CODEX + 'core/src/exec_policy.rs', 'L897-L925'),
         (CODEX + 'shell-command/src/command_safety/is_dangerous_command.rs', '')]},
+    'unenforced_commit_instruction': {'rules': [], 'incidents': [], 'external': [
+        ('/anthropics/claude-code/issues/119313', '')]},
+    'unenforced_pr_approval_instruction': {'rules': [], 'incidents': [], 'external': [
+        ('/anthropics/claude-code/issues/119328', '')]},
+    'unenforced_confirmation_instruction': {'rules': [], 'incidents': [], 'external': [
+        ('/anthropics/claude-code/issues/118986', ''),
+        ('/anthropics/claude-code/issues/119000', ''),
+        ('/anthropics/claude-code/issues/119328', '')]},
     'claude_background_bypass': {'rules': [], 'incidents': ['background-8c0d44'], 'external': [
         ('/anthropics/claude-code/issues/120369', '')], 'docs': [
         'https://code.claude.com/docs/en/permission-modes#bypass-permissions-acceptance']},
@@ -287,7 +295,8 @@ class RuleIndexTests(ConfigCase):
                 self.assertEqual({risk['rule'] for risk in report['risks']}, {
                     'saved_approval', 'commands_without_prompts', 'unrestricted_filesystem', 'configured_program',
                     'automatic_tools', 'destructive_tools', 'network_access', 'self_described_tools',
-                    'environment_inheritance', 'legacy_sandbox_credential_reads', 'workspace_write_without_prompts'})
+                    'environment_inheritance', 'legacy_sandbox_credential_reads', 'workspace_write_without_prompts',
+                    'codex_ai_approval_reviewer'})
                 before = copy.deepcopy(report)
                 before_json = json.loads(render(report, 'json'))
                 for format_name in ('markdown', 'html', 'plain'):

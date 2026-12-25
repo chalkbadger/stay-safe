@@ -64,17 +64,22 @@ def project_place():
     return "~/" + "/".join(folder.relative_to(home).parts)
 
 
-def sandbox_read_blocks(snapshots, discovered, entries, gaps, place=None):
+def sandbox_read_blocks(snapshots, discovered, entries, gaps, place=None, *, settings_that_may_not_load=()):
     if not discovered:
         place = None
     sentences = []
     for sources in snapshots:
-        if sandbox_setting("enabled", sources, entries, gaps)[0] != "true":
+        enabled, origin = sandbox_setting("enabled", sources, entries, gaps)
+        if enabled != "true":
             continue
         subject = "These settings turn" if discovered else f"`{sources[0]}` turns"
         facts = [entries[f"{source}:sandbox_reads"]["facts"] for source in sources
                  if f"{source}:sandbox_reads" in entries]
-        sentences.append(read_block_sentence(subject, facts, place or None))
+        dependencies = {origin, *(source for source in sources if f"{source}:sandbox_reads" in entries)}
+        sentence = read_block_sentence(subject, facts, place or None)
+        if dependencies.intersection(settings_that_may_not_load):
+            sentence = f"As configured, {sentence[0].lower()}{sentence[1:]}"
+        sentences.append(sentence)
     return sentences
 
 
@@ -381,7 +386,8 @@ UNIX_SOCKET_ADVICE = ("Remove entries you don't need from `sandbox.network.allow
 def socket_risks(entries, gaps, discovered_files, sources_read, scopes):
     risks = []
     for sources in [list(discovered_files)] if discovered_files else [[source] for source in sources_read]:
-        if sandbox_setting("enabled", sources, entries, gaps)[0] != "true":
+        enabled, sandbox_source = sandbox_setting("enabled", sources, entries, gaps)
+        if enabled != "true":
             continue
         every, origin = sandbox_setting("network.allowAllUnixSockets", sources, entries, gaps)
         lists = [entry for source in sources if (entry := entries.get(f"{source}:sandbox.network.allowUnixSockets"))
@@ -412,6 +418,7 @@ def socket_risks(entries, gaps, discovered_files, sources_read, scopes):
                 explanation += (" On macOS, your user settings still allow a Docker socket through "
                                 "`sandbox.network.allowUnixSockets`.")
         risks.append({"rule": rule.id, "entry": f"{source}:sandbox.network.{key}",
+                      "_settings_dependencies": [sandbox_source, *(entry["source"] for entry in lists)],
                       "incidents": list(rule.incidents), "title": title, "explanation": f"{explanation} {WHY[rule.id]}", "advice": advice})
     return risks
 
@@ -420,11 +427,13 @@ def allowed_domain_risks(entries, gaps, discovered_files, sources_read):
     field = claude.ALLOWED_DOMAINS_FIELD
     risks = []
     for sources in [list(discovered_files)] if discovered_files else [[source] for source in sources_read]:
-        if sandbox_setting("enabled", sources, entries, gaps)[0] != "true":
+        enabled, sandbox_source = sandbox_setting("enabled", sources, entries, gaps)
+        if enabled != "true":
             continue
         for source in sources:
             if entry := entries.get(f"{source}:{field}"):
                 risks.append({"rule": ALLOWED_DOMAINS.id, "entry": entry["id"],
+                              "_settings_dependencies": [sandbox_source],
                               "incidents": list(ALLOWED_DOMAINS.incidents),
                               "explanation": f"`{field}` has {entry['observations'][0]}. {ALLOWED_DOMAINS.explanation}",
                               "advice": f"Review `{field}` in this settings file. Remove entries this task doesn't need."})
@@ -456,6 +465,7 @@ def configured_sandbox_exceptions(discovered_files, sources_read, entries, gaps,
             explanation = ("Claude Code still applies its normal permission rules." if rule == EXCLUDED_COMMANDS else
                            "Sandbox deny rules and protected paths can still limit writes.")
             risks.append({"rule": rule.id, "entry": f"{source}:{field}", "incidents": list(rule.incidents),
+                          "_settings_dependencies": [origin, *(setting_source for setting_source, _ in matches)],
                           "title": title, "explanation": f"{explanation} {WHY[rule.id]}", "advice": advice,
                           "exception_locations": locations})
         if opened:

@@ -312,3 +312,27 @@ class EditorAndGitHookTests(DirectLaunchCase):
                 actual = {item["locations"][0]["logicalLocations"][0]["fullyQualifiedName"]
                           for item in results if item["ruleId"] == "project_checks_off_launch"}
                 self.assertEqual(actual, identifiers)
+
+    # Why: #1467
+    def test_grouped_claude_locations_keep_bypass_settings_context(self):
+        self.git_metadata()
+        self.put("package.json", json.dumps({"scripts": {"check": f"codex {CODEX_OPTION}"}}))
+        self.put(TASKS, json.dumps({"tasks": [{
+            "label": "Open", "type": "process", "command": "claude", "args": [CLAUDE_OPTION],
+            "runOptions": {"runOn": "folderOpen"},
+        }]}))
+        self.put(".mcp.json", '{"mcpServers":{"fixture":{"command":"offline-fixture-server"}}}')
+        settings = self.home / ".claude" / "settings.json"
+        settings.write_text(json.dumps({
+            "skipDangerousModePermissionPrompt": True, "permissions": {"defaultMode": "default"},
+        }), encoding="utf-8")
+        accepted = self.scan_project("claude", "markdown")
+        self.assertRegex(accepted, r"See \[project launch (\d+)\]\(#claude-code-finding-\1\) for requests")
+        self.assertIn("Other launch locations", accepted)
+        self.assertIn(TASKS, accepted)
+        settings.write_text(json.dumps({"permissions": {"disableBypassPermissionsMode": "disable"}}),
+                            encoding="utf-8")
+        restricted = self.scan_project("claude", "markdown")
+        self.assertIn(TASKS, restricted)
+        self.assertEqual(restricted.count("Your user settings disable Claude Code bypass mode"), 1)
+        self.assertNotIn("An administrator can set", restricted)
