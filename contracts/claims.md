@@ -210,6 +210,7 @@ Tests: [test_terminal.py](../tests/overview_lists_findings_first/test_terminal.p
 - The Markdown overview lists each finding once, in a fixed order by group. <!-- test_overview.py::test_every_finding_appears_once_in_policy_order_with_matching_details -->
 - Each Markdown overview entry links the finding with the same number, headline and file. <!-- test_overview.py::test_every_finding_appears_once_in_policy_order_with_matching_details -->
 - The network access, credentials and connected tools group says how many findings it holds. <!-- test_overview.py::test_network_credentials_and_tools_group_uses_topic_and_count -->
+- With a system policy access warning, the Markdown overview describes the access check and counts it as a finding. <!-- test_overview.py::test_system_policy_access_overview_counts_findings_and_names_access_check -->
 - With no findings, the report reminds me that a scan can still miss risks. <!-- test_overview.py::test_no_findings_does_not_imply_safety_or_hide_incomplete_checks -->
 - With no findings, a setting that wasn't checked still shows its reason under "Not checked". <!-- test_overview.py::test_no_findings_does_not_imply_safety_or_hide_incomplete_checks -->
 
@@ -663,6 +664,11 @@ Tests: [test_claude_managed_settings_mode.py](../tests/each_risk_shows_its_cause
 - When my empty system folder and its parent are both sticky and other-writable and my system folder belongs to root, I see the warning naming my system folder alone. <!-- test_claude_managed_policy_access.py::test_sticky_ancestors_protect_root_owned_children_but_empty_system_folders_can_accept_policy -->
 - When my system folder and policy file allow group writes to GID 0 or the macOS `admin` group, the access check clears them in Markdown and JSON. <!-- test_claude_managed_policy_access.py::test_group_write_by_root_group_or_macos_admin_group_is_allowed -->
 
+### Codex system policy access warning
+Tests: [test_codex_system_policy_access.py](../tests/each_risk_shows_its_cause/test_codex_system_policy_access.py)
+
+- When ownership or mode lets ordinary users change my Codex system requirements file or add policy in its folder, the local scan names the affected paths and causes in Markdown and JSON and tells me what to ask my administrator to fix. <!-- test_codex_system_policy_access.py::test_requirements_file_and_folder_warnings_name_the_path_and_cause -->
+
 ### Claude Code managed policy warnings on Windows
 Tests: [test_claude_windows_managed_settings.py](../tests/each_risk_shows_its_cause/test_claude_windows_managed_settings.py)
 
@@ -976,6 +982,7 @@ Tests: [test_system_hooks.py](../tests/understand_inspection_limits/test_system_
 Tests: [test_codex_requirements.py](../tests/understand_inspection_limits/test_codex_requirements.py)
 
 - I see which higher requirements are outside the scan in Markdown and JSON, with exit status 0 when the scan is otherwise complete. <!-- test_codex_requirements.py::test_higher_requirements_are_unchecked_without_an_inspection_error -->
+- When the requirements file's ownership or permissions cannot be checked, the scan shows an inspection gap and leaves out ruled-out statements. <!-- test_codex_requirements.py::test_unchecked_requirements_access_blocks_ruled_out_statements -->
 - When the system file or a supported requirement cannot be read as documented, I see a gap for the file and exit status 2, with its configured choices left out. <!-- test_codex_requirements.py::test_unusable_file_or_invalid_shape_gives_a_file_gap_and_withholds_all_choices -->
 - When the system file has an invalid features table or plugins pin, I see the file gap and exit status 2, with its configured choices left out of Markdown and JSON. <!-- test_codex_requirements.py::test_invalid_features_or_plugins_gives_a_file_gap_and_withholds_choices -->
 - When the system MCP allowlist has an invalid shape, I see the file gap and exit status 2, with its configured choices left out of Markdown and JSON. <!-- test_codex_requirements.py::test_invalid_mcp_allowlist_gives_a_file_gap_and_withholds_choices -->
