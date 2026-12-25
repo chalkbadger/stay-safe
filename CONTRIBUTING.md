@@ -64,10 +64,16 @@ approval on pull requests before they enter the merge queue.
 
 ## Development tests
 
-Git is required for the development tests. Run `python3 check_tests.py` in a
-development virtual environment. Before the first run, install the build tools
-with `python3 -m pip install build "setuptools>=77" wheel fastjsonschema==2.21.2`.
-This checks test-folder package markers before running unittest discovery.
+The development tests require Git and a Python virtual environment with pip.
+With the environment active, install the same test dependencies as CI:
+
+```bash
+python3 -m pip install build "setuptools>=77" wheel fastjsonschema==2.21.2 \
+  "pytest==8.4.2; python_version < '3.10'" "pytest==9.2.0; python_version >= '3.10'" pytest-xdist==3.8.0
+```
+
+Run `python3 check_tests.py`. It checks test-folder package markers before
+running unittest discovery.
 Run `python3 scripts/report_size.py --base origin/main` to compare report sizes and see text changes on the fixed fixtures.
 
 - **Characters** counts the Markdown characters, including formatting, after removing commit hashes from repository link targets.
@@ -79,8 +85,7 @@ Run `python3 scripts/report_size.py --base origin/main` to compare report sizes 
 Both sentence counts ignore leading list markers, enclosing emphasis and a final period. A linked title at the start of a line is counted on its own when followed by an em dash and advice.
 
 The hosted checks run the same tests on each platform with
-`python3 -m pytest tests -n auto -p no:cacheprovider -o junit_family=xunit1 --junitxml=report.xml`,
-after `python3 -m pip install "pytest==8.4.2; python_version < '3.10'" "pytest==9.2.0; python_version >= '3.10'" pytest-xdist==3.8.0`.
+`python3 -m pytest tests -n auto -p no:cacheprovider -o junit_family=xunit1 --junitxml=report.xml`.
 A final job runs
 [`wirth check`](https://github.com/chalkbadger/wirth/blob/main/docs/usage.md#check-cited-test-results)
 on every platform's report. To run it locally on the report that command writes,

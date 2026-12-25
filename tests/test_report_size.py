@@ -18,8 +18,16 @@ from scripts import report_size
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def run_report_size(checkout, *args):
+    script = checkout / "scripts" / "report_size.py"
+    return subprocess.run(
+        [sys.executable, "-m", "tests.report_size_runner", str(script), *args],
+        cwd=ROOT, capture_output=True, encoding="utf-8", timeout=60,
+    )
+
+
 class ReportSizeTests(unittest.TestCase):
-    # Why: #1234, #1239, #1407
+    # Why: #1234, #1239, #1407, #1423
     def test_reports_all_fixture_metrics_and_totals_with_optional_base_differences(self):
         script = ROOT / "scripts" / "report_size.py"
         self.assertTrue(script.is_file(), "The report-size command is missing")
@@ -34,10 +42,7 @@ class ReportSizeTests(unittest.TestCase):
         for compare in (False, True):
             with self.subTest(compare=compare):
                 args = ["--base", "HEAD"] if compare else []
-                result = subprocess.run(
-                    [sys.executable, str(script), *args], cwd=ROOT,
-                    capture_output=True, encoding="utf-8", timeout=60,
-                )
+                result = run_report_size(ROOT, *args)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 rows = [
                     [cell.strip() for cell in line.strip("|").split("|")]
@@ -186,12 +191,9 @@ class ReportSizeTests(unittest.TestCase):
         with self.subTest(result="details"):
             self.assertIn(f"### cc-auto.json\n\n- Repeated 2 times: {sentence}", output)
 
-    # Why: #1284
+    # Why: #1284, #1423
     def test_comparing_head_to_itself_reports_unchanged_fixture_text(self):
-        result = subprocess.run(
-            [sys.executable, str(ROOT / "scripts" / "report_size.py"), "--base", "HEAD"],
-            cwd=ROOT, capture_output=True, encoding="utf-8", timeout=60,
-        )
+        result = run_report_size(ROOT, "--base", "HEAD")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.splitlines()[-1], "No report text changed on the fixtures.")
 
@@ -209,7 +211,7 @@ class ReportSizeTests(unittest.TestCase):
         self.assertIn("Cloud threads in projects skip this file's hooks and permission rules.", markdown)
         self.assertIn("The script file this hook runs is missing", markdown)
 
-    # Why: #1301
+    # Why: #1301, #1423
     def test_comparison_reports_a_discovery_only_change_under_its_fixture(self):
         with TemporaryDirectory() as directory:
             checkout = Path(directory) / "head"
@@ -223,8 +225,7 @@ class ReportSizeTests(unittest.TestCase):
                 note = "Cloud threads in projects skip this file's hooks and permission rules."
                 self.assertEqual(original.count(note), 1)
                 source.write_text(original.replace(note, note + " Fixture-only wording."), encoding="utf-8")
-                result = subprocess.run([sys.executable, script, "--base", "HEAD"], cwd=checkout,
-                                        capture_output=True, encoding="utf-8", timeout=60)
+                result = run_report_size(checkout, "--base", "HEAD")
             finally:
                 subprocess.run(["git", "worktree", "remove", "--force", str(checkout)],
                                cwd=ROOT, check=True, timeout=60)
