@@ -2098,6 +2098,9 @@ Tests: [tests/see_project_launches_with_checks_off/](../tests/see_project_launch
 - I can follow an exact npm script or Make target approval to the reported launch in the command or its referenced shell script. `test_allow_links.py::test_exact_script_and_target_point_to_their_direct_and_referenced_launches`
 - I see no launch link from an unrelated, ambiguous or blocked approval. `test_allow_links.py::test_unrelated_ambiguous_and_blocked_rules_have_no_link`
 - I see no link from an approved Make target with competing recipes. `test_allow_links.py::test_competing_recipes_do_not_identify_a_launch_for_the_rule`
+- I see no link when a second recipe lists the approved target alongside another target. `test_allow_links.py::test_competing_target_in_a_list_withholds_the_link`
+- I see no link to a Makefile launch when a different, higher-priority makefile is present. `test_allow_links.py::test_higher_priority_makefile_withholds_the_link`
+- I can follow an npm test approval to its referenced script’s launch row grouped with another launch. `test_allow_links.py::test_script_link_reaches_a_grouped_launch_row`
 - When I remove the launch flag and scan again, the approval warning remains without the launch or its link. `test_allow_links.py::test_launch_edit_removes_link_but_leaves_allowance`
 - A direct checks-off launch in a package script or recipe gives its location and repair. `test_project_scripts.py::test_project_scripts_show_location_and_repair_in_each_format`
 - I see the starting line for a continued recipe launch and an inspection gap when the continuation is incomplete or the recipe prefix is customized. `test_project_scripts.py::test_continued_recipe_preserves_its_starting_line_and_reports_an_incomplete_recipe`

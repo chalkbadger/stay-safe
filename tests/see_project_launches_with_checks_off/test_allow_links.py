@@ -20,6 +20,7 @@ class AllowLinkTests(DirectLaunchCase):
         self.assertIn(location, target)
         self.assertIn("project_checks_off_launch", target)
         self.assertIn(f"Remove `{CLAUDE_OPTION}`", target)
+        return target
 
     # Why: #1465
     def test_exact_script_and_target_point_to_their_direct_and_referenced_launches(self):
@@ -72,3 +73,55 @@ class AllowLinkTests(DirectLaunchCase):
         self.assertIn("Line 2 of `Makefile`", report)
         self.assertIn("saved_approval", report)
         self.assertNotIn("[Launch ", report)
+
+    def check_unlinked_recipe(self):
+        report = "".join(self.report(["Bash(make check)"]))
+        self.assertIn("Line 2 of `Makefile`", report)
+        self.assertIn(f"Remove `{CLAUDE_OPTION}`", report)
+        self.assertIn("Remove it to withdraw this allowance.", report)
+        self.assertNotIn("[Launch ", report)
+
+    # Why: #1465
+    def test_competing_target_in_a_list_withholds_the_link(self):
+        path = self.project / "Makefile"
+        launch = f"check:\n\tclaude {CLAUDE_OPTION}\n"
+        for names in ("check lint", "lint check"):
+            with self.subTest(names=names):
+                path.write_text(launch + f"{names}:\n\ttrue\n", encoding="utf-8")
+                self.check_unlinked_recipe()
+        path.write_text(launch + "lint:\n\ttrue\n", encoding="utf-8")
+        self.check_destination(self.report(["Bash(make check)"]), 1, "Line 2 of `Makefile`")
+
+    # Why: #1465
+    def test_higher_priority_makefile_withholds_the_link(self):
+        path = self.project / "Makefile"
+        path.write_text(f"check:\n\tclaude {CLAUDE_OPTION}\n", encoding="utf-8")
+        for name in ("GNUmakefile", "makefile"):
+            with self.subTest(name=name):
+                other = self.project / name
+                if other.exists() and other.samefile(path):
+                    self.check_destination(self.report(["Bash(make check)"]), 1, "Line 2 of `Makefile`")
+                    continue
+                other.write_text("check:\n\ttrue\n", encoding="utf-8")
+                try:
+                    self.check_unlinked_recipe()
+                finally:
+                    other.unlink()
+        self.check_destination(self.report(["Bash(make check)"]), 1, "Line 2 of `Makefile`")
+
+    # Why: #1465
+    def test_script_link_reaches_a_grouped_launch_row(self):
+        package = self.project / "node_modules/foo"
+        package.mkdir(parents=True)
+        (package / "package.json").write_text('{"name":"foo","version":"1.0.0","scripts":{"postinstall":"sh run.sh"}}',
+                                               encoding="utf-8")
+        command = f"claude {CLAUDE_OPTION}"
+        (package / "run.sh").write_text(command, encoding="utf-8")
+        scripts = {"test": "sh node_modules/foo/run.sh"}
+        for grouped in (True, False):
+            with self.subTest(grouped=grouped):
+                data = {"scripts": {**scripts, "lint": command} if grouped else scripts, "dependencies": {"foo": "1.0.0"}}
+                (self.project / "package.json").write_text(json.dumps(data), encoding="utf-8")
+                blocks = self.report(["Bash(npm test)"])
+                target = self.check_destination(blocks, 1, "Line 1 of `node_modules/foo/run.sh`")
+                self.assertEqual("Script 2 in `package.json`" in target, grouped)

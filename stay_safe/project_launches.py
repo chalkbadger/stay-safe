@@ -457,10 +457,12 @@ def recipe_lines(text, gaps, ambiguous):
                     target = TARGET.match(line)
                     recipe = target is not None
                     if target:
-                        target_name = "make " + target[0][:-1].strip()
-                        if target_name in seen:
-                            ambiguous.add(target_name)
-                        seen.add(target_name)
+                        names = target[0][:-1].split()
+                        for name in names:
+                            if name in seen:
+                                ambiguous.add("make " + name)
+                            seen.add(name)
+                        target_name = "make " + names[0] if len(names) == 1 else None
                         prerequisites, separator, body = line[target.end():].partition(";")
                         if separator and "#" not in prerequisites and "=" not in prerequisites:
                             command = body.lstrip(" \t@+-")
@@ -700,6 +702,19 @@ def npm_launches(root, prefix, read, entries, resolved, gaps):
                                 resolved, gaps)
 
 
+def unambiguous_makefile(root, scanned):
+    for name in ("GNUmakefile", "makefile"):
+        try:
+            other = (root / name).lstat()
+        except FileNotFoundError:
+            continue
+        except OSError:
+            return False
+        if (other.st_dev, other.st_ino) != (scanned.st_dev, scanned.st_ino):
+            return False
+    return True
+
+
 def project_launches(root, prefix, read, references=None):
     entries, gaps = [], []
     own_references = references is None
@@ -709,7 +724,7 @@ def project_launches(root, prefix, read, references=None):
     for name in ("package.json", "Makefile"):
         path = prefix + name
         try:
-            (root / name).lstat()
+            scanned = (root / name).lstat()
         except FileNotFoundError:
             continue
         except OSError as error:
@@ -722,6 +737,7 @@ def project_launches(root, prefix, read, references=None):
             gaps.append(PROJECT_UNREAD.format(path, UNREAD_FILE))
             continue
         scripts = name == "package.json"
+        linkable = scripts or unambiguous_makefile(root, scanned)
         recipe_gaps = []
         if scripts:
             try:
@@ -740,7 +756,7 @@ def project_launches(root, prefix, read, references=None):
                 reference = shell_reference(words, complete)
                 if reference is not None:
                     references.add(reference, origin, root, prefix)
-                if matches or reference is not None:
+                if linkable and runner and (matches or reference is not None):
                     references.runner_origins.setdefault(runner, set()).add(origin)
         entries.extend(launch_entries(f"project-{name}", path, found, scripts=scripts))
         gaps.extend(PROJECT_UNREAD.format(path, reason) for reason in recipe_gaps)
