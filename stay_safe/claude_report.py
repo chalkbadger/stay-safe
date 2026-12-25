@@ -32,8 +32,8 @@ from .claude_report_connections import (
     mcp_finding_text, mcp_unread_names, MCP_WITHOUT_ASKING, monitor_headline, plugin_hooks,
 )
 from .claude_report_context import (
-    DEFAULT_USER_SETTINGS_LOCATION, from_mcp_file, HARNESS, LOCAL_COPY_GAPS, LOCAL_GAPS,
-    LOCAL_LOCATION_GAP, PROJECT_FOLDER_GAP, PROJECT_LOCAL_GAP, ROOT_LOCAL_GAPS, series, SKIPPED_LOCAL_HOOK_NOTE,
+    CHOOSE_MODE, DEFAULT_USER_SETTINGS_LOCATION, from_mcp_file, HARNESS, LOCAL_COPY_GAPS, LOCAL_GAPS,
+    LOCAL_LOCATION_GAP, MODE_OMITTED, PROJECT_FOLDER_GAP, PROJECT_LOCAL_GAP, ROOT_LOCAL_GAPS, series, SKIPPED_LOCAL_HOOK_NOTE,
 )
 from .claude_report_finding_text import (
     blocked_allowance, blocked_elsewhere, COLON_EDIT, COMMAND_MESSAGES, competing_rule_note, DATABASE_INSTRUCTION,
@@ -43,10 +43,11 @@ from .claude_report_findings import finding, headline, helper_words, sandbox_mod
 from .claude_report_hooks import (
     effect_entries, from_branch, goal_loop_hooks, hook_coverage, hook_conditions, hook_finding_text,
     keeps_working, LOCAL_FAILURE_CONTEXT, SELECTED_WORM_GAP, SELECTED_WORM_STEP,
-    worm_headline, worm_run,
+    warn_about_hook_ask, worm_headline, worm_run,
 )
 from .claude_report_opening import (
-    change_location, changes_markdown, finding_target, GROUP_LABELS, grouped_changes, NOTE, SharedConditions,
+    change_location, changes_markdown, finding_target, GROUP_LABELS, grouped_changes, individual_change, NOTE,
+    SharedConditions,
 )
 from .claude_report_permissions import (
     auto_mode_risks, bash_allowance_advice, database_instruction_risks, env_instruction_risks, env_messages,
@@ -307,7 +308,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             gaps[index] += sandbox_mode_change(source, by_id, gaps, discovered_files, project_unread)
     user_settings_location = next((f"`{path}`" for source, path in (discovered_files or {}).items()
                                    if source_scopes.get(source) == "user"), DEFAULT_USER_SETTINGS_LOCATION)
-    mode_risks, discovered_auto, auto_applies = auto_mode_risks(
+    mode_risks, discovered_auto, auto_sources = auto_mode_risks(
         by_id, gaps, discovered_files, sources_read, source_scopes, project_unread, competing_rules,
         mode_omissions, user_settings_location)
     risks += mode_risks
@@ -625,7 +626,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         position = next(index for index, entry in enumerate(entries) if entry["source"] == listed)
         entries.insert(position, {"id": f"{listed}:mcpServers", "source": listed, "name": "mcpServers",
                                   "kind": "MCP file", "observations": [MCP_WITHOUT_ASKING], "facts": {}})
-    if discovered and auto_applies:
+    if discovered and auto_sources:
         position = next((index for index, entry in enumerate(entries) if entry["kind"] == "MCP server"), None)
         if position is not None:
             source = entries[position]["source"]
@@ -723,6 +724,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     from .report import INCIDENT_STATUS, cited_links, mcp_server_tests, mcp_server_withholding
     settings_read = any(source.startswith("settings-") or source == claude.MANAGED_SETTINGS_SOURCE
                         for source in sources_read)
+    hook_auto_sources = auto_sources if discovered else list(dict.fromkeys([*auto_sources, *built_in_auto]))
+    if hook_auto_sources:
+        warn_about_hook_ask(ordered(risks), by_id, hook_auto_sources, discovered_files)
     links = cited_links([*risks, *(entry for entry in entries if "incidents" in entry)], revision, gaps, catalog,
                         additional=(INHERITED_CREDENTIALS_INCIDENT,) if settings_read else ())
     if settings_read:
@@ -866,6 +870,7 @@ def markdown(report, files=None):
     if cloud:
         lines += [CLOUD_CONTEXT, ""]
     blocks, titles = [], []
+    hook_mode_edits = {}
     conditions = SharedConditions()
     hooks = report.get("_hooks", {})
     for number, risk in enumerate(risks, 1):
@@ -888,6 +893,13 @@ def markdown(report, files=None):
                                          user_settings_location=user_settings_location,
                                          sandbox_edit_path=sandbox_edit_path,
                                          change_reference=change_references.get(number))
+        if advice := risk.get("_hook_ask_advice"):
+            shared = next((reference for previous, reference in change_references.items()
+                           if individual_change(risks[previous - 1], report, files) == advice), None)
+            reference = f"See {shared} to select default mode." if shared else (
+                f"See [finding {number}](#{finding_target(number)}) to select default mode.")
+            step = step.replace("*What to do:* ", f"*What to do:* {reference if shared else advice} ", 1)
+            hook_mode_edits.update(dict.fromkeys(risk["_hook_ask_sources"], reference))
         step = conditions.bash_advice(step, number)
         if multiple_settings and (allowance := risk.get("_allowance")):
             title = risk["_title_template"].format(allowance=f"{allowance} in `{files.get(source, source)}`")
@@ -980,7 +992,7 @@ def markdown(report, files=None):
     lines += [f"## {HARNESS} not checked", ""]
     if gaps:
         by_id = {entry["id"]: entry for entry in report["catalog"]}
-        gap_details = gap_blocks(gaps, files, by_id, report.get("gap_notes", {}))
+        gap_details = gap_blocks(gaps, files, by_id, report.get("gap_notes", {}), mode_edits=hook_mode_edits)
         gap_details = [conditions.bash_advice(detail, gap) for gap, detail in enumerate(gap_details, 1)]
         lines += [NOT_CHECKED, "", "\n\n---\n\n".join(gap_details), ""]
         if advice := report.get("_local_copy_advice"):
@@ -1021,6 +1033,8 @@ def markdown(report, files=None):
             continue
         group = groups.setdefault(entry["source"], [])
         line = setup_line(entry, files, cloud, report)
+        if entry["name"] == MODE_OMITTED and (reference := hook_mode_edits.get(entry["source"])):
+            line = line.replace(CHOOSE_MODE, reference)
         sandbox_on = entry["name"] == "sandbox.enabled" and entry["observations"][0] == "true"
         group.append(line + mcp_scope if sandbox_on else line)
         group.extend(chalkbadger_data.server_lines(entry))

@@ -136,6 +136,7 @@ NOT_CHECKED = ("stay-safe reads only Claude Code settings whose meaning it has c
 CREATE_USER_SETTINGS = (CHECK_MODE + " If you want to choose a startup mode, you can create the user settings "
                         "file and set `permissions.defaultMode` to the mode you want, such as `default`.")
 FLAG_GAP = "disableAllHooks has an invalid boolean; its behavior is unknown."
+AUTO_MODE_ALLOW_REVIEW = "Review any Bash allow rules for commands you want to approve yourself."
 GAPS = {
     claude_startup.UNREADABLE: (
         "**Not checked: Claude Code start-up flags.** stay-safe couldn't read this session's launch options.",
@@ -189,7 +190,7 @@ GAPS = {
         "and ignores `auto` in project and project-local settings. When this mode applies, a classifier decides "
         "which actions may run without asking. stay-safe can't assess those decisions.",
         "If this is your user settings file, set `permissions.defaultMode` to `default` to stop requesting auto "
-        "mode here. Review any Bash allow rules for commands you want to approve yourself."),
+        "mode here. " + AUTO_MODE_ALLOW_REVIEW),
     "permissions.defaultMode is unsupported or invalid; its value was withheld.": (
         "**Not checked: `permissions.defaultMode`.** Its value isn't one stay-safe recognizes.",
         "Set it to one of the modes in Claude Code's permission docs."),
@@ -696,7 +697,7 @@ ALL_HTTP_BLOCKED, SOME_HTTP_BLOCKED = (template.partition("{}")[0] for template 
                                      (claude.UNREAD_HTTP_LIST, claude.PARTIAL_HTTP_LIST))
 
 
-def gap(text, files, entries, gaps):
+def gap(text, files, entries, gaps, mode_edits=None):
     if text.startswith(chalkbadger_data.GAP_PREFIX):
         return f"**Not checked:** {chalkbadger_data.markdown_text(text)}"
     source, separator, message = text.partition(": ")
@@ -713,6 +714,8 @@ def gap(text, files, entries, gaps):
                      f"Set `{startup_key}` to `true` or `false`, or remove it.")
     elif message.startswith(AUTO_MODE_GAP):
         lead, step = GAPS[AUTO_MODE_GAP]
+        if source in (mode_edits or {}):
+            step = f"{mode_edits[source]} {AUTO_MODE_ALLOW_REVIEW}"
         lead_step = lead, step + message.removeprefix(AUTO_MODE_GAP)
     elif message.startswith((ALL_HTTP_BLOCKED, SOME_HTTP_BLOCKED)):
         detail = message.replace("allowedHttpHookUrls", "`allowedHttpHookUrls`").replace(
@@ -743,6 +746,8 @@ def gap(text, files, entries, gaps):
             any(g in LOCAL_GAPS for g in gaps)
             or any(entry["name"] == "permissions.defaultMode" for entry in entries.values())):
         lead_step = (GAPS[message][0], CHECK_MODE)
+    if message in (MISSING_FILE_MODE, MISSING_FILE_AUTO) and source in (mode_edits or {}):
+        lead_step = GAPS[message][0], CHECK_MODE + " " + mode_edits[source]
     if lead_step is None and SELECTED_WORM_GAP.search(message):
         lead_step = (f"**Not checked:** {message}", SELECTED_WORM_STEP)
     if lead_step is None and message.startswith("Settings outside reader coverage were not evaluated: "):
@@ -831,7 +836,7 @@ def gap(text, files, entries, gaps):
     return f"{lead}\n\n*What to do:* {step}" + (f"\n\n*File `{files.get(source, source)}`*" if source else "")
 
 
-def gap_blocks(gaps, files, entries, notes):
+def gap_blocks(gaps, files, entries, notes, *, mode_edits=None):
     blocks = []
     rule_lists = {}
     for text in gaps:
@@ -847,7 +852,7 @@ def gap_blocks(gaps, files, entries, notes):
                 groups.append((reason, []))
             groups[-1][1].append(number)
         else:
-            block = gap(text, files, entries, gaps)
+            block = gap(text, files, entries, gaps, mode_edits)
             blocks.append(block + (f"\n\n**{notes[text]}**" if text in notes else ""))
     for (source, field), (groups, caveats) in rule_lists.items():
         lines = [f"**Not checked: invalid rules in `{field}`.**", ""]
