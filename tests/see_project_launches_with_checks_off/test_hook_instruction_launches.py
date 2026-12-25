@@ -1,7 +1,17 @@
 import json
+import os
+import sys
+from contextlib import ExitStack, redirect_stderr, redirect_stdout
+from io import StringIO
+from unittest.mock import Mock, patch
+
+from stay_safe import claude, claude_report, cli, report
+from stay_safe.instructions import read_instruction
+from stay_safe.report import render
+from tests.codex_hook_support import system_scan
 
 from tests.project_launch_support import CLAUDE_OPTION, DirectLaunchCase, RULE, SOURCE_MARKER
-from tests.support import run_home
+from tests.support import chdir, run_home
 
 
 PLUGIN = "convex@seed-market"
@@ -32,11 +42,18 @@ class HookInstructionLaunchTests(DirectLaunchCase):
         sarif = json.loads(self.scan_project(agent, "sarif", *args, status=status))
         results = [item for item in sarif["runs"][0]["results"] if item["ruleId"] == RULE]
         self.assertEqual(len(results), len(expected))
+        for item in results:
+            self.assertTrue(item["locations"][0]["logicalLocations"][0]["fullyQualifiedName"])
         for location, flag, contexts in expected:
             matching = [risk for risk in report if location in risk["explanation"]]
             self.assertEqual(len(matching), 1, matching)
             finding, = matching
-            self.assertEqual(finding["title"], "This source can start an agent with its checks off.")
+            tool = "Claude Code" if flag == CLAUDE_OPTION else "Codex"
+            if location.startswith("Line "):
+                self.assertEqual(finding["title"], f"{location} can start {tool} with checks off.")
+            else:
+                self.assertIn(location, finding["title"])
+                self.assertTrue(finding["title"].endswith(f" configures a launch of {tool} with checks off."))
             self.assertIn("monitor-1b7b58", finding["incidents"])
             self.assertIn(f"Remove `{flag}` from this launch and scan again.", finding["advice"])
             for token in (location, f"Remove `{flag}`", *contexts):
@@ -51,7 +68,8 @@ class HookInstructionLaunchTests(DirectLaunchCase):
     def test_literal_hook_launches_name_the_event_and_condition_and_repair(self):
         cases = (
             ("claude", ".claude/settings.json",
-             {**hooks(SessionStart=[command(CLAUDE_LAUNCH), command("echo inert")],
+             {**hooks(SessionStart=[command("claude", args=[CLAUDE_OPTION, "-p", SOURCE_MARKER]),
+                                   command("claude", args=[f'"{CLAUDE_OPTION}"']), command("echo inert")],
                       Stop=[{"type": "prompt", "prompt": CLAUDE_LAUNCH}]), "disableAllHooks": True},
              CLAUDE_OPTION, "disableAllHooks"),
             ("codex", "hooks.json", hooks(SessionStart=[command(CODEX_LAUNCH), command("echo inert")]),
@@ -64,6 +82,50 @@ class HookInstructionLaunchTests(DirectLaunchCase):
                                     "--config", str(file), status=2 if agent == "codex" else 0)
 
     # Why: #1466
+    def test_managed_hooks_keep_their_source_and_do_not_inherit_user_hook_trust(self):
+        system = self.root / "system"
+        codex = self.write(system, "hooks.json", hooks(SessionStart=[command(CODEX_LAUNCH)]))
+        for remove in (False, True):
+            with chdir(self.project):
+                _, output, _ = system_scan(system, "--agent", "codex", "--format", "json", env={"HOME": str(self.home)})
+            self.assertNotIn(SOURCE_MARKER, output)
+            findings = [risk for risk in json.loads(output)["risks"] if risk["rule"] == RULE]
+            self.assertEqual(len(findings), 0 if remove else 1)
+            if not remove:
+                self.assertIn("/etc/codex/hooks.json", findings[0]["explanation"])
+                self.assertIn("Managed hook", findings[0]["explanation"])
+                self.assertNotIn("trust", findings[0]["explanation"])
+                self.assertIn(f"Remove `{CODEX_OPTION}`", findings[0]["advice"])
+                codex.write_text(codex.read_text(encoding="utf-8").replace(CODEX_OPTION, ""), encoding="utf-8")
+        data = hooks(Stop=[command(CLAUDE_LAUNCH)])
+        document = claude.ManagedDocument("file", system / "managed-settings.json", data)
+        with patch.object(claude, "windows_managed_paths", return_value=None),                 patch.object(claude, "MANAGED_SETTINGS_DIRS", {sys.platform: system}),                 patch.object(claude, "read_managed_documents", return_value=[document]):
+            report = claude_report.inspect([], discovered=True)
+            finding, = [risk for risk in report["risks"] if risk["rule"] == RULE]
+            self.assertIn("managed-settings.json", finding["explanation"])
+            self.assertIn("hooks.Stop", finding["explanation"])
+            self.assertIn("policy applies", finding["explanation"])
+            self.assertIn(f"Remove `{CLAUDE_OPTION}`", finding["advice"])
+            self.assertNotIn(SOURCE_MARKER, render(report, "json"))
+            data["hooks"]["Stop"][0]["hooks"][0]["command"] = CLAUDE_LAUNCH.replace(CLAUDE_OPTION, "")
+            self.assertFalse(any(risk["rule"] == RULE for risk in claude_report.inspect([], discovered=True)["risks"]))
+
+    # Why: #1466
+    def test_codex_one_hop_uses_an_absolute_path_inside_the_selected_workspace(self):
+        target = self.write(self.project, "check.sh", CODEX_LAUNCH)
+        outside = self.write(self.root, "private-outside.sh", CODEX_LAUNCH)
+        config = self.write(self.project, ".codex/hooks.json", hooks(
+            SessionStart=[command(f'sh "{target.as_posix()}"'), command(f'sh "{outside.as_posix()}"')]))
+        args = ("--config", str(config), "--workspace", str(self.project))
+        output = self.scan_project("codex", "json", *args, status=2)
+        self.assertNotIn(str(self.root), output)
+        self.assertNotIn("private-outside", output)
+        self.assertTrue(any("outside the selected workspace" in gap and "hook 2" in gap
+                            for gap in json.loads(output)["inspection_gaps"]))
+        self.assert_repairs("codex", [("Line 1 of `check.sh`", CODEX_OPTION, ("SessionStart", "project and hook trust"))],
+                            [(target, CODEX_OPTION)], *args, status=2)
+
+    # Why: #1466
     def test_hook_and_instruction_triggers_share_the_scripts_physical_line(self):
         self.write(self.project, "AGENTS.md", "# Local check\nRun `./helper.sh`.\n")
         self.write(self.project, "CLAUDE.md", "# Local check\n```sh\nsh helper.sh\n```\n")
@@ -72,6 +134,13 @@ class HookInstructionLaunchTests(DirectLaunchCase):
             SessionStart=[command('sh "${CLAUDE_PROJECT_DIR}/helper.sh"')],
             Stop=[command('sh "${CLAUDE_PROJECT_DIR}/helper.sh"')]))
         file = self.write(self.project, "helper.sh", f"#!/bin/sh\n{CODEX_LAUNCH}\n")
+        markdown = self.scan_project("claude", "markdown")
+        self.assertRegex(markdown, r"\[Launch (\d+)\]\(#claude-code-finding-\1\)")
+        line, = [line for line in markdown.splitlines() if line.startswith("Line 2 of `helper.sh`")]
+        self.assertIn("`hooks.SessionStart` group 1, hook 1 and `hooks.Stop` group 1, hook 1 "
+                      "in `.claude/settings.json` (Subject to project trust)", line)
+        self.assertEqual(line.count(".claude/settings.json"), 1)
+        self.assertEqual(line.count("Subject to project trust"), 1)
         self.assert_repairs("claude", [("Line 2 of `helper.sh`", CODEX_OPTION,
                                       ("package.json", "CLAUDE.md", "AGENTS.md", "SessionStart", "Stop"))],
                             [(file, CODEX_OPTION)])
@@ -82,6 +151,7 @@ class HookInstructionLaunchTests(DirectLaunchCase):
         self.write(self.project, "AGENTS.md",
                    "# Local check\n```bash\nsh ./fenced.sh\n```\n"
                    "The example lives at `./mentioned.sh`. See [another file](./mentioned.sh).\n"
+                   "Run `echo ./mentioned.sh` and look at `./mentioned.sh`.\n"
                    "```text\nsh ./mentioned.sh\n```\n")
         files = [(self.write(self.project, name, CODEX_LAUNCH), CODEX_OPTION)
                  for name in ("fenced.sh", "home-check.sh")]
@@ -94,7 +164,7 @@ class HookInstructionLaunchTests(DirectLaunchCase):
         self.write(self.home, ".codex/AGENTS.md", "Run `./unknown.sh`.\n")
         self.write(self.project, "unknown.sh", CODEX_LAUNCH)
         self.write(self.project, "AGENTS.md",
-                   "Run `./missing.sh`.\nRun `./invalid.sh`.\nRun `../outside.sh`.\nRun `./outer.sh`.\n")
+                   "Run `sh ./missing.sh`.\nRun `./invalid.sh`.\nRun `../outside.sh`.\nRun `./outer.sh`.\n")
         self.write(self.project, "outer.sh", "sh ./nested.sh\n")
         (self.project / "invalid.sh").write_bytes(b"\xff")
         self.write(self.project, "nested.sh", CODEX_LAUNCH)
@@ -109,6 +179,84 @@ class HookInstructionLaunchTests(DirectLaunchCase):
             self.assertTrue(any(all(token in gap for token in tokens) for gap in gaps), (tokens, gaps))
         self.assertEqual(result.returncode, 2, result.stderr)
 
+    def observed_scan(self, agent, *args):
+        output, errors = StringIO(), StringIO()
+        reads = Mock(wraps=read_instruction)
+        with ExitStack() as contexts:
+            contexts.enter_context(chdir(self.project))
+            contexts.enter_context(patch.dict(os.environ, {"HOME": str(self.home), "USERPROFILE": str(self.home)},
+                                              clear=True))
+            contexts.enter_context(patch.object(cli, "read_instruction", reads))
+            contexts.enter_context(patch.object(report, "read_instruction", reads))
+            contexts.enter_context(redirect_stdout(output))
+            contexts.enter_context(redirect_stderr(errors))
+            status = cli.main(["--agent", agent, "--format", "json", *args])
+        return status, json.loads(output.getvalue()), [call.args[0] for call in reads.call_args_list]
+
+    # Why: #1466
+    def test_hook_scripts_without_a_root_give_gaps_and_stay_unopened(self):
+        script = self.write(self.project, "candidate.sh", CODEX_LAUNCH)
+        claude_file = self.write(self.project, ".claude/settings.json", hooks(
+            SessionStart=[command("sh ./candidate.sh"), command(f'sh "{script.as_posix()}"')]))
+        codex_file = self.write(self.project, ".codex/hooks.json", hooks(
+            SessionStart=[command("sh ./candidate.sh"), command(f'sh "{script.as_posix()}"')]))
+        for agent, args, label, positions in (
+                ("claude", (), ".claude/settings.json", (1, 2)),
+                ("codex", ("--config", str(codex_file)), "config-1", (1, 2)),
+                ("codex", ("--config", str(codex_file), "--workspace", str(self.project)), "config-1", (1,))):
+            with self.subTest(agent=agent, positions=positions):
+                status, scan, opened = self.observed_scan(agent, *args)
+                self.assertEqual(status, 2)
+                self.assertEqual(
+                    [gap for gap in scan["inspection_gaps"] if "script folder unknown" in gap],
+                    [f"Project launch check for `{label}`: `hooks.SessionStart` group 1, hook {position}: "
+                     "script folder unknown." for position in positions],
+                )
+                self.assertEqual(opened, ["candidate.sh"] if len(positions) == 1 else [])
+                self.assertEqual(len([risk for risk in scan["risks"] if risk["rule"] == RULE]), 2 - len(positions))
+        claude_file.write_text(json.dumps(hooks(
+            SessionStart=[command('sh "${CLAUDE_PROJECT_DIR}/candidate.sh"')])), encoding="utf-8")
+        with patch.object(cli, "git_checkout", side_effect=OSError):
+            status, scan, opened = self.observed_scan("claude")
+        self.assertEqual(status, 2)
+        self.assertEqual(opened, [])
+        self.assertFalse(any(risk["rule"] == RULE for risk in scan["risks"]))
+        self.assertIn("Project launch check for `.claude/settings.json`: `hooks.SessionStart` group 1, hook 1: "
+                      "script folder unknown.", scan["inspection_gaps"])
+        self.assert_repairs("claude", [("Line 1 of `candidate.sh`", CODEX_OPTION, ("SessionStart",))],
+                            [(script, CODEX_OPTION)])
+
+    # Why: #1466
+    def test_only_the_first_script_reference_in_a_skill_is_read(self):
+        path = ".agents/skills/example"
+        self.write(self.project, f"{path}/SKILL.md", "Run `./first.sh`.\nRun `./second.sh`.\n")
+        self.write(self.project, f"{path}/first.sh", CODEX_LAUNCH)
+        self.write(self.project, f"{path}/second.sh", CLAUDE_LAUNCH)
+        status, scan, opened = self.observed_scan("codex")
+        self.assertEqual(status, 2)
+        self.assertEqual(opened, ["first.sh"])
+        self.assertIn(f"Project launch check for `{path}/SKILL.md`: Only the first script reference in this skill "
+                      "was checked.", scan["inspection_gaps"])
+        found, = [risk for risk in scan["risks"] if risk["rule"] == RULE]
+        self.assertIn(f"`{path}/first.sh`", found["explanation"])
+        self.assertIn(f"Remove `{CODEX_OPTION}`", found["advice"])
+
+    # Why: #1466
+    def test_skill_folder_limit_reports_the_unchecked_launches(self):
+        for agent, root, label in (("codex", ".agents/skills", "Codex project skills"),
+                                   ("claude", ".claude/skills", "project skill launches")):
+            with self.subTest(agent=agent):
+                for index in range(1, 129):
+                    self.write(self.project, f"{root}/skill-{index:03}/SKILL.md", "Ordinary instructions.\n")
+                (self.project / root / "skill-129").mkdir()
+                self.write(self.project, f"{root}/skill-128/SKILL.md", f"Run `{CODEX_LAUNCH}`.\n")
+                self.write(self.project, f"{root}/skill-130/SKILL.md", f"Run `{CLAUDE_LAUNCH}`.\n")
+                scan = json.loads(self.scan_project(agent, "json", status=2))
+                self.assertIn(f"Project launch check for `{label}`: Only the first 128 skill folders were checked.",
+                              scan["inspection_gaps"])
+                found, = [risk for risk in scan["risks"] if risk["rule"] == RULE]
+                self.assertIn(f"`{root}/skill-128/SKILL.md`", found["explanation"])
+
     # Why: #1466
     def test_project_and_enabled_plugin_skills_and_plugin_hook_use_known_roots(self):
         settings = self.write(self.home, ".claude/settings.json",
@@ -118,17 +266,29 @@ class HookInstructionLaunchTests(DirectLaunchCase):
         self.write(plugins, "installed_plugins.json",
                    {"plugins": {PLUGIN: [{"scope": "user", "installPath": str(install)}]}})
         self.write(install, "hooks/hooks.json",
-                   hooks(SessionStart=[command('sh "${CLAUDE_PLUGIN_ROOT}/helper.sh"')]))
+                   hooks(SessionStart=[command('sh "${CLAUDE_PLUGIN_ROOT}/bin/helper.sh"')]))
         self.write(install, "skills/example/SKILL.md", "# Check\nRun `./skill-helper.sh`.\n")
-        self.write(install, "skills/example/skill-helper.sh", "echo inert\n")
-        plugin = self.write(install, "helper.sh", CODEX_LAUNCH)
+        plugin_skill = self.write(install, "skills/example/skill-helper.sh", CLAUDE_LAUNCH)
+        plugin = self.write(install, "bin/helper.sh", CODEX_LAUNCH)
         project = self.write(self.project, ".claude/skills/demo/SKILL.md", f"# Check\nRun `{CLAUDE_LAUNCH}`.\n")
         self.write(self.home, ".claude/skills/ignored/SKILL.md", f"Run `{CLAUDE_LAUNCH}`.\n")
         self.assert_repairs("claude",
-                            [("Line 1 of", CODEX_OPTION, ("helper.sh", "SessionStart", PLUGIN)),
-                             ("Line 2 of", CLAUDE_OPTION, ("SKILL.md",))],
-                            [(plugin, CODEX_OPTION), (project, CLAUDE_OPTION)], status=2)
-        self.write(install, "helper.sh", CODEX_LAUNCH)
+                            [("Line 1 of `plugin-1/bin/helper.sh`", CODEX_OPTION, ("helper.sh", "SessionStart", PLUGIN)),
+                             ("Line 1 of `plugin-1/skills/example/skill-helper.sh`", CLAUDE_OPTION, ("SKILL.md", PLUGIN)),
+                             ("Line 2 of `.claude/skills/demo/SKILL.md`", CLAUDE_OPTION, ())],
+                            [(plugin, CODEX_OPTION), (plugin_skill, CLAUDE_OPTION), (project, CLAUDE_OPTION)], status=2)
+        self.write(install, "bin/helper.sh", CODEX_LAUNCH)
         self.write(install, "skills/example/SKILL.md", f"Run `{CLAUDE_LAUNCH}`.\n")
         settings.write_text(json.dumps({"enabledPlugins": {PLUGIN: False}}), encoding="utf-8")
         self.assertEqual(self.findings("claude"), [])
+
+    # Why: #1466
+    def test_codex_project_skills_read_the_body_and_resolve_the_skill_folder(self):
+        path = ".agents/skills/example"
+        self.write(self.project, f"{path}/SKILL.md",
+                   f"---\ndescription: |\n  Run `{CLAUDE_LAUNCH}`.\n---\n"
+                   "# Check\nRun `./check.sh`.\n")
+        script = self.write(self.project, f"{path}/check.sh", CODEX_LAUNCH)
+        self.write(self.home, ".agents/skills/ignored/SKILL.md", f"Run `{CLAUDE_LAUNCH}`.\n")
+        self.assert_repairs("codex", [(f"Line 1 of `{path}/check.sh`", CODEX_OPTION, ("Line 6", "SKILL.md"))],
+                            [(script, CODEX_OPTION)], status=2)

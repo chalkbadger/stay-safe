@@ -3,7 +3,8 @@ import stat
 
 from .instructions import (FENCE, LIST_ITEM, INSTRUCTION_SOURCE, INSTRUCTION_UNREAD, hidden_text, read_instruction, recognize,
                            unreviewed_program_lines)
-from .project_launches import instruction_launches, launch_entries, project_launches
+from .project_launches import instruction_launches, launch_entries, launch_location, project_launches
+from .claude_skills import launch_skills
 from .rules import HIDDEN_INSTRUCTION, INSTRUCTED_NETWORK, UNREVIEWED_PROGRAM
 
 OVERRIDE = "AGENTS.override.md"
@@ -129,7 +130,7 @@ def network_setting(settings):
     return None, None
 
 
-def inspect(home, settings):
+def inspect(home, settings, references):
     skipped, gaps, risks, entries = [], [], [], []
     documents = home_document(home, skipped, gaps)
     limits = project_document_gaps(settings)
@@ -142,8 +143,13 @@ def inspect(home, settings):
     if folders:
         if not limits:
             documents.extend(project_documents(folders, skipped, gaps))
+        for index, folder in enumerate(folders):
+            prefix = "../" * (len(folders) - index - 1)
+            for name in (".agents", ".codex"):
+                launch_skills(folder, (name, "skills"), prefix, "Codex project", references, entries, gaps,
+                              project=(folders[0], "../" * (len(folders) - 1)))
         prefix = "../" * (len(folders) - 1)
-        found, missing = project_launches(folders[0], prefix, read_instruction)
+        found, missing = project_launches(folders[0], prefix, read_instruction, references)
         entries.extend(found)
         gaps.extend(missing)
 
@@ -153,10 +159,18 @@ def inspect(home, settings):
             entries.append({"id": f"{source}:hidden-text", "source": source, "name": "hidden text",
                             "kind": "instruction file", "observations": [f"{label} contains hidden text"],
                             "facts": {HIDDEN_INSTRUCTION.id: True}})
+        scripts = []
+        found = list(instruction_launches(text, FENCE, LIST_ITEM, references=scripts))
+        if path is not None and path.endswith(DEFAULT):
+            entries.extend(launch_entries(source, path, found, instruction=True))
+        for line, reference, at_project_root in scripts:
+            if folders and not limits and (path is not None or at_project_root):
+                depth = len(folders) - 1 if at_project_root else path.count("../")
+                root, prefix = folders[-1 - depth], "../" * depth
+            else:
+                root, prefix = None, ""
+            references.add(reference, launch_location(path or label, line, False), root, prefix, scoped=True)
         if path is not None:
-            if path.endswith(DEFAULT):
-                entries.extend(launch_entries(source, path, instruction_launches(text, FENCE, LIST_ITEM),
-                                              instruction=True))
             for line in unreviewed_program_lines(text):
                 entries.append({"id": f"{source}:unreviewed-program-{line}", "source": source,
                                 "name": "unreviewed program", "kind": "instruction file",

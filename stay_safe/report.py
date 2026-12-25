@@ -29,7 +29,10 @@ from . import chalkbadger_data, codex_instructions, codex_permissions
 from . import mcp_advisories, mcp_read_only, mcp_read_only_warnings
 from .codex_rules import UNBALANCED, UNBALANCED_WITHHELD, UNBALANCED_WITHHELD_MANY, UNCHECKED_RULE_LINES, other_files, read_file as read_rules
 from .instructions import HIDDEN_TEXT_ADVICE, INSTRUCTION_SOURCE, unreviewed_program_explanation
-from .project_launches import CLAUDE_BYPASS_CONTROL, LAUNCH_ACCESS, PROJECT_UNREAD, describe_launch
+from .instructions import read_instruction
+from .project_launches import (
+    CLAUDE_BYPASS_CONTROL, LAUNCH_ACCESS, PROJECT_UNREAD, ScriptReferences, describe_launch, hook_launches,
+)
 from .rules import (BACKGROUND_BYPASS, BRANCH_INCIDENT, CLAUDE_RELEASE_ADVISORY, CLAUDE_STARTUP,
                     CODEX_AI_APPROVAL_REVIEWER, CONFIRMATION_INSTRUCTION_RULES, DELETES,
                     DOCKER_SOCKET_INCIDENT, FORKED_SKILL_HOOKS,
@@ -195,7 +198,7 @@ def goal_budget_scope(budgets):
 
 def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None,
             check_header_credentials=False, managed_hooks_source=None, instruction_home=None, system_requirements=None,
-            mcp_allowlist=None, legacy_config=False, system_policy_folder=None, advisories=None):
+            mcp_allowlist=None, legacy_config=False, system_policy_folder=None, advisories=None, discovered_files=None):
     entries, gaps, coverage = [], list(gaps), {}
     policy_risks = list(system_policy_access(system_policy_folder, gaps)) if system_policy_folder is not None else []
     suppress_ruled_out = bool(gaps) or (discovered and len(paths) > 1)
@@ -231,15 +234,32 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
         gaps.extend(missing)
         if discovered:
             gaps.extend(other_files(rules_path, "rules-1"))
+    references = ScriptReferences(read_instruction)
+    launch_entries = []
+    for entry in entries:
+        commands = entry["facts"].get("hook_launches")
+        if not commands:
+            continue
+        source = entry["source"]
+        label = (discovered_files or {}).get(source) or source
+        managed = source == managed_hooks_source
+        from_project = entry["facts"]["from_branch"]
+        roots = {"absolute": (Path(workspace).absolute(), "")} if from_project and workspace else {}
+        condition = ("Managed hook" if managed else
+                     "Requires project and hook trust" if from_project else "Hook trust and enablement were not checked")
+        hooks = [(key, found, scripts, condition, roots) for key, found, scripts in commands]
+        launch_entries.extend(hook_launches(entry["id"], label, hooks, references, gaps))
+    entries.extend(launch_entries)
     instructions = None
     instruction_risks = []
     if instruction_home is not None:
         inspected, instruction_gaps, instruction_risks, instruction_entries = codex_instructions.inspect(
-            instruction_home, discovery_settings)
+            instruction_home, discovery_settings, references)
         if any(inspected.values()) or instruction_gaps:
             instructions = inspected
         gaps.extend(instruction_gaps)
         entries.extend(instruction_entries)
+    references.scan(entries, gaps)
     local_advisories, advisory_gaps = advisories or ({}, ())
     gaps.extend(advisory_gaps)
     risks = (evaluate(entries) + mcp_read_only_warnings.findings(entries, read_only_catalog)
@@ -2324,8 +2344,25 @@ def launch_access_markdown(reports):
     return LAUNCH_ACCESS + (f" See {related} in this scan." if related else "")
 
 
+def hook_launch_links(risks, target):
+    links = {}
+    for number, risk in enumerate(risks, 1):
+        for source in risk.get("_launch_hook_sources", ()):
+            links.setdefault(source, []).append(f"[Launch {number}](#{target(number)})")
+    return {source: " " + ", ".join(findings) + "."
+            for source, findings in links.items()}
+
+
+def finding_footer_value(kind, configured):
+    return "" if kind in ("shell script", "command hook") else f" = `{configured}`"
+
+
 def launch_markdown(risk, number, first, target, risks):
     lead = risk["explanation"]
+    if risk["_launch_kind"] in ("shell script", "command hook"):
+        lead = f"{risk['_launch_location']}.{risk['_launch_reference_note']}"
+        if context := risk.get("_launch_context"):
+            lead += f" {context}"
     previous = risks[:number - 1]
     bypass_guide = number
     if context := risk.get("_launch_context"):
@@ -2369,6 +2406,7 @@ def markdown(report, files=None, *, launch_context=None):
     def launch_target(number):
         return anchor(TARGET.format(number))
 
+    launch_links = hook_launch_links(risks, launch_target)
     profile_findings = {}
     for number, (risk, (_, _, step)) in enumerate(zip(risks, findings), 1):
         source = risk["entry"].partition(":")[0]
@@ -2386,14 +2424,15 @@ def markdown(report, files=None, *, launch_context=None):
         if risk["rule"] in (HIDDEN_INSTRUCTION.id, UNREVIEWED_PROGRAM.id):
             kind = "instruction file"
         elif risk["rule"] == PROJECT_LAUNCH.id:
-            kind = ("instruction file" if risk["entry"].startswith(INSTRUCTION_SOURCE.format(""))
-                    else "project file")
+            kind = risk["_launch_kind"]
             configured = risk["_launch_flags"]
             lead, how, step = launch_markdown(risk, number, first_launch, launch_target, risks)
         elif risk["rule"] == MANAGED_SETTINGS_MODE.id:
             kind = "policy access"
         else:
             kind = "rules entry" if risk["entry"].startswith("rules-") else "setting"
+        if risk["rule"] == "configured_program":
+            lead += launch_links.get(risk["entry"], "")
         warnings = mcp_warnings.get(risk["entry"], ()) if risk["rule"] == "configured_program" else ()
         details, step = mcp_warning_details(warnings, report, step)
         headline = re.search(r"^\*\*(.+?)\*\*(?: |$)", lead)
@@ -2419,7 +2458,7 @@ def markdown(report, files=None, *, launch_context=None):
             *chalkbadger_data.finding_warning_lines(risk),
             *details,
             step,
-            f"*Rule {rule} · {kind} `{risk['entry']}` = `{configured}`*"])))
+            f"*Rule {rule} · {kind} `{risk['entry']}`{finding_footer_value(kind, configured)}*"])))
     lines += fix_first(risks, fixes)
     for paragraph in intro:
         lines += [paragraph, ""]

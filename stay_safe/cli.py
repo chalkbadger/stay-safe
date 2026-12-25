@@ -9,7 +9,7 @@ from . import chalkbadger_data, claude_report, claude_skills, claude_startup, mc
 from .codex import REQUIREMENTS_FILE, codex_home_override, public_name, read_system_requirements, user_home
 from .git_objects import metadata
 from .instructions import read_instruction, read_instructions
-from .project_launches import project_launches
+from .project_launches import ScriptReferences, project_launches
 from .report import count, inspect, render_all, report_problems
 from .repo_locations import index_entries
 from .save import NAME, save
@@ -419,7 +419,7 @@ def claude_instruction_project(checkout):
     return project
 
 
-def claude_instructions():
+def claude_instructions(references):
     try:
         start = Path(".").resolve(strict=True)
     except (OSError, RuntimeError):
@@ -444,13 +444,14 @@ def claude_instructions():
     launches = []
     if memory_project is not None:
         prefix = "../" * len(start.relative_to(memory_project).parts)
-        launches, missing = project_launches(memory_project, prefix, read_instruction)
+        launches, missing = project_launches(memory_project, prefix, read_instruction, references)
         gaps.extend(missing)
     return read, gaps, memory_project, launches
 
 
 def claude_run(home, label, status, path, local_gaps, project_gap, required, has_mcp=False, has_local=False,
-               root_gap=None, root=None, skill_entries=(), skill_gaps=(), check_launcher=True, advisories=None):
+               root_gap=None, root=None, skill_entries=(), skill_gaps=(), skill_launches=(), references=None,
+               check_launcher=True, advisories=None):
     paths, scopes, files, gaps = [], [], {}, list(skill_gaps)
     if status == "directory":
         paths, scopes, files = [home / "settings.json"], ["user"], {"settings-1": f"{label}/settings.json"}
@@ -469,7 +470,8 @@ def claude_run(home, label, status, path, local_gaps, project_gap, required, has
     gaps.extend(unchecked)
     unloaded, unchecked = unloaded_parent_settings(home, root_gap, root)
     gaps.extend(unchecked)
-    instructions, unchecked, memory_project, launches = claude_instructions()
+    instructions, unchecked, memory_project, launches = claude_instructions(references)
+    launches.extend(skill_launches)
     gaps.extend(unchecked)
     mcp_files = [(claude_report.MCP_FILE, Path(claude_report.MCP_FILE))] if has_mcp else []
     return claude_report.inspect(paths, discovered=True, scopes=scopes, gaps=gaps, discovered_files=files,
@@ -477,7 +479,7 @@ def claude_run(home, label, status, path, local_gaps, project_gap, required, has
                                  mcp_files=mcp_files + parents, instructions=instructions, account_file=account_file(home),
                                  has_local=has_local, memory_project=memory_project,
                                  unloaded_settings=unloaded, skill_entries=skill_entries, project_entries=launches,
-                                 check_launcher=check_launcher, advisories=advisories), files
+                                 check_launcher=check_launcher, advisories=advisories, launch_references=references), files
 
 
 def claude_skill_roots(home=None):
@@ -502,6 +504,25 @@ def claude_skill_roots(home=None):
             break
 
 
+def claude_skill_scan(home=None):
+    roots = list(claude_skill_roots(home))
+    project_folders = [base for base, _, scope in roots if scope == "project"]
+    references, launches = ScriptReferences(read_instruction), []
+    if not project_folders:
+        entries, gaps = claude_skills.inspect(roots)
+    else:
+        start, project = project_folders[0], project_folders[-1]
+        project_base = project, "../" * len(start.relative_to(project).parts)
+
+        def add_launches(base, parts, position, name, text, gaps):
+            prefix = "../" * len(start.relative_to(base).parts)
+            claude_skills.launch_skill(base, parts, prefix, position, name, text, references, launches, gaps,
+                                       project=project_base)
+
+        entries, gaps = claude_skills.inspect(roots, launch_document=add_launches)
+    return entries, gaps, launches, references
+
+
 def discover_runs(args, agents, *, check_launcher=True, advisories=None):
     if agents == ["codex"]:
         return [codex_run(args, advisories=advisories)]
@@ -509,12 +530,13 @@ def discover_runs(args, agents, *, check_launcher=True, advisories=None):
         path = Path(".claude/settings.json")
         files = {"settings-1": str(path)}
         runs = [codex_run(args, advisories=advisories)] if "codex" in agents or args.workspace is not None else []
-        skill_entries, skill_gaps = claude_skills.inspect(claude_skill_roots())
+        skill_entries, skill_gaps, launches, references = claude_skill_scan()
         report = claude_report.inspect([path], discovered=True, scopes=["project"], discovered_files=files, cloud=True,
-                                       skill_entries=skill_entries, gaps=skill_gaps, advisories=advisories)
+                                       skill_entries=skill_entries, project_entries=launches, gaps=skill_gaps,
+                                       launch_references=references, advisories=advisories)
         return [*runs, (report, files)]
     home, label, status = claude_home()
-    skill_entries, skill_gaps = claude_skills.inspect(claude_skill_roots(home if status == "directory" else None))
+    skill_entries, skill_gaps, skill_launches, references = claude_skill_scan(home if status == "directory" else None)
     path, has_local, project_gap = claude_project(home if status == "directory" else None)
     local_gaps = [claude_report.PROJECT_LOCAL_GAP] if has_local else []
     root_gap, root, has_root_local = repository_local_gap()
@@ -526,7 +548,7 @@ def discover_runs(args, agents, *, check_launcher=True, advisories=None):
         include_claude, include_codex = "claude" in agents, "codex" in agents
     else:
         found_project = (path is not None or has_local or has_mcp or has_root_local
-                         or bool(skill_entries or skill_gaps))
+                         or bool(skill_entries or skill_gaps or skill_launches or references.locations or references.rejected))
         include_claude = (status != "missing" or configured or found_project or project_gap is not None
                           or os.environ.get(claude_startup.MARKER) == "1")
         include_codex = True
@@ -538,7 +560,7 @@ def discover_runs(args, agents, *, check_launcher=True, advisories=None):
         required = bool(agents) or configured or status != "missing"
         runs.append(claude_run(home, label, status, path, local_gaps, project_gap, required, has_mcp,
                                has_local=has_local, root_gap=root_gap, root=root,
-                               skill_entries=skill_entries, skill_gaps=skill_gaps,
+                               skill_entries=skill_entries, skill_gaps=skill_gaps, skill_launches=skill_launches, references=references,
                                check_launcher=check_launcher, advisories=advisories))
     return runs
 
@@ -750,4 +772,4 @@ def codex_run(args, *, advisories=None):
                    check_header_credentials=args.check_header_credentials,
                    managed_hooks_source=managed_hooks_source, instruction_home=instruction_home,
                    system_requirements=requirements, mcp_allowlist=mcp_allowlist, legacy_config=legacy_config,
-                   system_policy_folder=system_policy_folder, advisories=advisories), files
+                   system_policy_folder=system_policy_folder, advisories=advisories, discovered_files=files), files

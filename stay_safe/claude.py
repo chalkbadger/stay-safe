@@ -17,6 +17,7 @@ from . import mcp_read_only
 from .codex import MAX_BYTES, Reader, exclude_account_files, open_input, public_name, user_home
 from .codex_permissions import docker_socket_path
 from .codex_rules import PROGRAMS
+from .project_launches import hook_command
 from .rules import CREDENTIAL_SERVICES, CREDENTIALS, DELETES, MODEL_GATEWAY, PLUGIN_INSTALLS, PUSHES, SHELL_PREFIX, TRUST_INCIDENT
 
 if sys.platform == "darwin":
@@ -2138,6 +2139,10 @@ class SettingsReader(Reader):
                         if (settings_file and handler["type"] == "command" and "args" not in handler
                                 and prismor_installer_command(handler["command"], self.project_folder)):
                             record["prismor_installer"] = True
+                        if handler["type"] == "command" and "shell" not in bad:
+                            launches, references = hook_command(handler["command"], handler.get("args"), claude=True)
+                            if launches or references:
+                                record["hook_launches"] = launches, references
                         if self.collect_hook_scripts and handler["type"] == "command" and "args" not in handler:
                             record["script_command"] = handler["command"]
                         if (self.scope == "project" and event == "SessionStart" and handler["type"] == "command"
