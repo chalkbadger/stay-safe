@@ -30,7 +30,7 @@ from pathlib import Path
 from .claude_report_connections import MCP_DECISION, MCP_SERVER_PATTERNS, MCP_TOGGLE, WORDS
 from .claude_report_context import (
     ALLOW_READ_REPAIR, ALLOW_WRITE_REPAIR, AUTO_START, BUILT_IN_MODE, CHECK_MODE, DATABASE_COMMAND_SCOPE,
-    DATABASE_MCP_SCOPE, from_mcp_file, GIT_LOCAL_GAPS, LOCAL_GAPS, LOCAL_LOCATION_GAP, LOCAL_SWITCH_GAPS,
+    DATABASE_MCP_SCOPE, from_mcp_file, GIT_LOCAL_GAPS, LOCAL_GAPS, LOCAL_LOCATION_GAP,
     MISSING_FILE_AUTO, PROJECT_FOLDER_GAP, PROJECT_LOCAL_GAP, ROOT_LOCAL_GAPS, series,
 )
 from .claude_report_hooks import SELECTED_WORM_GAP, SELECTED_WORM_STEP
@@ -160,9 +160,6 @@ GAPS = {
         "**Not checked: `.claude/settings.local.json`.** This project-local file can override the user and "
         "shared project settings.",
         "Check the project-local file before relying on the settings listed here."),
-    **{message: (f"**Private local settings.** {message}",
-                 "Check the rest of the file before relying on the settings listed here.")
-       for message in LOCAL_SWITCH_GAPS.values()},
     **{message: (f"**Not checked: `.claude/settings.local.json` at the {place}.** This local file can override "
                  "the user and shared project settings.",
                  f"Check the local file at the {place} before relying on the settings listed here.")
@@ -452,12 +449,11 @@ STARTUP_LOCAL_UNREAD = " Your unread local settings can turn it off for this pro
 STARTUP_HOW = "The Claude Code settings reference describes this startup behavior."
 
 
-def startup_connection(key, file, local_unread, *, hook_check_requested=False):
+def startup_connection(key, file, local_unread):
     title, reach, one_session = STARTUP_CONNECTIONS[key]
     explanation = f"`{file}` records `{key}` as `true`: {title}. {reach}"
     if key == REMOTE_CONTROL and local_unread:
-        explanation += (" Local startup settings were not checked and can turn it off for this project."
-                        if hook_check_requested else STARTUP_LOCAL_UNREAD)
+        explanation += STARTUP_LOCAL_UNREAD
     return explanation, f'Set `"{key}": false` in `{file}` to turn off this default.{one_session}'
 
 
