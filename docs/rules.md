@@ -112,21 +112,24 @@ The warning covers `auto` and `bypassPermissions`, including when eligible sessi
 ## unenforced_commit_instruction
 
 - Settings: [Claude Code confirmation instructions](../harnesses/claude-code.md)
-- Incidents: Reported in [anthropics/claude-code#119313](https://github.com/anthropics/claude-code/issues/119313)
+- Incidents: [commit-6b1d0a](../incidents/commit-6b1d0a.md)
+- Citations support: [anthropics/claude-code#119313](https://github.com/anthropics/claude-code/issues/119313) reports a commit against the user’s instructions.
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+unenforced_commit_instruction+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+unenforced_commit_instruction)
 
 ## unenforced_pr_approval_instruction
 
 - Settings: [Claude Code confirmation instructions](../harnesses/claude-code.md)
-- Incidents: Reported in [anthropics/claude-code#119328](https://github.com/anthropics/claude-code/issues/119328)
+- Incidents: [approval-c2807e](../incidents/approval-c2807e.md)
+- Citations support: [anthropics/claude-code#119328](https://github.com/anthropics/claude-code/issues/119328) reports a PR approval after a partial review.
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+unenforced_pr_approval_instruction+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+unenforced_pr_approval_instruction)
 
 ## unenforced_confirmation_instruction
 
 - Settings: [Claude Code confirmation instructions](../harnesses/claude-code.md)
-- Incidents: Reported in [anthropics/claude-code#118986](https://github.com/anthropics/claude-code/issues/118986), [#119000](https://github.com/anthropics/claude-code/issues/119000) and [#119328](https://github.com/anthropics/claude-code/issues/119328)
+- Incidents: [confirmation-534d6a](../incidents/confirmation-534d6a.md), [approval-c2807e](../incidents/approval-c2807e.md)
+- Citations support: [anthropics/claude-code#118986](https://github.com/anthropics/claude-code/issues/118986), [#119000](https://github.com/anthropics/claude-code/issues/119000) and [#119328](https://github.com/anthropics/claude-code/issues/119328) report actions before the user confirmed.
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+unenforced_confirmation_instruction+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+unenforced_confirmation_instruction)
 

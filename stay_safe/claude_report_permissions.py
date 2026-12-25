@@ -201,7 +201,8 @@ def instruction_risks(files, entries, competing_rules, mode):
             rules = series([f"`{tool}`" for tool in missing_tools], " and ")
             actions = {"Bash": "shell commands", "Edit": "file edits"}
             prompts = series([actions[tool] for tool in missing_tools], " and ")
-            risks.append({"rule": INSTRUCTED_CONFIRMATION.id, "entry": entry, "incidents": [],
+            risks.append({"rule": INSTRUCTED_CONFIRMATION.id, "entry": entry,
+                          "incidents": list(INSTRUCTED_CONFIRMATION.incidents),
                           "title": "Claude may still act without waiting despite your instruction.",
                           "explanation": (f"`{name}` asks Claude to wait for confirmation before acting. "
                                           f"The configured `{mode}` mode can skip prompts. "
