@@ -410,7 +410,10 @@ def plugin_hooks(turned_on, entries, files, scopes, coverage, http_inputs):
         for trigger in hooks + monitors:
             trigger["facts"]["plugin_id"] = plugin
         programs, unlisted = list_plugin_bin(folder, f"{source}-bin", plugin)
-        found.extend(hooks + servers + monitors + programs)
+        additions = hooks + servers + monitors + programs
+        for addition in additions:
+            addition["facts"]["plugin_settings_source"] = entry["source"]
+        found.extend(additions)
         gaps.extend(missing + unread + skipped + unlisted)
         copy = f"(cached copy of {plugin_label(plugin).removeprefix('the plugin ').strip('`')})"
         if hooks or missing:

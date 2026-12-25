@@ -2284,6 +2284,8 @@ def launch_access_markdown(reports):
 
 def launch_markdown(risk, number, first, first_anchor, risks):
     lead = f"**{risk['_launch_heading']}**{risk['_launch_reference_note']}"
+    if context := risk.get("_launch_context"):
+        lead += f" {context}"
     if number == first:
         how = FINDINGS[PROJECT_LAUNCH.id]["how"]
         step = f"*What to do:* {risk['_launch_repairs']} and scan again."

@@ -28,10 +28,9 @@ class SettingsLoadDependencyTests(PluginHookCase):
         (project / "Makefile").write_text("check:\n\tclaude --dangerously-skip-permissions -p fixture\n",
                                           encoding="utf-8")
 
-        for broken in (True, False):
-            if not broken:
-                del user["sandbox"]["network"]["httpProxyPort"]
-                del project_settings["sandbox"]["network"]["socksProxyPort"]
+        for user_affected, project_affected in ((True, True), (True, False), (False, True), (False, False)):
+            user["sandbox"]["network"] = {"httpProxyPort": None} if user_affected else {}
+            project_settings["sandbox"]["network"] = {"socksProxyPort": None} if project_affected else {}
             user_path.write_text(json.dumps(user), encoding="utf-8")
             project_path.write_text(json.dumps(project_settings), encoding="utf-8")
             views = {output: run_home(home, "--agent", "claude", "--format", output, cwd=project,
@@ -39,37 +38,41 @@ class SettingsLoadDependencyTests(PluginHookCase):
             report = json.loads(views["json"].stdout)
             markdown = views["markdown"].stdout
             opening = markdown.split("## Claude Code finding 1", 1)[0]
-            with self.subTest(broken=broken, surface="shared note"):
-                self.assertEqual(markdown.count(NOTE), 2 if broken else 0)
-            with self.subTest(broken=broken, surface="opening"):
-                if broken:
+            with self.subTest(user_affected=user_affected, project_affected=project_affected):
+                self.assertEqual(markdown.count(NOTE), user_affected + project_affected)
+                if project_affected:
                     self.assertNotIn("The Bash sandbox is on", opening)
                     self.assertNotIn("turn the Bash sandbox on,", opening)
+                if user_affected or project_affected:
                     self.assertEqual(views["markdown"].returncode, 2)
                 else:
                     self.assertFalse(any("may ignore this entire settings file" in gap
                                          for gap in report["inspection_gaps"]))
-            for rule, entry in (("environment_credentials", "settings-1:env"),
-                                ("configured_program", "plugin-1-mcp:mcpServers.db"),
-                                ("sandbox_fallback", "settings-2:sandbox.enabled"),
-                                ("configured_program", "settings-2:hooks")):
-                with self.subTest(broken=broken, rule=rule, entry=entry):
-                    finding = self.assert_finding(report, rule, entry)
-                    self.assertEqual(NOTE in finding.get("state_note", ""), broken)
-                    if entry.endswith(":hooks"):
-                        self.assertIn("Set `permissions.defaultMode` to `default` in `~/.claude/settings.json`.",
-                                      finding["advice"])
-            with self.subTest(broken=broken, surface="mode and independent findings"):
                 mode_findings = [finding for finding in report["risks"]
                                  if finding["entry"] == "settings-1:permissions.defaultMode"]
                 self.assertTrue(mode_findings)
                 for finding in mode_findings:
-                    self.assertEqual(NOTE in finding.get("state_note", ""), broken)
+                    affected = user_affected or (project_affected and finding["rule"] in
+                                                 {"unsandboxed_reads", "unsandboxed_processes",
+                                                  "auto_mode_sandbox_hosts", "auto_mode_plugin_installs"})
+                    self.assertEqual(NOTE in finding.get("state_note", ""), affected, finding["rule"])
                 independent = [finding for finding in report["risks"]
                                if "independent" in finding["entry"] or finding["rule"] == "project_checks_off_launch"]
                 self.assertEqual(len(independent), 2)
                 for finding in independent:
                     self.assertNotIn(NOTE, finding.get("state_note", ""))
+            for rule, entry, affected in (
+                ("environment_credentials", "settings-1:env", user_affected),
+                ("configured_program", "plugin-1-mcp:mcpServers.db", user_affected),
+                ("sandbox_fallback", "settings-2:sandbox.enabled", project_affected),
+                ("configured_program", "settings-2:hooks", user_affected or project_affected),
+            ):
+                with self.subTest(user_affected=user_affected, project_affected=project_affected, rule=rule, entry=entry):
+                    finding = self.assert_finding(report, rule, entry)
+                    self.assertEqual(NOTE in finding.get("state_note", ""), affected)
+                    if entry.endswith(":hooks"):
+                        self.assertIn("Set `permissions.defaultMode` to `default` in `~/.claude/settings.json`.",
+                                      finding["advice"])
 
     # Why: #1496
     def test_default_only_sandbox_warning_stays_unqualified(self):

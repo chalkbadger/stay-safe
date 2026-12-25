@@ -2958,8 +2958,14 @@ def resolve(entries, discovered, local=False, *, http_inputs):
             continue
         gaps.extend(f"{source}: {gap}" for gap in option_gaps(facts["kind"], facts["handlers"], disabled))
         records = facts["handlers"]
-        scoped_lists = [value for location, value in http_inputs.patterns.items() if discovered or location == source]
-        list_notes = (http_hook_list_notes(http_inputs.addresses[source], scoped_lists)
+        dependencies = facts.setdefault("settings_dependencies", set())
+        if winner and (disabled or len({flag["facts"]["disable_all_hooks"] for flag in scoped}) > 1):
+            dependencies.add(winner["source"])
+        scoped_lists = {location: value for location, value in http_inputs.patterns.items()
+                        if discovered or location == source}
+        if facts["kind"] == "http":
+            dependencies.update(scoped_lists)
+        list_notes = (http_hook_list_notes(http_inputs.addresses[source], list(scoped_lists.values()))
                       if facts["kind"] == "http" else [None] * len(records))
         shared_note = list_notes[0] if len(set(list_notes)) == 1 else None
         facts["http_list_note"] = shared_note
