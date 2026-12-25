@@ -179,6 +179,29 @@ class GeminiProjectTests(DirectLaunchCase):
                         self.assertIn(f"`{HOOK}` in `{SETTINGS}`", findings[0]["explanation"])
 
     # Why: #1518
+    def test_gemini_non_sh_hook_operands_stay_outside_the_script_check(self):
+        hooks = self.project / ".gemini/hooks"
+        hooks.mkdir(parents=True)
+        for name in ("check.js", "check"):
+            (hooks / name).write_text(f"gemini {OPTION}\n", encoding="utf-8")
+        commands = ("$GEMINI_PROJECT_DIR/.gemini/hooks/check.js", 'bash "$GEMINI_PROJECT_DIR/.gemini/hooks/check"',
+                    "./.gemini/hooks/check.js", "bash ./.gemini/hooks/check")
+        for agent in ("claude", "codex"):
+            for command in commands:
+                with self.subTest(agent=agent, command=command):
+                    self.write_hooks(command)
+                    self.assertEqual(self.findings(agent), [])
+
+    # Why: #1518
+    def test_gemini_other_variables_do_not_point_to_the_project_script(self):
+        (self.project / "check.sh").write_text(f"# Inert fixture\ngemini {OPTION}\n", encoding="utf-8")
+        for agent in ("claude", "codex"):
+            for command in ('"$HOME/check.sh"', "${TMPDIR}/check.sh"):
+                with self.subTest(agent=agent, command=command):
+                    self.write_hooks(command)
+                    self.assertEqual(self.findings(agent), [])
+
+    # Why: #1518
     def test_gemini_rejected_project_directory_references_name_the_hooks_without_opening_outside_files(self):
         outside = self.root / f"{SOURCE_MARKER}.sh"
         outside.write_text(f"gemini {OPTION}\n", encoding="utf-8")

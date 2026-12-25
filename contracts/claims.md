@@ -2145,6 +2145,8 @@ Tests: [tests/see_project_launches_with_checks_off/](../tests/see_project_launch
 - A nested instruction, a user hook and a launch mentioned inside another command give no Gemini project launch finding. `test_gemini_project.py::test_gemini_project_scan_does_not_treat_other_inputs_as_hooks_or_instructions`
 - I see a project-directory shell reference's launch, with paths withheld for rejected references. `test_gemini_project.py::test_gemini_reference_uses_project_directory_without_exposing_external_path`
 - When a Gemini hook uses either project-directory variable to name a script the scan can read, I see the launch in that script. `test_gemini_project.py::test_gemini_project_directory_spellings_show_the_referenced_launch`
+- A Gemini hook that names a file without a `.sh` extension leaves the script check clear. `test_gemini_project.py::test_gemini_non_sh_hook_operands_stay_outside_the_script_check`
+- A Gemini hook that uses another variable to name a script does not attribute a launch to a file of that name in my project. `test_gemini_project.py::test_gemini_other_variables_do_not_point_to_the_project_script`
 - I see which Gemini hook references went unchecked, with private paths withheld and files outside the project left unopened. `test_gemini_project.py::test_gemini_rejected_project_directory_references_name_the_hooks_without_opening_outside_files`
 - A Gemini project with more than 32 shell references shows that some were left unchecked. `test_gemini_project.py::test_gemini_shell_reference_budget_reports_unchecked_hooks`
 

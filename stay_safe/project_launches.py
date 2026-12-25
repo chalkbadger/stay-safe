@@ -167,7 +167,7 @@ def shell_reference(words, complete, *, literal=False, gemini=False):
         return None
     path = words[operand]
     operand_complete = complete or operand < len(words) - 1
-    if gemini and GEMINI_PROJECT_VARIABLE.match(path):
+    if gemini and GEMINI_PROJECT_VARIABLE.match(path) and path.rstrip("'\"").endswith(".sh"):
         match = GEMINI_PROJECT_REFERENCE.fullmatch(path)
         path = "./" + literal_text(match) if match and operand_complete else ""
         return path if SHELL_PATH.fullmatch(path) else ""
