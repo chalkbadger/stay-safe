@@ -11,6 +11,27 @@ class ClaudeSandboxGapTests(ConfigCase):
         self.assertEqual((result.returncode, result.stderr), (2, closing_line(result.stdout)))
         return result.stdout
 
+    # Why: #1533
+    def test_selected_deny_read_is_covered_and_other_filesystem_fields_still_leave_a_gap(self):
+        generic = "**Not checked: other `sandbox` settings.**"
+        malformed = "**Not checked: `sandbox.filesystem.denyRead`.** It needs a list of paths."
+        for filesystem, expected, status in (
+            ({"denyRead": ["~/.ssh"]}, None, 0),
+            ({"denyRead": ["~/.ssh", 42]}, generic, 2),
+            ({"denyRead": ["~/.ssh"], "futureField": True}, generic, 2),
+            ({"denyRead": "private-deny-read-value"}, malformed, 2),
+        ):
+            with self.subTest(filesystem=filesystem):
+                sandbox = {"enabled": True, "autoAllowBashIfSandboxed": False, "failIfUnavailable": True,
+                           "filesystem": filesystem}
+                config = self.config(json.dumps({"sandbox": sandbox, "permissions": {"defaultMode": "default"}}),
+                                     "settings.json")
+                run = run_home(self.root, "--agent", "claude", "--config", str(config))
+                self.assertEqual(generic in run.stdout, expected == generic, run.stdout)
+                self.assertEqual(malformed in run.stdout, expected == malformed, run.stdout)
+                self.assertEqual(run.returncode, status, run.stdout + run.stderr)
+                self.assertNotIn("private-deny-read-value", run.stdout + run.stderr)
+
     # Why: #935
     def test_configured_exclusions_warn_and_leave_command_matching_unchecked(self):
         sandbox = {"enabled": True, "excludedCommands": ["docker *"],
