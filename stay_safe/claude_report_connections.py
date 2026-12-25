@@ -28,7 +28,7 @@ WORDS = {"default": "`default` (asks before most actions)", "manual": "`manual` 
          "false (default)": "off (Claude Code's default)", "true": "on", "false": "off", "absent": "none found",
          "broad: every command": "every command", "every address": "every address",
          "addresses withheld": "some addresses (left out)",
-         claude.HTTP_LIST_BLOCK: "blocked by empty `allowedHttpHookUrls` in the settings checked",
+         claude.HTTP_LIST_BLOCK: claude.HTTP_LIST_BLOCK.replace("allowedHttpHookUrls", "`allowedHttpHookUrls`"),
          COLON_TEXT: "Claude Code reads its `:*` as text"}
 
 
@@ -384,14 +384,14 @@ def plugin_advice(plugin, label, file):
             "If the plugin still loads, check which settings enable it.")
 
 
-def plugin_hooks(turned_on, entries, files, scopes, coverage):
+def plugin_hooks(turned_on, entries, files, scopes, coverage, http_inputs):
     found, gaps, labels = [], [], {}
     readable = [entry for entry in turned_on if entry["facts"].get("install_folder")]
     flags = [entry for entry in entries if "disable_all_hooks" in entry["facts"]]
     off = flags[-1]["source"] if flags and flags[-1]["facts"]["disable_all_hooks"] is True else None
     for number, entry in enumerate(readable, 1):
         source, plugin = f"plugin-{number}", entry["facts"]["plugin"]
-        hooks, missing = read_plugin_hooks(entry["facts"]["install_folder"], source, plugin, off)
+        hooks, missing = read_plugin_hooks(entry["facts"]["install_folder"], source, plugin, off, http_inputs=http_inputs)
         advice = plugin_advice(plugin, plugin_label(plugin), files[entry["source"]])
         for hook in hooks:
             hook["facts"]["plugin_advice"] = advice
@@ -416,7 +416,6 @@ def plugin_hooks(turned_on, entries, files, scopes, coverage):
             labels[f"{source}-monitors"] = f"monitors/monitors.json {copy}"
         if programs or unlisted:
             labels[f"{source}-bin"] = f"bin/ {copy}"
-    switches = [entry for entry in entries
-                if "disable_all_hooks" in entry["facts"] or entry["facts"].get("http_allowlist")]
-    gaps.extend(resolve([*switches, *found], True))
+    switches = [entry for entry in entries if "disable_all_hooks" in entry["facts"]]
+    gaps.extend(resolve([*switches, *found], True, http_inputs=http_inputs))
     return found, gaps, labels

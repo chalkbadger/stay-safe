@@ -281,21 +281,23 @@ class PluginHookTests(PluginHookCase):
         self.assertEqual([g.partition(": ")[2] for g in gaps], [g.partition(": ")[2] for g in direct])
         self.assertEqual(len(gaps), 2)
 
-    # Why: #545
+    # Why: #545, #1239
     def test_the_http_address_limit_applies_to_plugin_hooks(self):
         http = {"PostToolUse": HOOKS["PostToolUse"]}
-        limit = {"allowedHttpHookUrls": ["https://other.example/*"]}
-        home, folder, _ = self.case("limit-plugin", hooks={"hooks": http}, user=limit)
-        home2, folder2, _ = self.case("limit-settings", user={"enabledPlugins": {}, "hooks": http, **limit})
         sentence = ("`allowedHttpHookUrls` is set, so Claude Code sends only if the address matches it; stay-safe "
                     "didn't check whether it does.")
-        for data, source in ((self.scan(home, folder)[1], "plugin-1"), (self.scan(home2, folder2)[1], "settings-1")):
-            with self.subTest(source=source):
-                risk, = [r for r in data["risks"] if r["entry"].startswith(source)]
-                self.assertEqual(risk["rule"], "network_access")
-                self.assertIn(sentence, risk["explanation"])
+        for name, pattern, unchecked in (("unknown", "https://other.example/**/hook", True),
+                                         ("match", "https://seed-collector.example/*", False)):
+            limit = {"allowedHttpHookUrls": [pattern]}
+            home, folder, _ = self.case(name + "-plugin", hooks={"hooks": http}, user=limit)
+            home2, folder2, _ = self.case(name + "-settings", user={"enabledPlugins": {}, "hooks": http, **limit})
+            for data, source in ((self.scan(home, folder)[1], "plugin-1"), (self.scan(home2, folder2)[1], "settings-1")):
+                with self.subTest(pattern=pattern, source=source):
+                    risk, = [r for r in data["risks"] if r["entry"].startswith(source)]
+                    self.assertEqual(risk["rule"], "network_access")
+                    self.assertEqual(sentence in risk["explanation"], unchecked)
 
-    # Why: #261
+    # Why: #261, #1239
     def test_an_empty_http_allowlist_blocks_a_plugin_hook_with_an_unread_settings_gap(self):
         http = {"PostToolUse": HOOKS["PostToolUse"]}
         home, folder, _ = self.case("empty-plugin-list", hooks={"hooks": http},
@@ -304,7 +306,7 @@ class PluginHookTests(PluginHookCase):
         self.assertEqual(run.returncode, 2)
         self.assertEqual([risk for risk in report["risks"] if risk["rule"] == "network_access"], [])
         hook, = [entry for entry in report["catalog"] if entry["id"] == "plugin-1:hooks.http"]
-        self.assertIn("blocked by empty allowedHttpHookUrls in the settings checked", hook["observations"])
+        self.assertIn("blocked by allowedHttpHookUrls in the settings checked", hook["observations"])
         gap, = [gap for gap in report["inspection_gaps"] if gap.startswith("allowedHttpHookUrls blocks")]
         for location in (".claude/settings.local.json", "managed settings", "--settings"):
             self.assertIn(location, gap)

@@ -21,12 +21,12 @@ from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEW
                     WINDOWS_READ_LIMITS_ISSUE, WINDOWS_READ_LIMITS_REPLY, UNTRUSTED_PROJECT_SKILLS, UNTRUSTED_SKILLS_ISSUE,
                     UNTRUSTED_SKILLS_VERSION, WORKSPACE_HOME,
                     WORKSPACE_HOME_UNKNOWN, WORKSPACE_UNKNOWN, blocked_system_settings, config_name, read_file)
-from . import chalkbadger_data, codex_instructions
+from . import chalkbadger_data, codex_instructions, codex_permissions
 from . import mcp_read_only, mcp_read_only_warnings
 from .codex_rules import UNBALANCED, UNBALANCED_WITHHELD, UNBALANCED_WITHHELD_MANY, UNCHECKED_RULE_LINES, other_files, read_file as read_rules
 from .instructions import HIDDEN_TEXT_ADVICE, unreviewed_program_explanation
 from .rules import (BRANCH_INCIDENT, CLAUDE_STARTUP, DELETES, DOCKER_SOCKET_INCIDENT, HIDDEN_INSTRUCTION, INSTRUCTED_NETWORK, KUBERNETES_MCP,
-                    LEGACY_CREDENTIAL_READS,
+                    LEGACY_CREDENTIAL_READS, PROFILE_CREDENTIAL_READS, SOCKETS,
                     MCP_READ_ONLY_WARNING, MODEL_GATEWAY, PLUGIN_INSTALLS, PUSHES, SANDBOX_OFF_EXPLANATION,
                     SANDBOX_REQUIREMENTS_INCIDENT, UNREVIEWED_PROGRAM, WORKSPACE_WRITES,
                     check_citations, cite, evaluate, ruled_out)
@@ -208,6 +208,15 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
         if risk["rule"] == "network_access":
             risk["explanation"] += " " + DOCKER_DESKTOP_NOTE
             cite(risk, DOCKER_SOCKET_INCIDENT)
+        if risk["rule"] == SOCKETS.id:
+            all_sockets = entry["observations"] == ["dangerously_allow_all_unix_sockets"]
+            risk["explanation"], risk["advice"] = PROFILE_SOCKET_COPY[all_sockets]
+        if risk["rule"] == PROFILE_CREDENTIAL_READS.id:
+            directories = " and ".join(entry["facts"]["credential_directories"])
+            risk["explanation"] = risk["explanation"].format(directories=directories)
+            selected = entry["observations"][0]
+            if selected in codex_permissions.BUILTINS:
+                risk["advice"] = credential_safe_profile(selected)
         if entry["name"] in SYSTEM_REQUIREMENT_RULES:
             key, rejected, rule = SYSTEM_REQUIREMENT_RULES[entry["name"]]
             if risk["rule"] == rule and entry["observations"][0] == rejected:
@@ -339,8 +348,7 @@ FINDINGS = {
                "outside the sandbox."},
     "sandbox_broad_writes": {
         "how": "A user asked Claude Code to clean up packages and reported that it deleted their home directory."},
-    "sandbox_docker_socket": {
-        "how": DOCKER_SOCKET_INCIDENT_SUMMARY},
+    SOCKETS.id: {"how": DOCKER_SOCKET_INCIDENT_SUMMARY},
     "sandbox_unix_socket": {
         "how": "OpenAI reported that agents' commands were forwarded to a program outside their sandbox."},
     "sandbox_allowed_domains": {
@@ -475,6 +483,34 @@ INHERITED_APPROVAL_EDIT = ('If you set `approval_policy = "on-request"`, Codex c
                            "that it would ask about in a project marked untrusted.")
 SANDBOX_CHOICE = ("Check the sandbox setting wherever you run Codex (the app or the command line). "
                   'To set it in a file, add `sandbox_mode = "{first}"` or `"{second}"` to your config file.')
+
+PROFILE_SOCKET_COPY = {
+    False: ("On macOS, when Codex's network proxy is on, your selected permission profile lets sandboxed commands "
+            "connect to a Docker socket, so they can control the Docker daemon and, through it, reach your whole machine.",
+            'Remove the Docker socket entry from `network.unix_sockets` or set it to `"deny"`.'),
+    True: ("When Codex's network proxy is on, your selected permission profile lets sandboxed commands connect to "
+           "every Unix socket, including the Docker socket when Docker runs, so they can control the Docker daemon "
+           "and, through it, reach your whole machine.",
+           "Remove `dangerously_allow_all_unix_sockets` and list only the sockets you need in `network.unix_sockets`."),
+}
+
+
+def credential_safe_profile(builtin):
+    return (
+        'Set `default_permissions = "credential-safe"` at the top of the file. In `[permissions.credential-safe]`, '
+        f'set `extends = "{builtin}"`. In `[permissions.credential-safe.filesystem]`, set '
+        '`"~/.ssh" = "deny"` and `"~/.aws" = "deny"`.'
+    )
+
+
+WORKSPACE_PROFILE_ADVICE = (
+    "For everyday work, use this profile so commands can write in your workspace. "
+    + credential_safe_profile(":workspace")
+    + " For a repository you don't trust yet, use `extends = \":read-only\"` so commands can't write files."
+)
+PROFILE_EDIT = "use the credential-safe profile above"
+
+
 COMMANDS = {
     "profile": {
         "what": '{command_intro}{approval}. ' + ORDINARY_STILL_RUN +
@@ -502,11 +538,10 @@ COMMANDS = {
         "ask": "Edit {file} to set `sandbox_mode = \"workspace-write\"` without changing `approval_policy`",
         "check": COMMANDS_CHECK},
     "full-on-request-profile": {
-        "what": 'Set `default_permissions = ":workspace"` and keep `approval_policy = "on-request"` (commands can write '
-                "in your workspace). " + ORDINARY_STILL_RUN + " For a repository you don't trust yet, use "
-                "`default_permissions = \":read-only\"` (commands can't write files). Either way, " + SAVED_STILL,
+        "what": 'Keep `approval_policy = "on-request"`. ' + WORKSPACE_PROFILE_ADVICE
+                + " " + ORDINARY_STILL_RUN + " In either profile, " + SAVED_STILL,
         "where": "`default_permissions` " + TOP,
-        "ask": 'Edit {file} to set `default_permissions = ":workspace"` without changing `approval_policy`',
+        "ask": "Edit {file} to " + PROFILE_EDIT + " without changing `approval_policy`",
         "check": "Look for `approval_policy` and `default_permissions` in {where}."},
     "full-on-request-read-only": {
         "what": "Set `sandbox_mode = \"read-only\"`, as `{label}` does, and keep `approval_policy = \"on-request\"` "
@@ -515,11 +550,10 @@ COMMANDS = {
         "ask": "Edit {file} to set `sandbox_mode = \"read-only\"` without changing `approval_policy`",
         "check": COMMANDS_CHECK},
     "full-profile": {
-        "what": '{command_intro}{approval} with `default_permissions = ":workspace"` '
-                "(commands can write in your workspace). " + ORDINARY_STILL_RUN + " Stricter: "
-                "`default_permissions = \":read-only\"` (commands can't write files). Either way, " + SAVED_STILL,
+        "what": "{command_intro}{approval}. " + WORKSPACE_PROFILE_ADVICE + " " + ORDINARY_STILL_RUN
+                + " In either profile, " + SAVED_STILL,
         "where": TOP,
-        "ask": 'Edit {file} to set {approval} and `default_permissions = ":workspace"`',
+        "ask": "Edit {file} to set {approval} and " + PROFILE_EDIT,
         "check": "Look for `approval_policy`{reviewer_check} and `default_permissions` in {where}."},
     "missing": {
         "what": '{command_intro}{approval} with `sandbox_mode = "read-only"` '
@@ -547,10 +581,9 @@ SANDBOX = {
                 "`sandbox_mode = \"read-only\"` (commands can't write files).",
         "where": TOP, "ask": "Edit {file} to set `sandbox_mode = \"workspace-write\"`"},
     "profile": {
-        "what": 'Set `default_permissions = ":workspace"` for everyday work (commands can write in your workspace). '
-                "For a repository you don't trust yet, use `default_permissions = \":read-only\"` "
-                "(commands can't write files).",
-        "where": TOP, "ask": 'Edit {file} to set `default_permissions = ":workspace"`'}}
+        "what": WORKSPACE_PROFILE_ADVICE,
+        "where": TOP, "ask": "Edit {file} to " + PROFILE_EDIT}}
+
 FULL_ACCESS_TOOLS = {"what": "{tool_edit}", "where": APPROVAL_ONLY, "ask": KEEP_SANDBOX}
 FULL_ACCESS_SETTING = {False: '`sandbox_mode = "danger-full-access"`', True: '`default_permissions = ":danger-full-access"`'}
 FULL_ACCESS_COMMANDS = ("With these settings, Codex runs most commands without approval.",
@@ -715,8 +748,8 @@ def finding_context(report, files):
     ai_reviewers = ai_review_sources(report["catalog"])
     profiles = [source for source, messages in gaps.items()
                 if "default_permissions and sandbox_mode conflict; effective sandbox selection is unknown." in messages
-                or ("Named permission profiles are outside reader coverage; sandbox settings are not "
-                    "effective-permission evidence." in messages
+                or ({codex_permissions.PROFILE_UNRESOLVED, codex_permissions.PROFILE_GAP,
+                     codex_permissions.PROFILE_CREDENTIAL_GAP} & messages
                     and MISSING_SANDBOX not in messages
                     and "sandbox_mode is unsupported or invalid; its value was withheld." not in messages
                     and source not in own)]
@@ -1024,7 +1057,10 @@ GAPS = {
         "**Not checked: your sandbox setting.** Your `sandbox_mode` value isn't one stay-safe supports, so it "
         f"can't tell what commands Codex runs are allowed to do. {WITHHELD}",
         "Set it to `\"read-only\"`, `\"workspace-write\"` or `\"danger-full-access\"`."),
-    "Named permission profiles are outside reader coverage; sandbox settings are not effective-permission evidence.": (
+    **{message: ("**Not checked: your permission profiles.** " + message,
+                 "Review those settings in the files Codex uses.")
+       for message in (codex_permissions.PROFILE_GAP, codex_permissions.PROFILE_CREDENTIAL_GAP)},
+    codex_permissions.PROFILE_UNRESOLVED: (
         "**Not checked: your permission profiles.** Stay-safe doesn't check permission profiles or what commands "
         "they allow.",
         "Review your permission profiles yourself; findings about this file's sandbox may not apply."),
@@ -1442,6 +1478,13 @@ def finding_words(risk, contexts):
     if risk["rule"] in (HIDDEN_INSTRUCTION.id, UNREVIEWED_PROGRAM.id, WORKSPACE_WRITES.id):
         return (risk["explanation"], "", FINDINGS[risk["rule"]]["how"],
                 f"*What to do:* {risk['advice']}")
+    if risk["rule"] in (SOCKETS.id, PROFILE_CREDENTIAL_READS.id):
+        title, how = {
+            SOCKETS.id: ("Your permission profile can expose the Docker socket.", FINDINGS[SOCKETS.id]["how"]),
+            PROFILE_CREDENTIAL_READS.id: ("Your permission profile allows reads of credential files.",
+                                          FINDINGS[LEGACY_CREDENTIAL_READS.id]["how"]),
+        }[risk["rule"]]
+        return title, risk["explanation"], how, f"*What to do:* {risk['advice']}"
     keys = parts(risk["entry"].split(":", 1)[1])
     if risk["rule"] == MODEL_GATEWAY.id:
         headline, _, explanation = risk["explanation"].partition(". ")
@@ -1580,9 +1623,10 @@ def finding(risk, files, contexts):
     return " ".join(filter(None, (f"**{title}**", opening))), how, step
 
 
-CACHED_FULL_ACCESS_PROFILE_STEP = ('Set `web_search = "disabled"` to turn off the built-in search tool, or keep `"cached"` '
-                                   'and switch to a restricted profile such as `default_permissions = ":read-only"` so '
-                                   "full access no longer promotes it to live search.")
+CACHED_FULL_ACCESS_PROFILE_STEP = (
+    'Set `web_search = "disabled"` to turn off the built-in search tool, or keep `"cached"` and switch to a '
+    'restricted profile so full access no longer promotes it to live search. ' + credential_safe_profile(":read-only")
+)
 
 
 def gap(text, absent, files, contexts=None):
@@ -1838,7 +1882,7 @@ GROUPS = (
      ("known_worm_hook",)),
     ("Command approvals and file access",
      ("is about command approvals or file access", "are about command approvals or file access"),
-     ("unrestricted_filesystem", LEGACY_CREDENTIAL_READS.id, WORKSPACE_WRITES.id, "commands_without_prompts", CLAUDE_STARTUP.id,
+     ("unrestricted_filesystem", LEGACY_CREDENTIAL_READS.id, PROFILE_CREDENTIAL_READS.id, WORKSPACE_WRITES.id, "commands_without_prompts", CLAUDE_STARTUP.id,
       "unsandboxed_reads", "unsandboxed_processes", "auto_mode_pushes", DELETES.id, PLUGIN_INSTALLS.id,
       "global_instructions_writable", "unenforced_push_instruction", "unenforced_database_instruction",
       "unenforced_env_instruction", "unenforced_edit_instruction", "unenforced_delete_instruction",
@@ -1866,7 +1910,7 @@ GROUPS = (
 )
 PLACE = {rule: (group, position) for group, (_, _, rules) in enumerate(GROUPS) for position, rule in enumerate(rules)}
 FIX_FIRST_ORDER = (
-    ("unrestricted_filesystem", LEGACY_CREDENTIAL_READS.id, CLAUDE_STARTUP.id, "unsandboxed_reads", "environment_credentials",
+    ("unrestricted_filesystem", LEGACY_CREDENTIAL_READS.id, PROFILE_CREDENTIAL_READS.id, CLAUDE_STARTUP.id, "unsandboxed_reads", "environment_credentials",
      "environment_inheritance", "global_instructions_writable", "unenforced_env_instruction",
      "unenforced_delete_instruction", "sandbox_broad_writes",
      "sandbox_excluded_commands", "sandbox_fallback", "sandbox_docker_socket", "sandbox_shell_prefix"),
