@@ -14,7 +14,8 @@ from tests.support import ConfigCase, closing_line, ROOT, finding_items, section
 
 def other_risks(report):
     return [risk for risk in report["risks"]
-            if risk["rule"] not in ("legacy_sandbox_credential_reads", "workspace_write_without_prompts")]
+            if risk["rule"] != "legacy_sandbox_credential_reads"
+            and (risk["rule"], risk["entry"].partition(":")[2]) != ("workspace_write_without_prompts", "sandbox_mode")]
 
 
 class WorkspaceSettingsTests(ConfigCase):
@@ -181,7 +182,7 @@ class WorkspaceSettingsTests(ConfigCase):
         self.assertEqual([r["entry"] for r in other_risks(self.run_report(roots, eligible))],
                          ["config-2:sandbox_workspace_write.writable_roots"])
 
-    # Why: #35
+    # Why: #35, #1297
     def test_inactive_empty_invalid_and_profile_cases(self):
         root = [str(self.target)]
         for mode, roots, gap in [('sandbox_mode="read-only"', root, None),
@@ -193,7 +194,8 @@ class WorkspaceSettingsTests(ConfigCase):
                                  ('sandbox_mode="workspace-write"\nprofile="private-profile"', root, "profile")]:
             with self.subTest(mode=mode, roots=roots):
                 report = self.run_report(self.settings(roots, mode=mode), status=2 if gap else 0)
-                expected = ([("profile_credential_reads", "config-1:default_permissions")]
+                expected = ([("profile_credential_reads", "config-1:default_permissions"),
+                             ("workspace_write_without_prompts", "config-1:default_permissions")]
                             if mode == 'default_permissions=":workspace"' else [])
                 self.assertEqual([(risk["rule"], risk["entry"]) for risk in other_risks(report)], expected)
                 if gap:

@@ -1,7 +1,7 @@
 import json
 import re
 
-from tests.support import ConfigCase, ReportRuns, closing_line, finding_items
+from tests.support import ConfigCase, ReportRuns, closing_line, finding_items, gap_items
 
 
 RULE = "workspace_write_without_prompts"
@@ -10,6 +10,10 @@ TITLE = ("Commands Codex runs without asking can delete or change files in your 
 BACKUPS = "Keep backups and anything you can't lose outside the workspace and `writable_roots`."
 PLAN_MODE_TIP = "Start Codex with `--sandbox read-only` to limit writes during planning."
 INCIDENT = "deletion-d80592"
+PROFILE = 'default_permissions = ":workspace"\n'
+CREDENTIAL_SAFE = ('default_permissions = "credential-safe"\n'
+                   '[permissions.credential-safe]\nextends = ":workspace"\n'
+                   '[permissions.credential-safe.filesystem]\n"~/.ssh" = "deny"\n"~/.aws" = "deny"\n')
 
 
 class CodexWorkspaceWritesTests(ConfigCase, ReportRuns):
@@ -61,9 +65,10 @@ class CodexWorkspaceWritesTests(ConfigCase, ReportRuns):
                 self.assertNotIn(RULE, markdown.stdout)
                 self.assertNotIn(RULE, [risk["rule"] for risk in json.loads(result.stdout)["risks"]])
 
-    # Why: #1237
-    def test_other_sandbox_modes_and_selected_permission_profiles_omit_the_finding(self):
+    # Why: #1237, #1297
+    def test_other_sandbox_modes_and_conflicting_selectors_omit_the_finding(self):
         for mode, profile in (("read-only", ""), ("danger-full-access", ""),
+                              ("read-only", 'default_permissions = ":workspace"'),
                               ("workspace-write", 'default_permissions = ":workspace"'),
                               ("workspace-write", 'default_permissions = "named"')):
             with self.subTest(mode=mode, profile=profile):
@@ -74,3 +79,89 @@ class CodexWorkspaceWritesTests(ConfigCase, ReportRuns):
                 self.assertNotIn(RULE, markdown.stdout)
                 report = json.loads(self.run_cli(*args, "--format", "json").stdout)
                 self.assertNotIn(RULE, [item["rule"] for item in report["risks"]])
+
+    # Why: #1297
+    def test_workspace_profile_finding_names_the_setting_and_keeps_the_workspace_write_words(self):
+        for approval in ('approval_policy = "on-request"', 'approval_policy = "never"', ""):
+            path = self.config(f"{approval}\n{PROFILE}")
+            args = ("--agent", "codex", "--config", str(path))
+            with self.subTest(approval=approval, output="markdown"):
+                markdown = self.run_cli(*args, "--format", "markdown")
+                self.assertEqual((markdown.returncode, markdown.stderr), (2, closing_line(markdown.stdout)))
+                findings = [item for item in finding_items(markdown.stdout) if f"Rule `{RULE}`" in item]
+                self.assertEqual(len(findings), 1, f"Expected one {RULE} finding")
+                finding, = findings
+                self.assertIn("setting `config-1:default_permissions`", finding)
+                self.assertIn(f"**{TITLE}**", finding)
+                self.assertIn(f"*What to do:* {BACKUPS}\n\n", finding)
+                self.assertEqual(re.findall(r"\[([\w-]+)\]\([^)]*/incidents/[^)]*\.md\)", finding), [INCIDENT])
+                self.assertNotIn(PLAN_MODE_TIP, markdown.stdout)
+            with self.subTest(approval=approval, output="json"):
+                result = self.run_cli(*args, "--format", "json")
+                self.assertEqual((result.returncode, result.stderr), (2, closing_line(result.stdout)))
+                report = json.loads(result.stdout)
+                self.assertEqual(len(self.findings_for_rule(report, RULE)), 1)
+                self.assert_finding(report, RULE, "config-1:default_permissions",
+                                    explanation=TITLE, advice=BACKUPS, incidents=[INCIDENT])
+
+    # Why: #1297
+    def test_credential_safe_settings_keep_the_workspace_write_finding_without_a_credential_finding(self):
+        for profile in (CREDENTIAL_SAFE, CREDENTIAL_SAFE.replace(
+                'extends = ":workspace"', 'extends = "base"') + '\n[permissions.base]\nextends = ":workspace"\n'):
+            with self.subTest(profile=profile):
+                args = ("--agent", "codex", "--config", str(self.config(profile)))
+                markdown = self.run_cli(*args, "--format", "markdown")
+                self.assertEqual((markdown.returncode, markdown.stderr), (2, closing_line(markdown.stdout)))
+                self.assertNotIn("profile_credential_reads", markdown.stdout)
+                findings = [item for item in finding_items(markdown.stdout) if f"Rule `{RULE}`" in item]
+                self.assertEqual(len(findings), 1, f"Expected one {RULE} finding")
+                finding, = findings
+                self.assertIn("setting `config-1:default_permissions`", finding)
+                self.assertIn(f"**{TITLE}**", finding)
+                self.assertIn(f"*What to do:* {BACKUPS}\n\n", finding)
+                result = self.run_cli(*args, "--format", "json")
+                self.assertEqual((result.returncode, result.stderr), (2, closing_line(result.stdout)))
+                report = json.loads(result.stdout)
+                self.assert_no_finding(report, "profile_credential_reads")
+                self.assert_finding(report, RULE, "config-1:default_permissions",
+                                    explanation=TITLE, advice=BACKUPS, incidents=[INCIDENT])
+
+    # Why: #1297
+    def test_read_only_unresolved_and_unhandled_workspace_profile_cases_omit_the_finding(self):
+        profiles = [
+            'default_permissions = ":read-only"\n',
+            CREDENTIAL_SAFE.replace('extends = ":workspace"', 'extends = ":read-only"'),
+            CREDENTIAL_SAFE.replace('extends = ":workspace"', 'extends = "missing"'),
+            CREDENTIAL_SAFE.replace('extends = ":workspace"', 'extends = "credential-safe"'),
+            CREDENTIAL_SAFE.replace('extends = ":workspace"\n', ""),
+            'profile = "other"\n' + PROFILE,
+            PROFILE + 'approval_policy = "untrusted"\n',
+            PROFILE + 'approval_policy = "on-failure"\n',
+            PROFILE + '[approval_policy.granular]\nrules = false\n',
+            PROFILE + 'approval_policy = "invalid"\n',
+        ]
+        for profile in profiles:
+            with self.subTest(profile=profile):
+                args = ("--agent", "codex", "--config", str(self.config(profile)))
+                markdown = self.run_cli(*args, "--format", "markdown")
+                self.assertIn("Codex configuration diagnostic", markdown.stdout)
+                self.assertNotIn(RULE, markdown.stdout)
+                report = json.loads(self.run_cli(*args, "--format", "json").stdout)
+                self.assert_no_finding(report, RULE)
+
+    # Why: #1297
+    def test_workspace_root_entries_on_either_profile_keep_the_gap_without_the_finding(self):
+        inherited = CREDENTIAL_SAFE.replace('extends = ":workspace"', 'extends = "base"')
+        inherited += '\n[permissions.base]\nextends = ":workspace"\n[permissions.base.filesystem]\n'
+        for profile in (CREDENTIAL_SAFE + '":workspace_roots" = "read"\n',
+                        inherited + '":workspace_roots" = { "private" = "deny" }\n',
+                        inherited + '":project_roots" = { "private" = "deny" }\n'):
+            with self.subTest(profile=profile):
+                args = ("--agent", "codex", "--config", str(self.config(profile)))
+                markdown = self.run_cli(*args, "--format", "markdown")
+                self.assertNotIn(RULE, markdown.stdout)
+                item, = [item for item in gap_items(markdown.stdout) if "Not checked: your permission profiles." in item]
+                self.assertIn("workspace roots", item)
+                report = json.loads(self.run_cli(*args, "--format", "json").stdout)
+                self.assert_no_finding(report, RULE)
+                self.assertTrue(any("workspace roots" in gap for gap in report["inspection_gaps"]))
