@@ -30,7 +30,6 @@ to run it. Change it when a first-time reader would otherwise misunderstand the
 tool or take the wrong next step. Put advice about a finding in the report,
 file and platform details in [Usage](docs/usage.md), and version-specific
 behavior with its sources in the [Codex meanings table](harnesses/codex.md).
-Keep upstream meanings and sources in the harness notes, and link to the specific [contract evidence](contracts/claims.md) for report conditions and outcomes.
 
 An addition stay-safe would maintain, such as a diagnostic for another coding agent,
 [names its supported scope, how it was checked, and who maintains it](https://github.com/chalkbadger/wirth/blob/main/docs/participation.md#propose-bounded-changes).
@@ -152,9 +151,9 @@ require a CI job that fails if the case skips, as in [#411](https://github.com/c
 
 1. Tell the reader what happens to them in one or two sentences, then give a
    concrete action under *What to do*.
-2. Put conditions in *Check*, *Not checked*, what the report can't see, setup,
-   or [the Claude Code notes](harnesses/claude-code.md). State a condition
-   shared by several findings once per report.
+2. Put conditions in *Check*, *Not checked*, what the report can't see, or setup.
+   State a condition shared by several findings once per report.
+   Keep upstream meanings and sources in the harness notes and link to specific [contract evidence](contracts/claims.md) for report conditions and outcomes.
 3. Say what happens or what value to use. Use “when” for conditions.
 4. When review finds a missing condition, move the condition out of the
    finding before adding a clause to it.
