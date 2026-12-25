@@ -354,7 +354,7 @@ class PushInstructions(ConfigCase):
     # Why: #1438
     def test_invalid_utf8_without_a_utf16_mark_keeps_the_ordinary_gap(self):
         home = agent_home(self.root, claude=json.dumps(DEFAULT))
-        (self.root / "CLAUDE.md").write_bytes(b"Never run git push.\xff")
+        (self.root / "CLAUDE.md").write_bytes(b"Never run git push.\xff\xfe")
         run = run_home(home, "--agent", "claude", cwd=self.root)
         self.assertEqual(run.returncode, 2, run.stderr)
         notes = section(run.stdout, NOT_CHECKED)
