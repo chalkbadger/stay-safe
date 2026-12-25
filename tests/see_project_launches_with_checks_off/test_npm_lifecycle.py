@@ -124,3 +124,17 @@ class NpmLifecycleTests(DirectLaunchCase):
         self.assertIn("node_modules/valid/package.json", finding["explanation"])
         report = self.scan_project("codex", "markdown", status=2)
         self.assertRegex(report, r"Not checked[^\n]*`node_modules/@huge`[^\n]*directory entry limit")
+
+    # Why: #1468
+    def test_npm_lifecycle_shares_a_script_location_with_a_project_trigger(self):
+        package = self.write_package("shared", {"install": "sh check.sh", "postinstall": "sh ./check.sh"})
+        (package / "check.sh").write_text("gemini --yolo\n", encoding="utf-8")
+        (self.project / "Makefile").write_text("check:\n\tsh node_modules/shared/check.sh\n", encoding="utf-8")
+        for agent in ("codex", "claude"):
+            with self.subTest(agent=agent):
+                finding, = self.findings(agent)
+                evidence = finding["explanation"]
+                self.assertIn("Line 1 of `node_modules/shared/check.sh`", evidence)
+                self.assertIn("Line 2 of `Makefile`", evidence)
+                self.assertIn("Line 3 of `node_modules/shared/package.json` (npm `install`)", evidence)
+                self.assertIn("Line 4 of `node_modules/shared/package.json` (npm `postinstall`)", evidence)
