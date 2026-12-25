@@ -8,13 +8,13 @@ warnings when a patch targets an extra writable folder outside your project.
 Use Codex CLI 0.179.0 or later. Install the scanner first, with Python 3.9 or later:
 
 ```sh
-pipx install stay-safe==0.3.7
+pipx install stay-safe==0.3.8
 ```
 
 Then add the chalkbadger marketplace at the release tag and install the plugin:
 
 ```sh
-codex plugin marketplace add chalkbadger/stay-safe --ref v0.3.7
+codex plugin marketplace add chalkbadger/stay-safe --ref v0.3.8
 codex plugin add stay-safe@chalkbadger
 ```
 
