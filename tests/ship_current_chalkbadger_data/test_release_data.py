@@ -7,6 +7,7 @@ import tempfile
 import unittest
 
 from scripts import set_version
+from tests.chalkbadger_signature_support import signed_data
 from tests.support import ROOT
 
 BUNDLE = "stay_safe/stay-safe-v1.json"
@@ -17,6 +18,9 @@ import sys
 from unittest.mock import patch
 
 from stay_safe import chalkbadger_data
+from tests.chalkbadger_signature_support import use_fixture_public_key
+
+use_fixture_public_key()
 
 script, data = sys.argv[1:3]
 sys.argv = [script, *sys.argv[3:]]
@@ -52,13 +56,13 @@ class ReleaseDataTests(unittest.TestCase):
         self.original = data("2026-12-21", "a", "Original incident")
         self.bundle.write_bytes(self.original)
 
-    def release_command(self, public, *options):
+    def release_command(self, public, *options, version=None):
         download = self.root / "public.json"
         if public is not None:
             download.write_bytes(public)
         return subprocess.run(
             [sys.executable, "-B", "-c", RUN_RELEASE_COMMAND, str(self.root / "scripts/set_version.py"),
-             str(download) if public is not None else "", self.version, "--with-data", *options],
+             str(download) if public is not None else "", version or self.version, "--with-data", *options],
             cwd=ROOT, capture_output=True, text=True, timeout=10,
         )
 
@@ -102,3 +106,29 @@ class ReleaseDataTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 1, result.stderr)
                 self.assertIn("could not download the file", result.stderr)
                 self.assertEqual(self.bundle.read_bytes(), self.original)
+
+    # Why: #1187
+    def test_release_rejects_unsigned_or_changed_data_before_writing(self):
+        before = {name: (self.root / name).read_bytes() for name in set_version.FILES}
+        for options in ((), ("--check",)):
+            for public, reason in (
+                (self.original, "missing signature"),
+                (signed_data(self.original) + b" ", "signature verification failed"),
+            ):
+                with self.subTest(options=options, reason=reason):
+                    result = self.release_command(public, *options, version=self.version if options else "999.0.0")
+                    self.assertEqual(result.returncode, 1, result.stderr)
+                    self.assertEqual(result.stdout, "")
+                    self.assertIn(reason, result.stderr)
+                    self.assertEqual(self.bundle.read_bytes(), self.original)
+                    self.assertEqual({name: (self.root / name).read_bytes() for name in set_version.FILES}, before)
+
+    # Why: #1187
+    def test_signed_release_download_stores_the_original_json_bytes(self):
+        public = data("2026-12-22", "b", "Updated incident") + b" \n"
+        signed = signed_data(public)
+        result = self.release_command(signed)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.bundle.read_bytes(), public)
+        check = self.release_command(signed, "--check")
+        self.assertEqual(check.returncode, 0, check.stderr)

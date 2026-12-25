@@ -195,6 +195,8 @@ Tests: [test_starts_no_program.py](../tests/nothing_in_my_setup_changes/test_sta
 - I get matching results with the bundled data and a selected copy while networking is blocked. <!-- test_chalkbadger_data_access.py::test_bundled_and_selected_data_produce_the_same_matches_without_network -->
 - When I scan Claude Code with `--fetch-data`, the scanner makes one GET to the fixed chalkbadger.com address with no setup data and writes nothing. <!-- test_chalkbadger_data_access.py::test_opt_in_makes_one_fixed_get_without_setup_data_or_writes -->
 
+- When I scan with signed data, the download makes one bounded GET without setup data, local and bundled scans stay offline, and none of the scans writes files. <!-- test_chalkbadger_data_access.py::test_signed_download_is_bounded_and_offline_modes_make_no_request_or_write -->
+
 - Scanning Codex settings that configure hooks, `notify` and an MCP server starts no program. <!-- test_starts_no_program.py::test_codex_and_claude_code_scans_rules_save_and_check_env_start_no_program -->
 - Scanning Claude Code settings that configure hooks, a status line and an MCP server starts no program. <!-- test_starts_no_program.py::test_codex_and_claude_code_scans_rules_save_and_check_env_start_no_program -->
 - When I scan an MCP server with an unpinned lookalike package scope, the scan starts no program and makes no network lookup. <!-- test_starts_no_program.py::test_scanning_an_unpinned_lookalike_package_starts_no_program_or_network_lookup -->
@@ -3011,7 +3013,7 @@ Tests: [test_project_mcp_servers.py](../tests/see_what_plugins_and_mcp_servers_a
 - I scan after my current folder is deleted, and a JSON gap says the folders above weren't checked, with exit status 2. <!-- test_project_mcp_servers.py::test_a_deleted_current_folder_is_named_under_not_checked -->
 
 ### Matching chalkbadger records for Codex and Claude Code MCP packages
-Tests: [test_chalkbadger_data.py](../tests/see_what_plugins_and_mcp_servers_add/test_chalkbadger_data.py), [test_codex_chalkbadger_data.py](../tests/see_what_plugins_and_mcp_servers_add/test_codex_chalkbadger_data.py)
+Tests: [test_chalkbadger_data.py](../tests/see_what_plugins_and_mcp_servers_add/test_chalkbadger_data.py), [test_codex_chalkbadger_data.py](../tests/see_what_plugins_and_mcp_servers_add/test_codex_chalkbadger_data.py), [test_signed_chalkbadger_data.py](../tests/see_what_plugins_and_mcp_servers_add/test_signed_chalkbadger_data.py)
 
 - In Claude Code Markdown and JSON, beside my Zotero MCP servers I see whether CBW-2026-0003 applies to the pins I configured, with the warning, linked incident and what to do. <!-- test_chalkbadger_data.py::test_matches_are_listed_beside_the_configured_server_in_both_formats -->
 - In Claude Code Markdown and JSON I see the MySQL server's linked Guarded badge and tested version, plus the bundled date for the report. <!-- test_chalkbadger_data.py::test_matches_are_listed_beside_the_configured_server_in_both_formats -->
@@ -3033,6 +3035,10 @@ Tests: [test_chalkbadger_data.py](../tests/see_what_plugins_and_mcp_servers_add/
 - When I configure MCP Toolbox by tag, Codex Markdown and JSON report an unknown warning status. <!-- test_codex_chalkbadger_data.py::test_toolbox_range_matches_older_pins_and_prereleases_in_both_formats -->
 - When the selected Codex data file is missing or invalid, Markdown and JSON show an inspection gap and the scan exits with status 2. <!-- test_codex_chalkbadger_data.py::test_missing_or_unusable_local_data_adds_a_gap -->
 - A single download serves the Codex and Claude Code reports in the same run. When the download fails, both reports show an inspection gap. <!-- test_codex_chalkbadger_data.py::test_one_download_supplies_both_reports_and_marks_a_failed_download_unchecked -->
+- When I download or select valid signed data, my Codex and Claude Code reports show the matching warning, incident link, badge and publication date in Markdown and JSON. <!-- test_signed_chalkbadger_data.py::test_verified_local_and_downloaded_data_supply_matches_for_both_agents -->
+- When the signature is missing or invalid, Markdown and JSON show one data gap and keep the local findings, the scan exits with status 2, and the report leaves out the copy's matches, date and revision. <!-- test_signed_chalkbadger_data.py::test_bad_signatures_preserve_local_findings_and_exclude_matches_and_provenance -->
+- When the signed JSON exceeds 1 MB, the scan exits with status 2 and reports the size gap. <!-- test_signed_chalkbadger_data.py::test_signed_oversized_payload_is_rejected -->
+- When the signed JSON is exactly 1 MB, the scan reports its matches. <!-- test_signed_chalkbadger_data.py::test_signed_payload_limit_excludes_the_signature_header -->
 
 ### Which package a Claude Code MCP server runs
 Tests: [test_mcp_packages.py](../tests/see_what_plugins_and_mcp_servers_add/test_mcp_packages.py), [test_mcp_lookalike_scopes.py](../tests/see_what_plugins_and_mcp_servers_add/test_mcp_lookalike_scopes.py)
@@ -3222,6 +3228,8 @@ Tests: [tests/ship_current_chalkbadger_data/](../tests/ship_current_chalkbadger_
 - When I check a release against a public file that changed, the check fails even for a same-day update. `test_release_data.py::test_check_rejects_an_older_or_different_same_day_bundle`
 - When I prepare or check a release and the download has an unsupported format version, the command fails and leaves the bundle unchanged. `test_release_data.py::test_invalid_public_data_leaves_the_bundle_unchanged`
 - When I prepare or check a release and the public file is unreachable, the command reports a download failure and leaves the bundle unchanged. `test_release_data.py::test_unreachable_public_data_leaves_the_bundle_unchanged`
+- When I prepare or check a release against an unsigned or changed download, the command fails before it writes the bundle or version pins. `test_release_data.py::test_release_rejects_unsigned_or_changed_data_before_writing`
+- When I prepare a release from a valid signed download, the bundle contains the exact JSON payload bytes. `test_release_data.py::test_signed_release_download_stores_the_original_json_bytes`
 
 ## [see_when_codex_skips_my_settings] I see when Codex won't load my settings.
 Issue: https://github.com/chalkbadger/stay-safe/issues/795
