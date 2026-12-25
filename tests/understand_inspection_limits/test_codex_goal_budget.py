@@ -19,16 +19,18 @@ class CodexGoalBudgetTests(ConfigCase, ReportRuns):
     def assert_spending_line(self, markdown, data, result):
         expected = f"{PREFIX}: {result}. {ACCOUNT_LIMIT}"
         limits = section(markdown, "What this report can't see")
-        self.assertEqual([line for line in limits.splitlines() if PREFIX in line], ["- " + expected])
+        with self.subTest(format="markdown"):
+            self.assertEqual([line for line in limits.splitlines() if PREFIX in line], ["- " + expected])
         report = json.loads(data)
-        self.assertEqual([line for line in report["scope"] if PREFIX in line], [expected])
+        with self.subTest(format="json"):
+            self.assertEqual([line for line in report["scope"] if PREFIX in line], [expected])
         return report
 
     # Why: #958
     def test_both_reports_show_the_configured_goal_token_budget_without_adding_a_finding(self):
         path = self.config(QUIET)
         baseline = inspect([path])
-        for value in (1, 250000, 18446744073709551615):
+        for value in (1, 250000, 9223372036854775807):
             with self.subTest(value=value):
                 path = self.config(QUIET + f"goals.max_goal_token_budget = {value}\n")
                 args = ("--config", str(path), "--format")
@@ -57,17 +59,21 @@ class CodexGoalBudgetTests(ConfigCase, ReportRuns):
             "goals.max_goal_token_budget = 0",
             "goals.max_goal_token_budget = -876543",
             "goals.max_goal_token_budget = 12.345",
-            "goals.max_goal_token_budget = 18446744073709551616",
+            "goals.max_goal_token_budget = 9223372036854775808",
             'goals = "private-budget-marker"',
+            'goals.private-budget-marker = true',
+            'goals = { max_goal_token_budget = 193000, private-budget-marker = true }',
         ):
             with self.subTest(contents=contents):
                 report = inspect([self.config(QUIET + contents)])
                 markdown, data = render(report), render(report, "json")
                 self.assert_spending_line(markdown, data, INVALID)
                 for output in (markdown, data):
-                    for private_value in ("private-budget-marker", "-876543", "12.345", "18446744073709551616"):
+                    for private_value in ("private-budget-marker", "-876543", "12.345", "9223372036854775808", "193,000"):
                         self.assertNotIn(private_value, output)
-                self.assertTrue(report["inspection_gaps"])
+                self.assertEqual(report["top_level_settings"], {
+                    "config-1": {"interpreted": 3, "not_checked": 1, "not_recognized": 0},
+                })
 
     # Why: #958
     def test_both_reports_distinguish_unavailable_files_from_readable_snapshots(self):
