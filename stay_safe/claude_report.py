@@ -84,6 +84,21 @@ AUTO_MCP_ADVICE = ("In auto mode, the classifier can approve MCP write tools wit
 SETTINGS_MAY_NOT_LOAD = claude.NULL_PROXY_PORT_GAP
 
 
+def hook_in_project(candidate, project):
+    if ".." in candidate.parts or within(candidate, project):
+        return True
+    home = claude.user_home()
+    if home is None or not home.is_absolute():
+        return False
+    for parent in (home, *home.parents):
+        if parent != parent.parent and within(candidate, parent):
+            try:
+                return within(parent.resolve(strict=True) / candidate.relative_to(parent), project)
+            except (OSError, RuntimeError):
+                return False
+    return False
+
+
 def hook_launch_entries(hook, label, references, gaps, *, project=None, conditions=()):
     facts = hook["facts"]
     if facts.get("kind") != "command":
@@ -115,7 +130,7 @@ def hook_launch_entries(hook, label, references, gaps, *, project=None, conditio
         for script in scripts:
             candidate = Path(script)
             if script.startswith("/") or PureWindowsPath(script).is_absolute():
-                if project is None or (".." not in candidate.parts and not within(candidate, project[0])):
+                if project is None or not hook_in_project(candidate, project[0]):
                     continue
             scoped.append(script)
         hooks.append((key, matches, scoped, ". ".join(notes), roots))
