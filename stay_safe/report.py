@@ -2270,12 +2270,10 @@ def markdown(report, files=None):
     contexts = finding_context(report, files)
     fallback = "See the cited incidents.", "*What to do:* Review this setting yourself."
     findings = [finding(risk, files, contexts) or (risk["explanation"], *fallback) for risk in risks]
-    cached_profiles = {source for source, context in contexts.items()
-                       if context.get("full_profile") and f"{source}: {CACHED_FULL_ACCESS_GAP}" in gaps}
     profile_findings = {}
     for number, (risk, (_, _, step)) in enumerate(zip(risks, findings), 1):
         source = risk["entry"].partition(":")[0]
-        if source in cached_profiles and WORKSPACE_PROFILE_ADVICE in step:
+        if WORKSPACE_PROFILE_ADVICE in step:
             profile_findings.setdefault(source, number)
 
     for number, (risk, (lead, how, step)) in enumerate(zip(risks, findings), 1):
