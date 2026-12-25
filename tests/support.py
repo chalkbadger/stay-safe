@@ -181,7 +181,6 @@ def gap_items(report):
 
 CHATGPT_APPS = ["ChatGPT Apps", "exists only if Codex is signed in with ChatGPT, which is not checked",
                 "features.apps = false turns it off", "apps not named in this file: destructive tools enabled by Codex default"]
-AUTO_REVIEW_DOCS = "https://learn.chatgpt.com/docs/sandboxing/auto-review"
 REVIEWER_UNSET = ["not set", "from Codex 0.180.0, the CLI defaults to AI review in eligible workspace-write sessions"]
 REVIEWER_UNSET_NEVER = ["not set", "with approval_policy never, Codex sends no approval requests"]
 

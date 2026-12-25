@@ -8,7 +8,8 @@ import stat
 import sys
 import unicodedata
 from . import codex_permissions, mcp_read_only, toml
-from .rules import CODEX_AI_APPROVAL_REVIEWER, KUBERNETES_MCP, MODEL_GATEWAY, PROFILE_CREDENTIAL_READS, SOCKETS, WORKSPACE_WRITES
+from .rules import (CODEX_AI_APPROVAL_REVIEWER, KUBERNETES_MCP, MODEL_GATEWAY,
+                    PROFILE_CREDENTIAL_READS, SOCKETS, WORKSPACE_WRITES)
 
 MAX_BYTES = 1024 * 1024
 NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,79}\Z")

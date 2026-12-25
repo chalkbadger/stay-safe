@@ -18,7 +18,8 @@ COMMAND = '{type="command", command="private-check"}'
 class HookProgramTests(ConfigCase):
     def assert_hook(self, text, risks):
         report = inspect([self.config(BASE + text)])
-        self.assertEqual([(r['rule'], r['entry']) for r in report['risks']], risks + [("legacy_sandbox_credential_reads", "config-1:sandbox_mode"), ENVIRONMENT])
+        self.assertEqual([(r['rule'], r['entry']) for r in report['risks']], [("codex_ai_approval_reviewer", "config-1:approvals_reviewer")] + risks
+                         + [("legacy_sandbox_credential_reads", "config-1:sandbox_mode"), ENVIRONMENT])
         self.assertEqual(report['inspection_gaps'], GAPS)
         self.assertEqual({e['name']: e['observations'] for e in report['catalog']}, CATALOG)
         for value in ('private-check', 'private-status', 'private-windows', 'private-value',

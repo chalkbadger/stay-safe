@@ -102,7 +102,6 @@ class UnlistedSettingTests(ConfigCase):
                 report = inspect([self.config('sandbox_mode="read-only"\n[approval_policy.granular]\n' + body)])
                 self.assertEqual(catalog(report), {"sandbox_mode": ["read-only"], **DEFAULTS})
                 self.assertEqual(risks(report), {SHELL_RISK,
-                                                 ("codex_ai_approval_reviewer", "config-1:approvals_reviewer"),
                                                  ("legacy_sandbox_credential_reads", "config-1:sandbox_mode")})
                 self.assertEqual(report["inspection_gaps"], [UNHANDLED])
 

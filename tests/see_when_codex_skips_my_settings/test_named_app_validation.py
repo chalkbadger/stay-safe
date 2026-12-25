@@ -24,7 +24,7 @@ class NamedAppValidationTests(ConfigCase):
     # Why: #173
     def test_invalid_open_world_flag_names_the_app_and_preserves_its_sibling(self):
         checkout = copy_checkout(self.root / "checkout")
-        config = ('approval_policy="on-request"\nsandbox_mode="workspace-write"\n'
+        config = ('approval_policy="on-request"\napprovals_reviewer="user"\nsandbox_mode="workspace-write"\n'
                   'shell_environment_policy.inherit="none"\n[apps.calendar]\n'
                   'destructive_enabled=true\nopen_world_enabled=')
         notes = ('\n[apps.notes]\ndestructive_enabled=false\ndefault_tools_approval_mode="approve"\n'
@@ -59,7 +59,7 @@ class NamedAppValidationTests(ConfigCase):
     # Why: #173
     def test_invalid_flag_on_a_disabled_app_keeps_the_off_reason_and_only_the_validation_gap(self):
         checkout = copy_checkout(self.root / "checkout")
-        base = 'approval_policy="on-request"\nsandbox_mode="read-only"\nshell_environment_policy.inherit="none"\n'
+        base = 'approval_policy="on-request"\napprovals_reviewer="user"\nsandbox_mode="read-only"\nshell_environment_policy.inherit="none"\n'
         settings = ('links={example={default_tools_approval_mode="prompt"}}\n'
                     '[apps.notes]\ndestructive_enabled=false\ndefault_tools_approval_mode="approve"\n')
         for route, config, reason, expected_risks in (
@@ -83,7 +83,7 @@ class NamedAppValidationTests(ConfigCase):
     # Why: #173
     def test_both_flags_reject_the_file_and_preserve_independent_app_settings(self):
         checkout = copy_checkout(self.root / "checkout")
-        top = 'approval_policy="on-request"\nsandbox_mode="read-only"\nshell_environment_policy.inherit="none"\n'
+        top = 'approval_policy="on-request"\napprovals_reviewer="user"\nsandbox_mode="read-only"\nshell_environment_policy.inherit="none"\n'
         sibling = '[apps.notes]\ndestructive_enabled=false\ndefault_tools_approval_mode="approve"\n'
         for name in ("calendar", "_default"):
             for field in ("open_world_enabled", "destructive_enabled"):
@@ -105,7 +105,7 @@ class NamedAppValidationTests(ConfigCase):
     # Why: #184
     def test_app_tool_load_errors_name_the_field_in_both_formats(self):
         checkout = copy_checkout(self.root / "checkout")
-        top = 'approval_policy="on-request"\nsandbox_mode="read-only"\n[apps.cal]\n'
+        top = 'approval_policy="on-request"\napprovals_reviewer="user"\nsandbox_mode="read-only"\n[apps.cal]\n'
         sibling = '[apps.cal.tools.archive]\nenabled=true\napproval_mode="approve"\n[apps.notes]\ndefault_tools_approval_mode="approve"\n'
         for field, reason, control in (
             ("default_tools_enabled", "is not a boolean", "false"),
@@ -163,7 +163,7 @@ class NamedAppValidationTests(ConfigCase):
 
     # Why: #184
     def test_app_and_tool_flags_reject_integer_zero_and_one(self):
-        top = 'approval_policy="on-request"\nsandbox_mode="read-only"\n[apps.cal]\n'
+        top = 'approval_policy="on-request"\napprovals_reviewer="user"\nsandbox_mode="read-only"\n[apps.cal]\n'
         for field in ("default_tools_enabled", "tools.delete.enabled"):
             for value in (0, 1):
                 with self.subTest(field=field, value=value):
@@ -179,7 +179,7 @@ class NamedAppValidationTests(ConfigCase):
             ("apps.cal", "enabled", "false", "is not a boolean"),
             ('apps."work.cal"', "approval_mode", '"prompt"', "is not one of auto, prompt, writes, approve"),
         ):
-            top = (f'approval_policy="on-request"\nsandbox_mode="read-only"\n[{app}]\nenabled=false\n'
+            top = (f'approval_policy="on-request"\napprovals_reviewer="user"\nsandbox_mode="read-only"\n[{app}]\nenabled=false\n'
                    f'[{app}.tools."user@example.invalid"]\n')
             message = f"Codex cannot load this configuration file because {app}.tools.*.{field} {reason}."
             for value, status in (('"private-value"', 2), (control, 0)):

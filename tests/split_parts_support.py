@@ -4,9 +4,9 @@ import re
 from stay_safe.report import inspect
 from tests.support import FIRST, SECOND, ConfigCase, ROOT, closing_line, finding_items, run_checkout
 
-COMPLETE = 'approval_policy = "on-request"\nsandbox_mode = "read-only"\n'
+COMPLETE = 'approval_policy = "on-request"\napprovals_reviewer = "user"\nsandbox_mode = "read-only"\n'
 
-BASE = 'approval_policy="on-request"\nsandbox_mode="read-only"\n[features]\napps=false\n[shell_environment_policy]\ninherit="core"\n'
+BASE = 'approval_policy="on-request"\napprovals_reviewer="user"\nsandbox_mode="read-only"\n[features]\napps=false\n[shell_environment_policy]\ninherit="core"\n'
 SERVER = '[mcp_servers.node_repl]\ncommand="{}"\nargs=["private-argument"]\n'
 BUNDLE = '/Applications/Codex.app/Contents/Resources/private-program'
 NOTIFY = 'notify=["/private/notification-helper"]\n'

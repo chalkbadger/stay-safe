@@ -13,7 +13,7 @@ class KeepOrChangeTests(KeepOrChangeCase):
         narrow = 'prefix_rule(pattern=["git","status"], decision="allow")\n'
         for rules, count in ((broad+narrow, 2), (narrow, 1), ('', 0)):
             report = self.codex(BASE, rules_path=self.config(rules, 'default.rules'))
-            self.assertEqual(len(report['risks']), count + 2)
+            self.assertEqual(len(report['risks']), count + 1)
             if count:
                 for block in finding_items(render(report)):
                     if "Rule `saved_approval`" not in block:
