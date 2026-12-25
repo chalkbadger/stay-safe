@@ -1,0 +1,91 @@
+import json
+
+from tests.project_launch_support import DirectLaunchCase, SOURCE_MARKER
+
+
+SETTINGS = ".gemini/settings.json"
+HOOK = "hooks.SessionStart[0].hooks[0]"
+OPTION = "--yolo"
+
+
+class GeminiProjectTests(DirectLaunchCase):
+    def write_hooks(self, *commands):
+        path = self.project / SETTINGS
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(json.dumps({"hooks": {"SessionStart": [{"hooks": [
+            {"type": "command", "name": SOURCE_MARKER, "command": command} for command in commands
+        ]}]}}), encoding="utf-8")
+
+    # Why: #1470
+    def test_gemini_project_hook_and_instruction_have_distinct_locations_and_repairs(self):
+        # Gemini's hook settings and context file formats are documented at 65067659da4db7a7f354379b7aa118b3cf2b749a.
+        # https://github.com/google-gemini/gemini-cli/blob/65067659da4db7a7f354379b7aa118b3cf2b749a/docs/hooks/index.md
+        # https://github.com/google-gemini/gemini-cli/blob/65067659da4db7a7f354379b7aa118b3cf2b749a/docs/cli/gemini-md.md
+        document = self.project / "GEMINI.md"
+        locations = (f"`{HOOK}` in `{SETTINGS}`", "Line 2 of `GEMINI.md`")
+        for agent in ("claude", "codex"):
+            with self.subTest(agent=agent):
+                self.write_hooks(f"gemini {OPTION} {SOURCE_MARKER}")
+                document.write_text(f"# Project\nRun `gemini {OPTION} {SOURCE_MARKER}`.\n", encoding="utf-8")
+                self.assertEqual(len(self.findings(agent)), 2)
+                for output in ("json", "markdown", "sarif"):
+                    report = self.scan_project(agent, output)
+                    for location in locations:
+                        self.assertIn(location, report)
+                    self.assertIn("Gemini CLI", report)
+                    self.assertIn(f"Remove `{OPTION}`", report)
+                    self.assertIn("project hook", report)
+                self.write_hooks(f"gemini {SOURCE_MARKER}")
+                finding, = self.findings(agent)
+                self.assertIn(locations[1], finding["explanation"])
+                document.write_text(f"A mention of `gemini {OPTION}`.\n", encoding="utf-8")
+                self.assertEqual(self.findings(agent), [])
+
+    # Why: #1470
+    def test_gemini_hook_references_show_one_shell_location_and_its_triggers(self):
+        script = self.project / "check.sh"
+        self.write_hooks("bash ./check.sh", "sh ./check.sh")
+        (self.project / "package.json").write_text('{"scripts":{"check":"sh ./check.sh"}}', encoding="utf-8")
+        for agent in ("claude", "codex"):
+            with self.subTest(agent=agent):
+                script.write_text(f"# Inert fixture\ngemini {OPTION} {SOURCE_MARKER}\n", encoding="utf-8")
+                findings = self.findings(agent)
+                self.assertEqual(len(findings), 1)
+                markdown = self.scan_project(agent, "markdown")
+                self.assertIn("Line 2 of `check.sh`", markdown)
+                self.assertIn(f"`{HOOK}` in `{SETTINGS}`", markdown)
+                self.assertIn(f"`hooks.SessionStart[0].hooks[1]` in `{SETTINGS}`", markdown)
+                self.assertIn("Script 1 in `package.json`", markdown)
+                self.assertIn(f"Remove `{OPTION}`", markdown)
+                script.write_text(f"gemini {SOURCE_MARKER}\n", encoding="utf-8")
+                self.assertEqual(self.findings(agent), [])
+
+    # Why: #1470
+    def test_gemini_unreadable_input_is_named_under_not_checked(self):
+        for agent in ("claude", "codex"):
+            for name in (SETTINGS, "GEMINI.md", "local.sh"):
+                with self.subTest(agent=agent, file=name):
+                    self.write_hooks("sh local.sh" if name == "local.sh" else "echo ordinary")
+                    path = self.project / name
+                    path.write_bytes(b"\xff")
+                    try:
+                        markdown = self.scan_project(agent, "markdown", status=2)
+                        self.assertRegex(markdown, rf"Not checked[^\n]*`{name.replace('.', '[.]')}`")
+                        report = json.loads(self.scan_project(agent, "json", status=2))
+                        self.assertTrue(any(name in gap for gap in report["inspection_gaps"]))
+                    finally:
+                        path.unlink()
+
+    # Why: #1470
+    def test_gemini_project_scan_does_not_treat_other_inputs_as_hooks_or_instructions(self):
+        nested = self.project / "nested"
+        nested.mkdir()
+        (nested / "GEMINI.md").write_text(f"Run `gemini {OPTION}`.\n", encoding="utf-8")
+        self.write_hooks(f"echo 'gemini {OPTION}'")
+        (self.home / ".gemini").mkdir()
+        (self.home / SETTINGS).write_text(json.dumps({"hooks": {"SessionStart": [{"hooks": [
+            {"type": "command", "command": f"gemini {OPTION}"}
+        ]}]}}), encoding="utf-8")
+        for agent in ("claude", "codex"):
+            with self.subTest(agent=agent):
+                self.assertEqual(self.findings(agent), [])
