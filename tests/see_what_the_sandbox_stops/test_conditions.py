@@ -9,6 +9,7 @@ BASE = 'approval_policy="on-request"\nsandbox_mode="read-only"\n'
 DEFAULTS = ['inherit: all (default)', 'ignore_default_excludes: true (default)']
 BASE_CATALOG = {'approval_policy': ['on-request'], 'approvals_reviewer': REVIEWER_UNSET, 'sandbox_mode': ['read-only'], 'shell_environment_policy': DEFAULTS,
                 'features.apps': CHATGPT_APPS}
+AI_REVIEWER = ("codex_ai_approval_reviewer", "approvals_reviewer")
 WORKSPACE_WRITE = ("workspace_write_without_prompts", "sandbox_mode")
 HOOK_POLICY = 'config-1: Hook execution policy is outside reader coverage.'
 TEMPLATE_OFF = '[apps._default]\nenabled=false\ndefault_tools_approval_mode="approve"\ndestructive_enabled=true\n'
@@ -44,12 +45,12 @@ class ConfiguredConditionTests(ConfigCase):
                 self.assert_risks(f'approval_policy="{approval}"\nsandbox_mode="{mode}"', expected)
         for mode in ("read-only", "workspace-write"):
             with self.subTest(approval="on-request", mode=mode):
-                expected = [WORKSPACE_WRITE] if mode == "workspace-write" else []
+                expected = [AI_REVIEWER, WORKSPACE_WRITE] if mode == "workspace-write" else []
                 self.assert_setup(f'approval_policy="on-request"\nsandbox_mode="{mode}"', {'sandbox_mode': [mode]}, [],
                                   expected)
         self.assert_setup('approval_policy="on-request"\nsandbox_mode="danger-full-access"\ndefault_permissions=":read-only"', {
             'sandbox_mode': ['danger-full-access', 'permission-profile selection is uninspected'],
-        }, PROFILE_GAPS)
+        }, PROFILE_GAPS, [AI_REVIEWER])
 
     # Why: #229
     def test_sandbox_off_explains_changes_to_settings_saved_approvals_and_instructions(self):
@@ -105,7 +106,7 @@ class ConfiguredConditionTests(ConfigCase):
             ('approval_policy="never"\nsandbox_mode="workspace-write"\n' + server,
              [("commands_without_prompts", "approval_policy"), ("self_described_tools", "mcp_servers.r"),
               WORKSPACE_WRITE], ["never"]),
-            ('approval_policy="on-request"\nsandbox_mode="workspace-write"\n', [WORKSPACE_WRITE], ["on-request"]),
+            ('approval_policy="on-request"\nsandbox_mode="workspace-write"\n', [AI_REVIEWER, WORKSPACE_WRITE], ["on-request"]),
         ]:
             with self.subTest(config=text):
                 report = self.assert_risks(text, expected)
@@ -114,7 +115,7 @@ class ConfiguredConditionTests(ConfigCase):
         for approval in ("never", "on-request"):
             with self.subTest(approval=approval, profile=True):
                 report = self.assert_risks(f'approval_policy="{approval}"\n' + full + 'default_permissions=":read-only"\n',
-                                           [("commands_without_prompts", "approval_policy")] if approval == "never" else [])
+                                           [("commands_without_prompts", "approval_policy")] if approval == "never" else [AI_REVIEWER])
                 self.assertEqual([e["observations"] for e in report["catalog"] if e["name"] == "approval_policy"], [[approval]])
 
     def test_program_rule_requires_a_configured_enabled_command(self):
@@ -209,7 +210,9 @@ class ConfiguredConditionTests(ConfigCase):
                     'sandbox_workspace_write.network_access': [str(enabled).lower(), label],
                 }
                 if mode == "workspace-write" and not selected:
-                    expected = [WORKSPACE_WRITE, *expected]
+                    expected = [AI_REVIEWER, WORKSPACE_WRITE, *expected]
+                elif selected:
+                    expected = [AI_REVIEWER, *expected]
                 self.assert_setup(text, catalog, PROFILE_GAPS if selected else [], expected)
 
     def test_unknown_web_search_is_a_gap_and_never_a_supported_mode(self):

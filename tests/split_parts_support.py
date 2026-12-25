@@ -4,9 +4,9 @@ import re
 from stay_safe.report import inspect
 from tests.support import FIRST, SECOND, ConfigCase, ROOT, closing_line, finding_items, run_checkout
 
-COMPLETE = 'approval_policy = "on-request"\nsandbox_mode = "read-only"\n'
+COMPLETE = 'approval_policy = "on-request"\napprovals_reviewer = "user"\nsandbox_mode = "read-only"\n'
 
-BASE = 'approval_policy="on-request"\nsandbox_mode="read-only"\n[features]\napps=false\n[shell_environment_policy]\ninherit="core"\n'
+BASE = 'approval_policy="on-request"\napprovals_reviewer="user"\nsandbox_mode="read-only"\n[features]\napps=false\n[shell_environment_policy]\ninherit="core"\n'
 SERVER = '[mcp_servers.node_repl]\ncommand="{}"\nargs=["private-argument"]\n'
 BUNDLE = '/Applications/Codex.app/Contents/Resources/private-program'
 NOTIFY = 'notify=["/private/notification-helper"]\n'
@@ -89,6 +89,7 @@ BACKING = {
 }
 CONFIRMED = {"documented", "documented in source"}
 WHAT_TO_DO_SETTINGS = {
+    ("approvals_reviewer", 1): {'approvals_reviewer = "user"': "human reviewer"},
     ("approval_policy", 1): {'approvals_reviewer = "user"': "human reviewer",
                              'approval_policy = "on-request"': "approval on-request",
                              "allowed_approval_policies": "required approval policies",
@@ -330,6 +331,8 @@ RULES = 'prefix_rule(pattern=["git", "seed-rule-word"], decision="allow")\n'
 SECOND_FILE = passed("config-2")
 
 EXPECTED = {
+    ("codex_ai_approval_reviewer", "config-2:approvals_reviewer"):
+        '*What to do:* For repositories you don\'t control, set `approvals_reviewer = "user"` so you can decide on requests yourself.',
     ("commands_without_prompts", "config-1:approval_policy"): commands("danger-full-access"),
     ("unrestricted_filesystem", "config-1:sandbox_mode"): sandbox(),
     ("automatic_tools", "config-1:approval_policy"): full_access_tools(),

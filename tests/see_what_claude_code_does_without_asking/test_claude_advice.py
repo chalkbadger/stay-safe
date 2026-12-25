@@ -1,4 +1,5 @@
 import json
+import re
 import sys
 from unittest.mock import patch
 
@@ -522,3 +523,30 @@ class ClaudeAdviceTests(ConfigCase):
                 advice = gap.split("*What to do:* ", 1)[1]
                 self.assertTrue(advice.startswith("If this is your user settings file, set `permissions.defaultMode` "
                                                   "to `default`"), advice)
+
+    # Why: #1497
+    def test_user_and_project_bypass_findings_share_the_version_boundary(self):
+        bypass = '{"permissions":{"defaultMode":"bypassPermissions"}}'
+        home = agent_home(self.root, claude=bypass)
+        project = self.root / "project"
+        shared = project / ".claude/settings.json"
+        shared.parent.mkdir(parents=True)
+        shared.write_text(bypass, encoding="utf-8")
+        version = "From v2.1.257, project and project-local settings cannot enable bypassPermissions."
+        for fmt in ("markdown", "json", "sarif"):
+            with self.subTest(format=fmt):
+                run = run_home(home, "--agent", "claude", "--format", fmt, cwd=project)
+                self.assertEqual(run.returncode, 0, run.stderr)
+                if fmt == "markdown":
+                    findings = section(run.stdout, "Claude Code findings")
+                    self.assertEqual(findings.count(version), 1)
+                    blocks = dict(re.findall(r"(?ms)^### Claude Code finding (\d+)\n(.*?)(?=^### |\Z)", findings))
+                    boundary, = [number for number, block in blocks.items() if version in block]
+                    self.assertIn("`settings-1:permissions.defaultMode`", blocks[boundary])
+                    project_block, = [block for block in blocks.values()
+                                      if "`settings-2:permissions.defaultMode`" in block]
+                    self.assertIn(f"See [finding {boundary}](#claude-code-finding-{boundary}) for the version limit.",
+                                  project_block)
+                    self.assertIn("Earlier versions could use this file to select bypass.", project_block)
+                else:
+                    self.assertEqual(run.stdout.count(version), 2)

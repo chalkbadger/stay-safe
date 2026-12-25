@@ -44,6 +44,14 @@ WORKSPACE_WRITES = Rule(
 )
 
 
+CODEX_AI_APPROVAL_REVIEWER = Rule(
+    "codex_ai_approval_reviewer",
+    "Repository text can steer Codex's AI reviewer into approving a command outside the sandbox.",
+    ("injection-05c9ba",),
+    "For repositories you don't control, set " '`approvals_reviewer = "user"` so you can decide on requests yourself.',
+)
+
+
 PROCESSES = Rule("unsandboxed_processes",
                  "In auto mode, Claude could run a command outside the Bash sandbox without asking and stop other "
                  "programs, even ending your desktop session.",
@@ -151,6 +159,14 @@ INSTRUCTED_PUSHES = Rule("unenforced_push_instruction",
                          "An instruction file asks Claude not to push, but stay-safe recognized no ask or deny rule covering `git push`; "
                          "Claude Code treats instructions as context, not enforced rules.",
                          ("I67",))
+
+
+INSTRUCTED_COMMITS = Rule("unenforced_commit_instruction", "An instruction file asks Claude not to commit.", ("commit-6b1d0a",))
+INSTRUCTED_PR_APPROVAL = Rule("unenforced_pr_approval_instruction",
+                              "An instruction file asks Claude not to approve a pull request.", ("approval-c2807e",))
+INSTRUCTED_CONFIRMATION = Rule("unenforced_confirmation_instruction",
+                               "An instruction file asks Claude to wait for confirmation before acting.", ("confirmation-534d6a", "approval-c2807e"))
+CONFIRMATION_INSTRUCTION_RULES = (INSTRUCTED_COMMITS.id, INSTRUCTED_PR_APPROVAL.id, INSTRUCTED_CONFIRMATION.id)
 
 
 INSTRUCTED_DATABASE = Rule("unenforced_database_instruction",
@@ -282,7 +298,7 @@ BACKGROUND_BYPASS = Rule(
 
 CLAUDE_RELEASE_ADVISORY = Rule(
     "claude_code_release_advisory",
-    "The Claude Code launcher points to an affected release",
+    "The Claude Code launcher points to an affected release.",
     (),
 )
 
@@ -299,6 +315,7 @@ RULES = (
     Rule("commands_without_prompts",
          "Permitted commands run without asking; injected or mistaken instructions could execute code.",
          ("I2", "I3", "I24")),
+    CODEX_AI_APPROVAL_REVIEWER,
     CLAUDE_STARTUP,
     BACKGROUND_BYPASS,
     CLAUDE_RELEASE_ADVISORY,
@@ -309,6 +326,9 @@ RULES = (
     PLUGIN_INSTALLS,
     GLOBAL_INSTRUCTIONS,
     INSTRUCTED_PUSHES,
+    INSTRUCTED_COMMITS,
+    INSTRUCTED_PR_APPROVAL,
+    INSTRUCTED_CONFIRMATION,
     INSTRUCTED_DATABASE,
     INSTRUCTED_ENV_READS,
     INSTRUCTED_EDITS,

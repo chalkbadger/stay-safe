@@ -2,11 +2,12 @@ name: Report size
 
 on:
   pull_request:
+  merge_group:
 
 permissions: {}
 
 concurrency:
-  group: report-size-${{ github.event.pull_request.number }}
+  group: report-size-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 jobs:
@@ -30,7 +31,7 @@ jobs:
         id: measure
         shell: bash
         env:
-          BASE: ${{ github.event.pull_request.base.sha }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
         run: |
           table="$RUNNER_TEMP/report-size.md"
           python3 scripts/report_size.py --base "$BASE" > "$table"
@@ -40,7 +41,7 @@ jobs:
   comment:
     name: Update the report-size comment
     needs: measure
-    if: ${{ !cancelled() && github.event.pull_request.head.repo.full_name == github.repository }}
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: ubuntu-24.04
     continue-on-error: true
     permissions:

@@ -1,8 +1,9 @@
 import json
 import os
+import re
 import shutil
 
-from tests.project_launch_support import CLAUDE_OPTION, DirectLaunchCase, SOURCE_MARKER
+from tests.project_launch_support import CLAUDE_OPTION, DirectLaunchCase, SOURCE_MARKER, formatted_scan
 
 
 class NpmLifecycleTests(DirectLaunchCase):
@@ -51,6 +52,45 @@ class NpmLifecycleTests(DirectLaunchCase):
                 shutil.rmtree(scoped)
                 self.assertEqual(self.findings(agent), [])
                 shutil.rmtree(plain)
+
+    # Why: #1468
+    def test_npm_and_project_launches_share_framing_with_location_specific_repairs(self):
+        (self.project / "package.json").write_text(
+            json.dumps({"scripts": {"check": "gemini --yolo"}}), encoding="utf-8")
+        scoped = self.write_package("@scope/demo", {"postinstall": "sh check.sh"})
+        (scoped / "check.sh").write_text(
+            f"echo ordinary\nclaude -p 'Run claude {CLAUDE_OPTION}'\n", encoding="utf-8")
+        title = "This source can start an agent with its checks off."
+        project = "Script 1 in `package.json` (Gemini CLI): Remove `--yolo`."
+        dependency = f"Line 2 of `node_modules/@scope/demo/check.sh` (Claude Code): Remove `{CLAUDE_OPTION}`."
+        trigger = "Referenced from Line 3 of `node_modules/@scope/demo/package.json` (npm `postinstall`)."
+        for agent, anchor, label in (("codex", "finding", "Finding"), ("claude", "claude-code-finding", "Claude Code finding")):
+            with self.subTest(agent=agent):
+                markdown = self.scan_project(agent, "markdown")
+                link, = re.findall(rf"(?m)^(\d+)\. \[{re.escape(title)}\]\(#{anchor}-\1\)", markdown)
+                heading = f"### {label} {link}\n\n**{title}**"
+                self.assertIn(heading, markdown)
+                body = markdown.split(heading, 1)[1].split("\n### ", 1)[0].split("\n## ", 1)[0]
+                footer, = [line for line in body.splitlines() if line.startswith("*Rule ")]
+                self.assertIn("project_checks_off_launch", footer)
+                self.assertEqual(body.count("scan again"), 1)
+                self.assertIn(f"- {project}", body)
+                self.assertIn(f"- {dependency} {trigger}", body)
+                self.assertNotIn("[Script 1 in `package.json` can start", markdown)
+                plain, html = formatted_scan(self.home, agent, self.project)
+                self.assertIn(f'<a href="#{anchor}-{link}">{title}</a>', html)
+                self.assertIn(f'<h3 id="{anchor}-{link}">{label} {link}</h3>', html)
+                self.assertIn(f"{link}. {title}\n", plain)
+                self.assertIn(f"{label} {link}\n\n{title}", plain)
+                self.assertIn(project.replace("`", ""), plain)
+                self.assertIn(dependency.replace("`", ""), plain)
+
+        settings = {"permissions": {"defaultMode": "default", "disableBypassPermissionsMode": "disable"}}
+        (self.home / ".claude/settings.json").write_text(json.dumps(settings), encoding="utf-8")
+        markdown = self.scan_project("claude", "markdown")
+        self.assertEqual(markdown.count("Your user settings disable Claude Code bypass mode through"), 1)
+        self.assertNotIn("managed settings to turn off Claude Code's bypass mode.", markdown)
+        self.assertIn(dependency, markdown)
 
     # Why: #1468
     def test_npm_lifecycle_gaps_name_unreadable_inputs_and_keep_valid_siblings(self):

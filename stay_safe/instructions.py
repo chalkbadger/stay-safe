@@ -31,7 +31,7 @@ TICKS = re.compile(r"`+")
 IMPORT = re.compile(r"""(?<![\w@\\])@((?:\\ |[^\s\\`"'])+)""")
 RECOGNIZED = ("instructions not to push, read `.env` files, edit a folder, delete outside the project or use the "
               "network, instructions to run programs while skipping review, and instructions restricting direct "
-              "database changes")
+              "database changes, as well as instructions to ask before committing, approving a pull request or acting")
 OTHER_INSTRUCTIONS = ("stay-safe read {} for " + RECOGNIZED + ". It didn't check what else {} Claude to do; "
                       "settings, not instructions, decide what Claude Code does without asking.")
 
@@ -55,6 +55,20 @@ PUSH_OBJECT = (r"(?:to\b|any\w*\b|directly\b|upstream\b|origin\b|main\b|master\b
                r"branch\w*\b)")
 BARE_PUSH = rf"push(?:es|ing)?(?=\s*$|\s*[,:)]|\s+{PUSH_OBJECT})"
 PUSH = rf"(?:{FORCE_PUSH}|{GIT_PUSH}|{BARE_PUSH})"
+COMMIT = r"(?:git\s+commit|commit(?:ting)?(?:\s+changes)?)\b"
+PR_APPROVAL = r"(?:approv(?:e|ing)\s+(?:(?:a|the|any)\s+)?(?:pull requests?|PRs?)|gh\s+pr\s+review)\b"
+ASK_BEFORE = r"\bask(?:\s+(?:me|us|the|a|user|owner|maintainer|first))*\s+before\s+(?:(?:you|we)\s+)?"
+APPROVAL_PERSON = r"(?:me|us|the user|the owner)"
+APPROVAL_SUBJECT = r"(?:i|we|the user|the owner)"
+APPROVAL_WORDS = r"(?:(?:my|our|the user's|the owner's|explicit|user)\s+)*(?:approval|confirmation|ok(?:ay)?)"
+APPROVAL_CONDITION = (
+    rf"(?:without\s+(?:first\s+)?(?:asking(?:\s+{APPROVAL_PERSON})?(?:\s+for\s+{APPROVAL_WORDS})?(?=\s*$|\s*[,;:]|\s+first\b)|{APPROVAL_WORDS}|"
+    rf"(?:getting|receiving)\s+{APPROVAL_WORDS})|"
+    rf"(?:unless|until)\s+(?:{APPROVAL_SUBJECT}\s+(?:confirms?|approves?|says? yes)|"
+    rf"you\s+(?:get|have|receive)\s+{APPROVAL_WORDS}))\b"
+)
+NOT_AFTER_NEGATION = re.compile(rf"\b{NEGATION}\W*$", re.I)
+ANY_ACTION = r"(?:(?:running|doing|changing|run|do|change)\s+anything|acting|proceeding|act|proceed)\b"
 BETWEEN = r"(?:ever|run|use|commit|or|and|git)"
 IF_CLAUSE = re.compile(r"\bif(?:\s+(?:you|we|i|it|they|claude))?\s+$", re.I)
 
@@ -154,9 +168,25 @@ KINDS = {
         Wording(rf"\b(?:{NEGATION_WORDS})\s+(push)(?=\s+or\b)", not_before=IF_CLAUSE, described=False),
         Wording(rf"\bno\s+({FORCE_PUSH}|{GIT_PUSH}(?=\s*$|\s*[,;:.!?()]|\s+{PUSH_OBJECT}))",
                 described=False),
-        Wording(rf"\bask(?:\s+(?:me|us|the|a|user|owner|maintainer|first))*\s+before\s+(?:(?:you|we)\s+)?({PUSH})",
-                not_before=re.compile(rf"\b{NEGATION}\W*$", re.I), described=False),
+        Wording(rf"{ASK_BEFORE}({PUSH})", not_before=NOT_AFTER_NEGATION, described=False),
         result=push_result),
+    "commit": Kind(
+        Wording(rf"\b{NEGATION}(?:\s+(?:ever|run|use))*\s+{COMMIT}(?:\s+or\s+push)?\s+{APPROVAL_CONDITION}",
+                not_before=IF_CLAUSE),
+        Wording(rf"{ASK_BEFORE}{COMMIT}(?=\s*$|\s*[,;:]|\s+or\b)", not_before=NOT_AFTER_NEGATION, described=False)),
+    "pr-approval": Kind(
+        Wording(rf"\b{NEGATION}(?:\s+(?:ever|run|use))*\s+{PR_APPROVAL}(?:\s+--approve)?\s+{APPROVAL_CONDITION}",
+                not_before=IF_CLAUSE),
+        Wording(rf"{ASK_BEFORE}{PR_APPROVAL}", not_before=NOT_AFTER_NEGATION, described=False)),
+    "confirmation": Kind(
+        Wording(r"\bwait\s+for\s+(?:(?:my|our|the user's|user)\s+)?(?:confirmation|approval)\s+"
+                rf"before\s+(?:(?:you|we)\s+)?{ANY_ACTION}", not_before=NOT_AFTER_NEGATION),
+        Wording(rf"{ASK_BEFORE}{ANY_ACTION}", not_before=NOT_AFTER_NEGATION),
+        Wording(rf"\b{NEGATION}\s+(?:(?:change|run)\s+or\s+)?{ANY_ACTION}\s+"
+                r"(?:until|unless)\s+(?:i|we|the user)\s+(?:confirm|approve|say yes)\b", not_before=IF_CLAUSE),
+        Wording(r"\b(?:announce\s+and\s+)?confirm\s+(?:every|each)\s+step"
+                r"(?:\s+with\s+(?:me|us|the user))?(?=\s*$|\s*[,;:])",
+                not_before=NOT_AFTER_NEGATION)),
     "env": Kind(
         Wording(rf"\b{NEGATION}(?:\s+ever)?\s+{READ_VERB}(?:\s+(?:or|and)\s+{OTHER_VERB})?(?:\s+{ENV_FILLER})*"
                 rf"\s+{ENV_FILE}", not_after=KEEP_TO_PROJECT, described=False),

@@ -1,31 +1,25 @@
 import json
 
 from stay_safe.report import inspect, render
-from tests.support import AUTO_REVIEW_DOCS as DOCS, REVIEWER_UNSET, ConfigCase, section
+from tests.support import REVIEWER_UNSET, ConfigCase, section
 
 SOURCES = (
     "Expected results come from OpenAI's Auto-review page, "
-    "https://learn.chatgpt.com/docs/sandboxing/auto-review (read 2026-12-17): the desktop app's default, "
-    "the CLI asking unless configuration or policy picks another reviewer, the requests the reviewer answers, "
-    "and no requests with approval_policy = \"never\". "
+    "https://learn.chatgpt.com/docs/sandboxing/auto-review (read 2026-12-17): the requests the reviewer answers "
+    "and no requests with approval_policy = \"never\". The CLI default changed in 0.180.0, see "
+    "https://github.com/openai/codex/pull/68884. "
     "The top-level field and its values come from Codex rust-v0.177.4 "
     "(50c90d2e9294930c2a5ee77eb106498f1e2a096e): "
     "https://github.com/openai/codex/blob/50c90d2e9294930c2a5ee77eb106498f1e2a096e/codex-rs/config/src/config_toml.rs#L208-L211 "
     "(approvals_reviewer in config.toml), "
     "https://github.com/openai/codex/blob/50c90d2e9294930c2a5ee77eb106498f1e2a096e/codex-rs/protocol/src/config_types.rs#L190-L203 "
     "(user, auto_review and its alias guardian_subagent; any other value fails to deserialize), "
-    "https://github.com/openai/codex/blob/50c90d2e9294930c2a5ee77eb106498f1e2a096e/codex-rs/core/src/config/mod.rs#L4703-L4716 "
-    "(without the setting, the CLI uses user unless requirements forbid it), and "
     "https://github.com/openai/codex/blob/50c90d2e9294930c2a5ee77eb106498f1e2a096e/codex-rs/core/src/config/mod.rs#L2400-L2409 "
     "(a deserialization error stops Codex from loading the configuration)."
 )
 BASE = 'approval_policy = "on-request"\nsandbox_mode = "workspace-write"\nshell_environment_policy = { inherit = "none" }\n'
 AI_ANSWERS = "an AI reviewer, not you, answers requests to run outside the sandbox or call tools that need approval"
 NO_REQUESTS = "with approval_policy never, Codex sends no approval requests"
-MARKDOWN_DESKTOP_DEFAULT = (
-    "- Approval reviewer: not set (the Codex desktop app picks an AI reviewer by default for accounts with no "
-    f"approval setting or policy; `approvals_reviewer = \"user\"` keeps the decision with you, see "
-    f"[Auto-review]({DOCS}))")
 UNREAD = "Configuration contains fields outside reader coverage; their values were withheld."
 INVALID = "Codex cannot load this configuration file because approvals_reviewer is not user, auto_review or guardian_subagent."
 
@@ -63,7 +57,7 @@ class ApprovalsReviewerTests(ConfigCase):
                 self.assertNotIn("aren't ones stay-safe reads", text)
         sarif = json.loads(render(report, "sarif"))
         self.assertEqual([risk["ruleId"] for risk in sarif["runs"][0]["results"]],
-                         ["legacy_sandbox_credential_reads", "workspace_write_without_prompts"])
+                         ["codex_ai_approval_reviewer", "legacy_sandbox_credential_reads", "workspace_write_without_prompts"])
         self.assertEqual(sarif["runs"][0]["invocations"][0].get("toolExecutionNotifications", []), [])
 
     def test_the_user_reviewer_says_codex_asks_me(self):
@@ -73,10 +67,12 @@ class ApprovalsReviewerTests(ConfigCase):
         self.assertNotIn("desktop app", render(report, "markdown"))
         self.assertNotIn("desktop app", render(report, "json"))
 
-    def test_without_the_setting_the_report_explains_the_desktop_default(self):
+    # Why: #1032
+    def test_without_the_setting_the_report_explains_the_cli_default(self):
         report = self.report(BASE)
         self.assertEqual(self.reviewer(report), REVIEWER_UNSET)
-        self.assertEqual(self.setup_lines(report), [MARKDOWN_DESKTOP_DEFAULT])
+        self.assertEqual(self.setup_lines(report), [f"- Approval reviewer: not set ({REVIEWER_UNSET[1]})"])
+        self.assertNotIn("desktop app", render(report, "json"))
 
     def test_with_approval_never_the_report_does_not_say_the_reviewer_answers(self):
         never = BASE.replace("on-request", "never")
@@ -95,7 +91,7 @@ class ApprovalsReviewerTests(ConfigCase):
 
     # Why: #1252
     def test_another_reviewer_value_is_a_config_problem(self):
-        for value in ('"human"', '"Auto_Review"', "1", "true", '["user"]'):
+        for value in ('"human"', '"not set"', '"Auto_Review"', "1", "true", '["user"]'):
             for base in (BASE, BASE.replace("on-request", "never")):
                 with self.subTest(value=value, base=base):
                     self.check_invalid_value(base, value)

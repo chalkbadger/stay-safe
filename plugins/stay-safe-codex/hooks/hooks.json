@@ -11,6 +11,19 @@
           }
         ]
       }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "apply_patch",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I -B \"${PLUGIN_ROOT}/hooks/edit_warning.py\"",
+            "timeout": 2,
+            "onFailure": "continue"
+          }
+        ]
+      }
     ]
   }
 }

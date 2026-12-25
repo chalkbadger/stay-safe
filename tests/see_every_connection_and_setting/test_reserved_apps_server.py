@@ -21,6 +21,8 @@ class ReservedAppsTests(ConfigCase):
         for entry in ("features.apps", "apps._default", "apps.alpha", "apps.alpha.tools.edit"):
             self.assertIn("disabled by mcp_servers.codex_apps.enabled = false", entries["config-1:" + entry])
         self.assertEqual({(r["rule"], r["entry"]) for r in report["risks"]}, {
+            ("codex_ai_approval_reviewer", "config-1:approvals_reviewer"),
+            ("codex_ai_approval_reviewer", "config-2:approvals_reviewer"),
             ("legacy_sandbox_credential_reads", "config-1:sandbox_mode"),
             ("legacy_sandbox_credential_reads", "config-2:sandbox_mode"),
             ("workspace_write_without_prompts", "config-1:sandbox_mode"),
