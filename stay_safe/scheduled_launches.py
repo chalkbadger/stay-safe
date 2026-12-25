@@ -205,6 +205,7 @@ def inspect():
 
     entries, gaps, descriptors = [], [], []
     try:
+        (home / root).lstat()
         directory = os.open(home, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
         descriptors.append(directory)
         for part in root.split("/"):
