@@ -167,6 +167,7 @@ class NpmLifecycleTests(DirectLaunchCase):
                 report = self.scan_project(agent, "markdown", status=2)
                 gaps = [line for line in report.splitlines() if "Not checked" in line and "node_modules" in line]
                 self.assertLessEqual(len(gaps), 2)
+                self.assertLessEqual(len("\n".join(gaps)), 512)
                 self.assertRegex(report, r"Not checked[^\n]*`node_modules`[^\n]*missing package.json")
                 self.assertIn("Line 3 of `node_modules/z-valid/package.json`", report)
                 self.assertIn("Remove `--yolo`", report)
