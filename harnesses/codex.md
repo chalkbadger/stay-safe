@@ -190,6 +190,12 @@ and [findings](../contracts/claims.md#command-environment-findings-for-selected-
 | `features.apps` | `false` | Reported apps and tools show as off and produce no findings, unless the legacy `connectors` flag can turn Apps back on ([alias][apps-alias], [application order][apps-feature-order]). Catalog: `disabled by features.apps = false`, `tool approval: auto (default)`. Rules: none. Gap: no. | [apps-connection] | documented in source |
 | `rules/*.rules` | `unbalanced bracket or quote` | Codex parses every rules file in its `rules` folders into one policy. When any file fails to parse, it logs a warning and falls back to an empty policy, or to only the managed requirements' rules, on openai/codex main `4c7187e` ([fallback][rules-parse-fallback]). Rules that forbid a command or ask first, in any rules file, may then not apply: [openai/codex#67761](https://github.com/openai/codex/issues/67761) item 2 ([our reply](https://github.com/openai/codex/issues/67761#issuecomment-7753373255)) reports `codex app-server` running a forbidden `touch` beside a file with an unclosed `prefix_rule(` (0.170.0; reported, not verified). See [unclosed brackets and quotes in the report](../contracts/claims.md#codex-rules-files-with-an-unclosed-bracket-or-quote). Other parse errors are outside this check. Catalog: none. Rules: none. Gap: yes. | [rules-parse-fallback] | documented in source |
 
+## Goal token budget
+
+In [`goals.max_goal_token_budget`](https://github.com/openai/codex/blob/157d33b49848f1155997c27723e67b6671f7bbb8/codex-rs/config/src/config_toml.rs#L845-L850),
+Codex specifies a positive integer. Stay-safe reads TOML integers from 1 through 9,223,372,036,854,775,807
+for this setting. It gives the maximum token budget for a Goal and the default budget for new Goals. See [what the report can establish](../docs/report.md#full-scope).
+
 ## MCP package findings
 
 For a stdio server, Codex starts the [configured command with its arguments][mcp-stdio-launch].
