@@ -31,7 +31,7 @@
 - [Find project scripts that request agent launches with checks off](#see_project_launches_with_checks_off-i-see-where-project-scripts-request-agent-launches-with-checks-off)
 - [See what your sandbox actually stops](#see_what_the_sandbox_stops-i-see-what-my-sandbox-actually-stops)
 - [Confirm tested Bash worktree removals](#receive_claude_code_worktree_warning-i-can-confirm-tested-bash-worktree-removals-with-the-plugin-active)
-- [See when a Codex patch targets an extra writable folder](#receive_codex_writable_root_warning-i-see-a-warning-when-a-codex-patch-targets-an-extra-writable-folder-outside-my-project)
+- [See when a Codex patch targets an extra writable folder](#receive_codex_writable_root_warning-with-the-codex-plugin-active-i-see-a-warning-when-a-patch-targets-an-extra-writable-folder-outside-my-project)
 - [See what your hooks can do](#see_what_my_hooks_can_do-i-see-what-my-hooks-can-do)
 - [See what plugins and MCP servers add](#see_what_plugins_and_mcp_servers_add-i-see-what-my-plugins-and-mcp-servers-add)
 - [Ship a sourced read-only catalog](#maintain_mcp_read_only_catalog-i-can-ship-a-sourced-catalog-of-mcp-read-only-settings-and-warnings)
@@ -2382,7 +2382,7 @@ Tests: [test_removal.py](../tests/receive_claude_code_worktree_warning/test_remo
 - The hook asks with the ignored-file warning and incident link for literal `git worktree remove` on its own or following a simple command separated by `&&`, `||`, `;`, `&`, `|`, `|&`, or a newline. Its configuration tells Claude Code to block the call if the invoked hook fails. <!-- test_removal.py::test_direct_worktree_removal_asks_without_approving_or_rewriting -->
 - Listing worktrees gets no permission decision from the plugin. <!-- test_removal.py::test_listing_and_nondirect_input_get_no_added_decision -->
 
-## [receive_codex_writable_root_warning] I see a warning when a Codex patch targets an extra writable folder outside my project.
+## [receive_codex_writable_root_warning] With the Codex plugin active, I see a warning when a patch targets an extra writable folder outside my project.
 Issue: https://github.com/chalkbadger/stay-safe/issues/1046
 Tests: [tests/receive_codex_writable_root_warning/](../tests/receive_codex_writable_root_warning/)
 
@@ -2390,8 +2390,12 @@ Tests: [tests/receive_codex_writable_root_warning/](../tests/receive_codex_writa
 Tests: [test_edit_warning.py](../tests/receive_codex_writable_root_warning/test_edit_warning.py)
 
 - The message names the matching folder as configured and points to the setting to change. <!-- test_edit_warning.py::test_patch_operations_show_the_configured_folder_and_how_to_remove_it -->
+- For an add, update, delete or move, the hook returns a `systemMessage` and leaves the test targets untouched. <!-- test_edit_warning.py::test_patch_operations_show_the_configured_folder_and_how_to_remove_it -->
+- The hook parses the settings and reports the match without opening a socket or launching a command. <!-- test_edit_warning.py::test_bundled_reader_warns_without_using_project_modules -->
 - Patches inside the project or outside the listed folders stay quiet. <!-- test_edit_warning.py::test_edits_inside_project_or_outside_listed_folders_stay_quiet -->
+- A configured permission profile or a non-workspace-write mode keeps the legacy write list quiet. <!-- test_edit_warning.py::test_legacy_list_stays_quiet_with_explicit_profile_or_other_sandbox_mode -->
 - A later edit in the same folder is quiet until a new session. <!-- test_edit_warning.py::test_each_folder_warns_once_per_session -->
+- When neither TOML reader is available, the hook reports the gap once per session. <!-- test_edit_warning.py::test_missing_readers_report_the_gap_once_per_session -->
 - Invalid write settings get one inspection-gap notice per session. <!-- test_edit_warning.py::test_invalid_write_settings_report_the_gap_once_per_session -->
 - A hook failure leaves Codex in charge of the call. <!-- test_edit_warning.py::test_registered_hook_is_synchronous_and_continues_on_failure -->
 

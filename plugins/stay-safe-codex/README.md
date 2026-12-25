@@ -24,8 +24,9 @@ virtual environment, then run `codex plugin marketplace add .` from the checkout
 From the project you want to check, start Codex. Open `/hooks`, review and trust
 Stay Safe's `SessionStart` and `PreToolUse` hooks, then start a new session.
 Review the hooks again when Codex asks after an update. Use the checkout install
-above to try the edit hook before it ships in a release. The edit hook uses
-Python 3.11 or later for TOML parsing.
+above to try the edit hook before it ships in a release. On Python 3.9 and
+3.10, start Codex from the Python environment where Stay Safe is installed so
+the edit hook can use its bundled TOML reader.
 [Codex hook trust](https://learn.chatgpt.com/docs/hooks#review-and-trust-hooks)
 
 Each new session with the trusted hook runs the local Codex scan and makes one

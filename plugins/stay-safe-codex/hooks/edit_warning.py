@@ -5,9 +5,12 @@ from pathlib import Path
 import sys
 
 try:
-    import tomllib
+    from tomllib import load
 except ImportError:
-    tomllib = None
+    try:
+        from stay_safe._tomli import load
+    except ImportError:
+        load = None
 
 
 GAP = "Stay Safe: Edits outside the project aren't being checked in this session."
@@ -36,11 +39,11 @@ def absolute_path(base, name):
 
 
 def write_roots(config):
-    if tomllib is None:
+    if load is None:
         raise ValueError("TOML reader unavailable")
     try:
         with config.open("rb") as source:
-            settings = tomllib.load(source)
+            settings = load(source)
     except FileNotFoundError:
         return {}
     if settings.get("sandbox_mode", "workspace-write") != "workspace-write" or "default_permissions" in settings:
