@@ -53,8 +53,9 @@ The [Balistid credential-read incident](../incidents/credentials-59c7a2.md) reco
 
 The Claude Code meanings row links the upstream report (anthropics/claude-code#117131, reported, not verified) that prompted this rule and our reply.
 
-- Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `permissions.defaultMode`, `disableAutoMode`, and `permissions.ask` and `permissions.deny` for `git push`, `gh pr create` and `gh release create`
+- Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `permissions.defaultMode`, `disableAutoMode`, and `permissions.ask` and `permissions.deny` for `git push`, `gh pr create`, `gh pr merge` and `gh release create`
 - Incidents: [I67](../incidents.md#i67-force-push-from-a-stopped-rebase-replaced-pr-branch), [I64](../incidents.md#i64-agent-merged-a-pull-request-that-started-a-deploy). A finding that covers only `gh release create` cites no incident.
+- Citations support: [scope-251645](../incidents/scope-251645.md) and its [upstream report](https://github.com/anthropics/claude-code/issues/118563) describe both merges and tracker writes. [I64](../incidents.md#i64-agent-merged-a-pull-request-that-started-a-deploy) describes a merge that started a deploy. [approval-9ca90e](../incidents/approval-9ca90e.md) and its [upstream report](https://github.com/anthropics/claude-code/issues/117189) describe an extension tool sending a message without a prompt.
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+auto_mode_pushes+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+auto_mode_pushes)
 

@@ -70,6 +70,11 @@ from .claude_report_configuration import (
 )
 
 
+AUTO_MCP_ADVICE = ("In auto mode, the classifier can approve MCP write tools without asking. "
+                   "Add `mcp__<server>__<tool>` to `permissions.ask` for a tool that changes shared records, "
+                   "using its full name from Claude Code.")
+
+
 def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=None, cloud=False,
             plugin_home=None, mcp_files=(), hosted=False, instructions=(), account_file=None,
             has_local=False, memory_project=None, unloaded_settings=()):
@@ -286,9 +291,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             gaps[index] += sandbox_mode_change(source, by_id, gaps, discovered_files, project_unread)
     user_settings_location = next((f"`{path}`" for source, path in (discovered_files or {}).items()
                                    if source_scopes.get(source) == "user"), DEFAULT_USER_SETTINGS_LOCATION)
-    mode_risks, discovered_auto = auto_mode_risks(by_id, gaps, discovered_files, sources_read, source_scopes,
-                                                 project_unread, competing_rules, mode_omissions,
-                                                 user_settings_location)
+    mode_risks, discovered_auto, auto_applies = auto_mode_risks(
+        by_id, gaps, discovered_files, sources_read, source_scopes, project_unread, competing_rules,
+        mode_omissions, user_settings_location)
     risks += mode_risks
     risks += socket_risks(by_id, gaps, discovered_files, sources_read, source_scopes)
     risks += allowed_domain_risks(by_id, gaps, discovered_files, sources_read)
@@ -588,6 +593,12 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         position = next(index for index, entry in enumerate(entries) if entry["source"] == listed)
         entries.insert(position, {"id": f"{listed}:mcpServers", "source": listed, "name": "mcpServers",
                                   "kind": "MCP file", "observations": [MCP_WITHOUT_ASKING], "facts": {}})
+    if discovered and auto_applies:
+        position = next((index for index, entry in enumerate(entries) if entry["kind"] == "MCP server"), None)
+        if position is not None:
+            source = entries[position]["source"]
+            entries.insert(position, {"id": f"{source}:auto-mcp-ask", "source": source, "name": "auto-mcp-ask",
+                                      "kind": "setup note", "observations": [AUTO_MCP_ADVICE], "facts": {}})
     if discovered and not cloud:
         explain_workspace_trust(risks, by_id, source_scopes, gap_notes)
     if discovered_files is not None:

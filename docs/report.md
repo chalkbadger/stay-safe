@@ -363,7 +363,7 @@ The report's "can't see" section summarizes these limits. In full
   terminals, aliases or apps.” Other agents in this session, including the main conversation or a subagent,
   can run in another mode.
 - Claude Code combines permission rules across its settings files. Stay-safe names ask and deny rules it doesn't
-  recognize, and deny rules that block a whole tool. For commands that stop programs, push, open pull requests,
+  recognize, and deny rules that block a whole tool. For commands that stop programs, push, open or merge pull requests,
   publish releases or delete files with `rm`, stay-safe recognizes rules for all shell commands and specific command prefixes.
   The same check covers direct `psql`, `mysql` or `sqlite3` commands. Stay-safe also recognizes rules for an explicitly named
   MCP `execute_sql` tool and some rules that cover edits to your global instructions. Other matches were not checked.
