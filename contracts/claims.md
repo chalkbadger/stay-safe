@@ -1692,6 +1692,18 @@ Tests: [test_push_instructions.py](../tests/see_what_claude_code_does_without_as
 - When an unread Claude Code instruction import has a UTF-16 byte order mark, its Not checked item gives the same attributed advice. <!-- test_push_instructions.py::test_utf16_instruction_import_gap_gives_the_same_attributed_advice -->
 - If my `.claude` folder is a symbolic link, `.claude/CLAUDE.md` is listed under Not checked. <!-- test_push_instructions.py::test_a_linked_claude_folder_is_not_followed -->
 
+### Confirmation instructions in Claude Code instruction files
+Tests: [test_confirmation_instructions.py](../tests/see_what_claude_code_does_without_asking/test_confirmation_instructions.py)
+
+- When I ask Claude to check with me before committing or approving a pull request, I see a finding that names the instruction file and the matching Bash ask rule in each report format. <!-- test_confirmation_instructions.py::test_command_warning_names_the_instruction_and_ask_rule_in_every_format -->
+- A Bash ask or deny rule covering the command clears the corresponding finding. <!-- test_confirmation_instructions.py::test_covering_ask_or_deny_rule_clears_the_command_warning -->
+- A command allow rule or narrower ask or deny rule leaves the corresponding finding. <!-- test_confirmation_instructions.py::test_allow_and_narrow_rules_leave_the_command_warning -->
+- When I ask Claude to wait for confirmation in auto, acceptEdits or bypassPermissions mode, the finding names the Bash and Edit rules that ask before shell commands and edits. <!-- test_confirmation_instructions.py::test_an_instruction_to_wait_gets_a_warning_in_modes_that_skip_prompts -->
+- When I ask Claude to wait in default, plan or dontAsk mode, I see no wait finding. <!-- test_confirmation_instructions.py::test_the_wait_instruction_gets_no_warning_in_default_plan_or_dontask_mode -->
+- When I ask for clarification, confirmation of understanding or an explanation of each step, I see no wait finding. <!-- test_confirmation_instructions.py::test_asking_for_clarification_or_explanation_gets_no_warning -->
+- Whole-tool ask or deny rules for Bash and Edit clear the wait finding. <!-- test_confirmation_instructions.py::test_whole_tool_rules_clear_the_wait_warning_when_bash_and_edits_are_covered -->
+- When I scan a project that asks Claude for confirmation before acting, committing, approving a pull request or pushing, the command exits successfully and I see the four findings together. <!-- test_confirmation_instructions.py::test_the_command_reports_the_new_findings_beside_the_push_finding -->
+
 ### `.env` instructions in Claude Code instruction files
 Tests: [test_env_instructions.py](../tests/see_what_claude_code_does_without_asking/test_env_instructions.py)
 

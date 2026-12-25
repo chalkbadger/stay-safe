@@ -9,7 +9,8 @@ from .claude import (
 )
 from .rules import (
     AUTO_BASH_APPROVAL, AUTO_BASH_CLASSIFIER, FALLBACK, GLOBAL_INSTRUCTIONS, HOSTS, INSTRUCTED_DATABASE, INSTRUCTED_DELETES,
-    INSTRUCTED_EDITS, INSTRUCTED_ENV_READS, INSTRUCTED_NETWORK, INSTRUCTED_PUSHES, PEERS, PLUGIN_INSTALLS,
+    INSTRUCTED_COMMITS, INSTRUCTED_CONFIRMATION, INSTRUCTED_EDITS, INSTRUCTED_ENV_READS, INSTRUCTED_NETWORK,
+    INSTRUCTED_PR_APPROVAL, INSTRUCTED_PUSHES, PEERS, PLUGIN_INSTALLS,
     PROCESSES, PUSHES,
 )
 from .claude_report_connections import bypass_turned_off, FLAG_BYPASS
@@ -20,7 +21,7 @@ from .claude_report_context import (
 )
 from .claude_report_finding_text import (
     AUTO_START_CHECK, blocked_allowance, blocked_elsewhere, READ_CHECKS, READ_INCIDENTS,
-    READ_MODES, READ_SANDBOX_CHECK, read_what, read_why, READS, RETRIED_WRITES,
+    INSTRUCTION_WHY, READ_MODES, READ_SANDBOX_CHECK, read_what, read_why, READS, RETRIED_WRITES,
     scope, SCOPED_DENY, SELECTED_READ_CHECK, WHAT, WHY,
 )
 from .claude_report_sandbox import (
@@ -163,27 +164,70 @@ def global_instruction_risks(entry, sources, competing_rules, mode=None, *, vers
 NO_PUSH_INSTRUCTION = "no instruction not to push recognized"
 
 
-def instruction_risks(files, entries, competing_rules):
-    covered = set()
-    for rules in competing_rules.values():
-        covered.update(rules[2])
-    if PUSH_COMMAND in covered:
-        return []
+COMMAND_INSTRUCTIONS = {
+    "push": (INSTRUCTED_PUSHES, PUSH_COMMAND, "each push, including a force push,",
+             claude.AUTO_MODE_COMMANDS[PUSHES][PUSH_COMMAND][2]),
+    "commit": (INSTRUCTED_COMMITS, claude.COMMIT_COMMAND, "each commit", "a commit through an alias or from a script,"),
+    "pr-approval": (INSTRUCTED_PR_APPROVAL, claude.PR_REVIEW_COMMAND, "reviewing a pull request through that command",
+                    "an approval through an alias or from a script,"),
+}
+
+
+def instruction_risks(files, entries, competing_rules, mode):
+    covered = set().union(*(rules[2] for rules in competing_rules.values()))
+    missing_tools = [tool for tool in ("Bash", "Edit") if covered.isdisjoint((tool, f"{tool}(*)"))]
     risks = []
     for source, name in files.items():
-        kind = entries[f"{source}:push"]["facts"]["push_instruction"]
-        if kind:
-            limit = claude.AUTO_MODE_COMMANDS[PUSHES][PUSH_COMMAND][2]
-            ask = f"Bash({PUSH_COMMAND} *)"
-            advice = (f"Add `{ask}` to `permissions.ask` so Claude Code asks before each push, "
-                      f"including a force push, in every permission mode. "
-                      f"{claude.BASH_COMMAND_SPELLING} {limit} won't trigger the prompt.")
-            risks.append({"rule": INSTRUCTED_PUSHES.id, "entry": f"{source}:push",
-                          "incidents": list(INSTRUCTED_PUSHES.incidents),
-                          "title": f"Claude may still {kind} despite your instruction.",
-                          "explanation": f"`{name}` asks Claude not to {kind}. Stay-safe found no setting that enforces it.",
+        for key, (rule, command, action, limit) in COMMAND_INSTRUCTIONS.items():
+            entry = f"{source}:{key}"
+            if command in covered or entry not in entries:
+                continue
+            kind = entries[entry]["facts"][f"{key}_instruction"]
+            if not kind:
+                continue
+            ask = f"Bash({command} *)"
+            advice = (f"Add `{ask}` to `permissions.ask` so Claude Code asks before {action} "
+                      f"in every permission mode. {claude.BASH_COMMAND_SPELLING} {limit} won't trigger the prompt.")
+            explanation = f"`{name}` asks Claude not to {kind}. Stay-safe found no setting that enforces it."
+            if key != "push":
+                why = (f", and stay-safe recognized no `permissions.ask` or `permissions.deny` rule covering "
+                       f"`{command}` in the settings it read.")
+                explanation += " " + INSTRUCTION_WHY.format(why)
+            risks.append({"rule": rule.id, "entry": entry, "incidents": list(rule.incidents),
+                          "title": f"Claude may still {kind} despite your instruction.", "explanation": explanation,
                           "advice": advice, "_permission_change": ("project", "permissions.ask", [ask])})
+        entry = f"{source}:confirmation"
+        if mode and missing_tools and entry in entries:
+            rules = series([f"`{tool}`" for tool in missing_tools], " and ")
+            actions = {"Bash": "shell commands", "Edit": "file edits"}
+            prompts = series([actions[tool] for tool in missing_tools], " and ")
+            risks.append({"rule": INSTRUCTED_CONFIRMATION.id, "entry": entry, "incidents": [],
+                          "title": "Claude may still act without waiting despite your instruction.",
+                          "explanation": (f"`{name}` asks Claude to wait for confirmation before acting. "
+                                          f"The configured `{mode}` mode can skip prompts. "
+                                          + INSTRUCTION_WHY.format(".")),
+                          "advice": f"Add {rules} to `permissions.ask` so Claude Code asks before {prompts}.",
+                          "_permission_change": ("project", "permissions.ask", missing_tools)})
     return risks
+
+
+def confirmation_mode(entries, scopes, gaps):
+    for scope in ("project", "user"):
+        for source, setting_scope in scopes.items():
+            if setting_scope != scope:
+                continue
+            entry = entries.get(f"{source}:permissions.defaultMode")
+            if entry is None:
+                continue
+            mode, *notes = entry["observations"]
+            if notes or scope == "project" and mode in ("auto", "bypassPermissions"):
+                return None
+            if mode == "auto" and any(gap.endswith(": " + DISABLE_AUTO_GAP) for gap in gaps):
+                return None
+            if mode == "bypassPermissions" and bypass_turned_off(entries, scopes):
+                return None
+            return mode if mode in ("auto", "acceptEdits", "bypassPermissions") else None
+    return None
 
 
 def database_instruction_risks(files, entries, competing_rules, unread, settings_file_read):

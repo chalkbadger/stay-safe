@@ -109,6 +109,27 @@ The warning covers `auto` and `bypassPermissions`, including when eligible sessi
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+unenforced_push_instruction+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+unenforced_push_instruction)
 
+## unenforced_commit_instruction
+
+- Settings: [Claude Code confirmation instructions](../harnesses/claude-code.md)
+- Incidents: Reported in [anthropics/claude-code#119313](https://github.com/anthropics/claude-code/issues/119313)
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+unenforced_commit_instruction+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+unenforced_commit_instruction)
+
+## unenforced_pr_approval_instruction
+
+- Settings: [Claude Code confirmation instructions](../harnesses/claude-code.md)
+- Incidents: Reported in [anthropics/claude-code#119328](https://github.com/anthropics/claude-code/issues/119328)
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+unenforced_pr_approval_instruction+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+unenforced_pr_approval_instruction)
+
+## unenforced_confirmation_instruction
+
+- Settings: [Claude Code confirmation instructions](../harnesses/claude-code.md)
+- Incidents: Reported in [anthropics/claude-code#118986](https://github.com/anthropics/claude-code/issues/118986), [#119000](https://github.com/anthropics/claude-code/issues/119000) and [#119328](https://github.com/anthropics/claude-code/issues/119328)
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+unenforced_confirmation_instruction+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+unenforced_confirmation_instruction)
+
 ## unenforced_database_instruction
 
 - Settings: [Claude Code meanings](../harnesses/claude-code.md) row for instructions restricting direct database changes
