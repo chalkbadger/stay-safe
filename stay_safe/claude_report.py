@@ -133,6 +133,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                                                            http_inputs)
                 entries.extend(found)
                 gaps.extend(gap for gap in missing if gap not in gaps)
+    if http_gap := claude.http_hook_allowlist_gap(entries, discovered):
+        gaps.append(http_gap)
     for entry in turned_on:
         if not entry["facts"].get("install_folder"):
             coverage.unread_plugin(entry["facts"]["plugin"])
