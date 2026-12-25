@@ -3,7 +3,7 @@ import re
 
 from tests.managed_settings import ManagedSettingsCase
 from tests.project_launch_support import CLAUDE_OPTION, DirectLaunchCase, RULE
-from tests.support import items, run_home, section
+from tests.support import run_home, section
 
 
 BACKGROUND = "claude_background_bypass"
@@ -129,9 +129,11 @@ class ManagedBypassLaunchSettingsTests(ManagedSettingsCase):
                 self.assertNotIn(f"{location} can start Claude Code with checks off", md.stdout)
         first, second = numbers
         context = f"Managed policy in `{path}` configures"
-        details = items(section(md.stdout, "Claude Code findings"))
-        first_detail = next(item for item in details if item.startswith(f"### Claude Code finding {first}\n"))
-        second_detail = next(item for item in details if item.startswith(f"### Claude Code finding {second}\n"))
+        details = dict(re.findall(r"(?ms)^### Claude Code finding (\d+)\n(.*?)(?=^### |\Z)",
+                                  section(md.stdout, "Claude Code findings")))
+        self.assertIn(first, details)
+        self.assertIn(second, details)
+        first_detail, second_detail = details[first], details[second]
         self.assertEqual(md.stdout.count(context), 1)
         self.assertIn(context, first_detail)
         self.assertIn(f"See [managed bypass policy](#claude-code-finding-{first}).", second_detail)
