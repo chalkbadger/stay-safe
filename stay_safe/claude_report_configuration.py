@@ -725,6 +725,9 @@ def gap(text, files, entries, gaps, mode_edits=None):
                      "Look for `allowedHttpHookUrls` in those settings.")
     elif message.startswith(JSON_STOPPED):
         lead_step = (f"**stay-safe couldn't read this file.** {message}", "Check the syntax around that line and run again.")
+    elif message.startswith(claude.NULL_PROXY_PORT_GAP):
+        step = message.removeprefix(claude.NULL_PROXY_PORT_GAP).strip()
+        lead_step = (f"**{claude.NULL_PROXY_PORT_GAP}**", re.sub(r"sandbox\.network\.\w+", r"`\g<0>`", step))
     elif message == FLAG_GAP and (winner := flag_winner(source, entries)):
         lead_step = (f"**Not checked: `disableAllHooks`.** It isn't `true` or `false` in this file. "
                      f"`{files.get(winner, winner)}` sets it to `true`, so stay-safe treats your hooks as off.",
@@ -984,6 +987,8 @@ def setup_line(entry, files, cloud=False, report=None):
         tool, rest = words[0], words[1:]
         return f"- Allow rule {keys[2]}: `{tool}`" + (f", {', '.join(rest)}" if rest else " (details left out)")
     if entry["name"] == "permissions.disableBypassPermissionsMode":
+        if entry.get("state_note"):
+            return '- Bypass mode: `permissions.disableBypassPermissionsMode` is set to `"disable"`.'
         return "- Bypass mode: turned off by `permissions.disableBypassPermissionsMode`"
     label = {"permissions.defaultMode": "Permission mode", "sandbox.enabled": "Sandbox",
              "skipDangerousModePermissionPrompt": "Skip the bypass warning (`skipDangerousModePermissionPrompt`)",

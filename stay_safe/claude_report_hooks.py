@@ -150,7 +150,8 @@ def hook_coverage(by_id, permissions, gaps, scopes, discovered, cloud, built_in_
                if any(not record.get("missing_script") and record.get("monitor_rewrite") == "applies"
                       for record in entry["facts"]["handlers"])}
     settings = {(entry["source"], entry["name"]): entry["observations"] for entry in entries
-                if entry["name"] in ("permissions.defaultMode", "permissions.disableBypassPermissionsMode")}
+                if entry["name"] == "permissions.defaultMode"
+                or (entry["name"] == "permissions.disableBypassPermissionsMode" and not entry.get("state_note"))}
     sources = tuple(scopes) if discovered else tuple(permissions)
     reasons = ({source: monitor_permission_reason(settings, permissions, (source,), gaps, scopes, cloud,
                                                   source in built_in_auto)

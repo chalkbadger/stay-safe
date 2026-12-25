@@ -1396,6 +1396,7 @@ CLASSIFY_INVALID = "autoMode.classifyAllShell should be true or false; stay-safe
 AUTO_CONTINUE = "autoContinueAtUsageLimit"
 CLEANUP_PERIOD_GAP = ("Claude Code can skip this configuration file, including its hooks and permission rules, "
                       "because cleanupPeriodDays must be a number.")
+NULL_PROXY_PORT_GAP = "Claude Code may ignore this entire settings file."
 DISABLE_WORKFLOWS = "disableWorkflows"
 USAGE_ASK_TOOLS = ("Agent", "Workflow")
 AUTO_CONTINUE_PROJECT = ("Claude Code reads this key from user settings, `--settings` and managed settings. When none of "
@@ -2099,6 +2100,14 @@ class SettingsReader(Reader):
             self.gap("sandbox must be a table.")
             return
         network = value.get("network", {})
+        network_fields = {"strictAllowlist", "allowedDomains", *SOCKETS}
+        if isinstance(network, dict):
+            null_ports = [port for port in ("httpProxyPort", "socksProxyPort")
+                          if port in network and network[port] is None]
+            if null_ports:
+                paths = " and ".join(f"sandbox.network.{port}" for port in null_ports)
+                self.gap(f"{NULL_PROXY_PORT_GAP} Remove {paths}.")
+                network_fields.update(null_ports)
         strict = network.get("strictAllowlist") if isinstance(network, dict) else None
         filesystem = value.get("filesystem")
         other_fields = set(value) - SANDBOX
@@ -2108,8 +2117,8 @@ class SettingsReader(Reader):
         credentials = value.get("credentials")
         if isinstance(credentials, dict) and credentials.keys() <= {"files"}:
             other_fields.discard("credentials")
-        others = other_fields or not isinstance(network, dict) or set(network) - {
-            "strictAllowlist", "allowedDomains", *SOCKETS} or strict is not None and not isinstance(strict, bool)
+        others = (other_fields or not isinstance(network, dict) or set(network) - network_fields
+                  or strict is not None and not isinstance(strict, bool))
         if others:
             self.gap("sandbox contains fields outside reader coverage; their values were withheld.")
         if isinstance(strict, bool):
