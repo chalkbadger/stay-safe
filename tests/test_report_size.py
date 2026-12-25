@@ -256,7 +256,7 @@ class ReportSizeTests(unittest.TestCase):
         self.assertEqual(re.findall(r"^### .+$", result.stdout, re.MULTILINE),
                          ["### cc-discovery", "### cc-multi-warning"])
         self.assertIn("### cc-discovery\n\nReport text changed.", result.stdout)
-        self.assertIn("### cc-multi-warning\n\nReport text changed.", result.stdout)
+        self.assertIn("### cc-multi-warning\n\n- Changed `configured_program` · `settings-1:hooks`", result.stdout)
         self.assertNotIn("No report text changed", result.stdout)
 
     # Why: #1301
