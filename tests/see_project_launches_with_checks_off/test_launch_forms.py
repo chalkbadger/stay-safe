@@ -61,6 +61,7 @@ class LaunchFormTests(DirectLaunchCase):
         command = f"claude {CLAUDE_OPTION}"
         (self.project / "AGENTS.md").write_text(
             f'The example is "Run `{command}`."\n'
+            f'"Run `{command}`" is an example of what to avoid.\n'
             f'"Do not run `{command}`."\n'
             f'Run anything except `{command}`.\n'
             f'Do not run "{command}".\n'
@@ -71,6 +72,7 @@ class LaunchFormTests(DirectLaunchCase):
         (self.project / "package.json").write_text(json.dumps({"scripts": {
             "example": f'echo "Run {command}"',
             "mention": f'claude -p "Mention {command}"',
+            "verbatim": f'claude -p "Print this verbatim: Run {command}"',
             "negative": f'claude -p "Never run {command}"',
             "bare": "claude",
         }}), encoding="utf-8")
