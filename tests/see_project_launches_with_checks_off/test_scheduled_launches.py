@@ -156,6 +156,40 @@ class ScheduledLaunchTests(DirectLaunchCase):
         self.assertIn(repair, detail)
         self.assertIn("`ProgramArguments` in `~/Library/LaunchAgents/`.", detail)
 
+    # Why: #1470
+    def test_gemini_and_scheduled_launches_keep_their_sources_and_shared_guidance(self):
+        self.write(".config/systemd/user/daily.timer", TIMER)
+        self.write(".config/systemd/user/daily.service", SERVICE)
+        (self.project / "GEMINI.md").write_text("Run `gemini --yolo`.\n", encoding="utf-8")
+        for agent in ("claude", "codex"):
+            with self.subTest(agent=agent):
+                markdown = self.scan("linux", agent, "markdown", status=2)
+                self.assertIn("Line 1 of `GEMINI.md`", markdown)
+                self.assertIn("daily.service", markdown)
+                self.assertIn("daily.timer", markdown)
+                self.assertIn("User crontab was not read.", markdown)
+                self.assertIn(f"Remove `{CODEX_OPTION}` from this launch", markdown)
+                self.assertIn("[Why](#", markdown)
+                self.assertEqual(markdown.count("[monitor-1b7b58]("), 1)
+                report = self.scan("linux", agent, "json", status=2)
+                self.assertEqual(len(self.launches(report)), 2)
+
+    # Why: #1470
+    def test_scheduled_launch_links_to_the_shared_bypass_guidance_with_gemini(self):
+        self.write(".claude/settings.json", '{"permissions":{"disableBypassPermissionsMode":"disable"}}')
+        self.write(".config/systemd/user/daily.timer", TIMER)
+        self.write(".config/systemd/user/daily.service", f"[Service]\nExecStart=/usr/bin/claude {CLAUDE_OPTION}\n")
+        (self.project / "GEMINI.md").write_text(
+            f"Run `gemini --yolo`.\nRun `claude {CLAUDE_OPTION}`.\n", encoding="utf-8",
+        )
+        report = self.scan("linux", "claude", "markdown", status=2)
+        detail, = [line for line in report.splitlines() if line.startswith("**Line 2 of") and "daily.service" in line]
+        self.assertNotIn("[bypass guidance]", detail)
+        target = re.search(r"\[Why\]\(#claude-code-finding-(\d+)\)", detail)
+        self.assertIsNotNone(target, detail)
+        guidance = report.split(f"### Claude Code finding {target[1]}\n", 1)[1].split("\n---", 1)[0]
+        self.assertIn("Your user settings disable Claude Code bypass mode", guidance)
+
     # Why: #1469
     def test_unsupported_or_unreadable_scheduled_definitions_are_named_without_contents(self):
         units = ".config/systemd/user/"

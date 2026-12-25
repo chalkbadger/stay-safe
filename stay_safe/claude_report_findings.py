@@ -6,6 +6,7 @@ from .claude import (
     USER_MCP_SOURCE, WORKSPACE_COMMANDS,
 )
 from .claude_skills import UPSTREAM as FORKED_SKILL_REPORT
+from .project_launches import GEMINI_SIGNATURE_HISTORY
 from .rules import (
     ALLOWED_DOMAINS, BACKGROUND_BYPASS, BROAD_WRITES, CLAUDE_RELEASE_ADVISORY, CLAUDE_STARTUP, CREDENTIALS,
     DELETES, EXCLUDED_COMMANDS, EXTERNAL_IMPORT,
@@ -182,6 +183,8 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
         return title, lead, f"[Claude Code issue #120102]({FORKED_SKILL_REPORT})", f"*What to do:* {risk['advice']}"
     if rule in (EXTERNAL_IMPORT.id, HIDDEN_INSTRUCTION.id, UNREVIEWED_PROGRAM.id, PROJECT_LAUNCH.id, PROJECT_MEMORY.id):
         return title, lead, FINDINGS[rule]["how"], f"*What to do:* {risk['advice']}"
+    if risk.get("_gemini_hook_signature"):
+        return title, f"**{title}** {lead}", GEMINI_SIGNATURE_HISTORY, f"*What to do:* {risk['advice']}"
     if rule == "known_worm_hook":
         title, lead, how, step = worm_finding(risk, path, details, cloud)
         return title, lead, how, step + (f" {risk['check']}" if "check" in risk else "")

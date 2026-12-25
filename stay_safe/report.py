@@ -30,7 +30,10 @@ from . import mcp_advisories, mcp_read_only, mcp_read_only_warnings
 from .codex_rules import UNBALANCED, UNBALANCED_WITHHELD, UNBALANCED_WITHHELD_MANY, UNCHECKED_RULE_LINES, other_files, read_file as read_rules
 from .instructions import HIDDEN_TEXT_ADVICE, INSTRUCTION_SOURCE, unreviewed_program_explanation
 from .launcher_guard import LOCAL_SETUP
-from .project_launches import CLAUDE_BYPASS_CONTROL, LAUNCH_ACCESS, PROJECT_UNREAD, describe_launch
+from .project_launches import (
+    CLAUDE_BYPASS_CONTROL, GEMINI_HOOK_CONDITION, GEMINI_SIGNATURE_HISTORY, LAUNCH_ACCESS, PROJECT_UNREAD,
+    describe_gemini_signature, describe_launch,
+)
 from .scheduled_launches import CRONTAB
 from .rules import (BACKGROUND_BYPASS, BRANCH_INCIDENT, CLAUDE_RELEASE_ADVISORY, CLAUDE_STARTUP,
                     CODEX_AI_APPROVAL_REVIEWER, CONFIRMATION_INSTRUCTION_RULES, DELETES,
@@ -262,6 +265,8 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
             risk["advice"] = HIDDEN_TEXT_ADVICE
         elif risk["rule"] == PROJECT_LAUNCH.id:
             describe_launch(risk, entry, managed_bypass_path=managed_bypass_path)
+        elif entry["facts"].get("gemini_hook_signature"):
+            describe_gemini_signature(risk, entry)
         elif risk["rule"] == UNREVIEWED_PROGRAM.id:
             facts = entry["facts"]
             risk["explanation"] = unreviewed_program_explanation("Codex", facts["path"], facts["line"])
@@ -1562,6 +1567,8 @@ def tool_approval_copy(risk, full_profile, ai_reviewer):
 
 
 def finding_words(risk, contexts):
+    if risk.get("_gemini_hook_signature"):
+        return risk["title"], risk["explanation"], GEMINI_SIGNATURE_HISTORY, f"*What to do:* {risk['advice']}"
     if risk["rule"] == CODEX_AI_APPROVAL_REVIEWER.id:
         opening = ("From Codex CLI 0.180.0, an AI reviewer answers approval requests by default in eligible "
                    "workspace-write sessions."
@@ -2359,7 +2366,7 @@ def launch_overview_note(grouped_launches):
     return ""
 
 
-def launch_markdown(risk, number, first, target, risks, grouped):
+def launch_markdown(risk, number, first, target, risks, grouped, *, shared_bypass=False):
     lead = risk["explanation"]
     previous = risks[:number - 1]
     bypass_guide = number
@@ -2384,6 +2391,8 @@ def launch_markdown(risk, number, first, target, risks, grouped):
         step += f" See [bypass guidance](#{target(bypass_guide)})."
 
     if compact_scheduled_launch(risk, number, first):
+        if shared_bypass:
+            bypass_guide = first
         heading = launch_markdown_heading(risk, True)
         note = risk.get("_launch_compact_note", risk["_launch_reference_note"])
         lead = f"**{heading}**{note}"
@@ -2410,6 +2419,54 @@ def launch_markdown(risk, number, first, target, risks, grouped):
         step += "\n\n" + " ".join([heading, *qualifiers]) + "\n\n" + "\n".join(
             f"- {item['_launch_row']}" for item in grouped)
     return lead, how, step
+
+
+def compact_project_finding(report, risk, target, *, first_launch, has_launches, grouped):
+    warning_lines = chalkbadger_data.finding_warning_lines(risk)
+    if risk.get("_gemini_hook_signature"):
+        incident = report["incident_links"].get("I69")
+        signature = f"[I69]({incident}) ({report['incident_status']})" if incident else "I69"
+        condition = "" if has_launches else f" {GEMINI_HOOK_CONDITION}"
+        detail = (f"{risk['_gemini_hook_location']} matches the {signature} command pattern. "
+                  f"{risk['advice']}{condition}")
+        return "\n\n".join([f"### {target}", detail, *warning_lines])
+
+    location = risk["_launch_location"]
+    launches = ", ".join(f"{tool} (`{flag}`)" for tool, flag in risk["_launch_targets"])
+    triggers = risk["_launch_triggers"]
+    origin = (" (Gemini project hook)" if risk["_launch_kind"] == "project hook" else
+              " (instruction)" if risk["_launch_kind"] == "instruction file" else "")
+    trigger_text = f" Referenced from {', '.join(triggers)}." if triggers else ""
+    detail = f"{location}{origin} — {launches}.{trigger_text}"
+    sections = [f"### {target}"]
+    if first_launch:
+        incident_id, = PROJECT_LAUNCH.incidents
+        incident = report["incident_links"].get(incident_id)
+        citation = f" [{incident_id}]({incident}) ({report['incident_status']})." if incident else ""
+        how = FINDINGS[PROJECT_LAUNCH.id]["how"]
+        control = (" " + CLAUDE_BYPASS_CONTROL if any(other.get("_claude_launch") for other in report["risks"])
+                   else "")
+        sections.extend([
+            f"**{PROJECT_LAUNCH.explanation}** {how}{citation}",
+            f"*What to do:* Remove each listed option from its launch and scan again.{control}",
+        ])
+        context = next((other["_launch_context"] for other in report["risks"]
+                        if other.get("_launch_context")), "")
+        if context:
+            sections.append(context)
+        if any(other.get("_gemini_hook_launch") or other.get("_gemini_hook_signature") for other in report["risks"]):
+            sections.append(GEMINI_HOOK_CONDITION)
+        qualifiers = dict.fromkeys(item["_launch_qualifier"] for item in grouped if item["_launch_qualifier"])
+        sections.extend(qualifiers)
+        if grouped:
+            sections.append("\n".join(f"- {item['_launch_row']}" for item in grouped))
+    return "\n\n".join([*sections, detail, *warning_lines])
+
+
+def compact_project_title(risk):
+    if risk.get("_gemini_hook_signature"):
+        return "Gemini startup hook matches I69"
+    return "Project launch with checks off"
 
 
 def local_setup_lines(report):
@@ -2442,6 +2499,8 @@ def markdown(report, files=None, *, launch_context=None):
     def launch_target(number):
         return anchor(TARGET.format(number))
 
+    compact_launches = any(risk.get("_gemini_launch") for risk in risks)
+
     profile_findings = {}
     for number, (risk, (_, _, step)) in enumerate(zip(risks, findings), 1):
         source = risk["entry"].partition(":")[0]
@@ -2449,6 +2508,15 @@ def markdown(report, files=None, *, launch_context=None):
             profile_findings.setdefault(source, number)
 
     for number, (risk, (lead, how, step)) in enumerate(zip(risks, findings), 1):
+        if risk.get("_gemini_hook_signature") or (compact_launches and risk["rule"] == PROJECT_LAUNCH.id
+                                                 and not risk.get("_scheduled_launch")):
+            target = TARGET.format(number)
+            titles.append(compact_project_title(risk))
+            summary = "Review the I69 startup hook." if risk.get("_gemini_hook_signature") else "See launch guidance."
+            fixes.append(fix_line(target, anchor(target), summary))
+            blocks.append(compact_project_finding(report, risk, target, first_launch=number == first_launch,
+                                                  has_launches=compact_launches, grouped=grouped_launches))
+            continue
         citations = ", ".join(f"[{i}]({report['incident_links'][i]})" if i in report["incident_links"] else i for i in risk["incidents"])
         source = risk["entry"].partition(":")[0]
         recipe = profile_findings.get(source)
@@ -2462,7 +2530,8 @@ def markdown(report, files=None, *, launch_context=None):
             kind = ("instruction file" if risk["entry"].startswith(INSTRUCTION_SOURCE.format(""))
                     else "project file")
             configured = risk["_launch_flags"]
-            lead, how, step = launch_markdown(risk, number, first_launch, launch_target, risks, grouped_launches)
+            lead, how, step = launch_markdown(risk, number, first_launch, launch_target, risks,
+                                              grouped_launches, shared_bypass=compact_launches)
         elif risk["rule"] == MANAGED_SETTINGS_MODE.id:
             kind = "policy access"
         else:
@@ -2534,7 +2603,7 @@ def markdown(report, files=None, *, launch_context=None):
     groups = {}
     network_scope = network_scope_by_source(report["catalog"])
     for entry in report["catalog"]:
-        if entry["kind"] in ("instruction file", "project launch") or entry["source"] == LOCAL_SETUP:
+        if entry["kind"] in ("instruction file", "project launch", "project hook") or entry["source"] == LOCAL_SETUP:
             continue
         line = setup_line(entry)
         if (entry["name"] == "sandbox_workspace_write.network_access"
@@ -2734,6 +2803,8 @@ def sarif_run(report):
             fields += ("advice",)
         else:
             fields = ("workspace_trust", *fields)
+        if risk.get("_gemini_hook_signature"):
+            fields += ("advice",)
         if risk["entry"] in report.get("_hooks", {}):
             fields += ("check", "_hook_ask_advice")
         message = " ".join(filter(None, (risk.get("title"), risk["explanation"], *export_notes(risk),

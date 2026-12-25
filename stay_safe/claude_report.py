@@ -14,7 +14,10 @@ from .instructions import (
     HIDDEN_TEXT_ADVICE, INSTRUCTION_SOURCE, OTHER_INSTRUCTIONS, unreviewed_program_explanation,
 )
 from .launcher_guard import LOCAL_SETUP
-from .project_launches import AUTO_SCRIPT_SCOPE, LAUNCH_ACCESS, SCRIPT_ALLOWANCE, describe_launch, launch_entries
+from .project_launches import (
+    AUTO_SCRIPT_SCOPE, GEMINI_SETTINGS, LAUNCH_ACCESS, SCRIPT_ALLOWANCE, describe_gemini_signature, describe_launch,
+    launch_entries,
+)
 from .scheduled_launches import CRONTAB
 from .provenance import (
     fingerprints, GAP, identify, MCP_READ_ONLY_CATALOG, read_catalog, REPOSITORY, source_link,
@@ -485,6 +488,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             risk["explanation"], risk["advice"] = kubernetes_mcp_messages(entry["facts"], mcp_denies)
         elif entry["kind"] == "MCP server":
             risk["_title"], risk["explanation"], risk["advice"] = mcp_finding_text(entry, plugin_home)
+        elif entry["facts"].get("gemini_hook_signature"):
+            describe_gemini_signature(risk, entry)
         elif risk["rule"] == "known_worm_hook":
             risk["explanation"] = f"{worm_headline(entry, cloud)} {worm_run(entry['facts']['handlers'], cloud)}"
         elif entry["kind"] == "hook":
@@ -942,10 +947,12 @@ def append_finding_explanation(risk, settings_file_read, cloud):
 
 
 def markdown(report, files=None, *, launch_context=None):
-    from .report import (PLACE, count, compact_scheduled_launch, group_markdown_launches, group_mcp_warnings, launch_access_markdown, launch_markdown,
-                         launch_markdown_heading, launch_overview_note, made_by,
-                         mcp_server_tests_markdown, mcp_server_withholding_markdown, mcp_warning_details, ordered)
-    from .report import local_setup_lines
+    from .report import (
+        PLACE, compact_project_finding, compact_project_title, compact_scheduled_launch, count,
+        group_markdown_launches, group_mcp_warnings, launch_access_markdown, launch_markdown,
+        launch_markdown_heading, launch_overview_note, local_setup_lines, made_by,
+        mcp_server_tests_markdown, mcp_server_withholding_markdown, mcp_warning_details, ordered,
+    )
     files = {source: path for source, path in (files or {}).items() if path is not None}
     risks, mcp_warnings = group_mcp_warnings(ordered(report["risks"]))
     risks, grouped_launches = group_markdown_launches(risks)
@@ -1032,7 +1039,15 @@ def markdown(report, files=None, *, launch_context=None):
     null_proxy_sources = {source for source, _, message in (gap.partition(": ") for gap in gaps)
                           if message.startswith(claude.NULL_PROXY_PORT_GAP)}
     bypass_version_finding = None
+    compact_gemini = any(risk.get("_gemini_launch") for risk in risks)
     for number, risk in enumerate(risks, 1):
+        if risk.get("_gemini_hook_signature") or (compact_gemini and risk["rule"] == PROJECT_LAUNCH.id
+                                                 and not risk.get("_scheduled_launch")):
+            titles.append(compact_project_title(risk))
+            blocks.append(compact_project_finding(report, risk, f"{HARNESS} finding {number}",
+                                                  first_launch=number == first_launch, has_launches=compact_gemini,
+                                                  grouped=grouped_launches))
+            continue
         source, _, name = risk["entry"].partition(":")
         path = f"`{files[source]}`" if source in files else f"`<{source}>`"
         title, lead, how, step = finding(risk, path, name.rsplit(".", 1)[-1],
@@ -1077,7 +1092,8 @@ def markdown(report, files=None, *, launch_context=None):
                 lead += f"\n\n**{remaining}**"
         if risk["rule"] == PROJECT_LAUNCH.id:
             title = launch_markdown_heading(risk, number in compact_launches)
-            lead, how, step = launch_markdown(risk, number, first_launch, finding_target, risks, grouped_launches)
+            lead, how, step = launch_markdown(risk, number, first_launch, finding_target, risks,
+                                              grouped_launches, shared_bypass=compact_gemini)
         titles.append(title)
         citations = ", ".join(f"[{i}]({report['incident_links'][i]})" if i in report["incident_links"] else i
                               for i in risk["incidents"])
@@ -1105,8 +1121,7 @@ def markdown(report, files=None, *, launch_context=None):
             kind = "policy access"
         configured = "; ".join(risk["configured_evidence"])
         if risk["rule"] == PROJECT_LAUNCH.id:
-            if kind == "setting":
-                kind = "project file"
+            kind = risk["_launch_kind"]
             configured = risk["_launch_flags"]
         warnings = mcp_warnings.get(risk["entry"], ()) if risk["rule"] == "configured_program" else ()
         details, step = mcp_warning_details(warnings, report, step)
@@ -1143,7 +1158,9 @@ def markdown(report, files=None, *, launch_context=None):
             status = status.removeprefix(SETTINGS_MAY_NOT_LOAD).lstrip()
         status = f" {status}" if status else ""
         label = ""
-        if multiple_settings and (title_counts[title] > 1 or re.search(r"\bThis file\b", title)):
+        compact_launch = number in compact_launches or (
+            compact_gemini and risk["rule"] == PROJECT_LAUNCH.id and not risk.get("_scheduled_launch"))
+        if multiple_settings and not compact_launch and (title_counts[title] > 1 or re.search(r"\bThis file\b", title)):
             source = risk["entry"].partition(":")[0]
             label = f" In `{files.get(source, source)}`."
         suffix = launch_overview_note(grouped_launches) if number == first_launch else ""
@@ -1263,7 +1280,10 @@ def markdown(report, files=None, *, launch_context=None):
         if claude.plugin_mcp_reference_number(source):
             lines += [f"**Plugin {files[source]} (`{source}`)**", *entries, ""]
             continue
-        where = f"`{files[source]}` (`{source}`)" if source in files else f"`{source}`, the file you passed with `--config`"
+        file = files.get(source)
+        if file is None and report.get("_discovered") and source.startswith("project-") and source.endswith(GEMINI_SETTINGS):
+            file = source.removeprefix("project-")
+        where = f"`{file}` (`{source}`)" if file is not None else f"`{source}`, the file you passed with `--config`"
         kind = ("Plugin" if source.startswith("plugin-") else "MCP" if (from_mcp_file(source) or source in (USER_MCP_SOURCE, LOCAL_MCP_SOURCE))
                 else "Instruction" if source.startswith(INSTRUCTION_SOURCE.format(""))
                 else "Global config" if source == GLOBAL_CONFIG_SOURCE else "Account" if source == TRUST_SOURCE
