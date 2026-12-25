@@ -1,0 +1,88 @@
+import json
+import sys
+from unittest import skipUnless
+
+from tests.claude_launcher_support import NativeLauncherFixture
+from tests.support import ConfigCase, section
+
+RULE = "claude_code_release_advisory"
+GAP = "Claude Code version is unknown. Check the version in your shell."
+ADVISORY = "GHSA-5j29-h97v-84ch"
+
+
+@skipUnless(sys.platform == "darwin" or sys.platform.startswith("linux"), "native Claude Code launcher")
+class ClaudeLauncherTests(ConfigCase):
+    # Why: #1142
+    def test_switching_the_launcher_to_the_first_fixed_release_clears_the_warning(self):
+        fixture = NativeLauncherFixture(self.root)
+        old = fixture.executable(fixture.versions / "2.1.128")
+        fixture.point_to(old)
+        affected, _ = fixture.scan("--format", "json")
+        self.assertIn(RULE, [risk["rule"] for risk in json.loads(affected.stdout)["risks"]])
+        fixture.executable(fixture.versions / "2.1.129")
+        fixture.point_to("../share/claude/versions/2.1.129")
+        fixed, _ = fixture.scan()
+        self.assertEqual((fixed.returncode, fixed.stderr), (0, ""))
+        self.assertTrue(old.is_file())
+        self.assertIn("The first executable `claude` on this scan's PATH is a native launcher pointing to `2.1.129`.",
+                      fixed.stdout)
+        self.assertIn(f"is outside the affected range of [{ADVISORY}]", fixed.stdout)
+        self.assertNotIn("Update Claude Code", fixed.stdout)
+        self.assertNotIn(GAP, fixed.stdout)
+        report, _ = fixture.scan("--format", "json")
+        self.assert_no_finding(json.loads(report.stdout), RULE)
+
+        fixture.point_to(fixture.executable(fixture.versions / "2.10.0"))
+        later, _ = fixture.scan()
+        self.assertEqual(later.returncode, 0, later.stderr)
+        self.assertIn("pointing to `2.10.0`.", later.stdout)
+        self.assertIn(f"is outside the affected range of [{ADVISORY}]", later.stdout)
+
+    # Why: #1142
+    def test_discovery_reports_one_version_gap_when_the_native_launcher_cannot_establish_a_version(self):
+        fixture = NativeLauncherFixture(self.root)
+        old = fixture.executable(fixture.versions / "2.1.128")
+        other = fixture.executable(self.root / "2.1.128")
+        prerelease = fixture.executable(fixture.versions / "2.1.129-beta.1")
+        version_link = fixture.versions / "2.1.127"
+        version_link.symlink_to(other)
+        shadow = self.root / "shadow"
+        shadow.mkdir()
+        fixture.executable(shadow / "claude")
+        cases = (
+            ("missing", None, []),
+            ("dangling", fixture.versions / "2.1.126", []),
+            ("outside the native directory", other, []),
+            ("indirect version target", version_link, []),
+            ("prerelease", prerelease, []),
+            ("shadowed on PATH", old, [shadow]),
+        )
+        for name, target, earlier in cases:
+            with self.subTest(name=name):
+                if target is not None:
+                    fixture.point_to(target)
+                fixture.path = [*earlier, fixture.launcher.parent]
+                run, _ = fixture.scan("--format", "json")
+                report = json.loads(run.stdout)
+                self.assertEqual(run.returncode, 2, run.stderr)
+                self.assertEqual(report["inspection_gaps"], [GAP])
+                self.assert_no_finding(report, RULE)
+
+        text, _ = fixture.scan()
+        self.assertEqual(text.returncode, 2, text.stderr)
+        self.assertEqual(text.stdout.count(GAP), 1)
+        self.assertIn(GAP, section(text.stdout, "Claude Code not checked"))
+
+    # Why: #1142
+    def test_selected_settings_snapshot_omits_the_launcher_check(self):
+        fixture = NativeLauncherFixture(self.root)
+        settings = fixture.home / ".claude/settings.json"
+        affected = fixture.executable(fixture.versions / "2.1.128")
+        fixture.point_to(affected)
+        with_launcher, _ = fixture.scan("--config", str(settings))
+        fixture.launcher.unlink()
+        without_launcher, _ = fixture.scan("--config", str(settings))
+        self.assertEqual((with_launcher.returncode, without_launcher.returncode), (0, 0))
+        self.assertEqual(with_launcher.stdout, without_launcher.stdout)
+        self.assertNotIn(ADVISORY, with_launcher.stdout)
+        self.assertNotIn(GAP, with_launcher.stdout)
