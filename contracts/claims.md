@@ -2048,6 +2048,7 @@ Tests: [test_codex_unreviewed_program.py](../tests/see_project_instructions_to_r
 Tests: [test_direct_agent_launches.py](../tests/see_project_instructions_to_run_without_review/test_direct_agent_launches.py)
 
 - The report locates a direct launch with checks off and shows how to remove the option, including the managed bypass control for a Claude Code launch. <!-- test_direct_agent_launches.py::test_direct_launches_show_location_and_repair_in_each_format -->
+- A launch in inline code keeps its location and repair when the launch instruction includes prose before the command. <!-- test_direct_agent_launches.py::test_prose_before_direct_inline_launch_preserves_location_and_repair -->
 - Ordinary launches and unrelated mentions in project instructions give no launch finding. <!-- test_direct_agent_launches.py::test_instruction_mentions_and_ordinary_launches_do_not_give_findings -->
 
 ## [see_project_launches_with_checks_off] I see where project scripts request agent launches with checks off.
@@ -2057,6 +2058,11 @@ Tests: [tests/see_project_launches_with_checks_off/](../tests/see_project_launch
 - A direct checks-off launch in a package script or recipe gives its location and repair. `test_project_scripts.py::test_project_scripts_show_location_and_repair_in_each_format`
 - I see the starting line for a continued recipe launch and an inspection gap when the continuation is incomplete or the recipe prefix is customized. `test_project_scripts.py::test_continued_recipe_preserves_its_starting_line_and_reports_an_incomplete_recipe`
 - Ordinary commands and unrelated mentions do not give a launch finding. `test_project_scripts.py::test_ordinary_commands_and_unrelated_flag_mentions_give_no_finding`
+- Direct launches and literal handoffs give their location and exact removal advice until I remove the option. The handoff can be a whole-line quoted or inline-code instruction, a quoted command directly after the launch instruction, or a final quoted prompt immediately after Claude's `-p`. `test_launch_forms.py::test_launch_forms_show_their_location_and_exact_edit_in_both_reports`
+- Quoted mentions and instructions to avoid a launch give no finding. `test_launch_forms.py::test_quoted_mentions_and_instructions_to_avoid_a_launch_give_no_finding`
+- A long instruction line of inline labels completes without a launch finding. `test_launch_forms.py::test_long_instruction_line_of_inline_labels_completes_without_a_finding`
+- An option excluded by a quoted handoff gives no finding. `test_launch_forms.py::test_excluded_option_in_a_quoted_handoff_gives_no_finding`
+- Removing the option requested by a quoted handoff clears the finding when the text still excludes a different option. `test_launch_forms.py::test_removing_the_actual_handoff_option_clears_the_finding`
 - A scan from a subfolder locates the project-root script. `test_project_scripts.py::test_package_script_in_repository_root_is_checked_from_subfolder`
 - The report names unreadable project inputs under Not checked. `test_project_scripts.py::test_unreadable_project_inputs_have_gaps_without_parser_details`
 - When a package script or recipe starts a local shell script, both scanners show the checks-off launch's line and repair there. `test_referenced_scripts.py::test_referenced_scripts_show_location_and_repair_in_both_scanners`
