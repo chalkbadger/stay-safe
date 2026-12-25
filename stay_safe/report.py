@@ -27,11 +27,12 @@ from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEW
 from . import chalkbadger_data, codex_instructions, codex_permissions
 from . import mcp_read_only, mcp_read_only_warnings
 from .codex_rules import UNBALANCED, UNBALANCED_WITHHELD, UNBALANCED_WITHHELD_MANY, UNCHECKED_RULE_LINES, other_files, read_file as read_rules
-from .instructions import HIDDEN_TEXT_ADVICE, unreviewed_program_explanation
+from .instructions import HIDDEN_TEXT_ADVICE, INSTRUCTION_SOURCE, unreviewed_program_explanation
+from .project_launches import PROJECT_UNREAD
 from .rules import (BRANCH_INCIDENT, CLAUDE_STARTUP, DELETES, DOCKER_SOCKET_INCIDENT, FORKED_SKILL_HOOKS,
                     HIDDEN_INSTRUCTION, INSTRUCTED_NETWORK, KUBERNETES_MCP, LEGACY_CREDENTIAL_READS,
                     MANAGED_SETTINGS_MODE, PROFILE_CREDENTIAL_READS, SOCKETS,
-                    MCP_READ_ONLY_WARNING, MODEL_GATEWAY, PLUGIN_INSTALLS, PUSHES, SANDBOX_OFF_EXPLANATION,
+                    MCP_READ_ONLY_WARNING, MODEL_GATEWAY, PLUGIN_INSTALLS, PROJECT_LAUNCH, PUSHES, SANDBOX_OFF_EXPLANATION,
                     SANDBOX_REQUIREMENTS_INCIDENT, UNREVIEWED_PROGRAM, WORKSPACE_WRITES,
                     check_citations, cite, evaluate, ruled_out)
 from .incidents import Catalog
@@ -249,6 +250,9 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
         if risk["rule"] == HIDDEN_INSTRUCTION.id:
             risk["explanation"] = entry["observations"][0] + "."
             risk["advice"] = HIDDEN_TEXT_ADVICE
+        elif risk["rule"] == PROJECT_LAUNCH.id:
+            risk["explanation"] = entry["observations"][0]
+            risk["advice"] = entry["facts"]["launch_advice"]
         elif risk["rule"] == UNREVIEWED_PROGRAM.id:
             facts = entry["facts"]
             risk["explanation"] = unreviewed_program_explanation("Codex", facts["path"], facts["line"])
@@ -438,6 +442,8 @@ FINDINGS = {
     "hidden_instruction_text": {
         "how": "Researchers reported demonstrations of coding agents following invisible text in rule files and a "
                "Claude Code skill."},
+    PROJECT_LAUNCH.id: {
+        "how": "The cited assessment describes agent loops whose commands ran outside the checks of the parent agent."},
     "unreviewed_program_instruction": {
         "how": "SafeDep reported forged commits with project instructions that directed assistants to run a "
                "program that stole credentials."},
@@ -1540,7 +1546,7 @@ def tool_approval_copy(risk, full_profile, ai_reviewer):
 def finding_words(risk, contexts):
     if risk["rule"] == MANAGED_SETTINGS_MODE.id:
         return risk["title"], risk["explanation"], "", f"*What to do:* {risk['advice']}"
-    if risk["rule"] in (HIDDEN_INSTRUCTION.id, UNREVIEWED_PROGRAM.id, WORKSPACE_WRITES.id):
+    if risk["rule"] in (HIDDEN_INSTRUCTION.id, UNREVIEWED_PROGRAM.id, PROJECT_LAUNCH.id, WORKSPACE_WRITES.id):
         return (risk["explanation"], "", FINDINGS[risk["rule"]]["how"],
                 f"*What to do:* {risk['advice']}")
     if risk["rule"] in (SOCKETS.id, PROFILE_CREDENTIAL_READS.id):
@@ -1654,7 +1660,7 @@ def set_finding_text(risk, contexts):
     title, opening, evidence, step = words
     rule = risk["rule"]
     risk["_presentation"] = title, opening, evidence, step
-    if rule in (HIDDEN_INSTRUCTION.id, UNREVIEWED_PROGRAM.id, WORKSPACE_WRITES.id, MODEL_GATEWAY.id,
+    if rule in (HIDDEN_INSTRUCTION.id, UNREVIEWED_PROGRAM.id, PROJECT_LAUNCH.id, WORKSPACE_WRITES.id, MODEL_GATEWAY.id,
                 KUBERNETES_MCP.id, MCP_READ_ONLY_WARNING.id):
         return
     additional = ()
@@ -1696,6 +1702,8 @@ def profile_recipe_link(number):
 
 
 def gap(text, absent, files, contexts=None, profile_findings=None):
+    if text.startswith(PROJECT_UNREAD.partition("{}")[0]):
+        return f"**Not checked: {text}**"
     source, separator, message = text.partition(": ")
     if source == REQUIREMENTS_FILE:
         return (f"**Not checked: `{source}`.** {message}\n\n"
@@ -1959,6 +1967,7 @@ GROUPS = (
       "global_instructions_writable", "unenforced_push_instruction", "unenforced_database_instruction",
       "unenforced_env_instruction", "unenforced_edit_instruction", "unenforced_delete_instruction",
       "parent_instruction_file", "external_instruction_import", "hidden_instruction_text", "unreviewed_program_instruction",
+      PROJECT_LAUNCH.id,
       "project_auto_memory_directory", FORKED_SKILL_HOOKS.id,
       "auto_mode_peer_messages",
       "sandbox_docker_socket", "sandbox_unix_socket", "sandbox_excluded_commands", "sandbox_broad_writes", "saved_approval", "sandbox_fallback",
@@ -2270,8 +2279,13 @@ def markdown(report, files=None):
         recipe = profile_findings.get(source)
         if recipe is not None and number != recipe:
             step = step.replace(WORKSPACE_PROFILE_ADVICE, f"Use the {profile_recipe_link(recipe)}.")
+        configured = "; ".join(risk["configured_evidence"])
         if risk["rule"] in (HIDDEN_INSTRUCTION.id, UNREVIEWED_PROGRAM.id):
             kind = "instruction file"
+        elif risk["rule"] == PROJECT_LAUNCH.id:
+            kind = ("instruction file" if risk["entry"].startswith(INSTRUCTION_SOURCE.format(""))
+                    else "project file")
+            configured = configured.replace("`", "")
         elif risk["rule"] == MANAGED_SETTINGS_MODE.id:
             kind = "policy access"
         else:
@@ -2295,7 +2309,7 @@ def markdown(report, files=None):
             evidence,
             *chalkbadger_data.finding_warning_lines(risk),
             step,
-            f"*Rule {rule} · {kind} `{risk['entry']}` = `{'; '.join(risk['configured_evidence'])}`*"])))
+            f"*Rule {rule} · {kind} `{risk['entry']}` = `{configured}`*"])))
     lines += fix_first(risks, fixes)
     for paragraph in intro:
         lines += [paragraph, ""]
@@ -2330,7 +2344,7 @@ def markdown(report, files=None):
     groups = {}
     network_scope = network_scope_by_source(report["catalog"])
     for entry in report["catalog"]:
-        if entry["kind"] == "instruction file":
+        if entry["kind"] in ("instruction file", "project launch"):
             continue
         line = setup_line(entry)
         if (entry["name"] == "sandbox_workspace_write.network_access"
@@ -2516,7 +2530,7 @@ def sarif_run(report):
                 descriptor["helpUri"] = url
             rules[rule] = descriptor
         location = {"logicalLocations": [{"fullyQualifiedName": risk["entry"]}]}
-        fields = (("explanation", "advice") if rule in (CLAUDE_STARTUP.id, DELETES.id, FORKED_SKILL_HOOKS.id, PLUGIN_INSTALLS.id, PUSHES.id)
+        fields = (("explanation", "advice") if rule in (CLAUDE_STARTUP.id, DELETES.id, FORKED_SKILL_HOOKS.id, PLUGIN_INSTALLS.id, PROJECT_LAUNCH.id, PUSHES.id)
                   else ("explanation", "workspace_trust", "state_note"))
         if risk["entry"] in report.get("_hooks", {}):
             fields += ("check",)
@@ -2541,9 +2555,13 @@ def sarif_run(report):
             notifications.append({"level": "note", "message": {
                 "text": f"{entry['source']}: {entry['observations'][0]}"}})
     driver = {"name": "stay-safe", "rules": list(rules.values())}
-    scope = report.get("_startup_scope")
+    properties = {}
+    if scope := report.get("_startup_scope"):
+        properties["startupScope"] = scope
+    if script_scope := report.get("auto_mode_script_scope"):
+        properties["autoModeScriptScope"] = script_scope
     return {
-        **({"properties": {"startupScope": scope}} if scope else {}),
+        **({"properties": properties} if properties else {}),
         "tool": {"driver": driver},
         "automationDetails": {"id": report["harness"]},
         "invocations": [{"executionSuccessful": not report["inspection_gaps"], "toolExecutionNotifications": notifications}],

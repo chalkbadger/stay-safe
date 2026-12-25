@@ -13,6 +13,7 @@ from .claude import (
 from .instructions import (
     HIDDEN_TEXT_ADVICE, INSTRUCTION_SOURCE, OTHER_INSTRUCTIONS, unreviewed_program_explanation,
 )
+from .project_launches import AUTO_SCRIPT_SCOPE, SCRIPT_ALLOWANCE, launch_entries
 from .provenance import (
     fingerprints, GAP, identify, MCP_READ_ONLY_CATALOG, read_catalog, REPOSITORY, source_link,
 )
@@ -21,7 +22,7 @@ from .rules import (
     EXCLUDED_COMMANDS, EXTERNAL_IMPORT, FALLBACK, FORKED_SKILL_HOOKS, GLOBAL_INSTRUCTIONS, GOAL_INCIDENT, HIDDEN_INSTRUCTION,
     HOSTS, INSTRUCTED_DATABASE, INSTRUCTED_DELETES, INSTRUCTED_EDITS, INSTRUCTED_ENV_READS,
     INSTRUCTED_NETWORK, INSTRUCTED_PUSHES, KUBERNETES_MCP, MANAGED_SETTINGS_MODE, MCP_READ_ONLY_WARNING,
-    MODEL_GATEWAY, PARENT_INSTRUCTION, PEERS, PLUGIN_INSTALLS, PROCESSES, PROJECT_MEMORY, PUSHES,
+    MODEL_GATEWAY, PARENT_INSTRUCTION, PEERS, PLUGIN_INSTALLS, PROCESSES, PROJECT_LAUNCH, PROJECT_MEMORY, PUSHES,
     RELIANCE_INCIDENTS, SHELL_PREFIX, SOCKETS, UNIX_SOCKET, UNREVIEWED_PROGRAM,
 )
 from .claude_report_connections import (
@@ -77,8 +78,8 @@ AUTO_MCP_ADVICE = ("In auto mode, the classifier can approve MCP write tools wit
 
 def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=None, cloud=False,
             plugin_home=None, mcp_files=(), hosted=False, instructions=(), account_file=None,
-            has_local=False, memory_project=None, unloaded_settings=(), skill_entries=()):
-    entries, gaps, sources_read = list(skill_entries), list(gaps), []
+            has_local=False, memory_project=None, unloaded_settings=(), skill_entries=(), project_entries=()):
+    entries, gaps, sources_read = [*project_entries, *skill_entries], list(gaps), []
     http_inputs = claude.HttpHookInputs()
     project_unread = PROJECT_FOLDER_GAP in gaps
     scopes = list(scopes) + [None] * (len(paths) - len(scopes))
@@ -190,6 +191,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             entries.append({"id": f"{source}:hidden-{index}", "source": source, "name": "hidden text",
                             "kind": "instruction file", "observations": [label.replace("`", "") + " contains hidden text"],
                             "facts": {HIDDEN_INSTRUCTION.id: True, "label": label}})
+        entries.extend(launch_entries(source, name, record.launches, instruction=True))
         for line in record.unreviewed_programs:
             entries.append({"id": f"{source}:unreviewed-program-{line}", "source": source, "name": "unreviewed program",
                             "kind": "instruction file", "observations": [f"line {line} asks Claude to skip review"],
@@ -304,6 +306,13 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     if not discovered:
         built_in_auto = tuple(source for source in mode_omissions if f"{source}: {DISABLE_AUTO_GAP}" not in gaps)
         risks += selected_default_risks(by_id, gaps, competing_rules, built_in_auto)
+    explicit_auto = any(
+        entry["name"] == "permissions.defaultMode" and entry["observations"] == ["auto"]
+        and source_scopes.get(entry["source"]) != "project"
+        and not any(gap == f"{entry['source']}: {DISABLE_AUTO_GAP}" or
+                    (discovered and gap.endswith(": " + DISABLE_AUTO_GAP)) for gap in gaps)
+        for entry in by_id.values()
+    )
     sandbox_snapshots = known_sandbox_snapshots(discovered_files, sources_read, by_id, gaps, project_unread)
     hook_coverage(by_id, monitor_permissions, gaps, source_scopes, discovered, cloud, built_in_auto,
                   sandbox_snapshots, sources_read)
@@ -382,6 +391,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         elif risk["rule"] == HIDDEN_INSTRUCTION.id:
             risk["explanation"] = f"{entry['facts']['label']} contains hidden text."
             risk["advice"] = HIDDEN_TEXT_ADVICE
+        elif risk["rule"] == PROJECT_LAUNCH.id:
+            risk["explanation"] = entry["observations"][0]
+            risk["advice"] = entry["facts"]["launch_advice"]
         elif risk["rule"] == UNREVIEWED_PROGRAM.id:
             name = instruction_files[entry["source"]]
             risk["explanation"] = unreviewed_program_explanation("Claude", name, entry["facts"]["line"])
@@ -462,6 +474,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             blocked = blocked_allowance(risk)
             risk["explanation"] += competing_rule_note(entry["source"], competing_rules, discovered,
                                                        blocked, elsewhere[0] if elsewhere else None)
+            if entry["facts"].get("script_runner") and not (blocked or elsewhere):
+                risk["explanation"] += " " + SCRIPT_ALLOWANCE
             if (source_scopes.get(entry["source"]) == "user" and "program: npm" in risk["configured_evidence"]
                     and not blocked):
                 risk["explanation"] += (" If this rule allows an npm command that runs a project script, "
@@ -763,6 +777,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                        for entry in entries if entry["kind"] == "hook"},
             "risks": risks, "grouped_changes": changes, "incident_status": INCIDENT_STATUS,
             "incident_links": links, "inspection_gaps": gaps, **({"gap_notes": gap_notes} if gap_notes else {}),
+            **({"auto_mode_script_scope": AUTO_SCRIPT_SCOPE} if explicit_auto or discovered_auto else {}),
             **({"gap_advice": gap_advice} if gap_advice else {}),
             **({"managed_policy": managed_policy} if managed_policy else {})}
 
@@ -797,13 +812,15 @@ def markdown(report, files=None):
     from .report import PLACE, count, made_by, mcp_server_tests_markdown, mcp_server_withholding_markdown, ordered
     files = {source: path for source, path in (files or {}).items() if path is not None}
     risks, gaps = ordered(report["risks"]), report["inspection_gaps"]
+    script_scope = report.get("auto_mode_script_scope")
+    not_checked = len(gaps) + bool(script_scope)
     sources = report["sources_read"]
     settings = [source for source in sources if source.startswith("settings-") or source == claude.MANAGED_SETTINGS_SOURCE]
     multiple_settings = len(settings) > 1
     assessed = bool(sources or risks)
     if assessed:
         lines = [f"# {HARNESS} configuration diagnostic", "",
-                 f"{count(len(risks), 'finding', 'findings')}, {count(len(gaps), 'thing', 'things')} not checked.", ""]
+                 f"{count(len(risks), 'finding', 'findings')}, {count(not_checked, 'thing', 'things')} not checked.", ""]
     else:
         lines = [f"# {HARNESS}: not assessed.", ""]
     after_counts = len(lines)
@@ -889,12 +906,17 @@ def markdown(report, files=None):
             kind = "permission mode" if risk["entry"] == claude_startup.LIVE_BYPASS else "start-up option"
         elif risk["rule"] in (MANAGED_SETTINGS_MODE.id, *WINDOWS_MANAGED_RULES):
             kind = "policy access"
+        configured = "; ".join(risk["configured_evidence"])
+        if risk["rule"] == PROJECT_LAUNCH.id:
+            if kind == "setting":
+                kind = "project file"
+            configured = configured.replace("`", "")
         lead = lead.strip()
         blocks.append("\n\n".join([
             f"### {HARNESS} finding {number}", *filter(None, (lead, evidence)),
             *chalkbadger_data.finding_warning_lines(risk), step,
             f"*Rule {rule} · {kind} "
-            f"`{risk['entry']}` = `{'; '.join(risk['configured_evidence'])}`*"]))
+            f"`{risk['entry']}` = `{configured}`*"]))
     overview = []
     title_counts = {}
     for title in titles:
@@ -931,8 +953,8 @@ def markdown(report, files=None):
                                                                 selected=report.get("_discovered") is False),
                                             *overview,
                                             *change_lines]
-    if gaps:
-        lines += [f"{count(len(gaps), 'thing', 'things')} not checked: see [Not checked]"
+    if not_checked:
+        lines += [f"{count(not_checked, 'thing', 'things')} not checked: see [Not checked]"
                   f"(#{heading_id(f'{HARNESS} not checked')}).", ""]
     if risks:
         lines += [f"## {HARNESS} findings", ""]
@@ -951,8 +973,10 @@ def markdown(report, files=None):
         lines += [NOT_CHECKED, "", "\n\n---\n\n".join(gap_details), ""]
         if advice := report.get("_local_copy_advice"):
             lines += [advice["markdown"], ""]
-    else:
+    elif not script_scope:
         lines += ["stay-safe checked every Claude Code setting it supports in the files it read.", ""]
+    if script_scope:
+        lines += ["### Scripts started in auto mode", "", script_scope, ""]
     lines += [f"## {HARNESS} setup", ""]
     if unloaded := report.get("unloaded_parent_settings"):
         lines += [unloaded, ""]
@@ -977,6 +1001,8 @@ def markdown(report, files=None):
     groups = {}
     mcp_scope = sandbox_mcp_scope(report["catalog"])
     for entry in report["catalog"]:
+        if entry["name"] == "agent launch":
+            continue
         if entry["source"] == "environment" and entry["name"] == claude.MEMORY_DISABLE_ENV:
             continue
         if "managed_policy" in report and entry["source"] == claude.MANAGED_SETTINGS_SOURCE:

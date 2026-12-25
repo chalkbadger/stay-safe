@@ -8,7 +8,8 @@ import sys
 from . import chalkbadger_data, claude_report, claude_skills, claude_startup
 from .codex import REQUIREMENTS_FILE, codex_home_override, public_name, read_system_requirements, user_home
 from .git_objects import metadata
-from .instructions import read_instructions
+from .instructions import read_instruction, read_instructions
+from .project_launches import project_launches
 from .report import count, inspect, render_all, report_problems
 from .repo_locations import index_entries
 from .save import NAME, save
@@ -423,7 +424,7 @@ def claude_instructions():
         start = Path(".").resolve(strict=True)
     except (OSError, RuntimeError):
         read, gaps = read_instructions(Path("."), None, None)
-        return read, [*gaps, "Parent instruction files: stay-safe couldn't determine the starting folder. Imports were not checked."], None
+        return read, [*gaps, "Parent instruction files: stay-safe couldn't determine the starting folder. Imports were not checked."], None, []
     home = user_home()
     if home is not None:
         try:
@@ -440,7 +441,12 @@ def claude_instructions():
     read, gaps = read_instructions(start, project, home)
     if project is None and any(record.name.startswith("../") for record in read):
         gaps.append("Parent instruction files: stay-safe couldn't determine which files are above the Git project.")
-    return read, gaps, memory_project
+    launches = []
+    if memory_project is not None:
+        prefix = "../" * len(start.relative_to(memory_project).parts)
+        launches, missing = project_launches(memory_project, prefix, read_instruction)
+        gaps.extend(missing)
+    return read, gaps, memory_project, launches
 
 
 def claude_run(home, label, status, path, local_gaps, project_gap, required, has_mcp=False, has_local=False,
@@ -463,14 +469,14 @@ def claude_run(home, label, status, path, local_gaps, project_gap, required, has
     gaps.extend(unchecked)
     unloaded, unchecked = unloaded_parent_settings(home, root_gap, root)
     gaps.extend(unchecked)
-    instructions, unchecked, memory_project = claude_instructions()
+    instructions, unchecked, memory_project, launches = claude_instructions()
     gaps.extend(unchecked)
     mcp_files = [(claude_report.MCP_FILE, Path(claude_report.MCP_FILE))] if has_mcp else []
     return claude_report.inspect(paths, discovered=True, scopes=scopes, gaps=gaps, discovered_files=files,
                                  plugin_home=(home if status == "directory" else None, label),
                                  mcp_files=mcp_files + parents, instructions=instructions, account_file=account_file(home),
                                  has_local=has_local, memory_project=memory_project,
-                                 unloaded_settings=unloaded, skill_entries=skill_entries), files
+                                 unloaded_settings=unloaded, skill_entries=skill_entries, project_entries=launches), files
 
 
 def claude_skill_roots(home=None):
@@ -664,16 +670,18 @@ def closing_line(runs, format_name):
     for result, _ in runs:
         found = result["inspection_gaps"]
         if result["harness"] == claude_report.HARNESS:
-            missed = found
+            renders_text = format_name in (None, "markdown")
+            script_note = renders_text and bool(result.get("auto_mode_script_scope"))
+            missed = len(found) + script_note
             heading = f"{claude_report.HARNESS} not checked"
         else:
-            missed = report_problems(found)[1]
+            missed = len(report_problems(found)[1])
             heading = "Not checked"
-        if len(missed) < len(found):
-            problems += len(found) - len(missed)
+        if missed < len(found):
+            problems += len(found) - missed
             places.append("Problems in your config file")
         if missed:
-            unchecked += len(missed)
+            unchecked += missed
             places.append(heading)
     parts = []
     if problems:

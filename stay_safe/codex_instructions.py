@@ -1,8 +1,9 @@
 from pathlib import Path
 import stat
 
-from .instructions import (INSTRUCTION_SOURCE, INSTRUCTION_UNREAD, hidden_text, read_instruction, recognize,
+from .instructions import (FENCE, LIST_ITEM, INSTRUCTION_SOURCE, INSTRUCTION_UNREAD, hidden_text, read_instruction, recognize,
                            unreviewed_program_lines)
+from .project_launches import instruction_launches, launch_entries, project_launches
 from .rules import HIDDEN_INSTRUCTION, INSTRUCTED_NETWORK, UNREVIEWED_PROGRAM
 
 OVERRIDE = "AGENTS.override.md"
@@ -73,12 +74,7 @@ def budget_gap(label, name):
             "because the default 32 KiB budget ran out.")
 
 
-def project_documents(skipped, gaps):
-    try:
-        folders = list(project_folders())
-    except OSError:
-        gaps.append("Project instructions weren't checked because stay-safe couldn't locate the repository root.")
-        return []
+def project_documents(folders, skipped, gaps):
     documents, used = [], 0
     for index, folder in enumerate(folders):
         if index == len(folders) - 1:
@@ -137,10 +133,19 @@ def inspect(home, settings):
     skipped, gaps, risks, entries = [], [], [], []
     documents = home_document(home, skipped, gaps)
     limits = project_document_gaps(settings)
-    if limits:
-        gaps.extend(limits)
-    else:
-        documents.extend(project_documents(skipped, gaps))
+    gaps.extend(limits)
+    try:
+        folders = list(project_folders())
+    except (OSError, RuntimeError):
+        gaps.append("Project instructions weren't checked because stay-safe couldn't locate the repository root.")
+        folders = []
+    if folders:
+        if not limits:
+            documents.extend(project_documents(folders, skipped, gaps))
+        prefix = "../" * (len(folders) - 1)
+        found, missing = project_launches(folders[0], prefix, read_instruction)
+        entries.extend(found)
+        gaps.extend(missing)
 
     for position, (label, text, path) in enumerate(documents, 1):
         source = INSTRUCTION_SOURCE.format(position)
@@ -149,6 +154,9 @@ def inspect(home, settings):
                             "kind": "instruction file", "observations": [f"{label} contains hidden text"],
                             "facts": {HIDDEN_INSTRUCTION.id: True}})
         if path is not None:
+            if path.endswith(DEFAULT):
+                entries.extend(launch_entries(source, path, instruction_launches(text, FENCE, LIST_ITEM),
+                                              instruction=True))
             for line in unreviewed_program_lines(text):
                 entries.append({"id": f"{source}:unreviewed-program-{line}", "source": source,
                                 "name": "unreviewed program", "kind": "instruction file",

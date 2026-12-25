@@ -204,6 +204,10 @@ UNREVIEWED_PROGRAM = Rule("unreviewed_program_instruction",
                           ("injection-c1edfa",))
 
 
+PROJECT_LAUNCH = Rule("project_checks_off_launch",
+                      "A project file requests an agent launch with checks off.", ("monitor-1b7b58",))
+
+
 FORKED_SKILL_HOOKS = Rule(
     "forked_skill_hooks",
     "Claude Code 2.1.357 was reported to skip hooks in a skill's frontmatter when it runs with `context: fork`.",
@@ -298,6 +302,7 @@ RULES = (
     EXTERNAL_IMPORT,
     HIDDEN_INSTRUCTION,
     UNREVIEWED_PROGRAM,
+    PROJECT_LAUNCH,
     FORKED_SKILL_HOOKS,
     PROJECT_MEMORY,
     PEERS,
