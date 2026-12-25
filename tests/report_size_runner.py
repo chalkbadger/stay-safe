@@ -16,7 +16,7 @@ def main():
 
     with TemporaryDirectory(prefix="stay-safe-report-size-") as cache:
         def measure_with_warm_bytecode(checkout, fixtures):
-            warm_scan_bytecode(checkout, cache)
+            warm_scan_bytecode(checkout.resolve(), cache)
             return measure_all(checkout, fixtures)
 
         with patch.dict(os.environ, PYTHONPYCACHEPREFIX=cache, PYTHONDONTWRITEBYTECODE="1"):

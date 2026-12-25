@@ -27,7 +27,7 @@ def run_report_size(checkout, *args):
 
 
 class ReportSizeTests(unittest.TestCase):
-    # Why: #1234, #1239, #1407, #1423
+    # Why: #1234, #1239, #1407
     def test_reports_all_fixture_metrics_and_totals_with_optional_base_differences(self):
         script = ROOT / "scripts" / "report_size.py"
         self.assertTrue(script.is_file(), "The report-size command is missing")
@@ -42,7 +42,10 @@ class ReportSizeTests(unittest.TestCase):
         for compare in (False, True):
             with self.subTest(compare=compare):
                 args = ["--base", "HEAD"] if compare else []
-                result = run_report_size(ROOT, *args)
+                result = subprocess.run(
+                    [sys.executable, str(script), *args], cwd=ROOT,
+                    capture_output=True, encoding="utf-8", timeout=60,
+                )
                 self.assertEqual(result.returncode, 0, result.stderr)
                 rows = [
                     [cell.strip() for cell in line.strip("|").split("|")]
