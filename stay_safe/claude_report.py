@@ -65,7 +65,7 @@ from .claude_report_sandbox import (
 from .claude_report_configuration import (
     auto_continue, auto_memory, background_bypass_risk, CLOUD_CONTEXT, CLOUD_SCOPE, COMPUTER_USE_ADVICE, computer_use_headline,
     explain_workspace_trust, gap_blocks, INHERITED_CREDENTIALS_INCIDENT, managed_access_risk,
-    MANAGED_HELPER_LIMIT, managed_policy_markdown, managed_policy_report, MANAGED_POLICY_SCOPE,
+    MANAGED_HELPER_LIMIT, managed_policy_markdown, managed_policy_report, managed_settings_readers, MANAGED_POLICY_SCOPE,
     MCP_HIGHER_PARENTS_UNCHECKED, MCP_PARENT_GAP, MCP_PARENT_UNCHECKED, MCP_PARENTS_UNKNOWN,
     memory_destination, named_gap, NO_SETTINGS_READ, NOT_CHECKED, parent_note, PEER_DELIVERY,
     PEER_HOLD_ADVICE, PROJECT_BYPASS, PROJECT_BYPASS_VERSION, project_memory_finding, PROJECT_SETTINGS_NOTE, sandbox_mcp_scope,
@@ -248,6 +248,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     read_note = [OTHER_INSTRUCTIONS.format(series(names, " and "), "it asks" if len(names) == 1 else "they ask")
                  ] if names else []
     documents, resolution = [], None
+    managed_bypass_path = None
     opened = {}
     windows_paths = claude.windows_managed_paths() if discovered and not cloud else None
     windows_policy = windows_paths is not None
@@ -259,6 +260,16 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         else:
             documents = claude.read_managed_documents(folder, claude.MANAGED_PROFILE_PATHS.get(sys.platform), opened=opened)
         resolution = claude.resolve_managed_policy(documents, windows=windows_policy)
+        managed_readers = managed_settings_readers(resolution)
+        for path, reader in reversed(managed_readers.items()):
+            entries.extend(reader.entries)
+            gaps.extend(sorted(reader.gaps))
+            sources_read.append(reader.source)
+            source_scopes[reader.source] = "managed"
+            if discovered_files is not None:
+                discovered_files[reader.source] = path
+            if any(entry["name"] == f"permissions.{claude.BYPASS_DISABLE}" for entry in reader.entries):
+                managed_bypass_path = path
         if (lock_source := resolution.hook_lock_source()) is not None:
             exempt_plugins = resolution.force_enabled_plugins()
             for entry in entries:
@@ -431,7 +442,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             risk["explanation"] = f"{entry['facts']['label']} contains hidden text."
             risk["advice"] = HIDDEN_TEXT_ADVICE
         elif risk["rule"] == PROJECT_LAUNCH.id:
-            describe_launch(risk, entry, user_bypass_disabled=user_bypass_disabled)
+            describe_launch(risk, entry, user_bypass_disabled=user_bypass_disabled,
+                            managed_bypass_path=managed_bypass_path)
         elif risk["rule"] == UNREVIEWED_PROGRAM.id:
             name = instruction_files[entry["source"]]
             risk["explanation"] = unreviewed_program_explanation("Claude", name, entry["facts"]["line"])
@@ -945,7 +957,17 @@ def markdown(report, files=None, *, launch_context=None):
     sandbox_edits = {edit["file"] for edit in report["grouped_changes"]["edits"] if edit["setting"] == "sandbox"}
     sandbox_paragraphs = [label for label, source in sandbox_off
                           if source not in sandbox_edits and (source is not None or not sandbox_edits)]
+    managed_sandbox_off = next((entry.get("configured_in") for entry in report["catalog"]
+                                if entry["name"] == "sandbox.enabled" and entry.get("configured_in")
+                                and entry["observations"] == ["false"]), None)
     for number, source in enumerate(sandbox_paragraphs):
+        note = f" {WINDOWS_SANDBOX}" if windows and number == 0 else ""
+        if managed_sandbox_off:
+            action = "" if any(risk["rule"] == READS for risk in risks) else (
+                " Ask your administrator to set `sandbox.enabled` to `true`.")
+            lines += [f"Managed policy in `{managed_sandbox_off}` leaves the Bash sandbox off as configured."
+                      f"{action}{note}", ""]
+            continue
         if source is not None:
             subject = f"`{source}` leaves"
         elif multiple_settings:
@@ -953,7 +975,6 @@ def markdown(report, files=None, *, launch_context=None):
             subject = f"The settings in {names} leave"
         else:
             subject = "These settings leave"
-        note = f" {WINDOWS_SANDBOX}" if windows and number == 0 else ""
         lines += [f"{subject} the Bash sandbox off. If a command runs, this sandbox won't limit which files it can change. "
                   f"To enable the Bash sandbox, set `sandbox.enabled` to `true`.{note}", ""]
     for sentence in report.get("_sandbox_reads", []):
@@ -1178,7 +1199,8 @@ def markdown(report, files=None, *, launch_context=None):
             continue
         if entry["source"] == "environment" and entry["name"] == claude.MEMORY_DISABLE_ENV:
             continue
-        if "managed_policy" in report and entry["source"] == claude.MANAGED_SETTINGS_SOURCE:
+        if "managed_policy" in report and (entry["source"] == claude.MANAGED_SETTINGS_SOURCE
+                                           or entry.get("configured_in")):
             continue
         group = groups.setdefault(entry["source"], [])
         line = setup_line(entry, files, cloud, report)
@@ -1237,7 +1259,7 @@ def markdown(report, files=None, *, launch_context=None):
     lines.extend(mcp_server_withholding_markdown(report))
     lines.extend(mcp_server_tests_markdown(report))
     if report.get("managed_policy"):
-        lines.extend(managed_policy_markdown(report["managed_policy"]))
+        lines.extend(managed_policy_markdown(report["managed_policy"], report["catalog"]))
     revision = report["provenance"]["source_revision"]
     meanings = source_link(revision, "harnesses/claude-code.md")
     lines += [f"## {HARNESS} sources", "",

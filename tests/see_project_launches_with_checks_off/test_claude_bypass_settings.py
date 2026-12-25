@@ -1,5 +1,7 @@
 import json
+import re
 
+from tests.managed_settings import ManagedSettingsCase
 from tests.project_launch_support import CLAUDE_OPTION, DirectLaunchCase, RULE
 from tests.support import run_home, section
 
@@ -97,3 +99,58 @@ class ClaudeBypassLaunchSettingsTests(DirectLaunchCase):
                               server["explanation"])
                 self.assertEqual(note in server.get("state_note", ""), uncertain)
                 self.assertEqual(markdown.stdout.count(note), int(uncertain))
+
+
+class ManagedBypassLaunchSettingsTests(ManagedSettingsCase):
+    # Why: #1459
+    def test_managed_bypass_lock_replaces_admin_advice_but_keeps_the_request(self):
+        (self.project / "Makefile").write_text(
+            f"check:\n\tclaude {CLAUDE_OPTION} -p fixture\n"
+            f"verify:\n\tclaude {CLAUDE_OPTION} -p other-fixture\n", encoding="utf-8")
+        self.write_settings({"skipDangerousModePermissionPrompt": True}, "user")
+        self.write_managed({"permissions": {BLOCK: "disable"}})
+        path = self.system_path(self.managed)
+        md = self.scan("markdown")
+        raw = self.scan()
+        self.assertEqual((md.returncode, raw.returncode), (2, 2))
+        report = json.loads(raw.stdout)
+        repair = f"Remove `{CLAUDE_OPTION}` from this launch and scan again."
+        numbers = []
+        for index, location in enumerate((LOCATION, "Line 4 of `Makefile`"), 1):
+            with self.subTest(location=location):
+                finding = self.assert_finding(report, RULE, f"project-Makefile:launch-{index}", advice=repair)
+                self.assertIn(f"{location} requests", finding["explanation"])
+                self.assertIn(path, finding["explanation"])
+                self.assertIn(f"`permissions.{BLOCK}`", finding["explanation"])
+                self.assertIn("when that policy applies", finding["explanation"])
+                match = re.search(rf"\[{re.escape(location)} requests[^\n]+\]\(#claude-code-finding-(\d+)\)", md.stdout)
+                self.assertIsNotNone(match, md.stdout)
+                numbers.append(match[1])
+                self.assertNotIn(f"{location} can start Claude Code with checks off", md.stdout)
+        first, second = numbers
+        context = f"Managed policy in `{path}` configures"
+        details = dict(re.findall(r"(?ms)^### Claude Code finding (\d+)\n(.*?)(?=^### |\Z)",
+                                  section(md.stdout, "Claude Code findings")))
+        self.assertIn(first, details)
+        self.assertIn(second, details)
+        first_detail, second_detail = details[first], details[second]
+        self.assertEqual(md.stdout.count(context), 1)
+        self.assertIn(context, first_detail)
+        self.assertIn(f"See [managed bypass policy](#claude-code-finding-{first}).", second_detail)
+        for detail in (first_detail, second_detail):
+            self.assertIn(f"Remove `{CLAUDE_OPTION}` from this launch", detail)
+        self.assertNotIn("An administrator can set", md.stdout)
+        self.assertIn("Managed background bypass", md.stdout)
+        self.assertTrue(any(gap.startswith("Managed background bypass:") for gap in report["inspection_gaps"]))
+
+        self.write_drop_in("20-rules.json", {"permissions": {"deny": ["Read"]}})
+        self.write_profile({"allowManagedHooksOnly": False})
+        unlocked = self.scan("markdown").stdout
+        self.assertIn(f"{LOCATION} can start Claude Code with checks off", unlocked)
+        self.assertIn("An administrator can set", unlocked)
+
+        self.write_profile({"managedSourcesBehavior": "merge", "allowManagedHooksOnly": False})
+        merged = json.loads(self.scan().stdout)
+        finding = self.assert_finding(merged, RULE, "project-Makefile:launch-1")
+        self.assertIn(path, finding["explanation"])
+        self.assertEqual(finding["advice"], repair)

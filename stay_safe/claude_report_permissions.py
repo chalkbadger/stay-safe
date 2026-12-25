@@ -25,7 +25,7 @@ from .claude_report_finding_text import (
     scope, SCOPED_DENY, SELECTED_READ_CHECK, WHAT, WHY,
 )
 from .claude_report_sandbox import (
-    bash_write_fixes, FILES_ON, known_sandbox_snapshots, sandbox_setting, TURN_ON, unsandboxed,
+    bash_write_fixes, FILES_ON, known_sandbox_snapshots, sandbox_setting, sandbox_switch_edit, TURN_ON, unsandboxed,
     whole_bash_deny,
 )
 
@@ -597,12 +597,16 @@ def fallback_risks(entries, gaps, discovered_files, sources_read, project_unread
         enabled, source = sandbox_setting("enabled", sources, entries, gaps)
         stops, fallback_source = sandbox_setting("failIfUnavailable", sources, entries, gaps)
         if enabled == "true" and stops in ("unset", "false"):
+            managed_edit = sandbox_switch_edit("failIfUnavailable", "true", sources, entries, gaps)
+            advice = FALLBACK_ADVICE
+            if managed_edit:
+                advice = advice.replace("set `sandbox.failIfUnavailable` to `true`", managed_edit)
             risks.append({"rule": FALLBACK.id, "entry": f"{source}:sandbox.enabled",
                           "incidents": list(FALLBACK.incidents),
                           "_settings_dependencies": [fallback_source] if stops == "false" else [],
                           "title": "Your commands run unsandboxed if the sandbox can't start.",
                           "explanation": f"Native Windows is one example. {WHY[FALLBACK.id]}",
-                          "advice": FALLBACK_ADVICE})
+                          "advice": advice, "_managed_advice": bool(managed_edit)})
     return risks
 
 
@@ -675,6 +679,25 @@ def unsandboxed_dependencies(sources, entries, gaps):
     return dependencies
 
 
+def managed_read_advice(state, sources, entries, gaps, files, user_location):
+    switches = {"enabled": "true", "allowUnsandboxedCommands": "false", "failIfUnavailable": "true"}
+    settings = {key: sandbox_setting(key, sources, entries, gaps) for key in switches}
+    if not any(source and source.startswith(claude.MANAGED_POLICY_SOURCE) for _, source in settings.values()):
+        return ""
+    needed = switches if state == "off" else ("allowUnsandboxedCommands",)
+    advice = []
+    for key in needed:
+        value, source = settings[key]
+        if value == switches[key]:
+            continue
+        step = sandbox_switch_edit(key, switches[key], sources, entries, gaps)
+        if not step:
+            location = f"`{files[source]}`" if source else user_location
+            step = f"set `sandbox.{key}` to `{switches[key]}` in {location}"
+        advice.append(step[0].upper() + step[1:] + ".")
+    return " ".join(advice)
+
+
 def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, project_unread, competing_rules,
                     mode_omissions, user_settings_location):
     user = next((source for source in discovered_files or () if scopes.get(source) == "user"), None)
@@ -728,8 +751,13 @@ def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, proje
                 if not restated:
                     notes.append(READ_CHECKS["version"])
             notes.append(READ_CHECKS.get(state, ""))
-            risks.append(read_risk(entry["id"], state, READ_MODES[mode], " ".join(filter(None, notes)),
-                                   sandbox_dependencies, project_auto))
+            risk = read_risk(entry["id"], state, READ_MODES[mode], " ".join(filter(None, notes)),
+                             sandbox_dependencies, project_auto)
+            if discovered_files and (advice := managed_read_advice(state, sources, entries, gaps, discovered_files,
+                                                                    user_settings_location)):
+                risk["advice"] = advice
+                risk["_managed_advice"] = True
+            risks.append(risk)
             if mode != "bypassPermissions":
                 processes = process_risks(entry["id"], sources, competing_rules)
                 for risk in processes:
