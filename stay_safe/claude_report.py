@@ -137,6 +137,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                                                            http_inputs)
                 entries.extend(found)
                 gaps.extend(gap for gap in missing if gap not in gaps)
+    if http_gap := claude.http_hook_allowlist_gap(entries, discovered):
+        gaps.append(http_gap)
     for entry in turned_on:
         if not entry["facts"].get("install_folder"):
             coverage.unread_plugin(entry["facts"]["plugin"])
@@ -963,7 +965,8 @@ def markdown(report, files=None):
             group.append("- On macOS, sandboxed commands may still be able to script other apps through Apple Events, "
                          "even with `sandbox.allowAppleEvents` set to `false`.")
         if "state_note" in entry:
-            group.append(f"  - {entry['state_note']}")
+            prefix = "\n  " if "\n  - " in line else "  - "
+            group.append(f"{prefix}{entry['state_note']}")
         groups[entry["source"]] += effect_entries(entry, report.get("_hooks", {}), files, report)
     if note := report.get("project_settings_note"):
         message = note["message"].replace("~/.claude/settings.json", "`~/.claude/settings.json`")

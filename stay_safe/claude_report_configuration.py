@@ -690,6 +690,8 @@ PLUGIN_OWN_GAPS = tuple(text.partition("{0}")[0] for text in (
     PLUGIN_HOOKS_UNREAD, PLUGIN_NO_WRAPPER, PLUGIN_MODULES, PLUGIN_MANIFEST_HOOKS, PLUGIN_MANIFEST_UNREAD,
     PLUGIN_MANIFEST_MCP, PLUGIN_MCP_UNREAD, PLUGIN_MANIFEST_MONITORS, PLUGIN_MONITORS_UNREAD, PLUGIN_MONITORS_MANIFEST_UNREAD,
     PLUGIN_MONITOR_ENTRY, PLUGIN_BIN_UNREAD))
+ALL_HTTP_BLOCKED, SOME_HTTP_BLOCKED = (template.partition("{}")[0] for template in
+                                     (claude.UNREAD_HTTP_LIST, claude.PARTIAL_HTTP_LIST))
 
 
 def gap(text, files, entries, gaps):
@@ -710,10 +712,11 @@ def gap(text, files, entries, gaps):
     elif message.startswith(AUTO_MODE_GAP):
         lead, step = GAPS[AUTO_MODE_GAP]
         lead_step = lead, step + message.removeprefix(AUTO_MODE_GAP)
-    elif message.startswith(claude.UNREAD_HTTP_LIST.partition("{}")[0]):
+    elif message.startswith((ALL_HTTP_BLOCKED, SOME_HTTP_BLOCKED)):
         detail = message.replace("allowedHttpHookUrls", "`allowedHttpHookUrls`").replace(
             ".claude/settings.local.json", "`.claude/settings.local.json`").replace("--settings", "`--settings`")
-        lead_step = (f"**Not checked: whether HTTP hooks stay blocked.** {detail}",
+        hooks = "those HTTP hooks" if message.startswith(SOME_HTTP_BLOCKED) else "HTTP hooks"
+        lead_step = (f"**Not checked: whether {hooks} stay blocked.** {detail}",
                      "Look for `allowedHttpHookUrls` in those settings.")
     elif message.startswith(JSON_STOPPED):
         lead_step = (f"**stay-safe couldn't read this file.** {message}", "Check the syntax around that line and run again.")
@@ -951,6 +954,12 @@ def setup_line(entry, files, cloud=False, report=None):
                        re.sub(r"((?:sandbox|permissions)(?:\.\w+)+)", r"`\1`", o) if o.startswith(EXCEPTIONS) else
                        o.removeprefix("tool: ").replace(claude.HTTP_LIST_BLOCK, WORDS[claude.HTTP_LIST_BLOCK]))
              for o in entry["observations"]]
+    if entry["name"] == "hooks.http" and any(word.endswith(f"; {WORDS[claude.HTTP_LIST_BLOCK]}") for word in words):
+        first = len(claude.HEADS["http"])
+        end = first + len(report["_hooks"][entry["id"]]["handlers"])
+        summary = ", ".join(words[:first] + words[end:])
+        locations = "\n".join(f"  - {word}" for word in words[first:end])
+        return f"- `hooks.http`: {summary}\n{locations}"
     if entry["name"] == "autoMode" or keys[0] == "autoMode" and keys[1] in AUTO_MODE_LISTS:
         return f"- `{entry['name']}`: {' '.join(words)}"
     if keys[:2] == ["permissions", "deny"]:

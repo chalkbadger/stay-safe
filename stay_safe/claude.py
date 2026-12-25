@@ -1093,6 +1093,8 @@ UNREAD_ENABLE = ("disableAllHooks turns off the hooks found, but .claude/setting
                  "--settings were not read and could turn them back on.")
 UNREAD_HTTP_LIST = ("allowedHttpHookUrls blocks HTTP hooks in the settings checked, but other settings that stay-safe "
                     "didn't combine with these could add patterns: {}.")
+PARTIAL_HTTP_LIST = ("allowedHttpHookUrls blocks some HTTP hooks in the settings checked. See Setup for their locations. "
+                     "Other settings that stay-safe didn't combine with these could add patterns: {}.")
 OTHER_HTTP_LISTS = ".claude/settings.local.json, managed settings and --settings"
 PROJECT = "project settings"
 HTTP = "HTTP hook"
@@ -2823,7 +2825,7 @@ def resolve(entries, discovered, local=False, *, http_inputs):
         if decider != entry["source"]:
             entry["observations"].append(f"overridden by {decider}")
             entry["facts"]["plugin_on"] = False
-    gaps, disabled_any, blocked_http = [], False, False
+    gaps, disabled_any = [], False
     gaps.extend(f"{source}: {UNREAD_PLUGINS_LOCAL if local else UNREAD_PLUGINS}" for source in
                 dict.fromkeys(entry["source"] for entry in plugins if entry["facts"]["plugin_on"]))
     for entry in entries:
@@ -2875,7 +2877,6 @@ def resolve(entries, discovered, local=False, *, http_inputs):
         observations = heads
         if shared_note:
             observations.append(shared_note)
-        blocked_http |= HTTP_LIST_BLOCK in list_notes
         for record, note in zip(records, list_notes):
             location = handler_note(record, disabled, blocked=note == HTTP_LIST_BLOCK)
             observations.append(f"{location}; {note}" if note and not shared_note else location)
@@ -2890,10 +2891,16 @@ def resolve(entries, discovered, local=False, *, http_inputs):
             gaps.append(f"{entry['source']}: {message}")
     if discovered and disabled_any:
         gaps.append(UNREAD_ENABLE)
-    if blocked_http:
-        other = OTHER_HTTP_LISTS if discovered else f"other user and project settings, {OTHER_HTTP_LISTS}"
-        gaps.append(UNREAD_HTTP_LIST.format(other))
     return gaps
+
+
+def http_hook_allowlist_gap(entries, discovered):
+    blocked = {record["http_blocked"] for entry in entries if entry["facts"].get("kind") == "http"
+               for record in entry["facts"]["handlers"]}
+    if True in blocked:
+        other = OTHER_HTTP_LISTS if discovered else f"other user and project settings, {OTHER_HTTP_LISTS}"
+        message = PARTIAL_HTTP_LIST if False in blocked else UNREAD_HTTP_LIST
+        return message.format(other)
 
 
 @exclude_account_files
