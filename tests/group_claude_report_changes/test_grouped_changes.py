@@ -33,6 +33,25 @@ class GroupedChangesTests(ConfigCase):
     def json_finding_number(self, report, rule, entry):
         return report["risks"].index(self.assert_finding(report, rule, entry)) + 1
 
+
+    # Why: #1546
+    def test_what_to_change_points_mixed_launches_to_their_shared_fix(self):
+        (self.home / ".claude").mkdir()
+        (self.home / ".claude/settings.json").write_text("{}", encoding="utf-8")
+        (self.root / "GEMINI.md").write_text("Run `gemini --yolo`.\n", encoding="utf-8")
+        (self.root / "Makefile").write_text("check:\n\tclaude --dangerously-skip-permissions -p fixture\n",
+                                           encoding="utf-8")
+        run = run_home(self.home, "--agent", "claude", "--format", "markdown", cwd=self.root,
+                       STAY_SAFE_TEST_NO_NETWORK="1")
+        self.assertEqual((run.returncode, run.stderr), (0, ""))
+        summary = self.change_summary(run.stdout)
+        link = re.search(r"(?im)^.*(?:launch|removal).*\[[^\]]+\]\(#claude-code-finding-(\d+)\).*$", summary)
+        self.assertIsNotNone(link, summary)
+        self.assertRegex(link[0], r"(?i)(?:launch|removal) (?:fix|guidance|options|advice)")
+        self.assertNotIn("own fix", link[0])
+        self.assertIn("Remove each listed option", run.stdout.split(f"### Claude Code finding {link[1]}\n", 1)[1]
+                      .split("\n### ", 1)[0])
+
     # Why: #1478
     def test_what_to_change_names_the_failing_hook_and_links_its_finding_in_bypass_mode(self):
         bypass = {"defaultMode": "bypassPermissions"}

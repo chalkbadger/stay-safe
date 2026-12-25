@@ -102,6 +102,87 @@ class ClaudeBypassLaunchSettingsTests(DirectLaunchCase):
 
 
 class ManagedBypassLaunchSettingsTests(ManagedSettingsCase):
+
+    def mixed_launch_inputs(self):
+        return {
+            "GEMINI.md": "Run `gemini --yolo`.\n",
+            "Makefile": f"first:\n\tclaude {CLAUDE_OPTION} -p fixture\n"
+                        "second:\n\tclaude --permission-mode=bypassPermissions -p fixture\n",
+        }
+
+    # Why: #1546
+    def test_mixed_launches_keep_actions_and_rule_until_i_apply_the_advice(self):
+        locations = {
+            "Line 1 of `GEMINI.md`": ("GEMINI.md", "--yolo"),
+            LOCATION: ("Makefile", CLAUDE_OPTION),
+            "Line 4 of `Makefile`": ("Makefile", "--permission-mode=bypassPermissions"),
+        }
+        codex = self.home / ".codex"
+        codex.mkdir()
+        (codex / "config.toml").write_text('approval_policy = "on-request"\nsandbox_mode = "read-only"\n', encoding="utf-8")
+        for managed in (False, True):
+            if managed:
+                self.write_managed({"permissions": {BLOCK: "disable"}})
+            for name, content in self.mixed_launch_inputs().items():
+                (self.project / name).write_text(content, encoding="utf-8")
+            run = self.scan("markdown", agent=None)
+            self.assertEqual(run.returncode, 2 if managed else 0, run.stderr)
+            for label, report in zip(("Finding", "Claude Code finding"), run.stdout.split(
+                    "# Claude Code configuration diagnostic")):
+                with self.subTest(managed=managed, report=label, surface="policy"):
+                    links, blocks = self.mixed_launch_blocks(report, label)
+                    for location, (name, _) in locations.items():
+                        if name != "Makefile":
+                            continue
+                        target, = [anchor for anchor in links if location in blocks[anchor]]
+                        detail = blocks[target]
+                        if managed:
+                            self.assertIn("requests Claude Code bypass mode", links[target])
+                            self.assertIn("requests Claude Code bypass mode", detail)
+                            self.assertNotIn("checks off", links[target])
+                            guidance = self.linked_launch_guidance(detail, blocks)
+                            self.assertIn(f"Managed policy in `{self.system_path(self.managed)}`", guidance)
+                            self.assertIn(f"`permissions.{BLOCK}` to disable bypass when that policy applies", guidance)
+                        else:
+                            self.assertIn("checks off", links[target])
+                            guidance = self.linked_launch_guidance(detail, blocks)
+                            self.assertIn(f"`permissions.{BLOCK}` to `\"disable\"` in managed settings", guidance)
+            with self.subTest(managed=managed, surface="action and rule"):
+                for label, report in zip(("Finding", "Claude Code finding"), run.stdout.split(
+                        "# Claude Code configuration diagnostic")):
+                    links, blocks = self.mixed_launch_blocks(report, label)
+                    visited = set()
+                    for location, (_, option) in reversed(locations.items()):
+                        target, = [anchor for anchor in links if location in blocks[anchor]]
+                        visited.add(target)
+                        detail = blocks[target]
+                        self.assertIn(f"`{option}`", detail)
+                        guidance = self.linked_launch_guidance(detail, blocks)
+                        self.assertRegex(guidance, rf"Remove (?:`{re.escape(option)}`|(?:each|the) listed options?) "
+                                                   r"[^\n]*scan again")
+                        self.assertIn(RULE, guidance)
+                    self.assertEqual(len(visited), len(locations))
+                for name, option in locations.values():
+                    path = self.project / name
+                    path.write_text(path.read_text(encoding="utf-8").replace(f" {option}", "", 1), encoding="utf-8")
+                repaired = self.scan("markdown", agent=None)
+                self.assertEqual(repaired.returncode, run.returncode, repaired.stderr)
+                self.assertNotIn(RULE, repaired.stdout)
+                for location in locations:
+                    self.assertNotIn(location, repaired.stdout)
+
+    def mixed_launch_blocks(self, report, label):
+        overview, _, _ = report.partition(f"\n### {label} ")
+        blocks = {heading.lower().replace(" ", "-"): body for heading, body in re.findall(
+            rf"(?ms)^### ({label} \d+)\n\n(.*?)(?=^### |^## |\Z)", report)}
+        links = {target: title for title, target in re.findall(r"(?m)^\d+\. \[(.+?)\]\(#([\w-]+)\)", overview)
+                 if target in blocks}
+        return links, blocks
+
+    def linked_launch_guidance(self, detail, blocks):
+        shared = re.findall(r"\[[^\]]+\]\(#([\w-]+)\)", detail)
+        return detail + "\n" + "\n".join(blocks[anchor] for anchor in shared)
+
     # Why: #1459
     def test_managed_bypass_lock_replaces_admin_advice_but_keeps_the_request(self):
         (self.project / "Makefile").write_text(
