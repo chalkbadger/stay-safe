@@ -31,6 +31,7 @@
 - [Find project scripts that request agent launches with checks off](#see_project_launches_with_checks_off-i-see-where-project-scripts-request-agent-launches-with-checks-off)
 - [See what your sandbox actually stops](#see_what_the_sandbox_stops-i-see-what-my-sandbox-actually-stops)
 - [Confirm tested Bash worktree removals](#receive_claude_code_worktree_warning-i-can-confirm-tested-bash-worktree-removals-with-the-plugin-active)
+- [See when a Codex patch targets an extra writable folder](#receive_codex_writable_root_warning-with-the-codex-plugin-active-i-see-a-warning-when-a-patch-targets-an-extra-writable-folder-outside-my-project)
 - [See what your hooks can do](#see_what_my_hooks_can_do-i-see-what-my-hooks-can-do)
 - [See what plugins and MCP servers add](#see_what_plugins_and_mcp_servers_add-i-see-what-my-plugins-and-mcp-servers-add)
 - [Ship a sourced read-only catalog](#maintain_mcp_read_only_catalog-i-can-ship-a-sourced-catalog-of-mcp-read-only-settings-and-warnings)
@@ -759,6 +760,13 @@ Tests: [test_script_allowance.py](../tests/findings_say_what_to_do/test_script_a
 
 - When I allow `npm test`, `npm run`, `make`, `python`, `python3`, `node`, `sh` or `bash` with a Bash rule, I see that the matched command can start other programs without a separate prompt. <!-- test_script_allowance.py::test_literal_runner_rules_explain_what_the_allowed_command_can_start -->
 
+### Claude Code upgrades for hook edits
+Tests: [test_claude_upgrade.py](../tests/findings_say_what_to_do/test_claude_upgrade.py)
+
+- With an affected launcher and a pre-tool hook to change, I see one upgrade target. Applying it and the hook edit clears the advisory and the hook edit advice. <!-- test_claude_upgrade.py::test_upgrade_covers_the_hook_edit_and_the_advisory_when_both_apply -->
+- Without a hook edit to make, the advisory gives its own fixed release. <!-- test_claude_upgrade.py::test_advisory_keeps_its_own_minimum_without_a_hook_change_to_make -->
+- A hook edit gets an upgrade target if my launcher is outside the advisory range and still too old for the edit. <!-- test_claude_upgrade.py::test_hook_edit_gets_an_upgrade_target_until_the_launcher_supports_it -->
+
 ### Advice on Claude Code helper commands
 Tests: [test_claude_advice.py](../tests/findings_say_what_to_do/test_claude_advice.py), [test_keep_or_change.py](../tests/findings_say_what_to_do/test_keep_or_change.py)
 
@@ -852,8 +860,9 @@ Tests: [test_scope.py](../tests/understand_inspection_limits/test_scope.py)
 Tests: [test_claude_launcher.py](../tests/understand_inspection_limits/test_claude_launcher.py)
 
 - When I move my native launcher to the first fixed release, the report names the new release and drops the warning even with the old release on disk. <!-- test_claude_launcher.py::test_switching_the_launcher_to_the_first_fixed_release_clears_the_warning -->
-- When local discovery can't establish a native launcher version, the report gives one coverage note asking me to check in my shell, with the settings counts and exit status preserved. <!-- test_claude_launcher.py::test_discovery_reports_one_coverage_note_when_the_native_launcher_version_is_unknown -->
+- When local discovery can't establish a native launcher version, the report gives one coverage note naming the skipped advisory and its fixed release, with the settings counts and exit status preserved. <!-- test_claude_launcher.py::test_discovery_reports_one_coverage_note_when_the_native_launcher_version_is_unknown -->
 - A selected settings snapshot has the same report whether I have an affected native launcher or no launcher. <!-- test_claude_launcher.py::test_selected_settings_snapshot_omits_the_launcher_check -->
+- With sandboxing on and Bash auto-approval unset, discovery uses my native launcher version to explain the default in Markdown, JSON and SARIF. Selecting the file leaves the default unchecked. <!-- test_claude_launcher.py::test_known_native_release_resolves_only_the_unset_sandbox_approval_gap -->
 
 ### What the Claude Code startup notice shows
 Tests: [test_claude_plugin_startup.py](../tests/understand_inspection_limits/test_claude_plugin_startup.py)
@@ -1294,7 +1303,8 @@ Tests: [test_env_credentials.py](../tests/see_where_commands_reach_credentials/t
 - Unrecognized names such as `DISABLE_AUTO_COMPACT` give no finding and keep `env` under Not checked. <!-- test_env_credentials.py::test_unrecognized_names_give_no_finding_keep_env_not_checked_and_stay_private -->
 - Moving the key out of `env` and scanning again clears the warning. <!-- test_env_credentials.py::test_my_story_moving_the_key_out_clears_the_warning -->
 - With `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` set to `"1"`, the finding says GitHub tokens and proxy settings remain. <!-- test_env_credentials.py::test_scrub_on_says_what_it_removes_and_leaves -->
-- With `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` on, or offered for another name in `env`, the finding says it leaves `GH_TOKEN` or `GITHUB_TOKEN` in place. <!-- test_env_credentials.py::test_github_tokens_reach_commands_with_the_scrub_on_or_off -->
+- Turning on the scrub leaves the file-storage finding and its removal advice in place. <!-- test_env_credentials.py::test_scrub_on_says_what_it_removes_and_leaves -->
+- With `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` on, the finding says it leaves configured GitHub tokens in place. <!-- test_env_credentials.py::test_github_tokens_reach_commands_with_the_scrub_on_or_off -->
 - With the scrub on, the finding says it removes `ANTHROPIC_API_KEY` from subprocesses. <!-- test_env_credentials.py::test_with_the_scrub_on_anthropic_api_key_is_removed_from_subprocesses -->
 - I put `GEMINI_API_KEY`, `GOOGLE_API_KEY` or `AWS_SECRET_ACCESS_KEY` in `env`, and the warning names it and `env` leaves Not checked. <!-- test_env_credentials.py::test_gemini_and_aws_key_names_in_env_warn_and_take_env_off_not_checked -->
 - With the scrub on, the finding says it removes `AWS_SECRET_ACCESS_KEY` from subprocesses. <!-- test_env_credentials.py::test_with_the_scrub_on_aws_secret_access_key_is_removed_from_subprocesses -->
@@ -1308,7 +1318,7 @@ Tests: [test_env_credentials.py](../tests/see_where_commands_reach_credentials/t
 - I put `DATABASE_URL` in `env` and scan a Codex config, and both environment findings say a user reported the dropped production tables. <!-- test_env_credentials.py::test_both_database_incident_sentences_say_a_user_reported_them -->
 - Markdown, JSON and SARIF identify the credentials that Claude can expose by reading the settings file, including with the scrub on. <!-- test_env_credentials.py::test_env_storage_warning_and_advice_in_shareable_reports -->
 - Markdown, JSON and SARIF withhold those credential values. <!-- test_env_credentials.py::test_env_storage_warning_and_advice_in_shareable_reports -->
-- Following the removal and external key helper advice clears the env credential finding on rescan. <!-- test_env_credentials.py::test_env_storage_warning_and_advice_in_shareable_reports -->
+- Removing the keys as advised clears the warning on rescan and leaves no helper finding. <!-- test_env_credentials.py::test_env_storage_warning_and_advice_in_shareable_reports -->
 - If Claude Code may ignore the file, the finding still warns about stored credentials and makes command inheritance conditional on the file loading. <!-- test_env_credentials.py::test_env_storage_warning_survives_when_command_inheritance_is_uncertain -->
 
 ### Possible credentials in Claude Code Bash approvals
@@ -2403,6 +2413,23 @@ Tests: [test_removal.py](../tests/receive_claude_code_worktree_warning/test_remo
 
 - The hook asks with the ignored-file warning and incident link for literal `git worktree remove` on its own or following a simple command separated by `&&`, `||`, `;`, `&`, `|`, `|&`, or a newline. Its configuration tells Claude Code to block the call if the invoked hook fails. <!-- test_removal.py::test_direct_worktree_removal_asks_without_approving_or_rewriting -->
 - Listing worktrees gets no permission decision from the plugin. <!-- test_removal.py::test_listing_and_nondirect_input_get_no_added_decision -->
+
+## [receive_codex_writable_root_warning] With the Codex plugin active, I see a warning when a patch targets an extra writable folder outside my project.
+Issue: https://github.com/chalkbadger/stay-safe/issues/1046
+Tests: [tests/receive_codex_writable_root_warning/](../tests/receive_codex_writable_root_warning/)
+
+### Local patches and the Codex home's legacy write list
+Tests: [test_edit_warning.py](../tests/receive_codex_writable_root_warning/test_edit_warning.py)
+
+- The message names the matching folder as configured and points to the setting to change. <!-- test_edit_warning.py::test_patch_operations_show_the_configured_folder_and_how_to_remove_it -->
+- For an add, update, delete or move, the hook returns a `systemMessage` and leaves the test targets untouched. <!-- test_edit_warning.py::test_patch_operations_show_the_configured_folder_and_how_to_remove_it -->
+- The hook parses the settings and reports the match without opening a socket or launching a command. <!-- test_edit_warning.py::test_bundled_reader_warns_without_using_project_modules -->
+- Patches inside the project or outside the listed folders get no writable-folder warning. <!-- test_edit_warning.py::test_edits_inside_project_or_outside_listed_folders_stay_quiet -->
+- A configured permission profile or a non-workspace-write mode keeps the legacy write list quiet. <!-- test_edit_warning.py::test_legacy_list_stays_quiet_with_explicit_profile_or_other_sandbox_mode -->
+- A later edit in the same folder is quiet until a new session. <!-- test_edit_warning.py::test_each_folder_warns_once_per_session -->
+- When neither TOML reader is available, the hook reports the gap once per session. <!-- test_edit_warning.py::test_missing_readers_report_the_gap_once_per_session -->
+- Invalid write settings get one inspection-gap notice per session. <!-- test_edit_warning.py::test_invalid_write_settings_report_the_gap_once_per_session -->
+- A hook failure leaves Codex in charge of the call. <!-- test_edit_warning.py::test_registered_hook_is_synchronous_and_continues_on_failure -->
 
 ## [see_what_my_hooks_can_do] I see what my hooks can do.
 Issue: https://github.com/chalkbadger/stay-safe/issues/795

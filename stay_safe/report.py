@@ -2631,6 +2631,8 @@ def sarif_run(report):
         properties["launcherVersionStatus"] = status
     if note := report.get("launcher_version_note"):
         properties["launcherVersionNote"] = note
+    if launcher_notes := report.get("_launcher_notes"):
+        properties["launcherNotes"] = launcher_notes
     if script_scope := report.get("auto_mode_script_scope"):
         properties["autoModeScriptScope"] = script_scope
     return {

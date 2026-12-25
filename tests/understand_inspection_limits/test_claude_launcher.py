@@ -5,13 +5,13 @@ from tests.claude_launcher_support import NATIVE_PLATFORM, NativeLauncherFixture
 from tests.support import ConfigCase, section
 
 RULE = "claude_code_release_advisory"
-COVERAGE_NOTE = "Claude Code version is unknown. Check the version in your shell."
+COVERAGE_NOTE = "Unknown version. Skipped GHSA-5j29-h97v-84ch (fixed in 2.1.129)."
 ADVISORY = "GHSA-5j29-h97v-84ch"
 
 
 @skipUnless(NATIVE_PLATFORM, "native Claude Code launcher")
 class ClaudeLauncherTests(ConfigCase):
-    # Why: #1142
+    # Why: #1495, #1142
     def test_switching_the_launcher_to_the_first_fixed_release_clears_the_warning(self):
         fixture = NativeLauncherFixture(self.root)
         old = fixture.executable(fixture.versions / "2.1.128")
@@ -54,7 +54,7 @@ class ClaudeLauncherTests(ConfigCase):
         self.assertIn("pointing to `2.10.0`.", later.stdout)
         self.assertIn(f"is outside the affected range of [{ADVISORY}]", later.stdout)
 
-    # Why: #1142
+    # Why: #1495, #1142
     def test_discovery_reports_one_coverage_note_when_the_native_launcher_version_is_unknown(self):
         fixture = NativeLauncherFixture(self.root)
         old = fixture.executable(fixture.versions / "2.1.128")
@@ -106,7 +106,7 @@ class ClaudeLauncherTests(ConfigCase):
         self.assertEqual(invocation["toolExecutionNotifications"], [])
         self.assertTrue(invocation["executionSuccessful"])
 
-    # Why: #1142
+    # Why: #1495, #1142
     def test_selected_settings_snapshot_omits_the_launcher_check(self):
         fixture = NativeLauncherFixture(self.root)
         settings = fixture.home / ".claude/settings.json"
@@ -120,3 +120,39 @@ class ClaudeLauncherTests(ConfigCase):
         self.assertEqual(with_launcher.stdout, without_launcher.stdout)
         self.assertNotIn(ADVISORY, with_launcher.stdout)
         self.assertNotIn(COVERAGE_NOTE, with_launcher.stdout)
+
+    # Why: #1495
+    def test_known_native_release_resolves_only_the_unset_sandbox_approval_gap(self):
+        fixture = NativeLauncherFixture(self.root)
+        settings = fixture.home / ".claude/settings.json"
+        for version, default in (("2.1.100", "true"), ("2.1.323", "true"), ("2.1.324", "false")):
+            with self.subTest(version=version):
+                fixture.point_to(fixture.executable(fixture.versions / version))
+                settings.write_text(json.dumps({"permissions": {"defaultMode": "default"},
+                                                "sandbox": {"enabled": True, "allowUnsandboxedCommands": False}}),
+                                    encoding="utf-8")
+                run, audit = fixture.scan("--format", "json")
+                self.assertEqual((run.returncode, run.stderr, audit), (0, "", {"started": [], "status": 0}))
+                report = json.loads(run.stdout)
+                self.assertEqual(report["inspection_gaps"], [])
+                note, = [note for note in report["scope"] if "sandbox.autoAllowBashIfSandboxed" in note]
+                self.assertIn(f"defaults to `{default}`", note)
+                effects = {"true": "automatically approves eligible sandboxed Bash commands",
+                           "false": "regular permission checks"}
+                self.assertIn(effects[default], note)
+                markdown, _ = fixture.scan()
+                self.assertIn(note, markdown.stdout)
+                sarif, _ = fixture.scan("--format", "sarif")
+                sarif_run, = json.loads(sarif.stdout)["runs"]
+                self.assertEqual(sarif_run["properties"]["launcherNotes"], [note])
+                self.assertNotIn("Check your Claude Code version", markdown.stdout)
+                selected, audit = fixture.scan("--config", str(settings), "--format", "json")
+                self.assertEqual((selected.returncode, audit), (0, {"started": [], "status": 2}), selected.stderr)
+                self.assertTrue(any("v2.1.324" in gap for gap in json.loads(selected.stdout)["inspection_gaps"]))
+
+        settings.write_text(json.dumps({"permissions": {"defaultMode": "default"},
+                                        "sandbox": {"enabled": True, "autoAllowBashIfSandboxed": True}}),
+                            encoding="utf-8")
+        run, _ = fixture.scan("--format", "json")
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertFalse(any("sandbox.autoAllowBashIfSandboxed" in note for note in json.loads(run.stdout)["scope"]))
