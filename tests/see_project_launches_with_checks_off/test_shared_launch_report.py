@@ -100,10 +100,12 @@ class SharedLaunchReportTests(DirectLaunchCase):
             link = re.search(rf"(?m)^(\d+)\. \[{re.escape(title)}\]\(#{anchor}-\1\)", markdown)
             self.assertIsNotNone(link, title)
             number = link[1]
-            self.assertIn(f"### {label} {number}\n\n**{title}**", markdown)
+            self.assertIn(f"### {label} {number}\n\n", markdown)
+            self.assertEqual(markdown.count(title), 1)
             plain_title = title.replace("`", "")
             self.assertIn(f"{number}. {plain_title}\n", plain)
-            self.assertIn(f"{label} {number}\n\n{plain_title}", plain)
+            self.assertIn(f"{label} {number}\n\n", plain)
+            self.assertEqual(plain.count(plain_title), 1)
 
     def check_credentials_link(self, markdown):
         access_line, = [line for line in markdown.splitlines() if CONTEXT in line]
@@ -127,8 +129,7 @@ class SharedLaunchReportTests(DirectLaunchCase):
                 risk, = findings
                 self.assertEqual(risk["entry"], "project-Makefile:launch-1")
                 self.assertEqual(risk["related_entries"], ["project-Makefile:launch-2"])
-                for flag in (CLAUDE_OPTION, other):
-                    self.assertIn(f"Remove `{flag}` from this launch and scan again.", risk["advice"])
+                self.assertIn(f"Remove `{CLAUDE_OPTION}` and `{other}` from this launch and scan again.", risk["advice"])
                 report = json.loads(self.scan_project(agent, "sarif"))["runs"][0]
                 result, = [item for item in report["results"] if item["ruleId"] == RULE]
                 self.assertEqual([location["fullyQualifiedName"]
@@ -157,3 +158,16 @@ class SharedLaunchReportTests(DirectLaunchCase):
         self.assertEqual(markdown.count("managed settings to turn off Claude Code's bypass mode."), 1)
         for output in ("json", "sarif"):
             self.assertIn(repair, self.scan_project("claude", output))
+
+        (self.home / ".claude/settings.json").write_text(json.dumps({"permissions": {
+            "defaultMode": "default", "disableBypassPermissionsMode": "disable",
+        }}), encoding="utf-8")
+        markdown = self.scan_project("claude", "markdown")
+        for position in (1, 2):
+            self.assertEqual(markdown.count(f"Script {position} in `package.json` requests Claude Code bypass mode."), 1)
+        note = "Your user settings disable Claude Code bypass mode through"
+        self.assertEqual(markdown.count(note), 1)
+        self.assertRegex(markdown, r"See \[launch guidance\]\(#claude-code-finding-\d+\)")
+        self.assertNotIn("managed settings to turn off Claude Code's bypass mode.", markdown)
+        self.assertIn(repair, markdown)
+        self.assertEqual(self.scan_project("claude", "json").count(note), 2)

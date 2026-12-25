@@ -39,7 +39,7 @@ class ClaudeBypassLaunchSettingsTests(DirectLaunchCase):
             with self.subTest(state=state, surface="background"):
                 self.assertEqual(any(f["rule"] == BACKGROUND for f in findings), state == "accepted")
                 if state == "uncertain":
-                    self.assertIn("may ignore this entire settings file", run.stdout)
+                    self.assertIn("may not load this settings file", run.stdout)
             with self.subTest(state=state, surface="setup"):
                 setup = section(run.stdout, "Claude Code setup")
                 if state == "accepted":

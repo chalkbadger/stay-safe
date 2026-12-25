@@ -33,7 +33,8 @@ class ReportSizeTests(unittest.TestCase):
         self.assertTrue(script.is_file(), "The report-size command is missing")
         fixtures = [
             "cc-auto.json", "cc-bypass.json", "cc-default.json", "cc-discovery", "cc-hooks-mcp.json",
-            "cc-http-hook-allowlist.json", "cc-pretool-hooks.json", "codex-default.toml", "codex-profile.toml", "codex-ww.toml",
+            "cc-http-hook-allowlist.json", "cc-multi-warning", "cc-pretool-hooks.json",
+            "codex-default.toml", "codex-profile.toml", "codex-ww.toml",
         ]
         columns = [
             "Characters", "Findings", "Not checked items", "Repeated sentences",

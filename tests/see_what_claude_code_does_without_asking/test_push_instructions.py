@@ -430,4 +430,4 @@ class PushInstructions(ConfigCase):
             exported = run_home(home, "--agent", "claude", "--format", fmt, cwd=self.root)
             self.assertEqual(exported.returncode, 2, exported.stderr)
             for name in ("CLAUDE.md", "CLAUDE.local.md"):
-                self.assertRegex(exported.stdout, rf"`{re.escape(name)}`[^\n]+{re.escape(UTF16_REPORT)}")
+                self.assertRegex(exported.stdout, rf"{re.escape(name)}[^\n]+{re.escape(UTF16_REPORT)}")

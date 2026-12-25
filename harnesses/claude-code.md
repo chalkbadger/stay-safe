@@ -103,7 +103,7 @@ On macOS and Linux, the native installer manages `~/.local/bin/claude` as a
 symbolic link into `~/.local/share/claude/versions/`, with the release number as
 the executable's filename. The scan uses the first executable `claude` on its
 PATH and checks that layout. Shell aliases and other terminals can select a
-different executable. An unknown launcher version appears as a coverage note.
+different executable. During discovery, an unknown launcher version appears as a coverage note.
 [Native launcher layout](https://github.com/pleaseai/claude-code-docs/blob/53c38741671dca929d8b716d302cabbf32d2aed0/docs/setup.md#L210-L231) ·
 [Inspection evidence](../contracts/claims.md#claude-code-native-launcher-version)
 

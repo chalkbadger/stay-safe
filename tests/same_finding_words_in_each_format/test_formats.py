@@ -17,6 +17,7 @@ FIXTURE_EXIT_STATUS = {
     "cc-discovery": 2,
     "cc-hooks-mcp.json": 2,
     "cc-http-hook-allowlist.json": 2,
+    "cc-multi-warning": 2,
     "cc-pretool-hooks.json": 0,
     "codex-default.toml": 2,
     "codex-profile.toml": 2,
@@ -170,7 +171,12 @@ class FormatTests(ConfigCase):
             for key, blocks in markdown.items():
                 with self.subTest(fixture=name, finding=key):
                     (title, block), = blocks
-                    self.assert_finding_opening(title, block, json_risks[key], sarif_risks[key])
+                    if key[0] == "project_checks_off_launch":
+                        self.assertIn("can start Claude Code with checks off.", title)
+                        self.assertIn("requests a Claude Code launch with checks off", json_risks[key])
+                        self.assertIn("requests a Claude Code launch with checks off", sarif_risks[key])
+                    else:
+                        self.assert_finding_opening(title, block, json_risks[key], sarif_risks[key])
                     if name == "cc-hooks-mcp.json" and key[0] == "configured_program":
                         self.assertNotIn("can also block or change a matching tool call", json_risks[key])
                         self.assertNotIn("can also block or change a matching tool call", sarif_risks[key])
@@ -183,8 +189,13 @@ class FormatTests(ConfigCase):
                 visible = set(finding_sentences(f"{title}\n{block}"))
                 for fmt, exported in (("json", json_risks[key]), ("sarif", sarif_risks[key])):
                     with self.subTest(fixture=name, finding=key, format=fmt):
-                        missing = set(finding_sentences(exported)) - visible
-                        self.assertEqual(missing - shared_repeats(missing, visible, shared), set())
+                        if key[0] == "project_checks_off_launch":
+                            self.assertIn(title.split(" can start ", 1)[0], exported)
+                            for flag in re.findall(r"`(--[^`]+)`", exported):
+                                self.assertIn(flag, block)
+                        else:
+                            missing = set(finding_sentences(exported)) - visible
+                            self.assertEqual(missing - shared_repeats(missing, visible, shared), set())
 
     # Why: #1381
     def test_mixed_hooks_report_the_startup_output_warning_once(self):
@@ -279,14 +290,26 @@ class FormatTests(ConfigCase):
         markdown = findings(without_rule_links(outputs["markdown"]))
         json_findings = json.loads(outputs["json"])["risks"]
         sarif_results = json.loads(outputs["sarif"])["runs"][0]["results"]
-        json_risks = {(risk["rule"], risk["entry"]): "\n".join(filter(None, (risk.get("title"), risk["explanation"])))
-                      for risk in json_findings}
+        json_risks = {
+            (risk["rule"], risk["entry"]): "\n".join(filter(None, (risk.get("title"), risk["explanation"],
+                                                                   risk.get("state_note"))))
+            for risk in json_findings
+        }
         sarif_risks = {(risk["ruleId"], risk["locations"][0]["logicalLocations"][0]["fullyQualifiedName"]):
                        risk["message"]["text"] for risk in sarif_results}
         self.assertEqual(sum(sum(blocks.values()) for blocks in markdown.values()), len(markdown), name)
         self.assertEqual(len(json_findings), len(json_risks), name)
         self.assertEqual(len(sarif_results), len(sarif_risks), name)
-        self.assertEqual(markdown.keys(), json_risks.keys(), name)
-        self.assertEqual(markdown.keys(), sarif_risks.keys(), name)
+        grouped = set()
+        if name == "cc-multi-warning":
+            for server in ("git-image", "git-package"):
+                entry = f"mcp-1:mcpServers.{server}"
+                key = ("mcp_read_only_warning", entry)
+                grouped.add(key)
+                (_, block), = markdown["configured_program", entry]
+                self.assertIn(json_risks[key], sarif_risks[key])
+                self.assertTrue(set(finding_sentences(json_risks[key])) <= set(finding_sentences(block)))
+        self.assertEqual(markdown.keys() | grouped, json_risks.keys(), name)
+        self.assertEqual(markdown.keys() | grouped, sarif_risks.keys(), name)
         overview = outputs["markdown"].split("\n### ", 1)[0]
         return markdown, json_risks, sarif_risks, set(finding_sentences(overview))
