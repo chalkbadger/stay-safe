@@ -16,18 +16,22 @@ AGENTS = {
 }
 
 DRIVER = r'''
+from functools import cache
 import json
 import os
 from pathlib import Path
 import sys
 
 plan = json.loads(sys.stdin.read())
-watched = {os.path.realpath(p): p for p in plan["watch"]}
+resolve_path = cache(os.path.realpath)
+watched = {resolve_path(p): p for p in plan["watch"]}
 state = {"active": False, "inject": None, "events": [], "points": 0, "injected": False, "last": None}
 
 
 def apply(change):
     path = Path(change["path"])
+    if os.name == "nt" or path.is_symlink():
+        resolve_path.cache_clear()
     if change["data"] is None:
         path.unlink(missing_ok=True)
     else:
@@ -41,7 +45,7 @@ def hook(event, args):
     if event == "open" and isinstance(args[2], int) and args[2] & (os.O_WRONLY | os.O_RDWR | os.O_CREAT):
         return
     if isinstance(target, (str, bytes, os.PathLike)):
-        real = os.path.realpath(os.fsdecode(target))
+        real = resolve_path(os.fsdecode(target))
         opener = event == "open" and args[1] is None and state["last"] == ["open", real, True]
         if real in watched and not opener:
             state["events"].append([event, watched[real]])
