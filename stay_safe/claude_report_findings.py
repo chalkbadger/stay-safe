@@ -7,10 +7,11 @@ from .claude import (
 )
 from .claude_skills import UPSTREAM as FORKED_SKILL_REPORT
 from .rules import (
-    ALLOWED_DOMAINS, BROAD_WRITES, CLAUDE_RELEASE_ADVISORY, CLAUDE_STARTUP, CREDENTIALS, DELETES, EXCLUDED_COMMANDS, EXTERNAL_IMPORT,
+    ALLOWED_DOMAINS, BACKGROUND_BYPASS, BROAD_WRITES, CLAUDE_RELEASE_ADVISORY, CLAUDE_STARTUP, CREDENTIALS,
+    DELETES, EXCLUDED_COMMANDS, EXTERNAL_IMPORT,
     FALLBACK, FORKED_SKILL_HOOKS, GLOBAL_INSTRUCTIONS, HIDDEN_INSTRUCTION, HOSTS, INSTRUCTED_DATABASE, INSTRUCTED_DELETES,
     INSTRUCTED_EDITS, INSTRUCTED_ENV_READS, INSTRUCTED_NETWORK, INSTRUCTED_PUSHES, KUBERNETES_MCP,
-    MANAGED_SETTINGS_MODE, MCP_READ_ONLY_WARNING, MODEL_GATEWAY, PARENT_INSTRUCTION, PEERS, PLUGIN_INSTALLS,
+    MANAGED_SETTINGS_MODE, MCP_PACKAGE_ADVISORY, MCP_READ_ONLY_WARNING, MODEL_GATEWAY, PARENT_INSTRUCTION, PEERS, PLUGIN_INSTALLS,
     PROCESSES, PROJECT_LAUNCH, PROJECT_MEMORY, PUSHES, SHELL_PREFIX, SOCKETS, UNIX_SOCKET, UNREVIEWED_PROGRAM,
     USER_MANAGED_SETTINGS,
 )
@@ -139,6 +140,8 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
         evidence = ("The permission mode Claude Code passed to the Stay Safe plugin."
                     if risk["entry"] == claude_startup.LIVE_BYPASS else "The launch options of this Claude Code session.")
         return title, lead, evidence, f"*What to do:* {risk['advice']}"
+    if rule == BACKGROUND_BYPASS.id:
+        return title, lead, "", f"*What to do:* {risk['advice']}"
     if rule == MANAGED_SETTINGS_MODE.id:
         observed = ("Stay Safe uses the link's text for this check." if claude.MANAGED_LINK_OUTSIDE in risk["configured_evidence"]
                     else "Stay Safe checked the owner and mode of the file or folder.")
@@ -158,6 +161,8 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
         return title, lead, FINDINGS[rule]["how"], f"*What to do:* {risk['advice']}\n\n*Change it:* Edit `env` in {path}."
     if rule == ALLOWED_DOMAINS.id:
         return title, f"Configured in {path}. {lead}", FINDINGS[rule]["how"], f"*What to do:* {risk['advice']}"
+    if rule == MCP_PACKAGE_ADVISORY.id:
+        return title, lead, "", f"*What to do:* {risk['advice']}"
     if rule in (KUBERNETES_MCP.id, MCP_READ_ONLY_WARNING.id):
         source = f"Configured in {path}." if rule == MCP_READ_ONLY_WARNING.id else ""
         return title, source, lead, f"*What to do:* {risk['advice']}"
@@ -189,9 +194,10 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
             f"*What to do:* {risk['advice']}",
             "*Check:* In the plugin's cached `monitors/monitors.json`, this monitor's `command` is what it runs."]))
     if risk["entry"].startswith("plugin-") and ":mcpServers." in risk["entry"]:
+        location = claude.plugin_mcp_place(risk["entry"].partition(":")[0], "the plugin's cached ")
         return (title, lead, FINDINGS[rule]["how"], "\n\n".join([
             f"*What to do:* {risk['advice']}",
-            "*Check:* In the plugin's cached `.mcp.json`, this server's `command` and `args` are what it runs."]))
+            f"*Check:* In {location}, this server's `command` and `args` are what it runs."]))
     if rule == "computer_use":
         return (title, lead, FINDINGS[rule]["how"], "\n\n".join([
             f"*What to do:* {risk['advice']}",

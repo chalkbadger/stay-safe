@@ -202,6 +202,8 @@ Tests: [test_starts_no_program.py](../tests/nothing_in_my_setup_changes/test_sta
 - When I run an ordinary scan with an affected MCP Git server pin, I see the bundled advisory and the maintainers' trust guidance without starting a program or making a network lookup. <!-- test_starts_no_program.py::test_default_scan_reports_the_bundled_git_advisory_without_a_network_lookup -->
 - An ordinary Claude Code scan reports the version from my affected native launcher and gives the advisory and fixed release without starting a program or making a network request. <!-- test_claude_version_offline.py::test_scanning_the_native_launcher_reports_the_advisory_without_running_programs_or_network -->
 - When I run an ordinary scan with the MCP Git Docker image configured in both agents, I see the upstream trust guidance without starting a program or making a network lookup. <!-- test_starts_no_program.py::test_default_scan_reports_git_docker_guidance_without_running_a_program_or_using_network -->
+- I see selected local MCP advisories without the scanner starting a program or making a network lookup. <!-- test_starts_no_program.py::test_selected_advisory_starts_no_program_and_uses_no_network -->
+- When I select a Windows network share for local advisories, the scanner reports an inspection gap before reading the file. <!-- test_starts_no_program.py::test_selected_advisory_rejects_windows_shares_before_reading -->
 - Scanning a rules file with `--rules` starts no program. <!-- test_starts_no_program.py::test_codex_and_claude_code_scans_rules_save_and_check_env_start_no_program -->
 - Saving a Codex and Claude Code report with `--save` starts no program. <!-- test_starts_no_program.py::test_codex_and_claude_code_scans_rules_save_and_check_env_start_no_program -->
 - Checking environment names with `--check-env` starts no program. <!-- test_starts_no_program.py::test_codex_and_claude_code_scans_rules_save_and_check_env_start_no_program -->
@@ -1859,6 +1861,20 @@ Tests: [test_project_reliance.py](../tests/see_what_claude_code_does_without_ask
 - The scan opens `.mcp.json` once and starts no program. <!-- test_project_reliance.py::test_the_scan_opens_mcp_json_once_and_starts_no_process_or_connection -->
 - The scan opens no network connection. <!-- test_project_reliance.py::test_the_scan_opens_mcp_json_once_and_starts_no_process_or_connection -->
 
+### Saved user acceptance for background bypass
+Tests: [test_background_bypass.py](../tests/see_what_claude_code_does_without_asking/test_background_bypass.py)
+
+- Markdown and JSON show a background bypass finding for saved user acceptance when local managed settings are absent or unrelated. <!-- test_background_bypass.py::test_saved_user_acceptance_warns_in_manual_mode_with_absent_or_unrelated_managed_settings -->
+- The finding stays out when user acceptance is missing or the user file disables bypass. <!-- test_background_bypass.py::test_without_user_acceptance_or_with_user_disable_there_is_no_warning -->
+- When my user file may not load, the file warning appears and the background bypass finding stays out. <!-- test_background_bypass.py::test_a_user_file_that_may_not_load_leaves_only_the_file_warning -->
+- A project or project-local setting that disables bypass leaves the finding visible. <!-- test_background_bypass.py::test_project_disables_leave_the_background_warning_visible -->
+- A bypass setting in local managed policy puts managed background bypass under Not checked, whether or not my user file saves acceptance. <!-- test_background_bypass.py::test_managed_bypass_keys_give_one_gap_with_or_without_user_acceptance -->
+- The managed background bypass gap withholds the invalid value that led to it. <!-- test_background_bypass.py::test_managed_gap_withholds_invalid_acceptance -->
+- An unreadable managed settings file leaves background bypass under Not checked when my user file saves acceptance. <!-- test_background_bypass.py::test_unreadable_managed_settings_leave_a_gap_with_saved_user_acceptance -->
+- Acceptance in Windows registry policy leaves managed background bypass under Not checked. <!-- test_background_bypass.py::test_registry_acceptance_leaves_managed_background_bypass_unchecked -->
+- Each advised edit clears the finding by changing only my user file. <!-- test_background_bypass.py::test_each_advised_edit_clears_the_warning_by_changing_only_the_user_file -->
+- Settings selected with `--config` do not establish the user or managed scope needed for the finding. <!-- test_background_bypass.py::test_explicit_snapshots_do_not_infer_user_or_managed_scope -->
+
 ### The bypass warning my user settings skip
 Tests: [test_project_reliance.py](../tests/see_what_claude_code_does_without_asking/test_project_reliance.py)
 
@@ -2912,11 +2928,25 @@ Tests: [test_plugin_mcp_servers.py](../tests/see_what_plugins_and_mcp_servers_ad
 - A `.mcp.json` without the `mcpServers` wrapper gives the same result. <!-- test_plugin_mcp_servers.py::test_a_file_without_the_mcp_servers_wrapper_gives_the_same_result -->
 - With `disableAllHooks` `true`, the server's finding still shows. <!-- test_plugin_mcp_servers.py::test_disable_all_hooks_leaves_the_finding -->
 - An installed plugin that is turned off shows none of its servers. <!-- test_plugin_mcp_servers.py::test_a_plugin_that_is_installed_but_turned_off_shows_no_servers -->
-- A manifest with an `mcpServers` or `channels` key gives one gap. <!-- test_plugin_mcp_servers.py::test_a_manifest_mcp_servers_or_channels_key_gives_one_gap -->
 - A symlinked `.mcp.json` gives one gap, and its target's servers aren't listed. <!-- test_plugin_mcp_servers.py::test_a_symlinked_mcp_json_is_not_read -->
 - A `.mcp.json` that is too large, invalid or has no server object gives one gap. <!-- test_plugin_mcp_servers.py::test_an_unusable_mcp_json_gives_one_gap -->
 - A malformed server, or one that sets `headersHelper`, gets a gap naming that server. <!-- test_plugin_mcp_servers.py::test_a_malformed_server_or_a_headers_helper_gives_one_gap_naming_the_server -->
-- With a withheld plugin ID, findings show neither the ID nor the server names. <!-- test_plugin_mcp_servers.py::test_a_withheld_plugin_id_hides_the_id_and_the_server_names -->
+- With a withheld plugin ID, the ID and server names stay hidden for root, inline and referenced servers. <!-- test_plugin_mcp_servers.py::test_a_withheld_plugin_id_hides_the_id_and_the_server_names -->
+
+### MCP servers declared in a Claude Code plugin manifest
+Tests: [test_plugin_mcp_servers.py](../tests/see_what_plugins_and_mcp_servers_add/test_plugin_mcp_servers.py)
+
+- I declare an inline program server and see a finding in the cached manifest that names the plugin and server and withholds the command. <!-- test_plugin_mcp_servers.py::test_inline_servers_use_the_manifest_location_and_the_existing_disable_advice -->
+- I apply the finding's `enabledPlugins` advice in the settings file that turned on the plugin and the finding clears. <!-- test_plugin_mcp_servers.py::test_inline_servers_use_the_manifest_location_and_the_existing_disable_advice -->
+- I declare an inline HTTP server and see it listed with its address withheld. <!-- test_plugin_mcp_servers.py::test_inline_servers_use_the_manifest_location_and_the_existing_disable_advice -->
+- I mix inline maps with a nested JSON file and see the last readable declaration for repeated names, including a name I also put in the root file. <!-- test_plugin_mcp_servers.py::test_mixed_declarations_keep_the_last_readable_entry_with_its_source -->
+- I see which servers came from the root file, inline manifest or a JSON file named by a numbered manifest entry, with the referenced path withheld. <!-- test_plugin_mcp_servers.py::test_mixed_declarations_keep_the_last_readable_entry_with_its_source -->
+- I reference a local JSON file with a bare server map and see its remote server. <!-- test_plugin_mcp_servers.py::test_a_local_json_reference_accepts_a_bare_server_map -->
+- I declare bundles, channels, a missing file or unsupported values and see one manifest MCP gap with the readable servers still listed. <!-- test_plugin_mcp_servers.py::test_unchecked_manifest_declarations_give_one_gap_and_keep_the_readable_servers -->
+- With an invalid manifest, I see the root file's server and a gap about unchecked MCP declarations. <!-- test_plugin_mcp_servers.py::test_an_unread_manifest_keeps_the_root_server_and_reports_mcp_uncertainty -->
+- With no root file and an oversized or symlinked manifest, I see one gap covering extra hooks and MCP declarations. <!-- test_plugin_mcp_servers.py::test_an_unread_manifest_without_root_servers_still_names_unchecked_hooks_and_mcp -->
+- With an unread root file, I see the manifest servers and a gap limited to the root-file declarations. <!-- test_plugin_mcp_servers.py::test_an_unread_root_file_does_not_mark_readable_manifest_servers_unchecked -->
+- With an unread manifest reference, a matching MCP allow rule says the server state is unknown. <!-- test_plugin_mcp_servers.py::test_an_unread_manifest_reference_keeps_a_matching_allow_rules_server_state_unknown -->
 
 ### Managed policy for Claude Code plugin hooks and monitors
 Tests: [test_managed_plugin_hooks.py](../tests/see_what_plugins_and_mcp_servers_add/test_managed_plugin_hooks.py)
@@ -3145,6 +3175,19 @@ Tests: [test_codex_mcp_packages.py](../tests/see_what_plugins_and_mcp_servers_ad
 - When I configure `mcp/git` or `docker.io/mcp/git`, my Claude Code and Codex reports show the published upstream repository trust guidance in Markdown and JSON. Lookalike images and servers that are off get no trust warning. <!-- test_codex_mcp_packages.py::test_git_docker_trust_guidance_matches_only_recognized_enabled_images -->
 - When I remove the MCP Git Docker server entry as the warning advises, rescanning clears its finding in Markdown and JSON. <!-- test_codex_mcp_packages.py::test_removing_the_reported_git_docker_server_entry_clears_its_warning -->
 
+### Local MCP package advisories
+Tests: [test_local_mcp_advisories.py](../tests/see_what_plugins_and_mcp_servers_add/test_local_mcp_advisories.py)
+
+- When I select a local advisory file, Codex and Claude Code add cited warnings in Markdown and JSON for enabled MCP package configurations that can select an affected release. <!-- test_local_mcp_advisories.py::test_local_advisories_follow_enabled_package_pins_and_cite_each_source -->
+- When an unpinned package, range or tag can select an affected release, I see that the running version is unknown. <!-- test_local_mcp_advisories.py::test_local_advisories_follow_enabled_package_pins_and_cite_each_source -->
+- When two advisories match one MCP server, I see a finding with its own source for each. <!-- test_local_mcp_advisories.py::test_local_advisories_cite_two_matching_records_for_one_server -->
+- When my local advisory includes optional catalog source fields, I see the finding with its advisory source. <!-- test_local_mcp_advisories.py::test_local_advisory_accepts_the_catalogs_optional_source_fields -->
+- When my local npm advisory gives a fixed release without an exact pin, I see an inspection gap. <!-- test_local_mcp_advisories.py::test_npm_fixed_release_must_pin_an_exact_version -->
+- When a local advisory gives a fixed release too early to clear its affected range, I see an inspection gap. <!-- test_local_mcp_advisories.py::test_local_fix_must_clear_the_entire_affected_boundary -->
+- When I follow the pin advice for an affected MCP package, the local warning clears on rescan. <!-- test_local_mcp_advisories.py::test_local_advisories_follow_enabled_package_pins_and_cite_each_source -->
+- When the selected file is unusable, Codex and Claude Code report the incomplete local check and still show bundled advisory findings. <!-- test_local_mcp_advisories.py::test_unusable_local_advisories_leave_an_inspection_gap_and_keep_other_results -->
+- I see local advisory summaries as literal text and get an inspection gap for unsafe source links. <!-- test_local_mcp_advisories.py::test_untrusted_advisory_text_is_literal_and_unsafe_sources_are_rejected -->
+
 ### MCP package lower bounds in Claude Code and Codex
 Tests: [test_codex_mcp_packages.py](../tests/see_what_plugins_and_mcp_servers_add/test_codex_mcp_packages.py)
 
@@ -3228,6 +3271,8 @@ Tests: [test_cached_copy.py](../tests/see_what_plugins_and_mcp_servers_add/test_
 Tests: [test_plugin_reads.py](../tests/see_what_plugins_and_mcp_servers_add/test_plugin_reads.py), [test_plugin_text.py](../tests/see_what_plugins_and_mcp_servers_add/test_plugin_text.py), [test_install_record.py](../tests/see_what_plugins_and_mcp_servers_add/test_install_record.py)
 
 - Under my home and project folders, a plugin scan opens my settings files, `~/.claude.json` for its user-scope MCP servers, the install record, `hooks.json`, `plugin.json`, `.mcp.json` and `monitors.json` and no other file, and starts no process. <!-- test_plugin_reads.py::test_a_plugin_scan_opens_only_the_five_plugin_files_and_starts_no_process -->
+- I reference a nested JSON file in the manifest and see its server, with one manifest MCP gap for the rejected references. <!-- test_plugin_reads.py::test_manifest_reads_the_nested_json_and_never_opens_rejected_targets_or_starts_a_process -->
+- When I scan that manifest, the scan opens neither the out-of-cache or symlink targets nor the unreferenced JSON file, and starts no process or connection. <!-- test_plugin_reads.py::test_manifest_reads_the_nested_json_and_never_opens_rejected_targets_or_starts_a_process -->
 - The meanings table and the usage guide list the same plugin files. <!-- test_plugin_text.py::test_the_meanings_table_and_the_list_of_plugin_files_match -->
 - With `CLAUDE_CODE_PLUGIN_CACHE_DIR` set, stay-safe gives one gap, opens no file by a path under that folder, and doesn't show the folder. <!-- test_install_record.py::test_a_plugin_cache_folder_gives_one_gap_and_nothing_under_it_is_opened -->
 - A `--config` file that turns a plugin on gives one gap saying discovery is skipped. <!-- test_install_record.py::test_explicit_config_files_with_a_plugin_on_give_one_skipped_discovery_gap -->

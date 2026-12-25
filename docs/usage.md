@@ -25,7 +25,7 @@ To check inline headers before sharing a Codex settings file, add `--check-heade
 
 To scan a particular Claude file, append `--agent claude --config /path/to/settings.json`. Bare `--config` selects Codex. Each selected file is an independent snapshot. Only Codex accepts `--rules`. Both file options skip `.claude.json` and `.credentials.json` and report a gap.
 
-Claude Code command hooks appear as programs and HTTP hooks as network access. Commands and addresses are withheld. In the JSON catalog, each `enabledPlugins` entry lists `on` or `off`, then a plugin field: ``the plugin `ID` `` when the ID has exactly one `@`, uses only letters, digits, `.`, `_` and `-`, and is at most 100 characters, and `a plugin whose name stay-safe withholds` otherwise. When a settings file turns a plugin on, discovery also reads `plugins/installed_plugins.json` in the Claude Code folder and, in that plugin's cached copy, `hooks/hooks.json`, `.claude-plugin/plugin.json`, `.mcp.json` and `monitors/monitors.json`. It also lists the names in the plugin's `bin/` folder without opening any file there. Discovery also reads the top-level `mcpServers` of `~/.claude.json`, or of `$CLAUDE_CONFIG_DIR/.claude.json` when that variable is set, and lists those servers as user scope. It also lists the servers in this project's entry under `projects` there as local scope for this project, and reads that entry's `enabledMcpServers` and `disabledMcpServers` to mark servers you turned off in `/mcp` and to report `computer-use` when this project turns it on; for other projects it gives how many local-scope servers they have. Discovery reports whether `hasTrustDialogAccepted` marks this project as trusted and counts the absolute project keys with a Boolean true flag. Discovery reads three startup settings from the same file. `claudeInChromeDefaultEnabled` can connect to Chrome, `autoConnectIde` can connect to a running IDE, and the older `remoteControlAtStartup` can connect interactive sessions to Remote Control. See the [startup settings and precedence](../harnesses/claude-code.md#startup-connections-and-older-global-copies). These findings describe configured defaults. Live connection state is outside discovery. Project paths and other account data stay out of the report. The rest of each plugin is outside discovery. For private local settings, see [the opt-in hook switch check](#check-your-private-hook-switch). Local discovery on macOS and Linux also checks for an unread local file at the repository root, or at the main checkout for a linked worktree. An older copy can still exist in the starting folder. [Claude Code’s local settings locations](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings.md#L83-L95). A `.mcp.json` in the starting folder is also named as unchecked, with exit status 2. See the [Claude Code meanings table](../harnesses/claude-code.md) for supported settings and sources.
+Claude Code command hooks appear as programs and HTTP hooks as network access. Commands and addresses are withheld. In the JSON catalog, each `enabledPlugins` entry lists `on` or `off`, then a plugin field: ``the plugin `ID` `` when the ID has exactly one `@`, uses only letters, digits, `.`, `_` and `-`, and is at most 100 characters, and `a plugin whose name stay-safe withholds` otherwise. When a settings file turns a plugin on, discovery also reads `plugins/installed_plugins.json` in the Claude Code folder and, in that plugin's cached copy, `hooks/hooks.json`, `.claude-plugin/plugin.json`, `.mcp.json` and `monitors/monitors.json`. It also reads [local JSON files declared for MCP in the plugin manifest](../harnesses/claude-code.md). It lists the names in the plugin's `bin/` folder without opening any file there. Discovery also reads the top-level `mcpServers` of `~/.claude.json`, or of `$CLAUDE_CONFIG_DIR/.claude.json` when that variable is set, and lists those servers as user scope. It also lists the servers in this project's entry under `projects` there as local scope for this project, and reads that entry's `enabledMcpServers` and `disabledMcpServers` to mark servers you turned off in `/mcp` and to report `computer-use` when this project turns it on; for other projects it gives how many local-scope servers they have. Discovery reports whether `hasTrustDialogAccepted` marks this project as trusted and counts the absolute project keys with a Boolean true flag. Discovery reads three startup settings from the same file. `claudeInChromeDefaultEnabled` can connect to Chrome, `autoConnectIde` can connect to a running IDE, and the older `remoteControlAtStartup` can connect interactive sessions to Remote Control. See the [startup settings and precedence](../harnesses/claude-code.md#startup-connections-and-older-global-copies). These findings describe configured defaults. Live connection state is outside discovery. Project paths and other account data stay out of the report. The rest of each plugin is outside discovery. For private local settings, see [the opt-in hook switch check](#check-your-private-hook-switch). Local discovery on macOS and Linux also checks for an unread local file at the repository root, or at the main checkout for a linked worktree. An older copy can still exist in the starting folder. [Claude Code’s local settings locations](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings.md#L83-L95). A `.mcp.json` in the starting folder is also named as unchecked, with exit status 2. See the [Claude Code meanings table](../harnesses/claude-code.md) for supported settings and sources.
 
 With `--format json`, a single report is an object with a `harness` field. For two agents the outer object contains a `reports` array, with Codex first and Claude Code second.
 
@@ -50,6 +50,44 @@ The report names the data source and publication date. If the data cannot be
 read, the report lists the failed check under **Not checked**. If a supplied or
 downloaded copy was published before the bundled one, the gap shows both dates.
 Use the bundled copy or choose a newer file.
+
+### Check local MCP package advisories
+
+Run `python3 -m stay_safe --mcp-advisories FILE` to add published advisory
+findings for npm and PyPI MCP packages in Codex and Claude Code. The scanner
+reads the selected JSON file locally and also checks the bundled advisories.
+Use public summaries and source links you are comfortable sharing in reports.
+
+Use the [bundled catalog's package keys and warning fields](../stay_safe/mcp_read_only.json).
+Each package entry contains a `warnings` array. Every local record needs the
+advisory `id` and a supported numeric `fixed` release. You can keep the optional
+`version_source`, `fix_source` and `release_source` links when copying a record.
+The report cites the record's `source` link. Here is a fictional example.
+
+```json
+{
+  "npm:@example/sample-mcp": {
+    "warnings": [{
+      "id": "TEST-2026-001",
+      "affected": "<2.0.0",
+      "fixed": "2.0.0",
+      "summary": "The server can return stale notes.",
+      "source": "https://advisories.example/npm/TEST-2026-001",
+      "checked": "2026-12-25"
+    }]
+  }
+}
+```
+
+Use `npm:` or `pypi:` before the package name and keep the version out of the key.
+Use `==`, `<`, or `<=` before the numeric affected release and give a numeric
+fixed release with no operator. For npm, give all three version components in
+`fixed`. For `<`, give a fixed release at or above the boundary. For `<=` or
+`==`, give one above the boundary. Use a direct public HTTPS link without
+credentials or a query string.
+
+See [local advisory evidence](../contracts/claims.md#local-mcp-package-advisories)
+for matching, pin advice and inspection gaps.
 
 ### Load the Codex plugin
 

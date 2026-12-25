@@ -148,6 +148,35 @@ jobs:
       - if: matrix.python == '3.11' && github.event_name != 'pull_request' && github.event_name != 'merge_group'
         timeout-minutes: 5
         run: wirth validate
+  real-subprocess:
+    name: Full suite with fresh Python subprocesses
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        timeout-minutes: 5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        timeout-minutes: 5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install build "setuptools>=77" wheel fastjsonschema==2.21.2 pytest==9.2.0 pytest-xdist==3.8.0
+        timeout-minutes: 5
+      - name: Run the full suite with fresh Python subprocesses
+        id: pytest
+        timeout-minutes: 45
+        env:
+          STAY_SAFE_TEST_REAL_SUBPROCESS: '1'
+        run: python -m pytest tests -n auto -p no:cacheprovider -o junit_family=xunit1 --junitxml="$RUNNER_TEMP/real-subprocess.xml"
+      - name: Upload the real-subprocess test report
+        if: ${{ !cancelled() && steps.pytest.outcome != 'skipped' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        timeout-minutes: 5
+        with:
+          name: real-subprocess-report
+          path: ${{ runner.temp }}/real-subprocess.xml
+          if-no-files-found: error
   windows-readers:
     if: github.event_name == 'pull_request'
     runs-on: windows-latest
@@ -170,6 +199,7 @@ jobs:
         run: |
           python -m pytest -p no:cacheprovider -o junit_family=xunit1 --junitxml="$RUNNER_TEMP/junit-windows-latest-3.11.xml" \
             tests/check_every_installed_agent/test_native_readers.py \
+            tests/see_what_plugins_and_mcp_servers_add/test_plugin_reads.py::ManifestFileReadTests \
             tests/*/test_claude_windows_managed_settings.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: ${{ !cancelled() && steps.pytest.outcome != 'skipped' }}

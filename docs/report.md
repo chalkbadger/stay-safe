@@ -155,6 +155,7 @@ out groups with no findings. The JSON report keeps its own order.
 | 2 | Command approvals and file access | `workspace_write_without_prompts` |
 | 2 | Command approvals and file access | `commands_without_prompts` |
 | 2 | Command approvals and file access | `claude_startup_permission_flag` |
+| 2 | Command approvals and file access | `claude_background_bypass` |
 | 2 | Command approvals and file access | `unsandboxed_reads` |
 | 2 | Command approvals and file access | `unsandboxed_processes` |
 | 2 | Command approvals and file access | `auto_mode_pushes` |
@@ -200,6 +201,7 @@ out groups with no findings. The JSON report keeps its own order.
 | 3 | Network access, credentials, and connected tools | `inline_bearer_token` |
 | 3 | Network access, credentials, and connected tools | `kubernetes_mcp_kubeconfig` |
 | 3 | Network access, credentials, and connected tools | `mcp_read_only_warning` |
+| 3 | Network access, credentials, and connected tools | `mcp_package_advisory` |
 | 4 | Something else has to be tampered with first | `configured_program` |
 | 5 | Claude Code release advisory | `claude_code_release_advisory` |
 | Not ranked | Based on Codex's source code and not yet seen in a live run, so stay-safe has no basis to rank these. That does not make them minor. | `self_described_tools`<br>`writable_project_settings` |
