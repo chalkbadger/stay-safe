@@ -11,6 +11,7 @@ from .claude_report_context import AUTO_START_EXCEPTIONS, series
 
 
 COLON_EDIT = "If you meant a wildcard, replace that `:*` with a space and `*`, for example `Bash(git push *)`."
+HTTP_HOOK_ACTION = "Keep the hook if its recipient needs those event details. Remove it to stop this handoff"
 WHAT = {
     ("commands_without_prompts", None):
         "Set `permissions.defaultMode` to `default` to stop requesting bypass in this file. "
@@ -39,9 +40,7 @@ WHAT = {
     ("configured_program", None):
         "Keep the command if you rely on the automation it provides. Removing it stops this file from "
         "requesting that automation.",
-    ("network_access", HTTP):
-        "Keep the hook if its recipient needs those event details. Remove it to stop this handoff, or set "
-        "`allowedHttpHookUrls` to the addresses you trust.",
+    ("network_access", HTTP): HTTP_HOOK_ACTION + ", or set `allowedHttpHookUrls` to the addresses you trust.",
 }
 COMMAND_MESSAGES = {
     "apiKeyHelper": ("Claude Code can run {} to get a credential for model requests.",

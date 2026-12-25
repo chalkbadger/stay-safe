@@ -9,6 +9,7 @@ The report opens with counts for findings and unchecked items. When stay-safe fi
 For Codex reports only, **Fix first** puts up to three fixes below the counts when there are findings.
 When Claude Code has findings, the terminal, Markdown and the saved page open with **What Claude can do without asking you** and **What to change**.
 The first section puts the mode and sandbox context above the numbered finding titles. The second combines fixes that edit the same permission list in the same settings file and links the findings with individual fixes.
+When **What to change** gives the fix for a finding about pushing, deleting files, installing plugins or editing global instructions, the finding points to its numbered step (“What to change step N”).
 When present, the bypass-mode step comes first, and the sandbox step replaces the longer sandbox paragraph in the opening and names the applicable settings file in discovery.
 In Claude Code JSON, the finding numbers in `grouped_changes` are 1-based positions in `risks` for both grouped edits and individual fixes.
 
@@ -26,8 +27,9 @@ For each Codex config file it read, the introduction counts the file's top-level
 The detailed findings come next, in the list's order. Each finding says what it means for you, how it has gone wrong in reported incidents when one is recorded,
 and what to do, then ends with one line giving its rule ID, entry ID and configured
 values. What to do gives a lower-friction option where the
-[meanings table](../harnesses/codex.md) backs one, a stricter one, and how to change it; some
-findings add a Check that changes nothing. In a Codex report, a Ruled out section can follow, listing
+[meanings table](../harnesses/codex.md) backs one, a stricter one, and how to change it.
+When a Claude Code finding points to a numbered step, that step gives the edit instructions.
+Some findings add a Check that changes nothing. In a Codex report, a Ruled out section can follow, listing
 [what stay-safe ruled out](../harnesses/codex.md#ruled-out-statements). Each line says what
 the file rules out and ends with the rule and entry ID, so I can challenge it
 like a finding; the JSON report lists the same statements under `ruled_out`. Each thing not checked says what is missing, why and what to do, followed by
@@ -142,6 +144,7 @@ the JSON report keeps its own order.
 | 1 | A known worm's startup command | `known_worm_hook` |
 | 2 | Command approvals and file access | `unrestricted_filesystem` |
 | 2 | Command approvals and file access | `legacy_sandbox_credential_reads` |
+| 2 | Command approvals and file access | `profile_credential_reads` |
 | 2 | Command approvals and file access | `workspace_write_without_prompts` |
 | 2 | Command approvals and file access | `commands_without_prompts` |
 | 2 | Command approvals and file access | `claude_startup_permission_flag` |
