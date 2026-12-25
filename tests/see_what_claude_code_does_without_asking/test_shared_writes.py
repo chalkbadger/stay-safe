@@ -56,14 +56,14 @@ class SharedWrites(ConfigCase):
                 (home / ".claude.json").write_text(json.dumps({"mcpServers": servers}), encoding="utf-8")
                 settings.write_text(json.dumps({"permissions": {"defaultMode": "auto"}}), encoding="utf-8")
                 before = run_home(home, "--agent", "claude", "--format", "json")
-                self.assertEqual(before.returncode, 1, before.stderr)
+                self.assertEqual(before.returncode, 2, before.stderr)
                 finding, = [risk for risk in json.loads(before.stdout)["risks"] if risk["rule"] == RULE]
                 rules = re.findall(r"`(Bash\([^`]+\))`", finding["advice"].split(" to `permissions.ask`")[0])
                 self.assertCountEqual(rules, [*OTHER_RULES, MERGE])
                 settings.write_text(json.dumps({"permissions": {"defaultMode": "auto", "ask": rules}}),
                                     encoding="utf-8")
                 after = run_home(home, "--agent", "claude", "--format", "json")
-                self.assertIn(after.returncode, (0, 1), after.stderr)
+                self.assertIn(after.returncode, (0, 2), after.stderr)
                 report = json.loads(after.stdout)
                 self.assertNotIn(RULE, [risk["rule"] for risk in report["risks"]])
                 for name in servers:
@@ -80,7 +80,7 @@ class SharedWrites(ConfigCase):
                 settings.write_text(json.dumps({"permissions": {"defaultMode": mode, "ask": OTHER_RULES + [MERGE]}}),
                                     encoding="utf-8")
                 run = run_home(home, "--agent", "claude", "--format", "markdown")
-                self.assertIn(run.returncode, (0, 1), run.stderr)
+                self.assertIn(run.returncode, (0, 2), run.stderr)
                 if mode == "auto" and servers:
                     setup = section(run.stdout, "Claude Code setup")
                     self.assertEqual(run.stdout.count(MCP_ASK), 1)
