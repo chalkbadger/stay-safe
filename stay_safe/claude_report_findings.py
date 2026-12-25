@@ -192,9 +192,10 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
             f"*What to do:* {risk['advice']}",
             "*Check:* In the plugin's cached `monitors/monitors.json`, this monitor's `command` is what it runs."]))
     if risk["entry"].startswith("plugin-") and ":mcpServers." in risk["entry"]:
+        location = claude.plugin_mcp_place(risk["entry"].partition(":")[0], "the plugin's cached ")
         return (title, lead, FINDINGS[rule]["how"], "\n\n".join([
             f"*What to do:* {risk['advice']}",
-            "*Check:* In the plugin's cached `.mcp.json`, this server's `command` and `args` are what it runs."]))
+            f"*Check:* In {location}, this server's `command` and `args` are what it runs."]))
     if rule == "computer_use":
         return (title, lead, FINDINGS[rule]["how"], "\n\n".join([
             f"*What to do:* {risk['advice']}",

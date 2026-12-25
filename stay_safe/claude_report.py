@@ -1075,6 +1075,9 @@ def markdown(report, files=None):
         if source in skill_labels:
             lines += [f"**Discovered {skill_labels[source]} frontmatter (`{source}`)**", *entries, ""]
             continue
+        if claude.plugin_mcp_reference_number(source):
+            lines += [f"**Plugin {files[source]} (`{source}`)**", *entries, ""]
+            continue
         where = f"`{files[source]}` (`{source}`)" if source in files else f"`{source}`, the file you passed with `--config`"
         kind = ("Plugin" if source.startswith("plugin-") else "MCP" if (from_mcp_file(source) or source in (USER_MCP_SOURCE, LOCAL_MCP_SOURCE))
                 else "Instruction" if source.startswith(INSTRUCTION_SOURCE.format(""))

@@ -2924,11 +2924,25 @@ Tests: [test_plugin_mcp_servers.py](../tests/see_what_plugins_and_mcp_servers_ad
 - A `.mcp.json` without the `mcpServers` wrapper gives the same result. <!-- test_plugin_mcp_servers.py::test_a_file_without_the_mcp_servers_wrapper_gives_the_same_result -->
 - With `disableAllHooks` `true`, the server's finding still shows. <!-- test_plugin_mcp_servers.py::test_disable_all_hooks_leaves_the_finding -->
 - An installed plugin that is turned off shows none of its servers. <!-- test_plugin_mcp_servers.py::test_a_plugin_that_is_installed_but_turned_off_shows_no_servers -->
-- A manifest with an `mcpServers` or `channels` key gives one gap. <!-- test_plugin_mcp_servers.py::test_a_manifest_mcp_servers_or_channels_key_gives_one_gap -->
 - A symlinked `.mcp.json` gives one gap, and its target's servers aren't listed. <!-- test_plugin_mcp_servers.py::test_a_symlinked_mcp_json_is_not_read -->
 - A `.mcp.json` that is too large, invalid or has no server object gives one gap. <!-- test_plugin_mcp_servers.py::test_an_unusable_mcp_json_gives_one_gap -->
 - A malformed server, or one that sets `headersHelper`, gets a gap naming that server. <!-- test_plugin_mcp_servers.py::test_a_malformed_server_or_a_headers_helper_gives_one_gap_naming_the_server -->
-- With a withheld plugin ID, findings show neither the ID nor the server names. <!-- test_plugin_mcp_servers.py::test_a_withheld_plugin_id_hides_the_id_and_the_server_names -->
+- With a withheld plugin ID, the ID and server names stay hidden for root, inline and referenced servers. <!-- test_plugin_mcp_servers.py::test_a_withheld_plugin_id_hides_the_id_and_the_server_names -->
+
+### MCP servers declared in a Claude Code plugin manifest
+Tests: [test_plugin_mcp_servers.py](../tests/see_what_plugins_and_mcp_servers_add/test_plugin_mcp_servers.py)
+
+- I declare an inline program server and see a finding in the cached manifest that names the plugin and server and withholds the command. <!-- test_plugin_mcp_servers.py::test_inline_servers_use_the_manifest_location_and_the_existing_disable_advice -->
+- I apply the finding's `enabledPlugins` advice in the settings file that turned on the plugin and the finding clears. <!-- test_plugin_mcp_servers.py::test_inline_servers_use_the_manifest_location_and_the_existing_disable_advice -->
+- I declare an inline HTTP server and see it listed with its address withheld. <!-- test_plugin_mcp_servers.py::test_inline_servers_use_the_manifest_location_and_the_existing_disable_advice -->
+- I mix inline maps with a nested JSON file and see the last readable declaration for repeated names, including a name I also put in the root file. <!-- test_plugin_mcp_servers.py::test_mixed_declarations_keep_the_last_readable_entry_with_its_source -->
+- I see which servers came from the root file, inline manifest or a JSON file named by a numbered manifest entry, with the referenced path withheld. <!-- test_plugin_mcp_servers.py::test_mixed_declarations_keep_the_last_readable_entry_with_its_source -->
+- I reference a local JSON file with a bare server map and see its remote server. <!-- test_plugin_mcp_servers.py::test_a_local_json_reference_accepts_a_bare_server_map -->
+- I declare bundles, channels, a missing file or unsupported values and see one manifest MCP gap with the readable servers still listed. <!-- test_plugin_mcp_servers.py::test_unchecked_manifest_declarations_give_one_gap_and_keep_the_readable_servers -->
+- With an invalid manifest, I see the root file's server and a gap about unchecked MCP declarations. <!-- test_plugin_mcp_servers.py::test_an_unread_manifest_keeps_the_root_server_and_reports_mcp_uncertainty -->
+- With no root file and an oversized or symlinked manifest, I see one gap covering extra hooks and MCP declarations. <!-- test_plugin_mcp_servers.py::test_an_unread_manifest_without_root_servers_still_names_unchecked_hooks_and_mcp -->
+- With an unread root file, I see the manifest servers and a gap limited to the root-file declarations. <!-- test_plugin_mcp_servers.py::test_an_unread_root_file_does_not_mark_readable_manifest_servers_unchecked -->
+- With an unread manifest reference, a matching MCP allow rule says the server state is unknown. <!-- test_plugin_mcp_servers.py::test_an_unread_manifest_reference_keeps_a_matching_allow_rules_server_state_unknown -->
 
 ### Managed policy for Claude Code plugin hooks and monitors
 Tests: [test_managed_plugin_hooks.py](../tests/see_what_plugins_and_mcp_servers_add/test_managed_plugin_hooks.py)
@@ -3240,6 +3254,8 @@ Tests: [test_cached_copy.py](../tests/see_what_plugins_and_mcp_servers_add/test_
 Tests: [test_plugin_reads.py](../tests/see_what_plugins_and_mcp_servers_add/test_plugin_reads.py), [test_plugin_text.py](../tests/see_what_plugins_and_mcp_servers_add/test_plugin_text.py), [test_install_record.py](../tests/see_what_plugins_and_mcp_servers_add/test_install_record.py)
 
 - Under my home and project folders, a plugin scan opens my settings files, `~/.claude.json` for its user-scope MCP servers, the install record, `hooks.json`, `plugin.json`, `.mcp.json` and `monitors.json` and no other file, and starts no process. <!-- test_plugin_reads.py::test_a_plugin_scan_opens_only_the_five_plugin_files_and_starts_no_process -->
+- I reference a nested JSON file in the manifest and see its server, with one manifest MCP gap for the rejected references. <!-- test_plugin_reads.py::test_manifest_reads_the_nested_json_and_never_opens_rejected_targets_or_starts_a_process -->
+- When I scan that manifest, the scan opens neither the out-of-cache or symlink targets nor the unreferenced JSON file, and starts no process or connection. <!-- test_plugin_reads.py::test_manifest_reads_the_nested_json_and_never_opens_rejected_targets_or_starts_a_process -->
 - The meanings table and the usage guide list the same plugin files. <!-- test_plugin_text.py::test_the_meanings_table_and_the_list_of_plugin_files_match -->
 - With `CLAUDE_CODE_PLUGIN_CACHE_DIR` set, stay-safe gives one gap, opens no file by a path under that folder, and doesn't show the folder. <!-- test_install_record.py::test_a_plugin_cache_folder_gives_one_gap_and_nothing_under_it_is_opened -->
 - A `--config` file that turns a plugin on gives one gap saying discovery is skipped. <!-- test_install_record.py::test_explicit_config_files_with_a_plugin_on_give_one_skipped_discovery_gap -->
