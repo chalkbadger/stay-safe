@@ -320,9 +320,6 @@ The report's "can't see" section summarizes these limits. In full
   `autoConnectIde` and older `remoteControlAtStartup` in your `.claude.json` and this project's
   `mcpServers`, `enabledMcpServers` and `disabledMcpServers` there, and
   `.claude/settings.json` and `.mcp.json` in the current folder.
-  It checks frontmatter in `skills/*/SKILL.md` under the Claude Code settings folder
-  and in `.claude/skills/*/SKILL.md` from the current folder up to the Git root,
-  if one exists, for hooks in forked skills.
   Discovery counts the entries in other projects' `mcpServers` in `.claude.json` without listing their names or paths.
   It checks `hasTrustDialogAccepted` for this project and counts absolute project keys with a true flag,
   withholding project paths. It flags broad marks and uses a limited number of metadata checks to count missing
@@ -338,6 +335,9 @@ The report's "can't see" section summarizes these limits. In full
   command-line flags, which can also approve or reject `.mcp.json` servers. You can also select settings files
   with --agent claude --config. Startup connection findings describe configured defaults. Sign-ins and live
   connections are outside discovery.
+- Discovery checks frontmatter in `skills/*/SKILL.md` under the Claude Code settings folder
+  and in `.claude/skills/*/SKILL.md` from the current folder up to the Git root,
+  if one exists, for hooks in forked skills.
 - Discovery checks user and project settings together. Files selected with --config are independent snapshots.
 - When the project's `.claude/settings.json` has a `SessionStart` hook that runs `node .claude/setup.mjs`,
   stay-safe also reads `.claude/setup.mjs` to compare it with a known worm loader. It reads no other script a hook
