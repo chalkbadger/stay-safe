@@ -253,8 +253,10 @@ class ReportSizeTests(unittest.TestCase):
                 subprocess.run(["git", "worktree", "remove", "--force", str(checkout)],
                                cwd=ROOT, check=True, timeout=60)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(re.findall(r"^### .+$", result.stdout, re.MULTILINE), ["### cc-discovery"])
+        self.assertEqual(re.findall(r"^### .+$", result.stdout, re.MULTILINE),
+                         ["### cc-discovery", "### cc-multi-warning"])
         self.assertIn("### cc-discovery\n\nReport text changed.", result.stdout)
+        self.assertIn("### cc-multi-warning\n\nReport text changed.", result.stdout)
         self.assertNotIn("No report text changed", result.stdout)
 
     # Why: #1301
