@@ -1,6 +1,8 @@
 import json
 import re
 
+from .project_launch_sources import GIT_LABEL, HOOK_ACTIVATION, HUSKY_LABEL, TASK_FILE, TASK_LABEL
+from .project_launch_sources import git_hook_directory, hook_files, vscode_tasks
 from .rules import PROJECT_LAUNCH
 
 OPTIONS = {
@@ -54,8 +56,9 @@ def flag_options(words, *, literal=False):
     if agent is None:
         return
     tool, flags = agent
-    arguments = words[1:] if literal else [word[1:-1] if word.startswith(("'", '"')) and word[-1] == word[0] else word
-                 for word in words[1:]]
+    arguments = words[1:] if literal else [
+        word[1:-1] if word.startswith(("'", '"')) and word[-1] == word[0] else word for word in words[1:]
+    ]
     if "--" in arguments:
         arguments = arguments[:arguments.index("--")]
     for flag in flags:
@@ -68,9 +71,9 @@ def flag_options(words, *, literal=False):
                 yield tool, "--permission-mode=bypassPermissions"
 
 
-def options(words):
-    yield from flag_options(words)
-    if (len(words) > 2 and words[0] == "claude" and words[-2] == "-p" and "--" not in words
+def options(words, *, literal=False):
+    yield from flag_options(words, literal=literal)
+    if (not literal and len(words) > 2 and words[0] == "claude" and words[-2] == "-p" and "--" not in words
             and words[-1].startswith(("'", '"')) and words[-1][-1] == words[-1][0]):
         yield from handoff_launches(words[-1][1:-1])
 
@@ -142,7 +145,7 @@ def prose_launches(content):
             yield from handoff_launches(text)
 
 
-def shell_reference(words, complete):
+def shell_reference(words, complete, *, literal=False):
     if not words:
         return None
     command = words[0]
@@ -152,7 +155,7 @@ def shell_reference(words, complete):
     if operand >= len(words) or (operand == len(words) - 1 and not complete):
         return None
     path = words[operand]
-    if path.startswith(("'", '"')) and path[-1] == path[0]:
+    if not literal and path.startswith(("'", '"')) and path[-1] == path[0]:
         path = path[1:-1]
     if operand == 0 and not (path.startswith(("./", "../", "/")) or DRIVE_PATH.match(path)):
         return None
@@ -200,29 +203,39 @@ def launch_location(path, number, scripts):
     return f"Script {number} in `{path}`" if scripts else f"Line {number} of `{path}`"
 
 
-def launch_entries(source, path, found, *, scripts=False, instruction=False, triggers=(), key=None,
-                   source_note="", scheduled=False):
+def launch_entries(source, path, found, *, scripts=False, instruction=False, triggers=(), label="",
+                   qualifier="", key=None, source_note="", scheduled=False):
     locations = {}
     for index, (number, tool, flag) in enumerate(dict.fromkeys(found), 1):
         locations.setdefault(number, []).append((f"{source}:launch-{index}", tool, flag))
     for index, (number, matches) in enumerate(locations.items()):
         location = f"Key `{key}` in `{path}`" if key else launch_location(path, number, scripts)
+        if label:
+            location += f" ({label})"
         requests = {}
         for _, tool, flag in matches:
             requests.setdefault(tool, []).append(flag)
         targets = [f"{tool} launch with checks off ({', '.join(f'`{flag}`' for flag in flags)})"
                    for tool, flags in requests.items()]
-        reference_note = f" Referenced from {', '.join(triggers)}." if index == 0 and triggers else ""
+        reference_note = f" {qualifier}" if qualifier else ""
+        if index == 0 and triggers:
+            reference_note += f" Referenced from {', '.join(triggers)}."
         reference_note += source_note
         evidence = f"{location} requests a " + " and a ".join(targets) + "." + reference_note
         heading = f"{location} can start {' and '.join(requests)} with checks off."
+        facts = {PROJECT_LAUNCH.id: True, "launch_heading": heading, "launch_location": location,
+                 "launch_matches": matches}
+        if scheduled:
+            facts.update(scheduled_launch=True, launch_reference_note=reference_note)
+            if key:
+                facts["launch_key_path"] = (key, path)
+        if label:
+            agents = [f"{tool} ({', '.join(f'`{flag}`' for flag in flags)})" for tool, flags in requests.items()]
+            facts["launch_row"] = f"{location} — {' and '.join(agents)}."
+            facts["launch_qualifier"] = qualifier
         yield {"id": matches[0][0], "source": source, "name": "agent launch",
                "kind": "instruction file" if instruction else "project launch",
-               "observations": [evidence],
-               "facts": {PROJECT_LAUNCH.id: True, "launch_heading": heading, "launch_reference_note": reference_note,
-                         "launch_location": location, "launch_matches": matches,
-                         "scheduled_launch": scheduled,
-                         "launch_key_path": (key, path) if scheduled and key else None}}
+               "observations": [evidence], "facts": facts}
 
 
 def describe_launch(risk, entry, *, user_bypass_disabled=False, managed_bypass_path=None):
@@ -258,13 +271,15 @@ def describe_launch(risk, entry, *, user_bypass_disabled=False, managed_bypass_p
                 _launch_context=context, _launch_flags=", ".join(flags),
                 _launch_repairs=repair, _claude_launch=claude and not bypass_disabled,
                 _managed_launch=claude and managed_bypass_path is not None,
-                _launch_heading=heading, _launch_reference_note=facts["launch_reference_note"],
+                _launch_heading=heading, _launch_reference_note=facts.get("launch_reference_note", ""),
                 _scheduled_launch=facts.get("scheduled_launch", False))
     if key_path := facts.get("launch_key_path"):
         key, path = key_path
         folder, _, name = path.rpartition("/")
         risk["_launch_compact_heading"] = heading.replace(facts["launch_location"], f"`{name}`", 1)
         risk["_launch_compact_note"] = f" `{key}` in `{folder}/`."
+    if "launch_row" in facts:
+        risk.update(_launch_row=facts["launch_row"], _launch_qualifier=facts["launch_qualifier"])
 
 
 def recipe_lines(text, gaps):
@@ -350,6 +365,49 @@ def referenced_launches(references, root, prefix, read, entries, gaps):
         gaps.extend(PROJECT_UNREAD.format(path, reason) for reason in script_gaps)
 
 
+def launch_commands(commands, path, found, references, unread, *, label, literal=False, known_root=True):
+    for number, command in commands:
+        parts = [(command, True)] if literal else command_words(command)
+        for words, complete in parts:
+            found.extend((number, tool, flag) for tool, flag in options(words, literal=literal))
+            reference = shell_reference(words, complete, literal=literal)
+            if reference is not None:
+                location = f"{launch_location(path, number, False)} ({label})"
+                if known_root:
+                    references.append((reference, location))
+                else:
+                    unread(f"{location} starts a shell script from an unchecked working directory.")
+
+
+def editor_and_hook_launches(root, prefix, read, entries, gaps, references):
+    def unread(name, reason=UNREAD_FILE):
+        gaps.append(PROJECT_UNREAD.format(prefix + name, reason))
+
+    tasks = []
+    for number, payload, literal, known_root in vscode_tasks(root, read, unread):
+        script_gaps = []
+        commands = [(number, payload)] if literal else (
+            (number, command) for _, command in script_lines(payload, script_gaps)
+        )
+        launch_commands(commands, prefix + TASK_FILE, tasks, references, lambda reason: unread(TASK_FILE, reason),
+                        label=TASK_LABEL, literal=literal, known_root=known_root)
+        for reason in script_gaps:
+            unread(TASK_FILE, f"Task command on line {number}: {reason}")
+    entries.extend(launch_entries(f"project-{prefix}{TASK_FILE}", prefix + TASK_FILE, tasks, label=TASK_LABEL))
+
+    directory = git_hook_directory(root, read, unread)
+    checked = set()
+    for folder, label in ((directory, GIT_LABEL), (".husky", HUSKY_LABEL)):
+        for name, text, known_root in hook_files(root, folder, label, read, unread, checked):
+            found, script_gaps = [], []
+            launch_commands(script_lines(text, script_gaps), prefix + name, found, references,
+                            lambda reason: unread(name, reason), label=label, known_root=known_root)
+            entries.extend(launch_entries(f"project-{prefix}{name}", prefix + name, found,
+                                          label=label, qualifier=HOOK_ACTIVATION))
+            for reason in script_gaps:
+                unread(name, reason)
+
+
 def project_launches(root, prefix, read):
     entries, gaps, references = [], [], []
     for name in ("package.json", "Makefile"):
@@ -386,5 +444,6 @@ def project_launches(root, prefix, read):
                     references.append((reference, launch_location(path, position, scripts)))
         entries.extend(launch_entries(f"project-{name}", path, found, scripts=scripts))
         gaps.extend(PROJECT_UNREAD.format(path, reason) for reason in recipe_gaps)
+    editor_and_hook_launches(root, prefix, read, entries, gaps, references)
     referenced_launches(references, root, prefix, read, entries, gaps)
     return entries, gaps
