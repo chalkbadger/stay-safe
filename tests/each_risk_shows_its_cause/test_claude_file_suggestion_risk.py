@@ -26,7 +26,7 @@ class ClaudeFileSuggestionRiskTests(ConfigCase):
         self.assertIn("`fileSuggestion.command`", markdown)
         self.assertNotIn("seed", (run.stdout + markdown).lower())
 
-    # Why: #163
+    # Why: #618, #163
     def test_a_project_disable_all_hooks_turns_off_a_user_file_suggestion(self):
         home = agent_home(self.root, claude=json.dumps({**USER, **PROJECT}))
         project = self.root / "repo"
@@ -39,7 +39,8 @@ class ClaudeFileSuggestionRiskTests(ConfigCase):
         self.assertEqual(entries["fileSuggestion"], ["command withheld", "disableAllHooks is true in settings-2"])
         self.assertEqual(report["risks"], [])
         self.assertEqual(report["inspection_gaps"], [
-            ".claude/settings.local.json is present and was not inspected. It can override settings in the user "
+            "In the starting folder, .claude/settings.local.json is present and was not inspected. "
+            "It can override settings in the user "
             "and shared project files.",
             "The settings checked set disableAllHooks to true. The fileSuggestion command can still run if a "
             "higher-priority setting changes disableAllHooks to false. Check .claude/settings.local.json, "

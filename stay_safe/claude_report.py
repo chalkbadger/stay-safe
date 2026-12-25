@@ -634,16 +634,24 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     report_scope.append("The auto memory check reports the settings it reads and includes the scanner's environment "
                         "switch during discovery. Memory files, managed memory settings and Claude Code's `--settings` "
                         "are outside that check.")
-    if discovered and has_local:
-        report_scope.append("To check auto memory in this project's `.claude/settings.local.json`, "
-                            "select the file with `--agent claude --config .claude/settings.local.json`.")
     local_copy_advice = None
     if LOCAL_COPY_GAPS.intersection(gaps):
         usage = source_link(revision, "docs/usage.md") or f"{REPOSITORY}/blob/main/docs/usage.md"
-        local_copy_advice = ("To inspect a copy, run stay-safe from its named folder with "
-                             "`--agent claude --config .claude/settings.local.json`. "
-                             f"[Check Git tracking and ignore status in Usage]({usage}#check-git-status-for-local-settings).")
-        report_scope.append(local_copy_advice)
+        url = f"{usage}#check-git-status-for-local-settings"
+        label = "Check Git tracking and ignore status in Usage"
+        command = "--agent claude --config .claude/settings.local.json"
+        inline_command = f"`{command}`"
+        scan = "To inspect a copy, run stay-safe from its named folder with {}."
+        markdown_link = f"[{label}]({url})."
+        local_copy_advice = {
+            "markdown": f"{scan.format(inline_command)} {markdown_link}",
+            "text": f"{scan.format(command)} {label}: {url}",
+        }
+        if has_local:
+            report_scope.append("To inspect a copy, including its auto memory settings, run stay-safe from its named "
+                                f"folder and select the file with {inline_command}. {markdown_link}")
+        else:
+            report_scope.append(local_copy_advice["markdown"])
     managed_policy = {}
     if resolution is not None:
         if windows_policy:
@@ -922,7 +930,7 @@ def markdown(report, files=None):
         gap_details = [conditions.bash_advice(detail, gap) for gap, detail in enumerate(gap_details, 1)]
         lines += [NOT_CHECKED, "", "\n\n---\n\n".join(gap_details), ""]
         if advice := report.get("_local_copy_advice"):
-            lines += [advice, ""]
+            lines += [advice["markdown"], ""]
     else:
         lines += ["stay-safe checked every Claude Code setting it supports in the files it read.", ""]
     lines += [f"## {HARNESS} setup", ""]

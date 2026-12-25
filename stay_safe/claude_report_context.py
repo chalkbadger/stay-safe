@@ -10,7 +10,8 @@ PEER_ACTIONS = {
     "hold": "Claude Code shows a notice for each message instead of delivering it.",
     "refuse": "Claude Code drops each message.",
 }
-PROJECT_LOCAL_GAP = (".claude/settings.local.json is present and was not inspected. "
+STARTING_FOLDER = "starting folder"
+PROJECT_LOCAL_GAP = (f"In the {STARTING_FOLDER}, .claude/settings.local.json is present and was not inspected. "
                      "It can override settings in the user and shared project files.")
 ROOT_LOCAL_GAPS = {place: f".claude/settings.local.json at the {place} was not inspected. "
                           "It can override settings in the user and shared project files."

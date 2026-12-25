@@ -145,8 +145,10 @@ Tests: [test_local_settings.py](../tests/check_every_installed_agent/test_local_
 
 - Copies in my Git subfolder and at the repository root are both listed as unread. <!-- test_local_settings.py::test_subfolder_discovery_names_both_root_and_starting_copies -->
 - A repository-root copy is enough for discovery to select Claude Code. <!-- test_local_settings.py::test_subfolder_discovery_names_both_root_and_starting_copies -->
-- My Markdown report links to the manual Git checks once when it names two unread copies. <!-- test_local_settings.py::test_subfolder_discovery_names_both_root_and_starting_copies -->
+- When the repository root holds the only unread copy, my report links to the manual Git checks. <!-- test_local_settings.py::test_subfolder_discovery_names_both_root_and_starting_copies -->
+- My Markdown and SARIF reports link to the manual Git checks once when they name two unread copies. <!-- test_local_settings.py::test_subfolder_discovery_names_both_root_and_starting_copies -->
 - In a linked worktree, the main checkout's copy is listed as unread. <!-- test_local_settings.py::test_worktree_discovery_reports_the_unread_main_checkout_file_privately -->
+- My linked worktree report links to the manual Git checks for the main checkout's copy. <!-- test_local_settings.py::test_worktree_discovery_reports_the_unread_main_checkout_file_privately -->
 - Every report format says "main checkout" instead of my private folder names. <!-- test_local_settings.py::test_worktree_discovery_reports_the_unread_main_checkout_file_privately -->
 - If `.git` points to a missing directory, I'm warned the file's location couldn't be checked. <!-- test_local_settings.py::test_uncertain_location_keeps_the_starting_copy_visible -->
 - With a broken `.git` file, my starting folder's copy is still listed as unread. <!-- test_local_settings.py::test_uncertain_location_keeps_the_starting_copy_visible -->
@@ -768,7 +770,8 @@ Tests: [tests/understand_inspection_limits/](../tests/understand_inspection_limi
 Tests: [test_unread_claude_settings.py](../tests/understand_inspection_limits/test_unread_claude_settings.py)
 
 - I see the same unread-copy notice with exit status 2 as the copy's Git status changes. <!-- test_unread_claude_settings.py::test_the_unread_copy_report_is_the_same_whether_eligible_ignored_or_tracked -->
-- My report links to the manual Git checks for the unread copy. <!-- test_unread_claude_settings.py::test_the_unread_copy_report_is_the_same_whether_eligible_ignored_or_tracked -->
+- My Markdown, JSON and SARIF reports link to the manual Git checks for the unread copy in my starting folder. <!-- test_unread_claude_settings.py::test_the_unread_copy_report_is_the_same_whether_eligible_ignored_or_tracked -->
+- The JSON scope gives me one command to inspect the unread copy in my starting folder. <!-- test_unread_claude_settings.py::test_the_unread_copy_report_is_the_same_whether_eligible_ignored_or_tracked -->
 
 ### Shared conditions in a Claude Code report
 Tests: [test_claude_shared_conditions.py](../tests/understand_inspection_limits/test_claude_shared_conditions.py)

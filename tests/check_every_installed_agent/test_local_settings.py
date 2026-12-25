@@ -55,16 +55,29 @@ class LocalSettingsTests(ConfigCase):
         self.assertEqual(automatic_report["harness"], "Claude Code")
         self.assertTrue(any("repository root was not inspected" in gap
                             for gap in automatic_report["inspection_gaps"]))
+        link = "docs/usage.md#check-git-status-for-local-settings"
+        command = "--agent claude --config .claude/settings.local.json"
+        self.assertEqual(sum(link in line for line in automatic_report["scope"]), 1)
+        self.assertEqual(" ".join(automatic_report["scope"]).count(command), 1)
+        for kind in ("markdown", "sarif"):
+            with self.subTest(root_only=kind):
+                root_only = run_home(self.home, "--agent", "claude", "--format", kind, cwd=self.sub)
+                self.assertEqual(root_only.returncode, 2, root_only.stderr)
+                self.assertEqual(root_only.stdout.count(link), 1)
+                self.assertEqual(root_only.stdout.count(command), 1)
         self.local(self.sub)
         self.check(self.sub, "repository root", "is present and was not inspected")
         markdown = run_home(self.home, "--agent", "claude", "--format", "markdown", cwd=self.sub)
         self.assertEqual(markdown.returncode, 2, markdown.stderr)
         self.assertIn("the starting folder unread", markdown.stdout)
         self.assertIn("at the repository root were not inspected", markdown.stdout)
-        self.assertEqual(markdown.stdout.count("docs/usage.md#check-git-status-for-local-settings"), 1)
+        self.assertEqual(markdown.stdout.count(link), 1)
+        both = run_home(self.home, "--agent", "claude", "--format", "sarif", cwd=self.sub)
+        self.assertEqual(both.returncode, 2, both.stderr)
+        self.assertEqual(both.stdout.count(link), 1)
         self.check(self.repo, "was not inspected")
 
-    # Why: #331
+    # Why: #618, #331
     def test_worktree_discovery_reports_the_unread_main_checkout_file_privately(self):
         self.git(self.repo, "init", "-q")
         self.git(self.repo, "commit", "--allow-empty", "-qm", "fixture")
@@ -97,6 +110,8 @@ with patch.object(sys.stdout, "isatty", return_value=True):
                 self.assertIn("main checkout", output)
                 for private in (str(self.home), self.repo.name, wt.name, "private-content"):
                     self.assertNotIn(private, output + run.stderr)
+                self.assertEqual(output.count("docs/usage.md#check-git-status-for-local-settings"), 1)
+                self.assertEqual(output.count("--agent claude --config .claude/settings.local.json"), 1)
         (wt / ".git").unlink()
         self.check(wt)
 

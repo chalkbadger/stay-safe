@@ -31,7 +31,7 @@ from .claude_report_connections import MCP_DECISION, MCP_SERVER_PATTERNS, MCP_TO
 from .claude_report_context import (
     ALLOW_READ_REPAIR, ALLOW_WRITE_REPAIR, AUTO_START, BUILT_IN_MODE, CHECK_MODE, DATABASE_COMMAND_SCOPE,
     DATABASE_MCP_SCOPE, from_mcp_file, LOCAL_GAPS, LOCAL_LOCATION_GAP,
-    MISSING_FILE_AUTO, PROJECT_FOLDER_GAP, PROJECT_LOCAL_GAP, ROOT_LOCAL_GAPS, series,
+    MISSING_FILE_AUTO, PROJECT_FOLDER_GAP, PROJECT_LOCAL_GAP, ROOT_LOCAL_GAPS, series, STARTING_FOLDER,
 )
 from .claude_report_hooks import SELECTED_WORM_GAP, SELECTED_WORM_STEP
 from .claude_report_permissions import ENV_LINES, flag_winner
@@ -158,7 +158,7 @@ GAPS = {
         CREATE_USER_SETTINGS),
     PROJECT_LOCAL_GAP: (
         "**Not checked: `.claude/settings.local.json`.** This project-local file can override the user and "
-        "shared project settings. Stay-safe left the copy in the starting folder unread.",
+        f"shared project settings. Stay-safe left the copy in the {STARTING_FOLDER} unread.",
         "Check the project-local file before relying on the settings listed here."),
     **{message: ("**Not checked: local settings.** The contents of "
                  f"`.claude/settings.local.json` at the {place} were not inspected. "
