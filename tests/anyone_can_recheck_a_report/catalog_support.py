@@ -16,22 +16,27 @@ AGENTS = {
 }
 
 DRIVER = r'''
+from contextlib import suppress
 from functools import cache
 import json
 import os
 from pathlib import Path
+import stat
 import sys
 
 plan = json.loads(sys.stdin.read())
-resolve_path = cache(os.path.realpath)
+posix = os.name == "posix"
+resolve_path = cache(os.path.realpath) if posix else os.path.realpath
 watched = {resolve_path(p): p for p in plan["watch"]}
 state = {"active": False, "inject": None, "events": [], "points": 0, "injected": False, "last": None}
 
 
 def apply(change):
     path = Path(change["path"])
-    if os.name == "nt" or path.is_symlink():
-        resolve_path.cache_clear()
+    if posix:
+        with suppress(FileNotFoundError):
+            if not stat.S_ISREG(path.lstat().st_mode):
+                raise ValueError(f"Catalog mutation target must be a regular file or absent: {path}")
     if change["data"] is None:
         path.unlink(missing_ok=True)
     else:
