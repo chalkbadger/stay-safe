@@ -847,10 +847,11 @@ def append_finding_explanation(risk, settings_file_read, cloud):
 
 
 def markdown(report, files=None, *, launch_context=None):
-    from .report import (PLACE, count, launch_access_markdown, launch_markdown, made_by, mcp_server_tests_markdown,
-                         mcp_server_withholding_markdown, ordered)
+    from .report import (PLACE, count, group_markdown_launches, launch_access_markdown, launch_markdown, made_by,
+                         mcp_server_tests_markdown, mcp_server_withholding_markdown, ordered)
     files = {source: path for source, path in (files or {}).items() if path is not None}
-    risks, gaps = ordered(report["risks"]), report["inspection_gaps"]
+    risks, grouped_launches = group_markdown_launches(ordered(report["risks"]))
+    gaps = report["inspection_gaps"]
     script_scope = report.get("auto_mode_script_scope")
     not_checked = len(gaps) + bool(script_scope)
     sources = report["sources_read"]
@@ -859,7 +860,7 @@ def markdown(report, files=None, *, launch_context=None):
     assessed = bool(sources or risks)
     if assessed:
         lines = [f"# {HARNESS} configuration diagnostic", "",
-                 f"{count(len(risks), 'finding', 'findings')}, {count(not_checked, 'thing', 'things')} not checked.", ""]
+                 f"{count(len(report['risks']), 'finding', 'findings')}, {count(not_checked, 'thing', 'things')} not checked.", ""]
     else:
         lines = [f"# {HARNESS}: not assessed.", ""]
     after_counts = len(lines)
@@ -935,7 +936,7 @@ def markdown(report, files=None, *, launch_context=None):
             lead += f"\n\n**{risk['state_note']}**"
         if risk["rule"] == PROJECT_LAUNCH.id:
             title = risk["_launch_heading"]
-            lead, how, step = launch_markdown(risk, number, first_launch, finding_target(first_launch), risks)
+            lead, how, step = launch_markdown(risk, number, first_launch, finding_target(first_launch), risks, grouped_launches)
         titles.append(title)
         citations = ", ".join(f"[{i}]({report['incident_links'][i]})" if i in report["incident_links"] else i
                               for i in risk["incidents"])

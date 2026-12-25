@@ -94,12 +94,13 @@ def json_items(text, start):
 
 
 def task_payload(task, config):
-    kind = task.get("type", "shell")
+    kind = task.get("type", config.get("type", "process"))
     command = task.get("command")
     args = task.get("args", [])
     if (kind not in ("shell", "process") or not isinstance(command, str) or not command.strip()
             or not isinstance(args, list) or not all(isinstance(arg, str) for arg in args)
             or any("${" in word for word in (command, *args))
+            or "isShellCommand" in task or "isShellCommand" in config
             or any(key in task for key in PLATFORMS)
             or any(key in config for key in PLATFORMS)):
         return None
@@ -130,6 +131,10 @@ def vscode_tasks(root, read, unread):
     for index, (task, offset) in enumerate(json_items(text, start)):
         run_options = task.get("runOptions", {}) if isinstance(task, dict) else {}
         if not isinstance(run_options, dict) or run_options.get("runOn") != "folderOpen":
+            continue
+        label = task.get("label", task.get("taskName"))
+        if not isinstance(label, str) or not label.strip():
+            unread(TASK_FILE, f"tasks[{index}] needs a task label.")
             continue
         payload = task_payload(task, config)
         if payload is None:

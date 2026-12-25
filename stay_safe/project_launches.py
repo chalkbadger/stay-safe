@@ -168,11 +168,15 @@ def launch_entries(source, path, found, *, scripts=False, instruction=False, tri
             reference_note += f" Referenced from {', '.join(triggers)}."
         evidence = f"{location} requests a " + " and a ".join(targets) + "." + reference_note
         heading = f"{location} can start {' and '.join(requests)} with checks off."
+        facts = {PROJECT_LAUNCH.id: True, "launch_heading": heading, "launch_reference_note": reference_note,
+                 "launch_matches": matches}
+        if label:
+            agents = [f"{tool} ({', '.join(f'`{flag}`' for flag in flags)})" for tool, flags in requests.items()]
+            facts["launch_row"] = f"{location} — {' and '.join(agents)}."
+            facts["launch_qualifier"] = qualifier
         yield {"id": matches[0][0], "source": source, "name": "agent launch",
                "kind": "instruction file" if instruction else "project launch",
-               "observations": [evidence],
-               "facts": {PROJECT_LAUNCH.id: True, "launch_heading": heading, "launch_reference_note": reference_note,
-                         "launch_matches": matches}}
+               "observations": [evidence], "facts": facts}
 
 
 def describe_launch(risk, entry):
@@ -190,6 +194,8 @@ def describe_launch(risk, entry):
                 _launch_heading=facts["launch_heading"], _launch_reference_note=facts["launch_reference_note"],
                 _launch_flags=", ".join(flags),
                 _launch_repairs=". ".join(repairs), _claude_launch=claude)
+    if "launch_row" in facts:
+        risk.update(_launch_row=facts["launch_row"], _launch_qualifier=facts["launch_qualifier"])
 
 
 def recipe_lines(text, gaps):

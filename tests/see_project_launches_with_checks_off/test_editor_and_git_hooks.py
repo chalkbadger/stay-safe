@@ -29,17 +29,17 @@ class EditorAndGitHookTests(DirectLaunchCase):
         self.git_metadata()
         subfolder = self.project / "subfolder"
         subfolder.mkdir()
-        fixture = f'''{{
+        fixture = f'''{{"version":"2.0.0",
   // Task commands are scanner data.
   "tasks": [
-    {{"type":"shell","command":"claude {CLAUDE_OPTION} {SOURCE_MARKER}",
+    {{"label":"Shell","type":"shell","command":"claude {CLAUDE_OPTION} {SOURCE_MARKER}",
       "runOptions":{{"runOn":"folderOpen"}},}},
     /* Keep line numbers across JSONC comments. */
-    {{"type":"process","command":"codex",
+    {{"label":"Process","type":"process","command":"codex",
       "args":["exec","{CODEX_OPTION}","https://example.invalid/*",],
       "runOptions":{{"runOn":"folderOpen"}},}},
-    {{"type":"shell","command":"claude {CLAUDE_OPTION}"}},
-    {{"type":"process","command":"echo","args":["x; codex {CODEX_OPTION}"],
+    {{"label":"Manual","type":"shell","command":"claude {CLAUDE_OPTION}"}},
+    {{"label":"Literal","type":"process","command":"echo","args":["x; codex {CODEX_OPTION}"],
       "runOptions":{{"runOn":"folderOpen"}}}},
   ],
 }}
@@ -111,7 +111,7 @@ class EditorAndGitHookTests(DirectLaunchCase):
     def test_task_and_hook_follow_one_local_shell_reference_and_group_shared_locations(self):
         self.git_metadata()
         self.put(TASKS, json.dumps({"tasks": [{
-            "type": "shell", "command": "sh helper.sh", "runOptions": {"runOn": "folderOpen"},
+            "label": "Helper", "type": "shell", "command": "sh helper.sh", "runOptions": {"runOn": "folderOpen"},
         }]}))
         self.put(".git/hooks/pre-commit", "#!/bin/sh\nsh ./helper.sh\n", executable=True)
         self.put("helper.sh", f"#!/bin/sh\nclaude {CLAUDE_OPTION}\nsh second.sh\n")
@@ -178,7 +178,7 @@ class EditorAndGitHookTests(DirectLaunchCase):
         outside.mkdir()
         (outside / "pre-commit").write_text(f"#!/bin/sh\nclaude {CLAUDE_OPTION}\n", encoding="utf-8")
         (outside / "tasks.json").write_text(json.dumps({"tasks": [{
-            "type": "shell", "command": f"claude {CLAUDE_OPTION}", "runOptions": {"runOn": "folderOpen"},
+            "label": "Shell", "type": "shell", "command": f"claude {CLAUDE_OPTION}", "runOptions": {"runOn": "folderOpen"},
         }]}), encoding="utf-8")
         self.git_metadata("[core]\n hooksPath = linked-hooks\n")
         (self.project / ".vscode").mkdir()
@@ -195,3 +195,57 @@ class EditorAndGitHookTests(DirectLaunchCase):
                 report = self.scan_project(agent, "markdown", status=2)
                 self.assertRegex(report, r"Not checked[^\n]*`linked-hooks`")
                 self.assertRegex(report, r"Not checked[^\n]*`\.vscode/tasks\.json`")
+
+    # Why: #1467
+    def test_task_uses_its_configured_runtime_and_reports_an_unlabeled_folder_open_task_as_unchecked(self):
+        options = {"runOn": "folderOpen"}
+        command = f"claude {CLAUDE_OPTION}"
+        for agent in ("codex", "claude"):
+            with self.subTest(agent=agent):
+                task = {"label": "Run checks", "command": command, "runOptions": options}
+                self.put(TASKS, json.dumps({"tasks": [task]}))
+                self.assertEqual(self.findings(agent), [])
+                self.put(TASKS, json.dumps({"type": "shell", "tasks": [task]}))
+                finding, = self.findings(agent)
+                self.assertIn("VS Code folder-open task", finding["explanation"])
+                self.put(TASKS, json.dumps({"tasks": [{"type": "shell", "command": command, "runOptions": options}]}))
+                self.assertEqual(self.findings(agent, status=2), [])
+                self.assertRegex(self.scan_project(agent, "markdown", status=2),
+                                 r"Not checked[^\n]*`\.vscode/tasks\.json`[^\n]*tasks\[0\][^\n]*label")
+
+    # Why: #1467
+    def test_new_launch_locations_share_one_markdown_block_and_keep_structured_findings(self):
+        self.git_metadata()
+        self.put("package.json", json.dumps({"scripts": {"check": f"codex {CODEX_OPTION}"}}))
+        self.put(TASKS, json.dumps({"tasks": [{
+            "label": "Open", "type": "shell", "command": f"claude {CLAUDE_OPTION}",
+            "runOptions": {"runOn": "folderOpen"},
+        }]}))
+        git_hook = ".git/hooks/pre-commit"
+        husky_hook = ".husky/pre-push"
+        self.put(git_hook, f"#!/bin/sh\ncodex {CODEX_OPTION}\n", executable=True)
+        self.put(husky_hook, f"#!/bin/sh\nclaude {CLAUDE_OPTION}\n")
+        for agent in ("codex", "claude"):
+            with self.subTest(agent=agent):
+                expected = (
+                    (TASKS, "Line 1", "VS Code folder-open task", "Claude Code", CLAUDE_OPTION),
+                    (git_hook, "Line 2", "Git hook", "Codex", CODEX_OPTION),
+                    (husky_hook, "Line 2", "Husky hook candidate", "Claude Code", CLAUDE_OPTION),
+                )
+                markdown = self.scan_project(agent, "markdown")
+                self.assertEqual(markdown.count("Hook activation was not checked."), 1)
+                self.assertEqual(markdown.count("permissions.disableBypassPermissionsMode"), 1)
+                self.assertIn("Remove the listed options and scan again.", markdown)
+                identifiers = {"project-package.json:launch-1"}
+                for path, location, source, tool, flag in expected:
+                    identifiers.add(f"project-{path}:launch-1")
+                    self.assertEqual(markdown.count(f"`{path}`"), 1)
+                    rows = [line for line in markdown.splitlines() if f"`{path}`" in line]
+                    self.assertEqual(len(rows), 1)
+                    for value in (location, source, tool, flag):
+                        self.assertIn(value, rows[0])
+                self.assertEqual({finding["entry"] for finding in self.findings(agent)}, identifiers)
+                results = json.loads(self.scan_project(agent, "sarif"))["runs"][0]["results"]
+                actual = {item["locations"][0]["logicalLocations"][0]["fullyQualifiedName"]
+                          for item in results if item["ruleId"] == "project_checks_off_launch"}
+                self.assertEqual(actual, identifiers)

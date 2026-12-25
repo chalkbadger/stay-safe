@@ -2270,7 +2270,8 @@ def launch_access_markdown(reports):
     links = {}
     for report in reports:
         claude = report["harness"] == "Claude Code"
-        for number, risk in enumerate(ordered(report["risks"]), 1):
+        risks, _ = group_markdown_launches(ordered(report["risks"]))
+        for number, risk in enumerate(risks, 1):
             if risk["rule"] in ("environment_credentials", "environment_inheritance", LEGACY_CREDENTIAL_READS.id,
                                 PROFILE_CREDENTIAL_READS.id):
                 target = finding_target(number) if claude else anchor(TARGET.format(number))
@@ -2282,13 +2283,29 @@ def launch_access_markdown(reports):
     return LAUNCH_ACCESS + (f" See {related} in this scan." if related else "")
 
 
-def launch_markdown(risk, number, first, first_anchor, risks):
+def group_markdown_launches(risks):
+    compact = [risk for risk in risks if "_launch_row" in risk]
+    if not compact:
+        return risks, []
+    primary = next((risk for risk in risks if risk["rule"] == PROJECT_LAUNCH.id and "_launch_row" not in risk),
+                   compact[0])
+    visible = [risk for risk in risks if "_launch_row" not in risk or risk is primary]
+    return visible, [risk for risk in compact if risk is not primary]
+
+
+def launch_markdown(risk, number, first, first_anchor, risks, grouped):
     lead = f"**{risk['_launch_heading']}**{risk['_launch_reference_note']}"
     if number == first:
         how = FINDINGS[PROJECT_LAUNCH.id]["how"]
         step = f"*What to do:* {risk['_launch_repairs']} and scan again."
-        if any(other.get("_claude_launch") for other in risks):
+        if any(other.get("_claude_launch") for other in (*risks, *grouped)):
             step += " " + CLAUDE_BYPASS_CONTROL
+        if grouped:
+            notes = dict.fromkeys(item["_launch_qualifier"] for item in grouped)
+            qualifiers = [note for note in notes if note and note != risk.get("_launch_qualifier")]
+            heading = "Other launch locations. Remove the listed options and scan again."
+            step += "\n\n" + " ".join([heading, *qualifiers]) + "\n\n" + "\n".join(
+                f"- {item['_launch_row']}" for item in grouped)
     else:
         how = ""
         step = f"*What to do:* {risk['_launch_repairs']}. See [launch guidance](#{first_anchor})."
@@ -2300,13 +2317,14 @@ def markdown(report, files=None, *, launch_context=None):
         from .claude_report import markdown as claude_markdown
         return claude_markdown(report, files, launch_context=launch_context)
     files = files or {}
-    risks = ordered(report["risks"])
+    risks, grouped_launches = group_markdown_launches(ordered(report["risks"]))
+    finding_count = len(report["risks"])
     problems, gaps = report_problems(report["inspection_gaps"])
     read = files_read(report, files)
     absent = {entry["source"] for entry in report["catalog"] if entry["kind"] == "configuration file"}
     problem_count = count(len(report["inspection_gaps"]) - len(gaps), "config problem", "config problems") + ", " if problems else ""
     lines = ["# Codex configuration diagnostic", "",
-             f"{problem_count}{count(len(risks), 'finding', 'findings')}, {count(len(gaps), 'thing', 'things')} not checked.", ""]
+             f"{problem_count}{count(finding_count, 'finding', 'findings')}, {count(len(gaps), 'thing', 'things')} not checked.", ""]
     intro = introduction(report, files, read, problems, gaps, absent)
     files = {source: path for source, path in files.items() if path is not None}
     blocks, titles, fixes = [], [], []
@@ -2334,7 +2352,8 @@ def markdown(report, files=None, *, launch_context=None):
             kind = ("instruction file" if risk["entry"].startswith(INSTRUCTION_SOURCE.format(""))
                     else "project file")
             configured = risk["_launch_flags"]
-            lead, how, step = launch_markdown(risk, number, first_launch, anchor(TARGET.format(first_launch)), risks)
+            lead, how, step = launch_markdown(risk, number, first_launch, anchor(TARGET.format(first_launch)),
+                                              risks, grouped_launches)
         elif risk["rule"] == MANAGED_SETTINGS_MODE.id:
             kind = "policy access"
         else:
@@ -2367,7 +2386,7 @@ def markdown(report, files=None, *, launch_context=None):
     if risks:
         for paragraph in findings_list(risks, titles, len(read) > 1, len(gaps)):
             lines += [paragraph, ""]
-    lines += [f"## Findings ({len(risks)})", ""]
+    lines += [f"## Findings ({finding_count})", ""]
     if risks:
         lines += [note(report, files), "", "\n\n---\n\n".join(blocks), ""]
     else:
