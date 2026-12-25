@@ -800,6 +800,15 @@ Tests: [test_claude_trust_advice.py](../tests/findings_say_what_to_do/test_claud
 Issue: https://github.com/chalkbadger/stay-safe/issues/97
 Tests: [tests/understand_inspection_limits/](../tests/understand_inspection_limits/)
 
+### Local launcher guard setup
+Tests: [test_launcher_guard.py](../tests/understand_inspection_limits/test_launcher_guard.py)
+
+- When I have either or both default guard markers, Setup names what it found and says that launch handling still needs checking in the Codex and Claude Code reports. <!-- test_launcher_guard.py::test_setup_names_the_markers_found_and_the_launch_check_limit -->
+- A combined scan gives me a guard observation in each report without opening the executable, starting a program or reaching the network. <!-- test_launcher_guard.py::test_reporting_a_guard_file_does_not_open_it_or_start_anything -->
+- When my home contains only lookalikes or an unsupported startup file, Setup omits the guard observation. <!-- test_launcher_guard.py::test_setup_omits_lookalikes_and_markers_outside_the_default_layout -->
+- When my marker paths lead through symbolic links or the startup file exceeds the read limit, Setup omits those markers. <!-- test_launcher_guard.py::test_setup_omits_symlinks_and_oversized_startup_files -->
+- When I choose settings files explicitly, the reports omit local guard setup. <!-- test_launcher_guard.py::test_selected_configuration_snapshots_omit_local_guard_markers -->
+
 ### Unread Claude Code local settings
 Tests: [test_unread_claude_settings.py](../tests/understand_inspection_limits/test_unread_claude_settings.py)
 
@@ -2048,6 +2057,7 @@ Tests: [tests/see_project_launches_with_checks_off/](../tests/see_project_launch
 - My user-level bypass restriction leaves the launch request and its removal advice visible with the restriction's scope. `test_claude_bypass_settings.py::test_discovered_request_stays_visible_when_user_settings_disable_bypass`
 - If my user file may not load, the launch result does not credit its bypass restriction. `test_claude_bypass_settings.py::test_discovered_request_stays_visible_when_user_settings_disable_bypass`
 - Removing the requested bypass option clears the project launch finding. `test_claude_bypass_settings.py::test_discovered_request_stays_visible_when_user_settings_disable_bypass`
+- When my home has a guard marker, I see the same flag removal advice. Applying it clears the launch finding and leaves the guard observation visible. `test_launcher_guard_repair.py::test_the_same_launch_repair_clears_the_finding_with_the_guard_marker_present`
 - When my saved bypass acceptance may not load, setup qualifies it and still links to the discovered request. `test_claude_bypass_settings.py::test_uncertain_saved_acceptance_keeps_the_launch_link_and_mcp_exception_until_repaired`
 - The project MCP finding keeps the bypass exception and qualifies it until I repair the saved acceptance's file. `test_claude_bypass_settings.py::test_uncertain_saved_acceptance_keeps_the_launch_link_and_mcp_exception_until_repaired`
 
