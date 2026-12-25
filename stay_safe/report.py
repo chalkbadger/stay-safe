@@ -2272,9 +2272,8 @@ def launch_access_markdown(reports):
 
 
 def launch_markdown(risk, number, first, first_anchor, risks):
-    lead = risk["explanation"]
+    lead = f"**{risk['_launch_heading']}**{risk['_launch_reference_note']}"
     if number == first:
-        lead = f"**{risk['title']}** {lead}"
         how = FINDINGS[PROJECT_LAUNCH.id]["how"]
         step = f"*What to do:* {risk['_launch_repairs']} and scan again."
         if any(other.get("_claude_launch") for other in risks):
@@ -2330,7 +2329,7 @@ def markdown(report, files=None, *, launch_context=None):
         else:
             kind = "rules entry" if risk["entry"].startswith("rules-") else "setting"
         headline = re.search(r"^\*\*(.+?)\*\*(?: |$)", lead)
-        titles.append(risk.get("_launch_location", headline[1] if headline else lead))
+        titles.append(headline[1] if headline else lead)
         label = f" (`{source}`)" if len(read) > 1 else ""
         summary_step = step.replace(" " + HOOK_TERMINAL_SCOPE, "", 1)
         if risk["rule"] == PROJECT_LAUNCH.id:
