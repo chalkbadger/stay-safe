@@ -2035,6 +2035,8 @@ Tests: [tests/see_project_launches_with_checks_off/](../tests/see_project_launch
 - A direct checks-off launch in a package script or recipe gives its location and repair. `test_project_scripts.py::test_project_scripts_show_location_and_repair_in_each_format`
 - I see the starting line for a continued recipe launch and an inspection gap when the continuation is incomplete or the recipe prefix is customized. `test_project_scripts.py::test_continued_recipe_preserves_its_starting_line_and_reports_an_incomplete_recipe`
 - Ordinary commands and unrelated mentions do not give a launch finding. `test_project_scripts.py::test_ordinary_commands_and_unrelated_flag_mentions_give_no_finding`
+- A literal checks-off launch, including a quoted request to run one, gives its location and exact removal advice until I remove the option. `test_launch_forms.py::test_launch_forms_show_their_location_and_exact_edit_in_both_reports`
+- Quoted mentions and instructions to avoid a launch give no finding. `test_launch_forms.py::test_quoted_mentions_and_instructions_to_avoid_a_launch_give_no_finding`
 - A scan from a subfolder locates the project-root script. `test_project_scripts.py::test_package_script_in_repository_root_is_checked_from_subfolder`
 - The report names unreadable project inputs under Not checked. `test_project_scripts.py::test_unreadable_project_inputs_have_gaps_without_parser_details`
 - When a package script or recipe starts a local shell script, both scanners show the checks-off launch's line and repair there. `test_referenced_scripts.py::test_referenced_scripts_show_location_and_repair_in_both_scanners`
