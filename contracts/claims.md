@@ -542,6 +542,7 @@ Tests: [test_claude_managed_sandbox.py](../tests/see_every_connection_and_settin
 - When managed sources compete, first-wins skips the lower source and merge keeps its sibling sandbox settings with their original sources, including the later drop-in that sets the startup stop switch. <!-- test_claude_managed_sandbox.py::test_competing_managed_sources_preserve_siblings_and_name_the_winning_documents -->
 - When a contributing drop-in cannot be read, Markdown and JSON keep the inspection gap and the scan exits 2. <!-- test_claude_managed_sandbox.py::test_unread_contributing_policy_keeps_selection_uncertain -->
 - When managed policy allows unsandboxed retries, the advice names the policy to change, and setting its switch to `false` clears the finding. <!-- test_claude_managed_sandbox.py::test_managed_retry_advice_targets_the_policy_and_clears_after_the_edit -->
+- When managed policy turns off the sandbox that my user file enables, the report directs me to the administrator for that policy and the sandbox-off advice clears when the policy turns it back on. <!-- test_claude_managed_sandbox.py::test_managed_sandbox_off_advice_targets_the_policy_and_clears_after_the_edit -->
 
 ### Claude Code managed permission rules
 Tests: [test_claude_managed_permissions.py](../tests/see_every_connection_and_setting/test_claude_managed_permissions.py)
@@ -2059,6 +2060,7 @@ Tests: [tests/see_project_launches_with_checks_off/](../tests/see_project_launch
 - If my user file may not load, the launch result does not credit its bypass restriction. `test_claude_bypass_settings.py::test_discovered_request_stays_visible_when_user_settings_disable_bypass`
 - Removing the requested bypass option clears the project launch finding. `test_claude_bypass_settings.py::test_discovered_request_stays_visible_when_user_settings_disable_bypass`
 - With a configured managed bypass lock, Markdown and JSON keep the launch request's location and removal advice and identify the managed policy that disables bypass. `test_claude_bypass_settings.py::test_managed_bypass_lock_replaces_admin_advice_but_keeps_the_request`
+- When two requests share a managed bypass lock, the second Markdown finding links to the first for the policy explanation. `test_claude_bypass_settings.py::test_managed_bypass_lock_replaces_admin_advice_but_keeps_the_request`
 - When my saved bypass acceptance may not load, setup qualifies it and still links to the discovered request. `test_claude_bypass_settings.py::test_uncertain_saved_acceptance_keeps_the_launch_link_and_mcp_exception_until_repaired`
 - The project MCP finding keeps the bypass exception and qualifies it until I repair the saved acceptance's file. `test_claude_bypass_settings.py::test_uncertain_saved_acceptance_keeps_the_launch_link_and_mcp_exception_until_repaired`
 

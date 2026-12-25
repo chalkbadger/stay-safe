@@ -1,8 +1,9 @@
 import json
+import re
 
 from tests.managed_settings import ManagedSettingsCase
 from tests.project_launch_support import CLAUDE_OPTION, DirectLaunchCase, RULE
-from tests.support import run_home, section
+from tests.support import items, run_home, section
 
 
 BACKGROUND = "claude_background_bypass"
@@ -103,23 +104,42 @@ class ClaudeBypassLaunchSettingsTests(DirectLaunchCase):
 class ManagedBypassLaunchSettingsTests(ManagedSettingsCase):
     # Why: #1459
     def test_managed_bypass_lock_replaces_admin_advice_but_keeps_the_request(self):
-        (self.project / "Makefile").write_text(f"check:\n\tclaude {CLAUDE_OPTION} -p fixture\n", encoding="utf-8")
+        (self.project / "Makefile").write_text(
+            f"check:\n\tclaude {CLAUDE_OPTION} -p fixture\n"
+            f"verify:\n\tclaude {CLAUDE_OPTION} -p other-fixture\n", encoding="utf-8")
         self.write_settings({"skipDangerousModePermissionPrompt": True}, "user")
         self.write_managed({"permissions": {BLOCK: "disable"}})
         path = self.system_path(self.managed)
-        markdown = self.scan("markdown").stdout
-        report = json.loads(self.scan().stdout)
-        finding = self.assert_finding(report, RULE, "project-Makefile:launch-1")
-        self.assertIn(f"{LOCATION} requests", markdown)
-        self.assertIn(f"{LOCATION} requests", finding["explanation"])
-        self.assertIn(path, finding["explanation"])
-        self.assertIn(f"`permissions.{BLOCK}`", finding["explanation"])
-        self.assertIn("when", finding["explanation"])
+        md = self.scan("markdown")
+        raw = self.scan()
+        self.assertEqual((md.returncode, raw.returncode), (2, 2))
+        report = json.loads(raw.stdout)
         repair = f"Remove `{CLAUDE_OPTION}` from this launch and scan again."
-        self.assertEqual(finding["advice"], repair)
-        self.assertIn(f"Remove `{CLAUDE_OPTION}` from this launch", markdown)
-        self.assertNotIn("An administrator can set", markdown)
-        self.assertNotIn(f"{LOCATION} can start Claude Code with checks off", markdown)
+        numbers = []
+        for index, location in enumerate((LOCATION, "Line 4 of `Makefile`"), 1):
+            with self.subTest(location=location):
+                finding = self.assert_finding(report, RULE, f"project-Makefile:launch-{index}", advice=repair)
+                self.assertIn(f"{location} requests", finding["explanation"])
+                self.assertIn(path, finding["explanation"])
+                self.assertIn(f"`permissions.{BLOCK}`", finding["explanation"])
+                self.assertIn("when that policy applies", finding["explanation"])
+                match = re.search(rf"\[{re.escape(location)} requests[^\n]+\]\(#claude-code-finding-(\d+)\)", md.stdout)
+                self.assertIsNotNone(match, md.stdout)
+                numbers.append(match[1])
+                self.assertNotIn(f"{location} can start Claude Code with checks off", md.stdout)
+        first, second = numbers
+        context = f"Managed policy in `{path}` configures"
+        details = items(section(md.stdout, "Claude Code findings"))
+        first_detail = next(item for item in details if item.startswith(f"### Claude Code finding {first}\n"))
+        second_detail = next(item for item in details if item.startswith(f"### Claude Code finding {second}\n"))
+        self.assertEqual(md.stdout.count(context), 1)
+        self.assertIn(context, first_detail)
+        self.assertIn(f"See [managed bypass policy](#claude-code-finding-{first}).", second_detail)
+        for detail in (first_detail, second_detail):
+            self.assertIn(f"Remove `{CLAUDE_OPTION}` from this launch", detail)
+        self.assertNotIn("An administrator can set", md.stdout)
+        self.assertIn("Managed background bypass", md.stdout)
+        self.assertTrue(any(gap.startswith("Managed background bypass:") for gap in report["inspection_gaps"]))
 
         self.write_drop_in("20-rules.json", {"permissions": {"deny": ["Read"]}})
         self.write_profile({"allowManagedHooksOnly": False})

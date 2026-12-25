@@ -756,7 +756,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                                 f"folder and select the file with {inline_command}. {markdown_link}")
         else:
             report_scope.append(local_copy_advice["markdown"])
-    if discovered and not cloud and not managed_bypass_path and (
+    if discovered and not cloud and (
         background_bypass := background_bypass_risk(by_id, source_scopes, user_settings_location, documents, gaps,
                                                    settings_that_may_not_load=settings_that_may_not_load)
     ):

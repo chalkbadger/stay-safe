@@ -103,3 +103,36 @@ class ManagedSandboxTests(ManagedSettingsCase):
         self.write_managed({"sandbox": LOCK})
         self.assertFalse(self.findings_for_rule(json.loads(self.scan().stdout), SHELL_READS))
         self.assertNotIn(action, self.scan("markdown").stdout)
+
+    # Why: #1459
+    def test_managed_sandbox_off_advice_targets_the_policy_and_clears_after_the_edit(self):
+        path = self.system_path(self.managed)
+        summary = f"Managed policy in `{path}` leaves the Bash sandbox off as configured."
+        action = f"Ask your administrator to set `{ENABLED}` to `true` in `{path}`."
+        for mode in ("auto", "default"):
+            with self.subTest(mode=mode):
+                self.write_settings({"permissions": {"defaultMode": mode},
+                                     "sandbox": {**LOCK, "autoAllowBashIfSandboxed": False}}, "user")
+                self.write_managed({"sandbox": {"enabled": False}})
+                report = json.loads(self.scan().stdout)
+                markdown = self.scan("markdown").stdout
+                self.assert_setting(report, markdown, ENABLED, "false", path)
+                self.assertIn(summary, markdown)
+                if mode == "auto":
+                    self.assert_finding(report, SHELL_READS, "settings-1:permissions.defaultMode", advice=action)
+                    self.assertEqual(markdown.count(action), 1)
+                else:
+                    self.assertFalse(self.findings_for_rule(report, SHELL_READS))
+                    self.assertIn(f"{summary} Ask your administrator to set `{ENABLED}` to `true`.", markdown)
+                self.assertFalse(any(edit["setting"] == "sandbox" for edit in report["grouped_changes"]["edits"]))
+                self.assertNotIn("or ask Claude Code", markdown)
+                self.assertNotIn(f"Edit `{path}`", markdown)
+                self.assertNotIn("Set `sandbox.enabled` and `sandbox.failIfUnavailable`", markdown)
+
+                self.write_managed({"sandbox": {"enabled": True}})
+                after = json.loads(self.scan().stdout)
+                after_md = self.scan("markdown").stdout
+                self.assert_setting(after, after_md, ENABLED, "true", path)
+                self.assertFalse(self.findings_for_rule(after, SHELL_READS))
+                self.assertNotIn(summary, after_md)
+                self.assertNotIn(f"Ask your administrator to set `{ENABLED}`", after_md)
