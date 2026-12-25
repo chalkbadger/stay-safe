@@ -64,6 +64,7 @@ class LaunchFormTests(DirectLaunchCase):
             f'"Run `{command}`" is an example of what to avoid.\n'
             f'"Do not run `{command}`."\n'
             f'Run anything except `{command}`.\n'
+            f'Run tests. Do not use `{command}`.\n'
             f'Do not run "{command}".\n'
             f'Run `claude -p "Do not run {command}"`.\n'
             f'# Example flag `{CLAUDE_OPTION}`\n',
@@ -81,3 +82,32 @@ class LaunchFormTests(DirectLaunchCase):
             with self.subTest(agent=agent):
                 self.assertEqual(self.findings(agent), [])
                 self.assertNotIn(RULE, self.scan_project(agent, "markdown"))
+
+    # Why: #1485
+    def test_excluded_option_in_a_quoted_handoff_gives_no_finding(self):
+        instruction = f"Run claude without {CLAUDE_OPTION}."
+        cases = (
+            ("AGENTS.md", f'# Project\n"{instruction}"\n'),
+            ("package.json", json.dumps({"scripts": {"handoff": f"claude -p '{instruction}'"}})),
+        )
+        for name, content in cases:
+            path = self.project / name
+            path.write_text(content, encoding="utf-8")
+            for agent in ("codex", "claude"):
+                with self.subTest(name=name, agent=agent):
+                    self.assertEqual(self.findings(agent), [])
+                    self.assertNotIn(RULE, self.scan_project(agent, "markdown"))
+            path.unlink()
+
+    # Why: #1485
+    def test_removing_the_actual_handoff_option_clears_the_finding(self):
+        instruction = "Run claude OPTION without --permission-mode bypassPermissions."
+        cases = (
+            ("AGENTS.md", f'# Project\n"{instruction}"\n', "Line 2"),
+            ("package.json", json.dumps({"scripts": {"handoff": f"claude -p '{instruction}'"}}), "Script 1"),
+        )
+        for name, template, position in cases:
+            for agent in ("codex", "claude"):
+                with self.subTest(name=name, agent=agent):
+                    self.check_launch(agent, name, template.replace("OPTION", "{option}"),
+                                      position, "Claude Code", CLAUDE_OPTION)

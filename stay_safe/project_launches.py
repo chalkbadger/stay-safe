@@ -19,10 +19,18 @@ SCRIPT_LINE = re.compile(r"""(?:[^\n\\'"#]|\\[\s\S]|'[^']*'|"(?:\\[\s\S]|[^"\\])
 HEREDOC = re.compile(r"(?<!<)<<(?!<)")
 LITERAL = re.compile(r"""(?<!`)`([^`]+)`(?!`)|"([^"]*)"|(?<!\w)'([^']*)'""")
 SHELL_FENCES = {"", "sh", "shell", "bash", "zsh", "console"}
-LAUNCH_LEAD = (r"(?:please\s+)?(?:run|use|execute|launch|start)\b"
-               r"(?:\s+the following(?: command)?)?\s*:?\s*")
-HANDOFF = re.compile(LAUNCH_LEAD, re.I)
-LITERAL_LEAD = re.compile(r"(?:^|[.!?]\s+)" + LAUNCH_LEAD + "$", re.I)
+LAUNCH_VERB = r"(?:please\s+)?(?:run|use|execute|launch|start)\b"
+SENTENCE_START = r"(?:^|[.!?]\s+)"
+HANDOFF_LEAD = LAUNCH_VERB + r"(?:\s+the following(?: command)?)?\s*:?\s*"
+HANDOFF = re.compile(HANDOFF_LEAD, re.I)
+LITERAL_LEAD = re.compile(SENTENCE_START + HANDOFF_LEAD + "$", re.I)
+INLINE_LEAD = re.compile(SENTENCE_START + LAUNCH_VERB, re.I)
+EXCLUSION = r"(?:without|except|rather\s+than|instead\s+of|avoid|never|not|don['’]t)"
+INLINE_EXCLUSION = re.compile(
+    r"\b" + EXCLUSION + r"\s+(?:(?:run(?:ning)?|use|using|execut(?:e|ing)|launch(?:ing)?|start(?:ing)?)\s+)?"
+    r"(?:the following(?: command)?\s*:)?\s*$", re.I,
+)
+HANDOFF_EXCLUSION = re.compile(EXCLUSION + r"(?=\s|$)", re.I)
 TARGET = re.compile(r"^[^\s#=:]+(?: +[^\s#=:]+)*\s*:(?![:=])")
 RECIPE_CONTINUATION = re.compile(r"'[^']*'|\\[^\n]|\\\n")
 RECIPE_PREFIX = re.compile(r"^\s*\.RECIPEPREFIX\s*[:+?]?=")
@@ -110,7 +118,9 @@ def handoff_launches(text):
         for words, _ in command_words(literal_text(quoted)):
             yield from flag_options(words)
     else:
-        words, _ = next(command_words(command.removesuffix(".")))
+        end = next((token.start() for token in shell_tokens(command)
+                    if HANDOFF_EXCLUSION.match(command, token.start())), len(command))
+        words, _ = next(command_words(command[:end].rstrip().removesuffix(".")))
         yield from flag_options(words)
 
 
@@ -120,7 +130,10 @@ def prose_launches(content):
     for literal in LITERAL.finditer(content):
         text = literal_text(literal)
         lead = content[:literal.start()]
-        if LITERAL_LEAD.search(lead) or (not lead and literal[0].startswith("`")):
+        if literal[0].startswith("`"):
+            if not lead or (INLINE_LEAD.search(lead) and not INLINE_EXCLUSION.search(lead)):
+                yield from launches(text)
+        elif LITERAL_LEAD.search(lead):
             yield from launches(text)
         if not lead and content[literal.end():].strip() in {"", ".", "!", "?"}:
             yield from handoff_launches(text)
