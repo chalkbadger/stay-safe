@@ -235,3 +235,22 @@ class CloudPushRules(InstructionCase):
         self.assertEqual(len(hooks), 2)
         self.assertEqual(hooks[1]["check"], f"{PROJECT_CLOUD} {LIMITS}")
         self.assertNotIn(PROJECT_CLOUD, json.dumps(hooks[0]))
+
+    # Why: #1421
+    def test_mcp_ask_rules_leave_cloud_limits_in_user_setup_after_the_push_finding_clears(self):
+        self.write(".mcp.json", json.dumps({
+            "mcpServers": {"github": {"type": "http", "url": "https://github.invalid/mcp"}},
+        }))
+        bash_rules = [PUSH, PR, "Bash(gh pr merge *)", "Bash(gh release create *)"]
+        for rule in ([], ["mcp__github__merge_pull_request"], ["mcp__github__*"]):
+            with self.subTest(rule=rule):
+                report, files = self.scan({"permissions": {"defaultMode": "auto", "ask": bash_rules + rule}})
+                self.assertFalse(self.found(report, "auto_mode_pushes"))
+                for output in FORMATS:
+                    with self.subTest(output=output):
+                        rendered = render(report, output, files)
+                        self.assertEqual(rendered.count(USER_CLOUD), 1)
+                setup = section(render(report, "markdown", files), "Claude Code setup")
+                self.assertIn(USER_CLOUD, setup)
+                self.assertIn("can push, open pull requests or merge them there.", setup)
+                self.assertNotIn(USER_CLOUD, " ".join(report["inspection_gaps"]))

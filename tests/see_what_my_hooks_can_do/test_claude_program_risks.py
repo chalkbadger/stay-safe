@@ -485,11 +485,28 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
                    if line.startswith("*Change it:*")]
         self.assertIn("remove hook 2 of matcher group 1 under `hooks.PostToolUse`", change)
 
-        home, folder = self.case("disabled-mixed-hook-positions", {**limits, **hooks, "disableAllHooks": True})
-        setup = section(run_home(home, cwd=folder).stdout, "Claude Code setup")
-        self.assertIn("  - PostToolUse: matcher group 1, hook 2\n\n"
-                      "  PostToolUse group 1, hook 1 is turned off by disableAllHooks. "
-                      "PostToolUse group 1, hook 2 is turned off by disableAllHooks.", setup)
+    # Why: #1421
+    def test_selected_disabled_mixed_http_hooks_keep_both_list_items(self):
+        allowed = "https://hooks.invalid/allowed"
+        config = self.config(json.dumps({
+            "permissions": {"defaultMode": "default"},
+            "disableAllHooks": True,
+            "allowedHttpHookUrls": [allowed],
+            "hooks": {"PreToolUse": [{"hooks": [
+                {"type": "http", "url": "https://hooks.invalid/blocked"},
+                {"type": "http", "url": allowed},
+            ]}]},
+        }), "mixed-hooks.json")
+        home, folder = self.case("disabled-mixed-hook-positions", {})
+        run = run_home(home, "--agent", "claude", "--config", str(config), cwd=folder)
+        self.assertEqual(run.returncode, 2, run.stderr)
+        setup = section(run.stdout, "Claude Code setup")
+        self.assertIn(
+            "- `hooks.http`: HTTP hook, address withheld, turned off by disableAllHooks in this file\n"
+            "  - PreToolUse: matcher group 1, hook 1; blocked by `allowedHttpHookUrls` in the settings checked\n"
+            "  - PreToolUse: matcher group 1, hook 2; if enabled: can block, change or approve tool calls",
+            setup)
+        self.assertEqual(setup.count("turned off by disableAllHooks"), 1)
 
     # Why: #1408
     def test_the_http_allowlist_gap_names_a_partial_block_across_settings_files(self):

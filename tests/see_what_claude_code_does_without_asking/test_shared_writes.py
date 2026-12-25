@@ -52,6 +52,17 @@ class SharedWrites(ConfigCase):
                 self.assertNotIn("force push", block)
                 self.assertNotIn("I67", block)
 
+    # Why: #1421
+    def test_merge_title_qualifies_only_the_classifier_gated_action(self):
+        for covered, title in (
+            (OTHER_RULES, "Claude can try merging pull requests."),
+            (OTHER_RULES[::2], "Claude can open pull requests or try merging them."),
+        ):
+            with self.subTest(covered=covered):
+                finding, = self.merge_findings(ask=covered)
+                self.assertEqual(finding["title"], title)
+                self.assertIn("a classifier can approve `gh pr merge` without asking", finding["explanation"])
+
     # Why: #994
     def test_recognized_ask_or_deny_removes_merge_advice(self):
         for key in ("ask", "deny"):
@@ -107,3 +118,44 @@ class SharedWrites(ConfigCase):
                     self.assertNotIn(MCP_ASK, run.stdout)
                 for name in servers:
                     self.assertIn(f"MCP server `{name}`", run.stdout)
+
+    # Why: #1421
+    def test_copying_the_mcp_ask_example_preserves_existing_gaps_and_setup_tip(self):
+        home = agent_home(self.root, claude="{}")
+        project = self.root / "project"
+        project.mkdir()
+        (project / ".mcp.json").write_text(json.dumps({
+            "mcpServers": {"github": {"type": "http", "url": "https://github.invalid/mcp"}},
+        }), encoding="utf-8")
+        settings = home / ".claude" / "settings.json"
+
+        def scan(*rules, output="json"):
+            settings.write_text(json.dumps({"permissions": {"defaultMode": "auto", "ask": rules}}),
+                                encoding="utf-8")
+            run = run_home(home, "--agent", "claude", "--format", output, cwd=project)
+            self.assertEqual(run.returncode, 2, run.stderr)
+            return run.stdout
+
+        finding, = [risk for risk in json.loads(scan())["risks"] if risk["rule"] == RULE]
+        rules = re.findall(r"`(Bash\([^`]+\))`", finding["advice"].split(" to `permissions.ask`")[0])
+        self.assertCountEqual(rules, [*OTHER_RULES, MERGE])
+        rules += ["Bash(pkill *)", "Bash(killall *)"]
+        covered = json.loads(scan(*rules))
+        self.assertNotIn(RULE, [risk["rule"] for risk in covered["risks"]])
+        gaps = covered["inspection_gaps"]
+        gap, = gaps
+        self.assertIn("auto", gap)
+        setup = section(scan(*rules, output="markdown"), "Claude Code setup")
+        example, = re.findall(r"`(mcp__<server>__<tool>)` to `permissions.ask`", setup)
+        rule = example.replace("<server>", "github").replace("<tool>", "merge_pull_request")
+        self.assertEqual(json.loads(scan(*rules, rule))["inspection_gaps"], gaps)
+        setup_after = section(scan(*rules, rule, output="markdown"), "Claude Code setup")
+        self.assertIn(f"`{example}` to `permissions.ask`", setup_after)
+        self.assertIn("MCP server `github`", setup_after)
+
+        for unsupported in ("mcp__other__merge_pull_request", "mcp__github__*", "mcp__github__",
+                            "mcp__github__merge_pull_request(*)"):
+            with self.subTest(rule=unsupported):
+                self.assertCountEqual(json.loads(scan(*rules, unsupported))["inspection_gaps"], [
+                    *gaps, "settings-1: Rule 7 in permissions.ask was not checked.",
+                ])

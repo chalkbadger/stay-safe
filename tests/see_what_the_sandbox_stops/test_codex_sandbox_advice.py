@@ -126,6 +126,16 @@ class CodexSandboxAdviceTests(WhatToDoCase):
         project = passed("config-2")
         self.assertEqual(found[COMMANDS_KEY], commands("workspace-write", project, project, profile="`config-1`"))
 
+    # Why: #1421
+    def test_cross_referenced_profile_keeps_the_saved_approval_caveat(self):
+        config = self.config('default_permissions = ":danger-full-access"\n'
+                             'approval_policy = "never"\nweb_search = "cached"\n')
+        markdown = self.run_cli("--config", str(config)).stdout
+        finding = next(item for item in finding_items(markdown) if "Rule `commands_without_prompts`" in item)
+        advice = what_to_do(finding)
+        self.assertIn("Use the [profile in Finding 1](#finding-1).", advice)
+        self.assertIn(f"In that profile, {SAVED_STILL}", advice)
+
     # Why: #318
     def test_commands_advice_never_loosens_the_configured_sandbox(self):
         for sandbox_mode in ("read-only", "workspace-write", "danger-full-access", None):
