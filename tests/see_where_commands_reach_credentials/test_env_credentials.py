@@ -37,10 +37,13 @@ class EnvCredentials(ConfigCase):
 
     # Why: #1437
     def test_env_storage_warning_and_advice_in_shareable_reports(self):
-        for name, scrub in (("ANTHROPIC_API_KEY", False), ("ANTHROPIC_API_KEY", True), ("DATABASE_URL", True)):
-            with self.subTest(name=name, scrub=scrub):
-                value = SECRETS[name]
-                env = {name: value}
+        cases = (({"ANTHROPIC_API_KEY": SECRETS["ANTHROPIC_API_KEY"]}, False),
+                 ({"ANTHROPIC_API_KEY": SECRETS["ANTHROPIC_API_KEY"]}, True),
+                 ({"DATABASE_URL": SECRETS["DATABASE_URL"]}, True),
+                 ({"GH_TOKEN": "fixture-github-value", "OPENAI_API_KEY": "fixture-openai-value"}, True))
+        for credentials, scrub in cases:
+            with self.subTest(names=tuple(credentials), scrub=scrub):
+                env = dict(credentials)
                 if scrub:
                     env["CLAUDE_CODE_SUBPROCESS_ENV_SCRUB"] = "1"
                 settings = {**QUIET, "env": env}
@@ -48,22 +51,26 @@ class EnvCredentials(ConfigCase):
                 home = agent_home(self.root)
                 args = ("--agent", "claude", "--config", str(path))
                 options = {"cwd": self.root, "STAY_SAFE_TEST_NO_NETWORK": "1"}
+                names = " and ".join(f"`{name}`" for name in credentials)
+                storage = f"Claude can expose {names} by reading this settings file"
                 for output in ("markdown", "json", "sarif"):
                     with self.subTest(output=output):
                         run = run_home(home, *args, "--format", output, **options)
-                        self.assertFalse(value in run.stdout or value in run.stderr, "Report disclosed an env value")
+                        self.assertFalse(any(value in run.stdout or value in run.stderr for value in credentials.values()),
+                                         "Report disclosed an env value")
                         self.assertEqual(run.returncode, 0)
                         self.assertTrue(all(part in run.stdout for part in (
-                            name, "settings-1", "plain text", "by reading this settings file",
+                            storage, "settings-1", "plain text",
                         )), "Report omitted the named file-storage warning")
                 findings = self.found(inspect([path]))
                 self.assertEqual(len(findings), 1, "Expected one credential finding for the settings file")
                 risk, = findings
-                removal = re.match(r"Remove `([^`]+)` from `([^`]+)`\.", risk["advice"])
+                removal = re.match(r"Remove (.+?) from `([^`]+)`\.", risk["advice"])
                 self.assertIsNotNone(removal, "Advice should start with the settings edit")
-                setting_name, section_name = removal.groups()
-                del settings[section_name][setting_name]
-                if name == "ANTHROPIC_API_KEY":
+                names_to_remove, section_name = removal.groups()
+                for name in re.findall(r"`([^`]+)`", names_to_remove):
+                    del settings[section_name][name]
+                if "ANTHROPIC_API_KEY" in credentials:
                     helper = re.search(r"Set `([^`]+)` to a command that retrieves the Anthropic key from outside this file",
                                        risk["advice"])
                     self.assertIsNotNone(helper, "Advice should direct the reader to an external key helper")
@@ -72,28 +79,54 @@ class EnvCredentials(ConfigCase):
                     self.assertIn("only to the program that needs it", risk["advice"])
                 self.config(json.dumps(settings), path.name)
                 after = run_home(home, *args, "--format", "json", **options)
-                self.assertFalse(value in after.stdout or value in after.stderr, "Rescan disclosed an env value")
+                self.assertFalse(any(value in after.stdout or value in after.stderr for value in credentials.values()),
+                                 "Rescan disclosed an env value")
                 self.assertEqual(after.returncode, 0)
                 report = json.loads(after.stdout)
                 self.assertEqual([risk["rule"] for risk in self.found(report)], [])
-                if name == "ANTHROPIC_API_KEY":
+                if "ANTHROPIC_API_KEY" in credentials:
                     self.assertIn("settings-1:apiKeyHelper", [entry["id"] for entry in report["catalog"]])
+
+    # Why: #1437
+    def test_scrubbed_keys_are_not_reported_as_reaching_commands(self):
+        for name in ("ANTHROPIC_API_KEY", "AWS_SECRET_ACCESS_KEY"):
+            with self.subTest(name=name):
+                report = self.scan({name: "inert-fixture", "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": "1"})
+                risk, = self.found(report)
+                storage = (f"Claude can expose `{name}` by reading this settings file, "
+                           "where `env` stores it in plain text.")
+                scrub = ("`CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` is on in this `env`. It removes credentials it recognizes "
+                         "by name or by the shape of their value from Bash commands, hooks and stdio MCP servers, "
+                         f"and leaves GitHub tokens and proxy settings in place. It removes `{name}` from those subprocesses.")
+                with self.subTest(output="finding"):
+                    self.assertEqual(risk["explanation"], f"{storage} {scrub}")
+                with self.subTest(output="markdown"):
+                    markdown = with_claude_finding_titles(render(report, "markdown"))
+                    finding = markdown.partition("\n### Claude Code finding 1\n\n")[2]
+                    self.assertEqual(finding.split("\n\n", 1)[0], f"**{storage}** {scrub}")
 
     # Why: #1437, #1440
     def test_env_storage_warning_survives_when_command_inheritance_is_uncertain(self):
-        settings = {**QUIET, "env": {"GH_TOKEN": "offline-fixture-token"},
-                    "sandbox": {"network": {"httpProxyPort": None}}}
-        path = self.config(json.dumps(settings), "settings.json")
-        report = inspect([path])
-        risk, = self.found(report)
-        self.assertIn("by reading this settings file", risk["explanation"])
-        self.assertIn("If Claude Code loads this file, every command", risk["explanation"])
-        self.assertEqual(render(report, "markdown").count("Claude Code may ignore this entire settings file."), 1)
-        del settings["sandbox"]
-        self.config(json.dumps(settings), path.name)
-        repaired, = self.found(inspect([path]))
-        self.assertIn("Every command Claude runs", repaired["explanation"])
-        self.assertNotIn("If Claude Code loads this file", repaired["explanation"])
+        for scrub, command in ((False, "Every command Claude runs"),
+                               (True, "`CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` is on")):
+            with self.subTest(scrub=scrub):
+                env = {"GH_TOKEN": "offline-fixture-token"}
+                if scrub:
+                    env["CLAUDE_CODE_SUBPROCESS_ENV_SCRUB"] = "1"
+                settings = {**QUIET, "env": env, "sandbox": {"network": {"httpProxyPort": None}}}
+                path = self.config(json.dumps(settings), "settings.json")
+                report = inspect([path])
+                risk, = self.found(report)
+                self.assertIn("by reading this settings file", risk["explanation"])
+                self.assertIn(f"If Claude Code loads this file, {command[0].lower()}{command[1:]}", risk["explanation"])
+                if scrub:
+                    self.assertIn("leaves `GH_TOKEN` in place, so commands still get it", risk["explanation"])
+                self.assertEqual(render(report, "markdown").count("Claude Code may ignore this entire settings file."), 1)
+                del settings["sandbox"]
+                self.config(json.dumps(settings), path.name)
+                repaired, = self.found(inspect([path]))
+                self.assertIn(command, repaired["explanation"])
+                self.assertNotIn("If Claude Code loads this file", repaired["explanation"])
 
     # Why: #998
     def test_anthropic_auth_token_warns_in_all_formats_without_its_value(self):
