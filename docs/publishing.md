@@ -69,7 +69,7 @@ a reviewer, so each upload waits for the maintainer's approval.
 
 ## By hand
 
-Before running `uv publish`, find the run for the exact tagged commit in [Checks](https://github.com/chalkbadger/stay-safe/actions/workflows/checks.yml) and verify that every macOS job passed.
+Before running `uv publish`, find the run for the exact tagged commit in [Checks](https://github.com/chalkbadger/stay-safe/actions/workflows/checks.yml) and verify that [every macOS job](https://github.com/chalkbadger/stay-safe/blob/main/.github/workflows/release.yml) passed.
 If the workflow cannot run, build from a clean checkout of the tagged commit:
 
 ```sh
