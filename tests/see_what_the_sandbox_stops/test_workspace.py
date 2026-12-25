@@ -14,7 +14,8 @@ from tests.support import ConfigCase, closing_line, ROOT, finding_items, section
 
 def other_risks(report):
     return [risk for risk in report["risks"]
-            if risk["rule"] not in ("legacy_sandbox_credential_reads", "workspace_write_without_prompts")]
+            if risk["rule"] != "legacy_sandbox_credential_reads"
+            and (risk["rule"], risk["entry"].partition(":")[2]) != ("workspace_write_without_prompts", "sandbox_mode")]
 
 
 class WorkspaceSettingsTests(ConfigCase):
