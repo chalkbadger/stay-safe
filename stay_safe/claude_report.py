@@ -973,7 +973,8 @@ def markdown(report, files=None):
             group.append("- On macOS, sandboxed commands may still be able to script other apps through Apple Events, "
                          "even with `sandbox.allowAppleEvents` set to `false`.")
         if "state_note" in entry:
-            group.append(f"  - {entry['state_note']}")
+            prefix = "\n  " if "\n  - " in line else "  - "
+            group.append(f"{prefix}{entry['state_note']}")
         groups[entry["source"]] += effect_entries(entry, report.get("_hooks", {}), files, report)
     if note := report.get("project_settings_note"):
         message = note["message"].replace("~/.claude/settings.json", "`~/.claude/settings.json`")
