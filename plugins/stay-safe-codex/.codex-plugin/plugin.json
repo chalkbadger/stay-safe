@@ -1,6 +1,6 @@
 {
   "name": "stay-safe",
-  "version": "0.3.7",
+  "version": "0.3.8",
   "description": "See a short Stay Safe settings check when you start Codex.",
   "author": {"name": "chalkbadger"},
   "repository": "https://github.com/chalkbadger/stay-safe",
