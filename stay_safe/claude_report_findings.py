@@ -10,7 +10,7 @@ from .rules import (
     FALLBACK, GLOBAL_INSTRUCTIONS, HIDDEN_INSTRUCTION, HOSTS, INSTRUCTED_DATABASE, INSTRUCTED_DELETES,
     INSTRUCTED_EDITS, INSTRUCTED_ENV_READS, INSTRUCTED_NETWORK, INSTRUCTED_PUSHES, KUBERNETES_MCP,
     MANAGED_SETTINGS_MODE, MCP_READ_ONLY_WARNING, MODEL_GATEWAY, PARENT_INSTRUCTION, PEERS, PLUGIN_INSTALLS,
-    PROCESSES, PROJECT_MEMORY, PUSHES, SHELL_PREFIX, SOCKETS, UNIX_SOCKET, UNREVIEWED_PROGRAM,
+    PROCESSES, PROJECT_LAUNCH, PROJECT_MEMORY, PUSHES, SHELL_PREFIX, SOCKETS, UNIX_SOCKET, UNREVIEWED_PROGRAM,
     USER_MANAGED_SETTINGS,
 )
 from .claude_report_connections import (
@@ -167,7 +167,7 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
             advice += (f"\n\n*Change it:* Edit `{settings}` and keep your existing rules."
                        "\n\n*Check:* Scan again to see whether the warning clears.")
         return title, lead, FINDINGS[rule]["how"], advice
-    if rule in (EXTERNAL_IMPORT.id, HIDDEN_INSTRUCTION.id, UNREVIEWED_PROGRAM.id, PROJECT_MEMORY.id):
+    if rule in (EXTERNAL_IMPORT.id, HIDDEN_INSTRUCTION.id, UNREVIEWED_PROGRAM.id, PROJECT_LAUNCH.id, PROJECT_MEMORY.id):
         return title, lead, FINDINGS[rule]["how"], f"*What to do:* {risk['advice']}"
     if rule == "known_worm_hook":
         title, lead, how, step = worm_finding(risk, path, details, cloud)

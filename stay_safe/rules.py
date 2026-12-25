@@ -204,6 +204,10 @@ UNREVIEWED_PROGRAM = Rule("unreviewed_program_instruction",
                           ("injection-c1edfa",))
 
 
+PROJECT_LAUNCH = Rule("project_checks_off_launch",
+                      "A project file requests an agent launch with checks off.", ("monitor-1b7b58",))
+
+
 PROJECT_MEMORY = Rule("project_auto_memory_directory",
                       "Project settings configure a Claude Code auto memory directory.", ("memory-67d832",))
 
@@ -289,6 +293,7 @@ RULES = (
     EXTERNAL_IMPORT,
     HIDDEN_INSTRUCTION,
     UNREVIEWED_PROGRAM,
+    PROJECT_LAUNCH,
     PROJECT_MEMORY,
     PEERS,
     HOSTS,

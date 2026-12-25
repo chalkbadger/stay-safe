@@ -155,6 +155,13 @@ The warning covers `auto` and `bypassPermissions`, including when eligible sessi
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+unreviewed_program_instruction+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+unreviewed_program_instruction)
 
+## project_checks_off_launch
+
+- Settings: [Claude Code launch options](../harnesses/claude-code.md#session-start-up-flags), [project launch checks](../contracts/claims.md#see_project_launches_with_checks_off-i-see-where-project-scripts-request-agent-launches-with-checks-off)
+- Incidents: [monitor-1b7b58](../incidents/monitor-1b7b58.md)
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+project_checks_off_launch+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+project_checks_off_launch)
+
 ## project_auto_memory_directory
 
 - Settings: [Claude Code auto memory settings](../harnesses/claude-code.md#auto-memory)

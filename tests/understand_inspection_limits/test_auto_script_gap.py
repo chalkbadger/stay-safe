@@ -1,5 +1,6 @@
 import json
 
+from tests.project_launch_support import formatted_scan
 from tests.support import ConfigCase, agent_home, run_home
 
 
@@ -24,5 +25,7 @@ class AutoScriptGapTests(ConfigCase):
                     if output == "markdown" and mode in ("auto", None):
                         self.assertIn("Scripts started in auto mode", report.split("## Claude Code not checked", 1)[-1])
                     if output == "json":
-                        report = " ".join(json.loads(report)["inspection_gaps"])
+                        report = json.loads(report).get("auto_mode_script_scope", "")
                     self.assertEqual(NOTE in report.replace("&#x27;", "'"), mode in ("auto", None))
+            for report in formatted_scan(home, "claude", home):
+                self.assertEqual(NOTE in report, mode in ("auto", None))

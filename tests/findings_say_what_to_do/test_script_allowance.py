@@ -1,5 +1,6 @@
 import json
 
+from tests.project_launch_support import formatted_scan
 from tests.support import ConfigCase, agent_home, run_home
 
 
@@ -26,3 +27,5 @@ class ScriptAllowanceTests(ConfigCase):
                         self.assertEqual(SCRIPT_NOTE in explanation, position <= 4, explanation)
                 else:
                     self.assertEqual(run.stdout.count(SCRIPT_NOTE), 4)
+        for report in formatted_scan(home, "claude", home):
+            self.assertEqual(report.count(SCRIPT_NOTE), 4)

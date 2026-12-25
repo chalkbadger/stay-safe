@@ -1815,7 +1815,10 @@ class SettingsReader(Reader):
                 observations.append(COLON_TEXT)
             if approval_credential(pattern):
                 observations.append(CREDENTIAL_NOTE)
-            self.add(keys, "allow rule", [*observations, *self.overrides("Bash")], {"saved_approval": True})
+            words = pattern.split()
+            script_runner = first in ("python3", "make") or words[:2] in (["npm", "test"], ["npm", "run"])
+            self.add(keys, "allow rule", [*observations, *self.overrides("Bash")],
+                     {"saved_approval": True, "script_runner": script_runner})
         elif found[1] == "WebFetch":
             scope = webfetch_scope(found[2])
             if scope is None:
