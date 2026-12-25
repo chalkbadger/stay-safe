@@ -673,6 +673,7 @@ def codex_run(args):
     gaps, files = [], {}
     managed_hooks_source = instruction_home = requirements = mcp_allowlist = None
     legacy_config = False
+    system_policy_folder = None
     if args.rules:
         files["rules-1"] = None
     if defaults:
@@ -680,6 +681,7 @@ def codex_run(args):
             requirements, mcp_allowlist, error = read_system_requirements(SYSTEM / "requirements.toml")
             if error:
                 gaps.append(f"{REQUIREMENTS_FILE}: {error}")
+            system_policy_folder = SYSTEM
         home, gap = codex_home()
         if home is None:
             paths, rules = [], None
@@ -712,4 +714,5 @@ def codex_run(args):
     return inspect(paths, rules_path=rules, discovered=defaults, gaps=gaps, workspace=args.workspace,
                    check_header_credentials=args.check_header_credentials,
                    managed_hooks_source=managed_hooks_source, instruction_home=instruction_home,
-                   system_requirements=requirements, mcp_allowlist=mcp_allowlist, legacy_config=legacy_config), files
+                   system_requirements=requirements, mcp_allowlist=mcp_allowlist, legacy_config=legacy_config,
+                   system_policy_folder=system_policy_folder), files

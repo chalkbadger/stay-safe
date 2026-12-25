@@ -3,10 +3,9 @@ import json
 import os
 import subprocess
 import sys
-import tempfile
 
 from tests.support import without_bold, with_claude_finding_titles
-from tests.support import ConfigCase, agent_home, finding_items, plugin_home, fixture_pythonpath
+from tests.support import ConfigCase, agent_home, finding_items, plugin_home, fixture_pythonpath, scan_bytecode_cache
 
 LOADER = b"console.log('harmless stand-in for a known loader');\n"
 OTHER = b"console.log('a different harmless file');\n"
@@ -132,11 +131,10 @@ class WormHookTests(ConfigCase):
 
     def scan(self, home, folder, *arguments, env=None):
         record = self.root / f"record-{len(os.listdir(self.root))}.json"
-        cache = tempfile.TemporaryDirectory()
-        self.addCleanup(cache.cleanup)
         run = subprocess.run([sys.executable, "-B", "-c", SCRIPT, str(record), hashlib.sha256(LOADER).hexdigest(),
                               "--agent", "claude", *arguments], cwd=folder,
-                             env={"HOME": str(home), "PYTHONPATH": fixture_pythonpath(), "PYTHONPYCACHEPREFIX": cache.name,
+                             env={"HOME": str(home), "PYTHONPATH": fixture_pythonpath(),
+                                  "PYTHONPYCACHEPREFIX": scan_bytecode_cache(__name__).name,
                                   **(env or {})},
                              capture_output=True, text=True, timeout=10)
         self.assertNotIn("Traceback", run.stderr)

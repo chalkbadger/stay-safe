@@ -2,10 +2,9 @@ import json
 import os
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
-from tests.support import ROOT, ConfigCase, agent_home
+from tests.support import ROOT, ConfigCase, agent_home, scan_bytecode_cache
 
 SCAN = """
 import json
@@ -74,11 +73,9 @@ class PluginReadTests(ConfigCase):
         record = self.root / "record.json"
         system_root = self.root / "system-root"
         system_root.mkdir()
-        bytecode_outside_fixture = tempfile.TemporaryDirectory()
-        self.addCleanup(bytecode_outside_fixture.cleanup)
         run = subprocess.run([sys.executable, "-B", "-c", SCAN, str(record), str(system_root)], cwd=project,
                              env={"HOME": str(home), "PYTHONPATH": str(ROOT),
-                                  "PYTHONPYCACHEPREFIX": bytecode_outside_fixture.name},
+                                  "PYTHONPYCACHEPREFIX": scan_bytecode_cache(__name__).name},
                              capture_output=True, text=True, timeout=10)
         self.assertTrue(record.exists(), run.stderr)
         seen = json.loads(record.read_text(encoding="utf-8"))
