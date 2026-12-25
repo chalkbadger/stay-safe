@@ -327,6 +327,10 @@ TOOL_APPROVAL_RULES = {"automatic_tools", "self_described_tools"}
 DESTRUCTIVE = "A mistaken operation could change or delete data in the connected service."
 SOURCE_ONLY = "Based on Codex's source code, not yet seen in a live run."
 INJECTION = ("Instructions hidden in public GitHub issues and issue comments could take over agents that read them.")
+AUTO_MODE_DEPLOY = ("an agent in auto mode opened a pull request against an auto-deploy branch and merged it, "
+                    "starting a deploy.")
+
+
 FINDINGS = {
     "saved_approval": {
         "headline": "A saved approval on line {line} of your rules file says matching commands may run outside the "
@@ -353,8 +357,7 @@ FINDINGS = {
     "auto_mode_pushes": {
         "how": "A user reported that Claude Code chained a force push to a rebase that stopped on conflicts, which "
                "replaced an approved pull request's branch with main and closed the pull request. Another reported "
-               "that an agent in auto mode opened a pull request against an auto-deploy branch and merged it, "
-               "starting a deploy."},
+               f"that {AUTO_MODE_DEPLOY}"},
     DELETES.id: {
         "how": "Users reported Claude Code deleting a repository after an unquoted path split at a space, "
                "and deleting files in Downloads with `rm`, which skips the Trash. A user reported that removing a "

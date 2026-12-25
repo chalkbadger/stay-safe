@@ -128,7 +128,7 @@ def helper_words(name, source_scope):
 def finding(risk, path, number, details=None, source_scope=None, cloud=False, hosted=False, *, conditions,
             finding_number,
             user_settings_location=DEFAULT_USER_SETTINGS_LOCATION, sandbox_edit_path=None, change_reference=None):
-    from .report import FINDINGS
+    from .report import AUTO_MODE_DEPLOY, FINDINGS
     rule = risk["rule"]
     title = risk.get("_title") or risk["title"]
     lead = risk.get("_opening", risk["explanation"])
@@ -346,8 +346,11 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
         check = (f"*Check:* Look for `failIfUnavailable` under `sandbox` in {path}. "
                  "`.claude/settings.local.json`, `--settings` and managed settings can also set it.")
     elif rule in (PROCESSES.id, PUSHES.id, DELETES.id, PLUGIN_INSTALLS.id):
-        if rule == PUSHES.id and not risk["incidents"]:
-            how = ""
+        if rule == PUSHES.id:
+            if not risk["incidents"]:
+                how = ""
+            elif risk["incidents"] == ["I64"]:
+                how = f"A user reported that {AUTO_MODE_DEPLOY}"
         if change_reference and rule != PROCESSES.id:
             change, check = change_reference, None
         else:

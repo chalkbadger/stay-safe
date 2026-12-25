@@ -90,7 +90,7 @@ class SandboxHosts(ConfigCase):
 
     # Why: #1231, #1367
     def test_hosts_as_the_only_mode_finding_names_the_absent_mode(self):
-        ask = ["Bash(git push *)", "Bash(gh pr create *)", "Bash(gh release create *)",
+        ask = ["Bash(git push *)", "Bash(gh pr create *)", "Bash(gh pr merge *)", "Bash(gh release create *)",
                "Bash(rm *)", "Bash(claude plugin*)", "Edit(~/.claude/CLAUDE.md)"]
         settings = {"sandbox": {"enabled": True}, "permissions": {"ask": ask}}
         home = agent_home(self.root, claude=json.dumps(settings))

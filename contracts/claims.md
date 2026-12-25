@@ -1475,6 +1475,15 @@ Tests: [test_pushes.py](../tests/see_what_claude_code_does_without_asking/test_p
 - With a narrower rule or an allow rule for release creation, I still see the release warning. <!-- test_pushes.py::test_narrow_or_unrelated_rules_leave_the_release_warning -->
 - My user-level release ask rule leaves no gap or cloud push note. The JSON scope and full scope guide include releases among the supported permission checks. <!-- test_pushes.py::test_release_rule_is_recognized_without_a_cloud_push_note -->
 
+### Whether Claude Code in auto mode could merge pull requests or change shared records through MCP
+Tests: [test_shared_writes.py](../tests/see_what_claude_code_does_without_asking/test_shared_writes.py)
+
+- With auto mode and no covering merge rule, I see that the classifier can approve a merge without asking, with advice to add `Bash(gh pr merge *)`. <!-- test_shared_writes.py::test_uncovered_merge_names_the_classifier_and_the_ask_rule -->
+- When merging is the only uncovered push or pull request action, I see I64 as the incident cited in the finding. <!-- test_shared_writes.py::test_merge_as_the_only_uncovered_push_or_pr_command_cites_the_deploy_incident -->
+- When an ask or deny rule covers `gh pr merge`, I see that the push advice leaves out the merge rule. <!-- test_shared_writes.py::test_recognized_ask_or_deny_removes_merge_advice -->
+- When I copy the printed Bash rules into `permissions.ask`, the push finding clears with or without configured MCP servers. <!-- test_shared_writes.py::test_printed_bash_ask_rules_clear_the_finding_with_or_without_servers -->
+- When I scan auto mode with configured MCP servers, setup gives one exact-tool ask example beside the server listing. <!-- test_shared_writes.py::test_auto_mode_mcp_setup_names_an_exact_tool_ask_once -->
+
 ### Where Claude Code cloud sessions apply hooks and permission rules
 Tests: [test_cloud_push_rules.py](../tests/see_what_claude_code_does_without_asking/test_cloud_push_rules.py)
 

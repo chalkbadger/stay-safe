@@ -1134,6 +1134,7 @@ UNCERTAIN_POWERSHELL = "PowerShell pattern scope unchecked"
 PROCESS_COMMANDS = ("pkill", "killall")
 PUSH_COMMAND = "git push"
 PR_COMMAND = "gh pr create"
+MERGE_COMMAND = "gh pr merge"
 RELEASE_COMMAND = "gh release create"
 BASH_RULE_LIMIT = "Bash rules match the command as written"
 BASH_COMMAND_SPELLING = BASH_RULE_LIMIT + ", so"
@@ -1199,6 +1200,8 @@ AUTO_MODE_COMMANDS = {
                        git_command_alternative("a push", "push")),
         PR_COMMAND: ("opening pull requests", "each new pull request",
                      "a pull request opened another way, such as with `gh api` or from a script,"),
+        MERGE_COMMAND: ("merging pull requests", "each pull request merge",
+                        "a pull request merged another way, such as with `gh api` or from a script,"),
         RELEASE_COMMAND: ("publishing releases", "each release",
                           "a release published another way, such as with `gh api` or from a script,"),
     },
