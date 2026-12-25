@@ -31,6 +31,11 @@ class ConfirmationInstructions(ConfigCase):
             (report, files), = discover_runs(SimpleNamespace(workspace=None), ["claude"])
         return report, files
 
+    def finding(self, report, rule):
+        findings = self.findings_for_rule(report, rule)
+        self.assertEqual(len(findings), 1, f"Expected one {rule} finding")
+        return findings[0]
+
     # Why: #1055, https://github.com/anthropics/claude-code/issues/119313, https://github.com/anthropics/claude-code/issues/119328
     def test_command_warning_names_the_instruction_and_ask_rule_in_every_format(self):
         for instruction, action, command, rule in ACTIONS:
@@ -43,12 +48,13 @@ class ConfirmationInstructions(ConfigCase):
                     with self.subTest(output=output):
                         rendered = render(report, output, files)
                         if output == "json":
-                            finding, = self.findings_for_rule(json.loads(rendered), rule)
+                            finding = self.finding(json.loads(rendered), rule)
                             rendered = " ".join(finding[key] for key in ("title", "explanation", "advice"))
                         if output == "sarif":
-                            result, = (item for run in json.loads(rendered)["runs"] for item in run["results"]
-                                       if item["ruleId"] == rule)
-                            rendered = result["message"]["text"]
+                            results = [item for run in json.loads(rendered)["runs"] for item in run["results"]
+                                       if item["ruleId"] == rule]
+                            self.assertEqual(len(results), 1, f"Expected one {rule} result")
+                            rendered = results[0]["message"]["text"]
                         for words in (title, "CLAUDE.md", reason, "Stay-safe found no setting that enforces it",
                                       "permissions.ask", ask):
                             self.assertIn(words, rendered)
@@ -68,7 +74,7 @@ class ConfirmationInstructions(ConfigCase):
             for key, pattern in (("allow", f"Bash({command} *)"), ("ask", f"Bash({command} --help)"),
                                  ("deny", f"Bash({command}x*)")):
                 with self.subTest(key=key, pattern=pattern):
-                    finding, = self.findings_for_rule(self.scan(instruction, **{key: [pattern]})[0], rule)
+                    finding = self.finding(self.scan(instruction, **{key: [pattern]})[0], rule)
                     self.assertEqual(finding["title"], f"Claude may still {action} despite your instruction.")
 
     # Why: #1055, https://github.com/anthropics/claude-code/issues/118986, https://github.com/anthropics/claude-code/issues/119000
@@ -77,7 +83,7 @@ class ConfirmationInstructions(ConfigCase):
             for instruction in (WAIT, "Confirm every step with me."):
                 with self.subTest(mode=mode, instruction=instruction):
                     report, _ = self.scan(instruction, mode=mode)
-                    finding, = self.findings_for_rule(report, WAIT_RULE)
+                    finding = self.finding(report, WAIT_RULE)
                     self.assertEqual(finding["title"], "Claude may still act without waiting despite your instruction.")
                     for words in ("CLAUDE.md", mode):
                         self.assertIn(words, finding["explanation"])
@@ -107,7 +113,7 @@ class ConfirmationInstructions(ConfigCase):
             with self.subTest(mode=mode):
                 self.assert_no_finding(self.scan(WAIT, mode=mode, ask=["Bash(*)"], deny=["Edit"])[0], WAIT_RULE)
                 report, _ = self.scan(WAIT, mode=mode, ask=["Bash"], deny=["Edit(./one-file)"])
-                finding, = self.findings_for_rule(report, WAIT_RULE)
+                finding = self.finding(report, WAIT_RULE)
                 self.assertIn("Add `Edit` to `permissions.ask`", finding["advice"])
 
     # Why: #1055
@@ -118,5 +124,5 @@ class ConfirmationInstructions(ConfigCase):
         self.assertEqual((run.returncode, run.stderr), (0, ""))
         report = json.loads(run.stdout)
         for rule in (WAIT_RULE, *(action[-1] for action in ACTIONS), "unenforced_push_instruction"):
-            finding, = self.findings_for_rule(report, rule)
+            finding = self.finding(report, rule)
             self.assertIn("CLAUDE.md", finding["explanation"])
