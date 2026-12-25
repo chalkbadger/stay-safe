@@ -257,8 +257,34 @@ def warm_scan_bytecode(checkout, cache_directory):
     )
 
 
+@cache
+def checkout_bytecode_cache():
+    directory = tempfile.TemporaryDirectory(prefix="stay-safe-checkout-bytecode-")
+    warm_scan_bytecode(ROOT, directory.name)
+    subprocess.run(
+        [sys.executable, "-I", "-S", "-B", "-X", f"pycache_prefix={directory.name}",
+         "-m", "compileall", "-q", "-f", "--invalidation-mode", "checked-hash", str(ROOT / "stay_safe")],
+        cwd=directory.name, check=True, timeout=60,
+    )
+    return directory
+
+
+def cached_checkout_package(cache_directory, checkout):
+    path = str(checkout.absolute())
+    if checkout.drive.endswith(":"):
+        path = path[len(checkout.drive):]
+    return Path(cache_directory) / path.lstrip(os.sep) / "stay_safe"
+
+
 def run_checkout(checkout, *args, cwd, env=None, user=None):
-    return subprocess.run([sys.executable, "-B", "-m", "stay_safe", *args], cwd=cwd,
+    python = [sys.executable, "-B"]
+    if user is None:
+        directory = checkout_bytecode_cache().name
+        package = cached_checkout_package(directory, checkout)
+        if not package.is_dir():
+            shutil.copytree(cached_checkout_package(directory, ROOT), package)
+        python.extend(("-X", f"pycache_prefix={directory}"))
+    return subprocess.run([*python, "-m", "stay_safe", *args], cwd=cwd,
                           env={"HOME": _TEST_HOME.name, **(env or {}), "PYTHONPATH": fixture_pythonpath(checkout)}, user=user,
                           text=True, capture_output=True, timeout=10)
 
