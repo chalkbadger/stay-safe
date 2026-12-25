@@ -91,6 +91,15 @@ class ClaudeSnapshotLabelTests(ConfigCase):
         self.assertIn("The Bash sandbox is off in `settings-2`.", opening)
         self.assertNotIn(SANDBOX_REFERENCE, opening)
 
+    # Why: #1391
+    def test_sandbox_sentences_keep_the_setup_pointer_for_an_unmentioned_third_file(self):
+        sandboxed = {**AUTO, "sandbox": {"enabled": True}}
+        unsandboxed = {**AUTO, "sandbox": {"enabled": False}}
+        opening = section(self.scan(sandboxed, unsandboxed, DEFAULT), ABILITIES)
+        self.assertIn("The Bash sandbox is on in `settings-1`,", opening)
+        self.assertIn(f"The Bash sandbox is off in `settings-2`. {SANDBOX_REFERENCE}", opening)
+        self.assertNotIn("`settings-3`", opening)
+
     # Why: #1268
     def test_sandbox_sentence_points_to_setup_when_it_leaves_out_a_selected_file(self):
         markdown = self.scan(AUTO, DEFAULT)
