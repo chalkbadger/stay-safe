@@ -819,6 +819,16 @@ Tests: [test_claude_cleanup_period.py](../tests/understand_inspection_limits/tes
 - With a numeric cleanup period, both reports leave the hook finding unqualified, including when a different file has an invalid cleanup period. <!-- test_claude_cleanup_period.py::test_cleanup_period_qualifies_the_hook_in_its_own_file -->
 - When a malformed permission rule is the problem in my file, both reports keep the hook finding free of the file-loading note and show the gap about the rule. <!-- test_claude_cleanup_period.py::test_malformed_permission_entry_leaves_the_hook_unqualified -->
 
+### Claude Code settings with a null sandbox proxy port
+Tests: [test_claude_null_proxy_ports.py](../tests/understand_inspection_limits/test_claude_null_proxy_ports.py)
+
+- When I scan Anthropic's strict example, I see one file-load warning with the keys to remove and exit status 2. <!-- test_claude_null_proxy_ports.py::test_the_strict_example_is_skipped_until_i_remove_the_keys_listed -->
+- The skipped file contributes no settings or findings. <!-- test_claude_null_proxy_ports.py::test_the_strict_example_is_skipped_until_i_remove_the_keys_listed -->
+- After I remove the keys the warning names, I see the example's settings again. <!-- test_claude_null_proxy_ports.py::test_the_strict_example_is_skipped_until_i_remove_the_keys_listed -->
+- With either proxy port set to null, I see the file-load warning naming that key. <!-- test_claude_null_proxy_ports.py::test_either_null_port_triggers_the_warning_and_numeric_ports_keep_the_report -->
+- With numeric proxy ports, I get the same report as when I leave the ports out. <!-- test_claude_null_proxy_ports.py::test_either_null_port_triggers_the_warning_and_numeric_ports_keep_the_report -->
+- When discovery skips my user settings, I see the warning for that file alongside the settings from my project. <!-- test_claude_null_proxy_ports.py::test_discovery_warns_about_user_settings_and_keeps_project_settings -->
+
 ### What a report says it covers
 Tests: [test_scope.py](../tests/understand_inspection_limits/test_scope.py)
 
