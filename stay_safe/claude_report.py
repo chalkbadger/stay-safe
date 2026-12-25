@@ -418,8 +418,13 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                     risk["state_note"] = " ".join(filter(None, (risk.get("state_note"), note)))
                     if local_hook_state is True:
                         details["private_hooks_off"] = True
+            source = entry["source"]
+            placeholder = f"<{source}>"
+            label = (discovered_files or {}).get(source, placeholder)
+            safe_labels = (placeholder, ".claude/settings.json", "~/.claude/settings.json", "$CLAUDE_CONFIG_DIR/settings.json")
+            edit_path = f"`{label}`" if label in safe_labels else None
             title, risk["_opening"], risk["explanation"], risk["_decision"] = hook_finding_text(
-                risk["rule"], details, cloud, cloud or hosted, source_scopes.get(entry["source"]))
+                risk["rule"], details, cloud, cloud or hosted, source_scopes.get(source), edit_path)
             risk["title" if risk["_decision"] else "_title"] = title
             if keeps_working(entry["facts"]):
                 cite(risk, GOAL_INCIDENT)

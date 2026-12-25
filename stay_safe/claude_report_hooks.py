@@ -271,25 +271,9 @@ def command_failure(value, failure_context):
     return f"Claude Code {follows} to its normal permission checks when this hook fails or times out. {setting}"
 
 
-def hook_entry_heading(record, label):
-    event = record["event"]
-    on = "" if f"`{event}`" in label else f" on `{event}`"
-    if decides(record) or (event == "PreToolUse" and claude.decision_hook(record)):
-        return f"{label} {CAN_DO[event][0]}."
-    if effect(record, False):
-        return f"{label} {EFFECT_ENTRIES[event][0]}."
-    if record["background"] and not record.get("missing_script"):
-        return f"{label} runs in the background{on}."
-    if record["if_state"] == "filters":
-        return f"{label} runs{on} only for tool calls that match its `if` rule."
-    if record["kind"] == "http":
-        return f"{label} sends event data to a web address{on}."
-    trigger = " when a session starts" if event == "SessionStart" else on
-    return f"{label} runs a command{trigger}."
-
-
 def hook_entry(record, label, short, path, plugin, failure_context, grouped_missing):
     event, kind = record["event"], record["kind"]
+    on = "" if f"`{event}`" in label else f" on `{event}`"
     missing = ""
     if record.get("missing_script"):
         missing = "The script file this hook runs is missing." if grouped_missing else MISSING_HOOK_SCRIPT
@@ -308,7 +292,7 @@ def hook_entry(record, label, short, path, plugin, failure_context, grouped_miss
         text = f"**{label} has an invalid {field_names(record['invalid'])}.** {outcome}"
         stop = f"If you want this hook to run, {fixes}. If you want the hook gone, delete {short}."
     elif decision:
-        detail = CAN_DO[event][1]
+        lead, detail = CAN_DO[event]
         if kind == "command" and event == "PreToolUse":
             if record["zero_ending"]:
                 detail = zero_ending_advice(record["zero_ending"], record["on_failure"], plugin)
@@ -322,16 +306,22 @@ def hook_entry(record, label, short, path, plugin, failure_context, grouped_miss
             if record["if_state"] == "filters":
                 detail += (" It runs only for tool calls that match its `if` rule. " + skips_write(record)).rstrip()
             detail += " " + http_failure(record["on_failure"], failure_context)
-        text = " ".join(filter(None, [f"**{hook_entry_heading(record, label)}**", missing, detail])) + hook_coverage_advice(record)
+        text = " ".join(filter(None, [f"**{label} {lead}.**", missing, detail])) + hook_coverage_advice(record)
         stop = "" if kind == "command" and event == "PreToolUse" else f"To stop this hook from running, delete {short}."
     elif effect(record, False):
         text, stop = effect_text(record, label, short)
     else:
         stop = f"To stop it, delete {short}."
-        text = f"**{hook_entry_heading(record, label)}**"
         if record["background"] and not missing:
-            text += " It can't block, approve or rewrite the call."
+            text = f"**{label} runs in the background{on}.** It can't block, approve or rewrite the call."
             text += f" It {WAKES}" if wakes(record) else ""
+        elif record["if_state"] == "filters":
+            text = f"**{label} runs{on} only for tool calls that match its `if` rule.**"
+        elif kind == "http":
+            text = f"**{label} sends event data to a web address{on}.**"
+        else:
+            trigger = " when a session starts" if event == "SessionStart" else on
+            text = f"**{label} runs a command{trigger}.**"
     if missing and not decision:
         text += " " + missing
     if plugin:
@@ -339,15 +329,16 @@ def hook_entry(record, label, short, path, plugin, failure_context, grouped_miss
     return " ".join(filter(None, [text, stop])) + f"\n\n{where_to_edit(record, path)}"
 
 
-def hook_entries(running, path, plugin, failure_context, full_labels):
-    single = not full_labels and len({(record["event"], record["group"]) for record in running}) == 1
+def hook_entries(running, path, plugin, failure_context):
+    single = len({(record["event"], record["group"]) for record in running}) == 1
     entries = []
     grouped_missing = sum(bool(record.get("missing_script")) for record in running) > 1
     for record in running:
         if single:
             label, short = f"Hook {record['position']}", f"hook {record['position']}"
         else:
-            label, short = subject(record), "that hook"
+            label = f"The `{record['event']}` hook at matcher group {record['group']}, hook {record['position']}"
+            short = "that hook"
         entries.append(hook_entry(record, label, short, path, plugin, failure_context, grouped_missing))
     if plugin:
         return "\n\n".join(entries)
@@ -454,13 +445,7 @@ def branch_notes(rule, details, cloud):
     return branch + rejects
 
 
-def has_shared_hook_headings(facts, running, cloud, decision):
-    return (decision and not cloud and "from_plugin" not in facts and not facts.get("private_hooks_off")
-            and not facts.get("managed_hook_block") and not any(record["invalid"] for record in running)
-            and sum(not record.get("missing_script") for record in running) > 1)
-
-
-def hook_headline(rule, facts, cloud, *, include_coverage=True, group_missing=False, decision=None):
+def hook_headline(rule, facts, cloud, *, include_coverage=True, group_missing=False, decision=None, edit_path=None):
     records = facts["handlers"]
     running = [record for record in records if runs(record)]
     remaining = [record for record in running if not record.get("missing_script")]
@@ -479,8 +464,8 @@ def hook_headline(rule, facts, cloud, *, include_coverage=True, group_missing=Fa
         action = "run" if rule == "configured_program" else "send event data to a web address through"
         lead = (f"In a standalone hosted session with one repository, Claude Code can {action} {count} "
                 f"in the cloud workspace: {places}.")
-    elif has_shared_hook_headings(facts, running, cloud, decision):
-        lead = " ".join(hook_entry_heading(record, subject(record)) for record in remaining)
+    elif decision and not plugin and len(remaining) > 1 and edit_path is not None:
+        lead = " ".join(where_to_edit(record, edit_path) for record in remaining)
     elif rule == "configured_program":
         lead = f"{source} runs {count} on your computer: {places}."
     else:
@@ -533,7 +518,7 @@ def context_output(record, hook_count):
     return CONTEXT_OUTPUT.format(who)
 
 
-def hook_finding_text(rule, details, cloud, hosted, source_scope):
+def hook_finding_text(rule, details, cloud, hosted, source_scope, edit_path):
     records = details["handlers"]
     rendered = hook_headline(rule, details, cloud, include_coverage=False, group_missing=True)
     if rule == "network_access":
@@ -562,7 +547,7 @@ def hook_finding_text(rule, details, cloud, hosted, source_scope):
         title = missing_script_headline(records)
         opening = rendered.removeprefix(title).strip()
 
-    remaining = hook_headline(rule, details, cloud, decision=decision)
+    remaining = hook_headline(rule, details, cloud, decision=decision, edit_path=edit_path)
     why = WHY[rule]
     if rule == "network_access":
         why = ("A working HTTP hook can send event details such as commands, file paths and prompts."
@@ -676,15 +661,14 @@ def hook_conditions(details):
     return notes
 
 
-def hook_advice(rule, details, path, cloud, decision):
+def hook_advice(rule, details, path):
     running = [record for record in details["handlers"] if runs(record)]
     places = [where(record) for record in running]
     plugin = "from_plugin" in details
     failure_context = details.get("failure_context", DEFAULT_FAILURE_CONTEXT)
     if len(running) > 1 or any(record["invalid"] or record.get("missing_script") or decides(record)
                               or effect(record, False) for record in running):
-        change = hook_entries(running, path, plugin, failure_context,
-                              has_shared_hook_headings(details, running, cloud, decision))
+        change = hook_entries(running, path, plugin, failure_context)
     elif plugin:
         change = ""
     elif len(places) == 1:

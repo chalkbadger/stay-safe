@@ -132,10 +132,12 @@ class FormatTests(ConfigCase):
         self.assertNotIn(title, risk["explanation"])
         self.assertNotIn("can also block or change a matching tool call", risk["explanation"])
         for hook in (2, 3):
-            sentence = f"The `PreToolUse` hook at matcher group 1, hook {hook} can run before Claude uses a tool."
-            self.assertIn(f"**{sentence}**", block)
+            heading = f"**Hook {hook} can run before Claude uses a tool.**"
+            edit = f"**Where to edit:** `<settings-1>`, under `hooks.PreToolUse`, matcher group 1, hook {hook}."
+            self.assertIn(heading, block)
+            self.assertIn(edit, block)
             for text in (risk["explanation"], message):
-                self.assertIn(sentence, text)
+                self.assertIn(edit, text)
 
 
     # Why: #1345, #1381
