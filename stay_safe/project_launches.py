@@ -166,7 +166,7 @@ def launch_entries(source, path, found, *, scripts=False, instruction=False, tri
                "kind": "instruction file" if instruction else "project launch",
                "observations": [evidence],
                "facts": {PROJECT_LAUNCH.id: True, "launch_heading": heading, "launch_reference_note": reference_note,
-                         "launch_matches": matches}}
+                         "launch_location": location, "launch_matches": matches}}
 
 
 def describe_launch(risk, entry):
@@ -182,6 +182,7 @@ def describe_launch(risk, entry):
         risk["related_entries"] = [identifier for identifier, _, _ in matches[1:]]
     risk.update(title=PROJECT_LAUNCH.explanation, explanation=entry["observations"][0], advice=advice,
                 _launch_heading=facts["launch_heading"], _launch_reference_note=facts["launch_reference_note"],
+                _launch_location=facts["launch_location"], _launch_matches=matches,
                 _launch_flags=", ".join(flags),
                 _launch_repairs=". ".join(repairs), _claude_launch=claude)
 

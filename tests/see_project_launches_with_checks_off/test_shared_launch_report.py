@@ -92,18 +92,28 @@ class SharedLaunchReportTests(DirectLaunchCase):
                     self.assertIn("[MCP servers](#claude-code-setup)", access_line)
 
     def check_launch_headlines(self, agent, markdown, locations):
-        plain = next(formatted_scan(self.home, agent, self.project))
+        plain, html = formatted_scan(self.home, agent, self.project)
         anchor = "finding" if agent == "codex" else "claude-code-finding"
         label = "Finding" if agent == "codex" else "Claude Code finding"
-        for name, (_, position, tool, _) in locations.items():
-            title = f"{position} `{name}` can start {tool} with checks off."
-            link = re.search(rf"(?m)^(\d+)\. \[{re.escape(title)}\]\(#{anchor}-\1\)", markdown)
-            self.assertIsNotNone(link, title)
-            number = link[1]
-            self.assertIn(f"### {label} {number}\n\n**{title}**", markdown)
-            plain_title = title.replace("`", "")
-            self.assertIn(f"{number}. {plain_title}\n", plain)
-            self.assertIn(f"{label} {number}\n\n{plain_title}", plain)
+        links = re.findall(rf"(?m)^(\d+)\. \[{re.escape(TITLE)}\]\(#{anchor}-\1\)", markdown)
+        self.assertEqual(len(links), 1, markdown)
+        link, = links
+        heading = f"### {label} {link}\n\n**{TITLE}**"
+        self.assertIn(heading, markdown)
+        body = markdown.split(heading, 1)[1].split("\n### ", 1)[0].split("\n## ", 1)[0]
+        footer, = [line for line in body.splitlines() if line.startswith("*Rule ")]
+        self.assertIn("project_checks_off_launch", footer)
+        self.assertEqual(body.count("scan again"), 1)
+        self.assertIn(f'<a href="#{anchor}-{link}">{TITLE}</a>', html)
+        self.assertIn(f'<h3 id="{anchor}-{link}">{label} {link}</h3>', html)
+        self.assertIn(f"{link}. {TITLE}\n", plain)
+        self.assertIn(f"{label} {link}\n\n{TITLE}", plain)
+        for name, (_, position, tool, flag) in locations.items():
+            expected = f"{position} `{name}` ({tool}): Remove `{flag}`."
+            self.assertIn(f"- {expected}", body)
+            self.assertIn(expected.replace("`", ""), plain)
+            self.assertNotIn(f"[{position} `{name}` can start", markdown)
+        self.assertIn("Referenced from Script 2 in `package.json`, Line 3 of `Makefile`.", body)
 
     def check_credentials_link(self, markdown):
         access_line, = [line for line in markdown.splitlines() if CONTEXT in line]

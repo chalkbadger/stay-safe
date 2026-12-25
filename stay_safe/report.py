@@ -2141,8 +2141,7 @@ def report_problems(messages):
     return problems, unchecked
 
 
-def introduction(report, files, read, problems, gaps, absent):
-    risks = report["risks"]
+def introduction(report, files, read, problems, gaps, absent, risks):
     policy_access = any(risk["rule"] == MANAGED_SETTINGS_MODE.id for risk in risks)
     paragraphs = ["No Codex config file found. Stay-safe checked the defaults."] if absent else []
     if read:
@@ -2221,13 +2220,14 @@ def introduction(report, files, read, problems, gaps, absent):
     return paragraphs
 
 
-def findings_list(risks, titles, labelled, unchecked):
+def findings_list(risks, titles, labelled, unchecked, *, shared_launch=False):
     paragraphs, group = [], None
     for number, (risk, title) in enumerate(zip(risks, titles), 1):
         if PLACE[risk["rule"]][0] != group:
             group = PLACE[risk["rule"]][0]
             paragraphs += [f"**{GROUPS[group][0]}**", ""]
-        label = f" (`{risk['entry'].partition(':')[0]}`)" if labelled else ""
+        show_source = labelled and not (shared_launch and risk["rule"] == PROJECT_LAUNCH.id)
+        label = f" (`{risk['entry'].partition(':')[0]}`)" if show_source else ""
         paragraphs[-1] += ("\n" if paragraphs[-1] else "") + f"{number}. [{title}](#{anchor(TARGET.format(number))}){label}"
     if unchecked:
         paragraphs.append(f"{count(unchecked, 'thing', 'things')} not checked: "
@@ -2270,7 +2270,8 @@ def launch_access_markdown(reports):
     links = {}
     for report in reports:
         claude = report["harness"] == "Claude Code"
-        for number, risk in enumerate(ordered(report["risks"]), 1):
+        risks, _ = markdown_findings(report["risks"])
+        for number, risk in enumerate(risks, 1):
             if risk["rule"] in ("environment_credentials", "environment_inheritance", LEGACY_CREDENTIAL_READS.id,
                                 PROFILE_CREDENTIAL_READS.id):
                 target = finding_target(number) if claude else anchor(TARGET.format(number))
@@ -2282,17 +2283,32 @@ def launch_access_markdown(reports):
     return LAUNCH_ACCESS + (f" See {related} in this scan." if related else "")
 
 
-def launch_markdown(risk, number, first, first_anchor, risks):
-    lead = f"**{risk['_launch_heading']}**{risk['_launch_reference_note']}"
-    if number == first:
-        how = FINDINGS[PROJECT_LAUNCH.id]["how"]
-        step = f"*What to do:* {risk['_launch_repairs']} and scan again."
-        if any(other.get("_claude_launch") for other in risks):
-            step += " " + CLAUDE_BYPASS_CONTROL
+def markdown_findings(risks):
+    risks = ordered(risks)
+    launches = [risk for risk in risks if risk["rule"] == PROJECT_LAUNCH.id]
+    if launches:
+        risks = [risk for risk in risks if risk["rule"] != PROJECT_LAUNCH.id or risk is launches[0]]
+    return risks, launches
+
+
+def launch_markdown(launches):
+    first = launches[0]
+    if len(launches) == 1:
+        lead = f"**{first['_launch_heading']}**{first['_launch_reference_note']}"
+        step = f"*What to do:* {first['_launch_repairs']} and scan again."
     else:
-        how = ""
-        step = f"*What to do:* {risk['_launch_repairs']}. See [launch guidance](#{first_anchor})."
-    return lead, how, step
+        rows = []
+        for launch in launches:
+            tools = {}
+            for _, tool, flag in launch["_launch_matches"]:
+                tools.setdefault(tool, []).append(f"`{flag}`")
+            repairs = " ".join(f"({tool}): Remove {', '.join(flags)}." for tool, flags in tools.items())
+            rows.append(f"- {launch['_launch_location']} {repairs}{launch['_launch_reference_note']}")
+        lead = f"**{first['title']}**\n\n" + "\n".join(rows)
+        step = "*What to do:* After these edits, scan again."
+    if any(risk["_claude_launch"] for risk in launches):
+        step += " " + CLAUDE_BYPASS_CONTROL
+    return lead, FINDINGS[PROJECT_LAUNCH.id]["how"], step
 
 
 def markdown(report, files=None, *, launch_context=None):
@@ -2300,20 +2316,20 @@ def markdown(report, files=None, *, launch_context=None):
         from .claude_report import markdown as claude_markdown
         return claude_markdown(report, files, launch_context=launch_context)
     files = files or {}
-    risks = ordered(report["risks"])
+    risks, launches = markdown_findings(report["risks"])
+    shared_launch = len(launches) > 1
     problems, gaps = report_problems(report["inspection_gaps"])
     read = files_read(report, files)
     absent = {entry["source"] for entry in report["catalog"] if entry["kind"] == "configuration file"}
     problem_count = count(len(report["inspection_gaps"]) - len(gaps), "config problem", "config problems") + ", " if problems else ""
     lines = ["# Codex configuration diagnostic", "",
              f"{problem_count}{count(len(risks), 'finding', 'findings')}, {count(len(gaps), 'thing', 'things')} not checked.", ""]
-    intro = introduction(report, files, read, problems, gaps, absent)
+    intro = introduction(report, files, read, problems, gaps, absent, risks)
     files = {source: path for source, path in files.items() if path is not None}
     blocks, titles, fixes = [], [], []
     contexts = finding_context(report, files)
     fallback = "See the cited incidents.", "*What to do:* Review this setting yourself."
     findings = [finding(risk, files, contexts) or (risk["explanation"], *fallback) for risk in risks]
-    first_launch = next((number for number, risk in enumerate(risks, 1) if risk["rule"] == PROJECT_LAUNCH.id), None)
     profile_findings = {}
     for number, (risk, (_, _, step)) in enumerate(zip(risks, findings), 1):
         source = risk["entry"].partition(":")[0]
@@ -2334,17 +2350,18 @@ def markdown(report, files=None, *, launch_context=None):
             kind = ("instruction file" if risk["entry"].startswith(INSTRUCTION_SOURCE.format(""))
                     else "project file")
             configured = risk["_launch_flags"]
-            lead, how, step = launch_markdown(risk, number, first_launch, anchor(TARGET.format(first_launch)), risks)
+            lead, how, step = launch_markdown(launches)
         elif risk["rule"] == MANAGED_SETTINGS_MODE.id:
             kind = "policy access"
         else:
             kind = "rules entry" if risk["entry"].startswith("rules-") else "setting"
+        grouped = shared_launch and risk["rule"] == PROJECT_LAUNCH.id
         headline = re.search(r"^\*\*(.+?)\*\*(?: |$)", lead)
-        titles.append(headline[1] if headline else lead)
-        label = f" (`{source}`)" if len(read) > 1 else ""
+        titles.append(risk["title"] if grouped else headline[1] if headline else lead)
+        label = f" (`{source}`)" if len(read) > 1 and not grouped else ""
         summary_step = step.replace(" " + HOOK_TERMINAL_SCOPE, "", 1)
         if risk["rule"] == PROJECT_LAUNCH.id:
-            summary_step = risk["_launch_repairs"] + "."
+            summary_step = "Remove the listed launch options." if grouped else risk["_launch_repairs"] + "."
         if number == recipe:
             summary_step = summary_step.replace(WORKSPACE_PROFILE_ADVICE, "Set up a credential-safe permission profile.")
         target = TARGET.format(number)
@@ -2354,18 +2371,19 @@ def markdown(report, files=None, *, launch_context=None):
         if rule_url:
             rule = f"[{rule}]({rule_url})"
         evidence = f"*How it has gone wrong:* {how} {citations} ({report['incident_status']})." if how else ""
+        detail = "" if grouped else f" · {kind} `{risk['entry']}` = `{configured}`"
         blocks.append("\n\n".join(filter(None, [
             f"### {target}",
             lead,
             evidence,
             *chalkbadger_data.finding_warning_lines(risk),
             step,
-            f"*Rule {rule} · {kind} `{risk['entry']}` = `{configured}`*"])))
+            f"*Rule {rule}{detail}*"])))
     lines += fix_first(risks, fixes)
     for paragraph in intro:
         lines += [paragraph, ""]
     if risks:
-        for paragraph in findings_list(risks, titles, len(read) > 1, len(gaps)):
+        for paragraph in findings_list(risks, titles, len(read) > 1, len(gaps), shared_launch=shared_launch):
             lines += [paragraph, ""]
     lines += [f"## Findings ({len(risks)})", ""]
     if risks:
@@ -2445,7 +2463,7 @@ def markdown(report, files=None, *, launch_context=None):
               "Watch what Codex asks before it acts.",
               "- Private values such as commands, addresses and tokens are left out, but names like `github` are "
               "shown as written: names can identify a project or a person, so check them before sharing."]
-    if first_launch and launch_context != "":
+    if launches and launch_context != "":
         lines.append(f"- {launch_context or launch_access_markdown([report])}")
     if MANAGED_POLICY_SCOPE in report["scope"]:
         lines.append("- Managed policies are outside this scan.")

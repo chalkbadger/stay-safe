@@ -847,10 +847,12 @@ def append_finding_explanation(risk, settings_file_read, cloud):
 
 
 def markdown(report, files=None, *, launch_context=None):
-    from .report import (PLACE, count, launch_access_markdown, launch_markdown, made_by, mcp_server_tests_markdown,
-                         mcp_server_withholding_markdown, ordered)
+    from .report import (PLACE, count, launch_access_markdown, launch_markdown, made_by, markdown_findings,
+                         mcp_server_tests_markdown, mcp_server_withholding_markdown)
     files = {source: path for source, path in (files or {}).items() if path is not None}
-    risks, gaps = ordered(report["risks"]), report["inspection_gaps"]
+    risks, launches = markdown_findings(report["risks"])
+    shared_launch = len(launches) > 1
+    gaps = report["inspection_gaps"]
     script_scope = report.get("auto_mode_script_scope")
     not_checked = len(gaps) + bool(script_scope)
     sources = report["sources_read"]
@@ -904,10 +906,10 @@ def markdown(report, files=None, *, launch_context=None):
         if risk["rule"] in ("configured_program", "network_access") and risk["entry"] in hooks:
             for condition in hook_conditions(hooks[risk["entry"]]):
                 conditions.add("hook", condition, number)
-    change_lines, change_references = changes_markdown(report, risks, files, conditions) if risks else ([], {})
+    change_lines, change_references = (changes_markdown(report, risks, files, conditions, launches=launches)
+                                       if risks else ([], {}))
     sandbox_edit_source = report.get("_sandbox_edit_source")
     sandbox_edit_path = change_location(sandbox_edit_source, files) if sandbox_edit_source else None
-    first_launch = next((number for number, risk in enumerate(risks, 1) if risk["rule"] == PROJECT_LAUNCH.id), None)
     for number, risk in enumerate(risks, 1):
         source, _, name = risk["entry"].partition(":")
         path = f"`{files[source]}`" if source in files else f"`<{source}>`"
@@ -934,8 +936,8 @@ def markdown(report, files=None, *, launch_context=None):
         if "state_note" in risk:
             lead += f"\n\n**{risk['state_note']}**"
         if risk["rule"] == PROJECT_LAUNCH.id:
-            title = risk["_launch_heading"]
-            lead, how, step = launch_markdown(risk, number, first_launch, finding_target(first_launch), risks)
+            title = risk["title"] if shared_launch else risk["_launch_heading"]
+            lead, how, step = launch_markdown(launches)
         titles.append(title)
         citations = ", ".join(f"[{i}]({report['incident_links'][i]})" if i in report["incident_links"] else i
                               for i in risk["incidents"])
@@ -966,12 +968,13 @@ def markdown(report, files=None, *, launch_context=None):
             if kind == "setting":
                 kind = "project file"
             configured = risk["_launch_flags"]
+        grouped = shared_launch and risk["rule"] == PROJECT_LAUNCH.id
+        detail = "" if grouped else f" · {kind} `{risk['entry']}` = `{configured}`"
         lead = lead.strip()
         blocks.append("\n\n".join([
             f"### {HARNESS} finding {number}", *filter(None, (lead, evidence)),
             *chalkbadger_data.finding_warning_lines(risk), step,
-            f"*Rule {rule} · {kind} "
-            f"`{risk['entry']}` = `{configured}`*"]))
+            f"*Rule {rule}{detail}*"]))
     overview = []
     title_counts = {}
     for title in titles:
@@ -1119,7 +1122,7 @@ def markdown(report, files=None, *, launch_context=None):
         "- Private values such as commands, addresses and tokens are left out, but names like `github` are shown as written. "
         "Plugin, marketplace, MCP server and package names can identify a project or a person, so check them before sharing.",
     ]
-    if first_launch and launch_context != "":
+    if launches and launch_context != "":
         lines.append(f"- {launch_context or launch_access_markdown([report])}")
     if cloud:
         lines.append(f"- {CLOUD_SCOPE[1]}")
