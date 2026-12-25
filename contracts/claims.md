@@ -2144,6 +2144,8 @@ Tests: [tests/see_project_launches_with_checks_off/](../tests/see_project_launch
 - I see unreadable Gemini inputs under Not checked. `test_gemini_project.py::test_gemini_unreadable_input_is_named_under_not_checked`
 - A nested instruction, a user hook and a launch mentioned inside another command give no Gemini project launch finding. `test_gemini_project.py::test_gemini_project_scan_does_not_treat_other_inputs_as_hooks_or_instructions`
 - I see a project-directory shell reference's launch, with paths withheld for rejected references. `test_gemini_project.py::test_gemini_reference_uses_project_directory_without_exposing_external_path`
+- When a Gemini hook uses either project-directory variable to name a script the scan can read, I see the launch in that script. `test_gemini_project.py::test_gemini_project_directory_spellings_show_the_referenced_launch`
+- I see which Gemini hook references went unchecked, with private paths withheld and files outside the project left unopened. `test_gemini_project.py::test_gemini_rejected_project_directory_references_name_the_hooks_without_opening_outside_files`
 - A Gemini project with more than 32 shell references shows that some were left unchecked. `test_gemini_project.py::test_gemini_shell_reference_budget_reports_unchecked_hooks`
 
 ## [see_what_the_sandbox_stops] I see what my sandbox actually stops.

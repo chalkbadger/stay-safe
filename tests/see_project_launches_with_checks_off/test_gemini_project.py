@@ -1,7 +1,10 @@
 import json
 import re
+import subprocess
+import sys
 
-from tests.project_launch_support import CLAUDE_OPTION, DirectLaunchCase, SOURCE_MARKER, formatted_scan
+from tests.project_launch_support import CLAUDE_OPTION, DirectLaunchCase, RULE, SOURCE_MARKER, formatted_scan
+from tests.support import SCAN_TIMEOUT, fixture_pythonpath
 
 
 SETTINGS = ".gemini/settings.json"
@@ -158,6 +161,56 @@ class GeminiProjectTests(DirectLaunchCase):
                 self.assertIn("Shell reference needs a known hook working folder", markdown)
                 self.assertNotIn("other.sh", markdown)
                 self.assertIn("Line 2 of `.gemini/check.sh` starts another shell script.", markdown)
+
+    # Why: #1518
+    def test_gemini_project_directory_spellings_show_the_referenced_launch(self):
+        (self.project / "check.sh").write_text(f"# Inert fixture\ngemini {OPTION}\n", encoding="utf-8")
+        forms = ("${name}/check.sh", "${{{name}}}/check.sh", '"${name}/check.sh"',
+                 '"${{{name}}}"/check.sh', '"${name}"/check.sh', '"${{{name}}}/check.sh"')
+        for agent in ("claude", "codex"):
+            for name in ("GEMINI_PROJECT_DIR", "CLAUDE_PROJECT_DIR"):
+                for index, form in enumerate(forms):
+                    with self.subTest(agent=agent, variable=name, form=form):
+                        reference = form.format(name=name)
+                        self.write_hooks(f"bash -- {reference}" if index % 2 else reference)
+                        findings = self.findings(agent)
+                        self.assertEqual(len(findings), 1, "The referenced script should give a launch finding")
+                        self.assertIn("Line 2 of `check.sh`", findings[0]["explanation"])
+                        self.assertIn(f"`{HOOK}` in `{SETTINGS}`", findings[0]["explanation"])
+
+    # Why: #1518
+    def test_gemini_rejected_project_directory_references_name_the_hooks_without_opening_outside_files(self):
+        outside = self.root / f"{SOURCE_MARKER}.sh"
+        outside.write_text(f"gemini {OPTION}\n", encoding="utf-8")
+        self.write_hooks(f'bash "${{CLAUDE_PROJECT_DIR}}/../{outside.name}"',
+                         '"$GEMINI_PROJECT_DIR/check-$variant.sh"')
+        guard = """
+import os
+import sys
+from stay_safe.cli import main
+
+def guard(event, args):
+    if event == "open" and not isinstance(args[0], int) and os.path.basename(os.fsdecode(args[0])) == sys.argv[1]:
+        raise AssertionError("The scanner attempted to open the outside fixture")
+
+sys.addaudithook(guard)
+sys.exit(main(sys.argv[2:]))
+"""
+        for agent in ("claude", "codex"):
+            with self.subTest(agent=agent):
+                result = subprocess.run(
+                    [sys.executable, "-B", "-c", guard, outside.name, "--agent", agent, "--format", "json"],
+                    cwd=self.project, env={"HOME": str(self.home), "PYTHONPATH": fixture_pythonpath()},
+                    capture_output=True, text=True, timeout=SCAN_TIMEOUT,
+                )
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertNotIn(SOURCE_MARKER, result.stdout)
+                report = json.loads(result.stdout)
+                self.assertFalse(any(risk["rule"] == RULE for risk in report["risks"]))
+                self.assertEqual([gap for gap in report["inspection_gaps"] if SETTINGS in gap], [
+                    f"Project launch check for `{SETTINGS}`: {hook}: Shell reference is outside the project or withheld."
+                    for hook in (HOOK, "hooks.SessionStart[0].hooks[1]")
+                ])
 
     # Why: #1470
     def test_gemini_shell_reference_budget_reports_unchecked_hooks(self):
