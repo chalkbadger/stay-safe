@@ -34,12 +34,27 @@ class ScanSubprocessTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             home = Path(temporary)
             checkout = copy_checkout(home / "checkout")
+            package = home / "with-package" / "stay_safe"
+            package.mkdir(parents=True)
+            (package / "__init__.py").touch()
+            (package / "__main__.py").touch()
+            module_cwd = home / "with-module"
+            module_cwd.mkdir()
+            (module_cwd / "stay_safe.py").touch()
             cases = [
                 ("forced", run_home, home, {}, {REAL_SUBPROCESS: "1"}),
                 ("custom imports", run_home, home, {"PYTHONPATH": str(ROOT)}, {}),
                 ("Python settings", run_home, home, {"PYTHONIOENCODING": "utf-8"}, {}),
+                ("LANG", run_home, home, {"LANG": "C"}, {}),
+                ("LC_ALL", run_home, home, {"LC_ALL": "C"}, {}),
+                ("LD_LIBRARY_PATH", run_home, home, {"LD_LIBRARY_PATH": ""}, {}),
+                ("DYLD_LIBRARY_PATH", run_home, home, {"DYLD_LIBRARY_PATH": ""}, {}),
+                ("macOS Python launcher", run_home, home, {"__PYVENV_LAUNCHER__": sys.executable}, {}),
+                ("Claude Code startup", run_home, home, {"CLAUDECODE": ""}, {}),
                 ("network blocked", run_home, home, {"STAY_SAFE_TEST_NO_NETWORK": "1"}, {}),
                 ("other checkout", run_checkout, checkout, {"cwd": home}, {}),
+                ("package in cwd", run_home, home, {"cwd": package.parent}, {}),
+                ("module in cwd", run_home, home, {"cwd": module_cwd}, {}),
             ]
             if hasattr(os, "getuid"):
                 cases.append(("other user", run_checkout, ROOT, {"cwd": home, "user": os.getuid()}, {}))
