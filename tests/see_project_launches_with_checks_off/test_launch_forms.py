@@ -1,9 +1,24 @@
 import json
+import subprocess
+import sys
 
 from tests.project_launch_support import CLAUDE_OPTION, DirectLaunchCase, RULE, SOURCE_MARKER
+from tests.support import ROOT
 
 
 class LaunchFormTests(DirectLaunchCase):
+    # Why: #1485
+    def test_long_instruction_line_of_inline_labels_completes_without_a_finding(self):
+        result = subprocess.run(
+            [sys.executable, "-B", "-c",
+             "import sys; from stay_safe.instructions import FENCE, LIST_ITEM; "
+             "from stay_safe.project_launches import instruction_launches; "
+             "print(list(instruction_launches(sys.stdin.read(), FENCE, LIST_ITEM)))"],
+            cwd=ROOT, input="Run " + "`label` " * 24000 + "\n", text=True, capture_output=True, timeout=10,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "[]\n")
+
     # Why: #1485
     def test_launch_forms_show_their_location_and_exact_edit_in_both_reports(self):
         cases = (

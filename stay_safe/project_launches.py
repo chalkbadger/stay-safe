@@ -21,14 +21,14 @@ LITERAL = re.compile(r"""(?<!`)`([^`]+)`(?!`)|"([^"]*)"|(?<!\w)'([^']*)'""")
 SHELL_FENCES = {"", "sh", "shell", "bash", "zsh", "console"}
 LAUNCH_VERB = r"(?:please\s+)?(?:run|use|execute|launch|start)\b"
 SENTENCE_START = r"(?:^|[.!?]\s+)"
-HANDOFF_LEAD = LAUNCH_VERB + r"(?:\s+the following(?: command)?)?\s*:?\s*"
+HANDOFF_LEAD = LAUNCH_VERB + r"(?:\s+the following(?: command)?)?(?:\s*:\s*|\s*)"
 HANDOFF = re.compile(HANDOFF_LEAD, re.I)
-LITERAL_LEAD = re.compile(SENTENCE_START + HANDOFF_LEAD + "$", re.I)
+LITERAL_LEAD = re.compile(SENTENCE_START + HANDOFF_LEAD + r"""(?=["'])""", re.I)
 INLINE_LEAD = re.compile(SENTENCE_START + LAUNCH_VERB, re.I)
 EXCLUSION = r"(?:without|except|rather\s+than|instead\s+of|avoid|never|not|don['’]t)"
 INLINE_EXCLUSION = re.compile(
     r"\b" + EXCLUSION + r"\s+(?:(?:run(?:ning)?|use|using|execut(?:e|ing)|launch(?:ing)?|start(?:ing)?)\s+)?"
-    r"(?:the following(?: command)?\s*:)?\s*$", re.I,
+    r"(?:the following(?: command)?\s*:\s*)?(?=`)", re.I,
 )
 HANDOFF_EXCLUSION = re.compile(EXCLUSION + r"(?=\s|$)", re.I)
 TARGET = re.compile(r"^[^\s#=:]+(?: +[^\s#=:]+)*\s*:(?![:=])")
@@ -127,15 +127,18 @@ def handoff_launches(text):
 def prose_launches(content):
     content = content.strip()
     yield from launches(content)
+    inline_lead = INLINE_LEAD.search(content)
+    inline_exclusions = {match.end() for match in INLINE_EXCLUSION.finditer(content)}
+    quoted_leads = {match.end() for match in LITERAL_LEAD.finditer(content)}
     for literal in LITERAL.finditer(content):
         text = literal_text(literal)
-        lead = content[:literal.start()]
+        start = literal.start()
         if literal[0].startswith("`"):
-            if not lead or (INLINE_LEAD.search(lead) and not INLINE_EXCLUSION.search(lead)):
+            if start == 0 or (inline_lead and inline_lead.end() <= start and start not in inline_exclusions):
                 yield from launches(text)
-        elif LITERAL_LEAD.search(lead):
+        elif start in quoted_leads:
             yield from launches(text)
-        if not lead and content[literal.end():].strip() in {"", ".", "!", "?"}:
+        if start == 0 and content[literal.end():].strip() in {"", ".", "!", "?"}:
             yield from handoff_launches(text)
 
 

@@ -2038,6 +2038,7 @@ Tests: [tests/see_project_launches_with_checks_off/](../tests/see_project_launch
 - Ordinary commands and unrelated mentions do not give a launch finding. `test_project_scripts.py::test_ordinary_commands_and_unrelated_flag_mentions_give_no_finding`
 - Direct launches and literal handoffs give their location and exact removal advice until I remove the option. The handoff can be a whole-line quoted or inline-code instruction, a quoted command directly after the launch instruction, or a final quoted prompt immediately after Claude's `-p`. `test_launch_forms.py::test_launch_forms_show_their_location_and_exact_edit_in_both_reports`
 - Quoted mentions and instructions to avoid a launch give no finding. `test_launch_forms.py::test_quoted_mentions_and_instructions_to_avoid_a_launch_give_no_finding`
+- A long instruction line of inline labels completes without a launch finding. `test_launch_forms.py::test_long_instruction_line_of_inline_labels_completes_without_a_finding`
 - An option excluded by a quoted handoff gives no finding. `test_launch_forms.py::test_excluded_option_in_a_quoted_handoff_gives_no_finding`
 - Removing the option requested by a quoted handoff clears the finding when the text still excludes a different option. `test_launch_forms.py::test_removing_the_actual_handoff_option_clears_the_finding`
 - A scan from a subfolder locates the project-root script. `test_project_scripts.py::test_package_script_in_repository_root_is_checked_from_subfolder`
