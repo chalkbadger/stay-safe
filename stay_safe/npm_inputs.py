@@ -1,3 +1,4 @@
+from contextlib import contextmanager
 import json
 import os
 import re
@@ -14,6 +15,7 @@ NPM_FILE_LIMIT = 1024
 NPM_BYTE_LIMIT = 8 * 1024 * 1024
 JSON_SPACE = re.compile(r"[ \t\r\n]*")
 JSON_DECODER = json.JSONDecoder()
+MISSING = "This package is missing package.json."
 
 
 class NpmInputLimit(ValueError):
@@ -37,21 +39,22 @@ class NpmReadBudget:
         remaining = self.bytes
         content = stream.read(min(remaining, limit))
         self.bytes -= len(content)
-        if remaining < limit and self.bytes == 0:
+        if remaining < limit and self.bytes == 0 and os.fstat(stream.fileno()).st_size != remaining:
             raise NpmInputLimit("The installed npm lifecycle byte limit was reached. Remaining inputs were skipped.")
         return content
 
 
-def directory_manifests(name, label, parent=None):
+@contextmanager
+def npm_folder(name, parent=None):
     folder = open_folder(name, parent)
     try:
         if os.name == "nt":
             from .windows_readers import checked_directory
 
             with checked_directory(folder) as checked:
-                yield from npm_manifests(checked, label)
+                yield checked
         else:
-            yield from npm_manifests(folder, label)
+            yield folder
     finally:
         close_folder(folder)
 
@@ -71,6 +74,18 @@ def npm_entries(folder):
     return sorted(result)
 
 
+def missing_manifest(folder, name):
+    try:
+        with npm_folder(name, folder) as package:
+            try:
+                folder_entry_metadata("package.json", package)
+            except FileNotFoundError:
+                return True
+    except OSError:
+        pass
+    return False
+
+
 def npm_manifests(folder, path):
     try:
         names = npm_entries(folder)
@@ -86,18 +101,28 @@ def npm_manifests(folder, path):
                 continue
             scope = f"{path}/{name}"
             try:
-                yield from directory_manifests(name, scope, folder)
+                with npm_folder(name, folder) as scoped:
+                    yield from npm_manifests(scoped, scope)
             except OSError:
                 yield scope, "The npm scope should be a readable directory without links."
         else:
-            yield f"{path}/{name}/package.json", None
+            yield f"{path}/{name}/package.json", MISSING if missing_manifest(folder, name) else None
 
 
 def installed_manifests(root):
     path = root / NPM_DIRECTORY
     try:
         path.lstat()
-        yield from directory_manifests(path, NPM_DIRECTORY)
+        with npm_folder(path) as folder:
+            missing = 0
+            for name, reason in npm_manifests(folder, NPM_DIRECTORY):
+                if reason == MISSING:
+                    missing += 1
+                    if missing == 2:
+                        yield NPM_DIRECTORY, "Other installed packages are missing package.json."
+                    if missing > 1:
+                        continue
+                yield name, reason
     except FileNotFoundError:
         return
     except OSError:
