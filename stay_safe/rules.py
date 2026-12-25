@@ -279,6 +279,12 @@ BACKGROUND_BYPASS = Rule(
 )
 
 
+CLAUDE_RELEASE_ADVISORY = Rule(
+    "claude_code_release_advisory",
+    "The Claude Code launcher points to an affected release",
+    (),
+)
+
 TRUST_INCIDENT = "trust-6a07b4"
 
 
@@ -294,6 +300,7 @@ RULES = (
          ("I2", "I3", "I24")),
     CLAUDE_STARTUP,
     BACKGROUND_BYPASS,
+    CLAUDE_RELEASE_ADVISORY,
     READS,
     PROCESSES,
     PUSHES,

@@ -6,13 +6,15 @@ from unittest.mock import patch
 
 from stay_safe.incidents import Catalog
 from stay_safe.report import cited_links, inspect, render
-from stay_safe.rules import CONDITIONAL_INCIDENTS, RULES, cite
+from stay_safe.rules import CLAUDE_RELEASE_ADVISORY, CONDITIONAL_INCIDENTS, RULES, cite
 from tests.support import ConfigCase, ROOT
 
 REPO = 'https://github.com/chalkbadger/stay-safe'
 REVISION = '1234567890abcdef1234567890abcdef12345678'
 CODEX = '/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/'
 NOTES = {
+    'claude_code_release_advisory': {'rules': [], 'incidents': [], 'external': [
+        ('/anthropics/claude-code/security/advisories/GHSA-5j29-h97v-84ch', '')]},
     'workspace_write_without_prompts': {'rules': [], 'incidents': [], 'external': [
         ('/openai/codex/discussions/70274', ''),
         ('/openai/codex/discussions/69161', '')], 'docs': [
@@ -184,7 +186,10 @@ class RuleIndexTests(ConfigCase):
                 self.assertEqual(INCIDENT.findall(always), list(rule.incidents),
                                  f'{rule.id} incidents differ from the rule')
                 links = LINK.findall(line)
-                self.assertTrue(links, f'{rule.id} links no incidents')
+                if rule == CLAUDE_RELEASE_ADVISORY:
+                    self.assertEqual(links, [])
+                else:
+                    self.assertTrue(links, f'{rule.id} links no incidents')
                 for incident, link in links:
                     self.assertEqual(link, targets.get(incident), f'{rule.id} links {incident} elsewhere')
 
