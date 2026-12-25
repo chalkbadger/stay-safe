@@ -3,6 +3,8 @@ import os
 import subprocess
 import sys
 import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
 
 from tests.project_launch_support import DirectLaunchCase, formatted_scan
 from tests.nothing_in_my_setup_changes.process_support import NETWORK, STARTS
@@ -15,6 +17,10 @@ BEGIN = "# >>> agent-launch-guard >>>"
 END = "# <<< agent-launch-guard <<<"
 PRIVATE = "private-startup-text"
 LIMIT = "Launch handling was not checked."
+INSTALLER_LINE = (
+    r"""case ":$PATH:" in *":SHIM_DIRECTORY:"*) PATH=$(printf %s "$PATH" | tr ':' '\n' | """
+    """grep -vxF 'SHIM_DIRECTORY' | paste -sd: -);; esac; export PATH="SHIM_DIRECTORY:$PATH" """
+).rstrip()
 
 
 @unittest.skipUnless(os.name == "posix", "The default installer uses Unix shell startup files")
@@ -28,33 +34,55 @@ class LauncherGuardTests(DirectLaunchCase):
         self.fish = self.home / ".config/fish/conf.d/agent-launch-guard.fish"
         self.fish.parent.mkdir(parents=True)
         self.assignment = f'export PATH="{self.install}/shims:$PATH"'
-        self.block = f"{BEGIN}\n{self.assignment}\n{END}\n"
+        self.installer_line = INSTALLER_LINE.replace("SHIM_DIRECTORY", f"{self.install}/shims")
+        self.block = f"{BEGIN}\n{self.installer_line}\n{END}\n"
 
     def write_guard(self):
         self.guard.write_text("inert fixture", encoding="utf-8")
         self.guard.chmod(0o700)
 
-    def assert_observation(self, marker_words):
+    def assert_observation(self, marker_words, unchecked=()):
         expected = f"{GUARD}: {marker_words} found. {LIMIT}" if marker_words else ""
         for agent in ("codex", "claude"):
             with self.subTest(agent=agent):
-                markdown = self.scan_project(agent, "markdown")
-                structured = self.scan_project(agent, "json")
-                sarif = self.scan_project(agent, "sarif")
+                status = 2 if unchecked else 0
+                markdown = self.scan_project(agent, "markdown", status=status)
+                structured = self.scan_project(agent, "json", status=status)
+                sarif = self.scan_project(agent, "sarif", status=status)
                 plain, html = formatted_scan(self.home, agent, self.project)
                 heading = "Your setup" if agent == "codex" else "Claude Code setup"
                 setup = markdown.split(f"## {heading}\n", 1)[1].split("\n## ", 1)[0]
+                report = json.loads(structured)
+                run, = json.loads(sarif)["runs"]
+                notices = run["invocations"][0]["toolExecutionNotifications"]
+                guard_notes = [entry for entry in report["catalog"]
+                               if entry["kind"] == "setup note" and
+                               any(word.startswith(GUARD) for word in entry["observations"])]
+                self.assertEqual([entry["observations"] for entry in guard_notes],
+                                 [[expected]] if expected else [])
+                self.assertEqual([note["message"]["text"] for note in notices if note["level"] == "note"
+                                  and GUARD in note["message"]["text"]],
+                                 [f"local setup: {expected}"] if expected else [])
                 for view in (markdown, structured, sarif, plain, html):
                     self.assertNotIn(PRIVATE, view)
                     self.assertNotIn(str(self.install), view)
-                    self.assertEqual(view.count(GUARD), bool(expected))
                     if expected:
-                        self.assertIn(expected, view)
+                        self.assertEqual(view.count(expected), 1)
                 if expected:
                     self.assertIn(f"- {expected}\n", setup)
-                    run, = json.loads(sarif)["runs"]
-                    self.assertNotIn(GUARD, json.dumps(run["results"]))
-                    self.assertNotIn(GUARD, json.dumps(json.loads(structured)["risks"]))
+                else:
+                    self.assertNotIn(f"- {GUARD}:", setup)
+                self.assertNotIn(GUARD, json.dumps(run["results"]))
+                self.assertNotIn(GUARD, json.dumps(report["risks"]))
+                gaps = [gap for gap in report["inspection_gaps"] if gap.startswith("Launcher guard markers:")]
+                self.assertEqual(len(gaps), bool(unchecked))
+                if unchecked:
+                    gap, = gaps
+                    self.assertEqual(gap, "Launcher guard markers: Could not check " +
+                                     ", ".join(f"`~/{name}`" for name in unchecked) + ".")
+                    self.assertIn(gap, markdown)
+                    self.assertTrue(any(note["level"] == "warning" and gap in note["message"]["text"]
+                                        for note in notices))
 
     # Why: #1464
     def test_setup_names_the_markers_found_and_the_launch_check_limit(self):
@@ -116,7 +144,8 @@ raise SystemExit(main(["--format", "markdown"]))
             "missing closing marker": f"{BEGIN}\n{self.assignment}",
             "wrong install path": self.block.replace("/shims:", "/other:"),
             "inexact boundary": self.block.replace(BEGIN, BEGIN + " suffix"),
-            "commented assignment": self.block.replace(self.assignment, "# " + self.assignment),
+            "standalone export": f"{BEGIN}\n{self.assignment}\n{END}\n",
+            "commented installer line": self.block.replace(self.installer_line, "# " + self.installer_line),
         }
         for case, block in blocks.items():
             with self.subTest(case=case):
@@ -124,7 +153,7 @@ raise SystemExit(main(["--format", "markdown"]))
                 self.assert_observation(None)
 
     # Why: #1464
-    def test_setup_omits_symlinks_and_oversized_startup_files(self):
+    def test_setup_reports_unchecked_candidates_and_keeps_verified_markers(self):
         outside = self.root / "outside"
         outside.mkdir()
         (outside / GUARD).touch(mode=0o700)
@@ -136,13 +165,47 @@ raise SystemExit(main(["--format", "markdown"]))
                                              encoding="utf-8")
         self.fish.parent.rmdir()
         self.fish.parent.symlink_to(outside, target_is_directory=True)
-        self.assert_observation(None)
+        self.assert_observation(None, (f"{INSTALL}/{GUARD}", ".bashrc", ".config/fish/conf.d/agent-launch-guard.fish"))
+        self.guard.unlink()
+        self.write_guard()
+        self.assert_observation("guard file", (".bashrc", ".config/fish/conf.d/agent-launch-guard.fish"))
         self.guard.unlink()
         self.install.rmdir()
         self.install.symlink_to(outside, target_is_directory=True)
         self.bashrc.unlink()
         self.bashrc.write_text(self.block + " " * (1024 * 1024), encoding="utf-8")
-        self.assert_observation(None)
+        self.fish.parent.unlink()
+        self.assert_observation(None, (f"{INSTALL}/{GUARD}", ".bashrc"))
+        self.bashrc.write_bytes(b"\xff")
+        self.assert_observation(None, (f"{INSTALL}/{GUARD}", ".bashrc"))
+        self.bashrc.write_text(self.block, encoding="utf-8")
+        self.assert_observation("startup marker", (f"{INSTALL}/{GUARD}",))
+
+    # Why: #1464
+    def test_platform_selection_checks_the_two_additional_startup_files_on_macos(self):
+        for name in (".zprofile", ".bash_profile"):
+            path = self.home / name
+            path.write_text(self.block, encoding="utf-8")
+            for platform in ("linux", "darwin"):
+                with self.subTest(startup_file=name, platform=platform), patch(
+                        "stay_safe.launcher_guard.sys", SimpleNamespace(platform=platform)):
+                    plain, _ = formatted_scan(self.home, "codex", self.project)
+                    expected = f"{GUARD}: startup marker found. {LIMIT}"
+                    self.assertEqual(plain.count(expected), int(platform == "darwin"))
+            path.unlink()
+
+    # Why: #1464
+    def test_hosted_scan_omits_local_guard_markers(self):
+        self.write_guard()
+        self.bashrc.write_text(self.block, encoding="utf-8")
+        (self.project / ".claude").mkdir()
+        (self.project / ".claude/settings.json").write_text("{}", encoding="utf-8")
+        local = run_home(self.home, "--agent", "claude", "--format", "markdown", cwd=self.project)
+        hosted = run_home(self.home, "--agent", "claude", "--format", "markdown", cwd=self.project,
+                          CLAUDE_CODE_REMOTE="true")
+        self.assertEqual((local.returncode, hosted.returncode), (0, 0), (local.stderr, hosted.stderr))
+        self.assertIn(f"{GUARD}: guard file", local.stdout)
+        self.assertNotIn(GUARD, hosted.stdout)
 
     # Why: #1464
     def test_selected_configuration_snapshots_omit_local_guard_markers(self):
