@@ -2,10 +2,9 @@ import json
 import re
 import subprocess
 import sys
-import tempfile
 
 from tests.support import without_bold, with_claude_finding_titles
-from tests.support import ConfigCase, agent_home, closing_line, run_home, fixture_pythonpath
+from tests.support import ConfigCase, agent_home, closing_line, run_home, fixture_pythonpath, scan_bytecode_cache
 
 USER = {"permissions": {"defaultMode": "default"}}
 GITHUB = {"command": "npx", "args": ["-y", "./seed-server-github", "--seed-flag"],
@@ -238,10 +237,9 @@ finally:
         file.write(json.dumps(seen))
 """
         record = self.root / "record.json"
-        cache = tempfile.TemporaryDirectory()
-        self.addCleanup(cache.cleanup)
         run = subprocess.run([sys.executable, "-B", "-c", script, str(record)], cwd=folder,
-                             env={"HOME": str(home), "PYTHONPATH": fixture_pythonpath(), "PYTHONPYCACHEPREFIX": cache.name},
+                             env={"HOME": str(home), "PYTHONPATH": fixture_pythonpath(),
+                                  "PYTHONPYCACHEPREFIX": scan_bytecode_cache(__name__).name},
                              capture_output=True, text=True, timeout=10)
         self.assertEqual(json.loads(record.read_text(encoding="utf-8")), [], run.stderr)
         report = json.loads(run.stdout)

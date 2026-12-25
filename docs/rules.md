@@ -324,7 +324,7 @@ The finding describes the mode set in the scanned file. The active session's per
 
 ## writable_managed_settings
 
-- Settings: [Claude Code configuration meanings](../harnesses/claude-code.md) and [system policy access checks](usage.md#system-hook-policy-on-macos-and-linux).
+- Settings: [Claude Code configuration meanings](../harnesses/claude-code.md), [Claude Code system policy access checks](usage.md#system-hook-policy-on-macos-and-linux), and [Codex system requirements access](../contracts/claims.md#codex-system-policy-access-warning).
 - Incidents: [I33](../incidents.md#i33-intruders-changed-claude-code-project-settings-to-download-a-backdoor) shows the consequences of changes to Claude Code project settings.
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+writable_managed_settings+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+writable_managed_settings)

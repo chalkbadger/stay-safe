@@ -3,8 +3,10 @@ import json
 import re
 import subprocess
 import sys
+from unittest import skipUnless
 
 from stay_safe.report import inspect, render
+from tests.codex_requirements import LISTS, RequirementsCase
 from tests.report_support import GROUP_1, LEAD_IN, OverviewCase, listed, overview
 from tests.support import SELECTOR_GAP
 from tests.support import without_rule_links
@@ -409,3 +411,18 @@ class UnchangedTests(ConfigCase):
                                   ("configured_program", "config-1:notify")])
                 self.assertEqual(report["inspection_gaps"], [] if status == 0 else [
                     "config-1: " + SELECTOR_GAP])
+
+
+@skipUnless(sys.platform in ("darwin", "linux"), "Unix system requirements discovery")
+class CodexSystemPolicyOverviewTests(RequirementsCase):
+    # Why: #1363
+    def test_system_policy_access_overview_counts_findings_and_names_access_check(self):
+        self.requirements.write_text(LISTS, encoding="utf-8")
+        control = "\n".join(overview(self.scan("markdown", "--agent", "codex")))
+        self.assertIn("stay-safe found 2 risky settings.", control)
+        self.assertNotIn("system policy access", control)
+        self.system.chmod(0o777)
+        intro = "\n".join(overview(self.scan("markdown", "--agent", "codex")))
+        self.assertIn("stay-safe found 3 findings.", intro)
+        self.assertIn("system policy access", intro)
+        self.assertNotIn("risky settings", intro)
