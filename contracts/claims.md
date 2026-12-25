@@ -328,6 +328,7 @@ Tests: [tests/group_claude_report_changes/](../tests/group_claude_report_changes
 - When my Bash hook continues on failure in bypass mode, What to change gives one `"onFailure": "block"` step with the hook's file, position and finding link, even when I deny `Monitor`. `test_grouped_changes.py::test_what_to_change_names_the_failing_hook_and_links_its_finding_in_bypass_mode`
 - When my Bash hook already blocks on failure or my settings select default mode, What to change leaves out the `onFailure` step. `test_grouped_changes.py::test_what_to_change_names_the_failing_hook_and_links_its_finding_in_bypass_mode`
 - With Gemini and Claude Code project launches, What to change links to the shared removal advice. `test_grouped_changes.py::test_what_to_change_points_mixed_launches_to_their_shared_fix`
+- With one Gemini launch, What to change links to that finding's own fix. `test_grouped_changes.py::test_what_to_change_points_one_gemini_launch_to_its_own_fix`
 
 ## [see_every_connection_and_setting] I see supported settings and saved approvals from my files, with defaults identified.
 Issue: https://github.com/chalkbadger/stay-safe/issues/13
@@ -2151,6 +2152,7 @@ Tests: [tests/see_project_launches_with_checks_off/](../tests/see_project_launch
 - I see where a Gemini project hook and root instruction request checks-off launches, and removing an option clears its finding. `test_gemini_project.py::test_gemini_project_hook_and_instruction_have_distinct_locations_and_repairs`
 - In a report with Gemini and Claude Code project launches, I still see when my Claude Code user settings disable bypass mode. `test_gemini_project.py::test_gemini_launch_report_keeps_the_claude_bypass_restriction`
 - In a project with Gemini and Claude Code launches, both Markdown reports lead from the overview through each launch location to its removal advice and rule. Applying the advice clears the launch findings. `test_claude_bypass_settings.py::test_mixed_launches_keep_actions_and_rule_until_i_apply_the_advice`
+- In a mixed project, both Markdown reports explain what the listed launch options request and link to the launch rule and the reported incident from the shared advice. `test_claude_bypass_settings.py::test_mixed_launches_keep_actions_and_rule_until_i_apply_the_advice`
 - With managed bypass disabled, the overview and findings describe the Claude Code bypass requests and lead to the policy. Without the lock, the overview warns about checks-off launches and the findings lead to the bypass control. `test_claude_bypass_settings.py::test_mixed_launches_keep_actions_and_rule_until_i_apply_the_advice`
 - When a project also has a Gemini launch, I see the grouped VS Code task and Git hook locations with their scope. `test_gemini_project.py::test_gemini_launch_report_keeps_grouped_task_and_hook_locations`
 - In a report with Gemini and scheduled launches, I see the service, its timer, and its repair alongside the Gemini launch. `test_scheduled_launches.py::test_gemini_and_scheduled_launches_keep_their_sources_and_shared_guidance`

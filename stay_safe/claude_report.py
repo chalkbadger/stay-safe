@@ -1110,12 +1110,13 @@ def markdown(report, files=None, *, launch_context=None):
     shared_launches = {number for number, risk in enumerate(risks, 1)
                        if shared_guidance and risk["rule"] == PROJECT_LAUNCH.id and not risk.get("_scheduled_launch")}
     shared = shared_guidance and shares_numbered_launch_guidance(risks)
-    compact_launch_numbers = compact_launches | shared_launches
+    shared_fixes = shared_launches if len(shared_launches) > 1 else set()
+    compact_launch_numbers = compact_launches | shared_fixes
     change_lines, change_references = (
         changes_markdown(report, risks, files, conditions, compact_launch_numbers)
         if risks else ([], {}))
-    if shared_launches:
-        change_lines += [f"Use the shared [launch guidance](#{finding_target(first_launch)}) to remove options.", ""]
+    if shared_fixes:
+        change_lines += [f"Use the shared [launch fix](#{finding_target(first_launch)}).", ""]
     sandbox_edit_source = report.get("_sandbox_edit_source")
     sandbox_edit_path = change_location(sandbox_edit_source, files) if sandbox_edit_source else None
     claude_launches = [number for number, risk in enumerate(risks, 1)
@@ -1129,7 +1130,7 @@ def markdown(report, files=None, *, launch_context=None):
     launch_links = hook_launch_links(risks, finding_target)
     for number, risk in enumerate(risks, 1):
         if risk.get("_gemini_hook_signature") or number in shared_launches:
-            titles.append(compact_project_title(risk, grouped_launches))
+            titles.append(compact_project_title(risk, grouped_launches, shared))
             guidance = finding_target(first_launch) if first_launch and number != first_launch else None
             blocks.append(compact_project_finding(report, risk, f"{HARNESS} finding {number}",
                                                   guidance=guidance, shared=shared, has_launches=shared_guidance,
@@ -1247,7 +1248,7 @@ def markdown(report, files=None, *, launch_context=None):
             status = status.removeprefix(SETTINGS_MAY_NOT_LOAD).lstrip()
         status = f" {status}" if status else ""
         label = ""
-        if multiple_settings and number not in compact_launch_numbers and (title_counts[title] > 1 or re.search(r"\bThis file\b", title)):
+        if multiple_settings and number not in compact_launches | shared_launches and (title_counts[title] > 1 or re.search(r"\bThis file\b", title)):
             source = risk["entry"].partition(":")[0]
             label = f" In `{files.get(source, source)}`."
         suffix = launch_overview_note(grouped_launches) if number == first_launch else ""

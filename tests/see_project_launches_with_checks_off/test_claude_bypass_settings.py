@@ -137,7 +137,7 @@ class ManagedBypassLaunchSettingsTests(ManagedSettingsCase):
                         target, = [anchor for anchor in links if location in blocks[anchor]]
                         detail = blocks[target]
                         if managed:
-                            self.assertIn("requests Claude Code bypass mode", links[target])
+                            self.assertRegex(links[target], r"requests Claude Code bypass mode|Claude Code bypass request")
                             self.assertIn("requests Claude Code bypass mode", detail)
                             self.assertNotIn("checks off", links[target])
                             guidance = self.linked_launch_guidance(detail, blocks)
@@ -159,8 +159,12 @@ class ManagedBypassLaunchSettingsTests(ManagedSettingsCase):
                         self.assertIn(f"`{option}`", detail)
                         guidance = self.linked_launch_guidance(detail, blocks)
                         self.assertRegex(guidance, rf"Remove (?:`{re.escape(option)}`|(?:each|the) listed options?) "
-                                                   r"[^\n]*scan again")
-                        self.assertIn(RULE, guidance)
+                                                   r"[^\n]*(?:scan again|rescan)")
+                        self.assertRegex(guidance, rf"\[[^\]\n]+\]\(https://github\.com/chalkbadger/stay-safe/"
+                                                   rf"blob/[0-9a-f]{{40}}/docs/rules\.md#{RULE}\)")
+                        self.assertRegex(guidance, r"(?i)options request disabling agent checks")
+                        self.assertRegex(guidance, r"\[monitor-1b7b58\]\(https://[^)]+/incidents/monitor-1b7b58\.md\)")
+                        self.assertIn("(reported, not verified)", guidance)
                     self.assertEqual(len(visited), len(locations))
                 for name, option in locations.values():
                     path = self.project / name
