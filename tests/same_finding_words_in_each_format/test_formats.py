@@ -19,6 +19,7 @@ FIXTURE_EXIT_STATUS = {
     "cc-http-hook-allowlist.json": 2,
     "cc-pretool-hooks.json": 0,
     "codex-default.toml": 2,
+    "codex-profile.toml": 2,
     "codex-ww.toml": 2,
 }
 
@@ -250,7 +251,15 @@ class FormatTests(ConfigCase):
         self.assertEqual({p.name for p in FIXTURES.iterdir() if p.is_dir() or p.suffix in (".json", ".toml")},
                          FIXTURE_EXIT_STATUS.keys())
         for name, status in FIXTURE_EXIT_STATUS.items():
-            yield name, *self.scan_findings(FIXTURES / name, status)
+            markdown, json_risks, sarif_risks, shared = self.scan_findings(FIXTURES / name, status)
+            if name == "codex-profile.toml":
+                self.assertEqual(markdown.keys(), {
+                    ("unrestricted_filesystem", "config-1:default_permissions"),
+                    ("commands_without_prompts", "config-1:approval_policy"),
+                    ("automatic_tools", "config-1:approval_policy"),
+                    ("environment_inheritance", "config-1:shell_environment_policy"),
+                })
+            yield name, markdown, json_risks, sarif_risks, shared
 
     def scan_findings(self, config, status):
         name = config.name

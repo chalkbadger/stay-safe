@@ -1650,11 +1650,16 @@ def finding(risk, files, contexts):
 
 CACHED_FULL_ACCESS_PROFILE_STEP = (
     'Set `web_search = "disabled"` to turn off the built-in search tool, or keep `"cached"` and switch to a '
-    'restricted profile so full access no longer promotes it to live search. ' + credential_safe_profile(":read-only")
+    'restricted profile so full access no longer promotes it to live search. '
 )
 
 
-def gap(text, absent, files, contexts=None):
+def profile_recipe_link(number):
+    target = TARGET.format(number)
+    return f"[profile in {target}](#{anchor(target)})"
+
+
+def gap(text, absent, files, contexts=None, profile_findings=None):
     source, separator, message = text.partition(": ")
     if source == REQUIREMENTS_FILE:
         return (f"**Not checked: `{source}`.** {message}\n\n"
@@ -1686,6 +1691,12 @@ def gap(text, absent, files, contexts=None):
             step = "This file already requests a read-only sandbox. Review the project's skills before you use them."
     if message == CACHED_FULL_ACCESS_GAP and contexts and contexts.get(source, {}).get("full_profile"):
         step = CACHED_FULL_ACCESS_PROFILE_STEP
+        recipe = (profile_findings or {}).get(source)
+        if recipe is None:
+            step += credential_safe_profile(":read-only")
+        else:
+            step += (f'Use the credential-safe {profile_recipe_link(recipe)} with `extends = ":read-only"` '
+                     'or `extends = ":workspace"`.')
     if message == MISSING_SANDBOX and contexts:
         context = contexts.get(source, {})
         if context.get("profile"):
@@ -2207,10 +2218,22 @@ def markdown(report, files=None):
     files = {source: path for source, path in files.items() if path is not None}
     blocks, titles, fixes = [], [], []
     contexts = finding_context(report, files)
-    for number, risk in enumerate(risks, 1):
+    fallback = "See the cited incidents.", "*What to do:* Review this setting yourself."
+    findings = [finding(risk, files, contexts) or (risk["explanation"], *fallback) for risk in risks]
+    cached_profiles = {source for source, context in contexts.items()
+                       if context.get("full_profile") and f"{source}: {CACHED_FULL_ACCESS_GAP}" in gaps}
+    profile_findings = {}
+    for number, (risk, (_, _, step)) in enumerate(zip(risks, findings), 1):
+        source = risk["entry"].partition(":")[0]
+        if source in cached_profiles and WORKSPACE_PROFILE_ADVICE in step:
+            profile_findings.setdefault(source, number)
+
+    for number, (risk, (lead, how, step)) in enumerate(zip(risks, findings), 1):
         citations = ", ".join(f"[{i}]({report['incident_links'][i]})" if i in report["incident_links"] else i for i in risk["incidents"])
-        lead, how, step = finding(risk, files, contexts) or (risk["explanation"], "See the cited incidents.",
-                                                   "*What to do:* Review this setting yourself.")
+        source = risk["entry"].partition(":")[0]
+        recipe = profile_findings.get(source)
+        if recipe is not None and number != recipe:
+            step = step.replace(WORKSPACE_PROFILE_ADVICE, f"Use the {profile_recipe_link(recipe)}.")
         if risk["rule"] in (HIDDEN_INSTRUCTION.id, UNREVIEWED_PROGRAM.id):
             kind = "instruction file"
         elif risk["rule"] == MANAGED_SETTINGS_MODE.id:
@@ -2219,8 +2242,10 @@ def markdown(report, files=None):
             kind = "rules entry" if risk["entry"].startswith("rules-") else "setting"
         headline = re.search(r"^\*\*(.+?)\*\*(?: |$)", lead)
         titles.append(headline[1] if headline else lead)
-        label = f" (`{risk['entry'].partition(':')[0]}`)" if len(read) > 1 else ""
+        label = f" (`{source}`)" if len(read) > 1 else ""
         summary_step = step.replace(" " + HOOK_TERMINAL_SCOPE, "", 1)
+        if number == recipe:
+            summary_step = summary_step.replace(WORKSPACE_PROFILE_ADVICE, "Set up a credential-safe permission profile.")
         target = TARGET.format(number)
         fixes.append(fix_line(target, anchor(target), summary_step, label))
         rule = f"`{risk['rule']}`"
@@ -2256,7 +2281,8 @@ def markdown(report, files=None):
         lines.append("")
     lines += [f"## Not checked ({len(gaps)})", ""]
     if gaps:
-        lines += [NOT_CHECKED, "", "\n\n---\n\n".join(gap(text, absent, files, contexts) for text in gaps), ""]
+        lines += [NOT_CHECKED, "", "\n\n---\n\n".join(gap(text, absent, files, contexts, profile_findings)
+                                                      for text in gaps), ""]
     elif problems:
         lines += ["No other checks are outstanding.", ""]
     else:
