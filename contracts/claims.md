@@ -2170,10 +2170,13 @@ Tests: [tests/see_project_launches_with_checks_off/](../tests/see_project_launch
 - A Gemini project with more than 32 shell references shows that some were left unchecked. `test_gemini_project.py::test_gemini_shell_reference_budget_reports_unchecked_hooks`
 - I see where an installed npm lifecycle script requests a checks-off launch. Removing the option or the affected package clears its location on rescan. An ordinary lifecycle command or an unrelated script gives no finding. `test_npm_lifecycle.py::test_npm_lifecycle_locations_and_repairs_in_both_scanners`
 - I see which installed npm inputs could not be read. `test_npm_lifecycle.py::test_npm_lifecycle_gaps_name_unreadable_inputs_and_keep_valid_siblings`
+- When many installed packages lack manifests, I see a short warning and can still find and fix a launch in a later package. `test_npm_lifecycle.py::test_missing_npm_manifests_share_a_gap_and_keep_a_late_launch_until_repaired`
 - Linked npm inputs give a scoped gap. `test_npm_lifecycle.py::test_npm_lifecycle_does_not_follow_linked_packages_or_manifests`
 - I see the launch in a late package in a large installed layout. `test_npm_lifecycle.py::test_npm_lifecycle_finds_a_late_package_in_a_large_install`
 - I see where the installed npm scan hits its file limit. `test_npm_lifecycle.py::test_npm_lifecycle_file_count_limit_checks_a_deterministic_subset`
 - I see where the installed npm scan hits its read limit. `test_npm_lifecycle.py::test_npm_lifecycle_byte_limit_includes_referenced_scripts`
+- When an installed manifest exactly fills the read budget, I see its launch and where the scan stops if another manifest follows. `test_npm_lifecycle.py::test_npm_exact_fit_shows_the_launch_and_names_the_next_skipped_manifest`
+- I see a gap instead of a launch from the readable prefix of an over-budget npm manifest. `test_npm_lifecycle.py::test_npm_over_budget_manifest_with_a_valid_prefix_gives_no_launch`
 - An npm scope that exceeds the entry limit gives a gap and I still see launches in sibling packages. `test_npm_lifecycle.py::test_npm_lifecycle_directory_limit_names_the_scope_and_keeps_siblings`
 - I see the project and npm triggers for a shared launch at one location. `test_npm_lifecycle.py::test_npm_lifecycle_shares_a_script_location_with_a_project_trigger`
 - I see the locations and repairs for project and installed npm launches together with one rescan instruction. `test_npm_lifecycle.py::test_npm_and_project_launches_share_framing_with_location_specific_repairs`

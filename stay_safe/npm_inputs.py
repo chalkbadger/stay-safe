@@ -14,6 +14,7 @@ NPM_FILE_LIMIT = 1024
 NPM_BYTE_LIMIT = 8 * 1024 * 1024
 JSON_SPACE = re.compile(r"[ \t\r\n]*")
 JSON_DECODER = json.JSONDecoder()
+MISSING = "This package is missing package.json."
 
 
 class NpmInputLimit(ValueError):
@@ -37,7 +38,7 @@ class NpmReadBudget:
         remaining = self.bytes
         content = stream.read(min(remaining, limit))
         self.bytes -= len(content)
-        if remaining < limit and self.bytes == 0:
+        if remaining < limit and self.bytes == 0 and os.fstat(stream.fileno()).st_size != remaining:
             raise NpmInputLimit("The installed npm lifecycle byte limit was reached. Remaining inputs were skipped.")
         return content
 
@@ -71,6 +72,30 @@ def npm_entries(folder):
     return sorted(result)
 
 
+def manifest_absent(package):
+    try:
+        folder_entry_metadata("package.json", package)
+    except FileNotFoundError:
+        return True
+    return False
+
+
+def missing_manifest(folder, name):
+    try:
+        if os.name == "nt":
+            from .windows_readers import checked_directory
+
+            with checked_directory(folder / name) as package:
+                return manifest_absent(package)
+        package = open_folder(name, folder)
+        try:
+            return manifest_absent(package)
+        finally:
+            close_folder(package)
+    except OSError:
+        return False
+
+
 def npm_manifests(folder, path):
     try:
         names = npm_entries(folder)
@@ -90,14 +115,22 @@ def npm_manifests(folder, path):
             except OSError:
                 yield scope, "The npm scope should be a readable directory without links."
         else:
-            yield f"{path}/{name}/package.json", None
+            yield f"{path}/{name}/package.json", MISSING if missing_manifest(folder, name) else None
 
 
 def installed_manifests(root):
     path = root / NPM_DIRECTORY
     try:
         path.lstat()
-        yield from directory_manifests(path, NPM_DIRECTORY)
+        missing = 0
+        for name, reason in directory_manifests(path, NPM_DIRECTORY):
+            if reason == MISSING:
+                missing += 1
+                if missing == 2:
+                    yield NPM_DIRECTORY, "Other installed packages are missing package.json."
+                if missing > 1:
+                    continue
+            yield name, reason
     except FileNotFoundError:
         return
     except OSError:
