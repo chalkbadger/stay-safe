@@ -3,7 +3,6 @@ import re
 import stat
 import unicodedata
 from bisect import bisect_right
-from codecs import BOM_UTF16_BE, BOM_UTF16_LE
 from pathlib import Path
 from posixpath import normpath
 
@@ -17,6 +16,7 @@ INSTRUCTION_UNREAD = ("{} should be a regular UTF-8 file of at most 1 MiB, opene
                       "stay-safe didn't read it.")
 IMPORT_UNREAD = ("An import from {} referenced through line {} of `{}` should be a regular UTF-8 file of at most "
                  "1 MiB, opened without a symbolic link. stay-safe didn't read it.")
+UTF16_BOMS = (b"\xfe\xff", b"\xff\xfe")
 UTF16_INSTRUCTION_ADVICE = (
     "Claude Code may miss instructions in UTF-16 files [according to this report]"
     "(https://github.com/anthropics/claude-code/issues/120346), so save this file as UTF-8.")
@@ -261,7 +261,7 @@ def read_instruction(name, folder):
 
 
 def unread_instruction_gap(message, error):
-    if isinstance(error, UnicodeDecodeError) and error.object.startswith((BOM_UTF16_BE, BOM_UTF16_LE)):
+    if isinstance(error, UnicodeDecodeError) and error.object.startswith(UTF16_BOMS):
         return f"{message} {UTF16_INSTRUCTION_ADVICE}"
     return message
 
