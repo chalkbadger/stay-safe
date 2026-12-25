@@ -13,6 +13,7 @@ from .claude import (
 from .instructions import (
     HIDDEN_TEXT_ADVICE, INSTRUCTION_SOURCE, OTHER_INSTRUCTIONS, unreviewed_program_explanation,
 )
+from .launcher_guard import LOCAL_SETUP
 from .project_launches import AUTO_SCRIPT_SCOPE, LAUNCH_ACCESS, SCRIPT_ALLOWANCE, describe_launch, launch_entries
 from .provenance import (
     fingerprints, GAP, identify, MCP_READ_ONLY_CATALOG, read_catalog, REPOSITORY, source_link,
@@ -938,6 +939,7 @@ def markdown(report, files=None, *, launch_context=None):
     from .report import (PLACE, count, group_markdown_launches, group_mcp_warnings, launch_access_markdown, launch_markdown,
                          launch_overview_note, made_by,
                          mcp_server_tests_markdown, mcp_server_withholding_markdown, mcp_warning_details, ordered)
+    from .report import local_setup_lines
     files = {source: path for source, path in (files or {}).items() if path is not None}
     risks, mcp_warnings = group_mcp_warnings(ordered(report["risks"]))
     risks, grouped_launches = group_markdown_launches(risks)
@@ -1173,7 +1175,7 @@ def markdown(report, files=None, *, launch_context=None):
         lines += ["stay-safe checked every Claude Code setting it supports in the files it read.", ""]
     if script_scope:
         lines += ["### Scripts started in auto mode", "", script_scope, ""]
-    lines += [f"## {HARNESS} setup", ""]
+    lines += [f"## {HARNESS} setup", "", *local_setup_lines(report)]
     if unloaded := report.get("unloaded_parent_settings"):
         lines += [unloaded, ""]
     if memory := report.get("auto_memory"):
@@ -1197,7 +1199,7 @@ def markdown(report, files=None, *, launch_context=None):
     groups = {}
     mcp_scope = sandbox_mcp_scope(report["catalog"])
     for entry in report["catalog"]:
-        if entry["name"] == "agent launch":
+        if entry["name"] == "agent launch" or entry["source"] == LOCAL_SETUP:
             continue
         if entry["source"] == "environment" and entry["name"] == claude.MEMORY_DISABLE_ENV:
             continue

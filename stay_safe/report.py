@@ -29,6 +29,7 @@ from . import chalkbadger_data, codex_instructions, codex_permissions
 from . import mcp_advisories, mcp_read_only, mcp_read_only_warnings
 from .codex_rules import UNBALANCED, UNBALANCED_WITHHELD, UNBALANCED_WITHHELD_MANY, UNCHECKED_RULE_LINES, other_files, read_file as read_rules
 from .instructions import HIDDEN_TEXT_ADVICE, INSTRUCTION_SOURCE, unreviewed_program_explanation
+from .launcher_guard import LOCAL_SETUP
 from .project_launches import CLAUDE_BYPASS_CONTROL, LAUNCH_ACCESS, PROJECT_UNREAD, describe_launch
 from .rules import (BACKGROUND_BYPASS, BRANCH_INCIDENT, CLAUDE_RELEASE_ADVISORY, CLAUDE_STARTUP,
                     CODEX_AI_APPROVAL_REVIEWER, CONFIRMATION_INSTRUCTION_RULES, DELETES,
@@ -2382,6 +2383,12 @@ def launch_markdown(risk, number, first, target, risks, grouped):
     return lead, how, step
 
 
+def local_setup_lines(report):
+    notes = [f"- {line}" for entry in report["catalog"] if entry["source"] == LOCAL_SETUP
+             for line in entry["observations"]]
+    return [*notes, ""] if notes else []
+
+
 def markdown(report, files=None, *, launch_context=None):
     if report.get("harness") == "Claude Code":
         from .claude_report import markdown as claude_markdown
@@ -2487,11 +2494,11 @@ def markdown(report, files=None, *, launch_context=None):
                   "What this report can't see, below, still applies.", ""]
     if SYSTEM_REQUIREMENTS_SCOPE in report["scope"]:
         lines += ["### System requirements scope", "", SYSTEM_REQUIREMENTS_SCOPE, ""]
-    lines += ["## Your setup", "", *chalkbadger_data.provenance_lines(report)]
+    lines += ["## Your setup", "", *local_setup_lines(report), *chalkbadger_data.provenance_lines(report)]
     groups = {}
     network_scope = network_scope_by_source(report["catalog"])
     for entry in report["catalog"]:
-        if entry["kind"] in ("instruction file", "project launch"):
+        if entry["kind"] in ("instruction file", "project launch") or entry["source"] == LOCAL_SETUP:
             continue
         line = setup_line(entry)
         if (entry["name"] == "sandbox_workspace_write.network_access"
