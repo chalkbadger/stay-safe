@@ -30,7 +30,7 @@ class Deletes(ConfigCase):
         for enabled in (True, False):
             report = self.selected({**AUTO, "sandbox": {"enabled": enabled, "allowUnsandboxedCommands": False}})
             for scope in (" ".join(report["scope"]), " ".join(full_scope().split())):
-                self.assertIn("open pull requests, publish releases or delete files with `rm`, stay-safe recognizes", scope)
+                self.assertIn("open or merge pull requests, publish releases or delete files with `rm`, stay-safe recognizes", scope)
             for output in FORMATS:
                 with self.subTest(enabled=enabled, output=output):
                     shown = render(report, output)

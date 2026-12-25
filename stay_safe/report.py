@@ -8,6 +8,7 @@ from .claude import BUILT_IN_MCP, managed_admin_groups, managed_mode_causes
 from .claude_report_configuration import managed_mode_words
 from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEWER_GAP, CACHED_FULL_ACCESS_GAP, FULL_ACCESS_PROFILE,
                     CONFIG_READ_ACTION, DEFAULT_CONFIG_UNREADABLE, EMPTY_PROFILES, ENV_GAP, EXCLUDED_ACCOUNT, HEADER_ACTION,
+                    GOAL_BUDGET_KEY, GOAL_BUDGET_UNREAD, INVALID_GOAL_BUDGET, INVALID_GOAL_BUDGET_GAP,
                     HEADER_CHECK_HINT, HEADER_REASON, HEADER_REVIEW, HOME_HOOKS_INVALID, HOME_HOOKS_UNREADABLE,
                     HOOK_DESCRIPTION_INVALID, HOOKS_FILE_INVALID, HOOKS_NOT_OBJECT, JSON_ACTION,
                     INLINE_HTTP_HEADERS, INLINE_MCP_VALUES, INLINE_PROFILE_OVERRIDE,
@@ -61,6 +62,8 @@ OVERRIDE_SCOPE = "CLI flags, profile selection, trusted project layers"
 RUNTIME_SCOPE = (" and runtime overrides are not inspected. "
                  "A separately selected profile file can override the main config.")
 MANAGED_POLICY_SCOPE = OVERRIDE_SCOPE + ", managed policies" + RUNTIME_SCOPE
+GOAL_BUDGET_SCOPE = f"Codex Goal token budget (`goals.{GOAL_BUDGET_KEY}`): "
+NO_GOAL_SETTINGS = "unavailable because no settings were inspected"
 
 
 def incident_links(path=INCIDENTS, revision=None, catalog=None):
@@ -167,6 +170,29 @@ def system_policy_access(folder, gaps):
                    "configured_evidence": causes, "advice": advice, "incidents": []}
 
 
+def goal_budget_scope(budgets):
+    observations = []
+    for source, budget in budgets.items():
+        label = f"`{source}`" if len(budgets) > 1 else ""
+        if budget is GOAL_BUDGET_UNREAD:
+            observation = f"{label} was not inspected" if label else NO_GOAL_SETTINGS
+        elif budget is INVALID_GOAL_BUDGET:
+            observation = "invalid in the inspected settings"
+            if label:
+                observation = f"{label} is {observation}"
+        elif budget is None:
+            observation = "unset in the inspected settings"
+            if label:
+                observation = f"{label} is {observation}"
+        else:
+            observation = f"{budget:,} tokens configured"
+            if label:
+                observation = f"{label} has {observation}"
+        observations.append(observation)
+    return (GOAL_BUDGET_SCOPE + (", ".join(observations) or NO_GOAL_SETTINGS)
+            + ". Stay-safe can't see whether your account has a spend limit.")
+
+
 def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None,
             check_header_credentials=False, managed_hooks_source=None, instruction_home=None, system_requirements=None,
             mcp_allowlist=None, legacy_config=False, system_policy_folder=None):
@@ -178,6 +204,7 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
     hashes = fingerprints(catalog=catalog, snapshots={MCP_READ_ONLY_CATALOG: read_only_bytes})
     provenance = identify(hashes=hashes)
     discovery_settings = {}
+    goal_budgets = {}
     blocked_settings = set() if legacy_config else blocked_system_settings(system_requirements)
     plugins = (system_requirements or {}).get(PLUGINS_REQUIREMENT)
     for index, path in enumerate(paths, 1):
@@ -190,7 +217,7 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
                                    discovery_settings=discovery_settings if home_config else None,
                                    plugins_pinned=home_config and plugins is not None,
                                    mcp_allowlist=mcp_allowlist if home_config else None, legacy_config=legacy_config,
-                                   read_only_catalog=read_only_catalog)
+                                   read_only_catalog=read_only_catalog, goal_budgets=goal_budgets)
         entries.extend(found)
         gaps.extend(missing)
     if plugins is not None:
@@ -298,7 +325,7 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
     if revision is None:
         gaps.append(GAP)
     unchecked = set(report_problems(gaps)[1])
-    scope = list(SCOPE)
+    scope = [*SCOPE, goal_budget_scope(goal_budgets)]
     if instructions is not None:
         scope.append(codex_instructions.SCOPE)
     if system_requirements is not None:
@@ -331,6 +358,10 @@ TOOL_APPROVAL_RULES = {"automatic_tools", "self_described_tools"}
 DESTRUCTIVE = "A mistaken operation could change or delete data in the connected service."
 SOURCE_ONLY = "Based on Codex's source code, not yet seen in a live run."
 INJECTION = ("Instructions hidden in public GitHub issues and issue comments could take over agents that read them.")
+AUTO_MODE_DEPLOY = ("an agent in auto mode opened a pull request against an auto-deploy branch and merged it, "
+                    "starting a deploy.")
+
+
 FINDINGS = {
     "saved_approval": {
         "headline": "A saved approval on line {line} of your rules file says matching commands may run outside the "
@@ -357,8 +388,7 @@ FINDINGS = {
     "auto_mode_pushes": {
         "how": "A user reported that Claude Code chained a force push to a rebase that stopped on conflicts, which "
                "replaced an approved pull request's branch with main and closed the pull request. Another reported "
-               "that an agent in auto mode opened a pull request against an auto-deploy branch and merged it, "
-               "starting a deploy."},
+               f"that {AUTO_MODE_DEPLOY}"},
     DELETES.id: {
         "how": "Users reported Claude Code deleting a repository after an unquoted path split at a space, "
                "and deleting files in Downloads with `rm`, which skips the Trash. A user reported that removing a "
@@ -1141,6 +1171,11 @@ GAPS = {
         "**Not checked: whether commands get your environment variables.** Your "
         "`shell_environment_policy.ignore_default_excludes` isn't true or false.",
         "Set `ignore_default_excludes` to `true` or `false`."),
+    INVALID_GOAL_BUDGET_GAP: (
+        "**Not checked: the Codex Goal token budget.** Stay-safe left out the invalid value.",
+        "Replace the invalid setting with a `[goals]` table and `max_goal_token_budget = 250000` on the next line. "
+        "If the table already exists, "
+        "edit the entry there. Use an unquoted integer from 1 to 9,223,372,036,854,775,807 and rerun stay-safe."),
     "Configuration contains fields outside reader coverage; their values were withheld.": (
         "**Not checked: some settings in your config file.** Some settings in your config file aren't ones "
         "stay-safe reads, so it can't tell what they change. Their values are left out of this report.",
@@ -1656,11 +1691,16 @@ def finding(risk, files, contexts):
 
 CACHED_FULL_ACCESS_PROFILE_STEP = (
     'Set `web_search = "disabled"` to turn off the built-in search tool, or keep `"cached"` and switch to a '
-    'restricted profile so full access no longer promotes it to live search. ' + credential_safe_profile(":read-only")
+    'restricted profile so full access no longer promotes it to live search. '
 )
 
 
-def gap(text, absent, files, contexts=None):
+def profile_recipe_link(number):
+    target = TARGET.format(number)
+    return f"[profile in {target}](#{anchor(target)})"
+
+
+def gap(text, absent, files, contexts=None, profile_findings=None):
     if text.startswith(PROJECT_UNREAD.partition("{}")[0]):
         return f"**Not checked: {text}**"
     source, separator, message = text.partition(": ")
@@ -1694,6 +1734,12 @@ def gap(text, absent, files, contexts=None):
             step = "This file already requests a read-only sandbox. Review the project's skills before you use them."
     if message == CACHED_FULL_ACCESS_GAP and contexts and contexts.get(source, {}).get("full_profile"):
         step = CACHED_FULL_ACCESS_PROFILE_STEP
+        recipe = (profile_findings or {}).get(source)
+        if recipe is None:
+            step += credential_safe_profile(":read-only")
+        else:
+            step += (f'Use the credential-safe {profile_recipe_link(recipe)} with `extends = ":read-only"` '
+                     'or `extends = ":workspace"`.')
     if message == MISSING_SANDBOX and contexts:
         context = contexts.get(source, {})
         if context.get("profile"):
@@ -2216,10 +2262,22 @@ def markdown(report, files=None):
     files = {source: path for source, path in files.items() if path is not None}
     blocks, titles, fixes = [], [], []
     contexts = finding_context(report, files)
-    for number, risk in enumerate(risks, 1):
+    fallback = "See the cited incidents.", "*What to do:* Review this setting yourself."
+    findings = [finding(risk, files, contexts) or (risk["explanation"], *fallback) for risk in risks]
+    cached_profiles = {source for source, context in contexts.items()
+                       if context.get("full_profile") and f"{source}: {CACHED_FULL_ACCESS_GAP}" in gaps}
+    profile_findings = {}
+    for number, (risk, (_, _, step)) in enumerate(zip(risks, findings), 1):
+        source = risk["entry"].partition(":")[0]
+        if source in cached_profiles and WORKSPACE_PROFILE_ADVICE in step:
+            profile_findings.setdefault(source, number)
+
+    for number, (risk, (lead, how, step)) in enumerate(zip(risks, findings), 1):
         citations = ", ".join(f"[{i}]({report['incident_links'][i]})" if i in report["incident_links"] else i for i in risk["incidents"])
-        lead, how, step = finding(risk, files, contexts) or (risk["explanation"], "See the cited incidents.",
-                                                   "*What to do:* Review this setting yourself.")
+        source = risk["entry"].partition(":")[0]
+        recipe = profile_findings.get(source)
+        if recipe is not None and number != recipe:
+            step = step.replace(WORKSPACE_PROFILE_ADVICE, f"Use the {profile_recipe_link(recipe)}.")
         configured = "; ".join(risk["configured_evidence"])
         if risk["rule"] in (HIDDEN_INSTRUCTION.id, UNREVIEWED_PROGRAM.id):
             kind = "instruction file"
@@ -2233,8 +2291,10 @@ def markdown(report, files=None):
             kind = "rules entry" if risk["entry"].startswith("rules-") else "setting"
         headline = re.search(r"^\*\*(.+?)\*\*(?: |$)", lead)
         titles.append(headline[1] if headline else lead)
-        label = f" (`{risk['entry'].partition(':')[0]}`)" if len(read) > 1 else ""
+        label = f" (`{source}`)" if len(read) > 1 else ""
         summary_step = step.replace(" " + HOOK_TERMINAL_SCOPE, "", 1)
+        if number == recipe:
+            summary_step = summary_step.replace(WORKSPACE_PROFILE_ADVICE, "Set up a credential-safe permission profile.")
         target = TARGET.format(number)
         fixes.append(fix_line(target, anchor(target), summary_step, label))
         rule = f"`{risk['rule']}`"
@@ -2270,7 +2330,8 @@ def markdown(report, files=None):
         lines.append("")
     lines += [f"## Not checked ({len(gaps)})", ""]
     if gaps:
-        lines += [NOT_CHECKED, "", "\n\n---\n\n".join(gap(text, absent, files, contexts) for text in gaps), ""]
+        lines += [NOT_CHECKED, "", "\n\n---\n\n".join(gap(text, absent, files, contexts, profile_findings)
+                                                      for text in gaps), ""]
     elif problems:
         lines += ["No other checks are outstanding.", ""]
     else:
@@ -2334,6 +2395,7 @@ def markdown(report, files=None):
               "shown as written: names can identify a project or a person, so check them before sharing."]
     if MANAGED_POLICY_SCOPE in report["scope"]:
         lines.append("- Managed policies are outside this scan.")
+    lines.extend(f"- {line}" for line in report["scope"] if line.startswith(GOAL_BUDGET_SCOPE))
     unread = {text.partition(": ")[0] for text in report["inspection_gaps"]
               if re.fullmatch(r"(config|rules)-\d+", text.partition(": ")[0])}
     if len((set(groups) | unread) - missing) > 1:

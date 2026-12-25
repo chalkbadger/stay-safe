@@ -299,6 +299,10 @@ The report's "can't see" section summarizes these limits. In full
   - Higher requirements can change any configured limits in /etc/codex/requirements.toml. stay-safe leaves cloud requirements, legacy managed_config.toml fields and macOS managed preferences (MDM) unchecked.
 - For other Codex scans:
   - CLI flags, profile selection, trusted project layers, managed policies and runtime overrides are not inspected. A separately selected profile file can override the main config.
+- The Codex spending line describes `goals.max_goal_token_budget` in each settings snapshot. It says
+  unset when readable settings omit the budget and distinguishes unavailable settings from an invalid
+  value. Stay-safe can't see whether your account has a spend limit.
+  See [the setting's meaning](../harnesses/codex.md#goal-token-budget).
 - During project discovery, the [direct launch check](rules.md#project_checks_off_launch) matches direct invocations of the supported clients. It leaves command wrappers, script references and shell expressions unchecked.
 - Connection reachability, authentication, active tools and effective permissions are not tested.
 - Codex’s [model gateway finding](rules.md#model_gateway) describes the provider selection in the scanned file. It does not verify the endpoint Codex uses at runtime.
@@ -365,7 +369,7 @@ The report's "can't see" section summarizes these limits. In full
   terminals, aliases or apps.” Other agents in this session, including the main conversation or a subagent,
   can run in another mode.
 - Claude Code combines permission rules across its settings files. Stay-safe names ask and deny rules it doesn't
-  recognize, and deny rules that block a whole tool. For commands that stop programs, push, open pull requests,
+  recognize, and deny rules that block a whole tool. For commands that stop programs, push, open or merge pull requests,
   publish releases or delete files with `rm`, stay-safe recognizes rules for all shell commands and specific command prefixes.
   The same check covers direct `psql`, `mysql` or `sqlite3` commands. Stay-safe also recognizes rules for an explicitly named
   MCP `execute_sql` tool and some rules that cover edits to your global instructions. Other matches were not checked.

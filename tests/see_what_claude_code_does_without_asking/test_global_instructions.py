@@ -111,7 +111,7 @@ class GlobalInstructions(ConfigCase):
 
     # Why: #1231, #1367
     def test_global_instructions_as_the_only_mode_finding_names_the_absent_mode(self):
-        ask = ["Bash(git push *)", "Bash(gh pr create *)", "Bash(gh release create *)",
+        ask = ["Bash(git push *)", "Bash(gh pr create *)", "Bash(gh pr merge *)", "Bash(gh release create *)",
                "Bash(rm *)", "Bash(claude plugin*)"]
         home = agent_home(self.root, claude=json.dumps({"permissions": {"ask": ask}}))
         anchor = "settings-1:permissions.defaultMode"
