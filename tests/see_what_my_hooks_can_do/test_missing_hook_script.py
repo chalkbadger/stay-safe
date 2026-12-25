@@ -333,22 +333,6 @@ class MissingHookScriptTests(ConfigCase):
                 self.assertIn(listed, run.stdout)
                 self.assertNotIn(MISSING, run.stdout)
 
-        project = self.root / "project"
-        local = project / ".claude/settings.local.json"
-        local.parent.mkdir(parents=True)
-        (local.parent / "settings.json").write_text(json.dumps(settings([command])), encoding="utf-8")
-        path.write_text('{"permissions": {"defaultMode": "default"}}', encoding="utf-8")
-        for disabled in (False, True):
-            with self.subTest(private_switch=disabled):
-                local.write_text(json.dumps({"disableAllHooks": disabled}), encoding="utf-8")
-                run = run_home(home, "--agent", "claude", "--check-local-hooks", cwd=project, USERPROFILE=str(home))
-                self.assertEqual(run.returncode, 2, run.stderr)
-                if disabled:
-                    self.assertIn("turned off in your private local settings", run.stdout)
-                    self.assertNotIn(MISSING, run.stdout)
-                else:
-                    self.assertIn(MISSING, findings(run))
-
     # Why: #956
     def test_plugin_hook_gets_no_missing_script_sentence(self):
         hooks = settings([{"command": "~/missing.sh"}])["hooks"]

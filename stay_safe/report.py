@@ -2185,13 +2185,14 @@ def markdown(report, files=None):
         titles.append(headline[1] if headline else lead)
         label = f" (`{risk['entry'].partition(':')[0]}`)" if len(read) > 1 else ""
         summary_step = step.replace(" " + HOOK_TERMINAL_SCOPE, "", 1)
-        fixes.append(fix_line(titles[-1], anchor(TARGET.format(number)), summary_step, label))
+        target = TARGET.format(number)
+        fixes.append(fix_line(target, anchor(target), summary_step, label))
         rule = f"`{risk['rule']}`"
         rule_url = source_link(report["provenance"]["source_revision"], f"docs/rules.md#{risk['rule']}")
         if rule_url:
             rule = f"[{rule}]({rule_url})"
         blocks.append("\n\n".join([
-            f"### {TARGET.format(number)}",
+            f"### {target}",
             lead,
             f"*How it has gone wrong:* {how} {citations} ({report['incident_status']}).",
             *chalkbadger_data.finding_warning_lines(risk),
