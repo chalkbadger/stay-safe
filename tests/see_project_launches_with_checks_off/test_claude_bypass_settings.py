@@ -1,5 +1,6 @@
 import json
 
+from tests.managed_settings import ManagedSettingsCase
 from tests.project_launch_support import CLAUDE_OPTION, DirectLaunchCase, RULE
 from tests.support import run_home, section
 
@@ -97,3 +98,30 @@ class ClaudeBypassLaunchSettingsTests(DirectLaunchCase):
                               server["explanation"])
                 self.assertEqual(note in server.get("state_note", ""), uncertain)
                 self.assertEqual(markdown.stdout.count(note), int(uncertain))
+
+
+class ManagedBypassLaunchSettingsTests(ManagedSettingsCase):
+    # Why: #1459
+    def test_managed_bypass_lock_replaces_admin_advice_but_keeps_the_request(self):
+        (self.project / "Makefile").write_text(f"check:\n\tclaude {CLAUDE_OPTION} -p fixture\n", encoding="utf-8")
+        self.write_settings({"skipDangerousModePermissionPrompt": True}, "user")
+        self.write_managed({"permissions": {BLOCK: "disable"}})
+        path = self.system_path(self.managed)
+        markdown = self.scan("markdown").stdout
+        report = json.loads(self.scan().stdout)
+        finding = self.assert_finding(report, RULE, "project-Makefile:launch-1")
+        self.assertIn(f"{LOCATION} requests", markdown)
+        self.assertIn(f"{LOCATION} requests", finding["explanation"])
+        self.assertIn(path, finding["explanation"])
+        self.assertIn(f"`permissions.{BLOCK}`", finding["explanation"])
+        self.assertIn("when", finding["explanation"])
+        repair = f"Remove `{CLAUDE_OPTION}` from this launch and scan again."
+        self.assertEqual(finding["advice"], repair)
+        self.assertIn(f"Remove `{CLAUDE_OPTION}` from this launch", markdown)
+        self.assertNotIn("An administrator can set", markdown)
+        self.assertNotIn(f"{LOCATION} can start Claude Code with checks off", markdown)
+
+        self.write_managed({"permissions": {}})
+        unlocked = self.scan("markdown").stdout
+        self.assertIn(f"{LOCATION} can start Claude Code with checks off", unlocked)
+        self.assertIn("An administrator can set", unlocked)

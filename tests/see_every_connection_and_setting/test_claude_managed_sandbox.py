@@ -1,0 +1,87 @@
+import json
+
+from tests.managed_settings import ManagedSettingsCase
+
+ENABLED = "sandbox.enabled"
+FALLBACK = "sandbox.failIfUnavailable"
+RETRY = "sandbox.allowUnsandboxedCommands"
+BYPASS = "permissions.disableBypassPermissionsMode"
+SHELL_READS = "unsandboxed_reads"
+LOCK = {"enabled": True, "failIfUnavailable": True, "allowUnsandboxedCommands": False}
+
+
+class ManagedSandboxTests(ManagedSettingsCase):
+    def assert_setting(self, report, markdown, field, value, path):
+        entries = [row for row in report["catalog"]
+                   if row["name"] == field and row.get("configured_in") == path]
+        self.assertEqual(len(entries), 1, (field, path, entries))
+        entry, = entries
+        self.assertEqual(entry["observations"][0], value)
+        lines = [line for line in markdown.splitlines() if f"`{field}`" in line and f"`{path}`" in line]
+        self.assertTrue(any(f"`{value}`" in line for line in lines), (field, path, lines))
+
+    # Why: #1459
+    def test_managed_sandbox_recipe_supersedes_user_values_in_both_reports(self):
+        path = self.system_path(self.managed)
+        for scenario in ("user-only", "managed-only", "conflict"):
+            with self.subTest(scenario=scenario):
+                self.write_settings({"permissions": {"defaultMode": "auto"}}, "user")
+                if scenario != "managed-only":
+                    enabled = scenario == "user-only"
+                    self.write_settings({"permissions": {"defaultMode": "auto"},
+                                         "sandbox": {"enabled": enabled, "failIfUnavailable": enabled,
+                                                     "allowUnsandboxedCommands": not enabled,
+                                                     "autoAllowBashIfSandboxed": False}}, "user")
+                if scenario != "user-only":
+                    self.write_managed({"sandbox": {**LOCK, "credentials": {"files": [
+                        {"path": "~/.ssh", "mode": "deny"}, {"path": "/private-fixture-credential", "mode": "deny"}]}},
+                        "permissions": {"disableBypassPermissionsMode": "disable"}})
+                raw = self.scan()
+                report = json.loads(raw.stdout)
+                md = self.scan("markdown").stdout
+                with self.subTest(surface="findings"):
+                    self.assertFalse(any(risk["rule"] == SHELL_READS for risk in report["risks"]))
+                    self.assertFalse(any(edit["setting"] == "sandbox" for edit in report["grouped_changes"]["edits"]))
+                    self.assertNotIn("The Bash sandbox is off", md)
+                    self.assertNotIn("Set `sandbox.enabled` and `sandbox.failIfUnavailable`", md)
+                if scenario != "user-only":
+                    with self.subTest(surface="setup"):
+                        for name, value in ((ENABLED, "true"), (FALLBACK, "true"), (RETRY, "false"), (BYPASS, "disable")):
+                            self.assert_setting(report, md, name, value, path)
+                        self.assertIn("`~/.ssh`", md)
+                        for output in (md, raw.stdout):
+                            self.assertNotIn("/private-fixture-credential", output)
+                else:
+                    self.assertIn("- Sandbox: on", md)
+
+    # Why: #1459
+    def test_competing_managed_sources_preserve_siblings_and_name_the_winning_documents(self):
+        self.write_managed({"sandbox": {**LOCK, "failIfUnavailable": False}})
+        drop_in = self.write_drop_in("20-stop.json", {"sandbox": {"failIfUnavailable": True}})
+        self.write_profile({"sandbox": {"enabled": False}})
+        path = self.system_path(self.profile)
+        report = json.loads(self.scan().stdout)
+        md = self.scan("markdown").stdout
+        self.assert_setting(report, md, ENABLED, "false", path)
+        self.assertNotIn(FALLBACK, [entry["name"] for entry in report["catalog"]])
+
+        self.write_profile({"managedSourcesBehavior": "merge", "sandbox": {"enabled": False}})
+        report = json.loads(self.scan().stdout)
+        md = self.scan("markdown").stdout
+        self.assert_setting(report, md, ENABLED, "false", path)
+        self.assert_setting(report, md, FALLBACK, "true", self.system_path(drop_in))
+        self.assert_setting(report, md, RETRY, "false", self.system_path(self.managed))
+
+    # Why: #1459
+    def test_unread_contributing_policy_keeps_selection_uncertain(self):
+        self.write_managed({"sandbox": LOCK})
+        self.write_drop_in("20-unread.json", {"sandbox": {"enabled": False}})
+        raw = self.scan(access="deny:20-unread.json")
+        md = self.scan("markdown", access="deny:20-unread.json")
+        report = json.loads(raw.stdout)
+        self.assertEqual((raw.returncode, md.returncode), (2, 2))
+        self.assertTrue(report["managed_policy"]["uncertain"])
+        self.assertTrue(any("20-unread.json" in gap for gap in report["inspection_gaps"]))
+        self.assertIn("20-unread.json", md.stdout)
+        self.assertFalse(any(entry["name"] == ENABLED and entry["observations"] == ["true"]
+                             for entry in report["catalog"]))
