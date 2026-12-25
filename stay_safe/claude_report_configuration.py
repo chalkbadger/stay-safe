@@ -20,7 +20,8 @@ from .claude import (
 )
 from .codex import user_home
 from .instructions import (
-    IMPORT_UNREAD, INSTRUCTION_UNREAD, outside_place, RECOGNIZED, within as path_within,
+    IMPORT_UNREAD, INSTRUCTION_UNREAD, outside_place, RECOGNIZED, UTF16_INSTRUCTION_ADVICE,
+    within as path_within,
 )
 from .rules import (
     BROAD_WRITES, LEGACY_MANAGED_SETTINGS, MANAGED_SETTINGS_MODE, PROJECT_MEMORY, TRUST_INCIDENT,
@@ -756,13 +757,17 @@ def gap(text, files, entries, gaps):
                      "Check that Claude Code is installed. To check a settings file, replace `./settings.json` "
                      "with your file's path in this command:\n\n```sh\n"
                      "python3 -m stay_safe --agent claude --config ./settings.json\n```")
-    unread = INSTRUCTION_GAP.fullmatch(message)
+    instruction_message = message.removesuffix(" " + UTF16_INSTRUCTION_ADVICE)
+    unread = INSTRUCTION_GAP.fullmatch(instruction_message)
     if unread:
         lead_step = (f"**Not checked: `{unread[1]}`.** It should be a regular UTF-8 file of at most 1 MiB, opened "
                      "without a symbolic link, so stay-safe didn't read it or check it for " + RECOGNIZED + ".",
                      "Read this instruction file yourself.")
-    if message.startswith(IMPORT_UNREAD.split("{}", 1)[0]):
-        lead_step = (f"**Not checked:** {message}", "Review the import and its target in a text editor.")
+    if instruction_message.startswith(IMPORT_UNREAD.split("{}", 1)[0]):
+        lead_step = (f"**Not checked:** {instruction_message}",
+                     "Review the import and its target in a text editor.")
+    if instruction_message != message and lead_step:
+        lead_step = (lead_step[0], f"{lead_step[1]} {UTF16_INSTRUCTION_ADVICE}")
     field_gap = FIELD_GAP.fullmatch(message)
     if field_gap:
         field, event, group, hooks, reason = field_gap.groups()

@@ -1658,6 +1658,9 @@ Tests: [test_push_instructions.py](../tests/see_what_claude_code_does_without_as
 - Text that mentions pushing without forbidding it gives no finding. <!-- test_push_instructions.py::test_other_text_gives_no_finding_and_the_scope_names_other_instructions -->
 - Instruction text and my project path stay out of every output format. <!-- test_push_instructions.py::test_report_withholds_instruction_text_and_paths -->
 - A symlinked, oversized or non-UTF-8 instruction file is named under Not checked. <!-- test_push_instructions.py::test_unreadable_files_are_named_in_not_checked -->
+- When my `CLAUDE.md` has a UTF-16 byte order mark, Not checked links the report that Claude Code may miss its instructions, advises saving the file as UTF-8, and clears the gap after I resave it and scan again. <!-- test_push_instructions.py::test_utf16_instruction_gap_advises_saving_as_utf8_and_clears_after_resaving -->
+- An invalid UTF-8 instruction file without a UTF-16 byte order mark keeps its ordinary Not checked message. <!-- test_push_instructions.py::test_invalid_utf8_without_a_utf16_mark_keeps_the_ordinary_gap -->
+- When an unread Claude Code instruction import has a UTF-16 byte order mark, its Not checked item gives the same attributed advice. <!-- test_push_instructions.py::test_utf16_instruction_import_gap_gives_the_same_attributed_advice -->
 - If my `.claude` folder is a symbolic link, `.claude/CLAUDE.md` is listed under Not checked. <!-- test_push_instructions.py::test_a_linked_claude_folder_is_not_followed -->
 
 ### `.env` instructions in Claude Code instruction files

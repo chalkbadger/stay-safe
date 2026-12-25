@@ -3,6 +3,7 @@ import re
 import stat
 import unicodedata
 from bisect import bisect_right
+from codecs import BOM_UTF16_BE, BOM_UTF16_LE
 from pathlib import Path
 from posixpath import normpath
 
@@ -16,6 +17,9 @@ INSTRUCTION_UNREAD = ("{} should be a regular UTF-8 file of at most 1 MiB, opene
                       "stay-safe didn't read it.")
 IMPORT_UNREAD = ("An import from {} referenced through line {} of `{}` should be a regular UTF-8 file of at most "
                  "1 MiB, opened without a symbolic link. stay-safe didn't read it.")
+UTF16_INSTRUCTION_ADVICE = (
+    "Claude Code may miss instructions in UTF-16 files [according to this report]"
+    "(https://github.com/anthropics/claude-code/issues/120346), so save this file as UTF-8.")
 IMPORT_ACCOUNT_EXCLUDED = "stay-safe didn't check the account or credential file imported through line {} of `{}`."
 IMPORT_EXCLUDED = "stay-safe didn't check the user-scope file imported through line {} of `{}`."
 IMPORT_HOME_UNKNOWN = "stay-safe couldn't determine the home folder for the import on line {} of `{}`."
@@ -256,6 +260,12 @@ def read_instruction(name, folder):
             os.close(descriptor)
 
 
+def unread_instruction_gap(message, error):
+    if isinstance(error, UnicodeDecodeError) and error.object.startswith((BOM_UTF16_BE, BOM_UTF16_LE)):
+        return f"{message} {UTF16_INSTRUCTION_ADVICE}"
+    return message
+
+
 def prose_blocks(text):
     fence = None
     block = []
@@ -435,7 +445,8 @@ class ImportScan:
             if isinstance(document, (FileNotFoundError, IsADirectoryError)):
                 continue
             if isinstance(document, Exception):
-                self.gaps.append(IMPORT_UNREAD.format(place, first_line, instruction.name))
+                self.gaps.append(unread_instruction_gap(IMPORT_UNREAD.format(place, first_line, instruction.name),
+                                                        document))
                 continue
             if not within(normalized, self.start):
                 instruction.external_imports.add(place)
@@ -506,7 +517,7 @@ def read_instructions(start, project, home):
             relative = prefix + name
             text = read_instruction(name, folder)
             if isinstance(text, Exception):
-                gaps.append(INSTRUCTION_UNREAD.format(relative))
+                gaps.append(unread_instruction_gap(INSTRUCTION_UNREAD.format(relative), text))
                 read.append(Instruction(relative, None, location))
             else:
                 record = Instruction(relative, recognize(text), location)
