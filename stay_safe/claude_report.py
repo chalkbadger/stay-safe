@@ -74,6 +74,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             plugin_home=None, mcp_files=(), hosted=False, instructions=(), account_file=None,
             local_hook_state=None, memory_project=None, unloaded_settings=()):
     entries, gaps, sources_read = [], list(gaps), []
+    http_inputs = claude.HttpHookInputs()
     project_unread = PROJECT_FOLDER_GAP in gaps
     scopes = list(scopes) + [None] * (len(paths) - len(scopes))
     catalog = read_catalog()
@@ -101,7 +102,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                                    mode_omissions=mode_omissions, mcp_denies=mcp_denies,
                                    project_guard_sources=project_guard_sources, monitor_permissions=monitor_permissions,
                                    cloud_push_notes=cloud_push_notes, memory_sources=memory_sources,
-                                   project_folder=memory_project)
+                                   project_folder=memory_project, http_inputs=http_inputs)
         if scopes[index - 1] == "project" and source not in sources_read and not found:
             project_unread = True
         entries.extend(found)
@@ -112,7 +113,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                           entry["observations"][0] not in ("auto", "bypassPermissions") for entry in entries):
         gaps = [gap for gap in gaps if gap.partition(": ")[2] != MISSING_FILE_MODE]
         mode_omissions.clear()
-    gaps.extend(resolve(entries, discovered, local=plugin_home is not None))
+    gaps.extend(resolve(entries, discovered, local=plugin_home is not None, http_inputs=http_inputs))
     turned_on = [entry for entry in entries if entry["facts"].get("plugin_on")]
     coverage = McpCoverage(read_only_catalog)
     if any(gap == MCP_PARENTS_UNKNOWN or MCP_PARENT_GAP.fullmatch(gap) for gap in gaps):
@@ -127,7 +128,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             gaps.extend(record_gaps)
             if records is not None:
                 gaps.extend(match_installs(turned_on, records, *plugin_home, marketplaces))
-                found, missing, plugin_files = plugin_hooks(turned_on, entries, discovered_files, source_scopes, coverage)
+                found, missing, plugin_files = plugin_hooks(turned_on, entries, discovered_files, source_scopes, coverage,
+                                                           http_inputs)
                 entries.extend(found)
                 gaps.extend(gap for gap in missing if gap not in gaps)
     for entry in turned_on:
@@ -731,7 +733,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             "_user_settings_location": user_settings_location,
             "_hooks": {entry["id"]: {key: entry["facts"][key] for key in ("handlers", "allowlist", "project", "from_plugin",
                                                                     "from_project", "plugin_advice", "failure_context",
-                                                                    "private_hooks_off", "managed_hook_block")
+                                                                    "private_hooks_off", "managed_hook_block",
+                                                                    "http_list_matched")
                                     if key in entry["facts"]}
                        for entry in entries if entry["kind"] == "hook"},
             "risks": risks, "grouped_changes": changes, "incident_status": INCIDENT_STATUS,

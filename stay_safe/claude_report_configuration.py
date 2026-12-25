@@ -948,7 +948,7 @@ def setup_line(entry, files, cloud=False, report=None):
     keys = entry["name"].split(".")
     words = [WORDS.get(o, f"starts with `{o[9:]}`" if o.startswith("program: ") else
                        re.sub(r"((?:sandbox|permissions)(?:\.\w+)+)", r"`\1`", o) if o.startswith(EXCEPTIONS) else
-                       o.removeprefix("tool: "))
+                       o.removeprefix("tool: ").replace(claude.HTTP_LIST_BLOCK, WORDS[claude.HTTP_LIST_BLOCK]))
              for o in entry["observations"]]
     if entry["name"] == "autoMode" or keys[0] == "autoMode" and keys[1] in AUTO_MODE_LISTS:
         return f"- `{entry['name']}`: {' '.join(words)}"
