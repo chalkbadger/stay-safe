@@ -827,11 +827,10 @@ def plugin_mcp_location(source):
 
 def read_plugin_mcp(folder, source, plugin, coverage):
     label = plugin_label(plugin)
-    root = SettingsReader(source)
     data, unread = plugin_json(folder, (), MCP_FILE)
     servers = data.get("mcpServers", data) if data is not None else {}
-    if unread or not isinstance(servers, dict):
-        root.gap(PLUGIN_MCP_UNREAD.format(label))
+    root_unread = unread or not isinstance(servers, dict)
+    if root_unread:
         coverage.unread_plugin(plugin)
         servers = {}
     owners = dict.fromkeys(servers, source)
@@ -853,7 +852,7 @@ def read_plugin_mcp(folder, source, plugin, coverage):
         declarations.setdefault(origin, {}).update(mapping)
         owners.update(dict.fromkeys(mapping, origin))
 
-    entries, gaps = [], list(root.gaps)
+    entries, gaps = [], []
     if uninspected or manifest_unread:
         coverage.unread_plugin(plugin, manifest=True)
     if uninspected or (manifest_unread and servers):
@@ -865,6 +864,9 @@ def read_plugin_mcp(folder, source, plugin, coverage):
                     server_gaps, coverage, hide=label == PLUGIN_WITHHELD, prefix=plugin_prefix(plugin), from_plugin=label)
         entries.extend(reader.entries)
         gaps.extend(reader.gaps)
+    if root_unread:
+        unchecked = "its root-file declarations" if entries else "that plugin's MCP servers"
+        gaps.append(f"{source}: {PLUGIN_MCP_UNREAD.format(label, unchecked)}")
     sources = dict.fromkeys([*(entry["source"] for entry in entries), *(gap.partition(":")[0] for gap in gaps)])
     return entries, sorted(gaps), {origin: plugin_mcp_location(origin) for origin in sources}
 
@@ -1109,9 +1111,9 @@ PLUGIN_MONITOR_ENTRY = ("The cached monitors file of {0} has an entry stay-safe 
 SKILL_TRIGGER = "on-skill-invoke:"
 PLUGIN_MANIFEST_MCP = ("Some MCP declarations or channels in the cached manifest of {0} are unchecked. "
                        "The report uses readable declarations. Unchecked declarations may add or replace servers.")
-PLUGIN_MCP_UNREAD = ("stay-safe couldn't read the cached `.mcp.json` of {0}, so that plugin's MCP servers stay unchecked. "
-                     "It must be a regular file of at most 1 MiB that holds a JSON object, with no symbolic link on the "
-                     "way.")
+PLUGIN_MCP_UNREAD = ("stay-safe couldn't read the cached `.mcp.json` of {0}, so {1} stay unchecked. "
+                     "It must be a regular file of at most 1 MiB that holds a JSON object, with no symbolic link "
+                     "on the way.")
 PLUGIN_MCP_HELPER = "Server {} sets headersHelper, a command Claude Code runs when it connects. stay-safe withheld it."
 PLUGIN_BIN_UNREAD = ("stay-safe couldn't list the `bin` folder in the cached copy of {0}, so the names in it stay "
                      "unlisted. Check that `bin` is a folder you can read and not a symbolic link.")

@@ -302,3 +302,11 @@ class PluginManifestMcpTests(PluginMcpCase):
         _, report, _ = self.scan(home, folder)
         risk, = [risk for risk in report["risks"] if risk["entry"] == "settings-1:permissions.allow.1"]
         self.assertNotIn("state_note", risk)
+
+    # Why: #1445
+    def test_an_unread_root_file_does_not_mark_readable_manifest_servers_unchecked(self):
+        home, folder, _ = self.mcp_case("bad-root", "{", manifest={"mcpServers": SERVERS})
+        _, report, gaps = self.scan(home, folder)
+        self.assertEqual([server[1] for server in self.servers(report)], ["mcpServers.db", "mcpServers.remote"])
+        gap, = gaps
+        self.assertIn("so its root-file declarations stay unchecked.", gap)
