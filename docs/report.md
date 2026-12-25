@@ -163,6 +163,9 @@ out groups with no findings. The JSON report keeps its own order.
 | 2 | Command approvals and file access | `auto_mode_plugin_installs` |
 | 2 | Command approvals and file access | `global_instructions_writable` |
 | 2 | Command approvals and file access | `unenforced_push_instruction` |
+| 2 | Command approvals and file access | `unenforced_commit_instruction` |
+| 2 | Command approvals and file access | `unenforced_pr_approval_instruction` |
+| 2 | Command approvals and file access | `unenforced_confirmation_instruction` |
 | 2 | Command approvals and file access | `unenforced_database_instruction` |
 | 2 | Command approvals and file access | `unenforced_env_instruction` |
 | 2 | Command approvals and file access | `unenforced_edit_instruction` |
