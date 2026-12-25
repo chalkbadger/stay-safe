@@ -1092,7 +1092,8 @@ Tests: [test_ruled_out.py](../tests/understand_inspection_limits/test_ruled_out.
 - A profile file whose name can't be shared gets the item with its name withheld. <!-- test_ruled_out.py::test_a_profile_file_beside_the_config_is_named_and_blocks_its_statements -->
 - With a profile file, Markdown and JSON give no ruled-out statements and don't claim a complete check. <!-- test_ruled_out.py::test_a_profile_file_beside_the_config_is_named_and_blocks_its_statements -->
 - A `notes.toml` beside `config.toml` leaves the ruled-out statements in place. <!-- test_ruled_out.py::test_a_profile_file_beside_the_config_is_named_and_blocks_its_statements -->
-- In Markdown and JSON, a file with no reviewer set keeps its sandbox line and drops both asking lines. A separate file with the user reviewer keeps its asking lines. <!-- test_ruled_out.py::test_an_omitted_reviewer_drops_both_asking_lines_in_its_own_snapshot -->
+- In Markdown and JSON, a workspace-write file with no reviewer set keeps its sandbox line and drops both asking lines. A separate file with the user reviewer keeps its asking lines. <!-- test_ruled_out.py::test_an_omitted_reviewer_drops_both_asking_lines_in_its_own_snapshot -->
+- With `on-request` and `read-only`, leaving the reviewer unset keeps the sandbox line and both asking lines in Markdown and JSON. <!-- test_ruled_out.py::test_read_only_with_an_omitted_reviewer_keeps_the_asking_lines -->
 - Two selected files get the separate-snapshots line, even when one isn't valid TOML or is a folder. <!-- test_ruled_out.py::test_two_selected_files_are_called_separate_snapshots_when_one_cannot_be_read -->
 - One selected file gets no separate-snapshots line. <!-- test_ruled_out.py::test_two_selected_files_are_called_separate_snapshots_when_one_cannot_be_read -->
 - Gaps about stay-safe itself, such as its revision, leave the ruled-out statements in place. <!-- test_ruled_out.py::test_gaps_about_stay_safe_itself_leave_the_statements -->
@@ -2058,8 +2059,10 @@ Tests: [tests/see_what_the_sandbox_stops/](../tests/see_what_the_sandbox_stops/)
 
 Tests: [test_codex_approval_reviewer.py](../tests/see_what_the_sandbox_stops/test_codex_approval_reviewer.py)
 
-- With `approval_policy = "on-request"`, an AI reviewer setting or an omitted reviewer gives one finding in each format. It cites `injection-05c9ba` and advises setting `approvals_reviewer = "user"` for repositories I don't control. When the reviewer is omitted, the finding names Codex 0.180.0. <!-- test_codex_approval_reviewer.py::test_ai_review_warns_and_gives_the_human_reviewer_edit_in_every_format -->
+- With `approval_policy = "on-request"`, an AI reviewer setting or an omitted reviewer in a workspace-write sandbox gives one finding in each format. It cites `injection-05c9ba` and advises setting `approvals_reviewer = "user"` for repositories I don't control. When the reviewer is omitted, the finding names Codex 0.180.0. <!-- test_codex_approval_reviewer.py::test_ai_review_warns_and_gives_the_human_reviewer_edit_in_every_format -->
 - With the user reviewer or `approval_policy = "never"`, I get no reviewer finding. <!-- test_codex_approval_reviewer.py::test_human_review_or_no_approval_requests_produces_no_reviewer_finding -->
+- With `on-request` and a configured `read-only` or `danger-full-access` sandbox, I get a finding for either AI reviewer spelling and none if I omit the reviewer or select `user`. <!-- test_codex_approval_reviewer.py::test_only_the_omitted_reviewer_observes_known_sandbox_exclusions -->
+- If the file does not establish the sandbox mode, the omitted-reviewer finding describes the default for eligible workspace-write sessions. <!-- test_codex_approval_reviewer.py::test_unknown_sandbox_keeps_a_conditional_default_warning -->
 
 ### Claude Code commands that run unsandboxed when the sandbox can't start
 Tests: [test_sandbox_fallback.py](../tests/see_what_the_sandbox_stops/test_sandbox_fallback.py)

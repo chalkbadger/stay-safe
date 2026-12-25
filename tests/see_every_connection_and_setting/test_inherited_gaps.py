@@ -32,7 +32,7 @@ class InheritedGapTests(ConfigCase, ReportRuns):
         report = inspect([path])
         expected = ['config-1: ' + gap for gap in gaps]
         self.assertEqual(report['inspection_gaps'], sorted(expected))
-        expected_risks = [('codex_ai_approval_reviewer', 'config-1:approvals_reviewer'), ('configured_program', 'config-1:notify'),
+        expected_risks = [('configured_program', 'config-1:notify'),
                           ('legacy_sandbox_credential_reads', 'config-1:sandbox_mode')] + [
             (rule, 'config-1:' + entry) for rule, entry in risks]
         markdown = render(report)

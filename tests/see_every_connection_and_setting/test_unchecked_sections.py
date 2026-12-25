@@ -101,7 +101,7 @@ trust_level = "untrusted"
                 self.assertNotIn(private, run.stdout + run.stderr)
         parsed = json.loads(reports['json'])
         self.assertEqual(parsed['inspection_gaps'], expected)
-        self.assertEqual([r['rule'] for r in parsed['risks']], ['codex_ai_approval_reviewer', 'legacy_sandbox_credential_reads', 'environment_inheritance'] * 2)
+        self.assertEqual([r['rule'] for r in parsed['risks']], ['legacy_sandbox_credential_reads', 'environment_inheritance'] * 2)
         for s in ('plugins', 'marketplaces', 'desktop'):
             self.assertIn(f'**Not checked: `{s}`.** Its settings were not evaluated.', reports['markdown'])
         for count, source in ((1, 'config-1'), (0, 'config-2')):

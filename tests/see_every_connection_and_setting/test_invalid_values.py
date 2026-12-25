@@ -9,7 +9,7 @@ BASELINE = {"approval_policy": ["on-request"], "approvals_reviewer": REVIEWER_UN
             "mcp_servers.anchor": ["configured enabled", "stdio; command withheld", "tool approval: auto (default)"],
             "shell_environment_policy": ["inherit: all (default)", "ignore_default_excludes: true (default)"],
             "features.apps": CHATGPT_APPS}
-BASELINE_RISKS = [("codex_ai_approval_reviewer", "approvals_reviewer"), ("legacy_sandbox_credential_reads", "sandbox_mode"), ("configured_program", "mcp_servers.anchor"), ("self_described_tools", "mcp_servers.anchor"),
+BASELINE_RISKS = [("legacy_sandbox_credential_reads", "sandbox_mode"), ("configured_program", "mcp_servers.anchor"), ("self_described_tools", "mcp_servers.anchor"),
                   ("environment_inheritance", "shell_environment_policy")]
 BOOLEAN_GAP = "{} has an invalid boolean; its behavior is unknown."
 HOOKS_GAP = "Hook execution policy is outside reader coverage."
@@ -115,8 +115,8 @@ class InvalidValueTests(ConfigCase):
                 expected = {name: obs for name, obs in {**BASELINE, **entries}.items() if obs is not None}
                 self.assertEqual(catalog(report), expected)
                 expected = [risk for risk in BASELINE_RISKS if risk[1] not in entries] + risks
-                if "approval_policy" in entries:
-                    expected.remove(("codex_ai_approval_reviewer", "approvals_reviewer"))
+                if "sandbox_mode" in entries:
+                    expected.append(("codex_ai_approval_reviewer", "approvals_reviewer"))
                 self.assertCountEqual([(r["rule"], r["entry"].removeprefix("config-1:")) for r in report["risks"]], expected)
 
     def test_a_disabled_app_gives_no_gap_for_unknown_fields_or_valid_links(self):

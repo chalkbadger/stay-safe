@@ -421,6 +421,10 @@ class Reader:
         else:
             self.gap("approval_policy is unsupported or invalid; its value was withheld.")
 
+    def reviewer_default_may_use_ai(self, data):
+        return ("default_permissions" in data
+                or data.get("sandbox_mode") not in ("read-only", "danger-full-access"))
+
     def reviewer(self, data):
         value = data.get("approvals_reviewer")
         if "approvals_reviewer" in data and value not in REVIEWERS:
@@ -432,7 +436,8 @@ class Reader:
             meaning = CLI_REVIEWER_DEFAULT
         else:
             meaning = USER_REVIEWER if value == "user" else AI_REVIEWER_ANSWERS
-        ai_review = data.get("approval_policy") == "on-request" and (value is None or value in AUTO_REVIEW_VALUES)
+        ai_review = data.get("approval_policy") == "on-request" and (
+            value in AUTO_REVIEW_VALUES or (value is None and self.reviewer_default_may_use_ai(data)))
         self.add(["approvals_reviewer"], "permission", [value or "not set", meaning],
                  {CODEX_AI_APPROVAL_REVIEWER.id: ai_review})
 
@@ -1133,7 +1138,8 @@ class Reader:
         restricted = ("default_permissions" not in data
                       and data.get("sandbox_mode") in ("read-only", "workspace-write"))
         on_request = data.get("approval_policy") == "on-request"
-        asks_you = data.get("approvals_reviewer") == "user"
+        reviewer = data.get("approvals_reviewer")
+        asks_you = reviewer == "user" or (reviewer is None and not self.reviewer_default_may_use_ai(data))
         for entry in self.entries:
             facts, ruled_out = entry["facts"], []
             if entry["name"] == "approval_policy" and on_request and restricted and asks_you:

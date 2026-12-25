@@ -72,7 +72,7 @@ class TopLevelCountTests(ConfigCase, ReportRuns):
     # Why: #313
     def test_counts_add_up_to_the_top_level_settings_in_the_file(self):
         report, text = self.scan(ISSUE_FILE)
-        self.assertEqual([risk["rule"] for risk in report["risks"]], ["codex_ai_approval_reviewer", "legacy_sandbox_credential_reads"])
+        self.assertEqual([risk["rule"] for risk in report["risks"]], ["legacy_sandbox_credential_reads"])
         self.assertEqual(sorted(report["inspection_gaps"]), [
             "config-1: Unchecked section plugins; its settings were not evaluated.",
             "config-1: features contains fields outside reader coverage; their values were withheld.",

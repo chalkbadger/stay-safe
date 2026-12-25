@@ -51,7 +51,7 @@ SEEDS = ["seed-notify-program", "seed-notify-arg", "seed-github-command", "seed-
 EXPECTED = {
     ("codex_ai_approval_reviewer", "config-2:approvals_reviewer"):
         "**Repository text can steer Codex's AI reviewer into approving a command outside the sandbox.** "
-        "Codex CLI 0.180.0 introduced this default for eligible workspace-write sessions.",
+        "From Codex CLI 0.180.0, an AI reviewer answers approval requests by default in eligible workspace-write sessions.",
     ("workspace_write_without_prompts", "config-2:sandbox_mode"):
         "**Commands Codex runs without asking can delete or change files in your workspace and its writable folders, "
         "including files other programs run later.**",

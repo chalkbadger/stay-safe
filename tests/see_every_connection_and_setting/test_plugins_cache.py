@@ -86,7 +86,7 @@ class PluginsCacheTests(ConfigCase):
                     if fmt == 'json':
                         report = json.loads(text)
                         self.assertEqual(report['inspection_gaps'], [failure])
-                        self.assertEqual([risk['rule'] for risk in report['risks']], ['codex_ai_approval_reviewer', 'legacy_sandbox_credential_reads', 'environment_inheritance'])
+                        self.assertEqual([risk['rule'] for risk in report['risks']], ['legacy_sandbox_credential_reads', 'environment_inheritance'])
                     else:
                         self.assertIn('Could not check the plugin cache.', text)
                         self.assertIn('Check that you can open `plugins/cache` in your Codex folder.', text)

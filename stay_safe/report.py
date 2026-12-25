@@ -1549,7 +1549,8 @@ def tool_approval_copy(risk, full_profile, ai_reviewer):
 
 def finding_words(risk, contexts):
     if risk["rule"] == CODEX_AI_APPROVAL_REVIEWER.id:
-        opening = ("Codex CLI 0.180.0 introduced this default for eligible workspace-write sessions."
+        opening = ("From Codex CLI 0.180.0, an AI reviewer answers approval requests by default in eligible "
+                   "workspace-write sessions."
                    if risk["configured_evidence"][0] == "not set"
                    else "This file selects AI review for approval requests.")
         how = "An incident report describes a reviewer approving a command that changed SSH access."

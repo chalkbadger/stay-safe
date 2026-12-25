@@ -56,3 +56,24 @@ class CodexApprovalReviewerTests(ConfigCase):
         for approval, reviewer in cases:
             with self.subTest(approval=approval, reviewer=reviewer):
                 self.assertNotIn(RULE, [risk["rule"] for risk in self.scan(approval, reviewer)["risks"]])
+
+    # Why: #1032
+    def test_only_the_omitted_reviewer_observes_known_sandbox_exclusions(self):
+        for mode in ("read-only", "danger-full-access"):
+            for reviewer in (None, "auto_review", "guardian_subagent", "user"):
+                with self.subTest(mode=mode, reviewer=reviewer):
+                    setting = "" if reviewer is None else f'approvals_reviewer = "{reviewer}"\n'
+                    text = BASE.replace("workspace-write", mode) + 'approval_policy = "on-request"\n'
+                    report = inspect([self.config(text + setting)])
+                    findings = [risk for risk in report["risks"] if risk["rule"] == RULE]
+                    self.assertEqual(len(findings), int(reviewer in ("auto_review", "guardian_subagent")))
+
+    # Why: #1032
+    def test_unknown_sandbox_keeps_a_conditional_default_warning(self):
+        for sandbox in ("", 'sandbox_mode = "unsupported"\n',
+                        'sandbox_mode = "read-only"\ndefault_permissions = "custom"\n'):
+            with self.subTest(sandbox=sandbox):
+                report = inspect([self.config('approval_policy = "on-request"\n' + sandbox)])
+                finding, = [risk for risk in report["risks"] if risk["rule"] == RULE]
+                self.assertIn("an AI reviewer answers approval requests by default", finding["explanation"])
+                self.assertIn("eligible workspace-write sessions", finding["explanation"])

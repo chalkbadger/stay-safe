@@ -332,6 +332,19 @@ class RuledOutTests(ConfigCase):
         for output in ("markdown", "plain", "html", "json"):
             self.assertNotIn("the Codex desktop app may send these requests", render(report, output))
 
+    # Why: #1032
+    def test_read_only_with_an_omitted_reviewer_keeps_the_asking_lines(self):
+        base = 'approval_policy = "on-request"\nsandbox_mode = "read-only"\n' + QUIET
+        report = self.report(base + RELAY.format("prompt"))
+        expected = [
+            ("commands_without_prompts", "config-1:approval_policy", COMMANDS_USER.format("read-only")),
+            ("automatic_tools", "config-1:mcp_servers.relay", TOOLS_USER.format("relay")),
+            ("unrestricted_filesystem", "config-1:sandbox_mode", SANDBOX.format("read-only")),
+        ]
+        self.assertCountEqual(self.ruled_out(report), [line(s, r, e) for r, e, s in expected])
+        self.assertCountEqual(json.loads(render(report, "json"))["ruled_out"],
+                              [{"rule": r, "entry": e, "statement": plain_words(s)} for r, e, s in expected])
+
     def test_two_selected_files_are_called_separate_snapshots_when_one_cannot_be_read(self):
         snapshots = ("- These files are read as separate snapshots, not combined: Codex may apply several of them "
                      "together, so a setting in one can change what another allows.")

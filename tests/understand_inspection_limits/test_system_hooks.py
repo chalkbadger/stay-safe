@@ -39,8 +39,7 @@ class SystemHooksTests(ConfigCase):
                 if fmt == 'json':
                     report = json.loads(out)
                     self.assertEqual([(risk['rule'], risk['entry']) for risk in report['risks']],
-                                     [('codex_ai_approval_reviewer', 'config-1:approvals_reviewer'),
-                                      ('legacy_sandbox_credential_reads', 'config-1:sandbox_mode'),
+                                     [('legacy_sandbox_credential_reads', 'config-1:sandbox_mode'),
                                       ('configured_program', 'config-2:hooks.PreToolUse')])
                     self.assertEqual(report['inspection_gaps'], [])
                 else:

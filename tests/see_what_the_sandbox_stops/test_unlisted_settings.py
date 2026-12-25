@@ -13,7 +13,8 @@ SANDBOX = (ON_REQUEST + 'sandbox_mode="workspace-write"\n[sandbox_workspace_writ
 SANDBOX_CATALOG = {"approval_policy": ["on-request"], "sandbox_mode": ["workspace-write"],
                    "sandbox_workspace_write.network_access": ["true", "workspace-write option"], **DEFAULTS}
 SANDBOX_RISKS = {("network_access", "config-1:sandbox_workspace_write.network_access"),
-                 ("workspace_write_without_prompts", "config-1:sandbox_mode"), SHELL_RISK}
+                 ("workspace_write_without_prompts", "config-1:sandbox_mode"),
+                 ("codex_ai_approval_reviewer", "config-1:approvals_reviewer"), SHELL_RISK}
 
 APP = ["configured enabled", "destructive tools enabled by Codex default", "tool approval: auto (default)"]
 APP_CATALOG = {"approval_policy": ["on-request"], "sandbox_mode": ["read-only"], "apps.files": APP, **DEFAULTS}
@@ -49,7 +50,6 @@ class UnlistedSettingTests(ConfigCase):
                 report = inspect([self.config(text)])
                 self.assertEqual(catalog(report), expected_catalog)
                 self.assertEqual(risks(report), expected_risks | {
-                    ("codex_ai_approval_reviewer", "config-1:approvals_reviewer"),
                     ("legacy_sandbox_credential_reads", "config-1:sandbox_mode"),
                 })
                 self.assertEqual(report["inspection_gaps"], [])
@@ -77,7 +77,6 @@ class UnlistedSettingTests(ConfigCase):
                 report = inspect([self.config(text)])
                 self.assertEqual(catalog(report), expected_catalog)
                 self.assertEqual(risks(report), expected_risks | {
-                    ("codex_ai_approval_reviewer", "config-1:approvals_reviewer"),
                     ("legacy_sandbox_credential_reads", "config-1:sandbox_mode"),
                 })
                 self.assertEqual(report["inspection_gaps"], expected_gaps)
