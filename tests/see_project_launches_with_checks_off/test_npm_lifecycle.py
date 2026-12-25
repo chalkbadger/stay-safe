@@ -156,6 +156,56 @@ class NpmLifecycleTests(DirectLaunchCase):
                 self.assertIn("Gemini CLI", finding["explanation"])
                 self.assertIn("Remove `--yolo`", finding["advice"])
 
+    # Why: #1544
+    def test_missing_npm_manifests_share_a_gap_and_keep_a_late_launch_until_repaired(self):
+        modules = self.project / "node_modules"
+        for number in range(2047):
+            (modules / f"empty-{number:04}").mkdir(parents=True)
+        for agent in ("codex", "claude"):
+            with self.subTest(agent=agent):
+                self.write_package("z-valid", {"install": "gemini --yolo"})
+                report = self.scan_project(agent, "markdown", status=2)
+                gaps = [line for line in report.splitlines() if "Not checked" in line and "node_modules" in line]
+                self.assertLessEqual(len(gaps), 2)
+                self.assertRegex(report, r"Not checked[^\n]*`node_modules`[^\n]*missing package.json")
+                self.assertIn("Line 3 of `node_modules/z-valid/package.json`", report)
+                self.assertIn("Remove `--yolo`", report)
+                self.write_package("z-valid", {"install": "gemini"})
+                self.assertEqual(self.findings(agent, status=2), [])
+
+    def fill_npm_budget(self):
+        for number in range(8):
+            scripts = {"install": "gemini --yolo"} if number == 7 else {}
+            manifest = self.write_package(f"pkg-{number}", scripts) / "package.json"
+            manifest.write_bytes(manifest.read_bytes().ljust(1024 * 1024))
+        return manifest
+
+    # Why: #1544
+    def test_npm_exact_fit_shows_the_launch_and_names_the_next_skipped_manifest(self):
+        self.fill_npm_budget()
+        for later in (False, True):
+            if later:
+                self.write_package("pkg-8", {"install": "gemini --yolo"})
+            for agent in ("codex", "claude"):
+                with self.subTest(agent=agent, later=later):
+                    report = self.scan_project(agent, "markdown", status=2 if later else 0)
+                    self.assertIn("Line 3 of `node_modules/pkg-7/package.json`", report)
+                    if later:
+                        self.assertRegex(report, r"Not checked[^\n]*`node_modules/pkg-8/package.json`[^\n]*byte limit")
+                        self.assertNotIn("Line 3 of `node_modules/pkg-8/package.json`", report)
+                    else:
+                        self.assertNotIn("byte limit", report)
+
+    # Why: #1544
+    def test_npm_over_budget_manifest_with_a_valid_prefix_gives_no_launch(self):
+        manifest = self.fill_npm_budget()
+        manifest.write_bytes(manifest.read_bytes() + b" ")
+        for agent in ("codex", "claude"):
+            with self.subTest(agent=agent):
+                self.assertEqual(self.findings(agent, status=2), [])
+                report = self.scan_project(agent, "markdown", status=2)
+                self.assertRegex(report, r"Not checked[^\n]*`node_modules/pkg-7/package.json`[^\n]*byte limit")
+
     # Why: #1468
     def test_npm_lifecycle_file_count_limit_checks_a_deterministic_subset(self):
         for number in reversed(range(1025)):
