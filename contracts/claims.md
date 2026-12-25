@@ -575,6 +575,14 @@ Tests: [test_git_status.py](../tests/see_every_connection_and_setting/test_git_s
 Issue: https://github.com/chalkbadger/stay-safe/issues/13
 Tests: [tests/each_risk_shows_its_cause/](../tests/each_risk_shows_its_cause/)
 
+### Chalkbadger warnings beside findings
+Tests: [test_finding_warnings.py](../tests/each_risk_shows_its_cause/test_finding_warnings.py)
+
+- With selected chalkbadger data, I see a linked warning and a new incident beside my Claude Code startup-hook finding, with its existing citations intact in Markdown, JSON and SARIF. <!-- test_finding_warnings.py::test_claude_hook_keeps_its_existing_citations_and_links_the_matching_warning -->
+- With selected chalkbadger data, I see a linked warning and a new incident beside my Codex saved-approval finding, with its existing citations intact in Markdown, JSON and SARIF. <!-- test_finding_warnings.py::test_codex_saved_approval_keeps_its_existing_citations_and_links_the_matching_warning -->
+- When the selected warning names a longer rule ID than the one on my finding, my report matches the report from data without the warning field. <!-- test_finding_warnings.py::test_unmatched_rule_leaves_reports_unchanged_from_version_one_without_the_field -->
+- When the selected warning ID contains an external link, I see an invalid-data gap and still get my saved-approval finding. <!-- test_finding_warnings.py::test_selected_data_rejects_warning_links_outside_the_fixed_site -->
+
 ### Codex warnings and the settings behind them
 Tests: [test_report.py](../tests/each_risk_shows_its_cause/test_report.py), [test_json_fields.py](../tests/each_risk_shows_its_cause/test_json_fields.py), [test_single_attribution.py](../tests/each_risk_shows_its_cause/test_single_attribution.py)
 

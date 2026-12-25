@@ -1,3 +1,4 @@
+from html import unescape
 import json
 
 from scripts.report_size import findings
@@ -56,7 +57,8 @@ class FindingWarningTests(ConfigCase):
         message = result["message"]
         self.assertTrue(message["text"].endswith("\n\n" + plain), message)
         original = message["text"].removesuffix("\n\n" + plain)
-        self.assertEqual(message.pop("markdown"), original + "\n\n" + expected)
+        markdown, separator, warning = message.pop("markdown").rpartition("\n\n")
+        self.assertEqual((unescape(markdown), separator, warning), (original, "\n\n", expected))
         message["text"] = original
         self.assertEqual(after, before)
 
