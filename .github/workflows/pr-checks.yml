@@ -1,0 +1,130 @@
+name: Pull request and merge queue checks
+
+on:
+  pull_request:
+  merge_group:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Linux Python 3.11 shard ${{ matrix.shard }}
+    permissions:
+      contents: read
+      pull-requests: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        timeout-minutes: 5
+        with:
+          fetch-depth: 0
+      - name: Require README approval from @weiks
+        if: github.event_name == 'pull_request' && matrix.shard == 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.number }}
+          AUTHOR: ${{ github.event.pull_request.user.id }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          if git diff --quiet --no-renames HEAD^1 HEAD -- README.md; then
+            exit 0
+          else
+            test "$?" = 1
+          fi
+          owner=1138526
+          if [ "$AUTHOR" = "$owner" ]; then
+            approval="/approve-readme $HEAD_SHA"
+            gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/issues/$PR/comments?per_page=100" |
+              jq -e --argjson owner "$owner" --arg approval "$approval" '
+                any(.[][]; .user.id == $owner and .body == $approval and .performed_via_github_app == null)
+              ' && exit 0
+            echo "::error::@weiks must personally comment $approval on this PR, then re-run failed jobs."
+          else
+            gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls/$PR/reviews?per_page=100" |
+              jq -e --argjson owner "$owner" --arg sha "$HEAD_SHA" '
+                [.[][] | select(.user.id == $owner and .state != "COMMENTED" and .state != "PENDING")]
+                | last | .state == "APPROVED" and .commit_id == $sha
+              ' && exit 0
+            echo "::error::@weiks must approve the README on $HEAD_SHA. Then re-run failed jobs."
+          fi
+          exit 1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        timeout-minutes: 5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install build "setuptools>=77" wheel fastjsonschema==2.21.2 pytest==9.2.0 pytest-xdist==3.8.0
+        timeout-minutes: 5
+      - name: Run this shard of the Linux suite
+        timeout-minutes: 45
+        run: >-
+          python -m pytest tests -n auto -p scripts.ci_shard --ci-shard ${{ matrix.shard }}
+          -p no:cacheprovider -o junit_family=xunit1
+          --junitxml="$RUNNER_TEMP/junit-linux-${{ matrix.shard }}.xml"
+      - name: Require a real Codex home with an invalid UTF-8 name
+        if: matrix.shard == 1
+        run: |
+          python - <<'PYTHON'
+          from tests.check_every_installed_agent.test_codex_home_selection import CodexHomeSelectionTests
+
+          CodexHomeSelectionTests('test_existing_non_unicode_folder_reads_and_labels_the_default_codex_files').debug()
+          PYTHON
+      - name: Run the usage guide’s uv command from a project using the wheel under review
+        if: matrix.shard == 1
+        run: |
+          python -m pip install uv
+          python -m build --wheel --no-isolation --outdir "$RUNNER_TEMP/wheels"
+          command=$(grep '^uvx --python .* stay-safe@' docs/usage.md)
+          project="$RUNNER_TEMP/Claude project"
+          mkdir -p "$project/.claude" "$RUNNER_TEMP/empty-home"
+          echo '{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"true"}]}]}}' > "$project/.claude/settings.json"
+          cd "$project"
+          unset CODEX_HOME CLAUDE_CONFIG_DIR
+          export HOME="$RUNNER_TEMP/empty-home" UV_NO_INDEX=1 UV_OFFLINE=1 UV_PYTHON_DOWNLOADS=never
+          export UV_FIND_LINKS="$RUNNER_TEMP/wheels"
+          bash -ec "$command" > "$RUNNER_TEMP/quickstart.md"
+          grep -F 'stay-safe read your Claude Code settings in `.claude/settings.json` without starting Claude Code.' "$RUNNER_TEMP/quickstart.md"
+          grep -F 'hook 1 of matcher group 1 under `hooks.SessionStart`' "$RUNNER_TEMP/quickstart.md"
+      - if: matrix.shard == 1
+        timeout-minutes: 5
+        run: python -m pip install git+https://github.com/chalkbadger/wirth@55b505d66b5a6f2e23d2659f579d1a5c0136cd6c
+      - name: Validate the contract against the commit this pull request is merged onto (chalkbadger/wirth#69)
+        if: matrix.shard == 1
+        run: wirth validate --base HEAD^1
+      - name: Upload the successful shard's report
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        timeout-minutes: 5
+        with:
+          name: junit-linux-${{ matrix.shard }}
+          path: ${{ runner.temp }}/junit-linux-${{ matrix.shard }}.xml
+          if-no-files-found: error
+  cited-tests:
+    name: Every cited test ran and passed
+    needs: test
+    if: ${{ always() && !cancelled() }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: junit-linux-*
+          path: reports
+          merge-multiple: true
+      - run: python -m pip install git+https://github.com/chalkbadger/wirth@55b505d66b5a6f2e23d2659f579d1a5c0136cd6c
+      - name: Require two successful shards and validate both reports
+        env:
+          EXPECTED_REPORTS: 2
+          SHARD_RESULT: ${{ needs.test.result }}
+        run: python scripts/check_shard_reports.py reports

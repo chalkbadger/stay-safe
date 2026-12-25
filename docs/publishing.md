@@ -26,11 +26,18 @@ A release is one pull request and one tag. The `Release` workflow does the rest.
 
 ## Release
 
-Before tagging, check that the `Checks` run on the merge commit passed on macOS.
-Pull requests and the merge queue run Checks on Linux only; the run after each
-merge to `main` adds the macOS jobs. When that run is missing or failed, run Checks
-by hand (Actions, Checks, Run workflow on `main`) and tag only a commit whose macOS
-jobs all passed.
+Run the full matrix on `main` after a wave settles and before tagging. Start
+both workflows from the commit you intend to verify:
+
+```sh
+gh workflow run checks.yml --ref main
+gh workflow run arm64.yml --ref main
+```
+
+Before tagging, confirm the runs used the exact commit you intend to tag and
+that the four Intel Mac Python jobs, the Intel Mac Python recovery job and the
+Daily arm64 Mac test job passed. A scheduled run on that same commit can supply
+the results.
 
 Tag the merge commit on `main` and push the tag:
 
@@ -41,7 +48,7 @@ git push origin vX.Y.Z
 
 The workflow then:
 
-1. checks that every macOS job of `Checks` passed on the tagged commit and prints
+1. checks the Intel and arm64 Mac jobs on the exact tagged commit and prints
    each job's result;
 2. checks that the tagged commit is on `main`, that the tag matches every version
    pin, and that the notes file exists;
@@ -69,7 +76,10 @@ a reviewer, so each upload waits for the maintainer's approval.
 
 ## By hand
 
-Before running `uv publish`, find the run for the exact tagged commit in [Checks](https://github.com/chalkbadger/stay-safe/actions/workflows/checks.yml) and verify that every macOS job listed in the [Release workflow](https://github.com/chalkbadger/stay-safe/blob/main/.github/workflows/release.yml) passed.
+Before running `uv publish`, find the runs for the exact tagged commit in
+[Checks](https://github.com/chalkbadger/stay-safe/actions/workflows/checks.yml)
+and [Daily arm64 Mac](https://github.com/chalkbadger/stay-safe/actions/workflows/arm64.yml).
+Verify that all [required Mac jobs](../scripts/check_release_macos.py) passed.
 If the workflow cannot run, build from a clean checkout of the tagged commit:
 
 ```sh
