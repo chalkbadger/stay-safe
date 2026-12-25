@@ -22,6 +22,7 @@ To suggest another public server, [request a catalog entry](https://github.com/c
 
 ## Images
 
+- `docker:docker.io/mcp/git`
 - `docker:ghcr.io/containers/kubernetes-mcp-server`
 - `docker:ghcr.io/github/github-mcp-server`
 - `docker:ghcr.io/pagerduty/pagerduty-mcp`
