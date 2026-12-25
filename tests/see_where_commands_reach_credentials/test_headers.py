@@ -3,7 +3,7 @@ import json
 from tests.support import ConfigCase, closing_line, ROOT, run_checkout, section
 
 
-BASE = ('approval_policy="on-request"\nsandbox_mode="read-only"\nshell_environment_policy.inherit="none"\n'
+BASE = ('approval_policy="on-request"\napprovals_reviewer="user"\nsandbox_mode="read-only"\nshell_environment_policy.inherit="none"\n'
         'features.apps=false\n[mcp_servers.example]\nurl="https://example.invalid"\ndefault_tools_approval_mode="prompt"\n')
 TOKEN = 'Authorization="Bearer synthetic._~+/-9=="'
 JSON_REQUEST = 'Accept="application/json"'

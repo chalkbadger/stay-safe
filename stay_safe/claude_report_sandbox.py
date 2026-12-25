@@ -36,6 +36,19 @@ def sandbox_setting(name, sources, entries, gaps):
     return "unset", None
 
 
+def sandbox_switch_edit(name, wanted, sources, entries, gaps):
+    value, source = sandbox_setting(name, sources, entries, gaps)
+    if value == wanted:
+        return None
+    entry = entries.get(f"{source}:sandbox.{name}", {})
+    if source is None:
+        _, enabled_source = sandbox_setting("enabled", sources, entries, gaps)
+        entry = entries.get(f"{enabled_source}:sandbox.enabled", {})
+    if path := entry.get("configured_in"):
+        return f"ask your administrator to set `sandbox.{name}` to `{wanted}` in `{path}`"
+    return None
+
+
 def sandbox_off_sources(snapshots, discovered, entries, gaps, sources_read):
     summaries = []
     for sources in snapshots:
@@ -77,7 +90,8 @@ def sandbox_read_blocks(snapshots, discovered, entries, gaps, place=None, *, set
                  if f"{source}:sandbox_reads" in entries]
         dependencies = {origin, *(source for source in sources if f"{source}:sandbox_reads" in entries)}
         sentence = read_block_sentence(subject, facts, place or None)
-        if dependencies.intersection(settings_that_may_not_load):
+        if (dependencies.intersection(settings_that_may_not_load)
+                or any(source and source.startswith(claude.MANAGED_POLICY_SOURCE) for source in dependencies)):
             sentence = f"As configured, {sentence[0].lower()}{sentence[1:]}"
         sentences.append(sentence)
     return sentences
@@ -347,7 +361,10 @@ def read_block_sentence(subject, facts, place=None):
 
 def unsandboxed(sources, entries, gaps):
     enabled, _ = sandbox_setting("enabled", sources, entries, gaps)
-    retries = [sandbox_setting("allowUnsandboxedCommands", (source,), entries, gaps)[0] for source in sources]
+    retry, source = sandbox_setting("allowUnsandboxedCommands", sources, entries, gaps)
+    managed = source and source.startswith(claude.MANAGED_POLICY_SOURCE)
+    retries = ([retry] if managed else
+               [sandbox_setting("allowUnsandboxedCommands", (item,), entries, gaps)[0] for item in sources])
     if enabled == "invalid" or "invalid" in retries or whole_bash_deny(sources, entries):
         return None
     if enabled != "true":

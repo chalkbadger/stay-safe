@@ -265,6 +265,7 @@ MANAGED_DROP_INS = "managed-settings.d"
 MANAGED_MCP_SOURCE = "managed-mcp"
 MANAGED_MCP_FILE = "managed-mcp.json"
 MANAGED_SETTINGS_SOURCE = "managed-settings"
+MANAGED_POLICY_SOURCE = "managed-policy-"
 MANAGED_LINK_OUTSIDE = "symbolic link may leave the system folder"
 LINUX_OVERFLOW_ID = 65534
 MANAGED_OWNERSHIP_GAP = "Stay Safe can't tell who owns the system policy files from where it runs."
@@ -305,6 +306,7 @@ class ManagedDocument:
 class ManagedSource:
     label: str
     data: dict
+    documents: tuple[ManagedDocument, ...] = ()
 
 
 @dataclass
@@ -673,7 +675,7 @@ def resolve_managed_policy(documents, *, windows=False):
         if behavior_source is None and (has_policy or MANAGED_BEHAVIOR in data):
             behavior_source = data
         if has_policy:
-            candidates.append((rank, ManagedSource(" + ".join(labels), data)))
+            candidates.append((rank, ManagedSource(" + ".join(labels), data, tuple(group))))
 
     behavior = "merge" if behavior_source is not None and behavior_source.get(MANAGED_BEHAVIOR) == "merge" else "first-wins"
     sources = [source for _, source in candidates]
@@ -1462,7 +1464,7 @@ CLASSIFY_INVALID = "autoMode.classifyAllShell should be true or false; stay-safe
 AUTO_CONTINUE = "autoContinueAtUsageLimit"
 CLEANUP_PERIOD_GAP = ("Claude Code can skip this configuration file, including its hooks and permission rules, "
                       "because cleanupPeriodDays must be a number.")
-NULL_PROXY_PORT_GAP = "Claude Code may ignore this entire settings file."
+NULL_PROXY_PORT_GAP = "Claude Code may not load this settings file."
 DISABLE_WORKFLOWS = "disableWorkflows"
 USAGE_ASK_TOOLS = ("Agent", "Workflow")
 AUTO_CONTINUE_PROJECT = ("Claude Code reads this key from user settings, `--settings` and managed settings. When none of "

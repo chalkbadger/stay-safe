@@ -17,9 +17,20 @@ SHELL_PATH = re.compile(r"[\w./:+@%=-]+(?:[ \t]+[\w./:+@%=-]+)*\.sh")
 DRIVE_PATH = re.compile(r"[A-Za-z]:")
 SCRIPT_LINE = re.compile(r"""(?:[^\n\\'"#]|\\[\s\S]|'[^']*'|"(?:\\[\s\S]|[^"\\])*"|\#[^\n]*)*""")
 HEREDOC = re.compile(r"(?<!<)<<(?!<)")
-INLINE_CODE = re.compile(r"(?<!`)`([^`]+)`(?!`)")
+LITERAL = re.compile(r"""(?<!`)`([^`]+)`(?!`)|"([^"]*)"|(?<!\w)'([^']*)'""")
 SHELL_FENCES = {"", "sh", "shell", "bash", "zsh", "console"}
-LAUNCH_LEAD = re.compile(r"(?:^|[.!?]\s+)(?:please\s+)?(?:run|use|execute|launch|start)\b", re.I)
+LAUNCH_VERB = r"(?:please\s+)?(?:run|use|execute|launch|start)\b"
+SENTENCE_START = r"(?:^|[.!?]\s+)"
+HANDOFF_LEAD = LAUNCH_VERB + r"(?:\s+the following(?: command)?)?(?:\s*:\s*|\s*)"
+HANDOFF = re.compile(HANDOFF_LEAD, re.I)
+LITERAL_LEAD = re.compile(SENTENCE_START + HANDOFF_LEAD + r"""(?=["'])""", re.I)
+INLINE_LEAD = re.compile(SENTENCE_START + LAUNCH_VERB, re.I)
+EXCLUSION = r"(?:without|except|rather\s+than|instead\s+of|avoid|never|not|don['’]t)"
+INLINE_EXCLUSION = re.compile(
+    r"\b" + EXCLUSION + r"\s+(?:(?:run(?:ning)?|use|using|execut(?:e|ing)|launch(?:ing)?|start(?:ing)?)\s+)?"
+    r"(?:the following(?: command)?\s*:\s*)?(?=`)", re.I,
+)
+HANDOFF_EXCLUSION = re.compile(EXCLUSION + r"(?=\s|$)", re.I)
 TARGET = re.compile(r"^[^\s#=:]+(?: +[^\s#=:]+)*\s*:(?![:=])")
 RECIPE_CONTINUATION = re.compile(r"'[^']*'|\\[^\n]|\\\n")
 RECIPE_PREFIX = re.compile(r"^\s*\.RECIPEPREFIX\s*[:+?]?=")
@@ -38,7 +49,7 @@ def without_assignments(words):
     return words[first:]
 
 
-def options(words):
+def flag_options(words):
     agent = OPTIONS.get(words[0]) if words else None
     if agent is None:
         return
@@ -55,6 +66,13 @@ def options(words):
                 yield tool, flag
             if "--permission-mode=bypassPermissions" in arguments:
                 yield tool, "--permission-mode=bypassPermissions"
+
+
+def options(words):
+    yield from flag_options(words)
+    if (len(words) > 2 and words[0] == "claude" and words[-2] == "-p" and "--" not in words
+            and words[-1].startswith(("'", '"')) and words[-1][-1] == words[-1][0]):
+        yield from handoff_launches(words[-1][1:-1])
 
 
 def shell_tokens(command):
@@ -83,6 +101,45 @@ def command_words(command):
 def launches(command):
     for words, _ in command_words(command):
         yield from options(words)
+
+
+def literal_text(match):
+    return next(value for value in match.groups() if value is not None)
+
+
+def handoff_launches(text):
+    text = text.lstrip()
+    lead = HANDOFF.match(text)
+    if lead is None:
+        return
+    command = text[lead.end():]
+    quoted = LITERAL.match(command)
+    if quoted:
+        for words, _ in command_words(literal_text(quoted)):
+            yield from flag_options(words)
+    else:
+        end = next((token.start() for token in shell_tokens(command)
+                    if HANDOFF_EXCLUSION.match(command, token.start())), len(command))
+        words, _ = next(command_words(command[:end].rstrip().removesuffix(".")))
+        yield from flag_options(words)
+
+
+def prose_launches(content):
+    content = content.strip()
+    yield from launches(content)
+    inline_lead = INLINE_LEAD.search(content)
+    inline_exclusions = {match.end() for match in INLINE_EXCLUSION.finditer(content)}
+    quoted_leads = {match.end() for match in LITERAL_LEAD.finditer(content)}
+    for literal in LITERAL.finditer(content):
+        text = literal_text(literal)
+        start = literal.start()
+        if literal[0].startswith("`"):
+            if start == 0 or (inline_lead and inline_lead.end() <= start and start not in inline_exclusions):
+                yield from launches(text)
+        elif start in quoted_leads:
+            yield from launches(text)
+        if start == 0 and content[literal.end():].strip() in {"", ".", "!", "?"}:
+            yield from handoff_launches(text)
 
 
 def shell_reference(words, complete):
@@ -136,11 +193,7 @@ def instruction_launches(text, fence_pattern, list_pattern):
         elif marker:
             fence = marker[1], marker[2].strip().lower() in SHELL_FENCES
         else:
-            yield from ((line_number, tool, flag) for tool, flag in launches(content))
-            for code in INLINE_CODE.finditer(content):
-                lead = content[:code.start()].strip()
-                if not lead or LAUNCH_LEAD.search(lead):
-                    yield from ((line_number, tool, flag) for tool, flag in launches(code[1]))
+            yield from ((line_number, tool, flag) for tool, flag in prose_launches(content))
 
 
 def launch_location(path, number, scripts):
@@ -164,22 +217,24 @@ def launch_entries(source, path, found, *, scripts=False, instruction=False, tri
         yield {"id": matches[0][0], "source": source, "name": "agent launch",
                "kind": "instruction file" if instruction else "project launch",
                "observations": [evidence],
-               "facts": {PROJECT_LAUNCH.id: True, "launch_heading": heading, "launch_reference_note": reference_note,
-                         "launch_location": location,
+               "facts": {PROJECT_LAUNCH.id: True, "launch_heading": heading, "launch_location": location,
                          "launch_matches": matches}}
 
 
-def describe_launch(risk, entry, *, user_bypass_disabled=False):
+def describe_launch(risk, entry, *, user_bypass_disabled=False, managed_bypass_path=None):
     facts = entry["facts"]
     matches = facts["launch_matches"]
     flags = tuple(dict.fromkeys(flag for _, _, flag in matches))
     claude = any(tool == "Claude Code" for _, tool, _ in matches)
-    repairs = [f"Remove `{flag}` from this launch" for flag in flags]
-    advice = " ".join(f"{repair} and scan again." for repair in repairs)
+    options = [f"`{flag}`" for flag in flags]
+    listed = " and ".join((", ".join(options[:-1]), options[-1])) if len(options) > 1 else options[0]
+    repair = f"Remove {listed} from this launch"
+    advice = f"{repair} and scan again."
     heading = facts["launch_heading"]
     explanation = entry["observations"][0]
     context = ""
-    if claude and user_bypass_disabled:
+    bypass_disabled = user_bypass_disabled or managed_bypass_path is not None
+    if claude and bypass_disabled:
         location = facts["launch_location"]
         heading = f"{location} requests Claude Code bypass mode."
         if any(tool == "Codex" for _, tool, _ in matches):
@@ -187,16 +242,18 @@ def describe_launch(risk, entry, *, user_bypass_disabled=False):
         context = ("Your user settings disable Claude Code bypass mode through "
                    "`permissions.disableBypassPermissionsMode` when those settings apply. "
                    "Stay-safe did not run this launch.")
-        explanation = f"{heading}{facts['launch_reference_note']} {context}"
+        if managed_bypass_path is not None:
+            context = (f"Managed policy in `{managed_bypass_path}` configures "
+                       "`permissions.disableBypassPermissionsMode` to disable bypass when that policy applies.")
+        explanation += f" {context}"
     elif claude:
         advice += " " + CLAUDE_BYPASS_CONTROL
     if len(matches) > 1:
         risk["related_entries"] = [identifier for identifier, _, _ in matches[1:]]
-    title = "This source requests a checks-off launch." if context else PROJECT_LAUNCH.explanation
-    risk.update(title=title, explanation=explanation, advice=advice,
-                _launch_context=context, _launch_heading=heading, _launch_reference_note=facts["launch_reference_note"],
-                _launch_flags=", ".join(flags),
-                _launch_repairs=". ".join(repairs), _claude_launch=claude and not user_bypass_disabled)
+    risk.update(title=heading, explanation=explanation, advice=advice,
+                _launch_context=context, _launch_flags=", ".join(flags),
+                _launch_repairs=repair, _claude_launch=claude and not bypass_disabled,
+                _managed_launch=claude and managed_bypass_path is not None)
 
 
 def recipe_lines(text, gaps):

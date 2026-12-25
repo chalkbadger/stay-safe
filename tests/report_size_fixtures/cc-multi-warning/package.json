@@ -1,0 +1,6 @@
+{
+  "scripts": {
+    "first": "claude --dangerously-skip-permissions --permission-mode=bypassPermissions -p example",
+    "second": "claude --dangerously-skip-permissions -p example"
+  }
+}

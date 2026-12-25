@@ -17,6 +17,7 @@ FIXTURE_EXIT_STATUS = {
     "cc-discovery": 2,
     "cc-hooks-mcp.json": 2,
     "cc-http-hook-allowlist.json": 2,
+    "cc-multi-warning": 2,
     "cc-pretool-hooks.json": 0,
     "codex-default.toml": 2,
     "codex-profile.toml": 2,
@@ -177,10 +178,14 @@ class FormatTests(ConfigCase):
 
     # Why: #1381
     def test_all_exported_fixture_finding_sentences_appear_in_markdown(self):
-        for name, markdown, json_risks, sarif_risks, shared in self.fixture_findings():
+        for name, markdown, json_risks, sarif_risks, (shared, numbered) in self.fixture_findings():
             for key, blocks in markdown.items():
                 (title, block), = blocks
                 visible = set(finding_sentences(f"{title}\n{block}"))
+                bypass_control = ('An administrator can set permissions.disableBypassPermissionsMode to "disable" in '
+                                  "managed settings to turn off Claude Code's bypass mode.")
+                for target in re.findall(r"\[(?:launch|bypass) guidance\]\(#(?:claude-code-)?finding-(\d+)\)", block):
+                    visible.update({bypass_control}.intersection(finding_sentences(numbered[target])))
                 for fmt, exported in (("json", json_risks[key]), ("sarif", sarif_risks[key])):
                     with self.subTest(fixture=name, finding=key, format=fmt):
                         missing = set(finding_sentences(exported)) - visible
@@ -279,14 +284,28 @@ class FormatTests(ConfigCase):
         markdown = findings(without_rule_links(outputs["markdown"]))
         json_findings = json.loads(outputs["json"])["risks"]
         sarif_results = json.loads(outputs["sarif"])["runs"][0]["results"]
-        json_risks = {(risk["rule"], risk["entry"]): "\n".join(filter(None, (risk.get("title"), risk["explanation"])))
-                      for risk in json_findings}
+        json_risks = {
+            (risk["rule"], risk["entry"]): "\n".join(filter(None, (risk.get("title"), risk["explanation"],
+                                                                   risk.get("state_note"))))
+            for risk in json_findings
+        }
         sarif_risks = {(risk["ruleId"], risk["locations"][0]["logicalLocations"][0]["fullyQualifiedName"]):
                        risk["message"]["text"] for risk in sarif_results}
         self.assertEqual(sum(sum(blocks.values()) for blocks in markdown.values()), len(markdown), name)
         self.assertEqual(len(json_findings), len(json_risks), name)
         self.assertEqual(len(sarif_results), len(sarif_risks), name)
-        self.assertEqual(markdown.keys(), json_risks.keys(), name)
-        self.assertEqual(markdown.keys(), sarif_risks.keys(), name)
+        grouped = set()
+        if name == "cc-multi-warning":
+            for server in ("git-image", "git-package"):
+                entry = f"mcp-1:mcpServers.{server}"
+                key = ("mcp_read_only_warning", entry)
+                grouped.add(key)
+                (_, block), = markdown["configured_program", entry]
+                self.assertIn(json_risks[key], sarif_risks[key])
+                self.assertTrue(set(finding_sentences(json_risks[key])) <= set(finding_sentences(block)))
+        self.assertEqual(markdown.keys() | grouped, json_risks.keys(), name)
+        self.assertEqual(markdown.keys() | grouped, sarif_risks.keys(), name)
         overview = outputs["markdown"].split("\n### ", 1)[0]
-        return markdown, json_risks, sarif_risks, set(finding_sentences(overview))
+        numbered = dict(re.findall(r"(?ms)^### (?:Claude Code finding|Finding) (\d+)\n(.*?)(?=^#{1,3} |\Z)",
+                                   outputs["markdown"]))
+        return markdown, json_risks, sarif_risks, (set(finding_sentences(overview)), numbered)

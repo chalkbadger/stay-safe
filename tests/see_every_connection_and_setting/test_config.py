@@ -11,7 +11,7 @@ FIXTURE = Path(__file__).with_name("known.toml")
 
 
 def other_risks(report):
-    return [risk for risk in report["risks"] if risk["rule"] != "legacy_sandbox_credential_reads"]
+    return [risk for risk in report["risks"] if risk["rule"] not in {"legacy_sandbox_credential_reads", "codex_ai_approval_reviewer"}]
 
 
 class CatalogTests(ConfigCase):
@@ -264,7 +264,7 @@ approval_mode="approve"
     def test_named_permissions_do_not_use_legacy_sandbox_as_effective_policy(self):
         path = self.config('approval_policy="on-request"\nsandbox_mode="danger-full-access"\ndefault_permissions=":read-only"')
         report = inspect([path])
-        self.assertEqual([r["rule"] for r in report["risks"]], ["environment_inheritance"])
+        self.assertEqual([r["rule"] for r in report["risks"]], ["codex_ai_approval_reviewer", "environment_inheritance"])
         self.assertIn("Named permission profiles are outside reader coverage", " ".join(report["inspection_gaps"]))
         self.assertIn("default_permissions and sandbox_mode conflict", " ".join(report["inspection_gaps"]))
         definitions = inspect([self.config('approval_policy="on-request"\nsandbox_mode="danger-full-access"\n[permissions.example]\nextends=":read-only"')])
