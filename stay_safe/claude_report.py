@@ -1,4 +1,5 @@
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -877,6 +878,9 @@ def markdown(report, files=None):
             f"*Rule {rule} · {kind} "
             f"`{risk['entry']}` = `{'; '.join(risk['configured_evidence'])}`*"]))
     overview = []
+    title_counts = {}
+    for title in titles:
+        title_counts[title] = title_counts.get(title, 0) + 1
     invalid_program = any(risk["rule"] == "configured_program" and
                           any(record["invalid"] for record in report.get("_hooks", {}).get(risk["entry"], {}).get("handlers", []))
                           for risk in risks)
@@ -896,12 +900,17 @@ def markdown(report, files=None):
                     other["rule"] in ("network_access", ALLOWED_DOMAINS.id) for other in risks) else "Connected tools")
             overview += [f"**{label}**", ""]
         status = " " + risk["state_note"] if "state_note" in risk else ""
-        overview.append(f"{number}. [{title}](#{finding_target(number)}){status}")
+        label = ""
+        if multiple_settings and (title_counts[title] > 1 or re.search(r"\bThis file\b", title)):
+            source = risk["entry"].partition(":")[0]
+            label = f" In `{files.get(source, source)}`."
+        overview.append(f"{number}. [{title}](#{finding_target(number)}){label}{status}")
     if risks:
         overview.append("")
         lines[after_counts:after_counts] = ["## What Claude can do without asking you", "",
-                                            *conditions.opening(files, multiple_settings, sandbox_paragraphs,
-                                                                report["catalog"], sandbox_edit_source),
+                                            *conditions.opening(files, settings, sandbox_paragraphs,
+                                                                report["catalog"], sandbox_edit_source,
+                                                                selected=report.get("_discovered") is False),
                                             *overview,
                                             *change_lines]
     if gaps:
