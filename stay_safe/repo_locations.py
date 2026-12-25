@@ -1,7 +1,7 @@
 import hashlib
 
 
-def index_entries(index, wanted, fold=False, sparse=False):
+def index_entries(index, wanted, sparse=False):
     version = int.from_bytes(index[4:8], "big")
     if index[:4] != b"DIRC" or version not in (2, 3, 4):
         raise ValueError
@@ -43,7 +43,7 @@ def index_entries(index, wanted, fold=False, sparse=False):
         pos = nul + 1
         if version < 4:
             pos += (start - pos) % 8
-        if (previous.lower() if fold else previous) in wanted:
+        if previous in wanted:
             tracked[previous] = (mode, flags, extended, blob_id)
     while pos < end:
         extension = index[pos:pos + 4]

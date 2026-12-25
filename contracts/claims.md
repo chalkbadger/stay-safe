@@ -145,7 +145,11 @@ Tests: [test_codex_home_selection.py](../tests/check_every_installed_agent/test_
 Tests: [test_local_settings.py](../tests/check_every_installed_agent/test_local_settings.py)
 
 - Copies in my Git subfolder and at the repository root are both listed as unread. <!-- test_local_settings.py::test_subfolder_discovery_names_both_root_and_starting_copies -->
+- A repository-root copy is enough for discovery to select Claude Code. <!-- test_local_settings.py::test_subfolder_discovery_names_both_root_and_starting_copies -->
+- When the repository root holds the only unread copy, my report links to the manual Git checks. <!-- test_local_settings.py::test_subfolder_discovery_names_both_root_and_starting_copies -->
+- My Markdown and SARIF reports link to the manual Git checks once when they name two unread copies. <!-- test_local_settings.py::test_subfolder_discovery_names_both_root_and_starting_copies -->
 - In a linked worktree, the main checkout's copy is listed as unread. <!-- test_local_settings.py::test_worktree_discovery_reports_the_unread_main_checkout_file_privately -->
+- My linked worktree report links to the manual Git checks for the main checkout's copy. <!-- test_local_settings.py::test_worktree_discovery_reports_the_unread_main_checkout_file_privately -->
 - Every report format says "main checkout" instead of my private folder names. <!-- test_local_settings.py::test_worktree_discovery_reports_the_unread_main_checkout_file_privately -->
 - If `.git` points to a missing directory, I'm warned the file's location couldn't be checked. <!-- test_local_settings.py::test_uncertain_location_keeps_the_starting_copy_visible -->
 - With a broken `.git` file, my starting folder's copy is still listed as unread. <!-- test_local_settings.py::test_uncertain_location_keeps_the_starting_copy_visible -->
@@ -169,6 +173,13 @@ Tests: [test_inspected_setup.py](../tests/nothing_in_my_setup_changes/test_inspe
 - Scanning a Codex settings or rules file, with or without `--save`, leaves it unchanged. <!-- test_inspected_setup.py::test_inspection_leaves_inspected_files_unchanged_and_adds_no_files -->
 - Before my first saved report, `python3 -B -m stay_safe` without `--save` writes nothing. <!-- test_save.py::test_without_save_nothing_is_written_and_with_save_only_the_report_is_added_or_replaced -->
 - Scanning again without `--save` leaves my saved report unchanged. <!-- test_save.py::test_plain_scan_preserves_an_existing_saved_report -->
+
+### Claude Code local settings
+Tests: [test_unread_claude_settings.py](../tests/nothing_in_my_setup_changes/test_unread_claude_settings.py)
+
+- Scanning my repository leaves it unchanged and opens neither the local settings nor Git's ignore files. <!-- test_unread_claude_settings.py::test_ordinary_reports_leave_settings_unopened_and_the_repository_unchanged -->
+- Scanning my repository starts no program to check the local settings copy. <!-- test_unread_claude_settings.py::test_ordinary_reports_leave_settings_unopened_and_the_repository_unchanged -->
+- The manual Git commands in Usage check tracking first and leave the filesystem monitor disabled. <!-- test_unread_claude_settings.py::test_usage_status_checks_run_with_the_configured_filesystem_monitor_disabled -->
 
 ### Saving the report with `--save`
 Tests: [test_save.py](../tests/nothing_in_my_setup_changes/test_save.py), [test_page.py](../tests/nothing_in_my_setup_changes/test_page.py)
@@ -552,23 +563,6 @@ Tests: [test_claude_auto_memory.py](../tests/see_every_connection_and_setting/te
 - When I select a settings file, I see its environment switch independently of the scanner's environment. <!-- test_claude_auto_memory.py::test_selected_settings_keep_the_files_switch_and_ignore_the_scanners_environment -->
 - The full scope guide explains how to select the local file. The JSON scope includes that hint when discovery finds the file, and omits it when I select the file. <!-- test_claude_auto_memory.py::test_local_file_hint_appears_when_discovery_leaves_that_file_unchecked -->
 
-### Keep local Claude Code settings out of commits
-Tests: [test_git_status.py](../tests/see_every_connection_and_setting/test_git_status.py)
-
-- If I stage my local settings before ignoring them, Git still tracks the file. <!-- test_git_status.py::test_ignore_before_staging_and_ignore_after_staging -->
-- With an ignore rule added before staging, the report says Git ignores the file. <!-- test_git_status.py::test_ignore_before_staging_and_ignore_after_staging -->
-- When my repository overrides a global ignore rule, the report follows the rule Git applies. <!-- test_git_status.py::test_global_repository_and_nearer_rules_follow_git -->
-- Copies in my starting folder and repository root each get their own Git status. <!-- test_git_status.py::test_separate_starting_folder_and_repository_root -->
-- Staging local settings in a linked worktree marks only that worktree's copy as tracked. <!-- test_git_status.py::test_linked_and_main_checkouts_have_separate_indexes -->
-- An unreadable index or ignore file gives me a Git command to run myself. <!-- test_git_status.py::test_unknown_index_and_ignore_information_give_read_only_checks -->
-- After a nearer rule allows the file, the suggested ignore edit makes Git ignore it. <!-- test_git_status.py::test_recommended_rule_wins_over_an_existing_nearer_negation -->
-- Pointing Git's ignore file at my local settings leaves them unopened and unchanged. <!-- test_git_status.py::test_ordinary_reports_leave_settings_unopened_and_the_repository_unchanged -->
-- An ignored `**/.claude/settings.local.json` covers both the root and nested copies. <!-- test_git_status.py::test_leading_globstar_covers_root_and_nested_files_until_a_nearer_rule_wins -->
-- An ignore file kept only in the index with skip-worktree gives me a Git check. <!-- test_git_status.py::test_absent_skip_worktree_ignore_file_leaves_the_ignore_result_unknown -->
-- An invalid Git configuration stops the report from saying whether Git ignores my file. <!-- test_git_status.py::test_malformed_unrelated_git_setting_withholds_both_assurances_until_repaired -->
-- A Git setting stay-safe can't interpret gives a note that it couldn't check the configuration. <!-- test_git_status.py::test_worktree_config_and_invalid_core_options_do_not_promise_the_wrong_git_status -->
-- The suggested Git checks run without starting my configured filesystem monitor. <!-- test_git_status.py::test_printed_status_checks_run_with_the_configured_filesystem_monitor_disabled -->
-
 ## [each_risk_shows_its_cause] Each warning identifies the setting and evidence behind it.
 Issue: https://github.com/chalkbadger/stay-safe/issues/13
 Tests: [tests/each_risk_shows_its_cause/](../tests/each_risk_shows_its_cause/)
@@ -789,6 +783,13 @@ Tests: [test_claude_trust_advice.py](../tests/findings_say_what_to_do/test_claud
 ## [understand_inspection_limits] I can tell what the report establishes and what needs further checking.
 Issue: https://github.com/chalkbadger/stay-safe/issues/97
 Tests: [tests/understand_inspection_limits/](../tests/understand_inspection_limits/)
+
+### Unread Claude Code local settings
+Tests: [test_unread_claude_settings.py](../tests/understand_inspection_limits/test_unread_claude_settings.py)
+
+- I see the same unread-copy notice with exit status 2 as the copy's Git status changes. <!-- test_unread_claude_settings.py::test_the_unread_copy_report_is_the_same_whether_eligible_ignored_or_tracked -->
+- My Markdown, JSON and SARIF reports link to the manual Git checks for the unread copy in my starting folder. <!-- test_unread_claude_settings.py::test_the_unread_copy_report_is_the_same_whether_eligible_ignored_or_tracked -->
+- The JSON scope gives me one command to inspect the unread copy in my starting folder. <!-- test_unread_claude_settings.py::test_the_unread_copy_report_is_the_same_whether_eligible_ignored_or_tracked -->
 
 ### What scripts started in auto mode do
 Tests: [test_auto_script_gap.py](../tests/understand_inspection_limits/test_auto_script_gap.py)

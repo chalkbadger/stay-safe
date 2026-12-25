@@ -30,8 +30,8 @@ from pathlib import Path
 from .claude_report_connections import MCP_DECISION, MCP_SERVER_PATTERNS, MCP_TOGGLE, WORDS
 from .claude_report_context import (
     ALLOW_READ_REPAIR, ALLOW_WRITE_REPAIR, AUTO_START, BUILT_IN_MODE, CHECK_MODE, DATABASE_COMMAND_SCOPE,
-    DATABASE_MCP_SCOPE, from_mcp_file, GIT_LOCAL_GAPS, LOCAL_GAPS, LOCAL_LOCATION_GAP,
-    MISSING_FILE_AUTO, PROJECT_FOLDER_GAP, PROJECT_LOCAL_GAP, ROOT_LOCAL_GAPS, series,
+    DATABASE_MCP_SCOPE, from_mcp_file, LOCAL_GAPS, LOCAL_LOCATION_GAP,
+    MISSING_FILE_AUTO, PROJECT_FOLDER_GAP, PROJECT_LOCAL_GAP, ROOT_LOCAL_GAPS, series, STARTING_FOLDER,
 )
 from .claude_report_hooks import SELECTED_WORM_GAP, SELECTED_WORM_STEP
 from .claude_report_permissions import ENV_LINES, flag_winner
@@ -158,10 +158,11 @@ GAPS = {
         CREATE_USER_SETTINGS),
     PROJECT_LOCAL_GAP: (
         "**Not checked: `.claude/settings.local.json`.** This project-local file can override the user and "
-        "shared project settings.",
+        f"shared project settings. Stay-safe left the copy in the {STARTING_FOLDER} unread.",
         "Check the project-local file before relying on the settings listed here."),
-    **{message: (f"**Not checked: `.claude/settings.local.json` at the {place}.** This local file can override "
-                 "the user and shared project settings.",
+    **{message: ("**Not checked: local settings.** The contents of "
+                 f"`.claude/settings.local.json` at the {place} were not inspected. "
+                 "This local file can override the user and shared project settings.",
                  f"Check the local file at the {place} before relying on the settings listed here.")
        for place, message in ROOT_LOCAL_GAPS.items()},
     LOCAL_LOCATION_GAP: (
@@ -704,7 +705,7 @@ def gap(text, files, entries, gaps):
     label = files.get(source) if source is not None and from_mcp_file(source) else None
     if label and message.replace(label, MCP_FILE, 1) in (MCP_UNREAD, MCP_NOT_AN_OBJECT):
         message = message.replace(label, MCP_FILE, 1)
-    lead_step = GIT_LOCAL_GAPS.get(message) or GAPS.get(message)
+    lead_step = GAPS.get(message)
     startup_key = next((key for key in STARTUP_KEYS if message == STARTUP_INVALID.format(key)), None)
     if startup_key is not None:
         lead_step = (f"**Not checked: `{startup_key}`.** {message}",

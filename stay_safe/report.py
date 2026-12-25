@@ -2546,6 +2546,8 @@ def sarif_run(report):
     notes = report.get("gap_notes", {})
     notifications = [{"level": "warning", "message": {"text": gap + (" " + notes[gap] if gap in notes else "")}}
                      for gap in report["inspection_gaps"]]
+    if advice := report.get("_local_copy_advice"):
+        notifications.append({"level": "note", "message": {"text": advice["text"]}})
     if note := report.get("project_settings_note"):
         notifications.append({"level": "note", "message": {"text": note["message"]}})
     for entry in report["catalog"]:

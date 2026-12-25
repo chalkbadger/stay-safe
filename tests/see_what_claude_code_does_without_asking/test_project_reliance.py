@@ -412,6 +412,7 @@ finally:
                 self.assert_absent(report, markdown)
                 self.assertTrue(report["inspection_gaps"])
 
+    # Why: #618
     def test_an_unread_local_settings_file_removes_the_statement(self):
         local = {"plan mode": {"permissions": {"defaultMode": "plan"}},
                  "deny rule": {"permissions": {"deny": ["Bash(touch *)"]}},
@@ -425,8 +426,8 @@ finally:
                 report, markdown = self.scan(home, folder)
                 self.bypass(report)
                 self.assert_absent(report, markdown)
-                self.assertIn(".claude/settings.local.json is present and was not inspected. It can override "
-                              "settings in the user and shared project files.", report["inspection_gaps"])
+                self.assertIn("In the starting folder, .claude/settings.local.json is present and was not inspected. "
+                              "It can override settings in the user and shared project files.", report["inspection_gaps"])
 
     def test_a_rejected_server_is_not_said_to_start(self):
         user = {**BYPASS, "disabledMcpjsonServers": ["demo"]}
