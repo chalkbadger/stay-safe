@@ -1,4 +1,5 @@
 from contextlib import contextmanager
+from functools import cache
 import json
 import os
 from pathlib import Path
@@ -239,6 +240,17 @@ def copy_checkout(destination):
 
 def fixture_pythonpath(source=ROOT):
     return os.pathsep.join(map(str, (ROOT / "tests" / "fixture_site", source)))
+
+
+@cache
+def scan_bytecode_cache(module_name):
+    cache_dir = tempfile.TemporaryDirectory(prefix=f"stay-safe-{module_name.rsplit('.', 1)[-1]}-")
+    warm_imports = "import sys; sys.path.append(sys.argv[1]); import unittest.mock; import stay_safe.cli"
+    subprocess.run(
+        [sys.executable, "-I", "-S", "-X", f"pycache_prefix={cache_dir.name}", "-c", warm_imports, str(ROOT)],
+        cwd=cache_dir.name, check=True,
+    )
+    return cache_dir
 
 
 def run_checkout(checkout, *args, cwd, env=None, user=None):
