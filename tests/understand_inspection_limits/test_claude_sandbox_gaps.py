@@ -17,6 +17,7 @@ class ClaudeSandboxGapTests(ConfigCase):
         malformed = "**Not checked: `sandbox.filesystem.denyRead`.** It needs a list of paths."
         for filesystem, expected, status in (
             ({"denyRead": ["~/.ssh"]}, None, 0),
+            ({"denyRead": ["~/.ssh", 42]}, generic, 2),
             ({"denyRead": ["~/.ssh"], "futureField": True}, generic, 2),
             ({"denyRead": "private-deny-read-value"}, malformed, 2),
         ):

@@ -2186,7 +2186,9 @@ class SettingsReader(Reader):
                 self.gap(SANDBOX_FILESYSTEM_OBJECT)
                 other_fields.remove("filesystem")
             elif filesystem.keys() == {"denyRead"}:
-                other_fields.remove("filesystem")
+                deny_read = filesystem["denyRead"]
+                if not isinstance(deny_read, list) or text_list(deny_read):
+                    other_fields.remove("filesystem")
         credentials = value.get("credentials")
         if isinstance(credentials, dict) and credentials.keys() <= {"files"}:
             other_fields.discard("credentials")
