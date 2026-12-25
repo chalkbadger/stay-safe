@@ -142,8 +142,8 @@ class ClaudeLauncherTests(ConfigCase):
                 markdown, _ = fixture.scan()
                 self.assertIn(note, markdown.stdout)
                 self.assertNotIn("Check your Claude Code version", markdown.stdout)
-                selected, _ = fixture.scan("--config", str(settings), "--format", "json")
-                self.assertEqual(selected.returncode, 2, selected.stderr)
+                selected, audit = fixture.scan("--config", str(settings), "--format", "json")
+                self.assertEqual((selected.returncode, audit), (0, {"started": [], "status": 2}), selected.stderr)
                 self.assertTrue(any("v2.1.324" in gap for gap in json.loads(selected.stdout)["inspection_gaps"]))
 
         settings.write_text(json.dumps({"permissions": {"defaultMode": "default"},

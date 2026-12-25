@@ -60,3 +60,24 @@ class ClaudeUpgradeAdvice(ConfigCase):
                 self.assertEqual(run.stdout.count("Update Claude Code"), 1)
                 self.assertIn("Update Claude Code to `2.1.129` or later.", run.stdout)
                 self.assertNotIn(f"`{BLOCK}` stops the call instead", run.stdout)
+
+    # Why: #1495
+    def test_hook_edit_gets_an_upgrade_target_until_the_launcher_supports_it(self):
+        fixture = NativeLauncherFixture(self.root)
+        settings = fixture.home / ".claude/settings.json"
+        settings.write_text(json.dumps({
+            "permissions": {"defaultMode": "default"},
+            "hooks": {"PreToolUse": [{"hooks": [{"type": "http", "url": "https://example.invalid/check"}]}]},
+        }), encoding="utf-8")
+        for version, needs_upgrade in (("2.1.294", True), ("2.1.295", False)):
+            with self.subTest(version=version):
+                fixture.point_to(fixture.executable(fixture.versions / version))
+                run, audit = fixture.scan()
+                self.assertEqual((run.returncode, run.stderr, audit), (0, "", {"started": [], "status": 0}))
+                self.assertIn(f'To block it instead, set `{BLOCK}`.', run.stdout)
+                self.assertEqual(run.stdout.count("Update Claude Code to `2.1.295` or later."), int(needs_upgrade))
+                raw, _ = fixture.scan("--format", "json")
+                report = json.loads(raw.stdout)
+                self.assert_no_finding(report, RULE)
+                self.assertEqual(any("Update Claude Code to `2.1.295` or later." in note for note in report["scope"]),
+                                 needs_upgrade)
