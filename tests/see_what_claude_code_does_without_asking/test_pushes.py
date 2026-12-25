@@ -13,6 +13,9 @@ ASK = "`Bash(git push *)`"
 PR_ASK = "`Bash(gh pr create *)`"
 MERGE_ASK = "Bash(gh pr merge *)"
 RELEASE_ASK = "Bash(gh release create *)"
+MERGE_AND_RELEASE_DECISION = (
+    "In auto mode, a classifier can approve `gh pr merge` or `gh release create` without asking."
+)
 RELEASE_DECISION = "a classifier, not you, decides whether Claude can publish a release"
 COVERING = ("Bash", "Bash(*)")
 PUSH_COVERING = ("Bash(git push *)", "Bash(git push:*)", "Bash(git *)", "Bash(git:*)")
@@ -36,7 +39,7 @@ class Pushes(ConfigCase):
         self.assertIn("open pull requests or try merging them", risk["title"])
         self.assertEqual(risk["incidents"], ["I67", "I64"])
 
-    # Why: #1056
+    # Why: #1056, #1422
     def test_auto_mode_shows_the_release_decision_and_ask_rule_in_each_format(self):
         report = self.selected(AUTO)
         for output in ("markdown", "plain", "html", "json", "sarif"):
@@ -49,9 +52,24 @@ class Pushes(ConfigCase):
                 elif output == "json":
                     risk, = self.pushes(json.loads(text))
                     text = risk["explanation"] + " " + risk["advice"]
-                self.assertIn(RELEASE_DECISION, text)
+                self.assertIn(MERGE_AND_RELEASE_DECISION, text)
                 self.assertIn(RELEASE_ASK, text)
                 self.assertNotIn(",,", text)
+
+    # Why: #1422
+    def test_github_ask_limit_names_only_uncovered_actions_once(self):
+        actions = ((PR_ASK.strip("`"), "opening pull requests"),
+                   (MERGE_ASK, "merging pull requests"),
+                   (RELEASE_ASK, "publishing releases"))
+        for covered in (None, *[rule for rule, _ in actions]):
+            with self.subTest(covered=covered):
+                rules = [PUSH_COVERING[0]] + ([covered] if covered else [])
+                risk, = self.pushes(self.selected({"permissions": {"defaultMode": "auto", "ask": rules}}))
+                advice = risk["advice"]
+                self.assertEqual(advice.count("such as with `gh api` or from a script"), 1)
+                for rule, action in actions:
+                    self.assertEqual(rule in advice, rule != covered)
+                    self.assertEqual(action in advice, rule != covered)
 
     # Why: #1218, #1249
     def test_push_and_release_title_and_body_in_markdown(self):
@@ -73,8 +91,7 @@ class Pushes(ConfigCase):
                 consequence = ("open pull requests" if rules == [PUSH_COVERING[0]] else
                                push if rules == [PR_COVERING[0]] else f"{push} and open pull requests")
                 lead = (f"Claude can {consequence} in your working repository without asking. "
-                        "In auto mode, a classifier can approve `gh pr merge` without asking. Merging changes the shared branch. "
-                        f"In auto mode, {RELEASE_DECISION}.")
+                        f"{MERGE_AND_RELEASE_DECISION} Merging changes the shared branch.")
                 self.assertIn(f"\n{lead} A push or a pull request publishes commits where others can "
                               "pull, review, merge or deploy them before you've seen them.\n", markdown)
 
@@ -134,6 +151,7 @@ class Pushes(ConfigCase):
                         self.assertIn(ASK, risk["advice"])
                         self.assertEqual(PR_ASK in risk["advice"], rule not in ("Bash(gh *)", "Bash(gh:*)"))
                         self.assertNotIn(RELEASE_DECISION, risk["explanation"])
+                        self.assertNotIn("`gh release create`", risk["explanation"])
                         self.assertNotIn(RELEASE_ASK, risk["advice"])
                     permissions[key].extend((PUSH_COVERING[0], PR_COVERING[0], MERGE_ASK))
                     self.assertEqual(self.pushes(self.selected({"permissions": permissions})), [])
@@ -226,8 +244,7 @@ class Pushes(ConfigCase):
 
         title = "Claude can push to any branch (including the default branch), open pull requests or try merging them and try publishing releases."
         push = ("Claude can push and open pull requests in your working repository without asking. "
-                "In auto mode, a classifier can approve `gh pr merge` without asking. Merging changes the shared branch. "
-                "In auto mode, a classifier, not you, decides whether Claude can publish a release. "
+                f"{MERGE_AND_RELEASE_DECISION} Merging changes the shared branch. "
                 "A push or a pull request publishes commits where others can pull, review, merge or deploy them "
                 "before you've seen them.")
         mode = "In auto mode, a classifier, not you, approves Bash commands."
@@ -235,9 +252,8 @@ class Pushes(ConfigCase):
             "Add `Bash(git push *)`, `Bash(gh pr create *)`, `Bash(gh pr merge *)` and `Bash(gh release create *)` to `permissions.ask` so "
             "Claude Code asks before each push, each new pull request, each pull request merge and each release. Bash rules match the command "
             "as written, so a push written another way, such as `git -C <folder> push`, or run from a script or a git "
-            "alias, a pull request opened another way, such as with `gh api` or from a script, a pull request merged "
-            "another way, such as with `gh api` or from a script, or a release published "
-            "another way, such as with `gh api` or from a script, won't trigger the prompt.")
+            "alias, or opening pull requests, merging pull requests or publishing releases another way, "
+            "such as with `gh api` or from a script, won't trigger the prompt.")
         protected = {"sandbox": {"enabled": True, "allowUnsandboxedCommands": False, "failIfUnavailable": True},
                      "disableAutoMode": "disable"}
         for snapshots, source in ((({}, protected), "settings-1"), ((protected, {}), "settings-2")):
