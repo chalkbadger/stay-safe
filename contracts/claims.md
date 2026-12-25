@@ -1504,7 +1504,10 @@ Tests: [test_shared_writes.py](../tests/see_what_claude_code_does_without_asking
 - When an ask or deny rule covers `gh pr merge`, I see that the push advice leaves out the merge rule. <!-- test_shared_writes.py::test_recognized_ask_or_deny_removes_merge_advice -->
 - When I copy the printed Bash rules into `permissions.ask`, the push finding clears with or without configured MCP servers. <!-- test_shared_writes.py::test_printed_bash_ask_rules_clear_the_finding_with_or_without_servers -->
 - When I scan auto mode with configured MCP servers, setup gives one exact-tool ask example beside the server listing. <!-- test_shared_writes.py::test_auto_mode_mcp_setup_names_an_exact_tool_ask_once -->
-- I copy the exact ask example for a listed MCP server and the auto-mode gap stays as it was. Unsupported rules still have a gap. <!-- test_shared_writes.py::test_copying_the_mcp_ask_example_preserves_existing_gaps_and_setup_tip -->
+- I copy the exact ask example for a listed MCP server and the auto-mode gap stays as it was. <!-- test_shared_writes.py::test_copying_the_mcp_ask_example_preserves_existing_gaps_and_setup_tip -->
+- I still see the general MCP ask tip after adding the example. <!-- test_shared_writes.py::test_copying_the_mcp_ask_example_preserves_existing_gaps_and_setup_tip -->
+- Unsupported MCP ask rules still have a gap. <!-- test_shared_writes.py::test_copying_the_mcp_ask_example_preserves_existing_gaps_and_setup_tip -->
+- An exact MCP deny rule for a listed server still has a gap. <!-- test_shared_writes.py::test_copying_the_mcp_ask_example_preserves_existing_gaps_and_setup_tip -->
 - The merge title says Claude can try merging, and the explanation says what the classifier can approve. <!-- test_shared_writes.py::test_merge_title_qualifies_only_the_classifier_gated_action -->
 
 ### Where Claude Code cloud sessions apply hooks and permission rules
@@ -2649,6 +2652,7 @@ Tests: [test_claude_program_risks.py](../tests/see_what_my_hooks_can_do/test_cla
 - `true` in one `--config` file doesn't turn off a hook in another. <!-- test_claude_program_risks.py::test_explicit_files_keep_their_own_disable_flag -->
 - An MCP tool hook is a gap only while it can run. <!-- test_claude_program_risks.py::test_an_mcp_tool_hook_is_a_gap_only_while_it_can_run -->
 - Beside a working hook, the MCP gap tells me which hook Claude Code skipped. <!-- test_claude_program_risks.py::test_an_mcp_hook_gap_distinguishes_skipped_uncertain_and_working_handlers -->
+- When discovery finds mixed HTTP hooks turned off, I see both hook lines under one disabled summary. <!-- test_claude_program_risks.py::test_setup_gives_each_mixed_http_hook_its_own_line -->
 - In a selected file with mixed HTTP hooks turned off, I see each hook on its own line with its details and one disabled summary. <!-- test_claude_program_risks.py::test_selected_disabled_mixed_http_hooks_keep_both_list_items -->
 
 ### Hook types each Claude Code event supports

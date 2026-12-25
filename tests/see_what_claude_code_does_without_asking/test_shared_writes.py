@@ -129,8 +129,8 @@ class SharedWrites(ConfigCase):
         }), encoding="utf-8")
         settings = home / ".claude" / "settings.json"
 
-        def scan(*rules, output="json"):
-            settings.write_text(json.dumps({"permissions": {"defaultMode": "auto", "ask": rules}}),
+        def scan(*rules, deny=(), output="json"):
+            settings.write_text(json.dumps({"permissions": {"defaultMode": "auto", "ask": rules, "deny": deny}}),
                                 encoding="utf-8")
             run = run_home(home, "--agent", "claude", "--format", output, cwd=project)
             self.assertEqual(run.returncode, 2, run.stderr)
@@ -154,8 +154,12 @@ class SharedWrites(ConfigCase):
         self.assertIn("MCP server `github`", setup_after)
 
         for unsupported in ("mcp__other__merge_pull_request", "mcp__github__*", "mcp__github__",
-                            "mcp__github__merge_pull_request(*)"):
+                            "mcp__github__merge_pull_request(*)", "mcp__github__merge.pull"):
             with self.subTest(rule=unsupported):
                 self.assertCountEqual(json.loads(scan(*rules, unsupported))["inspection_gaps"], [
                     *gaps, "settings-1: Rule 7 in permissions.ask was not checked.",
                 ])
+
+        self.assertCountEqual(json.loads(scan(*rules, deny=[rule]))["inspection_gaps"], [
+            *gaps, "settings-1: Rule 1 in permissions.deny was not checked.",
+        ])

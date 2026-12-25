@@ -469,7 +469,7 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
                 self.assertEqual(sum(gap.startswith("allowedHttpHookUrls blocks") for gap in report["inspection_gaps"]), 1)
                 self.assertNotIn("seed-", run.stdout)
 
-    # Why: #1408
+    # Why: #1421, #1408
     def test_setup_gives_each_mixed_http_hook_its_own_line(self):
         hooks = {"hooks": {"PostToolUse": [{"hooks": [
             {"type": "http", "url": "https://hooks.invalid/blocked"},
@@ -484,6 +484,15 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
         change, = [line for line in section(run.stdout, "Claude Code findings").splitlines()
                    if line.startswith("*Change it:*")]
         self.assertIn("remove hook 2 of matcher group 1 under `hooks.PostToolUse`", change)
+
+        home, folder = self.case("disabled-mixed-hook-positions", {**limits, **hooks, "disableAllHooks": True})
+        setup = section(run_home(home, cwd=folder).stdout, "Claude Code setup")
+        self.assertIn(
+            "- `hooks.http`: HTTP hook, address withheld, turned off by disableAllHooks in this file\n"
+            "  - PostToolUse: matcher group 1, hook 1; blocked by `allowedHttpHookUrls` in the settings checked\n"
+            "  - PostToolUse: matcher group 1, hook 2\n",
+            setup + "\n")
+        self.assertEqual(setup.count("turned off by disableAllHooks"), 1)
 
     # Why: #1421
     def test_selected_disabled_mixed_http_hooks_keep_both_list_items(self):
