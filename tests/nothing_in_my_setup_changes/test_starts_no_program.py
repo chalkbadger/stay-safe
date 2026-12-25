@@ -90,6 +90,21 @@ class StartsNoProgramTests(ConfigCase):
                       run.stdout)
         self.assertIn("Point the server only at repositories you trust.", run.stdout)
 
+    # Why: #1151
+    def test_default_scan_reports_git_docker_guidance_without_running_a_program_or_using_network(self):
+        self.require_no_system_folder()
+        home = agent_home(self.root, codex='approval_policy = "on-request"\nsandbox_mode = "read-only"\n'
+                          'shell_environment_policy.inherit = "none"\nfeatures.apps = false\n'
+                          '\n[mcp_servers.git]\ncommand = "docker"\n'
+                          'args = ["run", "docker.io/mcp/git"]\n',
+                          claude='{"permissions":{"defaultMode":"default"}}')
+        servers = {"git": {"command": "docker", "args": ["run", "mcp/git"]}}
+        (self.root / ".mcp.json").write_text(json.dumps({"mcpServers": servers}), encoding="utf-8")
+        run, record = trapped_run(ROOT, home, self.root, self.root / "git-docker-record.json", forbid_network=True)
+        self.assertEqual((run.returncode, run.stderr), (0, ""))
+        self.assertEqual(record, {"started": [], "status": 0})
+        self.assertEqual(run.stdout.count("every repository you mount into it is trusted."), 2)
+
     # Why: #937
     def test_selected_files_workspace_header_check_json_and_sarif_start_no_program(self):
         self.require_no_system_folder()

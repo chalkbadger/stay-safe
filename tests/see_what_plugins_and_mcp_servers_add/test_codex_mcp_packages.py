@@ -21,6 +21,9 @@ GIT_PACKAGE = "mcp-server-git"
 GIT_SECURITY_MODEL = ("https://github.com/modelcontextprotocol/servers/blob/"
                       "27190e142ff46b7795382ebdb54bff916d751726/src/git/README.md#security-model")
 GIT_ADVICE = "Point the server only at repositories you trust."
+GIT_DOCKER_MODEL = ('The published upstream security model says “every repository you mount into it is trusted.” '
+                    f"[Upstream security model]({GIT_SECURITY_MODEL}).")
+GIT_DOCKER_ADVICE = "Remove this MCP server's entry from the configuration file to clear this warning."
 
 BASE = ('approval_policy="on-request"\nsandbox_mode="read-only"\n'
         'shell_environment_policy.inherit="none"\nfeatures.apps=false\n')
@@ -53,8 +56,11 @@ class CodexMcpPackageTests(ConfigCase):
         home = agent_home(self.root, codex=config, claude=json.dumps(settings))
         if claude_servers is not None:
             (self.root / ".mcp.json").write_text(json.dumps({"mcpServers": claude_servers}), encoding="utf-8")
+        return self.scan_reports(home, both_agents=claude_servers is not None, exit_status=exit_status, options=options)
+
+    def scan_reports(self, home, *, both_agents, exit_status=0, options=()):
         outputs = []
-        for agent in ("codex", "claude") if claude_servers is not None else ("codex",):
+        for agent in ("codex", "claude") if both_agents else ("codex",):
             for fmt in ("markdown", "json"):
                 run = subprocess.run(
                     [sys.executable, "-B", "-c", OFFLINE_SCAN, "--agent", agent, "--format", fmt, *options],
@@ -559,6 +565,81 @@ class CodexMcpPackageTests(ConfigCase):
                         if name not in ("unpinned", "range"):
                             self.assertNotIn(selection, warning)
                         self.assertNotIn("or later", warning)
+
+    # Why: #1151
+    def test_git_docker_trust_guidance_matches_only_recognized_enabled_images(self):
+        images = {f"{registry}_{pin}": (f"{host}mcp/git", suffix)
+                  for registry, host in (("hub", ""), ("docker_io", "docker.io/"))
+                  for pin, suffix in (("bare", ""), ("tag", ":latest"), ("digest", f"@{DIGEST}"))}
+        commands = {name: ["run", "--rm", image + suffix] for name, (image, suffix) in images.items()}
+        commands.update({
+            "off": ["run", "mcp/git"],
+            "lookalike": ["run", "mcp/git-extra"],
+            "qualified_lookalike": ["run", "docker.io/mcp/git-extra"],
+            "other_registry": ["run", "example.invalid/mcp/git"],
+            "other_command": ["inspect", "mcp/git"],
+        })
+        codex_md, codex_json, claude_md, claude_json = self.reports(
+            {name: command_server("docker", *args) + ("enabled=false\n" if name == "off" else "")
+             for name, args in commands.items()},
+            claude_servers={name: {"command": "docker", "args": args} for name, args in commands.items()},
+            claude_disabled=("off",),
+        )
+        for agent, prefix, markdown, report, off in (
+            ("codex", "mcp_servers", codex_md, codex_json, ": off,"),
+            ("claude", "mcpServers", claude_md, claude_json, "disabledMcpjsonServers"),
+        ):
+            blocks = with_claude_finding_titles(markdown).split("\n\n---\n\n")
+            self.assertIn(off, self.setup_line(markdown, "off", agent))
+            for name in commands:
+                entry = f":{prefix}.{name}"
+                self.entry(report, name, agent)
+                warning_blocks = [block for block in blocks if f"{entry}`" in block and "mcp_read_only_warning" in block]
+                risks = [risk for risk in report["risks"]
+                         if risk["entry"].endswith(entry) and risk["rule"] == "mcp_read_only_warning"]
+                with self.subTest(agent=agent, server=name):
+                    if name not in images:
+                        self.assertEqual((warning_blocks, risks), ([], []))
+                        continue
+                    self.assertEqual((len(warning_blocks), len(risks)), (1, 1), "Expected one Docker trust warning")
+                    image, suffix = images[name]
+                    id_suffix = "@" + suffix[1:] if suffix.startswith(":") else suffix
+                    configured_id = f"docker:{image}{id_suffix}"
+                    self.assertEqual(self.entry(report, name, agent)["tool"]["id"], configured_id)
+                    self.assertIn(f"tool ID `{configured_id}`", self.setup_line(markdown, name, agent))
+                    headline = f"For the `{name}` MCP server, `{image}` is the configured image."
+                    self.assertEqual(risks[0]["explanation"], f"{headline} {GIT_DOCKER_MODEL}")
+                    self.assertEqual(risks[0]["advice"], GIT_DOCKER_ADVICE)
+                    self.assertIn(headline, warning_blocks[0])
+                    self.assertIn(GIT_DOCKER_MODEL, warning_blocks[0])
+                    self.assertIn(f"*What to do:* {GIT_DOCKER_ADVICE}", warning_blocks[0])
+
+    # Why: #1151
+    def test_removing_the_reported_git_docker_server_entry_clears_its_warning(self):
+        target = {"command": "docker", "args": ["run", "mcp/git"]}
+        keep = {"command": "docker", "args": ["run", "mcp/git:latest"]}
+        codex = {name: command_server(server["command"], *server["args"])
+                 for name, server in (("remove", target), ("keep", keep))}
+        claude = {"mcpServers": {"remove": target, "keep": keep}}
+        before = self.reports(codex, claude_servers=claude["mcpServers"])
+        for prefix, report in (("mcp_servers", before[1]), ("mcpServers", before[3])):
+            advice = [risk["advice"] for risk in report["risks"]
+                      if risk["entry"].endswith(f":{prefix}.remove") and risk["rule"] == "mcp_read_only_warning"]
+            self.assertEqual(advice, [GIT_DOCKER_ADVICE])
+        del codex["remove"]
+        del claude["mcpServers"]["remove"]
+        home = self.root / "home"
+        config = BASE + "".join(f"\n[mcp_servers.{name}]\n{server}" for name, server in codex.items())
+        (home / ".codex" / "config.toml").write_text(config, encoding="utf-8")
+        (self.root / ".mcp.json").write_text(json.dumps(claude), encoding="utf-8")
+        codex_md, codex_json, claude_md, claude_json = self.scan_reports(home, both_agents=True)
+        for prefix, markdown, report in (("mcp_servers", codex_md, codex_json), ("mcpServers", claude_md, claude_json)):
+            with self.subTest(agent=prefix):
+                entries = [risk["entry"].split(":")[-1] for risk in report["risks"]
+                           if risk["rule"] == "mcp_read_only_warning"]
+                self.assertEqual(entries, [f"{prefix}.keep"])
+                self.assertNotIn(f":{prefix}.remove`", markdown)
+                self.assertIn(GIT_DOCKER_MODEL, markdown)
 
     # Why: #1110
     def test_fixed_and_disabled_git_servers_keep_their_usual_reports(self):
