@@ -6,8 +6,6 @@ from tests.project_launch_support import CLAUDE_OPTION, DirectLaunchCase, SOURCE
 class DirectProjectScriptTests(DirectLaunchCase):
     # Why: #1351
     def test_project_scripts_show_location_and_repair_in_each_format(self):
-        # https://github.com/google-gemini/gemini-cli/blob/65067659da4db7a7f354379b7aa118b3cf2b749a/docs/cli/cli-reference.md#L58
-        # https://github.com/aws/amazon-q-developer-cli/blob/15cc8f3cd18c4272925ce1c7053268eedff1ea0a/crates/chat-cli/src/cli/chat/mod.rs#L240-L242
         cases = (
             ("codex", "package.json", json.dumps({"scripts": {SOURCE_MARKER:
                 "gemini OPTION " + SOURCE_MARKER}}).replace("OPTION", "{option}"), "Script 1",

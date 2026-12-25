@@ -163,6 +163,7 @@ the JSON report keeps its own order.
 | 2 | Command approvals and file access | `external_instruction_import` |
 | 2 | Command approvals and file access | `hidden_instruction_text` |
 | 2 | Command approvals and file access | `unreviewed_program_instruction` |
+| 2 | Command approvals and file access | `project_checks_off_launch` |
 | 2 | Command approvals and file access | `project_auto_memory_directory` |
 | 2 | Command approvals and file access | `auto_mode_peer_messages` |
 | 2 | Command approvals and file access | `sandbox_docker_socket` |
@@ -298,7 +299,7 @@ The report's "can't see" section summarizes these limits. In full
   - Higher requirements can change any configured limits in /etc/codex/requirements.toml. stay-safe leaves cloud requirements, legacy managed_config.toml fields and macOS managed preferences (MDM) unchecked.
 - For other Codex scans:
   - CLI flags, profile selection, trusted project layers, managed policies and runtime overrides are not inspected. A separately selected profile file can override the main config.
-- During project discovery, the [direct launch check](rules.md#project_checks_off_launch) reads literal commands without following script references or resolving shell expressions.
+- During project discovery, the [direct launch check](rules.md#project_checks_off_launch) matches direct invocations of the supported clients. It leaves command wrappers, script references and shell expressions unchecked.
 - Connection reachability, authentication, active tools and effective permissions are not tested.
 - Codex’s [model gateway finding](rules.md#model_gateway) describes the provider selection in the scanned file. It does not verify the endpoint Codex uses at runtime.
 - For recorded Claude Code trust marks, discovery counts confirmed missing paths using only filesystem metadata. It checks up to 128 marked paths, skips ambiguous paths and symbolic links, and reports incomplete checks without exposing the paths.

@@ -660,16 +660,18 @@ def closing_line(runs, format_name):
     for result, _ in runs:
         found = result["inspection_gaps"]
         if result["harness"] == claude_report.HARNESS:
-            missed = found
+            renders_text = format_name in (None, "markdown")
+            script_note = renders_text and bool(result.get("auto_mode_script_scope"))
+            missed = len(found) + script_note
             heading = f"{claude_report.HARNESS} not checked"
         else:
-            missed = report_problems(found)[1]
+            missed = len(report_problems(found)[1])
             heading = "Not checked"
-        if len(missed) < len(found):
-            problems += len(found) - len(missed)
+        if missed < len(found):
+            problems += len(found) - missed
             places.append("Problems in your config file")
         if missed:
-            unchecked += len(missed)
+            unchecked += missed
             places.append(heading)
     parts = []
     if problems:

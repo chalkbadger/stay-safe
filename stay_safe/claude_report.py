@@ -476,7 +476,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             blocked = blocked_allowance(risk)
             risk["explanation"] += competing_rule_note(entry["source"], competing_rules, discovered,
                                                        blocked, elsewhere[0] if elsewhere else None)
-            if entry["facts"].get("script_runner") and not blocked:
+            if entry["facts"].get("script_runner") and not (blocked or elsewhere):
                 risk["explanation"] += " " + SCRIPT_ALLOWANCE
             if (source_scopes.get(entry["source"]) == "user" and "program: npm" in risk["configured_evidence"]
                     and not blocked):
@@ -759,7 +759,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                        for entry in entries if entry["kind"] == "hook"},
             "risks": risks, "grouped_changes": changes, "incident_status": INCIDENT_STATUS,
             "incident_links": links, "inspection_gaps": gaps, **({"gap_notes": gap_notes} if gap_notes else {}),
-            **({"auto_mode_script_scope": AUTO_SCRIPT_SCOPE} if explicit_auto or built_in_auto else {}),
+            **({"auto_mode_script_scope": AUTO_SCRIPT_SCOPE} if explicit_auto or discovered_auto else {}),
             **({"gap_advice": gap_advice} if gap_advice else {}),
             **({"managed_policy": managed_policy} if managed_policy else {})}
 

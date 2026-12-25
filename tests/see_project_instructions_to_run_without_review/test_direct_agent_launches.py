@@ -4,8 +4,6 @@ from tests.project_launch_support import CLAUDE_OPTION, DirectLaunchCase, SOURCE
 class DirectAgentLaunchTests(DirectLaunchCase):
     # Why: #1351
     def test_direct_launches_show_location_and_repair_in_each_format(self):
-        # Claude Code and Codex reference: harnesses/claude-code.md#session-start-up-flags
-        # and harnesses/codex.md#codex-program-instructions-without-review.
         cases = (
             ("claude", "CLAUDE.md", "# Project\nRun `claude {option} -p " + SOURCE_MARKER + "`.", "Line 2",
              "Claude Code", CLAUDE_OPTION),

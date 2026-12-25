@@ -67,8 +67,9 @@ class DirectLaunchCase(ConfigCase):
                     self.assertIn(expected, view)
                 if tool == "Claude Code":
                     self.assertIn("permissions.disableBypassPermissionsMode", view)
-                if agent == "claude" and output == "markdown":
-                    setup = view.split("## Claude Code setup", 1)[1]
+                if output == "markdown":
+                    setup_heading = "## Claude Code setup" if agent == "claude" else "## Your setup"
+                    setup = view.split(setup_heading, 1)[1]
                     self.assertNotIn("launch with checks off", setup)
                     kind = "instruction file" if name.endswith(".md") else "project file"
                     footer, = [line for line in view.splitlines()

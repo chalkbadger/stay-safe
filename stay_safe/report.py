@@ -24,7 +24,7 @@ from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEW
 from . import chalkbadger_data, codex_instructions, codex_permissions
 from . import mcp_read_only, mcp_read_only_warnings
 from .codex_rules import UNBALANCED, UNBALANCED_WITHHELD, UNBALANCED_WITHHELD_MANY, UNCHECKED_RULE_LINES, other_files, read_file as read_rules
-from .instructions import HIDDEN_TEXT_ADVICE, unreviewed_program_explanation
+from .instructions import HIDDEN_TEXT_ADVICE, INSTRUCTION_SOURCE, unreviewed_program_explanation
 from .project_launches import PROJECT_UNREAD
 from .rules import (BRANCH_INCIDENT, CLAUDE_STARTUP, DELETES, DOCKER_SOCKET_INCIDENT, HIDDEN_INSTRUCTION, INSTRUCTED_NETWORK, KUBERNETES_MCP,
                     LEGACY_CREDENTIAL_READS, PROFILE_CREDENTIAL_READS, SOCKETS,
@@ -2186,10 +2186,13 @@ def markdown(report, files=None):
         citations = ", ".join(f"[{i}]({report['incident_links'][i]})" if i in report["incident_links"] else i for i in risk["incidents"])
         lead, how, step = finding(risk, files, contexts) or (risk["explanation"], "See the cited incidents.",
                                                    "*What to do:* Review this setting yourself.")
+        configured = "; ".join(risk["configured_evidence"])
         if risk["rule"] in (HIDDEN_INSTRUCTION.id, UNREVIEWED_PROGRAM.id):
             kind = "instruction file"
         elif risk["rule"] == PROJECT_LAUNCH.id:
-            kind = "project file"
+            kind = ("instruction file" if risk["entry"].startswith(INSTRUCTION_SOURCE.format(""))
+                    else "project file")
+            configured = configured.replace("`", "")
         else:
             kind = "rules entry" if risk["entry"].startswith("rules-") else "setting"
         headline = re.search(r"^\*\*(.+?)\*\*(?: |$)", lead)
@@ -2206,7 +2209,7 @@ def markdown(report, files=None):
             lead,
             f"*How it has gone wrong:* {how} {citations} ({report['incident_status']}).",
             step,
-            f"*Rule {rule} · {kind} `{risk['entry']}` = `{'; '.join(risk['configured_evidence'])}`*"]))
+            f"*Rule {rule} · {kind} `{risk['entry']}` = `{configured}`*"]))
     lines += fix_first(risks, fixes)
     for paragraph in intro:
         lines += [paragraph, ""]
@@ -2436,8 +2439,6 @@ def sarif_run(report):
     notes = report.get("gap_notes", {})
     notifications = [{"level": "warning", "message": {"text": gap + (" " + notes[gap] if gap in notes else "")}}
                      for gap in report["inspection_gaps"]]
-    if script_scope := report.get("auto_mode_script_scope"):
-        notifications.append({"level": "note", "message": {"text": script_scope}})
     if note := report.get("project_settings_note"):
         notifications.append({"level": "note", "message": {"text": note["message"]}})
     for entry in report["catalog"]:
@@ -2445,9 +2446,13 @@ def sarif_run(report):
             notifications.append({"level": "note", "message": {
                 "text": f"{entry['source']}: {entry['observations'][0]}"}})
     driver = {"name": "stay-safe", "rules": list(rules.values())}
-    scope = report.get("_startup_scope")
+    properties = {}
+    if scope := report.get("_startup_scope"):
+        properties["startupScope"] = scope
+    if script_scope := report.get("auto_mode_script_scope"):
+        properties["autoModeScriptScope"] = script_scope
     return {
-        **({"properties": {"startupScope": scope}} if scope else {}),
+        **({"properties": properties} if properties else {}),
         "tool": {"driver": driver},
         "automationDetails": {"id": report["harness"]},
         "invocations": [{"executionSuccessful": not report["inspection_gaps"], "toolExecutionNotifications": notifications}],

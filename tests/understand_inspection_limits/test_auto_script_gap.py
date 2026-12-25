@@ -28,8 +28,12 @@ class AutoScriptGapTests(ConfigCase):
                         noun = "thing" if count == 1 else "things"
                         self.assertRegex(report, rf"(?m)^\d+ findings?, {count} {noun} not checked\.$")
                         self.assertEqual(report.count(NOTE), 1)
+                        if mode == "auto":
+                            self.assertIn(f"{count} {noun} not checked.", run.stderr)
                     if output == "json":
                         report = json.loads(report).get("auto_mode_script_scope", "")
+                    if output == "sarif":
+                        report = json.loads(report)["runs"][0].get("properties", {}).get("autoModeScriptScope", "")
                     self.assertEqual(NOTE in report.replace("&#x27;", "'"), mode in ("auto", None))
             for report in formatted_scan(home, "claude", home):
                 self.assertEqual(NOTE in report, mode in ("auto", None))

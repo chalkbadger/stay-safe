@@ -1,5 +1,3 @@
-"""Recognize literal agent launch options without evaluating project commands."""
-
 import json
 import re
 
@@ -53,7 +51,6 @@ def launches(command):
         token = match[0]
         if token.startswith("#"):
             break
-        # Stop at syntax this scanner does not evaluate.
         if token in {"(", ")", "<", ">", "`", "\\", "'", '"'}:
             yield from options(words)
             return
@@ -157,7 +154,14 @@ def project_launches(root, prefix, read):
     entries, gaps = [], []
     for name in ("package.json", "Makefile"):
         path = prefix + name
-        text = read(name, root)
+        try:
+            (root / name).lstat()
+        except FileNotFoundError:
+            continue
+        except OSError as error:
+            text = error
+        else:
+            text = read(name, root)
         if isinstance(text, FileNotFoundError):
             continue
         if isinstance(text, Exception):

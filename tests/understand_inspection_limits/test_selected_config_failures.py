@@ -248,7 +248,10 @@ class SelectedConfigFailureTests(ConfigCase, ReportRuns):
                         notes = section(run.stdout, "Claude Code not checked")
                         self.assertIn(guidance, notes)
                         self.assertNotIn("This file omits", notes)
-                    else:
+                    elif args:
                         self.assertIn("0 things not checked.", run.stdout)
                         self.assertEqual(section(run.stdout, "Claude Code not checked"),
                          "stay-safe checked every Claude Code setting it supports in the files it read.")
+                    else:
+                        self.assertIn("1 thing not checked.", run.stdout)
+                        self.assertIn("Scripts started in auto mode", section(run.stdout, "Claude Code not checked"))
