@@ -42,6 +42,7 @@ INVALID_PROFILE_SELECTOR = "Codex expects a string for the top-level profile set
 EMPTY_PROFILES = "The profiles table is empty. No profile names are defined. Startup profile selection was not checked."
 INVALID_APPROVAL = "Codex cannot load this configuration file because {label} is not one of " + ", ".join(APPROVALS) + "."
 INVALID_BOOLEAN = "Codex cannot load this configuration file because {label} is not a boolean."
+INVALID_BOOLEAN_GAP = "{label} has an invalid boolean; its behavior is unknown."
 INVALID_MODEL_PROVIDER = "model_provider must be a string."
 INVALID_PROVIDER_BASE_URL = "The selected model provider's base_url must be a string."
 BEDROCK_PROVIDERS = {"amazon-bedrock", "amazon-bedrock-runtime"}
@@ -391,7 +392,7 @@ class Reader:
     def boolean(self, table, key, default, label):
         value = table.get(key, default)
         if type(value) is not bool:
-            self.gap(f"{label} has an invalid boolean; its behavior is unknown.")
+            self.gap(INVALID_BOOLEAN_GAP.format(label=label))
             return None
         return value
 

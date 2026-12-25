@@ -5,7 +5,7 @@ import re
 import stat
 import sys
 
-from . import chalkbadger_data, claude_report, claude_skills, claude_startup, launcher_guard, mcp_advisories
+from . import chalkbadger_data, claude_report, claude_skills, claude_startup, launcher_guard, mcp_advisories, scheduled_launches
 from .codex import REQUIREMENTS_FILE, codex_home_override, public_name, read_system_requirements, user_home
 from .codex_instructions import project_folders
 from .git_objects import metadata
@@ -478,12 +478,14 @@ def claude_run(home, label, status, path, local_gaps, project_gap, required, has
     gaps.extend(unchecked)
     instructions, unchecked, memory_project, launches = claude_instructions()
     gaps.extend(unchecked)
+    scheduled, unchecked = scheduled_launches.inspect()
+    gaps.extend(unchecked)
     mcp_files = [(claude_report.MCP_FILE, Path(claude_report.MCP_FILE))] if has_mcp else []
     return claude_report.inspect(paths, discovered=True, scopes=scopes, gaps=gaps, discovered_files=files,
                                  plugin_home=(home if status == "directory" else None, label),
                                  mcp_files=mcp_files + parents, instructions=instructions, account_file=account_file(home),
                                  has_local=has_local, memory_project=memory_project,
-                                 unloaded_settings=unloaded, skill_entries=skill_entries, project_entries=launches,
+                                 unloaded_settings=unloaded, skill_entries=skill_entries, project_entries=[*launches, *scheduled],
                                  check_launcher=check_launcher, advisories=advisories), files
 
 
@@ -553,13 +555,18 @@ def discovered_agent_reports(args, agents, *, check_launcher, advisories):
         if args.workspace is None and (status == "directory" or found_project) and not codex_home_override():
             codex, _ = codex_home()
             include_codex = codex is not None and directory_status(codex) != "missing"
-    runs = [codex_run(args, advisories=advisories)] if include_codex else []
+    runs = []
+    managed_bypass_path = None
     if include_claude:
         required = bool(agents) or configured or status != "missing"
-        runs.append(claude_run(home, label, status, path, local_gaps, project_gap, required, has_mcp,
-                               has_local=has_local, root_gap=root_gap, root=root,
-                               skill_entries=skill_entries, skill_gaps=skill_gaps,
-                               check_launcher=check_launcher, advisories=advisories))
+        claude_scan = claude_run(home, label, status, path, local_gaps, project_gap, required, has_mcp,
+                                 has_local=has_local, root_gap=root_gap, root=root,
+                                 skill_entries=skill_entries, skill_gaps=skill_gaps,
+                                 check_launcher=check_launcher, advisories=advisories)
+        runs.append(claude_scan)
+        managed_bypass_path = claude_scan[0].get("_managed_bypass_path")
+    if include_codex:
+        runs.insert(0, codex_run(args, advisories=advisories, managed_bypass_path=managed_bypass_path))
     return runs
 
 
@@ -721,7 +728,7 @@ def closing_line(runs, format_name):
     return f"{' and '.join(parts)}. See {listed} in the report.\n"
 
 
-def codex_run(args, *, advisories=None):
+def codex_run(args, *, advisories=None, managed_bypass_path=None):
     paths = [Path(p) for p in args.config or []]
     rules = Path(args.rules[0]) if args.rules else None
     defaults = not args.config and not args.rules
@@ -770,4 +777,6 @@ def codex_run(args, *, advisories=None):
                    check_header_credentials=args.check_header_credentials,
                    managed_hooks_source=managed_hooks_source, instruction_home=instruction_home,
                    system_requirements=requirements, mcp_allowlist=mcp_allowlist, legacy_config=legacy_config,
-                   system_policy_folder=system_policy_folder, advisories=advisories), files
+                   system_policy_folder=system_policy_folder, advisories=advisories,
+                   managed_bypass_path=managed_bypass_path,
+                   launch_sources=scheduled_launches.inspect() if defaults else ((), ())), files

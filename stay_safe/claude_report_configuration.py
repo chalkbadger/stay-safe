@@ -18,7 +18,8 @@ from .claude import (
     TRUST_PATH_KIND, TRUST_SOURCE, TRUST_TOTAL_UNUSABLE, UNKNOWN_EVENT, UNREAD_ENABLE, UNREAD_PLUGINS,
     UNREAD_PLUGINS_LOCAL, USER_MCP_NOT_AN_OBJECT, USER_MCP_SOURCE, USER_MCP_UNREAD, WORKSPACE_COMMANDS,
 )
-from .codex import user_home
+from .codex import INVALID_BOOLEAN_GAP, user_home
+from .scheduled_launches import CRONTAB
 from .instructions import (
     IMPORT_UNREAD, INSTRUCTION_UNREAD, outside_place, RECOGNIZED, UTF16_INSTRUCTION_ADVICE,
     within as path_within,
@@ -665,14 +666,16 @@ def windows_managed_policy_risk(rule, path, evidence, advice):
             "configured_evidence": [evidence], "advice": advice, "incidents": list(rule.incidents)}
 
 
-MANAGED_SANDBOX_SWITCHES = ("enabled", "failIfUnavailable", "allowUnsandboxedCommands")
+MANAGED_BASH_AUTO_APPROVAL = "autoAllowBashIfSandboxed"
+MANAGED_SANDBOX_SWITCHES = ("enabled", "failIfUnavailable", "allowUnsandboxedCommands", MANAGED_BASH_AUTO_APPROVAL)
 
 
 def managed_settings_readers(resolution):
     if resolution.uncertain:
-        return {}
+        return {}, False
     readers = {}
     claimed = set()
+    managed_bash_auto_approval_present = False
     bypass_locked = False
     for source in resolution.chosen:
         checked_bypass = False
@@ -688,6 +691,11 @@ def managed_settings_readers(resolution):
             for key in MANAGED_SANDBOX_SWITCHES:
                 if key in sandbox and key not in claimed:
                     claimed.add(key)
+                    if key == MANAGED_BASH_AUTO_APPROVAL:
+                        managed_bash_auto_approval_present = True
+                        if not isinstance(sandbox[key], bool):
+                            reader.gaps.add(INVALID_BOOLEAN_GAP.format(label=f"{path}: sandbox.{key}"))
+                        continue
                     value = reader.boolean(sandbox, key, None, f"sandbox.{key}")
                     if value is not None:
                         reader.add(["sandbox", key], "setting", [str(value).lower()])
@@ -711,7 +719,7 @@ def managed_settings_readers(resolution):
                 for entry in reader.entries:
                     entry["configured_in"] = path
                 readers[path] = reader
-    return readers
+    return readers, managed_bash_auto_approval_present
 
 
 def managed_policy_report(documents, resolution, gaps):
@@ -778,6 +786,8 @@ ALL_HTTP_BLOCKED, SOME_HTTP_BLOCKED = (template.partition("{}")[0] for template 
 
 
 def gap(text, files, entries, gaps, mode_edits=None, *, share_encoding_advice=False, load_notes=None):
+    if text == CRONTAB:
+        return f"**Not checked:** {text}"
     if text.startswith(chalkbadger_data.GAP_PREFIX):
         return f"**Not checked:** {chalkbadger_data.markdown_text(text)}"
     source, separator, message = text.partition(": ")
