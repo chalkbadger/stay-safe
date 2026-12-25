@@ -39,17 +39,20 @@ class LegacySandboxCredentialTests(ConfigCase):
                     self.assertIn("deny", advice)
                     self.assertIn(READ_DENIES, advice)
 
-    # Why: #1133
+    # Why: #1133, #1144
     def test_unset_and_selected_profile_modes_leave_the_legacy_warning_out(self):
-        for config in ("", PROFILE, 'sandbox_mode = "read-only"\n' + PROFILE):
+        open_profile = PROFILE.split('"~/.ssh"', 1)[0]
+        cases = ("", PROFILE, 'sandbox_mode = "read-only"\n' + PROFILE, open_profile)
+        for config in cases:
             with self.subTest(config=config):
                 report = inspect([self.config(config)])
                 markdown = render(report, "markdown")
-                self.assertNotIn(RULE, [risk["rule"] for risk in report["risks"]])
+                self.assert_no_finding(report, RULE)
                 self.assertNotIn(RULE, markdown)
+                self.assertEqual("profile_credential_reads" in [risk["rule"] for risk in report["risks"]],
+                                 config == open_profile)
+                self.assertEqual("profile_credential_reads" in markdown, config == open_profile)
                 if config:
-                    self.assertTrue(any("Named permission profiles are outside reader coverage" in gap
-                                        for gap in report["inspection_gaps"]))
                     self.assertTrue(any("Not checked: your permission profiles." in item
                                         for item in gap_items(markdown)))
 

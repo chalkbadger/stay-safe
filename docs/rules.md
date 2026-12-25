@@ -198,7 +198,7 @@ The Claude Code meanings row links the feature request (anthropics/claude-code#1
 
 Claude Code's docs, linked from the meanings row, warn that allowing the Docker socket effectively grants access to the host system.
 
-- Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `sandbox.enabled`, `sandbox.network.allowUnixSockets` and `sandbox.network.allowAllUnixSockets`
+- Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `sandbox.enabled`, `sandbox.network.allowUnixSockets` and `sandbox.network.allowAllUnixSockets`; [Codex meanings](../harnesses/codex.md) row `permissions`
 - Incidents: [I16](../incidents.md#i16-sandbox-escape-through-the-docker-socket), reported in Codex, Cursor and Gemini CLI
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+sandbox_docker_socket+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+sandbox_docker_socket)
@@ -262,6 +262,13 @@ The finding describes the mode set in the scanned file. The active session's per
 - Incidents: [credentials-bf682e](../incidents/credentials-bf682e.md) as related context. The specific harness and sandbox mode are unknown.
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+legacy_sandbox_credential_reads+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+legacy_sandbox_credential_reads)
+
+## profile_credential_reads
+
+- Settings: [Codex meanings](../harnesses/codex.md) row `default_permissions`
+- Incidents: [credentials-bf682e](../incidents/credentials-bf682e.md) as related context. The specific harness and sandbox mode are unknown.
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+profile_credential_reads+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+profile_credential_reads)
 
 ## workspace_write_without_prompts
 

@@ -193,7 +193,9 @@ class WorkspaceSettingsTests(ConfigCase):
                                  ('sandbox_mode="workspace-write"\nprofile="private-profile"', root, "profile")]:
             with self.subTest(mode=mode, roots=roots):
                 report = self.run_report(self.settings(roots, mode=mode), status=2 if gap else 0)
-                self.assertEqual(other_risks(report), [])
+                expected = ([("profile_credential_reads", "config-1:default_permissions")]
+                            if mode == 'default_permissions=":workspace"' else [])
+                self.assertEqual([(risk["rule"], risk["entry"]) for risk in other_risks(report)], expected)
                 if gap:
                     self.assertIn(gap, " ".join(report["inspection_gaps"]).lower())
 
