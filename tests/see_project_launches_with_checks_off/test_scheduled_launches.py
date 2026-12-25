@@ -1,0 +1,135 @@
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
+import json
+import os
+import plistlib
+from unittest.mock import patch
+
+from stay_safe.cli import main
+from tests.project_launch_support import CLAUDE_OPTION, DirectLaunchCase, RULE, SOURCE_MARKER
+
+
+CODEX_OPTION = "--dangerously-bypass-approvals-and-sandbox"
+TIMER = "[Timer]\nOnCalendar=daily\n"
+SERVICE = "[Service]\nExecStart=/usr/bin/codex exec " + CODEX_OPTION + " " + SOURCE_MARKER + "\n"
+JOB = {"Label": "example.job", "ProgramArguments": ["/opt/example/claude", CLAUDE_OPTION, "-p", SOURCE_MARKER]}
+
+
+class ScheduledLaunchTests(DirectLaunchCase):
+    def write(self, relative, content):
+        path = self.home / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content.encode() if isinstance(content, str) else content)
+        return path
+
+    def scan(self, platform, agent, output, *extra, status=0):
+        stdout, stderr = StringIO(), StringIO()
+        start = os.getcwd()
+        try:
+            os.chdir(self.project)
+            with (patch.dict(os.environ, {"HOME": str(self.home)}, clear=True),
+                  patch("sys.platform", platform), patch("stay_safe.claude_launcher.inspect", return_value=({}, [])),
+                  patch("subprocess.Popen", side_effect=AssertionError("launched a process")),
+                  patch("socket.socket", side_effect=AssertionError("opened a socket")),
+                  redirect_stdout(stdout), redirect_stderr(stderr)):
+                result = main(["--agent", agent, "--format", output, *extra])
+        finally:
+            os.chdir(start)
+        self.assertEqual(result, status, (stdout.getvalue(), stderr.getvalue()))
+        report = stdout.getvalue()
+        self.assertNotIn(SOURCE_MARKER, report + stderr.getvalue())
+        self.assertNotIn(self.home.as_posix(), report)
+        return json.loads(report) if output in ("json", "sarif") else report
+
+    def launches(self, report):
+        return [risk for risk in report["risks"] if risk["rule"] == RULE]
+
+    # Why: #1469
+    def test_timer_pairs_show_one_service_location_and_the_repair_clears_it(self):
+        folder = ".config/systemd/user/"
+        self.write(folder + "daily.timer", TIMER)
+        self.write(folder + "alternate.timer", "[Timer]\nOnBootSec=2min\nUnit=daily.service\n")
+        self.write(folder + "standalone.service", SERVICE)
+        service = self.write(folder + "daily.service", SERVICE)
+        for agent in ("codex", "claude"):
+            with self.subTest(agent=agent):
+                report = self.scan("linux", agent, "json", status=2)
+                finding, = self.launches(report)
+                self.assertEqual(finding["title"], "This source can start an agent with its checks off.")
+                self.assertIn("monitor-1b7b58", finding["incidents"])
+                self.assertIn("Line 2 of `~/.config/systemd/user/daily.service`", finding["explanation"])
+                self.assertIn("Codex launch", finding["explanation"])
+                for name in ("daily.timer", "alternate.timer", "systemd"):
+                    self.assertIn(name, finding["explanation"])
+                self.assertIn("Files describe the job", finding["explanation"])
+                self.assertEqual(finding["advice"], f"Remove `{CODEX_OPTION}` from this launch and scan again.")
+                cron, = [gap for gap in report["inspection_gaps"] if "crontab" in gap]
+                self.assertIn("User crontab was not read.", cron)
+                markdown = self.scan("linux", agent, "markdown", status=2)
+                for expected in ("Line 2", "daily.service", "alternate.timer", "daily.timer",
+                                 f"Remove `{CODEX_OPTION}`", "User crontab was not read."):
+                    self.assertIn(expected, markdown)
+                sarif = self.scan("linux", agent, "sarif", status=2)["runs"][0]
+                result, = [item for item in sarif["results"] if item["ruleId"] == RULE]
+                self.assertIn(finding["entry"], result["locations"][0]["logicalLocations"][0]["fullyQualifiedName"])
+        service.write_text(SERVICE.replace(CODEX_OPTION, ""), encoding="utf-8")
+        self.assertEqual(self.launches(self.scan("linux", "codex", "json")), [])
+        service.write_text(SERVICE, encoding="utf-8")
+        self.write(folder + "daily.timer", "[Timer]\n")
+        self.write(folder + "alternate.timer", "[Timer]\nUnit=daily.service\n")
+        self.assertEqual(self.launches(self.scan("linux", "codex", "json")), [])
+
+    # Why: #1469
+    def test_scheduled_plists_show_program_arguments_and_clear_when_schedule_is_removed(self):
+        folder = "Library/LaunchAgents/"
+        self.write(folder + "ordinary.plist", plistlib.dumps(JOB))
+        cases = (("interval", {"StartInterval": 300}, plistlib.FMT_XML),
+                 ("calendar", {"StartCalendarInterval": [{"Hour": 2}]}, plistlib.FMT_BINARY))
+        for name, schedule, encoding in cases:
+            with self.subTest(name=name):
+                path = self.write(folder + name + ".plist", plistlib.dumps({**JOB, **schedule}, fmt=encoding))
+                report = self.scan("darwin", "claude", "json", status=2)
+                finding, = self.launches(report)
+                self.assertIn("Claude Code launch", finding["explanation"])
+                self.assertIn(f"Key `ProgramArguments` in `~/Library/LaunchAgents/{name}.plist`",
+                              finding["explanation"])
+                self.assertIn("scheduled LaunchAgent", finding["explanation"])
+                self.assertIn(f"Remove `{CLAUDE_OPTION}` from this launch and scan again.", finding["advice"])
+                self.assertIn("permissions.disableBypassPermissionsMode", finding["advice"])
+                safe = {**JOB, "ProgramArguments": ["/opt/example/claude", f"'{CLAUDE_OPTION}'"]}
+                path.write_bytes(plistlib.dumps({**safe, **schedule}, fmt=encoding))
+                self.assertEqual(self.launches(self.scan("darwin", "claude", "json")), [])
+                path.write_bytes(plistlib.dumps(JOB, fmt=encoding))
+                self.assertEqual(self.launches(self.scan("darwin", "claude", "json")), [])
+
+    # Why: #1469
+    def test_unsupported_or_unreadable_scheduled_definitions_are_named_without_contents(self):
+        units = ".config/systemd/user/"
+        self.write(units + "expanded.timer", TIMER + f"Unit={SOURCE_MARKER}%i.service\n")
+        self.write(units + "absent.timer", TIMER)
+        self.write(units + "invalid.timer", b"\xff")
+        self.write(units + "wrapped.timer", TIMER)
+        self.write(units + "wrapped.service", f"[Service]\nExecStart=/bin/sh -c 'codex {CODEX_OPTION}'\n")
+        self.write(units + "linked.timer", TIMER)
+        (self.home / units / "linked.service").symlink_to(self.write("outside.service", SERVICE))
+        self.write(units + "large.timer", TIMER)
+        self.write(units + "large.service", b"x" * (1024 * 1024 + 1))
+        agents = "Library/LaunchAgents/"
+        self.write(agents + "invalid.plist", SOURCE_MARKER)
+        self.write(agents + "unsupported.plist", plistlib.dumps({**JOB, "StartInterval": 300,
+                                                                "ProgramArguments": [23, SOURCE_MARKER]}))
+        self.write(agents + "invalid-interval.plist", plistlib.dumps({**JOB, "StartInterval": True}))
+        for platform, names in (
+            ("linux", ("expanded.timer", "absent.service", "invalid.timer", "wrapped.service", "linked.service",
+                       "large.service")),
+            ("darwin", ("invalid.plist", "unsupported.plist", "invalid-interval.plist")),
+        ):
+            with self.subTest(platform=platform):
+                report = self.scan(platform, "codex", "json", status=2)
+                self.assertEqual(self.launches(report), [])
+                for name in names:
+                    self.assertTrue(any(name in gap for gap in report["inspection_gaps"]), name)
+                self.assertEqual(sum("User crontab was not read." in gap for gap in report["inspection_gaps"]), 1)
+        explicit = self.scan("linux", "codex", "json", "--config", str(self.home / ".codex/config.toml"))
+        self.assertEqual(self.launches(explicit), [])
+        self.assertFalse(any("crontab" in gap for gap in explicit["inspection_gaps"]))
