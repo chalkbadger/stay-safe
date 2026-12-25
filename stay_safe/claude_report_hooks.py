@@ -464,7 +464,9 @@ def hook_headline(rule, facts, cloud, *, include_coverage=True, group_missing=Fa
         action = "run" if rule == "configured_program" else "send event data to a web address through"
         lead = (f"In a standalone hosted session with one repository, Claude Code can {action} {count} "
                 f"in the cloud workspace: {places}.")
-    elif decision and not plugin and len(remaining) > 1 and edit_path is not None:
+    elif decision and not plugin and edit_path is not None and (
+            len(remaining) > 1 or (len(records) == 1 and remaining[0]["event"] == "PreToolUse"
+                                   and remaining[0]["kind"] == "command")):
         lead = " ".join(where_to_edit(record, edit_path) for record in remaining)
     elif rule == "configured_program":
         lead = f"{source} runs {count} on your computer: {places}."
@@ -474,7 +476,10 @@ def hook_headline(rule, facts, cloud, *, include_coverage=True, group_missing=Fa
     if group_missing and len(missing) > 1:
         lead = f"{lead} {missing_script_headline(missing)}".lstrip()
     deciding = [record for record in remaining if decides(record)]
-    other_decisions = not decision or (len(deciding) > 1 and (
+    pretool_with_startup = (not plugin and len(records) == len(remaining) == 3 and len(deciding) == 2
+                            and all(record["event"] == "PreToolUse" and record["kind"] == "command" for record in deciding)
+                            and any(record["event"] == "SessionStart" and adds_context(record) for record in remaining))
+    other_decisions = not decision or (not pretool_with_startup and len(deciding) > 1 and (
         len(deciding) != len(remaining) or len({record["event"] for record in deciding}) > 1))
     for record in records:
         if record.get("missing_script"):
