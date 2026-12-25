@@ -1,4 +1,8 @@
 import json
+from pathlib import PureWindowsPath
+from unittest.mock import patch
+
+from stay_safe import mcp_advisories
 
 from tests.nothing_in_my_setup_changes.process_support import setup_with_programs, trapped_run
 from tests.support import FIRST, REPORT, ROOT, ConfigCase, agent_home, section, with_claude_finding_titles
@@ -76,6 +80,17 @@ class StartsNoProgramTests(ConfigCase):
         self.assertEqual((run.returncode, run.stderr), (0, ""))
         self.assertEqual(record, {"started": [], "status": 0})
         self.assertIn("This config turns on read-only mode with `--read-only`.", run.stdout)
+
+    # Why: #1143
+    def test_selected_advisory_rejects_windows_shares_before_reading(self):
+        for selected in (r"\\fixture-host\share\advisories.json", "//fixture-host/share/advisories.json"):
+            with self.subTest(selected=selected), patch.object(mcp_advisories, "Path", PureWindowsPath), \
+                    patch.object(mcp_advisories.chalkbadger_data, "read", return_value=b"{}") as read:
+                advisories, gaps = mcp_advisories.load(selected)
+                read.assert_not_called()
+                self.assertEqual(advisories, {})
+                self.assertEqual(gaps, ("Local MCP advisories: select a local file. "
+                                        "The local advisory check was incomplete.",))
 
     # Why: #1143
     def test_selected_advisory_starts_no_program_and_uses_no_network(self):

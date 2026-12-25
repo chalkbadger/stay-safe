@@ -203,6 +203,7 @@ Tests: [test_starts_no_program.py](../tests/nothing_in_my_setup_changes/test_sta
 - An ordinary Claude Code scan reports the version from my affected native launcher and gives the advisory and fixed release without starting a program or making a network request. <!-- test_claude_version_offline.py::test_scanning_the_native_launcher_reports_the_advisory_without_running_programs_or_network -->
 - When I run an ordinary scan with the MCP Git Docker image configured in both agents, I see the upstream trust guidance without starting a program or making a network lookup. <!-- test_starts_no_program.py::test_default_scan_reports_git_docker_guidance_without_running_a_program_or_using_network -->
 - I see selected local MCP advisories without the scanner starting a program or making a network lookup. <!-- test_starts_no_program.py::test_selected_advisory_starts_no_program_and_uses_no_network -->
+- When I select a Windows network share for local advisories, the scanner reports an inspection gap before reading the file. <!-- test_starts_no_program.py::test_selected_advisory_rejects_windows_shares_before_reading -->
 - Scanning a rules file with `--rules` starts no program. <!-- test_starts_no_program.py::test_codex_and_claude_code_scans_rules_save_and_check_env_start_no_program -->
 - Saving a Codex and Claude Code report with `--save` starts no program. <!-- test_starts_no_program.py::test_codex_and_claude_code_scans_rules_save_and_check_env_start_no_program -->
 - Checking environment names with `--check-env` starts no program. <!-- test_starts_no_program.py::test_codex_and_claude_code_scans_rules_save_and_check_env_start_no_program -->
@@ -3148,6 +3149,10 @@ Tests: [test_codex_mcp_packages.py](../tests/see_what_plugins_and_mcp_servers_ad
 Tests: [test_local_mcp_advisories.py](../tests/see_what_plugins_and_mcp_servers_add/test_local_mcp_advisories.py)
 
 - When I select a local advisory file, Codex and Claude Code add cited warnings in Markdown and JSON for enabled MCP package configurations that can select an affected release. <!-- test_local_mcp_advisories.py::test_local_advisories_follow_enabled_package_pins_and_cite_each_source -->
+- When an unpinned package, range or tag can select an affected release, I see that the running version is unknown. <!-- test_local_mcp_advisories.py::test_local_advisories_follow_enabled_package_pins_and_cite_each_source -->
+- When two advisories match one MCP server, I see a finding with its own source for each. <!-- test_local_mcp_advisories.py::test_local_advisories_cite_two_matching_records_for_one_server -->
+- When my local advisory includes optional catalog source fields, I see the finding with its advisory source. <!-- test_local_mcp_advisories.py::test_local_advisory_accepts_the_catalogs_optional_source_fields -->
+- When my local npm advisory gives a fixed release without an exact pin, I see an inspection gap. <!-- test_local_mcp_advisories.py::test_npm_fixed_release_must_pin_an_exact_version -->
 - When I follow the pin advice for an affected MCP package, the local warning clears on rescan. <!-- test_local_mcp_advisories.py::test_local_advisories_follow_enabled_package_pins_and_cite_each_source -->
 - When the selected file is unusable, Codex and Claude Code report the incomplete local check and still show bundled advisory findings. <!-- test_local_mcp_advisories.py::test_unusable_local_advisories_leave_an_inspection_gap_and_keep_other_results -->
 - I see local advisory summaries as literal text and get an inspection gap for unsafe source links. <!-- test_local_mcp_advisories.py::test_untrusted_advisory_text_is_literal_and_unsafe_sources_are_rejected -->

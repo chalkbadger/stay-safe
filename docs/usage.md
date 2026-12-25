@@ -59,7 +59,10 @@ reads the selected JSON file locally and also checks the bundled advisories.
 Use public summaries and source links you are comfortable sharing in reports.
 
 Use the [bundled catalog's package keys and warning fields](../stay_safe/mcp_read_only.json).
-Each package entry contains a `warnings` array. Here is a fictional example.
+Each package entry contains a `warnings` array. Every local record needs the
+advisory `id` and a supported numeric `fixed` release. You can keep the optional
+`version_source`, `fix_source` and `release_source` links when copying a record.
+The report cites the record's `source` link. Here is a fictional example.
 
 ```json
 {

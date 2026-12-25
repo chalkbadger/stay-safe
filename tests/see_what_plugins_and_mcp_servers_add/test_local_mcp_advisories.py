@@ -13,6 +13,7 @@ PYPI = "Sample_Notes.MCP"
 SOURCES = {
     "TEST-2026-001": "https://advisories.example/npm/TEST-2026-001",
     "TEST-2026-002": "https://advisories.example/pypi/TEST-2026-002",
+    "TEST-2026-003": "https://advisories.example/npm/TEST-2026-003",
 }
 SUMMARY = "The server can return stale notes."
 
@@ -130,6 +131,62 @@ class LocalAdvisoryTests(ConfigCase):
                              {"npm_tag", "pypi_range", "pypi_bare"})
 
     # Why: #1143
+    def test_local_advisory_accepts_the_catalogs_optional_source_fields(self):
+        self.require_no_system_folder()
+        self.configure({"npm_exact": ("npx", f"{NPM}@1.9.0")})
+        data = catalog()
+        row = data[f"npm:{NPM}"]["warnings"][0]
+        extra_sources = {key: f"https://advisories.example/{key}"
+                         for key in ("version_source", "fix_source", "release_source")}
+        row.update(extra_sources)
+        selected = self.select(data)
+        cite = f"[{row['id']}]({row['source']})"
+        for agent in ("codex", "claude"):
+            with self.subTest(agent=agent):
+                markdown = self.scan(agent, "markdown", OPTION, selected)
+                report = self.scan(agent, "json", OPTION, selected)
+                warning = self.warnings(report)["npm_exact"]
+                self.assertIn(cite, markdown)
+                self.assertIn(cite, warning["explanation"])
+                for url in extra_sources.values():
+                    self.assertNotIn(url, markdown + report)
+
+    # Why: #1143
+    def test_local_advisories_cite_two_matching_records_for_one_server(self):
+        self.require_no_system_folder()
+        self.configure({"npm_exact": ("npx", f"{NPM}@1.9.0")})
+        data = catalog()
+        data[f"npm:{NPM}"]["warnings"].append(advisory("TEST-2026-003", "<2.1.0", "2.1.0"))
+        path = self.select(data)
+        expected = [f"[{identifier}]({SOURCES[identifier]})" for identifier in ("TEST-2026-001", "TEST-2026-003")]
+        for agent in ("codex", "claude"):
+            with self.subTest(agent=agent):
+                markdown = self.scan(agent, "markdown", OPTION, path)
+                report = json.loads(self.scan(agent, "json", OPTION, path))
+                warnings = [risk for risk in report["risks"] if risk["rule"] == RULE]
+                self.assertEqual(len(warnings), 2)
+                for cite in expected:
+                    matching = [risk for risk in warnings if cite in risk["explanation"]]
+                    self.assertEqual(len(matching), 1)
+                    self.assertTrue(matching[0]["entry"].endswith(".npm_exact"))
+                    self.assertEqual(markdown.count(cite), 1)
+
+    # Why: #1143
+    def test_npm_fixed_release_must_pin_an_exact_version(self):
+        self.require_no_system_folder()
+        self.configure({"npm_exact": ("npx", f"{NPM}@1.9.0")})
+        data = catalog()
+        data[f"npm:{NPM}"]["warnings"][0]["fixed"] = "2.0"
+        path = self.select(data)
+        for agent in ("codex", "claude"):
+            with self.subTest(agent=agent):
+                output = self.scan(agent, "json", OPTION, path, status=2)
+                report = json.loads(output)
+                self.assertIn("Local MCP advisories: unsupported advisory format. "
+                              "The local advisory check was incomplete.", report["inspection_gaps"])
+                self.assertEqual(self.warnings(output), {})
+
+    # Why: #1143
     def test_unusable_local_advisories_leave_an_inspection_gap_and_keep_other_results(self):
         self.require_no_system_folder()
         self.configure({"git": ("uvx", "mcp-server-git==2026.11.4")})
@@ -156,14 +213,19 @@ class LocalAdvisoryTests(ConfigCase):
         self.configure({"npm_exact": ("npx", f"{NPM}@1.9.0")})
         data = catalog()
         row = data[f"npm:{NPM}"]["warnings"][0]
-        row["summary"] = "A [sample](https://unexpected.example) and <em>literal text</em>."
+        row["summary"] = "Before 1.0.12, a [sample](https://unexpected.example) includes <em>literal text</em>."
         path = self.select(data)
         for agent in ("codex", "claude"):
             markdown = self.scan(agent, "markdown", OPTION, path)
-            self.assertNotIn("[sample](", markdown)
-            self.assertNotIn("<em>", markdown)
-            self.assertIn("literal text", markdown)
-            self.assertIn(SOURCES[row["id"]], markdown)
+            report = self.scan(agent, "json", OPTION, path)
+            summary = self.warnings(report)["npm_exact"]["explanation"]
+            for output in (markdown, summary):
+                self.assertNotIn("[sample](", output)
+                self.assertNotIn("https://unexpected.example", output)
+                self.assertNotIn("<em>", output)
+                self.assertIn("Before 1.0.12,", output)
+                self.assertIn("literal text", output)
+                self.assertIn(SOURCES[row["id"]], output)
         row["source"] = "file:///private-fixture"
         path = self.select(data)
         for agent in ("codex", "claude"):
