@@ -193,6 +193,7 @@ the JSON report keeps its own order.
 | 3 | Network access, credentials, and connected tools | `inline_bearer_token` |
 | 3 | Network access, credentials, and connected tools | `kubernetes_mcp_kubeconfig` |
 | 3 | Network access, credentials, and connected tools | `mcp_read_only_warning` |
+| 3 | Network access, credentials, and connected tools | `mcp_package_advisory` |
 | 4 | Something else has to be tampered with first | `configured_program` |
 | Not ranked | Based on Codex's source code and not yet seen in a live run, so stay-safe has no basis to rank these. That does not make them minor. | `self_described_tools`<br>`writable_project_settings` |
 

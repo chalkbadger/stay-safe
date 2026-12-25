@@ -10,7 +10,7 @@ from .rules import (
     ALLOWED_DOMAINS, BROAD_WRITES, CLAUDE_STARTUP, CREDENTIALS, DELETES, EXCLUDED_COMMANDS, EXTERNAL_IMPORT,
     FALLBACK, FORKED_SKILL_HOOKS, GLOBAL_INSTRUCTIONS, HIDDEN_INSTRUCTION, HOSTS, INSTRUCTED_DATABASE, INSTRUCTED_DELETES,
     INSTRUCTED_EDITS, INSTRUCTED_ENV_READS, INSTRUCTED_NETWORK, INSTRUCTED_PUSHES, KUBERNETES_MCP,
-    MANAGED_SETTINGS_MODE, MCP_READ_ONLY_WARNING, MODEL_GATEWAY, PARENT_INSTRUCTION, PEERS, PLUGIN_INSTALLS,
+    MANAGED_SETTINGS_MODE, MCP_PACKAGE_ADVISORY, MCP_READ_ONLY_WARNING, MODEL_GATEWAY, PARENT_INSTRUCTION, PEERS, PLUGIN_INSTALLS,
     PROCESSES, PROJECT_LAUNCH, PROJECT_MEMORY, PUSHES, SHELL_PREFIX, SOCKETS, UNIX_SOCKET, UNREVIEWED_PROGRAM,
     USER_MANAGED_SETTINGS,
 )
@@ -156,6 +156,8 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
         return title, lead, FINDINGS[rule]["how"], f"*What to do:* {risk['advice']}\n\n*Change it:* Edit `env` in {path}."
     if rule == ALLOWED_DOMAINS.id:
         return title, f"Configured in {path}. {lead}", FINDINGS[rule]["how"], f"*What to do:* {risk['advice']}"
+    if rule == MCP_PACKAGE_ADVISORY.id:
+        return title, lead, "", f"*What to do:* {risk['advice']}"
     if rule in (KUBERNETES_MCP.id, MCP_READ_ONLY_WARNING.id):
         source = f"Configured in {path}." if rule == MCP_READ_ONLY_WARNING.id else ""
         return title, source, lead, f"*What to do:* {risk['advice']}"

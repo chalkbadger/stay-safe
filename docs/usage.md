@@ -51,6 +51,39 @@ read, the report lists the failed check under **Not checked**. If a supplied or
 downloaded copy was published before the bundled one, the gap shows both dates.
 Use the bundled copy or choose a newer file.
 
+### Check local MCP package advisories
+
+Run `python3 -m stay_safe --mcp-advisories FILE` to add published advisory
+findings for npm and PyPI MCP packages in Codex and Claude Code. The scanner
+reads the selected JSON file locally and also checks the bundled advisories.
+Use public summaries and source links you are comfortable sharing in reports.
+
+Use the [bundled catalog's package keys and warning fields](../stay_safe/mcp_read_only.json).
+Each package entry contains a `warnings` array. Here is a fictional example.
+
+```json
+{
+  "npm:@example/sample-mcp": {
+    "warnings": [{
+      "id": "TEST-2026-001",
+      "affected": "<2.0.0",
+      "fixed": "2.0.0",
+      "summary": "The server can return stale notes.",
+      "source": "https://advisories.example/npm/TEST-2026-001",
+      "checked": "2026-12-25"
+    }]
+  }
+}
+```
+
+Use `npm:` or `pypi:` before the package name and keep the version out of the key.
+Use `==`, `<`, or `<=` before the numeric affected release and give a numeric
+fixed release with no operator. For npm, give all three version components in
+`fixed`. Use a direct public HTTPS link without credentials or a query string.
+
+See [local advisory evidence](../contracts/claims.md#local-mcp-package-advisories)
+for matching, pin advice and inspection gaps.
+
 ### Load the Codex plugin
 
 The [Stay Safe plugin for Codex](../plugins/stay-safe-codex/README.md) shows a

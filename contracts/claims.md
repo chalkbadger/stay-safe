@@ -201,6 +201,7 @@ Tests: [test_starts_no_program.py](../tests/nothing_in_my_setup_changes/test_sta
 - When I scan a Supabase MCP server with read-only mode configured, I see the read-only result without starting a program or making a network lookup. <!-- test_starts_no_program.py::test_catalog_read_only_check_starts_no_program_and_makes_no_network_lookup -->
 - When I run an ordinary scan with an affected MCP Git server pin, I see the bundled advisory and the maintainers' trust guidance without starting a program or making a network lookup. <!-- test_starts_no_program.py::test_default_scan_reports_the_bundled_git_advisory_without_a_network_lookup -->
 - When I run an ordinary scan with the MCP Git Docker image configured in both agents, I see the upstream trust guidance without starting a program or making a network lookup. <!-- test_starts_no_program.py::test_default_scan_reports_git_docker_guidance_without_running_a_program_or_using_network -->
+- I see selected local MCP advisories without the scanner starting a program or making a network lookup. <!-- test_starts_no_program.py::test_selected_advisory_starts_no_program_and_uses_no_network -->
 - Scanning a rules file with `--rules` starts no program. <!-- test_starts_no_program.py::test_codex_and_claude_code_scans_rules_save_and_check_env_start_no_program -->
 - Saving a Codex and Claude Code report with `--save` starts no program. <!-- test_starts_no_program.py::test_codex_and_claude_code_scans_rules_save_and_check_env_start_no_program -->
 - Checking environment names with `--check-env` starts no program. <!-- test_starts_no_program.py::test_codex_and_claude_code_scans_rules_save_and_check_env_start_no_program -->
@@ -3134,6 +3135,14 @@ Tests: [test_codex_mcp_packages.py](../tests/see_what_plugins_and_mcp_servers_ad
 - When I pin the first patched MCP Git version or turn the server off, my Claude Code and Codex reports still show the configured package in Markdown and JSON. <!-- test_codex_mcp_packages.py::test_fixed_and_disabled_git_servers_keep_their_usual_reports -->
 - When I configure `mcp/git` or `docker.io/mcp/git`, my Claude Code and Codex reports show the published upstream repository trust guidance in Markdown and JSON. Lookalike images and servers that are off get no trust warning. <!-- test_codex_mcp_packages.py::test_git_docker_trust_guidance_matches_only_recognized_enabled_images -->
 - When I remove the MCP Git Docker server entry as the warning advises, rescanning clears its finding in Markdown and JSON. <!-- test_codex_mcp_packages.py::test_removing_the_reported_git_docker_server_entry_clears_its_warning -->
+
+### Local MCP package advisories
+Tests: [test_local_mcp_advisories.py](../tests/see_what_plugins_and_mcp_servers_add/test_local_mcp_advisories.py)
+
+- When I select a local advisory file, Codex and Claude Code add cited warnings in Markdown and JSON for enabled MCP package configurations that can select an affected release. <!-- test_local_mcp_advisories.py::test_local_advisories_follow_enabled_package_pins_and_cite_each_source -->
+- When I follow the pin advice for an affected MCP package, the local warning clears on rescan. <!-- test_local_mcp_advisories.py::test_local_advisories_follow_enabled_package_pins_and_cite_each_source -->
+- When the selected file is unusable, Codex and Claude Code report the incomplete local check and still show bundled advisory findings. <!-- test_local_mcp_advisories.py::test_unusable_local_advisories_leave_an_inspection_gap_and_keep_other_results -->
+- I see local advisory summaries as literal text and get an inspection gap for unsafe source links. <!-- test_local_mcp_advisories.py::test_untrusted_advisory_text_is_literal_and_unsafe_sources_are_rejected -->
 
 ### MCP package lower bounds in Claude Code and Codex
 Tests: [test_codex_mcp_packages.py](../tests/see_what_plugins_and_mcp_servers_add/test_codex_mcp_packages.py)

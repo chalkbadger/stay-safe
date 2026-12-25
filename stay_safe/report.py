@@ -25,14 +25,14 @@ from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEW
                     UNTRUSTED_SKILLS_VERSION, WORKSPACE_HOME,
                     WORKSPACE_HOME_UNKNOWN, WORKSPACE_UNKNOWN, blocked_system_settings, config_name, read_file)
 from . import chalkbadger_data, codex_instructions, codex_permissions
-from . import mcp_read_only, mcp_read_only_warnings
+from . import mcp_advisories, mcp_read_only, mcp_read_only_warnings
 from .codex_rules import UNBALANCED, UNBALANCED_WITHHELD, UNBALANCED_WITHHELD_MANY, UNCHECKED_RULE_LINES, other_files, read_file as read_rules
 from .instructions import HIDDEN_TEXT_ADVICE, INSTRUCTION_SOURCE, unreviewed_program_explanation
 from .project_launches import PROJECT_UNREAD
 from .rules import (BRANCH_INCIDENT, CLAUDE_STARTUP, DELETES, DOCKER_SOCKET_INCIDENT, FORKED_SKILL_HOOKS,
                     HIDDEN_INSTRUCTION, INSTRUCTED_NETWORK, KUBERNETES_MCP, LEGACY_CREDENTIAL_READS,
-                    MANAGED_SETTINGS_MODE, PROFILE_CREDENTIAL_READS, SOCKETS,
-                    MCP_READ_ONLY_WARNING, MODEL_GATEWAY, PLUGIN_INSTALLS, PROJECT_LAUNCH, PUSHES, SANDBOX_OFF_EXPLANATION,
+                    MANAGED_SETTINGS_MODE, MCP_PACKAGE_ADVISORY, MCP_READ_ONLY_WARNING, MODEL_GATEWAY,
+                    PLUGIN_INSTALLS, PROFILE_CREDENTIAL_READS, PROJECT_LAUNCH, PUSHES, SANDBOX_OFF_EXPLANATION, SOCKETS,
                     SANDBOX_REQUIREMENTS_INCIDENT, UNREVIEWED_PROGRAM, WORKSPACE_WRITES,
                     check_citations, cite, evaluate, ruled_out)
 from .incidents import Catalog
@@ -192,7 +192,7 @@ def goal_budget_scope(budgets):
 
 def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None,
             check_header_credentials=False, managed_hooks_source=None, instruction_home=None, system_requirements=None,
-            mcp_allowlist=None, legacy_config=False, system_policy_folder=None):
+            mcp_allowlist=None, legacy_config=False, system_policy_folder=None, advisories=None):
     entries, gaps, coverage = [], list(gaps), {}
     policy_risks = list(system_policy_access(system_policy_folder, gaps)) if system_policy_folder is not None else []
     suppress_ruled_out = bool(gaps) or (discovered and len(paths) > 1)
@@ -237,7 +237,10 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
             instructions = inspected
         gaps.extend(instruction_gaps)
         entries.extend(instruction_entries)
-    risks = evaluate(entries) + mcp_read_only_warnings.findings(entries, read_only_catalog) + instruction_risks
+    local_advisories, advisory_gaps = advisories or ({}, ())
+    gaps.extend(advisory_gaps)
+    risks = (evaluate(entries) + mcp_read_only_warnings.findings(entries, read_only_catalog)
+             + mcp_advisories.findings(entries, local_advisories) + instruction_risks)
     revision = provenance["source_revision"]
     by_id = {entry["id"]: entry for entry in entries}
     for risk in risks:
@@ -320,6 +323,8 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
     for risk in risks:
         risk["rule_source"] = source_link(revision, "stay_safe/rules.py")
         risk["interpretation_source"] = source_link(revision, "harnesses/codex.md")
+        if risk["rule"] == MCP_PACKAGE_ADVISORY.id:
+            risk["interpretation_source"] = source_link(revision, mcp_advisories.INTERPRETATION)
         set_finding_text(risk, contexts)
     links = cited_links(risks, revision, gaps, catalog)
     gaps.extend(f"Incomplete fingerprint: {name} could not be read." for name, value in hashes.items() if value is None)
@@ -1563,6 +1568,8 @@ def finding_words(risk, contexts):
         headline, _, explanation = risk["explanation"].partition(". ")
         return (headline + ".", explanation, FINDINGS[MODEL_GATEWAY.id]["how"],
                 f"*What to do:* {risk['advice']}")
+    if risk["rule"] == MCP_PACKAGE_ADVISORY.id:
+        return risk["title"], risk["explanation"], "", f"*What to do:* {risk['advice']}"
     if risk["rule"] in (KUBERNETES_MCP.id, MCP_READ_ONLY_WARNING.id):
         headline, _, explanation = risk["explanation"].partition(". ")
         return headline + ".", "", explanation, f"*What to do:* {risk['advice']}"
@@ -1663,7 +1670,7 @@ def set_finding_text(risk, contexts):
     rule = risk["rule"]
     risk["_presentation"] = title, opening, evidence, step
     if rule in (HIDDEN_INSTRUCTION.id, UNREVIEWED_PROGRAM.id, PROJECT_LAUNCH.id, WORKSPACE_WRITES.id, MODEL_GATEWAY.id,
-                KUBERNETES_MCP.id, MCP_READ_ONLY_WARNING.id):
+                KUBERNETES_MCP.id, MCP_READ_ONLY_WARNING.id, MCP_PACKAGE_ADVISORY.id):
         return
     additional = ()
     if rule in TOOL_APPROVAL_RULES:
@@ -1985,7 +1992,7 @@ GROUPS = (
       "auto_mode_sandbox_hosts", "environment_inheritance",
       "environment_credentials", "model_gateway", "automatic_tools", "approved_mcp_tools", "computer_use",
       "startup_connection",
-      "inline_bearer_token", KUBERNETES_MCP.id, MCP_READ_ONLY_WARNING.id)),
+      "inline_bearer_token", KUBERNETES_MCP.id, MCP_READ_ONLY_WARNING.id, MCP_PACKAGE_ADVISORY.id)),
     ("Something else has to be tampered with first",
      ("matters only if something else is tampered with first", "matter only if something else is tampered with first"),
      ("configured_program",)),
@@ -2534,12 +2541,13 @@ def sarif_run(report):
                 descriptor["helpUri"] = url
             rules[rule] = descriptor
         location = {"logicalLocations": [{"fullyQualifiedName": risk["entry"]}]}
-        fields = (("explanation", "advice") if rule in (CLAUDE_STARTUP.id, DELETES.id, FORKED_SKILL_HOOKS.id, PLUGIN_INSTALLS.id, PROJECT_LAUNCH.id, PUSHES.id)
-                  else ("explanation", "workspace_trust", "state_note"))
+        fields = (("advice",) if rule in (CLAUDE_STARTUP.id, DELETES.id, FORKED_SKILL_HOOKS.id,
+                                        MCP_PACKAGE_ADVISORY.id, PLUGIN_INSTALLS.id, PROJECT_LAUNCH.id, PUSHES.id)
+                  else ("workspace_trust", "state_note"))
         if risk["entry"] in report.get("_hooks", {}):
             fields += ("check", "_hook_ask_advice")
         message = " ".join(filter(None, (risk.get("title"), risk["explanation"], *export_notes(risk),
-                                           *(risk[key] for key in fields[1:] if key in risk))))
+                                           *(risk[key] for key in fields if key in risk))))
         messages = {"text": message}
         if warning_lines := chalkbadger_data.finding_warning_lines(risk):
             literal_message = re.sub(r"[^\w\s]", lambda match: f"&#{ord(match[0])};", message)

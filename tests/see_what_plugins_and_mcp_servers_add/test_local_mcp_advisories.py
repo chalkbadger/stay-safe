@@ -3,7 +3,7 @@ import re
 import subprocess
 import sys
 
-from tests.support import ConfigCase, fixture_pythonpath
+from tests.support import ConfigCase, fixture_pythonpath, with_claude_finding_titles
 
 OPTION = "--mcp-advisories"
 RULE = "mcp_package_advisory"
@@ -90,6 +90,8 @@ class LocalAdvisoryTests(ConfigCase):
             with self.subTest(agent=agent):
                 ordinary = self.scan(agent, "markdown")
                 markdown = self.scan(agent, "markdown", OPTION, path)
+                if agent == "claude":
+                    markdown = with_claude_finding_titles(markdown)
                 rendered = self.scan(agent, "json", OPTION, path)
                 warnings = self.warnings(rendered)
                 self.assertEqual(set(warnings), {"npm_exact", "pypi_exact", "npm_tag", "pypi_range", "pypi_bare"})
@@ -104,7 +106,7 @@ class LocalAdvisoryTests(ConfigCase):
                     cite = f"[{identifier}]({SOURCES[identifier]})"
                     block, = [block for block in markdown.split("\n\n---\n\n")
                               if re.search(rf":mcp_?[sS]ervers\.{name}`", block) and cite in block]
-                    for output in (block, risk["explanation"]):
+                    for output in (block, risk["title"] + " " + risk["explanation"]):
                         self.assertIn(cite, output)
                         self.assertIn(SUMMARY, output)
                         if name.endswith("_exact"):
@@ -119,9 +121,9 @@ class LocalAdvisoryTests(ConfigCase):
         self.assertEqual(set(advice), {"npm_exact", "pypi_exact"})
         for name, step in advice.items():
             npm = name == "npm_exact"
-            fixed, = re.findall(r"`([0-9.]+)`", step)
-            self.assertEqual(fixed, "2.0.0" if npm else "1.2")
-            servers[name] = ("npx", f"{NPM}@{fixed}") if npm else ("uvx", f"{PYPI}=={fixed}")
+            pin, = re.findall(r"Pin `([^`]+)`", step)
+            self.assertEqual(pin, f"{NPM}@2.0.0" if npm else f"{PYPI}==1.2")
+            servers[name] = ("npx" if npm else "uvx", pin)
         self.configure(servers, disabled=("disabled",))
         for agent in ("codex", "claude"):
             self.assertEqual(set(self.warnings(self.scan(agent, "json", OPTION, path))),

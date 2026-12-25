@@ -226,6 +226,7 @@ KUBERNETES_MCP = Rule("kubernetes_mcp_kubeconfig",
                       ("I7",))
 
 
+MCP_PACKAGE_ADVISORY = Rule("mcp_package_advisory", "A local advisory matches the configured MCP package.", ())
 MCP_READ_ONLY_WARNING = Rule("mcp_read_only_warning", "A public report describes a gap in MCP read-only mode.", ("I8",))
 
 
@@ -347,6 +348,7 @@ RULES = (
          ("I7", "I8")),
     KUBERNETES_MCP,
     MCP_READ_ONLY_WARNING,
+    MCP_PACKAGE_ADVISORY,
     Rule("approved_mcp_tools",
          "An allow rule lets Claude Code use matching MCP tools without asking; injected text could steer it to "
          "call them.",

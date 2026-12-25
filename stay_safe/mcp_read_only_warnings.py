@@ -84,12 +84,17 @@ def applies(tool, warning, bound):
     return matches_affected_range(tool, warning["affected"])
 
 
+def configured_packages(entries):
+    for entry in entries:
+        facts = entry["facts"]
+        if (facts.get("configured_program") and (tool := facts.get("mcp_tool"))
+                and tool["id"] and tool["ecosystem"] in ("docker", "npm", "pypi")):
+            yield entry, tool
+
+
 def findings(entries, catalog):
-    servers = [(entry, tool) for entry in entries if entry["facts"].get("configured_program")
-               and (tool := entry["facts"].get("mcp_tool"))
-               and tool["id"] and tool["ecosystem"] in ("docker", "npm", "pypi")]
     risks = []
-    for entry, tool in servers:
+    for entry, tool in configured_packages(entries):
         if tool["ecosystem"] == "docker":
             if tool["package"] in ("mcp/git", GIT_DOCKER_IMAGE) and (
                 guidance := catalog.get(catalog_key("docker", GIT_DOCKER_IMAGE))
