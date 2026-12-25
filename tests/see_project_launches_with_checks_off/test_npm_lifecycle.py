@@ -93,14 +93,29 @@ class NpmLifecycleTests(DirectLaunchCase):
             self.assertRegex(report, rf"Not checked[^\n]*`node_modules/{name}`")
 
     # Why: #1468
+    def test_npm_lifecycle_finds_a_late_package_in_a_large_install(self):
+        for number in range(60):
+            self.write_package(f"@scope/pkg-{number:03}", {})
+        for number in reversed(range(575)):
+            self.write_package(f"pkg-{number:03}", {})
+        self.write_package("z-final", {"postinstall": "gemini --yolo"})
+        for agent in ("codex", "claude"):
+            with self.subTest(agent=agent):
+                finding, = self.findings(agent)
+                self.assertIn("Line 3 of `node_modules/z-final/package.json` (npm `postinstall`)",
+                              finding["explanation"])
+                self.assertIn("Gemini CLI", finding["explanation"])
+                self.assertIn("Remove `--yolo`", finding["advice"])
+
+    # Why: #1468
     def test_npm_lifecycle_file_count_limit_checks_a_deterministic_subset(self):
-        for number in reversed(range(129)):
-            self.write_package(f"pkg-{number:03}", {"install": "gemini --yolo" if number in (0, 128) else "echo ok"})
+        for number in reversed(range(1025)):
+            self.write_package(f"pkg-{number:04}", {"install": "gemini --yolo" if number in (0, 1024) else "echo ok"})
         finding, = self.findings("codex", status=2)
-        self.assertIn("node_modules/pkg-000/package.json", finding["explanation"])
+        self.assertIn("node_modules/pkg-0000/package.json", finding["explanation"])
         report = self.scan_project("codex", "markdown", status=2)
-        self.assertRegex(report, r"Not checked[^\n]*`node_modules/pkg-128/package.json`[^\n]*file limit")
-        self.assertNotIn("Line 3 of `node_modules/pkg-128/package.json`", report)
+        self.assertRegex(report, r"Not checked[^\n]*`node_modules/pkg-1024/package.json`[^\n]*file limit")
+        self.assertNotIn("Line 3 of `node_modules/pkg-1024/package.json`", report)
 
     # Why: #1468
     def test_npm_lifecycle_byte_limit_includes_referenced_scripts(self):
@@ -117,7 +132,7 @@ class NpmLifecycleTests(DirectLaunchCase):
 
     # Why: #1468
     def test_npm_lifecycle_directory_limit_names_the_scope_and_keeps_siblings(self):
-        for number in range(513):
+        for number in range(2049):
             self.write_package(f"@huge/pkg-{number}", {"install": "gemini --yolo"})
         self.write_package("valid", {"install": "gemini --yolo"})
         finding, = self.findings("codex", status=2)

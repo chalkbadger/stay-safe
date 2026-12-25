@@ -315,6 +315,13 @@ The report's "can't see" section summarizes these limits. In full
   value. Account spend limits aren't checked.
   See [the setting's meaning](../harnesses/codex.md#goal-token-budget).
 - During project discovery, the [direct launch check](rules.md#project_checks_off_launch) follows one level of project-local shell script references from `package.json` scripts and Make recipes. It reads literal `./path.sh` invocations and literal relative `.sh` operands to `sh` or `bash`, with an optional `--` before the operand. Not checked names unreadable and nested script references and the line where unsupported syntax stops the scan. Other script reference forms, command wrappers and shell expressions remain outside the check.
+- The project launch check also reads literal `preinstall`, `install` and `postinstall` strings in
+  `package.json` manifests directly under `node_modules` or under one npm scope.
+  It follows one literal shell script reference from the package directory.
+  Nested dependency trees and JavaScript or Python source files are outside this check.
+  Linked inputs and incomplete reads appear under **Not checked**.
+  The scan checks listings of up to 2,048 entries and attempts up to 1,024 manifest or shell file reads,
+  with a 1 MiB per-file limit and an 8 MiB total content limit.
 - Connection reachability, authentication, active tools and effective permissions are not tested.
 - Codex’s [model gateway finding](rules.md#model_gateway) describes the provider selection in the scanned file. It does not verify the endpoint Codex uses at runtime.
 - For recorded Claude Code trust marks, discovery counts confirmed missing paths using only filesystem metadata. It checks up to 128 marked paths, skips ambiguous paths and symbolic links, and reports incomplete checks without exposing the paths.

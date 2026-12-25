@@ -244,7 +244,7 @@ def read_instruction(name, folder, *, read_bytes=None):
                 raise IsADirectoryError()
             if not stat.S_ISREG(mode):
                 raise ValueError("not a regular file")
-            stream = os.fdopen(fd, "rb")
+            stream = os.fdopen(fd, "rb", buffering=0 if read_bytes is not None else -1)
         except BaseException:
             os.close(fd)
             raise

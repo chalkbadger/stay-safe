@@ -1,16 +1,16 @@
-from contextlib import contextmanager
-from itertools import islice
 import json
 import os
 import re
 import stat
 
+from .claude import close_folder, folder_entry_metadata, open_folder
+
 
 NPM_DIRECTORY = "node_modules"
 NPM_LIFECYCLE = {"preinstall", "install", "postinstall"}
 NPM_NAME = re.compile(r"[A-Za-z0-9_~!()'*-][A-Za-z0-9_.~!()'*-]*")
-NPM_DIRECTORY_LIMIT = 512
-NPM_FILE_LIMIT = 128
+NPM_DIRECTORY_LIMIT = 2048
+NPM_FILE_LIMIT = 1024
 NPM_BYTE_LIMIT = 8 * 1024 * 1024
 JSON_SPACE = re.compile(r"[ \t\r\n]*")
 JSON_DECODER = json.JSONDecoder()
@@ -42,38 +42,36 @@ class NpmReadBudget:
         return content
 
 
-@contextmanager
-def npm_directory(path, parent=None):
-    if os.name == "nt":
-        from .windows_readers import checked_directory
+def directory_manifests(name, label, parent=None):
+    folder = open_folder(name, parent)
+    try:
+        if os.name == "nt":
+            from .windows_readers import checked_directory
 
-        with checked_directory(path if parent is None else parent / path) as checked:
-            yield checked
-    else:
-        folder = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
-        try:
-            yield folder
-        finally:
-            os.close(folder)
+            with checked_directory(folder) as checked:
+                yield from npm_manifests(checked, label)
+        else:
+            yield from npm_manifests(folder, label)
+    finally:
+        close_folder(folder)
 
 
 def npm_entries(folder):
-    with os.scandir(folder) as entries:
-        candidates = list(islice(entries, NPM_DIRECTORY_LIMIT + 1))
-        if len(candidates) > NPM_DIRECTORY_LIMIT:
-            raise NpmInputLimit("The installed npm lifecycle directory entry limit was reached. This folder was skipped.")
-        result = []
-        for entry in candidates:
-            if not NPM_NAME.fullmatch(entry.name.removeprefix("@")):
-                continue
-            info = entry.stat(follow_symlinks=False)
-            if (stat.S_ISDIR(info.st_mode) or stat.S_ISLNK(info.st_mode)
-                    or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
-                result.append(entry.name)
+    names = os.listdir(folder)
+    if len(names) > NPM_DIRECTORY_LIMIT:
+        raise NpmInputLimit("The installed npm lifecycle directory entry limit was reached. This folder was skipped.")
+    result = []
+    for name in names:
+        if not NPM_NAME.fullmatch(name.removeprefix("@")):
+            continue
+        info = folder_entry_metadata(name, folder)
+        reparse = os.name == "nt" and info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT
+        if stat.S_ISDIR(info.st_mode) or stat.S_ISLNK(info.st_mode) or reparse:
+            result.append(name)
     return sorted(result)
 
 
-def npm_manifests(folder, path=NPM_DIRECTORY):
+def npm_manifests(folder, path):
     try:
         names = npm_entries(folder)
     except NpmInputLimit as error:
@@ -88,8 +86,7 @@ def npm_manifests(folder, path=NPM_DIRECTORY):
                 continue
             scope = f"{path}/{name}"
             try:
-                with npm_directory(name, folder) as child:
-                    yield from npm_manifests(child, scope)
+                yield from directory_manifests(name, scope, folder)
             except OSError:
                 yield scope, "The npm scope should be a readable directory without links."
         else:
@@ -97,9 +94,10 @@ def npm_manifests(folder, path=NPM_DIRECTORY):
 
 
 def installed_manifests(root):
+    path = root / NPM_DIRECTORY
     try:
-        with npm_directory(root / NPM_DIRECTORY) as folder:
-            yield from npm_manifests(folder)
+        path.lstat()
+        yield from directory_manifests(path, NPM_DIRECTORY)
     except FileNotFoundError:
         return
     except OSError:
