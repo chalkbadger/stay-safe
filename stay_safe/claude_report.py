@@ -19,7 +19,7 @@ from .provenance import (
 )
 from .rules import (
     ALLOWED_DOMAINS, BRANCH_INCIDENT, BROAD_WRITES, cite, CLAUDE_STARTUP, CREDENTIALS, DELETES, evaluate,
-    EXCLUDED_COMMANDS, EXTERNAL_IMPORT, FALLBACK, GLOBAL_INSTRUCTIONS, GOAL_INCIDENT, HIDDEN_INSTRUCTION,
+    EXCLUDED_COMMANDS, EXTERNAL_IMPORT, FALLBACK, FORKED_SKILL_HOOKS, GLOBAL_INSTRUCTIONS, GOAL_INCIDENT, HIDDEN_INSTRUCTION,
     HOSTS, INSTRUCTED_DATABASE, INSTRUCTED_DELETES, INSTRUCTED_EDITS, INSTRUCTED_ENV_READS,
     INSTRUCTED_NETWORK, INSTRUCTED_PUSHES, KUBERNETES_MCP, MANAGED_SETTINGS_MODE, MCP_READ_ONLY_WARNING,
     MODEL_GATEWAY, PARENT_INSTRUCTION, PEERS, PLUGIN_INSTALLS, PROCESSES, PROJECT_LAUNCH, PROJECT_MEMORY, PUSHES,
@@ -78,8 +78,8 @@ AUTO_MCP_ADVICE = ("In auto mode, the classifier can approve MCP write tools wit
 
 def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=None, cloud=False,
             plugin_home=None, mcp_files=(), hosted=False, instructions=(), account_file=None,
-             has_local=False, memory_project=None, unloaded_settings=(), project_entries=()):
-    entries, gaps, sources_read = list(project_entries), list(gaps), []
+            has_local=False, memory_project=None, unloaded_settings=(), skill_entries=(), project_entries=()):
+    entries, gaps, sources_read = [*project_entries, *skill_entries], list(gaps), []
     http_inputs = claude.HttpHookInputs()
     project_unread = PROJECT_FOLDER_GAP in gaps
     scopes = list(scopes) + [None] * (len(paths) - len(scopes))
@@ -384,6 +384,10 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                                    "outside the scanned folder. Claude Code asks once before loading external imports "
                                    "and loads them in every session after you approve them, even after they change.")
             risk["advice"] = "Review the imported files and remove references you don't want Claude Code to load."
+        elif risk["rule"] == FORKED_SKILL_HOOKS.id:
+            skill = entry["facts"]["skill"]
+            risk["title"] = f"Claude Code may skip the hooks for the {skill}."
+            risk["explanation"] = f"The {skill} configures its own hooks. {risk['explanation']}"
         elif risk["rule"] == HIDDEN_INSTRUCTION.id:
             risk["explanation"] = f"{entry['facts']['label']} contains hidden text."
             risk["advice"] = HIDDEN_TEXT_ADVICE
@@ -747,6 +751,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             **mcp_server_tests(entries),
             **mcp_server_withholding(entries, revision),
             "_source_scopes": source_scopes,
+            "_skill_labels": {entry["source"]: entry["facts"]["skill"] for entry in skill_entries},
             "_user_settings_location": user_settings_location,
             "_hooks": {entry["id"]: {key: entry["facts"][key] for key in ("handlers", "allowlist", "project", "from_plugin",
                                                                     "from_project", "plugin_advice", "failure_context",
@@ -879,7 +884,9 @@ def markdown(report, files=None):
         else:
             evidence = ""
         kind = "instruction file" if source.startswith(INSTRUCTION_SOURCE.format('')) else "setting"
-        if risk["rule"] == CLAUDE_STARTUP.id:
+        if risk["rule"] == FORKED_SKILL_HOOKS.id:
+            kind = "skill frontmatter"
+        elif risk["rule"] == CLAUDE_STARTUP.id:
             kind = "permission mode" if risk["entry"] == claude_startup.LIVE_BYPASS else "start-up option"
         elif risk["rule"] in (MANAGED_SETTINGS_MODE.id, *WINDOWS_MANAGED_RULES):
             kind = "policy access"
@@ -999,7 +1006,11 @@ def markdown(report, files=None):
         groups.setdefault(note["source"], []).append(f"- {message}")
     for source, note in report.get("cross_session_inbound_defaults", {}).items():
         groups.setdefault(source, []).append(f"- `{claude.INBOUND}`: unset. {note}")
+    skill_labels = report.get("_skill_labels", {})
     for source, entries in groups.items():
+        if source in skill_labels:
+            lines += [f"**Discovered {skill_labels[source]} frontmatter (`{source}`)**", *entries, ""]
+            continue
         where = f"`{files[source]}` (`{source}`)" if source in files else f"`{source}`, the file you passed with `--config`"
         kind = ("Plugin" if source.startswith("plugin-") else "MCP" if (from_mcp_file(source) or source in (USER_MCP_SOURCE, LOCAL_MCP_SOURCE))
                 else "Instruction" if source.startswith(INSTRUCTION_SOURCE.format(""))

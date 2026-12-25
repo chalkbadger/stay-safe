@@ -165,6 +165,7 @@ the JSON report keeps its own order.
 | 2 | Command approvals and file access | `unreviewed_program_instruction` |
 | 2 | Command approvals and file access | `project_checks_off_launch` |
 | 2 | Command approvals and file access | `project_auto_memory_directory` |
+| 2 | Command approvals and file access | `forked_skill_hooks` |
 | 2 | Command approvals and file access | `auto_mode_peer_messages` |
 | 2 | Command approvals and file access | `sandbox_docker_socket` |
 | 2 | Command approvals and file access | `sandbox_unix_socket` |
