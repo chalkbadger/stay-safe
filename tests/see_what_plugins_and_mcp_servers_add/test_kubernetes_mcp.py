@@ -1,6 +1,6 @@
 import json
 
-from tests.support import ConfigCase, agent_home, run_home
+from tests.support import ConfigCase, agent_home, closing_line, run_home
 
 SOURCES = (
     "https://github.com/containers/kubernetes-mcp-server/blob/13e7b3f5560d2f5960bc92218f1fc411997e0c4d/README.md#configuration",
@@ -23,7 +23,7 @@ class KubernetesMcpTests(ConfigCase):
         super().setUp()
         self.require_no_system_folder()
 
-    def scan(self, server, *, deny=(), project_deny=(), allow=(), ask=(), case="case", name=NAME, disabled=()):
+    def scan(self, server, *, deny=(), project_deny=(), allow=(), ask=(), case="case", name=NAME, disabled=(), gaps=()):
         root = self.root / case
         root.mkdir()
         home = agent_home(root, claude=json.dumps({"permissions": {
@@ -37,11 +37,12 @@ class KubernetesMcpTests(ConfigCase):
         outputs = []
         for report_format in ("markdown", "json"):
             result = run_home(home, "--agent", "claude", "--format", report_format, cwd=project)
-            self.assertEqual((result.returncode, result.stderr), (0, ""))
+            self.assertEqual(result.returncode, 2 if gaps else 0, result.stderr)
+            self.assertEqual(result.stderr, closing_line(result.stdout) if gaps else "")
             outputs.append(result.stdout)
         markdown, raw_json = outputs
         report = json.loads(raw_json)
-        self.assertEqual(report["inspection_gaps"], [])
+        self.assertEqual(report["inspection_gaps"], list(gaps))
         return markdown, report
 
     def finding(self, report, name=NAME):
@@ -62,10 +63,11 @@ class KubernetesMcpTests(ConfigCase):
                     self.assertIn("kubeconfig credentials", content)
                     self.assertIn(INCIDENT, content)
 
-    # Why: #1039
+    # Why: #1039, #1380
     def test_command_server_reports_the_credential_risk_and_fixes_in_both_formats(self):
         npm_rules = {"deny": ["mcp__other__configuration_view", "mcp__team_cluster__targets_list"],
-                     "ask": [DENY], "allow": [DENY]}
+                     "ask": [DENY], "allow": [DENY],
+                     "gaps": ["settings-1: Rules 1 and 2 in permissions.deny were not checked."]}
         cases = [(NPM, npm_rules), (PYPI, {})]
         cases.extend(({"command": "uvx", "args": [package]}, {}) for package in
                      ("kubernetes_mcp_server@latest", "Kubernetes-MCP-Server", "kubernetes..mcp-server"))
@@ -86,13 +88,16 @@ class KubernetesMcpTests(ConfigCase):
                     self.assertIn("turn off the `config` toolset", text)
                     self.assertIn("identity with read-only cluster permissions", text)
 
-    # Why: #1039
+    # Why: #1039, #1380
     def test_deny_for_the_tool_or_its_server_is_reported_in_both_formats(self):
         for rule, scope in ((DENY, "user"), ("mcp__team_cluster", "user"), ("mcp__team_cluster__*", "project")):
             with self.subTest(rule=rule, scope=scope):
+                gap = ("settings-1: Rule 1 in permissions.deny was not checked." if scope == "user" else
+                       "settings-2: Rule 1 in permissions.deny was not checked. "
+                       "Cloud threads in projects skip this file's hooks and permission rules.")
                 markdown, report = self.scan(NPM, deny=[rule] if scope == "user" else [],
                                              project_deny=[rule] if scope == "project" else [],
-                                             case=scope + str(len(rule)))
+                                             case=scope + str(len(rule)), gaps=[gap])
                 finding = self.finding(report)
                 for text in (markdown, finding["explanation"] + " " + finding.get("advice", "")):
                     self.assertIn("already covers `configuration_view`", text)
@@ -112,14 +117,15 @@ class KubernetesMcpTests(ConfigCase):
                 self.assertNotIn(TOOL, markdown)
                 self.assertNotIn(TOOL, json.dumps(report))
 
-    # Why: #1039
-    def test_server_name_with_double_or_trailing_underscore_gets_a_recognized_wildcard_deny(self):
+    # Why: #1039, #1380
+    def test_finding_acknowledges_wildcard_denies_for_servers_with_double_or_trailing_underscores(self):
         for name in ("k8s__prod", "k8s_"):
             with self.subTest(name=name):
                 rule = f"mcp__{name}__*"
                 markdown, report = self.scan(NPM, name=name, case=name)
                 self.assertIn(f"`{rule}`", markdown)
                 self.assertIn(f"`{rule}`", self.finding(report, name)["advice"])
-                markdown, report = self.scan(NPM, name=name, case=name + "-denied", deny=[rule])
+                markdown, report = self.scan(NPM, name=name, case=name + "-denied", deny=[rule],
+                                             gaps=["settings-1: Rule 1 in permissions.deny was not checked."])
                 self.assertIn("already covers `configuration_view`", markdown)
                 self.assertIn("already covers `configuration_view`", self.finding(report, name)["explanation"])

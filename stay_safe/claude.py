@@ -1643,13 +1643,15 @@ class SettingsReader(Reader):
         self.monitor_allows = set()
         self.monitor_blocked = False
         self.competing_kinds = []
+        self.has_unrecognized_rules = False
         self.covered_commands = set()
         self.whole_denies, self.scoped_denies = {}, {}
         self.uncertain_bash_deny = False
         self.mcp_competing = []
+        self.mcp_competing_checked = set()
         global_instruction_rules = ("Edit",) if os.environ.get("CLAUDE_CONFIG_DIR") else GLOBAL_INSTRUCTION_RULES
         rule_gaps = []
-        unrecognized_rules = []
+        unchecked_rules = {}
         project_rules = False
         push_or_pr = False
         for key in ("deny", "ask"):
@@ -1691,10 +1693,9 @@ class SettingsReader(Reader):
                                           "*" in tool and "mcp__".startswith(tool.partition("*")[0])):
                     mcp_parts = mcp_rule(tool)
                     self.mcp_competing.append((key, position, tool, mcp_parts))
-                    if mcp_parts is not None:
+                    if mcp_parts is not None and mcp_parts[1] == DATABASE_MCP_TOOL:
                         recognized = True
-                        if mcp_parts[1] == DATABASE_MCP_TOOL:
-                            self.covered_commands.add(DATABASE_MCP_TOOL)
+                        self.covered_commands.add(DATABASE_MCP_TOOL)
                 if key == "ask" and item in USAGE_ASK_TOOLS:
                     self.add(["permissions", "ask", str(position)], "ask rule", [item], {"usage_ask": item})
                     recognized = True
@@ -1705,32 +1706,47 @@ class SettingsReader(Reader):
                     continue
                 if key == "deny" and tool == "Bash" and uncertain_bash_pattern(specifier):
                     rule_gaps.append(f"Could not determine the Bash pattern's scope in rule {position} of permissions.deny.")
-                    self.uncertain_bash_deny = True
+                    self.uncertain_bash_deny = self.has_unrecognized_rules = True
                     continue
                 if key == "deny" and tool == "WebFetch" and webfetch_scope(specifier) is None:
                     rule_gaps.append(f"Could not check rule {position} in permissions.deny. It uses an unsupported "
                                      "WebFetch specifier. Its value was withheld.")
+                    self.has_unrecognized_rules = True
                     continue
                 project_rules = True
                 push_or_pr |= bool(commands.intersection((PUSH_COMMAND, PR_COMMAND)))
                 if key == "deny" and tool in ("Bash", "WebFetch"):
                     self.scoped_denies.setdefault(tool, []).append(position)
                 if not recognized:
-                    unchecked.append(str(position))
+                    unchecked.append(position)
                     if git_example is None and tool == "Bash" and (destructive := DESTRUCTIVE_GIT_RULE.match(specifier or "")):
                         git_example = " ".join(destructive[1].split())
             if has_rule:
                 self.competing_kinds.append(key)
             if unchecked:
-                if len(unchecked) == 1:
-                    message = f"Rule {unchecked[0]} in permissions.{key} was not checked."
-                else:
-                    numbers = ", ".join(unchecked[:-1]) + " and " + unchecked[-1]
-                    message = f"Rules {numbers} in permissions.{key} were not checked."
-                if git_example is not None:
-                    alternative = git_command_alternative(f"a `git {git_example}`", git_example)
-                    message += f" {BASH_COMMAND_SPELLING} {alternative} won't match it."
-                unrecognized_rules.append(message)
+                unchecked_rules[key] = (unchecked, git_example)
+        rules = table.get("allow", [])
+        if not isinstance(rules, list):
+            self.gap("permissions.allow is not a list; its rules were not evaluated.")
+            rules = []
+        for number, rule in enumerate(rules, 1):
+            self.allow(number, rule)
+
+        unrecognized_rules = []
+        for key, (positions, git_example) in unchecked_rules.items():
+            unchecked = [str(position) for position in positions if (key, position) not in self.mcp_competing_checked]
+            if not unchecked:
+                continue
+            if len(unchecked) == 1:
+                message = f"Rule {unchecked[0]} in permissions.{key} was not checked."
+            else:
+                numbers = ", ".join(unchecked[:-1]) + " and " + unchecked[-1]
+                message = f"Rules {numbers} in permissions.{key} were not checked."
+            if git_example is not None:
+                alternative = git_command_alternative(f"a `git {git_example}`", git_example)
+                message += f" {BASH_COMMAND_SPELLING} {alternative} won't match it."
+            unrecognized_rules.append(message)
+        self.has_unrecognized_rules |= bool(unrecognized_rules)
         rule_gaps = unrecognized_rules + rule_gaps
         notes = []
         if self.cloud_push_notes is not None:
@@ -1749,12 +1765,6 @@ class SettingsReader(Reader):
                 self.add([CLOUD_THREADS], "setup note", [" ".join(notes)])
         for message in rule_gaps:
             self.gap(message)
-        rules = table.get("allow", [])
-        if not isinstance(rules, list):
-            self.gap("permissions.allow is not a list; its rules were not evaluated.")
-            rules = []
-        for number, rule in enumerate(rules, 1):
-            self.allow(number, rule)
 
     def overrides(self, tool):
         notes = []
@@ -1835,6 +1845,8 @@ class SettingsReader(Reader):
             reach = "unchecked" if rule is None else mcp_reach(rule, allowed)
             if reach is None:
                 continue
+            if rule is not None:
+                self.mcp_competing_checked.add((key, position))
             shown = named and rule is not None and all(public_name(part) for part in rule if part is not None)
             label = f"{key} rule {position}" + (f" (`{text}`)" if shown else "")
             observations.append(f"{label} not checked" if reach == "unchecked" else
@@ -2974,7 +2986,7 @@ def read_file(path, source, *, discovered=False, sources_read=None, scope=None, 
             and isinstance(permissions, dict) and "defaultMode" not in permissions):
         mode_omissions[source] = False
     if competing_rules is not None and reader.competing_kinds:
-        competing_rules[source] = (scope, reader.competing_kinds, reader.covered_commands)
+        competing_rules[source] = (scope, reader.competing_kinds, reader.covered_commands, reader.has_unrecognized_rules)
     if mcp_denies is not None:
         mcp_denies.update(rule for kind, _, _, rule in reader.mcp_competing if kind == "deny" and rule is not None)
     if marketplaces is not None:
