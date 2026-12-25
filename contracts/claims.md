@@ -2080,6 +2080,11 @@ Tests: [tests/see_project_launches_with_checks_off/](../tests/see_project_launch
 - Removing the requested bypass option clears the project launch finding. `test_claude_bypass_settings.py::test_discovered_request_stays_visible_when_user_settings_disable_bypass`
 - When my saved bypass acceptance may not load, setup qualifies it and still links to the discovered request. `test_claude_bypass_settings.py::test_uncertain_saved_acceptance_keeps_the_launch_link_and_mcp_exception_until_repaired`
 - The project MCP finding keeps the bypass exception and qualifies it until I repair the saved acceptance's file. `test_claude_bypass_settings.py::test_uncertain_saved_acceptance_keeps_the_launch_link_and_mcp_exception_until_repaired`
+- A literal command hook gives its event, condition and repair. `test_hook_instruction_launches.py::test_literal_hook_launches_name_the_event_and_condition_and_repair`
+- A shell script reached through several launch sources gives one location and names the sources. `test_hook_instruction_launches.py::test_hook_and_instruction_triggers_share_the_scripts_physical_line`
+- A literal script reference in instructions gives the script's line and repair. `test_hook_instruction_launches.py::test_codex_instructions_follow_fences_and_explicit_project_base_and_ignore_mentions`
+- A reference the scan cannot follow gives a scoped inspection gap. `test_hook_instruction_launches.py::test_reference_gaps_name_the_scope_and_leave_targets_unopened`
+- Project skills and enabled cached plugins give the location and repair for checks-off launches. `test_hook_instruction_launches.py::test_project_and_enabled_plugin_skills_and_plugin_hook_use_known_roots`
 
 ## [see_what_the_sandbox_stops] I see what my sandbox actually stops.
 Issue: https://github.com/chalkbadger/stay-safe/issues/795
