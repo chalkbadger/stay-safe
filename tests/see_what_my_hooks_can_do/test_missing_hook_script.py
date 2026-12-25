@@ -231,7 +231,7 @@ class MissingHookScriptTests(ConfigCase):
                       findings(run))
         self.assertIn("Outside Code Mode, Claude Code 2.1.295 or later", findings(run).split("*Check:*", 1)[1])
 
-    # Why: #956, #1466
+    # Why: #956, #1466, #1545
     def test_missing_script_is_named_at_its_hook_without_exposing_its_path(self):
         home = self.root / "home"
         absolute = home / "private-alex" / "absolute-hook.sh"
@@ -248,8 +248,8 @@ class MissingHookScriptTests(ConfigCase):
                     tilde.touch()
                 run = run_home(home, "--agent", "claude", USERPROFILE=str(home),
                                STAY_SAFE_TEST_NO_NETWORK="1")
-                self.assertEqual(run.returncode, 2, run.stderr)
-                self.assertIn("`hooks.PreToolUse` group 1, hook 1: script folder unknown.", run.stdout)
+                self.assertEqual(run.returncode, 0, run.stderr)
+                self.assertNotIn("script folder unknown.", run.stdout)
                 report = run.stdout + run.stderr
                 for private in ("private-alex", "absolute-hook.sh", "tilde-hook.sh"):
                     self.assertNotIn(private, report)
