@@ -230,7 +230,12 @@ class ManagedSandboxFallback(ManagedSettingsCase):
                "v2.1.324. Check your Claude Code version to determine how sandboxed Bash approvals work.")
         path = self.system_path(self.managed)
         key = "autoAllowBashIfSandboxed"
-        for explicit, value in ((None, None), ("user", False), ("managed", False), ("managed", True)):
+        malformed = "private-invalid-auto-approval"
+        invalid_gap = f"sandbox.{key} has an invalid boolean; its behavior is unknown."
+        cases = ((None, None), ("user", False), ("managed", False), ("managed", True), ("managed", malformed))
+        for explicit, value in cases:
+            expected_gap = gap if explicit is None else invalid_gap if value == malformed else None
+            expected_status = 2 if expected_gap else 0
             user_sandbox = {"sandbox": {key: value}} if explicit == "user" else {}
             if explicit == "managed":
                 self.write_managed(with_sandbox(FAIL, **{key: value}))
@@ -239,15 +244,20 @@ class ManagedSandboxFallback(ManagedSettingsCase):
             raw = self.scan("json")
             with self.subTest(explicit=explicit, value=value, output="markdown"):
                 self.assertNotIn(edit, md.stdout)
-                self.assertEqual(gap in md.stdout, not explicit)
-                if not explicit:
-                    self.assertIn(path, section(md.stdout, "Claude Code not checked"))
-                self.assertEqual(md.returncode, 0 if explicit else 2, md.stderr)
+                self.assertNotIn(malformed, md.stdout)
+                self.assertEqual(gap in md.stdout, expected_gap == gap)
+                self.assertEqual(invalid_gap in md.stdout, expected_gap == invalid_gap)
+                if expected_gap:
+                    not_checked = section(md.stdout, "Claude Code not checked")
+                    self.assertIn(path, not_checked)
+                    self.assertIn(expected_gap, not_checked)
+                self.assertEqual(md.returncode, expected_status, md.stderr)
             with self.subTest(explicit=explicit, value=value, output="json"):
+                self.assertNotIn(malformed, raw.stdout)
                 report = json.loads(raw.stdout)
-                matching_gaps = [item for item in report["inspection_gaps"] if gap in item]
-                self.assertEqual(matching_gaps, [] if explicit else [f"{path}: {gap}"])
-                self.assertEqual(raw.returncode, 0 if explicit else 2, raw.stderr)
+                matching_gaps = [item for item in report["inspection_gaps"] if f"sandbox.{key}" in item]
+                self.assertEqual(matching_gaps, [f"{path}: {expected_gap}"] if expected_gap else [])
+                self.assertEqual(raw.returncode, expected_status, raw.stderr)
 
         cases = (("default", {}), ("auto", {}), ("default", {key: False}))
         for value in (False, True):

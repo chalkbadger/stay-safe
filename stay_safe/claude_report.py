@@ -250,7 +250,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                  ] if names else []
     documents, resolution = [], None
     managed_bypass_path = None
-    has_managed_bash_auto_approval = False
+    managed_bash_auto_approval_present = False
     opened = {}
     windows_paths = claude.windows_managed_paths() if discovered and not cloud else None
     windows_policy = windows_paths is not None
@@ -262,7 +262,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         else:
             documents = claude.read_managed_documents(folder, claude.MANAGED_PROFILE_PATHS.get(sys.platform), opened=opened)
         resolution = claude.resolve_managed_policy(documents, windows=windows_policy)
-        managed_readers, has_managed_bash_auto_approval = managed_settings_readers(resolution)
+        managed_readers, managed_bash_auto_approval_present = managed_settings_readers(resolution)
         for path, reader in reversed(managed_readers.items()):
             entries.extend(reader.entries)
             gaps.extend(sorted(reader.gaps))
@@ -329,7 +329,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         if discovered and enabled == "true":
             sandbox_on_source = source
         auto, _ = sandbox_setting("autoAllowBashIfSandboxed", discovered_files, by_id, gaps)
-        approval_unset = enabled == "true" and auto == "unset" and not has_managed_bash_auto_approval
+        approval_unset = enabled == "true" and auto == "unset" and not managed_bash_auto_approval_present
         unresolved = f"{source}: {AUTO_APPROVAL_UNSET}" if approval_unset else None
         gaps = [gap for gap in gaps if not gap.endswith(": " + AUTO_APPROVAL_UNSET) or gap == unresolved]
         if unresolved and source_scopes.get(source) == "managed":

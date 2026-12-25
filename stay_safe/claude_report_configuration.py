@@ -18,7 +18,7 @@ from .claude import (
     TRUST_PATH_KIND, TRUST_SOURCE, TRUST_TOTAL_UNUSABLE, UNKNOWN_EVENT, UNREAD_ENABLE, UNREAD_PLUGINS,
     UNREAD_PLUGINS_LOCAL, USER_MCP_NOT_AN_OBJECT, USER_MCP_SOURCE, USER_MCP_UNREAD, WORKSPACE_COMMANDS,
 )
-from .codex import user_home
+from .codex import INVALID_BOOLEAN_GAP, user_home
 from .instructions import (
     IMPORT_UNREAD, INSTRUCTION_UNREAD, outside_place, RECOGNIZED, UTF16_INSTRUCTION_ADVICE,
     within as path_within,
@@ -674,7 +674,7 @@ def managed_settings_readers(resolution):
         return {}, False
     readers = {}
     claimed = set()
-    has_managed_bash_auto_approval = False
+    managed_bash_auto_approval_present = False
     bypass_locked = False
     for source in resolution.chosen:
         checked_bypass = False
@@ -691,7 +691,9 @@ def managed_settings_readers(resolution):
                 if key in sandbox and key not in claimed:
                     claimed.add(key)
                     if key == MANAGED_BASH_AUTO_APPROVAL:
-                        has_managed_bash_auto_approval = isinstance(sandbox[key], bool)
+                        managed_bash_auto_approval_present = True
+                        if not isinstance(sandbox[key], bool):
+                            reader.gaps.add(INVALID_BOOLEAN_GAP.format(label=f"{path}: sandbox.{key}"))
                         continue
                     value = reader.boolean(sandbox, key, None, f"sandbox.{key}")
                     if value is not None:
@@ -716,7 +718,7 @@ def managed_settings_readers(resolution):
                 for entry in reader.entries:
                     entry["configured_in"] = path
                 readers[path] = reader
-    return readers, has_managed_bash_auto_approval
+    return readers, managed_bash_auto_approval_present
 
 
 def managed_policy_report(documents, resolution, gaps):
