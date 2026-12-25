@@ -2284,6 +2284,8 @@ def launch_access_markdown(reports):
 
 def launch_markdown(risk, number, first, first_anchor, risks):
     lead = f"**{risk['_launch_heading']}**{risk['_launch_reference_note']}"
+    if context := risk.get("_launch_context"):
+        lead += f" {context}"
     if number == first:
         how = FINDINGS[PROJECT_LAUNCH.id]["how"]
         step = f"*What to do:* {risk['_launch_repairs']} and scan again."
@@ -2588,10 +2590,13 @@ def sarif_run(report):
             rules[rule] = descriptor
         location = {"logicalLocations": [{"fullyQualifiedName": entry}
                                          for entry in (risk["entry"], *risk.get("related_entries", ()))]}
-        fields = (("advice",) if rule in (CLAUDE_RELEASE_ADVISORY.id, CLAUDE_STARTUP.id, DELETES.id,
-                                        CODEX_AI_APPROVAL_REVIEWER.id, FORKED_SKILL_HOOKS.id, MCP_PACKAGE_ADVISORY.id, PLUGIN_INSTALLS.id,
-                                        PROJECT_LAUNCH.id, PUSHES.id)
-                  else ("workspace_trust", "state_note"))
+        fields = ("state_note",)
+        if rule in (CLAUDE_RELEASE_ADVISORY.id, CLAUDE_STARTUP.id, CODEX_AI_APPROVAL_REVIEWER.id,
+                    DELETES.id, FORKED_SKILL_HOOKS.id, MCP_PACKAGE_ADVISORY.id, PLUGIN_INSTALLS.id,
+                    PROJECT_LAUNCH.id, PUSHES.id):
+            fields += ("advice",)
+        else:
+            fields = ("workspace_trust", *fields)
         if risk["entry"] in report.get("_hooks", {}):
             fields += ("check", "_hook_ask_advice")
         message = " ".join(filter(None, (risk.get("title"), risk["explanation"], *export_notes(risk),
@@ -2624,6 +2629,8 @@ def sarif_run(report):
         properties["launcherVersionStatus"] = status
     if note := report.get("launcher_version_note"):
         properties["launcherVersionNote"] = note
+    if launcher_notes := report.get("_launcher_notes"):
+        properties["launcherNotes"] = launcher_notes
     if script_scope := report.get("auto_mode_script_scope"):
         properties["autoModeScriptScope"] = script_scope
     return {

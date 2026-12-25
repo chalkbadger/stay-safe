@@ -42,7 +42,8 @@ from .claude_report_finding_text import (
 from .claude_report_findings import finding, headline, helper_words, sandbox_mode_change
 from .claude_report_hooks import (
     effect_entries, from_branch, goal_loop_hooks, hook_coverage, hook_conditions, hook_finding_text,
-    keeps_working, LOCAL_FAILURE_CONTEXT, SELECTED_WORM_GAP, SELECTED_WORM_STEP,
+    HOOK_FAILURE_RELEASE, keeps_working, LOCAL_FAILURE_CONTEXT, recommends_failure_block, SELECTED_WORM_GAP,
+    SELECTED_WORM_STEP,
     warn_about_hook_ask, worm_headline, worm_run,
 )
 from .claude_report_opening import (
@@ -51,7 +52,7 @@ from .claude_report_opening import (
 )
 from .claude_report_permissions import (
     auto_mode_risks, bash_allowance_advice, database_instruction_risks, env_instruction_risks, env_messages,
-    ENV_OBSERVED, fallback_risks, flag_bypass_setting, instruction_risks, layered_instruction_risks,
+    ENV_OBSERVED, fallback_risks, flag_bypass_setting, instruction_risks, layered_instruction_risks, UNREAD_LAUNCHES,
     LAYERED_KINDS, mode_omission, NO_ENV_OBSERVED, NO_PUSH_INSTRUCTION, peer_setup, project_reliance,
     saved_approval_title, selected_default_risks, SERVERS_BYPASS, SERVERS_UNASKED, SERVERS_UNREAD, subagent_workflow_advice,
 )
@@ -122,12 +123,14 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         null_proxy_ports = any(gap.startswith(f"{source}: {claude.NULL_PROXY_PORT_GAP}") for gap in missing)
         if null_proxy_ports or f"{source}: {claude.CLEANUP_PERIOD_GAP}" in missing:
             settings_that_may_not_load.add(source)
-        if null_proxy_ports:
+        if source in settings_that_may_not_load:
             for entry in found:
-                if entry["name"] == "permissions.disableBypassPermissionsMode":
+                if (entry["name"] == "permissions.disableBypassPermissionsMode"
+                        or entry["facts"].get("disable_all_hooks") is True):
                     entry["state_note"] = SETTINGS_MAY_NOT_LOAD
     settings_end = len(entries)
-    gaps.extend(resolve(entries, discovered, local=plugin_home is not None, http_inputs=http_inputs))
+    gaps.extend(resolve(entries, discovered, local=plugin_home is not None, http_inputs=http_inputs,
+                        settings_that_may_not_load=settings_that_may_not_load))
     turned_on = [entry for entry in entries if entry["facts"].get("plugin_on")]
     coverage = McpCoverage(read_only_catalog)
     if any(gap == MCP_PARENTS_UNKNOWN or MCP_PARENT_GAP.fullmatch(gap) for gap in gaps):
@@ -143,7 +146,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             if records is not None:
                 gaps.extend(match_installs(turned_on, records, *plugin_home, marketplaces))
                 found, missing, plugin_files = plugin_hooks(turned_on, entries, discovered_files, source_scopes, coverage,
-                                                           http_inputs)
+                                                           http_inputs, settings_that_may_not_load)
                 entries.extend(found)
                 gaps.extend(gap for gap in missing if gap not in gaps)
     if http_gap := claude.http_hook_allowlist_gap(entries, discovered):
@@ -349,13 +352,13 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         for entry in entries:
             if entry["kind"] == "hook":
                 entry["facts"]["failure_context"] = LOCAL_FAILURE_CONTEXT
+    user_sources = [source for source, scope in source_scopes.items() if scope == "user"]
+    user_bypass_disabled = discovered and not cloud and bypass_turned_off(by_id, user_sources)
     for risk in risks:
         entry = by_id[risk["entry"]]
         risk["configured_evidence"] = list(entry["observations"])
         if "state_note" in entry:
             risk["state_note"] = entry["state_note"]
-        if entry["kind"] == "hook" and entry["source"] in settings_that_may_not_load:
-            risk["state_note"] = " ".join(filter(None, (SETTINGS_MAY_NOT_LOAD, risk.get("state_note"))))
         risk["rule_source"] = source_link(revision, "stay_safe/rules.py")
         risk["interpretation_source"] = source_link(revision, "harnesses/claude-code.md")
         if risk["rule"] == MCP_PACKAGE_ADVISORY.id:
@@ -418,7 +421,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             risk["explanation"] = f"{entry['facts']['label']} contains hidden text."
             risk["advice"] = HIDDEN_TEXT_ADVICE
         elif risk["rule"] == PROJECT_LAUNCH.id:
-            describe_launch(risk, entry)
+            describe_launch(risk, entry, user_bypass_disabled=user_bypass_disabled)
         elif risk["rule"] == UNREVIEWED_PROGRAM.id:
             name = instruction_files[entry["source"]]
             risk["explanation"] = unreviewed_program_explanation("Claude", name, entry["facts"]["line"])
@@ -595,22 +598,30 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                                                     for risk in risks),
                               servers_unread, by_id, source_scopes)
     skip = flag_bypass_setting(by_id, gaps, source_scopes) if discovered and not cloud else None
+    uncertain_acceptance = skip is not None and skip["source"] in settings_that_may_not_load
     if skip is not None:
         advice = project_reliance(by_id, gaps, source_scopes, competing_rules, bool(mcp_files), project_unread,
                                   from_flag=True)
         if advice:
+            if uncertain_acceptance:
+                advice = advice.replace("Your saved setting skips the bypass warning.",
+                                        "Your saved setting skips the bypass warning if Claude Code loads this file.")
             skip["advice"] = advice
     unread_names = mcp_unread_names(discovered_files, gaps, sources_read) if mcp_files else []
     bypass_off = bypass_turned_off(by_id, source_scopes)
     wording = mcp_asks_wording(exception, unread_names, bypass_off, flag_bypass=False)
-    flag_wording = (mcp_asks_wording(exception, unread_names, bypass_off, flag_bypass=True)
+    flag_wording = (mcp_asks_wording(exception, unread_names, bypass_off, flag_bypass=True,
+                                    uncertain_acceptance=uncertain_acceptance)
                     if skip is not None and mcp_files else wording)
     if wording[0] or flag_wording[0]:
         for risk in risks:
             if from_mcp_file(risk["entry"]):
                 sentence, note = flag_wording if "state_note" not in by_id[risk["entry"]] else wording
                 if sentence:
-                    risk["explanation"] = risk["explanation"].replace(f"{MCP_ASKS_CORE}.", sentence)
+                    explanation = risk["explanation"].replace(f"{MCP_ASKS_CORE}.", sentence)
+                    if uncertain_acceptance and sentence == flag_wording[0] and explanation != risk["explanation"]:
+                        risk.setdefault("_settings_dependencies", []).append(skip["source"])
+                    risk["explanation"] = explanation
                     risk["configured_evidence"] = [asks_note(item, note) for item in risk["configured_evidence"]]
         for entry in entries:
             if from_mcp_file(entry["source"]) and entry["kind"] == "MCP server":
@@ -650,8 +661,10 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         discovered_files.update(plugin_files)
     summary_snapshots = known_sandbox_snapshots(discovered_files, sources_read, by_id, gaps, project_unread=False)
     sandbox_off = sandbox_off_sources(summary_snapshots, bool(discovered_files), by_id, gaps, sources_read)
+    sandbox_off = [item for item in sandbox_off if item[1] not in settings_that_may_not_load]
     sandbox_reads = sandbox_read_blocks(summary_snapshots, bool(discovered_files), by_id, gaps,
-                                        "project" in source_scopes.values() and project_place())
+                                        "project" in source_scopes.values() and project_place(),
+                                        settings_that_may_not_load=settings_that_may_not_load)
     if mcp_files:
         discovered_files.update(mcp_labels)
         sources_read.extend(mcp_read)
@@ -686,9 +699,30 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     startup_scope, startup_risks, startup_gaps = claude_startup.inspect(discovered)
     risks.extend(startup_risks)
     gaps.extend(startup_gaps)
-    launcher_scope, launcher_risks = claude_launcher.inspect() if check_launcher else ({}, [])
+    version, launcher_scope, launcher_risks = claude_launcher.inspect() if check_launcher else (None, {}, [])
+    launcher_notes = []
+    if version:
+        if (claude_launcher.release_key(version) < claude_launcher.release_key(HOOK_FAILURE_RELEASE)
+                and any(risk["rule"] in ("configured_program", "network_access")
+                        and by_id[risk["entry"]]["kind"] == "hook"
+                        and recommends_failure_block(by_id[risk["entry"]]["facts"]) for risk in risks)):
+            upgrade = claude_launcher.upgrade_advice(HOOK_FAILURE_RELEASE)
+            if launcher_risks:
+                advisory, = launcher_risks
+                advisory["advice"] = upgrade
+                advisory["explanation"] += f" The advisory fix shipped in `{claude_launcher.FIXED}`."
+            else:
+                launcher_notes.append(f"{upgrade} Then set the hook to block on failure.")
+        if any(gap.endswith(": " + AUTO_APPROVAL_UNSET) for gap in gaps):
+            gaps = [gap for gap in gaps if not gap.endswith(": " + AUTO_APPROVAL_UNSET)]
+            if claude_launcher.release_key(version) < (2, 1, 324):
+                effect = "defaults to `true` and automatically approves eligible sandboxed Bash commands"
+            else:
+                effect = "defaults to `false` and uses regular permission checks"
+            launcher_notes.append(f"With the sandbox enabled, unset `sandbox.autoAllowBashIfSandboxed` {effect} "
+                                  f"in `{version}`.")
     risks.extend(launcher_risks)
-    report_scope = [*(CLOUD_SCOPE if cloud else SCOPE if discovered else SCOPE[1:]), *startup_scope]
+    report_scope = [*(CLOUD_SCOPE if cloud else SCOPE if discovered else SCOPE[1:]), *startup_scope, *launcher_notes]
     report_scope.append("The auto memory check reports the settings it reads and includes the scanner's environment "
                         "switch during discovery. Memory files, managed memory settings and Claude Code's `--settings` "
                         "are outside that check.")
@@ -746,6 +780,10 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     hook_auto_sources = auto_sources if discovered else list(dict.fromkeys([*auto_sources, *built_in_auto]))
     if hook_auto_sources:
         warn_about_hook_ask(ordered(risks), by_id, hook_auto_sources, discovered_files)
+    for risk in risks:
+        entry = by_id.get(risk["entry"])
+        if entry is not None:
+            qualify_settings_load(risk, entry, settings_that_may_not_load)
     links = cited_links([*risks, *(entry for entry in entries if "incidents" in entry)], revision, gaps, catalog,
                         additional=(INHERITED_CREDENTIALS_INCIDENT,) if settings_read else ())
     if settings_read:
@@ -786,11 +824,18 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     return {"format_version": 3, "harness": HARNESS, "provenance": provenance, "scope": report_scope + read_note + parent_mcp_note,
             "_discovered": discovered,
             **launcher_scope,
+            "_launcher_notes": launcher_notes,
             "_scope_file_notes": read_note + parent_mcp_note,
             "_startup_scope": startup_scope,
             "_local_copy_advice": local_copy_advice,
             "_sandbox_off": sandbox_off,
             "_sandbox_reads": sandbox_reads,
+            "_settings_that_may_not_load": sorted(settings_that_may_not_load),
+            "_uncertain_mcp_approvals": [
+                entry["id"] for entry in entries if (facts := entry.get("facts", {})).get("mcp_approval")
+                and settings_that_may_not_load.intersection(facts.get("settings_dependencies", ()))],
+            "_uncertain_project_auto": discovered_auto and any(
+                source_scopes.get(source) == "project" and source in settings_that_may_not_load for source in auto_sources),
             "_sandbox_edit_source": sandbox_edit_source,
             "_cloud": cloud,
             "_hosted": cloud or hosted,
@@ -818,6 +863,22 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             **({"auto_mode_script_scope": AUTO_SCRIPT_SCOPE} if explicit_auto or discovered_auto else {}),
             **({"gap_advice": gap_advice} if gap_advice else {}),
             **({"managed_policy": managed_policy} if managed_policy else {})}
+
+
+def qualify_settings_load(risk, entry, uncertain_sources):
+    if not uncertain_sources:
+        return
+    dependencies = set(risk.get("_settings_dependencies", ()))
+    dependencies.update(risk.get("_hook_ask_sources", ()))
+    dependencies.update(entry["facts"].get("settings_dependencies", ()))
+    dependencies.add(entry["facts"].get("plugin_settings_source"))
+    observation = next(iter(entry["observations"]), "absent")
+    if observation != "absent" and not observation.endswith(" (default)"):
+        dependencies.add(entry["source"])
+    if sources := sorted(dependencies & uncertain_sources):
+        risk["_uncertain_settings"] = sources
+        note = risk.get("state_note")
+        risk["state_note"] = " ".join(filter(None, (SETTINGS_MAY_NOT_LOAD, note)))
 
 
 def append_finding_explanation(risk, settings_file_read, cloud):
@@ -856,6 +917,9 @@ def markdown(report, files=None, *, launch_context=None):
     sources = report["sources_read"]
     settings = [source for source in sources if source.startswith("settings-") or source == claude.MANAGED_SETTINGS_SOURCE]
     multiple_settings = len(settings) > 1
+    uncertain_sources = set(report.get("_settings_that_may_not_load", ()))
+    uncertain_sandbox_findings = {number for number, risk in enumerate(risks, 1)
+                                  if uncertain_sources.intersection(risk.get("_sandbox_dependencies", ()))}
     assessed = bool(sources or risks)
     if assessed:
         lines = [f"# {HARNESS} configuration diagnostic", "",
@@ -890,6 +954,8 @@ def markdown(report, files=None, *, launch_context=None):
         lines += ["stay-safe found no Claude Code settings file to read.", ""]
     if launcher_status := report.get("launcher_version_status"):
         lines += [launcher_status, ""]
+    for note in report.get("_launcher_notes", ()):
+        lines += [note, ""]
     cloud = report.get("_cloud", False)
     user_settings_location = report.get("_user_settings_location", DEFAULT_USER_SETTINGS_LOCATION)
     if cloud:
@@ -908,6 +974,9 @@ def markdown(report, files=None, *, launch_context=None):
     sandbox_edit_source = report.get("_sandbox_edit_source")
     sandbox_edit_path = change_location(sandbox_edit_source, files) if sandbox_edit_source else None
     first_launch = next((number for number, risk in enumerate(risks, 1) if risk["rule"] == PROJECT_LAUNCH.id), None)
+    claude_launches = [number for number, risk in enumerate(risks, 1)
+                       if risk["rule"] == PROJECT_LAUNCH.id and risk.get("_claude_launch")]
+    load_notes = {}
     for number, risk in enumerate(risks, 1):
         source, _, name = risk["entry"].partition(":")
         path = f"`{files[source]}`" if source in files else f"`<{source}>`"
@@ -931,8 +1000,19 @@ def markdown(report, files=None, *, launch_context=None):
             title = risk["_title_template"].format(allowance=f"{allowance} in `{files.get(source, source)}`")
         if "workspace_trust" in risk and not from_mcp_file(risk["entry"]):
             lead += f"\n\n{risk['workspace_trust']}"
-        if "state_note" in risk:
-            lead += f"\n\n**{risk['state_note']}**"
+        if state_note := risk.get("state_note"):
+            for dependency in risk.get("_uncertain_settings", ()):
+                if dependency in load_notes:
+                    first = load_notes[dependency]
+                    label = files.get(dependency, dependency)
+                    lead += f"\n\nSee [finding {first}](#{finding_target(first)}) about loading `{label}`."
+                else:
+                    load_notes[dependency] = number
+                    label = f" File: `{files.get(dependency, dependency)}`." if multiple_settings else ""
+                    lead += f"\n\n**{SETTINGS_MAY_NOT_LOAD}**{label}"
+            remaining = state_note.removeprefix(SETTINGS_MAY_NOT_LOAD).strip() if risk.get("_uncertain_settings") else state_note
+            if remaining:
+                lead += f"\n\n**{remaining}**"
         if risk["rule"] == PROJECT_LAUNCH.id:
             title = risk["_launch_heading"]
             lead, how, step = launch_markdown(risk, number, first_launch, finding_target(first_launch), risks)
@@ -994,7 +1074,10 @@ def markdown(report, files=None, *, launch_context=None):
                 label = ("Network access and connected tools" if any(
                     other["rule"] in ("network_access", ALLOWED_DOMAINS.id) for other in risks) else "Connected tools")
             overview += [f"**{label}**", ""]
-        status = " " + risk["state_note"] if "state_note" in risk else ""
+        status = risk.get("state_note", "")
+        if risk.get("_uncertain_settings"):
+            status = status.removeprefix(SETTINGS_MAY_NOT_LOAD).lstrip()
+        status = f" {status}" if status else ""
         label = ""
         if multiple_settings and (title_counts[title] > 1 or re.search(r"\bThis file\b", title)):
             source = risk["entry"].partition(":")[0]
@@ -1005,7 +1088,10 @@ def markdown(report, files=None, *, launch_context=None):
         lines[after_counts:after_counts] = ["## What Claude can do without asking you", "",
                                             *conditions.opening(files, settings, sandbox_paragraphs,
                                                                 report["catalog"], sandbox_edit_source,
-                                                                selected=report.get("_discovered") is False),
+                                                                selected=report.get("_discovered") is False,
+                                                                uncertain_sources=uncertain_sources,
+                                                                uncertain_project_auto=report.get("_uncertain_project_auto", False),
+                                                                uncertain_sandbox_findings=uncertain_sandbox_findings),
                                             *overview,
                                             *change_lines]
     if not_checked:
@@ -1064,6 +1150,18 @@ def markdown(report, files=None, *, launch_context=None):
             continue
         group = groups.setdefault(entry["source"], [])
         line = setup_line(entry, files, cloud, report)
+        if entry["name"] == claude.BYPASS_ACCEPTANCE and entry.get("advice") and claude_launches:
+            links = series([f"[project launch {number}](#{finding_target(number)})" for number in claude_launches], " and ")
+            line = line.replace(UNREAD_LAUNCHES,
+                                f"See {links} for requests stay-safe read.")
+        if entry["source"] in uncertain_sources:
+            value = entry["observations"][:1]
+            if entry["name"] == "sandbox.enabled" and value in (["true"], ["false"]):
+                line = line.replace("- Sandbox:", "- Sandbox configured:", 1)
+            if entry["name"] == "disableAllHooks" and value == ["true"]:
+                line = line.replace("`disableAllHooks`: on", "`disableAllHooks`: configured on", 1)
+        if entry["id"] in report.get("_uncertain_mcp_approvals", ()):
+            line = line.replace("approved by ", "configured approval by ", 1)
         if entry["name"] == MODE_OMITTED and (reference := hook_mode_edits.get(entry["source"])):
             line = line.replace(CHOOSE_MODE, reference)
         sandbox_on = entry["name"] == "sandbox.enabled" and entry["observations"][0] == "true"
@@ -1074,6 +1172,9 @@ def markdown(report, files=None, *, launch_context=None):
                          "even with `sandbox.allowAppleEvents` set to `false`.")
         state_note = entry.get("state_note")
         mixed_http = entry["name"] == "hooks.http" and "\n  - " in line
+        if state_note == SETTINGS_MAY_NOT_LOAD and entry["source"] in load_notes:
+            number = load_notes[entry["source"]]
+            state_note = f"See [finding {number}](#{finding_target(number)}) about loading this file."
         if state_note and not (mixed_http and state_note.endswith(" is turned off by disableAllHooks.")):
             prefix = "\n  " if "\n  - " in line else "  - "
             group.append(f"{prefix}{state_note}")

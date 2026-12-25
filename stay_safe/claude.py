@@ -2694,6 +2694,8 @@ def hook_state(record, switch):
         return "unknown", f"state unknown (invalid {', '.join(record['invalid'])})"
     if switch == "invalid":
         return "unknown", "state unknown (invalid disableAllHooks)"
+    if switch == "may not load":
+        return "unknown", "state unknown (the file setting disableAllHooks may not load)"
     return "active", ""
 
 
@@ -2912,7 +2914,7 @@ def http_hook_list_notes(addresses, lists):
     return notes
 
 
-def resolve(entries, discovered, local=False, *, http_inputs):
+def resolve(entries, discovered, local=False, *, http_inputs, settings_that_may_not_load=()):
     programs = [entry for entry in entries if entry["kind"] == "program"
                 and (entry["name"] in HELPER_USE or entry["name"] in WORKSPACE_COMMANDS)]
     winners = {entry["name"]: entry["source"] for entry in programs} if discovered else {}
@@ -2947,8 +2949,15 @@ def resolve(entries, discovered, local=False, *, http_inputs):
             continue
         scoped = flags if discovered else [flag for flag in flags if flag["source"] == source]
         winner = scoped[-1] if scoped else None
-        disabled = winner is not None and winner["facts"]["disable_all_hooks"] is True
+        configured_off = winner is not None and winner["facts"]["disable_all_hooks"] is True
+        uncertain_off = configured_off and winner["source"] in settings_that_may_not_load
+        disabled = configured_off and not uncertain_off
+        dependencies = set()
+        if winner and (configured_off or len({flag["facts"]["disable_all_hooks"] for flag in scoped}) > 1):
+            dependencies.add(winner["source"])
         if workspace_command:
+            if uncertain_off:
+                facts["settings_dependencies"] = sorted(dependencies)
             if disabled:
                 facts["configured_program"] = False
                 location = "this file" if source == winner["source"] else winner["source"]
@@ -2958,8 +2967,13 @@ def resolve(entries, discovered, local=False, *, http_inputs):
             continue
         gaps.extend(f"{source}: {gap}" for gap in option_gaps(facts["kind"], facts["handlers"], disabled))
         records = facts["handlers"]
-        scoped_lists = [value for location, value in http_inputs.patterns.items() if discovered or location == source]
-        list_notes = (http_hook_list_notes(http_inputs.addresses[source], scoped_lists)
+        scoped_lists = {location: value for location, value in http_inputs.patterns.items()
+                        if discovered or location == source}
+        if facts["kind"] == "http":
+            dependencies.update(scoped_lists)
+        if dependencies:
+            facts["settings_dependencies"] = sorted(dependencies)
+        list_notes = (http_hook_list_notes(http_inputs.addresses[source], list(scoped_lists.values()))
                       if facts["kind"] == "http" else [None] * len(records))
         shared_note = list_notes[0] if len(set(list_notes)) == 1 else None
         facts["http_list_note"] = shared_note
@@ -2968,7 +2982,8 @@ def resolve(entries, discovered, local=False, *, http_inputs):
                 record["http_blocked"] = note == HTTP_LIST_BLOCK
         active = not disabled and any(runs(record) for record in records)
         facts["turned_off"] = disabled
-        facts["hook_switch"] = winner["facts"]["disable_all_hooks"] if winner else False
+        switch = winner["facts"]["disable_all_hooks"] if winner else False
+        facts["hook_switch"] = "may not load" if uncertain_off else switch
         if facts["kind"] in FACTS:
             facts[FACTS[facts["kind"]]] = active
         if facts.get("worm_hooks"):
@@ -3089,7 +3104,7 @@ def mcp_decision(name, settings, files, scopes):
         return files.get(source, source)
     for entry in settings:
         if name in entry["facts"].get("mcp_names", ()) and entry["name"] == "disabledMcpjsonServers":
-            return MCP_REJECTED.format(label(entry["source"])), None, False
+            return MCP_REJECTED.format(label(entry["source"])), None, False, ()
     lists = [entry for entry in settings
              if entry["name"] == "enabledMcpjsonServers" and name in entry["facts"]["mcp_names"]]
     switches = [entry for entry in settings if entry["name"] == "enableAllProjectMcpServers"]
@@ -3099,13 +3114,14 @@ def mcp_decision(name, settings, files, scopes):
     untrusted += [users[-1]] if users and users[-1]["facts"]["mcp_approve_all"] else []
     if untrusted and not trusted:
         user, project = label(untrusted[0]["source"]), label(switches[-1]["source"])
-        return MCP_UNTIL_TRUST.format(user), ("enableAllProjectMcpServers", user, False, project), True
+        approval = ("enableAllProjectMcpServers", user, False, project)
+        return MCP_UNTIL_TRUST.format(user), approval, True, (untrusted[0]["source"], switches[-1]["source"])
     approver = (untrusted or trusted or [None])[0]
     if approver is None:
-        return MCP_ASKS, None, True
+        return MCP_ASKS, None, True, ()
     project = scopes.get(approver["source"]) == "project"
     note = MCP_APPROVED.format(approver["name"], label(approver["source"])) + (MCP_AFTER_TRUST if project else "")
-    return note, (approver["name"], label(approver["source"]), project, None), True
+    return note, (approver["name"], label(approver["source"]), project, None), True, (approver["source"],)
 
 
 def read_mcp_json(path, settings, files, scopes, coverage, source=MCP_SOURCE):
@@ -3394,9 +3410,9 @@ def mcp_servers(reader, source, servers, gaps, coverage, decide=None, hide=False
                 reader.gap(helper_gap)
         if scope:
             observations.append(scope)
-        approval, active = None, True
+        approval, active, dependencies = None, True, ()
         if decide:
-            decision, approval, active = decide(name)
+            decision, approval, active, dependencies = decide(name)
             observations.append(decision)
         key = name if named else f"#{position}"
         reader.entries.append({"id": f"{source}:mcpServers.{key}", "source": source,
@@ -3407,6 +3423,7 @@ def mcp_servers(reader, source, servers, gaps, coverage, decide=None, hide=False
                                          "mcp_rejected": not active,
                                          "mcp_toggle_name": prefix + name, "mcp_helper_gap": helper_gap,
                                          "mcp_named": named, "mcp_approval": approval,
+                                         **({"settings_dependencies": dependencies} if dependencies else {}),
                                          "mcp_program": word, "mcp_tool": tool, "mcp_helper": helper,
                                          "mcp_catalog_candidate": catalog_candidate,
                                          "mcp_credential_configured": bool(tool) and mcp_credential_configured(server),

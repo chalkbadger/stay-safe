@@ -760,6 +760,13 @@ Tests: [test_script_allowance.py](../tests/findings_say_what_to_do/test_script_a
 
 - When I allow `npm test`, `npm run`, `make`, `python`, `python3`, `node`, `sh` or `bash` with a Bash rule, I see that the matched command can start other programs without a separate prompt. <!-- test_script_allowance.py::test_literal_runner_rules_explain_what_the_allowed_command_can_start -->
 
+### Claude Code upgrades for hook edits
+Tests: [test_claude_upgrade.py](../tests/findings_say_what_to_do/test_claude_upgrade.py)
+
+- With an affected launcher and a pre-tool hook to change, I see one upgrade target. Applying it and the hook edit clears the advisory and the hook edit advice. <!-- test_claude_upgrade.py::test_upgrade_covers_the_hook_edit_and_the_advisory_when_both_apply -->
+- Without a hook edit to make, the advisory gives its own fixed release. <!-- test_claude_upgrade.py::test_advisory_keeps_its_own_minimum_without_a_hook_change_to_make -->
+- A hook edit gets an upgrade target if my launcher is outside the advisory range and still too old for the edit. <!-- test_claude_upgrade.py::test_hook_edit_gets_an_upgrade_target_until_the_launcher_supports_it -->
+
 ### Advice on Claude Code helper commands
 Tests: [test_claude_advice.py](../tests/findings_say_what_to_do/test_claude_advice.py), [test_keep_or_change.py](../tests/findings_say_what_to_do/test_keep_or_change.py)
 
@@ -827,7 +834,7 @@ Tests: [test_claude_cleanup_period.py](../tests/understand_inspection_limits/tes
 - When a malformed permission rule is the problem in my file, both reports keep the hook finding free of the file-loading note and show the gap about the rule. <!-- test_claude_cleanup_period.py::test_malformed_permission_entry_leaves_the_hook_unqualified -->
 
 ### Claude Code settings with a null sandbox proxy port
-Tests: [test_claude_null_proxy_ports.py](../tests/understand_inspection_limits/test_claude_null_proxy_ports.py)
+Tests: [test_claude_null_proxy_ports.py](../tests/understand_inspection_limits/test_claude_null_proxy_ports.py), [test_claude_settings_load_dependencies.py](../tests/understand_inspection_limits/test_claude_settings_load_dependencies.py)
 
 - When I scan Anthropic's strict example, I see one file-load warning with the keys to remove and exit status 2. <!-- test_claude_null_proxy_ports.py::test_the_strict_examples_bypass_restriction_is_qualified_until_i_remove_the_keys_listed -->
 - I see the example's configured bypass restriction with a note that its file may not load. <!-- test_claude_null_proxy_ports.py::test_the_strict_examples_bypass_restriction_is_qualified_until_i_remove_the_keys_listed -->
@@ -837,6 +844,16 @@ Tests: [test_claude_null_proxy_ports.py](../tests/understand_inspection_limits/t
 - When my user settings may not load, I see the warning for that file alongside the settings from my project. <!-- test_claude_null_proxy_ports.py::test_discovery_warns_about_user_settings_and_keeps_project_settings -->
 - With a null proxy port in my hook's file, I still see its finding with a note that its file may not load. <!-- test_claude_null_proxy_ports.py::test_the_file_load_warning_keeps_and_qualifies_the_inert_hook_finding -->
 - My user hook finding stays unqualified when only my project settings file may not load. <!-- test_claude_null_proxy_ports.py::test_the_file_load_warning_keeps_and_qualifies_the_inert_hook_finding -->
+- A finding that depends on a settings file with a null proxy port carries the file-loading note until I remove that port. <!-- test_claude_settings_load_dependencies.py::test_combined_report_qualifies_findings_by_their_settings_dependencies_until_repaired -->
+- My Markdown report states the file-loading note once per affected file. <!-- test_claude_settings_load_dependencies.py::test_combined_report_qualifies_findings_by_their_settings_dependencies_until_repaired -->
+- The opening leaves sandbox protection conditional while the settings that configure it may not load. <!-- test_claude_settings_load_dependencies.py::test_combined_report_qualifies_findings_by_their_settings_dependencies_until_repaired -->
+- My independent findings stay unqualified. <!-- test_claude_settings_load_dependencies.py::test_combined_report_qualifies_findings_by_their_settings_dependencies_until_repaired -->
+- A default-only sandbox finding stays unqualified. <!-- test_claude_settings_load_dependencies.py::test_default_only_sandbox_warning_stays_unqualified -->
+- My user file still supplies the opening's permission mode when only the project sandbox settings may not load. <!-- test_claude_settings_load_dependencies.py::test_combined_report_qualifies_findings_by_their_settings_dependencies_until_repaired -->
+- Setup names the default sandbox state without labeling it as configured. <!-- test_claude_settings_load_dependencies.py::test_default_only_sandbox_warning_stays_unqualified -->
+- A hook whose disabling switch may not load remains a finding with a file-load note. <!-- test_claude_settings_load_dependencies.py::test_hook_finding_stays_visible_when_the_disabling_switch_may_not_load -->
+- When the disabling switch's file has no load warning, setup shows the hook as turned off and the hook finding clears. <!-- test_claude_settings_load_dependencies.py::test_hook_finding_stays_visible_when_the_disabling_switch_may_not_load -->
+- If the project MCP approval's source may not load, setup calls it configured and the server finding carries the file-load note. <!-- test_claude_settings_load_dependencies.py::test_project_mcp_approval_is_qualified_when_the_approving_file_may_not_load -->
 
 ### What a report says it covers
 Tests: [test_scope.py](../tests/understand_inspection_limits/test_scope.py)
@@ -853,8 +870,9 @@ Tests: [test_scope.py](../tests/understand_inspection_limits/test_scope.py)
 Tests: [test_claude_launcher.py](../tests/understand_inspection_limits/test_claude_launcher.py)
 
 - When I move my native launcher to the first fixed release, the report names the new release and drops the warning even with the old release on disk. <!-- test_claude_launcher.py::test_switching_the_launcher_to_the_first_fixed_release_clears_the_warning -->
-- When local discovery can't establish a native launcher version, the report gives one coverage note asking me to check in my shell, with the settings counts and exit status preserved. <!-- test_claude_launcher.py::test_discovery_reports_one_coverage_note_when_the_native_launcher_version_is_unknown -->
+- When local discovery can't establish a native launcher version, the report gives one coverage note naming the skipped advisory and its fixed release, with the settings counts and exit status preserved. <!-- test_claude_launcher.py::test_discovery_reports_one_coverage_note_when_the_native_launcher_version_is_unknown -->
 - A selected settings snapshot has the same report whether I have an affected native launcher or no launcher. <!-- test_claude_launcher.py::test_selected_settings_snapshot_omits_the_launcher_check -->
+- With sandboxing on and Bash auto-approval unset, discovery uses my native launcher version to explain the default in Markdown, JSON and SARIF. Selecting the file leaves the default unchecked. <!-- test_claude_launcher.py::test_known_native_release_resolves_only_the_unset_sandbox_approval_gap -->
 
 ### What the Claude Code startup notice shows
 Tests: [test_claude_plugin_startup.py](../tests/understand_inspection_limits/test_claude_plugin_startup.py)
@@ -1294,7 +1312,8 @@ Tests: [test_env_credentials.py](../tests/see_where_commands_reach_credentials/t
 - Unrecognized names such as `DISABLE_AUTO_COMPACT` give no finding and keep `env` under Not checked. <!-- test_env_credentials.py::test_unrecognized_names_give_no_finding_keep_env_not_checked_and_stay_private -->
 - Moving the key out of `env` and scanning again clears the warning. <!-- test_env_credentials.py::test_my_story_moving_the_key_out_clears_the_warning -->
 - With `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` set to `"1"`, the finding says GitHub tokens and proxy settings remain. <!-- test_env_credentials.py::test_scrub_on_says_what_it_removes_and_leaves -->
-- With `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` on, or offered for another name in `env`, the finding says it leaves `GH_TOKEN` or `GITHUB_TOKEN` in place. <!-- test_env_credentials.py::test_github_tokens_reach_commands_with_the_scrub_on_or_off -->
+- Turning on the scrub leaves the file-storage finding and its removal advice in place. <!-- test_env_credentials.py::test_scrub_on_says_what_it_removes_and_leaves -->
+- With `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` on, the finding says it leaves configured GitHub tokens in place. <!-- test_env_credentials.py::test_github_tokens_reach_commands_with_the_scrub_on_or_off -->
 - With the scrub on, the finding says it removes `ANTHROPIC_API_KEY` from subprocesses. <!-- test_env_credentials.py::test_with_the_scrub_on_anthropic_api_key_is_removed_from_subprocesses -->
 - I put `GEMINI_API_KEY`, `GOOGLE_API_KEY` or `AWS_SECRET_ACCESS_KEY` in `env`, and the warning names it and `env` leaves Not checked. <!-- test_env_credentials.py::test_gemini_and_aws_key_names_in_env_warn_and_take_env_off_not_checked -->
 - With the scrub on, the finding says it removes `AWS_SECRET_ACCESS_KEY` from subprocesses. <!-- test_env_credentials.py::test_with_the_scrub_on_aws_secret_access_key_is_removed_from_subprocesses -->
@@ -1308,7 +1327,7 @@ Tests: [test_env_credentials.py](../tests/see_where_commands_reach_credentials/t
 - I put `DATABASE_URL` in `env` and scan a Codex config, and both environment findings say a user reported the dropped production tables. <!-- test_env_credentials.py::test_both_database_incident_sentences_say_a_user_reported_them -->
 - Markdown, JSON and SARIF identify the credentials that Claude can expose by reading the settings file, including with the scrub on. <!-- test_env_credentials.py::test_env_storage_warning_and_advice_in_shareable_reports -->
 - Markdown, JSON and SARIF withhold those credential values. <!-- test_env_credentials.py::test_env_storage_warning_and_advice_in_shareable_reports -->
-- Following the removal and external key helper advice clears the env credential finding on rescan. <!-- test_env_credentials.py::test_env_storage_warning_and_advice_in_shareable_reports -->
+- Removing the keys as advised clears the warning on rescan and leaves no helper finding. <!-- test_env_credentials.py::test_env_storage_warning_and_advice_in_shareable_reports -->
 - If Claude Code may ignore the file, the finding still warns about stored credentials and makes command inheritance conditional on the file loading. <!-- test_env_credentials.py::test_env_storage_warning_survives_when_command_inheritance_is_uncertain -->
 
 ### Possible credentials in Claude Code Bash approvals
@@ -2024,6 +2043,12 @@ Tests: [tests/see_project_launches_with_checks_off/](../tests/see_project_launch
 - The scan reads the named shell script and leaves an unreferenced script unopened. `test_referenced_scripts.py::test_scan_reads_referenced_files_without_opening_unreferenced_scripts`
 - In a report with package, recipe, referenced script and instruction launches, I see one sentence about what the launched agent can reach. Removing the last flagged option clears the final finding and that sentence. `test_shared_launch_report.py::test_shared_launch_context_and_each_location_clear_as_options_are_removed`
 - I see one finding with both repairs when two checks-off options share a location. `test_shared_launch_report.py::test_two_options_on_one_line_share_a_location_with_both_repairs`
+- The saved bypass-warning setup links to the project launch request the scan found. `test_claude_bypass_settings.py::test_discovered_request_stays_visible_when_user_settings_disable_bypass`
+- My user-level bypass restriction leaves the launch request and its removal advice visible with the restriction's scope. `test_claude_bypass_settings.py::test_discovered_request_stays_visible_when_user_settings_disable_bypass`
+- If my user file may not load, the launch result does not credit its bypass restriction. `test_claude_bypass_settings.py::test_discovered_request_stays_visible_when_user_settings_disable_bypass`
+- Removing the requested bypass option clears the project launch finding. `test_claude_bypass_settings.py::test_discovered_request_stays_visible_when_user_settings_disable_bypass`
+- When my saved bypass acceptance may not load, setup qualifies it and still links to the discovered request. `test_claude_bypass_settings.py::test_uncertain_saved_acceptance_keeps_the_launch_link_and_mcp_exception_until_repaired`
+- The project MCP finding keeps the bypass exception and qualifies it until I repair the saved acceptance's file. `test_claude_bypass_settings.py::test_uncertain_saved_acceptance_keeps_the_launch_link_and_mcp_exception_until_repaired`
 
 ## [see_what_the_sandbox_stops] I see what my sandbox actually stops.
 Issue: https://github.com/chalkbadger/stay-safe/issues/795

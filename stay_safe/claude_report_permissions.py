@@ -420,7 +420,8 @@ HOSTS_DOMAIN_LISTS = (
 
 
 def host_risks(entry, sources, entries, gaps, scopes, location=DEFAULT_USER_SETTINGS_LOCATION):
-    if sandbox_setting("enabled", sources, entries, gaps)[0] != "true":
+    enabled, sandbox_source = sandbox_setting("enabled", sources, entries, gaps)
+    if enabled != "true":
         return []
     for source in sources:
         strict = entries.get(f"{source}:sandbox.network.strictAllowlist")
@@ -430,6 +431,7 @@ def host_risks(entry, sources, entries, gaps, scopes, location=DEFAULT_USER_SETT
               f"in {location}; Claude Code doesn't read it from project settings. "
               f"{HOSTS_MANAGED_SETTING} instead. {HOSTS_DOMAIN_LISTS}")
     return [{"rule": HOSTS.id, "entry": entry, "incidents": list(HOSTS.incidents),
+             "_settings_dependencies": [sandbox_source],
              "explanation": HOSTS.explanation, "advice": advice}]
 
 
@@ -486,6 +488,7 @@ def peer_risks(entry, sources, entries, scopes, files):
               "native Windows), which delivers messages between your sessions.")
     shells = " and ".join(sorted(tools))
     return [{"rule": PEERS.id, "entry": entry, "incidents": list(PEERS.incidents),
+             "_settings_dependencies": [*positions, *(item["source"] for item in peer_inbound(sources, entries))],
              "title": f"Your other Claude sessions can trigger commands matching your {shells} allow rules without classifier checks.",
              "explanation": ("A message from another of your Claude Code sessions can start a turn here that runs commands "
                              f"matching your {shells} allow rules. {WHY[PEERS.id]}"),
@@ -503,10 +506,9 @@ def env_messages(facts, may_not_load):
     storage = (f"Claude can expose {listed(names)} by reading this settings file, "
                f"where `env` stores {them} in plain text.")
     kept = [name for name in names if name in SCRUB_KEEPS]
-    removable = [name for name in names if name not in SCRUB_KEEPS]
     if scrub:
-        removed = [name for name in removable if name in claude.SCRUB_REMOVES]
-        uncertain = [name for name in removable if name not in claude.SCRUB_REMOVES]
+        removed = [name for name in names if name in claude.SCRUB_REMOVES]
+        uncertain = [name for name in names if name not in SCRUB_KEEPS and name not in claude.SCRUB_REMOVES]
         command = (f"`{ENV_SCRUB}` is on in this `env`. It removes credentials it recognizes by name or by the "
                    "shape of their value from Bash commands, hooks and stdio MCP servers, and leaves GitHub tokens "
                    "and proxy settings in place.")
@@ -523,19 +525,8 @@ def env_messages(facts, may_not_load):
     if may_not_load:
         command = f"If Claude Code loads this file, {command[0].lower()}{command[1:]}"
     advice = f"Remove {listed(names)} from `env`."
-    others = [name for name in names if name != "ANTHROPIC_API_KEY"]
-    if "ANTHROPIC_API_KEY" in names:
-        advice += " Set `apiKeyHelper` to a command that retrieves the Anthropic key from outside this file."
-        if others:
-            advice += " Supply each other credential only to the program that needs it."
-    else:
-        advice += (" Supply it only to the program that needs it." if len(names) == 1
-                   else " Supply each credential only to the program that needs it.")
-    if not scrub and removable:
-        advice += (f" To limit what commands inherit, set `{ENV_SCRUB}` to `1` in `env`. It strips recognized "
-                   "credentials from Bash commands, hooks and stdio MCP servers.")
-        if kept:
-            advice += f" It leaves {listed(kept)} in place."
+    advice += (" Supply it only to the program that needs it." if len(names) == 1
+               else " Supply each credential only to the program that needs it.")
     return f"{storage} {command}", advice
 
 
@@ -551,10 +542,11 @@ def fallback_risks(entries, gaps, discovered_files, sources_read, project_unread
     risks = []
     for sources in snapshots:
         enabled, source = sandbox_setting("enabled", sources, entries, gaps)
-        stops, _ = sandbox_setting("failIfUnavailable", sources, entries, gaps)
+        stops, fallback_source = sandbox_setting("failIfUnavailable", sources, entries, gaps)
         if enabled == "true" and stops in ("unset", "false"):
             risks.append({"rule": FALLBACK.id, "entry": f"{source}:sandbox.enabled",
                           "incidents": list(FALLBACK.incidents),
+                          "_settings_dependencies": [fallback_source] if stops == "false" else [],
                           "title": "Your commands run unsandboxed if the sandbox can't start.",
                           "explanation": f"Native Windows is one example. {WHY[FALLBACK.id]}",
                           "advice": FALLBACK_ADVICE})
@@ -578,7 +570,7 @@ def mode_omission(source, discovered, explains_auto, offer_edit):
             "observations": observations, "facts": {}}
 
 
-def read_risk(entry, state, mode, check):
+def read_risk(entry, state, mode, check, sandbox_dependencies, mode_dependencies=()):
     opening = ("Unsandboxed Bash and programs it starts can reach any file your account can, "
                "including home files and credentials in `~/.ssh`, `~/.aws` and `.env` files.")
     title = "Unsandboxed Bash commands can read your credentials and change or delete your files."
@@ -588,6 +580,8 @@ def read_risk(entry, state, mode, check):
     return {"rule": READS, "entry": entry, "incidents": list(READ_INCIDENTS), "title": title,
             "explanation": f"{opening} {read_why()}", "_export_notes": tuple(filter(None, (mode or AUTO_CONDITION, sandbox, writes))),
             "_conditions": context, "advice": read_what(),
+            "_sandbox_dependencies": sandbox_dependencies,
+            "_settings_dependencies": [*sandbox_dependencies, *mode_dependencies],
             **({"check": check} if check else {})}
 
 
@@ -605,10 +599,27 @@ def selected_default_risks(entries, gaps, competing_rules, built_in_auto):
             entries[anchor] = {"id": anchor, "source": source, "name": "permissions.defaultMode", "kind": "setting",
                                "observations": ["absent"], "facts": {}}
         if state:
-            risks.append(read_risk(entry, state, "", SELECTED_READ_CHECK))
-            risks += process_risks(entry, (source,), competing_rules)
+            dependencies = unsandboxed_dependencies((source,), entries, gaps)
+            processes = process_risks(entry, (source,), competing_rules)
+            for risk in processes:
+                risk["_settings_dependencies"] = dependencies
+            sandbox_risks = [read_risk(entry, state, "", SELECTED_READ_CHECK, dependencies), *processes]
+            for risk in mode_risks:
+                if risk["rule"] == PLUGIN_INSTALLS.id:
+                    risk["_settings_dependencies"] = dependencies
+            risks.extend(sandbox_risks)
         risks += mode_risks
     return risks
+
+
+def unsandboxed_dependencies(sources, entries, gaps):
+    enabled, origin = sandbox_setting("enabled", sources, entries, gaps)
+    dependencies = [origin] if enabled in ("true", "false") else []
+    if enabled == "true":
+        retry, retry_source = sandbox_setting("allowUnsandboxedCommands", sources, entries, gaps)
+        if retry == "true":
+            dependencies.append(retry_source)
+    return dependencies
 
 
 def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, project_unread, competing_rules,
@@ -644,6 +655,9 @@ def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, proje
     for entry in modes:
         sources = list(discovered_files) if discovered_files else [entry["source"]]
         state = unsandboxed(sources, entries, gaps)
+        project_auto = [project_modes[0]["source"]] if discovered_auto and project == "auto" else []
+        sandbox_dependencies = unsandboxed_dependencies(sources, entries, gaps)
+        read_dependencies = sandbox_dependencies + project_auto
         mode = entry["observations"][0] if entry["name"] == "permissions.defaultMode" else built_in
         if state:
             notes = []
@@ -661,10 +675,13 @@ def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, proje
                 if not restated:
                     notes.append(READ_CHECKS["version"])
             notes.append(READ_CHECKS.get(state, ""))
-            risks.append(read_risk(entry["id"], state, READ_MODES[mode],
-                                   " ".join(filter(None, notes))))
+            risks.append(read_risk(entry["id"], state, READ_MODES[mode], " ".join(filter(None, notes)),
+                                   sandbox_dependencies, project_auto))
             if mode != "bypassPermissions":
-                risks += process_risks(entry["id"], sources, competing_rules)
+                processes = process_risks(entry["id"], sources, competing_rules)
+                for risk in processes:
+                    risk["_settings_dependencies"] = read_dependencies
+                risks += processes
         mode_anchor = f"{user}:permissions.defaultMode" if discovered_auto and not user_mode else entry["id"]
         mode_risks = []
         if mode != "bypassPermissions":
@@ -682,6 +699,10 @@ def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, proje
         if mode_risks and mode_anchor not in entries:
             entries[mode_anchor] = {"id": mode_anchor, "source": user, "name": "permissions.defaultMode",
                                     "kind": "setting", "observations": ["absent"], "facts": {}}
+        for risk in mode_risks:
+            dependencies = read_dependencies if risk["rule"] == PLUGIN_INSTALLS.id else project_auto
+            if dependencies:
+                risk.setdefault("_settings_dependencies", []).extend(dependencies)
         risks += mode_risks
     if discovered_auto and project == "auto":
         user_default = entries.get(f"{user}:permissions.defaultMode", {}).get("observations") == ["default"]
@@ -815,10 +836,12 @@ def project_reliance(entries, gaps, scopes, competing_rules, mcp_present, projec
     return " ".join([*parts, RELIANCE_ADVICE])
 
 
+UNREAD_LAUNCHES = "stay-safe can't see launches it didn't read."
+
+
 def flag_reliance(named, uncertain, allows, unasked):
     parts = [f"If you {FLAG_BYPASS}, Claude Code skips its usual permission prompts.",
-             "Your saved setting skips the bypass warning. Starting in bypass depends on how you launch Claude Code, "
-             "which stay-safe can't see."]
+             f"Your saved setting skips the bypass warning. {UNREAD_LAUNCHES}"]
     if named:
         parts.append(f"Your inspected settings include {series(named, ' and ')}. stay-safe didn't check what they cover.")
     elif not uncertain:
