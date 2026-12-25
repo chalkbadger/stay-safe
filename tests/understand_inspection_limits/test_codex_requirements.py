@@ -1,5 +1,6 @@
 import json
 import os
+from pathlib import Path
 import subprocess
 import sys
 from unittest import skipUnless
@@ -23,19 +24,19 @@ class CodexRequirementsLimitsTests(RequirementsCase):
         self.assertEqual(control["inspection_gaps"], [])
         self.assertTrue(control["ruled_out"])
         self.assertIn("## Ruled out", self.scan("markdown"))
-        actual_stat = os.stat
+        actual_lstat = Path.lstat
 
-        def deny_metadata(path, *args, **kwargs):
-            if path == self.requirements and kwargs.get("follow_symlinks") is False:
+        def deny_metadata(path):
+            if path == self.requirements:
                 raise PermissionError(13, "fixture metadata denied")
-            return actual_stat(path, *args, **kwargs)
+            return actual_lstat(path)
 
         cases = [(deny_metadata, {}, f"{SOURCE}: stay-safe could not check ownership and permissions.")]
         if sys.platform == "linux":
-            cases.append((actual_stat, {self.requirements: (65534, 65534)},
+            cases.append((actual_lstat, {self.requirements: (65534, 65534)},
                           "Stay Safe can't tell who owns the system policy files from where it runs."))
         for read_metadata, ownership, gap in cases:
-            with self.subTest(gap=gap), patch("os.stat", side_effect=read_metadata):
+            with self.subTest(gap=gap), patch.object(Path, "lstat", read_metadata):
                 data = json.loads(self.scan("json", expected_status=2, ownership=ownership))
                 self.assertEqual(data["inspection_gaps"], [gap])
                 self.assertEqual(data["ruled_out"], [])

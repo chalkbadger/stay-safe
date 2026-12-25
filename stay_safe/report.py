@@ -1,6 +1,5 @@
 from html import escape, unescape
 import json
-import os
 from pathlib import Path
 import re
 import stat
@@ -150,7 +149,7 @@ def system_policy_access(folder, gaps):
     for path, label, is_folder in ((folder / requirements.name, requirements, False),
                                    (folder, requirements.parent, True)):
         try:
-            info = os.stat(path, follow_symlinks=is_folder)
+            info = path.stat() if is_folder else path.lstat()
         except (FileNotFoundError, NotADirectoryError):
             continue
         except OSError:
