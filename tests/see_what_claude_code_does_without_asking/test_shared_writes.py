@@ -2,6 +2,7 @@ import json
 import re
 
 from stay_safe.claude_report import inspect
+from stay_safe.report import render
 from tests.support import ConfigCase, agent_home, run_home, section
 
 RULE = "auto_mode_pushes"
@@ -35,6 +36,21 @@ class SharedWrites(ConfigCase):
                 self.assertIn("script", finding["advice"])
                 for rule in OTHER_RULES:
                     self.assertNotIn(rule, finding["advice"])
+
+    # Why: #994
+    def test_merge_as_the_only_uncovered_push_or_pr_command_cites_the_deploy_incident(self):
+        for rules in (OTHER_RULES, OTHER_RULES[:-1]):
+            with self.subTest(rules=rules):
+                config = self.config(json.dumps({"permissions": {"defaultMode": "auto", "ask": rules}}))
+                report = inspect([config])
+                finding, = [risk for risk in report["risks"] if risk["rule"] == RULE]
+                self.assertEqual(finding["incidents"], ["I64"])
+                block, = [block for block in section(render(report, "markdown"), "Claude Code findings").split("\n---\n")
+                          if RULE in block]
+                self.assertIn("starting a deploy.", block)
+                self.assertIn("I64", block)
+                self.assertNotIn("force push", block)
+                self.assertNotIn("I67", block)
 
     # Why: #994
     def test_recognized_ask_or_deny_removes_merge_advice(self):
@@ -74,7 +90,7 @@ class SharedWrites(ConfigCase):
         home = agent_home(self.root, claude=json.dumps({"permissions": {"defaultMode": "auto"}}))
         account = home / ".claude.json"
         settings = home / ".claude" / "settings.json"
-        for mode, servers in (("default", SERVERS), ("auto", {}), ("auto", SERVERS)):
+        for mode, servers in (("default", SERVERS), ("bypassPermissions", SERVERS), ("auto", {}), ("auto", SERVERS)):
             with self.subTest(mode=mode, servers=bool(servers)):
                 account.write_text(json.dumps({"mcpServers": servers}), encoding="utf-8")
                 settings.write_text(json.dumps({"permissions": {"defaultMode": mode, "ask": OTHER_RULES + [MERGE]}}),

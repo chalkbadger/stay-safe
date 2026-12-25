@@ -29,8 +29,7 @@ class Pushes(ConfigCase):
         return [risk for risk in report["risks"] if risk["rule"] == RULE]
 
     def assert_warning(self, risk):
-        self.assertIn("push to any branch", risk["title"])
-        self.assertIn("including the default branch", risk["explanation"])
+        self.assertIn("push to any branch (including the default branch)", risk["title"])
         self.assertIn("without asking", risk["explanation"])
         for words in (ASK, PR_ASK, "`permissions.ask`", "as written", "script", "pull request"):
             self.assertIn(words, risk["advice"])
@@ -57,8 +56,8 @@ class Pushes(ConfigCase):
     # Why: #1218, #1249
     def test_push_and_release_title_and_body_in_markdown(self):
         cases = (
-            ([], "push to any branch, open or merge pull requests and try publishing releases"),
-            ([PR_COVERING[0]], "push to any branch, merge pull requests and try publishing releases"),
+            ([], "push to any branch (including the default branch), open or merge pull requests and try publishing releases"),
+            ([PR_COVERING[0]], "push to any branch (including the default branch), merge pull requests and try publishing releases"),
             ([PUSH_COVERING[0]], "open or merge pull requests and try publishing releases"),
         )
         for rules, push_text in cases:
@@ -70,7 +69,7 @@ class Pushes(ConfigCase):
                                     r"\(#claude-code-finding-\d+\)", markdown, re.MULTILINE)
                 self.assertEqual(titles, [title])
                 self.assertEqual(markdown.count(title), 1)
-                push = "push to any branch (including the default branch)"
+                push = "push"
                 consequence = ("open pull requests" if rules == [PUSH_COVERING[0]] else
                                push if rules == [PR_COVERING[0]] else f"{push} and open pull requests")
                 lead = (f"Claude can {consequence} in your working repository without asking. "
@@ -198,8 +197,7 @@ class Pushes(ConfigCase):
         block, = [block for block in blocks if f"Rule `{RULE}`" in block]
         number = re.search(r"### Claude Code finding (\d+)", block)[1]
         title = re.search(rf"(?m)^{number}\. \[(.*)\]\(#claude-code-finding-{number}\)", run.stdout)[1]
-        self.assertIn("any branch", title)
-        self.assertIn("default branch", block)
+        self.assertIn("any branch (including the default branch)", title)
         for words in ("without asking", "Bash(git push *)", "Bash(gh pr create *)", "permissions.ask",
                       "A push written another way",
                       "I67", "I64", "settings-1:permissions.defaultMode"):
@@ -223,8 +221,8 @@ class Pushes(ConfigCase):
                 self.assertEqual(risk["entry"], "settings-1:permissions.defaultMode")
                 self.assertIn("default branch", render(report, "markdown"))
 
-        title = "Claude can push to any branch, open or merge pull requests and try publishing releases."
-        push = ("Claude can push to any branch (including the default branch) and open pull requests in your working repository without asking. "
+        title = "Claude can push to any branch (including the default branch), open or merge pull requests and try publishing releases."
+        push = ("Claude can push and open pull requests in your working repository without asking. "
                 "In auto mode, a classifier can approve `gh pr merge` without asking. Merging changes the shared branch. "
                 "In auto mode, a classifier, not you, decides whether Claude can publish a release. "
                 "A push or a pull request publishes commits where others can pull, review, merge or deploy them "

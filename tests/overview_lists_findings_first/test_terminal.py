@@ -70,7 +70,7 @@ class TerminalTests(ConfigCase):
         shell = (
             read,
             "Claude can stop your programs or end your desktop session.",
-            "Claude can push to any branch, open or merge pull requests and try publishing releases.",
+            "Claude can push to any branch (including the default branch), open or merge pull requests and try publishing releases.",
             "Bash can delete files in your working folder even with the sandbox on.",
             "Claude can install plugins and add plugin marketplaces if the classifier approves.",
         )

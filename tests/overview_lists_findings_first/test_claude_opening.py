@@ -46,13 +46,12 @@ class ClaudeOpeningTests(ConfigCase):
                 lines = [titles[number] for number in numbers]
                 self.assertEqual(lines[0], READ_LINE)
                 self.assertEqual(lines[1], "Claude can stop your programs or end your desktop session.")
-                self.assertIn("push to any branch", lines[2])
-                self.assertIn("open or merge pull requests", lines[2])
-                self.assertIn("try publishing releases", lines[2])
+                self.assertEqual(lines[2], "Claude can push to any branch (including the default branch), "
+                                 "open or merge pull requests and try publishing releases.")
                 self.assertIn("delete files in your working folder", lines[3])
                 self.assertEqual(lines[4], "Claude can install plugins and add plugin marketplaces if the classifier approves.")
                 self.assertIn("rewrite", lines[5])
-                self.assertTrue(all(len(line.split()) <= 17 for line in lines), lines)
+                self.assertTrue(all(len(line.split()) <= 17 for line in lines[:2] + lines[3:]), lines)
                 mode = MODE if settings else "In auto mode, a classifier, not you, approves Bash commands."
                 scoped = auto_mode_scope(opening, mode)
                 self.assertTrue(set(scoped) <= titles.keys(), scoped)

@@ -58,7 +58,7 @@ MERGE_EXPLANATION = ("In auto mode, a classifier can approve `gh pr merge` witho
 def push_title(commands):
     actions = []
     if PUSH_COMMAND in commands:
-        actions.append("push to any branch")
+        actions.append("push to any branch (including the default branch)")
     pr_actions = [verb for command, verb in ((PR_COMMAND, "open"), (claude.MERGE_COMMAND, "merge"))
                   if command in commands]
     if pr_actions:
@@ -98,7 +98,7 @@ def auto_mode_command_risks(entry, sources, competing_rules, *, can_run_unsandbo
                 title = push_title(missing)
                 actions = []
                 if PUSH_COMMAND in missing:
-                    actions.append("push to any branch (including the default branch)")
+                    actions.append("push")
                 if PR_COMMAND in missing:
                     actions.append("open pull requests")
                 details = []
@@ -112,6 +112,8 @@ def auto_mode_command_risks(entry, sources, competing_rules, *, can_run_unsandbo
                     details.append(WHY[rule.id])
                 explanation = " ".join(details)
                 conditions = (AUTO_CONDITION,)
+                if push_commands == (claude.MERGE_COMMAND,):
+                    incidents = ["I64"]
             else:
                 title = "Claude can publish a release if the classifier approves."
                 explanation = "Publishing a release puts it in front of other people."
