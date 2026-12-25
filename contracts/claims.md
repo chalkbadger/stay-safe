@@ -2415,7 +2415,7 @@ Tests: [test_claude_program_risks.py](../tests/see_what_my_hooks_can_do/test_cla
 - Removing the hook from my cloud checkout removes its finding. <!-- test_claude_hosted.py::test_cloud_discovery_identifies_the_project_hook_and_its_removal -->
 
 ### What a Claude Code pre-tool hook receives and can decide
-Tests: [test_claude_program_risks.py](../tests/see_what_my_hooks_can_do/test_claude_program_risks.py), [test_pretool_command_permission.py](../tests/see_what_my_hooks_can_do/test_pretool_command_permission.py)
+Tests: [test_claude_program_risks.py](../tests/see_what_my_hooks_can_do/test_claude_program_risks.py), [test_pretool_command_permission.py](../tests/see_what_my_hooks_can_do/test_pretool_command_permission.py), [test_auto_mode_hook_ask.py](../tests/see_what_my_hooks_can_do/test_auto_mode_hook_ask.py)
 
 - A `PreToolUse` command hook's finding says it can block, change or approve tool calls. <!-- test_claude_program_risks.py::test_a_hook_that_can_approve_tool_calls_says_so_in_the_finding -->
 - A pre-tool command hook's finding says it receives the tool's name and arguments. <!-- test_pretool_command_permission.py::test_one_reviewing_program_sees_arguments_and_can_stop_change_or_approve_the_call -->
@@ -2427,6 +2427,12 @@ Tests: [test_claude_program_risks.py](../tests/see_what_my_hooks_can_do/test_cla
 - If my project file has other hooks, the finding covers every hook in it. <!-- test_pretool_command_permission.py::test_project_trust_covers_every_hook_when_the_file_also_has_hooks_for_other_events -->
 - A background, invalid or turned-off pre-tool hook gets no warning that it can approve calls. <!-- test_pretool_command_permission.py::test_only_matching_foreground_pretool_commands_get_the_permission_explanation -->
 - A prompt or agent hook on `PreToolUse` or `PermissionRequest` is listed with no finding. <!-- test_claude_program_risks.py::test_prompt_and_agent_hooks_on_decision_events_state_their_effect -->
+- With grouped pre-tool hooks and auto mode, I see one reported skipped prompt with its source, and the advised default-mode edit clears it while the hooks stay listed. <!-- test_auto_mode_hook_ask.py::test_grouped_pretool_hooks_report_one_skipped_prompt_and_the_advised_edit_clears_it -->
+- With an HTTP pre-tool hook and auto mode, I see the reported skipped prompt and its incident ID in JSON and SARIF. <!-- test_auto_mode_hook_ask.py::test_auto_mode_hook_warning_and_source_are_in_json_and_sarif -->
+- With a background, invalid, turned-off or blocked hook, a prompt hook, a permission-request hook, or a standalone ask rule in auto mode, I see no hook-ask warning. <!-- test_auto_mode_hook_ask.py::test_auto_mode_without_a_pretool_permission_decision_has_no_hook_ask_warning -->
+- When my discovered settings select or use built-in auto mode, the reported skipped prompt for my project hook clears after I make the default-mode edit the report names. <!-- test_auto_mode_hook_ask.py::test_project_hook_uses_the_applied_auto_mode_and_the_advised_edit_clears_it -->
+- When my selected settings omit the mode, I see the reported skipped prompt with built-in auto and can clear it by making the default-mode edit in the report. <!-- test_auto_mode_hook_ask.py::test_hook_in_a_selected_file_with_built_in_auto_loses_the_warning_after_the_advised_edit -->
+- With an unread project-local settings file, my project hook stays listed with the inspection gap and no hook-ask warning. <!-- test_auto_mode_hook_ask.py::test_unread_local_settings_leave_the_hook_listed_without_the_auto_mode_warning -->
 
 ### Keeping a Claude Code pre-tool hook I rely on
 Tests: [test_keep_a_pretool_hook.py](../tests/see_what_my_hooks_can_do/test_keep_a_pretool_hook.py)

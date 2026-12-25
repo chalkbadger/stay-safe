@@ -69,6 +69,10 @@ def change_location(source, files):
     return f"`{files.get(source, alternate)}`"
 
 
+def default_mode_edit(location):
+    return f"Set `permissions.defaultMode` to `default` in {location}."
+
+
 def individual_change(risk, report, files):
     rule = risk["rule"]
     source = risk["entry"].partition(":")[0]
@@ -77,7 +81,7 @@ def individual_change(risk, report, files):
         return ('Set `autoMode.classifyAllShell` to `true` in your user settings, '
                 'or set `crossSessionInbound` to `"refuse"` there.')
     if rule == "commands_without_prompts" and report.get("_source_scopes", {}).get(source) not in (None, "project"):
-        return f"Set `permissions.defaultMode` to `default` in {location}."
+        return default_mode_edit(location)
     details = report.get("_hooks", {}).get(risk["entry"])
     if details and "from_plugin" not in details and any(
         decides(record) and record.get("monitor_permission") and record["monitor_rewrite"] == "matcher"
