@@ -158,21 +158,32 @@ def hook_coverage(by_id, permissions, gaps, scopes, discovered, cloud, built_in_
                 for source in sources} if not discovered else {})
     shared = (monitor_permission_reason(settings, permissions, sources, gaps, scopes, cloud, bool(built_in_auto))
               if discovered else None)
+    bypass_hooks = {"command": [], "http": []}
     for entry in hooks:
         facts = entry["facts"]
         source = entry["source"]
-        reason = (shared if not covered else None) if discovered else reasons.get(source)
+        reason = shared if discovered else reasons.get(source)
         fixes = sandbox_advice.get(None if discovered else source, bash_write_fixes({}, False))
         offset = claude.hook_note_offset(facts)
         for index, record in enumerate(facts["handlers"], offset):
+            if (reason == "bypass mode" and "from_plugin" not in facts and record["event"] == "PreToolUse"
+                    and record["kind"] in ("command", "http") and claude.decision_hook(record)
+                    and record["on_failure"] != "block" and not record.get("zero_ending")):
+                record["bypass_on_failure"] = True
+                bypass_hooks[record["kind"]].append(record)
             if record.get("missing_script"):
                 continue
-            if reason and source not in covered and record.get("monitor_rewrite") in ("matcher", "if"):
+            if (reason and source not in covered and not (discovered and covered)
+                    and record.get("monitor_rewrite") in ("matcher", "if")):
                 record["monitor_permission"] = reason
                 entry["observations"][index] += "; Monitor changes and approvals ignored"
             if record.get("misses_bash_writes") and fixes:
                 record["bash_write_fixes"] = fixes
                 entry["observations"][index] += "; Bash writes outside hook coverage"
+    for records in bypass_hooks.values():
+        if len(records) > 1:
+            for record in records:
+                record["name_in_bypass_failure"] = True
 
 
 def effect_entries(entry, hooks, files, report):
@@ -222,12 +233,18 @@ def missing_script_headline(records):
 LOCAL_FAILURE_CONTEXT = (", as long as hooks stay on.",
                          " `.claude/settings.local.json`, which stay-safe didn't read, can turn them off with `disableAllHooks`.")
 DEFAULT_FAILURE_CONTEXT = (".", "")
+BYPASS_HOOK_FAILURE = "the call runs without asking you because bypass mode is on."
 
 
-def http_failure(value, failure_context):
+def http_failure(value, failure_context, bypass, location):
     if value == "block":
         condition, _ = failure_context
         return f"{HTTP_FAILURES} Claude Code blocks the call{condition}"
+    if bypass:
+        if location:
+            return (f"When the service for {location} is down, returns an error, or is too slow, {BYPASS_HOOK_FAILURE} "
+                    f'To block it instead, set `"onFailure": "block"` on {location}.')
+        return f'{HTTP_FAILURES} {BYPASS_HOOK_FAILURE} To block it instead, set `"onFailure": "block"`.'
     result = 'the call goes ahead to your normal permission checks. To block it instead, set `"onFailure": "block"`.'
     return f"{HTTP_FAILURES} {result}"
 
@@ -282,11 +299,16 @@ def hook_coverage_advice(record):
             "or add `Monitor` to `permissions.deny` when you don't use it.")
 
 
-def command_failure(value, failure_context):
+def command_failure(value, failure_context, bypass, location):
     setting = '`"onFailure": "block"` stops the call instead.'
     if value == "block":
         condition, _ = failure_context
         return f"Claude Code blocks the matching call when this hook fails or times out{condition}"
+    if bypass:
+        if location:
+            return (f"When {location} fails or times out, {BYPASS_HOOK_FAILURE} "
+                    f'Set `"onFailure": "block"` on {location} to stop the call.')
+        return f"When this hook fails or times out, {BYPASS_HOOK_FAILURE} {setting}"
     follows = "continues" if value == "continue" else "usually continues"
     return f"Claude Code {follows} to its normal permission checks when this hook fails or times out. {setting}"
 
@@ -313,11 +335,14 @@ def hook_entry(record, label, short, path, plugin, failure_context, grouped_miss
         stop = f"If you want this hook to run, {fixes}. If you want the hook gone, delete {short}."
     elif decision:
         lead, detail = CAN_DO[event]
+        bypass = record.get("bypass_on_failure")
+        location = (f"hook {record['position']} in matcher group {record['group']} of {path}"
+                    if record.get("name_in_bypass_failure") else "")
         if kind == "command" and event == "PreToolUse":
             if record["zero_ending"]:
                 detail = zero_ending_advice(record["zero_ending"], record["on_failure"], plugin)
             else:
-                detail = command_failure(record["on_failure"], failure_context)
+                detail = command_failure(record["on_failure"], failure_context, bypass, location)
             if record["if_state"] == "filters":
                 detail = "It runs only for tool calls that match its `if` rule. " + skips_write(record) + detail
         elif kind == "command" and record["if_state"] == "filters":
@@ -325,7 +350,7 @@ def hook_entry(record, label, short, path, plugin, failure_context, grouped_miss
         if kind == "http" and event == "PreToolUse":
             if record["if_state"] == "filters":
                 detail += (" It runs only for tool calls that match its `if` rule. " + skips_write(record)).rstrip()
-            detail += " " + http_failure(record["on_failure"], failure_context)
+            detail += " " + http_failure(record["on_failure"], failure_context, bypass, location)
         text = " ".join(filter(None, [f"**{label} {lead}.**", missing, detail])) + hook_coverage_advice(record)
         stop = "" if kind == "command" and event == "PreToolUse" else f"To stop this hook from running, delete {short}."
     elif effect(record, False):
