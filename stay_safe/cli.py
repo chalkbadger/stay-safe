@@ -478,13 +478,18 @@ def claude_run(home, label, status, path, local_gaps, project_gap, required, has
 
 
 def claude_skill_roots(home=None):
-    start = Path.cwd()
+    try:
+        start = Path(".").resolve(strict=True)
+    except (OSError, RuntimeError):
+        if home is not None and home.is_absolute():
+            yield home, ("skills",), "user"
+        return
     try:
         checkout = git_checkout(start)
     except (OSError, ValueError, RuntimeError):
         checkout = None
     if home is not None:
-        home = home.absolute()
+        home = start / home
         yield home, ("skills",), "user"
     project = start if checkout is None else checkout[0]
     for folder in (start, *start.parents):

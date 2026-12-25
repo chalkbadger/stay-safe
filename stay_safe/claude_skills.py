@@ -2,7 +2,7 @@ import os
 import re
 import stat
 
-from .claude import close_folder, open_folder
+from .claude import close_folder, folder_entry_metadata, open_folder
 from .codex import MAX_BYTES, open_input, public_name
 from .rules import FORKED_SKILL_HOOKS
 
@@ -116,17 +116,25 @@ def read_skill(folder):
 
 def directory_entries(folder):
     for name in sorted(os.listdir(folder)):
-        if isinstance(folder, int):
-            info = os.stat(name, dir_fd=folder, follow_symlinks=False)
-        else:
-            info = (folder / name).lstat()
+        info = folder_entry_metadata(name, folder)
         if stat.S_ISDIR(info.st_mode) or stat.S_ISLNK(info.st_mode):
             yield name
+
+
+def check_root_path(base, parts):
+    path = base
+    for part in ("", *parts):
+        path /= part
+        info = path.lstat()
+        if not stat.S_ISDIR(info.st_mode) or (
+                os.name == "nt" and info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+            raise NotADirectoryError()
 
 
 def scan_root(base, parts, scope, matches, gaps):
     opened = []
     try:
+        check_root_path(base, parts)
         folder = open_folder(base)
         opened.append(folder)
         for part in parts:

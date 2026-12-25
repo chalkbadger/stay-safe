@@ -31,6 +31,9 @@ NOTES = {
     'sandbox_fallback': {'rules': [], 'incidents': ['I11'], 'external': [
         ('/anthropics/claude-code/issues/117158', ''),
         ('/anthropics/claude-code/issues/117221', '')]},
+    'forked_skill_hooks': {'rules': [], 'incidents': [], 'external': [
+        ('/anthropics/claude-code/issues/120102', ''),
+        ('/anthropics/claude-code/issues/40630', '')]},
     'configured_program': {'rules': [], 'incidents': [], 'external': [
         ('/anthropics/claude-code/issues/116910', ''),
         ('/anthropics/claude-code/issues/116910', 'issuecomment-7753165561'),
