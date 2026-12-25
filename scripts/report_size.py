@@ -172,7 +172,6 @@ def report_changes(base, head, *, base_risks=(), head_risks=()):
             example = " ".join(examples[sentence].splitlines())
             yield f"- Repeated {count} times: {example}"
     base_findings, head_findings = findings(base), findings(head)
-    # Compact findings can omit a Markdown rule footer. Use their structured IDs as well.
     base_keys = base_findings.keys() | {(risk["rule"], risk["entry"]) for risk in base_risks}
     head_keys = head_findings.keys() | {(risk["rule"], risk["entry"]) for risk in head_risks}
     for status, keys in (

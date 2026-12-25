@@ -19,9 +19,6 @@ class GeminiProjectTests(DirectLaunchCase):
 
     # Why: #1470
     def test_gemini_project_hook_and_instruction_have_distinct_locations_and_repairs(self):
-        # Gemini's hook settings and context file formats are documented at 65067659da4db7a7f354379b7aa118b3cf2b749a.
-        # https://github.com/google-gemini/gemini-cli/blob/65067659da4db7a7f354379b7aa118b3cf2b749a/docs/hooks/index.md
-        # https://github.com/google-gemini/gemini-cli/blob/65067659da4db7a7f354379b7aa118b3cf2b749a/docs/cli/gemini-md.md
         document = self.project / "GEMINI.md"
         locations = (f"`{HOOK}` in `{SETTINGS}`", "Line 2 of `GEMINI.md`")
         for agent in ("claude", "codex"):
