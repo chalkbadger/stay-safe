@@ -836,6 +836,11 @@ Tests: [test_claude_null_proxy_ports.py](../tests/understand_inspection_limits/t
 - When my user settings may not load, I see the warning for that file alongside the settings from my project. <!-- test_claude_null_proxy_ports.py::test_discovery_warns_about_user_settings_and_keeps_project_settings -->
 - With a null proxy port in my hook's file, I still see its finding with a note that its file may not load. <!-- test_claude_null_proxy_ports.py::test_the_file_load_warning_keeps_and_qualifies_the_inert_hook_finding -->
 - My user hook finding stays unqualified when only my project settings file may not load. <!-- test_claude_null_proxy_ports.py::test_the_file_load_warning_keeps_and_qualifies_the_inert_hook_finding -->
+- A finding that depends on a settings file with a null proxy port carries the file-loading note until I remove that port. `test_claude_settings_load_dependencies.py::test_combined_report_qualifies_findings_by_their_settings_dependencies_until_repaired`
+- My Markdown report states the file-loading note once per affected file. `test_claude_settings_load_dependencies.py::test_combined_report_qualifies_findings_by_their_settings_dependencies_until_repaired`
+- The opening leaves sandbox protection conditional while the settings that configure it may not load. `test_claude_settings_load_dependencies.py::test_combined_report_qualifies_findings_by_their_settings_dependencies_until_repaired`
+- My independent findings stay unqualified. `test_claude_settings_load_dependencies.py::test_combined_report_qualifies_findings_by_their_settings_dependencies_until_repaired`
+- A default-only sandbox finding stays unqualified. `test_claude_settings_load_dependencies.py::test_default_only_sandbox_warning_stays_unqualified`
 
 ### What a report says it covers
 Tests: [test_scope.py](../tests/understand_inspection_limits/test_scope.py)
@@ -2024,6 +2029,10 @@ Tests: [tests/see_project_launches_with_checks_off/](../tests/see_project_launch
 - The scan reads the named shell script and leaves an unreferenced script unopened. `test_referenced_scripts.py::test_scan_reads_referenced_files_without_opening_unreferenced_scripts`
 - In a report with package, recipe, referenced script and instruction launches, I see one sentence about what the launched agent can reach. Removing the last flagged option clears the final finding and that sentence. `test_shared_launch_report.py::test_shared_launch_context_and_each_location_clear_as_options_are_removed`
 - I see one finding with both repairs when two checks-off options share a location. `test_shared_launch_report.py::test_two_options_on_one_line_share_a_location_with_both_repairs`
+- The saved bypass-warning setup links to the project launch request the scan found. `test_claude_bypass_settings.py::test_discovered_request_stays_visible_when_user_settings_disable_bypass`
+- My user-level bypass restriction leaves the launch request and its removal advice visible with the restriction's scope. `test_claude_bypass_settings.py::test_discovered_request_stays_visible_when_user_settings_disable_bypass`
+- If my user file may not load, the launch result does not credit its bypass restriction. `test_claude_bypass_settings.py::test_discovered_request_stays_visible_when_user_settings_disable_bypass`
+- Removing the requested bypass option clears the project launch finding. `test_claude_bypass_settings.py::test_discovered_request_stays_visible_when_user_settings_disable_bypass`
 
 ## [see_what_the_sandbox_stops] I see what my sandbox actually stops.
 Issue: https://github.com/chalkbadger/stay-safe/issues/795
