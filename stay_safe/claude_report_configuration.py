@@ -34,6 +34,7 @@ from .claude_report_context import (
     DATABASE_MCP_SCOPE, from_mcp_file, LOCAL_GAPS, LOCAL_LOCATION_GAP,
     MISSING_FILE_AUTO, PROJECT_FOLDER_GAP, PROJECT_LOCAL_GAP, ROOT_LOCAL_GAPS, series, STARTING_FOLDER,
 )
+from .claude_report_opening import finding_target
 from .claude_report_hooks import SELECTED_WORM_GAP, SELECTED_WORM_STEP
 from .claude_report_permissions import ENV_LINES, flag_winner
 from .claude_report_sandbox import EXCEPTIONS
@@ -127,8 +128,9 @@ CLOUD_CONTEXT = ("The file findings describe the checked-out repository in a sta
 CLOUD_SCOPE = [CLOUD_CONTEXT,
                "Hosted discovery reads `.claude/settings.json` in the current cloud checkout. Laptop settings, "
                "environment network policy, setup scripts and organization policy are outside this scan.", *SCOPE[2:]]
-PROJECT_BYPASS = ("This project file requests bypassPermissions. From v2.1.257, project and project-local settings "
-                  "cannot enable bypassPermissions. Earlier versions could use this file to select bypass. Check your "
+PROJECT_BYPASS_VERSION = "From v2.1.257, project and project-local settings cannot enable bypassPermissions."
+PROJECT_BYPASS = (f"This project file requests bypassPermissions. {PROJECT_BYPASS_VERSION} "
+                  "Earlier versions could use this file to select bypass. Check your "
                   "Claude Code version, user settings, managed settings and any --settings, --permission-mode "
                   "or --dangerously-skip-permissions flags used to start the session.")
 NOT_CHECKED = ("stay-safe reads only Claude Code settings whose meaning it has checked against Claude Code's docs, and "
@@ -726,7 +728,7 @@ ALL_HTTP_BLOCKED, SOME_HTTP_BLOCKED = (template.partition("{}")[0] for template 
                                      (claude.UNREAD_HTTP_LIST, claude.PARTIAL_HTTP_LIST))
 
 
-def gap(text, files, entries, gaps, mode_edits=None):
+def gap(text, files, entries, gaps, mode_edits=None, *, share_encoding_advice=False, load_notes=None):
     if text.startswith(chalkbadger_data.GAP_PREFIX):
         return f"**Not checked:** {chalkbadger_data.markdown_text(text)}"
     source, separator, message = text.partition(": ")
@@ -756,7 +758,10 @@ def gap(text, files, entries, gaps, mode_edits=None):
         lead_step = (f"**stay-safe couldn't read this file.** {message}", "Check the syntax around that line and run again.")
     elif message.startswith(claude.NULL_PROXY_PORT_GAP):
         step = message.removeprefix(claude.NULL_PROXY_PORT_GAP).strip()
-        lead_step = (f"**{claude.NULL_PROXY_PORT_GAP}**", re.sub(r"sandbox\.network\.\w+", r"`\g<0>`", step))
+        lead = f"**{claude.NULL_PROXY_PORT_GAP}**"
+        if number := (load_notes or {}).get(source):
+            lead = f"See [finding {number}](#{finding_target(number)}) about loading this file."
+        lead_step = lead, re.sub(r"sandbox\.network\.\w+", r"`\g<0>`", step)
     elif message == FLAG_GAP and (winner := flag_winner(source, entries)):
         lead_step = (f"**Not checked: `disableAllHooks`.** It isn't `true` or `false` in this file. "
                      f"`{files.get(winner, winner)}` sets it to `true`, so stay-safe treats your hooks as off.",
@@ -803,7 +808,7 @@ def gap(text, files, entries, gaps, mode_edits=None):
     if instruction_message.startswith(IMPORT_UNREAD.split("{}", 1)[0]):
         lead_step = (f"**Not checked:** {instruction_message}",
                      "Review the import and its target in a text editor.")
-    if instruction_message != message and lead_step:
+    if instruction_message != message and lead_step and not share_encoding_advice:
         lead_step = (lead_step[0], f"{lead_step[1]} {UTF16_INSTRUCTION_ADVICE}")
     field_gap = FIELD_GAP.fullmatch(message)
     if field_gap:
@@ -883,8 +888,9 @@ def gap(text, files, entries, gaps, mode_edits=None):
     return f"{lead}\n\n*What to do:* {step}{footer}"
 
 
-def gap_blocks(gaps, files, entries, notes, *, mode_edits=None):
-    blocks = []
+def gap_blocks(gaps, files, entries, notes, *, mode_edits=None, load_notes=None):
+    share_encoding_advice = sum(text.endswith(UTF16_INSTRUCTION_ADVICE) for text in gaps) > 1
+    blocks, encoding_blocks = [], []
     rule_lists = {}
     for text in gaps:
         match = RULE_GAP.fullmatch(text)
@@ -899,8 +905,15 @@ def gap_blocks(gaps, files, entries, notes, *, mode_edits=None):
                 groups.append((reason, []))
             groups[-1][1].append(number)
         else:
-            block = gap(text, files, entries, gaps, mode_edits)
-            blocks.append(block + (f"\n\n**{notes[text]}**" if text in notes else ""))
+            block = gap(text, files, entries, gaps, mode_edits,
+                        share_encoding_advice=share_encoding_advice, load_notes=load_notes)
+            if text in notes:
+                block += f"\n\n**{notes[text]}**"
+            target = encoding_blocks if share_encoding_advice and text.endswith(UTF16_INSTRUCTION_ADVICE) else blocks
+            target.append(block)
+    if encoding_blocks:
+        repair = UTF16_INSTRUCTION_ADVICE.replace("this file", "these files")
+        blocks.insert(0, "\n\n".join([repair, *encoding_blocks]))
     for (source, field), (groups, caveats) in rule_lists.items():
         lines = [f"**Not checked: invalid rules in `{field}`.**", ""]
         for reason, numbers in groups:

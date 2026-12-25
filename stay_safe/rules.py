@@ -298,7 +298,7 @@ BACKGROUND_BYPASS = Rule(
 
 CLAUDE_RELEASE_ADVISORY = Rule(
     "claude_code_release_advisory",
-    "The Claude Code launcher points to an affected release",
+    "The Claude Code launcher points to an affected release.",
     (),
 )
 

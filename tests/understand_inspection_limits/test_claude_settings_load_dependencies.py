@@ -54,7 +54,7 @@ class SettingsLoadDependencyTests(PluginHookCase):
                 if user_affected or project_affected:
                     self.assertEqual(views["markdown"].returncode, 2)
                 else:
-                    self.assertFalse(any("may ignore this entire settings file" in gap
+                    self.assertFalse(any(NOTE in gap
                                          for gap in report["inspection_gaps"]))
                 mode_findings = [finding for finding in report["risks"]
                                  if finding["entry"] == "settings-1:permissions.defaultMode"]

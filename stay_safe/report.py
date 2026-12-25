@@ -6,6 +6,7 @@ import stat
 
 from .claude import BUILT_IN_MCP, managed_admin_groups, managed_mode_causes
 from .claude_report_configuration import managed_mode_words
+from .claude_report_finding_text import finding_sentences
 from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEWER_GAP, CACHED_FULL_ACCESS_GAP, FULL_ACCESS_PROFILE,
                     CONFIG_READ_ACTION, DEFAULT_CONFIG_UNREADABLE, EMPTY_PROFILES, ENV_GAP, EXCLUDED_ACCOUNT, HEADER_ACTION,
                     GOAL_BUDGET_KEY, GOAL_BUDGET_UNREAD, INVALID_GOAL_BUDGET, INVALID_GOAL_BUDGET_GAP,
@@ -2043,6 +2044,39 @@ def ordered(risks):
     return sorted(risks, key=key)
 
 
+def group_mcp_warnings(risks):
+    startup_entries = {risk["entry"] for risk in risks if risk["rule"] == "configured_program"}
+    visible, grouped = [], {}
+    for risk in risks:
+        if risk["rule"] == MCP_READ_ONLY_WARNING.id and risk["entry"] in startup_entries:
+            grouped.setdefault(risk["entry"], []).append(risk)
+        else:
+            visible.append(risk)
+    return visible, grouped
+
+
+def mcp_warning_details(warnings, report, step):
+    details = []
+    for warning in warnings:
+        shares_disable_action = (warning["advice"] == mcp_read_only_warnings.GIT_DOCKER_ADVICE
+                                 and not warning["entry"].startswith("plugin-"))
+        if not shares_disable_action:
+            action, separator, checks = step.partition("\n\n")
+            if warning["advice"] not in action:
+                action += " " + warning["advice"]
+            step = action + separator + checks
+        title, explanation = finding_sentences(warning["explanation"])
+        details.append(" ".join(filter(None, (f"**{title}**", explanation))))
+        details.extend(chalkbadger_data.finding_warning_lines(warning))
+        rule = MCP_READ_ONLY_WARNING.id
+        url = source_link(report["provenance"]["source_revision"], f"docs/rules.md#{rule}")
+        label = f"[`{rule}`]({url})" if url else f"`{rule}`"
+        citations = ", ".join(f"[{i}]({report['incident_links'][i]})" if i in report["incident_links"] else i
+                              for i in warning["incidents"])
+        details.append(f"*Rule {label}*" + (f" · {citations} ({report['incident_status']})." if citations else ""))
+    return details, step
+
+
 def fix_priority(rule):
     return FIX_FIRST_PRIORITY.get(rule, len(FIX_FIRST_ORDER))
 
@@ -2290,18 +2324,26 @@ def launch_access_markdown(reports):
     return LAUNCH_ACCESS + (f" See {related} in this scan." if related else "")
 
 
-def launch_markdown(risk, number, first, first_anchor, risks):
-    lead = f"**{risk['_launch_heading']}**{risk['_launch_reference_note']}"
+def launch_markdown(risk, number, first, target, risks):
+    lead = risk["explanation"]
+    previous = risks[:number - 1]
+    bypass_guide = number
     if context := risk.get("_launch_context"):
-        lead += f" {context}"
-    if number == first:
-        how = FINDINGS[PROJECT_LAUNCH.id]["how"]
-        step = f"*What to do:* {risk['_launch_repairs']} and scan again."
-        if any(other.get("_claude_launch") for other in risks):
-            step += " " + CLAUDE_BYPASS_CONTROL
-    else:
-        how = ""
-        step = f"*What to do:* {risk['_launch_repairs']}. See [launch guidance](#{first_anchor})."
+        bypass_guide = next((index for index, other in enumerate(previous, 1)
+                             if other.get("_launch_context") == context), number)
+        if bypass_guide != number:
+            lead = lead.removesuffix(f" {context}")
+    how = FINDINGS[PROJECT_LAUNCH.id]["how"] if number == first else ""
+    advice = risk["advice"]
+    if risk.get("_claude_launch"):
+        bypass_guide = next((index for index, other in enumerate(previous, 1) if other.get("_claude_launch")), number)
+        if bypass_guide != number:
+            advice = advice.removesuffix(f" {CLAUDE_BYPASS_CONTROL}")
+    step = f"*What to do:* {advice}"
+    if first != number:
+        step += f" See [launch guidance](#{target(first)})."
+    if bypass_guide not in (first, number):
+        step += f" See [bypass guidance](#{target(bypass_guide)})."
     return lead, how, step
 
 
@@ -2310,7 +2352,7 @@ def markdown(report, files=None, *, launch_context=None):
         from .claude_report import markdown as claude_markdown
         return claude_markdown(report, files, launch_context=launch_context)
     files = files or {}
-    risks = ordered(report["risks"])
+    risks, mcp_warnings = group_mcp_warnings(ordered(report["risks"]))
     problems, gaps = report_problems(report["inspection_gaps"])
     read = files_read(report, files)
     absent = {entry["source"] for entry in report["catalog"] if entry["kind"] == "configuration file"}
@@ -2324,6 +2366,9 @@ def markdown(report, files=None, *, launch_context=None):
     fallback = "See the cited incidents.", "*What to do:* Review this setting yourself."
     findings = [finding(risk, files, contexts) or (risk["explanation"], *fallback) for risk in risks]
     first_launch = next((number for number, risk in enumerate(risks, 1) if risk["rule"] == PROJECT_LAUNCH.id), None)
+    def launch_target(number):
+        return anchor(TARGET.format(number))
+
     profile_findings = {}
     for number, (risk, (_, _, step)) in enumerate(zip(risks, findings), 1):
         source = risk["entry"].partition(":")[0]
@@ -2344,13 +2389,16 @@ def markdown(report, files=None, *, launch_context=None):
             kind = ("instruction file" if risk["entry"].startswith(INSTRUCTION_SOURCE.format(""))
                     else "project file")
             configured = risk["_launch_flags"]
-            lead, how, step = launch_markdown(risk, number, first_launch, anchor(TARGET.format(first_launch)), risks)
+            lead, how, step = launch_markdown(risk, number, first_launch, launch_target, risks)
         elif risk["rule"] == MANAGED_SETTINGS_MODE.id:
             kind = "policy access"
         else:
             kind = "rules entry" if risk["entry"].startswith("rules-") else "setting"
+        warnings = mcp_warnings.get(risk["entry"], ()) if risk["rule"] == "configured_program" else ()
+        details, step = mcp_warning_details(warnings, report, step)
         headline = re.search(r"^\*\*(.+?)\*\*(?: |$)", lead)
-        titles.append(headline[1] if headline else lead)
+        titles.append(risk["title"] if risk["rule"] == PROJECT_LAUNCH.id else
+                      headline[1] if headline else lead)
         label = f" (`{source}`)" if len(read) > 1 else ""
         summary_step = step.replace(" " + HOOK_TERMINAL_SCOPE, "", 1)
         if risk["rule"] == PROJECT_LAUNCH.id:
@@ -2369,6 +2417,7 @@ def markdown(report, files=None, *, launch_context=None):
             lead,
             evidence,
             *chalkbadger_data.finding_warning_lines(risk),
+            *details,
             step,
             f"*Rule {rule} · {kind} `{risk['entry']}` = `{configured}`*"])))
     lines += fix_first(risks, fixes)
@@ -2600,8 +2649,8 @@ def sarif_run(report):
                                          for entry in (risk["entry"], *risk.get("related_entries", ()))]}
         fields = ("state_note",)
         if rule in (CLAUDE_RELEASE_ADVISORY.id, CLAUDE_STARTUP.id, CODEX_AI_APPROVAL_REVIEWER.id,
-                    DELETES.id, FORKED_SKILL_HOOKS.id, MCP_PACKAGE_ADVISORY.id, PLUGIN_INSTALLS.id,
-                    PROJECT_LAUNCH.id, PUSHES.id, *CONFIRMATION_INSTRUCTION_RULES):
+                    DELETES.id, FORKED_SKILL_HOOKS.id, MCP_PACKAGE_ADVISORY.id, MCP_READ_ONLY_WARNING.id,
+                    PLUGIN_INSTALLS.id, PROJECT_LAUNCH.id, PUSHES.id, *CONFIRMATION_INSTRUCTION_RULES):
             fields += ("advice",)
         else:
             fields = ("workspace_trust", *fields)

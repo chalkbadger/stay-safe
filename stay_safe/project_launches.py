@@ -164,8 +164,7 @@ def launch_entries(source, path, found, *, scripts=False, instruction=False, tri
         yield {"id": matches[0][0], "source": source, "name": "agent launch",
                "kind": "instruction file" if instruction else "project launch",
                "observations": [evidence],
-               "facts": {PROJECT_LAUNCH.id: True, "launch_heading": heading, "launch_reference_note": reference_note,
-                         "launch_location": location,
+               "facts": {PROJECT_LAUNCH.id: True, "launch_heading": heading, "launch_location": location,
                          "launch_matches": matches}}
 
 
@@ -174,8 +173,10 @@ def describe_launch(risk, entry, *, user_bypass_disabled=False):
     matches = facts["launch_matches"]
     flags = tuple(dict.fromkeys(flag for _, _, flag in matches))
     claude = any(tool == "Claude Code" for _, tool, _ in matches)
-    repairs = [f"Remove `{flag}` from this launch" for flag in flags]
-    advice = " ".join(f"{repair} and scan again." for repair in repairs)
+    options = [f"`{flag}`" for flag in flags]
+    listed = " and ".join((", ".join(options[:-1]), options[-1])) if len(options) > 1 else options[0]
+    repair = f"Remove {listed} from this launch"
+    advice = f"{repair} and scan again."
     heading = facts["launch_heading"]
     explanation = entry["observations"][0]
     context = ""
@@ -187,16 +188,14 @@ def describe_launch(risk, entry, *, user_bypass_disabled=False):
         context = ("Your user settings disable Claude Code bypass mode through "
                    "`permissions.disableBypassPermissionsMode` when those settings apply. "
                    "Stay-safe did not run this launch.")
-        explanation = f"{heading}{facts['launch_reference_note']} {context}"
+        explanation += f" {context}"
     elif claude:
         advice += " " + CLAUDE_BYPASS_CONTROL
     if len(matches) > 1:
         risk["related_entries"] = [identifier for identifier, _, _ in matches[1:]]
-    title = "This source requests a checks-off launch." if context else PROJECT_LAUNCH.explanation
-    risk.update(title=title, explanation=explanation, advice=advice,
-                _launch_context=context, _launch_heading=heading, _launch_reference_note=facts["launch_reference_note"],
-                _launch_flags=", ".join(flags),
-                _launch_repairs=". ".join(repairs), _claude_launch=claude and not user_bypass_disabled)
+    risk.update(title=heading, explanation=explanation, advice=advice,
+                _launch_context=context, _launch_flags=", ".join(flags),
+                _launch_repairs=repair, _claude_launch=claude and not user_bypass_disabled)
 
 
 def recipe_lines(text, gaps):

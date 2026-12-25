@@ -7,6 +7,7 @@ from .rules import MCP_READ_ONLY_WARNING
 PYPI_RELEASE = re.compile(r"v?(?:([0-9]+)!)?([0-9]+(?:\.[0-9]+)*)(.*)\Z", re.I)
 PYPI_POST = re.compile(r"[-_.]?(?:post|rev|r)(?![a-z])", re.I)
 GIT_DOCKER_IMAGE = "docker.io/mcp/git"
+GIT_DOCKER_ADVICE = "Remove this MCP server's entry from the configuration file to clear this warning."
 
 
 def numeric_key(digits):
@@ -99,11 +100,10 @@ def findings(entries, catalog):
             if tool["package"] in ("mcp/git", GIT_DOCKER_IMAGE) and (
                 guidance := catalog.get(catalog_key("docker", GIT_DOCKER_IMAGE))
             ):
-                explanation = ("The maintainers document that the `mcp/git` image treats every repository "
-                               "you mount into it as trusted. "
-                               + guidance_link(guidance))
-                advice = "Remove this MCP server's entry from the configuration file to clear this warning."
-                risks.append(warning_finding(entry, explanation, advice, ()))
+                subject = "the" if entry["facts"].get("mcp_named") else "The"
+                explanation = (f"{subject} maintainers document that the `mcp/git` image treats every repository "
+                               "you mount into it as trusted. " + guidance_link(guidance))
+                risks.append(warning_finding(entry, explanation, GIT_DOCKER_ADVICE, ()))
             continue
         key = catalog_key(tool["ecosystem"], tool["package"])
         warnings = catalog.get(key, {}).get("warnings", [])
