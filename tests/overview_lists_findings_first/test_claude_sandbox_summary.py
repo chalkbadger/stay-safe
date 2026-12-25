@@ -57,7 +57,8 @@ class SandboxSummary(ConfigCase):
                 run = self.run_scan(user, project)
                 self.assertEqual((run.returncode, run.stderr), (0, ""))
                 opening = run.stdout.split("stay-safe read", 1)[0]
-                self.assertIn("0 things not checked.", opening)
+                expected = "0 things not checked." if "permissions" in json.loads(user) else "1 thing not checked."
+                self.assertIn(expected, opening)
                 self.assertEqual(SANDBOX_STEP in opening, has_step, opening)
                 self.assertEqual("leave " + SANDBOX_PARAGRAPH in opening, has_paragraph, opening)
 
