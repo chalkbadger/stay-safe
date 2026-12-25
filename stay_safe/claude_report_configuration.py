@@ -23,11 +23,11 @@ from .instructions import (
     IMPORT_UNREAD, INSTRUCTION_UNREAD, outside_place, RECOGNIZED, within as path_within,
 )
 from .rules import (
-    BROAD_WRITES, LEGACY_MANAGED_SETTINGS, MANAGED_SETTINGS_MODE, PROJECT_MEMORY, TRUST_INCIDENT,
+    BACKGROUND_BYPASS, BROAD_WRITES, LEGACY_MANAGED_SETTINGS, MANAGED_SETTINGS_MODE, PROJECT_MEMORY, TRUST_INCIDENT,
     USER_MANAGED_SETTINGS,
 )
 from pathlib import Path
-from .claude_report_connections import MCP_DECISION, MCP_SERVER_PATTERNS, MCP_TOGGLE, WORDS
+from .claude_report_connections import bypass_turned_off, MCP_DECISION, MCP_SERVER_PATTERNS, MCP_TOGGLE, WORDS
 from .claude_report_context import (
     ALLOW_READ_REPAIR, ALLOW_WRITE_REPAIR, AUTO_START, BUILT_IN_MODE, CHECK_MODE, DATABASE_COMMAND_SCOPE,
     DATABASE_MCP_SCOPE, from_mcp_file, LOCAL_GAPS, LOCAL_LOCATION_GAP,
@@ -577,6 +577,34 @@ UNLOADED_SETTINGS_NOTE = ("Claude Code doesn't load {} for sessions started here
 
 def managed_path_label(path):
     return "".join(char if char.isprintable() else ascii(char)[1:-1] for char in str(path).replace("`", "\\x60"))
+
+
+def background_bypass_risk(entries, scopes, user_location, documents):
+    if bypass_turned_off(entries, scopes):
+        return None
+    managed = [document for document in documents
+               if not document.gap and document.source != claude.MANAGED_MCP_SOURCE]
+    for document in managed:
+        permissions = document.data.get("permissions")
+        if isinstance(permissions, dict) and permissions.get(claude.BYPASS_DISABLE) == claude.BYPASS_DISABLED:
+            return None
+
+    setting = claude.BYPASS_ACCEPTANCE
+    user = next((source for source, scope in scopes.items()
+                 if scope == "user" and entries.get(f"{source}:{setting}", {}).get("observations") == ["true"]), None)
+    managed_locations = [f"`{managed_path_label(document.path)}`"
+                         for document in managed if document.data.get(setting) is True]
+    locations = ([user_location] if user is not None else []) + managed_locations
+    if not locations:
+        return None
+
+    rule = BACKGROUND_BYPASS
+    source = user or claude.MANAGED_SETTINGS_SOURCE
+    advice = (f"Remove `{setting}` or set it to `false` in {series(locations, ' and ')}. To turn off bypass mode, "
+              f'set `permissions.{claude.BYPASS_DISABLE}` to `"{claude.BYPASS_DISABLED}"` in {locations[0]}.')
+    return {"rule": rule.id, "entry": f"{source}:{setting}", "title": "Background bypass accepted.",
+            "explanation": rule.explanation, "configured_evidence": ["true"],
+            "advice": advice, "incidents": list(rule.incidents)}
 
 
 def managed_mode_words(causes, is_folder, *, folder_action="could add or replace policy files under this folder"):

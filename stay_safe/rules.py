@@ -272,6 +272,13 @@ CLAUDE_STARTUP = Rule(
 )
 
 
+BACKGROUND_BYPASS = Rule(
+    "claude_background_bypass",
+    "With this saved acceptance, a background session that requests bypass mode can skip the usual permission prompts.",
+    ("background-8c0d44",),
+)
+
+
 TRUST_INCIDENT = "trust-6a07b4"
 
 
@@ -286,6 +293,7 @@ RULES = (
          "Permitted commands run without asking; injected or mistaken instructions could execute code.",
          ("I2", "I3", "I24")),
     CLAUDE_STARTUP,
+    BACKGROUND_BYPASS,
     READS,
     PROCESSES,
     PUSHES,
