@@ -2139,6 +2139,7 @@ Tests: [tests/see_project_launches_with_checks_off/](../tests/see_project_launch
 - A reference the scan cannot follow gives a scoped inspection gap. `test_hook_instruction_launches.py::test_reference_gaps_name_the_scope_and_leave_targets_unopened`
 - A shell-form Claude Code hook that uses the unbraced project-root variable gives the script's line and repair. `test_hook_instruction_launches.py::test_shell_hook_resolves_unbraced_project_root_in_documented_form`
 - A hook that points inside the project without establishing its script folder gives a scoped inspection gap, and the script stays unopened. `test_hook_instruction_launches.py::test_hook_scripts_without_a_root_give_gaps_and_stay_unopened`
+- An absolute Claude Code hook without a script root keeps its scoped gap when the project parent uses the same alias as my home path. `test_hook_instruction_launches.py::test_absolute_claude_hook_keeps_its_gap_through_a_shared_parent_alias`
 - A Claude Code hook naming a script outside the project by absolute or home-relative path leaves the project launch check clear and the script unopened. `test_hook_instruction_launches.py::test_claude_hook_paths_outside_the_project_leave_the_launch_check_clear`
 - A skill's second script reference stays unopened and gives a scoped inspection gap. `test_hook_instruction_launches.py::test_only_the_first_script_reference_in_a_skill_is_read`
 - Project skill folders beyond the launch scan's limit give an inspection gap. `test_hook_instruction_launches.py::test_skill_folder_limit_reports_the_unchecked_launches`
