@@ -73,7 +73,7 @@ class CodexUnreviewedProgram(ConfigCase):
         (self.project / "AGENTS.md").write_text(INCIDENT_WORDING, encoding="utf-8")
         markdown = self.scan("markdown")
         title = "Line 41 of `AGENTS.md` asks Codex to run a program while skipping review."
-        self.assertEqual(markdown.count(f"[{title}](#finding-"), 2)
+        self.assertEqual(markdown.count(f"[{title}](#finding-"), 1)
         self.assertNotIn(f"[**{title}**](#finding-", markdown)
 
     # Why: #1211
