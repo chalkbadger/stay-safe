@@ -29,7 +29,7 @@ from . import mcp_read_only, mcp_read_only_warnings
 from .codex_rules import UNBALANCED, UNBALANCED_WITHHELD, UNBALANCED_WITHHELD_MANY, UNCHECKED_RULE_LINES, other_files, read_file as read_rules
 from .instructions import HIDDEN_TEXT_ADVICE, INSTRUCTION_SOURCE, unreviewed_program_explanation
 from .project_launches import CLAUDE_BYPASS_CONTROL, LAUNCH_ACCESS, PROJECT_UNREAD, describe_launch
-from .rules import (BRANCH_INCIDENT, CLAUDE_STARTUP, DELETES, DOCKER_SOCKET_INCIDENT, FORKED_SKILL_HOOKS,
+from .rules import (BRANCH_INCIDENT, CLAUDE_RELEASE_ADVISORY, CLAUDE_STARTUP, DELETES, DOCKER_SOCKET_INCIDENT, FORKED_SKILL_HOOKS,
                     HIDDEN_INSTRUCTION, INSTRUCTED_NETWORK, KUBERNETES_MCP, LEGACY_CREDENTIAL_READS,
                     MANAGED_SETTINGS_MODE, PROFILE_CREDENTIAL_READS, SOCKETS,
                     MCP_READ_ONLY_WARNING, MODEL_GATEWAY, PLUGIN_INSTALLS, PROJECT_LAUNCH, PUSHES, SANDBOX_OFF_EXPLANATION,
@@ -1990,6 +1990,8 @@ GROUPS = (
     ("Something else has to be tampered with first",
      ("matters only if something else is tampered with first", "matter only if something else is tampered with first"),
      ("configured_program",)),
+    ("Claude Code release advisory", ("concerns the Claude Code release", "concern the Claude Code release"),
+     (CLAUDE_RELEASE_ADVISORY.id,)),
     ("Based on Codex's source code and not yet seen in a live run, so stay-safe has no basis to rank these. "
      "That does not make them minor.",
      ("rests on Codex's source code alone", "rest on Codex's source code alone"),
@@ -2577,7 +2579,7 @@ def sarif_run(report):
             rules[rule] = descriptor
         location = {"logicalLocations": [{"fullyQualifiedName": entry}
                                          for entry in (risk["entry"], *risk.get("related_entries", ()))]}
-        fields = (("explanation", "advice") if rule in (CLAUDE_STARTUP.id, DELETES.id, FORKED_SKILL_HOOKS.id, PLUGIN_INSTALLS.id, PROJECT_LAUNCH.id, PUSHES.id)
+        fields = (("explanation", "advice") if rule in (CLAUDE_RELEASE_ADVISORY.id, CLAUDE_STARTUP.id, DELETES.id, FORKED_SKILL_HOOKS.id, PLUGIN_INSTALLS.id, PROJECT_LAUNCH.id, PUSHES.id)
                   else ("explanation", "workspace_trust", "state_note"))
         if risk["entry"] in report.get("_hooks", {}):
             fields += ("check", "_hook_ask_advice")
@@ -2607,6 +2609,10 @@ def sarif_run(report):
         properties["startupScope"] = scope
     if LAUNCH_ACCESS in report.get("scope", ()):
         properties["projectLaunchScope"] = LAUNCH_ACCESS
+    if status := report.get("launcher_version_status"):
+        properties["launcherVersionStatus"] = status
+    if note := report.get("launcher_version_note"):
+        properties["launcherVersionNote"] = note
     if script_scope := report.get("auto_mode_script_scope"):
         properties["autoModeScriptScope"] = script_scope
     return {

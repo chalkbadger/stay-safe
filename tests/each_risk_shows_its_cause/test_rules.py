@@ -1,6 +1,6 @@
 import unittest
 
-from stay_safe.rules import RULES, evaluate
+from stay_safe.rules import CLAUDE_RELEASE_ADVISORY, RULES, evaluate
 from stay_safe.report import incident_links
 from tests.support import ROOT, ConfigCase
 
@@ -45,7 +45,8 @@ class RuleTests(ConfigCase):
         self.assertEqual(len({r.id for r in RULES}), len(RULES))
         for rule in RULES:
             with self.subTest(rule=rule.id):
-                self.assertTrue(rule.incidents)
+                if rule != CLAUDE_RELEASE_ADVISORY:
+                    self.assertTrue(rule.incidents)
                 for identifier in rule.incidents:
                     heading, body = entries[identifier]
                     for field in ("Harness", "What happened", "Enabling condition"):

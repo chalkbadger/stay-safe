@@ -450,7 +450,7 @@ def claude_instructions():
 
 
 def claude_run(home, label, status, path, local_gaps, project_gap, required, has_mcp=False, has_local=False,
-               root_gap=None, root=None, skill_entries=(), skill_gaps=()):
+               root_gap=None, root=None, skill_entries=(), skill_gaps=(), check_launcher=True):
     paths, scopes, files, gaps = [], [], {}, list(skill_gaps)
     if status == "directory":
         paths, scopes, files = [home / "settings.json"], ["user"], {"settings-1": f"{label}/settings.json"}
@@ -476,7 +476,8 @@ def claude_run(home, label, status, path, local_gaps, project_gap, required, has
                                  plugin_home=(home if status == "directory" else None, label),
                                  mcp_files=mcp_files + parents, instructions=instructions, account_file=account_file(home),
                                  has_local=has_local, memory_project=memory_project,
-                                 unloaded_settings=unloaded, skill_entries=skill_entries, project_entries=launches), files
+                                 unloaded_settings=unloaded, skill_entries=skill_entries, project_entries=launches,
+                                 check_launcher=check_launcher), files
 
 
 def claude_skill_roots(home=None):
@@ -501,7 +502,7 @@ def claude_skill_roots(home=None):
             break
 
 
-def discover_runs(args, agents):
+def discover_runs(args, agents, *, check_launcher=True):
     if agents == ["codex"]:
         return [codex_run(args)]
     if os.environ.get("CLAUDE_CODE_REMOTE") == "true":
@@ -537,7 +538,7 @@ def discover_runs(args, agents):
         required = bool(agents) or configured or status != "missing"
         runs.append(claude_run(home, label, status, path, local_gaps, project_gap, required, has_mcp,
                                has_local=has_local, root_gap=root_gap, root=root,
-                               skill_entries=skill_entries, skill_gaps=skill_gaps))
+                               skill_entries=skill_entries, skill_gaps=skill_gaps, check_launcher=check_launcher))
     return runs
 
 
@@ -641,7 +642,7 @@ def main(argv=None):
         else:
             runs = [codex_run(args)]
     else:
-        runs = discover_runs(args, agents)
+        runs = discover_runs(args, agents, check_launcher=not startup_summary)
     chalkbadger_data.check(runs, selected=args.data, download=args.fetch_data)
     status = 2 if any(result["inspection_gaps"] for result, _ in runs) else 0
     if startup_summary:
