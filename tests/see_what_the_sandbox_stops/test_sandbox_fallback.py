@@ -229,10 +229,12 @@ class ManagedSandboxFallback(ManagedSettingsCase):
         gap = ("sandbox.autoAllowBashIfSandboxed is unset. Its default changed from true to false in "
                "v2.1.324. Check your Claude Code version to determine how sandboxed Bash approvals work.")
         path = self.system_path(self.managed)
-        for explicit in (False, True):
-            if explicit:
-                settings["sandbox"] = {"autoAllowBashIfSandboxed": False}
-            self.write_settings(settings, "user")
+        auto_approval_off = {"autoAllowBashIfSandboxed": False}
+        for explicit in (None, "user", "managed"):
+            user_sandbox = {"sandbox": auto_approval_off} if explicit == "user" else {}
+            if explicit == "managed":
+                self.write_managed(with_sandbox(FAIL, **auto_approval_off))
+            self.write_settings({**settings, **user_sandbox}, "user")
             md = self.scan("markdown")
             raw = self.scan("json")
             with self.subTest(explicit=explicit, output="markdown"):

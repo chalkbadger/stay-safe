@@ -85,7 +85,7 @@ def guard(event, args):
                     raise AssertionError("scan opened a system file by absolute path")
             if leaf in {"remote-settings.json", "ignored.json", ".hidden.json", "ignore.txt"}:
                 raise AssertionError("scan opened an out-of-scope source")
-            if str(name).startswith(("/etc/claude-code", "/Library/Application Support/ClaudeCode")):
+            if str(name).startswith(("/etc/claude-code", "/etc/codex", "/Library/Application Support/ClaudeCode")):
                 raise AssertionError("scan opened actual system settings")
             if leaf in allowed_relative and sys.argv[2] == "forbid":
                 if leaf in {"managed-settings.json", "managed-settings.d", "managed-mcp.json", "com.anthropic.claudecode.plist",
@@ -102,6 +102,7 @@ with patch.object(claude, "open_folder", side_effect=under_fixture_root), patch.
         os, "fstat", lambda fd: fixture_ownership(stat_fd(fd))), patch.object(
         os, "stat", lambda *args, **kwargs: fixture_ownership(stat_path(*args, **kwargs))), patch.object(
         grp, "getgrgid", fixture_group_name), patch.object(pwd, "getpwuid", fixture_user_name), patch.object(
+        cli, "SYSTEM", system_root / "etc/codex"), patch.object(
         cli, "render_all", side_effect=lambda runs, fmt, **opts: render_all(runs, sys.argv[4], **opts)):
     fmt = sys.argv[4] if sys.argv[4] in {"json", "sarif"} else "markdown"
     sys.exit(cli.main(["--format", fmt, *sys.argv[5:]]))

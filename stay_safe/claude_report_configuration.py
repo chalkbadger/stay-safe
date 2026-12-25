@@ -665,7 +665,7 @@ def windows_managed_policy_risk(rule, path, evidence, advice):
             "configured_evidence": [evidence], "advice": advice, "incidents": list(rule.incidents)}
 
 
-MANAGED_SANDBOX_SWITCHES = ("enabled", "failIfUnavailable", "allowUnsandboxedCommands")
+MANAGED_SANDBOX_SWITCHES = ("enabled", "failIfUnavailable", "allowUnsandboxedCommands", "autoAllowBashIfSandboxed")
 
 
 def managed_settings_readers(resolution):

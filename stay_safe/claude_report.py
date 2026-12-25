@@ -330,6 +330,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         auto, _ = sandbox_setting("autoAllowBashIfSandboxed", discovered_files, by_id, gaps)
         unresolved = f"{source}: {AUTO_APPROVAL_UNSET}" if enabled == "true" and auto == "unset" else None
         gaps = [gap for gap in gaps if not gap.endswith(": " + AUTO_APPROVAL_UNSET) or gap == unresolved]
+        if unresolved and source_scopes.get(source) == "managed":
+            gaps.append(f"{discovered_files[source]}: {AUTO_APPROVAL_UNSET}")
     usage_asks = {}
     for entry in entries:
         if tool := entry["facts"].get("usage_ask"):
@@ -850,6 +852,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     parent_mcp_note = parent_note(mcp_labels)
     return {"format_version": 3, "harness": HARNESS, "provenance": provenance, "scope": report_scope + read_note + parent_mcp_note,
             "_discovered": discovered,
+            "_managed_bypass_path": managed_bypass_path,
             **launcher_scope,
             "_launcher_notes": launcher_notes,
             "_scope_file_notes": read_note + parent_mcp_note,
