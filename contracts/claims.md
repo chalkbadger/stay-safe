@@ -2117,6 +2117,7 @@ Tests: [tests/see_project_launches_with_checks_off/](../tests/see_project_launch
 - Removing the requested bypass option clears the project launch finding. `test_claude_bypass_settings.py::test_discovered_request_stays_visible_when_user_settings_disable_bypass`
 - When my home has a guard marker, I see the same flag removal advice. Applying it clears the launch finding and leaves the guard observation visible. `test_launcher_guard_repair.py::test_the_same_launch_repair_clears_the_finding_with_the_guard_marker_present`
 - With a configured managed bypass lock, Markdown and JSON keep the launch request's location and removal advice and identify the managed policy that disables bypass. `test_claude_bypass_settings.py::test_managed_bypass_lock_replaces_admin_advice_but_keeps_the_request`
+- When I scan both agents with a configured managed bypass lock, each Markdown and JSON report gives the project hook's location and removal advice with the same managed policy explanation. `test_claude_bypass_settings.py::test_both_agent_reports_show_the_managed_bypass_lock_until_i_remove_the_hook_request`
 - When two requests share a managed bypass lock, the second Markdown finding links to the first for the policy explanation. `test_claude_bypass_settings.py::test_managed_bypass_lock_replaces_admin_advice_but_keeps_the_request`
 - When my saved bypass acceptance may not load, setup qualifies it and still links to the discovered request. `test_claude_bypass_settings.py::test_uncertain_saved_acceptance_keeps_the_launch_link_and_mcp_exception_until_repaired`
 - The project MCP finding keeps the bypass exception and qualifies it until I repair the saved acceptance's file. `test_claude_bypass_settings.py::test_uncertain_saved_acceptance_keeps_the_launch_link_and_mcp_exception_until_repaired`
@@ -2172,9 +2173,10 @@ Tests: [test_claude_shell_prefix.py](../tests/see_what_the_sandbox_stops/test_cl
 - An unrecognized environment name still adds a Not checked item. <!-- test_claude_shell_prefix.py::test_the_env_gap_remains_for_other_names_and_the_prefix_alone_has_no_gap -->
 
 ### Claude Code Bash auto-approval inside the sandbox
-Tests: [test_claude_sandbox_settings.py](../tests/see_what_the_sandbox_stops/test_claude_sandbox_settings.py), [test_claude_sandbox_advice.py](../tests/see_what_the_sandbox_stops/test_claude_sandbox_advice.py)
+Tests: [test_claude_sandbox_settings.py](../tests/see_what_the_sandbox_stops/test_claude_sandbox_settings.py), [test_claude_sandbox_advice.py](../tests/see_what_the_sandbox_stops/test_claude_sandbox_advice.py), [test_sandbox_fallback.py](../tests/see_what_the_sandbox_stops/test_sandbox_fallback.py)
 
 - Leaving `sandbox.autoAllowBashIfSandboxed` unset adds a Not checked item about its version-dependent default. <!-- test_claude_sandbox_settings.py::test_sandbox_approval_is_version_dependent_only_when_enabled_and_unset -->
+- With a managed sandbox, I still see the version-dependent Bash auto-approval gap in Markdown and JSON after switching to default mode, until I set Bash auto-approval explicitly. <!-- test_sandbox_fallback.py::test_managed_sandbox_keeps_the_unset_bash_approval_gap_after_switching_to_default -->
 - Advice on my broad Bash rule also says to turn off `sandbox.autoAllowBashIfSandboxed`, and where. <!-- test_claude_sandbox_advice.py::test_bash_allowance_edit_names_the_remaining_sandbox_approval -->
 - Advice on a broad Bash rule still reminds me to check for overlapping rules. <!-- test_claude_sandbox_advice.py::test_broad_bash_advice_keeps_the_overlap_reminder_with_sandbox_auto_approval -->
 - With `sandbox.autoAllowBashIfSandboxed` off, the advice just says to remove my broad Bash rule. <!-- test_claude_sandbox_advice.py::test_sandbox_edit_applies_only_to_a_broad_bash_allowance_with_both_options_on -->

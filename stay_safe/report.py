@@ -196,7 +196,7 @@ def goal_budget_scope(budgets):
 
 def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None,
             check_header_credentials=False, managed_hooks_source=None, instruction_home=None, system_requirements=None,
-            mcp_allowlist=None, legacy_config=False, system_policy_folder=None, advisories=None):
+            mcp_allowlist=None, legacy_config=False, system_policy_folder=None, advisories=None, managed_bypass_path=None):
     entries, gaps, coverage = [], list(gaps), {}
     policy_risks = list(system_policy_access(system_policy_folder, gaps)) if system_policy_folder is not None else []
     suppress_ruled_out = bool(gaps) or (discovered and len(paths) > 1)
@@ -256,7 +256,7 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
             risk["explanation"] = entry["observations"][0] + "."
             risk["advice"] = HIDDEN_TEXT_ADVICE
         elif risk["rule"] == PROJECT_LAUNCH.id:
-            describe_launch(risk, entry)
+            describe_launch(risk, entry, managed_bypass_path=managed_bypass_path)
         elif risk["rule"] == UNREVIEWED_PROGRAM.id:
             facts = entry["facts"]
             risk["explanation"] = unreviewed_program_explanation("Codex", facts["path"], facts["line"])
