@@ -8,7 +8,7 @@ from tests.nothing_in_my_setup_changes.process_support import trapped_run
 from tests.support import ROOT, ConfigCase, agent_home, fixture_pythonpath
 
 FILE = "stay-safe-v1.json"
-URL = "https://chalkbadger.com/data/" + FILE
+URL = "https://chalkbadger.com/data/" + FILE + ".signed"
 FETCH_TRAP = """
 import http.client
 import io
@@ -77,9 +77,12 @@ class ChalkbadgerDataAccessTests(ConfigCase):
     # Why: #1104
     def test_bundled_and_selected_data_produce_the_same_matches_without_network(self):
         reports = []
-        for number, options in enumerate(((), ("--data", str(ROOT / "stay_safe" / FILE)))):
+        data = self.root / "catalog.signed"
+        data.write_bytes(signed_data((ROOT / "stay_safe" / FILE).read_bytes()))
+        for number, options in enumerate(((), ("--data", str(data)))):
             run, record = trapped_run(ROOT, self.home, self.root, self.root / f"record-{number}.json",
-                                      "--agent", "claude", "--format", "json", *options, forbid_network=True)
+                                      "--agent", "claude", "--format", "json", *options, forbid_network=True,
+                                      env={"STAY_SAFE_TEST_SIGNED_CATALOG": "1"})
             self.assertEqual(record, {"started": [], "status": 0}, run.stderr)
             reports.append(json.loads(run.stdout))
         for report, source in zip(reports, ("bundled", "file")):
@@ -92,22 +95,24 @@ class ChalkbadgerDataAccessTests(ConfigCase):
 
     # Why: #1104
     def test_opt_in_makes_one_fixed_get_without_setup_data_or_writes(self):
-        data = ROOT / "stay_safe" / FILE
+        data = self.root / "catalog.signed"
         older = self.root / "older.json"
-        contents = json.loads(data.read_text(encoding="utf-8"))
+        contents = json.loads((ROOT / "stay_safe" / FILE).read_bytes())
+        data.write_bytes(signed_data(json.dumps(contents).encode()))
         bundled = date.fromisoformat(contents["published"])
         contents["published"] = (bundled - timedelta(days=1)).isoformat()
-        older.write_text(json.dumps(contents), encoding="utf-8")
+        older.write_bytes(signed_data(json.dumps(contents).encode()))
         for code, path, status in ((200, data, 0), (302, data, 2), (503, data, 2), (200, older, 2)):
             with self.subTest(http_status=code, source=path.name):
                 run = subprocess.run(
                     [sys.executable, "-B", "-c", FETCH_TRAP, str(path), str(code)],
-                    cwd=self.root, env={"HOME": str(self.home), "PYTHONPATH": fixture_pythonpath()},
+                    cwd=self.root, env={"HOME": str(self.home), "PYTHONPATH": fixture_pythonpath(),
+                                        "STAY_SAFE_TEST_SIGNED_CATALOG": "1"},
                     capture_output=True, text=True, timeout=10,
                 )
                 self.assertEqual(run.returncode, status, run.stderr)
                 self.assertEqual(json.loads(run.stderr.splitlines()[-1]), {
-                    "requests": [["chalkbadger.com", "GET", "/data/" + FILE, None, {}]], "writes": [],
+                    "requests": [["chalkbadger.com", "GET", "/data/" + FILE + ".signed", None, {}]], "writes": [],
                 })
                 report = json.loads(run.stdout)
                 if status == 0:

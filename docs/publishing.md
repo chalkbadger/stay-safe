@@ -7,6 +7,7 @@ A release is one pull request and one tag. The `Release` workflow does the rest.
 1. Choose the next version. Published versions cannot be uploaded again.
 2. Run `python3 scripts/set_version.py X.Y.Z --with-data`. It rewrites the version in
    `pyproject.toml` and in the README, the usage guide and both scanner instruction files.
+   The command verifies the public data signature before changing any files.
    Commit the refreshed `stay_safe/stay-safe-v1.json` as part of the release PR.
    Commit the updated `docs/local-scan-prompt.txt` and push that commit to GitHub.
    Open the published file at its full commit ID and compare it with the local

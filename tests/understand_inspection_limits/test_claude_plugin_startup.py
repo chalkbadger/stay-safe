@@ -3,6 +3,7 @@ import json
 import subprocess
 import sys
 
+from tests.chalkbadger_signature_support import signed_data
 from tests.claude_plugin_startup_support import StartupCase
 from tests.nothing_in_my_setup_changes.test_chalkbadger_data_access import FETCH_TRAP
 
@@ -33,7 +34,7 @@ class ClaudePluginStartupTests(StartupCase):
         (settings / "settings.local.json").write_text("fixture-local-secret", encoding="utf-8")
         message = self.startup(200)
         self.assertIn("CBW-2026-0003", message)
-        self.assertIn(json.loads(self.fixture.read_bytes())["published"], message)
+        self.assertIn(json.loads(self.fixture_payload)["published"], message)
         self.assertIn("Local scan incomplete", message)
         self.assertIn("Private local settings are unchecked", message)
         self.assertLess(message.index("CBW-2026-0003"), message.index("Local scan incomplete"))
@@ -54,17 +55,17 @@ class ClaudePluginStartupTests(StartupCase):
     def test_startup_says_when_public_data_is_missing_or_unusable(self):
         self.assertIn("Public data check incomplete", self.startup(503))
         self.pin_zotero("0.18.1")
-        data = json.loads(self.fixture.read_bytes())
+        data = json.loads(self.fixture_payload)
         published = date.fromisoformat(data["published"])
         data["published"] = (published - timedelta(days=1)).isoformat()
-        self.fixture = self.root / "older.json"
-        self.fixture.write_text(json.dumps(data), encoding="utf-8")
+        self.fixture = self.root / "older.signed"
+        self.fixture.write_bytes(signed_data(json.dumps(data).encode()))
         message = self.startup(200)
         self.assertIn("Public data check incomplete", message)
         self.assertNotIn("Public data published", message)
         self.assertNotIn("CBW-2026-0003", message)
         self.fixture = self.root / "unusable-data.json"
-        self.fixture.write_text("fixture-secret", encoding="utf-8")
+        self.fixture.write_bytes(signed_data(b"fixture-secret"))
         self.assertIn("Public data check incomplete", self.startup(200))
 
     def test_startup_continues_when_the_scanner_is_unavailable_or_times_out(self):

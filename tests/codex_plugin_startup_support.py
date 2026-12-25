@@ -3,6 +3,7 @@ import shlex
 import subprocess
 import sys
 
+from tests.chalkbadger_signature_support import signed_data
 from tests.nothing_in_my_setup_changes.test_chalkbadger_data_access import FETCH_TRAP, FILE
 from tests.see_what_plugins_and_mcp_servers_add.test_codex_mcp_packages import BASE, command_server
 from tests.support import ROOT, ConfigCase, agent_home, fixture_pythonpath
@@ -55,11 +56,14 @@ class CodexStartupCase(ConfigCase):
     def setUp(self):
         super().setUp()
         self.require_no_system_folder()
-        self.fixture = ROOT / "stay_safe" / FILE
+        self.fixture = self.root / "catalog.signed"
+        self.fixture_payload = (ROOT / "stay_safe" / FILE).read_bytes()
+        self.fixture.write_bytes(signed_data(self.fixture_payload))
         self.trace = self.root / "fixture-trace"
         self.home = agent_home(self.root, codex=BASE.replace('inherit="none"', 'inherit="all"'))
         self.config = self.home / ".codex" / "config.toml"
-        self.env = {"HOME": str(self.home), "USERPROFILE": str(self.home), "PYTHONPATH": fixture_pythonpath()}
+        self.env = {"HOME": str(self.home), "USERPROFILE": str(self.home), "PYTHONPATH": fixture_pythonpath(),
+                    "STAY_SAFE_TEST_SIGNED_CATALOG": "1"}
         self.payload = json.dumps({"source": "startup", "hook_event_name": "SessionStart",
                                    "cwd": str(self.root), "transcript_path": "/private/fixture-transcript"})
 

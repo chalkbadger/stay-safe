@@ -2,6 +2,7 @@ import json
 import subprocess
 import sys
 
+from tests.chalkbadger_signature_support import signed_data
 from tests.support import ROOT, ConfigCase, agent_home, closing_line, fixture_pythonpath, section, with_claude_finding_titles
 from tests.see_what_plugins_and_mcp_servers_add.test_mcp_packages import DIGEST
 
@@ -59,7 +60,8 @@ class CodexMcpPackageTests(ConfigCase):
                 run = subprocess.run(
                     [sys.executable, "-B", "-c", OFFLINE_SCAN, "--agent", agent, "--format", fmt, *options],
                     cwd=self.root, env={"HOME": str(home), "PYTHONPATH": fixture_pythonpath(),
-                                        "MDB_MCP_READ_ONLY": "true"},
+                                        "MDB_MCP_READ_ONLY": "true",
+                                        "STAY_SAFE_TEST_SIGNED_CATALOG": "1"},
                     text=True, capture_output=True, timeout=10,
                 )
                 expected_code = exit_status if agent == "codex" else 0
@@ -664,7 +666,7 @@ class CodexMcpPackageTests(ConfigCase):
             data["warnings"].append({**warning, "id": warning_id, "affected": affected, "versions": versions,
                                      "complete": True, "url": f"https://chalkbadger.com/#warnings/{warning_id}"})
         path = self.root / "lower-bound-data.json"
-        path.write_text(json.dumps(data), encoding="utf-8")
+        path.write_bytes(signed_data(json.dumps(data).encode()))
         mysql = "awslabs.mysql-mcp-server"
         cases = {
             "incomplete": ("uvx", f"{mysql}>1.1.7", "CBW-2026-0009", "unknown"),

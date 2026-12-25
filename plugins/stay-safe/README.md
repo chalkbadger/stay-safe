@@ -26,7 +26,7 @@ virtual environment and start Claude Code with
 `claude --plugin-dir /absolute/path/to/stay-safe/plugins/stay-safe`.
 
 Each new session runs the local Claude Code scan and makes one HTTPS GET to
-[the public chalkbadger data file](https://chalkbadger.com/data/stay-safe-v1.json).
+[the signed chalkbadger data file](https://chalkbadger.com/data/stay-safe-v1.json.signed).
 The request sends no settings or report data. Stay Safe matches configured pins
 locally and keeps the response and report in memory. Session startup continues
 when the scanner is unavailable, the scan runs out of time, or the download

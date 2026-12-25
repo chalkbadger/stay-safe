@@ -1,4 +1,6 @@
+import base64
 from datetime import date
+from hashlib import sha256
 from html import escape
 import http.client
 import json
@@ -16,10 +18,30 @@ from .mcp_warning_versions import RELEASE, parse_boundary
 
 FILENAME = "stay-safe-v1.json"
 HOST = "chalkbadger.com"
-ROUTE = "/data/" + FILENAME
+SIGNED_FILENAME = FILENAME + ".signed"
+ROUTE = "/data/" + SIGNED_FILENAME
 URL = "https://" + HOST + ROUTE
 WARNING_URL = f"https://{HOST}/#warnings/"
 LIMIT = 1_000_000
+SIGNATURE_PREFIX = b"stay-safe-rsa-v1 "
+SIGNATURE_SIZE = 384
+SIGNATURE_END = len(SIGNATURE_PREFIX) + 512
+HEADER_SIZE = SIGNATURE_END + 1
+SIGNED_LIMIT = LIMIT + HEADER_SIZE
+SHA256_DIGEST_INFO = bytes.fromhex("3031300d060960864801650304020105000420")
+RSA_MODULUS = int(
+    "cb0920078fcec2ffaddb26b788b80b12547afc7c4532b71d633d1f9206bf2dc59d37b08b"
+    "05b3f524faa55cefffa2c42357381c28f69ca1ba81cf9408f234b212b29d8d00e023ed93"
+    "0a06e55ce7795afcfa2bb92b81e327a5f11f594e8b305d9c4968df1d9d4dbdd340a65d0a"
+    "63a229bb5872f522c519f34aa430e68ee956f69ef26ee70f25cf484176bad769c117207d"
+    "f81404f6354acd193d36e2909f46963292e483608f4cf2e36850d2221df7eec2e46cfa72"
+    "4c54d7cf0d42ab14336b94e2be842800eca757b5094a81d202e6176ac6fa8ef6ee23d701"
+    "563b19461c5a8c4c7c909dd75680f21e34856e7a5017f661e82b4ed081affb0ccd979677"
+    "7ed3ad1f56c0c98ea8a4e9270b963b0c4b6e3dc86b53dafdcabdbb3ce473f6c27bbd1c0c"
+    "7fa06776f5921a5bbf878c412a97ec0d17e908a8db7299f4134e1fab97961ad44cb258ac"
+    "a2d64a5196c00653aa5239166661b7f83262848a4c985d193d3556b3763407b6958b4d81"
+    "8115f1bdc846e9adff2a5407ac5a015d7dcd4b617c9e20ab", 16,
+)
 KIND = {"boundary": "Enforced", "pattern": "Guarded"}
 GAP_PREFIX = "Chalkbadger data: "
 
@@ -35,14 +57,14 @@ def fetch():
         with connection.getresponse() as response:
             if response.status != 200:
                 raise DataError(f"download returned HTTP {response.status}")
-            return response.read(LIMIT + 1)
+            return verified_payload(response.read(SIGNED_LIMIT + 1))
     except (OSError, http.client.HTTPException) as error:
         raise DataError("could not download the file") from error
     finally:
         connection.close()
 
 
-def read(path):
+def read(path, limit=LIMIT):
     try:
         if os.name == "nt":
             fd = os.open(path, os.O_RDONLY | os.O_BINARY)
@@ -51,11 +73,36 @@ def read(path):
         with os.fdopen(fd, "rb") as stream:
             if not stat.S_ISREG(os.fstat(fd).st_mode):
                 raise DataError("could not read the file")
-            return stream.read(LIMIT + 1)
+            return stream.read(limit + 1)
     except FileNotFoundError as error:
         raise DataError("file is missing") from error
     except (OSError, ValueError) as error:
         raise DataError("could not read the file") from error
+
+
+def verified_payload(raw):
+    if not raw.startswith(SIGNATURE_PREFIX):
+        raise DataError("missing signature")
+    if raw[SIGNATURE_END:HEADER_SIZE] != b"\n":
+        raise DataError("invalid signature header")
+    try:
+        signature = base64.b64decode(raw[len(SIGNATURE_PREFIX):SIGNATURE_END], validate=True)
+    except ValueError as error:
+        raise DataError("invalid signature header") from error
+    if len(signature) != SIGNATURE_SIZE:
+        raise DataError("invalid signature header")
+    payload = raw[HEADER_SIZE:]
+    if len(payload) > LIMIT:
+        raise DataError("file exceeds 1 MB")
+    representative = int.from_bytes(signature, "big")
+    if not 0 < representative < RSA_MODULUS:
+        raise DataError("signature verification failed")
+    encoded = pow(representative, 65537, RSA_MODULUS).to_bytes(SIGNATURE_SIZE, "big")
+    digest_info = SHA256_DIGEST_INFO + sha256(payload).digest()
+    padding = b"\xff" * (SIGNATURE_SIZE - 3 - len(digest_info))
+    if encoded != b"\x00\x01" + padding + b"\x00" + digest_info:
+        raise DataError("signature verification failed")
+    return payload
 
 
 def text(value):
@@ -314,7 +361,13 @@ def check(runs, *, selected=None, download=False):
     for report, _, _ in targets:
         report["chalkbadger_data"] = metadata
     try:
-        data, published, packages = parse(fetch() if download else read(path))
+        if download:
+            raw = fetch()
+        elif selected is not None:
+            raw = verified_payload(read(path, SIGNED_LIMIT))
+        else:
+            raw = read(bundled)
+        data, published, packages = parse(raw)
         metadata.update(published=published.isoformat(), revision=data["revision"])
         if selected is not None or download:
             try:
@@ -388,7 +441,7 @@ def provenance_lines(report):
     if metadata["source"] == "bundled":
         source = "bundled with this release"
     elif metadata["source"] == "download":
-        source = f"downloaded from [{FILENAME}]({URL}) for this run"
+        source = f"downloaded from [{SIGNED_FILENAME}]({URL}) for this run"
     else:
         source = f"from {markdown_text(metadata['location'])}"
     return [f"Matched against chalkbadger data published {metadata['published']}, {source}.", ""]
