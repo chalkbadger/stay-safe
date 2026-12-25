@@ -481,9 +481,9 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
         setup = section(run.stdout, "Claude Code setup")
         self.assertIn("  - PostToolUse: matcher group 1, hook 1; blocked by `allowedHttpHookUrls` in the settings checked\n"
                       "  - PostToolUse: matcher group 1, hook 2\n", setup + "\n")
-        findings = section(run.stdout, "Claude Code findings")
-        self.assertIn("matcher group 1, hook 2", findings)
-        self.assertNotIn("matcher group 1, hook 1", findings)
+        change, = [line for line in section(run.stdout, "Claude Code findings").splitlines()
+                   if line.startswith("*Change it:*")]
+        self.assertIn("remove hook 2 of matcher group 1 under `hooks.PostToolUse`", change)
 
     # Why: #1408
     def test_the_http_allowlist_gap_names_a_partial_block_across_settings_files(self):
