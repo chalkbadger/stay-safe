@@ -132,7 +132,7 @@ class HookInstructionLaunchTests(DirectLaunchCase):
         self.write(self.project, "package.json", {"scripts": {"check": "sh ./helper.sh"}})
         self.write(self.project, ".claude/settings.json", hooks(
             SessionStart=[command('sh "${CLAUDE_PROJECT_DIR}/helper.sh"')],
-            Stop=[command('sh "${CLAUDE_PROJECT_DIR}/helper.sh"')]))
+            Stop=[command('sh "${CLAUDE_PROJECT_DIR}"/helper.sh')]))
         file = self.write(self.project, "helper.sh", f"#!/bin/sh\n{CODEX_LAUNCH}\n")
         markdown = self.scan_project("claude", "markdown")
         self.assertRegex(markdown, r"\[Launch (\d+)\]\(#claude-code-finding-\1\)")

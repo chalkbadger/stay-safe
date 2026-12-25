@@ -160,8 +160,8 @@ def shell_reference(words, complete, *, hook=False, literal=False):
     path = words[operand]
     if not literal and path.startswith(("'", '"')) and path[-1] == path[0]:
         path = path[1:-1]
-    if hook and not literal and words[operand].startswith('"') and '"/' in path:
-        head, tail = path.split('"/', 1)
+    if hook and not literal and path.startswith('"') and '"/' in path:
+        head, tail = path[1:].split('"/', 1)
         if HOOK_ROOT.fullmatch(head + "/"):
             path = head + "/" + tail
     root = HOOK_ROOT.match(path) if hook and not words[operand].startswith("'") else None
