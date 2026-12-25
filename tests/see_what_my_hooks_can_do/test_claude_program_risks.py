@@ -469,6 +469,52 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
                 self.assertEqual(sum(gap.startswith("allowedHttpHookUrls blocks") for gap in report["inspection_gaps"]), 1)
                 self.assertNotIn("seed-", run.stdout)
 
+    # Why: #1408
+    def test_setup_gives_each_mixed_http_hook_its_own_line(self):
+        hooks = {"hooks": {"PostToolUse": [{"hooks": [
+            {"type": "http", "url": "https://hooks.invalid/blocked"},
+            {"type": "http", "url": "https://hooks.invalid/allowed"},
+        ]}]}}
+        home, folder = self.case("mixed-hook-positions", {"allowedHttpHookUrls": ["https://hooks.invalid/allowed"]},
+                                 hooks)
+        run = run_home(home, cwd=folder)
+        setup = section(run.stdout, "Claude Code setup")
+        self.assertIn("  - PostToolUse: matcher group 1, hook 1; blocked by `allowedHttpHookUrls` in the settings checked\n"
+                      "  - PostToolUse: matcher group 1, hook 2\n", setup + "\n")
+        findings = section(run.stdout, "Claude Code findings")
+        self.assertIn("matcher group 1, hook 2", findings)
+        self.assertNotIn("matcher group 1, hook 1", findings)
+
+    # Why: #1408
+    def test_the_http_allowlist_gap_names_a_partial_block_across_settings_files(self):
+        allowed = "https://hooks.invalid/allowed"
+        user_hook = {"hooks": {"Stop": [{"hooks": [{"type": "http", "url": allowed}]}]}}
+        project_hook = {"hooks": {"PostToolUse": [{"hooks": [
+            {"type": "http", "url": "https://hooks.invalid/blocked"},
+        ]}]}}
+        for name, user, project in (("one-file", {"allowedHttpHookUrls": [allowed]}, {
+                                    "hooks": {**user_hook["hooks"], **project_hook["hooks"]}}),
+                                   ("two-files", {**user_hook, "allowedHttpHookUrls": [allowed]}, project_hook)):
+            with self.subTest(case=name):
+                home, folder = self.case(name, user, project)
+                run, report = self.run_json(home, folder)
+                self.assertEqual(run.returncode, 2)
+                self.assertEqual([(risk["rule"], risk["entry"]) for risk in report["risks"]],
+                                 [("network_access", f"settings-{2 if name == 'one-file' else 1}:hooks.http")])
+                gaps = [gap for gap in report["inspection_gaps"] if gap.startswith("allowedHttpHookUrls blocks")]
+                self.assertEqual(gaps, [
+                    "allowedHttpHookUrls blocks some HTTP hooks in the settings checked. See Setup for their locations. "
+                    "Other settings that stay-safe didn't combine with these could add patterns: "
+                    ".claude/settings.local.json, managed settings and --settings.",
+                ])
+                shown = run_home(home, cwd=folder).stdout
+                not_checked = section(shown, "Claude Code not checked")
+                self.assertIn("**Not checked: whether those HTTP hooks stay blocked.** "
+                              "`allowedHttpHookUrls` blocks some HTTP hooks in the settings checked. "
+                              "See Setup for their locations. Other settings that stay-safe didn't combine with these "
+                              "could add patterns: `.claude/settings.local.json`, managed settings and `--settings`.",
+                              not_checked)
+
     # Why: #261, #1239
     def test_an_unmatched_http_allowlist_blocks_the_hook_with_an_unread_settings_gap(self):
         empty = {"allowedHttpHookUrls": []}
