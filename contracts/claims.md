@@ -1849,7 +1849,10 @@ Tests: [test_background_bypass.py](../tests/see_what_claude_code_does_without_as
 - Markdown and JSON report an inspection gap for invalid managed acceptance without showing its value. <!-- test_background_bypass.py::test_invalid_managed_acceptance_has_a_gap_that_withholds_the_value -->
 - For acceptance in a macOS configuration profile, the finding names the profile and directs the change to the administrator. <!-- test_background_bypass.py::test_profile_acceptance_names_the_configuration_profile_for_the_administrator -->
 - For acceptance in Windows registry policy, the finding names the policy and directs the change to the administrator. <!-- test_background_bypass.py::test_registry_acceptance_names_the_policy_for_the_administrator -->
-- Each advised edit clears the finding when more than one source saves acceptance. <!-- test_background_bypass.py::test_each_advised_edit_clears_the_warning_when_several_sources_save_acceptance -->
+- The warning follows managed source precedence and names the source that supplies acceptance. <!-- test_background_bypass.py::test_managed_acceptance_uses_the_selected_profile_or_merge_value -->
+- A later drop-in can turn off managed acceptance while user acceptance remains visible. <!-- test_background_bypass.py::test_effective_drop_in_acceptance_overrides_the_file_without_overriding_user_acceptance -->
+- When removing a profile's acceptance would expose acceptance in a lower managed source, setting the profile's acceptance to false clears the warning. <!-- test_background_bypass.py::test_removing_profile_acceptance_would_reveal_the_file_acceptance -->
+- Each advised edit clears the finding when both user and managed acceptance apply. <!-- test_background_bypass.py::test_each_advised_edit_clears_the_warning_when_user_and_managed_acceptance_apply -->
 - Settings selected with `--config` do not establish the user or managed scope needed for the finding. <!-- test_background_bypass.py::test_explicit_snapshots_do_not_infer_user_or_managed_scope -->
 
 ### The bypass warning my user settings skip

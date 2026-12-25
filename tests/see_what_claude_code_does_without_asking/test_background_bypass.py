@@ -120,21 +120,68 @@ class BackgroundBypassTests(ManagedSettingsCase):
         self.assertEqual(self.background(), [])
 
     # Why: #1435
-    def test_each_advised_edit_clears_the_warning_when_several_sources_save_acceptance(self):
-        drop_in = self.write_drop_in("acceptance.json", ACCEPTED)
+    def test_managed_acceptance_uses_the_selected_profile_or_merge_value(self):
+        self.write_managed(ACCEPTED)
+        file = self.system_path(self.managed)
+        for profile, location in (
+            ({"cleanupPeriodDays": 7}, None),
+            ({ACCEPT: False}, None),
+            ({"managedSourcesBehavior": "merge", ACCEPT: False}, None),
+            ({"managedSourcesBehavior": "merge", "cleanupPeriodDays": 7}, file),
+        ):
+            with self.subTest(profile=profile):
+                self.write_profile(profile)
+                if location:
+                    advice = self.warning(location)
+                    self.assertNotIn(self.system_path(self.profile), advice)
+                else:
+                    self.assertEqual(self.background(), [])
+
+    # Why: #1435
+    def test_effective_drop_in_acceptance_overrides_the_file_without_overriding_user_acceptance(self):
+        self.write_managed(ACCEPTED)
+        drop_in = self.write_drop_in("acceptance.json", {ACCEPT: False})
+        self.assertEqual(self.background(), [])
+        self.write_settings(ACCEPTED, "user")
+        advice = self.warning(USER_SETTINGS)
+        self.assertNotIn(self.system_path(self.managed), advice)
+        self.assertNotIn(self.system_path(drop_in), advice)
+
+    # Why: #1435
+    def test_removing_profile_acceptance_would_reveal_the_file_acceptance(self):
+        self.write_managed(ACCEPTED)
+        self.write_profile(ACCEPTED)
+        location = self.system_path(self.profile)
+        advice = self.warning(location)
+        self.assertNotIn(self.system_path(self.managed), advice)
+        step = advice.split(". To turn off bypass mode, ")[0]
+        self.assertTrue(step.startswith("Ask your administrator to set "), step)
+        setting, value, path = re.findall(r"`([^`]+)`", step)
+        self.assertEqual((setting, value, path), (ACCEPT, "false", location))
+        self.write_profile({setting: json.loads(value)})
+        self.assertEqual(self.background(), [])
+
+    # Why: #1435
+    def test_each_advised_edit_clears_the_warning_when_user_and_managed_acceptance_apply(self):
+        drop_in = self.write_drop_in("acceptance.json", {})
         paths = {USER_SETTINGS: self.home / ".claude" / "settings.json",
                  self.system_path(self.managed): self.managed,
                  self.system_path(drop_in): drop_in}
-        for remedy in ("remove", "false", "disable"):
-            with self.subTest(remedy=remedy):
+        for remedy, fallback in (("remove", False), ("false", False), ("disable", False),
+                                 ("false", True), ("disable", True)):
+            with self.subTest(remedy=remedy, fallback=fallback):
                 self.write_settings(ACCEPTED, "user")
                 self.write_managed(ACCEPTED)
-                self.write_drop_in("acceptance.json", ACCEPTED)
-                advice = self.warning(*paths)
+                self.write_drop_in("acceptance.json", ACCEPTED if fallback else {})
+                effective = self.system_path(drop_in if fallback else self.managed)
+                shadowed = self.system_path(self.managed if fallback else drop_in)
+                advice = self.warning(USER_SETTINGS, effective)
+                self.assertNotIn(shadowed, advice)
                 acceptance_edit, disable_edit = advice.split(". To turn off bypass mode, ")
                 setting, false, *locations = re.findall(r"`([^`]+)`", acceptance_edit)
                 self.assertEqual((setting, false), (ACCEPT, "false"))
-                self.assertCountEqual(locations, paths)
+                self.assertCountEqual(locations, [USER_SETTINGS, effective])
+                self.assertEqual(acceptance_edit.startswith("Remove "), not fallback)
                 if remedy == "disable":
                     setting, value, location = re.findall(r"`([^`]+)`", disable_edit)
                     self.assertEqual((setting, value), ("permissions.disableBypassPermissionsMode", '"disable"'))
@@ -148,7 +195,6 @@ class BackgroundBypassTests(ManagedSettingsCase):
                         path = paths[location]
                         data = json.loads(path.read_text(encoding="utf-8"))
                         if remedy == "remove":
-                            self.assertTrue(acceptance_edit.startswith("Remove "))
                             data.pop(setting)
                         else:
                             data[setting] = json.loads(false)
