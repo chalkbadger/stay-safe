@@ -3,6 +3,7 @@ import re
 
 from stay_safe.claude_report import inspect
 from stay_safe.report import render
+from tests.managed_settings import ManagedSettingsCase
 from tests.support import ROOT, ConfigCase, agent_home, run_home, section, without_rule_links
 
 ADMIN_REPORT = "https://github.com/anthropics/claude-code/issues/117158"
@@ -190,3 +191,26 @@ class SandboxFallback(ConfigCase):
                 self.assertIn(WINDOWS_REPORT, text)
                 self.assertTrue(re.search(rf"\[{INCIDENT}\]\([^)]*incidents\.md#i11-", text), text)
         self.assertNotIn("The reader doesn't read the value", row)
+
+
+class ManagedSandboxFallback(ManagedSettingsCase):
+    # Why: #1459
+    def test_managed_sandbox_stop_advice_clears_after_editing_the_named_policy(self):
+        for settings in ({"enabled": True}, {"enabled": True, "failIfUnavailable": False}):
+            with self.subTest(settings=settings):
+                self.write_managed({"sandbox": settings})
+                md = self.scan("markdown").stdout
+                report = json.loads(self.scan().stdout)
+                findings = self.findings_for_rule(report, RULE)
+                self.assertEqual(len(findings), 1, findings)
+                finding, = findings
+                path = self.system_path(self.managed)
+                for text in (md, finding["advice"]):
+                    self.assertIn("administrator", text)
+                    self.assertIn(f"`{path}`", text)
+                    self.assertIn("`sandbox.failIfUnavailable` to `true`", text)
+                self.assertIn("Your commands run unsandboxed if the sandbox can't start.", md)
+                self.write_managed(with_sandbox({"sandbox": settings}, failIfUnavailable=True))
+                after = json.loads(self.scan().stdout)
+                self.assertFalse(any(risk["rule"] == RULE for risk in after["risks"]))
+                self.assertNotIn("Your commands run unsandboxed if the sandbox can't start.", self.scan("markdown").stdout)

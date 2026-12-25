@@ -2333,6 +2333,9 @@ def launch_markdown(risk, number, first, target, risks):
                              if other.get("_launch_context") == context), number)
         if bypass_guide != number:
             lead = lead.removesuffix(f" {context}")
+    if risk.get("_managed_launch") and bypass_guide != number:
+        lead += f" See [managed bypass policy](#{target(bypass_guide)})."
+        bypass_guide = number
     how = FINDINGS[PROJECT_LAUNCH.id]["how"] if number == first else ""
     advice = risk["advice"]
     if risk.get("_claude_launch"):

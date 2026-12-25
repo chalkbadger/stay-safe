@@ -221,7 +221,7 @@ def launch_entries(source, path, found, *, scripts=False, instruction=False, tri
                          "launch_matches": matches}}
 
 
-def describe_launch(risk, entry, *, user_bypass_disabled=False):
+def describe_launch(risk, entry, *, user_bypass_disabled=False, managed_bypass_path=None):
     facts = entry["facts"]
     matches = facts["launch_matches"]
     flags = tuple(dict.fromkeys(flag for _, _, flag in matches))
@@ -233,7 +233,8 @@ def describe_launch(risk, entry, *, user_bypass_disabled=False):
     heading = facts["launch_heading"]
     explanation = entry["observations"][0]
     context = ""
-    if claude and user_bypass_disabled:
+    bypass_disabled = user_bypass_disabled or managed_bypass_path is not None
+    if claude and bypass_disabled:
         location = facts["launch_location"]
         heading = f"{location} requests Claude Code bypass mode."
         if any(tool == "Codex" for _, tool, _ in matches):
@@ -241,6 +242,9 @@ def describe_launch(risk, entry, *, user_bypass_disabled=False):
         context = ("Your user settings disable Claude Code bypass mode through "
                    "`permissions.disableBypassPermissionsMode` when those settings apply. "
                    "Stay-safe did not run this launch.")
+        if managed_bypass_path is not None:
+            context = (f"Managed policy in `{managed_bypass_path}` configures "
+                       "`permissions.disableBypassPermissionsMode` to disable bypass when that policy applies.")
         explanation += f" {context}"
     elif claude:
         advice += " " + CLAUDE_BYPASS_CONTROL
@@ -248,7 +252,8 @@ def describe_launch(risk, entry, *, user_bypass_disabled=False):
         risk["related_entries"] = [identifier for identifier, _, _ in matches[1:]]
     risk.update(title=heading, explanation=explanation, advice=advice,
                 _launch_context=context, _launch_flags=", ".join(flags),
-                _launch_repairs=repair, _claude_launch=claude and not user_bypass_disabled)
+                _launch_repairs=repair, _claude_launch=claude and not bypass_disabled,
+                _managed_launch=claude and managed_bypass_path is not None)
 
 
 def recipe_lines(text, gaps):

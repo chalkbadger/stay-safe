@@ -26,7 +26,7 @@ def grouped_changes(risks, source_scopes, sandbox_edit_source):
         source = risk["entry"].partition(":")[0]
         sandbox_key = (sandbox_edit_source or source, "sandbox")
         permission = risk.get("_permission_change")
-        if rule == READS:
+        if rule == READS and not risk.get("_managed_advice"):
             key = sandbox_key
             extra = {"set": {"sandbox.enabled": True, "sandbox.failIfUnavailable": True,
                              "sandbox.allowUnsandboxedCommands": False},
