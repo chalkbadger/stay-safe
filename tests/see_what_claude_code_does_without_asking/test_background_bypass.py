@@ -51,6 +51,19 @@ class BackgroundBypassTests(ManagedSettingsCase):
                 self.assertEqual(self.background(), [])
 
     # Why: #1435
+    def test_a_user_file_that_may_not_load_leaves_only_the_file_warning(self):
+        settings = {**ACCEPTED, "sandbox": {"network": {"httpProxyPort": None}}}
+        self.write_settings(settings, "user")
+        result = self.scan("json")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        report = json.loads(result.stdout)
+        self.assert_no_finding(report, RULE)
+        self.assertTrue(any("Remove sandbox.network.httpProxyPort" in gap for gap in report["inspection_gaps"]))
+        settings["sandbox"]["network"]["httpProxyPort"] = 8080
+        self.write_settings(settings, "user")
+        self.warning()
+
+    # Why: #1435
     def test_project_disables_leave_the_background_warning_visible(self):
         self.write_settings(ACCEPTED, "user")
         for scope in ("project", "local"):

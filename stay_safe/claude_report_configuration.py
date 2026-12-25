@@ -584,10 +584,11 @@ def managed_path_label(path):
 MANAGED_BACKGROUND_BYPASS_GAP = "Managed background bypass: Check the bypass settings with your administrator."
 
 
-def background_bypass_risk(entries, scopes, user_location, documents, gaps):
+def background_bypass_risk(entries, scopes, user_location, documents, gaps, *, settings_that_may_not_load):
     setting = claude.BYPASS_ACCEPTANCE
     user = next((source for source, scope in scopes.items() if scope == "user"), None)
-    user_accepts = entries.get(f"{user}:{setting}", {}).get("observations") == ["true"]
+    user_accepts = (user not in settings_that_may_not_load
+                    and entries.get(f"{user}:{setting}", {}).get("observations") == ["true"])
     user_warning = user_accepts and not bypass_turned_off(entries, (user,))
     for document in documents:
         if document.source == claude.MANAGED_MCP_SOURCE:

@@ -1856,6 +1856,7 @@ Tests: [test_background_bypass.py](../tests/see_what_claude_code_does_without_as
 
 - Markdown and JSON show a background bypass finding for saved user acceptance when local managed settings are absent or unrelated. <!-- test_background_bypass.py::test_saved_user_acceptance_warns_in_manual_mode_with_absent_or_unrelated_managed_settings -->
 - The finding stays out when user acceptance is missing or the user file disables bypass. <!-- test_background_bypass.py::test_without_user_acceptance_or_with_user_disable_there_is_no_warning -->
+- When my user file may not load, the file warning appears and the background bypass finding stays out. <!-- test_background_bypass.py::test_a_user_file_that_may_not_load_leaves_only_the_file_warning -->
 - A project or project-local setting that disables bypass leaves the finding visible. <!-- test_background_bypass.py::test_project_disables_leave_the_background_warning_visible -->
 - A bypass setting in local managed policy puts managed background bypass under Not checked, whether or not my user file saves acceptance. <!-- test_background_bypass.py::test_managed_bypass_keys_give_one_gap_with_or_without_user_acceptance -->
 - The managed background bypass gap withholds the invalid value that led to it. <!-- test_background_bypass.py::test_managed_gap_withholds_invalid_acceptance -->
