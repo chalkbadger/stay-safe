@@ -7,7 +7,7 @@ BOOLEAN_CASE = Pair(
     issue=999,
     option='--config',
     filename='case.toml',
-    shared=BASE + '[model_providers.amazon-bedrock]\naws = {}\n',
+    shared=BASE + 'approvals_reviewer = "user"\n[model_providers.amazon-bedrock]\naws = {}\n',
     probe='supports_websockets = true\n',
     control='supports_websockets = false\n',
     expected_probe=Answer(2, findings=WORKSPACE_FINDINGS, gap=('load', 'aws', 'supports_websockets'), withheld=r'\btrue\b'),
@@ -15,6 +15,6 @@ BOOLEAN_CASE = Pair(
     known_wrong=WORKSPACE,
 )
 BOOLEAN_INPUTS = {BOOLEAN_CASE.issue: [
-    {'model_providers': {'amazon-bedrock': {'aws': {}, 'supports_websockets': value}}}
+    {'approvals_reviewer': 'user', 'model_providers': {'amazon-bedrock': {'aws': {}, 'supports_websockets': value}}}
     for value in (True, False)
 ]}

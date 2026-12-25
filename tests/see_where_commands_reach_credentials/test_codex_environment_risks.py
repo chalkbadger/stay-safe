@@ -8,7 +8,7 @@ from tests.support import without_rule_links
 from tests.support import closing_line
 from tests.support import ConfigCase, ROOT, finding_items
 
-BASE = 'approval_policy="on-request"\nsandbox_mode="read-only"\n'
+BASE = 'approval_policy="on-request"\napprovals_reviewer="user"\nsandbox_mode="read-only"\n'
 DEFAULTS = ['inherit: all (default)', 'ignore_default_excludes: true (default)']
 DEFAULT_TITLE = "By default, Codex passes environment variables to the commands it runs."
 EXPLICIT_TITLE = "Your config tells Codex to pass environment variables to the commands it runs."

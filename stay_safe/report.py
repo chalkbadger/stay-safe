@@ -13,7 +13,7 @@ from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEW
                     HEADER_CHECK_HINT, HEADER_REASON, HEADER_REVIEW, HOME_HOOKS_INVALID, HOME_HOOKS_UNREADABLE,
                     HOOK_DESCRIPTION_INVALID, HOOKS_FILE_INVALID, HOOKS_NOT_OBJECT, JSON_ACTION,
                     INLINE_HTTP_HEADERS, INLINE_MCP_VALUES, INLINE_PROFILE_OVERRIDE,
-                    AUTO_REVIEW_DOCS, AUTO_REVIEW_VALUES, DESKTOP_REVIEWER_DEFAULT, INVALID_REVIEWER,
+                    AUTO_REVIEW_VALUES, CLI_REVIEWER_DEFAULT, INVALID_REVIEWER,
                     NO_APPROVAL_REQUESTS, PLUGINS_REQUIREMENT, PROJECT_INHERIT_UNSET, REVIEWERS,
                     INVALID_APPROVAL, INVALID_BOOLEAN, INVALID_MCP_MAP, INVALID_MODEL_PROVIDER, INVALID_PROFILE_SELECTOR,
                     INVALID_PROVIDER_BASE_URL, BEDROCK_FIELD_REJECTED, PROVIDER_AWS_REJECTED, PROVIDER_FIELDS_CONFLICT,
@@ -31,7 +31,7 @@ from .codex_rules import UNBALANCED, UNBALANCED_WITHHELD, UNBALANCED_WITHHELD_MA
 from .instructions import HIDDEN_TEXT_ADVICE, INSTRUCTION_SOURCE, unreviewed_program_explanation
 from .project_launches import CLAUDE_BYPASS_CONTROL, LAUNCH_ACCESS, PROJECT_UNREAD, describe_launch
 from .rules import (BACKGROUND_BYPASS, BRANCH_INCIDENT, CLAUDE_RELEASE_ADVISORY, CLAUDE_STARTUP,
-                    CONFIRMATION_INSTRUCTION_RULES, DELETES,
+                    CODEX_AI_APPROVAL_REVIEWER, CONFIRMATION_INSTRUCTION_RULES, DELETES,
                     DOCKER_SOCKET_INCIDENT, FORKED_SKILL_HOOKS,
                     HIDDEN_INSTRUCTION, INSTRUCTED_NETWORK, KUBERNETES_MCP, LEGACY_CREDENTIAL_READS,
                     MANAGED_SETTINGS_MODE, MCP_PACKAGE_ADVISORY, MCP_READ_ONLY_WARNING, MODEL_GATEWAY,
@@ -249,6 +249,8 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
     for risk in risks:
         entry = by_id[risk["entry"]]
         risk["configured_evidence"] = list(entry["observations"])
+        if risk["rule"] == CODEX_AI_APPROVAL_REVIEWER.id:
+            risk["configured_evidence"] = entry["observations"][:1]
         if risk["rule"] == HIDDEN_INSTRUCTION.id:
             risk["explanation"] = entry["observations"][0] + "."
             risk["advice"] = HIDDEN_TEXT_ADVICE
@@ -787,10 +789,6 @@ REQUIREMENTS_RULED_OUT_INTRO = ("Each line covers the settings stay-safe read or
                                "System requirements lines explain when the limit applies.")
 
 
-REVIEWER_LEFT_OUT = (" With `approvals_reviewer` left out, the Codex desktop app may send these requests to an AI "
-                     "reviewer instead of you.")
-
-
 def statement(item, entries):
     source, _, name = item["entry"].partition(":")
     if requirement := item.get("requirement"):
@@ -800,10 +798,7 @@ def statement(item, entries):
                 "(cloud requirements, legacy `managed_config.toml`, or macOS MDM) replaces the list.")
     sandbox = next((entry["observations"][0] for entry in entries
                     if entry["source"] == source and entry["name"] == "sandbox_mode"), None)
-    text = RULED_OUT[item["rule"]].format(sandbox=sandbox, server=parts(name)[-1])
-    reviewer_unset = any(entry["source"] == source and entry["name"] == "approvals_reviewer"
-                         and entry["observations"][0] == "not set" for entry in entries)
-    return text + REVIEWER_LEFT_OUT if item["rule"] != "unrestricted_filesystem" and reviewer_unset else text
+    return RULED_OUT[item["rule"]].format(sandbox=sandbox, server=parts(name)[-1])
 
 
 def plain_statement(item, entries):
@@ -1561,6 +1556,13 @@ def tool_approval_copy(risk, full_profile, ai_reviewer):
 
 
 def finding_words(risk, contexts):
+    if risk["rule"] == CODEX_AI_APPROVAL_REVIEWER.id:
+        opening = ("From Codex CLI 0.180.0, an AI reviewer answers approval requests by default in eligible "
+                   "workspace-write sessions."
+                   if risk["configured_evidence"][0] == "not set"
+                   else "This file selects AI review for approval requests.")
+        how = "An incident report describes a reviewer approving a command that changed SSH access."
+        return CODEX_AI_APPROVAL_REVIEWER.explanation, opening, how, f"*What to do:* {risk['advice']}"
     if risk["rule"] in (MANAGED_SETTINGS_MODE.id, PROJECT_LAUNCH.id):
         return risk["title"], risk["explanation"], "", f"*What to do:* {risk['advice']}"
     if risk["rule"] in (HIDDEN_INSTRUCTION.id, UNREVIEWED_PROGRAM.id, WORKSPACE_WRITES.id):
@@ -1831,9 +1833,7 @@ SETUP_WORDS = {
     "applies to apps not named in this file": "applies to apps your file doesn't name",
     "broad: one-token prefix": "covers every use of that program",
     NO_APPROVAL_REQUESTS: 'with `approval_policy = "never"`, Codex sends no approval requests',
-    DESKTOP_REVIEWER_DEFAULT: ("(the Codex desktop app picks an AI reviewer by default for accounts with no approval "
-                               'setting or policy; `approvals_reviewer = "user"` keeps the decision with you, see '
-                               f"[Auto-review]({AUTO_REVIEW_DOCS}))"),
+    CLI_REVIEWER_DEFAULT: f"({CLI_REVIEWER_DEFAULT})",
     "never": "`never` (doesn't ask before commands)", "on-request": "`on-request` (Codex can ask before commands)",
     "with danger-full-access, ordinary commands can run without asking":
         "but with `danger-full-access` ordinary commands can run without asking",
@@ -1984,7 +1984,8 @@ GROUPS = (
      ("known_worm_hook",)),
     ("Command approvals and file access",
      ("is about command approvals or file access", "are about command approvals or file access"),
-     ("unrestricted_filesystem", LEGACY_CREDENTIAL_READS.id, PROFILE_CREDENTIAL_READS.id, WORKSPACE_WRITES.id, "commands_without_prompts", CLAUDE_STARTUP.id,
+     ("unrestricted_filesystem", LEGACY_CREDENTIAL_READS.id, PROFILE_CREDENTIAL_READS.id, WORKSPACE_WRITES.id, "commands_without_prompts",
+      CODEX_AI_APPROVAL_REVIEWER.id, CLAUDE_STARTUP.id,
       BACKGROUND_BYPASS.id,
       "unsandboxed_reads", "unsandboxed_processes", "auto_mode_pushes", DELETES.id, PLUGIN_INSTALLS.id,
       "global_instructions_writable", "unenforced_push_instruction", *CONFIRMATION_INSTRUCTION_RULES, "unenforced_database_instruction",
@@ -2647,9 +2648,9 @@ def sarif_run(report):
         location = {"logicalLocations": [{"fullyQualifiedName": entry}
                                          for entry in (risk["entry"], *risk.get("related_entries", ()))]}
         fields = ("state_note",)
-        if rule in (CLAUDE_RELEASE_ADVISORY.id, CLAUDE_STARTUP.id, DELETES.id, FORKED_SKILL_HOOKS.id,
-                    MCP_PACKAGE_ADVISORY.id, MCP_READ_ONLY_WARNING.id, PLUGIN_INSTALLS.id, PROJECT_LAUNCH.id,
-                    PUSHES.id, *CONFIRMATION_INSTRUCTION_RULES):
+        if rule in (CLAUDE_RELEASE_ADVISORY.id, CLAUDE_STARTUP.id, CODEX_AI_APPROVAL_REVIEWER.id,
+                    DELETES.id, FORKED_SKILL_HOOKS.id, MCP_PACKAGE_ADVISORY.id, MCP_READ_ONLY_WARNING.id,
+                    PLUGIN_INSTALLS.id, PROJECT_LAUNCH.id, PUSHES.id, *CONFIRMATION_INSTRUCTION_RULES):
             fields += ("advice",)
         else:
             fields = ("workspace_trust", *fields)

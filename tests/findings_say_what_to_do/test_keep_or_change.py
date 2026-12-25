@@ -16,7 +16,7 @@ class KeepOrChangeTests(KeepOrChangeCase):
             self.assertEqual(len(report['risks']), count + 1)
             if count:
                 for block in finding_items(render(report)):
-                    if "Rule `legacy_sandbox_credential_reads`" in block:
+                    if "Rule `saved_approval`" not in block:
                         continue
                     self.assertIn("another rule can still allow", block)
                     self.assertIn("outside the sandbox", block)

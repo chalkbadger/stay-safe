@@ -6,7 +6,7 @@ from tests.report_support import ReportLayoutCase
 from tests.support import section
 
 
-BASE = ('approval_policy = "on-request"\nsandbox_mode = "read-only"\n'
+BASE = ('approval_policy = "on-request"\napprovals_reviewer = "user"\nsandbox_mode = "read-only"\n'
         'shell_environment_policy.inherit = "none"\n')
 BEDROCK = '[model_providers.amazon-bedrock]\n'
 RUNTIME = '[model_providers.amazon-bedrock-runtime]\n'
