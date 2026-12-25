@@ -353,6 +353,8 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
             f"*What to do:* {what}",
             f"*Check:* Review {risk['exception_locations']} locally, then scan again."])
     elif rule == FALLBACK.id:
+        if risk.get("_managed_advice"):
+            return title, lead, how, f"*What to do:* {risk['advice']}"
         change = (f"*Change it:* `sandbox` in {path}, or ask Claude Code: \"Edit {path} to set "
                   "`sandbox.failIfUnavailable` to `true`; show only what you change.\"")
         check = (f"*Check:* Look for `failIfUnavailable` under `sandbox` in {path}. "
@@ -372,6 +374,8 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
     elif rule == READS:
         for note in risk["_conditions"]:
             conditions.add("read", note, (finding_number, risk["entry"].partition(":")[0]))
+        if risk.get("_managed_advice"):
+            return title, lead, how, f"*What to do:* {risk['advice']}"
         path = sandbox_edit_path or path
         change = (f"*Change it:* `sandbox` in {path}, or ask Claude Code: \"Edit {path} to set `sandbox.enabled` to "
                   "`true` and `sandbox.allowUnsandboxedCommands` to `false`; show only what you change.\"")
