@@ -2389,11 +2389,11 @@ Tests: [tests/receive_codex_writable_root_warning/](../tests/receive_codex_writa
 ### Local patches and the Codex home's legacy write list
 Tests: [test_edit_warning.py](../tests/receive_codex_writable_root_warning/test_edit_warning.py)
 
-- The message names the matching folder as configured and points to the setting to change. `test_edit_warning.py::test_patch_operations_show_the_configured_folder_and_how_to_remove_it`
-- Patches inside the project or outside the listed folders stay quiet. `test_edit_warning.py::test_edits_inside_project_or_outside_listed_folders_stay_quiet`
-- A later edit in the same folder is quiet until a new session. `test_edit_warning.py::test_each_folder_warns_once_per_session`
-- Invalid write settings get one inspection-gap notice per session. `test_edit_warning.py::test_invalid_write_settings_report_the_gap_once_per_session`
-- A hook failure leaves Codex in charge of the call. `test_edit_warning.py::test_registered_hook_is_synchronous_and_continues_on_failure`
+- The message names the matching folder as configured and points to the setting to change. <!-- test_edit_warning.py::test_patch_operations_show_the_configured_folder_and_how_to_remove_it -->
+- Patches inside the project or outside the listed folders stay quiet. <!-- test_edit_warning.py::test_edits_inside_project_or_outside_listed_folders_stay_quiet -->
+- A later edit in the same folder is quiet until a new session. <!-- test_edit_warning.py::test_each_folder_warns_once_per_session -->
+- Invalid write settings get one inspection-gap notice per session. <!-- test_edit_warning.py::test_invalid_write_settings_report_the_gap_once_per_session -->
+- A hook failure leaves Codex in charge of the call. <!-- test_edit_warning.py::test_registered_hook_is_synchronous_and_continues_on_failure -->
 
 ## [see_what_my_hooks_can_do] I see what my hooks can do.
 Issue: https://github.com/chalkbadger/stay-safe/issues/795
