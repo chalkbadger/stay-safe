@@ -2590,10 +2590,12 @@ def sarif_run(report):
             rules[rule] = descriptor
         location = {"logicalLocations": [{"fullyQualifiedName": entry}
                                          for entry in (risk["entry"], *risk.get("related_entries", ()))]}
-        fields = (("advice",) if rule in (CLAUDE_RELEASE_ADVISORY.id, CLAUDE_STARTUP.id, DELETES.id,
-                                        FORKED_SKILL_HOOKS.id, MCP_PACKAGE_ADVISORY.id, PLUGIN_INSTALLS.id,
-                                        PROJECT_LAUNCH.id, PUSHES.id)
-                  else ("workspace_trust", "state_note"))
+        fields = ("state_note",)
+        if rule in (CLAUDE_RELEASE_ADVISORY.id, CLAUDE_STARTUP.id, DELETES.id, FORKED_SKILL_HOOKS.id,
+                    MCP_PACKAGE_ADVISORY.id, PLUGIN_INSTALLS.id, PROJECT_LAUNCH.id, PUSHES.id):
+            fields += ("advice",)
+        else:
+            fields = ("workspace_trust", *fields)
         if risk["entry"] in report.get("_hooks", {}):
             fields += ("check", "_hook_ask_advice")
         message = " ".join(filter(None, (risk.get("title"), risk["explanation"], *export_notes(risk),

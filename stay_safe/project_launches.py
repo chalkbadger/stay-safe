@@ -192,7 +192,8 @@ def describe_launch(risk, entry, *, user_bypass_disabled=False):
         advice += " " + CLAUDE_BYPASS_CONTROL
     if len(matches) > 1:
         risk["related_entries"] = [identifier for identifier, _, _ in matches[1:]]
-    risk.update(title=heading if context else PROJECT_LAUNCH.explanation, explanation=explanation, advice=advice,
+    title = "This source requests a checks-off launch." if context else PROJECT_LAUNCH.explanation
+    risk.update(title=title, explanation=explanation, advice=advice,
                 _launch_context=context, _launch_heading=heading, _launch_reference_note=facts["launch_reference_note"],
                 _launch_flags=", ".join(flags),
                 _launch_repairs=". ".join(repairs), _claude_launch=claude and not user_bypass_disabled)

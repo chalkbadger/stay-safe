@@ -34,9 +34,12 @@ class SettingsLoadDependencyTests(PluginHookCase):
             user_path.write_text(json.dumps(user), encoding="utf-8")
             project_path.write_text(json.dumps(project_settings), encoding="utf-8")
             views = {output: run_home(home, "--agent", "claude", "--format", output, cwd=project,
-                                      STAY_SAFE_TEST_NO_NETWORK="1") for output in ("markdown", "json")}
+                                      STAY_SAFE_TEST_NO_NETWORK="1") for output in ("markdown", "json", "sarif")}
             report = json.loads(views["json"].stdout)
             markdown = views["markdown"].stdout
+            sarif = json.loads(views["sarif"].stdout)["runs"][0]["results"]
+            exported = {(result["ruleId"], result["locations"][0]["logicalLocations"][0]["fullyQualifiedName"]):
+                        result["message"]["text"] for result in sarif}
             opening = markdown.split("## Claude Code finding 1", 1)[0]
             with self.subTest(user_affected=user_affected, project_affected=project_affected):
                 self.assertEqual(markdown.count(NOTE), user_affected + project_affected)
@@ -56,6 +59,7 @@ class SettingsLoadDependencyTests(PluginHookCase):
                                                  {"unsandboxed_reads", "unsandboxed_processes",
                                                   "auto_mode_sandbox_hosts", "auto_mode_plugin_installs"})
                     self.assertEqual(NOTE in finding.get("state_note", ""), affected, finding["rule"])
+                    self.assertEqual(NOTE in exported[(finding["rule"], finding["entry"])], affected, finding["rule"])
                 independent = [finding for finding in report["risks"]
                                if "independent" in finding["entry"] or finding["rule"] == "project_checks_off_launch"]
                 self.assertEqual(len(independent), 2)
