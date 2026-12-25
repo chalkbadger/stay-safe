@@ -5,7 +5,7 @@ import re
 import stat
 import sys
 
-from . import chalkbadger_data, claude_report, claude_startup
+from . import chalkbadger_data, claude_report, claude_skills, claude_startup
 from .claude import read_local_hook_switch
 from .codex import REQUIREMENTS_FILE, codex_home_override, public_name, read_system_requirements, user_home
 from .git_objects import metadata
@@ -452,8 +452,8 @@ def claude_instructions():
 
 
 def claude_run(home, label, status, path, local_gaps, project_gap, required, has_mcp=False, local_hook_state=None,
-               root_gap=None, root=None):
-    paths, scopes, files, gaps = [], [], {}, []
+               root_gap=None, root=None, skill_entries=(), skill_gaps=()):
+    paths, scopes, files, gaps = [], [], {}, list(skill_gaps)
     if status == "directory":
         paths, scopes, files = [home / "settings.json"], ["user"], {"settings-1": f"{label}/settings.json"}
     elif required:
@@ -478,7 +478,24 @@ def claude_run(home, label, status, path, local_gaps, project_gap, required, has
                                  plugin_home=(home if status == "directory" else None, label),
                                  mcp_files=mcp_files + parents, instructions=instructions, account_file=account_file(home),
                                  local_hook_state=local_hook_state, memory_project=memory_project,
-                                 unloaded_settings=unloaded), files
+                                 unloaded_settings=unloaded, skill_entries=skill_entries), files
+
+
+def claude_skill_roots(home=None):
+    start = Path.cwd()
+    try:
+        checkout = git_checkout(start)
+    except (OSError, ValueError, RuntimeError):
+        checkout = None
+    if home is not None:
+        home = home.absolute()
+        yield home, ("skills",), "user"
+    project = start if checkout is None else checkout[0]
+    for folder in (start, *start.parents):
+        if folder / ".claude" != home:
+            yield folder, (".claude", "skills"), "project"
+        if folder == project:
+            break
 
 
 def discover_runs(args, agents, *, check_local_hooks=False):
@@ -488,9 +505,12 @@ def discover_runs(args, agents, *, check_local_hooks=False):
         path = Path(".claude/settings.json")
         files = {"settings-1": str(path)}
         runs = [codex_run(args)] if "codex" in agents or args.workspace is not None else []
-        report = claude_report.inspect([path], discovered=True, scopes=["project"], discovered_files=files, cloud=True)
+        skill_entries, skill_gaps = claude_skills.inspect(claude_skill_roots())
+        report = claude_report.inspect([path], discovered=True, scopes=["project"], discovered_files=files, cloud=True,
+                                       skill_entries=skill_entries, gaps=skill_gaps)
         return [*runs, (report, files)]
     home, label, status = claude_home()
+    skill_entries, skill_gaps = claude_skills.inspect(claude_skill_roots(home if status == "directory" else None))
     path, has_local, project_gap = claude_project(home if status == "directory" else None)
     local_hook_state, local_gaps = None, []
     if has_local:
@@ -504,7 +524,8 @@ def discover_runs(args, agents, *, check_local_hooks=False):
     if agents:
         include_claude, include_codex = "claude" in agents, "codex" in agents
     else:
-        found_project = path is not None or has_local or has_mcp or root_gap in claude_report.GIT_LOCAL_GAPS
+        found_project = (path is not None or has_local or has_mcp or root_gap in claude_report.GIT_LOCAL_GAPS
+                         or bool(skill_entries or skill_gaps))
         include_claude = (status != "missing" or configured or found_project or project_gap is not None
                           or os.environ.get(claude_startup.MARKER) == "1")
         include_codex = True
@@ -515,7 +536,8 @@ def discover_runs(args, agents, *, check_local_hooks=False):
     if include_claude:
         required = bool(agents) or configured or status != "missing"
         runs.append(claude_run(home, label, status, path, local_gaps, project_gap, required, has_mcp,
-                               local_hook_state=local_hook_state, root_gap=root_gap, root=root))
+                               local_hook_state=local_hook_state, root_gap=root_gap, root=root,
+                               skill_entries=skill_entries, skill_gaps=skill_gaps))
     return runs
 
 

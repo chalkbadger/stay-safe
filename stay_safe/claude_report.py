@@ -18,7 +18,7 @@ from .provenance import (
 )
 from .rules import (
     ALLOWED_DOMAINS, BRANCH_INCIDENT, BROAD_WRITES, cite, CLAUDE_STARTUP, CREDENTIALS, DELETES, evaluate,
-    EXCLUDED_COMMANDS, EXTERNAL_IMPORT, FALLBACK, GLOBAL_INSTRUCTIONS, GOAL_INCIDENT, HIDDEN_INSTRUCTION,
+    EXCLUDED_COMMANDS, EXTERNAL_IMPORT, FALLBACK, FORKED_SKILL_HOOKS, GLOBAL_INSTRUCTIONS, GOAL_INCIDENT, HIDDEN_INSTRUCTION,
     HOSTS, INSTRUCTED_DATABASE, INSTRUCTED_DELETES, INSTRUCTED_EDITS, INSTRUCTED_ENV_READS,
     INSTRUCTED_NETWORK, INSTRUCTED_PUSHES, KUBERNETES_MCP, MANAGED_SETTINGS_MODE, MCP_READ_ONLY_WARNING,
     MODEL_GATEWAY, PARENT_INSTRUCTION, PEERS, PLUGIN_INSTALLS, PROCESSES, PROJECT_MEMORY, PUSHES,
@@ -73,8 +73,8 @@ from .claude_report_configuration import (
 
 def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=None, cloud=False,
             plugin_home=None, mcp_files=(), hosted=False, instructions=(), account_file=None,
-            local_hook_state=None, memory_project=None, unloaded_settings=()):
-    entries, gaps, sources_read = [], list(gaps), []
+            local_hook_state=None, memory_project=None, unloaded_settings=(), skill_entries=()):
+    entries, gaps, sources_read = list(skill_entries), list(gaps), []
     http_inputs = claude.HttpHookInputs()
     project_unread = PROJECT_FOLDER_GAP in gaps
     scopes = list(scopes) + [None] * (len(paths) - len(scopes))
@@ -375,6 +375,10 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                                    "outside the scanned folder. Claude Code asks once before loading external imports "
                                    "and loads them in every session after you approve them, even after they change.")
             risk["advice"] = "Review the imported files and remove references you don't want Claude Code to load."
+        elif risk["rule"] == FORKED_SKILL_HOOKS.id:
+            skill = entry["facts"]["skill"]
+            risk["title"] = f"Claude Code may skip the hooks for the {skill}."
+            risk["explanation"] = f"The {skill} configures its own hooks. {risk['explanation']}"
         elif risk["rule"] == HIDDEN_INSTRUCTION.id:
             risk["explanation"] = f"{entry['facts']['label']} contains hidden text."
             risk["advice"] = HIDDEN_TEXT_ADVICE
@@ -868,7 +872,9 @@ def markdown(report, files=None):
         else:
             evidence = ""
         kind = "instruction file" if source.startswith(INSTRUCTION_SOURCE.format('')) else "setting"
-        if risk["rule"] == CLAUDE_STARTUP.id:
+        if risk["rule"] == FORKED_SKILL_HOOKS.id:
+            kind = "skill frontmatter"
+        elif risk["rule"] == CLAUDE_STARTUP.id:
             kind = "permission mode" if risk["entry"] == claude_startup.LIVE_BYPASS else "start-up option"
         elif risk["rule"] in (MANAGED_SETTINGS_MODE.id, *WINDOWS_MANAGED_RULES):
             kind = "policy access"

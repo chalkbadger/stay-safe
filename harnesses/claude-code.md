@@ -175,6 +175,23 @@ does not open memory files or the directories they name.
 [Outside-reads block]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings-reference.md#L1060
 [Settings precedence]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings.md#L222-L236
 
+## Skill frontmatter
+
+[Claude Code skills](https://code.claude.com/docs/en/skills.md#frontmatter-reference)
+can set `context: fork` and define hooks in `SKILL.md`. See the
+[forked skill hook rule](../docs/rules.md#forked_skill_hooks) for the reported runtime behavior.
+
+Discovery checks `skills/<name>/SKILL.md` in the Claude Code home and
+`.claude/skills/<name>/SKILL.md` from the starting folder up to the Git checkout
+root when known. It reads UTF-8 files up to 1 MiB and recognizes plain field names,
+a literal `context` and block-style hook definitions. Unsupported syntax for these
+fields, such as aliases or nonempty flow collections, and unreadable files give
+inspection gaps. Linked skill folders and files also give gaps. The report shows
+the skill directory name when it passes the same check as server names.
+This check leaves hook bodies, configured-skill precedence, plugins, enterprise
+skills and skills from extra directories unchecked. A selected settings file
+(`--config`) does not trigger skill discovery.
+
 ## What changed
 
 This comparison covers the Claude Code docs update from `161fdcb` to `cd01e4e`.

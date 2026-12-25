@@ -292,6 +292,14 @@ The finding describes the mode set in the scanned file. The active session's per
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+known_worm_hook+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+known_worm_hook)
 
+## forked_skill_hooks
+
+- Settings: [Skill frontmatter](../harnesses/claude-code.md#skill-frontmatter)
+- Incidents: [hook-425cfa](../incidents/hook-425cfa.md)
+- Citations support: [anthropics/claude-code#120102](https://github.com/anthropics/claude-code/issues/120102) reports that Claude Code 2.1.357 skipped a skill's `PreToolUse` hook with `context: fork`. [anthropics/claude-code#40630](https://github.com/anthropics/claude-code/issues/40630) reports the behavior on 2.1.87.
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+forked_skill_hooks+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+forked_skill_hooks)
+
 ## configured_program
 
 - Settings: [Codex meanings](../harnesses/codex.md) rows `mcp_servers.*.command`, `mcp_servers.*.http_headers_helper`, `notify`, `hooks.*`, `hooks.PreToolUse`, `hooks.state`

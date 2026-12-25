@@ -39,6 +39,8 @@ class ClaudeSkillHooks(ConfigCase):
             self.skill(root, f"{scope}-inline", f"---\n{HOOKS}---\nFixture.\n".encode())
         self.skill(self.project_skills, "fork-without-hooks", b"---\ncontext: fork\n---\nFixture.\n")
         self.skill(self.project_skills, "empty-hooks", b"---\ncontext: fork\nhooks: {}\n---\nFixture.\n")
+        self.skill(self.project_skills, "empty-handlers",
+                   b"---\ncontext: fork\nhooks:\n  PreToolUse:\n  - hooks: []\n---\n")
         self.skill(self.project_skills, "body-example", f"Fixture.\n\n---\ncontext: fork\n{HOOKS}---\n".encode())
 
         markdown = self.scan("markdown")
@@ -47,7 +49,7 @@ class ClaudeSkillHooks(ConfigCase):
         for run in (markdown, machine, sarif):
             self.assertEqual(run.returncode, 0, run.stderr)
             for marker in ("private-project-canary", "withheld-command-canary", "user-inline",
-                           "project-inline", "fork-without-hooks", "empty-hooks", "body-example"):
+                           "project-inline", "fork-without-hooks", "empty-hooks", "empty-handlers", "body-example"):
                 self.assertNotIn(marker, run.stdout + run.stderr)
 
         findings = self.findings_for_rule(json.loads(machine.stdout), RULE)
@@ -61,6 +63,7 @@ class ClaudeSkillHooks(ConfigCase):
                            "settings", "permissions.deny", "sandbox.filesystem.denyRead"):
                 self.assertIn(phrase, output)
         self.assertIn(UPSTREAM, markdown.stdout)
+        self.assertIn("hook-425cfa", markdown.stdout)
 
     # Why: #1321
     def test_unsupported_and_unreadable_frontmatter_get_scoped_gaps(self):
@@ -71,6 +74,7 @@ class ClaudeSkillHooks(ConfigCase):
             "quoted-key": b'---\n"context": fork\nhooks: {}\n---\n',
             "non-mapping-hooks": b"---\ncontext: fork\nhooks: true\n---\n",
             "unreadable": b"---\ncontext: fork\n\xff\n---\n",
+            "too-large": b"x" * (1024 * 1024 + 1),
         }
         for name, frontmatter in cases.items():
             self.skill(self.project_skills, name, frontmatter)
