@@ -835,7 +835,7 @@ Tests: [test_scope.py](../tests/understand_inspection_limits/test_scope.py)
 Tests: [test_claude_launcher.py](../tests/understand_inspection_limits/test_claude_launcher.py)
 
 - When I move my native launcher to the first fixed release, the report names the new release and drops the warning even with the old release on disk. <!-- test_claude_launcher.py::test_switching_the_launcher_to_the_first_fixed_release_clears_the_warning -->
-- When local discovery can't establish a native launcher version, the report gives one version gap and asks me to check in my shell. <!-- test_claude_launcher.py::test_discovery_reports_one_version_gap_when_the_native_launcher_cannot_establish_a_version -->
+- When local discovery can't establish a native launcher version, the report gives one coverage note asking me to check in my shell, with the settings counts and exit status preserved. <!-- test_claude_launcher.py::test_discovery_reports_one_coverage_note_when_the_native_launcher_version_is_unknown -->
 - A selected settings snapshot has the same report whether I have an affected native launcher or no launcher. <!-- test_claude_launcher.py::test_selected_settings_snapshot_omits_the_launcher_check -->
 
 ### What the Claude Code startup notice shows

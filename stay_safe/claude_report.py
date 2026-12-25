@@ -1087,8 +1087,8 @@ def markdown(report, files=None):
         lines.append("- Files selected with `--config` are independent snapshots.")
     if report.get("_discovered"):
         lines.extend(f"- {line}" for line in startup_scope if line not in claude_startup.LIMIT)
-    if launcher_gap := report.get("launcher_version_gap"):
-        lines.append(f"- **Not checked:** {launcher_gap}")
+    if launcher_note := report.get("launcher_version_note"):
+        lines.append(f"- {launcher_note}")
     if MANAGED_HELPER_LIMIT in report["scope"]:
         lines.append(f"- {MANAGED_HELPER_LIMIT}")
     lines.extend(f"- {line}" for line in report.get("_scope_file_notes", ()))

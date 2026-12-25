@@ -56,7 +56,7 @@ def inspect():
         return {}, []
     version = native_version()
     if version is None:
-        return {"launcher_version_gap": UNKNOWN}, []
+        return {"launcher_version_note": UNKNOWN}, []
     scope = f"The first executable `claude` on this scan's PATH is a native launcher pointing to `{version}`."
     if tuple(map(int, version.split("."))) >= tuple(map(int, FIXED.split("."))):
         return {"launcher_version_status": f"{scope} That release is outside the affected range of {ADVISORY}."}, []

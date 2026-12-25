@@ -221,7 +221,7 @@ jobs:
           import re
           from pathlib import Path
 
-          from stay_safe.claude_launcher import UNKNOWN as LAUNCHER_GAP
+          from stay_safe.claude_launcher import UNKNOWN as LAUNCHER_NOTE
           from stay_safe.claude_report import MANAGED_POLICY_SCOPE, WINDOWS_MANAGED_POLICY_SCOPE, WINDOWS_SANDBOX
           from stay_safe.report import OVERRIDE_SCOPE, SYSTEM_REQUIREMENTS_SCOPE
 
@@ -239,8 +239,8 @@ jobs:
               structured = json.loads(fixture.joinpath("fixture.json").read_text(encoding="utf-8"))
               codex, claude = structured["reports"]
               if platform == "linux":
-                  assert claude.pop("launcher_version_gap") == LAUNCHER_GAP
-                  launcher_line = f"- **Not checked:** {LAUNCHER_GAP}\n"
+                  assert claude.pop("launcher_version_note") == LAUNCHER_NOTE
+                  launcher_line = f"- {LAUNCHER_NOTE}\n"
                   assert markdown.count(launcher_line) == 1
                   markdown = markdown.replace(launcher_line, "")
               Path(f"{platform}.md").write_text(common_guidance(markdown), encoding="utf-8")

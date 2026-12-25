@@ -133,11 +133,14 @@ Suppose you want Claude Code to check a tool call before it runs. If your `PreTo
 
 ## The order of findings
 
-Each rule belongs to one group, fixed by what the rule's condition removes, as its
-cited incidents show. See the [rule index](rules.md) for each rule's incidents. The list and the detailed findings follow the rows below from
-top to bottom; inside a rule, findings follow the order of the files, then the
-setting name. A group with no findings is left out. The order is not a score, and
-the JSON report keeps its own order.
+The first four groups order settings findings by what their conditions remove, as
+their cited incidents show. The Claude Code release advisory follows those groups
+when the version read from the launcher falls in the advisory's published affected
+range. See the [rule index](rules.md) for the evidence behind each rule.
+
+The list and the detailed findings follow the rows below from top to bottom.
+Within a rule, findings follow file order, then setting name. The report leaves
+out groups with no findings. The JSON report keeps its own order.
 
 | Group | Heading in the report | Rule |
 | --- | --- | --- |
