@@ -2530,7 +2530,7 @@ def launch_access_markdown(reports):
             links.setdefault("MCP servers", "claude-code-setup" if claude else "your-setup")
     related = " and ".join(f"[{label}](#{target})" for label, target in links.items())
     context = LAUNCH_ACCESS + (f" See {related} in this scan." if related else "")
-    if any(("Gemini CLI", "--yolo") in risk.get("_launch_targets", ())
+    if any("_launch_targets" in risk and "Gemini CLI" in launch_tools(risk)
            for report in reports for risk in report["risks"]):
         url = source_link(reports[0]["provenance"]["source_revision"], "docs/rules.md#gemini-yolo")
         admins = f"[Gemini CLI admins]({url})" if url else "Gemini CLI admins"
