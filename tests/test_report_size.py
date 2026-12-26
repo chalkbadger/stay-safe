@@ -57,8 +57,27 @@ class ReportSizeTests(unittest.TestCase):
                     copies["codex-ww.toml"] = (2, 2)
                     report_size.main()
 
-    # Why: #1234, #1239, #1407
-    def test_reports_all_fixture_metrics_and_totals_with_optional_base_differences(self):
+    def assert_metric_table(self, result, fixtures, *, compare):
+        columns = [
+            "Characters", "Findings", "Not checked items", "Repeated sentences",
+            "Near-duplicate sentence pairs",
+        ]
+        self.assertEqual(result.returncode, 0, result.stderr)
+        rows = [
+            [cell.strip() for cell in line.strip("|").split("|")]
+            for line in result.stdout.splitlines() if line.startswith("|")
+        ]
+        headings = [heading for name in columns for heading in (name, f"Change in {name}")] if compare else columns
+        self.assertEqual(rows[0], ["Fixture", *headings])
+        self.assertEqual([row[0] for row in rows[2:]], [*fixtures, "Total"])
+        for row in rows[2:]:
+            self.assertEqual(len(row), len(headings) + 1, row)
+        values = [[int(cell) for cell in row[1:]] for row in rows[2:]]
+        self.assertEqual(values[-1], [sum(metric) for metric in zip(*values[:-1])])
+        return values
+
+    # Why: #1234, #1239, #1407, #1617
+    def test_reports_all_fixture_metrics_and_totals(self):
         script = ROOT / "scripts" / "report_size.py"
         self.assertTrue(script.is_file(), "The report-size command is missing")
         fixtures = [
@@ -66,32 +85,13 @@ class ReportSizeTests(unittest.TestCase):
             "cc-http-hook-allowlist.json", "cc-multi-warning", "cc-pretool-hooks.json",
             "codex-default.toml", "codex-profile.toml", "codex-ww.toml",
         ]
-        columns = [
-            "Characters", "Findings", "Not checked items", "Repeated sentences",
-            "Near-duplicate sentence pairs",
-        ]
-        for compare in (False, True):
-            with self.subTest(compare=compare):
-                args = ["--base", "HEAD"] if compare else []
-                result = subprocess.run(
-                    [sys.executable, str(script), *args], cwd=ROOT,
-                    capture_output=True, encoding="utf-8", timeout=hang_guard(60),
-                )
-                self.assertEqual(result.returncode, 0, result.stderr)
-                rows = [
-                    [cell.strip() for cell in line.strip("|").split("|")]
-                    for line in result.stdout.splitlines() if line.startswith("|")
-                ]
-                headings = [heading for name in columns for heading in (name, f"Change in {name}")] if compare else columns
-                self.assertEqual(rows[0], ["Fixture", *headings])
-                self.assertEqual([row[0] for row in rows[2:]], [*fixtures, "Total"])
-                for row in rows[2:]:
-                    self.assertEqual(len(row), len(headings) + 1, row)
-                values = [[int(cell) for cell in row[1:]] for row in rows[2:]]
-                self.assertEqual(values[-1], [sum(metric) for metric in zip(*values[:-1])])
-                if not compare:
-                    self.assertTrue(all(row[0] > 0 for row in values))
-                    self.assertGreater(values[0][1], 0)
+        result = subprocess.run(
+            [sys.executable, str(script)], cwd=ROOT,
+            capture_output=True, encoding="utf-8", timeout=hang_guard(60),
+        )
+        values = self.assert_metric_table(result, fixtures, compare=False)
+        self.assertTrue(all(row[0] > 0 for row in values))
+        self.assertGreater(values[0][1], 0)
 
     def compare_reports(self, base, head, *, format_changes=None):
         formats = {"markdown": (base, head),
@@ -231,10 +231,13 @@ class ReportSizeTests(unittest.TestCase):
         with self.subTest(result="details"):
             self.assertIn(f"### cc-auto.json\n\n- Repeated 2 times: {sentence}", output)
 
-    # Why: #1284, #1423
+    # Why: #1284, #1423, #1617
     def test_comparing_head_to_itself_reports_unchanged_fixture_text(self):
-        result = run_fixture_reports(ROOT, "cc-discovery", "codex-default.toml", base="HEAD")
-        self.assertEqual(result.returncode, 0, result.stderr)
+        fixtures = ["cc-discovery", "codex-default.toml"]
+        result = run_fixture_reports(ROOT, *fixtures, base="HEAD")
+        values = self.assert_metric_table(result, fixtures, compare=True)
+        for row in values:
+            self.assertEqual(row[1::2], [0] * 5, row)
         self.assertEqual(result.stdout.splitlines()[-1], "No report text changed on the fixtures.")
 
     # Why: #1284
