@@ -2,7 +2,7 @@ import re
 
 from . import chalkbadger_data, claude, claude_startup, mcp_read_only
 from .claude import (
-    ADDITIONAL_DIRECTORIES, ALLOW_READ_LIST, ALLOW_WRITE, ALLOW_WRITE_LIST, AUTO_CONTINUE, AUTO_MODE_GAP,
+    PROJECT_BYPASS_END, DOTTED, ADDITIONAL_DIRECTORIES, ALLOW_READ_LIST, ALLOW_WRITE, ALLOW_WRITE_LIST, AUTO_CONTINUE, AUTO_MODE_GAP,
     AUTO_MODE_LISTS, BUILT_IN_MCP, CLOUD_MODES, COMMAND_BLANK, COMMAND_DISABLE_SOURCE, COMMAND_MISSING,
     COMMAND_NON_TEXT, COMMAND_OBJECT, COMMAND_SUPPRESSED, COMMAND_TYPE, DENY_READ_LIST, DENY_WRITE_LIST,
     DISABLE_AUTO_GAP, ENV_OTHER_NAMES, EXCLUDED_COMMAND_MATCHES, FIELD_GAP, FIELD_TABLE,
@@ -129,7 +129,7 @@ CLOUD_CONTEXT = ("The file findings describe the checked-out repository in a sta
 CLOUD_SCOPE = [CLOUD_CONTEXT,
                "Hosted discovery reads `.claude/settings.json` in the current cloud checkout. Laptop settings, "
                "environment network policy, setup scripts and organization policy are outside this scan.", *SCOPE[2:]]
-PROJECT_BYPASS_VERSION = "From v2.1.257, project and project-local settings cannot enable bypassPermissions."
+PROJECT_BYPASS_VERSION = f"From v{DOTTED % PROJECT_BYPASS_END}, project and project-local settings cannot enable bypassPermissions."
 PROJECT_BYPASS = ("This project file requests bypassPermissions. {} Check your user settings, managed settings "
                   "and any --settings, --permission-mode or --dangerously-skip-permissions flags used to start "
                   "the session.")

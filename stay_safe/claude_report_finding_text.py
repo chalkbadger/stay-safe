@@ -1,7 +1,7 @@
 import re
 import sys
 
-from .claude import COLON_TEXT, HTTP, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY
+from .claude import AUTO_DEFAULT, HIPAA_START, PROJECT_BYPASS_END, DOTTED, COLON_TEXT, HTTP, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY
 from .rules import (
     AUTO_BASH_APPROVAL, BROAD_WRITES, DELETES, EXCLUDED_COMMANDS, FALLBACK, HOSTS,
     INSTRUCTED_DATABASE, INSTRUCTED_DELETES, INSTRUCTED_EDITS, INSTRUCTED_ENV_READS, INSTRUCTED_NETWORK,
@@ -55,7 +55,7 @@ LOCAL_COMMAND_USE = {"sshHostCommands": 'When you select a configured SSH connec
 HEADLINES = {
     ("commands_without_prompts", None):
         "This file selects bypassPermissions, which can skip permission prompts. "
-        "From v2.1.257, project and project-local settings cannot enable this mode.",
+        f"From v{DOTTED % PROJECT_BYPASS_END}, project and project-local settings cannot enable this mode.",
     ("saved_approval", UNCERTAIN_BASH): "This file has a Bash allow rule whose scope stay-safe could not determine.",
     ("saved_approval", "broad: every command"): "This file has an allow rule for every Bash command.",
     ("saved_approval", None): "This file has an allow rule for matching Bash commands.",
@@ -154,16 +154,15 @@ READ_SANDBOX_CHECK = {
     "older retry": "The Bash sandbox is on, but `.claude/settings.json` turns retries outside the sandbox back on.",
 }
 READ_CHECKS = {
-    "older retry": "From Claude Code 2.1.285, your `false` holds over the project's `true`.",
+    "older retry": f"From Claude Code {DOTTED % HIPAA_START}, your `false` holds over the project's `true`.",
     "auto": "Claude Code ignores `auto` in `.claude/settings.json` and uses its built-in mode.",
     "project": "Terminal sessions start in the project's `{}` mode.",
-    "version": f"Claude Code starts sessions in auto mode by default from version 2.1.283. {AUTO_START_EXCEPTIONS}",
+    "version": f"Claude Code starts sessions in auto mode by default from version {DOTTED % AUTO_DEFAULT}. {AUTO_START_EXCEPTIONS}",
 }
 AUTO_START_CHECK = ("Auto is the built-in mode for eligible interactive terminal and VS Code sessions "
-                    "from Claude Code 2.1.283. Other settings and startup options can select a mode. "
+                    f"from Claude Code {DOTTED % AUTO_DEFAULT}. Other settings and startup options can select a mode. "
                     f"`claude -p` and the Agent SDK start in `default` when no mode is selected. {AUTO_START_EXCEPTIONS}")
-SELECTED_READ_CHECK = ("Check which permission mode your session starts in and which sandbox settings apply. "
-                       + AUTO_START_CHECK)
+SELECTED_READ_CHECK = f"Check which permission mode your session starts in and which sandbox settings apply. {AUTO_START_CHECK}"
 READ_WHY = ("`Read` deny rules cover file paths Claude Code can work out from a command's text. A path the shell "
             "builds, such as the glob in `cat .en?`, can get past them, and so can a program that opens files itself, "
             "such as a local web server. The sandbox applies these rules to the files commands open.")
