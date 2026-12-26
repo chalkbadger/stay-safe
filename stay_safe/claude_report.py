@@ -1342,7 +1342,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
             if remaining:
                 lead += f"\n\n**{remaining}**"
         if risk["rule"] == PROJECT_LAUNCH.id:
-            title = launch_markdown_heading(risk, number in compact_launches, separate)
+            title = launch_markdown_heading(risk, number in compact_launches)
             lead, how, step = launch_markdown(risk, number, first_launch, finding_target, risks,
                                               grouped, shared_bypass=shared_guidance and not separate)
         citations = ", ".join(f"[{i}]({report['incident_links'][i]})" if i in report["incident_links"] else i
@@ -1407,7 +1407,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
         else:
             summary.append((f"- [{HARNESS}](#{heading_id(heading)}) — not assessed.", "", ""))
     overview = []
-    labels = [overview_label(risk, title, cloud=cloud) for risk, title in zip(risks, titles)]
+    labels = [overview_label(risk, title, cloud=cloud, separate=separate) for risk, title in zip(risks, titles)]
     label_counts = {}
     for label in labels:
         label_counts[label] = label_counts.get(label, 0) + 1
@@ -1441,6 +1441,12 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
         overview.append(f"{number}. [{labels[number - 1]}](#{finding_target(number)}){label}{status}{suffix}")
     if risks:
         overview.append("")
+        if separate and all(risk["rule"] == PROJECT_LAUNCH.id for risk in risks):
+            if shared_fixes:
+                overview[0] = "**Launches**"
+            else:
+                change_lines = ["## What to change", "", *overview[2:]]
+                overview = ["Launches request fewer prompts.", ""]
         lines[after_counts:after_counts] = ["## What Claude can do without asking you", "",
                                             *conditions.opening(files, settings, sandbox_paragraphs,
                                                                 report["catalog"], sandbox_edit_source,

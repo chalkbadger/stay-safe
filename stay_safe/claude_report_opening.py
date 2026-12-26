@@ -148,7 +148,7 @@ def changes_markdown(report, risks, files, conditions, compact_launches, shared_
         numbers = sorted(shared_fixes)
         if separate:
             links = ", ".join(f"[{number}](#{finding_target(number)})" for number in numbers)
-            step = f"Shared [launch fix](#{finding_target(numbers[0])}) for {links}."
+            step = f"Shared [launch fix](#{finding_target(numbers[0])}) — {links}."
         else:
             step = f"Use the shared [launch fix](#{finding_target(numbers[0])}). Covers {finding_links(numbers)}."
         steps.append((step, numbers))

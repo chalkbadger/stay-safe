@@ -2197,7 +2197,9 @@ OVERVIEW_LABELS = {
 }
 
 
-def overview_label(risk, title, *, cloud=False):
+def overview_label(risk, title, *, cloud=False, separate=False):
+    if separate and risk.get("_alias_repair"):
+        return " and ".join(sorted(launch_tools(risk)))
     if title == risk.get("_launch_compact_heading"):
         return title[:title.index("`", 1) + 1]
     if location := risk.get("_launch_location") or risk.get("_gemini_hook_location"):
@@ -2465,7 +2467,7 @@ def findings_list(risks, titles, labelled, unchecked, grouped_launches):
         label = f" (`{risk['entry'].partition(':')[0]}`)" if labelled else ""
         suffix = launch_overview_note(grouped_launches.get(risk["entry"], ()), bool(totals))
         paragraphs[-1] += ("\n" if paragraphs[-1] else "") + (
-            f"{number}. [{overview_label(risk, title)}](#{anchor(TARGET.format(number))}){label}{suffix}")
+            f"{number}. [{overview_label(risk, title, separate=bool(totals))}](#{anchor(TARGET.format(number))}){label}{suffix}")
     if unchecked:
         paragraphs.append(f"{count(unchecked, 'thing', 'things')} not checked: "
                           f"see [Not checked](#not-checked-{unchecked}).")
@@ -2563,9 +2565,7 @@ def compact_scheduled_launch(risk, number, first):
     return risk.get("_scheduled_launch") and number != first
 
 
-def launch_markdown_heading(risk, compact, separate=False):
-    if separate and risk.get("_launch_qualifier") and not risk.get("_npm_launch"):
-        return f"{risk['_launch_heading']} (`{risk['_launch_flags']}`)"
+def launch_markdown_heading(risk, compact):
     if compact and risk.get("_alias_repair"):
         return risk["_alias_repair"]
     return risk.get("_launch_compact_heading", risk["_launch_heading"]) if compact else risk["_launch_heading"]
@@ -2649,7 +2649,8 @@ def launch_markdown(risk, number, first, target, risks, grouped, *, shared_bypas
             advice = advice.removesuffix(f" {CLAUDE_BYPASS_CONTROL}")
     step = f"*What to do:* {advice}"
     if first != number:
-        step += f" See [launch guidance](#{target(first)})."
+        link = "launch guidance" if launch_tools(risk) == launch_tools(risks[first - 1]) else "Shared incident"
+        step += f" See [{link}](#{target(first)})."
     if bypass_guide not in (first, number):
         step += f" See [bypass guidance](#{target(bypass_guide)})."
 
@@ -2722,6 +2723,13 @@ def compact_project_finding(report, risk, target, visible, *, guidance, shared, 
                 launches += " without permission prompts"
         detail = f"{location}{origin} — {launches}.{trigger_text}"
     sections = [header]
+    if guidance:
+        first = next(item for item in visible if item["rule"] == PROJECT_LAUNCH.id)
+        if not risk.get("_npm_launch") and (separate or launch_tools(first) != launch_tools(risk)):
+            action = "Remove flag" if len(risk["_launch_targets"]) == 1 and not grouped else "Remove flags"
+        else:
+            action = "Fix"
+        detail += f" [{action}](#{guidance})."
     if separate and risk.get("_claude_launch"):
         first_claude = next(item for item in visible if item.get("_claude_launch"))
         if risk is first_claude:
@@ -2754,8 +2762,6 @@ def compact_project_finding(report, risk, target, visible, *, guidance, shared, 
             sections.append(context)
         if any(other.get("_gemini_hook_launch") or other.get("_gemini_hook_signature") for other in report["risks"]):
             sections.append(GEMINI_HOOK_CONDITION)
-    else:
-        detail += f" [Fix](#{guidance})."
     if qualifier := risk.get("_launch_qualifier"):
         if not risk.get("_npm_launch"):
             detail += f" {qualifier}"
@@ -2899,7 +2905,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
         headline = re.search(r"^\*\*(.+?)\*\*(?: |$)", lead)
         compact_launch = (compact_scheduled_launch(risk, number, first_launch)
                           or (separate and number != first_launch and risk.get("_alias_repair")))
-        titles.append(launch_markdown_heading(risk, compact_launch, separate)
+        titles.append(launch_markdown_heading(risk, compact_launch)
                       if risk["rule"] == PROJECT_LAUNCH.id else headline[1] if headline else lead)
         target = TARGET.format(number)
         lead = titled_lead(titles[-1], lead)
@@ -2940,7 +2946,10 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
         footer = "" if compact_launch else (
             f"*Rule {rule} · {kind} `{risk['entry']}`{finding_footer_value(kind, configured)}*")
         if separate and risk["rule"] == PROJECT_LAUNCH.id:
-            footer = f"*Rule {rule}*" if number == first_launch else ""
+            footer = ""
+            if number == first_launch:
+                reference = f"[Rule]({rule_url})" if rule_url else f"Rule {rule}"
+                evidence = f"{how} {citations} ({report['incident_status']}). {reference}."
         blocks.append("\n\n".join(filter(None, [
             f"### {target}",
             lead,

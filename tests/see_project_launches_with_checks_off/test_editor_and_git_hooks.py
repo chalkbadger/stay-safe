@@ -311,8 +311,13 @@ class EditorAndGitHookTests(DirectLaunchCase):
                     detail = codex if tool == "Codex" else claude
                     rows = [line for line in detail.splitlines() if f"`{path}`" in line]
                     self.assertEqual(len(rows), 1)
-                    for value in (location, source, tool, flag):
+                    for value in (location, source, tool):
                         self.assertIn(value, rows[0])
+                    if path == husky_hook:
+                        self.assertIn(f"Remove `{flag}`", detail)
+                        self.assertNotIn(flag, rows[0])
+                    else:
+                        self.assertIn(flag, rows[0])
                 self.assertEqual({finding["entry"] for finding in self.findings(agent)}, identifiers)
                 results = json.loads(self.scan_project(agent, "sarif"))["runs"][0]["results"]
                 actual = {item["locations"][0]["logicalLocations"][0]["fullyQualifiedName"]
