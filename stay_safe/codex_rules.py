@@ -4,7 +4,7 @@ import re
 import stat
 
 from . import provenance as inventory
-from .codex import BEARER, MAX_BYTES, Reader, exclude_account_files, open_input, public_name
+from .codex import BEARER, MAX_BYTES, Reader, bounded_read, exclude_account_files, open_input, public_name
 
 
 RULE_START = re.compile(r'prefix_rule[ \t]*\(')
@@ -183,16 +183,11 @@ def unbalanced_gap(name, line):
 def read_file(path, source, *, discovered=False, outcome=None):
     reader = Reader(source)
     try:
-        fd = open_input(path)
-        with os.fdopen(fd, 'rb') as stream:
-            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
-                inventory.record(outcome, "skipped", "Not a regular file.")
-                reader.gap('Rules input is not a regular file.')
-                return [], sorted(reader.gaps)
-            content = stream.read(MAX_BYTES + 1)
-        if len(content) > MAX_BYTES:
-            inventory.record(outcome, "skipped", inventory.TOO_LARGE)
-            reader.gap('Rules input exceeds the 1 MiB size limit.')
+        content, _, reason = bounded_read(open_input(path), MAX_BYTES)
+        if reason:
+            inventory.record(outcome, "skipped", reason)
+            reader.gap('Rules input exceeds the 1 MiB size limit.' if reason == inventory.TOO_LARGE
+                       else 'Rules input is not a regular file.')
             return [], sorted(reader.gaps)
         text = content.decode('utf-8')
     except FileNotFoundError:
@@ -265,13 +260,9 @@ def other_files(path, source, sources=None):
 
 def sibling_line(path, outcome=None):
     try:
-        with os.fdopen(open_input(path), 'rb') as stream:
-            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
-                inventory.record(outcome, "skipped", "Not a regular file.")
-                return None
-            content = stream.read(MAX_BYTES + 1)
-        if len(content) > MAX_BYTES:
-            inventory.record(outcome, "skipped", inventory.TOO_LARGE)
+        content, _, reason = bounded_read(open_input(path), MAX_BYTES)
+        if reason:
+            inventory.record(outcome, "skipped", reason)
             return None
         return unbalanced_line(content.decode('utf-8'))
     except (OSError, ValueError) as error:
