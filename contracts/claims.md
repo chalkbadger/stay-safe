@@ -2106,6 +2106,13 @@ Tests: [tests/see_project_launches_with_checks_off/](../tests/see_project_launch
 - I see the starting line for a continued recipe launch and an inspection gap when the continuation is incomplete or the recipe prefix is customized. `test_project_scripts.py::test_continued_recipe_preserves_its_starting_line_and_reports_an_incomplete_recipe`
 - Ordinary commands and unrelated mentions do not give a launch finding. `test_project_scripts.py::test_ordinary_commands_and_unrelated_flag_mentions_give_no_finding`
 - Direct launches and literal handoffs give their location and exact removal advice until I remove the option. The handoff can be a whole-line quoted or inline-code instruction, a quoted command directly after the launch instruction, or a final quoted prompt immediately after Claude's `-p`. `test_launch_forms.py::test_launch_forms_show_their_location_and_exact_edit_in_both_reports`
+- I see where to remove the flag in a quoted request after `Ask the reviewer:` or a Claude print prompt (`--print "prompt"` or `-p "prompt" --model name`) until I remove it and rescan. `test_launch_forms.py::test_relayed_launch_shows_the_location_and_edit_until_removed`
+- A single quoted handoff adds at most 1,500 Markdown characters to my clean report with either print spelling or quote lead. `test_launch_forms.py::test_single_print_request_fits_the_clean_report_budget`
+- I see the same grouped launch and structured locations with either Claude print spelling. `test_launch_forms.py::test_print_aliases_share_the_same_grouped_row_and_structured_locations`
+- I see the relayed locations grouped with an existing launch under one repair in Markdown. `test_launch_forms.py::test_relayed_locations_share_the_existing_launch_repair`
+- I can follow an exact npm or Make approval to its grouped print request. `test_allow_links.py::test_exact_approvals_reach_grouped_print_requests`
+- I see no launch for a quoted example or a request used only as an option value. `test_launch_forms.py::test_quoted_examples_and_option_values_are_not_requests`
+- I see no launch for a flag excluded in a quoted request or banned in the next sentence. `test_launch_forms.py::test_exclusions_and_later_bans_in_quoted_requests_give_no_launch`
 - Quoted mentions and instructions to avoid a launch give no finding. `test_launch_forms.py::test_quoted_mentions_and_instructions_to_avoid_a_launch_give_no_finding`
 - A long instruction line of inline labels completes without a launch finding. `test_launch_forms.py::test_long_instruction_line_of_inline_labels_completes_without_a_finding`
 - An option excluded by a quoted handoff gives no finding. `test_launch_forms.py::test_excluded_option_in_a_quoted_handoff_gives_no_finding`

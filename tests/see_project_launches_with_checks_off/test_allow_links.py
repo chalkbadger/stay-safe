@@ -125,3 +125,16 @@ class AllowLinkTests(DirectLaunchCase):
                 blocks = self.report(["Bash(npm test)"])
                 target = self.check_destination(blocks, 1, "Line 1 of `node_modules/foo/run.sh`")
                 self.assertEqual("Script 2 in `package.json`" in target, grouped)
+
+    # Why: #1529
+    def test_exact_approvals_reach_grouped_print_requests(self):
+        command = f"claude {CLAUDE_OPTION}"
+        (self.project / "package.json").write_text(json.dumps({"scripts": {
+            "first": command, "test": f"claude --print 'Run {command}.'",
+        }}), encoding="utf-8")
+        (self.project / "Makefile").write_text(
+            f"review:\n\tclaude -p 'Run {command}.' --model sonnet\n", encoding="utf-8")
+        blocks = self.report(["Bash(npm test)", "Bash(make review)"])
+        npm = self.check_destination(blocks, 1, "Script 2 in `package.json`")
+        make = self.check_destination(blocks, 2, "Line 2 of `Makefile`")
+        self.assertEqual(npm, make)

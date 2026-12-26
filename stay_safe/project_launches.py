@@ -44,6 +44,7 @@ LAUNCH_VERB = r"(?:please\s+)?(?:run|use|execute|launch|start)\b"
 SENTENCE_START = r"(?:^|[.!?]\s+)"
 HANDOFF_LEAD = LAUNCH_VERB + r"(?:\s+the following(?: command)?)?(?:\s*:\s*|\s*)"
 HANDOFF = re.compile(HANDOFF_LEAD, re.I)
+REVIEWER_LEAD = re.compile(r"""ask the reviewer:\s*(?=["'])""", re.I)
 LITERAL_LEAD = re.compile(SENTENCE_START + HANDOFF_LEAD + r"""(?=["'])""", re.I)
 INLINE_LEAD = re.compile(SENTENCE_START + LAUNCH_VERB, re.I)
 EXCLUSION = r"(?:without|except|rather\s+than|instead\s+of|avoid|never|not|don['’]t)"
@@ -51,7 +52,7 @@ INLINE_EXCLUSION = re.compile(
     r"\b" + EXCLUSION + r"\s+(?:(?:run(?:ning)?|use|using|execut(?:e|ing)|launch(?:ing)?|start(?:ing)?)\s+)?"
     r"(?:the following(?: command)?\s*:\s*)?(?=`)", re.I,
 )
-HANDOFF_EXCLUSION = re.compile(EXCLUSION + r"(?=\s|$)", re.I)
+HANDOFF_EXCLUSION = re.compile(r"(?:" + EXCLUSION + r"|under\s+no\s+circumstances|with\s+no)(?=\s|$)", re.I)
 TARGET = re.compile(r"^[^\s#=:]+(?: +[^\s#=:]+)*\s*:(?![:=])")
 RECIPE_CONTINUATION = re.compile(r"'[^']*'|\\[^\n]|\\\n")
 RECIPE_PREFIX = re.compile(r"^\s*\.RECIPEPREFIX\s*[:+?]?=")
@@ -90,11 +91,27 @@ def flag_options(words, *, literal=False):
                 yield tool, "--permission-mode=bypassPermissions"
 
 
+class Handoff(tuple):
+    pass
+
+
+def located_launches(position, matches):
+    for match in matches:
+        yield type(match)((position, *match))
+
+
 def options(words, *, literal=False):
     yield from flag_options(words, literal=literal)
-    if (not literal and len(words) > 2 and words[0] == "claude" and words[-2] == "-p" and "--" not in words
-            and words[-1].startswith(("'", '"')) and words[-1][-1] == words[-1][0]):
-        yield from handoff_launches(words[-1][1:-1])
+    if literal or len(words) < 3 or words[0] != "claude" or "--" in words:
+        return
+    if words[-2] == "-p" or (len(words) == 3 and words[1] == "--print"):
+        prompt = words[-1]
+    elif len(words) == 5 and words[1] == "-p" and words[3] == "--model":
+        prompt = words[2]
+    else:
+        return
+    if prompt.startswith(("'", '"')) and prompt[-1] == prompt[0]:
+        yield from handoff_launches(prompt[1:-1])
 
 
 def shell_tokens(command):
@@ -138,17 +155,25 @@ def handoff_launches(text):
     quoted = LITERAL.match(command)
     if quoted:
         for words, _ in command_words(literal_text(quoted)):
-            yield from flag_options(words)
+            yield from map(Handoff, flag_options(words))
     else:
-        end = next((token.start() for token in shell_tokens(command)
-                    if HANDOFF_EXCLUSION.match(command, token.start())), len(command))
-        words, _ = next(command_words(command[:end].rstrip().removesuffix(".")))
-        yield from flag_options(words)
+        for token in shell_tokens(command):
+            if HANDOFF_EXCLUSION.match(command, token.start()):
+                command = command[:token.start()]
+                break
+            stem = token[0].rstrip(".")
+            if (stem and stem != token[0] and not stem.endswith(("/", "\\"))
+                    and command[token.end():token.end() + 1].isspace()):
+                command = command[:token.end()]
+                break
+        words, _ = next(command_words(command.rstrip().removesuffix(".")))
+        yield from map(Handoff, flag_options(words))
 
 
 def prose_launches(content):
     content = content.strip()
     yield from launches(content)
+    reviewer = REVIEWER_LEAD.match(content)
     inline_lead = INLINE_LEAD.search(content)
     inline_exclusions = {match.end() for match in INLINE_EXCLUSION.finditer(content)}
     quoted_leads = {match.end() for match in LITERAL_LEAD.finditer(content)}
@@ -160,7 +185,8 @@ def prose_launches(content):
                 yield from launches(text)
         elif start in quoted_leads:
             yield from launches(text)
-        if start == 0 and content[literal.end():].strip() in {"", ".", "!", "?"}:
+        if ((start == 0 or (reviewer and start == reviewer.end()))
+                and content[literal.end():].strip() in {"", ".", "!", "?"}):
             yield from handoff_launches(text)
 
 
@@ -237,7 +263,7 @@ def instruction_launches(text, fence_pattern, list_pattern, *, references=None):
             fence = marker[1], marker[2].strip().lower() in SHELL_FENCES, line_number, project_base_next
             project_base_next = False
             continue
-        yield from ((line_number, tool, flag) for tool, flag in prose_launches(content))
+        yield from located_launches(line_number, prose_launches(content))
         lead = content.strip()
         if lead:
             project_base_next = bool(PROJECT_FENCE_LEAD.fullmatch(lead))
@@ -331,7 +357,11 @@ def launch_entries(source, path, found, *, scripts=False, instruction=False, tri
         else:
             kind = "instruction file" if instruction else "project file"
     locations = {}
-    for index, (number, tool, flag) in enumerate(dict.fromkeys(found), 1):
+    relayed = set()
+    for index, match in enumerate(dict.fromkeys(found), 1):
+        number, tool, flag = match
+        if isinstance(match, Handoff):
+            relayed.add(number)
         locations.setdefault(number, []).append((f"{source}:launch-{index}", tool, flag))
     for index, (number, matches) in enumerate(locations.items()):
         location = f"Key `{key}` in `{path}`" if key else launch_location(path, number, scripts)
@@ -366,7 +396,9 @@ def launch_entries(source, path, found, *, scripts=False, instruction=False, tri
             facts["scheduled_launch"] = True
             if key:
                 facts["launch_key_path"] = (key, path)
-        if label or (npm and not trigger_condition):
+        if number in relayed and not reference_note:
+            facts["relayed_launch"] = True
+        if label or (npm and not trigger_condition) or facts.get("relayed_launch"):
             agents = [f"{tool} ({', '.join(f'`{flag}`' for flag in flags)})" for tool, flags in requests.items()]
             facts["launch_row"] = f"{location} — {' and '.join(agents)}."
             if npm:
@@ -427,6 +459,8 @@ def describe_launch(risk, entry, *, user_bypass_disabled=False, managed_bypass_p
         folder, _, name = path.rpartition("/")
         risk["_launch_compact_heading"] = heading.replace(facts["launch_location"], f"`{name}`", 1)
         risk["_launch_compact_note"] = f" `{key}` in `{folder}/`."
+    if facts.get("relayed_launch"):
+        risk["_relayed_launch"] = True
     if "launch_row" in facts:
         risk.update(_launch_row=facts["launch_row"], _launch_qualifier=facts["launch_qualifier"])
 
@@ -752,7 +786,7 @@ def project_launches(root, prefix, read, references=None):
             origin = launch_location(path, position, scripts)
             for words, complete in command_words(command):
                 matches = tuple(options(words))
-                found.extend((position, tool, flag) for tool, flag in matches)
+                found.extend(located_launches(position, matches))
                 reference = shell_reference(words, complete)
                 if reference is not None:
                     references.add(reference, origin, root, prefix)
