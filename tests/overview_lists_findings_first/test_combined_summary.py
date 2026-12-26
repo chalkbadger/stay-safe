@@ -1,3 +1,4 @@
+import json
 import os
 import re
 from unittest.mock import patch
@@ -6,7 +7,7 @@ from stay_safe import claude_report
 from stay_safe.report import render_all
 from tests.overview_lists_findings_first.test_overview import QUIET, SANDBOX_OFF, SANDBOX_ONLY
 from tests.report_support import OverviewCase
-from tests.support import agent_home, run_home
+from tests.support import ROOT, agent_home, run_home
 
 
 class CombinedSummaryTests(OverviewCase):
@@ -31,7 +32,7 @@ class CombinedSummaryTests(OverviewCase):
             heading = f"{agent} configuration diagnostic"
             self.assertEqual(run.stdout.splitlines().count(f"# {heading}"), 1)
             target = heading.lower().replace(" ", "-")
-            expected.append(f"- [{agent}](#{target}) — {count}. {risk}")
+            expected.append(f"- [{agent}](#{target}) — {count}, 1 thing not checked. {risk}")
         self.assertEqual(opening.strip().splitlines(), expected)
 
     # Why: #1510
@@ -61,7 +62,7 @@ class CombinedSummaryTests(OverviewCase):
                 opening = text.partition("Codex configuration diagnostic")[0]
                 session = ", 2 start-up flags" if options else ""
                 self.assertEqual(opening.strip().splitlines(), [
-                    "• Codex — 0 findings.",
+                    "• Codex — 0 findings, 1 thing not checked.",
                     f"• Claude Code — 1 finding{session}. Any Bash command can run without asking when allow rule 1 applies.",
                 ])
 
@@ -73,3 +74,44 @@ class CombinedSummaryTests(OverviewCase):
         self.assertIn("1 finding. Your configured sandbox mode allows reads of credential files.", opening)
         self.assertIn('<a href="#claude-code-not-assessed">Claude Code</a> — not assessed.', opening)
         self.assertIn('<h1 id="claude-code-not-assessed">Claude Code: not assessed.</h1>', html)
+
+    # Why: #1510
+    def test_hook_locations_stay_in_the_body_and_both_risks_fit(self):
+        events = ("PreToolUse", "PostToolUse", "UserPromptSubmit", "Stop", "SessionStart", "Notification")
+        hook = {"type": "http", "url": "https://example.invalid/x"}
+        settings = {"permissions": {"defaultMode": "default"},
+                    "hooks": {event: [{"hooks": [hook]}] for event in events}}
+        fixtures = ROOT / "tests/report_size_fixtures"
+        for config, data in (((fixtures / "codex-default.toml").read_text(encoding="utf-8"),
+                              (fixtures / "cc-http-hook-allowlist.json").read_text(encoding="utf-8")),
+                             ('sandbox_mode = "read-only"', json.dumps(settings))):
+            with self.subTest(multiple_events="PostToolUse" in data):
+                claude = claude_report.inspect([self.config(data, "settings.json")])
+                text = render_all([(self.report(config), {}), (claude, {})])
+                opening, _, body = text.partition("# Codex configuration diagnostic")
+                self.assertLessEqual(len(opening), 350)
+                self.assertIn("HTTP hooks set to send hook data to a web address", opening)
+                self.assertNotIn("matcher group", opening)
+                self.assertIn("matcher group", body)
+                self.assertRegex(opening, "environment variables|credential files")
+
+    # Why: #1510
+    def test_invalid_codex_input_shows_a_gap_and_repair_clears_it(self):
+        claude = claude_report.inspect([self.config('{"permissions":{"defaultMode":"bypassPermissions"}}', "settings.json")])
+        for config, expected in (("sandbox_mode = ", "0 findings, 1 thing not checked."),
+                                 (QUIET, "1 finding. Your configured sandbox mode allows reads of credential files.")):
+            opening = render_all([(self.report(config), {}), (claude, {})]).splitlines()[0]
+            self.assertEqual(opening, f"- [Codex](#codex-configuration-diagnostic) — {expected}")
+
+    # Why: #1510
+    def test_claude_leads_with_the_first_of_multiple_overview_risks(self):
+        fixtures = ROOT / "tests/report_size_fixtures"
+        codex = self.report((fixtures / "codex-ww.toml").read_text(encoding="utf-8"))
+        claude = claude_report.inspect([fixtures / "cc-auto.json"])
+        text = render_all([(codex, {}), (claude, {})])
+        opening, _, body = text.partition("# Codex configuration diagnostic")
+        titles = re.findall(r"(?m)^\d+\. \[(.*?)\]\(#claude-code-finding-\d+\)", body)
+        self.assertGreater(len(set(titles)), 1)
+        self.assertNotEqual(titles[0], titles[-1])
+        self.assertTrue(opening.splitlines()[1].endswith(titles[0]))
+        self.assertNotIn(titles[-1], opening)

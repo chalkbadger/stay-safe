@@ -2620,12 +2620,27 @@ def local_setup_lines(report):
     return [*notes, ""] if notes else []
 
 
-def summary_line(agent, heading, findings, title, flags=0):
-    label = f"- [{agent}](#{anchor(heading)})"
-    total = count(findings, "finding", "findings")
+def summary_line(agent, lines, title, rule, flags=0):
+    label = f"- [{agent}](#{anchor(lines[0][2:])})"
+    total = lines[2].removesuffix(".").removesuffix(", 0 things not checked")
     if flags:
         total += ", " + count(flags, "start-up flag", "start-up flags")
-    return f"{label} — {total}." + (f" {title}" if title else "")
+    prefix = f"{label} — {total}."
+    if ": on `" in title:
+        title = title.partition(": on `")[0] + "."
+    return prefix, title, rule
+
+
+def combined_opening(summary):
+    lines = [f"{prefix} {title}".rstrip() for prefix, title, _ in summary]
+    for index in sorted(range(len(lines)), key=lambda i: len(summary[i][1]), reverse=True):
+        if len("\n".join(lines)) + 2 <= 350:
+            break
+        prefix, title, rule = summary[index]
+        topic = rule.replace("_", " ").capitalize() + "."
+        if len(topic) < len(title):
+            lines[index] = f"{prefix} {topic}"
+    return "\n".join(lines) + "\n\n"
 
 
 def markdown(report, files=None, *, launch_context=None, share_script_allowance=True, summary=None):
@@ -2735,7 +2750,9 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
             footer])))
     priority = sorted((i for i, fix in enumerate(fixes) if fix), key=lambda i: fix_priority(risks[i]["rule"]))
     if summary is not None:
-        summary.append(summary_line("Codex", lines[0][2:], finding_count, titles[priority[0]] if priority else ""))
+        first = priority[0] if priority else None
+        summary.append(summary_line("Codex", lines, titles[first] if priority else "",
+                                    risks[first]["rule"] if priority else ""))
     if risks:
         lines += ["**Fix first**", "", *(fixes[i] for i in priority[:3]), ""]
     for paragraph in intro:
@@ -3067,7 +3084,7 @@ def render_all(runs, format_name="markdown"):
             include_launch_context = False
         sections.append(markdown(report, files, launch_context=context, summary=summary,
                                  share_script_allowance=format_name == "markdown"))
-    text = "\n".join(summary) + "\n\n" + "\n".join(sections)
+    text = combined_opening(summary) + "\n".join(sections)
     if format_name == "html":
         return page(None, text=text, title=" and ".join(report["harness"] for report, _ in runs)
                     + " configuration diagnostic")

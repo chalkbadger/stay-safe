@@ -1397,9 +1397,10 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
     if summary is not None:
         heading = lines[0][2:]
         if assessed:
-            summary.append(summary_line(HARNESS, heading, len(risks), titles[0] if titles else "", len(flags)))
+            summary.append(summary_line(HARNESS, lines, titles[0] if titles else "",
+                                        risks[0]["rule"] if risks else "", len(flags)))
         else:
-            summary.append(f"- [{HARNESS}](#{heading_id(heading)}) — not assessed.")
+            summary.append((f"- [{HARNESS}](#{heading_id(heading)}) — not assessed.", "", ""))
     overview = []
     title_counts = {}
     for title in titles:
