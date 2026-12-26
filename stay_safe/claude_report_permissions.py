@@ -720,7 +720,11 @@ def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, proje
     fresh = entries.get(f"{user}:settings", {}).get("observations") == ["absent"]
     if discovered_files and (project_unread or any(gap in LOCAL_GAPS for gap in gaps) or any(
             source not in sources_read and not (fresh and source == user) for source in discovered_files)):
-        return [], False, [], None, None
+        startup = None
+        if release and (fresh or user in mode_omissions):
+            startup = ("The starting mode is unknown because some settings were not checked. "
+                       + startup_default(release, None))
+        return [], False, [], None, startup
     disabled = {gap.partition(": ")[0] for gap in gaps if gap.endswith(": " + DISABLE_AUTO_GAP)}
     if disabled and discovered_files:
         disabled.update(discovered_files)

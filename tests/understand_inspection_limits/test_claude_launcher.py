@@ -197,3 +197,30 @@ class ClaudeLauncherTests(ConfigCase):
                 self.assertNotIn("before v2.1.324", run.stdout)
                 self.assertNotIn("claude --version", run.stdout)
                 self.assertNotIn("Check your Claude Code version", run.stdout)
+
+    # Why: #1504
+    def test_unread_project_keeps_the_release_default_conditional_and_the_starting_mode_unresolved(self):
+        fixture = NativeLauncherFixture(self.root)
+        fixture.point_to(fixture.executable(fixture.versions / "2.1.283"))
+        user = fixture.home / ".claude/settings.json"
+        project = self.root / ".claude/settings.json"
+        project.parent.mkdir()
+        for missing in (True, False):
+            if missing:
+                user.unlink()
+            else:
+                user.write_text("{}")
+            for readable in (False, True):
+                project.write_text("{}" if readable else "{bad")
+                for fmt in ("markdown", "json", "sarif"):
+                    with self.subTest(missing=missing, readable=readable, fmt=fmt):
+                        run, audit = fixture.scan("--format", fmt)
+                        self.assertEqual(audit, {"started": [], "status": 2 if missing or not readable else 0})
+                        self.assertEqual(run.stdout.count("With no mode set by settings or flags, eligible interactive "
+                                                         "terminal and VS Code sessions start in auto mode"), 1)
+                        self.assertEqual("The starting mode is unknown" in run.stdout, not readable)
+                        self.assertEqual("unsandboxed_reads" in run.stdout, readable)
+                        self.assertNotIn("Check your Claude Code version", run.stdout)
+                        if fmt == "markdown":
+                            self.assertIn("Check your other settings files and any permission mode selected at startup.",
+                                          run.stdout)
