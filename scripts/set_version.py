@@ -57,13 +57,15 @@ def write(version, root=ROOT):
         path.write_text(text, encoding="utf-8")
 
 
-def release_data(check):
+def release_data(version, check):
     from stay_safe import chalkbadger_data
 
     bundle = ROOT / "stay_safe" / chalkbadger_data.FILENAME
     try:
         raw = chalkbadger_data.fetch()
         public, published, _ = chalkbadger_data.parse(raw)
+        if status := prepare_version(version, check):
+            return status
         if check:
             bundled, _, _ = chalkbadger_data.parse(chalkbadger_data.read(bundle))
             if bundled != public:
@@ -81,6 +83,15 @@ def release_data(check):
     return 0
 
 
+def prepare_version(version, check):
+    if not check:
+        write(version)
+    wrong = problems(version)
+    for line in wrong:
+        print(line, file=sys.stderr)
+    return int(bool(wrong))
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Set or check the stay-safe version in every file that names it.")
     parser.add_argument("version", help="the version, such as 0.3.2")
@@ -90,14 +101,9 @@ def main(argv=None):
     if not VERSION.match(args.version):
         print(f"Not a version: {args.version}", file=sys.stderr)
         return 2
-    if not args.check:
-        write(args.version)
-    wrong = problems(args.version)
-    for line in wrong:
-        print(line, file=sys.stderr)
-    if wrong:
-        return 1
-    return release_data(args.check) if args.with_data else 0
+    if args.with_data:
+        return release_data(args.version, args.check)
+    return prepare_version(args.version, args.check)
 
 
 if __name__ == "__main__":

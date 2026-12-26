@@ -13,6 +13,12 @@ def no_system_policy(event, arguments):
 sys.addaudithook(no_system_policy)
 
 
+if os.environ.get("STAY_SAFE_TEST_SIGNED_CATALOG") == "1":
+    from tests.chalkbadger_signature_support import use_fixture_public_key
+
+    use_fixture_public_key()
+
+
 if os.environ.get("STAY_SAFE_TEST_NO_NETWORK") == "1":
     def no_network(event, arguments):
         if event.startswith("socket."):

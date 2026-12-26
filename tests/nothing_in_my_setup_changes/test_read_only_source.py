@@ -83,6 +83,8 @@ def violations(source, filename):
     if filename in ("stay_safe/_tomli/_parser.py", "stay_safe/_tomli/_re.py", "stay_safe/_tomli/_types.py"):
         used_names = used_names | {"__init__", "group"}
         modules = modules | {"__future__", "collections.abc", "datetime", "functools", "types", "typing", "warnings"}
+    if filename == CHALKBADGER_READER:
+        modules = modules | {"base64"}
     os_names = OS_NAMES | WRITER_OS_NAMES if writer else OS_NAMES
     if filename == CHALKBADGER_READER:
         os_names = os_names | {"O_BINARY"}
