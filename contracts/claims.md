@@ -922,7 +922,7 @@ Tests: [test_workspace_trust.py](../tests/understand_inspection_limits/test_work
 ### Claude Code settings with an invalid cleanup period
 Tests: [test_claude_cleanup_period.py](../tests/understand_inspection_limits/test_claude_cleanup_period.py)
 
-- With non-numeric `cleanupPeriodDays`, Markdown and JSON name the file and setting that could prevent hooks and permission rules from loading and keep the hook finding with a warning that Claude Code may skip its file. <!-- test_claude_cleanup_period.py::test_cleanup_period_qualifies_the_hook_in_its_own_file -->
+- With non-numeric `cleanupPeriodDays`, Markdown and JSON name the file and setting that could prevent hooks and permission rules from loading and keep the hook finding with a note that Claude Code may not load its file. <!-- test_claude_cleanup_period.py::test_cleanup_period_qualifies_the_hook_in_its_own_file -->
 - When my HTTP hook's file has a non-numeric cleanup period, its network finding carries the file-loading note in Markdown and JSON. <!-- test_claude_cleanup_period.py::test_cleanup_period_qualifies_the_http_hook_in_its_own_file -->
 - The finding about the default sandbox state stays unqualified when the same file has an invalid cleanup period. <!-- test_claude_cleanup_period.py::test_cleanup_period_leaves_default_based_findings_unqualified -->
 - With a numeric cleanup period, both reports leave the hook finding unqualified, including when a different file has an invalid cleanup period. <!-- test_claude_cleanup_period.py::test_cleanup_period_qualifies_the_hook_in_its_own_file -->
@@ -977,7 +977,7 @@ Tests: [test_claude_launcher.py](../tests/understand_inspection_limits/test_clau
 Tests: [test_claude_plugin_startup.py](../tests/understand_inspection_limits/test_claude_plugin_startup.py), [test_codex_plugin_startup.py](../tests/understand_inspection_limits/test_codex_plugin_startup.py)
 
 - After a failed or unusable download, Claude Code shows "Public data check incomplete". <!-- test_claude_plugin_startup.py::test_startup_says_when_public_data_is_missing_or_unusable -->
-- Codex shows the same warning, even alongside a local scan gap. <!-- test_codex_plugin_startup.py::test_startup_keeps_local_and_public_gaps_visible_and_omits_rejected_warnings -->
+- After a failed or unusable download, Codex also shows "Public data check incomplete", even alongside a local scan gap. <!-- test_codex_plugin_startup.py::test_startup_keeps_local_and_public_gaps_visible_and_omits_rejected_warnings -->
 - With empty scanner output, Claude Code says "Could not read the scanner report". <!-- test_claude_plugin_startup.py::test_startup_shows_recovery_when_scanner_output_is_unusable -->
 - Codex reports the same read error. <!-- test_codex_plugin_startup.py::test_startup_shows_recovery_when_scanner_output_is_unusable -->
 - If the scanner rejects the startup option, Claude Code gives the install or update command. <!-- test_claude_plugin_startup.py::test_startup_shows_the_update_command_when_the_scanner_rejects_the_option -->
@@ -1120,7 +1120,7 @@ Tests: [test_spend_limits.py](../tests/understand_inspection_limits/test_spend_l
 Tests: [test_home_hooks.py](../tests/understand_inspection_limits/test_home_hooks.py)
 
 - A command hook in `hooks.json` leaves trust and enablement under "Not checked" and gives exit 2. <!-- test_home_hooks.py::test_a_command_leaves_hook_execution_policy_unchecked -->
-- I see an invalid JSON warning for malformed input, including unquoted `NaN`, `Infinity` or `-Infinity`, or a size warning for files over 1 MiB, with exit 2 in either case. <!-- test_home_hooks.py::test_an_invalid_oversized_or_linked_file_gives_a_gap_and_no_hook -->
+- For invalid JSON (including unquoted `NaN`, `Infinity` or `-Infinity`) or a file over 1 MiB, I see a gap explaining why and exit 2. <!-- test_home_hooks.py::test_an_invalid_oversized_or_linked_file_gives_a_gap_and_no_hook -->
 - When I quote those names in the description, my scan finishes without a gap. <!-- test_home_hooks.py::test_quoted_number_names_and_a_numeric_timeout_remain_valid -->
 - A `hooks.json` symlink to a file gives a read error and exit 2 without reporting the target's command hook as a program. <!-- test_home_hooks.py::test_an_invalid_oversized_or_linked_file_gives_a_gap_and_no_hook -->
 
