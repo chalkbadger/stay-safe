@@ -60,8 +60,8 @@ class NpmLifecycleTests(DirectLaunchCase):
         scoped = self.write_package("@scope/demo", {"postinstall": "sh check.sh"})
         (scoped / "check.sh").write_text(
             f"echo ordinary\nclaude -p 'Run claude {CLAUDE_OPTION}'\n", encoding="utf-8")
-        title = "Project launch with checks off"
-        guidance = "This source can start an agent with its checks off."
+        title = "Project launch without permission prompts"
+        guidance = "This source can start an agent without permission prompts."
         project = "Script 1 in `package.json` — Gemini CLI (`--yolo`)."
         dependency = f"Line 2 of `node_modules/@scope/demo/check.sh` (Claude Code): Remove `{CLAUDE_OPTION}`."
         trigger = "Referenced from Line 3 of `node_modules/@scope/demo/package.json` (npm `postinstall`)."

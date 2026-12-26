@@ -14,7 +14,44 @@ PROJECT_CLOUD = " Cloud threads in projects skip this file's hooks and permissio
 
 
 class ClaudeRiskTests(ConfigCase, ReportRuns):
-    # Why: #163, #1287, #1282
+    # Why: #1506
+    def test_git_allow_warnings_distinguish_prefixes_and_clear_on_rescan(self):
+        rules = ["Bash(git:*)", "Bash(git *)", "Bash(git push:*)", "Bash(git push *)",
+                 "Bash(git push private-remote *)", "Bash(git push*)", "Bash(git push)"]
+        path = self.config(json.dumps({"permissions": {"defaultMode": "default", "allow": rules}}))
+        args = ("--agent", "claude", "--config", str(path))
+        run = self.run_cli(*args)
+        self.assertEqual((run.returncode, run.stderr), (0, ""))
+        overview, details = with_claude_finding_titles(run.stdout).split("## Claude Code findings", 1)
+        for number, command in enumerate(("git", "git", "git push", "git push", None, None, None), 1):
+            phrase = (f"when a command starts with `{command}` and" if command else
+                      "for a narrower set of `git` commands when")
+            title = f"Bash can skip prompts {phrase} allow rule {number} applies."
+            self.assertIn(f"[{title}](#claude-code-finding-", overview)
+            self.assertIn(title, details)
+        path.write_text(json.dumps({"permissions": {"defaultMode": "default", "allow": rules[:1]}}),
+                        encoding="utf-8")
+        again = self.run_cli(*args, "--format", "json")
+        self.assertEqual((again.returncode, again.stderr), (0, ""))
+        self.assertEqual([r["entry"] for r in json.loads(again.stdout)["risks"] if r["rule"] == "saved_approval"],
+                         ["settings-1:permissions.allow.1"])
+
+        blocked = {"allow": ["Bash(git push:*)", "Bash(git private-sub:*)"], "deny": ["Bash"]}
+        literal = {"allow": ["Bash(git status:* --short)"]}
+        for permissions, titles in (
+            (blocked, ["A deny rule blocks all Bash commands, including allow rule 1 (starts with `git push`).",
+                       "A deny rule blocks all Bash commands, including allow rule 2 (a narrower set of `git` commands)."]),
+            (literal, ["Bash allow rule 1 covers a narrower set of `git` commands and can skip prompts for its literal pattern."]),
+        ):
+            with self.subTest(permissions=permissions):
+                path.write_text(json.dumps({"permissions": {"defaultMode": "default", **permissions}}), encoding="utf-8")
+                run = self.run_cli(*args)
+                self.assertEqual((run.returncode, run.stderr), (0, ""))
+                for title in titles:
+                    self.assertIn(f"[{title}](#claude-code-finding-", run.stdout)
+                self.assertNotIn("private-sub", run.stdout)
+
+    # Why: #163, #1287, #1282, #1506
     def test_each_claude_code_warning_names_its_rule_setting_and_incidents(self):
         path = self.config(json.dumps(SETTINGS), "settings.json")
         run = self.run_cli("--agent", "claude", "--config", str(path), "--format", "json")
@@ -25,7 +62,7 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
             ("commands_without_prompts", "settings-1:permissions.defaultMode", ["I2", "I3", "I24"],
              ["bypassPermissions"]),
             ("saved_approval", "settings-1:permissions.allow.1", ["I26", "I30"], ["tool: Bash", "broad: every command"]),
-            ("saved_approval", "settings-1:permissions.allow.2", ["I26", "I30"], ["tool: Bash", "program: git"]),
+            ("saved_approval", "settings-1:permissions.allow.2", ["I26", "I30"], ["tool: Bash", "program: git", "prefix: git push"]),
             ("network_access", "settings-1:permissions.allow.3", ["I15", "I21"], ["tool: WebFetch", "every address"]),
             ("unsandboxed_reads", "settings-1:permissions.defaultMode", ["I34", "I35", "I55", "I57", "I59"], ["bypassPermissions"]),
             ("global_instructions_writable", "settings-1:permissions.defaultMode", ["instructions-d00cc6"],
@@ -44,7 +81,7 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
             "**Unsandboxed Bash commands can read your credentials and change or delete your files.**",
             "**Claude can rewrite `~/.claude/CLAUDE.md` without asking.**",
             "**Any Bash command can run without asking when allow rule 1 applies.**",
-            "**Bash can skip prompts when a command starts with `git` and allow rule 2 applies.**",
+            "**Bash can skip prompts when a command starts with `git push` and allow rule 2 applies.**",
             "**This file has a WebFetch allow rule for every web address.**",
         ])
         self.assertIn("From v2.1.257, project and project-local settings cannot enable bypassPermissions.", found[0])
@@ -133,7 +170,7 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
         self.assertIn("Your project settings (settings-2) have deny rules that could block this action. "
                       "Their matches were not checked.", bash["explanation"])
 
-    # Why: #387, #1345, #1380
+    # Why: #387, #1345, #1380, #1506
     def test_competing_permission_rules_are_visible_on_each_affected_finding(self):
         rules = ["Bash(git status)", "WebFetch"]
         for ask, status, gaps in (
@@ -159,12 +196,12 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
                     self.assertNotIn("outside the sandbox", lead)
                     first, _, rest = lead.partition(". ")
                     title = (first + "." if risk["rule"] == "network_access" else
-                             "Bash can skip prompts when a command starts with `git` and allow rule 1 applies.")
+                             "Bash can skip prompts for a narrower set of `git` commands when allow rule 1 applies.")
                     self.assertIn(f"[{title}](#claude-code-finding-", overview)
                     explanation = lead if risk["rule"] == "saved_approval" else rest
                     self.assertIn(f"{title} {explanation}", without_bold(details))
 
-    # Why: #272, #1345
+    # Why: #272, #1345, #1506
     def test_discovered_allowance_names_competing_rules_in_the_other_file(self):
         home = agent_home(self.root, claude="{}")
         user = home / ".claude/settings.json"
@@ -195,7 +232,7 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
                     first, _, rest = lead.partition(". ")
                     target = "`~/.claude/settings.json`" if peer == shared else "`.claude/settings.json`"
                     title = (first + "." if risk["rule"] == "network_access" else
-                             f"Bash can skip prompts when a command starts with `git` and allow rule 1 in {target} applies.")
+                             f"Bash can skip prompts for a narrower set of `git` commands when allow rule 1 in {target} applies.")
                     self.assertIn(f"[{title}](#claude-code-finding-", overview)
                     explanation = lead if risk["rule"] == "saved_approval" else rest
                     self.assertIn(f"{title} {explanation}", without_bold(details))

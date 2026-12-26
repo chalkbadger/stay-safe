@@ -68,3 +68,11 @@ class HiddenText(InstructionCase):
         report, _ = self.scan()
         findings = self.found(report, RULE)
         self.assertEqual([item["explanation"] for item in findings], ["`AGENTS.md` contains hidden text."])
+
+    # Why: #1021
+    def test_hidden_text_warning_clears_when_only_quoted_examples_remain(self):
+        before, after = self.scan_before_and_after_removing_unquoted_import()
+        finding, = self.found(before, RULE)
+        self.assertIn("line 2 of `CLAUDE.md`", finding["explanation"])
+        self.assertIn("`~`", finding["explanation"])
+        self.assertEqual(self.found(after, RULE), [])

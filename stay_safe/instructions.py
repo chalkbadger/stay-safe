@@ -346,6 +346,9 @@ def imports(text):
     for line, block in prose_blocks(text.removeprefix("\ufeff")):
         breaks = [match.start() for match in re.finditer("\n", block)]
         for match in prose_imports(block):
+            start, end = match.span()
+            if start and block[start - 1] in ("'", '"') and block[end:end + 1] == block[start - 1]:
+                continue
             yield line + bisect_right(breaks, match.start()), match[1].replace("\\ ", " ")
 
 

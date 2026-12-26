@@ -28,6 +28,32 @@ PROJECT = {"hooks": {"SessionStart": [{"matcher": "seed-matcher", "hooks": [
 
 
 class ClaudeReportSecretsTests(ConfigCase):
+    # Why: #1506
+    def test_narrow_git_arguments_stay_out_of_shared_reports(self):
+        rules = ["Bash(git private-subcommand:*)", "Bash(git push private-remote private-branch *)"]
+        path = self.config(json.dumps({"permissions": {"defaultMode": "default", "allow": rules}}))
+        checkout = copy_checkout(self.root / "checkout")
+        args = ("--agent", "claude", "--config", str(path))
+        outputs = {}
+        for fmt in ("markdown", "json", "sarif"):
+            run = run_checkout(checkout, *args, "--format", fmt, cwd=checkout)
+            self.assertEqual((run.returncode, run.stderr), (0, ""))
+            outputs[fmt] = run.stdout
+        saved = run_checkout(checkout, *args, "--save", cwd=checkout)
+        self.assertEqual(saved.returncode, 0)
+        outputs["html"] = (checkout / REPORT).read_text(encoding="utf-8")
+        terminal = io.StringIO()
+        with patch.object(terminal, "isatty", return_value=True), redirect_stdout(terminal), redirect_stderr(io.StringIO()) as errors:
+            self.assertEqual(main(args), 0)
+        outputs["terminal"] = terminal.getvalue()
+        for fmt, content in outputs.items():
+            with self.subTest(fmt=fmt):
+                for number in (1, 2):
+                    self.assertIn(f"allow rule {number} applies", content)
+                self.assertIn("narrower set of", content)
+                for marker in ("private-subcommand", "private-remote", "private-branch"):
+                    self.assertNotIn(marker, content + saved.stdout + saved.stderr + errors.getvalue())
+
     # Why: #297
     def test_malformed_hook_and_sandbox_values_stay_out_of_shareable_reports(self):
         private_hook, private_path = "private-hook-marker", "private-path-marker"
