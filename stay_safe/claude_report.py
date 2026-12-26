@@ -1170,14 +1170,15 @@ def append_finding_explanation(risk, settings_file_read, cloud):
             risk["_opening"] = " ".join(filter(None, (risk["_opening"], why)))
 
 
-def markdown(report, files=None, *, launch_context=None, share_script_allowance=True, summary=None):
+def markdown(report, files=None, *, launch_context=None, share_script_allowance=True, summary=None, stories=None):
     from .report import (
-        PLACE, compact_project_finding, compact_project_title, compact_scheduled_launch, count, finding_footer_value,
+        PLACE, compact_project_finding, compact_project_title, compact_scheduled_launch, count, finding_evidence,
         group_markdown_launches, group_mcp_warnings, launch_source_links, launch_access_markdown, launch_markdown,
         launch_markdown_heading, launch_overview_note, local_setup_lines, made_by,
         mcp_server_tests_markdown, mcp_server_withholding_markdown, mcp_warning_details, ordered,
         overview_label, separate_launch_rows, shared_launch_guidance, shares_numbered_launch_guidance, summary_line, titled_lead,
     )
+    stories = {} if stories is None else stories
     files = {source: path for source, path in (files or {}).items() if path is not None}
     grouped, mcp_warnings = group_mcp_warnings(ordered(report["risks"]))
     flags, risks = [], []
@@ -1340,21 +1341,8 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
             title = launch_markdown_heading(risk, number in compact_launches)
             lead, how, step = launch_markdown(risk, number, first_launch, finding_target, risks,
                                               grouped, shared_bypass=shared_guidance and not separate)
-        citations = ", ".join(f"[{i}]({report['incident_links'][i]})" if i in report["incident_links"] else i
-                              for i in risk["incidents"])
-        rule = f"`{risk['rule']}`"
-        url = source_link(report["provenance"]["source_revision"], f"docs/rules.md#{risk['rule']}")
-        if url:
-            rule = f"[{rule}]({url})"
-        if risk["rule"] in ("startup_connection", CLAUDE_STARTUP.id, KUBERNETES_MCP.id, MCP_READ_ONLY_WARNING.id, PROJECT_MEMORY.id,
-                            MANAGED_SETTINGS_MODE.id, *WINDOWS_MANAGED_RULES):
-            evidence = f"*Evidence:* {how}"
-            if citations:
-                evidence += f" *Related examples:* {citations} ({report['incident_status']})."
-        elif how:
-            evidence = f"*How it has gone wrong:* {how} {citations} ({report['incident_status']})."
-        else:
-            evidence = ""
+        observation = risk["rule"] in ("startup_connection", CLAUDE_STARTUP.id, KUBERNETES_MCP.id, MCP_READ_ONLY_WARNING.id, PROJECT_MEMORY.id,
+                                       MANAGED_SETTINGS_MODE.id, *WINDOWS_MANAGED_RULES)
         kind = "instruction file" if source.startswith(INSTRUCTION_SOURCE.format('')) else "setting"
         if risk["rule"] == FORKED_SKILL_HOOKS.id:
             kind = "skill frontmatter"
@@ -1364,22 +1352,14 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
             kind = "launcher"
         elif risk["rule"] in (MANAGED_SETTINGS_MODE.id, *WINDOWS_MANAGED_RULES):
             kind = "policy access"
-        configured = "; ".join(risk["configured_evidence"])
-        if risk["rule"] == PROJECT_LAUNCH.id:
-            kind = risk["_launch_kind"]
-            configured = risk["_launch_flags"]
         if risk["rule"] in ("configured_program", "saved_approval"):
             lead += launch_links.get(risk["entry"], "")
         warnings = mcp_warnings.get(risk["entry"], ()) if risk["rule"] == "configured_program" else ()
         details, step = mcp_warning_details(warnings, report, step)
         lead = lead.strip()
-        footer = "" if number in compact_launches else (
-            f"*Rule {rule} · {kind} `{risk['entry']}`{finding_footer_value(kind, configured)}*")
-        if separate and risk["rule"] == PROJECT_LAUNCH.id:
-            footer = ""
-            if number == first_launch:
-                reference = f"[Rule]({url})" if url else f"Rule {rule}"
-                evidence = f"{how} {citations} ({report['incident_status']}). {reference}."
+        target = f"{HARNESS} finding {number}"
+        evidence, footer = finding_evidence(report, risk, kind, how, stories, target,
+                                           number in compact_launches, separate and risk["rule"] == PROJECT_LAUNCH.id, observation)
         if number > len(risks):
             option, _, explanation = lead.partition(". ")
             if explanation in explanations:
@@ -1392,7 +1372,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
         lead = titled_lead(title, lead)
         titles.append(title)
         blocks.append("\n\n".join([
-            f"### {HARNESS} finding {number}", *filter(None, (lead, evidence)),
+            f"### {target}", *filter(None, (lead, evidence)),
             *chalkbadger_data.finding_warning_lines(risk), *details, *filter(None, (step, footer))]))
     if summary is not None:
         heading = lines[0][2:]

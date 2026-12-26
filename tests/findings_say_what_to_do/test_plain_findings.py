@@ -181,7 +181,7 @@ class PlainFindingTests(ConfigCase):
         self.assertNotIn("### Finding ", run.stdout)
         self.assertNotIn("Look for a rules error", run.stdout)
 
-    # Why: #1300
+    # Why: #1300, #1620
     def test_each_finding_leads_with_its_meaning_then_incidents_next_step_and_trace_and_sources_close_the_report(self):
         args = ["--config", str(self.config(FIRST, "first.toml")), "--config", str(self.config(SECOND, "second.toml")),
                 "--rules", str(self.config(RULES, "selected.rules"))]
@@ -201,6 +201,15 @@ class PlainFindingTests(ConfigCase):
                 f"*Rule `{risk['rule']}` · {kind} `{risk['entry']}` = `{'; '.join(risk['configured_evidence'])}`*",
             ])
         found = [item.split("\n\n") for item in finding_items(markdown)]
+        first = {}
+        for number, paragraphs in enumerate(found, 1):
+            rule = paragraphs[-1].split("`")[1]
+            story = HOW[rule]
+            target = first.setdefault(story, number)
+            if target != number:
+                reference = f"See [Finding {target}](#finding-{target})."
+                self.assertTrue(paragraphs[1].startswith(f"*How it has gone wrong:* {reference} "))
+                paragraphs[1] = paragraphs[1].replace(reference, story, 1)
         self.assertCountEqual([paragraphs[:2] + paragraphs[-1:] for paragraphs in found], expected)
         for paragraphs in found:
             self.assertTrue(paragraphs[2].startswith("*What to do:*"), paragraphs[2])
