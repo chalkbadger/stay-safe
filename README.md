@@ -31,6 +31,7 @@ Each claim says what you see, and links the tests that show it.
 - [Run a scan](contracts/claims.md#run-a-scan) without an agent, for one agent or both, and leave your settings unchanged.
 - [Read the report](contracts/claims.md#read-the-report): each warning's cause, what to do about it, and what still needs checking.
 - [Check specific settings](contracts/claims.md#check-specific-settings): credentials, what Claude Code can do without asking, the sandbox, hooks, plugins and MCP servers, and Codex settings it won't load.
+- [Find places in a project that start an agent without permission prompts](contracts/claims.md#see_project_launches_with_checks_off-i-see-where-project-scripts-request-agent-launches-with-checks-off): hooks, project instructions, VS Code tasks, Git hooks, npm scripts and scheduled jobs, for Claude Code, Codex and Gemini CLI.
 - [Share and verify a report](contracts/claims.md#share-and-verify-a-report) without exposing secrets, and reproduce it.
 - [Follow agent releases](contracts/claims.md#for-maintainers-follow-agent-releases) that change what the report says.
 - [Contribute incidents](contracts/claims.md#for-maintainers-contribute-incidents) without renumbering.
