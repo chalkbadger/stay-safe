@@ -2201,7 +2201,7 @@ OVERVIEW_LABELS = {
 
 
 def overview_label(risk, title, *, cloud=False, separate=False):
-    if separate and risk.get("_alias_repair"):
+    if separate and (risk.get("_alias_repair") or risk.get("_compact_bypass")):
         return " and ".join(sorted(launch_tools(risk)))
     if title == risk.get("_launch_compact_heading"):
         return title[:title.index("`", 1) + 1]
@@ -2516,13 +2516,12 @@ def launch_access_markdown(reports):
     from .claude_report_opening import finding_target
 
     links = {}
-    access = LAUNCH_ACCESS
+    compact = False
     for report in reports:
         claude = report["harness"] == "Claude Code"
         risks, _ = group_mcp_warnings(ordered(report["risks"]))
         risks, _ = group_markdown_launches(risks)
-        if has_gemini_alias_row(risks):
-            access = "Each agent’s account and settings govern access."
+        compact = compact or any(risk.get("_compact_bypass") for risk in risks)
         for number, risk in enumerate(risks, 1):
             if risk["rule"] in ("environment_credentials", "environment_inheritance", LEGACY_CREDENTIAL_READS.id,
                                 PROFILE_CREDENTIAL_READS.id):
@@ -2532,7 +2531,10 @@ def launch_access_markdown(reports):
         if report.get("mcp_server_tests"):
             links.setdefault("MCP servers", "claude-code-setup" if claude else "your-setup")
     related = " and ".join(f"[{label}](#{target})" for label, target in links.items())
-    context = access + (f" See {related} in this scan." if related else "")
+    if compact:
+        context = "Launched agents’ accounts and settings set access." + (f" See {related}." if related else "")
+    else:
+        context = LAUNCH_ACCESS + (f" See {related} in this scan." if related else "")
     if any("_launch_targets" in risk and "Gemini CLI" in launch_tools(risk)
            for report in reports for risk in report["risks"]):
         url = source_link(reports[0]["provenance"]["source_revision"], "docs/rules.md#gemini-yolo")
@@ -2593,11 +2595,14 @@ def group_markdown_launches(risks):
                 continue
         visible.append(risk)
     visible.sort(key=lambda risk: (PLACE[risk["rule"]], bool(risk.get("_scheduled_launch")), "_launch_row" in risk))
+    recipes = [(index, risk) for index, risk in enumerate(visible) if risk["entry"].startswith("project-Makefile:")]
+    if any(risk.get("_alias_repair") and "Gemini CLI" in launch_tools(risk) for _, risk in recipes):
+        for index, risk in recipes:
+            if risk.get("_claude_launch") and launch_tools(risk) == {"Claude Code"}:
+                heading = f"{risk['_launch_location']} requests Claude Code's bypass mode."
+                visible[index] = dict(risk, _compact_bypass=True, _launch_heading=heading)
+                break
     return visible, grouped
-
-
-def has_gemini_alias_row(risks):
-    return any(risk.get("_alias_repair") and "Gemini CLI" in launch_tools(risk) for risk in risks)
 
 
 def separate_launch_rows(risks):
@@ -2654,11 +2659,10 @@ def launch_markdown(risk, number, first, target, risks, grouped, *, shared_bypas
         bypass_guide = next((index for index, other in enumerate(previous, 1) if other.get("_claude_launch")), number)
         if bypass_guide != number:
             advice = advice.removesuffix(f" {CLAUDE_BYPASS_CONTROL}")
-    if number == first and has_gemini_alias_row(risks):
-        how = "Commands ran outside the parent’s checks."
-        step = advice
-    else:
-        step = f"*What to do:* {advice}"
+        elif risk.get("_compact_bypass"):
+            advice = (advice.removesuffix(CLAUDE_BYPASS_CONTROL)
+                      + 'Admins can set `permissions.disableBypassPermissionsMode` to `"disable"` in managed settings.')
+    step = f"*What to do:* {advice}"
     if first != number:
         link = "launch guidance" if launch_tools(risk) == launch_tools(risks[first - 1]) else "Shared incident"
         step += f" See [{link}](#{target(first)})."
