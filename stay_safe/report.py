@@ -2355,7 +2355,13 @@ def launch_access_markdown(reports):
         if report.get("mcp_server_tests"):
             links.setdefault("MCP servers", "claude-code-setup" if claude else "your-setup")
     related = " and ".join(f"[{label}](#{target})" for label, target in links.items())
-    return LAUNCH_ACCESS + (f" See {related} in this scan." if related else "")
+    context = LAUNCH_ACCESS + (f" See {related} in this scan." if related else "")
+    if any(("Gemini CLI", "--yolo") in risk.get("_launch_targets", ())
+           for report in reports for risk in report["risks"]):
+        url = source_link(reports[0]["provenance"]["source_revision"], "docs/rules.md#gemini-yolo")
+        admins = f"[Gemini CLI admins]({url})" if url else "Gemini CLI admins"
+        context += f"\n- {admins} can set `security.disableYoloMode` to `true` in system settings."
+    return context
 
 
 def launch_source_links(risks, target, grouped=()):

@@ -12,7 +12,13 @@ from tests.support import ConfigCase, ROOT
 REPO = 'https://github.com/chalkbadger/stay-safe'
 REVISION = '1234567890abcdef1234567890abcdef12345678'
 CODEX = '/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/'
+GEMINI = '/google-gemini/gemini-cli/blob/v0.74.1/'
 NOTES = {
+    'project_checks_off_launch': {'rules': [], 'incidents': [], 'external': [
+        (GEMINI + 'docs/reference/configuration.md', 'L52-L61'),
+        (GEMINI + 'docs/reference/configuration.md', 'L1944-L1948'),
+        (GEMINI + 'packages/cli/src/config/config.ts', 'L777-L789'),
+        (GEMINI + 'packages/cli/src/config/config.ts', 'L816-L830')]},
     'claude_code_release_advisory': {'rules': [], 'incidents': [], 'external': [
         ('/anthropics/claude-code/security/advisories/GHSA-5j29-h97v-84ch', '')]},
     'workspace_write_without_prompts': {'rules': [], 'incidents': [], 'external': [

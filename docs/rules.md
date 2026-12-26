@@ -200,8 +200,19 @@ The warning covers `auto` and `bypassPermissions`, including when eligible sessi
 
 - Settings: [Claude Code launch options](../harnesses/claude-code.md#session-start-up-flags), [project launch checks](../contracts/claims.md#see_project_launches_with_checks_off-i-see-where-project-scripts-request-agent-launches-with-checks-off)
 - Incidents: [monitor-1b7b58](../incidents/monitor-1b7b58.md)
+- Citations support: The incident illustrates the risk of a launch with checks off. The Gemini CLI sources below describe the administrator control.
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+project_checks_off_launch+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+project_checks_off_launch)
+
+### Gemini YOLO
+
+Remove `--yolo` at the reported location and scan again. To block YOLO mode in Gemini CLI v0.74.1,
+an administrator can set [`security.disableYoloMode` to `true`](https://github.com/google-gemini/gemini-cli/blob/v0.74.1/docs/reference/configuration.md#L1944-L1948)
+in the [system settings override file](https://github.com/google-gemini/gemini-cli/blob/v0.74.1/docs/reference/configuration.md#L52-L61).
+This applies on restart to launches that load that file. `GEMINI_CLI_SYSTEM_SETTINGS_PATH` can change its location.
+When [`--yolo` selects YOLO mode](https://github.com/google-gemini/gemini-cli/blob/v0.74.1/packages/cli/src/config/config.ts#L777-L789),
+[the startup check rejects that mode](https://github.com/google-gemini/gemini-cli/blob/v0.74.1/packages/cli/src/config/config.ts#L816-L830)
+with the setting enabled. Stay Safe does not check the installed version or policy.
 
 ## project_auto_memory_directory
 
