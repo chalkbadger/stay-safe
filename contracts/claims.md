@@ -515,7 +515,7 @@ Tests: [test_claude_settings.py](../tests/see_every_connection_and_setting/test_
 - When I put non-list values in the sandbox filesystem path fields, Not checked asks for a list of paths once per affected field and the scan exits 2. <!-- test_claude_settings.py::test_sandbox_filesystem_non_lists_get_one_gap_per_field -->
 - When my `denyWrite` is malformed, a broad directory in `allowWrite` still appears with its value withheld and its finding intact. <!-- test_claude_settings.py::test_malformed_deny_write_keeps_the_broad_allow_write_result -->
 - A non-text allow entry is reported by rule number, and valid rules keep their findings. <!-- test_claude_settings.py::test_allow_list_reports_non_text_positions_and_keeps_valid_rules -->
-- Allowing `Read`, `Write` or `Edit` names those tools as examples under "Not checked". <!-- test_claude_settings.py::test_file_tool_allowances_are_named_under_not_checked -->
+- Bare `Read`, bare `Edit` and a scoped `Write` allow appear by tool and position under Not checked. <!-- test_claude_settings.py::test_file_tool_allowances_are_named_under_not_checked -->
 - Several malformed allow rules are listed in order, with one repair step per file. <!-- test_claude_settings.py::test_malformed_allow_rules_have_ordered_positions_and_one_repair_per_file -->
 - An unrecognized ask rule on its own is named by number without a finding. <!-- test_claude_settings.py::test_unrecognized_ask_rules_are_named_by_number_without_a_finding -->
 - When I ask before `git reset --hard` or deny `git clean`, Not checked warns in Markdown, JSON and SARIF that my rule can miss another spelling of the command. <!-- test_claude_settings.py::test_destructive_git_rules_get_a_command_spelling_caveat_in_three_formats -->
@@ -1241,8 +1241,12 @@ Tests: [test_account_links.py](../tests/understand_inspection_limits/test_accoun
 - Removing only the App's reviewer leaves the `apps._default` reviewer under "Not checked". <!-- test_status.py::test_removing_an_app_reviewer_can_leave_the_default_reviewer_in_place -->
 
 ### Guidance for Codex inspection gaps
-Tests: [test_codex_gap_guidance.py](../tests/understand_inspection_limits/test_codex_gap_guidance.py)
+Tests: [test_codex_gap_guidance.py](../tests/understand_inspection_limits/test_codex_gap_guidance.py), [test_mcp_filter_gaps.py](../tests/understand_inspection_limits/test_mcp_filter_gaps.py)
 
+- In Markdown and JSON I see one tool availability gap per MCP server with a malformed filter, with one shared repair in Markdown. <!-- test_mcp_filter_gaps.py::test_each_bad_filter_pair_names_its_server_once_with_one_shared_repair -->
+- When I select two files, Markdown and JSON identify the source file for each server with a malformed tool filter. <!-- test_mcp_filter_gaps.py::test_grouped_filter_gaps_keep_servers_under_their_own_file -->
+- When my server name is private, I see its table number in the Markdown and JSON tool filter gap while its name and malformed value stay hidden. <!-- test_mcp_filter_gaps.py::test_private_server_uses_table_number_and_filter_gap_clears_on_rescan -->
+- When I fix the list and rescan, the server's tool filter gap clears in Markdown and JSON. <!-- test_mcp_filter_gaps.py::test_fixing_the_named_server_clears_the_gap_on_rescan -->
 - I see a specific action for each inspection gap from the Codex settings reader. <!-- test_codex_gap_guidance.py::test_codex_reader_gaps_get_guidance -->
 - When a system MCP requirement uses a regex matcher, the Markdown report names the server and tells me what to check with my administrator. <!-- test_codex_gap_guidance.py::test_regex_matcher_gap_names_the_server_and_gives_a_next_step -->
 
@@ -1395,6 +1399,24 @@ Tests: [test_saved_credentials.py](../tests/see_where_commands_reach_credentials
 - `["/bin/bash", "-lc", "<command>"]` gets a note that any secrets in it are in plain text. <!-- test_saved_credentials.py::test_a_saved_whole_shell_command_says_secrets_in_it_are_in_the_file_and_how_to_remove_them -->
 - Prefixes like `bash -c` alone, or `fish -c make`, get no whole-command note. <!-- test_saved_credentials.py::test_only_a_shell_with_c_or_lc_and_one_command_string_counts_as_a_whole_shell_command -->
 - An empty or spaces-only command string gets no whole-command note. <!-- test_saved_credentials.py::test_an_empty_or_spaces_only_command_string_gets_no_whole_command_note -->
+
+### Claude Code file rules covering credential locations
+Tests: [test_file_allows.py](../tests/see_where_commands_reach_credentials/test_file_allows.py)
+
+- Supported file rules show the tool and credential location in the settings catalog. <!-- test_file_allows.py::test_supported_paths_keep_only_tool_and_location_in_the_catalog -->
+- Markdown, JSON and SARIF identify the numbered grants without showing their path arguments. <!-- test_file_allows.py::test_numbered_grants_share_one_fix_and_withhold_paths -->
+- The Markdown finding gives one fix for the listed grants. <!-- test_file_allows.py::test_numbered_grants_share_one_fix_and_withhold_paths -->
+- Removing those grants clears the finding on rescan. <!-- test_file_allows.py::test_the_same_file_clears_after_removing_the_grants -->
+- Project file grants share a finding in the file access group. <!-- test_file_allows.py::test_mixed_project_keeps_one_file_fix_and_one_trust_explanation -->
+- A matching ask or deny takes the covered grant out of the catalog. <!-- test_file_allows.py::test_a_matching_block_removes_only_its_own_grant_from_the_catalog -->
+- A narrower `.env` block leaves the broader grant visible. <!-- test_file_allows.py::test_env_block_must_cover_the_grants_anchor_and_depth -->
+- A Read ask leaves the Edit and Write grants on SSH visible. <!-- test_file_allows.py::test_read_ask_leaves_edit_and_write_grants -->
+- A partial block leaves the uncovered SSH finding. <!-- test_file_allows.py::test_only_the_uncovered_location_survives_a_partial_block -->
+- An Edit rule can cover a bare Write allowance, while a path-specific Write allowance gives no finding. <!-- test_file_allows.py::test_edit_rules_cover_write_but_path_specific_write_rules_do_not_match -->
+- A user Read deny covers project edits in discovery and leaves a separately selected snapshot alone. <!-- test_file_allows.py::test_a_user_read_deny_covers_project_edits_only_in_discovery -->
+- An unresolved allow or ask names its position under Not checked. <!-- test_file_allows.py::test_unresolved_file_rules_keep_their_positions -->
+- Without a known version, the Write finding names the Read deny version condition. <!-- test_file_allows.py::test_unknown_write_version_keeps_the_grant_and_names_the_read_deny -->
+- With a native launcher, a matching Read deny removes SSH from the Write finding at 2.1.228. <!-- test_file_allows.py::test_native_release_resolves_the_read_deny_for_write -->
 
 ### Credentials in Claude Code's `env` setting
 Tests: [test_env_credentials.py](../tests/see_where_commands_reach_credentials/test_env_credentials.py)

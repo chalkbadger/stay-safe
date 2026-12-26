@@ -121,9 +121,8 @@ PLAIN = {
     "A tool allow/deny list contains a name that cannot be included in a shareable report.":
         "**Not shown: a tool name in an allow or deny list.** A name in `enabled_tools` or `disabled_tools` looks "
         "like it could be private, so it's left out of this report.",
-    "A tool allow/deny list is invalid; tool availability is unknown.":
-        "**Not checked: which tools are available.** An `enabled_tools` or `disabled_tools` list isn't a list of "
-        "names, so stay-safe can't tell which tools Codex can use.",
+    "MCP server broken has an invalid tool list. Tool availability is unknown.":
+        "**Not checked: tool availability.** MCP server `broken` has an invalid tool list.",
     "An MCP transport is missing, conflicting or invalid.":
         "**Not checked: how an MCP server connects.** An MCP server needs either a `command` or a `url`; this one "
         "has neither, both, or an invalid one, so stay-safe can't tell how it connects.",
@@ -304,7 +303,7 @@ STEPS = {
         "Set it to `\"auto\"`, `\"prompt\"`, `\"writes\"` or `\"approve\"`; use `\"prompt\"` to request approval.",
     "A tool allow/deny list contains a name that cannot be included in a shareable report.":
         "Review the full list in your config file yourself.",
-    "A tool allow/deny list is invalid; tool availability is unknown.":
+    "MCP server broken has an invalid tool list. Tool availability is unknown.":
         "Make `enabled_tools` and `disabled_tools` lists of tool names.",
     "An MCP transport is missing, conflicting or invalid.": "Give the server either a `command` or a `url`, not both.",
     "An MCP header-helper command is invalid; its value was withheld.":

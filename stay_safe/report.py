@@ -16,7 +16,7 @@ from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEW
                     INLINE_HTTP_HEADERS, INLINE_MCP_VALUES, INLINE_PROFILE_OVERRIDE,
                     AUTO_REVIEW_VALUES, CLI_REVIEWER_DEFAULT, INVALID_REVIEWER,
                     NETWORK_TABLES, NO_APPROVAL_REQUESTS, PLUGINS_REQUIREMENT, PROJECT_INHERIT_UNSET, REVIEWERS,
-                    INVALID_APPROVAL, INVALID_BOOLEAN, INVALID_MCP_MAP, INVALID_MODEL_PROVIDER, INVALID_PROFILE_SELECTOR,
+                    INVALID_APPROVAL, INVALID_BOOLEAN, INVALID_MCP_MAP, INVALID_TOOL_FILTER, INVALID_MODEL_PROVIDER, INVALID_PROFILE_SELECTOR,
                     INVALID_PROVIDER_BASE_URL, BEDROCK_FIELD_REJECTED, PROVIDER_AWS_REJECTED, PROVIDER_FIELDS_CONFLICT,
                     LEGACY_PROFILE_SELECTOR, LEGACY_PROFILE_TABLES, MCP_HTTP_AUTH_FIELDS, MCP_LAUNCH_ENVIRONMENT,
                     MCP_REQUIREMENT, MCP_REQUIREMENT_OFF, MCP_STDIO_FIELDS,
@@ -1258,10 +1258,6 @@ GAPS = {
         "**Not shown: a tool name in an allow or deny list.** A name in `enabled_tools` or `disabled_tools` looks "
         "like it could be private, so it's left out of this report.",
         "Review the full list in your config file yourself."),
-    "A tool allow/deny list is invalid; tool availability is unknown.": (
-        "**Not checked: which tools are available.** An `enabled_tools` or `disabled_tools` list isn't a list of "
-        "names, so stay-safe can't tell which tools Codex can use.",
-        "Make `enabled_tools` and `disabled_tools` lists of tool names."),
     "An MCP transport is missing, conflicting or invalid.": (
         "**Not checked: how an MCP server connects.** An MCP server needs either a `command` or a `url`; this one "
         "has neither, both, or an invalid one, so stay-safe can't tell how it connects.",
@@ -1756,6 +1752,16 @@ def profile_recipe_link(number):
     return f"[profile in {target}](#{anchor(target)})"
 
 
+FILTER_REPAIR = "Make `enabled_tools` and `disabled_tools` lists of tool names."
+
+
+def filter_location(message):
+    pattern = re.escape(INVALID_TOOL_FILTER).replace(r"\{label\}", r"([\w.-]+|table \d+ \(name withheld\))")
+    match = re.fullmatch(pattern, message)
+    if match:
+        return match[1] if match[1].endswith("(name withheld)") else f"`{match[1]}`"
+
+
 def gap(text, absent, files, contexts=None, profile_findings=None):
     if text.startswith(PROJECT_UNREAD.partition("{}")[0]):
         return f"**Not checked: {text}**"
@@ -1767,6 +1773,9 @@ def gap(text, absent, files, contexts=None, profile_findings=None):
         source, message = None, text
     if source in absent and message in ABSENT:
         lead, step = ABSENT[message]
+    elif location := filter_location(message):
+        lead = f"**Not checked: tool availability.** MCP server {location} has an invalid tool list."
+        step = FILTER_REPAIR
     elif message.startswith(WORKSPACE_HOME):
         positions = message[len(WORKSPACE_HOME):]
         noun, verb = ("entries", "list") if "," in positions else ("entry", "lists")
@@ -1806,6 +1815,27 @@ def gap(text, absent, files, contexts=None, profile_findings=None):
         lead, step = UNKNOWN_GAP[0].format(cell(message)), UNKNOWN_GAP[1]
     file = gap_file(source, message, files) if source else None
     return f"{lead}\n\n*What to do:* {step}" + (f"\n\n*File `{file}`*" if file else "")
+
+
+def gap_blocks(gaps, absent, files, contexts, profile_findings):
+    filters = {}
+    for text in gaps:
+        source, _, message = text.partition(": ")
+        if location := filter_location(message):
+            filters[text] = (source, location)
+    first = next(iter(filters), None)
+    for text in gaps:
+        if len(filters) < 2 or text not in filters:
+            yield gap(text, absent, files, contexts, profile_findings)
+        elif text == first:
+            lines = ["**Not checked: tool availability.** These MCP servers have invalid tool lists."]
+            previous = None
+            for source, label in filters.values():
+                if source != previous:
+                    lines.extend(["", f"*File `{files.get(source, source)}`*", ""])
+                    previous = source
+                lines.append(f"- {label}")
+            yield "\n".join(lines) + f"\n\n*What to do:* {FILTER_REPAIR}"
 
 
 def gap_file(source, message, files):
@@ -2028,7 +2058,7 @@ GROUPS = (
       PROJECT_LAUNCH.id,
       "project_auto_memory_directory", FORKED_SKILL_HOOKS.id,
       "auto_mode_peer_messages",
-      "sandbox_docker_socket", "sandbox_unix_socket", "sandbox_excluded_commands", "sandbox_broad_writes", "saved_approval", "sandbox_fallback",
+      "sandbox_docker_socket", "sandbox_unix_socket", "sandbox_excluded_commands", "sandbox_broad_writes", "saved_approval", "file_grant", "sandbox_fallback",
       "sandbox_shell_prefix", "writable_managed_settings", "user_writable_managed_settings", "legacy_windows_managed_settings",
       "broad_workspace_trust")),
     ("Network access, credentials, and connected tools",
@@ -2724,7 +2754,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
     lines += [f"## Not checked ({len(gaps)})", ""]
     if gaps:
         lines += [NOT_CHECKED, ""]
-        lines += ["\n\n---\n\n".join(gap(text, absent, files, contexts, profile_findings) for text in gaps), ""]
+        lines += ["\n\n---\n\n".join(gap_blocks(gaps, absent, files, contexts, profile_findings)), ""]
     elif problems:
         lines += ["No other checks are outstanding.", ""]
     else:
@@ -2936,7 +2966,7 @@ def sarif_run(report):
             fields += ("advice",)
         else:
             fields = ("workspace_trust", *fields)
-        if risk.get("_gemini_hook_signature") or risk.get("_include_mode_advice"):
+        if rule == "file_grant" or risk.get("_gemini_hook_signature") or risk.get("_include_mode_advice"):
             fields += ("advice",)
         if risk["entry"] in report.get("_hooks", {}):
             fields += ("check", "_hook_ask_advice")

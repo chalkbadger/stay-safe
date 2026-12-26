@@ -44,7 +44,7 @@ CASES = {
                                           ["An MCP header-helper command is invalid; its value was withheld."], {"mcp_servers.target": TARGET_HTTP},
                                           [("self_described_tools", "mcp_servers.target")]),
     "mcp_servers.*.enabled_tools": ({}, '[mcp_servers.target]\nurl="https://example.com"\nenabled_tools="search"\n',
-                                    ["A tool allow/deny list is invalid; tool availability is unknown."],
+                                    ["MCP server target has an invalid tool list. Tool availability is unknown."],
                                     {"mcp_servers.target": TARGET_HTTP, "mcp_servers.target.enabled_tools": None}, []),
     "mcp_servers.*.default_tools_approval_mode": ({}, '[mcp_servers.target]\nurl="https://example.com"\ndefault_tools_approval_mode="yes"\n',
                                                   ["A tool approval mode is unsupported or invalid; its value was withheld."], {"mcp_servers.target": ["configured enabled", "HTTP; endpoint withheld"]}, []),

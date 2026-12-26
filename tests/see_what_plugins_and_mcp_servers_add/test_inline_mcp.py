@@ -77,7 +77,7 @@ class InlineMcpTests(ConfigCase):
         bad = BASE + '[mcp_servers.bad]\ncommand="private"\nenv={KEY="private"}\n'
         good = '\n[mcp_servers.good]\n' + STDIO + 'env={KEY="private"}\n'
         for field, error in (('default_tools_approval_mode="broken"', "A tool approval mode is unsupported or invalid; its value was withheld."),
-                             ('enabled_tools="broken"', "A tool allow/deny list is invalid; tool availability is unknown."),
+                             ('enabled_tools="broken"', "MCP server bad has an invalid tool list. Tool availability is unknown."),
                              ('tools.read.approval_mode="broken"', "A per-tool approval mode is unsupported or invalid; its value was withheld.")):
             with self.subTest(field=field):
                 report = inspect([self.config(bad + field + good)])

@@ -236,7 +236,7 @@ class McpAllowRules(ConfigCase):
         self.assertEqual(run.returncode, 2, run.stderr)
         self.assertEqual(run.stderr, closing_line(run.stdout))
 
-    # Why: #727
+    # Why: #727, #1502
     def test_the_coverage_gap_goes_only_when_every_allow_rule_is_read(self):
         report, risks, text = self.scan({"allow": ["mcp__stripe__*", "mcp__github__get_issue", "mcp__github"]})
         self.assertEqual((len(risks), report["inspection_gaps"]), (3, []))
@@ -245,8 +245,13 @@ class McpAllowRules(ConfigCase):
                       "mcp__", "mcp__github__", "mcp__a__b__c"):
             with self.subTest(other=other):
                 report, risks, text = self.scan({"allow": ["mcp__stripe__*", other]})
-                self.assertEqual((len(risks), report["inspection_gaps"]), (1, [GAP]))
-                self.assertIn("Not checked: some allow rules", text)
+                if other == "Read":
+                    gap = "Rule 2 in permissions.allow was not checked (Read)."
+                    self.assertEqual((len(risks), report["inspection_gaps"]), (1, ["settings-1: " + gap]))
+                    self.assertIn("**Not checked:** " + gap, text)
+                else:
+                    self.assertEqual((len(risks), report["inspection_gaps"]), (1, [GAP]))
+                    self.assertIn("Not checked: some allow rules", text)
 
     # Why: #727
     def test_my_story_narrowing_to_read_only_tools_lists_each_tool(self):
