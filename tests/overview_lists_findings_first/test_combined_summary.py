@@ -49,13 +49,14 @@ class CombinedSummaryTests(OverviewCase):
     # Why: #1510
     def test_terminal_separates_startup_flags_from_numbered_findings_and_clears_on_rescan(self):
         settings = self.config('{"permissions":{"defaultMode":"default","allow":["Bash(*)"]}}', "settings.json")
+        codex = self.report(QUIET.replace('sandbox_mode = "read-only"\n', ""))
         flags = [b"--dangerously-skip-permissions", b"--allow-dangerously-skip-permissions", b"private-argument-1510"]
         for options in (flags, []):
             with self.subTest(startup=bool(options)), patch.dict(os.environ, {"CLAUDECODE": "1"}), \
                     patch("stay_safe.claude_startup.running_options", return_value=options), \
                     patch("stay_safe.claude_startup.live_mode", return_value=None):
                 claude = claude_report.inspect([settings], discovered=True)
-                text = render_all([(self.report(QUIET), {}), (claude, {})], "plain")
+                text = render_all([(codex, {}), (claude, {})], "plain")
                 self.assertNotIn("private-argument-1510", text)
                 opening = text.partition("Codex configuration diagnostic")[0]
                 session = ", 2 start-up flags" if options else ""
@@ -63,3 +64,12 @@ class CombinedSummaryTests(OverviewCase):
                     "• Codex — 0 findings.",
                     f"• Claude Code — 1 finding{session}. Any Bash command can run without asking when allow rule 1 applies.",
                 ])
+
+    # Why: #1510
+    def test_unassessed_claude_links_to_its_gap_beside_the_codex_credential_warning(self):
+        claude = claude_report.inspect([], discovered=True, gaps=["Settings unavailable."])
+        html = render_all([(self.report(QUIET), {}), (claude, {})], "html")
+        opening = html.partition("<h1")[0]
+        self.assertIn("1 finding. Your configured sandbox mode allows reads of credential files.", opening)
+        self.assertIn('<a href="#claude-code-not-assessed">Claude Code</a> — not assessed.', opening)
+        self.assertIn('<h1 id="claude-code-not-assessed">Claude Code: not assessed.</h1>', html)
