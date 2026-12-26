@@ -352,6 +352,8 @@ RULES = (
     PEERS,
     HOSTS,
     CREDENTIALS,
+    Rule("file_grant", "Configured file rules cover credential locations.", ("I30",),
+         "Remove or narrow the listed rules in `permissions.allow` and scan again."),
     MODEL_GATEWAY,
     SOCKETS,
     UNIX_SOCKET,

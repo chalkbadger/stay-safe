@@ -266,8 +266,10 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         coverage.unread = coverage.switch = "the Claude Code home"
     mcp_names = {claude.mcp_tool_name(entry["facts"]["mcp_toggle_name"])
                  for entry in entries if entry["kind"] == "MCP server"}
+    version, launcher_scope, launcher_risks = claude_launcher.inspect() if check_launcher else (None, {}, [])
+    release = claude_launcher.release_key(version) if version else None
     if discovered:
-        claude.file_grants(permission_readers.values())
+        claude.file_grants(permission_readers.values(), release)
     for source, reader in permission_readers.items():
         if not discovered:
             claude.file_grants([reader])
@@ -449,8 +451,6 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     for entry in entries:
         if tool := entry["facts"].get("usage_ask"):
             usage_asks.setdefault(entry["source"], set()).add(tool)
-    version, launcher_scope, launcher_risks = claude_launcher.inspect() if check_launcher else (None, {}, [])
-    release = claude_launcher.release_key(version) if version else None
     sandbox_unset = any(gap.endswith(": " + AUTO_APPROVAL_UNSET) for gap in gaps)
     sandbox_default_noted = version is not None and sandbox_unset
     for index, item in enumerate(gaps):
@@ -511,6 +511,18 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             continue
         if risk["rule"] == MCP_READ_ONLY_WARNING.id:
             risk["interpretation_source"] = source_link(revision, MCP_READ_ONLY_CATALOG)
+            continue
+        if risk["rule"] == "file_grant":
+            risk["related_entries"] = entry["facts"]["related_entries"]
+            lines = []
+            for identifier in (risk["entry"], *risk["related_entries"]):
+                grant = by_id[identifier]
+                tool, *locations = grant["observations"]
+                lines.append(f"`{identifier}` — {tool.removeprefix('tool: ')} covers {series(locations, ' and ')}.")
+                if grant["facts"]["write_version"]:
+                    lines.append("A matching Read deny also blocks Write from Claude Code v2.1.228.")
+            risk["title"] = risk["explanation"]
+            risk["explanation"] = " ".join(lines)
             continue
         if risk["rule"] == CREDENTIALS.id:
             risk["explanation"], risk["advice"] = env_messages(

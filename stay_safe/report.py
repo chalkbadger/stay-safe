@@ -2032,7 +2032,7 @@ GROUPS = (
       "are about network access, credentials, or connected tools"),
      ("destructive_tools", "network_access", "sandbox_allowed_domains", "unenforced_network_instruction",
       "auto_mode_sandbox_hosts", "environment_inheritance",
-      "environment_credentials", "model_gateway", "automatic_tools", "approved_mcp_tools", "computer_use",
+      "environment_credentials", "file_grant", "model_gateway", "automatic_tools", "approved_mcp_tools", "computer_use",
       "startup_connection",
       "inline_bearer_token", KUBERNETES_MCP.id, MCP_READ_ONLY_WARNING.id, MCP_PACKAGE_ADVISORY.id)),
     ("Something else has to be tampered with first",
@@ -2932,7 +2932,7 @@ def sarif_run(report):
             fields += ("advice",)
         else:
             fields = ("workspace_trust", *fields)
-        if risk.get("_gemini_hook_signature") or risk.get("_include_mode_advice"):
+        if rule == "file_grant" or risk.get("_gemini_hook_signature") or risk.get("_include_mode_advice"):
             fields += ("advice",)
         if risk["entry"] in report.get("_hooks", {}):
             fields += ("check", "_hook_ask_advice")

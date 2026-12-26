@@ -1419,7 +1419,7 @@ def credential_paths(tool, spec, scope, *, allow=False):
     return (spec,) if spec in CREDENTIAL_PATHS else ()
 
 
-def file_grants(readers):
+def file_grants(readers, release=None):
     grants = {(tool, path) for reader in readers for _, tool, paths in reader.file_allows for path in paths}
     blocks = set()
     version_checks = set()
@@ -1430,21 +1430,31 @@ def file_grants(readers):
                 matches.add(("Write", path))
             if tool == "Read" and key == "deny":
                 matches.add(("Edit", path))
-                version_checks.add(path)
+                if release is None:
+                    version_checks.add(path)
+                elif release >= (2, 1, 228):
+                    matches.add(("Write", path))
             if path in CREDENTIAL_LOCATIONS:
                 matches = {(name, target) for name, _ in matches for target, location in CREDENTIAL_PATHS.items()
                            if location == CREDENTIAL_LOCATIONS[path]}
             blocks.update(matches)
-            if matches & grants and not (tool == "Read" and key == "deny" and ("Write", path) in grants):
+            read_write = tool == "Read" and key == "deny" and ("Write", path) in grants
+            if read_write and release is None:
+                reader.gap(f"Rule {position} in permissions.deny needs a version check for Write.")
+            if matches & grants or read_write:
                 reader.checked_rules.add((key, position))
     for reader in readers:
+        group = []
         for number, tool, paths in reader.file_allows:
             remaining = [path for path in paths if (tool, path) not in blocks]
             if remaining:
                 locations = [CREDENTIAL_PATHS[path] for path in remaining]
                 version = tool == "Write" and bool(version_checks.intersection(remaining))
                 reader.add(["permissions", "allow", str(number)], "allow rule", [f"tool: {tool}", *locations],
-                           {"credential_file_grant": True, "write_version": version})
+                           {"write_version": version})
+                group.append(reader.entries[-1])
+        if group:
+            group[0]["facts"].update(file_grant=True, related_entries=[entry["id"] for entry in group[1:]])
 
 
 def edit_folder(spec, scope):

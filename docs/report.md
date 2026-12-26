@@ -199,6 +199,7 @@ out groups with no findings. The JSON report keeps its own order.
 | 3 | Network access, credentials, and connected tools | `auto_mode_sandbox_hosts` |
 | 3 | Network access, credentials, and connected tools | `environment_inheritance` |
 | 3 | Network access, credentials, and connected tools | `environment_credentials` |
+| 3 | Network access, credentials, and connected tools | `file_grant` |
 | 3 | Network access, credentials, and connected tools | `model_gateway` |
 | 3 | Network access, credentials, and connected tools | `automatic_tools` |
 | 3 | Network access, credentials, and connected tools | `approved_mcp_tools` |
