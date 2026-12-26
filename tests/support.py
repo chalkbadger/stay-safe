@@ -1,5 +1,5 @@
 from contextlib import contextmanager
-from functools import cache
+from functools import lru_cache
 import json
 import os
 from pathlib import Path
@@ -245,7 +245,11 @@ def fixture_pythonpath(source=ROOT):
     return os.pathsep.join(map(str, (ROOT / "tests" / "fixture_site", source)))
 
 
-@cache
+def hang_guard(seconds=10):
+    return seconds * 2 if sys.platform in ("darwin", "win32") else seconds
+
+
+@lru_cache(maxsize=None)
 def scan_bytecode_cache(module_name):
     cache_dir = tempfile.TemporaryDirectory(prefix=f"stay-safe-{module_name.rsplit('.', 1)[-1]}-")
     warm_scan_bytecode(ROOT, cache_dir.name)
@@ -256,18 +260,18 @@ def warm_scan_bytecode(checkout, cache_directory):
     warm_imports = "import sys; sys.path.append(sys.argv[1]); import unittest.mock; import stay_safe.cli"
     subprocess.run(
         [sys.executable, "-I", "-S", "-X", f"pycache_prefix={cache_directory}", "-c", warm_imports, str(checkout)],
-        cwd=cache_directory, check=True, timeout=60,
+        cwd=cache_directory, check=True, timeout=hang_guard(60),
     )
 
 
-@cache
+@lru_cache(maxsize=None)
 def checkout_bytecode_cache():
     directory = tempfile.TemporaryDirectory(prefix="stay-safe-checkout-bytecode-")
     warm_scan_bytecode(ROOT, directory.name)
     subprocess.run(
         [sys.executable, "-I", "-S", "-B", "-X", f"pycache_prefix={directory.name}",
          "-m", "compileall", "-q", "-f", "--invalidation-mode", "checked-hash", str(ROOT / "stay_safe")],
-        cwd=directory.name, check=True, timeout=60,
+        cwd=directory.name, check=True, timeout=hang_guard(60),
     )
     return directory
 
@@ -277,9 +281,6 @@ def cached_checkout_package(cache_directory, checkout):
     if checkout.drive.endswith(":"):
         path = path[len(checkout.drive):]
     return Path(cache_directory) / path.lstrip(os.sep) / "stay_safe"
-
-
-SCAN_TIMEOUT = 10
 
 
 def scan_can_fork(cwd, overrides):
@@ -297,7 +298,7 @@ def run_checkout(checkout, *args, cwd, env=None, user=None):
     python = [sys.executable, "-B"]
     if checkout == ROOT and user is None and scan_can_fork(cwd, overrides):
         from tests.scan_worker import scan
-        return scan([*python, "-m", "stay_safe", *args], cwd, environment, SCAN_TIMEOUT)
+        return scan([*python, "-m", "stay_safe", *args], cwd, environment, hang_guard())
     if user is None:
         directory = checkout_bytecode_cache().name
         package = cached_checkout_package(directory, checkout)
@@ -305,7 +306,7 @@ def run_checkout(checkout, *args, cwd, env=None, user=None):
             shutil.copytree(cached_checkout_package(directory, ROOT), package)
         python.extend(("-X", f"pycache_prefix={directory}"))
     return subprocess.run([*python, "-m", "stay_safe", *args], cwd=cwd,
-                          env=environment, user=user, text=True, capture_output=True, timeout=SCAN_TIMEOUT)
+                          env=environment, user=user, text=True, capture_output=True, timeout=hang_guard())
 
 
 def tree_state(*roots):
@@ -474,8 +475,8 @@ def run_home(home, *args, cwd=None, **env):
     environment = {"HOME": str(home), "PYTHONPATH": fixture_pythonpath(), **env}
     if scan_can_fork(cwd, env):
         from tests.scan_worker import scan
-        return scan(command, cwd, environment, SCAN_TIMEOUT)
-    return subprocess.run(command, cwd=cwd, env=environment, text=True, capture_output=True, timeout=SCAN_TIMEOUT)
+        return scan(command, cwd, environment, hang_guard())
+    return subprocess.run(command, cwd=cwd, env=environment, text=True, capture_output=True, timeout=hang_guard())
 
 
 def cached_installs(home, plugins):

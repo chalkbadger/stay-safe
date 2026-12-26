@@ -7,7 +7,7 @@ import tempfile
 import unittest
 
 from scripts import set_version
-from tests.support import ROOT
+from tests.support import ROOT, hang_guard
 
 BUNDLE = "stay_safe/stay-safe-v1.json"
 RUN_RELEASE_COMMAND = """
@@ -59,7 +59,7 @@ class ReleaseDataTests(unittest.TestCase):
         return subprocess.run(
             [sys.executable, "-B", "-c", RUN_RELEASE_COMMAND, str(self.root / "scripts/set_version.py"),
              str(download) if public is not None else "", self.version, "--with-data", *options],
-            cwd=ROOT, capture_output=True, text=True, timeout=10,
+            cwd=ROOT, capture_output=True, text=True, timeout=hang_guard(),
         )
 
     # Why: #1167

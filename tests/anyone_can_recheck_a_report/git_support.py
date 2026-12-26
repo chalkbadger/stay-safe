@@ -2,14 +2,14 @@ import shutil
 import subprocess
 import sys
 
-from tests.support import ConfigCase, ROOT
+from tests.support import ConfigCase, ROOT, hang_guard
 
 
 class GitCase(ConfigCase):
     def git(self, root, *args):
         return subprocess.check_output(["git", "-c", "user.name=Fixture", "-c",
                                         "user.email=fixture@example.invalid", "-c", "commit.gpgsign=false", *args],
-                                       cwd=root, text=True, stderr=subprocess.PIPE, timeout=60).strip()
+                                       cwd=root, text=True, stderr=subprocess.PIPE, timeout=hang_guard(60)).strip()
 
     def checkout(self, name="checkout"):
         target = self.root / name
@@ -30,4 +30,4 @@ class GitCase(ConfigCase):
 
     def run_cli(self, checkout, config, format_name="json"):
         return subprocess.run([sys.executable, "-B", "-m", "stay_safe", "--config", str(config), "--format", format_name],
-                              cwd=checkout, text=True, capture_output=True, timeout=10)
+                              cwd=checkout, text=True, capture_output=True, timeout=hang_guard())

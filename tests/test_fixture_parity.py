@@ -5,11 +5,11 @@ import shlex
 import subprocess
 import sys
 import tempfile
-import textwrap
 import unittest
 
 from stay_safe.claude_launcher import UNKNOWN
 from stay_safe.claude_report import WINDOWS_SANDBOX
+from tests.support import hang_guard
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -42,9 +42,7 @@ def fixture(windows):
 
 class FixtureParityTests(unittest.TestCase):
     def compare(self, linux, windows):
-        workflow = (ROOT / ".github/workflows/checks.yml").read_text(encoding="utf-8")
-        job = workflow.split("\n  fixture-parity:\n")[1].split("\n  old-python:")[0]
-        step = textwrap.dedent(job.split("        run: |\n")[1])
+        step = (ROOT / "scripts/compare_fixtures.sh").read_text(encoding="utf-8")
         with tempfile.TemporaryDirectory() as tmp:
             for name, (markdown, data) in zip(("linux", "windows"), (linux, windows)):
                 folder = Path(tmp) / "reports" / f"fixture-{name}"
@@ -53,7 +51,7 @@ class FixtureParityTests(unittest.TestCase):
                 (folder / "fixture.json").write_text(json.dumps(data), encoding="utf-8")
             return subprocess.run(["bash", "-e", "-c", step.replace("python3 ", shlex.quote(sys.executable) + " ")],
                                   cwd=tmp, env={**os.environ, "PYTHONPATH": str(ROOT)},
-                                  capture_output=True, timeout=15)
+                                  capture_output=True, timeout=hang_guard(15))
 
     # Why: #1587
     def test_expected_platform_reports_pass_and_both_diffs_run_on_shared_drift(self):

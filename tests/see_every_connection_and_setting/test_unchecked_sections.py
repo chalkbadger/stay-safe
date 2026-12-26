@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from stay_safe.codex import Reader
 from stay_safe.report import inspect
-from tests.support import ConfigCase, ROOT
+from tests.support import ConfigCase, ROOT, hang_guard
 
 
 BASE = {'approval_policy': 'on-request', 'sandbox_mode': 'read-only'}
@@ -93,7 +93,7 @@ trust_level = "untrusted"
         reports = {}
         for fmt in ('json', 'markdown'):
             run = subprocess.run([sys.executable, '-B', '-m', 'stay_safe', '--config', str(one), '--config', str(two),
-                                  '--format', fmt], cwd=ROOT, capture_output=True, text=True, timeout=10)
+                                  '--format', fmt], cwd=ROOT, capture_output=True, text=True, timeout=hang_guard())
             self.assertEqual(run.returncode, 2)
             reports[fmt] = run.stdout
             for private in ('private_arbitrary_key', 'private_nested_key', 'private_plugin', 'private_marketplace',

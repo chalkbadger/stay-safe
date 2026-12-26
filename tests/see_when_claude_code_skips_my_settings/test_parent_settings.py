@@ -5,7 +5,8 @@ import re
 import subprocess
 import sys
 
-from tests.support import ConfigCase, REPORT, agent_home, closing_line, copy_checkout, fixture_pythonpath, run_home
+from tests.support import (ConfigCase, REPORT, agent_home, closing_line, copy_checkout, fixture_pythonpath,
+                           run_home, hang_guard)
 
 
 SCAN = """
@@ -51,7 +52,7 @@ class ParentSettingsTests(ConfigCase):
                               cwd=folder, env={"HOME": str(self.home), "USERPROFILE": str(self.home),
                                                "PYTHONPATH": fixture_pythonpath(self.source),
                                                "UNCHECKED_SETTINGS": str(unchecked.resolve()) if unchecked else ""},
-                              capture_output=True, text=True, timeout=10)
+                              capture_output=True, text=True, timeout=hang_guard())
 
     def place(self, folder, *names):
         settings = folder / ".claude"

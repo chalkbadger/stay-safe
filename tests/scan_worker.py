@@ -37,10 +37,12 @@ class ScanWorker:
         self.encoding = locale.getpreferredencoding(False)
 
     def close(self):
+        from tests.support import hang_guard
+
         self.replies.close()
         self.connection.close()
         try:
-            self.process.wait(timeout=1)
+            self.process.wait(timeout=hang_guard(1))
         except subprocess.TimeoutExpired:
             self.kill()
         self.directory.cleanup()

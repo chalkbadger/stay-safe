@@ -7,6 +7,7 @@ import sys
 
 from tests.anyone_can_recheck_a_report.git_support import GitCase
 from tests.independent_incidents.test_incidents import FIRST, SECOND, entry
+from tests.support import hang_guard
 
 CITATION_GAP = "Committed incident citations are incomplete; source links are unavailable."
 NUMBERED = "incidents.md#i2-home-directory-added-to-a-delete-command"
@@ -144,7 +145,7 @@ class CatalogCase(GitCase):
         if pythonpath:
             env["PYTHONPATH"] = str(pythonpath)
         run = subprocess.run([sys.executable, "-B", "-c", DRIVER], input=json.dumps(plan), cwd=cwd, env=env,
-                             text=True, capture_output=True, timeout=600)
+                             text=True, capture_output=True, timeout=hang_guard(600))
         self.assertEqual((run.returncode, run.stderr), (0, ""))
         return json.loads(run.stdout)
 
