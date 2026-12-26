@@ -2615,7 +2615,7 @@ def launch_overview_note(grouped_launches, separate=False):
         locations = count(len(grouped_launches), "more launch location", "more launch locations")
         if all(item.get("_alias_repair") for item in grouped_launches):
             if separate:
-                return f" (+{len(grouped_launches)})"
+                return f" +{len(grouped_launches)}"
             if len(grouped_launches) == 1 and len(grouped_launches[0]["_launch_targets"]) > 1:
                 return ""
             return f" ({locations})"
@@ -2726,7 +2726,7 @@ def compact_project_finding(report, risk, target, visible, *, guidance, shared, 
     if guidance:
         first = next(item for item in visible if item["rule"] == PROJECT_LAUNCH.id)
         if not risk.get("_npm_launch") and (separate or launch_tools(first) != launch_tools(risk)):
-            action = "Remove flag" if len(risk["_launch_targets"]) == 1 and not grouped else "Remove flags"
+            action = "Remove" if len(risk["_launch_targets"]) == 1 and not grouped else "Remove"
         else:
             action = "Fix"
         detail += f" [{action}](#{guidance})."
@@ -2744,7 +2744,7 @@ def compact_project_finding(report, risk, target, visible, *, guidance, shared, 
         url = source_link(report["provenance"]["source_revision"], f"docs/rules.md#{PROJECT_LAUNCH.id}")
         if shared:
             explanation = "Options request launches without permission prompts"
-            reference = f"[{explanation}]({url})." if url else f"{explanation}. Rule {rule}."
+            reference = f"[{explanation}]({url})" if url else f"{explanation}. Rule {rule}."
             reference += citation
             action = "Remove the listed options and rescan."
         else:
