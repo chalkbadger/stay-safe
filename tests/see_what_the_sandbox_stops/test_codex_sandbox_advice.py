@@ -1,7 +1,8 @@
 import json
+import re
 
 from stay_safe.report import inspect, render
-from tests.split_parts_support import (COMMANDS_KEY, FILE, ORDINARY, SANDBOX_ADMIN, SAVED_STILL, TOP, WHERE, WhatToDoCase, block,
+from tests.split_parts_support import (FILE, ORDINARY, SANDBOX_ADMIN, SAVED_STILL, TOP, WHERE, WhatToDoCase, block,
                                        commands, full_access_tools, passed, sandbox, what_to_do)
 from tests.support import finding_items, section
 
@@ -15,6 +16,9 @@ REVIEWERS = "https://github.com/openai/codex/blob/50c90d2e9294930c2a5ee77eb10649
 BOTH = '`approval_policy = "on-request"` and `approvals_reviewer = "user"`'
 TOOL_EDIT = (f"To receive requests when a tool needs approval, set {BOTH} at the top of the file. "
              "This leaves the filesystem sandbox off.")
+
+
+PROFILE_LAYER = "https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/config/src/loader/mod.rs#L295-L343"
 
 
 class CodexSandboxAdviceTests(WhatToDoCase):
@@ -99,34 +103,71 @@ class CodexSandboxAdviceTests(WhatToDoCase):
                             if value != ai:
                                 self.assertNotIn("approvals_reviewer", text)
 
-    # Why: #117
-    def test_profile_in_either_file_preserves_approval_and_gap_advice(self):
-        profile = 'default_permissions=":read-only"\napproval_policy="on-request"\n'
-        never = 'approval_policy="never"\n'
-        cases = [(1, (never, profile), "`config-2`"), (2, (profile, never), "`config-1`"),
-                 (1, (never, profile + 'sandbox_mode="read-only"\n'), "`config-2`"),
-                 (1, (never, 'default_permissions=false\n'), "`config-2`"),
-                 (2, (profile, never, profile), "`config-1`, `config-3`"),
-                 (1, (never, '[permissions.dev]\n'), None)]
-        for index, texts, selector_files in cases:
-            with self.subTest(files=texts):
-                report = self.run_cli(*self.files(*texts)).stdout
-                finding = next(item for item in finding_items(report) if "Rule `commands_without_prompts`" in item)
-                advice = what_to_do(finding)
-                file = passed(f"config-{index}")
-                self.assertEqual(advice, commands(file=file, where=file, profile=selector_files))
-                gap = next(item for item in section(report, "Not checked").split("\n\n---\n\n")
-                           if "**Not checked: your sandbox setting.**" in item and f"*File `config-{index}`*" in item)
-                step = gap.split("*What to do:* ")[1].split("\n\n")[0]
-                expected = (f"Review `default_permissions` in {selector_files} and any profile it names." if selector_files else
-                            "Check the sandbox setting wherever you run Codex (the app or the command line). "
-                            'To set it in a file, add `sandbox_mode = "read-only"` or `"workspace-write"` to your config file.')
-                self.assertEqual(step, expected)
-                self.assertIn("**Not checked: your permission profiles.**", report)
+    def target_advice(self, paths, target):
+        source = f"config-{paths.index(target) + 1}"
+        markdown = render(inspect(paths), "markdown")
+        steps = {}
+        for item in finding_items(markdown):
+            if f"`{source}:" in item.split("\n")[-1]:
+                rule = item.split("Rule `")[1].split("`")[0]
+                step = what_to_do(item).replace(source, "target")
+                steps[rule] = re.sub(r"Finding (\d+)\]\(#finding-\1\)", "Finding]", step)
+        for gap in section(markdown, "Not checked").split("\n\n---\n\n"):
+            if "**Not checked: your sandbox setting.**" in gap and f"*File `{source}`*" in gap:
+                steps["gap"] = gap.split("*What to do:* ")[1].split("\n\n")[0]
+        return steps
 
-        found = self.findings(*self.files(profile, never + 'sandbox_mode="workspace-write"\n'))
-        project = passed("config-2")
-        self.assertEqual(found[COMMANDS_KEY], commands("workspace-write", project, project, profile="`config-1`"))
+    # Why: #605
+    def test_unrelated_snapshots_leave_target_findings_and_sandbox_gap_unchanged(self):
+        (self.root / "elsewhere").mkdir()
+        for policy, mode in (("never", ""), ("never", FULL), ("on-request", FULL)):
+            target = self.config(f'approval_policy = "{policy}"\n{mode}\n')
+            alone = self.target_advice([target], target)
+            self.assertIn(SAVED_STILL, alone["commands_without_prompts"])
+            if mode:
+                self.assertIn("unrestricted_filesystem", alone)
+                if policy == "never":
+                    self.assertIn("workspace-write", alone["automatic_tools"])
+            else:
+                self.assertIn('add `sandbox_mode = "read-only"` or `"workspace-write"`', alone["gap"])
+            for setting in ('sandbox_mode="read-only"', 'default_permissions="dev"'):
+                for name in ("snapshot.toml", "elsewhere/work.config.toml", ".config.toml"):
+                    other = self.config(setting, name)
+                    for paths in ([target, other], [other, target]):
+                        with self.subTest(policy=policy, mode=mode, setting=setting, paths=paths):
+                            self.assertEqual(self.target_advice(paths, target), alone, PROFILE_LAYER)
+
+    # Why: #117, #318, #605
+    def test_base_and_profile_share_selector_advice_in_both_orders(self):
+        profile = 'default_permissions=":read-only"\napproval_policy="on-request"\n'
+        for names in (("config.toml", "work.config.toml"), ("work.config.toml", "config.toml")):
+            for selector in (profile, profile + 'sandbox_mode="read-only"\n', 'default_permissions=false\n',
+                             'default_permissions="dev"\n', '[permissions.dev]\n'):
+                target = self.config(NEVER, names[0])
+                other = self.config(selector, names[1])
+                for paths in ([target, other], [other, target]):
+                    with self.subTest(paths=paths, selector=selector):
+                        steps = self.target_advice(paths, target)
+                        label = f"`config-{paths.index(other) + 1}`" if "default_permissions" in selector else None
+                        self.assertEqual(steps["commands_without_prompts"], commands(file=passed("target"), where=passed("target"), profile=label), PROFILE_LAYER)
+                        if label:
+                            self.assertEqual(steps["gap"], f"Review `default_permissions` in {label} and any profile it names.")
+                        else:
+                            self.assertIn('add `sandbox_mode = "read-only"`', steps["gap"])
+
+    # Why: #605
+    def test_profiles_share_the_base_but_do_not_layer_on_one_another(self):
+        work = self.config(NEVER, "work.config.toml")
+        dev = self.config('default_permissions="dev"\n', "dev.config.toml")
+        base = self.config(NEVER)
+        paths = [work, dev, base]
+        self.assertEqual(self.target_advice(paths, work), self.target_advice([work], work), PROFILE_LAYER)
+        self.assertIn("in `config-2`", self.target_advice(paths, base)["gap"])
+        work.write_text('default_permissions="work"\n', encoding="utf-8")
+        self.assertIn("in `config-1`, `config-2`", self.target_advice(paths, base)["gap"])
+        base.write_text(NEVER + 'sandbox_mode="workspace-write"\n', encoding="utf-8")
+        self.assertEqual(self.target_advice(paths, base)["commands_without_prompts"],
+                         commands("workspace-write", passed("target"), passed("target"), profile="`config-1`, `config-2`"))
 
     # Why: #1421
     def test_cross_referenced_profile_keeps_the_saved_approval_caveat(self):
@@ -206,7 +247,7 @@ class CodexSandboxAdviceTests(WhatToDoCase):
                               ("never", ("automatic_tools", "config-1:approval_policy"))):
             full = f'approval_policy = "{approval}"\nsandbox_mode = "danger-full-access"\n'
             with self.subTest(approval=approval, files="with read-only"):
-                found = self.findings(*self.files(full, read_only))
+                found = self.findings("--config", str(self.config(full)), "--config", str(self.config(read_only, "work.config.toml")))
                 sandbox_step = found[("unrestricted_filesystem", "config-1:sandbox_mode")]
                 if approval == "never":
                     self.assertEqual(sandbox_step, sandbox(first, other="config-2"))
