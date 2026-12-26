@@ -18,11 +18,12 @@ from scripts import report_size
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def compare_checkout_reports(checkout, *fixtures):
+def run_fixture_reports(checkout, *fixtures, base=None, env=None):
     script = checkout / "scripts" / "report_size.py"
+    args = ["--base", base] if base else []
     return subprocess.run(
-        [sys.executable, "-m", "tests.report_size_runner", str(script), *fixtures],
-        cwd=ROOT, capture_output=True, encoding="utf-8", timeout=60,
+        [sys.executable, str(ROOT / "tests" / "report_size_runner.py"), str(script), *fixtures, *args],
+        cwd=ROOT, env=env, capture_output=True, encoding="utf-8", timeout=60,
     )
 
 
@@ -197,7 +198,7 @@ class ReportSizeTests(unittest.TestCase):
 
     # Why: #1284, #1423
     def test_comparing_head_to_itself_reports_unchanged_fixture_text(self):
-        result = compare_checkout_reports(ROOT, "cc-discovery", "codex-default.toml")
+        result = run_fixture_reports(ROOT, "cc-discovery", "codex-default.toml", base="HEAD")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.splitlines()[-1], "No report text changed on the fixtures.")
 
@@ -215,16 +216,13 @@ class ReportSizeTests(unittest.TestCase):
         self.assertIn("Cloud threads in projects skip this file's hooks and permission rules.", markdown)
         self.assertIn("The script file this hook runs is missing", markdown)
 
-    # Why: #1428
+    # Why: #1428, #1553
     def test_discovery_fixture_metrics_ignore_the_callers_claude_code_marker(self):
         env = os.environ.copy()
         env.pop("CLAUDECODE", None)
         rows = []
         for caller_env in (env, {**env, "CLAUDECODE": "1"}):
-            result = subprocess.run(
-                [sys.executable, str(ROOT / "scripts" / "report_size.py")], cwd=ROOT,
-                env=caller_env, capture_output=True, encoding="utf-8", timeout=60,
-            )
+            result = run_fixture_reports(ROOT, "cc-discovery", env=caller_env)
             self.assertEqual(result.returncode, 0, result.stderr)
             row, = [line for line in result.stdout.splitlines() if line.startswith("| cc-discovery |")]
             rows.append(row)
@@ -248,7 +246,8 @@ class ReportSizeTests(unittest.TestCase):
                 note = "Cloud threads in projects skip this file's hooks and permission rules."
                 self.assertEqual(original.count(note), 1)
                 source.write_text(original.replace(note, note + " Fixture-only wording."), encoding="utf-8")
-                result = compare_checkout_reports(checkout, "cc-discovery", "cc-multi-warning", "codex-default.toml")
+                result = run_fixture_reports(checkout, "cc-discovery", "cc-multi-warning",
+                                             "codex-default.toml", base="HEAD")
             finally:
                 subprocess.run(["git", "worktree", "remove", "--force", str(checkout)],
                                cwd=ROOT, check=True, timeout=60)
