@@ -3,7 +3,7 @@ import re
 import sys
 from pathlib import Path, PureWindowsPath
 
-from . import inventory
+from .provenance import Inventory
 from . import chalkbadger_data, claude, claude_launcher, claude_skills, claude_startup, mcp_advisories, mcp_read_only, mcp_read_only_warnings
 from .claude import (
     AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, BUILT_IN_MCP, COLON_TEXT, CREDENTIAL_NOTE, DISABLE_AUTO_GAP,
@@ -193,7 +193,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             plugin_home=None, mcp_files=(), hosted=False, instructions=(), account_file=None,
             has_local=False, memory_project=None, unloaded_settings=(), skill_entries=(), project_entries=(),
             check_launcher=False, advisories=None, launch_references=None, sources=None):
-    inputs = sources or inventory.Inventory()
+    inputs = sources or Inventory()
     entries, gaps, sources_read = [*project_entries, *skill_entries], list(gaps), []
     references = launch_references if launch_references is not None else ScriptReferences(inputs.reader(read_instruction, "Referenced script"))
     http_inputs = claude.HttpHookInputs()

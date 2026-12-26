@@ -3,7 +3,7 @@ from pathlib import Path
 import stat
 import sys
 
-from . import inventory
+from .provenance import Inventory
 from .claude import close_folder, folder_entry_metadata, open_folder
 from .codex import user_home
 from .instructions import read_instruction
@@ -83,7 +83,7 @@ def startup_marker(home, name, sources):
 
 
 def inspect(sources=None):
-    sources = sources or inventory.Inventory()
+    sources = sources or Inventory()
     if os.name != "posix":
         return None, None
     home = user_home()

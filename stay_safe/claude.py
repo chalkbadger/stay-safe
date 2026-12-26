@@ -13,7 +13,7 @@ from plistlib import InvalidFileException, loads as load_plist
 from urllib.parse import urlsplit
 from xml.parsers.expat import ExpatError
 
-from . import inventory
+from . import provenance as inventory
 from . import mcp_read_only
 from .codex import MAX_BYTES, Reader, exclude_account_files, open_input, public_name, user_home
 from .codex_permissions import docker_socket_path

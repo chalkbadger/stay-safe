@@ -3,7 +3,7 @@ from pathlib import Path
 import re
 import stat
 
-from . import inventory
+from .provenance import Inventory
 from .codex import public_name
 from .npm_inputs import NpmInputLimit, NpmReadBudget, installed_manifests, npm_lifecycle
 from .project_launch_sources import GIT_LABEL, HOOK_ACTIVATION, HUSKY_LABEL, TASK_FILE, TASK_LABEL
@@ -750,7 +750,7 @@ def unambiguous_makefile(root, scanned):
 
 
 def project_launches(root, prefix, read, references=None, sources=None):
-    sources = sources or inventory.Inventory()
+    sources = sources or Inventory()
     read = sources.reader(read)
     entries, gaps = [], []
     own_references = references is None

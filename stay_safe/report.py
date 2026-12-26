@@ -4,7 +4,7 @@ from pathlib import Path
 import re
 import stat
 
-from . import inventory
+from .provenance import Inventory
 from .claude import BUILT_IN_MCP, managed_admin_groups, managed_mode_causes
 from .claude_report_configuration import managed_mode_words
 from .claude_report_finding_text import finding_sentences
@@ -203,7 +203,7 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
             check_header_credentials=False, managed_hooks_source=None, instruction_home=None, system_requirements=None,
             mcp_allowlist=None, legacy_config=False, system_policy_folder=None, advisories=None,
             managed_bypass_path=None, launch_sources=((), ()), discovered_files=None, sources=None):
-    sources = sources or inventory.Inventory()
+    sources = sources or Inventory()
     entries, gaps, coverage = [], list(gaps), {}
     policy_risks = list(system_policy_access(system_policy_folder, gaps)) if system_policy_folder is not None else []
     suppress_ruled_out = bool(gaps) or (discovered and len(paths) > 1)

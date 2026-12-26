@@ -2,7 +2,7 @@ import os
 import re
 import stat
 
-from . import inventory
+from .provenance import Inventory
 from .claude import close_folder, folder_entry_metadata, open_folder
 from .codex import MAX_BYTES, open_input, public_name
 from .instructions import FENCE, LIST_ITEM
@@ -145,7 +145,7 @@ def linked_root_path(base, parts):
 
 
 def skill_documents(base, parts, scope, gaps, *, limit=None, root_scope=None, sources=None):
-    sources = sources or inventory.Inventory()
+    sources = sources or Inventory()
     root_scope = root_scope or f"Claude Code {scope}"
     opened = []
     try:

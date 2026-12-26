@@ -1,4 +1,3 @@
-from . import inventory
 import errno
 import json
 import os
@@ -8,6 +7,7 @@ import re
 import stat
 import sys
 import unicodedata
+from . import provenance as inventory
 from . import codex_permissions, mcp_read_only, toml
 from .rules import (CODEX_AI_APPROVAL_REVIEWER, KUBERNETES_MCP, MODEL_GATEWAY,
                     PROFILE_CREDENTIAL_READS, SOCKETS, WORKSPACE_WRITES)

@@ -5,7 +5,7 @@ import stat
 import sys
 from xml.parsers.expat import ExpatError
 
-from . import inventory
+from .provenance import Inventory
 from .codex import MAX_BYTES, open_input, public_name, user_home
 from .project_launches import ASSIGNMENT, PROJECT_UNREAD, command_words, flag_options, launch_entries
 
@@ -199,7 +199,7 @@ def launch_agent_launches(directory, names, gaps, sources):
 
 
 def inspect(sources=None):
-    sources = sources or inventory.Inventory()
+    sources = sources or Inventory()
     home = user_home()
     if home is None or not home.is_absolute() or os.environ.get("CLAUDE_CODE_REMOTE") == "true":
         return [], []

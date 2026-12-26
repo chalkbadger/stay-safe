@@ -6,7 +6,7 @@ from bisect import bisect_right
 from pathlib import Path
 from posixpath import normpath
 
-from . import inventory
+from . import provenance as inventory
 from .codex import MAX_BYTES, account_or_credential_file, open_input
 from .project_launches import FENCE, LIST_ITEM, instruction_launches, launch_location
 

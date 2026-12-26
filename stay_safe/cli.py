@@ -5,7 +5,7 @@ import re
 import stat
 import sys
 
-from . import inventory
+from .provenance import Inventory
 from . import chalkbadger_data, claude_report, claude_skills, claude_startup, launcher_guard, mcp_advisories, scheduled_launches
 from .codex import (REQUIREMENTS_FILE, codex_home_override, public_name, read_legacy_requirements,
                     read_system_requirements, user_home)
@@ -319,7 +319,7 @@ def git_checkout(start):
 
 
 def repository_local_gap(sources=None):
-    sources = sources or inventory.Inventory()
+    sources = sources or Inventory()
     if sys.platform == "win32":
         return None, None, False
     root = None
@@ -346,7 +346,7 @@ def repository_local_gap(sources=None):
 
 
 def claude_project(home, sources=None):
-    sources = sources or inventory.Inventory()
+    sources = sources or Inventory()
     folder = Path(".claude")
     unchecked = claude_report.PROJECT_FOLDER_GAP
     try:
@@ -391,7 +391,7 @@ def has_mcp_json(sources=None):
 
 
 def parent_mcp_files(sources=None):
-    sources = sources or inventory.Inventory()
+    sources = sources or Inventory()
     try:
         folders = Path().absolute().parents
     except PermissionError:
@@ -416,7 +416,7 @@ def parent_mcp_files(sources=None):
 
 
 def unloaded_parent_settings(config_home, root_gap, root, sources=None):
-    sources = sources or inventory.Inventory()
+    sources = sources or Inventory()
     try:
         folders = Path().absolute().parents
     except OSError:
@@ -473,7 +473,7 @@ def claude_instruction_project(checkout):
 
 
 def claude_instructions(references, sources=None):
-    sources = sources or inventory.Inventory()
+    sources = sources or Inventory()
     try:
         start = Path(".").resolve(strict=True)
     except (OSError, RuntimeError):
@@ -512,7 +512,7 @@ def claude_instructions(references, sources=None):
 def claude_run(home, label, status, path, local_gaps, project_gap, required, has_mcp=False, has_local=False,
                root_gap=None, root=None, skill_entries=(), skill_gaps=(), skill_launches=(), references=None,
                check_launcher=True, advisories=None, sources=None):
-    sources = sources or inventory.Inventory()
+    sources = sources or Inventory()
     if status == "missing":
         sources.add(label, "missing")
     elif status != "directory":
@@ -572,7 +572,7 @@ def claude_skill_roots(home=None):
 
 
 def claude_skill_scan(home=None, sources=None):
-    sources = sources or inventory.Inventory()
+    sources = sources or Inventory()
     roots = list(claude_skill_roots(home))
     project_folders = [base for base, _, scope in roots if scope == "project"]
     references, launches = ScriptReferences(sources.reader(read_instruction, "Referenced script")), []
@@ -594,7 +594,7 @@ def claude_skill_scan(home=None, sources=None):
 def discover_runs(args, agents, *, check_launcher=True, advisories=None):
     runs = discovered_agent_reports(args, agents, check_launcher=check_launcher, advisories=advisories)
     if check_launcher and os.environ.get("CLAUDE_CODE_REMOTE") != "true":
-        shared = inventory.Inventory()
+        shared = Inventory()
         note, gap = launcher_guard.inspect(shared)
         for report, _ in runs:
             report["sources"].extend(shared.entries)
@@ -609,7 +609,7 @@ def discover_runs(args, agents, *, check_launcher=True, advisories=None):
 def discovered_agent_reports(args, agents, *, check_launcher, advisories):
     if agents == ["codex"]:
         return [codex_run(args, advisories=advisories)]
-    sources = inventory.Inventory()
+    sources = Inventory()
     if os.environ.get("CLAUDE_CODE_REMOTE") == "true":
         path = Path(".claude/settings.json")
         files = {"settings-1": str(path)}
@@ -750,7 +750,7 @@ def main(argv=None):
         parser.exit(1, "--workspace checks Codex settings only.\n")
     if args.rules and "claude" in agents:
         parser.exit(1, "--rules reads Codex files only.\n")
-    shared = inventory.Inventory()
+    shared = Inventory()
     advisories = mcp_advisories.load(args.mcp_advisories, shared)
     if args.config or args.rules:
         paths = [Path(p) for p in args.config or []]
@@ -837,7 +837,7 @@ def codex_run(args, *, advisories=None, managed_bypass_path=None):
     rules = Path(args.rules[0]) if args.rules else None
     defaults = not args.config and not args.rules
     gaps, files = [], {}
-    sources = inventory.Inventory()
+    sources = Inventory()
     managed_hooks_source = instruction_home = requirements = mcp_allowlist = None
     legacy_config = False
     system_policy_folder = None

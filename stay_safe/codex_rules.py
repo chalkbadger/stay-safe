@@ -3,7 +3,7 @@ import os
 import re
 import stat
 
-from . import inventory
+from . import provenance as inventory
 from .codex import BEARER, MAX_BYTES, Reader, exclude_account_files, open_input, public_name
 
 

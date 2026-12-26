@@ -1,7 +1,7 @@
 from pathlib import Path
 import stat
 
-from . import inventory
+from .provenance import Inventory
 from .instructions import (FENCE, LIST_ITEM, INSTRUCTION_SOURCE, INSTRUCTION_UNREAD, hidden_text, read_instruction, recognize,
                            unreviewed_program_lines)
 from .project_launches import instruction_launches, launch_entries, launch_location, project_launches
@@ -140,7 +140,7 @@ def network_setting(settings):
 
 
 def inspect(home, settings, references, sources=None):
-    sources = sources or inventory.Inventory()
+    sources = sources or Inventory()
     skipped, gaps, risks, entries = [], [], [], []
     documents = home_document(home, skipped, gaps, sources)
     limits = project_document_gaps(settings)
