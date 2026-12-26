@@ -286,7 +286,8 @@ def cached_checkout_package(cache_directory, checkout):
 def scan_can_fork(cwd, overrides):
     if (not hasattr(os, "fork") or os.environ.get("STAY_SAFE_TEST_REAL_SUBPROCESS") == "1"
             or any(key.startswith(("PYTHON", "LC_", "LD_", "DYLD_")) for key in overrides)
-            or {"LANG", "__PYVENV_LAUNCHER__", "STAY_SAFE_TEST_NO_NETWORK", "CLAUDECODE"} & overrides.keys()):
+            or {"LANG", "__PYVENV_LAUNCHER__", "CLAUDECODE", "STAY_SAFE_TEST_NO_NETWORK",
+                "STAY_SAFE_TEST_SIGNED_CATALOG"} & overrides.keys()):
         return False
     directory = Path(cwd)
     return directory.is_dir() and not any((directory / name).exists() for name in ("stay_safe", "stay_safe.py"))

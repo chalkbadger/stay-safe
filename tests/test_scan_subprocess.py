@@ -56,7 +56,7 @@ class ScanSubprocessTests(unittest.TestCase):
             self.assertEqual((checkout_result.returncode, checkout_result.stdout, checkout_result.stderr),
                              (home_result.returncode, home_result.stdout, home_result.stderr))
 
-    # Why: #1446
+    # Why: #1446, #1187
     def test_startup_sensitive_scans_start_python(self):
         with tempfile.TemporaryDirectory() as temporary:
             home = Path(temporary)
@@ -79,6 +79,7 @@ class ScanSubprocessTests(unittest.TestCase):
                 ("macOS Python launcher", run_home, home, {"__PYVENV_LAUNCHER__": sys.executable}, {}),
                 ("Claude Code startup", run_home, home, {"CLAUDECODE": ""}, {}),
                 ("network blocked", run_home, home, {"STAY_SAFE_TEST_NO_NETWORK": "1"}, {}),
+                ("signed catalog", run_home, home, {"STAY_SAFE_TEST_SIGNED_CATALOG": "1"}, {}),
                 ("other checkout", run_checkout, checkout, {"cwd": home}, {}),
                 ("package in cwd", run_home, home, {"cwd": package.parent}, {}),
                 ("module in cwd", run_home, home, {"cwd": module_cwd}, {}),
