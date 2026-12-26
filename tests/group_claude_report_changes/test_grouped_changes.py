@@ -67,6 +67,7 @@ class GroupedChangesTests(ConfigCase):
         launches = re.findall(
             r"(?m)^\d+\. \[(?:Project launch|Launch) without permission prompts\]\(#claude-code-finding-(\d+)\)", run.stdout)
         self.assertEqual(len(launches), 2)
+        self.assertEqual(run.stdout.count("[Options request launches without permission prompts]("), 1)
         for number in launches:
             self.assertNotRegex(summary, rf"(?m)^.*#claude-code-finding-{number}\).+own fix")
         self.assertRegex(run.stdout.split(f"### Claude Code finding {link[1]}\n", 1)[1]
