@@ -5,7 +5,7 @@ import shutil
 from scripts.report_size import FIXTURES
 from stay_safe.report import page, plain_markdown
 from tests.findings_say_what_to_do.test_plain_findings import HOW
-from tests.support import ConfigCase, run_home
+from tests.support import ConfigCase, agent_home, run_home
 
 
 class IncidentStoryTests(ConfigCase):
@@ -45,7 +45,7 @@ class IncidentStoryTests(ConfigCase):
             expected = story if number == 3 else reference
             self.assertIn(f"*How it has gone wrong:* {expected} {citations} (reported, not verified).", block)
         self.assertEqual(markdown.count(story), 1)
-        self.assertEqual(plain_markdown(markdown).count("How it has gone wrong:* See finding 3."), 2)
+        self.assertEqual(plain_markdown(markdown).count("How it has gone wrong: See finding 3."), 2)
         html = page(None, text=markdown, title="Report")
         self.assertIn('<h3 id="claude-code-finding-3">Claude Code finding 3</h3>', html)
         self.assertEqual(html.count('See <a href="#claude-code-finding-3">finding 3</a>.'), 2)
@@ -66,3 +66,15 @@ class IncidentStoryTests(ConfigCase):
         self.assertEqual(run.stdout.count(HOW["configured_program"]), 1)
         for n in numbers[1:]:
             self.assertIn(f"*How it has gone wrong:* See [Finding {first}](#finding-{first}). [I13]", blocks[n])
+
+    # Why: #1620
+    def test_claude_hook_points_to_the_codex_story_in_a_combined_report(self):
+        home = agent_home(self.root, codex='notify = ["example"]',
+                          claude='{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"example"}]}]}}')
+        run = run_home(home)
+        self.assertEqual(run.returncode, 2, run.stderr)
+        codex, claude = run.stdout.split("# Claude Code configuration diagnostic")
+        self.assertIn(HOW["configured_program"], codex.split("### Finding 2\n")[1])
+        self.assertNotIn(HOW["configured_program"], claude)
+        self.assertIn("*How it has gone wrong:* See [Codex finding 2](#finding-2). [I13]", claude)
+        self.assertIn("See Codex finding 2.", plain_markdown(claude))
