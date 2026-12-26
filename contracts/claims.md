@@ -3404,7 +3404,7 @@ Tests: [test_local_mcp_advisories.py](../tests/see_what_plugins_and_mcp_servers_
 
 - When I select a local advisory file, Codex and Claude Code add cited warnings in Markdown and JSON for enabled MCP package configurations that can select an affected release. <!-- test_local_mcp_advisories.py::test_local_advisories_follow_enabled_package_pins_and_cite_each_source -->
 - When I select an ordinary or extended Windows drive path, the advisory reader receives that path. <!-- test_local_mcp_advisories.py::test_windows_drive_paths_reach_the_advisory_reader -->
-- When I select a local file, including by extended drive path on Windows, I see the matching package warning. <!-- test_local_mcp_advisories.py::test_native_local_advisory_warning_including_windows_extended_drive_path -->
+- On Windows, when I select my local advisory file by its extended drive path, I see the matching package warning. <!-- test_local_mcp_advisories.py::test_native_local_advisory_warning_including_windows_extended_drive_path -->
 - When an unpinned package, range or tag can select an affected release, I see that the running version is unknown. <!-- test_local_mcp_advisories.py::test_local_advisories_follow_enabled_package_pins_and_cite_each_source -->
 - When two advisories match one MCP server, I see a finding with its own source for each. <!-- test_local_mcp_advisories.py::test_local_advisories_cite_two_matching_records_for_one_server -->
 - When my local advisory includes optional catalog source fields, I see the finding with its advisory source. <!-- test_local_mcp_advisories.py::test_local_advisory_accepts_the_catalogs_optional_source_fields -->
