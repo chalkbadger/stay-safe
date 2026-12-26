@@ -35,6 +35,24 @@ def job_ids(source):
 
 
 class WorkflowTests(unittest.TestCase):
+    # Why: #1628
+    def test_report_size_gates_both_events_and_comments_on_same_repo_failure(self):
+        source = workflow("report-size.yml")
+        for event in ("pull_request", "merge_group"):
+            self.assertRegex(source, rf"(?m)^  {event}:$")
+        self.assertIn("github.event.pull_request.base.sha || github.event.merge_group.base_sha", source)
+        self.assertIn(
+            'status=0\n'
+            'python3 scripts/report_size.py --base "$BASE" --fail-on-repeat-increase > "$table" || status=$?\n'
+            'cat "$table" >> "$GITHUB_STEP_SUMMARY"\n'
+            """printf 'table=%s\\n' "$(base64 -w0 "$table")" >> "$GITHUB_OUTPUT"\n"""
+            'exit "$status"',
+            "\n".join(line.strip() for line in source.splitlines()),
+        )
+        self.assertIn("!cancelled() && github.event_name == 'pull_request' && "
+                      "github.event.pull_request.head.repo.full_name == github.repository", source)
+        self.assertIn("TABLE: ${{ needs.measure.outputs.table }}", source)
+
     # Why: #1447
     def test_pr_and_queue_run_two_shards_and_one_required_gate(self):
         source = workflow("pr-checks.yml")
@@ -51,6 +69,33 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("Require README approval from @weiks", source)
         for filename in ("open-codex-cases.yml", "report-size.yml", "incidents.yml"):
             self.assertIn("merge_group", workflow(filename), filename)
+
+    # Why: #1630
+    def test_linux_shard_runs_pytest_with_a_symlinked_temp_directory(self):
+        source = workflow("pr-checks.yml")
+        step = source.partition("- name: Run this shard of the Linux suite")[2].partition("\n      - ")[0]
+        self.assertIn(
+            'mkdir "$RUNNER_TEMP/pytest-real"\nln -s "$RUNNER_TEMP/pytest-real" "$RUNNER_TEMP/pytest-link"\n'
+            'TMPDIR="$RUNNER_TEMP/pytest-link" python -m pytest tests ',
+            "\n".join(line.strip() for line in re.sub(r"\\\n *", "", step).splitlines()),
+        )
+
+    # Why: #1631
+    def test_queue_and_pr_compare_native_linux_and_windows_reports(self):
+        source = workflow("fixture-parity.yml")
+        for event in ("merge_group", "pull_request"):
+            self.assertRegex(source, rf"(?m)^  {event}:$")
+        self.assertNotIn("macos", source)
+        for setting in (
+            "ubuntu-24.04", "windows-latest", "STAY_SAFE_PLATFORM_REPORTS:",
+            "test_fixture_home_reports_both_agents_in_markdown_and_json",
+            "name: fixture-${{ matrix.platform }}", "if-no-files-found: error",
+            "needs: generate", "needs.generate.result", "pattern: fixture-*", "path: reports",
+            "if: ${{ !cancelled() }}",
+            "name: Linux and Windows fixture reports match",
+            "run: bash scripts/compare_fixtures.sh",
+        ):
+            self.assertIn(setting, source)
 
     # Why: #1447, #1488
     def test_full_main_run_keeps_nine_reports_and_all_platform_checks(self):
@@ -70,11 +115,15 @@ class WorkflowTests(unittest.TestCase):
             "os: [ubuntu-24.04, macos-latest]", "python: ['3.9', '3.10', '3.11', '3.x']",
             "macos-26-intel", "EXPECTED_REPORTS: 9", "wirth check reports/junit-*.xml",
             "STAY_SAFE_TEST_REAL_SUBPROCESS: '1'", "STAY_SAFE_PLATFORM_REPORTS:",
-            "test_claude_windows_managed_settings.py", "diff -u linux.json windows.json",
+            "test_claude_windows_managed_settings.py", "run: bash scripts/compare_fixtures.sh",
             "old_python_check.py", "Python 3.8 to 3.15 recovery",
             "Track workflow failures on main", "github.ref == 'refs/heads/main'",
         ):
             self.assertIn(setting, source)
+        comparison = (ROOT / "scripts/compare_fixtures.sh").read_text(encoding="utf-8")
+        self.assertIn("python3 -m scripts.fixture_parity", comparison)
+        self.assertIn("diff -u linux.md windows.md", comparison)
+        self.assertIn("diff -u linux.json windows.json", comparison)
         arm64 = workflow("arm64.yml")
         self.assertIn("test \"$(uname -m)\" = arm64", arm64)
         self.assertIn("Track workflow failures on main", arm64)
