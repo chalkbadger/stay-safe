@@ -3,6 +3,7 @@ import sys
 from unittest import skipUnless
 
 from tests.codex_requirements import RequirementsCase
+from tests.managed_settings import ManagedSettingsCase
 from tests.support import run_home
 
 
@@ -94,3 +95,33 @@ class SourceInventoryTests(RequirementsCase):
         self.settings.write_text('sandbox_mode = "private-invalid"', encoding="utf-8")
         report = json.loads(self.scan("json", *args, expected_status=2))
         self.assertEqual(self.sources(report)[0], {"source": "config-1", "status": "read"})
+
+    # Why: #1540
+    def test_discovery_names_the_skipped_profile_and_records_sibling_rules_and_override_selection(self):
+        home = self.settings.parent
+        (home / "private-profile.config.toml").write_text("", encoding="utf-8")
+        (home / "rules").mkdir()
+        (home / "rules/private-name.rules").write_text("", encoding="utf-8")
+        (home / "AGENTS.md").write_text("private", encoding="utf-8")
+        (home / "AGENTS.override.md").write_text("use this", encoding="utf-8")
+        rows = self.sources(json.loads(self.scan("json", "--agent", "codex", expected_status=2)))
+        self.assertNotIn("private", json.dumps(rows))
+        self.assertIn({"source": "Codex profile 1 (name withheld)", "status": "skipped",
+                       "reason": "Discovery excludes profile settings."}, rows)
+        self.assertIn({"source": "Sibling rules file 1 (name withheld)", "status": "read"}, rows)
+        self.assertIn({"source": "Codex home: AGENTS.md", "status": "skipped",
+                       "reason": "AGENTS.override.md takes precedence."}, rows)
+        self.assertIn({"source": "Codex home: AGENTS.override.md", "status": "read"}, rows)
+
+
+class ManagedSourceTests(ManagedSettingsCase):
+    # Why: #1540
+    def test_managed_documents_distinguish_absent_settings_valid_drop_in_and_metadata_only_mcp(self):
+        self.write_drop_in("private-drop-in.json", {})
+        (self.system / "managed-mcp.json").write_text("private-contents", encoding="utf-8")
+        rows = json.loads(self.scan().stdout)["sources"]
+        self.assertIn({"source": "managed-settings.json", "status": "missing"}, rows)
+        self.assertIn({"source": "Managed drop-in 1 (name withheld)", "status": "read"}, rows)
+        self.assertIn({"source": "managed-mcp.json", "status": "skipped",
+                       "reason": "Only file metadata was checked."}, rows)
+        self.assertNotIn("private-", json.dumps(rows))
