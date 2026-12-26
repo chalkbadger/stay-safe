@@ -4,7 +4,7 @@ import re
 import stat
 
 from .provenance import Inventory
-from .codex import public_name
+from .codex import public_name, series
 from .npm_inputs import NpmInputLimit, NpmReadBudget, installed_manifests, npm_lifecycle
 from .project_launch_sources import GIT_LABEL, HOOK_ACTIVATION, HUSKY_LABEL, TASK_FILE, TASK_LABEL
 from .project_launch_sources import git_hook_directory, hook_files, vscode_tasks
@@ -425,7 +425,7 @@ def describe_launch(risk, entry, *, user_bypass_disabled=False, managed_bypass_p
     flags = tuple(dict.fromkeys(flag for _, _, flag in matches))
     claude = any(tool == "Claude Code" for _, tool, _ in matches)
     options = [f"`{flag}`" for flag in flags]
-    listed = " and ".join((", ".join(options[:-1]), options[-1])) if len(options) > 1 else options[0]
+    listed = series(options)
     repair = f"Remove {listed}"
     advice = f"{repair} and rescan."
     heading = facts["launch_heading"]

@@ -198,7 +198,7 @@ def effect_entries(entry, hooks, files, report):
     lines = []
     for record in details["handlers"]:
         if effect(record, disabled):
-            label = f"The `{record['event']}` hook at matcher group {record['group']}, hook {record['position']}"
+            label = subject(record)
             text, stop = effect_text(record, label, "that hook")
             if "from_plugin" in details:
                 lines.append(f"  - {text} {details['plugin_advice']}")
@@ -378,7 +378,7 @@ def hook_entries(running, path, plugin, failure_context):
         if single:
             label, short = f"Hook {record['position']}", f"hook {record['position']}"
         else:
-            label = f"The `{record['event']}` hook at matcher group {record['group']}, hook {record['position']}"
+            label = subject(record)
             short = "that hook"
         entries.append(hook_entry(record, label, short, path, plugin, failure_context, grouped_missing))
     if plugin:

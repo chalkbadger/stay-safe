@@ -1,6 +1,7 @@
 import re
 
 from . import claude
+from .codex import series
 from .claude import AUTO_DEFAULT, HIPAA_END, HIPAA_START, DOTTED, ALLOW_WRITE
 
 
@@ -64,12 +65,8 @@ def place(record):
 
 
 def subject(record):
-    return f"The `{record['event']}` hook at matcher group {record['group']}, hook {record['position']}"
+    return claude.subject_text(record["event"], record["group"], record["position"])
 
 
 def where(record):
     return f"hook {record['position']} of matcher group {record['group']} under `hooks.{record['event']}`"
-
-
-def series(items, last):
-    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + last + items[-1]

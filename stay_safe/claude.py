@@ -15,8 +15,9 @@ from xml.parsers.expat import ExpatError
 
 from . import provenance as inventory
 from . import mcp_read_only
+from .claude_startup import MODES
 from .codex import MAX_BYTES, Reader, bounded_descriptor, bounded_read, exclude_account_files, invalid_json_constant
-from .codex import open_input, public_name, user_home
+from .codex import open_input, public_name, series, user_home
 from .codex_permissions import docker_socket_path
 from .codex_rules import PROGRAMS
 from .rules import CREDENTIAL_SERVICES, CREDENTIALS, DELETES, I69_STARTUP_COMMAND, MODEL_GATEWAY, PLUGIN_INSTALLS, PUSHES, SHELL_PREFIX, TRUST_INCIDENT
@@ -26,7 +27,6 @@ if sys.platform == "darwin":
 else:
     getgrnam = None
 
-MODES = {"default", "manual", "acceptEdits", "plan", "auto", "dontAsk", "bypassPermissions"}
 MEMORY_ENABLED = "autoMemoryEnabled"
 MEMORY_DIRECTORY = "autoMemoryDirectory"
 MEMORY_DISABLE_ENV = "CLAUDE_CODE_DISABLE_AUTO_MEMORY"
@@ -1015,9 +1015,6 @@ FIELD_TABLE = {
     "prompt": HookField(("prompt", "agent"), nonempty, presence="required"),
     "continueOnBlock": HookField(("prompt",), boolean, "true or false")}
 HANDLER_SHAPES = {name: row for name, row in FIELD_TABLE.items() if row.presence}
-HOOK_FIELDS = {kind: tuple(name for name, row in HANDLER_SHAPES.items()
-                           if row.presence == "required" and kind in row.kinds)
-               for kind in ALL_TYPES}
 OPTIONAL_HOOK_FIELDS = {name: row for name, row in FIELD_TABLE.items() if row.accepts and not row.presence}
 FIELD_GAP = re.compile(r"(" + "|".join(("matcher", *OPTIONAL_HOOK_FIELDS)) +
                        r") under hooks\.([A-Za-z]+) in matcher group ([0-9]+)(?:, hooks? ([0-9, and]+))? (is .+)")
@@ -1650,7 +1647,7 @@ class SettingsReader(Reader):
             names = sorted(others & NAMED)
             if others - NAMED:
                 names.append("other fields whose names were withheld")
-            listed = ", ".join(names[:-1]) + (" and " if len(names) > 1 else "") + names[-1]
+            listed = series(names)
             self.gap(f"Settings outside reader coverage were not evaluated: {listed}.")
         return self.entries, sorted(self.gaps, key=gap_order)
 
@@ -1746,7 +1743,7 @@ class SettingsReader(Reader):
                      if isinstance(item, str) and (match := TRUST_LABEL.match(item))]
             if found:
                 named = [f"entry {position} ({label})" for position, label in found]
-                listed = ", ".join(named[:-1]) + (" and " if len(named) > 1 else "") + named[-1]
+                listed = series(named)
                 many = len(found) > 1
                 subject = f"{listed} {'apply' if many else 'applies'}"
                 subject = (f"In your user settings, {subject}" if self.scope == "user"
@@ -1907,7 +1904,7 @@ class SettingsReader(Reader):
             if len(unchecked) == 1:
                 message = f"Rule {unchecked[0]} in permissions.{key} was not checked."
             else:
-                numbers = ", ".join(unchecked[:-1]) + " and " + unchecked[-1]
+                numbers = series(unchecked)
                 message = f"Rules {numbers} in permissions.{key} were not checked."
             if git_example is not None:
                 alternative = git_command_alternative(f"a `git {git_example}`", git_example)
@@ -2570,8 +2567,7 @@ def hook_field_gap(field, event, group, positions):
     where = ""
     if positions:
         numbers = [str(position) for position in sorted(positions)]
-        where = (", hooks " + ", ".join(numbers[:-1]) + " and " + numbers[-1]) if len(numbers) > 1 else (
-            f", hook {numbers[0]}")
+        where = (", hooks " if len(numbers) > 1 else ", hook ") + series(numbers)
     return f"{field} under hooks.{event} in matcher group {group}{where} {field_reason(field, event)}"
 
 
@@ -2792,8 +2788,7 @@ def effect(record, disabled):
 
 
 def field_names(fields):
-    names = [f"`{field}`" for field in fields]
-    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+    return series([f"`{field}`" for field in fields])
 
 
 def invalid_field_groups(record):
@@ -3801,7 +3796,7 @@ def mcp_toggles(reader, entry, listed, label, coverage):
         withheld = len(unknown) - len(shown)
         if withheld:
             shown.append(f"{withheld} name{'s' if withheld > 1 else ''} stay-safe withholds")
-        words = shown[0] if len(shown) == 1 else ", ".join(shown[:-1]) + " and " + shown[-1]
+        words = series(shown)
         reader.gap(MCP_TOGGLE_UNKNOWN.format(TOGGLE_KEYS[0], label, words,
                                              "it is" if len(unknown) == 1 else "each is"))
     return COMPUTER_USE in enabled if TOGGLE_KEYS[0] in lists else None
