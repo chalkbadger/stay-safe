@@ -92,6 +92,19 @@ class StartsNoProgramTests(ConfigCase):
                 self.assertEqual(gaps, ("Local MCP advisories: select a local file. "
                                         "The local advisory check was incomplete.",))
 
+    # Why: #1482
+    def test_extended_windows_shares_and_non_drive_paths_stop_before_reading(self):
+        for selected in (r"\\?\UNC\fixture-host\share\local.json", "//?/UNC/fixture-host/share/local.json",
+                         r"\\.\C:\local.json", r"\\?\GLOBALROOT\Device\local.json",
+                         r"\\?\C:local.json", r"\\?\1:\local.json", r"\\?\é:\local.json"):
+            with self.subTest(selected=selected), patch.object(mcp_advisories, "Path", PureWindowsPath), \
+                    patch.object(mcp_advisories.chalkbadger_data, "read", return_value=b"{}") as read:
+                advisories, gaps = mcp_advisories.load(selected)
+                read.assert_not_called()
+                self.assertEqual(advisories, {})
+                self.assertEqual(gaps, ("Local MCP advisories: select a local file. "
+                                        "The local advisory check was incomplete.",))
+
     # Why: #1143
     def test_selected_advisory_starts_no_program_and_uses_no_network(self):
         self.require_no_system_folder()

@@ -205,6 +205,7 @@ Tests: [test_starts_no_program.py](../tests/nothing_in_my_setup_changes/test_sta
 - When I run an ordinary scan with the MCP Git Docker image configured in both agents, I see the upstream trust guidance without starting a program or making a network lookup. <!-- test_starts_no_program.py::test_default_scan_reports_git_docker_guidance_without_running_a_program_or_using_network -->
 - I see selected local MCP advisories without the scanner starting a program or making a network lookup. <!-- test_starts_no_program.py::test_selected_advisory_starts_no_program_and_uses_no_network -->
 - When I select a Windows network share for local advisories, the scanner reports an inspection gap before reading the file. <!-- test_starts_no_program.py::test_selected_advisory_rejects_windows_shares_before_reading -->
+- When I select an extended Windows share or another unsupported device path, I see the local-file gap before the scanner reads the file. <!-- test_starts_no_program.py::test_extended_windows_shares_and_non_drive_paths_stop_before_reading -->
 - Scanning a rules file with `--rules` starts no program. <!-- test_starts_no_program.py::test_codex_and_claude_code_scans_rules_save_and_check_env_start_no_program -->
 - Saving a Codex and Claude Code report with `--save` starts no program. <!-- test_starts_no_program.py::test_codex_and_claude_code_scans_rules_save_and_check_env_start_no_program -->
 - Checking environment names with `--check-env` starts no program. <!-- test_starts_no_program.py::test_codex_and_claude_code_scans_rules_save_and_check_env_start_no_program -->
@@ -3402,6 +3403,8 @@ Tests: [test_codex_mcp_packages.py](../tests/see_what_plugins_and_mcp_servers_ad
 Tests: [test_local_mcp_advisories.py](../tests/see_what_plugins_and_mcp_servers_add/test_local_mcp_advisories.py)
 
 - When I select a local advisory file, Codex and Claude Code add cited warnings in Markdown and JSON for enabled MCP package configurations that can select an affected release. <!-- test_local_mcp_advisories.py::test_local_advisories_follow_enabled_package_pins_and_cite_each_source -->
+- When I select an ordinary or extended Windows drive path, the advisory reader receives that path. <!-- test_local_mcp_advisories.py::test_windows_drive_paths_reach_the_advisory_reader -->
+- When I select a local file, including by extended drive path on Windows, I see the matching package warning. <!-- test_local_mcp_advisories.py::test_native_local_advisory_warning_including_windows_extended_drive_path -->
 - When an unpinned package, range or tag can select an affected release, I see that the running version is unknown. <!-- test_local_mcp_advisories.py::test_local_advisories_follow_enabled_package_pins_and_cite_each_source -->
 - When two advisories match one MCP server, I see a finding with its own source for each. <!-- test_local_mcp_advisories.py::test_local_advisories_cite_two_matching_records_for_one_server -->
 - When my local advisory includes optional catalog source fields, I see the finding with its advisory source. <!-- test_local_mcp_advisories.py::test_local_advisory_accepts_the_catalogs_optional_source_fields -->
