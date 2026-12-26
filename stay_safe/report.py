@@ -2423,6 +2423,8 @@ def launch_overview_note(grouped_launches):
     if grouped_launches:
         locations = count(len(grouped_launches), "more launch location", "more launch locations")
         if all(item.get("_alias_repair") for item in grouped_launches):
+            if len(grouped_launches) == 1 and len(grouped_launches[0]["_launch_targets"]) > 1:
+                return ""
             return f" ({locations})"
         return f" Also covers {locations}."
     return ""
