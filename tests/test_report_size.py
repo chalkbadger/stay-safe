@@ -29,6 +29,34 @@ def run_fixture_reports(checkout, *fixtures, base=None, env=None):
 
 
 class ReportSizeTests(unittest.TestCase):
+    # Why: #1628
+    def test_repeat_gate_checks_each_fixture_even_when_the_total_falls(self):
+        sentence = "This sentence is long enough to count as a repeated sentence."
+        copies = {"cc-auto.json": (4, 2), "codex-ww.toml": (1, 2)}
+
+        def scan(checkout, fixture, output_format, env):
+            if output_format == "markdown":
+                return (sentence + "\n") * copies[fixture.name][checkout == ROOT]
+            return '{"risks": [], "inspection_gaps": []}'
+
+        argv = ["report_size.py", "--base", "HEAD"]
+        with TemporaryDirectory() as directory:
+            fixtures = Path(directory)
+            for name in copies:
+                (fixtures / name).touch()
+            with patch.object(report_size, "FIXTURES", fixtures), patch.object(report_size, "scan", scan):
+                with patch.object(sys, "argv", argv), redirect_stdout(StringIO()) as local:
+                    report_size.main()
+                argv.append("--fail-on-repeat-increase")
+                with patch.object(sys, "argv", argv), redirect_stdout(StringIO()) as gated:
+                    with self.assertRaises(SystemExit) as failure:
+                        report_size.main()
+                    self.assertEqual(gated.getvalue(), local.getvalue())
+                    self.assertIn(f"### codex-ww.toml\n\n- Repeated 2 times: {sentence}", gated.getvalue())
+                    self.assertNotEqual(failure.exception.code, 0)
+                    copies["codex-ww.toml"] = (2, 2)
+                    report_size.main()
+
     # Why: #1234, #1239, #1407
     def test_reports_all_fixture_metrics_and_totals_with_optional_base_differences(self):
         script = ROOT / "scripts" / "report_size.py"
