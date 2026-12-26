@@ -248,16 +248,18 @@ Tests: [test_overview.py](../tests/overview_lists_findings_first/test_overview.p
 - When I compare Claude Code auto and bypass snapshots, repeated titles name their file after the link. <!-- test_claude_snapshot_labels.py::test_repeated_titles_label_each_link_to_its_own_snapshot -->
 - Each of those repeated titles links to the numbered finding for the file beside it. <!-- test_claude_snapshot_labels.py::test_repeated_titles_label_each_link_to_its_own_snapshot -->
 
-### Codex Fix first
+### Codex changes in finding order
 Tests: [test_fix_first.py](../tests/overview_lists_findings_first/test_fix_first.py)
 
-- When my Codex scan has more than three findings, its Markdown report and saved page open with the three highest-priority fixes linked to their details. <!-- test_fix_first.py::test_codex_markdown_and_saved_page_put_three_fixes_before_the_full_list -->
-- In the Markdown report and saved page, I see each Fix first link as `Finding N` beside its advice. <!-- test_fix_first.py::test_codex_markdown_and_saved_page_put_three_fixes_before_the_full_list -->
-- When I compare Codex configuration files, I see the file label beside each numbered Fix first link. <!-- test_fix_first.py::test_numbered_fixes_keep_configuration_labels -->
-- Every finding remains in its original place in the overview. <!-- test_fix_first.py::test_codex_markdown_and_saved_page_put_three_fixes_before_the_full_list -->
-- When there are one to three findings, I see each one in priority order. <!-- test_fix_first.py::test_markdown_lists_every_fix_when_there_are_one_to_three_findings -->
-- When there are no findings, the report leaves out Fix first. <!-- test_fix_first.py::test_no_findings_leave_out_fix_first -->
-- Each rule ranked by Fix first has an entry in the rule index. <!-- test_fix_first.py::test_every_ranked_rule_has_a_rule_index_entry -->
+- When my Codex scan has four findings, I see four links in finding order under What to change in Markdown and on the saved page. <!-- test_fix_first.py::test_codex_markdown_and_saved_page_link_all_fixes_before_the_full_list -->
+- In the Markdown report and saved page, I can follow each numbered change link to the corresponding repair. <!-- test_fix_first.py::test_codex_markdown_and_saved_page_link_all_fixes_before_the_full_list -->
+- When I compare Codex configuration files, I see the file label beside the findings that share a sandbox change. <!-- test_fix_first.py::test_numbered_fixes_keep_configuration_labels -->
+- Every finding remains in its original place in the overview. <!-- test_fix_first.py::test_codex_markdown_and_saved_page_link_all_fixes_before_the_full_list -->
+- With one to three findings, I see the change links in finding order. <!-- test_fix_first.py::test_markdown_lists_every_fix_when_there_are_one_to_three_findings -->
+- When there are no Codex findings, I see no What to change list. <!-- test_fix_first.py::test_no_findings_leave_out_fix_first -->
+- I can find each rule ranked for the Codex summary in the rule index. <!-- test_fix_first.py::test_every_ranked_rule_has_a_rule_index_entry -->
+- With full access and on-request approval, I can follow one sandbox change to both findings in Markdown and on the saved page. <!-- test_fix_first.py::test_shared_sandbox_change_links_to_both_findings_and_clears_them -->
+- When I apply the workspace-write edit and rescan, the full-access and command findings clear. <!-- test_fix_first.py::test_shared_sandbox_change_links_to_both_findings_and_clears_them -->
 
 ### Claude Code session findings
 Tests: [test_session.py](../tests/overview_lists_findings_first/test_session.py)
@@ -280,8 +282,8 @@ Tests: [test_overview.py](../tests/overview_lists_findings_first/test_overview.p
 - When I scan the auto-mode report-size fixture in the terminal, I see the mode and sandbox sentences once above the grouped findings. <!-- test_terminal.py::test_claude_size_fixtures_open_with_abilities_and_changes_and_show_titles_once -->
 - When I scan the Claude Code report-size fixtures in the terminal, I see What Claude can do without asking you, then What to change. <!-- test_terminal.py::test_claude_size_fixtures_open_with_abilities_and_changes_and_show_titles_once -->
 - The Claude Code report-size fixtures have no Fix first section in the terminal. <!-- test_terminal.py::test_claude_size_fixtures_open_with_abilities_and_changes_and_show_titles_once -->
-- In the terminal reports for those fixtures, each numbered opening title appears once. <!-- test_terminal.py::test_claude_size_fixtures_open_with_abilities_and_changes_and_show_titles_once -->
-- When I scan the auto-mode fixture in Markdown, I see each consequence once as a link to its numbered details. <!-- test_claude_opening.py::test_auto_markdown_moves_the_conditions_and_links_each_title_once -->
+- In those terminal reports, I see each title once in the opening and again at the start of its numbered detail. <!-- test_terminal.py::test_claude_size_fixtures_open_with_abilities_and_changes_and_show_titles_once -->
+- When I scan the auto-mode fixture in Markdown, I see each consequence once as a link and again at the start of its numbered details. <!-- test_claude_opening.py::test_auto_markdown_moves_the_conditions_and_links_each_title_once -->
 - When I scan the auto and default fixtures, I see short consequences with a shared mode condition that names the findings it covers. <!-- test_claude_opening.py::test_short_shell_consequences_show_which_lines_depend_on_auto_mode -->
 - When I scan a sandboxed auto-mode file without a credential finding, the opening still tells me which shell findings depend on that mode. <!-- test_claude_opening.py::test_sandboxed_auto_without_the_read_warning_still_scopes_auto_mode -->
 - When I scan Bash allow rules, the opening names their reported programs or the rule number for a withheld program. <!-- test_claude_opening.py::test_bash_allow_lines_use_reported_programs_or_the_withheld_rule_number -->
@@ -326,7 +328,7 @@ Tests: [test_claude_sandbox_summary.py](../tests/overview_lists_findings_first/t
 Issue: https://github.com/chalkbadger/stay-safe/issues/1249
 Tests: [tests/group_claude_report_changes/](../tests/group_claude_report_changes/)
 
-- When I scan the auto-mode fixture, the Markdown summary links the sandbox and permission edits in priority order, gives the peer-message setting to change and links the remaining finding separately. `test_grouped_changes.py::test_markdown_groups_fixes_in_priority_order_and_links_the_rest`
+- When I scan the auto-mode fixture, the Markdown summary links the sandbox and permission edits in finding order, gives the peer-message setting to change and links the remaining finding separately. `test_grouped_changes.py::test_markdown_groups_fixes_in_finding_order_and_links_the_rest`
 - When I scan the auto-mode test settings by discovery or by selecting the file, the findings for rewriting global instructions, pushing, deleting and installing plugins link to their numbered step in place of Change it and Check. `test_grouped_changes.py::test_auto_findings_point_to_their_steps_in_selected_and_discovered_reports`
 - When the sandbox step covers the finding for stopping programs, the finding keeps its instructions for where to edit and check the deny rules. `test_grouped_changes.py::test_auto_findings_point_to_their_steps_in_selected_and_discovered_reports`
 - In my saved page, the global instructions finding links to What to change and names the step after the bypass and sandbox edits. `test_grouped_changes.py::test_saved_finding_links_to_the_numbered_step_after_the_bypass_step`
@@ -335,7 +337,7 @@ Tests: [tests/group_claude_report_changes/](../tests/group_claude_report_changes
 - When I scan two auto-mode snapshots, JSON keeps the permission-rule edits for the two snapshots separate and lists the shared user-settings rule once. `test_grouped_changes.py::test_json_keeps_independent_snapshots_and_deduplicates_user_rules`
 - Each auto-mode snapshot's sandbox edit points to its own file-access and process findings by position in JSON. `test_grouped_changes.py::test_sandbox_change_covers_the_process_finding_for_its_own_file`
 - In discovery, when the project's `.claude/settings.json` sets `sandbox.enabled` to `false` and my user settings select auto or bypass mode, the sandbox step names `.claude/settings.json`. `test_grouped_changes.py::test_discovery_sandbox_step_names_the_file_that_sets_enabled`
-- In discovery, when my project turns the sandbox off and my user settings select auto or bypass mode, the sandbox finding names `.claude/settings.json` in its Change it line, prompt and Check line. `test_grouped_changes.py::test_discovery_sandbox_step_names_the_file_that_sets_enabled`
+- In discovery, when my project turns the sandbox off and my user settings select auto or bypass mode, the sandbox finding names `.claude/settings.json` in its linked change and Check line. `test_grouped_changes.py::test_discovery_sandbox_step_names_the_file_that_sets_enabled`
 - In discovery, when my project turns the sandbox off and my user settings select auto or bypass mode, I see the instruction to set `sandbox.enabled` to `true` once above the findings. `test_grouped_changes.py::test_discovery_sandbox_step_names_the_file_that_sets_enabled`
 - The Markdown report gives the shared Bash rule limit once and keeps each finding's examples. `test_grouped_changes.py::test_markdown_states_the_bash_rule_limit_once_and_keeps_each_findings_examples`
 - When no change adds Bash rules, the shared limit stays in the finding. `test_grouped_changes.py::test_bash_note_stays_in_the_first_finding_when_no_change_adds_bash_rules`
@@ -1500,7 +1502,7 @@ Tests: [test_claude_unsandboxed_reads.py](../tests/see_where_commands_reach_cred
 ### Selected Claude Code settings files without a permission mode
 Tests: [test_claude_unsandboxed_reads.py](../tests/see_where_commands_reach_credentials/test_claude_unsandboxed_reads.py)
 
-- The finding names the sandbox settings to change, such as `sandbox.enabled` to `true`. <!-- test_claude_unsandboxed_reads.py::test_a_selected_file_without_a_mode_explains_its_credential_read_risk -->
+- The finding links to the sandbox step that tells me to turn on `sandbox.enabled`. <!-- test_claude_unsandboxed_reads.py::test_a_selected_file_without_a_mode_explains_its_credential_read_risk -->
 - The finding's Check says which sessions can start in auto mode. <!-- test_claude_unsandboxed_reads.py::test_a_selected_file_without_a_mode_explains_its_credential_read_risk -->
 - A setup note says this file can't establish my starting mode. <!-- test_claude_unsandboxed_reads.py::test_a_selected_file_without_a_mode_explains_its_credential_read_risk -->
 - When I select a Claude Code file without a mode, SARIF says once in a note that this file can't establish my starting mode. <!-- test_claude_unsandboxed_reads.py::test_a_selected_file_without_a_mode_explains_the_starting_mode_limit_in_sarif -->

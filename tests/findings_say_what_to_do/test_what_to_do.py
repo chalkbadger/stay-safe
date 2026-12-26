@@ -3,7 +3,7 @@ import re
 from stay_safe.report import inspect, render
 from tests.support import NOTE_LABEL, ROOT, section
 from tests.split_parts_support import (
-    BACKING, COMMANDS_KEY, CONFIRMED, EXPECTED, FILE, NOTE, NOT_SETTINGS, PLACEHOLDERS, RULES,
+    BACKING, COMMANDS_KEY, CONFIRMED, ORDINARY, SANDBOX_ADMIN, SAVED_STILL, TOP, EXPECTED, FILE, NOTE, NOT_SETTINGS, PLACEHOLDERS, RULES,
     WHAT_TO_DO_SETTINGS as SETTINGS, USER_READ_ONLY, USER_WORKSPACE, WhatToDoCase, block, commands, environment,
     full_access_tools, group_prompt, notify, options, passed, program_server, sandbox, saved)
 
@@ -69,7 +69,16 @@ class WhatToDoTests(WhatToDoCase):
              {COMMANDS_KEY: commands(file=second, where=second, other=("read-only", "config-1")),
               ("unrestricted_filesystem", "config-2:sandbox_mode"): sandbox(second, other="config-1")}),
             ((USER_WORKSPACE, 'approval_policy = "on-request"\nsandbox_mode = "danger-full-access"\n'),
-             {("unrestricted_filesystem", "config-2:sandbox_mode"): sandbox(second)}),
+             {("unrestricted_filesystem", "config-2:sandbox_mode"):
+              "*What to do:* Use the sandbox change in [Finding 4](#finding-4). Keep full access only if the task "
+              "needs to change files you cannot limit to specific folders. " + SANDBOX_ADMIN,
+              COMMANDS_KEY: block('Set `sandbox_mode = "workspace-write"` and keep `approval_policy = "on-request"` '
+                                  "(commands can write in your workspace and in any extra folders in `writable_roots`, "
+                                  f"so review that list). {ORDINARY} Stricter: "
+                                  '`sandbox_mode = "read-only"` (commands can\'t write files). Either way, ' + SAVED_STILL,
+                                  "`sandbox_mode` " + TOP,
+                                  f'Edit {second} to set `sandbox_mode = "workspace-write"` without changing `approval_policy`',
+                                  f"Look for `approval_policy` and `sandbox_mode` in {second}.")}),
             ((never, USER_READ_ONLY), {commands_1: commands(file=first, where=first, other=("read-only", "config-2"))}),
             ((never, USER_WORKSPACE, USER_READ_ONLY),
              {commands_1: commands(file=first, where=first, other=("read-only", "config-3"))}),

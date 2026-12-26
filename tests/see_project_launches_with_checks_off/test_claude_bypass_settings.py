@@ -135,16 +135,18 @@ class ManagedBypassLaunchSettingsTests(ManagedSettingsCase):
                         if name != "Makefile":
                             continue
                         target, = [anchor for anchor in links if location in blocks[anchor]]
+                        self.assertEqual(links[target], location)
                         detail = blocks[target]
+                        title = detail.splitlines()[0]
                         if managed:
-                            self.assertRegex(links[target], r"requests Claude Code bypass mode|Claude Code bypass request")
+                            self.assertRegex(title, r"requests Claude Code bypass mode|Claude Code bypass request")
                             self.assertIn("requests Claude Code bypass mode", detail)
-                            self.assertNotIn("without permission prompts", links[target])
+                            self.assertNotIn("without permission prompts", title)
                             guidance = self.linked_launch_guidance(detail, blocks)
                             self.assertIn(f"Managed policy in `{self.system_path(self.managed)}`", guidance)
                             self.assertIn(f"`permissions.{BLOCK}` to disable bypass when that policy applies", guidance)
                         else:
-                            self.assertIn("without permission prompts", links[target])
+                            self.assertIn("without permission prompts", title)
                             guidance = self.linked_launch_guidance(detail, blocks)
                             self.assertIn(f"`permissions.{BLOCK}` to `\"disable\"` in managed settings", guidance)
             with self.subTest(managed=managed, surface="action and rule"):
@@ -208,8 +210,9 @@ class ManagedBypassLaunchSettingsTests(ManagedSettingsCase):
                 self.assertIn(path, finding["explanation"])
                 self.assertIn(f"`permissions.{BLOCK}`", finding["explanation"])
                 self.assertIn("when that policy applies", finding["explanation"])
-                match = re.search(rf"\[{re.escape(location)} requests[^\n]+\]\(#claude-code-finding-(\d+)\)", md.stdout)
+                match = re.search(rf"\[{re.escape(location)}\]\(#claude-code-finding-(\d+)\)", md.stdout)
                 self.assertIsNotNone(match, md.stdout)
+                self.assertIn(f"### Claude Code finding {match[1]}\n\n**{location} requests Claude Code bypass mode.**", md.stdout)
                 numbers.append(match[1])
                 self.assertNotIn(f"{location} can start Claude Code without permission prompts", md.stdout)
         first, second = numbers

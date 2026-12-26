@@ -218,6 +218,9 @@ class ScheduledLaunchTests(DirectLaunchCase):
         )
         report = self.scan("linux", "claude", "markdown")
         detail, = [line for line in report.splitlines() if line.startswith("**Line 2 of") and "daily.service" in line]
+        self.assertEqual(detail, "**Line 2 of `~/.config/systemd/user/daily.service` requests Claude Code bypass mode.**")
+        detail = report.split(detail + "\n\n", 1)[1].splitlines()[0]
+        self.assertIn(f"Remove `{CLAUDE_OPTION}` from this launch.", detail)
         self.assertNotIn("[bypass guidance]", detail)
         target = re.search(r"\[Why\]\(#claude-code-finding-(\d+)\)", detail)
         self.assertIsNotNone(target, detail)

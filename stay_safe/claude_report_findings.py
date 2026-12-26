@@ -1,4 +1,5 @@
 import os
+import sys
 
 from . import claude, claude_startup
 from .claude import (
@@ -19,6 +20,7 @@ from .rules import (
 from .claude_report_connections import (
     MCP_PROJECT_TRUST, MCP_WITHOUT_ASKING,
 )
+from .claude_report_opening import finding_links
 from .claude_report_context import DEFAULT_USER_SETTINGS_LOCATION, from_mcp_file
 from .claude_report_finding_text import (
     COMMAND_MESSAGES, HEADLINES, LOCAL_COMMAND_USE,
@@ -175,7 +177,7 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
     if rule in (PARENT_INSTRUCTION.id, GLOBAL_INSTRUCTIONS.id):
         advice = f"*What to do:* {risk['advice']}"
         if rule == GLOBAL_INSTRUCTIONS.id and change_reference:
-            advice += f"\n\n{change_reference}"
+            advice = f"*What to do:* Use {change_reference} {risk['_change_outcome']}"
         elif rule == GLOBAL_INSTRUCTIONS.id:
             settings = "$CLAUDE_CONFIG_DIR/settings.json" if os.environ.get("CLAUDE_CONFIG_DIR") else "~/.claude/settings.json"
             advice += (f"\n\n*Change it:* Edit `{settings}` and keep your existing rules."
@@ -233,11 +235,15 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
         if trust := risk.get("workspace_trust"):
             startup.append(trust)
         check = conditions.linked_check(startup, finding_number)
+        commands = (f"In {path}, this server's `command` and `args` are what it runs. If they name a script, "
+                    "check that file too.")
+        if path == f"`{MCP_FILE}`":
+            commands += " In a git repository, `git log -p -- .mcp.json` shows who changed it."
+        previous = conditions.add("server check", commands, finding_number)
+        if previous:
+            commands = f"Check this server's command and scripts as in {finding_links([previous])}."
         return (title, approval, FINDINGS[rule]["how"], "\n\n".join([
-            f"*What to do:* {risk['advice']}",
-            f"*Check:* In {path}, this server's `command` and `args` are what it runs. If they name a script, "
-            "check that file too." + (" In a git repository, `git log -p -- .mcp.json` shows who changed it."
-                                      if path == f"`{MCP_FILE}`" else "") + check]))
+            f"*What to do:* {risk['advice']}", f"*Check:* {commands}{check}"]))
     how = FINDINGS[rule]["how"]
     if details is not None:
         what, change, check = hook_advice(rule, details, path)
@@ -375,7 +381,8 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
             elif risk["incidents"] == ["I64"]:
                 how = f"A user reported that {AUTO_MODE_DEPLOY}"
         if change_reference and rule != PROCESSES.id:
-            change, check = change_reference, None
+            what = f"Follow {change_reference}. {risk['_change_outcome']}"
+            change, check = None, None
         else:
             key = "deny" if rule == PROCESSES.id else "ask"
             change = f"*Change it:* Edit `permissions.{key}` in {path}. Keep any existing entries."
@@ -386,8 +393,10 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
         if risk.get("_managed_advice"):
             return title, lead, how, f"*What to do:* {risk['advice']}"
         path = sandbox_edit_path or path
-        change = (f"*Change it:* `sandbox` in {path}, or ask Claude Code: \"Edit {path} to set `sandbox.enabled` to "
-                  "`true` and `sandbox.allowUnsandboxedCommands` to `false`; show only what you change.\"")
+        change = f"*Change it:* Use {change_reference} in {path}."
+        platform = "In WSL2, " if sys.platform == "win32" else "With these settings, "
+        what = (f"{platform}the sandbox applies your `Read` deny rules to commands. Claude can't retry "
+                "outside it, and Claude Code stops when the sandbox can't start.")
         check = (f"*Check:* Look for `enabled` and `allowUnsandboxedCommands` under `sandbox` in {path}. "
                  "`.claude/settings.local.json`, `--settings` and managed settings can change them."
                  + (f" {risk['check']}" if "check" in risk else ""))

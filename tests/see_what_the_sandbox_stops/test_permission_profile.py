@@ -145,6 +145,11 @@ class FullAccessProfileTests(ConfigCase):
                                       ("unrestricted_filesystem", "sandbox_mode")):
                     item, = [item for item in finding_items(markdown)
                              if f"*Rule `{rule}` · setting `config-2:{setting}`" in item]
+                    if rule == "unrestricted_filesystem":
+                        target = 4 if profile else 3
+                        self.assertIn(f"[Finding {target}](#finding-{target})", item)
+                        item = finding_items(markdown)[target - 1]
+                        self.assertIn("config-2:approval_policy", item)
                     if profile:
                         self.assertIn('*What to do:* Set `sandbox_mode = "workspace-write"`', item)
                         self.assertNotIn('as `config-1` does', item)

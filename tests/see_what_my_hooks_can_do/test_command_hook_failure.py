@@ -45,7 +45,7 @@ class CommandHookFailure(ConfigCase):
                 run = run_home(home, cwd=folder, STAY_SAFE_TEST_NO_NETWORK="1")
                 self.assertEqual(run.returncode, 2 if permissions["defaultMode"] == "auto" else 0, run.stderr)
                 findings = section(run.stdout, "Claude Code findings")
-                entry, = [part for part in findings.split("\n\n") if part.startswith("**Hook 1 ")]
+                entry, = [part for part in findings.split("\n\n") if part.startswith("**Hook 1 can run before Claude uses a tool.**")]
                 self.assertIn(expected, entry)
                 explains_bypass = permissions["defaultMode"] == "bypassPermissions" and policy.get("onFailure") != "block"
                 self.assertEqual(BYPASS_FAILURE in entry, explains_bypass)
@@ -63,7 +63,7 @@ class CommandHookFailure(ConfigCase):
         run = run_home(home, cwd=folder, STAY_SAFE_TEST_NO_NETWORK="1")
         self.assertEqual(run.returncode, 2, run.stderr)
         findings = section(run.stdout, "Claude Code findings")
-        entry, = [part for part in findings.split("\n\n") if part.startswith("**Hook 1 ")]
+        entry, = [part for part in findings.split("\n\n") if part.startswith("**Hook 1 can run before Claude uses a tool.**")]
         self.assertIn(COMMAND_BYPASS_FAILURE, entry)
         self.assertNotIn("normal permission checks", entry)
         self.assertIn("To turn it off, set", findings)

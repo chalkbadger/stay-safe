@@ -1181,7 +1181,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
         group_markdown_launches, group_mcp_warnings, launch_source_links, launch_access_markdown, launch_markdown,
         launch_markdown_heading, launch_overview_note, local_setup_lines, made_by,
         mcp_server_tests_markdown, mcp_server_withholding_markdown, mcp_warning_details, ordered,
-        shared_launch_guidance, shares_numbered_launch_guidance, summary_line,
+        overview_label, shared_launch_guidance, shares_numbered_launch_guidance, summary_line, titled_lead,
     )
     files = {source: path for source, path in (files or {}).items() if path is not None}
     risks, mcp_warnings = group_mcp_warnings(ordered(report["risks"]))
@@ -1268,12 +1268,9 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
                        if shared_guidance and risk["rule"] == PROJECT_LAUNCH.id and not risk.get("_scheduled_launch")}
     shared = shared_guidance and shares_numbered_launch_guidance(risks)
     shared_fixes = shared_launches if len(shared_launches) > 1 else set()
-    compact_launch_numbers = compact_launches | shared_fixes
     change_lines, change_references = (
-        changes_markdown(report, risks, files, conditions, compact_launch_numbers)
+        changes_markdown(report, risks, files, conditions, compact_launches, shared_fixes)
         if risks else ([], {}))
-    if shared_fixes:
-        change_lines += [f"Use the shared [launch fix](#{finding_target(first_launch)}).", ""]
     sandbox_edit_source = report.get("_sandbox_edit_source")
     sandbox_edit_path = change_location(sandbox_edit_source, files) if sandbox_edit_source else None
     claude_launches = [number for number, risk in enumerate(risks, 1)
@@ -1390,6 +1387,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
             if risk is flags[-1]:
                 session += [evidence, ""]
             continue
+        lead = titled_lead(title, lead)
         titles.append(title)
         blocks.append("\n\n".join([
             f"### {HARNESS} finding {number}", *filter(None, (lead, evidence)),
@@ -1432,7 +1430,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
             source = risk["entry"].partition(":")[0]
             label = f" In `{files.get(source, source)}`."
         suffix = launch_overview_note(grouped_launches) if number == first_launch else ""
-        overview.append(f"{number}. [{title}](#{finding_target(number)}){label}{status}{suffix}")
+        overview.append(f"{number}. [{overview_label(risk, title)}](#{finding_target(number)}){label}{status}{suffix}")
     if risks:
         overview.append("")
         lines[after_counts:after_counts] = ["## What Claude can do without asking you", "",
@@ -1575,11 +1573,11 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
     startup_scope = report.get("_startup_scope", ())
     mode_limit = " This report cannot see mode changes after startup." if claude_startup.LIMIT[1] in startup_scope else ""
     lines += [
-        "- Settings you choose with command-line flags (such as `--settings`, `--permission-mode`, `--allowedTools` "
+        "- Flags (`--settings`, `--permission-mode`, `--allowedTools` "
         f"and `--mcp-config`), managed settings and other files can override your config.{mode_limit}",
         "- Whether connections work or what Claude Code allows at runtime. "
-        "Stay-safe reads your settings from files and doesn't start Claude Code. Watch what Claude Code asks before it acts.",
-        "- Private values such as commands, addresses and tokens are left out, but names like `github` are shown as written. "
+        "Watch for prompts.",
+        "- Commands, addresses and tokens are withheld. Names like `github` remain. "
         "Plugin, marketplace, MCP server and package names can identify a project or a person, so check them before sharing.",
     ]
     if first_launch and launch_context != "":

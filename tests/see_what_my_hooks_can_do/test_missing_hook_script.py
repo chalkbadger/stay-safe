@@ -169,7 +169,8 @@ class MissingHookScriptTests(ConfigCase):
         title = ("The script file for `PreToolUse` (matcher group 1, hook 1) "
                  "is missing, so the hook fails each time it runs.")
         self.assertEqual(first_title(run), title)
-        self.assertEqual(run.stdout.count(title), 1)
+        self.assertEqual(run.stdout.count(title), 2)
+        self.assertIn(f"### Claude Code finding 1\n\n**{title}**", findings(run))
         self.assertIn(f"\n**Hook 1 can run before Claude uses a tool.** {MISSING} "
                       "Claude Code blocks the matching call when this hook fails or times out.\n",
                       findings(run))
@@ -193,7 +194,8 @@ class MissingHookScriptTests(ConfigCase):
                 headline, _, detail = title.partition(". ")
                 headline = headline + "." if detail else headline
                 self.assertEqual(first_title(run), headline)
-                self.assertEqual(run.stdout.count(headline), 1)
+                self.assertEqual(run.stdout.count(headline), 2)
+                self.assertIn(f"### Claude Code finding 1\n\n**{headline}**", findings(run))
                 if detail:
                     self.assertIn(detail, findings(run))
                 report = run_home(home, "--agent", "claude", "--format", "json", **env)
@@ -212,7 +214,8 @@ class MissingHookScriptTests(ConfigCase):
         title = ("The script file for `PreToolUse` (matcher group 1, hook 1) "
                  "is missing, so the hook fails each time it runs.")
         self.assertEqual(first_title(run), title)
-        self.assertEqual(run.stdout.count(title), 1)
+        self.assertEqual(run.stdout.count(title), 2)
+        self.assertIn(f"### Claude Code finding 1\n\n**{title}**", findings(run))
         self.assertIn("Hook 2 can block or change a matching tool call, or approve it without asking you.", findings(run))
 
     # Why: #1253
@@ -225,7 +228,8 @@ class MissingHookScriptTests(ConfigCase):
         self.assertEqual(run.returncode, 0, run.stderr)
         title = "Hook 1 can block or change a matching tool call, or approve it without asking you."
         self.assertEqual(first_title(run), title)
-        self.assertEqual(run.stdout.count(title), 1)
+        self.assertEqual(run.stdout.count(title), 2)
+        self.assertIn(f"### Claude Code finding 1\n\n**{title}**", findings(run))
         self.assertIn("\n**Hook 1 can run before Claude uses a tool.** "
                       "Claude Code blocks the matching call when this hook fails or times out.\n",
                       findings(run))

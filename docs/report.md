@@ -5,21 +5,24 @@ Use `--format markdown` for Markdown or `--save` for a formatted HTML page.
 
 ## The parts of a report
 
-The report opens with counts for findings and unchecked items. When stay-safe finds a setting that prevents Codex from loading the file, it counts it under **Problems in your config file** and shows how to fix it. If the file leaves `sandbox_mode` unset, the opening points to the [Codex CLI session status](https://developers.openai.com/codex/cli/slash-commands#inspect-the-session-with-status) for writable folders.
-For Codex reports only, **Fix first** puts up to three fixes below the counts when there are findings.
+When you scan both agents, a summary above the two standalone reports links to each report. It gives the counts and highlights a risk for each agent with findings. Claude Code's session count stays separate.
+
+Each report opens with counts for findings and unchecked items. When stay-safe finds a setting that prevents Codex from loading the file, it counts it under **Problems in your config file** and shows how to fix it. If the file leaves `sandbox_mode` unset, the opening points to the [Codex CLI session status](https://developers.openai.com/codex/cli/slash-commands#inspect-the-session-with-status) for writable folders.
+
+When an agent has numbered findings, **What to change** lists changes in order of the first finding they cover. Follow the finding numbers to the details. Each numbered detail starts with its title. For project launches, the overview links the location to that title and the repair.
+
+Codex lists the affected settings below the counts. When findings share a repair for the same target, their numbers appear together. Follow the links for the exact edit. The same setting in another file has a separate entry.
+
+Claude Code shows **What Claude can do without asking you** before **What to change**. The mode and sandbox context precede the numbered findings. Changes to the same permission list in the same file share a step. Findings with individual fixes have separate links. The sandbox step names the applicable file in discovery.
 When Claude Code has start-up flag findings, the terminal, Markdown and the saved page show them once under **This session's start-up flags**, with a separate count.
-For numbered Claude Code findings, the report opens with **What Claude can do without asking you** and **What to change**.
-The first section puts the mode and sandbox context above the numbered finding titles. The second combines fixes that edit the same permission list in the same settings file and links the findings with individual fixes.
-When **What to change** gives the fix for a finding about pushing, deleting files, installing plugins or editing global instructions, the finding points to its numbered step (“What to change step N”).
-When present, the bypass-mode step comes first, and the sandbox step replaces the longer sandbox paragraph in the opening and names the applicable settings file in discovery.
 In Claude Code JSON, the finding numbers in `grouped_changes` are 1-based positions in `risks` for both grouped edits and individual fixes.
 
 The Codex introduction gives the files stay-safe read, the number of findings in each
 group, and the number of parts it could not verify. Then a numbered list gives every
-finding's title under its group's heading, in [the order of findings](#the-order-of-findings),
+finding's title or launch location under its group's heading, in [the order of findings](#the-order-of-findings),
 and, when checks are incomplete, one line gives the count of things not checked. When stay-safe read more than
-one file, each list line ends with its file label, such as `config-2`. On the saved page, I can click a finding’s title in the overview to read its details.
-In a Markdown file rendered with heading anchors, each title also links to its details. GitHub issue and PR comments
+one file, each list line ends with its file label, such as `config-2`. On the saved page, I can click an overview entry to read its details.
+In a Markdown file rendered with heading anchors, each entry also links to its details. GitHub issue and PR comments
 may omit heading anchors, so pasted reports use the matching finding numbers there.
 In the terminal, look for the same number, such as `Finding 3`.
 See [how the introduction reports an empty or comment-only file passed to `--rules`](../contracts/claims.md#what-a-report-says-it-covers).

@@ -6,11 +6,11 @@ from tests.report_support import OverviewCase
 from tests.support import REPORT, ROOT, agent_home, copy_checkout, run_checkout, section, without_rule_links
 
 APP = '\n[apps.files]\ndefault_tools_approval_mode = "prompt"\n'
-FIX_FIRST = "**What to change**"
+CHANGES = "**What to change**"
 
 
 class FixFirstTests(OverviewCase):
-    # Why: #1174, #1249, #1273, #1383
+    # Why: #1174, #1249, #1273, #1383, #1508
     def test_codex_markdown_and_saved_page_link_all_fixes_before_the_full_list(self):
         codex = SANDBOX_ONLY.replace('"on-request"', '"never"') + APP
         home = agent_home(self.root, codex=codex)
@@ -25,7 +25,7 @@ class FixFirstTests(OverviewCase):
         rules = ["unrestricted_filesystem", "commands_without_prompts", "destructive_tools", "automatic_tools"]
         _, counts, heading, first, *_ = report.removeprefix("\n").split("\n\n")
         self.assertTrue(counts.startswith("4 findings,"), counts)
-        self.assertEqual(heading, FIX_FIRST)
+        self.assertEqual(heading, CHANGES)
         bullets = first.splitlines()
         self.assertEqual(len(bullets), 4)
         opening, summary, rest = html.partition("<p><strong>What to change</strong></p>")
@@ -77,10 +77,10 @@ class FixFirstTests(OverviewCase):
     # Why: #1383
     def test_numbered_fixes_keep_configuration_labels(self):
         report = render(self.report(SANDBOX_ONLY, SANDBOX_ONLY), "markdown")
-        first = report.partition(f"\n\n{FIX_FIRST}\n\n")[2].split("\n\n", 1)[0]
+        first = report.partition(f"\n\n{CHANGES}\n\n")[2].split("\n\n", 1)[0]
         self.assertEqual(first.splitlines(), [
-            "- [Finding 1](#finding-1), [Finding 3](#finding-3) (`config-1`) — `sandbox_mode`",
-            "- [Finding 2](#finding-2), [Finding 4](#finding-4) (`config-2`) — `sandbox_mode`",
+            "- [Finding 1](#finding-1), [Finding 3](#finding-3) (`config-1`) — Restrict `sandbox_mode`.",
+            "- [Finding 2](#finding-2), [Finding 4](#finding-4) (`config-2`) — Restrict `sandbox_mode`.",
         ])
         self.assertEqual(report.count('Set `sandbox_mode = "workspace-write"`'), 2)
         for n in (1, 2):
@@ -91,11 +91,11 @@ class FixFirstTests(OverviewCase):
         for config, expected in (
             (QUIET, [1]),
             (QUIET + APP, [1, 2]),
-            (SANDBOX_ONLY + APP, [1, 3, 2]),
+            (SANDBOX_ONLY + APP, [1, 2, 3]),
         ):
             with self.subTest(findings=len(expected)):
                 report = render(self.report(config), "markdown")
-                first = report.partition(f"\n\n{FIX_FIRST}\n\n")[2].split("\n\n", 1)[0]
+                first = report.partition(f"\n\n{CHANGES}\n\n")[2].split("\n\n", 1)[0]
                 fixes = [int(number) for number in re.findall(r"\[Finding \d+\]\(#finding-(\d+)\)", first)]
                 self.assertCountEqual(fixes, [number for number, *_ in details(report)])
                 self.assertEqual(fixes, expected)
@@ -105,7 +105,7 @@ class FixFirstTests(OverviewCase):
         report = self.report(QUIET.replace('sandbox_mode = "read-only"\n', ""))
         markdown = render(report, "markdown")
         self.assertEqual(report["risks"], [])
-        self.assertNotIn(FIX_FIRST, markdown)
+        self.assertNotIn(CHANGES, markdown)
         self.assertNotIn("<strong>What to change</strong>", render(report, "html"))
 
     # Why: #1174
@@ -119,8 +119,8 @@ class FixFirstTests(OverviewCase):
     def test_shared_sandbox_change_links_to_both_findings_and_clears_them(self):
         scan = self.report(SANDBOX_ONLY)
         report = render(scan, "markdown")
-        change = "- [Finding 1](#finding-1), [Finding 2](#finding-2) — `sandbox_mode`"
-        self.assertEqual(report.split(FIX_FIRST + "\n\n")[1].split("\n\n")[0], change)
+        change = "- [Finding 1](#finding-1), [Finding 2](#finding-2) — Restrict `sandbox_mode`."
+        self.assertEqual(report.split(CHANGES + "\n\n")[1].split("\n\n")[0], change)
         html = render(scan, "html")
         opening = html.split("<strong>What to change</strong>")[1].split("</ul>")[0]
         targets = Targets(html)

@@ -39,7 +39,11 @@ class ClaudeAdviceTests(ConfigCase):
         found = items(section(with_claude_finding_titles(run.stdout), "Claude Code findings").split("\n\n", 1)[1])
         opening = section(run.stdout, "What Claude can do without asking you")
         self.assertIn("[Claude can skip permission prompts.]", opening)
-        self.assertIn("`sandbox.enabled` and `sandbox.failIfUnavailable` to `true`", section(run.stdout, "What to change"))
+        changes = section(run.stdout, "What to change")
+        self.assertIn("2. Set `sandbox.enabled` and `sandbox.failIfUnavailable` to `true` and "
+                      "`sandbox.allowUnsandboxedCommands` to `false` in `~/.claude/settings.json`, and list "
+                      "credential paths such as `~/.ssh` in `sandbox.filesystem.denyRead`.", changes)
+        self.assertIn("3. Add `Edit(~/.claude/CLAUDE.md)` to `permissions.ask` in `~/.claude/settings.json`.", changes)
         steps = [[p for p in item.split("\n\n")
                   if p.startswith(("*What to do:*", "*Change it:*", "*Check:*", "[What to change step "))]
                  for item in found]
@@ -50,20 +54,13 @@ class ClaudeAdviceTests(ConfigCase):
              "`~/.claude/settings.json` to set `permissions.defaultMode` to `default`; show only what you change.\"",
              "*Check:* Look for `defaultMode` under `permissions` in `~/.claude/settings.json`. A `--permission-mode` "
              "flag or managed settings can still choose another mode."],
-            ["*What to do:* Set "
-             "`sandbox.enabled` to `true`, which also applies your `Read` deny rules to sandboxed commands. List "
-             "credential paths, such as `~/.ssh`, in `sandbox.filesystem.denyRead`. Set "
-             "`sandbox.allowUnsandboxedCommands` to `false` so Claude can't retry a command outside the sandbox, and "
-             "`sandbox.failIfUnavailable` to `true` so Claude Code stops instead of running commands unsandboxed when "
-             "the sandbox can't start.",
-             "*Change it:* `sandbox` in `~/.claude/settings.json`, or ask Claude Code: \"Edit `~/.claude/settings.json` "
-             "to set `sandbox.enabled` to `true` and `sandbox.allowUnsandboxedCommands` to `false`; show only what you "
-             "change.\"",
+            ["*What to do:* With these settings, the sandbox applies your `Read` deny rules to commands. "
+             "Claude can't retry outside it, and Claude Code stops when the sandbox can't start.",
+             "*Change it:* Use [What to change step 2](#what-to-change) in `~/.claude/settings.json`.",
              "*Check:* Look for `enabled` and `allowUnsandboxedCommands` under `sandbox` in `~/.claude/settings.json`. "
              "`.claude/settings.local.json`, `--settings` and managed settings can change them."],
-            ["*What to do:* Add `Edit(~/.claude/CLAUDE.md)` to `permissions.ask` in your user settings to ask before "
-             "Claude edits this file. Bash commands that run outside the sandbox can still change the file.",
-             "[What to change step 3](#what-to-change)"],
+            ["*What to do:* Use [What to change step 3](#what-to-change) to ask before Claude edits this file. "
+             "Bash commands that run outside the sandbox can still change the file."],
             ["*What to do:* Keep this rule only if you want every Bash command eligible to run without asking. Remove "
              "this rule and allow only the commands you run often, for example `Bash(npm run test *)`. Check your "
              "other rules for overlapping allowances.",

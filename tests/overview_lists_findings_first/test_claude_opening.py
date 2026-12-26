@@ -227,7 +227,9 @@ class ClaudeOpeningTests(ConfigCase):
         page = (checkout / REPORT).read_text(encoding="utf-8")
         self.assertIn(">What Claude can do without asking you</h2>", page)
         self.assertIn(">What to change</h2>", page)
-        self.assertEqual(page.count(READ_LINE), 1)
+        self.assertEqual(page.count(READ_LINE), 2)
+        self.assertIn(f'<a href="#claude-code-finding-1">{READ_LINE}</a>', page)
+        self.assertIn(f"<strong>{READ_LINE}</strong>", page.split('id="claude-code-finding-1"')[1].split("<h3")[0])
         self.assertNotIn("<strong>Fix first</strong>", page)
         targets = Targets(page)
         for number in range(1, 9):

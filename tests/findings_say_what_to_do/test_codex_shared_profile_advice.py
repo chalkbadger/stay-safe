@@ -61,7 +61,7 @@ class SharedProfileAdviceTests(ConfigCase, ReportRuns):
                 self.assertIn('`commands_without_prompts`', commands.rsplit('\n', 1)[-1])
                 number = re.search(r'^### Finding (\d+)$', sandbox, re.MULTILINE)[1]
                 target = f'](#finding-{number})'
-                summary, = [line for line in overview.splitlines() if f'{target} (`{source}`)' in line]
+                summary, = [line for line in overview.splitlines() if f"[Finding {number}{target}" in line and f"(`{source}`)" in line]
                 self.assertNotIn('`[permissions.credential-safe]`', summary)
                 recommendation = commands.split('*What to do:* ', 1)[1].split('\n\n', 1)[0]
                 self.assertIn(target, recommendation)

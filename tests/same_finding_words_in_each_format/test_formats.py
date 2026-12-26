@@ -95,7 +95,7 @@ class FormatTests(ConfigCase):
         numbered = re.search(rf"(?m)^\d+\. \[{re.escape(TITLE)}\]\(#claude-code-finding-(\d+)\)$", markdown)
         self.assertIsNotNone(numbered, markdown)
         start = f"### Claude Code finding {numbered[1]}\n\n"
-        self.assertIn(f"{start}{OPENING}", markdown)
+        self.assertIn(f"{start}**{TITLE}** {OPENING}", markdown)
         self.assertIn("*Rule `unsandboxed_processes`", markdown.split(start)[1].split("\n### ", 1)[0])
 
         finding, = self.findings_for_rule(json.loads(formats["json"]), "unsandboxed_processes")
@@ -145,7 +145,7 @@ class FormatTests(ConfigCase):
             outputs[name] = result.stdout
 
         self.assertIn(f"2. [{title}](#claude-code-finding-2)", outputs["markdown"])
-        self.assertIn(f"### Claude Code finding 2\n\n{opening}", outputs["markdown"])
+        self.assertIn(f"### Claude Code finding 2\n\n**{title}** {opening}", outputs["markdown"])
         risk, = self.findings_for_rule(json.loads(outputs["json"]), "configured_program")
         result, = (item for item in json.loads(outputs["sarif"])["runs"][0]["results"]
                    if item["ruleId"] == "configured_program")
@@ -182,6 +182,27 @@ class FormatTests(ConfigCase):
             for key, blocks in markdown.items():
                 (title, block), = blocks
                 visible = set(finding_sentences(f"{title}\n{block}"))
+                edits = {
+                    "auto_mode_pushes": ("git push *", "gh pr create *", "gh pr merge *", "gh release create *"),
+                    "auto_mode_deletes": ("rm *",),
+                    "auto_mode_plugin_installs": ("claude plugin*",),
+                }
+                if key[0] in edits:
+                    step = re.search(r"Follow \[What to change step (\d+)\]\(#what-to-change\)", block)[1]
+                    self.assertEqual(step, "2")
+                    self.assertIn("2.", shared)
+                    self.assertIn("Covers findings 3, 4 and 5.", shared)
+                    commands = [f"Bash({command})" for command in edits[key[0]]]
+                    change, = [sentence for sentence in shared if sentence.startswith("Add Bash(git push *)")]
+                    self.assertTrue(change.endswith(" to permissions.ask in <settings-1>."), change)
+                    for command in commands:
+                        self.assertEqual(change.count(command), 1)
+                        self.assertNotIn(command, block.replace("`", ""))
+                    rules = " and ".join([", ".join(commands[:-1]), commands[-1]]) if len(commands) > 1 else commands[0]
+                    outcome, = [sentence for sentence in visible if sentence.startswith("Claude Code asks before ")]
+                    sentence = f"Add {rules} to permissions.ask so {outcome}"
+                    self.assertIn(sentence, set(finding_sentences(sarif_risks[key])))
+                    visible.add(sentence)
                 bypass_control = ('An administrator can set permissions.disableBypassPermissionsMode to "disable" in '
                                   "managed settings to turn off Claude Code's bypass mode.")
                 for target in re.findall(r"\[(?:launch|bypass) guidance\]\(#(?:claude-code-)?finding-(\d+)\)", block):

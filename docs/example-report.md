@@ -2,10 +2,10 @@
 
 2 findings, 0 things not checked.
 
-**Fix first**
+**What to change**
 
-- [Finding 1](#finding-1) — This mode limits writes. To also limit reads of credential files, use a permission profile that keeps the write limits you need and adds [filesystem deny entries](https://learn.chatgpt.com/docs/permissions#deny-reads-with-exact-paths-or-globs) for your credential directories.
-- [Finding 2](#finding-2) — If you want Codex to ask before running some commands it currently blocks, choose `approval_policy = "on-request"` and keep `sandbox_mode = "read-only"` (commands still can't write files). Ordinary commands can still run inside the sandbox without asking you. But commands a saved approval allows still run outside the sandbox. On Linux or macOS, an administrator can block "never" for everyone on this computer by setting `allowed_approval_policies` in `/etc/codex/requirements.toml` to list the allowed choices.
+- [Finding 1](#finding-1) — `sandbox_mode`
+- [Finding 2](#finding-2) — `approval_policy`
 
 stay-safe read one file: your Codex settings (`config-1`). This report describes what that file says, without running any tests in Codex.
 

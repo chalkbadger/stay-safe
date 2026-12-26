@@ -65,10 +65,12 @@ class GroupedChangesTests(ConfigCase):
         self.assertIsNotNone(link, summary)
         self.assertRegex(link[0], r"(?i)shared")
         launches = re.findall(
-            r"(?m)^\d+\. \[(?:Project launch|Launch) without permission prompts\]\(#claude-code-finding-(\d+)\)", run.stdout)
+            r"(?m)^\d+\. \[(?:Line 1 of `GEMINI.md`|Line 2 of `Makefile`)\]\(#claude-code-finding-(\d+)\)", run.stdout)
         self.assertEqual(len(launches), 2)
         self.assertEqual(run.stdout.count("[Options request launches without permission prompts]("), 1)
         for number in launches:
+            self.assertIn(f"### Claude Code finding {number}\n\n**Launch without permission prompts**", run.stdout)
+            self.assertIn(f"[{number}](#claude-code-finding-{number})", link[0])
             self.assertNotRegex(summary, rf"(?m)^.*#claude-code-finding-{number}\).+own fix")
         self.assertRegex(run.stdout.split(f"### Claude Code finding {link[1]}\n", 1)[1]
                          .split("\n### ", 1)[0], r"Remove (?:each|the) listed options?")
@@ -175,7 +177,7 @@ class GroupedChangesTests(ConfigCase):
         detail = run.stdout.split(f"### Claude Code finding {edit}\n", 1)[1].split("\n### ", 1)[0]
         self.assertIn("[What to change step 3](#what-to-change)", detail)
 
-    # Why: #1249, #1266, #1273, #1367
+    # Why: #1249, #1266, #1273, #1367, #1508
     def test_markdown_groups_fixes_in_finding_order_and_links_the_rest(self):
         markdown = self.scan(AUTO).stdout
         summary = self.change_summary(markdown)
@@ -287,8 +289,10 @@ class GroupedChangesTests(ConfigCase):
                     self.assertEqual(opening.count("`sandbox.enabled`"), 1, opening)
                     number = self.finding_number(run.stdout, "unsandboxed_reads", "settings-1:permissions.defaultMode")
                     detail = run.stdout.split(f"### Claude Code finding {number}\n", 1)[1].split("\n### ", 1)[0]
-                    self.assertIn(f'*Change it:* `sandbox` in `{path}`, or ask Claude Code: "Edit `{path}` to set '
-                                  "`sandbox.enabled` to `true`", detail)
+                    step, = [line for line in summary.splitlines() if "`sandbox.enabled`" in line]
+                    self.assertIn("`sandbox.enabled` and `sandbox.failIfUnavailable` to `true`", step)
+                    self.assertIn(f"#claude-code-finding-{number})", step)
+                    self.assertIn(f"*Change it:* Use [What to change step {step.split('.')[0]}](#what-to-change) in `{path}`.", detail)
                     self.assertIn(f"*Check:* Look for `enabled` and `allowUnsandboxedCommands` under `sandbox` in `{path}`.",
                                   detail)
                 with self.subTest(mode=mode, sandbox=sandbox, format="json"):
