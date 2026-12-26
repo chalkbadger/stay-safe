@@ -1097,9 +1097,8 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
                                   if uncertain_sources.intersection(risk.get("_sandbox_dependencies", ()))}
     assessed = bool(sources or risks or flags)
     if assessed:
-        noun = "file finding" if flags and not any(risk["entry"] == claude_startup.LIVE_BYPASS for risk in risks) else "finding"
         lines = [f"# {HARNESS} configuration diagnostic", "",
-                 f"{count(len(risks), noun, noun + 's')}, {count(not_checked, 'thing', 'things')} not checked.", ""]
+                 f"{count(len(risks), 'finding', 'findings')}, {count(not_checked, 'thing', 'things')} not checked.", ""]
     else:
         lines = [f"# {HARNESS}: not assessed.", ""]
     after_counts = len(lines)
