@@ -6,7 +6,7 @@ import sys
 from xml.parsers.expat import ExpatError
 
 from .provenance import Inventory
-from .codex import MAX_BYTES, open_input, public_name, user_home
+from .codex import MAX_BYTES, bounded_descriptor, open_input, public_name, user_home
 from .project_launches import ASSIGNMENT, PROJECT_UNREAD, command_words, flag_options, launch_entries
 
 SYSTEMD = ".config/systemd/user"
@@ -29,12 +29,9 @@ def source_label(root, name):
 def read_source(directory, name):
     if not stat.S_ISREG(os.stat(name, dir_fd=directory, follow_symlinks=False).st_mode):
         raise ValueError
-    with os.fdopen(open_input(name, dir_fd=directory), "rb") as stream:
-        info = os.fstat(stream.fileno())
-        if not stat.S_ISREG(info.st_mode) or info.st_size > MAX_BYTES:
-            raise ValueError
-        content = stream.read(MAX_BYTES + 1)
-    if len(content) > MAX_BYTES:
+    fd = open_input(name, dir_fd=directory)
+    content, _, reason = bounded_descriptor(fd, MAX_BYTES, check_size=True)
+    if reason:
         raise ValueError
     return content
 
