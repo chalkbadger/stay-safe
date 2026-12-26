@@ -9,10 +9,15 @@ from .project_launch_sources import GIT_LABEL, HOOK_ACTIVATION, HUSKY_LABEL, TAS
 from .project_launch_sources import git_hook_directory, hook_files, vscode_tasks
 from .rules import I69_STARTUP_COMMAND, KNOWN_WORM_HOOK, PROJECT_LAUNCH
 
+GROUPED_ALIASES = {
+    "Codex": ("--yolo",),
+    "Gemini CLI": ("-y", "--approval-mode yolo", "--approval-mode=yolo"),
+}
 OPTIONS = {
-    "claude": ("Claude Code", ("--dangerously-skip-permissions", "--permission-mode bypassPermissions")),
-    "codex": ("Codex", ("--dangerously-bypass-approvals-and-sandbox", "--yolo")),
-    "gemini": ("Gemini CLI", ("--yolo", "-y", "--approval-mode yolo")),
+    "claude": ("Claude Code", ("--dangerously-skip-permissions", "--permission-mode bypassPermissions",
+                               "--permission-mode=bypassPermissions")),
+    "codex": ("Codex", ("--dangerously-bypass-approvals-and-sandbox", *GROUPED_ALIASES["Codex"])),
+    "gemini": ("Gemini CLI", ("--yolo", *GROUPED_ALIASES["Gemini CLI"])),
     "q": ("Q CLI", ("--trust-all-tools",)),
 }
 WORD = re.compile(r"""(?:[^\s;&|()<>'"`\\]+|'[^']*'|"(?:\\.|[^"\\])*")+
@@ -81,16 +86,11 @@ def flag_options(words, *, literal=False):
     if "--" in arguments:
         arguments = arguments[:arguments.index("--")]
     for flag in flags:
-        name, separator, value = flag.partition(" ")
-        if not separator:
-            if flag in arguments:
+        if " " in flag:
+            if tuple(flag.split()) in zip(arguments, arguments[1:]):
                 yield tool, flag
-        else:
-            if (name, value) in zip(arguments, arguments[1:]):
-                yield tool, flag
-            inline = f"{name}={value}"
-            if inline in arguments:
-                yield tool, inline
+        elif flag in arguments:
+            yield tool, flag
 
 
 class Handoff(tuple):
@@ -400,7 +400,9 @@ def launch_entries(source, path, found, *, scripts=False, instruction=False, tri
                 facts["launch_key_path"] = (key, path)
         if number in relayed and not reference_note:
             facts["relayed_launch"] = True
-        if label or (npm and not trigger_condition) or facts.get("relayed_launch"):
+        direct_alias = (not reference_note and not triggers and not hook and not hook_sources and not scheduled
+                        and all(flag in GROUPED_ALIASES.get(tool, ()) for _, tool, flag in matches))
+        if label or (npm and not trigger_condition) or facts.get("relayed_launch") or direct_alias:
             agents = [f"{tool} ({', '.join(f'`{flag}`' for flag in flags)})" for tool, flags in requests.items()]
             facts["launch_row"] = f"{location} — {' and '.join(agents)}."
             if npm:
