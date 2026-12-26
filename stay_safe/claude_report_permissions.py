@@ -212,7 +212,7 @@ def instruction_risks(files, entries, competing_rules, mode_note):
     return risks
 
 
-def confirmation_mode(entries, scopes, gaps, discovered_auto, auto_surface):
+def confirmation_mode(entries, scopes, gaps, discovered_auto, auto_surface, release):
     for scope in ("project", "user"):
         entry = next((entries[f"{source}:permissions.defaultMode"]
                       for source, setting_scope in scopes.items() if setting_scope == scope
@@ -235,7 +235,8 @@ def confirmation_mode(entries, scopes, gaps, discovered_auto, auto_surface):
         break
     if discovered_auto:
         surface = " in VS Code" if auto_surface else ""
-        return f"Claude can skip prompts in built-in auto mode{surface}. {AUTO_START_CHECK}"
+        note = f"Claude can skip prompts in built-in auto mode{surface}."
+        return note if release else f"{note} {AUTO_START_CHECK}"
     return None
 
 
@@ -610,9 +611,11 @@ def fallback_risks(entries, gaps, discovered_files, sources_read, project_unread
     return risks
 
 
-def mode_omission(source, discovered, explains_auto, offer_edit):
+def mode_omission(source, discovered, explains_auto, offer_edit, release):
     opening = "This file omits `permissions.defaultMode`"
-    if explains_auto:
+    if release:
+        explanation = opening + "."
+    elif explains_auto:
         explanation = f"{opening}, {AUTO_START}"
     elif discovered:
         explanation = f"{opening}. {BUILT_IN_MODE}"
@@ -698,13 +701,30 @@ def managed_read_advice(state, sources, entries, gaps, files, user_location):
     return " ".join(advice)
 
 
+def startup_default(release, project):
+    prefix = READ_CHECKS["auto"] if project == "auto" else READ_CHECKS["project"].format(project) if project else ""
+    if release < (2, 1, 228):
+        return f"{prefix} The built-in mode is Manual unless settings or startup options select another mode.".strip()
+    sessions = "VS Code" if project not in (None, "auto") else "interactive terminal and VS Code"
+    plans = " only if they fetch feature flags on Pro, Max, Ultra or Team" if release < (2, 1, 283) else ""
+    hipaa = (" or the session qualifies for your organization's HIPAA configuration"
+             if (2, 1, 285) <= release <= (2, 1, 325) else "")
+    return (f"{prefix} With no mode set by settings or flags, eligible {sessions} sessions start in auto mode{plans}. "
+            f"Sessions that don't qualify or where auto mode is unavailable{hipaa} start in `default`. "
+            "`claude -p` and the Agent SDK start in `default`.").strip()
+
+
 def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, project_unread, competing_rules,
-                    mode_omissions, user_settings_location):
+                    mode_omissions, user_settings_location, release):
     user = next((source for source in discovered_files or () if scopes.get(source) == "user"), None)
     fresh = entries.get(f"{user}:settings", {}).get("observations") == ["absent"]
     if discovered_files and (project_unread or any(gap in LOCAL_GAPS for gap in gaps) or any(
             source not in sources_read and not (fresh and source == user) for source in discovered_files)):
-        return [], False, [], None
+        startup = None
+        if release and (fresh or user in mode_omissions):
+            startup = ("The starting mode is unknown because some settings were not checked. "
+                       + startup_default(release, None))
+        return [], False, [], None, startup
     disabled = {gap.partition(": ")[0] for gap in gaps if gap.endswith(": " + DISABLE_AUTO_GAP)}
     if disabled and discovered_files:
         disabled.update(discovered_files)
@@ -719,12 +739,15 @@ def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, proje
     user_mode = len(project_modes) < len(mode_entries)
     built_in = None
     discovered_auto = False
+    startup = None
     if (user and not disabled and project != "bypassPermissions" and (project == "auto" or not user_mode)
             and not any(gap.endswith(": permissions.defaultMode is unsupported or invalid; its value was withheld.")
                         for gap in gaps)):
         anchor = entries.get(f"{user}:sandbox.enabled") or entries.get(f"{user}:settings")
-        modes = [anchor] if anchor else []
-        discovered_auto = anchor is not None
+        if anchor and release:
+            startup = startup_default(release, project)
+        discovered_auto = anchor is not None and (not release or release >= (2, 1, 228))
+        modes = [anchor] if discovered_auto else []
         built_in = None if project in (None, "auto") else "VS Code"
     risks = []
     auto_sources = []
@@ -737,7 +760,7 @@ def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, proje
         mode = entry["observations"][0] if entry["name"] == "permissions.defaultMode" else built_in
         if state:
             notes = []
-            if entry["name"] != "permissions.defaultMode":
+            if entry["name"] != "permissions.defaultMode" and not release:
                 notes.append(READ_CHECKS["auto"] if project == "auto" else
                              READ_CHECKS["project"].format(project) if project else "")
                 restated = False
@@ -751,7 +774,8 @@ def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, proje
                 if not restated:
                     notes.append(READ_CHECKS["version"])
             notes.append(READ_CHECKS.get(state, ""))
-            risk = read_risk(entry["id"], state, READ_MODES[mode], " ".join(filter(None, notes)),
+            condition = AUTO_CONDITION if discovered_auto and release else READ_MODES[mode]
+            risk = read_risk(entry["id"], state, condition, " ".join(filter(None, notes)),
                              sandbox_dependencies, project_auto)
             if discovered_files and (advice := managed_read_advice(state, sources, entries, gaps, discovered_files,
                                                                     user_settings_location)):
@@ -776,7 +800,8 @@ def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, proje
             if global_mode != "bypassPermissions" or not bypass_turned_off(entries, sources):
                 mode_risks += global_instruction_risks(explicit["id"], sources, competing_rules, global_mode)
         elif entry["name"] != "permissions.defaultMode" and not user_mode and built_in is None:
-            mode_risks += global_instruction_risks(mode_anchor, sources, competing_rules, version_reported=bool(state))
+            mode_risks += global_instruction_risks(mode_anchor, sources, competing_rules,
+                                                   version_reported=bool(state or release))
         if mode_risks and mode_anchor not in entries:
             entries[mode_anchor] = {"id": mode_anchor, "source": user, "name": "permissions.defaultMode",
                                     "kind": "setting", "observations": ["absent"], "facts": {}}
@@ -788,7 +813,7 @@ def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, proje
     if discovered_auto and project == "auto":
         user_default = entries.get(f"{user}:permissions.defaultMode", {}).get("observations") == ["default"]
         auto_sources = ([] if user_default else [user]) + [project_modes[0]["source"]]
-    return risks, discovered_auto, auto_sources, built_in
+    return risks, discovered_auto, auto_sources, built_in, startup
 
 
 def subagent_workflow_advice(sources, entries, usage_asks):

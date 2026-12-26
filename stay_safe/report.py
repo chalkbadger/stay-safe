@@ -65,7 +65,7 @@ INCIDENT_STATUS = "reported, not verified"
 APPROVAL_OPTIONS = ", ".join(f'`"{mode}"`' for mode in APPROVALS[:-1]) + f' or `"{APPROVALS[-1]}"`'
 SYSTEM_REQUIREMENTS_SCOPE = (
     "Higher requirements can change any configured limits in /etc/codex/requirements.toml. "
-    "stay-safe leaves cloud requirements, legacy managed_config.toml fields and macOS managed preferences (MDM) unchecked."
+    "stay-safe leaves cloud requirements, how Codex applies managed_config.toml and macOS managed preferences (MDM) unchecked."
 )
 OVERRIDE_SCOPE = "CLI flags, profile selection, trusted project layers"
 RUNTIME_SCOPE = (" and runtime overrides are not inspected. "
@@ -2324,7 +2324,9 @@ def system_requirements_markdown(requirements):
             setting = "Sandbox" if key == "sandbox" else "Approval policy"
             lines.append(f"- **{setting}.** {requirement['can_change']}")
             continue
-        values = ", ".join(f"`{value}`" for value in requirement["configured_allowed"])
+        configured = ([requirement["configured_value"]] if "configured_value" in requirement
+                      else requirement["configured_allowed"])
+        values = ", ".join(f"`{value}`" for value in configured)
         withheld = requirement.get("values_withheld", 0)
         suffix = f"{count(withheld, 'value', 'values')} withheld" if withheld else ""
         choices = ", ".join(filter(None, (values, suffix))) or "no allowed values listed"
@@ -2921,7 +2923,7 @@ def sarif_run(report):
             fields += ("advice",)
         else:
             fields = ("workspace_trust", *fields)
-        if risk.get("_gemini_hook_signature"):
+        if risk.get("_gemini_hook_signature") or risk.get("_include_mode_advice"):
             fields += ("advice",)
         if risk["entry"] in report.get("_hooks", {}):
             fields += ("check", "_hook_ask_advice")

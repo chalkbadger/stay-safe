@@ -383,6 +383,7 @@ Tests: [test_system_folder.py](../tests/see_every_connection_and_setting/test_sy
 ### Codex system sandbox and approval requirements
 Tests: [test_codex_requirements.py](../tests/see_every_connection_and_setting/test_codex_requirements.py)
 
+- I see the legacy approval policy, reviewer and sandbox mode alongside system lists, each with its configured value and source in Markdown and JSON. <!-- test_codex_requirements.py::test_legacy_requirements_show_each_configured_value_and_source_beside_system_lists -->
 - For configured sandbox and approval limits, I see the allowed values and their system file in Markdown and JSON. <!-- test_codex_requirements.py::test_system_file_shows_configured_choices_and_source_in_both_reports -->
 - When neither `allowed_sandbox_modes` nor `allowed_permission_profiles` sets a sandbox limit, Markdown and JSON say I can change my sandbox and name both keys where an administrator can set the limit. <!-- test_codex_requirements.py::test_sandbox_and_approval_show_where_admins_can_set_missing_limits -->
 - When the system file sets no approval limit, Markdown and JSON say I can change my approval policy and name the key where an administrator can limit it. <!-- test_codex_requirements.py::test_sandbox_and_approval_show_where_admins_can_set_missing_limits -->
@@ -915,6 +916,9 @@ Tests: [test_claude_launcher.py](../tests/understand_inspection_limits/test_clau
 - When local discovery can't establish a native launcher version, the report gives one coverage note naming the skipped advisory and its fixed release, with the settings counts and exit status preserved. <!-- test_claude_launcher.py::test_discovery_reports_one_coverage_note_when_the_native_launcher_version_is_unknown -->
 - A selected settings snapshot has the same report whether I have an affected native launcher or no launcher. <!-- test_claude_launcher.py::test_selected_settings_snapshot_omits_the_launcher_check -->
 - With sandboxing on and Bash auto-approval unset, discovery uses my native launcher version to explain the default in Markdown, JSON and SARIF. Selecting the file leaves the default unchecked. <!-- test_claude_launcher.py::test_known_native_release_resolves_only_the_unset_sandbox_approval_gap -->
+- With unreadable project settings, I see the built-in default for my release as a possibility while my starting mode remains unknown. <!-- test_claude_launcher.py::test_unread_project_keeps_the_release_default_conditional_and_the_starting_mode_unresolved -->
+- When discovery cannot read my release, I see one version request naming the unresolved mode and sandbox checks. <!-- test_claude_launcher.py::test_one_version_request_names_the_unresolved_mode_and_sandbox_checks -->
+- When discovery reads my release, the sandbox advice for my auto setting keeps the override check without asking for my version again. <!-- test_claude_launcher.py::test_known_release_keeps_sandbox_approval_and_peer_advice_free_of_version_requests -->
 
 ### What the Claude Code startup notice shows
 Tests: [test_claude_plugin_startup.py](../tests/understand_inspection_limits/test_claude_plugin_startup.py)
@@ -1102,6 +1106,10 @@ Tests: [test_codex_requirements.py](../tests/understand_inspection_limits/test_c
 - When the system file has an invalid features table or plugins pin, I see the file gap and exit status 2, with its configured choices left out of Markdown and JSON. <!-- test_codex_requirements.py::test_invalid_features_or_plugins_gives_a_file_gap_and_withholds_choices -->
 - When the system MCP allowlist has an invalid shape, I see the file gap and exit status 2, with its configured choices left out of Markdown and JSON. <!-- test_codex_requirements.py::test_invalid_mcp_allowlist_gives_a_file_gap_and_withholds_choices -->
 - When my MCP server's allowlist entry uses a regex matcher, Markdown and JSON report that the pattern went unchecked, keep the server as configured and exit with status 2. <!-- test_codex_requirements.py::test_mcp_regex_leaves_configured_servers_as_they_were_and_names_the_gap -->
+- When a legacy setting is unsupported, I see the system folder gap alongside a supported value without private text in Markdown and JSON. <!-- test_codex_requirements.py::test_legacy_scan_withholds_unsupported_fields_and_keeps_supported_siblings -->
+- When the legacy file cannot be inspected safely, I see a gap without its values in Markdown and JSON. <!-- test_codex_requirements.py::test_unsafe_legacy_inputs_leave_a_gap_without_values -->
+- When the legacy path is a FIFO, I see a gap without waiting for a writer. <!-- test_codex_requirements.py::test_legacy_fifo_reports_a_gap_without_waiting_for_a_writer -->
+- When I select a snapshot, the legacy requirements file stays unopened. <!-- test_codex_requirements.py::test_snapshot_leaves_legacy_requirements_unopened -->
 - When the legacy system file is present, Markdown and JSON show the system folder gap, turn off an MCP server absent from the allowlist and keep a listed server as configured. <!-- test_codex_requirements.py::test_legacy_system_file_skips_mcp_identity_matching_but_checks_names -->
 - When the path names a FIFO, I see a file gap and exit status 2 without waiting for a writer. <!-- test_codex_requirements.py::test_fifo_returns_a_file_gap_without_waiting_for_a_writer -->
 - When the file contains other settings, I still see a file gap and exit status 2. <!-- test_codex_requirements.py::test_unread_settings_keep_one_file_gap_without_printing_names_or_values -->
@@ -1117,6 +1125,7 @@ Tests: [test_codex_requirement_blocks.py](../tests/understand_inspection_limits/
 - When a system list blocks `never` while my sandbox still allows full access, Markdown and JSON keep the warning about commands running without asking. <!-- test_codex_requirement_blocks.py::test_the_approval_list_keeps_the_commands_warning_when_full_access_stays -->
 - When a system list blocks my configured full-access sandbox while `never` remains allowed, Markdown and JSON keep the warnings about the configured pair. <!-- test_codex_requirement_blocks.py::test_the_sandbox_list_keeps_the_warnings_when_never_stays -->
 - When an unchecked setting or profile file adds a gap, I still see both blocks in Markdown and JSON. <!-- test_codex_requirement_blocks.py::test_system_lists_still_block_configured_values_with_other_gaps -->
+- When legacy settings look more restrictive than mine, I still see my command and filesystem warnings in Markdown and JSON. <!-- test_codex_requirement_blocks.py::test_restrictive_legacy_values_keep_both_configured_warnings -->
 - When `/etc/codex/managed_config.toml` sits beside the system lists, I keep both warnings in Markdown and JSON. <!-- test_codex_requirement_blocks.py::test_legacy_managed_config_keeps_both_warnings -->
 - When my Ruled out section shows both a file check and a system requirements limit, its Markdown introduction describes both. <!-- test_codex_requirement_blocks.py::test_ruled_out_intro_explains_config_checks_and_system_requirements -->
 - When the requirements file also sets permission profiles or host sandbox entries, I keep the full-access warning in Markdown and JSON. <!-- test_codex_requirement_blocks.py::test_a_sandbox_list_with_profiles_or_host_entries_keeps_the_warning -->
@@ -1873,6 +1882,13 @@ Tests: [test_instruction_kinds.py](../tests/see_what_claude_code_does_without_as
 - With only `"defaultMode": "default"` in my user settings and no project settings files, scanning my project shows each kind's finding beside my other findings, with exit status 0. <!-- test_instruction_kinds.py::test_the_command_reports_each_kind_beside_other_findings -->
 - When an instruction file isn't valid UTF-8, Not checked names every kind it wasn't checked for. <!-- test_instruction_kinds.py::test_unreadable_files_name_every_kind_under_not_checked -->
 
+### Which modes my Claude Code release can start in
+Tests: [test_launcher_modes.py](../tests/see_what_claude_code_does_without_asking/test_launcher_modes.py)
+
+- I see whether my project file can select bypass on the release discovery found. <!-- test_launcher_modes.py::test_project_bypass_uses_the_native_release_and_keeps_other_mode_sources -->
+- I see which sessions qualify for built-in auto mode on my release. <!-- test_launcher_modes.py::test_built_in_startup_names_only_the_native_releases_eligibility_conditions -->
+- When my project selects plan mode, I see which starting mode applies to VS Code. <!-- test_launcher_modes.py::test_missing_settings_and_project_mode_keep_the_native_startup_limits -->
+
 ### What to do: switching Claude Code out of auto or bypass mode
 Tests: [test_claude_advice.py](../tests/see_what_claude_code_does_without_asking/test_claude_advice.py)
 
@@ -1882,8 +1898,8 @@ Tests: [test_claude_advice.py](../tests/see_what_claude_code_does_without_asking
 - JSON and Markdown both name the sandbox settings checked and where overrides could change it. <!-- test_claude_advice.py::test_auto_and_bypass_sandbox_advice_use_the_checked_files_in_json_and_markdown -->
 - A selected auto-mode file's edit to `default` starts "If this is your user settings file". <!-- test_claude_advice.py::test_auto_mode_edit_is_conditional_on_user_settings -->
 - Bypass in a discovered project file gets advice naming which versions can honor it. <!-- test_claude_advice.py::test_project_bypass_advice_checks_the_version_and_applicable_mode_source -->
-- When both my user and project settings select bypass, The project finding links to the version boundary in Markdown, and JSON and SARIF retain it on both findings. <!-- test_claude_advice.py::test_user_and_project_bypass_findings_share_the_version_boundary -->
-- When my shared project requests bypass over my user `plan`, JSON and Markdown explain the Manual fallback and how to restore `plan`. <!-- test_claude_advice.py::test_project_bypass_advice_explains_manual_fallback_and_restoring_plan -->
+- When my release is unknown and both files select bypass, the project finding links to the version boundary in Markdown, and JSON and SARIF retain it on both findings. <!-- test_claude_advice.py::test_user_and_project_bypass_findings_share_the_version_boundary -->
+- When my release is unknown and my shared project requests bypass over my user `plan`, JSON and Markdown explain the Manual fallback and how to restore `plan`. <!-- test_claude_advice.py::test_project_bypass_advice_explains_manual_fallback_and_restoring_plan -->
 - When my shared project settings can't be inspected, the advice says to check them first. <!-- test_claude_advice.py::test_an_uninspected_shared_file_changes_where_to_check_sandbox_approval_first -->
 - With my project's `sandbox` invalid, stay-safe says it can't tell whether Bash still skips prompts. <!-- test_claude_advice.py::test_an_unreadable_project_sandbox_leaves_the_bash_approval_question_open -->
 
