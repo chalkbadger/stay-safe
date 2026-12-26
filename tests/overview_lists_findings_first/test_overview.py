@@ -214,6 +214,7 @@ class OverviewTests(OverviewCase):
         self.assertLess(plain.index("\n16. "), plain.index("\nFinding 1\n"))
         self.assertNotIn("#finding", plain)
 
+    # Why: #1620
     def test_two_files_with_the_same_title_keep_their_labels_and_each_link_reaches_its_own_finding(self):
         report = self.report(SANDBOX_ONLY, SANDBOX_ONLY)
         markdown = render(report, "markdown")
@@ -232,7 +233,7 @@ class OverviewTests(OverviewCase):
         page = Targets(render(report, "html"))
         self.assertEqual([link for link in page.links if link.startswith("#")],
                          ["#finding-1", "#finding-3", "#finding-2", "#finding-4", "#finding-1",
-                          "#finding-2", "#finding-3", "#finding-4", "#finding-3", "#finding-4"])
+                          "#finding-2", "#finding-3", "#finding-4", "#finding-3", "#finding-1", "#finding-4", "#finding-3"])
         for target in ("finding-1", "finding-2", "not-checked-0"):
             self.assertEqual(page.ids.count(target), 1)
         self.assertLess(page.ids.index("finding-1"), page.ids.index("finding-2"))
@@ -383,7 +384,7 @@ class OverviewTests(OverviewCase):
                     self.assertNotIn("flagged", intro)
                     self.assertNotIn("not checked:", intro)
 
-    # Why: #1345
+    # Why: #1345, #1620
     def test_names_with_markdown_or_html_characters_are_escaped_in_the_list_and_links_stay_https_or_own(self):
         names = ["<b>bold</b>", "*x*", "[x](javascript:alert(1))", "a](https://example.com/)[b", "<script>alert(1)</script>"]
         report = self.report(QUIET + "".join(f'[mcp_servers.s{index}]\ncommand = "seed-command"\n'
@@ -408,7 +409,8 @@ class OverviewTests(OverviewCase):
         self.assertEqual([tag for tag in page.tags if tag in {"script", "b", "img"}], [])
         own = [f"#finding-{number}" for number in range(1, len(report["risks"]) + 1)]
         self.assertEqual([link for _, link in page.finding_links], own)
-        self.assertEqual([link for link in page.links if not link.startswith("https://")], own + own)
+        stories = ["#finding-2"] * 4 + ["#finding-7"] * 4
+        self.assertEqual([link for link in page.links if not link.startswith("https://")], own + own + stories)
         for link in own:
             self.assertEqual(page.ids.count(link[1:]), 1)
 
