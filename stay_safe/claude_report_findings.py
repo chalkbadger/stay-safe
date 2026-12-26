@@ -19,7 +19,7 @@ from .rules import (
 from .claude_report_connections import (
     MCP_PROJECT_TRUST, MCP_WITHOUT_ASKING,
 )
-from .claude_report_context import DEFAULT_USER_SETTINGS_LOCATION, from_mcp_file
+from .claude_report_context import DEFAULT_USER_SETTINGS_LOCATION, from_mcp_file, series
 from .claude_report_finding_text import (
     COMMAND_MESSAGES, HEADLINES, LOCAL_COMMAND_USE,
     READS, scope, WHAT,
@@ -38,7 +38,7 @@ from .claude_report_configuration import STARTUP_HOW, WINDOWS_MANAGED_RULES
 def connection_positions(positions):
     if len(positions) == 1:
         return f"connection {positions[0]}"
-    return "connections " + ", ".join(str(position) for position in positions[:-1]) + f" and {positions[-1]}"
+    return "connections " + series(list(map(str, positions)))
 
 
 def headline(risk, facts):

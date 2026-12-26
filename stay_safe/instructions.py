@@ -242,14 +242,6 @@ def recognize(text):
     return {name: kind.recognize(text) for name, kind in KINDS.items()}
 
 
-def push_kind(text):
-    return KINDS["push"].recognize(text)
-
-
-def env_kind(text):
-    return KINDS["env"].recognize(text)
-
-
 def read_instruction(name, folder, *, read_bytes=None):
     *parents, leaf = name.split("/")
     descriptors = []

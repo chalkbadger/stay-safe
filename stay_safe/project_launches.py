@@ -3,6 +3,7 @@ from pathlib import Path
 import re
 import stat
 
+from .formatting import series
 from .provenance import Inventory
 from .codex import public_name
 from .npm_inputs import NpmInputLimit, NpmReadBudget, installed_manifests, npm_lifecycle
@@ -425,7 +426,7 @@ def describe_launch(risk, entry, *, user_bypass_disabled=False, managed_bypass_p
     flags = tuple(dict.fromkeys(flag for _, _, flag in matches))
     claude = any(tool == "Claude Code" for _, tool, _ in matches)
     options = [f"`{flag}`" for flag in flags]
-    listed = " and ".join((", ".join(options[:-1]), options[-1])) if len(options) > 1 else options[0]
+    listed = series(options)
     repair = f"Remove {listed}"
     advice = f"{repair} and rescan."
     heading = facts["launch_heading"]

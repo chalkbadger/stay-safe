@@ -2,6 +2,7 @@ import re
 import sys
 
 from .claude import AUTO_DEFAULT, HIPAA_START, PROJECT_BYPASS_END, DOTTED, COLON_TEXT, HTTP, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY
+from .formatting import heading_id
 from .rules import (
     AUTO_BASH_APPROVAL, BROAD_WRITES, DELETES, EXCLUDED_COMMANDS, FALLBACK, HOSTS,
     INSTRUCTED_DATABASE, INSTRUCTED_DELETES, INSTRUCTED_EDITS, INSTRUCTED_ENV_READS, INSTRUCTED_NETWORK,
@@ -190,10 +191,6 @@ SENTENCE_END = re.compile(r"`[^`]*`|[.!?](?=\s)")
 def finding_sentences(text):
     boundary = next((token.end() for token in SENTENCE_END.finditer(text) if not token[0].startswith("`")), len(text))
     return text[:boundary], text[boundary:].strip()
-
-
-def heading_id(heading):
-    return re.sub(r"[^\w\- ]", "", heading.lower()).replace(" ", "-")
 
 
 def scope(risk):

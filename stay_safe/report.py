@@ -4,6 +4,7 @@ from pathlib import Path
 import re
 import stat
 
+from .formatting import heading_id as anchor, series
 from .provenance import Inventory
 from .claude import BUILT_IN_MCP, managed_admin_groups, managed_mode_causes
 from .claude_report_configuration import managed_mode_words
@@ -63,7 +64,7 @@ DOCKER_SOCKET_INCIDENT_SUMMARY = (
     "and Gemini CLI escape their sandboxes."
 )
 INCIDENT_STATUS = "reported, not verified"
-APPROVAL_OPTIONS = ", ".join(f'`"{mode}"`' for mode in APPROVALS[:-1]) + f' or `"{APPROVALS[-1]}"`'
+APPROVAL_OPTIONS = series([f'`"{mode}"`' for mode in APPROVALS], " or ")
 SYSTEM_REQUIREMENTS_SCOPE = (
     "Higher requirements can change any configured limits in /etc/codex/requirements.toml. "
     "stay-safe leaves cloud requirements, how Codex applies managed_config.toml and macOS managed preferences (MDM) unchecked."
@@ -2382,13 +2383,12 @@ def introduction(report, files, read, problems, gaps, absent, risks, separate):
         for kind, description in READ.items():
             labels = [f"`{files.get(source) or source}`" for source in read if source.startswith(kind + "-")]
             if labels:
-                joined = ", ".join(labels[:-1]) + (" and " if labels[:-1] else "") + labels[-1]
-                names.append(f"{description} ({joined})")
+                names.append(f"{description} ({series(labels)})")
         number = NUMBERS[len(read) - 1] if len(read) <= len(NUMBERS) else str(len(read))
         policy_scope = " and what stay-safe found when checking system policy access" if policy_access else ""
         paragraphs.append(
             f"stay-safe read {number} {'file' if len(read) == 1 else 'files'}: "
-            f"{', '.join(names[:-1])}{' and ' if names[:-1] else ''}{names[-1]}. This report describes what "
+            f"{series(names)}. This report describes what "
             f"{'that file says' if len(read) == 1 else 'those files say'}{policy_scope}, without running any tests in Codex.")
         for source in read:
             counts = report.get("top_level_settings", {}).get(source)
@@ -3107,10 +3107,6 @@ STYLE = """body { font-family: system-ui, sans-serif; line-height: 1.5; max-widt
 p, li { overflow-wrap: anywhere; }
 code { font-family: ui-monospace, monospace; font-size: 0.95em; }
 hr { border: 0; border-top: 1px solid; margin: 1.5rem 0; }"""
-
-
-def anchor(heading):
-    return re.sub(r"[^\w\- ]", "", heading.lower()).replace(" ", "-")
 
 
 def text(value):

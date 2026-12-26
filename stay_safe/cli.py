@@ -5,6 +5,7 @@ import re
 import stat
 import sys
 
+from .formatting import series
 from .provenance import Inventory
 from . import chalkbadger_data, claude_report, claude_skills, claude_startup, launcher_guard, mcp_advisories, scheduled_launches
 from .codex import (REQUIREMENTS_FILE, codex_home_override, public_name, read_legacy_requirements,
@@ -806,7 +807,7 @@ def closing_line(runs, format_name):
     elif format_name == "sarif":
         listed = "toolExecutionNotifications"
     else:
-        listed = ", ".join(places[:-1]) + (" and " if places[:-1] else "") + places[-1]
+        listed = series(places)
     return f"{' and '.join(parts)}. See {listed} in the report.\n"
 
 
