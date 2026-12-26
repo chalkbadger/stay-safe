@@ -41,7 +41,14 @@ class WorkflowTests(unittest.TestCase):
         for event in ("pull_request", "merge_group"):
             self.assertRegex(source, rf"(?m)^  {event}:$")
         self.assertIn("github.event.pull_request.base.sha || github.event.merge_group.base_sha", source)
-        self.assertIn('python3 scripts/report_size.py --base "$BASE" --fail-on-repeat-increase', source)
+        self.assertIn(
+            'status=0\n'
+            'python3 scripts/report_size.py --base "$BASE" --fail-on-repeat-increase > "$table" || status=$?\n'
+            'cat "$table" >> "$GITHUB_STEP_SUMMARY"\n'
+            """printf 'table=%s\\n' "$(base64 -w0 "$table")" >> "$GITHUB_OUTPUT"\n"""
+            'exit "$status"',
+            "\n".join(line.strip() for line in source.splitlines()),
+        )
         self.assertIn("!cancelled() && github.event_name == 'pull_request' && "
                       "github.event.pull_request.head.repo.full_name == github.repository", source)
         self.assertIn("TABLE: ${{ needs.measure.outputs.table }}", source)
