@@ -796,6 +796,7 @@ Tests: [test_connected_tool_approval.py](../tests/findings_say_what_to_do/test_c
 ### Advice on Claude Code allow rules
 Tests: [test_claude_advice.py](../tests/findings_say_what_to_do/test_claude_advice.py), [test_keep_or_change.py](../tests/findings_say_what_to_do/test_keep_or_change.py)
 
+- When I scan on Windows, macOS or Linux, I see the same Markdown credential-read advice saying the sandbox applies on Windows only in WSL2. <!-- test_claude_advice.py::test_credential_read_advice_limits_windows_to_wsl2_on_every_scanning_os -->
 - Findings for bypass mode, an off sandbox, and `Bash` and `WebFetch` allow rules tell me what to change, where, and how to check it. <!-- test_claude_advice.py::test_bypass_off_sandbox_and_bash_webfetch_allow_rules_show_changes_locations_and_checks -->
 - Findings for `Bash`, `Bash(git status)`, `WebFetch(domain:*)` and a single-domain `WebFetch` allow rule each mention my other rules. <!-- test_keep_or_change.py::test_claude_allow_edits_withdraw_only_the_chosen_bash_or_fetch_allowance -->
 - For a Bash rule like `Bash(git:* push)`, the finding says Claude Code reads `:*` as text. <!-- test_claude_advice.py::test_a_bash_rule_with_a_colon_wildcard_before_the_end_says_claude_code_reads_it_as_text -->
@@ -1491,10 +1492,10 @@ Tests: [test_claude_unsandboxed_reads.py](../tests/see_where_commands_reach_cred
 - The `unsandboxed_reads` docs say the rule covers writes and list the delete incidents. <!-- test_claude_unsandboxed_reads.py::test_the_rule_docs_list_the_delete_incidents_and_pin_where_the_sandbox_limits_writes -->
 - When I scan on native Windows, the finding says to run Claude Code in WSL2 for the sandbox, in Markdown, JSON and SARIF. <!-- test_claude_unsandboxed_reads.py::test_on_native_windows_the_finding_says_the_sandbox_needs_wsl2_in_every_format -->
 - When I scan on native Windows, the finding says `sandbox.failIfUnavailable` set to `true` stops Claude Code from starting. <!-- test_claude_unsandboxed_reads.py::test_on_native_windows_the_finding_says_the_sandbox_needs_wsl2_in_every_format -->
-- When I scan on native Windows, the finding's advice starts with "In WSL2," in Markdown and JSON. <!-- test_claude_unsandboxed_reads.py::test_on_native_windows_the_finding_says_the_sandbox_needs_wsl2_in_every_format -->
+- When I scan on native Windows, the finding's advice starts with "In WSL2," in JSON. <!-- test_claude_unsandboxed_reads.py::test_on_native_windows_the_finding_says_the_sandbox_needs_wsl2_in_every_format -->
 - When I scan on native Windows, the finding's WSL2 note has no links to Claude Code's docs. <!-- test_claude_unsandboxed_reads.py::test_on_native_windows_the_finding_says_the_sandbox_needs_wsl2_in_every_format -->
-- When I scan on macOS or Linux, the finding leaves out the Windows note. <!-- test_claude_unsandboxed_reads.py::test_on_macos_and_linux_the_report_leaves_out_the_windows_note -->
-- When I scan on macOS or Linux, the advice names `sandbox.enabled`, `denyRead`, `allowUnsandboxedCommands` and `failIfUnavailable`. <!-- test_claude_unsandboxed_reads.py::test_on_macos_and_linux_the_report_leaves_out_the_windows_note -->
+- In the credential-read finding on macOS or Linux, I see WSL2 once in the Markdown advice and never in JSON or SARIF. <!-- test_claude_unsandboxed_reads.py::test_on_macos_and_linux_only_markdown_advice_mentions_wsl2 -->
+- When I scan on macOS or Linux, the advice names `sandbox.enabled`, `denyRead`, `allowUnsandboxedCommands` and `failIfUnavailable`. <!-- test_claude_unsandboxed_reads.py::test_on_macos_and_linux_only_markdown_advice_mentions_wsl2 -->
 
 ### Which Claude Code permission modes get the credential-read finding
 Tests: [test_claude_unsandboxed_reads.py](../tests/see_where_commands_reach_credentials/test_claude_unsandboxed_reads.py)
