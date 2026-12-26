@@ -282,11 +282,12 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
     gaps.extend(launch_gaps)
     local_advisories, advisory_gaps = advisories or ({}, ())
     gaps.extend(advisory_gaps)
-    eligible = [entry for entry in entries if entry["source"] not in rejected]
-    risks = (evaluate(eligible) + mcp_read_only_warnings.findings(eligible, read_only_catalog)
-             + mcp_advisories.findings(eligible, local_advisories) + instruction_risks)
+    risks = (evaluate(entries) + mcp_read_only_warnings.findings(entries, read_only_catalog)
+             + mcp_advisories.findings(entries, local_advisories) + instruction_risks)
     revision = provenance["source_revision"]
     by_id = {entry["id"]: entry for entry in entries}
+    if rejected:
+        risks = [risk for risk in risks if by_id[risk["entry"]]["source"] not in rejected]
     for risk in risks:
         entry = by_id[risk["entry"]]
         risk["configured_evidence"] = list(entry["observations"])

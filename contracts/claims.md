@@ -2600,7 +2600,8 @@ Tests: [test_permission_profile.py](../tests/see_what_the_sandbox_stops/test_per
 ### Network instructions in Codex instruction files
 Tests: [test_codex_instructions.py](../tests/see_what_the_sandbox_stops/test_codex_instructions.py)
 
-- A rule against network use in my repository root gives a finding when the configured sandbox allows shell network access. <!-- test_codex_instructions.py::test_root_instruction_follows_configured_shell_network_access -->
+- A rule against network use in my repository root gives a finding when my loadable config allows shell network access. <!-- test_codex_instructions.py::test_root_instruction_follows_configured_shell_network_access -->
+- When I fix a rejected reviewer, the network instruction warning returns for the configured sandbox. <!-- test_codex_instructions.py::test_network_instruction_warning_returns_when_the_config_load_error_is_fixed -->
 - Turning off the workspace-write network setting clears the finding and keeps the same instruction files listed. <!-- test_codex_instructions.py::test_root_instruction_follows_configured_shell_network_access -->
 - An override takes the place of the instruction file beside it and the report names the file it skipped. <!-- test_codex_instructions.py::test_project_overrides_only_replace_the_file_beside_them -->
 - A rule in my Codex home gives a finding and its file is listed ahead of project instructions. <!-- test_codex_instructions.py::test_home_falls_back_from_blank_override_and_loads_before_project -->
