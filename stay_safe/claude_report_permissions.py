@@ -959,9 +959,13 @@ def saved_approval_title(risk):
     number = risk["entry"].rsplit(".", 1)[-1]
     notes = risk["configured_evidence"]
     program = next((note.removeprefix("program: ") for note in notes if note.startswith("program: ")), None)
+    if claude.PUSH_PREFIX in notes:
+        program = PUSH_COMMAND
     kind = scope(risk)
     if blocked_elsewhere(risk) or blocked_allowance(risk):
         pattern = f" (starts with `{program}`)" if program else ""
+        if claude.NARROW_GIT in notes:
+            pattern = " (a narrower set of `git` commands)"
         title = "A deny rule blocks all Bash commands, including {allowance}" + pattern + "."
     elif kind == UNCERTAIN_BASH:
         title = "Bash {allowance} can skip prompts, but stay-safe couldn't determine its scope."
@@ -969,6 +973,10 @@ def saved_approval_title(risk):
         title = ("Bash can skip prompts under {allowance} for commands your deny rules leave uncovered."
                  if any(SCOPED_DENY.fullmatch(note) or note == UNCERTAIN_BASH_DENY for note in notes) else
                  "Any Bash command can run without asking when {allowance} applies.")
+    elif claude.NARROW_GIT in notes:
+        title = "Bash can skip prompts for a narrower set of `git` commands when {allowance} applies."
+        if kind == COLON_TEXT:
+            title = "Bash {allowance} covers a narrower set of `git` commands and can skip prompts for its literal pattern."
     elif program and kind == COLON_TEXT:
         title = f"Bash {{allowance}} names `{program}` and can skip prompts for its literal pattern."
     elif program:
