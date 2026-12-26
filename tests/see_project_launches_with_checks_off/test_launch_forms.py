@@ -60,9 +60,9 @@ class LaunchFormTests(DirectLaunchCase):
                         risk, = findings
                         self.assertIn(location, risk["explanation"])
                         self.assertIn(f"{tool} launch", risk["explanation"])
-                        self.assertIn(f"Remove `{flag}` from this launch and scan again.", risk["advice"])
+                        self.assertIn(f"Remove `{flag}` and rescan.", risk["advice"])
                         markdown = self.scan_project(agent, "markdown")
-                        self.assertIn(f"{location} can start {tool} with checks off.", markdown)
+                        self.assertIn(f"{location} can start {tool} without permission prompts.", markdown)
                         self.assertIn(f"Remove `{flag}`", markdown)
                 path.write_text(template.replace("OPTION", ""), encoding="utf-8")
                 for agent in ("codex", "claude"):
@@ -210,7 +210,7 @@ class LaunchFormTests(DirectLaunchCase):
                 self.assertEqual(len(self.findings(agent)), 3)
                 repair = f"Remove `{CLAUDE_OPTION}`"
                 self.assertEqual(markdown.count(repair), direct[agent].count(repair))
-                self.assertEqual(markdown.count(f"{repair} from this launch and scan again."), 1)
+                self.assertEqual(markdown.count(f"{repair} and rescan."), 1)
                 for location in ("Script 2 in `package.json`", "Line 2 of `AGENTS.md`"):
                     self.assertIn(f"{location} — Claude Code (`{CLAUDE_OPTION}`)", markdown)
 
@@ -241,7 +241,7 @@ class LaunchFormTests(DirectLaunchCase):
                         path.write_text(template.replace("OPTION", f" {CLAUDE_OPTION}"), encoding="utf-8")
                         report = self.scan_project(agent, "markdown", status=status)
                         self.assertIn(location, report)
-                        self.assertIn(f"Remove `{CLAUDE_OPTION}` from this launch and scan again.", report)
+                        self.assertIn(f"Remove `{CLAUDE_OPTION}` and rescan.", report)
                         report = re.sub(r"blob/[0-9a-f]{7,40}/", "blob/", report)
                         clean = re.sub(r"blob/[0-9a-f]{7,40}/", "blob/", clean)
                         reports.append(report)
@@ -266,7 +266,7 @@ class LaunchFormTests(DirectLaunchCase):
                     self.assertEqual(len(findings), 2)
                     for number, finding in enumerate(findings, 1):
                         self.assertIn(f"Script {number} in `package.json`", finding["explanation"])
-                        self.assertIn(f"Remove `{CLAUDE_OPTION}` from this launch and scan again.", finding["advice"])
+                        self.assertIn(f"Remove `{CLAUDE_OPTION}` and rescan.", finding["advice"])
                     self.assertEqual(markdown.count(f"Script 2 in `package.json` — Claude Code (`{CLAUDE_OPTION}`)"), 1)
             with self.subTest(agent=agent):
                 self.assertEqual(reports[0], reports[1])

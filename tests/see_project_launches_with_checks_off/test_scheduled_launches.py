@@ -71,14 +71,14 @@ class ScheduledLaunchTests(DirectLaunchCase):
                 report = self.scan("linux", agent, "json")
                 finding, = self.launches(report)
                 self.assertEqual(finding["title"],
-                                 "Line 2 of `~/.config/systemd/user/daily.service` can start Codex with checks off.")
+                                 "Line 2 of `~/.config/systemd/user/daily.service` can start Codex without permission prompts.")
                 self.assertIn("monitor-1b7b58", finding["incidents"])
                 self.assertIn("Line 2 of `~/.config/systemd/user/daily.service`", finding["explanation"])
                 self.assertIn("Codex launch", finding["explanation"])
                 for name in ("daily.timer", "alternate.timer", "systemd"):
                     self.assertIn(name, finding["explanation"])
                 self.assertIn("select this service.", finding["explanation"])
-                self.assertEqual(finding["advice"], f"Remove `{CODEX_OPTION}` from this launch and scan again.")
+                self.assertEqual(finding["advice"], f"Remove `{CODEX_OPTION}` and rescan.")
                 self.assertEqual(report["inspection_gaps"], [])
                 self.assertTrue(finding["explanation"].endswith(SCHEDULER_SCOPE))
                 markdown = self.scan("linux", agent, "markdown")
@@ -97,7 +97,7 @@ class ScheduledLaunchTests(DirectLaunchCase):
         recipe = self.project / "Makefile"
         recipe.write_text("check:\n\tgemini --yolo\n", encoding="utf-8")
         try:
-            headline = "Line 2 of `~/.config/systemd/user/daily.service` can start Codex with checks off."
+            headline = "Line 2 of `~/.config/systemd/user/daily.service` can start Codex without permission prompts."
             for agent in ("codex", "claude"):
                 with self.subTest(mixed_agent=agent):
                     markdown = self.scan("linux", agent, "markdown")
@@ -135,12 +135,12 @@ class ScheduledLaunchTests(DirectLaunchCase):
                 self.assertIn("The LaunchAgent file specifies a schedule.", finding["explanation"])
                 self.assertIn(SCHEDULER_SCOPE, finding["explanation"])
                 self.assertEqual(report["inspection_gaps"], [])
-                self.assertIn(f"Remove `{CLAUDE_OPTION}` from this launch and scan again.", finding["advice"])
+                self.assertIn(f"Remove `{CLAUDE_OPTION}` and rescan.", finding["advice"])
                 self.assertIn("permissions.disableBypassPermissionsMode", finding["advice"])
                 recipe = self.project / "Makefile"
                 recipe.write_text("check:\n\tgemini --yolo\n", encoding="utf-8")
                 try:
-                    headline = f"`{name}.plist` can start Claude Code with checks off."
+                    headline = f"`{name}.plist` can start Claude Code without permission prompts."
                     for agent in ("claude", "codex"):
                         with self.subTest(mixed_agent=agent):
                             markdown = self.scan("darwin", agent, "markdown")

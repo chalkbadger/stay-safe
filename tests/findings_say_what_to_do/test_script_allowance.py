@@ -4,7 +4,7 @@ from tests.project_launch_support import formatted_scan
 from tests.support import ConfigCase, agent_home, run_home
 
 
-SCRIPT_NOTE = "A matched command can start another program, including an agent with its checks off, without a separate Claude Code prompt."
+SCRIPT_NOTE = "A matched command can run other programs without a new Claude Code prompt, even agents without permission prompts."
 
 
 class ScriptAllowanceTests(ConfigCase):

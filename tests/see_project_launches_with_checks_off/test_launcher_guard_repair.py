@@ -21,7 +21,7 @@ class LauncherGuardRepairTests(DirectLaunchCase):
                 risk, = findings
                 self.assertEqual(risk["entry"], "project-Makefile:launch-1")
                 self.assertEqual(findings, self.findings(agent))
-                advice = f"Remove `{CLAUDE_OPTION}` from this launch and scan again."
+                advice = f"Remove `{CLAUDE_OPTION}` and rescan."
                 self.assertIn(advice, risk["advice"])
         makefile.write_text(recipe.replace(f" {CLAUDE_OPTION}", ""), encoding="utf-8")
         for agent in before:

@@ -65,7 +65,7 @@ class GroupedChangesTests(ConfigCase):
         self.assertIsNotNone(link, summary)
         self.assertRegex(link[0], r"(?i)shared")
         launches = re.findall(
-            r"(?m)^\d+\. \[(?:Project launch|Launch) with checks off\]\(#claude-code-finding-(\d+)\)", run.stdout)
+            r"(?m)^\d+\. \[(?:Project launch|Launch) without permission prompts\]\(#claude-code-finding-(\d+)\)", run.stdout)
         self.assertEqual(len(launches), 2)
         for number in launches:
             self.assertNotRegex(summary, rf"(?m)^.*#claude-code-finding-{number}\).+own fix")

@@ -6,8 +6,7 @@ from tests.support import copy_checkout, fixture_pythonpath, run_home
 
 
 CODEX_OPTION = "--dangerously-bypass-approvals-and-sandbox"
-CONTEXT = ("When an agent starts with its checks off, its own settings and the account it runs under "
-           "determine what it can reach.")
+CONTEXT = "The launched agent’s own settings and account determine what it can reach."
 INCIDENT = "monitor-1b7b58"
 CREDENTIAL_RULES = ("environment_credentials", "environment_inheritance", "legacy_sandbox_credential_reads",
                     "profile_credential_reads")
@@ -50,7 +49,7 @@ class SharedLaunchReportTests(DirectLaunchCase):
                     copies = 2 if agent == "both" else 1
                     for location, present in (("Script 1 in `package.json`", script), ("Line 2 of `Makefile`", recipe)):
                         self.assertEqual(text.count(f"{location} requests a Gemini CLI launch"), copies * present)
-                    self.assertEqual(text.count("Remove `--yolo` from this launch and scan again."), copies * (script + recipe))
+                    self.assertEqual(text.count("Remove `--yolo` and rescan."), copies * (script + recipe))
                     self.assertEqual(text.count("security.disableYoloMode"), int(script or recipe))
                     if script or recipe:
                         self.assertRegex(text, r"\[Gemini CLI admins\]\(https://github\.com/chalkbadger/stay-safe/"
@@ -114,11 +113,11 @@ class SharedLaunchReportTests(DirectLaunchCase):
                     by_id = {risk["entry"]: risk for risk in risks}
                     for name, (identifier, position, tool, flag) in locations.items():
                         risk = by_id[identifier]
-                        self.assertEqual(risk["title"], f"{position} `{name}` can start {tool} with checks off.")
+                        self.assertEqual(risk["title"], f"{position} `{name}` can start {tool} without permission prompts.")
                         self.assertIn(INCIDENT, risk["incidents"])
                         self.assertIn(f"{position} `{name}`", risk["explanation"])
                         self.assertIn(f"{tool} launch", risk["explanation"])
-                        self.assertIn(f"Remove `{flag}` from this launch and scan again.", risk["advice"])
+                        self.assertIn(f"Remove `{flag}` and rescan.", risk["advice"])
                         self.assertIn(f"{position} `{name}`", markdown)
                         self.assertIn(f"Remove `{flag}`", markdown)
                     if "helper.sh" in locations:
@@ -149,7 +148,7 @@ class SharedLaunchReportTests(DirectLaunchCase):
         anchor = "finding" if agent == "codex" else "claude-code-finding"
         label = "Finding" if agent == "codex" else "Claude Code finding"
         for name, (_, position, tool, _) in locations.items():
-            title = f"{position} `{name}` can start {tool} with checks off."
+            title = f"{position} `{name}` can start {tool} without permission prompts."
             link = re.search(rf"(?m)^(\d+)\. \[{re.escape(title)}\]\(#{anchor}-\1\)", markdown)
             self.assertIsNotNone(link, title)
             number = link[1]
@@ -182,7 +181,7 @@ class SharedLaunchReportTests(DirectLaunchCase):
                 risk, = findings
                 self.assertEqual(risk["entry"], "project-Makefile:launch-1")
                 self.assertEqual(risk["related_entries"], ["project-Makefile:launch-2"])
-                self.assertIn(f"Remove `{CLAUDE_OPTION}` and `{other}` from this launch and scan again.", risk["advice"])
+                self.assertIn(f"Remove `{CLAUDE_OPTION}` and `{other}` and rescan.", risk["advice"])
                 report = json.loads(self.scan_project(agent, "sarif"))["runs"][0]
                 result, = [item for item in report["results"] if item["ruleId"] == RULE]
                 self.assertEqual([location["fullyQualifiedName"]
@@ -205,8 +204,8 @@ class SharedLaunchReportTests(DirectLaunchCase):
         }}), encoding="utf-8")
         markdown = self.scan_project("claude", "markdown")
         for position in (1, 2):
-            self.assertEqual(markdown.count(f"Script {position} in `package.json` can start Claude Code with checks off."), 1)
-        repair = f"Remove `{CLAUDE_OPTION}` and `{other}` from this launch and scan again."
+            self.assertEqual(markdown.count(f"Script {position} in `package.json` can start Claude Code without permission prompts."), 1)
+        repair = f"Remove `{CLAUDE_OPTION}` and `{other}` and rescan."
         self.assertIn(repair, markdown)
         self.assertEqual(markdown.count("managed settings to turn off Claude Code's bypass mode."), 1)
         for output in ("json", "sarif"):

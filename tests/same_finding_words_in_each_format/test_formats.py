@@ -316,8 +316,7 @@ class FormatTests(ConfigCase):
         rules = ["Bash(npm test)", "Bash(make verify)", "Bash(npm install)"]
         config.write_text(json.dumps({"permissions": {"defaultMode": "default", "allow": rules}}), encoding="utf-8")
         markdown, exported, sarif, _ = self.scan_findings(config, 0)
-        note = ("A matched command can start another program, including an agent with its checks off, "
-                "without a separate Claude Code prompt.")
+        note = ("A matched command can run other programs without a new Claude Code prompt, even agents without permission prompts.")
         copies = 0
         for index in range(1, 4):
             key = ("saved_approval", f"settings-1:permissions.allow.{index}")
