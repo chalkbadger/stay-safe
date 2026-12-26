@@ -248,11 +248,7 @@ class GroupedChangesTests(ConfigCase):
         ])
         approval_link = f"]({link}{approval})"
         self.assertEqual(summary.count(approval_link), 1)
-        if remaining.startswith("See findings "):
-            self.assertIn(f"[{approval}]({link}{approval})", remaining)
-            self.assertNotIn("own fix", remaining)
-        else:
-            self.assertEqual(remaining, f"See [finding {approval}]({link}{approval}).")
+        self.assertEqual(remaining, f"See [finding {approval}]({link}{approval}).")
 
     # Why: #1249, #1266, #1273, #1367
     def test_json_keeps_independent_snapshots_and_deduplicates_user_rules(self):
@@ -410,8 +406,10 @@ class GroupedChangesTests(ConfigCase):
         self.assertIn("this matcher includes `Bash` and omits `Monitor`", section(result.stdout, "Claude Code findings"))
         self.assertNotIn("Include `Monitor`", summary)
         closing = summary.split("\n\n", 1)[1]
-        self.assertNotIn("own fix", closing)
-        self.assertIn(f"[{number}](#claude-code-finding-{number})", closing)
+        approval = self.finding_number(result.stdout, "saved_approval", "settings-1:permissions.allow.1")
+        first, second = sorted((approval, number))
+        self.assertEqual(closing, f"See findings [{first}](#claude-code-finding-{first}) "
+                         f"and [{second}](#claude-code-finding-{second}).")
 
     # Why: #1266, #1282, #1329
     def test_bypass_change_comes_first_for_a_known_settings_file(self):
