@@ -539,24 +539,22 @@ Tests: [test_claude_settings.py](../tests/see_every_connection_and_setting/test_
 - In a mix of recognized and unrecognized rules, Not checked names only the unrecognized rule by number, with its text withheld. <!-- test_claude_settings.py::test_only_unrecognized_ask_and_deny_rules_get_gaps_by_number -->
 
 ### Claude Code helper commands listed with the command withheld
-Tests: [test_claude_api_key_helper.py](../tests/see_every_connection_and_setting/test_claude_api_key_helper.py), [test_claude_cloud_helpers.py](../tests/see_every_connection_and_setting/test_claude_cloud_helpers.py), [test_claude_file_suggestion.py](../tests/see_every_connection_and_setting/test_claude_file_suggestion.py), [test_claude_process_wrapper.py](../tests/see_every_connection_and_setting/test_claude_process_wrapper.py), [test_claude_ssh_host_commands.py](../tests/see_every_connection_and_setting/test_claude_ssh_host_commands.py), [test_claude_status_line.py](../tests/see_every_connection_and_setting/test_claude_status_line.py)
+Tests: [test_claude_helper_commands.py](../tests/see_every_connection_and_setting/test_claude_helper_commands.py), [test_claude_cloud_helpers.py](../tests/see_every_connection_and_setting/test_claude_cloud_helpers.py)
 
-- `apiKeyHelper` is listed with its command withheld. <!-- test_claude_api_key_helper.py::test_api_key_helper_is_listed_with_its_command_withheld -->
-- A blank or non-text `apiKeyHelper` is flagged with the reason. <!-- test_claude_api_key_helper.py::test_malformed_api_key_helper_names_the_setting -->
+- `apiKeyHelper` is listed with its command withheld. <!-- test_claude_helper_commands.py::test_commands_are_withheld_or_ignored_by_scope -->
+- A blank or non-text `apiKeyHelper` is flagged with the reason. <!-- test_claude_helper_commands.py::test_malformed_commands_name_the_setting_and_reason -->
 - Each AWS, GCP or telemetry helper is listed with its command withheld. <!-- test_claude_cloud_helpers.py::test_each_helper_is_listed_with_its_command_withheld -->
 - A blank or non-text AWS, GCP or telemetry helper gets steps to fix it. <!-- test_claude_cloud_helpers.py::test_invalid_helper_value_names_the_setting -->
-- `fileSuggestion` is listed with its command withheld. <!-- test_claude_file_suggestion.py::test_file_suggestion_is_listed_with_its_command_withheld -->
-- An invalid `fileSuggestion` command names the setting that needs attention. <!-- test_claude_file_suggestion.py::test_malformed_file_suggestion_names_the_setting -->
-- `processWrapper` in my user settings is listed with its command withheld. <!-- test_claude_process_wrapper.py::test_process_wrapper_is_listed_with_its_command_withheld -->
-- `processWrapper` in my project settings gets a note that Claude Code ignores it there. <!-- test_claude_process_wrapper.py::test_process_wrapper_is_listed_with_its_command_withheld -->
-- A blank or non-text `processWrapper` is flagged with the reason. <!-- test_claude_process_wrapper.py::test_malformed_process_wrapper_names_the_setting -->
-- `sshHostCommands` in my user settings is listed with its command withheld. <!-- test_claude_ssh_host_commands.py::test_ssh_host_commands_is_listed_with_its_command_withheld -->
-- `sshHostCommands` in my project settings gets a note that Claude Desktop ignores it there. <!-- test_claude_ssh_host_commands.py::test_ssh_host_commands_is_listed_with_its_command_withheld -->
-- An SSH connection missing a field is reported by number, naming the missing field. <!-- test_claude_ssh_host_commands.py::test_malformed_ssh_host_commands_names_the_setting -->
-- Two SSH connections with the same ID are both reported by number. <!-- test_claude_ssh_host_commands.py::test_invalid_and_duplicate_connection_fields_are_reported_by_position -->
-- An SSH connection with an invalid ID or name is reported by number. <!-- test_claude_ssh_host_commands.py::test_invalid_and_duplicate_connection_fields_are_reported_by_position -->
-- `statusLine` is listed with its command withheld. <!-- test_claude_status_line.py::test_status_line_is_listed_with_its_command_withheld -->
-- An invalid `statusLine` command names the setting that needs attention. <!-- test_claude_status_line.py::test_malformed_status_line_names_the_setting -->
+- `fileSuggestion` or `statusLine` is listed with its command withheld. <!-- test_claude_helper_commands.py::test_commands_are_withheld_or_ignored_by_scope -->
+- An invalid `fileSuggestion` or `statusLine` command names the setting that needs attention. <!-- test_claude_helper_commands.py::test_malformed_commands_name_the_setting_and_reason -->
+- `processWrapper` in my user settings is listed with its command withheld. <!-- test_claude_helper_commands.py::test_commands_are_withheld_or_ignored_by_scope -->
+- `processWrapper` in my project settings gets a note that Claude Code ignores it there. <!-- test_claude_helper_commands.py::test_commands_are_withheld_or_ignored_by_scope -->
+- A blank or non-text `processWrapper` is flagged with the reason. <!-- test_claude_helper_commands.py::test_malformed_commands_name_the_setting_and_reason -->
+- `sshHostCommands` in my user settings is listed with its command withheld. <!-- test_claude_helper_commands.py::test_commands_are_withheld_or_ignored_by_scope -->
+- `sshHostCommands` in my project settings gets a note that Claude Desktop ignores it there. <!-- test_claude_helper_commands.py::test_commands_are_withheld_or_ignored_by_scope -->
+- An SSH connection missing a field is reported by number, naming the missing field. <!-- test_claude_helper_commands.py::test_malformed_ssh_host_commands_names_the_setting -->
+- Two SSH connections with the same ID are both reported by number. <!-- test_claude_helper_commands.py::test_invalid_and_duplicate_connection_fields_are_reported_by_position -->
+- An SSH connection with an invalid ID or name is reported by number. <!-- test_claude_helper_commands.py::test_invalid_and_duplicate_connection_fields_are_reported_by_position -->
 
 ### Claude Code system hook policy
 Tests: [test_claude_managed_settings.py](../tests/see_every_connection_and_setting/test_claude_managed_settings.py)
@@ -655,11 +653,11 @@ Tests: [test_claude_risks.py](../tests/each_risk_shows_its_cause/test_claude_ris
 - A valid ask or deny rule among malformed ones is still noted in the warning. <!-- test_claude_risks.py::test_malformed_ask_and_deny_entries_keep_valid_competitors_visible -->
 
 ### Claude Code credential helper warnings
-Tests: [test_claude_api_key_helper_risk.py](../tests/each_risk_shows_its_cause/test_claude_api_key_helper_risk.py), [test_claude_cloud_helpers_risk.py](../tests/each_risk_shows_its_cause/test_claude_cloud_helpers_risk.py)
+Tests: [test_claude_helper_commands_risk.py](../tests/each_risk_shows_its_cause/test_claude_helper_commands_risk.py), [test_claude_cloud_helpers_risk.py](../tests/each_risk_shows_its_cause/test_claude_cloud_helpers_risk.py)
 
-- `apiKeyHelper` in my project file gets a warning explaining why I might remove it. <!-- test_claude_api_key_helper_risk.py::test_api_key_helper_finding_names_its_file_and_withholds_the_command -->
-- When my user and project files both set `apiKeyHelper`, a run without `--config` gives a finding only for the project one. <!-- test_claude_api_key_helper_risk.py::test_discovery_reports_the_project_helper_and_falls_back_to_the_user_helper -->
-- A blank or wrong-type `apiKeyHelper` gets advice to fix or remove it. <!-- test_claude_api_key_helper_risk.py::test_malformed_helper_explains_how_to_fix_it -->
+- `apiKeyHelper` in my project file gets a warning explaining why I might remove it. <!-- test_claude_helper_commands_risk.py::test_helper_finding_names_its_file_and_withholds_the_command -->
+- When my user and project files both set `apiKeyHelper`, a run without `--config` gives a finding only for the project one. <!-- test_claude_helper_commands_risk.py::test_discovery_reports_the_project_helper_and_falls_back_to_the_user_helper -->
+- A blank or wrong-type `apiKeyHelper` gets advice to fix or remove it. <!-- test_claude_helper_commands_risk.py::test_malformed_helper_explains_how_to_fix_it -->
 - A project AWS, GCP or telemetry helper's warning says when Claude Code can run it. <!-- test_claude_cloud_helpers_risk.py::test_each_project_helper_names_its_file_and_withholds_the_command -->
 - With the same helper in both discovered files, the user one is marked overridden. <!-- test_claude_cloud_helpers_risk.py::test_project_helper_overrides_user_helper_only_during_discovery -->
 
@@ -681,23 +679,20 @@ Tests: [test_codex_model_gateway.py](../tests/each_risk_shows_its_cause/test_cod
 - When `model_provider` or the selected provider's `base_url` is not a string, the report names the setting under Not checked and exits 2. <!-- test_codex_model_gateway.py::test_non_string_selector_or_selected_base_url_is_not_checked_and_exits_two -->
 
 ### Claude Code `fileSuggestion` and `statusLine` warnings
-Tests: [test_claude_file_suggestion_risk.py](../tests/each_risk_shows_its_cause/test_claude_file_suggestion_risk.py), [test_claude_status_line_risk.py](../tests/each_risk_shows_its_cause/test_claude_status_line_risk.py)
+Tests: [test_claude_helper_commands_risk.py](../tests/each_risk_shows_its_cause/test_claude_helper_commands_risk.py)
 
-- `fileSuggestion` in my project gets a warning saying which file to edit to remove it. <!-- test_claude_file_suggestion_risk.py::test_file_suggestion_finding_names_its_file_and_withholds_the_command -->
-- With `fileSuggestion` in both discovered files, only the project file gets a finding. <!-- test_claude_file_suggestion_risk.py::test_precedence_fallback_trust_and_independent_files -->
-- With `disableAllHooks` true in my project, I'm told higher-priority settings could still let `fileSuggestion` run. <!-- test_claude_file_suggestion_risk.py::test_a_project_disable_all_hooks_turns_off_a_user_file_suggestion -->
-- `statusLine` in my project gets a warning saying which file to edit to remove it. <!-- test_claude_status_line_risk.py::test_status_line_finding_names_its_file_and_withholds_the_command -->
-- With `statusLine` in both discovered files, only the project file gets a finding. <!-- test_claude_status_line_risk.py::test_precedence_fallback_trust_and_independent_files -->
-- With `disableAllHooks` true in my project, I'm told higher-priority settings could still let `statusLine` run. <!-- test_claude_status_line_risk.py::test_a_project_disable_all_hooks_turns_off_a_user_status_line -->
+- `fileSuggestion` or `statusLine` in my project gets a warning saying which file to edit to remove it. <!-- test_claude_helper_commands_risk.py::test_helper_finding_names_its_file_and_withholds_the_command -->
+- With `fileSuggestion` or `statusLine` in both discovered files, only the project file gets a finding. <!-- test_claude_helper_commands_risk.py::test_precedence_fallback_trust_and_independent_files -->
+- With `disableAllHooks` true in my project, I'm told higher-priority settings could still let `fileSuggestion` or `statusLine` run. <!-- test_claude_helper_commands_risk.py::test_project_hook_switch_and_higher_priority_settings -->
 
 ### Claude Code `processWrapper` and `sshHostCommands` warnings
-Tests: [test_claude_process_wrapper_risk.py](../tests/each_risk_shows_its_cause/test_claude_process_wrapper_risk.py), [test_claude_ssh_host_commands_risk.py](../tests/each_risk_shows_its_cause/test_claude_ssh_host_commands_risk.py)
+Tests: [test_claude_helper_commands_risk.py](../tests/each_risk_shows_its_cause/test_claude_helper_commands_risk.py)
 
-- With `processWrapper` in both files, the user command's warning says when it can run. <!-- test_claude_process_wrapper_risk.py::test_process_wrapper_finding_names_its_file_and_withholds_the_command -->
-- With `sshHostCommands` in both files, the user command's warning says when it can run. <!-- test_claude_ssh_host_commands_risk.py::test_ssh_host_commands_finding_names_its_file_and_withholds_the_command -->
-- Reusing an `sshConfigs` ID for an SSH command names the connection needing a new ID. <!-- test_claude_ssh_host_commands_risk.py::test_ssh_command_id_already_used_in_ssh_configs_names_the_connection -->
-- With a second SSH connection needing repair, the warning says to fix it first. <!-- test_claude_ssh_host_commands_risk.py::test_selected_file_reports_a_configured_command_beside_an_invalid_connection -->
-- With hooks off in my user settings, the SSH finding becomes a note naming `disableAllHooks`. <!-- test_claude_ssh_host_commands_risk.py::test_user_hook_switch_changes_the_ssh_command_finding -->
+- With `processWrapper` or `sshHostCommands` in both files, the user command's warning says when it can run. <!-- test_claude_helper_commands_risk.py::test_helper_finding_names_its_file_and_withholds_the_command -->
+- When I select a project file with `--config`, the `processWrapper` warning says Claude Code uses it only in user or managed settings. <!-- test_claude_helper_commands_risk.py::test_selected_file_names_scope_and_project_values_cannot_enable_a_wrapper -->
+- Reusing an `sshConfigs` ID for an SSH command names the connection needing a new ID. <!-- test_claude_helper_commands_risk.py::test_ssh_command_id_already_used_in_ssh_configs_names_the_connection -->
+- With a second SSH connection needing repair, the warning says to fix it first. <!-- test_claude_helper_commands_risk.py::test_selected_file_reports_a_configured_command_beside_an_invalid_connection -->
+- With hooks off in my user settings, the SSH finding becomes a note naming `disableAllHooks`. <!-- test_claude_helper_commands_risk.py::test_user_hook_switch_changes_the_ssh_command_finding -->
 
 ### Claude Code startup connection warnings
 Tests: [test_claude_startup_config.py](../tests/each_risk_shows_its_cause/test_claude_startup_config.py)
