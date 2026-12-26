@@ -1042,6 +1042,8 @@ Tests: [test_claude_sandbox_gaps.py](../tests/understand_inspection_limits/test_
 ### Exit status and the last stderr line
 Tests: [test_status.py](../tests/understand_inspection_limits/test_status.py)
 
+- With `--fail-on-findings`, I see a separate Claude Code start-up flag and zero findings, and the scan exits 0. <!-- test_status.py::test_fail_on_findings_ignores_startup_flags_but_counts_live_bypass -->
+- When Claude Code also reports live bypass mode, I see one finding and the scan exits 3. <!-- test_status.py::test_fail_on_findings_ignores_startup_flags_but_counts_live_bypass -->
 - With `--fail-on-findings`, a Codex finding gives exit status 3 even when the Claude Code report that follows is clean. <!-- test_status.py::test_fail_on_findings_counts_codex_when_claude_code_is_clean -->
 - With `--fail-on-findings`, a Claude Code file with a configured SSH command exits 3. <!-- test_status.py::test_fail_on_findings_clears_after_removing_the_command -->
 - With the option still on, removing that command leaves a clean file and the scan exits 0. <!-- test_status.py::test_fail_on_findings_clears_after_removing_the_command -->

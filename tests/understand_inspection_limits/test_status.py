@@ -1,7 +1,9 @@
 import io
 import json
+import os
 from unittest.mock import patch
 
+from stay_safe import claude_report
 from stay_safe.cli import main
 from tests.support import FEEDBACK, closing_line, ConfigCase, agent_home, copy_checkout, run_checkout, run_home, section
 from tests.split_parts_support import COMPLETE
@@ -202,6 +204,24 @@ class StatusTests(ConfigCase):
             with self.subTest(format=format_name):
                 run = run_checkout(checkout, "--config", str(config), "--format", format_name, cwd=self.root)
                 self.assertEqual((run.returncode, run.stderr), (0, ""))
+
+    # Why: #1601
+    def test_fail_on_findings_ignores_startup_flags_but_counts_live_bypass(self):
+        settings = self.config('{"permissions":{"defaultMode":"default"}}', "settings.json")
+        for live, count, expected in ((None, "0 findings", 0), ("bypassPermissions", "1 finding", 3)):
+            with self.subTest(live=live), patch.dict(os.environ, {"CLAUDECODE": "1"}), \
+                    patch("stay_safe.claude_startup.running_options", return_value=[b"--dangerously-skip-permissions"]), \
+                    patch("stay_safe.claude_startup.live_mode", return_value=live):
+                report = claude_report.inspect([settings], discovered=True)
+                with patch("stay_safe.cli.discover_runs", return_value=[(report, {})]), \
+                        patch("sys.stdout", io.StringIO()) as output, patch("sys.stderr", io.StringIO()) as errors:
+                    status = main(["--agent", "claude", "--fail-on-findings"])
+                text = output.getvalue()
+                self.assertIn("Started with `--dangerously-skip-permissions`.", section(text, "This session's start-up flags"))
+                self.assertIn(f"{count}, 0 things not checked.", text)
+                if live:
+                    self.assertIn("Claude Code reported bypass mode before this scan", section(text, "Claude Code findings"))
+                self.assertEqual((status, errors.getvalue()), (expected, ""))
 
     # Why: #1537
     def test_fail_on_findings_counts_codex_when_claude_code_is_clean(self):
