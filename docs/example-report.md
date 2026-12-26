@@ -4,7 +4,7 @@
 
 **What to change**
 
-- [Finding 1](#finding-1) — `sandbox_mode`
+- [Finding 1](#finding-1) — Restrict credential reads
 - [Finding 2](#finding-2) — `approval_policy`
 
 stay-safe read one file: your Codex settings (`config-1`). This report describes what that file says, without running any tests in Codex.

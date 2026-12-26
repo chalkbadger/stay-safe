@@ -122,7 +122,7 @@ class SkippedHookFields(ConfigCase):
         invalid = self.hook("command", shell="zsh")
         pair = self.scan([invalid, self.hook("command")], output="markdown")
         overview, details = pair.split("## Claude Code findings", 1)
-        self.assertIn("1. [Command hooks](#claude-code-finding-1)", overview)
+        self.assertIn("1. [Attempt to run command hooks](#claude-code-finding-1)", overview)
         self.assertIn("### Claude Code finding 1\n\n**Hook 2 can block or change a matching tool call, "
                       "or approve it without asking you.**", details)
         self.assertIn("Hook 1 has an invalid `shell`.** In our test, Claude Code skipped a command hook", details)

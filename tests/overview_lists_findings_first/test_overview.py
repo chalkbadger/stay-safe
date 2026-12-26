@@ -124,10 +124,15 @@ class OverviewTests(OverviewCase):
         hosted = run_home(home, "--agent", "claude", cwd=project, CLAUDE_CODE_REMOTE="true")
         self.assertEqual(hosted.returncode, 0, hosted.stderr)
         hosted_overview = hosted.stdout.split("## Claude Code findings", 1)[0]
-        self.assertEqual(re.findall(r"^\d+\. \[(.*?)\]\(", hosted_overview, re.M),
-                         ["Configured program"] * 3)
+        self.assertEqual(hosted.returncode, 0, hosted.stderr)
+        self.assertNotIn("private-", hosted.stdout)
+        self.assertEqual(re.findall(r"^(\d+)\. \[(.*?)\]\(#claude-code-finding-\1\)", hosted_overview, re.M),
+                         [("1", "`apiKeyHelper`"), ("2", "`fileSuggestion`"), ("3", "`statusLine`")])
         for n, field in enumerate(("apiKeyHelper", "fileSuggestion", "statusLine"), 1):
-            self.assertIn(f"### Claude Code finding {n}\n\n**`{field}`**", hosted.stdout)
+            detail = hosted.stdout.split(f"### Claude Code finding {n}\n\n")[1].split("\n---")[0]
+            self.assertTrue(detail.startswith(f"**`{field}`** This project file specifies a command in `{field}`."))
+            self.assertIn("Its use by the cloud runtime was not checked.", detail)
+            self.assertIn(f"`settings-1:{field}`", detail)
         for scope, command, args in (
             ("project", "the project’s command", ()),
             ("selected", "the selected file’s command", ("--config", str(path))),
@@ -141,7 +146,9 @@ class OverviewTests(OverviewCase):
                 overview = run.stdout.split("## Claude Code findings", 1)[0]
                 credential_command = "this project’s command" if scope == "project" else command
                 self.assertEqual(re.findall(r"^(\d+)\. \[(.*?)\]\(#claude-code-finding-\1\)$", overview, re.M),
-                                 [("1", "`apiKeyHelper`"), ("2", "`fileSuggestion`"), ("3", "`statusLine`")])
+                                 [("1", "Get credentials for model requests"),
+                                  ("2", "Suggest files in trusted projects"),
+                                  ("3", "Update the status line in trusted projects")])
                 self.assertEqual(re.findall(r"^### Claude Code finding \d+\n\n\*\*(.+?)\*\*", run.stdout, re.M), [
                     f"Claude Code can run {credential_command} to get a credential for model requests.",
                     f"When you type `@` in a trusted project, Claude Code can run {command} to suggest files.",
@@ -189,10 +196,12 @@ class OverviewTests(OverviewCase):
         self.assertEqual([number for number, *_ in found], list(range(1, 20)))
         headings = [GROUP_1] * 8 + [GROUP_2] * 9 + [GROUP_3, NOT_RANKED]
         labels = (["Unrestricted file access"] + ["Read credential files"] * 2 + ["Change workspace files"] * 2
-                  + ["Skip permission prompts", "`prefix_rule.2`", "`prefix_rule.10`"]
-                  + ["`apps.calendar`", "`apps.files`"] * 2 + ["`sandbox_workspace_write.network_access`"] * 2
-                  + ["Inherited environment variables", "`approval_policy`", "`mcp_servers.search`"]
-                  + ["`mcp_servers.github`"] * 2)
+                  + ["Skip permission prompts", "Run commands matching `prefix_rule.2`", "Run commands matching `prefix_rule.10`"]
+                  + ["Change or delete data with `apps.calendar`", "Change or delete data with `apps.files`"] * 2
+                  + ["Network access via `sandbox_workspace_write.network_access`"] * 2
+                  + ["Inherited environment variables", "Skip tool prompts under `approval_policy`",
+                     "Skip tool prompts under `mcp_servers.search`", "Start the program for `mcp_servers.github`",
+                     "Skip tool prompts under `mcp_servers.github`"])
         self.assertEqual(listed(markdown), [
             (heading, number, f"[{label}](#finding-{number}) (`{entry.split(':')[0]}`)")
             for heading, label, (number, _, _, entry) in zip(headings, labels, found)])
@@ -251,7 +260,7 @@ class OverviewTests(OverviewCase):
         expected = {
             "Codex": {"Unrestricted file access": (SANDBOX_OFF, "config-1:sandbox_mode"),
                       "Skip permission prompts": (MOST_COMMANDS, "config-1:approval_policy")},
-            "Claude Code": {"Allow rule 1": ("Any Bash command can run without asking when allow rule 1 applies.",
+            "Claude Code": {"Any Bash command under allow rule 1": ("Any Bash command can run without asking when allow rule 1 applies.",
                                               "settings-1:permissions.allow.1")},
         }
         for agent, settings in expected.items():
@@ -388,7 +397,7 @@ class OverviewTests(OverviewCase):
         written = [f"`{name}`" for name in names]
         lines = [(number, text) for heading, number, text in listed(markdown) if heading == GROUP_3]
         self.assertCountEqual([re.sub(r"\(#finding-(\d+)\)$", "", text) for _, text in lines],
-                              [f"[`mcp_servers.{json.dumps(name)}`]" for name in names])
+                              [f"[Start the program for `mcp_servers.{json.dumps(name)}`]" for name in names])
         for number, text in lines:
             self.assertTrue(text.endswith(f"](#finding-{number})"), text)
         page = Targets(html)

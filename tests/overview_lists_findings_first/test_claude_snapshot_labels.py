@@ -56,9 +56,9 @@ class ClaudeSnapshotLabelTests(ConfigCase):
                 for n, target in enumerate(("every web address", scope), 1):
                     self.assertIn(f"### Claude Code finding {n}\n\n**This file has a WebFetch allow rule for {target}.**", report)
                 self.assertEqual(re.findall(r"(?m)^\d+\. .+$", opening), [
-                    "1. [WebFetch rule 1]"
+                    "1. [Fetch any address under rule 1]"
                     "(#claude-code-finding-1) In `settings-1`.",
-                    "2. [WebFetch rule 1]"
+                    f"2. [Fetch {'any address' if other == broad else 'matching addresses'} under rule 1]"
                     "(#claude-code-finding-2) In `settings-2`.",
                 ])
 
@@ -74,7 +74,7 @@ class ClaudeSnapshotLabelTests(ConfigCase):
         subprocess.run(["git", "init", "--quiet", "--template="], cwd=project, check=True)
         run = run_home(home, "--agent", "claude", "--format", "markdown", cwd=project)
         opening = section(run.stdout, ABILITIES)
-        number, = re.findall(r"(?m)^(\d+)\. \[WebFetch rule 1\]"
+        number, = re.findall(r"(?m)^(\d+)\. \[Fetch any address under rule 1\]"
                              r"\(#claude-code-finding-\1\) In `\.claude/settings\.json`\.$", opening)
         self.assertIn(f"### Claude Code finding {number}\n\n**This file has a WebFetch allow rule for every web address.**", run.stdout)
         self.assertNotIn(SANDBOX_REFERENCE, opening)
@@ -87,7 +87,7 @@ class ClaudeSnapshotLabelTests(ConfigCase):
         for number in (1, 2):
             self.assertIn(f"### Claude Code finding {number}\n\n**This file lets Claude Code use every tool on the "
                           "`github` MCP server without asking.**", report)
-            self.assertIn(f"{number}. [MCP rule 1](#claude-code-finding-{number}) In `settings-{number}`. "
+            self.assertIn(f"{number}. [Use matching MCP tools under rule 1](#claude-code-finding-{number}) In `settings-{number}`. "
                           "Server state unknown. No matching definition was found in the files checked.",
                           opening.splitlines())
 

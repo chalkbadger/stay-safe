@@ -2172,12 +2172,27 @@ OVERVIEW_LABELS = {
     "global_instructions_writable": "Rewrite global instructions",
     "auto_mode_peer_messages": "Messages from other sessions",
     "environment_inheritance": "Inherited environment variables",
-    "claude_startup_permission_flag": "Session permissions",
+    CLAUDE_STARTUP.id: "Bypass mode reported before the scan",
+    CLAUDE_RELEASE_ADVISORY.id: "Launcher points to an affected release",
+    BACKGROUND_BYPASS.id: "Background sessions can request bypass",
+    SOCKETS.id: "Reach the Docker socket",
+    "sandbox_unix_socket": "Reach Unix sockets on macOS",
+    "sandbox_excluded_commands": "Run matching commands outside the sandbox",
+    "sandbox_broad_writes": "Write across the home directory",
+    "sandbox_fallback": "Run when the sandbox is unavailable",
+    MODEL_GATEWAY.id: "Send model requests to the configured address",
+    "auto_mode_sandbox_hosts": "Reach hosts outside the sandbox allowlist",
+    "known_worm_hook": "Hook matches a known worm command",
+    HIDDEN_INSTRUCTION.id: "Hidden text in instructions",
+    UNREVIEWED_PROGRAM.id: "Instructions to skip program review",
+    "parent_instruction_file": "Load instructions from a parent folder",
+    "external_instruction_import": "Import outside instructions after approval",
+    CODEX_AI_APPROVAL_REVIEWER.id: "AI review of command requests",
     "unenforced_database_instruction": "Database changes",
 }
 
 
-def overview_label(risk, title):
+def overview_label(risk, title, *, cloud=False):
     if title == risk.get("_launch_compact_heading"):
         return title[:title.index("`", 1) + 1]
     if location := risk.get("_launch_location") or risk.get("_gemini_hook_location"):
@@ -2188,20 +2203,67 @@ def overview_label(risk, title):
     name = risk["entry"].partition(":")[2]
     if name.startswith("permissions.allow."):
         number = name.rsplit(".", 1)[1]
+        if "blocked by deny rule" in " ".join(risk["configured_evidence"]):
+            return f"Deny rule blocks allow rule {number}"
         if match := re.search(r"starts with (`[^`]+`)", title):
-            return f"Allow rule {number} starts with {match[1]}"
+            return f"Rule {number} can skip prompts when a command starts with {match[1]}"
         if "WebFetch" in title:
-            return f"WebFetch rule {number}"
+            target = "any address" if "every web address" in title else "matching addresses"
+            return f"Fetch {target} under rule {number}"
         if "MCP server" in title:
-            return f"MCP rule {number}"
-        return f"Allow rule {number}"
+            return f"Use matching MCP tools under rule {number}"
+        if title.startswith("Any Bash command"):
+            return f"Any Bash command under allow rule {number}"
+        return f"Commands covered by allow rule {number}"
     if name == "hooks":
-        return "Command hooks"
+        return "Attempt to run command hooks"
     if name == "hooks.http":
-        return "HTTP hooks"
-    if name and title != f"`{name}`":
-        return f"`{name}`"
-    return rule.replace("_", " ").capitalize()
+        return "Send hook data over HTTP"
+    if rule == "configured_program":
+        if cloud:
+            return f"`{name}`"
+        if name == "fileSuggestion":
+            return "Suggest files in trusted projects"
+        if name == "statusLine":
+            return "Update the status line in trusted projects"
+        if name == "apiKeyHelper":
+            return "Get credentials for model requests"
+        if name.startswith(("mcpServers.", "mcp_servers.")):
+            return f"Start the program for `{name}`"
+        return f"Run the command in `{name}`"
+    if rule == "saved_approval":
+        return f"Run commands matching `{name}`"
+    if rule in TOOL_APPROVAL_RULES:
+        return f"Skip tool prompts under `{name}`"
+    if rule == "destructive_tools":
+        return f"Change or delete data with `{name}`"
+    if rule == "network_access":
+        return f"Network access via `{name}`"
+    topic = rule.replace("_", " ").capitalize()
+    return f"{topic} (`{name}`)" if name else topic
+
+
+def change_description(risk, name):
+    rule = risk["rule"]
+    if rule in (LEGACY_CREDENTIAL_READS.id, PROFILE_CREDENTIAL_READS.id):
+        return "Restrict credential reads"
+    if rule == WORKSPACE_WRITES.id:
+        return "Keep backups outside writable folders"
+    if rule == CODEX_AI_APPROVAL_REVIEWER.id:
+        return "Review approval requests yourself"
+    if rule == "environment_inheritance":
+        return "Limit inherited environment variables"
+    if rule == "network_access" and name == "sandbox_workspace_write.network_access":
+        return "Restrict workspace network access"
+    if rule == "configured_program":
+        return f"Review startup of `{name}`"
+    if rule in TOOL_APPROVAL_RULES and name != "approval_policy":
+        return f"Request approval for tools in `{name}`"
+    if rule == "destructive_tools":
+        return f"Restrict destructive tools in `{name}`"
+    if rule == "unrestricted_filesystem":
+        return f"Restrict `{name}`."
+    return f"`{name}`"
 
 
 def titled_lead(title, lead):
@@ -2802,7 +2864,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
                 step = " ".join(filter(None, (reference, FULL_ACCESS_CAUTION, risk.get("advice"))))
         else:
             name = risk["entry"].partition(":")[2]
-            description = f"`{name}`"
+            description = change_description(risk, name)
             if name == "approval_policy" and contexts[source].get("full_access") == "never":
                 if contexts[source].get("ai_reviewer"):
                     description += " and `approvals_reviewer`"

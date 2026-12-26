@@ -261,6 +261,7 @@ Tests: [test_fix_first.py](../tests/overview_lists_findings_first/test_fix_first
 - With full access and on-request approval, I can follow one sandbox change to both findings in Markdown and on the saved page. <!-- test_fix_first.py::test_shared_sandbox_change_links_to_both_findings_and_clears_them -->
 - When I apply the workspace-write edit and rescan, the full-access and command findings clear. <!-- test_fix_first.py::test_shared_sandbox_change_links_to_both_findings_and_clears_them -->
 - With full access and approvals set to `never`, I see separate changes for commands and tool requests. <!-- test_fix_first.py::test_full_access_distinguishes_command_and_tool_approval_changes -->
+- In my workspace-write scan, I can distinguish credential reads from backup advice and server startup from tool approvals. <!-- test_fix_first.py::test_workspace_and_server_changes_name_the_action_for_each_finding -->
 
 ### Claude Code session findings
 Tests: [test_session.py](../tests/overview_lists_findings_first/test_session.py)
@@ -269,7 +270,8 @@ Tests: [test_session.py](../tests/overview_lists_findings_first/test_session.py)
 - I see one explanation when two start-up options request permission prompts off. <!-- test_session.py::test_session_counts_flags_once_and_file_links_start_at_one -->
 - I see the launcher advisory in the numbered count without a file label. <!-- test_session.py::test_launcher_advisory_stays_in_the_numbered_count -->
 - I see only the file finding in the numbered list and its count. <!-- test_session.py::test_session_counts_flags_once_and_file_links_start_at_one -->
-- I still see bypass mode observed at scan time in the numbered list. <!-- test_session.py::test_live_bypass_stays_numbered_with_or_without_a_launch_flag -->
+- I see the bypass mode Claude Code reported before the scan in the numbered list. <!-- test_session.py::test_live_bypass_stays_numbered_with_or_without_a_launch_flag -->
+- I can distinguish a reported bypass mode from an allow rule even when a start-up flag is also present. <!-- test_session.py::test_live_bypass_stays_numbered_with_or_without_a_launch_flag -->
 
 ### Claude Code finding titles and numbering
 Tests: [test_overview.py](../tests/overview_lists_findings_first/test_overview.py), [test_terminal.py](../tests/overview_lists_findings_first/test_terminal.py), [test_claude_opening.py](../tests/overview_lists_findings_first/test_claude_opening.py), [test_claude_snapshot_labels.py](../tests/overview_lists_findings_first/test_claude_snapshot_labels.py)
@@ -277,6 +279,7 @@ Tests: [test_overview.py](../tests/overview_lists_findings_first/test_overview.p
 - When stay-safe reads my Claude Code settings and finds no risks, I see the zero count and a reminder that a scan can miss risks. <!-- test_overview.py::test_claude_settings_with_no_findings_keep_the_count_and_reminder -->
 - In Markdown and the saved page, numbering continues from one group to the next. <!-- test_overview.py::test_claude_finding_groups_keep_numbered_lists_in_markdown_and_html -->
 - The hook title counts only hooks that can change or approve a matching tool call. <!-- test_terminal.py::test_command_hook_overviews_count_only_hooks_that_can_decide -->
+- In the cloud overview I can distinguish the three project commands by their setting names. <!-- test_overview.py::test_claude_command_titles_name_the_source_and_trigger -->
 - Credential helper, file suggestion and status line titles name where each command comes from. <!-- test_overview.py::test_claude_command_titles_name_the_source_and_trigger -->
 
 - When I scan the auto-mode fixture in Markdown, I see the mode and sandbox sentences once above the grouped findings. <!-- test_claude_opening.py::test_auto_markdown_moves_the_conditions_and_links_each_title_once -->
@@ -733,7 +736,9 @@ Tests: [test_formats.py](../tests/same_finding_words_in_each_format/test_formats
 - When two Claude Code hooks can decide a tool call, I read the same finding title and opening in Markdown, JSON and SARIF. <!-- test_formats.py::test_two_pretool_hooks_keep_their_title_opening_and_positions_in_exports -->
 - With `npm test`, `make verify` and `npm install` approved, I read "A matched command can run other programs without a new Claude Code prompt, even agents without permission prompts" once in Markdown and in each saved approval in JSON and SARIF. <!-- test_formats.py::test_each_runner_export_keeps_the_consequence_shared_in_markdown -->
 - When I scan the report fixtures, each Markdown finding title and opening sentence appears in JSON and SARIF. <!-- test_formats.py::test_all_fixture_opening_sentences_appear_in_json_and_sarif -->
-- When I scan the report fixtures, I can match the exported finding sentences to the Markdown details, including shared edits and launch options shown in the repair. <!-- test_formats.py::test_all_exported_fixture_finding_sentences_appear_in_markdown -->
+- When I scan the fixtures, I see each exported finding sentence in the Markdown details apart from conditions stated once, shared permission edits and launch descriptions split between the title and repair. <!-- test_formats.py::test_all_exported_fixture_finding_sentences_appear_in_markdown -->
+- I can follow the push, delete and plugin findings to the complete shared `permissions.ask` edit and back to their numbered details. <!-- test_formats.py::test_all_exported_fixture_finding_sentences_appear_in_markdown -->
+- For each package script in the mixed fixture, the Markdown title gives the exported launch location and consequence, and the repair names the options. <!-- test_formats.py::test_all_exported_fixture_finding_sentences_appear_in_markdown -->
 - With a startup hook and a pre-tool hook together, I see the startup output warning once in the hook finding in Markdown, JSON and SARIF. <!-- test_formats.py::test_mixed_hooks_report_the_startup_output_warning_once -->
 - With one Claude Code pre-tool command hook, I read the same hook finding words and see where to edit it in Markdown, JSON and SARIF. <!-- test_formats.py::test_single_pretool_hook_finding_uses_the_same_words_in_exports -->
 - With two deciding pre-tool command hooks and one or two startup hooks, I read the same decision and startup output warnings and see where to edit the hooks in Markdown, JSON and SARIF. <!-- test_formats.py::test_two_pretool_hooks_and_startup_hook_finding_use_the_same_words_in_exports -->

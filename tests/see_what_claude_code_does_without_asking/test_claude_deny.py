@@ -91,7 +91,7 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
                                 "settings-1: Rules 2 and 3 in permissions.deny were not checked.")
                 self.assertEqual(report["inspection_gaps"], [expected_gap])
                 self.assertEqual(leads, [f"{note} {ALLOW_REASON} This file has an allow rule for every Bash command."])
-                self.assertIn("1. [Allow rule 1](#claude-code-finding-1)", md)
+                self.assertIn("1. [Commands covered by allow rule 1](#claude-code-finding-1)", md)
                 self.assertIn("### Claude Code finding 1\n\n**Bash can skip prompts under allow rule 1 for commands "
                               "your deny rules leave uncovered.**", md)
                 self.assertIn(note, section(md, "Claude Code findings"))

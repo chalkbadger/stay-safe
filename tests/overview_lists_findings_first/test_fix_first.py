@@ -143,3 +143,20 @@ class FixFirstTests(OverviewCase):
         command, tool = report.split("### Finding 2\n\n")[1].split("### Finding 3\n\n")
         self.assertIn('set `approval_policy = "on-request"` and `sandbox_mode = "workspace-write"`', command)
         self.assertIn('set `approval_policy = "on-request"` without changing `sandbox_mode`', tool)
+
+    # Why: #1508
+    def test_workspace_and_server_changes_name_the_action_for_each_finding(self):
+        fixture = ROOT / "tests/report_size_fixtures/codex-ww.toml"
+        scan = self.report(fixture.read_text(encoding="utf-8"))
+        markdown = render(scan)
+        opening = markdown.split(CHANGES + "\n\n")[1].split("\n\n")[0].splitlines()
+        self.assertEqual(len(opening), 7)
+        for number, action, repair in (
+            (1, "Restrict credential reads", "filesystem deny entries"),
+            (2, "Keep backups outside writable folders", "outside the workspace and `writable_roots`"),
+            (6, "Review startup of `mcp_servers.github`", "`enabled = false`"),
+            (7, "Request approval for tools in `mcp_servers.github`", '`default_tools_approval_mode = "prompt"`'),
+        ):
+            self.assertEqual(opening[number - 1], f"- [Finding {number}](#finding-{number}) — {action}")
+            detail = markdown.split(f"### Finding {number}\n\n")[1].split("\n---")[0]
+            self.assertIn(repair, detail)

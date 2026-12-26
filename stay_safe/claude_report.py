@@ -1400,7 +1400,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
         else:
             summary.append((f"- [{HARNESS}](#{heading_id(heading)}) — not assessed.", "", ""))
     overview = []
-    labels = [overview_label(risk, title) for risk, title in zip(risks, titles)]
+    labels = [overview_label(risk, title, cloud=cloud) for risk, title in zip(risks, titles)]
     label_counts = {}
     for label in labels:
         label_counts[label] = label_counts.get(label, 0) + 1

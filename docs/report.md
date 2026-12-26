@@ -11,9 +11,9 @@ Each report opens with counts for findings and unchecked items. When stay-safe f
 
 When an agent has numbered findings, **What to change** lists changes in order of the first finding they cover. Follow the finding numbers to the details. The overview uses short links. Each numbered detail starts with its full title. For project launches, the overview links the location to that title and the repair.
 
-Codex lists the affected settings below the counts. When findings share a repair for the same target, their numbers appear together. Follow the links for the exact edit. The same setting in another file has a separate entry.
+Codex lists changes below the counts. Different repairs for the same setting have separate entries. When findings share a repair for the same target, their numbers appear together. Follow the links for the exact edit. The same setting in another file has a separate entry.
 
-Claude Code shows **What Claude can do without asking you** before **What to change**. The mode and sandbox context precede the numbered findings. Changes to the same permission list in the same file share a step. Findings with individual fixes have separate links. The sandbox step names the applicable file in discovery.
+Claude Code shows **What Claude can do without asking you** before **What to change**. The mode and sandbox context precede the numbered findings. A mode reported by Claude Code refers to the moment before the scan. In a cloud checkout, the command links name project settings whose use by the runtime is unchecked. Changes to the same permission list in the same file share a step. Findings with individual fixes have separate links. The sandbox step names the applicable file in discovery.
 When Claude Code has start-up flag findings, the terminal, Markdown and the saved page show them once under **This session's start-up flags**, with a separate count.
 In Claude Code JSON, the finding numbers in `grouped_changes` are 1-based positions in `risks` for both grouped edits and individual fixes.
 

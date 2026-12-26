@@ -20,7 +20,7 @@ def findings(run):
 
 def first_title(run):
     opening = section(run.stdout, "What Claude can do without asking you")
-    if "1. [Command hooks](#claude-code-finding-1)" not in opening.splitlines():
+    if "1. [Attempt to run command hooks](#claude-code-finding-1)" not in opening.splitlines():
         raise AssertionError("Missing link to the first hook finding")
     title, = re.findall(r"(?m)^### Claude Code finding 1\n\n\*\*(.+?)\*\*", findings(run))
     return title

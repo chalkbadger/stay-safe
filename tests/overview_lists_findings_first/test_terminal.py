@@ -135,10 +135,10 @@ class TerminalTests(ConfigCase):
         status, terminal, errors = self.terminal("--save", cwd=checkout)
         self.assertEqual((status, errors), (0, ""))
         title = "Two hooks can block or change a matching tool call, or approve it without asking you."
-        self.assertIn("1. Command hooks", terminal.splitlines())
+        self.assertIn("1. Attempt to run command hooks", terminal.splitlines())
         self.assertIn(f"Claude Code finding 1\n\n{title}", terminal)
         page = (checkout / "stay-safe-report.html").read_text()
-        self.assertIn('<a href="#claude-code-finding-1">Command hooks</a>', page)
+        self.assertIn('<a href="#claude-code-finding-1">Attempt to run command hooks</a>', page)
         self.assertIn(f"<strong>{title}</strong>", page.split('id="claude-code-finding-1"')[1].split("<h3")[0])
         self.assertNotIn("private-", terminal + page)
 

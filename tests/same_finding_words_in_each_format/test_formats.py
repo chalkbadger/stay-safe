@@ -144,7 +144,7 @@ class FormatTests(ConfigCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             outputs[name] = result.stdout
 
-        self.assertIn(f"2. [Command hooks](#claude-code-finding-2)", outputs["markdown"])
+        self.assertIn(f"2. [Attempt to run command hooks](#claude-code-finding-2)", outputs["markdown"])
         self.assertIn(f"### Claude Code finding 2\n\n**{title}** {opening}", outputs["markdown"])
         risk, = self.findings_for_rule(json.loads(outputs["json"]), "configured_program")
         result, = (item for item in json.loads(outputs["sarif"])["runs"][0]["results"]
@@ -153,7 +153,7 @@ class FormatTests(ConfigCase):
         (heading, block), = next(blocks for (rule, _), blocks in findings(
             without_rule_links(outputs["markdown"])).items() if rule == "configured_program")
         self.assertEqual(risk["title"], title)
-        self.assertEqual(heading, "Command hooks")
+        self.assertEqual(heading, "Attempt to run command hooks")
         self.assert_finding_opening(title, block, f"{risk['title']} {risk['explanation']}", message)
         self.assertNotIn(title, risk["explanation"])
         self.assertNotIn("can also block or change a matching tool call", risk["explanation"])
@@ -179,7 +179,8 @@ class FormatTests(ConfigCase):
 
     # Why: #1381
     def test_all_exported_fixture_finding_sentences_appear_in_markdown(self):
-        for name, markdown, json_risks, sarif_risks, (shared, numbered) in self.fixture_findings():
+        for name, markdown, json_risks, sarif_risks, (overview, numbered) in self.fixture_findings():
+            shared = set(finding_sentences(overview))
             for key, blocks in markdown.items():
                 (title, block), = blocks
                 visible = set(finding_sentences(f"{title}\n{block}"))
@@ -192,12 +193,19 @@ class FormatTests(ConfigCase):
                 if key[0] in edits:
                     step = re.search(r"Follow \[What to change step (\d+)\]\(#what-to-change\)", block)[1]
                     self.assertEqual(step, "2")
-                    self.assertIn("2.", shared)
-                    self.assertIn("Covers findings 3, 4 and 5.", shared)
+                    self.assertEqual(overview.count("\n## What to change\n"), 1)
+                    steps = overview.split("\n## What to change\n", 1)[1].strip().split("\n\n", 1)[0].splitlines()
+                    change_line = steps[int(step) - 1]
+                    self.assertTrue(change_line.startswith(f"{step}. Add "))
+                    self.assertIn("Covers findings [3](#claude-code-finding-3), [4](#claude-code-finding-4) "
+                                  "and [5](#claude-code-finding-5).", change_line)
+                    self.assertTrue(numbered[str(3 + list(edits).index(key[0]))].strip().startswith(f"**{title}**"))
+                    self.assertIn("to `permissions.ask` in `<settings-1>`.", change_line)
                     commands = [f"Bash({command})" for command in edits[key[0]]]
                     change, = [sentence for sentence in shared if sentence.startswith("Add Bash(git push *)")]
                     self.assertTrue(change.endswith(" to permissions.ask in <settings-1>."), change)
                     for command in commands:
+                        self.assertEqual(change_line.count(f"`{command}`"), 1)
                         self.assertEqual(change.count(command), 1)
                         self.assertNotIn(command, block.replace("`", ""))
                     rules = " and ".join([", ".join(commands[:-1]), commands[-1]]) if len(commands) > 1 else commands[0]
@@ -206,8 +214,11 @@ class FormatTests(ConfigCase):
                     self.assertIn(sentence, set(finding_sentences(sarif_risks[key])))
                     shared_edits.add(sentence)
                 if key[0] == "project_checks_off_launch":
-                    location = title.removesuffix(" can start Claude Code without permission prompts.")
-                    self.assertIn(location, ("Script 1 in `package.json`", "Script 2 in `package.json`"))
+                    location = {"project-package.json:launch-1": "Script 1 in `package.json`",
+                                "project-package.json:launch-3": "Script 2 in `package.json`"}[key[1]]
+                    self.assertEqual(title, f"{location} can start Claude Code without permission prompts.")
+                    self.assertTrue(block.startswith(f"**{title}**"))
+                    self.assertNotIn("requests a Claude Code launch without permission prompts", block)
                     flags = ["--dangerously-skip-permissions"]
                     if location.startswith("Script 1 "):
                         flags.append("--permission-mode=bypassPermissions")
@@ -351,7 +362,7 @@ class FormatTests(ConfigCase):
         overview = outputs["markdown"].split("\n### ", 1)[0]
         numbered = dict(re.findall(r"(?ms)^### (?:Claude Code finding|Finding) (\d+)\n(.*?)(?=^#{1,3} |\Z)",
                                    outputs["markdown"]))
-        return markdown, json_risks, sarif_risks, (set(finding_sentences(overview)), numbered)
+        return markdown, json_risks, sarif_risks, (overview, numbered)
 
     # Why: #1560
     def test_each_runner_export_keeps_the_consequence_shared_in_markdown(self):
