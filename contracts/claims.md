@@ -2696,8 +2696,7 @@ Tests: [test_claude_programs.py](../tests/see_what_my_hooks_can_do/test_claude_p
 - An HTTP hook is listed as "HTTP hook" by event and position, with its address withheld. <!-- test_claude_programs.py::test_http_and_mcp_hooks_are_labelled_by_kind_and_event -->
 - Hooks in my project's settings are marked as project settings. <!-- test_claude_programs.py::test_project_settings_mark_hooks_and_take_the_mode_from_other_files -->
 - Setting `disableAllHooks` in the same file lists my hooks as turned off. <!-- test_claude_programs.py::test_disable_all_hooks_turns_off_hooks_in_the_same_file -->
-- A tool-call `if` rule on a `SessionStart` hook means the hook never runs. <!-- test_claude_programs.py::test_if_filters_and_exec_form_are_noted_and_unknown_events_are_gaps -->
-- The same `if` rule on a `PreToolUse` hook runs it only for matching tool calls. <!-- test_claude_programs.py::test_if_filters_and_exec_form_are_noted_and_unknown_events_are_gaps -->
+- A tool-call `if` rule means a `SessionStart` hook never runs and a `PreToolUse` hook runs only for matching calls. <!-- test_claude_programs.py::test_if_filters_and_exec_form_are_noted_and_unknown_events_are_gaps -->
 - A command hook with `args` is listed with its arguments withheld. <!-- test_claude_programs.py::test_if_filters_and_exec_form_are_noted_and_unknown_events_are_gaps -->
 - Hooks under a misspelled event are skipped, with the event's name withheld. <!-- test_claude_programs.py::test_if_filters_and_exec_form_are_noted_and_unknown_events_are_gaps -->
 - A malformed hook is reported as a gap naming what's wrong. <!-- test_claude_programs.py::test_malformed_hooks_name_the_field -->
@@ -2727,8 +2726,7 @@ Tests: [test_claude_program_risks.py](../tests/see_what_my_hooks_can_do/test_cla
 - With matching, blocked and unchecked HTTP hooks in one file, I see the block in Setup and the other hooks as senders in the network finding. <!-- test_claude_program_risks.py::test_mixed_http_hooks_report_the_block_by_position_and_keep_the_other_hooks_in_the_finding -->
 - When my allowlist blocks one of two HTTP hooks in a file, I see the block on its own hook's line in Setup. <!-- test_claude_program_risks.py::test_setup_gives_each_mixed_http_hook_its_own_line -->
 - When my allowlist blocks one of two HTTP hooks in a file or across my settings files, Not checked says it blocks some HTTP hooks, points to Setup for their locations and names settings that could add patterns. <!-- test_claude_program_risks.py::test_the_http_allowlist_gap_names_a_partial_block_across_settings_files -->
-- In Markdown Setup, I see whether my HTTP hook allowlist is empty or has patterns withheld. <!-- test_claude_program_risks.py::test_http_hook_setup_shows_allowlist_state_and_omits_the_blocked_hooks_effect -->
-- When my empty allowlist blocks an HTTP Stop or PreToolUse hook, Markdown Setup shows the block and the hook's location without describing what the hook can do. <!-- test_claude_program_risks.py::test_http_hook_setup_shows_allowlist_state_and_omits_the_blocked_hooks_effect -->
+- Markdown Setup shows an empty HTTP allowlist or withholds its patterns. For an empty list blocking `Stop` or `PreToolUse`, it shows the block and location without the hook's effect. <!-- test_claude_program_risks.py::test_http_hook_setup_shows_allowlist_state_and_omits_the_blocked_hooks_effect -->
 - When one of my user and project files has an empty list and the other has a pattern, I still see the HTTP hook's network finding. <!-- test_claude_program_risks.py::test_a_non_empty_http_allowlist_in_either_file_keeps_the_network_finding -->
 - When my project has an empty list and my user settings supply an invalid list, I still see the HTTP hook's network finding and that the match wasn't checked. <!-- test_claude_program_risks.py::test_an_invalid_http_allowlist_beside_an_empty_list_keeps_the_network_finding -->
 - When I select two settings files separately with `--config`, I still see the network finding for a hook in one file when the empty list is in the other. <!-- test_claude_program_risks.py::test_an_empty_http_allowlist_does_not_block_hooks_in_another_selected_file -->
@@ -2763,16 +2761,16 @@ Tests: [test_claude_program_risks.py](../tests/see_what_my_hooks_can_do/test_cla
 ### Keeping a Claude Code pre-tool hook I rely on
 Tests: [test_keep_a_pretool_hook.py](../tests/see_what_my_hooks_can_do/test_keep_a_pretool_hook.py)
 
-- One hook in my project gets advice to move it to user or managed settings. <!-- test_keep_a_pretool_hook.py::test_a_project_hook_can_be_kept_and_moved_out_of_the_project -->
-- Several hooks in my project get one piece of advice to move them together. <!-- test_keep_a_pretool_hook.py::test_several_project_hooks_are_moved_together -->
+- For one project hook, the advice says to move it to user or managed settings. <!-- test_keep_a_pretool_hook.py::test_a_project_hook_can_be_kept_and_moved_out_of_the_project -->
+- Several project hooks share that move advice once. <!-- test_keep_a_pretool_hook.py::test_several_project_hooks_are_moved_together -->
 - Beside a permission-request hook, the move advice names only the `PreToolUse` hooks. <!-- test_keep_a_pretool_hook.py::test_beside_a_permission_request_hook_the_advice_counts_and_names_only_pretool_hooks -->
 - A permission-request hook alone gets removal advice and no advice to keep it. <!-- test_keep_a_pretool_hook.py::test_a_permission_request_hook_alone_gets_no_keep_advice -->
-- Several hooks in my user settings get advice to keep them, not move them. <!-- test_keep_a_pretool_hook.py::test_several_user_hooks_are_kept_where_they_are -->
-- One hook in my user settings gets advice to keep it, not move it. <!-- test_keep_a_pretool_hook.py::test_a_user_hook_can_be_kept_without_being_moved -->
-- Several hooks in `--config` files get advice to keep them in user or managed settings. <!-- test_keep_a_pretool_hook.py::test_several_hooks_in_selected_files_share_the_keep_advice_and_one_limit -->
-- One hook in a `--config` file gets advice to keep it, then removal steps. <!-- test_keep_a_pretool_hook.py::test_a_selected_file_says_where_to_keep_the_hook_and_how_to_remove_it -->
-- In a hosted session, a `--config` file's hook gets only the removal advice. <!-- test_keep_a_pretool_hook.py::test_a_selected_file_in_a_hosted_session_keeps_only_the_removal_sentence -->
-- In a hosted session, a project hook gets only the removal advice. <!-- test_keep_a_pretool_hook.py::test_a_hosted_session_keeps_only_the_removal_sentence -->
+- For several user hooks, the advice says to keep them without moving them. <!-- test_keep_a_pretool_hook.py::test_several_user_hooks_are_kept_where_they_are -->
+- One user hook gets the same advice. <!-- test_keep_a_pretool_hook.py::test_a_user_hook_can_be_kept_without_being_moved -->
+- For several hooks in `--config` files, the advice says to keep them in user or managed settings. <!-- test_keep_a_pretool_hook.py::test_several_hooks_in_selected_files_share_the_keep_advice_and_one_limit -->
+- For one `--config` hook, that advice precedes the removal steps. <!-- test_keep_a_pretool_hook.py::test_a_selected_file_says_where_to_keep_the_hook_and_how_to_remove_it -->
+- In a hosted session, a `--config` hook gets only removal advice. <!-- test_keep_a_pretool_hook.py::test_a_selected_file_in_a_hosted_session_keeps_only_the_removal_sentence -->
+- A hosted project hook gets the same advice. <!-- test_keep_a_pretool_hook.py::test_a_hosted_session_keeps_only_the_removal_sentence -->
 - Where the hook lives doesn't change the finding count or exit status in Markdown, JSON or SARIF. <!-- test_keep_a_pretool_hook.py::test_the_placement_changes_no_count_status_or_withheld_command_in_any_format -->
 - The same hook in my user and project settings states the managed-settings limit once. <!-- test_keep_a_pretool_hook.py::test_the_managed_settings_limit_is_stated_once_per_report -->
 - With a plugin's pre-tool hook beside mine, the managed-settings limit appears once. <!-- test_keep_a_pretool_hook.py::test_a_plugin_hook_leaves_the_limit_for_my_own_hook -->
@@ -2781,18 +2779,14 @@ Tests: [test_keep_a_pretool_hook.py](../tests/see_what_my_hooks_can_do/test_keep
 Tests: [test_command_hook_failure.py](../tests/see_what_my_hooks_can_do/test_command_hook_failure.py), [test_hook_exit_code_hidden.py](../tests/see_what_my_hooks_can_do/test_hook_exit_code_hidden.py), [test_claude_hook_timeout.py](../tests/see_what_my_hooks_can_do/test_claude_hook_timeout.py), [test_missing_hook_script.py](../tests/see_what_my_hooks_can_do/test_missing_hook_script.py)
 
 - Each pre-tool command hook says whether a failure blocks the call or lets it continue. <!-- test_command_hook_failure.py::test_each_command_hook_explains_its_own_failure_policy -->
-- When my settings select bypass mode and a pre-tool command or HTTP hook continues on failure, its entry explains that the call can run without asking and names the setting that stops it. <!-- test_command_hook_failure.py::test_bypass_and_on_failure_determine_what_a_failed_pretool_hook_does -->
+- For pre-tool command or HTTP hooks that continue on failure, the entry points to normal permission checks in default mode. In bypass mode it warns the call can run without asking and suggests `"onFailure": "block"`. A blocking command hook in bypass mode says it stops the call. <!-- test_command_hook_failure.py::test_bypass_and_on_failure_determine_what_a_failed_pretool_hook_does -->
 - When a cached plugin's pre-tool hook continues on failure in bypass mode, its entry explains that the call can run without asking. <!-- test_command_hook_failure.py::test_a_cached_plugin_hook_explains_bypass_failure_and_keeps_its_plugin_advice -->
-- When my pre-tool command hook blocks on failure in bypass mode, I see the blocking sentence. <!-- test_command_hook_failure.py::test_bypass_and_on_failure_determine_what_a_failed_pretool_hook_does -->
-- When my settings select default mode, a failing pre-tool command or HTTP hook that continues still points to normal permission checks. <!-- test_command_hook_failure.py::test_bypass_and_on_failure_determine_what_a_failed_pretool_hook_does -->
 - With HTTP and command pre-tool hook findings, I see the shared version and Code Mode condition once in the report's limits. <!-- test_command_hook_failure.py::test_http_and_command_findings_share_the_version_and_code_mode_scope -->
 - With shell hooks in two selected settings files, I see their shared Windows Git Bash exception once in the report's limits. <!-- test_command_hook_failure.py::test_command_findings_in_two_selected_files_share_the_windows_exception -->
-- When I discover hooks with missing scripts at an absolute or `~/` path, I see a missing-script sentence before each hook's usual failure advice. <!-- test_missing_hook_script.py::test_missing_script_is_named_at_its_hook_without_exposing_its_path -->
+- In discovery, a missing absolute or `~/` script gets a notice before its hook's failure advice until I restore it. Paths and private names stay hidden. <!-- test_missing_hook_script.py::test_missing_script_is_named_at_its_hook_without_exposing_its_path -->
 - When several pre-tool hooks have missing scripts, the title names each script location with one shared consequence. The version and Windows conditions appear once under Check, and each hook keeps its failure behavior and action. <!-- test_missing_hook_script.py::test_three_missing_pretool_scripts_share_title_and_scope_but_keep_each_hook_effect -->
-- When I restore those scripts, the missing-script sentence disappears. <!-- test_missing_hook_script.py::test_missing_script_is_named_at_its_hook_without_exposing_its_path -->
 - With a missing `PreToolUse` guard script, I see that the script is missing in the linked finding title. <!-- test_missing_hook_script.py::test_missing_guard_script_replaces_the_decision_in_the_headline_and_overview -->
-- With a missing `Stop` script, I see that the script is missing in the linked finding title and in the JSON explanation. <!-- test_missing_hook_script.py::test_missing_stop_script_replaces_the_effect_in_the_headline_and_overview -->
-- With one missing and one present `Stop` script, I see the working hook in the linked finding title, the missing script and the working hook's effect in the details, and both in JSON. <!-- test_missing_hook_script.py::test_missing_stop_script_replaces_the_effect_in_the_headline_and_overview -->
+- A missing `Stop` script appears in the linked finding title and JSON explanation. With a working `Stop` hook alongside it, the title names the working hook and the details and JSON show both its effect and the missing script. <!-- test_missing_hook_script.py::test_missing_stop_script_replaces_the_effect_in_the_headline_and_overview -->
 - With one missing and one present `PreToolUse` script, I see the missing script in the linked finding title and the working hook's decision in the details. <!-- test_missing_hook_script.py::test_mixed_script_paths_keep_the_decision_for_the_working_hook -->
 - With a missing `Stop` or `PreToolUse` script, I see its location without a capability in the Rule line, setup and JSON evidence. <!-- test_missing_hook_script.py::test_missing_scripts_list_their_location_without_capability_in_both_reports -->
 - With a missing `Stop` script, I see no `/goal` example or I52 citation in the finding. <!-- test_missing_hook_script.py::test_missing_stop_script_has_no_goal_story_or_incident_citation -->
@@ -2801,7 +2795,6 @@ Tests: [test_command_hook_failure.py](../tests/see_what_my_hooks_can_do/test_com
 - With one missing and one present `Stop` script, I see the working hook's effect in its evidence and entry, with the `/goal` example and I52 citation still in the finding. <!-- test_missing_hook_script.py::test_mixed_stop_scripts_preserve_only_the_working_hooks_effect -->
 - With my guard script present, I see its decision in the linked finding title and its failure advice in the entry. <!-- test_missing_hook_script.py::test_present_guard_script_keeps_its_decision_and_entry -->
 - A `PostToolUse` or `Stop` hook gets the missing-script sentence until I restore its script. <!-- test_missing_hook_script.py::test_post_tool_and_stop_hooks_report_a_missing_script -->
-- The report withholds the script paths and their private names. <!-- test_missing_hook_script.py::test_missing_script_is_named_at_its_hook_without_exposing_its_path -->
 - A relative path, shell expression or command with arguments gets no missing-script sentence. <!-- test_missing_hook_script.py::test_ambiguous_and_exec_form_commands_get_no_missing_script_sentence -->
 - A missing script gets no sentence when I select the settings file with `--config` or scan it in a hosted session. <!-- test_missing_hook_script.py::test_selected_and_hosted_settings_get_no_missing_script_sentence -->
 - A hook turned off by `disableAllHooks` in user settings, a hook with an invalid `onFailure` and a startup hook with an `if` rule get no missing-script sentence. <!-- test_missing_hook_script.py::test_turned_off_invalid_and_never_running_hooks_get_no_missing_script_sentence -->
@@ -2817,18 +2810,15 @@ Tests: [test_command_hook_failure.py](../tests/see_what_my_hooks_can_do/test_com
 - A pre-tool HTTP hook's entry says whether a failed service blocks the call. <!-- test_claude_hook_timeout.py::test_a_pretooluse_http_hook_says_what_happens_when_it_fails -->
 - Two HTTP hooks with different `onFailure` values each say what their own failure does. <!-- test_claude_hook_timeout.py::test_each_http_hook_says_what_its_own_failure_does -->
 - An invalid or turned-off HTTP hook, or one on `PostToolUse` or `PermissionRequest`, gets no failure sentence. <!-- test_claude_hook_timeout.py::test_an_invalid_turned_off_or_other_event_http_hook_says_nothing_about_failure -->
-- In Markdown, with an unread `.claude/settings.local.json`, a blocking command or HTTP hook's failure sentence adds "as long as hooks stay on". <!-- test_command_hook_failure.py::test_a_blocking_hook_says_unread_local_settings_can_turn_hooks_off -->
+- With an unread `.claude/settings.local.json`, Markdown adds "as long as hooks stay on" to a blocking command or HTTP hook's failure advice. It omits that phrase when the file is absent or the hook continues on failure. <!-- test_command_hook_failure.py::test_a_blocking_hook_says_unread_local_settings_can_turn_hooks_off -->
 - With one blocking hook finding and an unread local file, I see once in Check that the file can turn off hooks with `disableAllHooks`. <!-- test_command_hook_failure.py::test_one_blocking_hook_finding_keeps_the_unread_local_note_in_check -->
 - When the local file could turn off blocking hooks in both findings with `disableAllHooks`, I see that condition once in the report's limits. <!-- test_command_hook_failure.py::test_a_blocking_hook_says_unread_local_settings_can_turn_hooks_off -->
-- Without that file, or for a hook that continues on failure, the failure sentence has no such condition. <!-- test_command_hook_failure.py::test_a_blocking_hook_says_unread_local_settings_can_turn_hooks_off -->
 
 ### Codex hooks: what they start and what happens when they fail
 Tests: [test_hooks.py](../tests/see_what_my_hooks_can_do/test_hooks.py), [test_codex_hook_failure.py](../tests/see_what_my_hooks_can_do/test_codex_hook_failure.py)
 
 - A hook whose `command` is empty or blank and whose Windows command is set is reported as able to start a program. <!-- test_hooks.py::test_windows_command_alone_reports_program -->
-- Without `onFailure`, the finding says a failed hook lets Codex run the tool call anyway. <!-- test_codex_hook_failure.py::test_a_pretooluse_hook_without_onfailure_says_a_failed_check_lets_the_call_run -->
-- The finding suggests `onFailure = "block"` for Codex 0.173.0 or later. <!-- test_codex_hook_failure.py::test_a_pretooluse_hook_without_onfailure_says_a_failed_check_lets_the_call_run -->
-- The finding notes that `onFailure` doesn't apply to a hook Codex skips. <!-- test_codex_hook_failure.py::test_a_pretooluse_hook_without_onfailure_says_a_failed_check_lets_the_call_run -->
+- Without `onFailure`, the finding says a failed hook lets the call run and suggests `onFailure = "block"` for Codex 0.173.0 or later. The setting doesn't apply to skipped hooks. <!-- test_codex_hook_failure.py::test_a_pretooluse_hook_without_onfailure_says_a_failed_check_lets_the_call_run -->
 - Adding `onFailure = "block"` makes the next scan say a failed check stops the call. <!-- test_codex_hook_failure.py::test_my_story_adding_onfailure_block_says_a_failed_check_stops_the_call -->
 - With `onFailure = "block"` on some hooks, the others are said to let calls run. <!-- test_codex_hook_failure.py::test_hooks_with_and_without_block_say_which_ones_let_the_call_run -->
 - With a background hook beside a hook that sets `onFailure = "block"`, the report says which hooks let the call run and that the background hook can't stop it. <!-- test_codex_hook_failure.py::test_a_background_hook_beside_blocking_hooks_never_says_a_failed_check_stops_the_call -->
@@ -2861,27 +2851,16 @@ Tests: [test_claude_hook_effects.py](../tests/see_what_my_hooks_can_do/test_clau
 - A prompt or agent hook on `Stop` with an invalid `timeout` gets no keep-working claim. <!-- test_claude_hook_effects.py::test_an_invalid_prompt_or_agent_hook_makes_no_effect_claim -->
 - A `Stop` command hook with an invalid `timeout`, `async` or `matcher` gets no such claim. <!-- test_claude_hook_effects.py::test_a_hook_with_an_invalid_field_makes_no_effect_claim -->
 - `async` or `asyncRewake` set to text removes that hook's claim on all five events. <!-- test_claude_hook_effects.py::test_a_wait_field_set_to_text_makes_no_effect_claim_on_any_of_the_five_events -->
-- I scan a command or HTTP hook Claude Code waits for on `Stop`, `SubagentStop` or `TeammateIdle` and see I52 in Markdown and JSON. <!-- test_claude_hook_effects.py::test_a_hook_that_can_keep_work_going_cites_the_goal_loop_as_a_related_case -->
-- I scan such a hook from a plugin and see I52 cited the same way. <!-- test_claude_hook_effects.py::test_a_hook_that_can_keep_work_going_cites_the_goal_loop_as_a_related_case -->
-- I read why that finding cites I52 and see the loop came from `/goal`, not a settings hook. <!-- test_claude_hook_effects.py::test_a_hook_that_can_keep_work_going_cites_the_goal_loop_as_a_related_case -->
-- I scan a `SessionStart`, `TaskCompleted`, `TaskCreated` or `async` `Stop` command hook and see no I52. <!-- test_claude_hook_effects.py::test_a_hook_that_cannot_keep_work_going_cites_no_goal_loop -->
-- I scan an `asyncRewake` `Stop` command hook and see it can wake Claude after Claude stops. <!-- test_claude_hook_effects.py::test_an_async_rewake_stop_hook_says_it_can_wake_claude_and_cites_the_goal_loop -->
-- I scan that hook and see it still can't block, approve or rewrite the call. <!-- test_claude_hook_effects.py::test_an_async_rewake_stop_hook_says_it_can_wake_claude_and_cites_the_goal_loop -->
+- For command or HTTP hooks Claude Code waits for on `Stop`, `SubagentStop` or `TeammateIdle` in settings or plugins, Markdown and JSON cite I52. The finding explains that `/goal` caused the loop rather than a settings hook. <!-- test_claude_hook_effects.py::test_a_hook_that_can_keep_work_going_cites_the_goal_loop_as_a_related_case -->
+- Command hooks get no I52 on `SessionStart`, `TaskCompleted`, `TaskCreated` or `async` `Stop`. With `asyncRewake`, I52 is absent on `SubagentStop` and `TeammateIdle`, and on `Stop` with an invalid `timeout` or an `if` rule. <!-- test_claude_hook_effects.py::test_a_hook_that_cannot_keep_work_going_cites_no_goal_loop -->
+- An `asyncRewake` `Stop` command hook in settings or a plugin can wake Claude after it stops but can't block, approve or rewrite the call. Markdown and JSON cite I52 and Markdown describes the `/goal` case. <!-- test_claude_hook_effects.py::test_an_async_rewake_stop_hook_says_it_can_wake_claude_and_cites_the_goal_loop -->
 - My enabled `asyncRewake` `Stop` command hook shows "may wake Claude" in the setting summary and setup. <!-- test_claude_hook_effects.py::test_an_async_rewake_stop_hook_shows_the_wake_in_the_setting_and_setup -->
-- I scan that hook and see I52 in Markdown and JSON, and the `/goal` case in Markdown. <!-- test_claude_hook_effects.py::test_an_async_rewake_stop_hook_says_it_can_wake_claude_and_cites_the_goal_loop -->
-- I scan that hook from a plugin and see the same wake sentence and I52. <!-- test_claude_hook_effects.py::test_an_async_rewake_stop_hook_says_it_can_wake_claude_and_cites_the_goal_loop -->
 - I scan an `asyncRewake` `Stop` hook beside another and see its own entry say it can wake Claude. <!-- test_claude_hook_effects.py::test_an_async_rewake_stop_hook_beside_another_gets_an_entry_saying_it_can_wake_claude -->
-- I scan an `asyncRewake` `SubagentStop` or `TeammateIdle` command hook and see no I52. <!-- test_claude_hook_effects.py::test_a_hook_that_cannot_keep_work_going_cites_no_goal_loop -->
-- I scan an `asyncRewake` `Stop` command hook with an invalid `timeout` or an `if` rule and see no I52. <!-- test_claude_hook_effects.py::test_a_hook_that_cannot_keep_work_going_cites_no_goal_loop -->
 - I scan an `asyncRewake` `SubagentStop` or `TeammateIdle` command hook and see no claim it can wake Claude. <!-- test_claude_hook_effects.py::test_an_async_rewake_hook_on_subagent_stop_or_teammate_idle_says_nothing_about_waking -->
 - I turn off a `Stop` command hook with `disableAllHooks` and see no I52 in Markdown. <!-- test_claude_hook_effects.py::test_a_stop_hook_turned_off_by_disable_all_hooks_cites_no_goal_loop -->
 - I save the page for a `Stop` command hook and see the related case citing I52. <!-- test_claude_hook_effects.py::test_the_saved_page_cites_the_goal_loop_for_a_stop_hook -->
-- I scan a prompt or agent hook that can keep work going and see I52, linked, in Markdown and JSON. <!-- test_claude_hook_effects.py::test_a_prompt_or_agent_hook_that_can_keep_work_going_cites_the_goal_loop -->
-- I scan such a prompt or agent hook from a plugin and see I52 cited the same way. <!-- test_claude_hook_effects.py::test_a_prompt_or_agent_hook_that_can_keep_work_going_cites_the_goal_loop -->
-- I read why that setup entry cites I52 and see the loop came from `/goal`, not a settings hook. <!-- test_claude_hook_effects.py::test_a_prompt_or_agent_hook_that_can_keep_work_going_cites_the_goal_loop -->
-- I scan a prompt or agent hook on `PreToolUse` or `TaskCompleted` and see no I52 in Markdown or JSON. <!-- test_claude_hook_effects.py::test_a_prompt_or_agent_hook_that_cannot_keep_work_going_cites_no_goal_loop -->
-- I scan a `TeammateIdle` prompt hook without `continueOnBlock` and see no I52 in Markdown or JSON. <!-- test_claude_hook_effects.py::test_a_prompt_or_agent_hook_that_cannot_keep_work_going_cites_no_goal_loop -->
-- I turn off a `Stop` prompt hook with `disableAllHooks` and still see it in setup, with no I52 in Markdown or JSON. <!-- test_claude_hook_effects.py::test_a_prompt_or_agent_hook_that_cannot_keep_work_going_cites_no_goal_loop -->
+- For prompt or agent hooks that can keep work going in settings or plugins, Markdown and JSON link I52. Setup explains the loop came from `/goal` rather than a settings hook. <!-- test_claude_hook_effects.py::test_a_prompt_or_agent_hook_that_can_keep_work_going_cites_the_goal_loop -->
+- Markdown and JSON omit I52 for prompt or agent hooks on `PreToolUse` or `TaskCompleted`, a `TeammateIdle` prompt without `continueOnBlock` and a `Stop` prompt turned off by `disableAllHooks`. Setup still lists the disabled hook. <!-- test_claude_hook_effects.py::test_a_prompt_or_agent_hook_that_cannot_keep_work_going_cites_no_goal_loop -->
 
 ### Advice for Claude Code startup hooks such as `true` and `pwd`
 Tests: [test_startup_hook_choices.py](../tests/see_what_my_hooks_can_do/test_startup_hook_choices.py)
@@ -2901,89 +2880,65 @@ Tests: [test_startup_hook_choices.py](../tests/see_what_my_hooks_can_do/test_sta
 Tests: [test_worm_hooks.py](../tests/see_what_my_hooks_can_do/test_worm_hooks.py), [test_gemini_worm_hook.py](../tests/see_what_my_hooks_can_do/test_gemini_worm_hook.py)
 
 - A matching `.claude/setup.mjs` names Mini Shai-Hulud (I19) in the Markdown and JSON reports. <!-- test_worm_hooks.py::test_a_matching_loader_names_mini_shai_hulud_in_markdown_and_json -->
-- When `.claude/setup.mjs` has either published SHA-256, the Markdown and JSON reports say it matches a known copy of the worm's loader. <!-- test_worm_hooks.py::test_a_loader_with_the_published_sha256_is_named_and_another_is_not -->
-- A `.claude/setup.mjs` with a different SHA-256 gets "didn't recognize" instead of a match. <!-- test_worm_hooks.py::test_a_loader_with_the_published_sha256_is_named_and_another_is_not -->
+- Markdown and JSON identify `.claude/setup.mjs` as a known loader for either published SHA-256 and say "didn't recognize" for a different hash. <!-- test_worm_hooks.py::test_a_loader_with_the_published_sha256_is_named_and_another_is_not -->
 - A `.claude` folder that's a symbolic link gives "didn't recognize" with that reason. <!-- test_worm_hooks.py::test_a_linked_claude_folder_is_not_followed_to_the_loader -->
 - A missing, unreadable or oversized `.claude/setup.mjs` gets "didn't recognize" with the reason. <!-- test_worm_hooks.py::test_an_unrecognized_loader_gives_its_reason_and_no_match -->
 - A hook running `node .github/setup.js` matches the AI Hulud command (I69) without opening the file. <!-- test_worm_hooks.py::test_the_ai_hulud_command_matches_without_opening_its_file -->
 - I see where a Gemini project startup hook matches the I69 command, and removing the hook clears that warning. <!-- test_gemini_worm_hook.py::test_gemini_known_startup_command_is_reported_as_a_signature_and_clears -->
-- When Claude Code skips my startup hook, I still see the matching worm command. <!-- test_worm_hooks.py::test_a_skipped_startup_command_keeps_the_incident_and_explains_the_skip -->
-- I see why Claude Code skipped the startup hook in local, hosted and selected-file reports. <!-- test_worm_hooks.py::test_a_skipped_startup_command_keeps_the_incident_and_explains_the_skip -->
+- Local, hosted and selected-file reports show the matching worm command even when Claude Code skips the startup hook and explain why it skipped it. <!-- test_worm_hooks.py::test_a_skipped_startup_command_keeps_the_incident_and_explains_the_skip -->
 - Beside a skipped startup hook, I still see that the working hook runs. <!-- test_worm_hooks.py::test_the_skip_note_identifies_the_affected_startup_hook_beside_a_working_one -->
 - The worm command counts under the matchers `*`, `resume` and `startup`. <!-- test_worm_hooks.py::test_any_matcher_counts_including_the_published_star -->
 - The same command in my user settings or a plugin gets no worm warning. <!-- test_worm_hooks.py::test_no_worm_warning_without_the_exact_project_startup_command -->
 - In a hosted session, the warning says the file runs in the cloud workspace. <!-- test_worm_hooks.py::test_a_hosted_scan_says_the_cloud_workspace_and_gives_removal_advice -->
-- I scan either worm command, locally or hosted, and the Markdown says a `.vscode/tasks.json` task can start the loader when the folder opens in VS Code. <!-- test_worm_hooks.py::test_each_worm_command_warns_about_the_vscode_task_local_and_hosted -->
-- I scan a worm command locally and the Markdown says `disableAllHooks` leaves that task in place. <!-- test_worm_hooks.py::test_each_worm_command_warns_about_the_vscode_task_local_and_hosted -->
-- I scan a worm command in a hosted session and the Markdown says removing the hook leaves that task in place. <!-- test_worm_hooks.py::test_each_worm_command_warns_about_the_vscode_task_local_and_hosted -->
-- I scan either worm command, locally or hosted, and the Markdown Check command includes `.vscode/`. <!-- test_worm_hooks.py::test_each_worm_command_warns_about_the_vscode_task_local_and_hosted -->
+- For either worm command, local and hosted Markdown warn that `.vscode/tasks.json` can start the loader when VS Code opens the folder. The task survives `disableAllHooks` locally or hook removal when hosted. Check includes `.vscode/`. <!-- test_worm_hooks.py::test_each_worm_command_warns_about_the_vscode_task_local_and_hosted -->
 - I scan both worm commands in one project and the Markdown gives the VS Code warning once, for both worms. <!-- test_worm_hooks.py::test_two_worm_hooks_get_one_vscode_warning_for_both -->
 - The worm warning about VS Code appears with no `.vscode` folder and beside a tasks file with no checks-off launch. <!-- test_worm_hooks.py::test_the_vscode_warning_is_independent_of_the_folder_open_task_check -->
-- When `disableAllHooks` turns off my startup hook during discovery, the finding shows the configured command with no claim that the hook runs, in Markdown and JSON. <!-- test_worm_hooks.py::test_a_hook_turned_off_by_disable_all_hooks_is_not_described_as_running -->
-- Setup also shows the disabled startup hook's configured command with no claim that it runs, in both formats. <!-- test_worm_hooks.py::test_a_hook_turned_off_by_disable_all_hooks_is_not_described_as_running -->
-- Each selected file's startup warning respects its own `disableAllHooks` setting. <!-- test_worm_hooks.py::test_each_selected_startup_gap_respects_its_own_hook_switch -->
-- When a selected file turns off a known worm's startup hook, I see a gap that describes the configured command without saying it runs, alongside the next step in Markdown and JSON, and the scan exits with status 2. <!-- test_worm_hooks.py::test_each_selected_startup_gap_respects_its_own_hook_switch -->
+- When `disableAllHooks` turns off a startup hook in discovery, the finding and Setup in Markdown and JSON show the configured worm command without saying it runs. <!-- test_worm_hooks.py::test_a_hook_turned_off_by_disable_all_hooks_is_not_described_as_running -->
+- Each `--config` file uses its own `disableAllHooks`. For a disabled worm startup hook, the Markdown and JSON gap gives the configured command and next step without saying it runs. The scan exits 2. <!-- test_worm_hooks.py::test_each_selected_startup_gap_respects_its_own_hook_switch -->
 - Selecting the file with `--config` lists `.claude/setup.mjs` under Not checked. <!-- test_worm_hooks.py::test_a_selected_file_keeps_the_program_finding_and_says_the_file_was_not_checked -->
 - The worm check starts no process and opens no network connection. <!-- test_worm_hooks.py::test_the_check_starts_nothing_and_opens_no_connection -->
 
 ### Claude Code project hooks after a branch checkout
 Tests: [test_claude_branch_hooks.py](../tests/see_what_my_hooks_can_do/test_claude_branch_hooks.py)
 
-- With hooks on, I scan a command hook in my project's `.claude/settings.json` and see it comes from the checked-out branch, citing I69. <!-- test_claude_branch_hooks.py::test_prismor_before_the_fix_says_a_branch_runs_its_hooks_and_the_prompt_hook_can_reject_prompts -->
-- I see how to repair a skipped project hook with an invalid timeout. <!-- test_claude_branch_hooks.py::test_a_skipped_hook_keeps_its_repair_and_branch_warning_with_the_reason -->
-- I still see the branch warning and I69 when Claude Code skips my hook. <!-- test_claude_branch_hooks.py::test_a_skipped_hook_keeps_its_repair_and_branch_warning_with_the_reason -->
-- I scan Prismor's hooks and see "the branch that's checked out" in Markdown, JSON and SARIF. <!-- test_claude_branch_hooks.py::test_prismor_before_the_fix_says_a_branch_runs_its_hooks_and_the_prompt_hook_can_reject_prompts -->
-- I scan Prismor's hooks and the Markdown Check says to read a branch's `.claude/` and hook-script changes, or review it with project hooks off. <!-- test_claude_branch_hooks.py::test_prismor_before_the_fix_says_a_branch_runs_its_hooks_and_the_prompt_hook_can_reject_prompts -->
-- I scan in a hosted session and see neither "the branch that's checked out" nor I69. <!-- test_claude_branch_hooks.py::test_a_hosted_scan_gets_no_branch_text -->
-- I select a file with `--config` and see neither "the branch that's checked out" nor I69. <!-- test_claude_branch_hooks.py::test_a_selected_file_gets_no_branch_text -->
-- I put a hook in my user settings and don't see "the branch that's checked out". <!-- test_claude_branch_hooks.py::test_a_hook_in_user_settings_gets_no_branch_text_but_can_still_reject_prompts -->
-- I set `"disableAllHooks": true` in that project file and see neither "the branch that's checked out" nor I69. <!-- test_claude_branch_hooks.py::test_a_project_file_that_turns_hooks_off_gets_no_branch_text -->
-- I scan Prismor's hooks and see no command text in Markdown, JSON or SARIF. <!-- test_claude_branch_hooks.py::test_prismor_before_the_fix_says_a_branch_runs_its_hooks_and_the_prompt_hook_can_reject_prompts -->
+- With command hooks on in my project's `.claude/settings.json`, the branch warning cites I69. For Prismor, Markdown, JSON and SARIF say "the branch that's checked out" and hide the commands. Markdown Check says to review the branch's `.claude/` and hook-script changes or turn off project hooks during review. <!-- test_claude_branch_hooks.py::test_prismor_before_the_fix_says_a_branch_runs_its_hooks_and_the_prompt_hook_can_reject_prompts -->
+- A project hook Claude Code skips for an invalid `timeout` keeps the branch warning and I69 alongside the repair. <!-- test_claude_branch_hooks.py::test_a_skipped_hook_keeps_its_repair_and_branch_warning_with_the_reason -->
+- A hosted scan omits the checkout warning and I69. <!-- test_claude_branch_hooks.py::test_a_hosted_scan_gets_no_branch_text -->
+- Selecting a file with `--config` also omits both. <!-- test_claude_branch_hooks.py::test_a_selected_file_gets_no_branch_text -->
+- A user hook gets no checkout warning. <!-- test_claude_branch_hooks.py::test_a_hook_in_user_settings_gets_no_branch_text_but_can_still_reject_prompts -->
+- Setting `"disableAllHooks": true` in the project file suppresses the checkout warning and I69. <!-- test_claude_branch_hooks.py::test_a_project_file_that_turns_hooks_off_gets_no_branch_text -->
 - When my local file is skipped, the branch finding says the file could turn the hooks off and offers `--agent claude --config .claude/settings.local.json` in Markdown, JSON and SARIF. <!-- test_claude_branch_hooks.py::test_the_skipped_local_file_note_points_to_a_separate_scan -->
 - When I select `.claude/settings.local.json` with `--agent claude --config` and it sets `disableAllHooks: true`, the report shows its hook as turned off. <!-- test_claude_branch_hooks.py::test_a_selected_local_file_reports_its_disabled_hook -->
 
 ### Codex project hooks after a branch checkout
 Tests: [test_codex_branch_hooks.py](../tests/see_what_my_hooks_can_do/test_codex_branch_hooks.py)
 
-- I select my project's `.codex/config.toml` with `--config` and `--workspace` and see its command hook comes from the checked-out branch, citing I69. <!-- test_codex_branch_hooks.py::test_my_project_hook_says_its_script_comes_from_the_checked_out_branch -->
-- I scan that file and see "the branch that's checked out" in Markdown, JSON and SARIF. <!-- test_codex_branch_hooks.py::test_my_project_hook_says_its_script_comes_from_the_checked_out_branch -->
+- When `--config` selects my project's `.codex/config.toml` and `--workspace` names that project, the command hook warning cites I69. Markdown, JSON and SARIF say the hook comes from "the branch that's checked out" and hide the command. Markdown Check says to read the branch's `.codex/` and hook-script changes. <!-- test_codex_branch_hooks.py::test_my_project_hook_says_its_script_comes_from_the_checked_out_branch -->
 - I scan that file and see that Codex's approval covers the hook's entry, including its command, not its script. <!-- test_codex_branch_hooks.py::test_my_project_hook_says_its_script_comes_from_the_checked_out_branch -->
-- I scan that file and the Markdown Check says to read a branch's `.codex/` and hook-script changes. <!-- test_codex_branch_hooks.py::test_my_project_hook_says_its_script_comes_from_the_checked_out_branch -->
-- I scan that file and see no command text in Markdown, JSON or SARIF. <!-- test_codex_branch_hooks.py::test_my_project_hook_says_its_script_comes_from_the_checked_out_branch -->
-- I select that file without `--workspace` and see neither "checked out" nor I69. <!-- test_codex_branch_hooks.py::test_a_project_hook_selected_without_workspace_gets_no_branch_text -->
-- I select another project's `.codex/config.toml` with `--workspace` naming my project and see neither "checked out" nor I69. <!-- test_codex_branch_hooks.py::test_another_projects_codex_config_beside_my_workspace_gets_no_branch_text -->
-- I put a command hook in my user `config.toml` and see neither "checked out" nor I69. <!-- test_codex_branch_hooks.py::test_a_user_config_hook_gets_no_branch_text -->
-- I scan a project file whose hooks run no command, such as an MCP tool hook, and see neither "checked out" nor I69. <!-- test_codex_branch_hooks.py::test_a_project_file_whose_hooks_run_no_command_gets_no_branch_text -->
-- I select a `config.toml` or `hooks.json` with a command hook that stay-safe can't match to my `--workspace` project, and Not checked says so. <!-- test_codex_branch_hooks.py::test_a_hook_file_stay_safe_cannot_match_to_my_project_is_listed_under_not_checked -->
-- That Not checked item says the report didn't say whether its hooks come from the checked-out branch. <!-- test_codex_branch_hooks.py::test_a_hook_file_stay_safe_cannot_match_to_my_project_is_listed_under_not_checked -->
-- I select that file and see neither "checked out" nor I69. <!-- test_codex_branch_hooks.py::test_a_hook_file_stay_safe_cannot_match_to_my_project_is_listed_under_not_checked -->
+- Selecting that file without `--workspace` gives neither "checked out" nor I69. <!-- test_codex_branch_hooks.py::test_a_project_hook_selected_without_workspace_gets_no_branch_text -->
+- Both are absent when `--workspace` names my project but I select another project's `.codex/config.toml`. <!-- test_codex_branch_hooks.py::test_another_projects_codex_config_beside_my_workspace_gets_no_branch_text -->
+- Neither appears for a command hook in my user `config.toml`. <!-- test_codex_branch_hooks.py::test_a_user_config_hook_gets_no_branch_text -->
+- Neither appears for project hooks that run no command, such as an MCP tool hook. <!-- test_codex_branch_hooks.py::test_a_project_file_whose_hooks_run_no_command_gets_no_branch_text -->
+- If stay-safe can't tell whether a selected `config.toml` or `hooks.json` with a command hook belongs to my `--workspace`, Not checked explains why the report leaves the branch question unanswered. For TOML I see neither "checked out" nor I69. <!-- test_codex_branch_hooks.py::test_a_hook_file_stay_safe_cannot_match_to_my_project_is_listed_under_not_checked -->
 - I select an unmatched file whose hooks run no command and see no such Not checked item. <!-- test_codex_branch_hooks.py::test_a_hook_file_stay_safe_cannot_match_to_my_project_is_listed_under_not_checked -->
-- I select a hook file that stay-safe matches or rules out, or select it without `--workspace`, and see no such item. <!-- test_codex_branch_hooks.py::test_a_hook_file_stay_safe_can_match_either_way_gets_no_match_item -->
+- There is also no such gap when stay-safe matches or rules out the selected file, or I omit `--workspace`. <!-- test_codex_branch_hooks.py::test_a_hook_file_stay_safe_can_match_either_way_gets_no_match_item -->
 
 ### Codex hooks found in my home folder
 Tests: [test_codex_hooks_json.py](../tests/see_what_my_hooks_can_do/test_codex_hooks_json.py)
 
-- I see my `~/.codex/hooks.json` or `$CODEX_HOME/hooks.json` hook listed as a program in Markdown, JSON and SARIF. <!-- test_codex_hooks_json.py::test_a_home_hook_shows_its_event_and_hides_its_command_without_branch_text -->
-- I see `PreToolUse` without its command in Markdown, JSON and SARIF. <!-- test_codex_hooks_json.py::test_a_home_hook_shows_its_event_and_hides_its_command_without_branch_text -->
-- Even with `--workspace`, I see no branch warning for hooks found in my Codex home. <!-- test_codex_hooks_json.py::test_a_home_hook_shows_its_event_and_hides_its_command_without_branch_text -->
+- For `~/.codex/hooks.json` or `$CODEX_HOME/hooks.json`, Markdown, JSON and SARIF list the `PreToolUse` program with its command withheld and no branch warning, even with `--workspace`. <!-- test_codex_hooks_json.py::test_a_home_hook_shows_its_event_and_hides_its_command_without_branch_text -->
 
 ### Codex hooks found in the system folder
 Tests: [test_codex_hooks_json.py](../tests/see_what_my_hooks_can_do/test_codex_hooks_json.py)
 
-- I see the `PreToolUse` program from `/etc/codex/hooks.json` in a normal Codex scan. <!-- test_codex_hooks_json.py::test_a_system_hook_shows_its_event_and_source_without_the_command_or_branch_warning -->
-- I see the system hook finding with the command withheld in Markdown, JSON and SARIF. <!-- test_codex_hooks_json.py::test_a_system_hook_shows_its_event_and_source_without_the_command_or_branch_warning -->
-- Even with `--workspace`, I see no branch warning for a system hook. <!-- test_codex_hooks_json.py::test_a_system_hook_shows_its_event_and_source_without_the_command_or_branch_warning -->
+- A normal Codex scan lists the `PreToolUse` program from `/etc/codex/hooks.json`. Markdown, JSON and SARIF withhold the command and omit the branch warning even with `--workspace`. <!-- test_codex_hooks_json.py::test_a_system_hook_shows_its_event_and_source_without_the_command_or_branch_warning -->
 
 ### Codex hooks in a selected `hooks.json`
 Tests: [test_codex_hooks_json.py](../tests/see_what_my_hooks_can_do/test_codex_hooks_json.py)
 
-- I select a `hooks.json` with a command hook and see its event listed as a program in Markdown, JSON and SARIF. <!-- test_codex_hooks_json.py::test_a_selected_hooks_json_lists_its_command_hook_as_a_program_without_branch_text -->
-- I select a `hooks.json` and see no command text in Markdown, JSON or SARIF. <!-- test_codex_hooks_json.py::test_a_selected_hooks_json_lists_its_command_hook_as_a_program_without_branch_text -->
-- I select a `hooks.json` without `--workspace` and see neither "checked out" nor I69. <!-- test_codex_hooks_json.py::test_a_selected_hooks_json_lists_its_command_hook_as_a_program_without_branch_text -->
-- I select my project's `.codex/hooks.json` with `--config` and `--workspace` and see its command hook comes from the checked-out branch, citing I69. <!-- test_codex_hooks_json.py::test_my_project_hooks_json_says_its_script_comes_from_the_checked_out_branch -->
-- I scan that file and see "the branch that's checked out" in Markdown, JSON and SARIF. <!-- test_codex_hooks_json.py::test_my_project_hooks_json_says_its_script_comes_from_the_checked_out_branch -->
-- I scan that file and the Markdown Check says to read a branch's `.codex/` and hook-script changes. <!-- test_codex_hooks_json.py::test_my_project_hooks_json_says_its_script_comes_from_the_checked_out_branch -->
-- I select another project's `.codex/hooks.json`, or a `hooks.json` outside my project's `.codex/`, with `--workspace` and see neither "checked out" nor I69. <!-- test_codex_hooks_json.py::test_another_folders_hooks_json_beside_my_workspace_gets_no_branch_text -->
+- Selecting `hooks.json` with `--config` without `--workspace` lists the command hook's event as a program in Markdown, JSON and SARIF without the command, "checked out" or I69. <!-- test_codex_hooks_json.py::test_a_selected_hooks_json_lists_its_command_hook_as_a_program_without_branch_text -->
+- When `--config` selects my project's `.codex/hooks.json` and `--workspace` names that project, the command hook gets the same checkout warning in Markdown, JSON and SARIF as `.codex/config.toml`, with the same I69 citation and Markdown Check advice. <!-- test_codex_hooks_json.py::test_my_project_hooks_json_says_its_script_comes_from_the_checked_out_branch -->
+- With `--workspace`, another project's `.codex/hooks.json` or a `hooks.json` outside my project's `.codex/` gets neither "checked out" nor I69. <!-- test_codex_hooks_json.py::test_another_folders_hooks_json_beside_my_workspace_gets_no_branch_text -->
 - I select a `hooks.json` that isn't a JSON object and see it under Not checked, with no TOML error. <!-- test_codex_hooks_json.py::test_a_hooks_json_that_is_not_a_json_object_is_not_checked -->
 - When I select a `hooks.json` with `"hooks": []`, Not checked recommends a JSON object. <!-- test_codex_hooks_json.py::test_a_non_object_hooks_value_in_hooks_json_calls_for_a_json_object -->
 - I add `version` beside `hooks`, or `state` inside it, in a `hooks.json` and see each under Not checked. <!-- test_codex_hooks_json.py::test_fields_stay_safe_does_not_read_in_a_hooks_json_are_not_checked -->
@@ -2993,9 +2948,7 @@ Tests: [test_claude_branch_hooks.py](../tests/see_what_my_hooks_can_do/test_clau
 
 - I scan Prismor's hooks from before their fix and see the prompt hook can reject my prompt. <!-- test_claude_branch_hooks.py::test_prismor_before_the_fix_says_a_branch_runs_its_hooks_and_the_prompt_hook_can_reject_prompts -->
 - I scan Prismor's hooks after their fix and don't see that a hook can reject my prompt. <!-- test_claude_branch_hooks.py::test_prismor_after_the_fix_keeps_the_branch_text_without_the_rejected_prompt_text -->
-- I add `exit 2` as separate words to a `UserPromptSubmit` hook and see it can reject my prompt. <!-- test_claude_branch_hooks.py::test_a_prompt_hook_rejects_prompts_only_with_exit_2_as_its_own_word -->
-- I use `exit 20`, `myexit 2` or `exit 1` in that hook instead and don't see that. <!-- test_claude_branch_hooks.py::test_a_prompt_hook_rejects_prompts_only_with_exit_2_as_its_own_word -->
-- I put that `exit 2` in quotes or after `#`, or set `"shell": "powershell"`, and still see it can reject my prompt. <!-- test_claude_branch_hooks.py::test_a_prompt_hook_rejects_prompts_only_with_exit_2_as_its_own_word -->
+- A `UserPromptSubmit` hook with `exit 2` as separate words gets a prompt rejection warning, even in quotes, after `#` or with `"shell": "powershell"`. The warning stays off for `exit 20`, `myexit 2` or `exit 1`. <!-- test_claude_branch_hooks.py::test_a_prompt_hook_rejects_prompts_only_with_exit_2_as_its_own_word -->
 - I put `exit 2` in a background `UserPromptSubmit` hook or a `PreToolUse` hook and don't see that. <!-- test_claude_branch_hooks.py::test_a_background_or_other_event_hook_with_exit_2_gets_no_rejected_prompt_text -->
 - In a hosted session, I put `exit 2` in an `async` `UserPromptSubmit` hook and don't see that. <!-- test_claude_branch_hooks.py::test_a_hosted_scan_of_a_background_prompt_hook_gets_no_rejected_prompt_text -->
 - I put a `UserPromptSubmit` hook with `exit 2` in my user settings and see it can reject my prompt. <!-- test_claude_branch_hooks.py::test_a_hook_in_user_settings_gets_no_branch_text_but_can_still_reject_prompts -->
@@ -3012,8 +2965,7 @@ Tests: [test_claude_program_risks.py](../tests/see_what_my_hooks_can_do/test_cla
 ### Turning Claude Code hooks off and on with `disableAllHooks`
 Tests: [test_claude_program_risks.py](../tests/see_what_my_hooks_can_do/test_claude_program_risks.py)
 
-- Turned-off hooks are still listed, with their capabilities introduced by "if enabled:". <!-- test_claude_program_risks.py::test_a_disabled_hook_states_its_effects_only_as_what_it_would_do_if_enabled -->
-- With hooks on, a `PreToolUse` command hook is listed as able to approve tool calls. <!-- test_claude_program_risks.py::test_a_disabled_hook_states_its_effects_only_as_what_it_would_do_if_enabled -->
+- Disabled hooks stay listed with "if enabled:" before their capabilities. With hooks on, a `PreToolUse` command hook is listed as able to approve calls. <!-- test_claude_program_risks.py::test_a_disabled_hook_states_its_effects_only_as_what_it_would_do_if_enabled -->
 - The project's `false` overrides my user `true`, so my user hook still gives a finding. <!-- test_claude_program_risks.py::test_a_project_false_reenables_a_user_hook -->
 - The project's `true` lists my user hook as turned off, with no active finding. <!-- test_claude_program_risks.py::test_a_project_true_disables_a_user_hook_and_names_unread_overrides -->
 - Setting `true` in my user file leaves the finding while the project file sets `false`. <!-- test_claude_program_risks.py::test_turning_hooks_off_in_user_settings_does_not_override_the_project -->
@@ -3039,16 +2991,13 @@ Tests: [test_claude_hook_pairs.py](../tests/see_what_my_hooks_can_do/test_claude
 ### Hooks in forked Claude Code skills
 Tests: [test_claude_skill_hooks.py](../tests/see_what_my_hooks_can_do/test_claude_skill_hooks.py)
 
-- I see a warning for my forked user and project skills with configured hooks, with no warning for the inline or hookless fixtures. <!-- test_claude_skill_hooks.py::test_forked_user_and_project_skills_with_hooks_get_guard_advice -->
-- The warning points me to hooks in settings, permission denies and sandbox read denies. <!-- test_claude_skill_hooks.py::test_forked_user_and_project_skills_with_hooks_get_guard_advice -->
+- Forked user and project skills with hooks get a warning even with an indentless allowed-tools list. It points to settings hooks, permission denies and sandbox read denies. Setup names the discovered skill's frontmatter. Inline and hookless examples get no warning. <!-- test_claude_skill_hooks.py::test_forked_user_and_project_skills_with_hooks_get_guard_advice -->
 - When stay-safe cannot read or interpret a project skill's frontmatter, I see a gap naming the skill. <!-- test_claude_skill_hooks.py::test_unsupported_and_unreadable_frontmatter_get_scoped_gaps -->
 - When the skill directory has a private name, my report withholds it. <!-- test_claude_skill_hooks.py::test_a_private_skill_name_and_frontmatter_stay_out_of_shared_reports -->
 - When the project has a forked skill with hooks and no settings file, I see the warning in default discovery. <!-- test_claude_skill_hooks.py::test_default_discovery_finds_a_project_with_just_a_skill -->
-- The setup lists the frontmatter under the discovered user or project skill name. <!-- test_claude_skill_hooks.py::test_forked_user_and_project_skills_with_hooks_get_guard_advice -->
 - I see that stay-safe skipped a linked skills root and a linked skill directory. <!-- test_claude_skill_hooks.py::test_linked_skill_folders_give_gaps_without_opening_a_skill_file -->
 - I see an inspection gap naming a project skill whose directory cannot be opened. <!-- test_claude_skill_hooks.py::test_a_skill_directory_denied_access_leaves_its_sibling_inspected -->
 - When stay-safe cannot list the project's skills folder, I see an inspection gap for it. <!-- test_claude_skill_hooks.py::test_an_unlistable_skills_root_gives_a_gap -->
-- An indentless list of allowed tools leaves the forked-hook finding visible. <!-- test_claude_skill_hooks.py::test_forked_user_and_project_skills_with_hooks_get_guard_advice -->
 - When I scan from a checkout subdirectory, I see a warning for the configured skill at the checkout root. <!-- test_claude_skill_hooks.py::test_discovery_from_a_subdirectory_includes_checkout_root_skills -->
 
 ### Claude Code pre-tool hooks whose `Edit` rule may miss `Write`
@@ -3069,8 +3018,7 @@ Tests: [test_monitor_hook_coverage.py](../tests/see_what_my_hooks_can_do/test_mo
 - Hooks outside the documented rewrite cases and settings without an allowance get no note. <!-- test_monitor_hook_coverage.py::test_other_matchers_hooks_and_permissions_keep_their_original_findings -->
 - The note names the allow rule or permission mode that can let Monitor commands run without asking. <!-- test_monitor_hook_coverage.py::test_an_allow_rule_or_mode_can_trigger_the_note_in_its_own_snapshot -->
 - The note clears when a deciding handler in the same file can rewrite Monitor commands. <!-- test_monitor_hook_coverage.py::test_the_note_clears_when_another_handler_in_the_file_can_rewrite_monitor_calls -->
-- In auto mode, when my `Bash|Monitor` hook's script is missing, I see the Monitor note on my working `Bash` hook until I restore the script. <!-- test_monitor_hook_coverage.py::test_monitor_notes_only_describe_working_hooks_in_auto_mode -->
-- In auto mode, my `Bash` hook with a missing script has no Monitor note in its configured evidence. <!-- test_monitor_hook_coverage.py::test_monitor_notes_only_describe_working_hooks_in_auto_mode -->
+- In auto mode, a working `Bash` hook keeps the Monitor note until I restore the missing `Bash|Monitor` script. A `Bash` hook with a missing script has no note in its configured evidence. <!-- test_monitor_hook_coverage.py::test_monitor_notes_only_describe_working_hooks_in_auto_mode -->
 - A handler in another file can clear the note in discovery. Selected files keep their own hook coverage. <!-- test_monitor_hook_coverage.py::test_monitor_coverage_combines_discovered_settings_and_keeps_selected_files_separate -->
 - In discovery, the note uses permissions from the settings scanned together for settings and plugin hooks. Selected files keep separate permission snapshots. <!-- test_monitor_hook_coverage.py::test_selected_files_do_not_share_permissions_but_discovered_hooks_do -->
 

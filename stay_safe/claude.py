@@ -1387,15 +1387,21 @@ MCP_AFTER_TRUST = " once you trust this folder"
 MCP_UNTIL_TRUST = "approved by enableAllProjectMcpServers in {} until you trust this folder, then asks first"
 
 
+DOTTED = "%d.%d.%d"
+AUTO_ELIGIBLE = (2, 1, 228)
+PROJECT_BYPASS_END = (2, 1, 257)
+AUTO_DEFAULT = (2, 1, 283)
+HIPAA_START = (2, 1, 285)
+BASH_DEFAULT_OFF = (2, 1, 324)
+HIPAA_END = (2, 1, 325)
 MISSING_FILE_MODE = ("Settings file was not found. The built-in permission mode depends on how Claude Code starts "
                      "and its version, so it was not inferred.")
 AUTO_MODE_GAP = ("permissions.defaultMode is auto. Claude Code ignores auto in project and project-local settings. "
                  "Where auto applies, the classifier's decisions are not assessed.")
 DISABLE_AUTO_GAP = ("disableAutoMode is set. It can keep sessions from starting in auto mode; stay-safe doesn't read it, "
                     "so it can't tell whether auto mode applies.")
-AUTO_APPROVAL_CHANGE = "sandbox.autoAllowBashIfSandboxed is unset. Its default changed from true to false in v2.1.324."
-AUTO_APPROVAL_UNSET = (AUTO_APPROVAL_CHANGE +
-                       " Check your Claude Code version to determine how sandboxed Bash approvals work.")
+AUTO_APPROVAL_CHANGE = f"sandbox.autoAllowBashIfSandboxed is unset. Its default changed from true to false in v{DOTTED % BASH_DEFAULT_OFF}."
+AUTO_APPROVAL_UNSET = f"{AUTO_APPROVAL_CHANGE} Check your Claude Code version to determine how sandboxed Bash approvals work."
 
 PROJECT_ENV = ("**/.env", "./**/.env")
 ENV_READ = "Read(**/.env)"
@@ -1457,7 +1463,7 @@ def file_grants(readers, release=None):
                 tools.add("Edit")
                 if release is None:
                     version_checks.update(targets)
-                elif release >= (2, 1, 228):
+                elif release >= AUTO_ELIGIBLE:
                     tools.add("Write")
             matches = {(name, target) for name in tools for target in targets}
             blocks.update(matches)
