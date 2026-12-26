@@ -3,9 +3,8 @@ from pathlib import Path
 import re
 import stat
 
-from .formatting import series
 from .provenance import Inventory
-from .codex import public_name
+from .codex import public_name, series
 from .npm_inputs import NpmInputLimit, NpmReadBudget, installed_manifests, npm_lifecycle
 from .project_launch_sources import GIT_LABEL, HOOK_ACTIVATION, HUSKY_LABEL, TASK_FILE, TASK_LABEL
 from .project_launch_sources import git_hook_directory, hook_files, vscode_tasks

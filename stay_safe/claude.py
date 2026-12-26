@@ -16,9 +16,8 @@ from xml.parsers.expat import ExpatError
 from . import provenance as inventory
 from . import mcp_read_only
 from .claude_startup import MODES
-from .formatting import series
 from .codex import MAX_BYTES, Reader, bounded_descriptor, bounded_read, exclude_account_files, invalid_json_constant
-from .codex import open_input, public_name, user_home
+from .codex import open_input, public_name, series, user_home
 from .codex_permissions import docker_socket_path
 from .codex_rules import PROGRAMS
 from .rules import CREDENTIAL_SERVICES, CREDENTIALS, DELETES, I69_STARTUP_COMMAND, MODEL_GATEWAY, PLUGIN_INSTALLS, PUSHES, SHELL_PREFIX, TRUST_INCIDENT

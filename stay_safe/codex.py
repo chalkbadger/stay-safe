@@ -201,6 +201,10 @@ def tool_tables(table):
     return {n: c for n, c in tools.items() if isinstance(c, dict)} if isinstance(tools, dict) else {}
 
 
+def series(items, last=" and "):
+    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + last + items[-1]
+
+
 def public_name(value, tool=False):
     pieces = value.split("/") if tool else [value]
     return all(bool(NAME.fullmatch(p)) and p not in {".", ".."}

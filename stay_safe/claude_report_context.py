@@ -1,7 +1,7 @@
 import re
 
 from . import claude
-from .formatting import series
+from .codex import series
 from .claude import AUTO_DEFAULT, HIPAA_END, HIPAA_START, DOTTED, ALLOW_WRITE
 
 
