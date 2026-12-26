@@ -1127,7 +1127,8 @@ Tests: [test_network_requirements.py](../tests/understand_inspection_limits/test
 
 - When network entries are malformed or ambiguous, I see a gap alongside my configured approval choices in Markdown and JSON. <!-- test_network_requirements.py::test_unchecked_network_entries_keep_approval_choices_until_rescan_clears_gap -->
 - When I replace the unchecked entries with a supported network switch, my next scan shows no gaps and exits with status 0. <!-- test_network_requirements.py::test_unchecked_network_entries_keep_approval_choices_until_rescan_clears_gap -->
-- When a network field is unsupported, I still see the configured switch alongside the network and other settings gaps in Markdown and JSON. <!-- test_network_requirements.py::test_unsupported_network_entry_keeps_supported_switch_and_other_file_gap -->
+- When a network field is unsupported, I still see the configured switch alongside the network gap in Markdown and JSON. <!-- test_network_requirements.py::test_unsupported_network_entry_keeps_supported_switch_and_other_file_gap -->
+- When a network switch is unknown, I see a network gap and the recognized switch without the unknown name in Markdown and JSON. <!-- test_network_requirements.py::test_unknown_boolean_keeps_network_gap_and_stays_out_of_switches -->
 
 ### What the Codex system requirements rule out
 Tests: [test_codex_requirement_blocks.py](../tests/understand_inspection_limits/test_codex_requirement_blocks.py)

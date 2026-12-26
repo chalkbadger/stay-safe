@@ -699,8 +699,8 @@ observations, not source readings. The environment Check lists variable names wi
 [requirement-constraints]: https://github.com/openai/codex/blob/def35dcf1e9d26e96d542cbe87d9db15d088cb6b/codex-rs/config/src/config_requirements.rs#L2492-L2588
 [requirement-fallback]: https://github.com/openai/codex/blob/def35dcf1e9d26e96d542cbe87d9db15d088cb6b/codex-rs/core/src/config/mod.rs#L2603-L2633
 [requirements-fields]: https://github.com/openai/codex/blob/37c4a209808a03963c1d4384cd1c64c4d2bac26f/codex-rs/config/src/config_requirements.rs#L1358-L1362
-[network-alias]: https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/config/src/config_requirements.rs#L1306-L1308
-[network-fields]: https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/config/src/config_requirements.rs#L562-L658
+[network-alias]: https://github.com/openai/codex/blob/def35dcf1e9d26e96d542cbe87d9db15d088cb6b/codex-rs/config/src/config_requirements.rs#L1306-L1308
+[network-fields]: https://github.com/openai/codex/blob/def35dcf1e9d26e96d542cbe87d9db15d088cb6b/codex-rs/config/src/config_requirements.rs#L562-L658
 [requirements-host-override]: https://github.com/openai/codex/blob/37c4a209808a03963c1d4384cd1c64c4d2bac26f/codex-rs/config/src/config_requirements.rs#L2025-L2039
 [requirements-feature-pins]: https://github.com/openai/codex/blob/def35dcf1e9d26e96d542cbe87d9db15d088cb6b/codex-rs/config/src/config_requirements.rs#L1081-L1088
 [requirements-feature-override]: https://github.com/openai/codex/blob/def35dcf1e9d26e96d542cbe87d9db15d088cb6b/codex-rs/core/src/config/managed_features.rs#L211-L226

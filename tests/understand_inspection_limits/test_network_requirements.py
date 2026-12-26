@@ -46,3 +46,14 @@ class NetworkLimitsTests(RequirementsCase):
         for text in (report["inspection_gaps"][0], section(markdown, "Not checked")):
             self.assertIn("network", text)
             self.assertIn("holds other settings", text)
+
+    # Why: #1099
+    def test_unknown_boolean_keeps_network_gap_and_stays_out_of_switches(self):
+        self.requirements.write_text(LISTS + "[network_proxy]\nenabled = true\nunknown_switch = true", encoding="utf-8")
+        report = json.loads(self.scan("json", expected_status=2))
+        markdown = self.scan("markdown", expected_status=2)
+        self.assertEqual(report["system_requirements"]["network_proxy"]["configured_switches"], {"enabled": True})
+        self.assertIn("enabled=true", markdown)
+        self.assertNotIn("unknown_switch", markdown)
+        for text in (report["inspection_gaps"][0], section(markdown, "Not checked")):
+            self.assertIn("network_proxy", text)
