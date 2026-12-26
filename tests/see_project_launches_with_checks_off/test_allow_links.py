@@ -138,3 +138,17 @@ class AllowLinkTests(DirectLaunchCase):
         npm = self.check_destination(blocks, 1, "Script 2 in `package.json`")
         make = self.check_destination(blocks, 2, "Line 2 of `Makefile`")
         self.assertEqual(npm, make)
+
+    # Why: #1572
+    def test_approved_aliases_link_to_their_grouped_locations(self):
+        (self.project / "package.json").write_text(json.dumps({"scripts": {
+            "first": f"claude {CLAUDE_OPTION}", "test": f"gemini -y {SOURCE_MARKER}",
+        }}), encoding="utf-8")
+        (self.project / "Makefile").write_text("review:\n\tcodex --yolo\n", encoding="utf-8")
+        blocks = self.report(["Bash(npm test)", "Bash(make review)"])
+        npm = self.check_destination(blocks, 1, "Script 2 in `package.json` (Gemini CLI): Remove `-y`.")
+        make = self.check_destination(blocks, 2, "Line 2 of `Makefile` (Codex): Remove `--yolo`.")
+        self.assertEqual(npm, make)
+        self.assertEqual(npm.count("Other launch locations."), 1)
+        self.assertNotIn("Remove these. Rescan.", npm)
+        self.assertIn("Claude Code's bypass mode.\n\nOther launch locations.\n\n- Line 2 of `Makefile`", npm)
