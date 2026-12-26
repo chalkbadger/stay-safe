@@ -702,7 +702,7 @@ Tests: [test_formats.py](../tests/same_finding_words_in_each_format/test_formats
 - When my Claude Code auto-mode settings allow unsandboxed cleanup commands, I read the same finding title and opening in Markdown, JSON and SARIF. <!-- test_formats.py::test_auto_mode_cleanup_has_the_same_title_and_opening_in_each_format -->
 - When Codex inherits my environment by default, I read the same finding title and opening in Markdown, JSON and SARIF. <!-- test_formats.py::test_codex_inherited_environment_has_the_same_title_and_opening_in_each_format -->
 - When two Claude Code hooks can decide a tool call, I read the same finding title and opening in Markdown, JSON and SARIF. <!-- test_formats.py::test_two_pretool_hooks_keep_their_title_opening_and_positions_in_exports -->
-- With npm test, make verify and npm install approvals, I read the child-agent consequence once in Markdown and in each saved approval in JSON and SARIF. <!-- test_formats.py::test_each_runner_export_keeps_the_consequence_shared_in_markdown -->
+- With `npm test`, `make verify` and `npm install` approved, I read “A matched command can start another program, including an agent with its checks off” once in Markdown and in each saved approval in JSON and SARIF. <!-- test_formats.py::test_each_runner_export_keeps_the_consequence_shared_in_markdown -->
 - When I scan the report fixtures, each Markdown finding title and opening sentence appears in JSON and SARIF. <!-- test_formats.py::test_all_fixture_opening_sentences_appear_in_json_and_sarif -->
 - When I scan the report fixtures, each sentence of a finding's JSON title and explanation and of its SARIF message appears in its Markdown finding, apart from the named repeats Markdown shares. <!-- test_formats.py::test_all_exported_fixture_finding_sentences_appear_in_markdown -->
 - With a startup hook and a pre-tool hook together, I see the startup output warning once in the hook finding in Markdown, JSON and SARIF. <!-- test_formats.py::test_mixed_hooks_report_the_startup_output_warning_once -->
@@ -784,7 +784,7 @@ Tests: [test_npm_allowance.py](../tests/findings_say_what_to_do/test_npm_allowan
 Tests: [test_script_allowance.py](../tests/findings_say_what_to_do/test_script_allowance.py)
 
 - When I allow `npm test`, `npm run`, `make`, `python`, `python3`, `node`, `sh` or `bash` with a Bash rule, I see that the matched command can start an agent with its checks off without a separate Claude Code prompt. <!-- test_script_allowance.py::test_literal_runner_rules_explain_what_the_allowed_command_can_start -->
-- As I remove npm test, make verify and npm install approvals, I see the child-agent consequence once until the last removal. A Bash deny blocking the three approvals also clears it. <!-- test_script_allowance.py::test_project_runner_consequence_follows_remaining_unblocked_approvals -->
+- Even with `git status` approved first, I see “A matched command can start another program, including an agent with its checks off” once per scan while an unblocked `npm test`, `make verify` or `npm install` approval remains. <!-- test_script_allowance.py::test_project_runner_consequence_follows_remaining_unblocked_approvals -->
 - When I remove the npm install allow rule as advised, its warning about starting an agent without a separate prompt clears on rescan. <!-- test_script_allowance.py::test_npm_install_consequence_and_rule_repair_without_a_launch -->
 
 ### Claude Code upgrades for hook edits

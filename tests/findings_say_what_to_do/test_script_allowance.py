@@ -55,13 +55,17 @@ class ScriptAllowanceTests(ConfigCase):
         settings = project / ".claude/settings.json"
         settings.parent.mkdir(parents=True)
         rules = ["Bash(npm test)", "Bash(make verify)", "Bash(npm install)"]
-        for allow, deny in ((rules, []), (rules[1:], []), (rules[2:], []), ([], []), (rules, ["Bash"])):
+        other = ["Bash(git status)"]
+        for allow, deny, copies in (
+            (other + rules[:2], [], 1), (other + rules, [], 1), (other + rules[2:], [], 1), (other, [], 0),
+            (rules, [], 1), (rules[1:], [], 1), (rules[2:], [], 1), ([], [], 0), (rules, ["Bash"], 0),
+        ):
             permissions = {"defaultMode": "default", "allow": allow, "deny": deny}
             settings.write_text(json.dumps({"permissions": permissions}), encoding="utf-8")
             with self.subTest(allow=allow, deny=deny):
                 run = run_home(home, "--agent", "claude", "--format", "markdown", cwd=project)
                 self.assertEqual((run.returncode, run.stderr), (0, ""))
-                self.assertEqual(run.stdout.count(SCRIPT_NOTE), int(bool(allow and not deny)))
+                self.assertEqual(run.stdout.count(SCRIPT_NOTE), copies)
                 self.assertEqual("A deny rule blocks" in run.stdout, bool(deny))
                 self.assertEqual(run.stdout.count("· setting `settings-2:permissions.allow."), len(allow))
                 if not deny:
