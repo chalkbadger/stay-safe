@@ -33,7 +33,7 @@ from .claude_report_connections import bypass_turned_off, MCP_DECISION, MCP_SERV
 from .claude_report_context import (
     ALLOW_READ_REPAIR, ALLOW_WRITE_REPAIR, AUTO_START, BUILT_IN_MODE, CHECK_MODE, DATABASE_COMMAND_SCOPE,
     DATABASE_MCP_SCOPE, from_mcp_file, LOCAL_GAPS, LOCAL_LOCATION_GAP,
-    MISSING_FILE_AUTO, PROJECT_FOLDER_GAP, PROJECT_LOCAL_GAP, ROOT_LOCAL_GAPS, series, STARTING_FOLDER,
+    MISSING_FILE_AUTO, MISSING_FILE_KNOWN, PROJECT_FOLDER_GAP, PROJECT_LOCAL_GAP, ROOT_LOCAL_GAPS, series, STARTING_FOLDER,
 )
 from .claude_report_opening import finding_target
 from .claude_report_hooks import SELECTED_WORM_GAP, SELECTED_WORM_STEP
@@ -130,10 +130,9 @@ CLOUD_SCOPE = [CLOUD_CONTEXT,
                "Hosted discovery reads `.claude/settings.json` in the current cloud checkout. Laptop settings, "
                "environment network policy, setup scripts and organization policy are outside this scan.", *SCOPE[2:]]
 PROJECT_BYPASS_VERSION = "From v2.1.257, project and project-local settings cannot enable bypassPermissions."
-PROJECT_BYPASS = (f"This project file requests bypassPermissions. {PROJECT_BYPASS_VERSION} "
-                  "Earlier versions could use this file to select bypass. Check your "
-                  "Claude Code version, user settings, managed settings and any --settings, --permission-mode "
-                  "or --dangerously-skip-permissions flags used to start the session.")
+PROJECT_BYPASS = ("This project file requests bypassPermissions. {} Check your user settings, managed settings "
+                  "and any --settings, --permission-mode or --dangerously-skip-permissions flags used to start "
+                  "the session.")
 NOT_CHECKED = ("stay-safe reads only Claude Code settings whose meaning it has checked against Claude Code's docs, and "
                "it skips anything it can't read or check rather than guess. Each item says what to do.")
 CREATE_USER_SETTINGS = (CHECK_MODE + " If you want to choose a startup mode, you can create the user settings "
@@ -155,6 +154,9 @@ GAPS = {
     claude.CLEANUP_PERIOD_GAP: (
         f"**{claude.CLEANUP_PERIOD_GAP.replace('cleanupPeriodDays', '`cleanupPeriodDays`')}**",
         "Correct the setting in that file, then restart Claude Code."),
+    MISSING_FILE_KNOWN: (
+        "**Not checked: which permission mode Claude Code starts in.** The settings file was not found.",
+        CREATE_USER_SETTINGS),
     MISSING_FILE_MODE: (
         "**Not checked: which permission mode Claude Code starts in.** The settings file was not found. "
         + BUILT_IN_MODE, CREATE_USER_SETTINGS),
@@ -840,11 +842,11 @@ def gap(text, files, entries, gaps, mode_edits=None, *, share_encoding_advice=Fa
         diagnosis, repair = message.split(". ", 1)
         diagnosis = re.sub(r"\b(sshHostCommands|sshConfigs|id|name|command)\b", r"`\1`", diagnosis)
         lead_step = (f"**{diagnosis}.**", repair)
-    elif message in (MISSING_FILE_MODE, MISSING_FILE_AUTO) and files and (
+    elif message in (MISSING_FILE_MODE, MISSING_FILE_AUTO, MISSING_FILE_KNOWN) and files and (
             any(g in LOCAL_GAPS for g in gaps)
             or any(entry["name"] == "permissions.defaultMode" for entry in entries.values())):
         lead_step = (GAPS[message][0], CHECK_MODE)
-    if message in (MISSING_FILE_MODE, MISSING_FILE_AUTO) and source in (mode_edits or {}):
+    if message in (MISSING_FILE_MODE, MISSING_FILE_AUTO, MISSING_FILE_KNOWN) and source in (mode_edits or {}):
         lead_step = GAPS[message][0], CHECK_MODE + " " + mode_edits[source]
     if lead_step is None and SELECTED_WORM_GAP.search(message):
         lead_step = (f"**Not checked:** {message}", SELECTED_WORM_STEP)

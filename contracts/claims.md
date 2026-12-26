@@ -916,6 +916,9 @@ Tests: [test_claude_launcher.py](../tests/understand_inspection_limits/test_clau
 - When local discovery can't establish a native launcher version, the report gives one coverage note naming the skipped advisory and its fixed release, with the settings counts and exit status preserved. <!-- test_claude_launcher.py::test_discovery_reports_one_coverage_note_when_the_native_launcher_version_is_unknown -->
 - A selected settings snapshot has the same report whether I have an affected native launcher or no launcher. <!-- test_claude_launcher.py::test_selected_settings_snapshot_omits_the_launcher_check -->
 - With sandboxing on and Bash auto-approval unset, discovery uses my native launcher version to explain the default in Markdown, JSON and SARIF. Selecting the file leaves the default unchecked. <!-- test_claude_launcher.py::test_known_native_release_resolves_only_the_unset_sandbox_approval_gap -->
+- With unreadable project settings, I see the built-in default for my release as a possibility while my starting mode remains unknown. <!-- test_claude_launcher.py::test_unread_project_keeps_the_release_default_conditional_and_the_starting_mode_unresolved -->
+- When discovery cannot read my release, I see one version request naming the unresolved mode and sandbox checks. <!-- test_claude_launcher.py::test_one_version_request_names_the_unresolved_mode_and_sandbox_checks -->
+- When discovery reads my release, the sandbox advice for my auto setting keeps the override check without asking for my version again. <!-- test_claude_launcher.py::test_known_release_keeps_sandbox_approval_and_peer_advice_free_of_version_requests -->
 
 ### What the Claude Code startup notice shows
 Tests: [test_claude_plugin_startup.py](../tests/understand_inspection_limits/test_claude_plugin_startup.py)
@@ -1879,6 +1882,13 @@ Tests: [test_instruction_kinds.py](../tests/see_what_claude_code_does_without_as
 - With only `"defaultMode": "default"` in my user settings and no project settings files, scanning my project shows each kind's finding beside my other findings, with exit status 0. <!-- test_instruction_kinds.py::test_the_command_reports_each_kind_beside_other_findings -->
 - When an instruction file isn't valid UTF-8, Not checked names every kind it wasn't checked for. <!-- test_instruction_kinds.py::test_unreadable_files_name_every_kind_under_not_checked -->
 
+### Which modes my Claude Code release can start in
+Tests: [test_launcher_modes.py](../tests/see_what_claude_code_does_without_asking/test_launcher_modes.py)
+
+- I see whether my project file can select bypass on the release discovery found. <!-- test_launcher_modes.py::test_project_bypass_uses_the_native_release_and_keeps_other_mode_sources -->
+- I see which sessions qualify for built-in auto mode on my release. <!-- test_launcher_modes.py::test_built_in_startup_names_only_the_native_releases_eligibility_conditions -->
+- When my project selects plan mode, I see which starting mode applies to VS Code. <!-- test_launcher_modes.py::test_missing_settings_and_project_mode_keep_the_native_startup_limits -->
+
 ### What to do: switching Claude Code out of auto or bypass mode
 Tests: [test_claude_advice.py](../tests/see_what_claude_code_does_without_asking/test_claude_advice.py)
 
@@ -1888,8 +1898,8 @@ Tests: [test_claude_advice.py](../tests/see_what_claude_code_does_without_asking
 - JSON and Markdown both name the sandbox settings checked and where overrides could change it. <!-- test_claude_advice.py::test_auto_and_bypass_sandbox_advice_use_the_checked_files_in_json_and_markdown -->
 - A selected auto-mode file's edit to `default` starts "If this is your user settings file". <!-- test_claude_advice.py::test_auto_mode_edit_is_conditional_on_user_settings -->
 - Bypass in a discovered project file gets advice naming which versions can honor it. <!-- test_claude_advice.py::test_project_bypass_advice_checks_the_version_and_applicable_mode_source -->
-- When both my user and project settings select bypass, The project finding links to the version boundary in Markdown, and JSON and SARIF retain it on both findings. <!-- test_claude_advice.py::test_user_and_project_bypass_findings_share_the_version_boundary -->
-- When my shared project requests bypass over my user `plan`, JSON and Markdown explain the Manual fallback and how to restore `plan`. <!-- test_claude_advice.py::test_project_bypass_advice_explains_manual_fallback_and_restoring_plan -->
+- When my release is unknown and both files select bypass, the project finding links to the version boundary in Markdown, and JSON and SARIF retain it on both findings. <!-- test_claude_advice.py::test_user_and_project_bypass_findings_share_the_version_boundary -->
+- When my release is unknown and my shared project requests bypass over my user `plan`, JSON and Markdown explain the Manual fallback and how to restore `plan`. <!-- test_claude_advice.py::test_project_bypass_advice_explains_manual_fallback_and_restoring_plan -->
 - When my shared project settings can't be inspected, the advice says to check them first. <!-- test_claude_advice.py::test_an_uninspected_shared_file_changes_where_to_check_sandbox_approval_first -->
 - With my project's `sandbox` invalid, stay-safe says it can't tell whether Bash still skips prompts. <!-- test_claude_advice.py::test_an_unreadable_project_sandbox_leaves_the_bash_approval_question_open -->
 

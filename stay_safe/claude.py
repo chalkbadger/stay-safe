@@ -1380,8 +1380,9 @@ AUTO_MODE_GAP = ("permissions.defaultMode is auto. Claude Code ignores auto in p
                  "Where auto applies, the classifier's decisions are not assessed.")
 DISABLE_AUTO_GAP = ("disableAutoMode is set. It can keep sessions from starting in auto mode; stay-safe doesn't read it, "
                     "so it can't tell whether auto mode applies.")
-AUTO_APPROVAL_UNSET = ("sandbox.autoAllowBashIfSandboxed is unset. Its default changed from true to false in "
-                      "v2.1.324. Check your Claude Code version to determine how sandboxed Bash approvals work.")
+AUTO_APPROVAL_CHANGE = "sandbox.autoAllowBashIfSandboxed is unset. Its default changed from true to false in v2.1.324."
+AUTO_APPROVAL_UNSET = (AUTO_APPROVAL_CHANGE +
+                       " Check your Claude Code version to determine how sandboxed Bash approvals work.")
 
 PROJECT_ENV = ("**/.env", "./**/.env")
 ENV_READ = "Read(**/.env)"
