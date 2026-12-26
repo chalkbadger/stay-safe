@@ -1,9 +1,14 @@
 import json
+import os
 import re
 import subprocess
 import sys
 
-from tests.support import ConfigCase, fixture_pythonpath, with_claude_finding_titles
+from pathlib import PureWindowsPath
+from unittest.mock import patch
+
+from stay_safe import mcp_advisories
+from tests.support import ROOT, ConfigCase, fixture_pythonpath, with_claude_finding_titles
 
 OPTION = "--mcp-advisories"
 RULE = "mcp_package_advisory"
@@ -67,6 +72,34 @@ class LocalAdvisoryTests(ConfigCase):
 
     def warnings(self, output):
         return {risk["entry"].rsplit(".", 1)[1]: risk for risk in json.loads(output)["risks"] if risk["rule"] == RULE}
+
+    # Why: #1482
+    def test_windows_drive_paths_reach_the_advisory_reader(self):
+        for selected in (r"C:\temp\local.json", r"\\?\C:\temp\local.json", r"\\?\z:\local.json"):
+            with self.subTest(selected=selected), patch.object(mcp_advisories, "Path", PureWindowsPath), \
+                    patch.object(mcp_advisories.chalkbadger_data, "read", return_value=b"{}") as read:
+                self.assertEqual(mcp_advisories.load(selected), ({}, ()))
+                read.assert_called_once_with(PureWindowsPath(selected))
+
+    # Why: #1482
+    def test_native_local_advisory_warning_including_windows_extended_drive_path(self):
+        self.configure({"sample": ("npx", f"{NPM}@1.9.0")})
+        paths = [self.select(catalog())]
+        if sys.platform == "win32":
+            self.assertRegex(paths[0], r"^[A-Za-z]:\\")
+            paths.append("\\\\?\\" + paths[0])
+        env = {**os.environ, "HOME": str(self.home), "USERPROFILE": str(self.home),
+               "PYTHONPATH": str(ROOT), "PYTHONIOENCODING": "utf-8"}
+        env.pop("CODEX_HOME", None)
+        for path in paths:
+            with self.subTest(path=path):
+                run = subprocess.run([sys.executable, "-B", "-m", "stay_safe", "--agent", "codex",
+                                      "--format", "json", OPTION, path], cwd=self.root, env=env,
+                                     capture_output=True, text=True, encoding="utf-8", timeout=15)
+                self.assertEqual((run.returncode, run.stderr), (0, ""))
+                warning = self.warnings(run.stdout)["sample"]
+                self.assertIn(SOURCES["TEST-2026-001"], warning["explanation"])
+                self.assertIn("1.9.0", warning["title"])
 
     # Why: #1143
     def test_local_advisories_follow_enabled_package_pins_and_cite_each_source(self):
