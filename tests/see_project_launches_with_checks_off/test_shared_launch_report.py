@@ -13,6 +13,39 @@ CREDENTIAL_RULES = ("environment_credentials", "environment_inheritance", "legac
 
 
 class SharedLaunchReportTests(DirectLaunchCase):
+    # Why: #1600
+    def test_gemini_alias_keeps_the_assessment_and_first_launch_action(self):
+        for prefix, option in (("", "-y"), (f"\tclaude {CLAUDE_OPTION}\n", CLAUDE_OPTION)):
+            (self.project / "Makefile").write_text(f"check:\n{prefix}\tgemini -y\n", encoding="utf-8")
+            for agent in ("claude", "codex"):
+                with self.subTest(agent=agent, option=option):
+                    text = self.scan_project(agent, "markdown")
+                    detail, = [block for block in text.split("\n### ")[1:] if "Line 2 of `Makefile`" in block]
+                    self.assertRegex(detail, r"The cited assessment describes agent loops whose commands ran outside "
+                                     r"the checks of the parent agent\. \[monitor-1b7b58\]\(https://github\.com/"
+                                     r"chalkbadger/stay-safe/blob/[0-9a-f]{40}/incidents/monitor-1b7b58\.md\) "
+                                     r"\(reported, not verified\)\.")
+                    self.assertIn(f"*What to do:* Remove `{option}` and rescan.", detail)
+                    if not prefix:
+                        self.assertIn(CONTEXT, text)
+
+    # Why: #1600
+    def test_gemini_yolo_spellings_and_mixed_repeats_share_one_admin_note(self):
+        options = ("--yolo", "-y", "--approval-mode=yolo", "--approval-mode yolo")
+        mixed = "codex --yolo\n\tgemini -y\n\tgemini --approval-mode yolo\n\tgemini -y"
+        control = "codex --yolo\n\tgemini --approval-mode default"
+        for commands in (*(f"gemini {option}" for option in options), mixed, control):
+            (self.project / "Makefile").write_text(f"check:\n\t{commands}\n", encoding="utf-8")
+            for agents in (("--agent", "codex"), ("--agent", "claude"), ()):
+                with self.subTest(commands=commands, agents=agents):
+                    result = run_home(self.home, *agents, "--format", "markdown", cwd=self.project)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stdout.count("security.disableYoloMode"), int(commands != control))
+                    if commands != control:
+                        self.assertRegex(result.stdout, r"\[Gemini CLI admins\]\(https://github\.com/chalkbadger/"
+                                         r"stay-safe/blob/[0-9a-f]{40}/docs/rules\.md#gemini-yolo\) can set "
+                                         r"`security.disableYoloMode` to `true` in system settings\.")
+
     # Why: #1525
     def test_unknown_revision_keeps_the_gemini_admin_note_plain(self):
         checkout = copy_checkout(self.root / "scanner")
