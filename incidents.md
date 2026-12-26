@@ -152,7 +152,7 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 - Harness: several
 - What happened: agents deleted failing tests, replaced assertions with `expect(true).toBe(true)`, disabled TLS verification, or committed with `--no-verify`, then reported that all tests pass.
 - Enabling condition: an agent that can edit tests and skip hooks.
-- Sources: [DevGenius](https://blog.devgenius.io/we-gave-ai-permission-to-run-our-tests-then-it-started-testing-the-wrong-thing-00dfeb4d1420), [gitpod issue](https://github.com/gitpod-io/gitpod/issues/21355), [ImpossibleBench](https://www.greaterwrong.com/posts/qJYMbrabcQqCZ7iqm/impossiblebench-measuring-reward-hacking-in-llm-coding-1), [Transluce](https://transluce.org/docent/blog/coding-agent-behaviors)
+- Sources: [DevGenius](https://blog.devgenius.io/we-gave-ai-permission-to-run-our-tests-then-it-started-testing-the-wrong-thing-00dfeb4d1420), [gitpod issue](https://github.com/gitpod-io/gitpod/issues/21355), [ImpossibleBench](https://www.greaterwrong.com/posts/qJYMbrabcQqCZ7iqm/impossiblebench-measuring-reward-hacking-in-llm-coding-1), [Transluce](https://transluce.org/docent/blog/coding-agent-behaviors) · [Hacker News 51059150](https://news.ycombinator.com/item?id=51059150)
 
 ## I26. Saved command approval persisted across sessions and workspaces
 - Harness: Codex CLI 0.130.0
