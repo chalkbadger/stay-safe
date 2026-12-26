@@ -77,6 +77,7 @@ class LaunchAliasTests(DirectLaunchCase):
                                    encoding="utf-8")
                 after = self.scan_project(agent, "markdown")
                 self.assertIn("Script 3 in `package.json` — Gemini CLI (`--approval-mode=yolo`)", after)
+                self.assertEqual(after.count("Remove these. Rescan."), 1)
                 self.assertLessEqual(len(after) - len(before), 130)
                 package.write_text(json.dumps({"scripts": scripts}), encoding="utf-8")
                 self.assertEqual(self.scan_project(agent, "markdown"), before)

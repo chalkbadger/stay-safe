@@ -149,4 +149,5 @@ class AllowLinkTests(DirectLaunchCase):
         npm = self.check_destination(blocks, 1, "Script 2 in `package.json` — Gemini CLI (`-y`)")
         make = self.check_destination(blocks, 2, "Line 2 of `Makefile` — Codex (`--yolo`)")
         self.assertEqual(npm, make)
-        self.assertEqual(npm.count("Remove the listed options and scan again."), 1)
+        self.assertEqual(npm.count("Remove these. Rescan."), 1)
+        self.assertNotIn("Other launch locations", npm)

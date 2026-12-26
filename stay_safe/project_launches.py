@@ -402,6 +402,8 @@ def launch_entries(source, path, found, *, scripts=False, instruction=False, tri
             facts["relayed_launch"] = True
         direct_alias = (not reference_note and not triggers and not hook and not hook_sources and not scheduled
                         and all(flag in GROUPED_ALIASES.get(tool, ()) for _, tool, flag in matches))
+        if direct_alias:
+            facts["direct_alias"] = True
         if label or (npm and not trigger_condition) or facts.get("relayed_launch") or direct_alias:
             agents = [f"{tool} ({', '.join(f'`{flag}`' for flag in flags)})" for tool, flags in requests.items()]
             facts["launch_row"] = f"{location} — {' and '.join(agents)}."
@@ -463,6 +465,8 @@ def describe_launch(risk, entry, *, user_bypass_disabled=False, managed_bypass_p
         folder, _, name = path.rpartition("/")
         risk["_launch_compact_heading"] = heading.replace(facts["launch_location"], f"`{name}`", 1)
         risk["_launch_compact_note"] = f" `{key}` in `{folder}/`."
+    if facts.get("direct_alias"):
+        risk["_direct_alias"] = True
     if facts.get("relayed_launch"):
         risk["_relayed_launch"] = True
     if "launch_row" in facts:
