@@ -110,6 +110,11 @@ class SourceInventoryTests(RequirementsCase):
         self.assertEqual(run.returncode, 2)
         report = json.loads(run.stdout)
         self.assertIn("Repository root: AGENTS.md", " ".join(report["inspection_gaps"]))
+        self.assertFalse(any("AGENTS.md" in row["source"] for row in report["sources"]))
+        (project / "AGENTS.md").write_text("root", encoding="utf-8")
+        run = run_home(self.root, "--agent", "codex", "--format", "json", cwd=child)
+        self.assertEqual(run.returncode, 0)
+        report = json.loads(run.stdout)
         self.assertEqual([row for row in report["sources"] if "AGENTS.md" in row["source"]],
                          [{"source": "Current folder: AGENTS.md", "status": "read"}])
 
@@ -142,6 +147,15 @@ class SourceInventoryTests(RequirementsCase):
         report = json.loads(self.scan("json", *args, expected_status=2))
         self.assertTrue(any(gap.startswith("config-1:") for gap in report["inspection_gaps"]))
         self.assertEqual(self.sources(report)[0], {"source": "config-1", "status": "read"})
+
+    # Why: #1604
+    def test_selected_rules_keep_reads_and_unreadable_inputs_under_numbered_labels(self):
+        path = self.root / "private-rules"
+        for contents, outcome in ((b"", {"status": "read"}),
+                                  (b"\xff", {"status": "skipped", "reason": "Invalid UTF-8."})):
+            path.write_bytes(contents)
+            report = json.loads(self.scan("json", "--rules", str(path), expected_status=2 if contents else 0))
+            self.assertEqual(self.sources(report), [{"source": "rules-1", **outcome}])
 
     # Why: #1540, #1604
     def test_discovery_names_the_skipped_profile_and_records_sibling_rules_and_override_selection(self):
