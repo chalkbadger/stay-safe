@@ -2656,10 +2656,7 @@ def launch_markdown(risk, number, first, target, risks, grouped, *, shared_bypas
 def compact_project_finding(report, risk, target, *, guidance, shared, has_launches, grouped):
     warning_lines = chalkbadger_data.finding_warning_lines(risk)
     title = compact_project_title(risk, grouped, shared)
-    header = f"### {target}"
-    concise = shared and report.get("harness") != "Claude Code"
-    if not concise or risk.get("_gemini_hook_signature") or launch_request(risk) or npm_bypass_restricted(risk, grouped):
-        header += f"\n\n**{title}**"
+    header = f"### {target}\n\n**{title}**"
     if risk.get("_gemini_hook_signature"):
         incident = report["incident_links"].get("I69")
         signature = f"[I69]({incident}) ({report['incident_status']})" if incident else "I69"
@@ -2695,8 +2692,7 @@ def compact_project_finding(report, risk, target, *, guidance, shared, has_launc
         rule = f"`{PROJECT_LAUNCH.id}`"
         url = source_link(report["provenance"]["source_revision"], f"docs/rules.md#{PROJECT_LAUNCH.id}")
         if shared:
-            explanation = ("Options request no permission prompts" if concise else
-                           "Options request launches without permission prompts")
+            explanation = "Options request launches without permission prompts"
             reference = f"[{explanation}]({url})." if url else f"{explanation}. Rule {rule}."
             reference += citation
             action = "Remove the listed options and rescan."
