@@ -1389,7 +1389,7 @@ Tests: [test_saved_credentials.py](../tests/see_where_commands_reach_credentials
 ### Claude Code file rules covering credential locations
 Tests: [test_file_allows.py](../tests/see_where_commands_reach_credentials/test_file_allows.py)
 
-- [Supported file rules](../harnesses/claude-code.md) show the tool and credential location in the settings catalog. <!-- test_file_allows.py::test_supported_paths_keep_only_tool_and_location_in_the_catalog -->
+- Supported file rules show the tool and credential location in the settings catalog. <!-- test_file_allows.py::test_supported_paths_keep_only_tool_and_location_in_the_catalog -->
 - Markdown, JSON and SARIF identify the numbered grants without showing their path arguments. <!-- test_file_allows.py::test_numbered_grants_share_one_fix_and_withhold_paths -->
 - The Markdown finding gives one fix for the listed grants. <!-- test_file_allows.py::test_numbered_grants_share_one_fix_and_withhold_paths -->
 - Removing those grants clears the finding on rescan. <!-- test_file_allows.py::test_the_same_file_clears_after_removing_the_grants -->
