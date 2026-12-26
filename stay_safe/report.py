@@ -2625,7 +2625,7 @@ def launch_markdown(risk, number, first, target, risks, grouped, *, shared_bypas
         note = risk.get("_launch_compact_note", risk["_launch_reference_note"])
         if context and bypass_guide == number:
             note += f" {context}"
-        repair = f"{risk['_launch_repairs']}."
+        repair = f"{risk['_launch_repairs']} from this launch."
         if risk.get("_claude_launch") and bypass_guide == number:
             repair += f" {CLAUDE_BYPASS_CONTROL}"
         guidance = f" [Why](#{target(first)})"
@@ -2656,7 +2656,10 @@ def launch_markdown(risk, number, first, target, risks, grouped, *, shared_bypas
 def compact_project_finding(report, risk, target, *, guidance, shared, has_launches, grouped):
     warning_lines = chalkbadger_data.finding_warning_lines(risk)
     title = compact_project_title(risk, grouped, shared)
-    header = f"### {target}\n\n**{title}**"
+    header = f"### {target}"
+    concise = shared and report.get("harness") != "Claude Code"
+    if not concise or risk.get("_gemini_hook_signature") or launch_request(risk) or npm_bypass_restricted(risk, grouped):
+        header += f"\n\n**{title}**"
     if risk.get("_gemini_hook_signature"):
         incident = report["incident_links"].get("I69")
         signature = f"[I69]({incident}) ({report['incident_status']})" if incident else "I69"
@@ -2692,7 +2695,8 @@ def compact_project_finding(report, risk, target, *, guidance, shared, has_launc
         rule = f"`{PROJECT_LAUNCH.id}`"
         url = source_link(report["provenance"]["source_revision"], f"docs/rules.md#{PROJECT_LAUNCH.id}")
         if shared:
-            explanation = "Options request launches without permission prompts"
+            explanation = ("Options request no permission prompts" if concise else
+                           "Options request launches without permission prompts")
             reference = f"[{explanation}]({url})." if url else f"{explanation}. Rule {rule}."
             reference += citation
             action = "Remove the listed options and rescan."
@@ -2809,23 +2813,25 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
             profile_findings.setdefault(source, number)
 
     for number, (risk, (lead, how, step)) in enumerate(zip(risks, findings), 1):
+        source = risk["entry"].partition(":")[0]
+        if risk["rule"] == PROJECT_LAUNCH.id:
+            description = f"{risk['_launch_location']}: {risk['_launch_repairs']}."
+            if compact_scheduled_launch(risk, number, first_launch):
+                description = f"See the scheduled launch repair.\n  {description}"
+            changes[source, number, None] = description, [number]
         if risk.get("_gemini_hook_signature") or (compact_launches and risk["rule"] == PROJECT_LAUNCH.id
                                                  and not risk.get("_scheduled_launch")):
             target = TARGET.format(number)
             titles.append(compact_project_title(risk, grouped_launches, shared))
             signature = risk.get("_gemini_hook_signature")
             guidance = launch_target(first_launch) if first_launch and number != first_launch else None
-            source = risk["entry"].partition(":")[0]
             if signature:
                 changes[source, number, None] = "Review the I69 startup hook.", [number]
-            else:
-                changes.setdefault(("", first_launch, "launch"), ("See launch guidance.", []))[1].append(number)
             blocks.append(compact_project_finding(report, risk, target, guidance=guidance,
                                                   shared=shared, has_launches=compact_launches,
                                                   grouped=grouped_launches))
             continue
         citations = ", ".join(f"[{i}]({report['incident_links'][i]})" if i in report["incident_links"] else i for i in risk["incidents"])
-        source = risk["entry"].partition(":")[0]
         recipe = profile_findings.get(source)
         if recipe is not None and number != recipe and WORKSPACE_PROFILE_ADVICE in step:
             step = step.replace(WORKSPACE_PROFILE_ADVICE, f"Use the {profile_recipe_link(recipe)}.")
@@ -2853,8 +2859,8 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
         target = TARGET.format(number)
         lead = titled_lead(titles[-1], lead)
         if risk["rule"] == PROJECT_LAUNCH.id:
-            description = "See the scheduled launch repair." if compact_launch else "See launch guidance."
-            changes[source, number, None] = description, [number]
+            if how:
+                how = "Commands bypassed parent agent checks."
         elif source in sandbox_edits and risk["rule"] in ("unrestricted_filesystem", "commands_without_prompts"):
             profile = contexts[source]["full_profile"]
             name = "default_permissions" if profile else "sandbox_mode"
@@ -3072,7 +3078,9 @@ def page(report, files=None, text=None, title=None):
             runs = []
             for line in block.split("\n"):
                 listed = "ul" if line.startswith("- ") else "ol" if NUMBERED.fullmatch(line) else None
-                if runs and runs[-1][0] == listed:
+                if runs and runs[-1][0] == "ul" and line.startswith("  "):
+                    runs[-1][1][-1] += line[1:]
+                elif runs and runs[-1][0] == listed:
                     runs[-1][1].append(line)
                 else:
                     runs.append((listed, [line]))
