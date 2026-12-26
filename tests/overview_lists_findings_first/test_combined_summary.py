@@ -5,13 +5,14 @@ from unittest.mock import patch
 
 from stay_safe import claude_report
 from stay_safe.report import render_all
+from tests.findings_say_what_to_do.test_plain_findings import HOW
 from tests.overview_lists_findings_first.test_overview import QUIET, SANDBOX_OFF, SANDBOX_ONLY
 from tests.report_support import OverviewCase
 from tests.support import ROOT, agent_home, run_home
 
 
 class CombinedSummaryTests(OverviewCase):
-    # Why: #1510
+    # Why: #1510, #1620
     def test_mixed_project_opens_with_counts_and_top_risks_linked_to_complete_reports(self):
         self.require_no_system_folder()
         home = agent_home(self.root, codex=SANDBOX_ONLY + 'profile = "work"\n',
@@ -23,8 +24,15 @@ class CombinedSummaryTests(OverviewCase):
         self.assertEqual(run.returncode, 3)
         self.assertEqual(run.stderr, "2 things not checked. See Not checked and Claude Code not checked in the report.\n")
         bodies = "\n".join(run_home(home, "--agent", agent, cwd=project).stdout for agent in ("codex", "claude"))
-        self.assertTrue(run.stdout.endswith(bodies))
-        opening = run.stdout.removesuffix(bodies)
+        story = HOW["commands_without_prompts"]
+        reference = "See [Codex finding 2](#finding-2)."
+        self.assertEqual(bodies.count(story), 2)
+        self.assertEqual(run.stdout.count(story), 1)
+        self.assertIn(story, run.stdout.split("### Finding 2\n")[1].split("# Claude Code configuration diagnostic")[0])
+        self.assertIn(reference, run.stdout.split("### Claude Code finding 1\n")[1])
+        resolved = run.stdout.replace(reference, story, 1)
+        self.assertTrue(resolved.endswith(bodies))
+        opening = resolved.removesuffix(bodies)
         self.assertLessEqual(len(opening), 350)
         expected = []
         for agent, count, risk in (("Codex", "2 findings", SANDBOX_OFF),
