@@ -25,14 +25,16 @@ def inventory(names):
              else "missing"} for name in names]
 
 
-def fixture(windows):
+def fixture(windows, depth=None):
     hooks = ["~/.codex/hooks.json", "/etc/codex/hooks.json", "~/.codex/environments.toml"]
     legacy = "/etc/codex/managed_config.toml"
     start = [*hooks, legacy] if windows else ["/etc/codex/requirements.toml", legacy, *hooks]
     codex = inventory([*start, "~/.codex/config.toml", "~/.codex/rules/default.rules",
                        "Codex home: AGENTS.override.md", "Codex home: AGENTS.md",
                        "Current folder: AGENTS.override.md", "Current folder: AGENTS.md", *PROJECT])
-    parents = ["../" * n for n in range(1, 7 if windows else 3)]
+    if depth is None:
+        depth = 6 if windows else 2
+    parents = ["../" * n for n in range(1, depth + 1)]
     settings = [".claude/settings.json", ".claude/settings.local.json"]
     instructions = ["CLAUDE.md", ".claude/CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", ".claude/AGENTS.md"]
     claude = inventory([*settings, ".mcp.json", *(p + ".mcp.json" for p in parents),
@@ -64,14 +66,16 @@ def fixture(windows):
 
 
 class FixtureParityTests(unittest.TestCase):
-    def compare(self, linux, windows):
+    def compare(self, linux, windows, depths=(2, 6)):
         workflow = (ROOT / ".github/workflows/checks.yml").read_text(encoding="utf-8")
         job = workflow.split("\n  fixture-parity:\n")[1].split("\n  old-python:")[0]
         step = textwrap.dedent(job.split("        run: |\n")[1])
         with tempfile.TemporaryDirectory() as tmp:
-            for name, (markdown, data) in (("linux", linux), ("windows", windows)):
+            for name, (markdown, data), depth in zip(("linux", "windows"), (linux, windows), depths):
                 folder = Path(tmp) / "reports" / f"fixture-{name}"
                 folder.mkdir(parents=True)
+                if depth is not None:
+                    (folder / "depth.txt").write_text(str(depth), encoding="ascii")
                 (folder / "fixture.md").write_text(markdown, encoding="utf-8")
                 (folder / "fixture.json").write_text(json.dumps(data), encoding="utf-8")
             return subprocess.run(["bash", "-e", "-c", step.replace("python3 ", shlex.quote(sys.executable) + " ")],
@@ -161,3 +165,65 @@ class FixtureParityTests(unittest.TestCase):
         result = self.compare(*pair)
         self.assertEqual(result.returncode, 1)
         self.assertEqual(result.stderr.count(b"sandbox guidance differs"), 2)
+
+    # Why: #1587
+    def test_windows_json_advice_requires_wsl2(self):
+        markdown, data = fixture(True)
+        risk = data["reports"][1]["risks"][0]
+        risk["advice"] = risk["advice"].replace("In WSL2, set", "Set")
+        result = self.compare(fixture(False), (markdown, data))
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(b"windows fixture.json: sandbox guidance differs", result.stderr)
+
+    # Why: #1587
+    def test_windows_json_explanation_requires_the_native_windows_warning(self):
+        markdown, data = fixture(True)
+        risk = data["reports"][1]["risks"][0]
+        risk["explanation"] = risk["explanation"].replace(" " + WINDOWS_SANDBOX, "")
+        result = self.compare(fixture(False), (markdown, data))
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(b"windows fixture.json: sandbox guidance differs", result.stderr)
+
+    # Why: #1587
+    def test_windows_markdown_requires_the_native_windows_warning_in_finding_two(self):
+        markdown, data = fixture(True)
+        stripped = markdown.replace(" " + WINDOWS_SANDBOX, "")
+        for changed in (stripped, stripped + " " + WINDOWS_SANDBOX):
+            with self.subTest(moved=changed != stripped):
+                result = self.compare(fixture(False), (changed, data))
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(b"windows fixture.md: sandbox guidance differs", result.stderr)
+
+    # Why: #1587
+    def test_parent_inventories_match_each_captured_depth(self):
+        for linux, windows in ((5, 3), (4, 4), (1, 8)):
+            with self.subTest(linux=linux, windows=windows):
+                result = self.compare(fixture(False, linux), fixture(True, windows), (linux, windows))
+                self.assertEqual((result.returncode, result.stdout, result.stderr), (0, b"", b""))
+        for depth in (3, 5):
+            with self.subTest(actual=depth):
+                result = self.compare(fixture(False, depth), fixture(True), (4, 6))
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(b"linux fixture.json: Claude Code source inventory differs", result.stderr)
+        for case in ("missing", "extra", "status"):
+            with self.subTest(case=case):
+                markdown, data = fixture(True, 4)
+                rows = data["reports"][1]["sources"]
+                index = next(i for i, row in enumerate(rows) if row["source"] == "../../.claude/settings.json")
+                if case == "missing":
+                    rows.pop(index)
+                elif case == "extra":
+                    rows.insert(index, rows[index])
+                else:
+                    rows[index]["status"] = "read"
+                result = self.compare(fixture(False), (markdown, data), (2, 4))
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(b"windows fixture.json: Claude Code source inventory differs", result.stderr)
+
+    # Why: #1587
+    def test_missing_or_invalid_depth_fails_without_printing_the_input(self):
+        for depth in (None, "private-canary", -1, 0, 999999999):
+            with self.subTest(depth=depth):
+                result = self.compare(fixture(False), fixture(True), (depth, 6))
+                self.assertEqual(result.returncode, 1)
+                self.assertNotIn(b"private-canary", result.stdout + result.stderr)
