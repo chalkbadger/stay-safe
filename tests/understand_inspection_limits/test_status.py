@@ -3,7 +3,7 @@ import json
 from unittest.mock import patch
 
 from stay_safe.cli import main
-from tests.support import FEEDBACK, closing_line, ConfigCase, copy_checkout, run_checkout, section
+from tests.support import FEEDBACK, closing_line, ConfigCase, agent_home, copy_checkout, run_checkout, run_home, section
 from tests.split_parts_support import COMPLETE
 
 
@@ -202,6 +202,23 @@ class StatusTests(ConfigCase):
             with self.subTest(format=format_name):
                 run = run_checkout(checkout, "--config", str(config), "--format", format_name, cwd=self.root)
                 self.assertEqual((run.returncode, run.stderr), (0, ""))
+
+    # Why: #1537
+    def test_fail_on_findings_counts_codex_when_claude_code_is_clean(self):
+        home = agent_home(self.root, codex=COMPLETE + 'shell_environment_policy.inherit="none"\n',
+                          claude='{"permissions":{"defaultMode":"default"}}')
+        work = home / "work"
+        work.mkdir()
+        args = ("--agent", "claude", "--agent", "codex", "--format", "json")
+        normal = run_home(home, *args, cwd=work)
+        self.assertEqual((normal.returncode, normal.stderr), (0, ""))
+        codex, claude = json.loads(normal.stdout)["reports"]
+        self.assertEqual((codex["harness"], claude["harness"]), ("Codex", "Claude Code"))
+        self.assertIn("legacy_sandbox_credential_reads", [risk["rule"] for risk in codex["risks"]])
+        self.assertEqual(claude["risks"], [])
+        flagged = run_home(home, *args, "--fail-on-findings", cwd=work)
+        self.assertEqual((flagged.returncode, flagged.stderr), (3, ""))
+        self.assertEqual(flagged.stdout, normal.stdout)
 
     # Why: #1537
     def test_fail_on_findings_keeps_the_gap_counts_and_report(self):
