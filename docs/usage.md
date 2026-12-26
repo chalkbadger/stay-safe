@@ -426,7 +426,7 @@ and sandbox guidance.
 
 ## Exit status
 
-Use `--fail-on-findings` to exit `3` when any report has a finding. This takes precedence over `2`. The same gap counts still appear on stderr when checks are incomplete.
+Use `--fail-on-findings` to exit `3` when any report has a finding. This takes precedence over `2`. Claude Code start-up flags listed separately in Markdown do not trigger exit status `3` in any output format. The same gap counts still appear on stderr when checks are incomplete.
 
 Without the option or when there are no findings, the usual statuses apply.
 
