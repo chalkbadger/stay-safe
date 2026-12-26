@@ -118,3 +118,20 @@ class LaunchAliasTests(DirectLaunchCase):
                     self.assertLessEqual(len(after) - len(before), 130)
                     path.write_text(recipe + "\n", encoding="utf-8")
                     self.assertEqual(self.scan_project(agent, "markdown"), before)
+
+    # Why: #1508
+    def test_makefile_aliases_link_to_a_single_launch_title_and_both_repairs(self):
+        path = self.project / "Makefile"
+        for agent in ("codex", "claude"):
+            with self.subTest(agent=agent):
+                path.write_text(f"check:\n\tgemini -y {SOURCE_MARKER}\n\tcodex --yolo\n", encoding="utf-8")
+                report = self.scan_project(agent, "markdown")
+                title = "Line 2 of `Makefile` can start Gemini CLI without permission prompts."
+                self.assertEqual(report.count(title), 1)
+                self.assertIn(f"\n\n**{title}**", report)
+                self.assertNotIn("requests a Gemini CLI launch without permission prompts", report)
+                self.assertEqual(report.count("Remove `-y` and rescan."), 1)
+                self.assertIn("Line 3 of `Makefile` (Codex): Remove `--yolo`.", report)
+                self.assertNotIn(SOURCE_MARKER, report)
+                path.write_text("check:\n\tgemini\n\tcodex\n", encoding="utf-8")
+                self.assertEqual(self.findings(agent), [])

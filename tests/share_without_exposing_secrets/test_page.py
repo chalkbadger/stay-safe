@@ -20,7 +20,7 @@ class SavedPageNameTests(ConfigCase):
         self.assertEqual(parsed.view(), markdown_view(markdown))
         self.assertEqual([tag for tag, _ in parsed.tags if tag in {"script", "img", "b"}], [])
         self.assertEqual([href for href in parsed.links if not href.startswith("https://")],
-                         ["#finding-1", "#finding-3", "#finding-2",
+                         ["#finding-1", "#finding-2", "#finding-3", "#finding-4", "#finding-5",
                           "#finding-1", "#finding-2", "#finding-3", "#finding-4", "#finding-5", "#not-checked-2"])
         text = " ".join(parsed.view()["words"])
         for name in names:

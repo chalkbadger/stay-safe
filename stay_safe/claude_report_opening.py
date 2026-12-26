@@ -10,8 +10,7 @@ from .claude_report_finding_text import heading_id, NO_UNSANDBOXED, READ_MODES, 
 
 GROUP_LABELS = ("Known worm commands", "Shell commands and permission mode", "Network access", "Programs Claude Code starts",
                 "Claude Code release advisory")
-NOTE = ("*Before you change anything:* Claude Code combines settings from several files, and a `--permission-mode` "
-        "flag or managed settings can override yours. If you change a setting, run stay-safe again.")
+NOTE = "*Before you change anything:* Claude Code combines settings from several files. Rescan after edits."
 
 
 def grouped_changes(risks, source_scopes, sandbox_edit_source):
@@ -94,7 +93,7 @@ def individual_change(risk, report, files):
     return ""
 
 
-def changes_markdown(report, risks, files, conditions, overview_only_links):
+def changes_markdown(report, risks, files, conditions, compact_launches, shared_fixes):
     changes = report["grouped_changes"]
     markdown_numbers = {id(risk): number for number, risk in enumerate(risks, 1)}
     links = {position: markdown_numbers[id(risk)] for position, risk in enumerate(report["risks"], 1)
@@ -117,7 +116,7 @@ def changes_markdown(report, risks, files, conditions, overview_only_links):
         if any(rule == "Bash" or rule.startswith("Bash(") for rule in edit.get("rules", ())):
             step += conditions.first(claude.BASH_RULE_LIMIT, numbers[0], suffix=".")
         steps.append((step, numbers))
-    bypass_steps, remaining = [], []
+    remaining = []
     hook_failures, hook_findings = {}, []
     bypass_findings = dict(conditions.for_placement("bypassPermissions"))
     for finding_number in sorted(links[position] for position in changes["individual_findings"] if position in links):
@@ -132,10 +131,10 @@ def changes_markdown(report, risks, files, conditions, overview_only_links):
         if step := individual_change(risk, report, files):
             if risk["rule"] == "commands_without_prompts":
                 source = risk["entry"].partition(":")[0]
-                bypass_steps.append((f"{step} Covers {finding_links(bypass_findings[source])}.", [finding_number]))
+                steps.append((f"{step} Covers {finding_links(bypass_findings[source])}.", [finding_number]))
             else:
                 steps.append((f"{step} Covers {finding_links([finding_number])}.", [finding_number]))
-        elif not failing and finding_number not in overview_only_links:
+        elif not failing and finding_number not in compact_launches and finding_number not in shared_fixes:
             remaining.append(finding_number)
     if hook_failures:
         targets = []
@@ -145,14 +144,17 @@ def changes_markdown(report, risks, files, conditions, overview_only_links):
             targets.append(f"in {change_location(source, files)} under `hooks.PreToolUse`, {positions}")
         step = f'Set `"onFailure": "block"` {series(targets, " and ")}. Covers {finding_links(hook_findings)}.'
         steps.append((step, hook_findings))
+    if shared_fixes:
+        numbers = sorted(shared_fixes)
+        steps.append((f"Use the shared [launch fix](#{finding_target(numbers[0])}). Covers {finding_links(numbers)}.", numbers))
     heading = "What to change"
     lines = [f"## {heading}", ""]
     references = {}
-    for number, (step, covered) in enumerate(bypass_steps + steps, 1):
+    for number, (step, covered) in enumerate(sorted(steps, key=lambda item: item[1][0]), 1):
         lines.append(f"{number}. {step}")
         for finding_number in covered:
             references[finding_number] = f"[{heading} step {number}](#{heading_id(heading)})"
-    if bypass_steps or steps:
+    if steps:
         lines.append("")
     if remaining:
         ending = "has its own fix" if len(remaining) == 1 else "each have their own fix"

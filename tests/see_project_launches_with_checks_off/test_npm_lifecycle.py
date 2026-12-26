@@ -68,10 +68,10 @@ class NpmLifecycleTests(DirectLaunchCase):
         for agent, anchor, label in (("codex", "finding", "Finding"), ("claude", "claude-code-finding", "Claude Code finding")):
             with self.subTest(agent=agent):
                 markdown = self.scan_project(agent, "markdown")
-                links = re.findall(rf"(?m)^(\d+)\. \[{re.escape(title)}\]\(#{anchor}-\1\)", markdown)
+                links = re.findall(rf"(?m)^(\d+)\. \[Script 1 in `package\.json`\]\(#{anchor}-\1\)", markdown)
                 self.assertEqual(len(links), 1, markdown)
                 link, = links
-                heading = f"### {label} {link}\n\n**{guidance}**"
+                heading = f"### {label} {link}\n\n**{title}**\n\n**{guidance}**"
                 self.assertIn(heading, markdown)
                 body = markdown.split(heading, 1)[1].split("\n### ", 1)[0].split("\n## ", 1)[0]
                 self.assertEqual(body.count("[monitor-1b7b58]("), 1)
@@ -80,10 +80,10 @@ class NpmLifecycleTests(DirectLaunchCase):
                 self.assertIn(f"- {dependency} {trigger}", body)
                 self.assertNotIn("[Script 1 in `package.json` can start", markdown)
                 plain, html = formatted_scan(self.home, agent, self.project)
-                self.assertIn(f'<a href="#{anchor}-{link}">{title}</a>', html)
+                self.assertIn(f'<a href="#{anchor}-{link}">Script 1 in <code>package.json</code></a>', html)
                 self.assertIn(f'<h3 id="{anchor}-{link}">{label} {link}</h3>', html)
-                self.assertIn(f"{link}. {title} Also covers 1 more launch location.", plain)
-                self.assertIn(f"{label} {link}\n\n{guidance}", plain)
+                self.assertIn(f"{link}. Script 1 in package.json Also covers 1 more launch location.", plain)
+                self.assertIn(f"{label} {link}\n\n{title}\n\n{guidance}", plain)
                 self.assertIn(project.replace("`", ""), plain)
                 self.assertIn(dependency.replace("`", ""), plain)
                 findings = self.findings(agent)
@@ -275,7 +275,8 @@ class NpmLifecycleTests(DirectLaunchCase):
                 for trigger in triggers:
                     self.assertIn(trigger, finding["explanation"])
                 markdown = self.scan_project(agent, "markdown")
-                self.assertEqual(markdown.count(location), 1)
+                self.assertEqual(markdown.split("### ", 1)[1].count(location), 1)
+                self.assertIn(f"[{location}](#", markdown.split("### ", 1)[0])
                 self.assertEqual(markdown.count(condition), 1)
                 for trigger in triggers:
                     self.assertIn(trigger, markdown)

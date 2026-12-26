@@ -93,8 +93,8 @@ def auto_mode_command_risks(entry, sources, competing_rules, *, can_run_unsandbo
             if github_actions:
                 alternatives.append(f"{series(github_actions, ' or ')} another way, such as with `gh api` or from a script")
         limits = series(alternatives, ", or ")
-        advice = (f"Add {rules} to `permissions.ask` so Claude Code asks before {asks}. "
-                  f"{claude.BASH_COMMAND_SPELLING} {limits}, won't trigger the prompt.")
+        outcome = f"Claude Code asks before {asks}. {claude.BASH_COMMAND_SPELLING} {limits}, won't trigger the prompt."
+        advice = f"Add {rules} to `permissions.ask` so {outcome}"
         title, _, explanation = rule.explanation.partition(". ")
         title = title.rstrip(".") + "."
         incidents = list(rule.incidents)
@@ -136,7 +136,7 @@ def auto_mode_command_risks(entry, sources, competing_rules, *, can_run_unsandbo
             conditions = (AUTO_CONDITION,)
         risks.append({"rule": rule.id, "entry": entry, "incidents": incidents,
                       "title": title, "explanation": explanation, "advice": advice, "_mode": "auto",
-                      "_conditions": conditions,
+                      "_conditions": conditions, "_change_outcome": outcome,
                       "_permission_change": ("source", "permissions.ask", edits)})
     return risks
 
@@ -148,8 +148,8 @@ def global_instruction_risks(entry, sources, competing_rules, mode=None, *, vers
         return []
     path = "$CLAUDE_CONFIG_DIR/CLAUDE.md" if custom_dir else claude.GLOBAL_INSTRUCTION_PATH
     ask = "Edit" if custom_dir else f"Edit({path})"
-    advice = (f"Add `{ask}` to `permissions.ask` in your user settings to ask before Claude edits this file. "
-              "Bash commands that run outside the sandbox can still change the file.")
+    outcome = "to ask before Claude edits this file. Bash commands that run outside the sandbox can still change the file."
+    advice = f"Add `{ask}` to `permissions.ask` in your user settings {outcome}"
     built_in = " in built-in auto mode" if mode is None else ""
     title = f"Claude can rewrite `{path}` without asking{built_in}."
     explanation = "Changing your global instructions can shape what later sessions follow as your instructions."
@@ -158,7 +158,7 @@ def global_instruction_risks(entry, sources, competing_rules, mode=None, *, vers
     return [{"rule": GLOBAL_INSTRUCTIONS.id, "entry": entry, "incidents": list(GLOBAL_INSTRUCTIONS.incidents),
              "title": title, "explanation": explanation, "advice": advice, "_mode": mode or "auto",
              "_export_notes": (READ_MODES[mode],) if mode else (),
-             "_permission_change": ("user", "permissions.ask", [ask])}]
+             "_change_outcome": outcome, "_permission_change": ("user", "permissions.ask", [ask])}]
 
 
 NO_PUSH_INSTRUCTION = "no instruction not to push recognized"

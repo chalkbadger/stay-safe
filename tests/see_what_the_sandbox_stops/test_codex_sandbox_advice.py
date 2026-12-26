@@ -1,7 +1,7 @@
 import json
 
 from stay_safe.report import inspect, render
-from tests.split_parts_support import (COMMANDS_KEY, FILE, ORDINARY, SAVED_STILL, TOP, WHERE, WhatToDoCase, block,
+from tests.split_parts_support import (COMMANDS_KEY, FILE, ORDINARY, SANDBOX_ADMIN, SAVED_STILL, TOP, WHERE, WhatToDoCase, block,
                                        commands, full_access_tools, passed, sandbox, what_to_do)
 from tests.support import finding_items, section
 
@@ -207,7 +207,14 @@ class CodexSandboxAdviceTests(WhatToDoCase):
             full = f'approval_policy = "{approval}"\nsandbox_mode = "danger-full-access"\n'
             with self.subTest(approval=approval, files="with read-only"):
                 found = self.findings(*self.files(full, read_only))
-                self.assertEqual(found[("unrestricted_filesystem", "config-1:sandbox_mode")], sandbox(first, other="config-2"))
+                sandbox_step = found[("unrestricted_filesystem", "config-1:sandbox_mode")]
+                if approval == "never":
+                    self.assertEqual(sandbox_step, sandbox(first, other="config-2"))
+                else:
+                    self.assertIn("[Finding 3](#finding-3)", sandbox_step)
+                    self.assertIn(SANDBOX_ADMIN, sandbox_step)
+                    self.assertNotIn("workspace-write", sandbox_step)
+                    self.assertIn("Keep full access only if the task needs to change files you cannot limit to specific folders.", sandbox_step)
                 what = found[key]
                 self.assertNotIn("workspace-write", what)
                 if approval == "never":

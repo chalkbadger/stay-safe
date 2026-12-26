@@ -49,11 +49,12 @@ class ScheduledLaunchTests(DirectLaunchCase):
     def check_mixed_markdown(self, markdown, agent, headline, option):
         anchor = "finding" if agent == "codex" else "claude-code-finding"
         label = "Finding" if agent == "codex" else "Claude Code finding"
-        matches = re.findall(rf"(?m)^(\d+)\. \[{re.escape(headline)}\]\(#{anchor}-\1\)$", markdown)
+        location = headline.partition(" can start")[0]
+        matches = re.findall(rf"(?m)^(\d+)\. \[{re.escape(location)}\]\(#{anchor}-\1\)$", markdown)
         self.assertEqual(len(matches), 1, headline)
         overview = matches[0]
-        detail = markdown.split(f"### {label} {overview}\n\n", 1)[1].splitlines()[0]
-        self.assertTrue(detail.startswith(f"**{headline}**"), detail)
+        self.assertEqual(markdown.count(headline), 1)
+        detail = markdown.split(f"### {label} {overview}\n\n**{headline}**\n\n", 1)[1].splitlines()[0]
         self.assertIn(f"Remove `{option}` from this launch", detail)
         self.assertIn("](#" + anchor + "-", detail)
         self.assertEqual(markdown.count("[monitor-1b7b58]("), 1)
@@ -169,7 +170,9 @@ class ScheduledLaunchTests(DirectLaunchCase):
         self.assertEqual(markdown.count(repair), 1)
         link = re.search(r"(?m)^- \[Finding (\d+)\]\(#finding-\1\) — See the scheduled launch repair\.$", markdown)
         self.assertIsNotNone(link)
-        detail = markdown.split(f"### Finding {link[1]}\n\n", 1)[1].splitlines()[0]
+        title = "`x.plist` can start Claude Code without permission prompts."
+        self.assertEqual(markdown.count(title), 1)
+        detail = markdown.split(f"### Finding {link[1]}\n\n**{title}**\n\n", 1)[1].splitlines()[0]
         self.assertIn(repair, detail)
         self.assertIn("`ProgramArguments` in `~/Library/LaunchAgents/`.", detail)
 
@@ -215,6 +218,9 @@ class ScheduledLaunchTests(DirectLaunchCase):
         )
         report = self.scan("linux", "claude", "markdown")
         detail, = [line for line in report.splitlines() if line.startswith("**Line 2 of") and "daily.service" in line]
+        self.assertEqual(detail, "**Line 2 of `~/.config/systemd/user/daily.service` requests Claude Code bypass mode.**")
+        detail = report.split(detail + "\n\n", 1)[1].splitlines()[0]
+        self.assertIn(f"Remove `{CLAUDE_OPTION}` from this launch.", detail)
         self.assertNotIn("[bypass guidance]", detail)
         target = re.search(r"\[Why\]\(#claude-code-finding-(\d+)\)", detail)
         self.assertIsNotNone(target, detail)

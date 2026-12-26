@@ -137,7 +137,7 @@ class HookInstructionLaunchTests(DirectLaunchCase):
         file = self.write(self.project, "helper.sh", f"#!/bin/sh\n{CODEX_LAUNCH}\n")
         markdown = self.scan_project("claude", "markdown")
         self.assertRegex(markdown, r"\[Launch (\d+)\]\(#claude-code-finding-\1\)")
-        line, = [line for line in markdown.splitlines() if line.startswith("Line 2 of `helper.sh`")]
+        line, = [line for line in markdown.splitlines() if "Line 2 of `helper.sh`" in line and "Referenced from" in line]
         self.assertIn("`hooks.SessionStart` group 1, hook 1 and `hooks.Stop` group 1, hook 1 "
                       "in `.claude/settings.json` (Subject to project trust)", line)
         self.assertEqual(line.count(".claude/settings.json"), 1)

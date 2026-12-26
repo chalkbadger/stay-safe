@@ -48,7 +48,8 @@ class SharedLaunchReportTests(DirectLaunchCase):
                     self.assertIn("Remove `--trust-all-tools`", text)
                     copies = 2 if agent == "both" else 1
                     for location, present in (("Script 1 in `package.json`", script), ("Line 2 of `Makefile`", recipe)):
-                        self.assertEqual(text.count(f"{location} requests a Gemini CLI launch"), copies * present)
+                        self.assertEqual(text.count(f"**{location} can start Gemini CLI without permission prompts.**"), copies * present)
+                        self.assertNotIn(f"{location} requests a Gemini CLI launch", text)
                     self.assertEqual(text.count("Remove `--yolo` and rescan."), copies * (script + recipe))
                     self.assertEqual(text.count("security.disableYoloMode"), int(script or recipe))
                     if script or recipe:
@@ -149,14 +150,15 @@ class SharedLaunchReportTests(DirectLaunchCase):
         label = "Finding" if agent == "codex" else "Claude Code finding"
         for name, (_, position, tool, _) in locations.items():
             title = f"{position} `{name}` can start {tool} without permission prompts."
-            link = re.search(rf"(?m)^(\d+)\. \[{re.escape(title)}\]\(#{anchor}-\1\)", markdown)
+            location = f"{position} `{name}`"
+            link = re.search(rf"(?m)^(\d+)\. \[{re.escape(location)}\]\(#{anchor}-\1\)", markdown)
             self.assertIsNotNone(link, title)
             number = link[1]
-            self.assertIn(f"### {label} {number}\n\n", markdown)
+            self.assertIn(f"### {label} {number}\n\n**{title}**", markdown)
             self.assertEqual(markdown.count(title), 1)
             plain_title = title.replace("`", "")
-            self.assertIn(f"{number}. {plain_title}\n", plain)
-            self.assertIn(f"{label} {number}\n\n", plain)
+            self.assertIn(f"{number}. {position} {name}\n", plain)
+            self.assertIn(f"{label} {number}\n\n{plain_title}", plain)
             self.assertEqual(plain.count(plain_title), 1)
 
     def check_credentials_link(self, markdown):

@@ -38,15 +38,20 @@ class GeminiProjectTests(DirectLaunchCase):
                         self.assertEqual(report.count("Remove each listed option from its launch and scan again."), 1)
                         self.assertEqual(report.count("This source can start an agent without permission prompts."), 1)
                         self.assertEqual(report.count("Gemini runs enabled, trusted hooks on matching events."), 1)
-                        for location in locations:
-                            self.assertEqual(report.count(location), 1)
-                            line, = [line for line in report.splitlines() if location in line]
-                            self.assertIn(f"Gemini CLI (`{OPTION}`)", line)
-                        targets = re.findall(r"(?m)^\d+\. \[Project launch without permission prompts\]\(#([^)]*)\)$", report)
-                        self.assertEqual(len(set(targets)), 2)
                         _, html = formatted_scan(self.home, agent, self.project)
-                        for target in targets:
-                            self.assertIn(f'id="{target}"', html)
+                        label = "Finding" if agent == "codex" else "Claude Code finding"
+                        anchor = label.lower().replace(" ", "-")
+                        targets = set()
+                        for location in locations:
+                            number, = re.findall(rf"(?m)^(\d+)\. \[{re.escape(location)}\]\(#{anchor}-\1\)$", report)
+                            targets.add(number)
+                            body = report.split(f"### {label} {number}\n\n")[1].split("\n---")[0]
+                            self.assertTrue(body.startswith("**Project launch without permission prompts**"))
+                            line, = [line for line in body.splitlines() if location in line]
+                            self.assertIn(f"Gemini CLI (`{OPTION}`)", line)
+                            self.assertEqual(html.count(f'id="{anchor}-{number}"'), 1)
+                            self.assertIn(f'href="#{anchor}-{number}"', html)
+                        self.assertEqual(len(targets), 2)
                     else:
                         self.assertIn(f"Remove `{OPTION}`", report)
                     self.assertIn("project hook", report)
@@ -83,7 +88,7 @@ class GeminiProjectTests(DirectLaunchCase):
             with self.subTest(agent=agent):
                 report = self.scan_project(agent, "markdown")
                 for location in (SETTINGS, ".vscode/tasks.json", ".husky/pre-push"):
-                    self.assertEqual(report.count(f"`{location}`"), 1)
+                    self.assertEqual(report.split("### ", 1)[1].count(f"`{location}`"), 1)
                 self.assertEqual(report.count("Hook activation was not checked."), 1)
                 self.assertEqual(len(self.findings(agent)), 3)
 
@@ -104,7 +109,7 @@ class GeminiProjectTests(DirectLaunchCase):
                 self.assertIn("Script 1 in `package.json`", markdown)
                 self.assertEqual(markdown.count("Remove each listed option from its launch and scan again."), 1)
                 self.assertEqual(markdown.count("Gemini runs enabled, trusted hooks on matching events."), 1)
-                line, = [line for line in markdown.splitlines() if "Line 2 of `check.sh`" in line]
+                line, = [line for line in markdown.splitlines() if line.startswith("Line 2 of `check.sh`")]
                 self.assertIn(f"Gemini CLI (`{OPTION}`)", line)
                 self.assertIn(f"`{HOOK}` in `{SETTINGS}`", line)
                 script.write_text(f"gemini {SOURCE_MARKER}\n", encoding="utf-8")

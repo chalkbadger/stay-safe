@@ -108,7 +108,7 @@ class DefaultConfigTests(ConfigCase):
                 self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
                 self.assertEqual(run.stdout.split("\n\n")[4], "No Codex config file found. Stay-safe checked the defaults.")
                 overview = run.stdout.split("\n## Findings (", 1)[0]
-                self.assertIn(f"[{title}](#finding-", overview)
+                self.assertIn("[Inherited environment variables](#finding-", overview)
                 self.assertIn(f"**{title}** For example, a command that receives `GITHUB_TOKEN`", section(run.stdout, "Findings"))
                 self.assertNotIn("could not read any configuration files", overview)
                 if with_rules:

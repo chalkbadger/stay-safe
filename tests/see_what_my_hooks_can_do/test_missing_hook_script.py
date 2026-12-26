@@ -20,7 +20,9 @@ def findings(run):
 
 def first_title(run):
     opening = section(run.stdout, "What Claude can do without asking you")
-    title, = re.findall(r"(?m)^1\. \[(.*)\]\(#claude-code-finding-1\)$", opening)
+    if "1. [Attempt to run command hooks](#claude-code-finding-1)" not in opening.splitlines():
+        raise AssertionError("Missing link to the first hook finding")
+    title, = re.findall(r"(?m)^### Claude Code finding 1\n\n\*\*(.+?)\*\*", findings(run))
     return title
 
 
@@ -170,6 +172,7 @@ class MissingHookScriptTests(ConfigCase):
                  "is missing, so the hook fails each time it runs.")
         self.assertEqual(first_title(run), title)
         self.assertEqual(run.stdout.count(title), 1)
+        self.assertIn(f"### Claude Code finding 1\n\n**{title}**", findings(run))
         self.assertIn(f"\n**Hook 1 can run before Claude uses a tool.** {MISSING} "
                       "Claude Code blocks the matching call when this hook fails or times out.\n",
                       findings(run))
@@ -194,6 +197,7 @@ class MissingHookScriptTests(ConfigCase):
                 headline = headline + "." if detail else headline
                 self.assertEqual(first_title(run), headline)
                 self.assertEqual(run.stdout.count(headline), 1)
+                self.assertIn(f"### Claude Code finding 1\n\n**{headline}**", findings(run))
                 if detail:
                     self.assertIn(detail, findings(run))
                 report = run_home(home, "--agent", "claude", "--format", "json", **env)
@@ -213,6 +217,7 @@ class MissingHookScriptTests(ConfigCase):
                  "is missing, so the hook fails each time it runs.")
         self.assertEqual(first_title(run), title)
         self.assertEqual(run.stdout.count(title), 1)
+        self.assertIn(f"### Claude Code finding 1\n\n**{title}**", findings(run))
         self.assertIn("Hook 2 can block or change a matching tool call, or approve it without asking you.", findings(run))
 
     # Why: #1253
@@ -226,6 +231,7 @@ class MissingHookScriptTests(ConfigCase):
         title = "Hook 1 can block or change a matching tool call, or approve it without asking you."
         self.assertEqual(first_title(run), title)
         self.assertEqual(run.stdout.count(title), 1)
+        self.assertIn(f"### Claude Code finding 1\n\n**{title}**", findings(run))
         self.assertIn("\n**Hook 1 can run before Claude uses a tool.** "
                       "Claude Code blocks the matching call when this hook fails or times out.\n",
                       findings(run))

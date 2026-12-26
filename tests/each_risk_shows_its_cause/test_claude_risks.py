@@ -2,7 +2,7 @@ import json
 
 import re
 
-from tests.support import without_bold
+from tests.support import check_title_link, without_bold
 from tests.support import with_claude_finding_titles
 from tests.support import closing_line, ConfigCase, ReportRuns, agent_home, items, run_home, section, without_rule_links
 
@@ -27,7 +27,7 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
             phrase = (f"when a command starts with `{command}` and" if command else
                       "for a narrower set of `git` commands when")
             title = f"Bash can skip prompts {phrase} allow rule {number} applies."
-            self.assertIn(f"[{title}](#claude-code-finding-", overview)
+            check_title_link(self, overview + details, title)
             self.assertIn(title, details)
         path.write_text(json.dumps({"permissions": {"defaultMode": "default", "allow": rules[:1]}}),
                         encoding="utf-8")
@@ -48,7 +48,7 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
                 run = self.run_cli(*args)
                 self.assertEqual((run.returncode, run.stderr), (0, ""))
                 for title in titles:
-                    self.assertIn(f"[{title}](#claude-code-finding-", run.stdout)
+                    check_title_link(self, run.stdout, title)
                 self.assertNotIn("private-sub", run.stdout)
 
     # Why: #163, #1287, #1282, #1506
@@ -197,7 +197,7 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
                     first, _, rest = lead.partition(". ")
                     title = (first + "." if risk["rule"] == "network_access" else
                              "Bash can skip prompts for a narrower set of `git` commands when allow rule 1 applies.")
-                    self.assertIn(f"[{title}](#claude-code-finding-", overview)
+                    check_title_link(self, overview + details, title)
                     explanation = lead if risk["rule"] == "saved_approval" else rest
                     self.assertIn(f"{title} {explanation}", without_bold(details))
 
@@ -233,7 +233,7 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
                     target = "`~/.claude/settings.json`" if peer == shared else "`.claude/settings.json`"
                     title = (first + "." if risk["rule"] == "network_access" else
                              f"Bash can skip prompts for a narrower set of `git` commands when allow rule 1 in {target} applies.")
-                    self.assertIn(f"[{title}](#claude-code-finding-", overview)
+                    check_title_link(self, overview + details, title)
                     explanation = lead if risk["rule"] == "saved_approval" else rest
                     self.assertIn(f"{title} {explanation}", without_bold(details))
 
@@ -280,5 +280,5 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
                     overview, details = with_claude_finding_titles(markdown.stdout).split("## Claude Code findings", 1)
                     title = "Any Bash command can run without asking when allow rule 1 in `~/.claude/settings.json` applies."
                     tail = risk["explanation"]
-                    self.assertIn(f"[{title}](#claude-code-finding-", overview)
+                    check_title_link(self, overview + details, title)
                     self.assertIn(f"{title} {tail}".rstrip(), without_bold(details))

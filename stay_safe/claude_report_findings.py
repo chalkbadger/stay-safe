@@ -1,4 +1,5 @@
 import os
+import sys
 
 from . import claude, claude_startup
 from .claude import (
@@ -175,7 +176,7 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
     if rule in (PARENT_INSTRUCTION.id, GLOBAL_INSTRUCTIONS.id):
         advice = f"*What to do:* {risk['advice']}"
         if rule == GLOBAL_INSTRUCTIONS.id and change_reference:
-            advice += f"\n\n{change_reference}"
+            advice = f"*What to do:* Use {change_reference} {risk['_change_outcome']}"
         elif rule == GLOBAL_INSTRUCTIONS.id:
             settings = "$CLAUDE_CONFIG_DIR/settings.json" if os.environ.get("CLAUDE_CONFIG_DIR") else "~/.claude/settings.json"
             advice += (f"\n\n*Change it:* Edit `{settings}` and keep your existing rules."
@@ -375,7 +376,8 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
             elif risk["incidents"] == ["I64"]:
                 how = f"A user reported that {AUTO_MODE_DEPLOY}"
         if change_reference and rule != PROCESSES.id:
-            change, check = change_reference, None
+            what = f"Follow {change_reference}. {risk['_change_outcome']}"
+            change, check = None, None
         else:
             key = "deny" if rule == PROCESSES.id else "ask"
             change = f"*Change it:* Edit `permissions.{key}` in {path}. Keep any existing entries."
@@ -386,8 +388,10 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
         if risk.get("_managed_advice"):
             return title, lead, how, f"*What to do:* {risk['advice']}"
         path = sandbox_edit_path or path
-        change = (f"*Change it:* `sandbox` in {path}, or ask Claude Code: \"Edit {path} to set `sandbox.enabled` to "
-                  "`true` and `sandbox.allowUnsandboxedCommands` to `false`; show only what you change.\"")
+        change = f"*Change it:* Use {change_reference} in {path}."
+        platform = "In WSL2, " if sys.platform == "win32" else "With these settings, "
+        what = (f"{platform}the sandbox applies your `Read` deny rules to commands. Claude can't retry "
+                "outside it, and Claude Code stops when the sandbox can't start.")
         check = (f"*Check:* Look for `enabled` and `allowUnsandboxedCommands` under `sandbox` in {path}. "
                  "`.claude/settings.local.json`, `--settings` and managed settings can change them."
                  + (f" {risk['check']}" if "check" in risk else ""))

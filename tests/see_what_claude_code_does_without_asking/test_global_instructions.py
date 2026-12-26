@@ -54,8 +54,11 @@ class GlobalInstructions(ConfigCase):
                 details = section(with_claude_finding_titles(without_rule_links(render(report, "markdown"))), "Claude Code findings")
                 block, = [block for block in details.split("\n---\n") if f"Rule `{RULE}`" in block]
                 for words in ("settings-1:permissions.defaultMode", mode, PATH, "without asking", "later sessions",
-                              f"Add `Edit({PATH})` to `permissions.ask`", BASH_NOTE, "instructions-d00cc6"):
+                              BASH_NOTE, "instructions-d00cc6"):
                     self.assertIn(words, block)
+                step, = [line for line in section(render(report), "What to change").splitlines()
+                         if f"Add `Edit({PATH})` to `permissions.ask`" in line]
+                self.assertIn(f"[What to change step {step.split('.')[0]}](#what-to-change)", block)
 
     # Why: #955
     def test_default_accept_edits_and_plan_leave_the_warning_out(self):
@@ -86,8 +89,8 @@ class GlobalInstructions(ConfigCase):
                         self.assertIn(anchor, block)
                         number = block.split("### Claude Code finding ", 1)[1].splitlines()[0]
                         opening = section(rendered, "What Claude can do without asking you")
-                        self.assertIn(f"{number}. [Claude can rewrite `{PATH}` without asking in built-in auto mode.]"
-                                      f"(#claude-code-finding-{number})", opening)
+                        self.assertIn(f"{number}. [Rewrite global instructions](#claude-code-finding-{number})", opening)
+                        self.assertIn(f"**Claude can rewrite `{PATH}` without asking in built-in auto mode.**", block)
                         evidence = block
                     phrases = (PATH, "without asking", "built-in auto mode") if output == "json" else (PATH, "without asking")
                     for phrase in phrases:

@@ -1,3 +1,4 @@
+import re
 import json
 import subprocess
 import sys
@@ -84,6 +85,18 @@ class UnsandboxedReads(ConfigCase):
         self.assertEqual(len(found), 1, text)
         return found[0]
 
+    def sandbox_step(self, run, block):
+        step = re.search(r"\[What to change step (\d+)\]\(#what-to-change\)", block)[1]
+        number = re.search(r"### Claude Code finding (\d+)", block)[1]
+        change, = [line for line in section(run.stdout, "What to change").splitlines() if line.startswith(f"{step}. ")]
+        self.assertIn(f"#claude-code-finding-{number})", change)
+        self.assertIn("`sandbox.enabled` and `sandbox.failIfUnavailable` to `true` and "
+                      "`sandbox.allowUnsandboxedCommands` to `false`", change)
+        self.assertIn("list credential paths such as `~/.ssh` in `sandbox.filesystem.denyRead`", change)
+        self.assertIn("the sandbox applies your `Read` deny rules to commands", block)
+        self.assertIn("Claude can't retry outside it, and Claude Code stops when the sandbox can't start.", block)
+        return change
+
     # Why: #645
     def test_selected_reports_state_shared_mode_and_sandbox_conditions_once(self):
         cases = (
@@ -120,9 +133,9 @@ class UnsandboxedReads(ConfigCase):
         self.assertEqual(block.count("read your credentials"), 1)
         self.assertIn("`sandbox.enabled` and `sandbox.failIfUnavailable` to `true`", section(run.stdout, "What to change"))
         for words in ("`~/.ssh`", "`.env` files", SHELL_PATHS,
-                      "a local web server", "`sandbox.enabled` to `true`", "`sandbox.filesystem.denyRead`",
-                      "`sandbox.allowUnsandboxedCommands` to `false`", "`sandbox.failIfUnavailable` to `true`", "I59"):
+                      "a local web server", "I59"):
             self.assertIn(words, block)
+        self.sandbox_step(run, block)
         self.assertIn(f"*Rule `{RULE}` · setting `settings-1:permissions.defaultMode` = `auto`*", block)
         headline = ("This file selects auto mode, where a classifier, not you, approves Bash commands. "
                     "The Bash sandbox is off.")
@@ -139,7 +152,7 @@ class UnsandboxedReads(ConfigCase):
         on = {**AUTO, "sandbox": {"enabled": True}}
         run = self.scan(on)
         block = self.finding(run)
-        self.assertIn("`sandbox.allowUnsandboxedCommands` to `false`", block)
+        self.sandbox_step(run, block)
         self.assertNotIn("sandbox is off", block)
         self.assertIn(SANDBOX_RETRY, section(run.stdout, "What Claude can do without asking you"))
         for user, project in (({**AUTO, "sandbox": FULL}, None),
@@ -289,9 +302,7 @@ class UnsandboxedReads(ConfigCase):
                 block = self.finding(run)
                 self.assertIn(READ_TITLE, block)
                 self.assertIn(condition, section(run.stdout, "What Claude can do without asking you"))
-                for advice in ("`sandbox.enabled` to `true`", "`sandbox.filesystem.denyRead`",
-                               "`sandbox.allowUnsandboxedCommands` to `false`", "`sandbox.failIfUnavailable` to `true`"):
-                    self.assertIn(advice, block.split("*What to do:*", 1)[1].split("*Change it:*", 1)[0])
+                self.sandbox_step(run, block)
                 check = block.split("*Check:*", 1)[1]
                 self.assertIn("Auto is the built-in mode for eligible interactive terminal and VS Code sessions "
                               "from Claude Code 2.1.283.", check)
@@ -564,7 +575,8 @@ class UnsandboxedReads(ConfigCase):
                 block = self.finding(runs["markdown"])
                 self.assertEqual(block.count(WINDOWS), 1, block)
                 self.assertNotIn(WINDOWS, block.split("*What to do:*", 1)[1])
-                self.assertTrue(block.split("*What to do:* ", 1)[1].startswith("In WSL2, set `sandbox.enabled` to `true`"))
+                self.assertIn(". In WSL2, set `sandbox.enabled`", self.sandbox_step(runs["markdown"], block))
+                self.assertTrue(block.split("*What to do:* ", 1)[1].startswith("In WSL2, "))
                 risk, = [risk for risk in json.loads(runs["json"].stdout)["risks"] if risk["rule"] == RULE]
                 self.assertIn(f"{SHELL_PATHS} {WINDOWS}", risk["explanation"])
                 self.assertTrue(risk["advice"].startswith("In WSL2, set `sandbox.enabled` to `true`"), risk["advice"])
@@ -606,6 +618,8 @@ class UnsandboxedReads(ConfigCase):
                         self.assertEqual(mac[output].stdout, linux[output].stdout)
                     self.assertIn(SHELL_PATHS, mac[output].stdout)
                     self.assertNotIn("WSL2", mac[output].stdout)
-                    if output != "sarif":
+                    if output == "json":
                         self.assertIn(WHAT, mac[output].stdout)
+                    if output == "markdown":
+                        self.sandbox_step(mac[output], self.finding(mac[output]))
                     self.assertNotIn("native Windows", mac[output].stdout)

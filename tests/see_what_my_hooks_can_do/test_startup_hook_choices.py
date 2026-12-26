@@ -28,10 +28,11 @@ class StartupHookChoicesTests(ConfigCase):
     # Why: #565
     def test_the_overview_pairs_each_startup_purpose_with_its_hook_number(self):
         before = self.two_startup_hooks()[2]
-        overview = before.split("## Claude Code findings", 1)[0]
+        overview, details = before.split("## Claude Code findings", 1)
+        target, = re.findall(r"\[Attempt to run command hooks\]\(#claude-code-finding-(\d+)\)", overview)
         self.assertIn("on `SessionStart` (matcher group 1, hook 1, success-only placeholder in a POSIX shell) and on "
                       "`SessionStart` (matcher group 1, hook 2, working directory for Claude in a POSIX shell)",
-                      overview)
+                      details.split(f"### Claude Code finding {target}\n\n")[1].split("\n\n")[0])
 
     # Why: #565
     def test_undo_restores_only_the_removed_handler(self):
@@ -151,7 +152,8 @@ class StartupHookChoicesTests(ConfigCase):
                 report = self.report()
                 self.assertIn("On Windows without Git Bash", report)
                 self.assertIn("PowerShell", report)
-                self.assertIn("POSIX shell", report.split("## Claude Code findings", 1)[0])
+                self.assertIn("[Attempt to run command hooks](#claude-code-finding-1)", report)
+                self.assertIn("POSIX shell", report.split("### Claude Code finding 1\n\n")[1].split("\n\n")[0])
 
     # Why: #304
     def test_a_neighbor_requiring_its_own_advice_preserves_the_startup_decision(self):

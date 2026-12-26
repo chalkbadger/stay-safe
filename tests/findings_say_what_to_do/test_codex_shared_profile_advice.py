@@ -49,7 +49,7 @@ class SharedProfileAdviceTests(ConfigCase, ReportRuns):
         args = [arg for path in paths for arg in ('--config', str(path))]
         run = self.run_cli('--agent', 'codex', *args, '--format', 'markdown')
         self.assertEqual((run.returncode, run.stderr), (0, ''))
-        overview = run.stdout.split('**Fix first**\n\n', 1)[1].split('\n\n', 1)[0]
+        overview = run.stdout.split('**What to change**\n\n', 1)[1].split('\n\n', 1)[0]
         findings = items(section(run.stdout, 'Findings'))
 
         for index, path in enumerate(paths, 1):
@@ -61,7 +61,7 @@ class SharedProfileAdviceTests(ConfigCase, ReportRuns):
                 self.assertIn('`commands_without_prompts`', commands.rsplit('\n', 1)[-1])
                 number = re.search(r'^### Finding (\d+)$', sandbox, re.MULTILINE)[1]
                 target = f'](#finding-{number})'
-                summary, = [line for line in overview.splitlines() if f'{target} (`{source}`)' in line]
+                summary, = [line for line in overview.splitlines() if f"[Finding {number}{target}" in line and f"(`{source}`)" in line]
                 self.assertNotIn('`[permissions.credential-safe]`', summary)
                 recommendation = commands.split('*What to do:* ', 1)[1].split('\n\n', 1)[0]
                 self.assertIn(target, recommendation)

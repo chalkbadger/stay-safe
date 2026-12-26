@@ -1181,7 +1181,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
         group_markdown_launches, group_mcp_warnings, launch_source_links, launch_access_markdown, launch_markdown,
         launch_markdown_heading, launch_overview_note, local_setup_lines, made_by,
         mcp_server_tests_markdown, mcp_server_withholding_markdown, mcp_warning_details, ordered,
-        shared_launch_guidance, shares_numbered_launch_guidance, summary_line,
+        overview_label, shared_launch_guidance, shares_numbered_launch_guidance, summary_line, titled_lead,
     )
     files = {source: path for source, path in (files or {}).items() if path is not None}
     risks, mcp_warnings = group_mcp_warnings(ordered(report["risks"]))
@@ -1268,12 +1268,9 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
                        if shared_guidance and risk["rule"] == PROJECT_LAUNCH.id and not risk.get("_scheduled_launch")}
     shared = shared_guidance and shares_numbered_launch_guidance(risks)
     shared_fixes = shared_launches if len(shared_launches) > 1 else set()
-    compact_launch_numbers = compact_launches | shared_fixes
     change_lines, change_references = (
-        changes_markdown(report, risks, files, conditions, compact_launch_numbers)
+        changes_markdown(report, risks, files, conditions, compact_launches, shared_fixes)
         if risks else ([], {}))
-    if shared_fixes:
-        change_lines += [f"Use the shared [launch fix](#{finding_target(first_launch)}).", ""]
     sandbox_edit_source = report.get("_sandbox_edit_source")
     sandbox_edit_path = change_location(sandbox_edit_source, files) if sandbox_edit_source else None
     claude_launches = [number for number, risk in enumerate(risks, 1)
@@ -1390,6 +1387,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
             if risk is flags[-1]:
                 session += [evidence, ""]
             continue
+        lead = titled_lead(title, lead)
         titles.append(title)
         blocks.append("\n\n".join([
             f"### {HARNESS} finding {number}", *filter(None, (lead, evidence)),
@@ -1402,9 +1400,10 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
         else:
             summary.append((f"- [{HARNESS}](#{heading_id(heading)}) — not assessed.", "", ""))
     overview = []
-    title_counts = {}
-    for title in titles:
-        title_counts[title] = title_counts.get(title, 0) + 1
+    labels = [overview_label(risk, title, cloud=cloud) for risk, title in zip(risks, titles)]
+    label_counts = {}
+    for label in labels:
+        label_counts[label] = label_counts.get(label, 0) + 1
     invalid_program = any(risk["rule"] == "configured_program" and
                           any(record["invalid"] for record in report.get("_hooks", {}).get(risk["entry"], {}).get("handlers", []))
                           for risk in risks)
@@ -1428,11 +1427,11 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
             status = status.removeprefix(SETTINGS_MAY_NOT_LOAD).lstrip()
         status = f" {status}" if status else ""
         label = ""
-        if multiple_settings and number not in compact_launches | shared_launches and (title_counts[title] > 1 or re.search(r"\bThis file\b", title)):
+        if multiple_settings and number not in compact_launches | shared_launches and (label_counts[labels[number - 1]] > 1 or re.search(r"\bThis file\b", title)):
             source = risk["entry"].partition(":")[0]
             label = f" In `{files.get(source, source)}`."
         suffix = launch_overview_note(grouped_launches) if number == first_launch else ""
-        overview.append(f"{number}. [{title}](#{finding_target(number)}){label}{status}{suffix}")
+        overview.append(f"{number}. [{labels[number - 1]}](#{finding_target(number)}){label}{status}{suffix}")
     if risks:
         overview.append("")
         lines[after_counts:after_counts] = ["## What Claude can do without asking you", "",

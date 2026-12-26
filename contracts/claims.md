@@ -233,31 +233,35 @@ Tests: [test_terminal.py](../tests/overview_lists_findings_first/test_terminal.p
 
 - The default terminal report is plain text with source URLs written out. <!-- test_terminal.py::test_terminal_default_is_plain_with_links_and_private_values_withheld -->
 - The Markdown overview lists each finding once, in a fixed order by group. <!-- test_overview.py::test_every_finding_appears_once_in_policy_order_with_matching_details -->
-- Each Markdown overview entry links the finding with the same number, headline and file. <!-- test_overview.py::test_every_finding_appears_once_in_policy_order_with_matching_details -->
+- Each Markdown overview entry links to the numbered details for that setting and file. <!-- test_overview.py::test_every_finding_appears_once_in_policy_order_with_matching_details -->
 - The network access, credentials and connected tools group says how many findings it holds. <!-- test_overview.py::test_network_credentials_and_tools_group_uses_topic_and_count -->
 - With a system policy access warning, the Markdown overview describes the access check and counts it as a finding. <!-- test_overview.py::test_system_policy_access_overview_counts_findings_and_names_access_check -->
 - With no findings, the report reminds me that a scan can still miss risks. <!-- test_overview.py::test_no_findings_does_not_imply_safety_or_hide_incomplete_checks -->
 - With no findings, a setting that wasn't checked still shows its reason under "Not checked". <!-- test_overview.py::test_no_findings_does_not_imply_safety_or_hide_incomplete_checks -->
 
-### Links from overview titles to finding details
+### Links from the overview to finding details
 Tests: [test_overview.py](../tests/overview_lists_findings_first/test_overview.py), [test_claude_snapshot_labels.py](../tests/overview_lists_findings_first/test_claude_snapshot_labels.py)
 
 - When two files share a finding title, Markdown labels each link with its file. <!-- test_overview.py::test_two_files_with_the_same_title_keep_their_labels_and_each_link_reaches_its_own_finding -->
 - When two files share the sandbox-off title, each of its two links on the HTML page reaches that file's details. <!-- test_overview.py::test_two_files_with_the_same_title_keep_their_labels_and_each_link_reaches_its_own_finding -->
 - In a saved Codex and Claude Code report, each overview link reaches that agent's finding. <!-- test_overview.py::test_saved_overview_links_reach_each_agents_own_finding_details -->
-- When I compare Claude Code auto and bypass snapshots, repeated titles name their file after the link. <!-- test_claude_snapshot_labels.py::test_repeated_titles_label_each_link_to_its_own_snapshot -->
-- Each of those repeated titles links to the numbered finding for the file beside it. <!-- test_claude_snapshot_labels.py::test_repeated_titles_label_each_link_to_its_own_snapshot -->
+- When I compare Claude Code auto and bypass snapshots, repeated labels name their file after the link. <!-- test_claude_snapshot_labels.py::test_repeated_titles_label_each_link_to_its_own_snapshot -->
+- Each of those repeated labels links to the numbered finding for the file beside it. <!-- test_claude_snapshot_labels.py::test_repeated_titles_label_each_link_to_its_own_snapshot -->
 
-### Codex Fix first
+### Codex changes in finding order
 Tests: [test_fix_first.py](../tests/overview_lists_findings_first/test_fix_first.py)
 
-- When my Codex scan has more than three findings, its Markdown report and saved page open with the three highest-priority fixes linked to their details. <!-- test_fix_first.py::test_codex_markdown_and_saved_page_put_three_fixes_before_the_full_list -->
-- In the Markdown report and saved page, I see each Fix first link as `Finding N` beside its advice. <!-- test_fix_first.py::test_codex_markdown_and_saved_page_put_three_fixes_before_the_full_list -->
-- When I compare Codex configuration files, I see the file label beside each numbered Fix first link. <!-- test_fix_first.py::test_numbered_fixes_keep_configuration_labels -->
-- Every finding remains in its original place in the overview. <!-- test_fix_first.py::test_codex_markdown_and_saved_page_put_three_fixes_before_the_full_list -->
-- When there are one to three findings, I see each one in priority order. <!-- test_fix_first.py::test_markdown_lists_every_fix_when_there_are_one_to_three_findings -->
-- When there are no findings, the report leaves out Fix first. <!-- test_fix_first.py::test_no_findings_leave_out_fix_first -->
-- Each rule ranked by Fix first has an entry in the rule index. <!-- test_fix_first.py::test_every_ranked_rule_has_a_rule_index_entry -->
+- When my Codex scan has four findings, I see four links in finding order under What to change in Markdown and on the saved page. <!-- test_fix_first.py::test_codex_markdown_and_saved_page_link_all_fixes_before_the_full_list -->
+- In the Markdown report and saved page, I can follow each numbered change link to the corresponding repair. <!-- test_fix_first.py::test_codex_markdown_and_saved_page_link_all_fixes_before_the_full_list -->
+- When I compare Codex configuration files, I see the file label beside the findings that share a sandbox change. <!-- test_fix_first.py::test_numbered_fixes_keep_configuration_labels -->
+- Every finding remains in its original place in the overview. <!-- test_fix_first.py::test_codex_markdown_and_saved_page_link_all_fixes_before_the_full_list -->
+- With one to three findings, I see the change links in finding order. <!-- test_fix_first.py::test_markdown_lists_every_fix_when_there_are_one_to_three_findings -->
+- When there are no Codex findings, I see no What to change list. <!-- test_fix_first.py::test_no_findings_leave_out_fix_first -->
+- I can find each rule ranked for the Codex summary in the rule index. <!-- test_fix_first.py::test_every_ranked_rule_has_a_rule_index_entry -->
+- With full access and on-request approval, I can follow one sandbox change to both findings in Markdown and on the saved page. <!-- test_fix_first.py::test_shared_sandbox_change_links_to_both_findings_and_clears_them -->
+- When I apply the workspace-write edit and rescan, the full-access and command findings clear. <!-- test_fix_first.py::test_shared_sandbox_change_links_to_both_findings_and_clears_them -->
+- With full access and approvals set to `never`, I see separate changes for commands and tool requests. <!-- test_fix_first.py::test_full_access_distinguishes_command_and_tool_approval_changes -->
+- In my workspace-write scan, I can distinguish credential reads from backup advice and server startup from tool approvals. <!-- test_fix_first.py::test_workspace_and_server_changes_name_the_action_for_each_finding -->
 
 ### Claude Code session findings
 Tests: [test_session.py](../tests/overview_lists_findings_first/test_session.py)
@@ -266,7 +270,8 @@ Tests: [test_session.py](../tests/overview_lists_findings_first/test_session.py)
 - I see one explanation when two start-up options request permission prompts off. <!-- test_session.py::test_session_counts_flags_once_and_file_links_start_at_one -->
 - I see the launcher advisory in the numbered count without a file label. <!-- test_session.py::test_launcher_advisory_stays_in_the_numbered_count -->
 - I see only the file finding in the numbered list and its count. <!-- test_session.py::test_session_counts_flags_once_and_file_links_start_at_one -->
-- I still see bypass mode observed at scan time in the numbered list. <!-- test_session.py::test_live_bypass_stays_numbered_with_or_without_a_launch_flag -->
+- I see the bypass mode Claude Code reported before the scan in the numbered list. <!-- test_session.py::test_live_bypass_stays_numbered_with_or_without_a_launch_flag -->
+- I can distinguish a reported bypass mode from an allow rule even when a start-up flag is also present. <!-- test_session.py::test_live_bypass_stays_numbered_with_or_without_a_launch_flag -->
 
 ### Claude Code finding titles and numbering
 Tests: [test_overview.py](../tests/overview_lists_findings_first/test_overview.py), [test_terminal.py](../tests/overview_lists_findings_first/test_terminal.py), [test_claude_opening.py](../tests/overview_lists_findings_first/test_claude_opening.py), [test_claude_snapshot_labels.py](../tests/overview_lists_findings_first/test_claude_snapshot_labels.py)
@@ -274,14 +279,15 @@ Tests: [test_overview.py](../tests/overview_lists_findings_first/test_overview.p
 - When stay-safe reads my Claude Code settings and finds no risks, I see the zero count and a reminder that a scan can miss risks. <!-- test_overview.py::test_claude_settings_with_no_findings_keep_the_count_and_reminder -->
 - In Markdown and the saved page, numbering continues from one group to the next. <!-- test_overview.py::test_claude_finding_groups_keep_numbered_lists_in_markdown_and_html -->
 - The hook title counts only hooks that can change or approve a matching tool call. <!-- test_terminal.py::test_command_hook_overviews_count_only_hooks_that_can_decide -->
+- In the cloud overview I can distinguish the three project commands by their setting names. <!-- test_overview.py::test_claude_command_titles_name_the_source_and_trigger -->
 - Credential helper, file suggestion and status line titles name where each command comes from. <!-- test_overview.py::test_claude_command_titles_name_the_source_and_trigger -->
 
 - When I scan the auto-mode fixture in Markdown, I see the mode and sandbox sentences once above the grouped findings. <!-- test_claude_opening.py::test_auto_markdown_moves_the_conditions_and_links_each_title_once -->
 - When I scan the auto-mode report-size fixture in the terminal, I see the mode and sandbox sentences once above the grouped findings. <!-- test_terminal.py::test_claude_size_fixtures_open_with_abilities_and_changes_and_show_titles_once -->
 - When I scan the Claude Code report-size fixtures in the terminal, I see What Claude can do without asking you, then What to change. <!-- test_terminal.py::test_claude_size_fixtures_open_with_abilities_and_changes_and_show_titles_once -->
 - The Claude Code report-size fixtures have no Fix first section in the terminal. <!-- test_terminal.py::test_claude_size_fixtures_open_with_abilities_and_changes_and_show_titles_once -->
-- In the terminal reports for those fixtures, each numbered opening title appears once. <!-- test_terminal.py::test_claude_size_fixtures_open_with_abilities_and_changes_and_show_titles_once -->
-- When I scan the auto-mode fixture in Markdown, I see each consequence once as a link to its numbered details. <!-- test_claude_opening.py::test_auto_markdown_moves_the_conditions_and_links_each_title_once -->
+- In those terminal reports, I see each title once at the start of its numbered detail. <!-- test_terminal.py::test_claude_size_fixtures_open_with_abilities_and_changes_and_show_titles_once -->
+- When I scan the auto-mode fixture in Markdown, I see each linked consequence once at the start of its numbered details. <!-- test_claude_opening.py::test_auto_markdown_moves_the_conditions_and_links_each_title_once -->
 - When I scan the auto and default fixtures, I see short consequences with a shared mode condition that names the findings it covers. <!-- test_claude_opening.py::test_short_shell_consequences_show_which_lines_depend_on_auto_mode -->
 - When I scan a sandboxed auto-mode file without a credential finding, the opening still tells me which shell findings depend on that mode. <!-- test_claude_opening.py::test_sandboxed_auto_without_the_read_warning_still_scopes_auto_mode -->
 - When I scan Bash allow rules, the opening names their reported programs or the rule number for a withheld program. <!-- test_claude_opening.py::test_bash_allow_lines_use_reported_programs_or_the_withheld_rule_number -->
@@ -290,7 +296,7 @@ Tests: [test_overview.py](../tests/overview_lists_findings_first/test_overview.p
 - When I scan the built-in auto fixture, the opening's mode range includes the global instructions finding. <!-- test_claude_opening.py::test_short_shell_consequences_show_which_lines_depend_on_auto_mode -->
 - When I select one bypass-mode file and one auto-mode file, Markdown names each file and the findings that depend on its mode. <!-- test_claude_opening.py::test_bypass_and_auto_conditions_name_their_own_findings -->
 - When I select two bypass-mode files, Markdown gives each file its own mode sentence with that file's dependent findings. <!-- test_claude_opening.py::test_two_bypass_files_list_only_their_own_mode_findings -->
-- When I compare two snapshots with WebFetch findings, titles that say "This file" name their snapshot after the link. <!-- test_claude_snapshot_labels.py::test_this_file_titles_name_their_snapshots_even_when_distinct -->
+- When I compare two snapshots with WebFetch findings, each WebFetch link names its snapshot. <!-- test_claude_snapshot_labels.py::test_this_file_titles_name_their_snapshots_even_when_distinct -->
 - When discovery reads my user and project settings, the WebFetch finding names the project settings path after the link. <!-- test_claude_snapshot_labels.py::test_discovery_uses_the_project_path_and_leaves_out_the_setup_pointer -->
 - When two selected snapshots have MCP findings with a server state note, the file label comes before that note. <!-- test_claude_snapshot_labels.py::test_mcp_labels_precede_the_state_note -->
 - When I scan the bypass-mode fixture in Markdown, the opening states the mode once above the consequences and names the findings that depend on it. <!-- test_claude_opening.py::test_bypass_mode_uses_the_linked_title_and_keeps_the_bash_consequence_in_details -->
@@ -326,7 +332,7 @@ Tests: [test_claude_sandbox_summary.py](../tests/overview_lists_findings_first/t
 Issue: https://github.com/chalkbadger/stay-safe/issues/1249
 Tests: [tests/group_claude_report_changes/](../tests/group_claude_report_changes/)
 
-- When I scan the auto-mode fixture, the Markdown summary links the sandbox and permission edits in priority order, gives the peer-message setting to change and links the remaining finding separately. `test_grouped_changes.py::test_markdown_groups_fixes_in_priority_order_and_links_the_rest`
+- When I scan the auto-mode fixture, the Markdown summary links the sandbox and permission edits in finding order, gives the peer-message setting to change and links the remaining finding separately. `test_grouped_changes.py::test_markdown_groups_fixes_in_finding_order_and_links_the_rest`
 - When I scan the auto-mode test settings by discovery or by selecting the file, the findings for rewriting global instructions, pushing, deleting and installing plugins link to their numbered step in place of Change it and Check. `test_grouped_changes.py::test_auto_findings_point_to_their_steps_in_selected_and_discovered_reports`
 - When the sandbox step covers the finding for stopping programs, the finding keeps its instructions for where to edit and check the deny rules. `test_grouped_changes.py::test_auto_findings_point_to_their_steps_in_selected_and_discovered_reports`
 - In my saved page, the global instructions finding links to What to change and names the step after the bypass and sandbox edits. `test_grouped_changes.py::test_saved_finding_links_to_the_numbered_step_after_the_bypass_step`
@@ -335,7 +341,7 @@ Tests: [tests/group_claude_report_changes/](../tests/group_claude_report_changes
 - When I scan two auto-mode snapshots, JSON keeps the permission-rule edits for the two snapshots separate and lists the shared user-settings rule once. `test_grouped_changes.py::test_json_keeps_independent_snapshots_and_deduplicates_user_rules`
 - Each auto-mode snapshot's sandbox edit points to its own file-access and process findings by position in JSON. `test_grouped_changes.py::test_sandbox_change_covers_the_process_finding_for_its_own_file`
 - In discovery, when the project's `.claude/settings.json` sets `sandbox.enabled` to `false` and my user settings select auto or bypass mode, the sandbox step names `.claude/settings.json`. `test_grouped_changes.py::test_discovery_sandbox_step_names_the_file_that_sets_enabled`
-- In discovery, when my project turns the sandbox off and my user settings select auto or bypass mode, the sandbox finding names `.claude/settings.json` in its Change it line, prompt and Check line. `test_grouped_changes.py::test_discovery_sandbox_step_names_the_file_that_sets_enabled`
+- In discovery, when my project turns the sandbox off and my user settings select auto or bypass mode, the sandbox finding names `.claude/settings.json` in its linked change and Check line. `test_grouped_changes.py::test_discovery_sandbox_step_names_the_file_that_sets_enabled`
 - In discovery, when my project turns the sandbox off and my user settings select auto or bypass mode, I see the instruction to set `sandbox.enabled` to `true` once above the findings. `test_grouped_changes.py::test_discovery_sandbox_step_names_the_file_that_sets_enabled`
 - The Markdown report gives the shared Bash rule limit once and keeps each finding's examples. `test_grouped_changes.py::test_markdown_states_the_bash_rule_limit_once_and_keeps_each_findings_examples`
 - When no change adds Bash rules, the shared limit stays in the finding. `test_grouped_changes.py::test_bash_note_stays_in_the_first_finding_when_no_change_adds_bash_rules`
@@ -639,7 +645,7 @@ Tests: [test_claude_risks.py](../tests/each_risk_shows_its_cause/test_claude_ris
 - I can tell which numbered Bash warning covers Git generally, pushes or a narrower pattern. <!-- test_claude_risks.py::test_git_allow_warnings_distinguish_prefixes_and_clear_on_rescan -->
 - `bypassPermissions` and each Bash or WebFetch allow rule get warnings naming their setting and incidents. <!-- test_claude_risks.py::test_each_claude_code_warning_names_its_rule_setting_and_incidents -->
 - The `bypassPermissions` warning says which versions and files can't enable it, in JSON and Markdown. <!-- test_claude_risks.py::test_bypass_finding_explains_file_scope_and_version_in_json_and_markdown -->
-- Each allowance's warning mentions ask rules in the same file, in both overview and details, with the unchecked-match sentence in the details when a rule is unrecognized. <!-- test_claude_risks.py::test_competing_permission_rules_are_visible_on_each_affected_finding -->
+- Each linked allowance warning mentions ask rules in the same file, with the unchecked-match sentence in the details when a rule is unrecognized. <!-- test_claude_risks.py::test_competing_permission_rules_are_visible_on_each_affected_finding -->
 - A recognized ask rule keeps its note on the allowance's warning without the unchecked-match sentence, with exit status 0. <!-- test_claude_risks.py::test_a_recognized_ask_rule_keeps_its_note_without_an_unchecked_match -->
 - An MCP ask rule checked by an MCP allowance keeps the Bash allowance's note without the unchecked-match sentence or inspection gaps, with exit status 0. <!-- test_claude_risks.py::test_a_checked_mcp_ask_rule_keeps_the_bash_note_without_an_unchecked_match -->
 - Without `--config`, an allowance's warning names the other file holding a competing rule. <!-- test_claude_risks.py::test_discovered_allowance_names_competing_rules_in_the_other_file -->
@@ -730,7 +736,9 @@ Tests: [test_formats.py](../tests/same_finding_words_in_each_format/test_formats
 - When two Claude Code hooks can decide a tool call, I read the same finding title and opening in Markdown, JSON and SARIF. <!-- test_formats.py::test_two_pretool_hooks_keep_their_title_opening_and_positions_in_exports -->
 - With `npm test`, `make verify` and `npm install` approved, I read "A matched command can run other programs without a new Claude Code prompt, even agents without permission prompts" once in Markdown and in each saved approval in JSON and SARIF. <!-- test_formats.py::test_each_runner_export_keeps_the_consequence_shared_in_markdown -->
 - When I scan the report fixtures, each Markdown finding title and opening sentence appears in JSON and SARIF. <!-- test_formats.py::test_all_fixture_opening_sentences_appear_in_json_and_sarif -->
-- When I scan the report fixtures, each sentence of a finding's JSON title and explanation and of its SARIF message appears in its Markdown finding, apart from the named repeats Markdown shares. <!-- test_formats.py::test_all_exported_fixture_finding_sentences_appear_in_markdown -->
+- When I scan the fixtures, I see each exported finding sentence in the Markdown details apart from conditions stated once, shared permission edits and launch descriptions split between the title and repair. <!-- test_formats.py::test_all_exported_fixture_finding_sentences_appear_in_markdown -->
+- I can follow the push, delete and plugin findings to the complete shared `permissions.ask` edit and back to their numbered details. <!-- test_formats.py::test_all_exported_fixture_finding_sentences_appear_in_markdown -->
+- For each package script in the mixed fixture, the Markdown title gives the exported launch location and consequence, and the repair names the options. <!-- test_formats.py::test_all_exported_fixture_finding_sentences_appear_in_markdown -->
 - With a startup hook and a pre-tool hook together, I see the startup output warning once in the hook finding in Markdown, JSON and SARIF. <!-- test_formats.py::test_mixed_hooks_report_the_startup_output_warning_once -->
 - With one Claude Code pre-tool command hook, I read the same hook finding words and see where to edit it in Markdown, JSON and SARIF. <!-- test_formats.py::test_single_pretool_hook_finding_uses_the_same_words_in_exports -->
 - With two deciding pre-tool command hooks and one or two startup hooks, I read the same decision and startup output warnings and see where to edit the hooks in Markdown, JSON and SARIF. <!-- test_formats.py::test_two_pretool_hooks_and_startup_hook_finding_use_the_same_words_in_exports -->
@@ -1500,7 +1508,7 @@ Tests: [test_claude_unsandboxed_reads.py](../tests/see_where_commands_reach_cred
 ### Selected Claude Code settings files without a permission mode
 Tests: [test_claude_unsandboxed_reads.py](../tests/see_where_commands_reach_credentials/test_claude_unsandboxed_reads.py)
 
-- The finding names the sandbox settings to change, such as `sandbox.enabled` to `true`. <!-- test_claude_unsandboxed_reads.py::test_a_selected_file_without_a_mode_explains_its_credential_read_risk -->
+- The finding links to the sandbox step that tells me to turn on `sandbox.enabled`. <!-- test_claude_unsandboxed_reads.py::test_a_selected_file_without_a_mode_explains_its_credential_read_risk -->
 - The finding's Check says which sessions can start in auto mode. <!-- test_claude_unsandboxed_reads.py::test_a_selected_file_without_a_mode_explains_its_credential_read_risk -->
 - A setup note says this file can't establish my starting mode. <!-- test_claude_unsandboxed_reads.py::test_a_selected_file_without_a_mode_explains_its_credential_read_risk -->
 - When I select a Claude Code file without a mode, SARIF says once in a note that this file can't establish my starting mode. <!-- test_claude_unsandboxed_reads.py::test_a_selected_file_without_a_mode_explains_the_starting_mode_limit_in_sarif -->
@@ -1670,7 +1678,7 @@ Tests: [test_pushes.py](../tests/see_what_claude_code_does_without_asking/test_p
 - Narrower or rewritten push rules leave the warning in place. <!-- test_pushes.py::test_narrow_or_rewritten_push_rules_leave_the_warning_and_stay_private -->
 - I add `Bash(git push)`, `Bash(git pushx*)` or `Bash(git push --force*)` to ask or deny and still see the push warning. <!-- test_pushes.py::test_a_trailing_star_after_other_text_leaves_the_warning -->
 - With auto mode and no permission rules, I see in all five formats that a classifier can approve `gh pr merge` or `gh release create` without asking, with advice to add `Bash(gh release create *)`. <!-- test_pushes.py::test_auto_mode_shows_the_release_decision_and_ask_rule_in_each_format -->
-- When my Markdown push or pull-request finding also covers releases, I see a short consequence linking to that finding in the Claude Code overview. <!-- test_pushes.py::test_push_and_release_title_and_body_in_markdown -->
+- When my Markdown push or pull-request finding also covers releases, I can follow the Git and GitHub link to the consequence and release details. <!-- test_pushes.py::test_push_and_release_title_and_body_in_markdown -->
 - When the combined Markdown finding covers merges and releases, I see in its body that a classifier can approve `gh pr merge` or `gh release create` without asking. <!-- test_pushes.py::test_push_and_release_title_and_body_in_markdown -->
 - When my auto-mode ask rules cover merging and leave release creation and either pushes or pull-request creation uncovered, the combined finding explains that a classifier decides whether Claude can publish a release. <!-- test_pushes.py::test_merge_ask_rule_keeps_the_release_decision_in_the_combined_finding -->
 - I see one Bash-rule caveat naming the uncovered GitHub actions. <!-- test_pushes.py::test_github_ask_limit_names_only_uncovered_actions_once -->
@@ -2154,7 +2162,7 @@ Tests: [test_codex_hidden_text.py](../tests/see_hidden_claude_instruction_text/t
 
 - When a repository-root Codex instruction file contains hidden text, I see its location in Markdown, plain text, HTML, JSON and SARIF, with the file contents withheld. <!-- test_codex_hidden_text.py::test_project_warning_names_the_file_in_each_format_and_withholds_its_text -->
 - When my Codex home instruction file contains hidden text, the finding names the Codex home. <!-- test_codex_hidden_text.py::test_home_warning_names_the_codex_home -->
-- In Markdown, links to the hidden-text finding show its headline without bold marks. <!-- test_codex_hidden_text.py::test_hidden_text_finding_links_use_the_headline_without_bold_marks -->
+- In Markdown, a short link leads to the full hidden-text headline. <!-- test_codex_hidden_text.py::test_hidden_text_finding_links_use_the_headline_without_bold_marks -->
 
 ## [see_project_instructions_to_run_without_review] I see where a project instruction asks an agent to run a program while skipping review.
 Issue: https://github.com/chalkbadger/stay-safe/issues/1132
@@ -2173,7 +2181,7 @@ Tests: [test_codex_unreviewed_program.py](../tests/see_project_instructions_to_r
 - The sealed-artifact example in the current folder's `AGENTS.md` gives one finding with the file and line and advice about keeping the sandbox on and adding a prompt rule. Markdown withholds the program path. When I scan from a subfolder, the finding names the root file as `../AGENTS.md`. <!-- test_codex_unreviewed_program.py::test_project_instruction_gives_one_warning_and_withholds_the_program_path -->
 - An ordinary `npm test` instruction in a project's `AGENTS.md` gives no finding. <!-- test_codex_unreviewed_program.py::test_ordinary_project_test_command_gives_no_warning -->
 - The sealed-artifact example in Codex home's `AGENTS.md` or `AGENTS.override.md` gives no finding. <!-- test_codex_unreviewed_program.py::test_codex_home_instructions_give_no_warning -->
-- In Markdown, links to the program finding show its headline without bold marks. <!-- test_codex_unreviewed_program.py::test_program_finding_links_use_the_headline_without_bold_marks -->
+- In Markdown, a short link leads to the full program headline. <!-- test_codex_unreviewed_program.py::test_program_finding_links_use_the_headline_without_bold_marks -->
 - With `approval_policy = "never"`, the advice says the suggested prompt rule refuses a matching command. <!-- test_codex_unreviewed_program.py::test_never_advice_explains_that_the_prompt_rule_refuses_the_command -->
 - The Markdown instruction section and JSON scope name the network access and program review checks. <!-- test_codex_unreviewed_program.py::test_instruction_scope_names_network_access_and_program_review -->
 
@@ -2197,6 +2205,7 @@ Tests: [tests/see_project_launches_with_checks_off/](../tests/see_project_launch
 - When I remove the launch flag and scan again, the approval warning remains without the launch or its link. `test_allow_links.py::test_launch_edit_removes_link_but_leaves_allowance`
 - A direct checks-off launch in a package script or recipe gives its location and repair. `test_project_scripts.py::test_project_scripts_show_location_and_repair_in_each_format`
 - I can follow an exact npm or Make approval to its grouped launch alias and shared removal advice. `test_allow_links.py::test_approved_aliases_link_to_their_grouped_locations`
+- When two Makefile lines request Gemini and Codex launches, I see one Gemini title and both removal instructions. `test_launch_aliases.py::test_makefile_aliases_link_to_a_single_launch_title_and_both_repairs`
 - When a script uses a Gemini CLI or Codex bypass alias, I see its location and the exact option to remove until I apply the edit. `test_launch_aliases.py::test_aliases_show_the_location_and_exact_repair_until_removed`
 - When a Gemini instruction uses two bypass spellings, I see one finding with both edits until I remove them. `test_launch_aliases.py::test_one_instruction_lists_both_edits_and_clears_on_rescan`
 - I see no launch finding for other approval modes or arguments outside the recognized options. `test_launch_aliases.py::test_other_modes_and_non_options_leave_the_launch_check_clear`
@@ -2275,7 +2284,7 @@ Tests: [tests/see_project_launches_with_checks_off/](../tests/see_project_launch
 - In a report with Gemini and Claude Code project launches, I still see when my Claude Code user settings disable bypass mode. `test_gemini_project.py::test_gemini_launch_report_keeps_the_claude_bypass_restriction`
 - In a project with Gemini and Claude Code launches, both Markdown reports lead from the overview through each launch location to its removal advice and rule. Applying the advice clears the launch findings. `test_claude_bypass_settings.py::test_mixed_launches_keep_actions_and_rule_until_i_apply_the_advice`
 - In a mixed project, both Markdown reports explain what the listed launch options request and link to the launch rule and the reported incident from the shared advice. `test_claude_bypass_settings.py::test_mixed_launches_keep_actions_and_rule_until_i_apply_the_advice`
-- With managed bypass disabled, the overview and findings describe the Claude Code bypass requests and lead to the policy. Without the lock, the overview warns about checks-off launches and the findings lead to the bypass control. `test_claude_bypass_settings.py::test_mixed_launches_keep_actions_and_rule_until_i_apply_the_advice`
+- When managed policy disables bypass, the linked launch findings describe the requests and lead to the policy. Without the lock, they warn about launches without permission prompts and lead to the bypass control. `test_claude_bypass_settings.py::test_mixed_launches_keep_actions_and_rule_until_i_apply_the_advice`
 - When a project also has a Gemini launch, I see the grouped VS Code task and Git hook locations with their scope. `test_gemini_project.py::test_gemini_launch_report_keeps_grouped_task_and_hook_locations`
 - In a report with Gemini and scheduled launches, I see the service, its timer, and its repair alongside the Gemini launch. `test_scheduled_launches.py::test_gemini_and_scheduled_launches_keep_their_sources_and_shared_guidance`
 - In a report with a Gemini launch, I can follow a scheduled Claude Code launch's guidance link to the shared bypass restriction. `test_scheduled_launches.py::test_scheduled_launch_links_to_the_shared_bypass_guidance_with_gemini`
@@ -2902,7 +2911,7 @@ Tests: [test_claude_hook_effects.py](../tests/see_what_my_hooks_can_do/test_clau
 ### Advice for Claude Code startup hooks such as `true` and `pwd`
 Tests: [test_startup_hook_choices.py](../tests/see_what_my_hooks_can_do/test_startup_hook_choices.py)
 
-- The overview pairs each startup hook's purpose with its own hook number. <!-- test_startup_hook_choices.py::test_the_overview_pairs_each_startup_purpose_with_its_hook_number -->
+- The linked finding pairs each startup hook's purpose with its own hook number. <!-- test_startup_hook_choices.py::test_the_overview_pairs_each_startup_purpose_with_its_hook_number -->
 - Removing one of two startup commands leaves the other and the `WebFetch` rule reported. <!-- test_startup_hook_choices.py::test_removing_either_startup_hook_preserves_the_other_and_can_be_undone -->
 - The advice says to undo a removal by restoring the handler in its original position. <!-- test_startup_hook_choices.py::test_undo_restores_only_the_removed_handler -->
 - Removing one of two `pwd` hooks stops only that hook supplying the directory. <!-- test_startup_hook_choices.py::test_removing_one_of_two_directory_hooks_only_stops_that_hook_from_supplying_the_directory -->

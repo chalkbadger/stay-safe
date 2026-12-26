@@ -32,7 +32,7 @@ class EnvironmentInheritanceTests(ConfigCase):
                 self.assertEqual(len(blocks), len(titles))
                 for number, (block, title) in enumerate(zip(blocks, titles), 1):
                     label = f" (`config-{number}`)" if len(paths) > 1 else ""
-                    self.assertIn(f"{number}. [{title}](#finding-{number}){label}\n", overview)
+                    self.assertIn(f"{number}. [Inherited environment variables](#finding-{number}){label}\n", overview)
                     self.assertTrue(block.startswith(f"**{title}** {TOKEN_EXAMPLE}"), block)
                     self.assertIn(f"`config-{number}:shell_environment_policy`", block)
                 self.assertEqual(markdown.count("GITHUB_TOKEN"), len(titles))

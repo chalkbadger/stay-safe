@@ -118,16 +118,21 @@ def auto_mode_scope(text, sentence, suffix=""):
     return numbers
 
 
+def check_title_link(test, report, title, *, codex=False):
+    heading = "Finding" if codex else "Claude Code finding"
+    anchor = heading.lower().replace(" ", "-")
+    number, = re.findall(rf"(?m)^### {heading} (\d+)\n\n\*\*{re.escape(title)}\*\*", report)
+    label, = re.findall(rf"(?m)^{number}\. \[(.+?)\]\(#{anchor}-{number}\)", report)
+    test.assertNotIn("**", label)
+    test.assertNotEqual(label, title)
+    test.assertEqual(report.count(f"**{title}**"), 1)
+
+
 def with_claude_finding_titles(report):
-    before, separator, findings = report.partition("\n## Claude Code findings\n")
-    opening = before.partition("\n## What Claude can do without asking you\n")[2]
-    opening = opening.partition("\n## What to change\n")[0]
-    titles = dict(re.findall(r"(?m)^(\d+)\. \[(.*)\]\(#claude-code-finding-\1\)", opening))
-    return before + separator + re.sub(
-        r"(?m)^(### Claude Code finding (\d+)\n\n)",
-        lambda match: match[1] + (f"**{titles[match[2]]}** " if match[2] in titles else ""),
-        findings,
-    )
+    for detail in re.split(r"(?m)^### Claude Code finding \d+\n\n", report)[1:]:
+        if not detail.startswith("**"):
+            raise AssertionError("Expected a title at the start of the Claude Code finding")
+    return report
 
 
 def without_bold(text):

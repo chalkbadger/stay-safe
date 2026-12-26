@@ -96,16 +96,15 @@ class Pushes(ConfigCase):
                 report = self.selected({"permissions": {"ask": rules}})
                 markdown = render(report, "markdown")
                 title = f"Claude can {push_text}."
-                titles = re.findall(r"^\d+\. \[(Claude can (?:push|open pull requests or try merging them).*?)\]"
-                                    r"\(#claude-code-finding-\d+\)", markdown, re.MULTILINE)
-                self.assertEqual(titles, [title])
+                number, = re.findall(r"^(\d+)\. \[Git and GitHub commands\]\(#claude-code-finding-\1\)", markdown, re.M)
+                self.assertIn(f"### Claude Code finding {number}\n\n**{title}**", markdown)
                 self.assertEqual(markdown.count(title), 1)
                 push = "push"
                 consequence = ("open pull requests" if rules == [PUSH_COVERING[0]] else
                                push if rules == [PR_COVERING[0]] else f"{push} and open pull requests")
                 lead = (f"Claude can {consequence} in your working repository without asking. "
                         f"{MERGE_AND_RELEASE_DECISION} Merging changes the shared branch.")
-                self.assertIn(f"\n{lead} A push or a pull request publishes commits where others can "
+                self.assertIn(f"\n**{title}** {lead} A push or a pull request publishes commits where others can "
                               "pull, review, merge or deploy them before you've seen them.\n", markdown)
 
     # Why: #1056, #1345
@@ -120,8 +119,8 @@ class Pushes(ConfigCase):
         self.assertNotIn(ASK, risk["advice"])
         self.assertNotIn(PR_ASK, risk["advice"])
         markdown = render(report, "markdown")
-        self.assertIn("[Claude can publish a release if the classifier approves.](#claude-code-finding-", markdown)
-        self.assertIn("\nPublishing a release puts it in front of other people.\n", markdown)
+        self.assertIn("[Git and GitHub commands](#claude-code-finding-", markdown)
+        self.assertIn("\n**Claude can publish a release if the classifier approves.** Publishing a release puts it in front of other people.\n", markdown)
 
     # Why: #1217
     def test_release_only_finding_omits_push_and_pull_request_history(self):
@@ -231,8 +230,14 @@ class Pushes(ConfigCase):
         block, = [block for block in blocks if f"Rule `{RULE}`" in block]
         number = re.search(r"### Claude Code finding (\d+)", block)[1]
         title = re.search(rf"(?m)^{number}\. \[(.*)\]\(#claude-code-finding-{number}\)", run.stdout)[1]
-        self.assertIn("any branch (including the default branch)", title)
-        for words in ("without asking", "Bash(git push *)", "Bash(gh pr create *)", "permissions.ask",
+        self.assertEqual(title, "Git and GitHub commands")
+        self.assertIn("any branch (including the default branch)", block)
+        step, = [line for line in section(run.stdout, "What to change").splitlines() if "Bash(git push *)" in line]
+        self.assertIn(f"#claude-code-finding-{number})", step)
+        self.assertIn("Bash(gh pr create *)", step)
+        self.assertIn("permissions.ask", step)
+        self.assertIn(f"[What to change step {step.split('.')[0]}](#what-to-change)", block)
+        for words in ("without asking",
                       "A push written another way",
                       "I67", "I64", "settings-1:permissions.defaultMode"):
             self.assertIn(words, block)

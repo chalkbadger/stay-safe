@@ -342,7 +342,8 @@ class WormHookTests(ConfigCase):
         self.assertFalse([path for path in record["opened"] if ".github" in path or "setup" in path], record["opened"])
         shown, _ = self.scan(home, folder)
         self.assertIn(KEEP_OFF.format(".github/setup.js"), shown.stdout)
-        self.assertIn("**Known worm commands**\n\n1. [" + I69_MATCH.partition(". ")[0] + ".", shown.stdout)
+        self.assertRegex(shown.stdout, r"\*\*Known worm commands\*\*\n\n1\. \[.+\]\(#claude-code-finding-1\)")
+        self.assertIn("### Claude Code finding 1\n\n**" + I69_MATCH.partition(". ")[0] + ".**", shown.stdout)
         self.assertIn("`git log -p -- .claude/ .github/setup.js .vscode/`", shown.stdout)
 
     # Why: #497
