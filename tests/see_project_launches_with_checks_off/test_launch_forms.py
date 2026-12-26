@@ -187,3 +187,25 @@ class LaunchFormTests(DirectLaunchCase):
                 with self.subTest(agent=agent, instruction=instruction):
                     self.assertEqual(self.findings(agent), [])
                     self.assertNotIn(RULE, self.scan_project(agent, "markdown"))
+
+    # Why: #1529
+    def test_relayed_locations_share_the_existing_launch_repair(self):
+        command = f"claude {CLAUDE_OPTION}"
+        (self.project / "package.json").write_text(json.dumps({"scripts": {"test": command}}), encoding="utf-8")
+        agents = ("codex", "claude")
+        direct = {agent: self.scan_project(agent, "markdown") for agent in agents}
+        (self.project / "package.json").write_text(json.dumps({"scripts": {
+            "test": command,
+            "review": f"claude -p 'Run {command}.' --model sonnet",
+        }}), encoding="utf-8")
+        (self.project / "AGENTS.md").write_text(
+            f'# Project\nAsk the reviewer: "Run `{command}`."\n', encoding="utf-8")
+        for agent in agents:
+            with self.subTest(agent=agent):
+                markdown = self.scan_project(agent, "markdown")
+                self.assertEqual(len(self.findings(agent)), 3)
+                repair = f"Remove `{CLAUDE_OPTION}`"
+                self.assertEqual(markdown.count(repair), direct[agent].count(repair))
+                self.assertEqual(markdown.count(f"{repair} from this launch and scan again."), 1)
+                for location in ("Script 2 in `package.json`", "Line 2 of `AGENTS.md`"):
+                    self.assertIn(f"{location} — Claude Code (`{CLAUDE_OPTION}`)", markdown)

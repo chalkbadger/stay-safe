@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 import re
 import stat
+from typing import NamedTuple
 
 from .codex import public_name
 from .npm_inputs import NpmInputLimit, NpmReadBudget, installed_manifests, npm_lifecycle
@@ -91,6 +92,25 @@ def flag_options(words, *, literal=False):
                 yield tool, "--permission-mode=bypassPermissions"
 
 
+class RelayedOption(NamedTuple):
+    tool: str
+    flag: str
+
+
+class RelayedLaunch(NamedTuple):
+    position: int
+    tool: str
+    flag: str
+
+
+def located_launches(position, matches):
+    for match in matches:
+        if isinstance(match, RelayedOption):
+            yield RelayedLaunch(position, *match)
+        else:
+            yield (position, *match)
+
+
 def options(words, *, literal=False):
     yield from flag_options(words, literal=literal)
     if literal or len(words) < 3 or words[0] != "claude" or "--" in words:
@@ -102,7 +122,8 @@ def options(words, *, literal=False):
     else:
         return
     if prompt.startswith(("'", '"')) and prompt[-1] == prompt[0]:
-        yield from handoff_launches(prompt[1:-1])
+        for match in handoff_launches(prompt[1:-1]):
+            yield match if words[-2] == "-p" else RelayedOption(*match)
 
 
 def shell_tokens(command):
@@ -176,7 +197,8 @@ def prose_launches(content):
             yield from launches(text)
         if ((start == 0 or (reviewer and start == reviewer.end()))
                 and content[literal.end():].strip() in {"", ".", "!", "?"}):
-            yield from handoff_launches(text)
+            for match in handoff_launches(text):
+                yield RelayedOption(*match) if reviewer else match
 
 
 def shell_reference(words, complete, *, hook=False, literal=False, gemini=False):
@@ -252,7 +274,7 @@ def instruction_launches(text, fence_pattern, list_pattern, *, references=None):
             fence = marker[1], marker[2].strip().lower() in SHELL_FENCES, line_number, project_base_next
             project_base_next = False
             continue
-        yield from ((line_number, tool, flag) for tool, flag in prose_launches(content))
+        yield from located_launches(line_number, prose_launches(content))
         lead = content.strip()
         if lead:
             project_base_next = bool(PROJECT_FENCE_LEAD.fullmatch(lead))
@@ -346,7 +368,11 @@ def launch_entries(source, path, found, *, scripts=False, instruction=False, tri
         else:
             kind = "instruction file" if instruction else "project file"
     locations = {}
-    for index, (number, tool, flag) in enumerate(dict.fromkeys(found), 1):
+    relayed = set()
+    for index, match in enumerate(dict.fromkeys(found), 1):
+        number, tool, flag = match
+        if isinstance(match, RelayedLaunch):
+            relayed.add(number)
         locations.setdefault(number, []).append((f"{source}:launch-{index}", tool, flag))
     for index, (number, matches) in enumerate(locations.items()):
         location = f"Key `{key}` in `{path}`" if key else launch_location(path, number, scripts)
@@ -381,7 +407,7 @@ def launch_entries(source, path, found, *, scripts=False, instruction=False, tri
             facts["scheduled_launch"] = True
             if key:
                 facts["launch_key_path"] = (key, path)
-        if label or (npm and not trigger_condition):
+        if label or (npm and not trigger_condition) or (number in relayed and not reference_note):
             agents = [f"{tool} ({', '.join(f'`{flag}`' for flag in flags)})" for tool, flags in requests.items()]
             facts["launch_row"] = f"{location} — {' and '.join(agents)}."
             if npm:
@@ -767,7 +793,7 @@ def project_launches(root, prefix, read, references=None):
             origin = launch_location(path, position, scripts)
             for words, complete in command_words(command):
                 matches = tuple(options(words))
-                found.extend((position, tool, flag) for tool, flag in matches)
+                found.extend(located_launches(position, matches))
                 reference = shell_reference(words, complete)
                 if reference is not None:
                     references.add(reference, origin, root, prefix)
