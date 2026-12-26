@@ -107,11 +107,16 @@ class CodexSandboxAdviceTests(WhatToDoCase):
         source = f"config-{paths.index(target) + 1}"
         markdown = render(inspect(paths), "markdown")
         steps = {}
-        for item in finding_items(markdown):
+        findings = finding_items(markdown)
+        for item in findings:
             if f"`{source}:" in item.split("\n")[-1]:
                 rule = item.split("Rule `")[1].split("`")[0]
                 step = what_to_do(item).replace(source, "target")
-                steps[rule] = re.sub(r"Finding (\d+)\]\(#finding-\1\)", "Finding]", step)
+                for link, number in re.findall(r"(\[Finding (\d+)\]\(#finding-\2\))", step):
+                    linked = findings[int(number) - 1].split("\n")[-1]
+                    self.assertIn(f"`{source}:", linked)
+                    step = step.replace(link, linked.split("Rule `")[1].split("`")[0])
+                steps[rule] = step
         for gap in section(markdown, "Not checked").split("\n\n---\n\n"):
             if "**Not checked: your sandbox setting.**" in gap and f"*File `{source}`*" in gap:
                 steps["gap"] = gap.split("*What to do:* ")[1].split("\n\n")[0]
@@ -149,7 +154,8 @@ class CodexSandboxAdviceTests(WhatToDoCase):
                     with self.subTest(paths=paths, selector=selector):
                         steps = self.target_advice(paths, target)
                         label = f"`config-{paths.index(other) + 1}`" if "default_permissions" in selector else None
-                        self.assertEqual(steps["commands_without_prompts"], commands(file=passed("target"), where=passed("target"), profile=label), PROFILE_LAYER)
+                        expected = commands(file=passed("target"), where=passed("target"), profile=label)
+                        self.assertEqual(steps["commands_without_prompts"], expected, PROFILE_LAYER)
                         if label:
                             self.assertEqual(steps["gap"], f"Review `default_permissions` in {label} and any profile it names.")
                         else:
@@ -239,7 +245,16 @@ class CodexSandboxAdviceTests(WhatToDoCase):
                 self.assertIn(gap, report["inspection_gaps"])
                 self.assertNotIn("outside-project", json.dumps(report))
 
-    # Why: #165
+    # Why: #605
+    def test_missing_mode_keeps_the_read_only_limit_from_the_paired_file(self):
+        base = self.config(NEVER)
+        profile = self.config('sandbox_mode = "read-only"\n', "work.config.toml")
+        for paths in ([base, profile], [profile, base]):
+            label = f"config-{paths.index(profile) + 1}"
+            self.assertEqual(self.target_advice(paths, base)["commands_without_prompts"],
+                             commands(file=passed("target"), where=passed("target"), other=("read-only", label)), PROFILE_LAYER)
+
+    # Why: #165, #605
     def test_full_access_advice_matches_the_read_only_edit_when_another_file_sets_read_only(self):
         first = passed("config-1")
         read_only = 'approval_policy = "on-request"\nsandbox_mode = "read-only"\n'

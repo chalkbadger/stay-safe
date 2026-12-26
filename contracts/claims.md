@@ -758,6 +758,7 @@ Tests: [test_workspace_trust.py](../tests/findings_say_what_to_do/test_workspace
 Tests: [test_what_to_do.py](../tests/findings_say_what_to_do/test_what_to_do.py)
 
 - Codex sandbox, approval, MCP server, app, hook, `notify`, environment, network and saved-approval findings tell me what to do and which setting to change. <!-- test_what_to_do.py::test_each_finding_gives_lower_friction_then_stricter_option_then_how_to_change_it -->
+- When I add a separate Codex snapshot, my command and sandbox edits still follow the file with the finding. <!-- test_what_to_do.py::test_command_and_sandbox_edits_use_their_own_snapshot -->
 - A report with findings adds one note saying it doesn't test which calls Codex allows. <!-- test_what_to_do.py::test_shared_note_keeps_approval_outcomes_unassessed_for_each_policy -->
 
 ### Shared profile advice when leaving full access
@@ -2621,12 +2622,18 @@ Tests: [test_codex_sandbox_advice.py](../tests/see_what_the_sandbox_stops/test_c
 - When I scan two files, command and tool edits follow each file's reviewer. <!-- test_codex_sandbox_advice.py::test_advice_uses_the_reviewer_from_the_file_with_the_finding -->
 - With AI review and `never`, full-access tool warnings recommend `on-request` and `user` in JSON and SARIF. <!-- test_codex_sandbox_advice.py::test_full_access_tool_edits_offer_user_review_or_a_restricted_sandbox -->
 - With prompts off and no sandbox mode, the advice lists `read-only` first. <!-- test_codex_sandbox_advice.py::test_missing_sandbox_gap_leads_with_read_only_when_prompts_are_off -->
-- When one file selects a permission profile, the advice asks me to review it. <!-- test_codex_sandbox_advice.py::test_profile_in_either_file_preserves_approval_and_gap_advice -->
+- When I add an unrelated read-only or named-profile snapshot in either order, my finding advice stays the same. <!-- test_codex_sandbox_advice.py::test_unrelated_snapshots_leave_target_findings_and_sandbox_gap_unchanged -->
+- My missing-sandbox step stays the same beside those unrelated snapshots. <!-- test_codex_sandbox_advice.py::test_unrelated_snapshots_leave_target_findings_and_sandbox_gap_unchanged -->
+- When my base config or its profile file selects permissions, the other file’s command edit leaves the sandbox alone. <!-- test_codex_sandbox_advice.py::test_base_and_profile_share_selector_advice_in_both_orders -->
+- My missing-sandbox step points to the permission selector in the paired file. <!-- test_codex_sandbox_advice.py::test_base_and_profile_share_selector_advice_in_both_orders -->
+- When I scan two profile files with their base, the base points to both selectors. <!-- test_codex_sandbox_advice.py::test_profiles_share_the_base_but_do_not_layer_on_one_another -->
+- When my base omits the mode, its command edit preserves the paired profile’s read-only limit. <!-- test_codex_sandbox_advice.py::test_missing_mode_keeps_the_read_only_limit_from_the_paired_file -->
+- One profile file’s selector leaves the other profile’s advice unchanged. <!-- test_codex_sandbox_advice.py::test_profiles_share_the_base_but_do_not_layer_on_one_another -->
 - With `danger-full-access` and `on-request`, the advice suggests `workspace-write`, or stricter `read-only`. <!-- test_codex_sandbox_advice.py::test_full_access_command_finding_with_on_request_recommends_a_sandbox -->
 - With full access and `on-request`, I see when commands without matching rules require approval. <!-- test_codex_sandbox_advice.py::test_full_access_command_finding_with_on_request_recommends_a_sandbox -->
 - The full-access tool warning offers a copyable edit setting `approval_policy` to `on-request`. <!-- test_codex_sandbox_advice.py::test_full_access_tool_finding_offers_a_copyable_approval_edit_and_a_separate_sandbox_option -->
 - After I follow the sandbox advice, `writable_roots` stays listed under Not checked. <!-- test_codex_sandbox_advice.py::test_following_the_sandbox_advice_with_writable_roots_leaves_them_to_review -->
-- When another file sets `read-only`, the advice for my `danger-full-access` file suggests `read-only` too. <!-- test_codex_sandbox_advice.py::test_full_access_advice_matches_the_read_only_edit_when_another_file_sets_read_only -->
+- When my profile file sets `read-only`, the advice for my `danger-full-access` base suggests `read-only` too. <!-- test_codex_sandbox_advice.py::test_full_access_advice_matches_the_read_only_edit_when_another_file_sets_read_only -->
 - The advice refers to the one profile it links and keeps the saved-approval caveat for that profile. <!-- test_codex_sandbox_advice.py::test_cross_referenced_profile_keeps_the_saved_approval_caveat -->
 
 ### Codex Plan mode and sandbox writes
