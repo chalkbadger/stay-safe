@@ -1,0 +1,66 @@
+import json
+
+from tests.project_launch_support import CLAUDE_OPTION, DirectLaunchCase, SOURCE_MARKER
+
+
+ALIASES = (
+    ("gemini", "Gemini CLI", "-y"),
+    ("gemini", "Gemini CLI", "--approval-mode=yolo"),
+    ("gemini", "Gemini CLI", "--approval-mode yolo"),
+    ("codex", "Codex", "--yolo"),
+)
+
+
+class LaunchAliasTests(DirectLaunchCase):
+    # Why: #1572
+    def test_aliases_show_the_location_and_exact_repair_until_removed(self):
+        for command, tool, flag in ALIASES:
+            template = json.dumps({"scripts": {"check": f"{command} {{option}} {SOURCE_MARKER}"}})
+            for agent in ("codex", "claude"):
+                with self.subTest(agent=agent, tool=tool, flag=flag):
+                    self.check_launch(agent, "package.json", template, "Script 1 in", tool, flag)
+
+    # Why: #1572
+    def test_one_instruction_lists_both_edits_and_clears_on_rescan(self):
+        path = self.project / "AGENTS.md"
+        path.write_text(f"Run `gemini -y --approval-mode yolo {SOURCE_MARKER}`.\n", encoding="utf-8")
+        findings = self.findings("codex")
+        self.assertEqual(len(findings), 1)
+        self.assertIn("Line 1 of `AGENTS.md`", findings[0]["explanation"])
+        repair = "Remove `-y` and `--approval-mode yolo` and rescan."
+        self.assertIn(repair, findings[0]["advice"])
+        self.assertEqual(self.scan_project("codex", "markdown").count(repair), 1)
+        path.write_text(f"Run `gemini {SOURCE_MARKER}`.\n", encoding="utf-8")
+        self.assertEqual(self.findings("codex"), [])
+
+    # Why: #1572
+    def test_other_modes_and_non_options_leave_the_launch_check_clear(self):
+        commands = (
+            "gemini --approval-mode auto_edit", "gemini --approval-mode=default",
+            "gemini --approval-mode yolo-extra", "gemini --approval-mode=yolo-extra",
+            "gemini '--approval-mode yolo'", "gemini -- -y", "codex -- --yolo",
+            "codex -y", "codex --approval-mode yolo", "claude --yolo", "gemini -yes",
+        )
+        (self.project / "Makefile").write_text("check:\n\t" + "\n\t".join(commands) + "\n", encoding="utf-8")
+        self.assertEqual(self.findings("codex"), [])
+
+    # Why: #1572
+    def test_mixed_launches_share_advice_within_each_location_budget(self):
+        (self.project / "GEMINI.md").write_text("Run `gemini --yolo`.\n", encoding="utf-8")
+        package = self.project / "package.json"
+        for agent in ("codex", "claude"):
+            for relayed in (False, True):
+                scripts = {"check": f"claude {CLAUDE_OPTION}"}
+                package.write_text(json.dumps({"scripts": scripts}), encoding="utf-8")
+                previous = self.scan_project(agent, "markdown")
+                for index, (command, tool, flag) in enumerate(ALIASES, 2):
+                    launch = f"{command} {flag}"
+                    scripts[str(index)] = f"claude -p 'Run {launch}.'" if relayed else launch
+                    package.write_text(json.dumps({"scripts": scripts}), encoding="utf-8")
+                    current = self.scan_project(agent, "markdown")
+                    with self.subTest(agent=agent, relayed=relayed, flag=flag):
+                        row = f"Script {index} in `package.json` — {tool} (`{flag}`)"
+                        self.assertEqual(current.count(row), 1)
+                        self.assertEqual(current.count("Remove the listed options and rescan."), 1)
+                        self.assertLessEqual(len(current) - len(previous), 130)
+                    previous = current
