@@ -1,4 +1,7 @@
 import json
+from unittest import skipUnless
+
+from tests.claude_launcher_support import NATIVE_PLATFORM, NativeLauncherFixture
 
 from stay_safe.claude_report import inspect
 from stay_safe.report import render
@@ -113,3 +116,22 @@ class FileAllows(ConfigCase):
                 report = inspect([path])
                 self.assertEqual([entry["name"] for entry in report["catalog"]
                                   if entry["name"].startswith("permissions.allow.")], ["permissions.allow.2"])
+
+    # Why: #1502
+    @skipUnless(NATIVE_PLATFORM, "native Claude Code launcher")
+    def test_native_release_resolves_the_read_deny_for_write(self):
+        fixture = NativeLauncherFixture(self.root)
+        settings = fixture.home / ".claude/settings.json"
+        settings.write_text(json.dumps({"permissions": {"defaultMode": "default", "allow": ["Write"],
+                                                       "deny": ["Read(~/.ssh/**)"]}}))
+        for version, expected in (("2.1.227", ["SSH", "AWS", "project .env"]), ("2.1.228", ["AWS", "project .env"])):
+            with self.subTest(version=version):
+                fixture.point_to(fixture.executable(fixture.versions / version))
+                run, audit = fixture.scan("--format", "json")
+                self.assertEqual(audit, {"started": [], "status": 0})
+                self.assertEqual(run.returncode, 0)
+                report = json.loads(run.stdout)
+                grant, = self.grants(report)
+                self.assertEqual(grant["configured_evidence"], ["tool: Write", *expected])
+                self.assertNotIn("2.1.228", grant["explanation"])
+                self.assertEqual("SSH" in grant["explanation"], version == "2.1.227")
