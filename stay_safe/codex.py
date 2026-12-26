@@ -1217,6 +1217,10 @@ MCP_REQUIREMENT_OFF = f"disabled because {REQUIREMENTS_FILE} does not allow it"
 SANDBOX_REQUIREMENTS = ("allowed_sandbox_modes", "allowed_permission_profiles")
 APPROVAL_REQUIREMENT = "allowed_approval_policies"
 PLUGINS_REQUIREMENT = "features.plugins"
+NETWORK_TABLES = {"network_proxy", "experimental_network"}
+NETWORK_SWITCHES = ("enabled", "managed_allowed_domains_only", "allow_upstream_proxy", "transparent_tcp",
+                    "dangerously_allow_non_loopback_proxy", "dangerously_allow_all_unix_sockets", "allow_local_binding")
+NETWORK_DOMAINS = {"domains", "allowed_domains", "denied_domains"}
 REMOTE_SANDBOX_REQUIREMENT = "remote_sandbox_config"
 SYSTEM_REQUIREMENT_RULES = {
     "approval_policy": (APPROVAL_REQUIREMENT, "never", "commands_without_prompts"),
@@ -1350,6 +1354,48 @@ def read_legacy_requirements(path):
             for key, allowed in choices.items() if isinstance(data.get(key), str) and data[key] in allowed}
 
 
+def configured_domain_counts(table):
+    if "domains" in table:
+        rules = table["domains"]
+        if not isinstance(rules, dict) or "allowed_domains" in table or "denied_domains" in table:
+            return None
+        counts = {"allow": 0, "deny": 0}
+        for host, action in rules.items():
+            if not host.strip() or action not in ("allow", "deny"):
+                return None
+            counts[action] += 1
+        return counts
+    allowed = table.get("allowed_domains", [])
+    denied = table.get("denied_domains", [])
+    for hosts in (allowed, denied):
+        if not isinstance(hosts, list) or not all(isinstance(host, str) and host.strip() for host in hosts):
+            return None
+    return {"allow": len(allowed), "deny": len(denied)}
+
+
+def read_network_requirement(data, requirements, gaps):
+    names = NETWORK_TABLES & data.keys()
+    if not names:
+        return
+    if len(names) > 1:
+        gaps.append("Both network tables are present. Use only one of `network_proxy` and `experimental_network`.")
+        return
+    name, = names
+    table = data[name]
+    if not isinstance(table, dict):
+        gaps.append(f"`{name}` must be a table.")
+        return
+    switches = {key: table[key] for key in NETWORK_SWITCHES if isinstance(table.get(key), bool)}
+    counts = configured_domain_counts(table)
+    if counts is None or table.keys() - switches.keys() - NETWORK_DOMAINS:
+        gaps.append(f"Some `{name}` settings could not be checked.")
+    if switches or (counts is not None and (not table or NETWORK_DOMAINS & table.keys())):
+        summary = {"source": REQUIREMENTS_FILE, "scope": "supported command traffic", "configured_switches": switches}
+        if counts is not None:
+            summary["configured_domains"] = counts
+        requirements[name] = summary
+
+
 def read_system_requirements(path):
     data, error = read_system_toml(path)
     if error:
@@ -1397,7 +1443,9 @@ def read_system_requirements(path):
         requirements[MCP_REQUIREMENT] = {"source": REQUIREMENTS_FILE, "configured_allowed": shown}
         if len(shown) != len(mcp_allowlist):
             requirements[MCP_REQUIREMENT]["values_withheld"] = len(mcp_allowlist) - len(shown)
-    if (data.keys() - {*SANDBOX_REQUIREMENTS, APPROVAL_REQUIREMENT, REMOTE_SANDBOX_REQUIREMENT, "features", MCP_REQUIREMENT}
+    read_network_requirement(data, requirements, gaps)
+    if (data.keys() - NETWORK_TABLES - {*SANDBOX_REQUIREMENTS, APPROVAL_REQUIREMENT, REMOTE_SANDBOX_REQUIREMENT,
+                                       "features", MCP_REQUIREMENT}
             or features.keys() - {"plugins"} or ("features" in data and not features)):
         gaps.append("The file holds other settings stay-safe leaves unchecked.")
     return requirements, mcp_allowlist, " ".join(gaps) or None
