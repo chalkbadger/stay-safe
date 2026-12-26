@@ -1222,18 +1222,35 @@ def bounded_read(path, opener, limit, too_large, *, parse_json=False, hard_link_
         fd = opener(path)
     except FileNotFoundError as error:
         raise MissingInput from error
-    with os.fdopen(fd, "rb") as stream:
-        info = os.fstat(stream.fileno())
-        if not stat.S_ISREG(info.st_mode):
-            return None, info, "Not a regular file."
-        if hard_link_error and info.st_nlink > 1:
-            return None, info, hard_link_error
-        content = stream.read(limit + 1)
-    if len(content) > limit:
-        return None, info, too_large
+    content, info, reason = bounded_descriptor(fd, limit, too_large, hard_link_error=hard_link_error)
+    if reason:
+        return None, info, reason
     if parse_json:
         content = json.loads(content.decode("utf-8"), parse_constant=invalid_json_constant)
     return content, info, None
+
+
+def bounded_descriptor(fd, limit, too_large="too large", *, hard_link_error=None, single_link=False,
+                       check_size=False, read_bytes=None):
+    try:
+        info = os.fstat(fd)
+        if stat.S_ISDIR(info.st_mode):
+            raise IsADirectoryError(errno.EISDIR, "Is a directory", fd)
+        if not stat.S_ISREG(info.st_mode):
+            return None, info, "Not a regular file."
+        if single_link and info.st_nlink != 1:
+            raise ValueError
+        if hard_link_error and info.st_nlink > 1:
+            return None, info, hard_link_error
+        if check_size and info.st_size > limit:
+            return None, info, too_large
+        with os.fdopen(fd, "rb", buffering=0 if read_bytes is not None else -1, closefd=False) as stream:
+            content = stream.read(limit + 1) if read_bytes is None else read_bytes(stream, limit + 1)
+        if len(content) > limit:
+            return None, info, too_large
+        return content, info, None
+    finally:
+        os.close(fd)
 
 
 REQUIREMENTS_FILE = "/etc/codex/requirements.toml"
