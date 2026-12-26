@@ -45,6 +45,7 @@ class NativeReaderTests(ConfigCase):
         if output := os.environ.get("STAY_SAFE_PLATFORM_REPORTS"):
             folder = Path(output)
             folder.mkdir(exist_ok=True, parents=True)
+            (folder / "depth.txt").write_text(str(len(Path.cwd().parents)), encoding="ascii")
             (folder / "fixture.md").write_bytes(markdown.stdout.encode("utf-8"))
             (folder / "fixture.json").write_bytes(structured.stdout.encode("utf-8"))
 
