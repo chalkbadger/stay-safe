@@ -92,6 +92,7 @@ class LaunchAliasTests(DirectLaunchCase):
         (self.project / "package.json").write_text(json.dumps({"scripts": scripts}), encoding="utf-8")
         for agent in ("codex", "claude"):
             report = self.scan_project(agent, "markdown")
+            self.assertIn("Also covers 2 more launch locations.", report)
             self.assertEqual(report.count("Other launch locations. Remove the listed options and scan again."), 1)
             self.assertIn("Script 3 in `package.json` — Gemini CLI (`--yolo`)", report)
             self.assertIn("Script 4 in `package.json` — Gemini CLI (`-y`)", report)

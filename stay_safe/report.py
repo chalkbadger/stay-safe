@@ -2419,7 +2419,10 @@ def shares_numbered_launch_guidance(risks):
 
 def launch_overview_note(grouped_launches):
     if grouped_launches:
-        return f" Also covers {count(len(grouped_launches), 'more launch location', 'more launch locations')}."
+        locations = count(len(grouped_launches), "more launch location", "more launch locations")
+        if all(item.get("_alias_repair") for item in grouped_launches):
+            return f" ({locations})"
+        return f" Also covers {locations}."
     return ""
 
 
@@ -2478,10 +2481,12 @@ def launch_markdown(risk, number, first, target, risks, grouped, *, shared_bypas
             if not any(item.get("_launch_context") == context for item in risks):
                 step += " " + context
         heading = "Other launch locations. Remove the listed options and scan again."
-        if all(item.get("_direct_alias") for item in grouped):
-            heading = "Remove these. Rescan."
+        row = "_launch_row"
+        if all(item.get("_alias_repair") for item in grouped):
+            heading = "Other launch locations."
+            row = "_alias_repair"
         step += "\n\n" + " ".join([heading, *qualifiers]) + "\n\n" + "\n".join(
-            f"- {item['_launch_row']}" for item in grouped)
+            f"- {item[row]}" for item in grouped)
     return " ".join((lead, *scope_notes)), how, step
 
 

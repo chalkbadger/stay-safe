@@ -151,4 +151,4 @@ class AllowLinkTests(DirectLaunchCase):
         self.assertEqual(npm, make)
         self.assertEqual(npm.count("Other launch locations."), 1)
         self.assertNotIn("Remove these. Rescan.", npm)
-        self.assertIn("Claude Code's bypass mode.\n\nOther launch locations.\n\n- Script 2", npm)
+        self.assertIn("Claude Code's bypass mode.\n\nOther launch locations.\n\n- Line 2 of `Makefile`", npm)
