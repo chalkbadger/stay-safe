@@ -3,6 +3,7 @@ from pathlib import Path
 import stat
 import sys
 
+from . import inventory
 from .claude import close_folder, folder_entry_metadata, open_folder
 from .codex import user_home
 from .instructions import read_instruction
@@ -36,7 +37,7 @@ def regular_candidate(home, relative):
 
 def guard_file(home):
     if not regular_candidate(home, INSTALL / NAME):
-        return False
+        return None
     folders = []
     try:
         directory = open_folder(home)
@@ -67,19 +68,22 @@ def shell_marker(content, startup_line):
     return False
 
 
-def startup_marker(home, name):
+def startup_marker(home, name, sources):
     if not regular_candidate(home, Path(name)):
+        sources.add(f"~/{name}", "missing")
         return False
     content = read_instruction(name, home)
     if isinstance(content, Exception):
         raise content
+    sources.add(f"~/{name}")
     shims = home / INSTALL / "shims"
     if name == FISH_FILE:
         return f"fish_add_path --move --path {shims}" in content.split("\n")
     return shell_marker(content, STARTUP_LINE.format(shims=shims))
 
 
-def inspect():
+def inspect(sources=None):
+    sources = sources or inventory.Inventory()
     if os.name != "posix":
         return None, None
     home = user_home()
@@ -87,17 +91,24 @@ def inspect():
         return None, None
     markers, unchecked = [], []
     try:
-        if guard_file(home):
+        guard = guard_file(home)
+        if guard is None:
+            sources.add(f"~/{INSTALL}/{NAME}", "missing")
+        else:
+            sources.skipped(f"~/{INSTALL}/{NAME}", "Only file metadata was checked.")
+        if guard:
             markers.append("guard file")
     except (OSError, ValueError):
+        sources.skipped(f"~/{INSTALL}/{NAME}", "Could not verify the guard file.")
         unchecked.append(INSTALL / NAME)
     shell_files = SHELL_FILES + MAC_SHELL_FILES if sys.platform == "darwin" else SHELL_FILES
     startup_found = False
     for name in (*shell_files, FISH_FILE):
         try:
-            if startup_marker(home, name):
+            if startup_marker(home, name, sources):
                 startup_found = True
-        except (OSError, ValueError):
+        except (OSError, ValueError) as error:
+            sources.outcome(f"~/{name}", error)
             unchecked.append(name)
     if startup_found:
         markers.append("startup marker")

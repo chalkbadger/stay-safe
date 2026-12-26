@@ -55,13 +55,15 @@ def project_mode(root, name):
     return plain_mode(root / name)
 
 
-def identified_input(root, name, read, unread):
+def identified_input(root, name, read, unread, sources):
     try:
         if not stat.S_ISREG(project_mode(root, name)):
             raise OSError()
     except FileNotFoundError:
+        sources.add(name, "missing")
         return None
-    except OSError:
+    except OSError as error:
+        sources.outcome(name, error)
         unread(name)
         return None
     text = read(name, root)
@@ -116,8 +118,8 @@ def task_payload(task, config):
     return [command, *args] if literal else command, literal, known_root
 
 
-def vscode_tasks(root, read, unread):
-    raw = identified_input(root, TASK_FILE, read, unread)
+def vscode_tasks(root, read, unread, sources):
+    raw = identified_input(root, TASK_FILE, read, unread, sources)
     if raw is None:
         return
     text = jsonc(raw.removeprefix("\ufeff"))
@@ -221,7 +223,7 @@ def git_hook_directory(root, read, unread):
         return None
 
 
-def hook_files(root, directory, label, read, unread, checked):
+def hook_files(root, directory, label, read, unread, checked, sources):
     if directory is None:
         return
     directory_prefix = "" if directory == "." else directory + "/"
@@ -241,20 +243,25 @@ def hook_files(root, directory, label, read, unread, checked):
         name = directory_prefix + hook
         if name in checked:
             continue
+        item = f"{label}: {hook}"
         try:
             mode = project_mode(root, name)
         except FileNotFoundError:
+            sources.add(item, "missing")
             continue
-        except OSError:
+        except OSError as error:
+            sources.outcome(item, error)
             unread(name)
             continue
         if not stat.S_ISREG(mode):
+            sources.skipped(item, "Not a regular file.")
             unread(name)
             continue
         if label == GIT_LABEL and os.name != "nt" and not mode & 0o111:
+            sources.skipped(item, "The hook is not executable.")
             continue
         checked.add(name)
-        text = read(name, root)
+        text = read(name, root, source_label=item)
         if isinstance(text, Exception):
             unread(name)
         elif label == GIT_LABEL and text.startswith("#!") and not SHELL_SHEBANG.match(text.split("\n", 1)[0]):

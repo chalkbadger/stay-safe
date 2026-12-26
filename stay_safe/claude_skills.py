@@ -2,6 +2,7 @@ import os
 import re
 import stat
 
+from . import inventory
 from .claude import close_folder, folder_entry_metadata, open_folder
 from .codex import MAX_BYTES, open_input, public_name
 from .instructions import FENCE, LIST_ITEM
@@ -143,11 +144,13 @@ def linked_root_path(base, parts):
     return False
 
 
-def skill_documents(base, parts, scope, gaps, *, limit=None, root_scope=None):
+def skill_documents(base, parts, scope, gaps, *, limit=None, root_scope=None, sources=None):
+    sources = sources or inventory.Inventory()
     root_scope = root_scope or f"Claude Code {scope}"
     opened = []
     try:
         if linked_root_path(base, parts):
+            sources.skipped(f"{root_scope} skills", "The folder path uses a link.")
             gaps.append(LINKED_ROOT.format(root_scope))
             return
         folder = open_folder(base)
@@ -161,7 +164,9 @@ def skill_documents(base, parts, scope, gaps, *, limit=None, root_scope=None):
                 break
             label = f"`{name}`" if public_name(name) else "(name withheld)"
             skill = f"{scope} skill {label}"
+            item = sources.numbered(f"{root_scope} skill")
             if linked:
+                sources.skipped(item, "The skill is a symbolic link.")
                 gaps.append(LINKED_SKILL.format(skill))
                 continue
             try:
@@ -171,14 +176,18 @@ def skill_documents(base, parts, scope, gaps, *, limit=None, root_scope=None):
                 finally:
                     close_folder(child)
             except FileNotFoundError:
+                sources.add(item, "missing")
                 continue
-            except (OSError, UnicodeError):
+            except (OSError, UnicodeError) as error:
+                sources.outcome(item, error)
                 gaps.append(UNREADABLE.format(skill))
                 continue
+            sources.add(item)
             yield position, name, skill, content
     except FileNotFoundError:
         pass
     except OSError:
+        sources.skipped(f"{root_scope} skills", "Could not inspect the skills folder.")
         gaps.append(ROOT_GAP.format(root_scope))
     finally:
         for directory in reversed(opened):
@@ -214,17 +223,17 @@ def launch_skill(base, parts, prefix, position, name, content, references, entri
         references.add(reference, trigger, root, root_prefix, scoped=True)
 
 
-def launch_skills(base, parts, prefix, scope, references, entries, gaps, *, condition=None, project=None):
-    for position, name, _, content in skill_documents(base, parts, scope, gaps, limit=128, root_scope=scope):
+def launch_skills(base, parts, prefix, scope, references, entries, gaps, *, condition=None, project=None, sources=None):
+    for position, name, _, content in skill_documents(base, parts, scope, gaps, limit=128, root_scope=scope, sources=sources):
         launch_skill(base, parts, prefix, position, name, content, references, entries, gaps,
                      condition=condition, project=project)
 
 
-def inspect(roots, *, launch_document=None):
+def inspect(roots, *, launch_document=None, sources=None):
     matches, gaps = [], []
     for base, parts, scope in roots:
         limit_reported = False
-        for position, name, skill, content in skill_documents(base, parts, scope, gaps):
+        for position, name, skill, content in skill_documents(base, parts, scope, gaps, sources=sources):
             if scope == "project" and launch_document is not None:
                 if position <= 128:
                     launch_document(base, parts, position, name, content, gaps)

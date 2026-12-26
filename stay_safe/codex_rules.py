@@ -3,6 +3,7 @@ import os
 import re
 import stat
 
+from . import inventory
 from .codex import BEARER, MAX_BYTES, Reader, exclude_account_files, open_input, public_name
 
 
@@ -179,26 +180,30 @@ def unbalanced_gap(name, line):
 
 
 @exclude_account_files
-def read_file(path, source, *, discovered=False):
+def read_file(path, source, *, discovered=False, outcome=None):
     reader = Reader(source)
     try:
         fd = open_input(path)
         with os.fdopen(fd, 'rb') as stream:
             if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                inventory.record(outcome, "skipped", "Not a regular file.")
                 reader.gap('Rules input is not a regular file.')
                 return [], sorted(reader.gaps)
             content = stream.read(MAX_BYTES + 1)
         if len(content) > MAX_BYTES:
+            inventory.record(outcome, "skipped", inventory.TOO_LARGE)
             reader.gap('Rules input exceeds the 1 MiB size limit.')
             return [], sorted(reader.gaps)
         text = content.decode('utf-8')
     except FileNotFoundError:
+        inventory.record(outcome, "missing")
         if discovered:
             reader.add(['rules'], 'rules file', ['absent'])
         else:
             reader.gap('Selected rules input is missing; its path was withheld.')
         return reader.entries, sorted(reader.gaps)
-    except (OSError, ValueError):
+    except (OSError, ValueError) as error:
+        inventory.record(outcome, "skipped", inventory.failure(error))
         reader.gap('Rules input is unreadable, a symlink or invalid UTF-8; raw errors were withheld.')
         return [], sorted(reader.gaps)
 
@@ -221,7 +226,8 @@ def read_file(path, source, *, discovered=False):
     return reader.entries, sorted(reader.gaps)
 
 
-def other_files(path, source):
+def other_files(path, source, sources=None):
+    sources = sources or inventory.Inventory()
     directory = path.parents[0]
     try:
         names = os.listdir(directory)
@@ -231,17 +237,22 @@ def other_files(path, source):
         return [f'{source}: The rules directory cannot be listed; '
                 'other rules files may exist and were not inspected.']
     gaps, withheld = set(), {}
+    number = 0
     for name in names:
         if name in ('.rules', 'default.rules') or not name.endswith('.rules'):
             continue
+        label = f"Sibling rules file {number + 1} (name withheld)"
         try:
             mode = (directory / name).lstat().st_mode
-        except OSError:
+        except OSError as error:
+            number += 1
+            sources.outcome(label, error)
             gaps.add(f'{source}: A rules entry could not be checked to determine whether it is a file.')
         else:
             if stat.S_ISREG(mode):
+                number += 1
                 gaps.add(f'{source}: Other rules files exist and were not inspected.')
-                broken = sibling_line(directory / name)
+                broken = sibling_line(directory / name, sources.add(label))
                 if broken is not None and public_name(name):
                     gaps.add(f'{source}: {unbalanced_gap(name, broken)}')
                 elif broken is not None:
@@ -252,12 +263,20 @@ def other_files(path, source):
     return sorted(gaps)
 
 
-def sibling_line(path):
+def sibling_line(path, outcome=None):
     try:
         with os.fdopen(open_input(path), 'rb') as stream:
             if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                inventory.record(outcome, "skipped", "Not a regular file.")
                 return None
             content = stream.read(MAX_BYTES + 1)
-        return None if len(content) > MAX_BYTES else unbalanced_line(content.decode('utf-8'))
-    except (OSError, ValueError):
+        if len(content) > MAX_BYTES:
+            inventory.record(outcome, "skipped", inventory.TOO_LARGE)
+            return None
+        return unbalanced_line(content.decode('utf-8'))
+    except (OSError, ValueError) as error:
+        if isinstance(error, FileNotFoundError):
+            inventory.record(outcome, "missing")
+        else:
+            inventory.record(outcome, "skipped", inventory.failure(error))
         return None

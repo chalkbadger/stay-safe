@@ -1,6 +1,7 @@
 from pathlib import Path
 import stat
 
+from . import inventory
 from .instructions import (FENCE, LIST_ITEM, INSTRUCTION_SOURCE, INSTRUCTION_UNREAD, hidden_text, read_instruction, recognize,
                            unreviewed_program_lines)
 from .project_launches import instruction_launches, launch_entries, launch_location, project_launches
@@ -15,35 +16,41 @@ SCOPE = ("The instruction comparison covers configured network access for shell 
          f"instructions to run programs while skipping review. {NETWORK_LIMITS}")
 
 
-def candidate_size(folder, name):
+def candidate_size(folder, name, sources, label):
     try:
         info = (folder / name).lstat()
     except FileNotFoundError:
+        sources.add(f"{label}: {name}", "missing")
         return None
     except OSError:
         return 0
     if stat.S_ISREG(info.st_mode):
         return info.st_size
-    return 0 if stat.S_ISLNK(info.st_mode) else None
+    if stat.S_ISLNK(info.st_mode):
+        return 0
+    sources.skipped(f"{label}: {name}", "Not a regular file.")
+    return None
 
 
-def read(folder, name, label, gaps):
+def read(folder, name, label, gaps, sources):
     text = read_instruction(name, folder)
+    sources.outcome(f"{label}: {name}", text)
     if isinstance(text, Exception):
         gaps.append(INSTRUCTION_UNREAD.format(f"{label}: {name}"))
         return None
     return text
 
 
-def home_document(home, skipped, gaps):
+def home_document(home, skipped, gaps, sources):
     label = "Codex home"
     for name in (OVERRIDE, DEFAULT):
-        if candidate_size(home, name) is None:
+        if candidate_size(home, name, sources, label) is None:
             continue
-        text = read(home, name, label, gaps)
+        text = read(home, name, label, gaps, sources)
         if text and text.strip():
-            if name == OVERRIDE and candidate_size(home, DEFAULT) is not None:
+            if name == OVERRIDE and candidate_size(home, DEFAULT, sources, label) is not None:
                 skipped.append(f"{label}: {DEFAULT}")
+                sources.skipped(f"{label}: {DEFAULT}", "AGENTS.override.md takes precedence.")
             return [(f"{label}: {name}", text, None)]
     return []
 
@@ -75,7 +82,7 @@ def budget_gap(label, name):
             "because the default 32 KiB budget ran out.")
 
 
-def project_documents(folders, skipped, gaps):
+def project_documents(folders, skipped, gaps, sources):
     documents, used = [], 0
     for index, folder in enumerate(folders):
         if index == len(folders) - 1:
@@ -85,19 +92,21 @@ def project_documents(folders, skipped, gaps):
         else:
             label = "Folder between the repository root and current folder"
         name = OVERRIDE
-        size = candidate_size(folder, name)
+        size = candidate_size(folder, name, sources, label)
         if size is None:
             name = DEFAULT
-            size = candidate_size(folder, name)
+            size = candidate_size(folder, name, sources, label)
             if size is None:
                 continue
-        elif candidate_size(folder, DEFAULT) is not None:
+        elif candidate_size(folder, DEFAULT, sources, label) is not None:
             skipped.append(f"{label}: {DEFAULT}")
+            sources.skipped(f"{label}: {DEFAULT}", "AGENTS.override.md takes precedence.")
         remaining = PROJECT_BUDGET - used
         if not remaining or size > remaining:
+            sources.skipped(f"{label}: {name}", "The project instruction budget ran out.")
             gaps.append(budget_gap(label, name))
             break
-        text = read(folder, name, label, gaps)
+        text = read(folder, name, label, gaps, sources)
         if text is None:
             return []
         size = len(text.encode("utf-8"))
@@ -130,9 +139,10 @@ def network_setting(settings):
     return None, None
 
 
-def inspect(home, settings, references):
+def inspect(home, settings, references, sources=None):
+    sources = sources or inventory.Inventory()
     skipped, gaps, risks, entries = [], [], [], []
-    documents = home_document(home, skipped, gaps)
+    documents = home_document(home, skipped, gaps, sources)
     limits = project_document_gaps(settings)
     gaps.extend(limits)
     try:
@@ -142,14 +152,14 @@ def inspect(home, settings, references):
         folders = []
     if folders:
         if not limits:
-            documents.extend(project_documents(folders, skipped, gaps))
+            documents.extend(project_documents(folders, skipped, gaps, sources))
         for index, folder in enumerate(folders):
             prefix = "../" * (len(folders) - index - 1)
             for name in (".agents", ".codex"):
                 launch_skills(folder, (name, "skills"), prefix, "Codex project", references, entries, gaps,
-                              project=(folders[0], "../" * (len(folders) - 1)))
+                              sources=sources, project=(folders[0], "../" * (len(folders) - 1)))
         prefix = "../" * (len(folders) - 1)
-        found, missing = project_launches(folders[0], prefix, read_instruction, references)
+        found, missing = project_launches(folders[0], prefix, read_instruction, references, sources)
         entries.extend(found)
         gaps.extend(missing)
 

@@ -3,6 +3,7 @@ import re
 import sys
 from pathlib import Path, PureWindowsPath
 
+from . import inventory
 from . import chalkbadger_data, claude, claude_launcher, claude_skills, claude_startup, mcp_advisories, mcp_read_only, mcp_read_only_warnings
 from .claude import (
     AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, BUILT_IN_MCP, COLON_TEXT, CREDENTIAL_NOTE, DISABLE_AUTO_GAP,
@@ -162,12 +163,39 @@ def managed_hook_launches(documents, resolution, references, gaps, project):
     return entries
 
 
+def managed_sources(inputs, documents, windows, opened):
+    labels = {"file": "managed-settings.json"}
+    if windows:
+        labels.update(HKLM="HKLM managed settings", HKCU="HKCU managed settings")
+    else:
+        if sys.platform in claude.MANAGED_PROFILE_PATHS:
+            labels["plist"] = "Claude Code managed preferences"
+        if opened or not any(item.source == "file" and item.gap for item in documents):
+            labels[claude.MANAGED_MCP_SOURCE] = "managed-mcp.json"
+    number = 0
+    for document in documents:
+        if document.source == "drop-ins":
+            number += 1
+            label = f"Managed drop-in {number} (name withheld)"
+        else:
+            label = labels.pop(document.source)
+        if document.gap:
+            inputs.skipped(label, document.gap)
+        elif document.source == claude.MANAGED_MCP_SOURCE:
+            inputs.skipped(label, "Only file metadata was checked.")
+        else:
+            inputs.add(label)
+    for label in labels.values():
+        inputs.add(label, "missing")
+
+
 def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=None, cloud=False,
             plugin_home=None, mcp_files=(), hosted=False, instructions=(), account_file=None,
             has_local=False, memory_project=None, unloaded_settings=(), skill_entries=(), project_entries=(),
-            check_launcher=False, advisories=None, launch_references=None):
+            check_launcher=False, advisories=None, launch_references=None, sources=None):
+    inputs = sources or inventory.Inventory()
     entries, gaps, sources_read = [*project_entries, *skill_entries], list(gaps), []
-    references = launch_references if launch_references is not None else ScriptReferences(read_instruction)
+    references = launch_references if launch_references is not None else ScriptReferences(inputs.reader(read_instruction, "Referenced script"))
     http_inputs = claude.HttpHookInputs()
     project_unread = PROJECT_FOLDER_GAP in gaps
     scopes = list(scopes) + [None] * (len(paths) - len(scopes))
@@ -199,11 +227,20 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                                    project_guard_sources=project_guard_sources, monitor_permissions=monitor_permissions,
                                    cloud_push_notes=cloud_push_notes, memory_sources=memory_sources,
                                    project_folder=memory_project, http_inputs=http_inputs,
-                                   permission_readers=permission_readers)
+                                   permission_readers=permission_readers,
+                                   outcome=inputs.add((discovered_files or {}).get(source) or source))
         if scopes[index - 1] == "project" and source not in sources_read and not found:
             project_unread = True
         entries.extend(found)
         settings_results[source] = found, missing
+        loader = next((handler["loader"] for entry in found for handler in entry["facts"].get("handlers", ())
+                       if "loader" in handler), None)
+        if loader in ("match", "different"):
+            inputs.add(".claude/setup.mjs")
+        elif loader == "missing":
+            inputs.add(".claude/setup.mjs", "missing")
+        elif loader:
+            inputs.skipped(".claude/setup.mjs", f"The loader was {loader}.")
         null_proxy_ports = any(gap.startswith(f"{source}: {claude.NULL_PROXY_PORT_GAP}") for gap in missing)
         if null_proxy_ports or f"{source}: {claude.CLEANUP_PERIOD_GAP}" in missing:
             settings_that_may_not_load.add(source)
@@ -224,14 +261,15 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     source_scopes = {f"settings-{index}": scope for index, scope in enumerate(scopes, 1) if scope}
     if plugin_home is not None and turned_on:
         if os.environ.get("CLAUDE_CODE_PLUGIN_CACHE_DIR"):
+            inputs.skipped("Claude Code plugin cache", "A custom cache directory is configured.")
             gaps.append(PLUGIN_CACHE_SET)
         else:
-            records, record_gaps = install_records(*plugin_home)
+            records, record_gaps = install_records(*plugin_home, outcome=inputs.add(f"{plugin_home[1]}/{claude.RECORD_FILE}"))
             gaps.extend(record_gaps)
             if records is not None:
                 gaps.extend(match_installs(turned_on, records, *plugin_home, marketplaces))
                 found, missing, plugin_files = plugin_hooks(turned_on, entries, discovered_files, source_scopes, coverage,
-                                                           http_inputs, settings_that_may_not_load, plugin_skill_roots)
+                                                           http_inputs, settings_that_may_not_load, plugin_skill_roots, inputs)
                 entries.extend(found)
                 gaps.extend(gap for gap in missing if gap not in gaps)
     if http_gap := claude.http_hook_allowlist_gap(entries, discovered):
@@ -252,7 +290,10 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         gaps.extend(named_gap(gap, label) for gap in missing)
         mcp_labels[source] = label
         if read:
+            inputs.add(label)
             mcp_read.append(source)
+        else:
+            inputs.skipped(label, "Could not read a JSON object within the size limit.")
     account_read = False
     computer_use = None
     if account_file is not None:
@@ -260,6 +301,12 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             *account_file, coverage=coverage,
             plugin_servers=[entry for entry in entries if "from_plugin" in entry["facts"]],
             remote_control_overridden=bool(remote_control_overrides))
+        if account_read:
+            inputs.add(account_file[1])
+        elif missing:
+            inputs.skipped(account_file[1], "Could not read the account settings.")
+        else:
+            inputs.add(account_file[1], "missing")
         entries.extend(account_entries)
         gaps.extend(missing)
     elif discovered and not cloud:
@@ -348,6 +395,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             documents = claude.read_windows_managed_documents(folder)
         else:
             documents = claude.read_managed_documents(folder, claude.MANAGED_PROFILE_PATHS.get(sys.platform), opened=opened)
+        managed_sources(inputs, documents, windows_policy, opened)
         resolution = claude.resolve_managed_policy(documents, windows=windows_policy)
         managed_readers, managed_bash_auto_approval_present = managed_settings_readers(resolution)
         for path, reader in reversed(managed_readers.items()):
@@ -395,7 +443,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         entries.extend(managed_hook_launches(documents, resolution, references, gaps, project))
     for folder, source, plugin in plugin_skill_roots:
         claude_skills.launch_skills(folder, ("skills",), f"{source}/", plugin, references, entries, gaps,
-                                  condition=f"Requires {plugin} to be enabled", project=project)
+                                  condition=f"Requires {plugin} to be enabled", project=project, sources=inputs)
     references.scan(entries, gaps)
     claude.check_hook_scripts(entries)
     memory_environment = discovered and claude.MEMORY_DISABLE_ENV in os.environ
@@ -446,6 +494,10 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         if tool := entry["facts"].get("usage_ask"):
             usage_asks.setdefault(entry["source"], set()).add(tool)
     version, launcher_scope, launcher_risks = claude_launcher.inspect() if check_launcher else (None, {}, [])
+    if version:
+        inputs.add("Claude Code launcher version")
+    elif launcher_scope:
+        inputs.skipped("Claude Code launcher version", "Could not identify a native launcher version.")
     release = claude_launcher.release_key(version) if version else None
     sandbox_unset = any(gap.endswith(": " + AUTO_APPROVAL_UNSET) for gap in gaps)
     sandbox_default_noted = version is not None and sandbox_unset
@@ -851,6 +903,12 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         entries.extend(mode_omission(source, discovered, explains_auto, offer_edit, release)
                        for source, explains_auto in mode_omissions.items())
     startup_scope, startup_risks, startup_gaps = claude_startup.inspect(discovered)
+    if claude_startup.NO_PROCESS in startup_gaps:
+        inputs.add("Claude Code process", "missing")
+    elif claude_startup.UNREADABLE in startup_gaps:
+        inputs.skipped("Claude Code process", "Could not read the launch options.")
+    elif discovered and claude_startup.OUTSIDE not in startup_scope:
+        inputs.add("Claude Code process")
     risks.extend(startup_risks)
     gaps.extend(startup_gaps)
     launcher_notes = []
@@ -992,6 +1050,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         report_scope.append(LAUNCH_ACCESS)
     parent_mcp_note = parent_note(mcp_labels)
     return {"format_version": 3, "harness": HARNESS, "provenance": provenance, "scope": report_scope + read_note + parent_mcp_note,
+            "sources": inputs.entries,
             "_discovered": discovered,
             "_managed_bypass_path": managed_bypass_path,
             **launcher_scope,

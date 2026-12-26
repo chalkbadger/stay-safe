@@ -13,6 +13,7 @@ from plistlib import InvalidFileException, loads as load_plist
 from urllib.parse import urlsplit
 from xml.parsers.expat import ExpatError
 
+from . import inventory
 from . import mcp_read_only
 from .codex import MAX_BYTES, Reader, exclude_account_files, open_input, public_name, user_home
 from .codex_permissions import docker_socket_path
@@ -705,7 +706,16 @@ def cached_folder(install_path, home):
     return current / "cache" / Path(*parts)
 
 
-def plugin_json(folder, directories, name, shape=dict, *, regular_only=False):
+def plugin_json(folder, directories, name, shape=dict, *, regular_only=False, outcome=None):
+    data, unread = plugin_data(folder, directories, name, shape, regular_only=regular_only)
+    if unread:
+        inventory.record(outcome, "skipped", "Could not read the expected plugin JSON.")
+    elif data is None:
+        inventory.record(outcome, "missing")
+    return data, unread
+
+
+def plugin_data(folder, directories, name, shape, *, regular_only):
     held = []
     try:
         try:
@@ -734,15 +744,15 @@ def plugin_json(folder, directories, name, shape=dict, *, regular_only=False):
     return (data, False) if isinstance(data, shape) else (None, True)
 
 
-def read_plugin_manifest(folder):
-    return plugin_json(folder, (".claude-plugin",), "plugin.json")
+def read_plugin_manifest(folder, outcome=None):
+    return plugin_json(folder, (".claude-plugin",), "plugin.json", outcome=outcome)
 
 
-def read_plugin_hooks(folder, source, plugin, off=None, *, http_inputs=None, manifest_read=None):
+def read_plugin_hooks(folder, source, plugin, off=None, *, http_inputs=None, manifest_read=None, outcome=None):
     reader = SettingsReader(source)
     reader.http_inputs = HttpHookInputs() if http_inputs is None else http_inputs
     label = plugin_label(plugin)
-    data, unread = plugin_json(folder, ("hooks",), "hooks.json")
+    data, unread = plugin_json(folder, ("hooks",), "hooks.json", outcome=outcome)
     if unread:
         reader.gap(PLUGIN_HOOKS_UNREAD.format(label))
     elif data is not None:
@@ -774,14 +784,15 @@ def monitor_trigger(entry):
     return None
 
 
-def read_plugin_monitors(folder, source, plugin, manifest_read):
+def read_plugin_monitors(folder, source, plugin, manifest_read, outcome=None):
     reader = SettingsReader(source)
     label = plugin_label(plugin)
     manifest, manifest_unread = manifest_read
     if manifest is not None and manifest_monitors(manifest):
+        inventory.record(outcome, "skipped", "The manifest specifies custom monitors.")
         reader.gap(PLUGIN_MANIFEST_MONITORS.format(label))
         return [], sorted(reader.gaps)
-    data, unread = plugin_json(folder, ("monitors",), "monitors.json", list)
+    data, unread = plugin_json(folder, ("monitors",), "monitors.json", list, outcome=outcome)
     if unread:
         reader.gap(PLUGIN_MONITORS_UNREAD.format(label))
         return [], sorted(reader.gaps)
@@ -811,7 +822,7 @@ def read_plugin_monitors(folder, source, plugin, manifest_read):
     return reader.entries, sorted(reader.gaps)
 
 
-def plugin_mcp_reference(folder, value):
+def plugin_mcp_reference(folder, value, outcome=None):
     if not isinstance(value, str) or not value.endswith(".json"):
         return None
     path, windows = Path(value), PureWindowsPath(value)
@@ -819,7 +830,7 @@ def plugin_mcp_reference(folder, value):
         return None
     if ":" in value or (os.name == "nt" and any(part.endswith((".", " ")) for part in path.parts)):
         return None
-    data, _ = plugin_json(folder, path.parts[:-1], path.name, regular_only=True)
+    data, _ = plugin_json(folder, path.parts[:-1], path.name, regular_only=True, outcome=outcome)
     servers = data.get("mcpServers", data) if data is not None else None
     return servers if isinstance(servers, dict) else None
 
@@ -839,9 +850,10 @@ def plugin_mcp_place(source, prefix=""):
     return f"the {location}" if plugin_mcp_reference_number(source) else f"{prefix}`{location}`"
 
 
-def read_plugin_mcp(folder, source, plugin, coverage, manifest_read):
+def read_plugin_mcp(folder, source, plugin, coverage, manifest_read, inputs=None):
+    inputs = inputs or inventory.Inventory()
     label = plugin_label(plugin)
-    data, unread = plugin_json(folder, (), MCP_FILE)
+    data, unread = plugin_json(folder, (), MCP_FILE, outcome=inputs.add(source))
     servers = data.get("mcpServers", data) if data is not None else {}
     root_unread = unread or not isinstance(servers, dict)
     if root_unread:
@@ -859,7 +871,11 @@ def read_plugin_mcp(folder, source, plugin, coverage, manifest_read):
         if isinstance(value, dict):
             origin, mapping = manifest_source, value
         else:
-            origin, mapping = f"{source}-file-{index}", plugin_mcp_reference(folder, value)
+            origin = f"{source}-file-{index}"
+            outcome = inputs.add(origin)
+            mapping = plugin_mcp_reference(folder, value, outcome)
+            if mapping is None and outcome["status"] == "read":
+                inventory.record(outcome, "skipped", "Invalid plugin MCP reference or server list.")
             if mapping is None:
                 uninspected = True
                 continue
@@ -885,7 +901,7 @@ def read_plugin_mcp(folder, source, plugin, coverage, manifest_read):
     return entries, sorted(gaps), {origin: plugin_mcp_location(origin) for origin in sources}
 
 
-def list_plugin_bin(folder, source, plugin):
+def list_plugin_bin(folder, source, plugin, outcome=None):
     reader = SettingsReader(source)
     held = []
     try:
@@ -899,8 +915,10 @@ def list_plugin_bin(folder, source, plugin):
         else:
             names = os.listdir(held[1])
     except FileNotFoundError:
+        inventory.record(outcome, "missing")
         return [], []
     except OSError:
+        inventory.record(outcome, "skipped", "Could not list the plugin bin directory.")
         reader.gap(PLUGIN_BIN_UNREAD.format(plugin_label(plugin)))
         return [], sorted(reader.gaps)
     finally:
@@ -922,7 +940,7 @@ def without_trailing_slash(path):
     return path.rstrip("/") or "/"
 
 
-def install_records(home, label):
+def install_records(home, label, outcome=None):
     where = f"{label}/{RECORD_FILE}"
     try:
         if home is None:
@@ -930,19 +948,25 @@ def install_records(home, label):
         descriptor = open_input(home / RECORD_FILE)
         with os.fdopen(descriptor, "rb") as stream:
             if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                inventory.record(outcome, "skipped", "Not a regular file.")
                 return None, [RECORD_UNREADABLE.format(where)]
             content = stream.read(MAX_BYTES + 1)
     except (FileNotFoundError, NotADirectoryError):
+        inventory.record(outcome, "missing")
         return None, [RECORD_MISSING.format(where)]
     except OSError as error:
+        inventory.record(outcome, "skipped", inventory.UNREADABLE)
         return None, [(RECORD_SYMLINK if error.errno == errno.ELOOP else RECORD_UNREADABLE).format(where)]
     if len(content) > MAX_BYTES:
+        inventory.record(outcome, "skipped", inventory.TOO_LARGE)
         return None, [RECORD_LARGE.format(where)]
     try:
         data = json.loads(content.decode("utf-8"), parse_constant=invalid_json_constant)
     except (ValueError, RecursionError):
+        inventory.record(outcome, "skipped", "Invalid JSON.")
         return None, [RECORD_NOT_JSON.format(where)]
     if not isinstance(data, dict) or not isinstance(data.get("plugins"), dict):
+        inventory.record(outcome, "skipped", "Invalid plugin records.")
         return None, [RECORD_SHAPE.format(where)]
     records = {plugin: found if isinstance(found, list) and all(map(install_record_valid, found)) else None
                for plugin, found in data["plugins"].items()}
@@ -3054,7 +3078,7 @@ def http_hook_allowlist_gap(entries, discovered):
 def read_file(path, source, *, discovered=False, sources_read=None, scope=None, competing_rules=None, cloud=False,
               marketplaces=None, remote_control_overrides=None, mode_omissions=None, mcp_denies=None,
               project_guard_sources=None, monitor_permissions=None, cloud_push_notes=None, memory_sources=None,
-              project_folder=None, http_inputs=None, permission_readers=None):
+              project_folder=None, http_inputs=None, permission_readers=None, outcome=None):
     reader = SettingsReader(source)
     reader.defer_permission_gaps = permission_readers is not None
     reader.http_inputs = HttpHookInputs() if http_inputs is None else http_inputs
@@ -3080,13 +3104,16 @@ def read_file(path, source, *, discovered=False, sources_read=None, scope=None, 
                 raise ValueError("not a regular file")
             content = stream.read(MAX_BYTES + 1)
         if len(content) > MAX_BYTES:
+            inventory.record(outcome, "skipped", inventory.TOO_LARGE)
             reader.gap("Settings file exceeds the 1 MiB size limit.")
             return [], sorted(reader.gaps)
         data = json.loads(content.decode("utf-8"), parse_constant=invalid_json_constant)
         if not isinstance(data, dict):
+            inventory.record(outcome, "skipped", "Expected a JSON object.")
             reader.gap(SELECTED_LIST if not discovered and isinstance(data, list) else UNREADABLE)
             return [], sorted(reader.gaps)
     except FileNotFoundError:
+        inventory.record(outcome, "missing")
         if cloud or not discovered:
             reader.gap(UNREADABLE if discovered else SELECTED_MISSING)
             return [], sorted(reader.gaps)
@@ -3095,9 +3122,11 @@ def read_file(path, source, *, discovered=False, sources_read=None, scope=None, 
             reader.gap(MISSING_FILE_MODE)
         return reader.read({})
     except json.JSONDecodeError as error:
+        inventory.record(outcome, "skipped", "Invalid JSON.")
         reader.gap(UNREADABLE if discovered else f"{JSON_STOPPED} {error.lineno}.")
         return [], sorted(reader.gaps)
-    except (OSError, RecursionError, ValueError):
+    except (OSError, RecursionError, ValueError) as error:
+        inventory.record(outcome, "skipped", inventory.failure(error))
         reader.gap(UNREADABLE)
         return [], sorted(reader.gaps)
     if sources_read is not None:

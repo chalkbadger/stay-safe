@@ -4,6 +4,7 @@ from pathlib import Path
 import re
 import stat
 
+from . import inventory
 from .claude import BUILT_IN_MCP, managed_admin_groups, managed_mode_causes
 from .claude_report_configuration import managed_mode_words
 from .claude_report_finding_text import finding_sentences
@@ -201,7 +202,8 @@ def goal_budget_scope(budgets):
 def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None,
             check_header_credentials=False, managed_hooks_source=None, instruction_home=None, system_requirements=None,
             mcp_allowlist=None, legacy_config=False, system_policy_folder=None, advisories=None,
-            managed_bypass_path=None, launch_sources=((), ()), discovered_files=None):
+            managed_bypass_path=None, launch_sources=((), ()), discovered_files=None, sources=None):
+    sources = sources or inventory.Inventory()
     entries, gaps, coverage = [], list(gaps), {}
     policy_risks = list(system_policy_access(system_policy_folder, gaps)) if system_policy_folder is not None else []
     suppress_ruled_out = bool(gaps) or (discovered and len(paths) > 1)
@@ -223,7 +225,8 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
                                    discovery_settings=discovery_settings if home_config else None,
                                    plugins_pinned=home_config and plugins is not None,
                                    mcp_allowlist=mcp_allowlist if home_config else None, legacy_config=legacy_config,
-                                   read_only_catalog=read_only_catalog, goal_budgets=goal_budgets)
+                                   read_only_catalog=read_only_catalog, goal_budgets=goal_budgets,
+                                   outcome=sources.add((discovered_files or {}).get(source) or source))
         entries.extend(found)
         gaps.extend(missing)
     if plugins is not None:
@@ -232,12 +235,13 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
         if isinstance(user_setting, bool) and user_setting != plugins["configured_enabled"]:
             system_requirements = {**system_requirements, PLUGINS_REQUIREMENT: {**plugins, "overrides_user_setting": True}}
     if rules_path is not None:
-        found, missing = read_rules(rules_path, "rules-1", discovered=discovered)
+        found, missing = read_rules(rules_path, "rules-1", discovered=discovered,
+                                    outcome=sources.add((discovered_files or {}).get("rules-1") or "rules-1"))
         entries.extend(found)
         gaps.extend(missing)
         if discovered:
-            gaps.extend(other_files(rules_path, "rules-1"))
-    references = ScriptReferences(read_instruction)
+            gaps.extend(other_files(rules_path, "rules-1", sources))
+    references = ScriptReferences(sources.reader(read_instruction, "Referenced script"))
     launch_entries = []
     for entry in entries:
         commands = entry["facts"].get("hook_launches")
@@ -257,7 +261,7 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
     instruction_risks = []
     if instruction_home is not None:
         inspected, instruction_gaps, instruction_risks, instruction_entries = codex_instructions.inspect(
-            instruction_home, discovery_settings, references)
+            instruction_home, discovery_settings, references, sources)
         if any(inspected.values()) or instruction_gaps:
             instructions = inspected
         gaps.extend(instruction_gaps)
@@ -373,7 +377,7 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
         scope[scope.index(MANAGED_POLICY_SCOPE)] = OVERRIDE_SCOPE + RUNTIME_SCOPE
         scope.append(SYSTEM_REQUIREMENTS_SCOPE)
     return {"format_version": 3, "harness": "Codex", "provenance": provenance,
-            "scope": scope,
+            "scope": scope, "sources": sources.entries,
             **({"system_requirements": system_requirements} if system_requirements else {}),
             **({"project_instructions": instructions} if instructions is not None else {}),
             "file_inspection": "incomplete" if gaps else "complete for supported fields",

@@ -388,7 +388,7 @@ def plugin_advice(plugin, label, file):
             "If the plugin still loads, check which settings enable it.")
 
 
-def plugin_hooks(turned_on, entries, files, scopes, coverage, http_inputs, settings_that_may_not_load, skill_roots):
+def plugin_hooks(turned_on, entries, files, scopes, coverage, http_inputs, settings_that_may_not_load, skill_roots, inputs):
     found, gaps, labels = [], [], {}
     readable = [entry for entry in turned_on if entry["facts"].get("install_folder")]
     flags = [entry for entry in entries if "disable_all_hooks" in entry["facts"]]
@@ -399,23 +399,24 @@ def plugin_hooks(turned_on, entries, files, scopes, coverage, http_inputs, setti
         source, plugin = f"plugin-{number}", entry["facts"]["plugin"]
         folder = entry["facts"]["install_folder"]
         skill_roots.append((folder, source, plugin_label(plugin)))
-        manifest_read = read_plugin_manifest(folder)
+        manifest_read = read_plugin_manifest(folder, inputs.add(f"{source}/.claude-plugin/plugin.json"))
         hooks, missing = read_plugin_hooks(folder, source, plugin, off, http_inputs=http_inputs,
-                                           manifest_read=manifest_read)
+                                           manifest_read=manifest_read, outcome=inputs.add(f"{source}/hooks/hooks.json"))
         advice = plugin_advice(plugin, plugin_label(plugin), files[entry["source"]])
         for hook in hooks:
             hook["facts"]["plugin_advice"] = advice
             hook["facts"]["hook_launch_root"] = folder
             hook["facts"]["from_project"] = scopes.get(entry["source"]) == "project"
-        servers, unread, server_files = read_plugin_mcp(folder, f"{source}-mcp", plugin, coverage, manifest_read)
+        servers, unread, server_files = read_plugin_mcp(folder, f"{source}-mcp", plugin, coverage, manifest_read, inputs)
         for server in servers:
             server["facts"]["plugin_advice"] = advice
-        monitors, skipped = read_plugin_monitors(folder, f"{source}-monitors", plugin, manifest_read)
+        monitors, skipped = read_plugin_monitors(folder, f"{source}-monitors", plugin, manifest_read,
+                                                inputs.add(f"{source}/monitors/monitors.json"))
         for monitor in monitors:
             monitor["facts"]["plugin_advice"] = f"{advice} {STARTED_MONITOR}"
         for trigger in hooks + monitors:
             trigger["facts"]["plugin_id"] = plugin
-        programs, unlisted = list_plugin_bin(folder, f"{source}-bin", plugin)
+        programs, unlisted = list_plugin_bin(folder, f"{source}-bin", plugin, inputs.add(f"{source}/bin"))
         additions = hooks + servers + monitors + programs
         for addition in additions:
             addition["facts"]["plugin_settings_source"] = entry["source"]

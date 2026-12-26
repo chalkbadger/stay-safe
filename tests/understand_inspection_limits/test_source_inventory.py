@@ -94,6 +94,7 @@ class SourceInventoryTests(RequirementsCase):
         ])
         self.settings.write_text('sandbox_mode = "private-invalid"', encoding="utf-8")
         report = json.loads(self.scan("json", *args, expected_status=2))
+        self.assertTrue(any(gap.startswith("config-1:") for gap in report["inspection_gaps"]))
         self.assertEqual(self.sources(report)[0], {"source": "config-1", "status": "read"})
 
     # Why: #1540

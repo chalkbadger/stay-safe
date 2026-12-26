@@ -3,6 +3,7 @@ from pathlib import Path
 import re
 import stat
 
+from . import inventory
 from .codex import public_name
 from .npm_inputs import NpmInputLimit, NpmReadBudget, installed_manifests, npm_lifecycle
 from .project_launch_sources import GIT_LABEL, HOOK_ACTIVATION, HUSKY_LABEL, TASK_FILE, TASK_LABEL
@@ -660,7 +661,7 @@ def launch_commands(commands, path, found, add_reference, unread, *, label, lite
                     unread(f"{location} starts a shell script from an unchecked working directory.")
 
 
-def editor_and_hook_launches(root, prefix, read, entries, gaps, references):
+def editor_and_hook_launches(root, prefix, read, entries, gaps, references, sources):
     def unread(name, reason=UNREAD_FILE):
         gaps.append(PROJECT_UNREAD.format(prefix + name, reason))
 
@@ -668,7 +669,7 @@ def editor_and_hook_launches(root, prefix, read, entries, gaps, references):
         references.add(reference, location, root, prefix)
 
     tasks = []
-    for number, payload, literal, known_root in vscode_tasks(root, read, unread):
+    for number, payload, literal, known_root in vscode_tasks(root, read, unread, sources):
         script_gaps = []
         commands = [(number, payload)] if literal else (
             (number, command) for _, command in script_lines(payload, script_gaps)
@@ -682,7 +683,7 @@ def editor_and_hook_launches(root, prefix, read, entries, gaps, references):
     directory = git_hook_directory(root, read, unread)
     checked = set()
     for folder, label in ((directory, GIT_LABEL), (".husky", HUSKY_LABEL)):
-        for name, text, known_root in hook_files(root, folder, label, read, unread, checked):
+        for name, text, known_root in hook_files(root, folder, label, read, unread, checked, sources):
             found, script_gaps = [], []
             launch_commands(script_lines(text, script_gaps), prefix + name, found, add_reference,
                             lambda reason: unread(name, reason), label=label, known_root=known_root)
@@ -748,7 +749,9 @@ def unambiguous_makefile(root, scanned):
     return True
 
 
-def project_launches(root, prefix, read, references=None):
+def project_launches(root, prefix, read, references=None, sources=None):
+    sources = sources or inventory.Inventory()
+    read = sources.reader(read)
     entries, gaps = [], []
     own_references = references is None
     if own_references:
@@ -759,8 +762,10 @@ def project_launches(root, prefix, read, references=None):
         try:
             scanned = (root / name).lstat()
         except FileNotFoundError:
+            sources.add(name, "missing")
             continue
         except OSError as error:
+            sources.outcome(name, error)
             text = error
         else:
             text = read(name, root)
@@ -795,8 +800,8 @@ def project_launches(root, prefix, read, references=None):
         gaps.extend(PROJECT_UNREAD.format(path, reason) for reason in recipe_gaps)
     for target in ambiguous:
         references.runner_origins.pop(target, None)
-    editor_and_hook_launches(root, prefix, read, entries, gaps, references)
-    gemini_project_launches(root, prefix, read, entries, gaps, references)
+    editor_and_hook_launches(root, prefix, read, entries, gaps, references, sources)
+    gemini_project_launches(root, prefix, read, entries, gaps, references, sources)
     npm_launches(root, prefix, read, entries, references.npm, gaps)
     if own_references:
         references.scan(entries, gaps)
@@ -812,14 +817,17 @@ GEMINI_EVENTS = ("BeforeTool", "AfterTool", "BeforeAgent", "Notification", "Afte
 GEMINI_REFERENCE_LIMIT = 32
 
 
-def gemini_input(root, name, read):
+def gemini_input(root, name, read, sources):
     try:
         if name == GEMINI_SETTINGS and not stat.S_ISDIR((root / ".gemini").lstat().st_mode):
+            sources.skipped(name, "The settings folder is not a plain directory.")
             return ValueError("not a plain directory")
         (root / name).lstat()
     except FileNotFoundError:
+        sources.add(name, "missing")
         return None
     except OSError as error:
+        sources.outcome(name, error)
         return error
     return read(name, root)
 
@@ -854,9 +862,9 @@ def gemini_relative_path(reference):
     return "/".join(parts)
 
 
-def gemini_project_launches(root, prefix, read, entries, gaps, references):
+def gemini_project_launches(root, prefix, read, entries, gaps, references, sources):
     path = prefix + GEMINI_CONTEXT
-    text = gemini_input(root, GEMINI_CONTEXT, read)
+    text = gemini_input(root, GEMINI_CONTEXT, read, sources)
     if isinstance(text, Exception):
         gaps.append(PROJECT_UNREAD.format(path, UNREAD_FILE))
     elif text is not None:
@@ -864,7 +872,7 @@ def gemini_project_launches(root, prefix, read, entries, gaps, references):
                                       instruction=True))
 
     path = prefix + GEMINI_SETTINGS
-    text = gemini_input(root, GEMINI_SETTINGS, read)
+    text = gemini_input(root, GEMINI_SETTINGS, read, sources)
     if text is None:
         return set()
     if isinstance(text, Exception):

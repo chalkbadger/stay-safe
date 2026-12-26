@@ -5,6 +5,7 @@ import re
 import stat
 import sys
 
+from . import inventory
 from . import chalkbadger_data, claude_report, claude_skills, claude_startup, launcher_guard, mcp_advisories, scheduled_launches
 from .codex import (REQUIREMENTS_FILE, codex_home_override, public_name, read_legacy_requirements,
                     read_system_requirements, user_home)
@@ -61,12 +62,19 @@ def codex_home():
                   "no default files were inspected.")
 
 
-def hooks_json(home, *, include_unreadable=False):
+def hooks_json(home, *, include_unreadable=False, sources=None, label=None):
     try:
-        return stat.S_ISREG((home / "hooks.json").stat().st_mode)
+        regular = stat.S_ISREG((home / "hooks.json").stat().st_mode)
+        if not regular and sources:
+            sources.skipped(label, "Not a regular file.")
+        return regular
     except (FileNotFoundError, NotADirectoryError):
+        if sources:
+            sources.add(label, "missing")
         return False
     except OSError:
+        if sources and not include_unreadable:
+            sources.skipped(label, "Could not check the file.")
         return include_unreadable
 
 
@@ -174,7 +182,7 @@ def environments_toml(home):
     return "Codex home: environments.toml exists and was not inspected."
 
 
-def profile_files(home):
+def profile_files(home, sources=None):
     try:
         names = sorted(name for name in os.listdir(home)
                        if name.casefold().endswith(".config.toml") and (home / name).is_file())
@@ -182,6 +190,9 @@ def profile_files(home):
         return []
     except OSError:
         return ["Codex home: Could not check for profile files. Check that you can open your Codex folder."]
+    if sources:
+        for number, name in enumerate(names, 1):
+            sources.skipped(f"Codex profile {number} (name withheld)", "Discovery excludes profile settings.")
     shown = [f"Codex home: {name} is a profile file that was not inspected." for name in names
              if public_name(name[:-len(".config.toml")]) and not name.startswith(".")]
     if len(shown) < len(names):
@@ -189,29 +200,44 @@ def profile_files(home):
     return shown
 
 
-def legacy_system_config():
+def legacy_system_config(sources):
+    label = "/etc/codex/managed_config.toml"
     try:
         (SYSTEM / "managed_config.toml").stat()
     except (FileNotFoundError, NotADirectoryError):
+        sources.add(label, "missing")
         return False
     except OSError:
-        pass
+        sources.skipped(label, "Could not check the file.")
+    else:
+        sources.skipped(label, "Only file metadata was checked.")
     return True
 
 
-def system_config(*, checked_requirements=False):
+def system_config(sources, *, checked_requirements=False):
+    label = "/etc/codex"
     try:
         if not SYSTEM.is_dir():
             return False
         names = ["config.toml"]
         if not checked_requirements:
             names.append("requirements.toml")
-        if any((SYSTEM / name).is_file() for name in names):
-            return True
-        return any(name.endswith(".rules") for name in os.listdir(SYSTEM / "rules"))
+        for name in names:
+            label = f"/etc/codex/{name}"
+            if (SYSTEM / name).is_file():
+                sources.skipped(label, "Only file metadata was checked.")
+                return True
+            sources.add(label, "missing")
+        label = "/etc/codex/rules"
+        rules = [name for name in os.listdir(SYSTEM / "rules") if name.endswith(".rules")]
+        for number in range(len(rules)):
+            sources.skipped(f"System rules file {number + 1} (name withheld)", "Only the directory was listed.")
+        return bool(rules)
     except FileNotFoundError:
+        sources.add(label, "missing")
         return False
     except OSError:
+        sources.skipped(label, "Could not check this location.")
         return True
 
 
@@ -292,7 +318,8 @@ def git_checkout(start):
     return worktree, gitdir, common, root, label
 
 
-def repository_local_gap():
+def repository_local_gap(sources=None):
+    sources = sources or inventory.Inventory()
     if sys.platform == "win32":
         return None, None, False
     root = None
@@ -306,25 +333,39 @@ def repository_local_gap():
         if root == start or (home is not None and folder_identity(root) == folder_identity(home)):
             return None, root, False
         try:
+            location = f"{label}: .claude/settings.local.json"
             (root / ".claude" / "settings.local.json").lstat()
         except (FileNotFoundError, NotADirectoryError):
+            sources.add(location, "missing")
             return None, root, False
+        sources.skipped(location, "Discovery excludes private project settings.")
         return claude_report.ROOT_LOCAL_GAPS[label], root, True
     except (OSError, ValueError, RuntimeError):
+        sources.skipped("Repository local settings", "Could not check the repository location.")
         return claude_report.LOCAL_LOCATION_GAP, root, False
 
 
-def claude_project(home):
+def claude_project(home, sources=None):
+    sources = sources or inventory.Inventory()
     folder = Path(".claude")
     unchecked = claude_report.PROJECT_FOLDER_GAP
     try:
         names = os.listdir(folder)
     except (FileNotFoundError, NotADirectoryError):
+        sources.add(".claude/settings.json", "missing")
+        sources.add(".claude/settings.local.json", "missing")
         return None, False, None
     except OSError:
+        sources.skipped(".claude/settings.json", "Could not check the project settings folder.")
+        sources.skipped(".claude/settings.local.json", "Could not check the project settings folder.")
         return None, False, unchecked
     has_local = "settings.local.json" in names
+    if has_local:
+        sources.skipped(".claude/settings.local.json", "Discovery excludes private project settings.")
+    else:
+        sources.add(".claude/settings.local.json", "missing")
     if "settings.json" not in names:
+        sources.add(".claude/settings.json", "missing")
         return None, has_local, None
     if home is not None:
         try:
@@ -332,21 +373,25 @@ def claude_project(home):
         except (FileNotFoundError, NotADirectoryError):
             return folder / "settings.json", has_local, None
         except OSError:
+            sources.skipped(".claude/settings.json", "Could not compare the user and project folders.")
             return None, has_local, unchecked
         if (here.st_dev, here.st_ino) == (user.st_dev, user.st_ino):
             return None, has_local, None
     return folder / "settings.json", has_local, None
 
 
-def has_mcp_json():
+def has_mcp_json(sources=None):
     try:
         Path(".mcp.json").lstat()
-    except OSError:
+    except OSError as error:
+        if sources:
+            sources.outcome(".mcp.json", error)
         return False
     return True
 
 
-def parent_mcp_files():
+def parent_mcp_files(sources=None):
+    sources = sources or inventory.Inventory()
     try:
         folders = Path().absolute().parents
     except PermissionError:
@@ -360,15 +405,18 @@ def parent_mcp_files():
         try:
             (folder / claude_report.MCP_FILE).lstat()
         except (FileNotFoundError, NotADirectoryError):
+            sources.add(label, "missing")
             continue
         except OSError:
+            sources.skipped(label, "Could not check the file.")
             gaps.append(claude_report.MCP_PARENT_UNCHECKED.format(label))
             continue
         found.append((label, folder / claude_report.MCP_FILE))
     return found, gaps
 
 
-def unloaded_parent_settings(config_home, root_gap, root):
+def unloaded_parent_settings(config_home, root_gap, root, sources=None):
+    sources = sources or inventory.Inventory()
     try:
         folders = Path().absolute().parents
     except OSError:
@@ -394,10 +442,13 @@ def unloaded_parent_settings(config_home, root_gap, root):
             try:
                 (settings / name).lstat()
             except (FileNotFoundError, NotADirectoryError):
+                sources.add(label, "missing")
                 continue
             except OSError:
+                sources.skipped(label, "Could not check the file.")
                 gaps.append(f"stay-safe couldn't check whether {label} exists.")
             else:
+                sources.skipped(label, "Discovery excludes parent settings.")
                 found.append(label)
     return found, gaps
 
@@ -421,11 +472,12 @@ def claude_instruction_project(checkout):
     return project
 
 
-def claude_instructions(references):
+def claude_instructions(references, sources=None):
+    sources = sources or inventory.Inventory()
     try:
         start = Path(".").resolve(strict=True)
     except (OSError, RuntimeError):
-        read, gaps = read_instructions(Path("."), None, None)
+        read, gaps = read_instructions(Path("."), None, None, sources)
         return read, [*gaps, "Parent instruction files: stay-safe couldn't determine the starting folder. Imports were not checked."], None, []
     home = user_home()
     if home is not None:
@@ -440,7 +492,7 @@ def claude_instructions(references):
         project = start if checkout is None else claude_instruction_project(checkout)
     except (OSError, ValueError, RuntimeError):
         project = None
-    read, gaps = read_instructions(start, project, home)
+    read, gaps = read_instructions(start, project, home, sources)
     if project is None and any(record.name.startswith("../") for record in read):
         gaps.append("Parent instruction files: stay-safe couldn't determine which files are above the Git project.")
     launches = []
@@ -452,14 +504,19 @@ def claude_instructions(references):
             gaps.append("Project launches weren't checked because stay-safe couldn't locate the project root.")
     if launch_project is not None:
         prefix = "../" * len(start.relative_to(launch_project).parts)
-        launches, missing = project_launches(launch_project, prefix, read_instruction, references)
+        launches, missing = project_launches(launch_project, prefix, read_instruction, references, sources)
         gaps.extend(missing)
     return read, gaps, memory_project, launches
 
 
 def claude_run(home, label, status, path, local_gaps, project_gap, required, has_mcp=False, has_local=False,
                root_gap=None, root=None, skill_entries=(), skill_gaps=(), skill_launches=(), references=None,
-               check_launcher=True, advisories=None):
+               check_launcher=True, advisories=None, sources=None):
+    sources = sources or inventory.Inventory()
+    if status == "missing":
+        sources.add(label, "missing")
+    elif status != "directory":
+        sources.skipped(label, "Could not open the settings directory.")
     paths, scopes, files, gaps = [], [], {}, list(skill_gaps)
     if status == "directory":
         paths, scopes, files = [home / "settings.json"], ["user"], {"settings-1": f"{label}/settings.json"}
@@ -474,14 +531,14 @@ def claude_run(home, label, status, path, local_gaps, project_gap, required, has
     gaps.extend(local_gaps)
     if project_gap:
         gaps.append(project_gap)
-    parents, unchecked = parent_mcp_files()
+    parents, unchecked = parent_mcp_files(sources)
     gaps.extend(unchecked)
-    unloaded, unchecked = unloaded_parent_settings(home, root_gap, root)
+    unloaded, unchecked = unloaded_parent_settings(home, root_gap, root, sources)
     gaps.extend(unchecked)
-    instructions, unchecked, memory_project, launches = claude_instructions(references)
+    instructions, unchecked, memory_project, launches = claude_instructions(references, sources)
     launches.extend(skill_launches)
     gaps.extend(unchecked)
-    scheduled, unchecked = scheduled_launches.inspect()
+    scheduled, unchecked = scheduled_launches.inspect(sources)
     gaps.extend(unchecked)
     mcp_files = [(claude_report.MCP_FILE, Path(claude_report.MCP_FILE))] if has_mcp else []
     return claude_report.inspect(paths, discovered=True, scopes=scopes, gaps=gaps, discovered_files=files,
@@ -489,7 +546,7 @@ def claude_run(home, label, status, path, local_gaps, project_gap, required, has
                                  mcp_files=mcp_files + parents, instructions=instructions, account_file=account_file(home),
                                  has_local=has_local, memory_project=memory_project,
                                  unloaded_settings=unloaded, skill_entries=skill_entries, project_entries=[*launches, *scheduled],
-                                 check_launcher=check_launcher, advisories=advisories, launch_references=references), files
+                                 check_launcher=check_launcher, advisories=advisories, launch_references=references, sources=sources), files
 
 
 def claude_skill_roots(home=None):
@@ -514,12 +571,13 @@ def claude_skill_roots(home=None):
             break
 
 
-def claude_skill_scan(home=None):
+def claude_skill_scan(home=None, sources=None):
+    sources = sources or inventory.Inventory()
     roots = list(claude_skill_roots(home))
     project_folders = [base for base, _, scope in roots if scope == "project"]
-    references, launches = ScriptReferences(read_instruction), []
+    references, launches = ScriptReferences(sources.reader(read_instruction, "Referenced script")), []
     if not project_folders:
-        entries, gaps = claude_skills.inspect(roots)
+        entries, gaps = claude_skills.inspect(roots, sources=sources)
     else:
         start, project = project_folders[0], project_folders[-1]
         project_base = project, "../" * len(start.relative_to(project).parts)
@@ -529,15 +587,17 @@ def claude_skill_scan(home=None):
             claude_skills.launch_skill(base, parts, prefix, position, name, text, references, launches, gaps,
                                        project=project_base)
 
-        entries, gaps = claude_skills.inspect(roots, launch_document=add_launches)
+        entries, gaps = claude_skills.inspect(roots, launch_document=add_launches, sources=sources)
     return entries, gaps, launches, references
 
 
 def discover_runs(args, agents, *, check_launcher=True, advisories=None):
     runs = discovered_agent_reports(args, agents, check_launcher=check_launcher, advisories=advisories)
     if check_launcher and os.environ.get("CLAUDE_CODE_REMOTE") != "true":
-        note, gap = launcher_guard.inspect()
+        shared = inventory.Inventory()
+        note, gap = launcher_guard.inspect(shared)
         for report, _ in runs:
+            report["sources"].extend(shared.entries)
             if note:
                 report["catalog"].append(note)
             if gap:
@@ -549,23 +609,24 @@ def discover_runs(args, agents, *, check_launcher=True, advisories=None):
 def discovered_agent_reports(args, agents, *, check_launcher, advisories):
     if agents == ["codex"]:
         return [codex_run(args, advisories=advisories)]
+    sources = inventory.Inventory()
     if os.environ.get("CLAUDE_CODE_REMOTE") == "true":
         path = Path(".claude/settings.json")
         files = {"settings-1": str(path)}
         runs = [codex_run(args, advisories=advisories)] if "codex" in agents or args.workspace is not None else []
-        skill_entries, skill_gaps, launches, references = claude_skill_scan()
+        skill_entries, skill_gaps, launches, references = claude_skill_scan(sources=sources)
         report = claude_report.inspect([path], discovered=True, scopes=["project"], discovered_files=files, cloud=True,
                                        skill_entries=skill_entries, project_entries=launches, gaps=skill_gaps,
-                                       launch_references=references, advisories=advisories)
+                                       launch_references=references, advisories=advisories, sources=sources)
         return [*runs, (report, files)]
     home, label, status = claude_home()
-    skill_entries, skill_gaps, skill_launches, references = claude_skill_scan(home if status == "directory" else None)
-    path, has_local, project_gap = claude_project(home if status == "directory" else None)
+    skill_entries, skill_gaps, skill_launches, references = claude_skill_scan(home if status == "directory" else None, sources)
+    path, has_local, project_gap = claude_project(home if status == "directory" else None, sources)
     local_gaps = [claude_report.PROJECT_LOCAL_GAP] if has_local else []
-    root_gap, root, has_root_local = repository_local_gap()
+    root_gap, root, has_root_local = repository_local_gap(sources)
     if root_gap:
         local_gaps.append(root_gap)
-    has_mcp = has_mcp_json()
+    has_mcp = has_mcp_json(sources)
     configured = bool(os.environ.get("CLAUDE_CONFIG_DIR"))
     if agents:
         include_claude, include_codex = "claude" in agents, "codex" in agents
@@ -586,7 +647,7 @@ def discovered_agent_reports(args, agents, *, check_launcher, advisories):
                                  has_local=has_local, root_gap=root_gap, root=root,
                                  skill_entries=skill_entries, skill_gaps=skill_gaps,
                                  skill_launches=skill_launches, references=references,
-                                 check_launcher=check_launcher, advisories=advisories)
+                                 check_launcher=check_launcher, advisories=advisories, sources=sources)
         runs.append(claude_scan)
         managed_bypass_path = claude_scan[0].get("_managed_bypass_path")
     if include_codex:
@@ -689,7 +750,8 @@ def main(argv=None):
         parser.exit(1, "--workspace checks Codex settings only.\n")
     if args.rules and "claude" in agents:
         parser.exit(1, "--rules reads Codex files only.\n")
-    advisories = mcp_advisories.load(args.mcp_advisories)
+    shared = inventory.Inventory()
+    advisories = mcp_advisories.load(args.mcp_advisories, shared)
     if args.config or args.rules:
         paths = [Path(p) for p in args.config or []]
         if "claude" in agents:
@@ -700,6 +762,19 @@ def main(argv=None):
     else:
         runs = discover_runs(args, agents, check_launcher=not startup_summary, advisories=advisories)
     chalkbadger_data.check(runs, selected=args.data, download=args.fetch_data)
+    if args.data is not None or args.fetch_data:
+        label = "Selected chalkbadger data" if args.data is not None else "Downloaded chalkbadger data"
+        checked = runs[0][0]
+        if "published" in checked.get("chalkbadger_data", {}):
+            shared.add(label)
+        elif any(gap.startswith(chalkbadger_data.GAP_PREFIX) and gap.endswith(": file is missing. Package matches were not checked.")
+                 for gap in checked["inspection_gaps"]):
+            shared.add(label, "missing")
+        else:
+            shared.skipped(label, "Could not load valid chalkbadger data.")
+    if shared.entries:
+        for report, _ in runs:
+            report["sources"].extend(shared.entries)
     has_gaps = any(result["inspection_gaps"] for result, _ in runs)
     status = 2 if has_gaps else 0
     if args.fail_on_findings and any(result["risks"] for result, _ in runs):
@@ -762,6 +837,7 @@ def codex_run(args, *, advisories=None, managed_bypass_path=None):
     rules = Path(args.rules[0]) if args.rules else None
     defaults = not args.config and not args.rules
     gaps, files = [], {}
+    sources = inventory.Inventory()
     managed_hooks_source = instruction_home = requirements = mcp_allowlist = None
     legacy_config = False
     system_policy_folder = None
@@ -769,16 +845,18 @@ def codex_run(args, *, advisories=None, managed_bypass_path=None):
         files["rules-1"] = None
     if defaults:
         if sys.platform in ("darwin", "linux"):
-            requirements, mcp_allowlist, error = read_system_requirements(SYSTEM / "requirements.toml")
+            requirements, mcp_allowlist, error = read_system_requirements(
+                SYSTEM / "requirements.toml", sources.add(REQUIREMENTS_FILE))
             if error:
                 gaps.append(f"{REQUIREMENTS_FILE}: {error}")
-            legacy = read_legacy_requirements(SYSTEM / "managed_config.toml")
+            legacy = read_legacy_requirements(SYSTEM / "managed_config.toml", sources.add("/etc/codex/managed_config.toml"))
             legacy_config = legacy is not None
             if legacy:
                 requirements.update(legacy)
             system_policy_folder = SYSTEM
         home, gap = codex_home()
         if home is None:
+            sources.skipped("Codex home", "Could not locate the configuration directory.")
             paths, rules = [], None
             gaps.append(gap)
         else:
@@ -788,24 +866,31 @@ def codex_run(args, *, advisories=None, managed_bypass_path=None):
 
             base = "$CODEX_HOME" if codex_home_override() else "~/.codex"
             files = {"config-1": f"{base}/config.toml", "rules-1": f"{base}/rules/default.rules"}
-            if hooks_json(home):
+            if hooks_json(home, sources=sources, label=f"{base}/hooks.json"):
                 paths.append(home / "hooks.json")
                 files["config-2"] = f"{base}/hooks.json"
-            if hooks_json(SYSTEM, include_unreadable=True):
+            if hooks_json(SYSTEM, include_unreadable=True, sources=sources, label="/etc/codex/hooks.json"):
                 paths.append(SYSTEM / "hooks.json")
                 managed_hooks_source = f"config-{len(paths)}"
                 files[managed_hooks_source] = "/etc/codex/hooks.json"
             cache_gap = plugins_cache(home)
             if cache_gap:
+                sources.skipped(f"{base}/plugins/cache", "Cached plugins were not inspected.")
                 gaps.append(cache_gap)
-            gaps.extend(skill_gaps(home))
+            for gap in skill_gaps(home):
+                sources.skipped("~/.agents/skills" if "~/.agents" in gap else f"{base}/skills",
+                                "Codex home and user skills were not inspected.")
+                gaps.append(gap)
             environment_gap = environments_toml(home)
             if environment_gap:
                 gaps.append(environment_gap)
-            gaps.extend(profile_files(home))
+                sources.skipped(f"{base}/environments.toml", "Discovery does not inspect environments.")
+            else:
+                sources.add(f"{base}/environments.toml", "missing")
+            gaps.extend(profile_files(home, sources))
             if requirements is None:
-                legacy_config = legacy_system_config()
-        if legacy_config or (home is not None and system_config(checked_requirements=requirements is not None)):
+                legacy_config = legacy_system_config(sources)
+        if legacy_config or (home is not None and system_config(sources, checked_requirements=requirements is not None)):
             gaps.append("System config folder: /etc/codex holds Codex configuration that was not inspected.")
     return inspect(paths, rules_path=rules, discovered=defaults, gaps=gaps, workspace=args.workspace,
                    check_header_credentials=args.check_header_credentials,
@@ -813,4 +898,4 @@ def codex_run(args, *, advisories=None, managed_bypass_path=None):
                    system_requirements=requirements, mcp_allowlist=mcp_allowlist, legacy_config=legacy_config,
                    system_policy_folder=system_policy_folder, advisories=advisories, discovered_files=files,
                    managed_bypass_path=managed_bypass_path,
-                   launch_sources=scheduled_launches.inspect() if defaults else ((), ())), files
+                   sources=sources, launch_sources=scheduled_launches.inspect(sources) if defaults else ((), ())), files
