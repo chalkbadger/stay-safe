@@ -2038,7 +2038,7 @@ Tests: [tests/see_external_claude_instruction_imports/](../tests/see_external_cl
 ### External imports
 Tests: [test_imports.py](../tests/see_external_claude_instruction_imports/test_imports.py)
 
-- When I leave just the quoted examples of an external import, I see no external warning or inspection gap. <!-- test_imports.py::test_external_warning_clears_when_only_quoted_examples_remain -->
+- When I remove `@~/h.md` and leave `"@~/h.md"` and `'@~/h.md'`, I see no external warning or inspection gap. <!-- test_imports.py::test_external_warning_clears_when_only_quoted_examples_remain -->
 - I still see the external warning when the quotes around an import do not match. <!-- test_imports.py::test_unmatched_and_mismatched_quotes_keep_the_external_warning -->
 - Each importing instruction file has one finding with its external places and the approval behavior in every report format, with private paths withheld. The JSON scope and full scope guide explain that stay-safe checks instruction files and their imports for hidden text. <!-- test_imports.py::test_each_importing_instruction_file_names_its_external_places -->
 - From a Git subfolder, the report counts an import from the repository root as external and exits successfully. <!-- test_imports.py::test_git_root_import_is_external_from_a_subfolder -->
@@ -2056,7 +2056,7 @@ Tests: [tests/see_hidden_claude_instruction_text/](../tests/see_hidden_claude_in
 ### Hidden text in Claude Code files and imports
 Tests: [test_hidden_text.py](../tests/see_hidden_claude_instruction_text/test_hidden_text.py)
 
-- When I leave just the quoted examples of an import, I stop seeing the hidden text warning for its target. <!-- test_hidden_text.py::test_hidden_text_warning_clears_when_only_quoted_examples_remain -->
+- When I remove `@~/h.md` and leave `"@~/h.md"` and `'@~/h.md'`, I stop seeing the hidden text warning for its target. <!-- test_hidden_text.py::test_hidden_text_warning_clears_when_only_quoted_examples_remain -->
 - I see hidden text findings for Unicode format and private-use characters in an instruction file, with a leading byte-order mark excluded. <!-- test_hidden_text.py::test_each_hidden_kind_in_a_direct_file_is_reported_and_leading_bom_is_ignored -->
 - I see one hidden text finding for each affected import, with its source and broad location. Every report format withholds the characters, instruction text and private paths. <!-- test_hidden_text.py::test_each_hidden_import_is_reported_and_every_format_withholds_its_text_and_path -->
 - An instruction file found both by discovery and by import gets one hidden text finding. <!-- test_hidden_text.py::test_an_import_of_a_discovered_file_gets_one_hidden_text_finding -->
