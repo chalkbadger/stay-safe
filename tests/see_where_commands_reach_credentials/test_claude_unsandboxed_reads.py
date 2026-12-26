@@ -93,8 +93,8 @@ class UnsandboxedReads(ConfigCase):
         self.assertIn("`sandbox.enabled` and `sandbox.failIfUnavailable` to `true` and "
                       "`sandbox.allowUnsandboxedCommands` to `false`", change)
         self.assertIn("list credential paths such as `~/.ssh` in `sandbox.filesystem.denyRead`", change)
-        self.assertIn("The sandbox enforces `Read` deny rules on commands", block)
-        self.assertIn("No retries outside it. Claude Code stops if the sandbox can't start.", block)
+        self.assertIn("With this fix, the sandbox applies `Read` deny rules to commands", block)
+        self.assertIn("and Claude Code can't retry outside it or start without it.", block)
         return change
 
     # Why: #645
@@ -576,7 +576,7 @@ class UnsandboxedReads(ConfigCase):
                 self.assertEqual(block.count(WINDOWS), 1, block)
                 self.assertNotIn(WINDOWS, block.split("*What to do:*", 1)[1])
                 self.assertIn(". In WSL2, set `sandbox.enabled`", self.sandbox_step(runs["markdown"], block))
-                self.assertIn("(on Windows, only in WSL2)", block.split("*What to do:* ", 1)[1])
+                self.assertIn("(Windows: WSL2 only)", block.split("*What to do:* ", 1)[1])
                 risk, = [risk for risk in json.loads(runs["json"].stdout)["risks"] if risk["rule"] == RULE]
                 self.assertIn(f"{SHELL_PATHS} {WINDOWS}", risk["explanation"])
                 self.assertTrue(risk["advice"].startswith("In WSL2, set `sandbox.enabled` to `true`"), risk["advice"])
@@ -623,5 +623,5 @@ class UnsandboxedReads(ConfigCase):
                     if output == "markdown":
                         block = self.finding(mac[output])
                         self.sandbox_step(mac[output], block)
-                        self.assertIn("(on Windows, only in WSL2)", block.split("*What to do:* ", 1)[1])
+                        self.assertIn("(Windows: WSL2 only)", block.split("*What to do:* ", 1)[1])
                     self.assertNotIn("native Windows", mac[output].stdout)

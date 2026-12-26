@@ -8,8 +8,8 @@ from tests.support import ConfigCase, agent_home, items, run_home, section, with
 from tests.split_parts_support import CLAUDE_ADVICE_SETTINGS as SETTINGS
 
 
-READ_ADVICE = ("*What to do:* The sandbox enforces `Read` deny rules on commands (on Windows, only in WSL2). "
-               "No retries outside it. Claude Code stops if the sandbox can't start.")
+READ_ADVICE = ("*What to do:* With this fix, the sandbox applies `Read` deny rules to commands (Windows: WSL2 only), "
+               "and Claude Code can't retry outside it or start without it.")
 
 
 class ClaudeAdviceTests(ConfigCase):

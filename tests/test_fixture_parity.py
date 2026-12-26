@@ -13,8 +13,8 @@ from stay_safe.claude_report import WINDOWS_SANDBOX
 
 
 ROOT = Path(__file__).resolve().parents[1]
-DETAIL = ("The sandbox enforces `Read` deny rules on commands (on Windows, only in WSL2). "
-          "No retries outside it. Claude Code stops if the sandbox can't start.")
+DETAIL = ("With this fix, the sandbox applies `Read` deny rules to commands (Windows: WSL2 only), "
+          "and Claude Code can't retry outside it or start without it.")
 OLD_DETAIL = ("the sandbox applies your `Read` deny rules to commands. Claude can't retry "
               "outside it, and Claude Code stops when the sandbox can't start.")
 GUARD = ["~/.local/share/agent-launch-guard/agent-launch-guard", "~/.bashrc", "~/.zshrc",
@@ -100,8 +100,8 @@ class FixtureParityTests(unittest.TestCase):
         markdown, data = fixture(True)
         line = "*What to do:* " + DETAIL
         for case, changed in (
-            ("missing", markdown.replace(" (on Windows, only in WSL2)", "")),
-            ("changed", markdown.replace("only in WSL2", "only in WSL1")),
+            ("missing", markdown.replace(" (Windows: WSL2 only)", "")),
+            ("changed", markdown.replace("WSL2 only", "WSL1 only")),
             ("misplaced", markdown.replace(line, "") + line + "\n"),
             ("overview", markdown.replace("In WSL2, set", "Set")),
             ("advice", markdown.replace(DETAIL, "private-canary")),
@@ -164,6 +164,16 @@ class FixtureParityTests(unittest.TestCase):
         windows, win_data = fixture(True)
         result = self.compare((linux.replace(DETAIL, "With these settings, " + OLD_DETAIL), unix_data),
                               (windows.replace(DETAIL, "In WSL2, " + OLD_DETAIL), win_data))
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stderr.count(b"sandbox guidance differs"), 2)
+
+    # Why: #1602
+    def test_a_second_copy_of_the_advice_after_finding_two_fails_even_when_reports_match(self):
+        pair = []
+        for windows in (False, True):
+            markdown, data = fixture(windows)
+            pair.append((markdown + "\n*What to do:* " + DETAIL + "\n", data))
+        result = self.compare(*pair)
         self.assertEqual(result.returncode, 1)
         self.assertEqual(result.stderr.count(b"sandbox guidance differs"), 2)
 
