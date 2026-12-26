@@ -70,6 +70,16 @@ class WorkflowTests(unittest.TestCase):
         for filename in ("open-codex-cases.yml", "report-size.yml", "incidents.yml"):
             self.assertIn("merge_group", workflow(filename), filename)
 
+    # Why: #1630
+    def test_linux_shard_runs_pytest_with_a_symlinked_temp_directory(self):
+        source = workflow("pr-checks.yml")
+        step = source.partition("- name: Run this shard of the Linux suite")[2].partition("\n      - ")[0]
+        self.assertIn(
+            'mkdir "$RUNNER_TEMP/pytest-real"\nln -s "$RUNNER_TEMP/pytest-real" "$RUNNER_TEMP/pytest-link"\n'
+            'TMPDIR="$RUNNER_TEMP/pytest-link" python -m pytest tests ',
+            "\n".join(line.strip() for line in re.sub(r"\\\n *", "", step).splitlines()),
+        )
+
     # Why: #1631
     def test_queue_and_pr_compare_native_linux_and_windows_reports(self):
         source = workflow("fixture-parity.yml")

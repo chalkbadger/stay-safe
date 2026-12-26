@@ -7,7 +7,7 @@ from pathlib import Path
 from posixpath import normpath
 
 from . import provenance as inventory
-from .codex import MAX_BYTES, account_or_credential_file, open_input
+from .codex import MAX_BYTES, account_or_credential_file, bounded_descriptor, open_input
 from .project_launches import FENCE, LIST_ITEM, instruction_launches, launch_location
 
 INSTRUCTION_FILES = ("CLAUDE.md", ".claude/CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", ".claude/AGENTS.md")
@@ -267,20 +267,9 @@ def read_instruction(name, folder, *, read_bytes=None):
                 raise FileNotFoundError(path) from error
             descriptors.append(directory)
         fd = open_input(leaf if directory is not None else Path(folder).joinpath(*parents, leaf), dir_fd=directory)
-        try:
-            mode = os.fstat(fd).st_mode
-            if stat.S_ISDIR(mode):
-                raise IsADirectoryError()
-            if not stat.S_ISREG(mode):
-                raise ValueError("not a regular file")
-            stream = os.fdopen(fd, "rb", buffering=0 if read_bytes is not None else -1)
-        except BaseException:
-            os.close(fd)
-            raise
-        with stream:
-            content = stream.read(MAX_BYTES + 1) if read_bytes is None else read_bytes(stream, MAX_BYTES + 1)
-        if len(content) > MAX_BYTES:
-            raise ValueError("too large")
+        content, _, reason = bounded_descriptor(fd, MAX_BYTES, read_bytes=read_bytes)
+        if reason:
+            raise ValueError("not a regular file" if reason == "Not a regular file." else reason)
         return content.decode("utf-8")
     except (OSError, ValueError) as error:
         return error
