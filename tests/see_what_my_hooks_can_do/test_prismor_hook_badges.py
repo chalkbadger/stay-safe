@@ -2,6 +2,7 @@ import json
 import re
 from pathlib import Path
 
+from tests.chalkbadger_signature_support import signed_data
 from tests.support import ROOT, ConfigCase, agent_home, run_home
 
 ASSAYS = ("ASSAY-2026-0002", "ASSAY-2026-0003")
@@ -28,7 +29,7 @@ class PrismorHookBadgeTests(ConfigCase):
             if badge["id"] in self.messages:
                 badge["message"] = self.messages[badge["id"]]
         self.selected_data = self.root / "selected-data.json"
-        self.selected_data.write_text(json.dumps(self.data), encoding="utf-8")
+        self.selected_data.write_bytes(signed_data(json.dumps(self.data).encode()))
 
     def hooks(self, *commands, settings=None):
         (settings or self.settings).write_text(json.dumps({"hooks": {"PreToolUse": [{"hooks": [
@@ -41,7 +42,7 @@ class PrismorHookBadgeTests(ConfigCase):
         self.hooks(command, settings=settings)
 
     def scan(self, output, *args):
-        return run_home(self.home, "--agent", "claude", "--format", output, *args, cwd=self.root)
+        return run_home(self.home, "--agent", "claude", "--format", output, *args, cwd=self.root, STAY_SAFE_TEST_SIGNED_CATALOG="1")
 
     # Why: #1184
     def test_installer_hooks_show_both_linked_guarded_badges_beside_their_settings_entry(self):
@@ -166,7 +167,7 @@ class PrismorHookBadgeTests(ConfigCase):
     # Why: #1184
     def test_unusable_data_keeps_the_existing_gap_and_exits_two_for_a_hook_only_scan(self):
         self.hooks(POSIX)
-        self.selected_data.write_text("{", encoding="utf-8")
+        self.selected_data.write_bytes(signed_data(b"{"))
         for path, reason in ((self.root / "missing.json", "file is missing"), (self.selected_data, "invalid JSON")):
             with self.subTest(reason=reason):
                 expected = f"Chalkbadger data: {path.name}: {reason}. Package matches were not checked."

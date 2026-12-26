@@ -1,6 +1,7 @@
 from datetime import date, timedelta
 import json
 
+from tests.chalkbadger_signature_support import signed_data
 from tests.codex_plugin_startup_support import CodexStartupCase
 
 
@@ -24,23 +25,23 @@ class CodexPluginStartupTests(CodexStartupCase):
         report = json.loads(self.cli().stdout)
         entry, = [entry for entry in report["catalog"] if entry["name"] == "mcp_servers.fixture-server-name"]
         self.assertEqual(entry["chalkbadger"]["warnings"][0]["id"], "CBW-2026-0007")
-        published = json.loads(self.fixture.read_bytes())["published"]
+        published = json.loads(self.fixture_payload)["published"]
         self.assertIn("Stay Safe. A configured MCP pin matches public warning CBW-2026-0007.", message)
         self.assertIn("before v1.20.0. Local scan incomplete. Public data published " + published, message)
 
     def test_startup_keeps_local_and_public_gaps_visible_and_omits_rejected_warnings(self):
         self.pin("1.19.0")
         self.assertIn("Public data check incomplete", self.startup(503))
-        data = json.loads(self.fixture.read_bytes())
+        data = json.loads(self.fixture_payload)
         data["published"] = (date.fromisoformat(data["published"]) - timedelta(days=1)).isoformat()
-        self.fixture = self.root / "older.json"
-        self.fixture.write_text(json.dumps(data), encoding="utf-8")
+        self.fixture = self.root / "older.signed"
+        self.fixture.write_bytes(signed_data(json.dumps(data).encode()))
         message = self.startup(200)
         self.assertIn("Public data check incomplete", message)
         self.assertNotIn("Public data published", message)
         self.assertNotIn("CBW-2026-0007", message)
         self.config.write_text("[invalid fixture-secret", encoding="utf-8")
-        self.fixture.write_text("fixture-secret", encoding="utf-8")
+        self.fixture.write_bytes(signed_data(b"fixture-secret"))
         message = self.startup(200)
         self.assertIn("Local scan incomplete", message)
         self.assertIn("Public data check incomplete", message)

@@ -196,6 +196,8 @@ Tests: [test_starts_no_program.py](../tests/nothing_in_my_setup_changes/test_sta
 - I get matching results with the bundled data and a selected copy while networking is blocked. <!-- test_chalkbadger_data_access.py::test_bundled_and_selected_data_produce_the_same_matches_without_network -->
 - When I scan Claude Code with `--fetch-data`, the scanner makes one GET to the fixed chalkbadger.com address with no setup data and writes nothing. <!-- test_chalkbadger_data_access.py::test_opt_in_makes_one_fixed_get_without_setup_data_or_writes -->
 
+- My Claude Code scan writes nothing and stays offline with bundled or local signed data, or makes one bounded GET without setup data with `--fetch-data`. <!-- test_chalkbadger_data_access.py::test_signed_download_is_bounded_and_offline_modes_make_no_request_or_write -->
+
 - Scanning Codex settings that configure hooks, `notify` and an MCP server starts no program. <!-- test_starts_no_program.py::test_codex_and_claude_code_scans_rules_save_and_check_env_start_no_program -->
 - Scanning Claude Code settings that configure hooks, a status line and an MCP server starts no program. <!-- test_starts_no_program.py::test_codex_and_claude_code_scans_rules_save_and_check_env_start_no_program -->
 - When I scan an MCP server with an unpinned lookalike package scope, the scan starts no program and makes no network lookup. <!-- test_starts_no_program.py::test_scanning_an_unpinned_lookalike_package_starts_no_program_or_network_lookup -->
@@ -539,24 +541,22 @@ Tests: [test_claude_settings.py](../tests/see_every_connection_and_setting/test_
 - In a mix of recognized and unrecognized rules, Not checked names only the unrecognized rule by number, with its text withheld. <!-- test_claude_settings.py::test_only_unrecognized_ask_and_deny_rules_get_gaps_by_number -->
 
 ### Claude Code helper commands listed with the command withheld
-Tests: [test_claude_api_key_helper.py](../tests/see_every_connection_and_setting/test_claude_api_key_helper.py), [test_claude_cloud_helpers.py](../tests/see_every_connection_and_setting/test_claude_cloud_helpers.py), [test_claude_file_suggestion.py](../tests/see_every_connection_and_setting/test_claude_file_suggestion.py), [test_claude_process_wrapper.py](../tests/see_every_connection_and_setting/test_claude_process_wrapper.py), [test_claude_ssh_host_commands.py](../tests/see_every_connection_and_setting/test_claude_ssh_host_commands.py), [test_claude_status_line.py](../tests/see_every_connection_and_setting/test_claude_status_line.py)
+Tests: [test_claude_helper_commands.py](../tests/see_every_connection_and_setting/test_claude_helper_commands.py), [test_claude_cloud_helpers.py](../tests/see_every_connection_and_setting/test_claude_cloud_helpers.py)
 
-- `apiKeyHelper` is listed with its command withheld. <!-- test_claude_api_key_helper.py::test_api_key_helper_is_listed_with_its_command_withheld -->
-- A blank or non-text `apiKeyHelper` is flagged with the reason. <!-- test_claude_api_key_helper.py::test_malformed_api_key_helper_names_the_setting -->
+- `apiKeyHelper` is listed with its command withheld. <!-- test_claude_helper_commands.py::test_commands_are_withheld_or_ignored_by_scope -->
+- A blank or non-text `apiKeyHelper` is flagged with the reason. <!-- test_claude_helper_commands.py::test_malformed_commands_name_the_setting_and_reason -->
 - Each AWS, GCP or telemetry helper is listed with its command withheld. <!-- test_claude_cloud_helpers.py::test_each_helper_is_listed_with_its_command_withheld -->
 - A blank or non-text AWS, GCP or telemetry helper gets steps to fix it. <!-- test_claude_cloud_helpers.py::test_invalid_helper_value_names_the_setting -->
-- `fileSuggestion` is listed with its command withheld. <!-- test_claude_file_suggestion.py::test_file_suggestion_is_listed_with_its_command_withheld -->
-- An invalid `fileSuggestion` command names the setting that needs attention. <!-- test_claude_file_suggestion.py::test_malformed_file_suggestion_names_the_setting -->
-- `processWrapper` in my user settings is listed with its command withheld. <!-- test_claude_process_wrapper.py::test_process_wrapper_is_listed_with_its_command_withheld -->
-- `processWrapper` in my project settings gets a note that Claude Code ignores it there. <!-- test_claude_process_wrapper.py::test_process_wrapper_is_listed_with_its_command_withheld -->
-- A blank or non-text `processWrapper` is flagged with the reason. <!-- test_claude_process_wrapper.py::test_malformed_process_wrapper_names_the_setting -->
-- `sshHostCommands` in my user settings is listed with its command withheld. <!-- test_claude_ssh_host_commands.py::test_ssh_host_commands_is_listed_with_its_command_withheld -->
-- `sshHostCommands` in my project settings gets a note that Claude Desktop ignores it there. <!-- test_claude_ssh_host_commands.py::test_ssh_host_commands_is_listed_with_its_command_withheld -->
-- An SSH connection missing a field is reported by number, naming the missing field. <!-- test_claude_ssh_host_commands.py::test_malformed_ssh_host_commands_names_the_setting -->
-- Two SSH connections with the same ID are both reported by number. <!-- test_claude_ssh_host_commands.py::test_invalid_and_duplicate_connection_fields_are_reported_by_position -->
-- An SSH connection with an invalid ID or name is reported by number. <!-- test_claude_ssh_host_commands.py::test_invalid_and_duplicate_connection_fields_are_reported_by_position -->
-- `statusLine` is listed with its command withheld. <!-- test_claude_status_line.py::test_status_line_is_listed_with_its_command_withheld -->
-- An invalid `statusLine` command names the setting that needs attention. <!-- test_claude_status_line.py::test_malformed_status_line_names_the_setting -->
+- `fileSuggestion` or `statusLine` is listed with its command withheld. <!-- test_claude_helper_commands.py::test_commands_are_withheld_or_ignored_by_scope -->
+- An invalid `fileSuggestion` or `statusLine` command names the setting that needs attention. <!-- test_claude_helper_commands.py::test_malformed_commands_name_the_setting_and_reason -->
+- `processWrapper` in my user settings is listed with its command withheld. <!-- test_claude_helper_commands.py::test_commands_are_withheld_or_ignored_by_scope -->
+- `processWrapper` in my project settings gets a note that Claude Code ignores it there. <!-- test_claude_helper_commands.py::test_commands_are_withheld_or_ignored_by_scope -->
+- A blank or non-text `processWrapper` is flagged with the reason. <!-- test_claude_helper_commands.py::test_malformed_commands_name_the_setting_and_reason -->
+- `sshHostCommands` in my user settings is listed with its command withheld. <!-- test_claude_helper_commands.py::test_commands_are_withheld_or_ignored_by_scope -->
+- `sshHostCommands` in my project settings gets a note that Claude Desktop ignores it there. <!-- test_claude_helper_commands.py::test_commands_are_withheld_or_ignored_by_scope -->
+- An SSH connection missing a field is reported by number, naming the missing field. <!-- test_claude_helper_commands.py::test_malformed_ssh_host_commands_names_the_setting -->
+- Two SSH connections with the same ID are both reported by number. <!-- test_claude_helper_commands.py::test_invalid_and_duplicate_connection_fields_are_reported_by_position -->
+- An SSH connection with an invalid ID or name is reported by number. <!-- test_claude_helper_commands.py::test_invalid_and_duplicate_connection_fields_are_reported_by_position -->
 
 ### Claude Code system hook policy
 Tests: [test_claude_managed_settings.py](../tests/see_every_connection_and_setting/test_claude_managed_settings.py)
@@ -655,11 +655,11 @@ Tests: [test_claude_risks.py](../tests/each_risk_shows_its_cause/test_claude_ris
 - A valid ask or deny rule among malformed ones is still noted in the warning. <!-- test_claude_risks.py::test_malformed_ask_and_deny_entries_keep_valid_competitors_visible -->
 
 ### Claude Code credential helper warnings
-Tests: [test_claude_api_key_helper_risk.py](../tests/each_risk_shows_its_cause/test_claude_api_key_helper_risk.py), [test_claude_cloud_helpers_risk.py](../tests/each_risk_shows_its_cause/test_claude_cloud_helpers_risk.py)
+Tests: [test_claude_helper_commands_risk.py](../tests/each_risk_shows_its_cause/test_claude_helper_commands_risk.py), [test_claude_cloud_helpers_risk.py](../tests/each_risk_shows_its_cause/test_claude_cloud_helpers_risk.py)
 
-- `apiKeyHelper` in my project file gets a warning explaining why I might remove it. <!-- test_claude_api_key_helper_risk.py::test_api_key_helper_finding_names_its_file_and_withholds_the_command -->
-- When my user and project files both set `apiKeyHelper`, a run without `--config` gives a finding only for the project one. <!-- test_claude_api_key_helper_risk.py::test_discovery_reports_the_project_helper_and_falls_back_to_the_user_helper -->
-- A blank or wrong-type `apiKeyHelper` gets advice to fix or remove it. <!-- test_claude_api_key_helper_risk.py::test_malformed_helper_explains_how_to_fix_it -->
+- `apiKeyHelper` in my project file gets a warning explaining why I might remove it. <!-- test_claude_helper_commands_risk.py::test_helper_finding_names_its_file_and_withholds_the_command -->
+- When my user and project files both set `apiKeyHelper`, a run without `--config` gives a finding only for the project one. <!-- test_claude_helper_commands_risk.py::test_discovery_reports_the_project_helper_and_falls_back_to_the_user_helper -->
+- A blank or wrong-type `apiKeyHelper` gets advice to fix or remove it. <!-- test_claude_helper_commands_risk.py::test_malformed_helper_explains_how_to_fix_it -->
 - A project AWS, GCP or telemetry helper's warning says when Claude Code can run it. <!-- test_claude_cloud_helpers_risk.py::test_each_project_helper_names_its_file_and_withholds_the_command -->
 - With the same helper in both discovered files, the user one is marked overridden. <!-- test_claude_cloud_helpers_risk.py::test_project_helper_overrides_user_helper_only_during_discovery -->
 
@@ -681,23 +681,20 @@ Tests: [test_codex_model_gateway.py](../tests/each_risk_shows_its_cause/test_cod
 - When `model_provider` or the selected provider's `base_url` is not a string, the report names the setting under Not checked and exits 2. <!-- test_codex_model_gateway.py::test_non_string_selector_or_selected_base_url_is_not_checked_and_exits_two -->
 
 ### Claude Code `fileSuggestion` and `statusLine` warnings
-Tests: [test_claude_file_suggestion_risk.py](../tests/each_risk_shows_its_cause/test_claude_file_suggestion_risk.py), [test_claude_status_line_risk.py](../tests/each_risk_shows_its_cause/test_claude_status_line_risk.py)
+Tests: [test_claude_helper_commands_risk.py](../tests/each_risk_shows_its_cause/test_claude_helper_commands_risk.py)
 
-- `fileSuggestion` in my project gets a warning saying which file to edit to remove it. <!-- test_claude_file_suggestion_risk.py::test_file_suggestion_finding_names_its_file_and_withholds_the_command -->
-- With `fileSuggestion` in both discovered files, only the project file gets a finding. <!-- test_claude_file_suggestion_risk.py::test_precedence_fallback_trust_and_independent_files -->
-- With `disableAllHooks` true in my project, I'm told higher-priority settings could still let `fileSuggestion` run. <!-- test_claude_file_suggestion_risk.py::test_a_project_disable_all_hooks_turns_off_a_user_file_suggestion -->
-- `statusLine` in my project gets a warning saying which file to edit to remove it. <!-- test_claude_status_line_risk.py::test_status_line_finding_names_its_file_and_withholds_the_command -->
-- With `statusLine` in both discovered files, only the project file gets a finding. <!-- test_claude_status_line_risk.py::test_precedence_fallback_trust_and_independent_files -->
-- With `disableAllHooks` true in my project, I'm told higher-priority settings could still let `statusLine` run. <!-- test_claude_status_line_risk.py::test_a_project_disable_all_hooks_turns_off_a_user_status_line -->
+- `fileSuggestion` or `statusLine` in my project gets a warning saying which file to edit to remove it. <!-- test_claude_helper_commands_risk.py::test_helper_finding_names_its_file_and_withholds_the_command -->
+- With `fileSuggestion` or `statusLine` in both discovered files, only the project file gets a finding. <!-- test_claude_helper_commands_risk.py::test_precedence_fallback_trust_and_independent_files -->
+- With `disableAllHooks` true in my project, I'm told higher-priority settings could still let `fileSuggestion` or `statusLine` run. <!-- test_claude_helper_commands_risk.py::test_project_hook_switch_and_higher_priority_settings -->
 
 ### Claude Code `processWrapper` and `sshHostCommands` warnings
-Tests: [test_claude_process_wrapper_risk.py](../tests/each_risk_shows_its_cause/test_claude_process_wrapper_risk.py), [test_claude_ssh_host_commands_risk.py](../tests/each_risk_shows_its_cause/test_claude_ssh_host_commands_risk.py)
+Tests: [test_claude_helper_commands_risk.py](../tests/each_risk_shows_its_cause/test_claude_helper_commands_risk.py)
 
-- With `processWrapper` in both files, the user command's warning says when it can run. <!-- test_claude_process_wrapper_risk.py::test_process_wrapper_finding_names_its_file_and_withholds_the_command -->
-- With `sshHostCommands` in both files, the user command's warning says when it can run. <!-- test_claude_ssh_host_commands_risk.py::test_ssh_host_commands_finding_names_its_file_and_withholds_the_command -->
-- Reusing an `sshConfigs` ID for an SSH command names the connection needing a new ID. <!-- test_claude_ssh_host_commands_risk.py::test_ssh_command_id_already_used_in_ssh_configs_names_the_connection -->
-- With a second SSH connection needing repair, the warning says to fix it first. <!-- test_claude_ssh_host_commands_risk.py::test_selected_file_reports_a_configured_command_beside_an_invalid_connection -->
-- With hooks off in my user settings, the SSH finding becomes a note naming `disableAllHooks`. <!-- test_claude_ssh_host_commands_risk.py::test_user_hook_switch_changes_the_ssh_command_finding -->
+- With `processWrapper` or `sshHostCommands` in both files, the user command's warning says when it can run. <!-- test_claude_helper_commands_risk.py::test_helper_finding_names_its_file_and_withholds_the_command -->
+- When I select a project file with `--config`, the `processWrapper` warning says Claude Code uses it only in user or managed settings. <!-- test_claude_helper_commands_risk.py::test_selected_file_names_scope_and_project_values_cannot_enable_a_wrapper -->
+- Reusing an `sshConfigs` ID for an SSH command names the connection needing a new ID. <!-- test_claude_helper_commands_risk.py::test_ssh_command_id_already_used_in_ssh_configs_names_the_connection -->
+- With a second SSH connection needing repair, the warning says to fix it first. <!-- test_claude_helper_commands_risk.py::test_selected_file_reports_a_configured_command_beside_an_invalid_connection -->
+- With hooks off in my user settings, the SSH finding becomes a note naming `disableAllHooks`. <!-- test_claude_helper_commands_risk.py::test_user_hook_switch_changes_the_ssh_command_finding -->
 
 ### Claude Code startup connection warnings
 Tests: [test_claude_startup_config.py](../tests/each_risk_shows_its_cause/test_claude_startup_config.py)
@@ -3433,7 +3430,7 @@ Tests: [test_project_mcp_servers.py](../tests/see_what_plugins_and_mcp_servers_a
 - I scan after my current folder is deleted, and a JSON gap says the folders above weren't checked, with exit status 2. <!-- test_project_mcp_servers.py::test_a_deleted_current_folder_is_named_under_not_checked -->
 
 ### Matching chalkbadger records for Codex and Claude Code MCP packages
-Tests: [test_chalkbadger_data.py](../tests/see_what_plugins_and_mcp_servers_add/test_chalkbadger_data.py), [test_codex_chalkbadger_data.py](../tests/see_what_plugins_and_mcp_servers_add/test_codex_chalkbadger_data.py)
+Tests: [test_chalkbadger_data.py](../tests/see_what_plugins_and_mcp_servers_add/test_chalkbadger_data.py), [test_codex_chalkbadger_data.py](../tests/see_what_plugins_and_mcp_servers_add/test_codex_chalkbadger_data.py), [test_signed_chalkbadger_data.py](../tests/see_what_plugins_and_mcp_servers_add/test_signed_chalkbadger_data.py)
 
 - In Claude Code Markdown and JSON, beside my Zotero MCP servers I see whether CBW-2026-0003 applies to the pins I configured, with the warning, linked incident and what to do. <!-- test_chalkbadger_data.py::test_matches_are_listed_beside_the_configured_server_in_both_formats -->
 - In Claude Code Markdown and JSON I see the MySQL server's linked Guarded badge and tested version, plus the bundled date for the report. <!-- test_chalkbadger_data.py::test_matches_are_listed_beside_the_configured_server_in_both_formats -->
@@ -3455,6 +3452,12 @@ Tests: [test_chalkbadger_data.py](../tests/see_what_plugins_and_mcp_servers_add/
 - When I configure MCP Toolbox by tag, Codex Markdown and JSON report an unknown warning status. <!-- test_codex_chalkbadger_data.py::test_toolbox_range_matches_older_pins_and_prereleases_in_both_formats -->
 - When the selected Codex data file is missing or invalid, Markdown and JSON show an inspection gap and the scan exits with status 2. <!-- test_codex_chalkbadger_data.py::test_missing_or_unusable_local_data_adds_a_gap -->
 - A single download serves the Codex and Claude Code reports in the same run. When the download fails, both reports show an inspection gap. <!-- test_codex_chalkbadger_data.py::test_one_download_supplies_both_reports_and_marks_a_failed_download_unchecked -->
+- When I download or select valid signed data, my Codex and Claude Code reports show the matching warning, incident link, badge and publication date in Markdown and JSON. <!-- test_signed_chalkbadger_data.py::test_verified_local_and_downloaded_data_supply_matches_for_both_agents -->
+- When local or downloaded data lacks a valid signature, my Codex and Claude Code scans exit 2 with one data gap and local findings in Markdown and JSON, without the copy's matches, date or revision. <!-- test_signed_chalkbadger_data.py::test_bad_signatures_preserve_local_findings_and_exclude_matches_and_provenance -->
+- My data fails verification when one byte of the expected SHA-256 encoded block differs. <!-- test_signed_chalkbadger_data.py::test_requires_the_complete_sha256_encoded_block -->
+- My data fails verification for a signature value equal to the public modulus or one above it before the RSA operation. <!-- test_signed_chalkbadger_data.py::test_rejects_representatives_at_or_above_the_modulus_before_the_public_operation -->
+- When local or downloaded signed JSON exceeds 1 MB, my Claude Code scan exits 2 with a size gap in JSON. <!-- test_signed_chalkbadger_data.py::test_signed_oversized_payload_is_rejected -->
+- When local or downloaded signed JSON is exactly 1 MB, I see the matching warning in Claude Code JSON. <!-- test_signed_chalkbadger_data.py::test_signed_payload_limit_excludes_the_signature_header -->
 
 ### Which package a Claude Code MCP server runs
 Tests: [test_mcp_packages.py](../tests/see_what_plugins_and_mcp_servers_add/test_mcp_packages.py), [test_mcp_lookalike_scopes.py](../tests/see_what_plugins_and_mcp_servers_add/test_mcp_lookalike_scopes.py)
@@ -3665,6 +3668,8 @@ Tests: [tests/ship_current_chalkbadger_data/](../tests/ship_current_chalkbadger_
 - When I check a release against a public file that changed, the check fails even for a same-day update. `test_release_data.py::test_check_rejects_an_older_or_different_same_day_bundle`
 - When I prepare or check a release and the download has an unsupported format version, the command fails and leaves the bundle unchanged. `test_release_data.py::test_invalid_public_data_leaves_the_bundle_unchanged`
 - When I prepare or check a release and the public file is unreachable, the command reports a download failure and leaves the bundle unchanged. `test_release_data.py::test_unreachable_public_data_leaves_the_bundle_unchanged`
+- When I prepare or check a release against an unsigned or changed download, the command fails before it writes the bundle or version pins. `test_release_data.py::test_release_rejects_unsigned_or_changed_data_before_writing`
+- When I prepare a release from a valid signed download, the bundle contains the exact JSON payload bytes. `test_release_data.py::test_signed_release_download_stores_the_original_json_bytes`
 
 ## [see_when_codex_skips_my_settings] I see when Codex won't load my settings.
 Issue: https://github.com/chalkbadger/stay-safe/issues/795
