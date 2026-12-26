@@ -13,6 +13,8 @@ READ_REACH = ("Unsandboxed Bash and programs it starts can reach any file your a
 SANDBOX_OFF = "The Bash sandbox is off."
 SANDBOX_RETRY = ("The Bash sandbox is on, but `sandbox.allowUnsandboxedCommands` lets Claude retry commands outside it.")
 OLDER_RETRY = "The Bash sandbox is on, but `.claude/settings.json` turns retries outside the sandbox back on."
+AUTO_EXCEPTIONS = ("Sessions eligible for your organization's HIPAA configuration on Claude Code 2.1.285 through "
+                   "2.1.325, and sessions where auto mode isn't available, start in `default`.")
 AUTO_SCOPE = "Your sessions start in auto mode, where a classifier, not you, approves Bash commands."
 PROCESSES = "unsandboxed_processes"
 PUSHES = "auto_mode_pushes"
@@ -406,8 +408,6 @@ class UnsandboxedReads(ConfigCase):
 
     # Why: #621, #657, #1256
     def test_the_starting_mode_is_stated_once_where_the_finding_relies_on_the_built_in_auto_mode(self):
-        exceptions = ("Sessions eligible for your organization's HIPAA configuration on Claude Code 2.1.285 through "
-                      "2.1.325, and sessions where auto mode isn't available, start in `default`.")
         item = ("so terminal and VS Code sessions start in auto mode from Claude Code 2.1.283. `claude -p` runs and the "
                 "Agent SDK start in `default`.")
         for user, project, lead in (({}, None, "This file omits `permissions.defaultMode`, "),
@@ -426,15 +426,15 @@ class UnsandboxedReads(ConfigCase):
                 self.assertNotIn("depends on the version", run.stdout)
                 self.assertNotIn("2.1.283", self.finding(run))
                 self.assertEqual(run.stdout.count("2.1.283"), 1)
-                self.assertEqual(run.stdout.count(exceptions), 1)
-                self.assertIn(item + " " + exceptions, gaps if user is None else section(run.stdout, "Claude Code setup"))
+                self.assertEqual(run.stdout.count(AUTO_EXCEPTIONS), 1)
+                self.assertIn(item + " " + AUTO_EXCEPTIONS, gaps if user is None else section(run.stdout, "Claude Code setup"))
         for mode, run in (("project plan", self.scan({}, {"permissions": {"defaultMode": "plan"}})),
                           ("selected file", self.selected({}))):
             with self.subTest(mode=mode):
                 check = self.finding(run).split("*Check:*", 1)[1].splitlines()[0]
                 self.assertIn("2.1.283", check)
-                self.assertEqual(run.stdout.count(exceptions), 1)
-                self.assertIn(exceptions, check)
+                self.assertEqual(run.stdout.count(AUTO_EXCEPTIONS), 1)
+                self.assertIn(AUTO_EXCEPTIONS, check)
         with self.subTest(mode="two selected files"):
             run = self.selected({}, {})
             self.assertEqual(run.returncode, 0, run.stderr)
@@ -444,24 +444,22 @@ class UnsandboxedReads(ConfigCase):
                     [finding] = [block for block in findings
                                  if f"Rule `{RULE}` · setting `{source}:sandbox.enabled`" in block]
                     check = finding.split("*Check:*", 1)[1].splitlines()[0]
-                    self.assertEqual(check.count(exceptions), 1, check)
-            self.assertEqual(run.stdout.count(exceptions), 2)
+                    self.assertEqual(check.count(AUTO_EXCEPTIONS), 1, check)
+            self.assertEqual(run.stdout.count(AUTO_EXCEPTIONS), 2)
         with self.subTest(mode="full sandbox"):
             full = self.scan({"sandbox": FULL})
             self.assertIn("This file omits `permissions.defaultMode`. The built-in mode depends on the version "
                           "and how you start Claude Code.", section(full.stdout, "Claude Code setup"))
             self.assertNotIn("**Not checked: how you start Claude Code.**", full.stdout)
-            self.assertEqual(full.stdout.count(exceptions), 1)
+            self.assertEqual(full.stdout.count(AUTO_EXCEPTIONS), 1)
             findings = section(without_rule_links(full.stdout), "Claude Code findings").split("\n---\n")
             [instructions] = [block for block in findings if f"`{GLOBAL}`" in block]
-            self.assertIn("`claude -p` and the Agent SDK start in `default` when no mode is selected. " + exceptions,
+            self.assertIn("`claude -p` and the Agent SDK start in `default` when no mode is selected. " + AUTO_EXCEPTIONS,
                           instructions)
 
     # Why: #1229
     def test_discovery_states_the_built_in_starting_mode_once_in_sarif(self):
         version = "terminal and VS Code sessions start in auto mode from Claude Code 2.1.283."
-        exceptions = ("Sessions eligible for your organization's HIPAA configuration on Claude Code 2.1.285 through "
-                      "2.1.325, and sessions where auto mode isn't available, start in `default`.")
         for user, status, level in (({}, 0, "note"), (None, 2, "warning")):
             with self.subTest(user=user):
                 run = self.scan(user, None, "--format", "sarif")
@@ -470,10 +468,10 @@ class UnsandboxedReads(ConfigCase):
                 self.assertIs(invocation["executionSuccessful"], status == 0)
                 notifications = invocation["toolExecutionNotifications"]
                 self.assertEqual(run.stdout.count("2.1.283"), 1)
-                self.assertEqual(run.stdout.count(exceptions), 1)
+                self.assertEqual(run.stdout.count(AUTO_EXCEPTIONS), 1)
                 notice, = [note for note in notifications if version in note["message"]["text"]]
                 self.assertEqual(notice["level"], level)
-                self.assertIn(exceptions, notice["message"]["text"])
+                self.assertIn(AUTO_EXCEPTIONS, notice["message"]["text"])
                 if user is not None:
                     note, = [entry for entry in self.data(user)["catalog"]
                              if entry["name"] == "permission_mode_omitted"]

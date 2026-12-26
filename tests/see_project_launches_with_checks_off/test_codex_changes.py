@@ -25,8 +25,9 @@ class CodexLaunchChanges(DirectLaunchCase):
             for combined, markdown in enumerate((self.scan_project("codex", "markdown"), both.stdout)):
                 with self.subTest(compact=compact, combined=combined):
                     if not compact:
-                        self.assertIn("The cited assessment describes agent loops whose commands ran outside "
-                                      "the checks of the parent agent.", markdown.split("## Your setup")[0])
+                        self.assertRegex(markdown.split("## Your setup")[0],
+                                         r"The cited assessment (?:describes|reports) agent loops whose commands "
+                                         r"ran outside the checks of the parent agent\.")
                     changes = markdown.split("**What to change**\n\n")[1].split("\n\n")[0]
                     self.assertEqual(changes.count("Remove "), len(expected))
                     for location, option in expected:

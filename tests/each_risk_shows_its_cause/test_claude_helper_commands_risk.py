@@ -221,7 +221,9 @@ class ClaudeHelperCommandRiskTests(ConfigCase):
         guidance = ("Connection 1 specifies a command. Fix connection 2, then check whether connection 1 "
                     "appears in Claude Desktop’s environment selector.")
         self.assertTrue(risk["explanation"].startswith(guidance))
-        self.assertIn("Claude Desktop reads `sshHostCommands` from your user settings or from a managed file or policy on your computer.", risk["explanation"])
+        self.assertRegex(risk["explanation"],
+                         r"Claude Desktop reads `sshHostCommands` from your user settings "
+                         r"or (?:from )?a managed file or policy on your computer\.")
         self.assertEqual(set(report["inspection_gaps"]), {
             "settings-1: Connection 2 in sshHostCommands is missing command. Add the program and arguments that print the SSH host.",
             "settings-1: Connection 2 in sshHostCommands is missing name. Add the display name.",

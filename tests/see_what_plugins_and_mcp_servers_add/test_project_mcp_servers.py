@@ -20,6 +20,8 @@ BYPASS_EXCEPTION = ("An interactive session asks you before starting it, except 
                     "`skipDangerousModePermissionPrompt` on, as your user settings set it.")
 BYPASS_OBSERVATION = ("an interactive session asks first, except in bypass mode with "
                       "skipDangerousModePermissionPrompt on")
+TRUSTED_START = ("When you trust this folder, an interactive session starts the servers your project approves "
+                 "without asking.")
 WITHOUT_ASKING = ("`claude -p`, the Agent SDK and cloud sessions start the servers in `.mcp.json` without asking, "
                   "approved or not. The SDK loads these servers only when `settingSources` includes project settings.")
 UNREAD = ("`.claude/settings.local.json`, managed settings and command-line flags, which can also approve or reject "
@@ -411,7 +413,7 @@ finally:
         self.assertNotIn("once you trust this folder, an interactive session starts it without asking.", run.stdout)
         for phrase in (
             WITHOUT_ASKING,
-            "When you trust this folder, an interactive session starts the servers your project approves without asking.",
+            TRUSTED_START,
             "stay-safe could not determine this project's recorded trust mark.",
             "The repository's own approval does not count without exact-folder trust.",
             "An interactive session then asks before connecting unless another approval or exception applies.",
@@ -422,7 +424,6 @@ finally:
 
     # Why: #1265
     def test_server_checks_link_to_the_shared_startup_conditions_that_apply(self):
-        trust = "When you trust this folder, an interactive session starts the servers your project approves without asking."
         recorded_trust = "The repository's own approval does not count without exact-folder trust."
         user_trust = "Without exact-folder trust, the user approval still applies."
         approval = "approved by enabledMcpjsonServers in "
@@ -478,13 +479,13 @@ finally:
                     self.assertEqual(run.stdout.count(PROJECT_APPROVAL.replace("enableAllProjectMcpServers",
                                                                               "enabledMcpjsonServers")), 1)
                 else:
-                    self.assertEqual(run.stdout.count(trust), int(trust_finding is not None))
+                    self.assertEqual(run.stdout.count(TRUSTED_START), int(trust_finding is not None))
                 for name, (number, source, targets, evidence) in servers.items():
                     with self.subTest(server=name):
                         finding = findings[str(number)]
                         check, = re.findall(r"^\*Check:\* (.+)$", finding, re.MULTILINE)
                         self.assertEqual(WITHOUT_ASKING in check, number == headless_finding)
-                        self.assertEqual(trust in check, number == trust_finding)
+                        self.assertEqual(TRUSTED_START in check, number == trust_finding)
                         self.assertEqual(recorded_trust in check, number == recorded_finding)
                         self.assertEqual(user_trust in check, label == "override" and number == 2)
                         self.assertIn("*What to do:* To stop Claude Code starting this server", finding)

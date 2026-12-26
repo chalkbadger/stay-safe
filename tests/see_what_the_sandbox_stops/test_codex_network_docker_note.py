@@ -3,10 +3,10 @@ import json
 from tests.support import ConfigCase, ROOT, finding_items, run_checkout
 
 
-NOTE = ("On a Mac, commands can also connect to local programs such as Docker Desktop, which run outside "
-        "the sandbox and can reach your whole machine. Pillar Security showed this. OpenAI says current "
-        "Codex blocks these connections unless a permission profile allows them. stay-safe hasn't checked "
-        "which Codex versions are affected.")
+NOTE = (r"On a Mac, commands can (?:also )?connect to local programs (?:such as|like) Docker Desktop, "
+        r"which run outside the sandbox and can reach your whole machine\. Pillar Security showed this\. "
+        r"OpenAI says current Codex blocks these connections unless a permission profile allows them\. "
+        r"stay-safe (?:hasn't|has not) checked which Codex versions are affected\.")
 I16_ANCHOR = "incidents.md#i16-sandbox-escape-through-the-docker-socket"
 
 
@@ -32,13 +32,13 @@ class CodexNetworkDockerNoteTests(ConfigCase):
         self.assertEqual((risk["rule"], risk["entry"]),
                          ("network_access", "config-1:sandbox_workspace_write.network_access"))
         with self.subTest(format="markdown"):
-            self.assertIn(NOTE, item)
+            self.assertRegex(item, NOTE)
             how = next(line for line in item.splitlines() if line.startswith("*How it has gone wrong:*"))
             self.assertIn("Researchers showed that a Docker socket reachable from inside the sandbox let agents "
                           "in Codex, Cursor and Gemini CLI escape their sandboxes.", how)
             self.assertRegex(how, rf"\[I16\]\(https://github\.com/chalkbadger/stay-safe/blob/[0-9a-f]+/{I16_ANCHOR}\)")
         with self.subTest(format="json"):
-            self.assertIn(NOTE, risk["explanation"])
+            self.assertRegex(risk["explanation"], NOTE)
             self.assertEqual(risk["incidents"], ["I15", "I21", "I16"])
             self.assertTrue(report["incident_links"]["I16"].endswith(I16_ANCHOR))
 

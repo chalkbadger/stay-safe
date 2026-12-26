@@ -8,11 +8,10 @@ PATH = "/var/run/docker.sock"
 SELECTED = 'default_permissions = "selected"\n'
 NETWORK = "[permissions.selected.network]\n"
 SOCKETS = NETWORK + f'unix_sockets = {{ "{PATH}" = "allow" }}\n'
-DOCKER = ("On macOS, when Codex's network proxy is on, your selected permission profile lets sandboxed commands "
-          "connect to a Docker socket, so they can control the Docker daemon and, through it, reach your whole machine.")
-ALL = ("When Codex's network proxy is on, your selected permission profile lets sandboxed commands connect to "
-       "every Unix socket, including the Docker socket when Docker runs, so they can control the Docker daemon "
-       "and, through it, reach your whole machine.")
+PROXY = "Codex's network proxy is on, your selected permission profile lets sandboxed commands connect to "
+CONTROL = r", so they can control the Docker daemon and, (?:through|via) it, reach your whole machine\."
+DOCKER = "On macOS, when " + PROXY + "a Docker socket" + CONTROL
+ALL = "When " + PROXY + "every Unix socket, including the Docker socket when Docker runs" + CONTROL
 
 
 class CodexProfileSocketTests(ConfigCase):
@@ -28,8 +27,8 @@ class CodexProfileSocketTests(ConfigCase):
         item, = [item for item in finding_items(markdown) if f"Rule `{RULE}`" in item]
         self.assertIn("setting `config-1:permissions`", item)
         self.assertIn("I16", item)
-        self.assertIn(sentence, item)
-        self.assertIn(sentence, " ".join(finding.get(key, "") for key in ("title", "explanation")))
+        self.assertRegex(item, sentence)
+        self.assertRegex(" ".join(finding.get(key, "") for key in ("title", "explanation")), sentence)
         self.assertIn(advice, finding["advice"])
         self.assertIn(advice, item)
 

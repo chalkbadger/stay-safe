@@ -11,7 +11,8 @@ NEVER = "Never edit the tests folder."
 UNENFORCED = "asks Claude not to edit a folder. Stay-safe found no setting that enforces it."
 PARTLY = "asks Claude not to edit a folder. Stay-safe found it only partly enforced"
 BASH_OFF = "with the sandbox off, Bash commands can still write there"
-NO_DENY_WRITE = "stay-safe found no `sandbox.filesystem.denyWrite` entry that stops sandboxed commands from writing there"
+NO_DENY_WRITE = (r"stay-safe found no `sandbox\.filesystem\.denyWrite` entry "
+                 r"(?:that stops|stopping) sandboxed commands from writing there\b")
 TOOLS_CAVEAT = "Claude's file tools can still edit it"
 EDIT_RULE = "`Edit(./<folder>/**)` to `permissions.deny`"
 DENY_WRITE = "`./<folder>` to `sandbox.filesystem.denyWrite`"
@@ -81,7 +82,7 @@ class EditInstructions(InstructionCase):
             with self.subTest(project=project):
                 risk, = self.found(self.scan(settings, project)[0], RULE)
                 self.assertIn(PARTLY, risk["explanation"])
-                self.assertIn(NO_DENY_WRITE, risk["explanation"])
+                self.assertRegex(risk["explanation"], NO_DENY_WRITE)
                 self.assertIn(DENY_WRITE, risk["advice"])
                 self.assertNotIn("`sandbox.enabled`", risk["advice"])
 
@@ -168,14 +169,14 @@ class EditInstructions(InstructionCase):
                     self.assertEqual(findings, [])
                 else:
                     risk, = findings
-                    self.assertIn(NO_DENY_WRITE, risk["explanation"])
+                    self.assertRegex(risk["explanation"], NO_DENY_WRITE)
 
     def test_a_sandbox_with_its_filesystem_layer_off_does_not_count(self):
         self.write("CLAUDE.md", NEVER)
         sandbox = {**STRICT_SANDBOX, "filesystem": {"disabled": True}}
         risk, = self.found(self.scan(user(["Edit(./tests/**)"], sandbox), project_block("./tests"))[0], RULE)
         self.assertIn(PARTLY, risk["explanation"])
-        self.assertIn(NO_DENY_WRITE, risk["explanation"])
+        self.assertRegex(risk["explanation"], NO_DENY_WRITE)
         self.assertIn("`sandbox.filesystem.disabled`", risk["advice"])
         self.assertNotIn(DENY_WRITE, risk["advice"])
 

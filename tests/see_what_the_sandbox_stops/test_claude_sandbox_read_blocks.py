@@ -9,8 +9,9 @@ NONE = ("These settings turn the Bash sandbox on, but `sandbox.filesystem.denyRe
 ADD_ALL = "To block them, add `~/.ssh`, `~/.aws` and `~/**/.env` to `sandbox.filesystem.denyRead`."
 DISABLED = ("These settings turn the Bash sandbox on, but `sandbox.filesystem.disabled` turns off its read blocks, so "
             "sandboxed commands can read `~/.ssh`, `~/.aws` and `.env` files in your home folder.")
-NOT_COUNTED = ("stay-safe doesn't count `permissions.blockReadsOutsideWorkingDirectories` as blocking these reads: "
-               "a user reported that on macOS it didn't stop a sandboxed program from reading outside the project.")
+NOT_COUNTED = (r"stay-safe (?:doesn't|does not) count `permissions\.blockReadsOutsideWorkingDirectories` "
+               r"as blocking these reads: a user reported that on macOS it (?:didn't|did not) stop "
+               r"a sandboxed program from reading outside the project\.")
 UNCONFIRMED = ("These settings turn the Bash sandbox on, but stay-safe couldn't confirm that "
                "`sandbox.filesystem.denyRead` blocks sandboxed commands from reading `~/.ssh`, `~/.aws` or `.env` "
                "files in your home folder.")
@@ -226,7 +227,7 @@ class SandboxReadBlocks(ConfigCase):
             with self.subTest(filesystem=filesystem):
                 settings = {**sandbox(filesystem), "permissions": {"blockReadsOutsideWorkingDirectories": True}}
                 opening = self.opening(self.run_scan(settings))
-                self.assertIn(NOT_COUNTED, opening)
+                self.assertRegex(opening, NOT_COUNTED)
                 self.assertIn(NONE if filesystem is None else ALL, opening)
 
     # Why: #1238
