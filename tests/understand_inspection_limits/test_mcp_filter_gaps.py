@@ -4,9 +4,12 @@ from tests.support import ConfigCase, run_home, section
 
 
 class McpFilterGapTests(ConfigCase):
-    def scan(self, text, status):
+    def scan(self, text, status, second=None):
         path = self.config('approval_policy="on-request"\nsandbox_mode="read-only"\n' + text)
-        runs = [run_home(self.root, "--config", str(path), "--format", fmt) for fmt in ("markdown", "json")]
+        args = ["--config", str(path)]
+        if second is not None:
+            args.extend(["--config", str(self.config(second, "second.toml"))])
+        runs = [run_home(self.root, *args, "--format", fmt) for fmt in ("markdown", "json")]
         for run in runs:
             self.assertEqual(run.returncode, status, run.stderr)
             self.assertNotIn("seed", run.stdout + run.stderr)
@@ -38,10 +41,51 @@ disabled_tools="seed-both"
                 for name in names
             ])
         with self.subTest(format="markdown"):
+            self.assertIn("MCP servers", unchecked)
             for name in names:
-                self.assertEqual(unchecked.count(f"MCP server `{name}`"), 1)
+                self.assertEqual(unchecked.count(f"`{name}`"), 1)
+                self.assertIn(f"- `{name}`", unchecked.splitlines())
             self.assertNotIn("good", unchecked)
             self.assertIn("config-1", unchecked)
+            self.assertEqual(unchecked.count("Make `enabled_tools` and `disabled_tools` lists of tool names."), 1)
+
+    # Why: #1089
+    def test_grouped_filter_gaps_keep_servers_under_their_own_file(self):
+        first = """
+[mcp_servers.alpha]
+command="example"
+enabled_tools="seed-allow"
+[mcp_servers."sk-seed-private"]
+command="example"
+disabled_tools=false
+[mcp_servers.gamma]
+command="example"
+disabled_tools="seed-deny"
+"""
+        second = """
+approval_policy="on-request"
+sandbox_mode="read-only"
+[mcp_servers.delta]
+command="example"
+disabled_tools="seed-second"
+"""
+        unchecked, gaps = self.scan(first, 2, second)
+        with self.subTest(format="json"):
+            self.assertCountEqual(gaps, [
+                "config-1: mcp_servers contains a name that cannot be included in a shareable report.",
+                "config-1: MCP server alpha has an invalid tool list. Tool availability is unknown.",
+                "config-1: MCP server gamma has an invalid tool list. Tool availability is unknown.",
+                "config-1: MCP server table 2 (name withheld) has an invalid tool list. Tool availability is unknown.",
+                "config-2: MCP server delta has an invalid tool list. Tool availability is unknown.",
+            ])
+        with self.subTest(format="markdown"):
+            block = next(part for part in unchecked.split("\n---\n") if "enabled_tools" in part)
+            _, one, two = block.split("*File ")
+            self.assertTrue(one.startswith("`config-1`*"))
+            self.assertTrue(two.startswith("`config-2`*"))
+            self.assertCountEqual([line for line in one.splitlines() if line.startswith("- ")],
+                                  ["- `alpha`", "- `gamma`", "- table 2 (name withheld)"])
+            self.assertEqual([line for line in two.splitlines() if line.startswith("- ")], ["- `delta`"])
             self.assertEqual(unchecked.count("Make `enabled_tools` and `disabled_tools` lists of tool names."), 1)
 
     # Why: #1089
