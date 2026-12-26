@@ -2,6 +2,7 @@
 
 The default terminal view uses plain text.
 Use `--format markdown` for Markdown or `--save` for a formatted HTML page.
+See the [full example report](example-report.md).
 
 ## The parts of a report
 
@@ -9,7 +10,11 @@ When you scan both agents, a summary above the two standalone reports links to e
 
 Each report opens with counts for findings and unchecked items. When stay-safe finds a setting that prevents Codex from loading the file, it counts it under **Problems in your config file** and shows how to fix it. If the file leaves `sandbox_mode` unset, the opening points to the [Codex CLI session status](https://developers.openai.com/codex/cli/slash-commands#inspect-the-session-with-status) for writable folders.
 
-When an agent has numbered findings, **What to change** lists changes in order of the first finding they cover. Follow the finding numbers to the details. The overview uses short links. Each numbered detail starts with its full title. For project launches, the overview links the location to that title and the repair.
+When an agent has numbered findings, **What to change** lists changes in order of the first finding they cover. Follow the finding numbers to the details. The overview uses short links.
+
+For project launches, follow the overview link to the locations and repair.
+When several locations share a detail number, each location counts as one finding.
+JSON and SARIF list those findings separately.
 
 Codex lists changes below the counts. Different repairs for the same setting have separate entries. When findings share a repair for the same target, their numbers appear together. Follow the links for the exact edit. The same setting in another file has a separate entry.
 
@@ -18,8 +23,8 @@ When Claude Code has start-up flag findings, the terminal, Markdown and the save
 In Claude Code JSON, the finding numbers in `grouped_changes` are 1-based positions in `risks` for both grouped edits and individual fixes.
 
 The Codex introduction gives the files stay-safe read, the number of findings in each
-group, and the number of parts it could not verify. Then a numbered list gives every
-finding's short label or launch location under its group's heading, in [the order of findings](#the-order-of-findings),
+group, and the number of parts it could not verify. Then a numbered list gives a short label or
+launch location for each numbered detail under its group's heading, in [the order of findings](#the-order-of-findings),
 and, when checks are incomplete, one line gives the count of things not checked. When stay-safe read more than
 one file, each list line ends with its file label, such as `config-2`. On the saved page, I can click an overview entry to read its details.
 In a Markdown file rendered with heading anchors, each entry also links to its details. GitHub issue and PR comments
@@ -118,23 +123,6 @@ continues a task on its own after a usage limit resets. It isn't a finding eithe
 continued task still asks for permissions as usual. The line says
 [how to turn it off and cites I73](../contracts/claims.md#claude-code-continuing-a-task-after-a-usage-limit-autocontinueatusagelimit),
 and in the JSON report its catalog entry lists `I73` under `incidents`.
-
-## Example finding
-
-This is the full finding from the [README example](../README.md), including the
-change suggested for that configuration.
-
-> **With these settings, Codex runs commands without asking you.** It won't ask before any command it's allowed to run, so injected or mistaken instructions could make it run code you didn't want.
->
-> *How it has gone wrong:* Agents running commands without approval have run a delete command aimed at a home directory and wiped a drive. Another user reported an automatic driver update while getting help with GPU performance. [I2](https://github.com/chalkbadger/stay-safe/blob/v0.2.4/incidents.md#i2-home-directory-added-to-a-delete-command), [I3](https://github.com/chalkbadger/stay-safe/blob/v0.2.4/incidents.md#i3-windows-drive-wiped), [I24](https://github.com/chalkbadger/stay-safe/blob/v0.2.4/incidents.md#i24-driver-update-followed-by-boot-and-network-failures), [sandbox-faadcd](https://github.com/chalkbadger/stay-safe/blob/ba119024a4e69ed1b18e2c00fea494557312c35d/incidents/sandbox-faadcd.md) (reported, not verified).
->
-> *What to do:* If you want Codex to ask before running some commands it currently blocks, choose `approval_policy = "on-request"` and keep `sandbox_mode = "read-only"` (commands still can't write files). Ordinary commands can still run inside the sandbox without asking you. But commands a saved approval allows still run outside the sandbox. On Linux or macOS, an administrator can block "never" for everyone on this computer by setting `allowed_approval_policies` in `/etc/codex/requirements.toml` to list the allowed choices.
->
-> *Change it:* `approval_policy` near the top of the file, before any `[section]`, or ask Codex: "Edit `<config-1>` to set `approval_policy = "on-request"` without changing `sandbox_mode`; show only what you change."
->
-> *Check:* Look for `approval_policy` and `sandbox_mode` in `<config-1>`.
->
-> *Rule `commands_without_prompts` · setting `config-1:approval_policy` = `never`*
 
 ## Claude Code project hook
 
