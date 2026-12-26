@@ -40,16 +40,18 @@ which setups it concerns. A badge names its tested release and displays
 Enforced for a boundary badge or Guarded for a pattern badge.
 Prismor's installed Claude Code hooks show Assay badges beside the settings file's `hooks` entry when the hook runs Prismor's dispatcher from outside the project.
 
-A plain run checks the copy bundled with stay-safe offline. Use `--data FILE` to
-select another copy, or `--fetch-data` to use one public download for this run.
-The download is a single HTTPS GET to the [versioned data file](https://chalkbadger.com/data/stay-safe-v1.json) and includes no
-information from your setup. The scanner keeps the download in memory.
+A plain run checks the copy bundled with stay-safe offline. Save the [signed data
+file](https://chalkbadger.com/data/stay-safe-v1.json.signed) and use `--data FILE`
+to check it offline, or use `--fetch-data` for one HTTPS GET during the scan.
+The request includes no information from your setup. The scanner keeps the
+download in memory and verifies the signature before using either copy.
 
 When the data names the exact rule ID of a finding, the finding links to the
 chalkbadger warning and related incidents it has not already cited.
 
-The report names the data source and publication date. If the data cannot be
-read, the report lists the failed check under **Not checked**. If a supplied or
+The report names the data source and publication date. If the file cannot be
+read or its signature cannot be verified, the report lists the failed check under
+**Not checked** and keeps the local settings findings. If a supplied or
 downloaded copy was published before the bundled one, the gap shows both dates.
 Use the bundled copy or choose a newer file.
 

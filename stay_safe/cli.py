@@ -693,9 +693,9 @@ def main(argv=None):
                         help="Choose the report format.")
     parser.add_argument("--mcp-advisories", metavar="FILE", help="Check MCP packages against local advisories.")
     data = parser.add_mutually_exclusive_group()
-    data.add_argument("--data", metavar="FILE", help="Match MCP packages against a local chalkbadger data file.")
+    data.add_argument("--data", metavar="FILE", help="Match MCP packages against a local signed chalkbadger data file.")
     data.add_argument("--fetch-data", action="store_true",
-                      help="Download the public chalkbadger data once for this run.")
+                      help="Download the signed public chalkbadger data once for this run.")
     parser.add_argument("--save", action="store_true",
                         help=f"Also save the report as a formatted page, {NAME}, in {SAVE_FOLDER}, and end with a command "
                              "that opens it. Use --save with Markdown output only.")

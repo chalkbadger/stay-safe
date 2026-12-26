@@ -2,6 +2,7 @@ from html import unescape
 import json
 
 from scripts.report_size import findings
+from tests.chalkbadger_signature_support import signed_data
 from tests.support import ROOT, ConfigCase, copy_checkout, run_checkout, run_home
 
 DATA = ROOT / "stay_safe" / "stay-safe-v1.json"
@@ -11,7 +12,7 @@ INCIDENT_URL = "https://chalkbadger.com/#questions/"
 
 class FindingWarningTests(ConfigCase):
     def scan(self, *args):
-        return run_home(self.root, *args, STAY_SAFE_TEST_NO_NETWORK="1")
+        return run_home(self.root, *args, STAY_SAFE_TEST_NO_NETWORK="1", STAY_SAFE_TEST_SIGNED_CATALOG="1")
 
     def write_data(self, warning_id, rule, existing):
         data = json.loads(DATA.read_bytes())
@@ -24,11 +25,14 @@ class FindingWarningTests(ConfigCase):
 
     def assert_warning_beside_finding(self, args, rule, warning_id, existing):
         data = self.write_data(warning_id, rule, existing)
+        data.write_bytes(signed_data(data.read_bytes()))
+        baseline_data = self.root / DATA.name
+        baseline_data.write_bytes(signed_data(DATA.read_bytes()))
         expected = f"chalkbadger warning [{warning_id}]({WARNING_URL}{warning_id}). Incident [I72]({INCIDENT_URL}i72)."
         results = {}
         for fmt in ("markdown", "json", "sarif"):
             run = self.scan(*args, "--data", str(data), "--format", fmt)
-            baseline = self.scan(*args, "--data", str(DATA), "--format", fmt)
+            baseline = self.scan(*args, "--data", str(baseline_data), "--format", fmt)
             self.assertEqual((baseline.returncode, baseline.stderr), (0, ""))
             self.assertEqual((run.returncode, run.stderr), (0, ""))
             self.assertNotIn("CBW-2026-9999", run.stdout)
@@ -103,10 +107,10 @@ class FindingWarningTests(ConfigCase):
         for fmt in ("markdown", "json", "sarif"):
             with self.subTest(format=fmt):
                 args = ("--agent", "codex", "--rules", str(rules), "--data", str(selected), "--format", fmt)
-                selected.write_text(json.dumps(data), encoding="utf-8")
+                selected.write_bytes(signed_data(json.dumps(data).encode()))
                 with_warnings = self.scan(*args)
-                selected.write_text(json.dumps({key: value for key, value in data.items() if key != "finding_warnings"}),
-                                    encoding="utf-8")
+                without_field = {key: value for key, value in data.items() if key != "finding_warnings"}
+                selected.write_bytes(signed_data(json.dumps(without_field).encode()))
                 without_warnings = self.scan(*args)
                 self.assertEqual((with_warnings.returncode, with_warnings.stderr), (0, ""))
                 self.assertEqual((with_warnings.returncode, with_warnings.stdout, with_warnings.stderr),
@@ -118,7 +122,7 @@ class FindingWarningTests(ConfigCase):
         path = self.write_data("CBW-2026-0006", "saved_approval", "I26")
         data = json.loads(path.read_bytes())
         data["finding_warnings"][0]["id"] = "CBW-2026-0006](https://example.invalid/)"
-        path.write_text(json.dumps(data), encoding="utf-8")
+        path.write_bytes(signed_data(json.dumps(data).encode()))
         run = self.scan("--agent", "codex", "--rules", str(rules), "--data", str(path), "--format", "json")
         self.assertEqual(run.returncode, 2, run.stderr)
         self.assertIn("invalid structure", run.stdout)

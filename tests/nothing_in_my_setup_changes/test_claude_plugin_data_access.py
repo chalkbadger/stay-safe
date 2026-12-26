@@ -13,5 +13,5 @@ class ClaudePluginDataAccessTests(StartupCase):
         self.startup(200)
         self.assertEqual(before, inventory())
         self.assertEqual(json.loads(self.trace.read_text(encoding="utf-8").splitlines()[-1]), {
-            "requests": [["chalkbadger.com", "GET", "/data/stay-safe-v1.json", None, {}]], "writes": [],
+            "requests": [["chalkbadger.com", "GET", "/data/stay-safe-v1.json.signed", None, {}]], "writes": [],
         })
