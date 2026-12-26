@@ -109,6 +109,10 @@ different executable. During discovery, an unknown launcher version appears as a
 [Native launcher layout](https://github.com/pleaseai/claude-code-docs/blob/53c38741671dca929d8b716d302cabbf32d2aed0/docs/setup.md#L210-L231) ·
 [Inspection evidence](../contracts/claims.md#claude-code-native-launcher-version)
 
+## Project print prompts
+
+The [CLI reference](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/cli-reference.md#L120) lists `--print` and `-p` together with a quoted prompt. [Model selection](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/cli-reference.md#L110) takes a name or alias such as `sonnet`. The [non-interactive example](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/fast-mode.md#L179) puts `--model` and its value after the quoted `-p` prompt.
+
 ## Session start-up flags
 
 Claude Code sets `CLAUDECODE=1` in subprocesses it launches, and its IDE extensions also set it in their integrated terminals. In discovery, stay-safe uses that marker to look for the nearest native Claude Code process in the scan's parent chain on Linux or macOS. Older launches through Node go unchecked. See [report coverage for launch flags](../contracts/claims.md#claude-code-session-start-up-flags). It leaves the current mode, other launches, and the mode selected by your settings or policy to other checks. [Claude Code environment variables][startup marker] ([pinned copy][startup marker pinned])

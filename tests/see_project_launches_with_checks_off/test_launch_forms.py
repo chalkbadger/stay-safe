@@ -137,6 +137,8 @@ class LaunchFormTests(DirectLaunchCase):
             ("package.json", "Script 1 in", json.dumps({"scripts": {
                 "review": "claude -p 'Run claude {option}.' --model sonnet"}})),
             ("package.json", "Script 1 in", json.dumps({"scripts": {
+                "review": "claude -p 'Run claude . {option}.'"}})),
+            ("package.json", "Script 1 in", json.dumps({"scripts": {
                 "review": "claude --model sonnet -p 'Run claude {option}.'"}})),
             ("package.json", "Script 1 in", json.dumps({"scripts": {
                 "review": "claude {option} -p 'Run claude with no --permission-mode bypassPermissions.'"}})),

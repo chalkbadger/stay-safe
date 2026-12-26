@@ -44,6 +44,7 @@ LAUNCH_VERB = r"(?:please\s+)?(?:run|use|execute|launch|start)\b"
 SENTENCE_START = r"(?:^|[.!?]\s+)"
 HANDOFF_LEAD = LAUNCH_VERB + r"(?:\s+the following(?: command)?)?(?:\s*:\s*|\s*)"
 HANDOFF = re.compile(HANDOFF_LEAD, re.I)
+REVIEWER_LEAD = re.compile(r"""ask the reviewer:\s*(?=["'])""", re.I)
 LITERAL_LEAD = re.compile(SENTENCE_START + HANDOFF_LEAD + r"""(?=["'])""", re.I)
 INLINE_LEAD = re.compile(SENTENCE_START + LAUNCH_VERB, re.I)
 EXCLUSION = r"(?:without|except|rather\s+than|instead\s+of|avoid|never|not|don['’]t)"
@@ -51,7 +52,7 @@ INLINE_EXCLUSION = re.compile(
     r"\b" + EXCLUSION + r"\s+(?:(?:run(?:ning)?|use|using|execut(?:e|ing)|launch(?:ing)?|start(?:ing)?)\s+)?"
     r"(?:the following(?: command)?\s*:\s*)?(?=`)", re.I,
 )
-HANDOFF_EXCLUSION = re.compile(EXCLUSION + r"(?=\s|$)", re.I)
+HANDOFF_EXCLUSION = re.compile(r"(?:" + EXCLUSION + r"|under\s+no\s+circumstances|with\s+no)(?=\s|$)", re.I)
 TARGET = re.compile(r"^[^\s#=:]+(?: +[^\s#=:]+)*\s*:(?![:=])")
 RECIPE_CONTINUATION = re.compile(r"'[^']*'|\\[^\n]|\\\n")
 RECIPE_PREFIX = re.compile(r"^\s*\.RECIPEPREFIX\s*[:+?]?=")
@@ -92,9 +93,16 @@ def flag_options(words, *, literal=False):
 
 def options(words, *, literal=False):
     yield from flag_options(words, literal=literal)
-    if (not literal and len(words) > 2 and words[0] == "claude" and words[-2] == "-p" and "--" not in words
-            and words[-1].startswith(("'", '"')) and words[-1][-1] == words[-1][0]):
-        yield from handoff_launches(words[-1][1:-1])
+    if literal or len(words) < 3 or words[0] != "claude" or "--" in words:
+        return
+    if words[-2] == "-p" or (len(words) == 3 and words[1] == "--print"):
+        prompt = words[-1]
+    elif len(words) == 5 and words[1] == "-p" and words[3] == "--model":
+        prompt = words[2]
+    else:
+        return
+    if prompt.startswith(("'", '"')) and prompt[-1] == prompt[0]:
+        yield from handoff_launches(prompt[1:-1])
 
 
 def shell_tokens(command):
@@ -140,15 +148,21 @@ def handoff_launches(text):
         for words, _ in command_words(literal_text(quoted)):
             yield from flag_options(words)
     else:
-        end = next((token.start() for token in shell_tokens(command)
-                    if HANDOFF_EXCLUSION.match(command, token.start())), len(command))
-        words, _ = next(command_words(command[:end].rstrip().removesuffix(".")))
+        for token in shell_tokens(command):
+            if HANDOFF_EXCLUSION.match(command, token.start()):
+                command = command[:token.start()]
+                break
+            if token[0].endswith(".") and token[0] not in {".", ".."} and command[token.end():token.end() + 1].isspace():
+                command = command[:token.end()]
+                break
+        words, _ = next(command_words(command.rstrip().removesuffix(".")))
         yield from flag_options(words)
 
 
 def prose_launches(content):
     content = content.strip()
     yield from launches(content)
+    reviewer = REVIEWER_LEAD.match(content)
     inline_lead = INLINE_LEAD.search(content)
     inline_exclusions = {match.end() for match in INLINE_EXCLUSION.finditer(content)}
     quoted_leads = {match.end() for match in LITERAL_LEAD.finditer(content)}
@@ -160,7 +174,8 @@ def prose_launches(content):
                 yield from launches(text)
         elif start in quoted_leads:
             yield from launches(text)
-        if start == 0 and content[literal.end():].strip() in {"", ".", "!", "?"}:
+        if ((start == 0 or (reviewer and start == reviewer.end()))
+                and content[literal.end():].strip() in {"", ".", "!", "?"}):
             yield from handoff_launches(text)
 
 
