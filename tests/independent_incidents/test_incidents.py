@@ -4,7 +4,7 @@ import sys
 import zipfile
 
 from tests.anyone_can_recheck_a_report.git_support import GitCase
-from tests.support import ROOT
+from tests.support import ROOT, hang_guard
 from tests.test_incident_diff import ENTRY, LAST
 
 
@@ -36,7 +36,7 @@ class IncidentTests(GitCase):
     def guard(self, base, head="HEAD"):
         return subprocess.run([sys.executable, "-I",
                                self.repo / "scripts/check_incident_diff.py", base, head],
-                              cwd=self.repo, text=True, capture_output=True, timeout=15)
+                              cwd=self.repo, text=True, capture_output=True, timeout=hang_guard(15))
 
     def add(self, identifier):
         self.folder.mkdir(exist_ok=True)
@@ -143,7 +143,7 @@ class IncidentTests(GitCase):
 
     def build_package(self, folder, *options):
         built = subprocess.run([sys.executable, "-m", "build", "--no-isolation", *options], cwd=self.repo,
-                               text=True, capture_output=True, timeout=90)
+                               text=True, capture_output=True, timeout=hang_guard(90))
         self.assertEqual(built.returncode, 0, built.stdout + built.stderr)
         installed = self.root / folder
         with zipfile.ZipFile(next((self.repo / "dist").glob("*.whl"))) as wheel:
@@ -184,7 +184,7 @@ class IncidentTests(GitCase):
         def report(agent, config, status, fmt="json"):
             result = subprocess.run([sys.executable, "-B", "-S", "-m", "stay_safe", "--agent", agent,
                                      "--config", config, "--format", fmt], cwd=root,
-                                    text=True, capture_output=True, timeout=15)
+                                    text=True, capture_output=True, timeout=hang_guard(15))
             self.assertEqual(result.returncode, status, result.stderr)
             return json.loads(result.stdout) if fmt == "json" else result.stdout
 

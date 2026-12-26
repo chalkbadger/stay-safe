@@ -3,6 +3,7 @@ import subprocess
 
 from stay_safe.provenance import identify
 from tests.anyone_can_recheck_a_report.git_support import GitCase
+from tests.support import hang_guard
 
 NAMES = (
     "refs/heads/main", "refs/heads/feature+review", "refs/heads/über", "refs/heads/日本", "refs/tags/v1.0",
@@ -18,7 +19,7 @@ NAMES = (
 
 class RefNameTests(GitCase):
     def git_accepts(self, name):
-        run = subprocess.run(["git", "check-ref-format", name], capture_output=True, timeout=10)
+        run = subprocess.run(["git", "check-ref-format", name], capture_output=True, timeout=hang_guard())
         self.assertIn(run.returncode, (0, 1), run.stderr)
         return run.returncode == 0
 

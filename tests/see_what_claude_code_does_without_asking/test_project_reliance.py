@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from stay_safe.cli import main
-from tests.support import ConfigCase, agent_home, run_home, fixture_pythonpath, scan_bytecode_cache
+from tests.support import ConfigCase, agent_home, run_home, fixture_pythonpath, scan_bytecode_cache, hang_guard
 
 BYPASS = {"permissions": {"defaultMode": "bypassPermissions"}, "skipDangerousModePermissionPrompt": True}
 SKIP_WARNING = {"skipDangerousModePermissionPrompt": True}
@@ -390,7 +390,7 @@ finally:
         run = subprocess.run([sys.executable, "-B", "-c", script, str(record)], cwd=folder,
                              env={"HOME": str(home), "PYTHONPATH": fixture_pythonpath(),
                                   "PYTHONPYCACHEPREFIX": scan_bytecode_cache(__name__).name},
-                             capture_output=True, text=True, timeout=10)
+                             capture_output=True, text=True, timeout=hang_guard())
         self.assertEqual(json.loads(record.read_text(encoding="utf-8")), {"seen": [], "opened": 1}, run.stderr)
         self.assertTrue(self.bypass(json.loads(run.stdout))["project_reliance"].startswith(RELIES))
 

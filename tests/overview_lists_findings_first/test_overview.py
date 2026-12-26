@@ -8,7 +8,7 @@ from unittest import skipUnless
 from stay_safe.report import inspect, render
 from tests.codex_requirements import LISTS, RequirementsCase
 from tests.report_support import GROUP_1, LEAD_IN, OverviewCase, listed, overview
-from tests.support import SELECTOR_GAP
+from tests.support import SELECTOR_GAP, hang_guard
 from tests.support import without_rule_links
 from tests.support import closing_line, REPORT, ROOT, ConfigCase, agent_home, copy_checkout, run_checkout, run_home, section
 
@@ -419,7 +419,7 @@ class UnchangedTests(ConfigCase):
             with self.subTest(status=status):
                 path = self.config('notify = ["seed-notify"]\n' + SANDBOX_ONLY + suffix)
                 runs = [subprocess.run([sys.executable, "-B", "-m", "stay_safe", "--config", str(path), "--format", name],
-                                       cwd=ROOT, env={}, text=True, capture_output=True, timeout=10)
+                                       cwd=ROOT, env={}, text=True, capture_output=True, timeout=hang_guard())
                         for name in ("json", "markdown")]
                 self.assertEqual([(run.returncode, run.stderr) for run in runs],
                                  [(status, closing_line(run.stdout) if status else "") for run in runs])

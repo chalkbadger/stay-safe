@@ -2,7 +2,7 @@ import json
 import subprocess
 import sys
 
-from tests.support import without_bold
+from tests.support import without_bold, hang_guard
 from tests.see_what_plugins_and_mcp_servers_add.test_mcp_packages import McpPackageCase
 from tests.support import fixture_pythonpath, with_claude_finding_titles
 
@@ -43,7 +43,7 @@ class McpReadOnlyWarningTests(McpPackageCase):
         for report_format in ("markdown", "json"):
             run = subprocess.run([sys.executable, "-B", "-c", OFFLINE_SCAN, report_format], cwd=folder,
                                  env={"HOME": str(home), "PYTHONPATH": fixture_pythonpath()},
-                                 text=True, capture_output=True, timeout=10)
+                                 text=True, capture_output=True, timeout=hang_guard())
             self.assertEqual((run.returncode, run.stderr), (0, ""))
             outputs.append(run.stdout)
         return outputs[0], json.loads(outputs[1])

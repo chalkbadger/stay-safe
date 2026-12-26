@@ -11,7 +11,8 @@ from unittest.mock import patch
 
 from stay_safe import cli
 from stay_safe.report import inspect, render
-from tests.support import ConfigCase, ROOT, SEEDED, SEEDS, auto_mode_scope, closing_line, copy_checkout, COPY_REVISION, without_rule_links
+from tests.support import (ConfigCase, ROOT, SEEDED, SEEDS, auto_mode_scope, closing_line, copy_checkout, COPY_REVISION,
+                           without_rule_links, hang_guard)
 
 HINT = "Use --save to save a formatted HTML report.\n"
 
@@ -43,12 +44,12 @@ class TerminalTests(ConfigCase):
             reader = threading.Thread(target=read)
             reader.start()
             try:
-                _, stderr = child.communicate(timeout=10)
+                _, stderr = child.communicate(timeout=hang_guard())
             finally:
                 if child.poll() is None:
                     child.kill()
                     child.communicate()
-                reader.join(timeout=10)
+                reader.join(timeout=hang_guard())
             self.assertFalse(reader.is_alive())
             return child.returncode, b''.join(output).decode().replace('\r\n', '\n'), stderr.decode()
         finally:
@@ -173,7 +174,7 @@ class TerminalTests(ConfigCase):
             with self.subTest(format=format_name):
                 status, terminal, errors = self.terminal('--config', str(path), '--format', format_name)
                 piped = subprocess.run([sys.executable, '-B', '-m', 'stay_safe', '--config', str(path),
-                                        '--format', format_name], cwd=ROOT, capture_output=True, text=True, timeout=10)
+                                        '--format', format_name], cwd=ROOT, capture_output=True, text=True, timeout=hang_guard())
                 self.assertEqual((status, errors), (0, ''))
                 self.assertEqual(terminal, piped.stdout)
                 if format_name == 'markdown':
@@ -181,9 +182,9 @@ class TerminalTests(ConfigCase):
                 else:
                     self.assertEqual(json.loads(terminal)['inspection_gaps'], [])
         default = subprocess.run([sys.executable, '-B', '-m', 'stay_safe', '--config', str(path)],
-                                 cwd=ROOT, capture_output=True, text=True, timeout=10)
+                                 cwd=ROOT, capture_output=True, text=True, timeout=hang_guard())
         explicit = subprocess.run([sys.executable, '-B', '-m', 'stay_safe', '--config', str(path), '--format', 'markdown'],
-                                  cwd=ROOT, capture_output=True, text=True, timeout=10)
+                                  cwd=ROOT, capture_output=True, text=True, timeout=hang_guard())
         self.assertEqual((default.returncode, default.stdout, default.stderr),
                          (explicit.returncode, explicit.stdout, ''))
 

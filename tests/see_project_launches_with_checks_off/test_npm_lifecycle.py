@@ -1,7 +1,9 @@
+from contextlib import contextmanager
 import json
 import os
 import re
 import shutil
+import time
 
 from tests.project_launch_support import CLAUDE_OPTION, DirectLaunchCase, SOURCE_MARKER, formatted_scan
 
@@ -246,16 +248,24 @@ class NpmLifecycleTests(DirectLaunchCase):
         self.assertRegex(report, r"Not checked[^\n]*`node_modules/pkg-1024/package.json`[^\n]*file limit")
         self.assertNotIn("Line 3 of `node_modules/pkg-1024/package.json`", report)
 
-    # Why: #1468, #1554
+    @contextmanager
+    def assert_scan_within_ten_seconds(self, output):
+        start = time.perf_counter()
+        yield
+        self.assertLessEqual(time.perf_counter() - start, 10, output)
+
+    # Why: #1468, #1554, #1618
     def test_npm_lifecycle_byte_limit_includes_referenced_scripts(self):
         for number in range(9):
             package = self.write_package(f"pkg-{number}", {"install": "sh check.sh"})
             script = package / "check.sh"
             script.write_text("gemini --yolo\n" + "#" * (1024 * 1024 - 32), encoding="utf-8")
-        findings = self.findings("codex", status=2)
+        with self.assert_scan_within_ten_seconds("JSON"):
+            findings = self.findings("codex", status=2)
         self.assertEqual(len(findings), 7)
         self.assertIn("Line 1 of `node_modules/pkg-6/check.sh`", findings[-1]["explanation"])
-        report = self.scan_project("codex", "markdown", status=2)
+        with self.assert_scan_within_ten_seconds("Markdown"):
+            report = self.scan_project("codex", "markdown", status=2)
         self.assertRegex(report, r"Not checked[^\n]*`node_modules/pkg-7/check.sh`[^\n]*byte limit")
         self.assertNotIn("Line 1 of `node_modules/pkg-7/check.sh`", report)
 

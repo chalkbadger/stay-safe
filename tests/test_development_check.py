@@ -11,6 +11,7 @@ import tempfile
 import tokenize
 import unittest
 from pathlib import Path
+from tests.support import hang_guard
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -89,7 +90,7 @@ raise SystemExit(status)
             }
             run = subprocess.run(
                 [sys.executable, "-B", "-c", script, home],
-                cwd=ROOT, env=env, capture_output=True, text=True, timeout=15,
+                cwd=ROOT, env=env, capture_output=True, text=True, timeout=hang_guard(15),
             )
         self.assertTrue(run.stdout, run.stderr)
         self.assertEqual(
@@ -177,7 +178,7 @@ class LayoutCheckTests(unittest.TestCase):
         self.command = [sys.executable, *shlex.split(command)[1:]]
 
     def run_check(self):
-        result = subprocess.run(self.command, cwd=self.root, capture_output=True, text=True, timeout=15)
+        result = subprocess.run(self.command, cwd=self.root, capture_output=True, text=True, timeout=hang_guard(15))
         return result.returncode, result.stdout + result.stderr
 
     def sentinel(self, folder, passing=False, filename='test_sentinel.py'):

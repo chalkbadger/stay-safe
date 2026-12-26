@@ -3,7 +3,7 @@ import subprocess
 import sys
 import unittest
 
-from tests.support import ROOT
+from tests.support import ROOT, hang_guard
 from stay_safe.report import inspect, render
 
 URL = "https://github.com/chalkbadger/stay-safe/issues/new/choose"
@@ -23,7 +23,7 @@ class FeedbackTests(unittest.TestCase):
                     self.assertIn(link, output)
             for args in ([], ["--format", "json"]):
                 result = subprocess.run([sys.executable, "-B", "-m", "stay_safe", "--config", str(path), *args],
-                                        cwd=ROOT, capture_output=True, text=True, timeout=20)
+                                        cwd=ROOT, capture_output=True, text=True, timeout=hang_guard(20))
                 self.assertEqual(result.returncode, 0 if path == sample else 2)
                 self.assertNotIn(URL, result.stderr)
                 if args:
@@ -38,10 +38,10 @@ class FeedbackTests(unittest.TestCase):
                      ["--rules", private, "--rules", private]):
             with self.subTest(args=args):
                 result = subprocess.run([sys.executable, "-B", "-m", "stay_safe", *args], cwd=ROOT,
-                                        capture_output=True, text=True, timeout=20)
+                                        capture_output=True, text=True, timeout=hang_guard(20))
                 self.assertEqual((result.returncode, result.stdout), (1, ""))
                 self.assertEqual(result.stderr.count(LABEL + ": " + URL), 1)
                 self.assertNotIn(private, result.stderr)
         help_run = subprocess.run([sys.executable, "-B", "-m", "stay_safe", "--help"], cwd=ROOT,
-                                  capture_output=True, text=True, timeout=20)
+                                  capture_output=True, text=True, timeout=hang_guard(20))
         self.assertEqual((help_run.returncode, help_run.stderr), (0, ""))

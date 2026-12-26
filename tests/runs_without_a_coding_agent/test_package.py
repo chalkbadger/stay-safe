@@ -12,11 +12,11 @@ import tempfile
 import unittest
 import zipfile
 
-from tests.support import closing_line, ROOT, fixture_pythonpath
+from tests.support import closing_line, ROOT, fixture_pythonpath, hang_guard
 
 
 def run(*args, cwd, **kwargs):
-    return subprocess.run(args, cwd=cwd, capture_output=True, text=True, timeout=60, **kwargs)
+    return subprocess.run(args, cwd=cwd, capture_output=True, text=True, timeout=hang_guard(60), **kwargs)
 
 
 def build_wheel(case, base):
@@ -66,7 +66,7 @@ class PackageTests(unittest.TestCase):
             env = {"HOME": str(home), "PATH": f"{binaries}:/usr/bin:/bin", "TMPDIR": tmp,
                    "PIP_NO_INDEX": "1", "PIP_DISABLE_PIP_VERSION_CHECK": "1"}
             result = subprocess.run(["/bin/sh", "-c", script], cwd=project, env=env,
-                                    capture_output=True, text=True, timeout=300)
+                                    capture_output=True, text=True, timeout=hang_guard(300))
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn("hook 1 of matcher group 1 under `hooks.SessionStart`", result.stdout)
             self.assertTrue((home / ".stay-safe/bin/stay-safe").is_file())
