@@ -66,10 +66,13 @@ jobs:
         timeout-minutes: 5
       - name: Run this shard of the Linux suite
         timeout-minutes: 45
-        run: >-
-          python -m pytest tests -n auto -p scripts.ci_shard --ci-shard ${{ matrix.shard }}
-          -p no:cacheprovider -o junit_family=xunit1
-          --junitxml="$RUNNER_TEMP/junit-linux-${{ matrix.shard }}.xml"
+        run: |
+          mkdir "$RUNNER_TEMP/pytest-real"
+          ln -s "$RUNNER_TEMP/pytest-real" "$RUNNER_TEMP/pytest-link"
+          TMPDIR="$RUNNER_TEMP/pytest-link" \
+            python -m pytest tests -n auto -p scripts.ci_shard --ci-shard ${{ matrix.shard }} \
+            -p no:cacheprovider -o junit_family=xunit1 \
+            --junitxml="$RUNNER_TEMP/junit-linux-${{ matrix.shard }}.xml"
       - name: Require a real Codex home with an invalid UTF-8 name
         if: matrix.shard == 1
         run: |
