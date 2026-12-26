@@ -355,6 +355,10 @@ When it finds other configuration it leaves unchecked, the report gives an inspe
   and macOS managed preferences][requirements-precedence]. The [requirements fields][requirements-fields]
   include [`allowed_sandbox_modes`][requirement-constraints], [`allowed_approval_policies`][requirement-constraints]
   and a permission-profile table keyed by [built-in names][builtin-profile-names] or custom names.
+  For [managed command networking](https://developers.openai.com/codex/enterprise/managed-configuration#configure-network-access-requirements),
+  [either table name][network-alias] accepts [Boolean switches and a domain map or legacy lists][network-fields].
+  Stay-safe [counts configured entries](../contracts/claims.md#codex-system-network-requirements)
+  before Codex combines rules or checks which hosts match.
   A [matching host entry can replace the sandbox list][requirements-host-override].
   A [Boolean pin for `features.plugins`][requirements-feature-pins] [overrides the user's setting][requirements-feature-override]
   for [plugins, which default to on][plugins-default] ([plugin lock checks](../contracts/claims.md#codex-system-plugin-requirements)).
@@ -695,6 +699,8 @@ observations, not source readings. The environment Check lists variable names wi
 [requirement-constraints]: https://github.com/openai/codex/blob/def35dcf1e9d26e96d542cbe87d9db15d088cb6b/codex-rs/config/src/config_requirements.rs#L2492-L2588
 [requirement-fallback]: https://github.com/openai/codex/blob/def35dcf1e9d26e96d542cbe87d9db15d088cb6b/codex-rs/core/src/config/mod.rs#L2603-L2633
 [requirements-fields]: https://github.com/openai/codex/blob/37c4a209808a03963c1d4384cd1c64c4d2bac26f/codex-rs/config/src/config_requirements.rs#L1358-L1362
+[network-alias]: https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/config/src/config_requirements.rs#L1306-L1308
+[network-fields]: https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/config/src/config_requirements.rs#L562-L658
 [requirements-host-override]: https://github.com/openai/codex/blob/37c4a209808a03963c1d4384cd1c64c4d2bac26f/codex-rs/config/src/config_requirements.rs#L2025-L2039
 [requirements-feature-pins]: https://github.com/openai/codex/blob/def35dcf1e9d26e96d542cbe87d9db15d088cb6b/codex-rs/config/src/config_requirements.rs#L1081-L1088
 [requirements-feature-override]: https://github.com/openai/codex/blob/def35dcf1e9d26e96d542cbe87d9db15d088cb6b/codex-rs/core/src/config/managed_features.rs#L211-L226
