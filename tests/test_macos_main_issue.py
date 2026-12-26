@@ -81,6 +81,8 @@ class MacosMainIssueTests(unittest.TestCase):
         for value in (SHA, RUN_URL, *failed):
             self.assertIn(value, body)
         self.assertNotIn(RECOVERY, body)
+        if LINUX not in failed:
+            self.assertNotIn(LINUX, body)
         self.assertNotIn("Track workflow failures on main", body)
 
     # Why: #1325
