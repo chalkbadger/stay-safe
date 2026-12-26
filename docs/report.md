@@ -144,6 +144,7 @@ when the version read from the launcher falls in the advisory's published affect
 range. See the [rule index](rules.md) for the evidence behind each rule.
 
 The numbered list and its detailed findings follow the rows below from top to bottom.
+For `claude_startup_permission_flag`, only bypass mode observed at scan time appears in the numbered list.
 Within a rule, findings follow file order, then setting name. The report leaves
 out groups with no findings. The JSON report keeps its own order.
 
@@ -156,7 +157,7 @@ out groups with no findings. The JSON report keeps its own order.
 | 2 | Command approvals and file access | `workspace_write_without_prompts` |
 | 2 | Command approvals and file access | `commands_without_prompts` |
 | 2 | Command approvals and file access | `codex_ai_approval_reviewer` |
-| 2 | Command approvals and file access | `claude_startup_permission_flag` (only bypass mode observed at scan time) |
+| 2 | Command approvals and file access | `claude_startup_permission_flag` |
 | 2 | Command approvals and file access | `claude_background_bypass` |
 | 2 | Command approvals and file access | `unsandboxed_reads` |
 | 2 | Command approvals and file access | `unsandboxed_processes` |
