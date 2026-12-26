@@ -3188,7 +3188,7 @@ Tests: [test_plugin_mcp_servers.py](../tests/see_what_plugins_and_mcp_servers_ad
 
 - The cached manifest finding names the plugin and inline program server, hides the command and clears when I follow its `enabledPlugins` advice in the file that enabled the plugin. <!-- test_plugin_mcp_servers.py::test_inline_servers_use_the_manifest_location_and_the_existing_disable_advice -->
 - An inline HTTP server is listed with its address withheld. <!-- test_plugin_mcp_servers.py::test_inline_servers_use_the_manifest_location_and_the_existing_disable_advice -->
-- For repeated names I see the last readable declaration and its source (root file, inline map or numbered manifest entry for nested JSON), with the referenced path withheld. <!-- test_plugin_mcp_servers.py::test_mixed_declarations_keep_the_last_readable_entry_with_its_source -->
+- I see each server's source (root file, inline map or numbered manifest entry for nested JSON) with the referenced path withheld, and the last readable declaration for repeated names, including names also in the root file. <!-- test_plugin_mcp_servers.py::test_mixed_declarations_keep_the_last_readable_entry_with_its_source -->
 - I reference a local JSON file with a bare server map and see its remote server. <!-- test_plugin_mcp_servers.py::test_a_local_json_reference_accepts_a_bare_server_map -->
 - I declare bundles, channels, a missing file or unsupported values and see one manifest MCP gap with the readable servers still listed. <!-- test_plugin_mcp_servers.py::test_unchecked_manifest_declarations_give_one_gap_and_keep_the_readable_servers -->
 - With an invalid manifest, I see the root file's server and a gap about unchecked MCP declarations. <!-- test_plugin_mcp_servers.py::test_an_unread_manifest_keeps_the_root_server_and_reports_mcp_uncertainty -->
@@ -3376,7 +3376,7 @@ Tests: [test_mcp_read_only.py](../tests/see_what_plugins_and_mcp_servers_add/tes
 - When my `.mcp.json` starts a server from the read-only catalog, Markdown and JSON say one of four things about read-only mode (the file turns it on, does not turn it on, sets it where the server ignores it, or stay-safe can't tell) and link the source. <!-- test_mcp_read_only.py::test_catalog_settings_explain_the_configured_mode_in_markdown_and_json -->
 - When the scan cannot parse the bundled read-only catalog as JSON, it exits unsuccessfully and reports that read-only mode was not checked. <!-- test_mcp_read_only.py::test_an_invalid_bundled_catalog_reports_an_inspection_gap -->
 - When I scan a server with no matching read-only settings in the catalog, I see its usual listing without a read-only result. <!-- test_mcp_read_only.py::test_servers_without_catalog_settings_keep_their_existing_listing -->
-- For the tagged GitHub MCP Server image from `ghcr.io`, Markdown and JSON show the tool ID and pin and link the upstream issue when `GITHUB_READ_ONLY=yes` or `on` leaves read-only mode off without an overriding server flag. <!-- test_mcp_read_only.py::test_github_image_shows_its_configured_read_only_mode_in_markdown_and_json -->
+- For the tagged GitHub MCP Server image from `ghcr.io`, Markdown and JSON show the tool ID and pin, and for `GITHUB_READ_ONLY=yes` or `on` without an overriding server flag they say read-only mode stays off and link the upstream issue. <!-- test_mcp_read_only.py::test_github_image_shows_its_configured_read_only_mode_in_markdown_and_json -->
 
 ### Kubernetes MCP Server's read-only configuration tool
 Tests: [test_kubernetes_mcp.py](../tests/see_what_plugins_and_mcp_servers_add/test_kubernetes_mcp.py)
