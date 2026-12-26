@@ -131,7 +131,7 @@ class CodexSandboxAdviceTests(WhatToDoCase):
             else:
                 self.assertIn('add `sandbox_mode = "read-only"` or `"workspace-write"`', alone["gap"])
             for setting in ('sandbox_mode="read-only"', 'default_permissions="dev"'):
-                for name in ("snapshot.toml", "elsewhere/work.config.toml", ".config.toml"):
+                for name in ("snapshot.toml", "elsewhere/work.config.toml", ".config.toml", "bad.name.config.toml"):
                     other = self.config(setting, name)
                     for paths in ([target, other], [other, target]):
                         with self.subTest(policy=policy, mode=mode, setting=setting, paths=paths):
@@ -140,7 +140,7 @@ class CodexSandboxAdviceTests(WhatToDoCase):
     # Why: #117, #318, #605
     def test_base_and_profile_share_selector_advice_in_both_orders(self):
         profile = 'default_permissions=":read-only"\napproval_policy="on-request"\n'
-        for names in (("config.toml", "work.config.toml"), ("work.config.toml", "config.toml")):
+        for names in (("config.toml", "Work_2-x.config.toml"), ("Work_2-x.config.toml", "config.toml")):
             for selector in (profile, profile + 'sandbox_mode="read-only"\n', 'default_permissions=false\n',
                              'default_permissions="dev"\n', '[permissions.dev]\n'):
                 target = self.config(NEVER, names[0])
