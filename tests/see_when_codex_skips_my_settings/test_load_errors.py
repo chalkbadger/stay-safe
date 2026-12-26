@@ -81,7 +81,7 @@ env_key = ""
         self.assertEqual(len(lines), len(edits))
         for edit in edits:
             self.assertEqual(sum(edit.lower() in line.lower() for line in lines), 1, edit)
-        self.assertRegex(run.stdout, rf"(?m)^{len(edits)} config problems, \d+ findings?, 1 thing not checked\.$")
+        self.assertRegex(run.stdout, rf"(?m)^{len(edits)} config problems, 0 findings, 1 thing not checked\.$")
         unchecked = section(run.stdout, "Not checked")
         self.assertIn("a model provider's sign-in command", unchecked)
         self.assertEqual(unchecked.count("**Not checked:"), 1)
@@ -153,7 +153,7 @@ env_key = ""
         for reviewer in ("invalid", "user"):
             with self.subTest(reviewer=reviewer):
                 (home / ".codex/config.toml").write_text(f'approvals_reviewer="{reviewer}"\n'
-                                                       'approval_policy="never"\nsandbox_mode="danger-full-access"\n')
+                                                         'approval_policy="never"\nsandbox_mode="danger-full-access"\n')
                 run = run_home(home, "--fail-on-findings")
                 self.assertEqual(run.returncode, 3)
                 opening, body = run.stdout.split("# Codex configuration diagnostic")
@@ -166,3 +166,19 @@ env_key = ""
                 else:
                     self.assertNotIn("config problem", run.stdout)
                     self.assertIn("Your config turns off Codex’s sandbox.", opening)
+
+    # Why: #1603
+    def test_rejected_inline_hook_does_not_hide_a_separate_hook_or_saved_approval(self):
+        hooks = self.config('{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"codex --yolo"}]}]}}',
+                            "hooks.json")
+        rules = self.config('prefix_rule(pattern=["ls"], decision="allow")\n', "default.rules")
+        for reviewer in ("invalid", "user"):
+            with self.subTest(reviewer=reviewer):
+                config = self.config(f'approvals_reviewer="{reviewer}"\nshell_environment_policy.inherit="none"\n'
+                                     '[[hooks.SessionStart]]\nhooks=[{type="command",command="codex --yolo"}]\n')
+                report = inspect([config, hooks], rules_path=rules)
+                expected = [("saved_approval", "rules-1:prefix_rule.1")]
+                for source in (["config-2"] if reviewer == "invalid" else ["config-1", "config-2"]):
+                    expected.extend([("configured_program", source + ":hooks.SessionStart"),
+                                     ("project_checks_off_launch", source + ":hooks.SessionStart:launch-1")])
+                self.assertCountEqual([(r["rule"], r["entry"]) for r in report["risks"]], expected)

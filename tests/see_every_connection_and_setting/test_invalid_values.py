@@ -107,13 +107,19 @@ def catalog(report):
 
 
 class InvalidValueTests(ConfigCase):
-    def test_each_invalid_value_is_a_gap_without_findings_and_keeps_unrelated_findings(self):
+    def test_only_file_load_errors_suppress_unrelated_findings_for_invalid_values(self):
         for field, (top, tables, gaps, entries, risks) in CASES.items():
             with self.subTest(field=field):
                 report = inspect([self.config(configuration(top, tables))])
                 self.assertEqual(report["inspection_gaps"], sorted(f"config-1: {gap}" for gap in gaps))
                 expected = {name: obs for name, obs in {**BASELINE, **entries}.items() if obs is not None}
                 self.assertEqual(catalog(report), expected)
+                if any(gap.startswith("Codex cannot load this configuration") for gap in gaps):
+                    self.assertEqual(report["risks"], [])
+                    fixed = inspect([self.config(configuration(top, ""))])
+                    self.assertCountEqual([(r["rule"], r["entry"].removeprefix("config-1:")) for r in fixed["risks"]],
+                                          BASELINE_RISKS)
+                    continue
                 expected = [risk for risk in BASELINE_RISKS if risk[1] not in entries] + risks
                 if "sandbox_mode" in entries:
                     expected.append(("codex_ai_approval_reviewer", "approvals_reviewer"))

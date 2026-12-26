@@ -1,5 +1,6 @@
 import json
 
+from stay_safe.report import inspect
 from tests.support import ConfigCase, copy_checkout, run_checkout, section
 from tests.split_parts_support import COMPLETE
 
@@ -32,7 +33,7 @@ class StatusTests(ConfigCase):
                     if transport == command:
                         self.assertEqual(report["inspection_gaps"], [
                             f"config-1: Codex cannot load this configuration because stdio MCP server demo sets {key}."])
-                        self.assertEqual([risk["rule"] for risk in report["risks"]], ["legacy_sandbox_credential_reads"])
+                        self.assertEqual(report["risks"], [])
                         self.assertEqual(run.returncode, 2)
                         human = run_checkout(checkout, *args, "markdown", cwd=self.root)
                         self.assertIn(f"remove `{key}`", section(human.stdout, "Problems in your config file").lower())
@@ -51,6 +52,9 @@ class StatusTests(ConfigCase):
         self.assertCountEqual(report["inspection_gaps"], [
             "config-1: Codex cannot load this configuration because stdio MCP server demo sets oauth.",
             "config-1: Codex cannot load this configuration because stdio MCP server demo sets auth."])
+        self.assertEqual(report["risks"], [])
+        corrected = self.config(config + command + 'enabled=false\n[mcp_servers.sibling]\ncommand="fixture-server"\nscopes=["read"]\n')
+        report = inspect([corrected])
         self.assertCountEqual([(risk["entry"], risk["rule"]) for risk in report["risks"]], [
             ("config-1:mcp_servers.sibling", "configured_program"),
             ("config-1:mcp_servers.sibling", "self_described_tools"),
@@ -97,7 +101,7 @@ class StatusTests(ConfigCase):
                         f"config-1: Codex cannot load this configuration because HTTP MCP server demo sets {key}."
                     ])
                     self.assertEqual(run.returncode, 2)
-                    self.assertEqual(report["risks"], [risk for risk in baseline["risks"] if risk["entry"] != demo])
+                    self.assertEqual(report["risks"], [])
                     self.assertEqual([entry for entry in report["catalog"] if entry["id"] == sibling_id], [sibling_entry])
                     human = run_checkout(checkout, *args, "markdown", cwd=self.root)
                     self.assertEqual(human.returncode, 2)
@@ -106,7 +110,7 @@ class StatusTests(ConfigCase):
                     self.assertIn("The `demo` server uses `url` (HTTP).", gap)
                     self.assertIn(f"The `{key}` setting applies to stdio servers.", gap)
                     self.assertIn(f"To keep using HTTP, remove `{key}`", gap)
-                    self.assertIn("1 config problem, 3 findings, 0 things not checked.", human.stdout)
+                    self.assertIn("1 config problem, 0 findings, 0 things not checked.", human.stdout)
                     self.assertNotIn("PRIVATE_FIXTURE", run.stdout + human.stdout)
 
                 with self.subTest(key=key, value=value, transport="stdio"):
@@ -130,10 +134,12 @@ class StatusTests(ConfigCase):
                 self.assertEqual(report["inspection_gaps"], [
                     "config-1: Codex cannot load this configuration because MCP server demo sets bearer_token."])
                 self.assertEqual(run.returncode, 2)
-                self.assertEqual([risk["rule"] for risk in report["risks"]], ["legacy_sandbox_credential_reads"])
+                self.assertEqual(report["risks"], [])
                 human = run_checkout(checkout, *args, "markdown", cwd=self.root)
                 self.assertIn("remove `bearer_token`", section(human.stdout, "Problems in your config file").lower())
                 self.assertNotIn("PRIVATE_FIXTURE", run.stdout + human.stdout)
+                fixed = inspect([self.config(config + transport)])
+                self.assertIn("legacy_sandbox_credential_reads", [r["rule"] for r in fixed["risks"]])
 
     # Why: #172
     def test_static_http_headers_require_an_http_server(self):
@@ -160,7 +166,7 @@ class StatusTests(ConfigCase):
                 run = run_checkout(checkout, *args, "json", cwd=self.root)
                 report = json.loads(run.stdout)
                 self.assertEqual(report["inspection_gaps"], gaps)
-                self.assertCountEqual([r["rule"] for r in report["risks"]], rules + ["legacy_sandbox_credential_reads"])
+                self.assertCountEqual([r["rule"] for r in report["risks"]], [] if gaps == [reason] else rules + ["legacy_sandbox_credential_reads"])
                 self.assertEqual(run.returncode, 2 if gaps else 0)
                 self.assertNotIn("private-header-value", run.stdout)
                 if settings == command + headers:

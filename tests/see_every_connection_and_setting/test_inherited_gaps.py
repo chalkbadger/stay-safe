@@ -35,6 +35,16 @@ class InheritedGapTests(ConfigCase, ReportRuns):
         expected_risks = [('configured_program', 'config-1:notify'),
                           ('legacy_sandbox_credential_reads', 'config-1:sandbox_mode')] + [
             (rule, 'config-1:' + entry) for rule, entry in risks]
+        if parent == 'apps.example':
+            fixed = path.read_text().replace('default_tools_enabled="private-invalid"', 'default_tools_enabled=true')
+            fixed = fixed.replace('enabled="private-override"', 'enabled=true')
+            fixed = fixed.replace('"private-invalid"', '"prompt"').replace('"private-override"', '"prompt"')
+            corrected = inspect([self.config(fixed)])
+            self.assertEqual(corrected['inspection_gaps'], [])
+            for rule, entry in expected_risks:
+                self.assertIn((rule, entry), [(r['rule'], r['entry']) for r in corrected['risks']])
+                self.assertIn(f"Rule `{rule}` · setting `{entry}`", without_rule_links(render(corrected)))
+            expected_risks = []
         markdown = render(report)
         self.assertCountEqual(re.findall(r'\*Rule `([^`]+)` · setting `([^`]+)`', without_rule_links(markdown)), expected_risks)
         if parent == 'apps.example':
@@ -44,7 +54,7 @@ class InheritedGapTests(ConfigCase, ReportRuns):
             self.assertIn("0 things not checked.", markdown)
             self.assertEqual(section(markdown, "Not checked"), "No other checks are outstanding.")
             for gap in gaps:
-                body = PLAIN[gap].split("** ", 1)[1].removesuffix(" Findings for other entries describe settings written in the file.")
+                body = PLAIN[gap].split("** ", 1)[1]
                 self.assertIn(f"{body} {STEPS[gap]}", problems)
         else:
             self.assertCountEqual(gap_items(markdown), [gap_text(gap) for gap in expected])

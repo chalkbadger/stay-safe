@@ -46,7 +46,7 @@ class NamedAppValidationTests(ConfigCase):
                 observed = {(r["entry"], r["rule"]) for r in report["risks"]}
                 self.assertEqual(observed, {notes_risk, ("config-1:sandbox_mode", "legacy_sandbox_credential_reads"),
                                             ("config-1:sandbox_mode", "workspace_write_without_prompts")}
-                                | (calendar_risks if valid else set()))
+                                | calendar_risks if valid else set())
                 if valid:
                     self.assertEqual(report["inspection_gaps"], [])
                 else:
@@ -77,11 +77,15 @@ class NamedAppValidationTests(ConfigCase):
                     self.assertEqual(run.returncode, 2)
                     self.assertEqual(report["inspection_gaps"],
                                      [f"config-1: Codex cannot load this configuration file because apps.calendar.{field} is not a boolean."])
+                    self.assertEqual(report["risks"], [])
+                    corrected = self.config(path.read_text().replace('"false"', 'false'))
+                    report = inspect([corrected])
+                    self.assertEqual(report["inspection_gaps"], [])
                     self.assertEqual([(r["entry"], r["rule"]) for r in report["risks"]],
                                      expected_risks + [("config-1:sandbox_mode", "legacy_sandbox_credential_reads")])
 
     # Why: #173
-    def test_both_flags_reject_the_file_and_preserve_independent_app_settings(self):
+    def test_correcting_either_flag_restores_the_sibling_app_warning(self):
         checkout = copy_checkout(self.root / "checkout")
         top = 'approval_policy="on-request"\napprovals_reviewer="user"\nsandbox_mode="read-only"\nshell_environment_policy.inherit="none"\n'
         sibling = '[apps.notes]\ndestructive_enabled=false\ndefault_tools_approval_mode="approve"\n'
@@ -98,7 +102,11 @@ class NamedAppValidationTests(ConfigCase):
                                      [f"config-1: Codex cannot load this configuration file because apps.{name}.{field} is not a boolean."])
                     entry = next(row for row in report["catalog"] if row["name"] == f"apps.{name}")
                     self.assertIn("Codex cannot load this configuration file", entry["observations"])
-                    self.assertEqual([(r["entry"], r["rule"]) for r in report["risks"]],
+                    self.assertEqual(report["risks"], [])
+                    corrected = self.config(path.read_text().replace('"false"', 'false'))
+                    report = inspect([corrected])
+                    self.assertEqual(report["inspection_gaps"], [])
+                    self.assertEqual([(r["entry"], r["rule"]) for r in report["risks"] if r["entry"] != f"config-1:apps.{name}"],
                                      [("config-1:apps.notes", "automatic_tools"),
                                       ("config-1:sandbox_mode", "legacy_sandbox_credential_reads")])
 
@@ -125,8 +133,12 @@ class NamedAppValidationTests(ConfigCase):
                             self.assertNotRegex(run.stdout + run.stderr, r"\byes\b")
                             if fmt == "markdown":
                                 findings = section(without_rule_links(run.stdout), "Findings")
-                                for rule in ("automatic_tools", "destructive_tools"):
-                                    self.assertIn(f"Rule `{rule}` · setting `config-1:apps.notes`", findings)
+                                if invalid:
+                                    self.assertIn("## Findings (0)", run.stdout)
+                                    self.assertNotIn("Rule `", findings)
+                                else:
+                                    for rule in ("automatic_tools", "destructive_tools"):
+                                        self.assertIn(f"Rule `{rule}` · setting `config-1:apps.notes`", findings)
                                 if invalid or enabled == "false":
                                     self.assertNotIn("`config-1:apps.cal", findings)
                                 else:
@@ -149,7 +161,9 @@ class NamedAppValidationTests(ConfigCase):
                             rows = {row["name"]: row["observations"] for row in report["catalog"]}
                             risks = {risk["entry"] for risk in report["risks"]}
                             self.assertEqual({r["rule"] for r in report["risks"] if r["entry"] == "config-1:apps.notes"},
-                                             {"automatic_tools", "destructive_tools"})
+                                             set() if invalid else {"automatic_tools", "destructive_tools"})
+                            if invalid:
+                                self.assertEqual(report["risks"], [])
                             if enabled == "false":
                                 self.assertIn("disabled", rows["apps.cal"])
                             elif invalid:
@@ -219,7 +233,7 @@ class NamedAppValidationTests(ConfigCase):
                 self.assertTrue(any("apps.cal.tools.*.approval_mode" in gap for gap in report["inspection_gaps"]))
 
     # Why: #184
-    def test_invalid_default_mode_is_attributed_to_its_declaration_and_an_independent_app_can_override_it(self):
+    def test_correcting_the_default_mode_restores_the_named_app_warning(self):
         checkout = copy_checkout(self.root / "checkout")
         for value, status in (('"private-mode"', 2), ('"prompt"', 0)):
             path = self.config('approval_policy="on-request"\nsandbox_mode="read-only"\n'
@@ -233,10 +247,11 @@ class NamedAppValidationTests(ConfigCase):
                     "config-1: Codex cannot load this configuration file because "
                     "apps._default.default_tools_approval_mode is not one of auto, prompt, writes, approve."
                 ] if status else [])
-                self.assertIn(("config-1:apps.notes", "automatic_tools"), [(r["entry"], r["rule"]) for r in report["risks"]])
                 rows = {r["name"]: r["observations"] for r in report["catalog"]}
                 if status:
+                    self.assertEqual(report["risks"], [])
                     self.assertIn("Codex cannot load this configuration file", rows["apps._default"])
                     self.assertNotIn("private-mode", run.stdout)
                 else:
+                    self.assertIn(("config-1:apps.notes", "automatic_tools"), [(r["entry"], r["rule"]) for r in report["risks"]])
                     self.assertIn("tool approval: prompt", rows["apps.inherited"])
