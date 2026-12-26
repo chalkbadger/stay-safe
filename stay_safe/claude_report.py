@@ -1175,13 +1175,13 @@ def append_finding_explanation(risk, settings_file_read, cloud):
             risk["_opening"] = " ".join(filter(None, (risk["_opening"], why)))
 
 
-def markdown(report, files=None, *, launch_context=None, share_script_allowance=True):
+def markdown(report, files=None, *, launch_context=None, share_script_allowance=True, summary=None):
     from .report import (
         PLACE, compact_project_finding, compact_project_title, compact_scheduled_launch, count, finding_footer_value,
         group_markdown_launches, group_mcp_warnings, launch_source_links, launch_access_markdown, launch_markdown,
         launch_markdown_heading, launch_overview_note, local_setup_lines, made_by,
         mcp_server_tests_markdown, mcp_server_withholding_markdown, mcp_warning_details, ordered,
-        shared_launch_guidance, shares_numbered_launch_guidance,
+        shared_launch_guidance, shares_numbered_launch_guidance, summary_line,
     )
     files = {source: path for source, path in (files or {}).items() if path is not None}
     risks, mcp_warnings = group_mcp_warnings(ordered(report["risks"]))
@@ -1394,6 +1394,12 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
         blocks.append("\n\n".join([
             f"### {HARNESS} finding {number}", *filter(None, (lead, evidence)),
             *chalkbadger_data.finding_warning_lines(risk), *details, *filter(None, (step, footer))]))
+    if summary is not None:
+        heading = lines[0][2:]
+        if assessed:
+            summary.append(summary_line(HARNESS, heading, len(risks), titles[0] if titles else "", len(flags)))
+        else:
+            summary.append(f"- [{HARNESS}](#{heading_id(heading)}) — not assessed.")
     overview = []
     title_counts = {}
     for title in titles:

@@ -2145,14 +2145,6 @@ def fix_priority(rule):
     return FIX_FIRST_PRIORITY.get(rule, len(FIX_FIRST_ORDER))
 
 
-def fix_first(risks, summaries):
-    if not risks:
-        return []
-    priority = sorted((index for index, summary in enumerate(summaries) if summary),
-                      key=lambda index: fix_priority(risks[index]["rule"]))
-    return ["**Fix first**", "", *(summaries[index] for index in priority[:3]), ""]
-
-
 def fix_line(title, target, step, label=""):
     first_step = step.partition("\n\n")[0].removeprefix("*What to do:* ")
     return f"- [{title}](#{target}){label} — {' '.join(first_step.splitlines())}"
@@ -2628,10 +2620,19 @@ def local_setup_lines(report):
     return [*notes, ""] if notes else []
 
 
-def markdown(report, files=None, *, launch_context=None, share_script_allowance=True):
+def summary_line(agent, heading, findings, title, flags=0):
+    label = f"- [{agent}](#{anchor(heading)})"
+    total = count(findings, "finding", "findings")
+    if flags:
+        total += ", " + count(flags, "start-up flag", "start-up flags")
+    return f"{label} — {total}." + (f" {title}" if title else "")
+
+
+def markdown(report, files=None, *, launch_context=None, share_script_allowance=True, summary=None):
     if report.get("harness") == "Claude Code":
         from .claude_report import markdown as claude_markdown
-        return claude_markdown(report, files, launch_context=launch_context, share_script_allowance=share_script_allowance)
+        return claude_markdown(report, files, launch_context=launch_context,
+                               share_script_allowance=share_script_allowance, summary=summary)
     files = files or {}
     risks, mcp_warnings = group_mcp_warnings(ordered(report["risks"]))
     risks, grouped_launches = group_markdown_launches(risks)
@@ -2732,7 +2733,11 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
             *details,
             step,
             footer])))
-    lines += fix_first(risks, fixes)
+    priority = sorted((i for i, fix in enumerate(fixes) if fix), key=lambda i: fix_priority(risks[i]["rule"]))
+    if summary is not None:
+        summary.append(summary_line("Codex", lines[0][2:], finding_count, titles[priority[0]] if priority else ""))
+    if risks:
+        lines += ["**Fix first**", "", *(fixes[i] for i in priority[:3]), ""]
     for paragraph in intro:
         lines += [paragraph, ""]
     if risks:
@@ -2835,7 +2840,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
     return "\n".join(lines) + "\n"
 
 
-INLINE = re.compile(r"`([^`\n]*)`|\[((?:`[^`\n]*`|[^\]`\n])*)\]\((https://[^)\s]*|#finding-\d+|#not-checked-\d+|#claude-code-finding-\d+|#claude-code-not-checked|#what-to-change|#your-setup|#claude-code-setup)\)|\*\*|\*")
+INLINE = re.compile(r"`([^`\n]*)`|\[((?:`[^`\n]*`|[^\]`\n])*)\]\((https://[^)\s]*|#(?:codex|claude-code)-configuration-diagnostic|#claude-code-not-assessed|#finding-\d+|#not-checked-\d+|#claude-code-finding-\d+|#claude-code-not-checked|#what-to-change|#your-setup|#claude-code-setup)\)|\*\*|\*")
 NUMBERED = re.compile(r"(\d+)\. (.*)")
 STYLE = """body { font-family: system-ui, sans-serif; line-height: 1.5; max-width: 52rem; margin: 2rem auto; padding: 0 1rem; }
 p, li { overflow-wrap: anywhere; }
@@ -2888,7 +2893,8 @@ def page(report, files=None, text=None, title=None):
     title = title or text.split("\n", 1)[0].removeprefix("# ")
     for block in text.rstrip("\n").split("\n\n"):
         if block.startswith("# "):
-            body.append(f"<h1>{inline(block[2:])}</h1>")
+            target = f' id="{anchor(block[2:])}"' if report is None else ""
+            body.append(f"<h1{target}>{inline(block[2:])}</h1>")
         elif block.startswith("## "):
             body.append(f'<h2 id="{escape(anchor(block[3:]), quote=True)}">{inline(block[3:])}</h2>')
         elif block.startswith("### "):
@@ -3052,15 +3058,16 @@ def render_all(runs, format_name="markdown"):
         return render(runs[0][0], format_name, runs[0][1])
     if format_name == "json":
         return json.dumps({"reports": [public(report) for report, _ in runs]}, ensure_ascii=True, indent=2) + "\n"
-    sections = []
+    summary, sections = [], []
     include_launch_context = True
     for report, files in runs:
         context = ""
         if include_launch_context and LAUNCH_ACCESS in report.get("scope", ()):
             context = launch_access_markdown([snapshot for snapshot, _ in runs])
             include_launch_context = False
-        sections.append(markdown(report, files, launch_context=context, share_script_allowance=format_name == "markdown"))
-    text = "\n".join(sections)
+        sections.append(markdown(report, files, launch_context=context, summary=summary,
+                                 share_script_allowance=format_name == "markdown"))
+    text = "\n".join(summary) + "\n\n" + "\n".join(sections)
     if format_name == "html":
         return page(None, text=text, title=" and ".join(report["harness"] for report, _ in runs)
                     + " configuration diagnostic")
