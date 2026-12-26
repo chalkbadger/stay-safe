@@ -487,6 +487,7 @@ Tests: [test_claude_settings.py](../tests/see_every_connection_and_setting/test_
 ### Claude Code allow, ask and deny rules and the sandbox switch
 Tests: [test_claude_settings.py](../tests/see_every_connection_and_setting/test_claude_settings.py)
 
+- I see the Git command scope beside the Bash allow rule number in setup. <!-- test_claude_settings.py::test_numbered_bash_setup_distinguishes_git_prefixes_from_narrower_patterns -->
 - Each Bash or WebFetch allow rule appears by number with its tool, without its text. <!-- test_claude_settings.py::test_allow_rules_for_shell_commands_and_web_fetches -->
 - A rule like `Bash(git:* push)` names no program and says `:*` is read as text. <!-- test_claude_settings.py::test_a_bash_rule_names_its_program_only_when_the_rule_can_match_that_program -->
 - A rule like `Bash(git push *)` or `Bash(git:*)` names `git` as its program. <!-- test_claude_settings.py::test_a_bash_rule_names_its_program_only_when_the_rule_can_match_that_program -->
@@ -612,6 +613,7 @@ Tests: [test_report.py](../tests/each_risk_shows_its_cause/test_report.py), [tes
 ### Claude Code permission warnings and the rules that compete with them
 Tests: [test_claude_risks.py](../tests/each_risk_shows_its_cause/test_claude_risks.py)
 
+- I can tell which numbered Bash warning covers Git generally, pushes or a narrower pattern. <!-- test_claude_risks.py::test_git_allow_warnings_distinguish_prefixes_and_clear_on_rescan -->
 - `bypassPermissions` and each Bash or WebFetch allow rule get warnings naming their setting and incidents. <!-- test_claude_risks.py::test_each_claude_code_warning_names_its_rule_setting_and_incidents -->
 - The `bypassPermissions` warning says which versions and files can't enable it, in JSON and Markdown. <!-- test_claude_risks.py::test_bypass_finding_explains_file_scope_and_version_in_json_and_markdown -->
 - Each allowance's warning mentions ask rules in the same file, in both overview and details, with the unchecked-match sentence in the details when a rule is unrecognized. <!-- test_claude_risks.py::test_competing_permission_rules_are_visible_on_each_affected_finding -->
@@ -3695,6 +3697,7 @@ Tests: [test_report.py](../tests/share_without_exposing_secrets/test_report.py),
 ### Claude Code values left out of a shared report
 Tests: [test_claude_sandbox_exceptions.py](../tests/share_without_exposing_secrets/test_claude_sandbox_exceptions.py), [test_claude_report.py](../tests/share_without_exposing_secrets/test_claude_report.py), [test_account_file.py](../tests/share_without_exposing_secrets/test_account_file.py), [test_mcp_package_privacy.py](../tests/share_without_exposing_secrets/test_mcp_package_privacy.py), [test_mcp_read_only_privacy.py](../tests/share_without_exposing_secrets/test_mcp_read_only_privacy.py)
 
+- I can share the terminal, Markdown, JSON, SARIF and saved page without revealing my private Git arguments. <!-- test_claude_report.py::test_narrow_git_arguments_stay_out_of_shared_reports -->
 - Commands, domains and environment values stay out of the terminal, Markdown, JSON and saved page. <!-- test_claude_report.py::test_claude_code_report_excludes_private_values -->
 - Project hooks' commands, URLs, prompts and matchers stay out of the terminal, Markdown, JSON and saved page. <!-- test_claude_report.py::test_project_program_commands_stay_withheld_in_every_format -->
 - The terminal, Markdown, JSON and saved page name malformed hook and sandbox path settings while withholding their values. <!-- test_claude_report.py::test_malformed_hook_and_sandbox_values_stay_out_of_shareable_reports -->

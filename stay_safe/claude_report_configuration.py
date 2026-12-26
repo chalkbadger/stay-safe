@@ -1104,6 +1104,10 @@ def setup_line(entry, files, cloud=False, report=None):
         return f"- Allow rule {keys[2]}: {server}, {', '.join(rest)}"
     if keys[:2] == ["permissions", "allow"]:
         tool, rest = words[0], words[1:]
+        if claude.PUSH_PREFIX in rest:
+            rest[:2] = ["starts with `git push`"]
+        elif claude.NARROW_GIT in rest:
+            rest[:2] = ["narrower set of `git` commands"]
         return f"- Allow rule {keys[2]}: `{tool}`" + (f", {', '.join(rest)}" if rest else " (details left out)")
     if entry["name"] == "permissions.disableBypassPermissionsMode":
         if entry.get("state_note"):

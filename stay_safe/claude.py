@@ -1204,6 +1204,8 @@ POWERSHELL_READ = "permissions.allow contains PowerShell rules; they were read o
 UNCERTAIN_POWERSHELL = "PowerShell pattern scope unchecked"
 PROCESS_COMMANDS = ("pkill", "killall")
 PUSH_COMMAND = "git push"
+PUSH_PREFIX = "prefix: git push"
+NARROW_GIT = "narrower Git pattern"
 PR_COMMAND = "gh pr create"
 MERGE_COMMAND = "gh pr merge"
 RELEASE_COMMAND = "gh release create"
@@ -1887,6 +1889,10 @@ class SettingsReader(Reader):
             observations = ["tool: Bash"]
             if first in PROGRAMS:
                 observations.append(f"program: {first}")
+            if found[2] in ("git push:*", "git push *"):
+                observations.append(PUSH_PREFIX)
+            elif first == "git" and spec not in ("git", "git:*", "git *"):
+                observations.append(NARROW_GIT)
             if ":*" in pattern:
                 observations.append(COLON_TEXT)
             if approval_credential(pattern):
