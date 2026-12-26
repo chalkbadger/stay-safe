@@ -455,7 +455,7 @@ def describe_launch(risk, entry, *, user_bypass_disabled=False, managed_bypass_p
                 _gemini_launch=facts["gemini_launch"], _gemini_hook_launch=facts["gemini_hook_launch"],
                 _launch_kind=facts["launch_kind"], _launch_hook_sources=facts["launch_hook_sources"],
                 _launch_flags=", ".join(flags),
-                _launch_repairs=f"{repair} from this launch", _claude_launch=claude and not bypass_disabled,
+                _launch_repairs=repair, _claude_launch=claude and not bypass_disabled,
                 _managed_launch=claude and managed_bypass_path is not None,
                 _launch_heading=heading, _launch_reference_note=facts.get("launch_reference_note", ""),
                 _scheduled_launch=facts.get("scheduled_launch", False),

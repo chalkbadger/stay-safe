@@ -1,12 +1,33 @@
 import json
 import re
+import subprocess
+import sys
 
-from tests.support import without_bold
+from tests.support import fixture_pythonpath, without_bold
 from tests.support import ConfigCase, agent_home, items, run_home, section, with_claude_finding_titles
 from tests.split_parts_support import CLAUDE_ADVICE_SETTINGS as SETTINGS
 
 
+READ_ADVICE = ("*What to do:* With this fix, the sandbox applies `Read` deny rules to commands (Windows: WSL2 only), "
+               "and Claude Code can't retry outside it or start without it.")
+
+
 class ClaudeAdviceTests(ConfigCase):
+    # Why: #1602
+    def test_credential_read_advice_limits_windows_to_wsl2_on_every_scanning_os(self):
+        home = agent_home(self.root, claude="{}")
+        script = "import sys; import stay_safe.cli as cli; sys.platform = sys.argv.pop(1); sys.exit(cli.main())"
+        for platform in ("win32", "linux", "darwin"):
+            with self.subTest(platform=platform):
+                run = subprocess.run([sys.executable, "-B", "-c", script, platform, "--agent", "claude",
+                                      "--config", str(home / ".claude/settings.json")],
+                                     cwd=home, env={"HOME": str(home), "PYTHONPATH": fixture_pythonpath()},
+                                     text=True, capture_output=True, timeout=10)
+                self.assertEqual(run.returncode, 0, run.stderr)
+                block, = [b for b in section(run.stdout, "Claude Code findings").split("\n---\n")
+                          if "`unsandboxed_reads`" in b]
+                self.assertEqual([p for p in block.split("\n\n") if p.startswith("*What to do:*")], [READ_ADVICE])
+
     # Why: #351
     def test_command_edits_name_the_user_file_or_selected_snapshot(self):
         commands = {"apiKeyHelper": "private-key",
@@ -55,8 +76,7 @@ class ClaudeAdviceTests(ConfigCase):
              "`~/.claude/settings.json` to set `permissions.defaultMode` to `default`; show only what you change.\"",
              "*Check:* Look for `defaultMode` under `permissions` in `~/.claude/settings.json`. A `--permission-mode` "
              "flag or managed settings can still choose another mode."],
-            ["*What to do:* With these settings, the sandbox applies your `Read` deny rules to commands. "
-             "Claude can't retry outside it, and Claude Code stops when the sandbox can't start.",
+            [READ_ADVICE,
              "*Change it:* Use [What to change step 2](#what-to-change) in `~/.claude/settings.json`.",
              "*Check:* Look for `enabled` and `allowUnsandboxedCommands` under `sandbox` in `~/.claude/settings.json`. "
              "`.claude/settings.local.json`, `--settings` and managed settings can change them."],
