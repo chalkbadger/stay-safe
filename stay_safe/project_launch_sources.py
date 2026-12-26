@@ -60,7 +60,6 @@ def identified_input(root, name, read, unread, sources):
         if not stat.S_ISREG(project_mode(root, name)):
             raise OSError()
     except FileNotFoundError:
-        sources.add(name, "missing")
         return None
     except OSError as error:
         sources.outcome(name, error)
@@ -247,7 +246,6 @@ def hook_files(root, directory, label, read, unread, checked, sources):
         try:
             mode = project_mode(root, name)
         except FileNotFoundError:
-            sources.add(item, "missing")
             continue
         except OSError as error:
             sources.outcome(item, error)

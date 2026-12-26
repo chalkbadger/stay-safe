@@ -164,30 +164,24 @@ def managed_hook_launches(documents, resolution, references, gaps, project):
 
 
 def managed_sources(inputs, documents, windows, opened):
-    labels = {"file": "managed-settings.json"}
-    if windows:
-        labels.update(HKLM="HKLM managed settings", HKCU="HKCU managed settings")
-    else:
-        if sys.platform in claude.MANAGED_PROFILE_PATHS:
-            labels["plist"] = "Claude Code managed preferences"
-        labels[claude.MANAGED_MCP_SOURCE] = "managed-mcp.json"
+    labels = {"file": "managed-settings.json", "plist": "Claude Code managed preferences",
+              "HKLM": "HKLM managed settings", "HKCU": "HKCU managed settings",
+              claude.MANAGED_MCP_SOURCE: "managed-mcp.json"}
     number = 0
     for document in documents:
         if document.source == "drop-ins":
             number += 1
             label = f"Managed drop-in {number} (name withheld)"
         else:
-            label = labels.pop(document.source)
+            label = labels[document.source]
         if document.gap:
             inputs.skipped(label, document.gap)
             if not windows and document.source == "file" and document.path.parent not in opened:
-                inputs.skipped(labels.pop(claude.MANAGED_MCP_SOURCE), document.gap)
+                inputs.skipped(labels[claude.MANAGED_MCP_SOURCE], document.gap)
         elif document.source == claude.MANAGED_MCP_SOURCE:
             inputs.skipped(label, "Only file metadata was checked.")
         else:
             inputs.add(label)
-    for label in labels.values():
-        inputs.add(label, "missing")
 
 
 def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=None, cloud=False,
@@ -221,16 +215,18 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         file_scope = scopes[index - 1]
         overrides = (remote_control_overrides
                      if account_file is not None and file_scope in ("user", "project") else None)
-        found, missing = read_file(path, source, discovered=discovered, sources_read=sources_read,
+        outcome = inputs.add((discovered_files or {}).get(source) or source)
+        found, missing = read_file(path, source, discovered=discovered,
                                    scope=file_scope, competing_rules=competing_rules, cloud=cloud,
                                    marketplaces=marketplaces, remote_control_overrides=overrides,
                                    mode_omissions=mode_omissions, mcp_denies=mcp_denies,
                                    project_guard_sources=project_guard_sources, monitor_permissions=monitor_permissions,
                                    cloud_push_notes=cloud_push_notes, memory_sources=memory_sources,
                                    project_folder=memory_project, http_inputs=http_inputs,
-                                   permission_readers=permission_readers,
-                                   outcome=inputs.add((discovered_files or {}).get(source) or source))
-        if scopes[index - 1] == "project" and source not in sources_read and not found:
+                                   permission_readers=permission_readers, outcome=outcome)
+        if outcome["status"] == "read":
+            sources_read.append(source)
+        elif file_scope == "project" and not found:
             project_unread = True
         entries.extend(found)
         settings_results[source] = found, missing
@@ -238,9 +234,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                        if "loader" in handler), None)
         if loader in ("match", "different"):
             inputs.add(".claude/setup.mjs")
-        elif loader == "missing":
-            inputs.add(".claude/setup.mjs", "missing")
-        elif loader:
+        elif loader and loader != "missing":
             inputs.skipped(".claude/setup.mjs", f"The loader was {loader}.")
         null_proxy_ports = any(gap.startswith(f"{source}: {claude.NULL_PROXY_PORT_GAP}") for gap in missing)
         if null_proxy_ports or f"{source}: {claude.CLEANUP_PERIOD_GAP}" in missing:
@@ -291,9 +285,10 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         gaps.extend(named_gap(gap, label) for gap in missing)
         mcp_labels[source] = label
         if read:
-            inputs.add(label)
             mcp_read.append(source)
-        else:
+            if label == MCP_FILE:
+                inputs.add(label)
+        elif label == MCP_FILE:
             inputs.skipped(label, "Could not read a JSON object within the size limit.")
     account_read = False
     computer_use = None
@@ -306,8 +301,6 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             inputs.add(account_file[1])
         elif missing:
             inputs.skipped(account_file[1], "Could not read the account settings.")
-        else:
-            inputs.add(account_file[1], "missing")
         entries.extend(account_entries)
         gaps.extend(missing)
     elif discovered and not cloud:
@@ -920,11 +913,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         entries.extend(mode_omission(source, discovered, explains_auto, offer_edit, release)
                        for source, explains_auto in mode_omissions.items())
     startup_scope, startup_risks, startup_gaps = claude_startup.inspect(discovered)
-    if claude_startup.NO_PROCESS in startup_gaps:
-        inputs.add("Claude Code process", "missing")
-    elif claude_startup.UNREADABLE in startup_gaps:
+    if claude_startup.UNREADABLE in startup_gaps:
         inputs.skipped("Claude Code process", "Could not read the launch options.")
-    elif discovered and claude_startup.OUTSIDE not in startup_scope:
+    elif discovered and claude_startup.OUTSIDE not in startup_scope and claude_startup.NO_PROCESS not in startup_gaps:
         inputs.add("Claude Code process")
     risks.extend(startup_risks)
     gaps.extend(startup_gaps)
