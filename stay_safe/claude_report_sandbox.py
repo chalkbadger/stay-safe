@@ -1,7 +1,7 @@
 import os
 
 from . import claude
-from .claude import ADDITIONAL_DIRECTORIES, ALLOW_WRITE, EXCLUDED_COMMANDS_FIELD, PADDED_DENY_PATH
+from .claude import HIPAA_START, DOTTED, ADDITIONAL_DIRECTORIES, ALLOW_WRITE, EXCLUDED_COMMANDS_FIELD, PADDED_DENY_PATH
 from .rules import ALLOWED_DOMAINS, BROAD_WRITES, EXCLUDED_COMMANDS, SOCKETS, UNIX_SOCKET
 from pathlib import Path, PurePosixPath
 from .claude_report_context import LOCAL_GAPS, series
@@ -425,8 +425,7 @@ def socket_risks(entries, gaps, discovered_files, sources_read, scopes):
         explanation = explanation.format(access="can let" if repository else "lets")
         if repository:
             ignored = "the grant of all sockets" if key == "allowAllUnixSockets" else "the listed sockets"
-            explanation += (f" Claude Code v2.1.285 or later ignores {ignored} from this file "
-                            "when the sandbox is admin-required.")
+            explanation += f" Claude Code v{DOTTED % HIPAA_START} or later ignores {ignored} from this file when the sandbox is admin-required."
             users = [candidate for candidate in sources if scopes.get(candidate) == "user"]
             if sandbox_setting("network.allowAllUnixSockets", users, entries, gaps)[0] == "true":
                 explanation += (" Your user settings still allow every Unix socket, including Docker's, through "
