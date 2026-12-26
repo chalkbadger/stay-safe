@@ -13,6 +13,7 @@ import unittest
 from unittest.mock import patch
 
 from scripts import report_size
+from stay_safe.rules import RULES
 from tests.support import hang_guard
 
 
@@ -29,6 +30,61 @@ def run_fixture_reports(checkout, *fixtures, base=None, env=None):
 
 
 class ReportSizeTests(unittest.TestCase):
+    # Why: #1629
+    def test_multi_warning_covers_finding_rules_or_explains_their_absence(self):
+        exempt = {
+            "The scan selects Claude Code, leaving Codex settings and profiles out": (
+                "codex_ai_approval_reviewer", "legacy_sandbox_credential_reads", "profile_credential_reads",
+                "workspace_write_without_prompts", "writable_project_settings", "unrestricted_filesystem",
+                "automatic_tools", "destructive_tools", "self_described_tools", "inline_bearer_token",
+                "environment_inheritance",
+            ),
+            "No managed or user settings, parent instructions, launcher version or startup flags": (
+                "writable_managed_settings", "user_writable_managed_settings", "legacy_windows_managed_settings",
+                "claude_startup_permission_flag", "claude_background_bypass", "claude_code_release_advisory",
+                "broad_workspace_trust", "parent_instruction_file",
+            ),
+            "Default mode, no bypass or auto mode, and no global instruction writes": (
+                "commands_without_prompts", "unsandboxed_reads", "unsandboxed_processes", "auto_mode_pushes",
+                "auto_mode_deletes", "auto_mode_plugin_installs", "global_instructions_writable",
+                "auto_mode_peer_messages", "auto_mode_sandbox_hosts",
+            ),
+            "The instruction files exercise read errors, with no readable directives or imports": (
+                "unenforced_push_instruction", "unenforced_commit_instruction", "unenforced_pr_approval_instruction",
+                "unenforced_confirmation_instruction", "unenforced_database_instruction", "unenforced_env_instruction",
+                "unenforced_edit_instruction", "unenforced_delete_instruction", "unenforced_network_instruction",
+                "external_instruction_import", "hidden_instruction_text", "unreviewed_program_instruction",
+            ),
+            "The sandbox example sets only proxy ports": (
+                "sandbox_docker_socket", "sandbox_unix_socket", "sandbox_allowed_domains", "sandbox_shell_prefix",
+                "sandbox_excluded_commands", "sandbox_broad_writes", "sandbox_fallback",
+            ),
+            "No skills, memory override or known malicious hook in this startup example": (
+                "forked_skill_hooks", "project_auto_memory_directory", "known_worm_hook",
+            ),
+            "No credentials, file grants, model overrides, HTTP hooks or WebFetch grants": (
+                "environment_credentials", "file_grant", "model_gateway", "network_access",
+            ),
+            "Only Git servers, with no package advisory, MCP approvals or startup connections": (
+                "kubernetes_mcp_kubeconfig", "mcp_package_advisory", "approved_mcp_tools",
+                "computer_use", "startup_connection",
+            ),
+        }
+        _, (_, report, _) = report_size.measure(ROOT, report_size.FIXTURES / "cc-multi-warning")
+        entries = {(risk["rule"], risk["entry"]): risk["explanation"] for risk in report["risks"]}
+        emitted = {rule for rule, _ in entries}
+        for reason in exempt:
+            self.assertTrue(reason.strip(), exempt[reason])
+        omitted = [rule for group in exempt.values() for rule in group]
+        self.assertCountEqual([rule.id for rule in RULES], [*emitted, *omitted])
+        for index in (1, 2):
+            self.assertIn(("saved_approval", f"settings-1:permissions.allow.{index}"), entries)
+        launch = "project_checks_off_launch"
+        for index in (1, 3):
+            self.assertIn((launch, f"project-package.json:launch-{index}"), entries)
+        package = "node_modules/demo/package.json"
+        self.assertIn(f"`{package}` (npm `postinstall`)", entries[launch, f"project-{package}:launch-1"])
+
     # Why: #1628
     def test_repeat_gate_checks_each_fixture_even_when_the_total_falls(self):
         sentence = "This sentence is long enough to count as a repeated sentence."

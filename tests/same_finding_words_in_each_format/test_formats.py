@@ -313,15 +313,53 @@ class FormatTests(ConfigCase):
                     ("environment_inheritance", "config-1:shell_environment_policy"),
                 })
             yield name, markdown, json_risks, sarif_risks, shared
+            if name == "cc-multi-warning":
+                yield name, *self.scan_findings(FIXTURES / name, status, original=True)
 
-    def scan_findings(self, config, status):
+    def check_grouped_launches(self, numbered, exported, sarif):
+        first, second = numbered["1"], numbered["2"]
+        for block in (first, second):
+            self.assertTrue(block.strip().startswith("**Launch without permission prompts**"))
+        self.assertIn("Remove the listed options and rescan.", first)
+        self.assertIn("[Fix](#claude-code-finding-1)", second)
+        flag = "--dangerously-skip-permissions"
+        mode = "--permission-mode=bypassPermissions"
+        package = "node_modules/demo/package.json"
+        event = f"Line 2 of `{package}` (npm `postinstall`)"
+        self.assertIn(f"{event} (Claude Code): Remove `{flag}`.", first)
+        self.assertIn(f"Script 1 in `package.json` — Claude Code (`{flag}`), Claude Code (`{mode}`).", first)
+        self.assertIn(f"Script 2 in `package.json` — Claude Code (`{flag}`).", second)
+        control = ('An administrator can set `permissions.disableBypassPermissionsMode` to `"disable"` in '
+                   "managed settings to turn off Claude Code's bypass mode.")
+        self.assertIn(control, first)
+        grouped = set()
+        for entry, location, flags in (
+            ("package.json:launch-1", "Script 1 in `package.json`", [flag, mode]),
+            ("package.json:launch-3", "Script 2 in `package.json`", [flag]),
+            (f"{package}:launch-1", event, [flag]),
+        ):
+            key = ("project_checks_off_launch", f"project-{entry}")
+            grouped.add(key)
+            options = [f"`{option}`" for option in flags]
+            title = f"{location} can start Claude Code without permission prompts."
+            request = f"{location} requests a Claude Code launch without permission prompts ({', '.join(options)})."
+            self.assertEqual(exported[key], f"{title}\n{request}")
+            self.assertEqual(sarif[key], f"{title} {request} Remove {' and '.join(options)} and rescan. {control}")
+        return grouped
+
+    def scan_findings(self, config, status, *, original=False):
         name = config.name
         agent = "claude" if name.startswith("cc-") else "codex"
         args = ("--agent", agent)
         cwd = None
         if config.is_dir():
-            cwd = self.root / name
-            shutil.copytree(config, cwd)
+            cwd = self.root / name if not original else self.root / "original" / name
+            shutil.copytree(config, cwd, ignore=shutil.ignore_patterns("node_modules") if original else None)
+            if original:
+                settings = cwd / ".claude" / "settings.json"
+                data = json.loads(settings.read_text(encoding="utf-8"))
+                del data["permissions"]["allow"]
+                settings.write_text(json.dumps(data), encoding="utf-8")
         else:
             args += ("--config", str(config))
         outputs = {}
@@ -329,7 +367,19 @@ class FormatTests(ConfigCase):
             run = run_home(self.root, *args, "--format", fmt, cwd=cwd)
             self.assertEqual(run.returncode, status, (name, fmt, run.stderr))
             outputs[fmt] = run.stdout
-        markdown = findings(without_rule_links(outputs["markdown"]))
+        numbered = dict(re.findall(r"(?ms)^### (?:Claude Code finding|Finding) (\d+)\n(.*?)(?=^#{1,3} |\Z)",
+                                   outputs["markdown"]))
+        text = without_rule_links(outputs["markdown"])
+        if name == "cc-multi-warning" and not original:
+            note = "Claude Code may not load this settings file."
+            link = "See [finding 3](#claude-code-finding-3) about loading `.claude/settings.json`."
+            target = numbered["3"]
+            self.assertIn(f"**{note}**", target)
+            self.assertIn("settings-1:permissions.allow.1", target)
+            for number in ("4", "7"):
+                self.assertIn(link, numbered[number])
+            text = text.replace(link, note)
+        markdown = findings(text)
         for blocks in markdown.values():
             (label, body), = blocks
             self.assertTrue(label)
@@ -340,7 +390,7 @@ class FormatTests(ConfigCase):
         sarif_results = json.loads(outputs["sarif"])["runs"][0]["results"]
         json_risks = {
             (risk["rule"], risk["entry"]): "\n".join(filter(None, (risk.get("title"), risk["explanation"],
-                                                                   risk.get("state_note"))))
+                                                                   risk.get("workspace_trust"), risk.get("state_note"))))
             for risk in json_findings
         }
         sarif_risks = {(risk["ruleId"], risk["locations"][0]["logicalLocations"][0]["fullyQualifiedName"]):
@@ -350,6 +400,8 @@ class FormatTests(ConfigCase):
         self.assertEqual(len(sarif_results), len(sarif_risks), name)
         grouped = set()
         if name == "cc-multi-warning":
+            if not original:
+                grouped.update(self.check_grouped_launches(numbered, json_risks, sarif_risks))
             for server in ("git-image", "git-package"):
                 entry = f"mcp-1:mcpServers.{server}"
                 key = ("mcp_read_only_warning", entry)
@@ -360,8 +412,6 @@ class FormatTests(ConfigCase):
         self.assertEqual(markdown.keys() | grouped, json_risks.keys(), name)
         self.assertEqual(markdown.keys() | grouped, sarif_risks.keys(), name)
         overview = outputs["markdown"].split("\n### ", 1)[0]
-        numbered = dict(re.findall(r"(?ms)^### (?:Claude Code finding|Finding) (\d+)\n(.*?)(?=^#{1,3} |\Z)",
-                                   outputs["markdown"]))
         return markdown, json_risks, sarif_risks, (overview, numbered)
 
     # Why: #1560
