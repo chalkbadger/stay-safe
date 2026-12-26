@@ -4,8 +4,8 @@ from stay_safe.claude_report import inspect
 from stay_safe.report import render
 from tests.support import ConfigCase, run_home, section
 
-CAVEAT = (r"- On macOS, sandboxed commands may (?:still )?be able to script other apps through Apple Events, "
-          r"even with `sandbox\.allowAppleEvents` set to `false`\.")
+CAVEAT = ("- On macOS, sandboxed commands may still be able to script other apps through Apple Events, "
+          "even with `sandbox.allowAppleEvents` set to `false`.")
 
 
 class AppleEventsCaveatTests(ConfigCase):
@@ -16,7 +16,7 @@ class AppleEventsCaveatTests(ConfigCase):
                 settings = {"sandbox": {"enabled": True, **apple_events}}
                 path = self.config(json.dumps(settings), "settings.json")
                 report = render(inspect([path]), "markdown")
-                self.assertRegex(section(report, "Claude Code setup"), "- Sandbox: on\n" + CAVEAT)
+                self.assertIn(f"- Sandbox: on\n{CAVEAT}", section(report, "Claude Code setup"))
                 if apple_events:
                     self.assertIn("**Not checked: other `sandbox` settings.**",
                                   section(report, "Claude Code not checked"))
@@ -32,7 +32,7 @@ class AppleEventsCaveatTests(ConfigCase):
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertEqual(run.stderr, "")
         setup = section(run.stdout, "Claude Code setup")
-        self.assertRegex(setup, r"- Sandbox: on, with exceptions in `sandbox\.network\.allowUnixSockets`\n" + CAVEAT)
+        self.assertIn(f"- Sandbox: on, with exceptions in `sandbox.network.allowUnixSockets`\n{CAVEAT}", setup)
         self.assertIn("- Unix sockets sandboxed commands can use on macOS: 1 path (withheld)", setup)
 
     # Why: #630

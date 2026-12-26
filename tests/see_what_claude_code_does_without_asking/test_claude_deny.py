@@ -357,9 +357,9 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
         for name, user, project in (("user-deny", deny, wildcard), ("project-deny", wildcard, deny)):
             with self.subTest(name=name):
                 report, risks, md = self.discover(name, user, project)
-                self.assertRegex(risks["network_access"]["explanation"],
-                                 r"^This wildcard covers every WebFetch domain from Claude Code v2\.1\.172\. "
-                                 r"From v2\.1\.186 it (?:also )?adds every host to the sandbox network allowlist\.")
+                self.assertTrue(risks["network_access"]["explanation"].startswith(
+                    "This wildcard covers every WebFetch domain from Claude Code v2.1.172. From v2.1.186 it also "
+                    "adds every host to the sandbox network allowlist."))
                 for output in (section(md, "Claude Code findings"), json.dumps(report["risks"])):
                     self.assertNotIn("blocks Claude Code from using Bash", output)
                     self.assertNotIn("without lifting", output)

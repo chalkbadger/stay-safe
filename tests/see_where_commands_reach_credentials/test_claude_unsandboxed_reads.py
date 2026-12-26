@@ -11,7 +11,7 @@ READ_TITLE = "**Unsandboxed Bash commands can read your credentials and change o
 READ_REACH = ("Unsandboxed Bash and programs it starts can reach any file your account can, "
               "including home files and credentials in `~/.ssh`, `~/.aws` and `.env` files.")
 SANDBOX_OFF = "The Bash sandbox is off."
-SANDBOX_RETRY = ("The Bash sandbox is on, but `sandbox.allowUnsandboxedCommands` lets Claude retry commands outside it.")
+SANDBOX_RETRY = ["The Bash sandbox is on", "`sandbox.allowUnsandboxedCommands` lets Claude retry commands outside it."]
 OLDER_RETRY = "The Bash sandbox is on, but `.claude/settings.json` turns retries outside the sandbox back on."
 AUTO_EXCEPTIONS = ("Sessions eligible for your organization's HIPAA configuration on Claude Code 2.1.285 through "
                    "2.1.325, and sessions where auto mode isn't available, start in `default`.")
@@ -99,6 +99,11 @@ class UnsandboxedReads(ConfigCase):
         self.assertIn("and Claude Code can't retry outside it or start without it.", block)
         return change
 
+    def assert_sandbox_condition(self, run, expected):
+        opening = section(run.stdout, "What Claude can do without asking you").split("\n\n", 1)[0]
+        clauses = re.split(r"\. |; |, (?:but|yet|and) ", opening)
+        self.assertEqual(clauses[-len(expected):], expected)
+
     # Why: #645
     def test_selected_reports_state_shared_mode_and_sandbox_conditions_once(self):
         cases = (
@@ -156,7 +161,7 @@ class UnsandboxedReads(ConfigCase):
         block = self.finding(run)
         self.sandbox_step(run, block)
         self.assertNotIn("sandbox is off", block)
-        self.assertIn(SANDBOX_RETRY, section(run.stdout, "What Claude can do without asking you"))
+        self.assert_sandbox_condition(run, SANDBOX_RETRY)
         for user, project in (({**AUTO, "sandbox": FULL}, None),
                               ({**AUTO, "sandbox": {"enabled": True}}, {"sandbox": {"allowUnsandboxedCommands": False}})):
             with self.subTest(user=user, project=project):
@@ -293,7 +298,7 @@ class UnsandboxedReads(ConfigCase):
     # Why: #621
     def test_a_selected_file_without_a_mode_explains_its_credential_read_risk(self):
         cases = (
-            ({}, SANDBOX_OFF),
+            ({}, [SANDBOX_OFF]),
             ({"sandbox": {"enabled": True, "failIfUnavailable": True}}, SANDBOX_RETRY),
         )
         for settings, condition in cases:
@@ -303,7 +308,7 @@ class UnsandboxedReads(ConfigCase):
                 self.assertEqual((run.returncode, run.stderr), (status, closing_line(run.stdout) if status else ""))
                 block = self.finding(run)
                 self.assertIn(READ_TITLE, block)
-                self.assertIn(condition, section(run.stdout, "What Claude can do without asking you"))
+                self.assert_sandbox_condition(run, condition)
                 self.sandbox_step(run, block)
                 check = block.split("*Check:*", 1)[1]
                 self.assertIn("Auto is the built-in mode for eligible interactive terminal and VS Code sessions "

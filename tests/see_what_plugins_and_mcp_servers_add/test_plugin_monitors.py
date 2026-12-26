@@ -18,6 +18,8 @@ BAD_ENTRY = ("plugin-1-monitors: The cached monitors file of " + LABEL + " has a
              "skill name.")
 MANIFEST = ("plugin-1-monitors: The cached manifest of " + LABEL + " declares monitors under `experimental.monitors`, which "
             "Claude Code reads instead of `monitors/monitors.json`, and stay-safe doesn't read them.")
+STARTED_MONITOR = ("Turning the plugin off doesn't stop a monitor that is already running; it stops when that session "
+                   "ends, so exit any Claude Code session that is running.")
 MANIFEST_UNREAD = ("plugin-1-monitors: stay-safe couldn't read the cached manifest of " + LABEL + ", so it can't tell "
                    "whether Claude Code reads that plugin's monitors from `monitors/monitors.json` or from the manifest, "
                    "and reports none of them.")
@@ -48,9 +50,7 @@ class PluginMonitorTests(PluginMonitorCase):
         self.assertEqual((risk["rule"], risk["entry"], risk["explanation"]),
                          ("configured_program", "plugin-1-monitors:monitors.1", f"{title} {RUNS} If that command or this file were changed, Claude Code could run code you didn't intend."))
         self.assertIn('set `"convex@seed-market": false` under `enabledPlugins`', risk["advice"])
-        self.assertRegex(risk["advice"],
-                         r"Turning the plugin off doesn't stop a monitor (?:that is|that's) already running"
-                         r"; it stops when that session ends, so exit any Claude Code session that is running\.\Z")
+        self.assertTrue(risk["advice"].endswith(STARTED_MONITOR))
         self.assertEqual(self.monitors(report), [("plugin-1-monitors", "monitors.1",
                                                   ["monitor error-log", "starts at session start",
                                                    "command withheld"])])

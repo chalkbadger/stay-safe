@@ -13,7 +13,7 @@ from stay_safe.rules import CREDENTIAL_SERVICES
 from tests.support import ConfigCase, REPORT, ROOT, full_scope, hang_guard
 
 
-SCOPE = r"We checked this command[’']s environment for variable names (?:commonly|often) used to store API keys and tokens\."
+SCOPE = "We checked this command’s environment for variable names commonly used to store API keys and tokens."
 NOTICE = "These names will be visible to Codex in this conversation."
 REVEAL = "Show matching names"
 
@@ -87,7 +87,7 @@ class EnvironmentCheckTests(ConfigCase):
         env = NamesOnly([*services, "PRIVATE_PROJECT_TOKEN", "OPENAI_API_KEY_EXTRA"])
         status, out, err = self.check(env, REVEAL + "\n")
         self.assertEqual((status, err), (0, ""))
-        self.assertRegex(out, SCOPE)
+        self.assertIn(SCOPE, out)
         self.assertIn(NOTICE, out)
         for name, service in services.items():
             self.assertEqual(out.count(name), 1)
@@ -212,7 +212,7 @@ class EnvironmentCheckTests(ConfigCase):
     def test_unlisted_names_give_the_limit_of_a_zero_match(self):
         status, out, err = self.check(NamesOnly(["OTHER_API_KEY", "github_token", "GITHUB_TOKEN_EXTRA"]), "")
         self.assertEqual((status, err), (0, ""))
-        self.assertRegex(out, SCOPE)
+        self.assertIn(SCOPE, out)
         self.assertIn("No matching names found. Credentials stored under other names would go undetected.", out)
         self.assertNotIn("OTHER_API_KEY", out)
         self.assertNotIn(REVEAL, out)
