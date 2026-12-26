@@ -4,7 +4,7 @@ import stat
 
 from .provenance import Inventory
 from .claude import close_folder, folder_entry_metadata, open_folder
-from .codex import MAX_BYTES, open_input, public_name
+from .codex import MAX_BYTES, bounded_descriptor, open_input, public_name
 from .instructions import FENCE, LIST_ITEM
 from .project_launches import PROJECT_UNREAD, instruction_launches, launch_entries, launch_location
 from .rules import FORKED_SKILL_HOOKS
@@ -109,12 +109,11 @@ def forked_hooks(text):
 
 def read_skill(folder):
     fd = open_input("SKILL.md", dir_fd=folder)
-    with os.fdopen(fd, "rb") as stream:
-        info = os.fstat(stream.fileno())
-        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > MAX_BYTES:
-            raise OSError()
-        content = stream.read(MAX_BYTES + 1)
-    if len(content) > MAX_BYTES:
+    try:
+        content, _, reason = bounded_descriptor(fd, MAX_BYTES, single_link=True, check_size=True)
+    except (IsADirectoryError, ValueError) as error:
+        raise OSError() from error
+    if reason:
         raise OSError()
     return content.decode("utf-8-sig")
 
