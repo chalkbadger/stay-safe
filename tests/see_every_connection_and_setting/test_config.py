@@ -163,9 +163,10 @@ class CatalogTests(ConfigCase):
     def test_never_is_not_sandbox_bypass(self):
         report = inspect([self.config('approval_policy="never"\nsandbox_mode="read-only"')])
         self.assertEqual([r["rule"] for r in other_risks(report)], ["commands_without_prompts", "environment_inheritance"])
-        self.assertRegex(other_risks(report)[0]["explanation"],
-                         r"\AIt (?:won't|will not) ask before any command it's allowed to run, "
-                         r"so injected or mistaken instructions could make it run code you (?:didn't|did not) want\.\Z")
+        policy, consequence = other_risks(report)[0]["explanation"].split(", so ")
+        self.assertRegex(policy, r"\AIt (?:won't|will not) ask before any command it's allowed to run\Z")
+        self.assertRegex(consequence, r"\Ainjected or mistaken instructions could make it run code "
+                                      r"you (?:didn't|did not) want\.\Z")
 
     def test_disabled_tools_and_deny_over_allow_do_not_add_active_risks(self):
         path = self.config('''approval_policy="on-request"

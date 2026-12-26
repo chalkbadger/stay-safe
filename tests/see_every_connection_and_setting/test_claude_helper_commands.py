@@ -54,8 +54,10 @@ class ClaudeHelperCommandTests(ConfigCase):
                     entries, gaps = self.read({name: value}, scope)
                     if expected is None:
                         _, note = self.programs(entries)[name][0]
-                        self.assertRegex(note, r"\AClaude Desktop reads `sshHostCommands` from your user settings "
-                                               r"or (?:from )?a managed file or policy on your computer\.\Z")
+                        reader, sources = note.split(" reads ")
+                        self.assertEqual(reader, "Claude Desktop")
+                        self.assertRegex(sources, r"\A`sshHostCommands` from your user settings "
+                                                  r"or (?:from )?a managed file or policy on your computer\.\Z")
                         expected = (["command withheld", note], True)
                     self.assertEqual(self.programs(entries), {name: expected})
                     self.assertEqual(gaps, [])

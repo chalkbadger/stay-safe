@@ -274,6 +274,12 @@ ABSENT = {
                     "stay-safe found no Codex config file",
                     "it can't tell what commands Codex runs are allowed to do."),
 }
+
+
+def steps(*actions):
+    return " ".join(actions)
+
+
 STEPS = {
     APP_MODE_GAP: 'Set `apps.example.default_tools_approval_mode` to `"auto"`, `"prompt"`, `"writes"` or `"approve"`.',
     TOOL_MODE_GAP: 'Set `apps.example.tools.lookup.approval_mode` to `"auto"`, `"prompt"`, `"writes"` or `"approve"`.',
@@ -317,16 +323,18 @@ STEPS = {
     "default_permissions and sandbox_mode conflict; effective sandbox selection is unknown.":
         "Keep only one of `default_permissions` and `sandbox_mode`, then run stay-safe again.",
     SELECTOR_GAP:
-        "Remove the `profile` setting. To use a user profile named `work`, move the settings inside "
-        "`[profiles.work]` in your main config into `work.config.toml` in your Codex folder. Remove the old table and start Codex "
-        "with `--profile work`. Then run stay-safe with `--config` and the path to that file to check its settings.",
+        steps("Remove the `profile` setting.",
+              "To use a user profile named `work`, move the settings inside `[profiles.work]` in your main config "
+              "into `work.config.toml` in your Codex folder.",
+              "Remove the old table and start Codex with `--profile work`.",
+              "Then run stay-safe with `--config` and the path to that file to check its settings."),
     TABLES_GAP:
-        "If you want to use one of these profiles, move its settings into a separate file in your Codex folder "
-        "and remove the matching table from the main config. For example, use `work.config.toml` with "
-        "`--profile work`.",
+        steps("If you want to use one of these profiles, move its settings into a separate file in your Codex folder "
+              "and remove the matching table from the main config.",
+              "For example, use `work.config.toml` with `--profile work`."),
     "Codex expects a string for the top-level profile setting. It ignores this setting in project configuration.":
-        "Remove the `profile` setting. To choose a profile, use a separate profile file and select it with "
-        "`--profile`.",
+        steps("Remove the `profile` setting.",
+              "To choose a profile, use a separate profile file and select it with `--profile`."),
     "The profiles table is empty. No profile names are defined. Startup profile selection was not checked.":
         "If you start Codex with `--profile`, review the separate profile file you select.",
     "shell_environment_policy.inherit is unsupported or invalid; its value was withheld.":
@@ -362,9 +370,9 @@ STEPS = {
     "Per-account app policy is not evaluated; account identifiers were withheld.":
         "Review those per-account settings yourself.",
     "App approvals_reviewer is not evaluated; Codex may let a reviewer decide an app's tool calls instead of asking you.":
-        "Check the tool and linked account first. "
-        "Check the reviewer on the App and on `apps._default`. If you remove the App's override, the App can still "
-        "inherit automatic review from `apps._default`.",
+        steps("Check the tool and linked account first.",
+              "Check the reviewer on the App and on `apps._default`.",
+              "If you remove the App's override, the App can still inherit automatic review from `apps._default`."),
     "Model-provider command-backed authentication is outside reader coverage.":
         "Review that command yourself; stay-safe doesn't check it.",
     "notify is not a command list with a nonempty program.":
@@ -450,13 +458,16 @@ def labelled(message):
 
 
 def gap_parts(item):
-    lead, *details = item.split("\n\n")
+    lead, advice, *source = item.split("\n\n")
     title, separator, reason = lead.partition("** ")
     wording = {"can't": "cannot", "couldn't": "could not", "doesn't": "does not", "isn't": "is not",
                "didn't": "did not", "aren't": "are not", "wouldn't": "would not", "left out": "omitted"}
     reason = re.sub(r"\b(" + "|".join(wording) + r")\b", lambda match: wording[match[0]], reason)
     clauses = re.split(r", (?:so|which means|and therefore) ", reason)
-    return title, separator, clauses, details
+    actions = advice.replace("For instance, ", "For example, ").replace("To select a profile,", "To choose a profile,")
+    actions = actions.replace("Delete the `profile` setting.", "Remove the `profile` setting.")
+    actions = actions.replace("Verify the reviewer on", "Check the reviewer on")
+    return title, separator, clauses, actions, source
 
 
 class PlainGapTests(ConfigCase):

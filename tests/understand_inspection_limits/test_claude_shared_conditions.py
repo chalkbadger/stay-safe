@@ -1,10 +1,11 @@
 import json
+import re
 
 from tests.support import ConfigCase, run_home, section
 
 
 class ClaudeSharedConditions(ConfigCase):
-    # Why: #1327
+    # Why: #1327, #1615
     def test_each_shared_condition_appears_once_when_findings_depend_on_it(self):
         home, project = self.root / "home", self.root / "project"
         command = {"type": "command", "command": "guard"}
@@ -35,6 +36,10 @@ class ClaudeSharedConditions(ConfigCase):
             path = self.config(json.dumps(settings), name + ".json")
             selected.extend(("--config", str(path)))
         snapshots = run_home(home, "--agent", "claude", *selected, cwd=project)
+        trusted = (r"When you trust this folder, an interactive session starts "
+                   r"the servers (?:that )?your project approves without asking\.")
+        self.assertEqual(len(re.findall(trusted, discovered.stdout)), 1)
+        self.assertRegex(section(discovered.stdout, "Claude Code findings"), trusted)
         cases = (
             (discovered, "What the Claude Code report can't see", (
                 "Outside Code Mode, Claude Code 2.1.295 or later applies the `PreToolUse` hook failure rules",
@@ -43,7 +48,6 @@ class ClaudeSharedConditions(ConfigCase):
             )),
             (discovered, "Claude Code findings", (
                 "`claude -p`, the Agent SDK and cloud sessions start the servers in `.mcp.json` without asking",
-                "When you trust this folder, an interactive session starts the servers your project approves without asking.",
                 "stay-safe could not determine this project's recorded trust mark. "
                 "The repository's own approval does not count without exact-folder trust. "
                 "An interactive session then asks before connecting unless another approval or exception applies.",

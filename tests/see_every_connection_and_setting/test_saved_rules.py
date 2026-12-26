@@ -71,10 +71,11 @@ prefix_rule(pattern=["curl"], decision="allow")
              for line in range(8, 20)])
         self.assertEqual([r['rule'] for r in report['risks']], ['saved_approval'] * 16)
         explanation, = {r['explanation'] for r in report['risks']}
-        self.assertRegex(explanation,
-                         r"\AIt covers (?:every|each) command that starts with its saved words\. "
-                         r"A rule that asks first or forbids the command can override it, "
-                         r"and stay-safe (?:doesn't|does not) check whether one does\.\Z")
+        coverage, caveat = explanation.split(". ")
+        self.assertRegex(coverage, r"\AIt covers (?:every|each) command that starts with its saved words\Z")
+        override, limit = caveat.split(", and ")
+        self.assertEqual(override, "A rule that asks first or forbids the command can override it")
+        self.assertRegex(limit, r"\Astay-safe (?:doesn't|does not) check whether one does\.\Z")
         self.assertEqual([risk["title"] for risk in report["risks"]], [
             f"A saved approval on line {line} of your rules file says matching commands may run outside the "
             "sandbox without asking you." for line in (2, 3, 4, 7, *range(8, 20))])

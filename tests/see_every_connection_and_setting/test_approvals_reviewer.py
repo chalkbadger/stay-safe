@@ -41,8 +41,9 @@ class ApprovalsReviewerTests(ConfigCase):
                 report = self.report(BASE + f'approvals_reviewer = "{value}"\n')
                 reviewer, explanation = self.reviewer(report)
                 self.assertEqual(reviewer, value)
-                self.assertRegex(explanation, r"\Aan AI reviewer, not you, answers requests to run outside the sandbox "
-                                              r"or (?:to )?call tools that (?:need|require) approval\Z")
+                actor, requests = explanation.split(" answers requests to ")
+                self.assertEqual(actor, "an AI reviewer, not you")
+                self.assertRegex(requests, r"\Arun outside the sandbox or (?:to )?call tools that (?:need|require) approval\Z")
                 self.assertEqual(self.setup_lines(report), [f"- Approval reviewer: `{value}`, {explanation}"])
                 data = json.loads(render(report, "json"))
                 self.assertIn({"id": "config-1:approvals_reviewer", "source": "config-1", "name": "approvals_reviewer",

@@ -70,9 +70,9 @@ class DefaultConfigTests(ConfigCase):
                          'kind': 'rules file', 'observations': ['absent']},
                     ])
                     explanation = report['risks'][0]['explanation']
-                    self.assertRegex(explanation, r"\A(?:For example, a|A) command that receives `GITHUB_TOKEN` "
-                                                  r"can read code from private repositories "
-                                                  r"the token has permission to read\.\Z")
+                    command, access = explanation.split(" can read code from ")
+                    self.assertRegex(command, r"\A(?:For example, a|A) command that receives `GITHUB_TOKEN`\Z")
+                    self.assertEqual(access, "private repositories the token has permission to read.")
                     self.assertEqual(report['risks'], [{
                         'rule': 'environment_inheritance', 'entry': expected_entry['id'],
                         'title': 'By default, Codex passes environment variables to the commands it runs.',
