@@ -1181,17 +1181,18 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
         group_markdown_launches, group_mcp_warnings, launch_source_links, launch_access_markdown, launch_markdown,
         launch_markdown_heading, launch_overview_note, local_setup_lines, made_by,
         mcp_server_tests_markdown, mcp_server_withholding_markdown, mcp_warning_details, ordered,
-        overview_label, shared_launch_guidance, shares_numbered_launch_guidance, summary_line, titled_lead,
+        overview_label, separate_launch_rows, shared_launch_guidance, shares_numbered_launch_guidance, summary_line, titled_lead,
     )
     files = {source: path for source, path in (files or {}).items() if path is not None}
-    risks, mcp_warnings = group_mcp_warnings(ordered(report["risks"]))
-    grouped, grouped_launches = group_markdown_launches(risks)
+    grouped, mcp_warnings = group_mcp_warnings(ordered(report["risks"]))
     flags, risks = [], []
     for risk in grouped:
         if claude_startup.is_startup_flag(risk):
             flags.append(risk)
         else:
             risks.append(risk)
+    finding_count = len(risks)
+    risks, grouped_launches = group_markdown_launches(risks)
     gaps = report["inspection_gaps"]
     script_scope = report.get("auto_mode_script_scope")
     not_checked = len(gaps) + bool(script_scope)
@@ -1204,7 +1205,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
     assessed = bool(sources or risks or flags)
     if assessed:
         lines = [f"# {HARNESS} configuration diagnostic", "",
-                 f"{count(len(risks), 'finding', 'findings')}, {count(not_checked, 'thing', 'things')} not checked.", ""]
+                 f"{count(finding_count, 'finding', 'findings')}, {count(not_checked, 'thing', 'things')} not checked.", ""]
     else:
         lines = [f"# {HARNESS}: not assessed.", ""]
     after_counts = len(lines)
@@ -1261,22 +1262,22 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
             for condition in hook_conditions(hooks[risk["entry"]]):
                 conditions.add("hook", condition, number)
     first_launch = next((number for number, risk in enumerate(risks, 1) if risk["rule"] == PROJECT_LAUNCH.id), None)
+    separate = separate_launch_rows(risks)
     compact_launches = {number for number, risk in enumerate(risks, 1)
-                        if compact_scheduled_launch(risk, number, first_launch)}
-    shared_guidance = shared_launch_guidance(report["risks"], grouped_launches)
+                        if compact_scheduled_launch(risk, number, first_launch)
+                        or (separate and number != first_launch and risk.get("_alias_repair"))}
+    shared_guidance = shared_launch_guidance(report["risks"])
     shared_launches = {number for number, risk in enumerate(risks, 1)
                        if shared_guidance and risk["rule"] == PROJECT_LAUNCH.id and not risk.get("_scheduled_launch")}
     shared = shared_guidance and shares_numbered_launch_guidance(risks)
     shared_fixes = shared_launches if len(shared_launches) > 1 else set()
     change_lines, change_references = (
-        changes_markdown(report, risks, files, conditions, compact_launches, shared_fixes)
+        changes_markdown(report, risks, files, conditions, compact_launches, shared_fixes, separate)
         if risks else ([], {}))
     sandbox_edit_source = report.get("_sandbox_edit_source")
     sandbox_edit_path = change_location(sandbox_edit_source, files) if sandbox_edit_source else None
     claude_launches = [number for number, risk in enumerate(risks, 1)
                        if risk["rule"] == PROJECT_LAUNCH.id and risk.get("_claude_launch")]
-    if any(risk.get("_claude_launch") for risk in grouped_launches) and first_launch not in claude_launches:
-        claude_launches.insert(0, first_launch)
     load_notes = {}
     null_proxy_sources = {source for source, _, message in (gap.partition(": ") for gap in gaps)
                           if message.startswith(claude.NULL_PROXY_PORT_GAP)}
@@ -1286,12 +1287,13 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
     session = []
     explanations = set()
     for number, risk in enumerate(risks + flags, 1):
+        grouped = grouped_launches.get(risk["entry"], ())
         if risk.get("_gemini_hook_signature") or number in shared_launches:
-            titles.append(compact_project_title(risk, grouped_launches, shared))
+            titles.append(compact_project_title(risk, grouped, shared))
             guidance = finding_target(first_launch) if first_launch and number != first_launch else None
             blocks.append(compact_project_finding(report, risk, f"{HARNESS} finding {number}",
                                                   guidance=guidance, shared=shared, has_launches=shared_guidance,
-                                                  grouped=grouped_launches))
+                                                  grouped=grouped, separate=separate))
             continue
         source, _, name = risk["entry"].partition(":")
         path = f"`{files[source]}`" if source in files else f"`<{source}>`"
@@ -1342,7 +1344,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
         if risk["rule"] == PROJECT_LAUNCH.id:
             title = launch_markdown_heading(risk, number in compact_launches)
             lead, how, step = launch_markdown(risk, number, first_launch, finding_target, risks,
-                                              grouped_launches, shared_bypass=shared_guidance)
+                                              grouped, report["risks"], separate=separate, shared_bypass=shared_guidance)
         citations = ", ".join(f"[{i}]({report['incident_links'][i]})" if i in report["incident_links"] else i
                               for i in risk["incidents"])
         rule = f"`{risk['rule']}`"
@@ -1378,6 +1380,8 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
         lead = lead.strip()
         footer = "" if number in compact_launches else (
             f"*Rule {rule} · {kind} `{risk['entry']}`{finding_footer_value(kind, configured)}*")
+        if separate and risk["rule"] == PROJECT_LAUNCH.id:
+            footer = f"*Rule {rule}*" if number == first_launch else ""
         if number > len(risks):
             option, _, explanation = lead.partition(". ")
             if explanation in explanations:
@@ -1430,7 +1434,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
         if multiple_settings and number not in compact_launches | shared_launches and (label_counts[labels[number - 1]] > 1 or re.search(r"\bThis file\b", title)):
             source = risk["entry"].partition(":")[0]
             label = f" In `{files.get(source, source)}`."
-        suffix = launch_overview_note(grouped_launches) if number == first_launch else ""
+        suffix = launch_overview_note(grouped_launches.get(risk["entry"], ()))
         overview.append(f"{number}. [{labels[number - 1]}](#{finding_target(number)}){label}{status}{suffix}")
     if risks:
         overview.append("")

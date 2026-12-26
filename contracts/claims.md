@@ -728,7 +728,10 @@ Tests: [test_claude_windows_managed_settings.py](../tests/each_risk_shows_its_ca
 Issue: https://github.com/chalkbadger/stay-safe/issues/1345
 Tests: [tests/same_finding_words_in_each_format/](../tests/same_finding_words_in_each_format/)
 
-- When my project starts several tools with checks off, I see the same finding totals including repeat locations in both report openings and the exports. `test_launch_counts.py::test_both_openings_count_each_launch_location_across_formats`
+### Launch totals
+Tests: [test_launch_counts.py](../tests/same_finding_words_in_each_format/test_launch_counts.py)
+
+- When my project starts several tools with checks off, I see the same finding totals including repeat locations in both report openings and the exports. <!-- test_launch_counts.py::test_both_openings_count_each_launch_location_across_formats -->
 
 ### Finding titles and openings
 Tests: [test_formats.py](../tests/same_finding_words_in_each_format/test_formats.py)
@@ -2211,14 +2214,14 @@ Tests: [tests/see_project_launches_with_checks_off/](../tests/see_project_launch
 - I can follow an npm test approval to its referenced script's launch row grouped with another launch. `test_allow_links.py::test_script_link_reaches_a_grouped_launch_row`
 - When I remove the launch flag and scan again, the approval warning remains without the launch or its link. `test_allow_links.py::test_launch_edit_removes_link_but_leaves_allowance`
 - A direct checks-off launch in a package script or recipe gives its location and repair. `test_project_scripts.py::test_project_scripts_show_location_and_repair_in_each_format`
-- I can follow an exact npm or Make approval to its grouped launch alias and shared removal advice. `test_allow_links.py::test_approved_aliases_link_to_their_grouped_locations`
-- When two Makefile lines request Gemini and Codex launches, I see one Gemini title and both removal instructions. `test_launch_aliases.py::test_makefile_aliases_link_to_a_single_launch_title_and_both_repairs`
+- I can follow an exact npm or Make approval to its own launch alias and linked guidance. `test_allow_links.py::test_approved_aliases_link_to_their_own_locations`
+- When two Makefile lines request Gemini and Codex launches, I see one Gemini title and both removal instructions. `test_launch_aliases.py::test_makefile_aliases_keep_one_gemini_title_and_both_repairs`
 - When a script uses a Gemini CLI or Codex bypass alias, I see its location and the exact option to remove until I apply the edit. `test_launch_aliases.py::test_aliases_show_the_location_and_exact_repair_until_removed`
 - When a Gemini instruction uses two bypass spellings, I see one finding with both edits until I remove them. `test_launch_aliases.py::test_one_instruction_lists_both_edits_and_clears_on_rescan`
 - I see no launch finding for other approval modes or arguments outside the recognized options. `test_launch_aliases.py::test_other_modes_and_non_options_leave_the_launch_check_clear`
 - In my mixed project, each added launch location shares the removal advice and adds at most 130 Markdown characters. `test_launch_aliases.py::test_mixed_launches_share_advice_within_each_location_budget`
 - With both existing launches in my package scripts, the first grouped alias and its advice add at most 130 Markdown characters. `test_launch_aliases.py::test_first_alias_fits_the_mixed_package_budget_with_its_advice`
-- In both scans, my first grouped recipe adds at most 130 Markdown characters including the removal text for each requested spelling. `test_launch_aliases.py::test_first_grouped_recipe_fits_the_budget_with_every_removal`
+- In both scans, my first additional recipe adds at most 130 Markdown characters including the removal text for each requested spelling. `test_launch_aliases.py::test_first_additional_recipe_fits_the_budget_with_every_removal`
 - When my list includes a new alias and an existing handoff, I see the original shared removal instruction once. `test_launch_aliases.py::test_alias_and_existing_handoff_keep_the_full_shared_instruction`
 - I see the starting line for a continued recipe launch and an inspection gap when the continuation is incomplete or the recipe prefix is customized. `test_project_scripts.py::test_continued_recipe_preserves_its_starting_line_and_reports_an_incomplete_recipe`
 - Ordinary commands and unrelated mentions do not give a launch finding. `test_project_scripts.py::test_ordinary_commands_and_unrelated_flag_mentions_give_no_finding`
@@ -2281,8 +2284,8 @@ Tests: [tests/see_project_launches_with_checks_off/](../tests/see_project_launch
 - A task or hook that names a relative script from an unchecked working directory gives a scoped gap. `test_editor_and_git_hooks.py::test_non_root_tasks_and_push_hooks_do_not_resolve_scripts_from_the_project_root`
 - Linked task files and Git hook directories give scoped inspection gaps without revealing link targets. `test_editor_and_git_hooks.py::test_linked_hook_directory_and_task_inputs_are_named_without_following_the_links`
 - Folder-open tasks use their configured command type, and an unlabeled task gives an inspection gap. `test_editor_and_git_hooks.py::test_task_uses_its_configured_runtime_and_reports_an_unlabeled_folder_open_task_as_unchecked`
-- Markdown counts numbered findings and links to shared guidance for additional task and hook locations. JSON and SARIF give each location separately. `test_editor_and_git_hooks.py::test_new_launch_locations_share_one_markdown_block_and_keep_structured_findings`
-- A grouped Claude Code launch keeps the setup link for saved bypass acceptance and names the scope of a user bypass restriction when present. `test_editor_and_git_hooks.py::test_grouped_claude_locations_keep_bypass_settings_context`
+- I see task and hook launches grouped by tool in Markdown with the same total as the individual findings in JSON and SARIF. `test_editor_and_git_hooks.py::test_task_and_hook_launches_share_markdown_by_tool_and_keep_structured_findings`
+- A Claude Code task alongside a Codex launch keeps the setup link for saved bypass acceptance and names the scope of a user bypass restriction when present. `test_editor_and_git_hooks.py::test_claude_task_keeps_bypass_settings_context_alongside_codex`
 - When local timers point to a service with a checks-off launch, I see its line, repair and scheduler scope with no inspection gap, and removing the flag clears the finding and scope. `test_scheduled_launches.py::test_timer_pairs_show_one_service_location_and_the_repair_clears_it`
 - A scheduled user LaunchAgent shows the launch's key, repair and scheduler scope with no inspection gap, and removing its schedule clears the finding. `test_scheduled_launches.py::test_scheduled_plists_show_program_arguments_and_clear_when_schedule_is_removed`
 - With several scheduled launch findings in one report, I see the scheduler scope once. `test_scheduled_launches.py::test_multiple_scheduled_findings_share_one_scope_note`

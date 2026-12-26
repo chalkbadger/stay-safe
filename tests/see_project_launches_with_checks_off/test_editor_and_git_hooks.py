@@ -264,7 +264,7 @@ class EditorAndGitHookTests(DirectLaunchCase):
                 self.assertEqual(self.findings(agent, status=2), [])
 
     # Why: #1467
-    def test_new_launch_locations_share_one_markdown_block_and_keep_structured_findings(self):
+    def test_task_and_hook_launches_share_markdown_by_tool_and_keep_structured_findings(self):
         self.git_metadata()
         self.put("package.json", json.dumps({"scripts": {"check": f"codex {CODEX_OPTION}"}}))
         self.put(TASKS, json.dumps({"tasks": [{
@@ -284,26 +284,31 @@ class EditorAndGitHookTests(DirectLaunchCase):
                 )
                 markdown = self.scan_project(agent, "markdown")
                 report = json.loads(self.scan_project(agent, "json"))
-                block_count = len(report["risks"]) - len(expected)
+                total = len(report["risks"])
+                block_count = total - 2
                 numbered = "Claude Code finding" if agent == "claude" else "Finding"
-                self.assertRegex(markdown, rf"(?m)^{block_count} findings?, \d+ things? not checked\.$")
+                self.assertRegex(markdown, rf"(?m)^{total} findings?, \d+ things? not checked\.$")
                 self.assertRegex(markdown, rf"(?m)^### {numbered} {block_count}$")
                 self.assertNotIn(f"\n### {numbered} {block_count + 1}\n", markdown)
                 if agent == "codex":
-                    self.assertIn(f"## Findings ({block_count})", markdown)
-                    self.assertIn(f"stay-safe found {block_count} risky settings. "
-                                  "2 are about command approvals or file access.", markdown)
+                    self.assertIn(f"## Findings ({total})", markdown)
+                    self.assertIn("**Command approvals and file access (5)**", markdown)
                 overview = markdown.split(f"\n### {numbered} 1\n", 1)[0]
-                self.assertRegex(overview, r"(?m)^\d+\. \[Script 1 in `package\.json`[^\n]+\)"
-                                           r"[^\n]*Also covers 3 more launch locations\.$")
+                self.assertEqual(overview.count("Also covers 1 more launch location."), 2)
+                blocks = markdown.split(f"\n### {numbered} ")[1:]
+                codex, = [block for block in blocks if "Script 1 in `package.json`" in block]
+                claude, = [block for block in blocks if TASKS in block]
+                self.assertNotEqual(codex, claude)
+                self.assertIn(git_hook, codex)
+                self.assertIn(husky_hook, claude)
                 self.assertEqual(markdown.count("Hook activation was not checked."), 1)
                 self.assertEqual(markdown.count("permissions.disableBypassPermissionsMode"), 1)
                 self.assertIn("Remove the listed options and scan again.", markdown)
                 identifiers = {"project-package.json:launch-1"}
                 for path, location, source, tool, flag in expected:
                     identifiers.add(f"project-{path}:launch-1")
-                    self.assertEqual(markdown.count(f"`{path}`"), 1)
-                    rows = [line for line in markdown.splitlines() if f"`{path}`" in line]
+                    detail = codex if tool == "Codex" else claude
+                    rows = [line for line in detail.splitlines() if f"`{path}`" in line]
                     self.assertEqual(len(rows), 1)
                     for value in (location, source, tool, flag):
                         self.assertIn(value, rows[0])
@@ -314,7 +319,7 @@ class EditorAndGitHookTests(DirectLaunchCase):
                 self.assertEqual(actual, identifiers)
 
     # Why: #1467
-    def test_grouped_claude_locations_keep_bypass_settings_context(self):
+    def test_claude_task_keeps_bypass_settings_context_alongside_codex(self):
         self.git_metadata()
         self.put("package.json", json.dumps({"scripts": {"check": f"codex {CODEX_OPTION}"}}))
         self.put(TASKS, json.dumps({"tasks": [{
@@ -328,7 +333,11 @@ class EditorAndGitHookTests(DirectLaunchCase):
         }), encoding="utf-8")
         accepted = self.scan_project("claude", "markdown")
         self.assertRegex(accepted, r"See \[project launch (\d+)\]\(#claude-code-finding-\1\) for requests")
-        self.assertIn("Other launch locations", accepted)
+        number = re.search(r"See \[project launch (\d+)\]", accepted)[1]
+        detail = accepted.split(f"### Claude Code finding {number}\n")[1].split("\n---")[0]
+        self.assertIn(TASKS, detail)
+        self.assertIn(f"Remove `{CLAUDE_OPTION}`", detail)
+        self.assertNotIn("Script 1 in `package.json`", detail)
         self.assertIn(TASKS, accepted)
         settings.write_text(json.dumps({"permissions": {"disableBypassPermissionsMode": "disable"}}),
                             encoding="utf-8")

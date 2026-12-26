@@ -93,7 +93,7 @@ def individual_change(risk, report, files):
     return ""
 
 
-def changes_markdown(report, risks, files, conditions, compact_launches, shared_fixes):
+def changes_markdown(report, risks, files, conditions, compact_launches, shared_fixes, separate):
     changes = report["grouped_changes"]
     markdown_numbers = {id(risk): number for number, risk in enumerate(risks, 1)}
     links = {position: markdown_numbers[id(risk)] for position, risk in enumerate(report["risks"], 1)
@@ -146,7 +146,12 @@ def changes_markdown(report, risks, files, conditions, compact_launches, shared_
         steps.append((step, hook_findings))
     if shared_fixes:
         numbers = sorted(shared_fixes)
-        steps.append((f"Use the shared [launch fix](#{finding_target(numbers[0])}). Covers {finding_links(numbers)}.", numbers))
+        if separate:
+            links = ", ".join(f"[{number}](#{finding_target(number)})" for number in numbers)
+            step = f"Launch fixes: {links}."
+        else:
+            step = f"Use the shared [launch fix](#{finding_target(numbers[0])}). Covers {finding_links(numbers)}."
+        steps.append((step, numbers))
     heading = "What to change"
     lines = [f"## {heading}", ""]
     references = {}
