@@ -178,3 +178,22 @@ class ClaudeLauncherTests(ConfigCase):
                         self.assertEqual("sandboxed Bash approvals" in request, sandbox)
                         self.assertIn("2.1.257" if project else "2.1.283", run.stdout)
                         self.assertEqual("2.1.324" in run.stdout, sandbox)
+
+    # Why: #1504
+    def test_known_release_keeps_sandbox_approval_and_peer_advice_free_of_version_requests(self):
+        fixture = NativeLauncherFixture(self.root)
+        user = fixture.home / ".claude/settings.json"
+        user.write_text(json.dumps({"permissions": {"defaultMode": "auto", "allow": ["Bash(git push:*)"]},
+                                    "sandbox": {"enabled": True}}))
+        for version, effect in (("2.1.323", "automatically approves eligible sandboxed Bash commands"),
+                                ("2.1.324", "uses regular permission checks")):
+            with self.subTest(version=version):
+                fixture.point_to(fixture.executable(fixture.versions / version))
+                run, audit = fixture.scan()
+                self.assertEqual(audit, {"started": [], "status": 2})
+                self.assertIn("crossSessionInbound", run.stdout)
+                self.assertIn(effect, run.stdout)
+                self.assertIn("for sandbox.autoAllowBashIfSandboxed overrides", run.stdout)
+                self.assertNotIn("before v2.1.324", run.stdout)
+                self.assertNotIn("claude --version", run.stdout)
+                self.assertNotIn("Check your Claude Code version", run.stdout)

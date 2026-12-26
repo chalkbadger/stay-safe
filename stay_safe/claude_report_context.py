@@ -32,6 +32,7 @@ PROJECT_FOLDER_GAP = "The project's .claude folder could not be checked; its set
 CHECK_MODE = "Check your other settings files and any permission mode selected at startup."
 AUTO_START = ("so terminal and VS Code sessions start in auto mode from Claude Code 2.1.283. `claude -p` runs and the "
               f"Agent SDK start in `default`. {AUTO_START_EXCEPTIONS}")
+MISSING_FILE_KNOWN = "Settings file was not found."
 MISSING_FILE_AUTO = "Settings file was not found, " + AUTO_START
 MODE_OMITTED = "permission_mode_omitted"
 CHOOSE_MODE = ("If you want to choose a mode in this file, set `permissions.defaultMode` to the mode you want, "

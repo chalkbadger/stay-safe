@@ -312,7 +312,8 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
             return title, lead, FINDINGS[rule]["how"], f"{advice} {cost}\n\n{check}"
     elif rule == PEERS.id:
         change = "*Change it:* Add one of these settings. Keep any existing entries."
-        check = ("*Check:* Run `claude --version`. Managed settings and `--settings` can also set "
+        version = "" if risk.get("_version_covered") else "Run `claude --version`. "
+        check = (f"*Check:* {version}Managed settings and `--settings` can also set "
                  "`crossSessionInbound` and `autoMode.classifyAllShell`, and stay-safe can't see them.")
     elif rule in (INSTRUCTED_PUSHES.id, INSTRUCTED_DATABASE.id, *CONFIRMATION_INSTRUCTION_RULES):
         rule_word = "rules" if rule == INSTRUCTED_CONFIRMATION.id else "rule"
