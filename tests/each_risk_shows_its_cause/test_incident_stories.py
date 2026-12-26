@@ -13,6 +13,16 @@ class IncidentStoryTests(ConfigCase):
     def test_servers_and_hook_share_the_first_story_and_keep_their_own_incidents(self):
         project = self.root / "project"
         shutil.copytree(FIXTURES / "cc-multi-warning", project)
+        self.check_stories(project, expanded=True)
+        original = self.root / "original"
+        shutil.copytree(project, original, ignore=shutil.ignore_patterns("node_modules"))
+        settings = original / ".claude" / "settings.json"
+        data = json.loads(settings.read_text(encoding="utf-8"))
+        del data["permissions"]["allow"]
+        settings.write_text(json.dumps(data), encoding="utf-8")
+        self.check_stories(original, expanded=False)
+
+    def check_stories(self, project, *, expanded):
         outputs = {}
         for fmt in ("markdown", "json", "sarif"):
             run = run_home(self.root, "--agent", "claude", "--format", fmt, cwd=project)
@@ -21,17 +31,32 @@ class IncidentStoryTests(ConfigCase):
         report = json.loads(outputs["json"])
         results = json.loads(outputs["sarif"])["runs"][0]["results"]
         markdown = outputs["markdown"]
-        blocks = re.split(r"(?m)^### Claude Code finding \d+\n", markdown)
-        self.assertIn("The cited assessment describes agent loops", blocks[1])
+        plain = plain_markdown(markdown)
+        html = page(None, text=markdown, title="Report")
+        blocks = dict(re.findall(r"(?ms)^### Claude Code finding (\d+)\n(.*?)(?=^#{1,3} |\Z)", markdown))
+        if expanded:
+            launch, = [block for block in blocks.values() if "node_modules/demo/package.json" in block]
+        else:
+            launch, = [block for block in blocks.values() if "`project-package.json:launch-1`" in block]
+            self.assertIn("The cited assessment describes agent loops whose commands ran outside the checks "
+                          "of the parent agent.", launch)
+        self.assertIn("[monitor-1b7b58](", launch)
+        self.assertIn("/incidents/monitor-1b7b58.md) (reported, not verified).", launch)
         self.assertEqual(report["incident_status"], "reported, not verified")
         story = HOW["configured_program"]
-        reference = "See [finding 3](#claude-code-finding-3)."
-        for number, entry, evidence, advice in (
-            (3, "mcp-1:mcpServers.git-image", "transport: stdio; program: docker", '["git-image"]'),
-            (4, "mcp-1:mcpServers.git-package", "transport: stdio; program: uvx", '["git-package"]'),
-            (5, "settings-1:hooks", "command withheld; SessionStart", "remove hook 1 of matcher group 1"),
+        image = "mcp-1:mcpServers.git-image"
+        first, = [n for n, block in blocks.items() if f"setting `{image}` =" in block]
+        reference = f"See [finding {first}](#claude-code-finding-{first})."
+        link = f'See <a href="#claude-code-finding-{first}">finding {first}</a>.'
+        for entry, evidence, advice in (
+            (image, "transport: stdio; program: docker", '["git-image"]'),
+            ("mcp-1:mcpServers.git-package", "transport: stdio; program: uvx", '["git-package"]'),
+            ("settings-1:hooks", "command withheld; SessionStart", "remove hook 1 of matcher group 1"),
         ):
-            ids = ["I13", "I14", "I19", "I33"] + (["I69"] if number == 5 else [])
+            number, = [n for n, block in blocks.items() if f"setting `{entry}` =" in block]
+            if entry != image:
+                self.assertLess(int(first), int(number))
+            ids = ["I13", "I14", "I19", "I33"] + (["I69"] if entry == "settings-1:hooks" else [])
             self.assert_finding(report, "configured_program", entry, incidents=ids)
             result, = [item for item in results if item["ruleId"] == "configured_program"
                        and item["locations"][0]["logicalLocations"][0]["fullyQualifiedName"] == entry]
@@ -42,13 +67,24 @@ class IncidentStoryTests(ConfigCase):
             block = blocks[number]
             self.assertIn(f"setting `{entry}` = `{evidence}", block)
             self.assertIn(advice, block.split("*What to do:*")[1])
-            expected = story if number == 3 else reference
+            expected = story if entry == image else reference
             self.assertIn(f"*How it has gone wrong:* {expected} {citations} (reported, not verified).", block)
+            heading = f"Claude Code finding {number}"
+            text = plain.split(f"\n{heading}\n")[1].split("\nClaude Code finding ")[0]
+            anchor = f'<h3 id="claude-code-finding-{number}">{heading}</h3>'
+            self.assertEqual(html.count(anchor), 1)
+            section = html.split(anchor)[1].split("<h3")[0]
+            self.assertIn(f"setting {entry} = {evidence}", text)
+            self.assertIn(f"setting <code>{entry}</code> = <code>{evidence}", section)
+            self.assertIn(advice, text)
+            self.assertIn(advice, section)
+            self.assertIn("How it has gone wrong: " + (story if entry == image else f"See finding {first}."), text)
+            self.assertIn("<em>How it has gone wrong:</em> " + (story if entry == image else link), section)
         self.assertEqual(markdown.count(story), 1)
-        self.assertEqual(plain_markdown(markdown).count("How it has gone wrong: See finding 3."), 2)
-        html = page(None, text=markdown, title="Report")
-        self.assertIn('<h3 id="claude-code-finding-3">Claude Code finding 3</h3>', html)
-        self.assertEqual(html.count('See <a href="#claude-code-finding-3">finding 3</a>.'), 2)
+        self.assertEqual(plain.count(story), 1)
+        self.assertEqual(html.count(story), 1)
+        self.assertEqual(plain.count(f"How it has gone wrong: See finding {first}."), 2)
+        self.assertEqual(html.count(link), 2)
 
     # Why: #1620
     def test_selected_codex_files_link_to_the_first_matching_story(self):

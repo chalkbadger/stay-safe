@@ -1,7 +1,7 @@
 import re
 
 from . import claude
-from .claude import ALLOW_WRITE
+from .claude import AUTO_DEFAULT, HIPAA_END, HIPAA_START, DOTTED, ALLOW_WRITE
 
 
 HARNESS = "Claude Code"
@@ -26,11 +26,11 @@ LOCAL_COPY_GAPS = {PROJECT_LOCAL_GAP, *ROOT_LOCAL_GAPS.values()}
 LOCAL_GAPS = {LOCAL_LOCATION_GAP, *LOCAL_COPY_GAPS}
 DATABASE_COMMAND_SCOPE = "direct `psql`, `mysql` or `sqlite3` commands"
 DATABASE_MCP_SCOPE = f"an explicitly named MCP `{claude.DATABASE_MCP_TOOL}` tool"
-AUTO_START_EXCEPTIONS = ("Sessions eligible for your organization's HIPAA configuration on Claude Code 2.1.285 through "
-                         "2.1.325, and sessions where auto mode isn't available, start in `default`.")
+AUTO_START_EXCEPTIONS = (f"Sessions eligible for your organization's HIPAA configuration on Claude Code {DOTTED % HIPAA_START} through "
+                         f"{DOTTED % HIPAA_END}, and sessions where auto mode isn't available, start in `default`.")
 PROJECT_FOLDER_GAP = "The project's .claude folder could not be checked; its settings were not inspected."
 CHECK_MODE = "Check your other settings files and any permission mode selected at startup."
-AUTO_START = ("so terminal and VS Code sessions start in auto mode from Claude Code 2.1.283. `claude -p` runs and the "
+AUTO_START = (f"so terminal and VS Code sessions start in auto mode from Claude Code {DOTTED % AUTO_DEFAULT}. `claude -p` runs and the "
               f"Agent SDK start in `default`. {AUTO_START_EXCEPTIONS}")
 MISSING_FILE_KNOWN = "Settings file was not found."
 MISSING_FILE_AUTO = "Settings file was not found, " + AUTO_START

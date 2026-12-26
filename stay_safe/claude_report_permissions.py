@@ -3,7 +3,7 @@ import re
 
 from . import claude
 from .claude import (
-    ALLOW_WRITE, BYPASS_DISABLE_INVALID, COLON_TEXT, DISABLE_AUTO_GAP, ENV_READ, ENV_SCRUB, MISSING_FILE_MODE,
+    PROJECT_BYPASS_END, DOTTED, ALLOW_WRITE, BYPASS_DISABLE_INVALID, COLON_TEXT, DISABLE_AUTO_GAP, ENV_READ, ENV_SCRUB, MISSING_FILE_MODE,
     PR_COMMAND, PROCESS_COMMANDS, PUSH_COMMAND, SCRUB_KEEPS, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, UNCERTAIN_POWERSHELL,
     WEB_TOOLS,
 )
@@ -703,12 +703,12 @@ def managed_read_advice(state, sources, entries, gaps, files, user_location):
 
 def startup_default(release, project):
     prefix = READ_CHECKS["auto"] if project == "auto" else READ_CHECKS["project"].format(project) if project else ""
-    if release < (2, 1, 228):
+    if release < claude.AUTO_ELIGIBLE:
         return f"{prefix} The built-in mode is Manual unless settings or startup options select another mode.".strip()
     sessions = "VS Code" if project not in (None, "auto") else "interactive terminal and VS Code"
-    plans = " only if they fetch feature flags on Pro, Max, Ultra or Team" if release < (2, 1, 283) else ""
+    plans = " only if they fetch feature flags on Pro, Max, Ultra or Team" if release < claude.AUTO_DEFAULT else ""
     hipaa = (" or the session qualifies for your organization's HIPAA configuration"
-             if (2, 1, 285) <= release <= (2, 1, 325) else "")
+             if claude.HIPAA_START <= release <= claude.HIPAA_END else "")
     return (f"{prefix} With no mode set by settings or flags, eligible {sessions} sessions start in auto mode{plans}. "
             f"Sessions that don't qualify or where auto mode is unavailable{hipaa} start in `default`. "
             "`claude -p` and the Agent SDK start in `default`.").strip()
@@ -746,7 +746,7 @@ def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, proje
         anchor = entries.get(f"{user}:sandbox.enabled") or entries.get(f"{user}:settings")
         if anchor and release:
             startup = startup_default(release, project)
-        discovered_auto = anchor is not None and (not release or release >= (2, 1, 228))
+        discovered_auto = anchor is not None and (not release or release >= claude.AUTO_ELIGIBLE)
         modes = [anchor] if discovered_auto else []
         built_in = None if project in (None, "auto") else "VS Code"
     risks = []
@@ -835,10 +835,9 @@ def subagent_workflow_advice(sources, entries, usage_asks):
                       "The interactive workflow approval is separate. In the CLI, auto mode can skip it after "
                       "the first approval or when ultracode is on, and bypass mode skips it.")
         advice.append("Set `disableWorkflows` to `true` to turn off workflows, including `/deep-research`.")
-    advice.append("In Claude Code 2.1.257 or later, set `CLAUDE_CODE_SUBAGENT_MODEL` to a lower-cost model and "
-                  "`CLAUDE_CODE_SUBAGENT_MODEL_FORCE` to `1` in `env`. "
-                  "Forks and skills set to inherit the model still use the parent model. "
-                  "Live approvals depend on the session and its other controls.")
+    advice.append(f"In Claude Code {DOTTED % PROJECT_BYPASS_END} or later, set `CLAUDE_CODE_SUBAGENT_MODEL` to a lower-cost model and "
+                  "`CLAUDE_CODE_SUBAGENT_MODEL_FORCE` to `1` in `env`. Forks and skills set to inherit the model "
+                  "still use the parent model. Live approvals depend on the session and its other controls.")
     return " " + " ".join(advice)
 
 
