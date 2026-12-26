@@ -70,7 +70,6 @@ def shell_marker(content, startup_line):
 
 def startup_marker(home, name, sources):
     if not regular_candidate(home, Path(name)):
-        sources.add(f"~/{name}", "missing")
         return False
     content = read_instruction(name, home)
     if isinstance(content, Exception):
@@ -92,9 +91,7 @@ def inspect(sources=None):
     markers, unchecked = [], []
     try:
         guard = guard_file(home)
-        if guard is None:
-            sources.add(f"~/{INSTALL}/{NAME}", "missing")
-        else:
+        if guard is not None:
             sources.skipped(f"~/{INSTALL}/{NAME}", "Only file metadata was checked.")
         if guard:
             markers.append("guard file")

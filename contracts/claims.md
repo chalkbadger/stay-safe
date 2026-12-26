@@ -868,6 +868,10 @@ Tests: [test_source_inventory.py](../tests/understand_inspection_limits/test_sou
 
 - In a combined scan, the format 3 JSON lists source outcomes by agent and tells me why discovery skipped my private project settings. <!-- test_source_inventory.py::test_combined_discovery_separates_private_project_settings_from_shared_settings_and_codex -->
 - Selected snapshots use numbered source labels that withhold my paths and command arguments. <!-- test_source_inventory.py::test_selected_snapshots_keep_private_names_and_contents_out_of_source_entries -->
+- Missing selections leave gaps without adding rows to the JSON inventory. <!-- test_source_inventory.py::test_selected_snapshots_keep_private_names_and_contents_out_of_source_entries -->
+- Claude Code keeps the settings, MCP and account read order when parent files are omitted from the inventory. <!-- test_source_inventory.py::test_parent_reads_and_gaps_stay_out_of_inventory_but_keep_their_report_roles -->
+- Codex keeps a parent instruction failure in the gaps without listing the parent file in the inventory. <!-- test_source_inventory.py::test_codex_parent_instructions_keep_read_gaps_without_inventory_rows -->
+- Selected rules use a numbered label for a read or a skip with its reason. <!-- test_source_inventory.py::test_selected_rules_keep_reads_and_unreadable_inputs_under_numbered_labels -->
 - On Linux, the legacy Codex managed configuration entry reflects the latest read attempt. <!-- test_source_inventory.py::test_legacy_managed_configuration_tracks_missing_invalid_and_read_on_rescan -->
 - I can distinguish a skipped configuration from a read with setting gaps and a missing rules file. <!-- test_source_inventory.py::test_bad_settings_and_missing_selected_rules_are_distinct_from_a_read_with_field_gaps -->
 - Codex discovery distinguishes instruction overrides, sibling rules reads and skipped profiles. <!-- test_source_inventory.py::test_discovery_names_the_skipped_profile_and_records_sibling_rules_and_override_selection -->

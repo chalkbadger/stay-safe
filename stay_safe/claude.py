@@ -3161,7 +3161,7 @@ def http_hook_allowlist_gap(entries, discovered):
 
 
 @exclude_account_files
-def read_file(path, source, *, discovered=False, sources_read=None, scope=None, competing_rules=None, cloud=False,
+def read_file(path, source, *, discovered=False, scope=None, competing_rules=None, cloud=False,
               marketplaces=None, remote_control_overrides=None, mode_omissions=None, mcp_denies=None,
               project_guard_sources=None, monitor_permissions=None, cloud_push_notes=None, memory_sources=None,
               project_folder=None, http_inputs=None, permission_readers=None, outcome=None):
@@ -3215,8 +3215,6 @@ def read_file(path, source, *, discovered=False, sources_read=None, scope=None, 
         inventory.record(outcome, "skipped", inventory.failure(error))
         reader.gap(UNREADABLE)
         return [], sorted(reader.gaps)
-    if sources_read is not None:
-        sources_read.append(source)
     result = reader.read(data, remote_control_overrides)
     if memory_sources is not None and reader.memory_configured:
         memory_sources.add(source)

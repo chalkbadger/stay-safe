@@ -81,11 +81,8 @@ def load(selected, sources=None):
             sources.add("Local MCP advisories")
         return data, ()
     except chalkbadger_data.DataError as error:
-        if sources:
-            if isinstance(error.__cause__, FileNotFoundError):
-                sources.add("Local MCP advisories", "missing")
-            else:
-                sources.skipped("Local MCP advisories", str(error))
+        if sources and not isinstance(error.__cause__, FileNotFoundError):
+            sources.skipped("Local MCP advisories", str(error))
         return {}, (f"Local MCP advisories: {error}. The local advisory check was incomplete.",)
 
 

@@ -517,16 +517,14 @@ def present(folder, sources):
             names.update(f".claude/{name}" for name in os.listdir(folder / ".claude"))
         except OSError:
             unchecked = True
-    for name in INSTRUCTION_FILES:
-        if name not in names:
-            if unchecked and name.startswith(".claude/"):
+    if unchecked:
+        for name in INSTRUCTION_FILES:
+            if name not in names and name.startswith(".claude/"):
                 sources.skipped(name, "Could not list the project settings folder.")
-            else:
-                sources.add(name, "missing")
     return [name for name in INSTRUCTION_FILES if name in names]
 
 
-def parent_names(folder, home, sources, prefix):
+def parent_names(folder, home):
     found, unchecked = [], False
     for name in INSTRUCTION_FILES:
         if folder == home and name == ".claude/CLAUDE.md":
@@ -534,10 +532,8 @@ def parent_names(folder, home, sources, prefix):
         try:
             (folder / name).lstat()
         except (FileNotFoundError, NotADirectoryError):
-            sources.add(prefix + name, "missing")
             continue
         except OSError:
-            sources.skipped(prefix + name, "Could not check the instruction file.")
             unchecked = True
             continue
         found.append(name)
@@ -559,7 +555,7 @@ def read_instructions(start, project, home, sources=None):
         if level:
             if place is None and folder in above_project:
                 place = "a folder above your project"
-            names, unchecked = parent_names(folder, home, sources, prefix)
+            names, unchecked = parent_names(folder, home)
             if unchecked:
                 gaps.append(f"Instruction files in `{prefix}`: stay-safe couldn't check this folder.")
         else:
@@ -568,7 +564,8 @@ def read_instructions(start, project, home, sources=None):
             location = None if folder == home and name == ".claude/CLAUDE.md" else place
             relative = prefix + name
             text = read_instruction(name, folder)
-            sources.outcome(relative, text)
+            if not level:
+                sources.outcome(relative, text)
             if isinstance(text, Exception):
                 gaps.append(unread_instruction_gap(INSTRUCTION_UNREAD.format(relative), text))
                 read.append(Instruction(relative, None, location))

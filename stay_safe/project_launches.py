@@ -772,7 +772,6 @@ def project_launches(root, prefix, read, references=None, sources=None):
         try:
             scanned = (root / name).lstat()
         except FileNotFoundError:
-            sources.add(name, "missing")
             continue
         except OSError as error:
             sources.outcome(name, error)
@@ -834,7 +833,6 @@ def gemini_input(root, name, read, sources):
             return ValueError("not a plain directory")
         (root / name).lstat()
     except FileNotFoundError:
-        sources.add(name, "missing")
         return None
     except OSError as error:
         sources.outcome(name, error)
