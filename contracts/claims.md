@@ -1395,6 +1395,8 @@ Tests: [test_file_allows.py](../tests/see_where_commands_reach_credentials/test_
 - Removing those grants clears the finding on rescan. <!-- test_file_allows.py::test_the_same_file_clears_after_removing_the_grants -->
 - Project file grants share a finding in the file access group. <!-- test_file_allows.py::test_mixed_project_keeps_one_file_fix_and_one_trust_explanation -->
 - A matching ask or deny takes the covered grant out of the catalog. <!-- test_file_allows.py::test_a_matching_block_removes_only_its_own_grant_from_the_catalog -->
+- A narrower `.env` block leaves the broader grant visible. <!-- test_file_allows.py::test_env_block_must_cover_the_grants_anchor_and_depth -->
+- A Read ask leaves the Edit and Write grants on SSH visible. <!-- test_file_allows.py::test_read_ask_leaves_edit_and_write_grants -->
 - A partial block leaves the uncovered SSH finding. <!-- test_file_allows.py::test_only_the_uncovered_location_survives_a_partial_block -->
 - An Edit rule can cover a bare Write allowance, while a path-specific Write allowance gives no finding. <!-- test_file_allows.py::test_edit_rules_cover_write_but_path_specific_write_rules_do_not_match -->
 - A user Read deny covers project edits in discovery and leaves a separately selected snapshot alone. <!-- test_file_allows.py::test_a_user_read_deny_covers_project_edits_only_in_discovery -->

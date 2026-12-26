@@ -1397,10 +1397,12 @@ WEB_TOOLS = ("WebFetch", "WebSearch")
 CREDENTIAL_LOCATIONS = {
     "~/.ssh/**": "SSH",
     "~/.aws/**": "AWS",
-    ".env": "project .env",
+    "//**/.env": "project .env",
 }
 CREDENTIAL_PATHS = {
     **CREDENTIAL_LOCATIONS,
+    ".env": "project .env",
+    "./.env": "project .env",
     "~/.ssh/id_rsa": "SSH",
     "~/.ssh/id_ed25519": "SSH",
     "~/.aws/credentials": "AWS",
@@ -1411,9 +1413,13 @@ def credential_paths(tool, spec, scope, *, allow=False):
     if tool == "Write" and spec is not None:
         return ()
     if spec is None:
-        return tuple(CREDENTIAL_LOCATIONS) if not allow or tool == "Write" else ()
-    if spec in ("./.env", "**/.env", "./**/.env", "//**/.env") or spec == "/.env" and scope == "project":
+        if not allow:
+            return tuple(CREDENTIAL_LOCATIONS)
+        return ("~/.ssh/**", "~/.aws/**", ".env") if tool == "Write" else ()
+    if spec in ("**/.env", "./**/.env"):
         return (".env",)
+    if spec == "/.env" and scope == "project":
+        return ("./.env",)
     if spec == "~/**":
         return ("~/.ssh/**", "~/.aws/**")
     return (spec,) if spec in CREDENTIAL_PATHS else ()
@@ -1425,20 +1431,24 @@ def file_grants(readers, release=None):
     version_checks = set()
     for reader in readers:
         for key, position, tool, path in reader.file_blocks:
-            matches = {(tool, path)}
-            if tool == "Edit":
-                matches.add(("Write", path))
-            if tool == "Read" and key == "deny":
-                matches.add(("Edit", path))
-                if release is None:
-                    version_checks.add(path)
-                elif release >= (2, 1, 228):
-                    matches.add(("Write", path))
+            targets = {path}
             if path in CREDENTIAL_LOCATIONS:
-                matches = {(name, target) for name, _ in matches for target, location in CREDENTIAL_PATHS.items()
-                           if location == CREDENTIAL_LOCATIONS[path]}
+                targets.update(target for target, location in CREDENTIAL_PATHS.items()
+                               if location == CREDENTIAL_LOCATIONS[path])
+            elif path == ".env":
+                targets.add("./.env")
+            tools = {tool}
+            if tool == "Edit":
+                tools.add("Write")
+            if tool == "Read" and key == "deny":
+                tools.add("Edit")
+                if release is None:
+                    version_checks.update(targets)
+                elif release >= (2, 1, 228):
+                    tools.add("Write")
+            matches = {(name, target) for name in tools for target in targets}
             blocks.update(matches)
-            read_write = tool == "Read" and key == "deny" and ("Write", path) in grants
+            read_write = tool == "Read" and key == "deny" and any(("Write", target) in grants for target in targets)
             if read_write and release is None:
                 reader.gap(f"Rule {position} in permissions.deny needs a version check for Write.")
             if matches & grants or read_write:
