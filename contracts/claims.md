@@ -3676,6 +3676,7 @@ Tests: [test_load_errors.py](../tests/see_when_codex_skips_my_settings/test_load
 - I still see my configured sandbox in setup and the JSON inventory with the notification command withheld. <!-- test_load_errors.py::test_rejected_snapshot_keeps_redacted_inventory_and_only_corrected_settings_raise_findings -->
 - When I fix the reviewer, the sandbox warning returns. <!-- test_load_errors.py::test_rejected_snapshot_keeps_redacted_inventory_and_only_corrected_settings_raise_findings -->
 - With `--fail-on-findings`, I get exit 2 for the rejected file alone. <!-- test_load_errors.py::test_rejected_snapshot_keeps_redacted_inventory_and_only_corrected_settings_raise_findings -->
+- I see advice to preserve a paired file's read-only sandbox only after I fix its rejected reviewer. <!-- test_load_errors.py::test_sibling_advice_uses_the_base_sandbox_only_after_its_reviewer_is_fixed -->
 - When I also select a valid file with findings, I get exit 3 for that file's findings. <!-- test_load_errors.py::test_valid_sibling_still_triggers_exit_three_beside_a_rejected_file -->
 - In a two-agent scan, I see the load error before the independent Makefile launch warning. <!-- test_load_errors.py::test_discovered_file_error_leads_the_combined_report_before_independent_launches -->
 - When my config fails to load, I still see the separate hooks file's launch and my rules file's saved approval. <!-- test_load_errors.py::test_rejected_inline_hook_does_not_hide_a_separate_hook_or_saved_approval -->

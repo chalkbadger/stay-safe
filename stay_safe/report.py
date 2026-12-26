@@ -250,12 +250,15 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
         gaps.extend(missing)
         if discovered:
             gaps.extend(other_files(rules_path, "rules-1", sources))
-    rejected, _ = report_problems(gaps)
+    rejected_sources, _ = report_problems(gaps)
+    if rejected_sources:
+        layers = {source: [key for key in related if key not in rejected_sources]
+                  for source, related in layers.items() if source not in rejected_sources}
     references = ScriptReferences(sources.reader(read_instruction, "Referenced script"))
     launch_entries = []
     for entry in entries:
         commands = entry["facts"].get("hook_launches")
-        if not commands or entry["source"] in rejected:
+        if not commands or entry["source"] in rejected_sources:
             continue
         source = entry["source"]
         label = (discovered_files or {}).get(source) or source
@@ -286,8 +289,8 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
              + mcp_advisories.findings(entries, local_advisories) + instruction_risks)
     revision = provenance["source_revision"]
     by_id = {entry["id"]: entry for entry in entries}
-    if rejected:
-        risks = [risk for risk in risks if by_id[risk["entry"]]["source"] not in rejected]
+    if rejected_sources:
+        risks = [risk for risk in risks if by_id[risk["entry"]]["source"] not in rejected_sources]
     for risk in risks:
         entry = by_id[risk["entry"]]
         risk["configured_evidence"] = list(entry["observations"])

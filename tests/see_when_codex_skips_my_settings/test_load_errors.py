@@ -182,3 +182,21 @@ env_key = ""
                     expected.extend([("configured_program", source + ":hooks.SessionStart"),
                                      ("project_checks_off_launch", source + ":hooks.SessionStart:launch-1")])
                 self.assertCountEqual([(r["rule"], r["entry"]) for r in report["risks"]], expected)
+
+    # Why: #1603
+    def test_sibling_advice_uses_the_base_sandbox_only_after_its_reviewer_is_fixed(self):
+        sibling = self.config('approval_policy = "never"\n', "dev.config.toml")
+        for reviewer in ("bogus", "user"):
+            with self.subTest(reviewer=reviewer):
+                base = self.config(f'approvals_reviewer = "{reviewer}"\nsandbox_mode = "read-only"\n')
+                report = inspect([base, sibling])
+                self.assertIn(("commands_without_prompts", "config-2:approval_policy"),
+                              [(r["rule"], r["entry"]) for r in report["risks"]])
+                findings = section(render(report), "Findings")
+                if reviewer == "bogus":
+                    self.assertIn('choose `approval_policy = "on-request"` with `sandbox_mode = "read-only"` '
+                                  "(commands can't write files).", findings)
+                    self.assertNotIn("`config-1`", findings)
+                else:
+                    self.assertIn('choose `approval_policy = "on-request"` without loosening the '
+                                  '`sandbox_mode = "read-only"` in `config-1`.', findings)
