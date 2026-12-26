@@ -293,3 +293,34 @@ class CodexRequirementsTests(RequirementsCase):
             report = json.loads(self.scan("json", "--agent", "codex", expected_status=2))
         self.assertNotIn("system_requirements", report)
         self.assertIn("managed policies and runtime overrides are not inspected", " ".join(report["scope"]))
+
+    # Why: #1100
+    def test_legacy_requirements_show_each_configured_value_and_source_beside_system_lists(self):
+        legacy = self.system / "managed_config.toml"
+        source = "/etc/codex/managed_config.toml"
+        self.requirements.write_text(LISTS, encoding="utf-8")
+        for policy, reviewer, sandbox in (("never", "auto_review", "danger-full-access"),
+                                          ("untrusted", "user", "read-only"),
+                                          ("on-request", "guardian_subagent", "workspace-write")):
+            with self.subTest(policy=policy, docs=MANAGED_DOCS, loader=(
+                    "https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/config/src/loader/mod.rs#L1036-L1073")):
+                fields = {"approval_policy": policy, "approvals_reviewer": reviewer, "sandbox_mode": sandbox}
+                legacy.write_text("".join(f'{key} = "{value}"\n' for key, value in fields.items()), encoding="utf-8")
+                data = json.loads(self.scan("json", expected_status=2))
+                requirements = data["system_requirements"]
+                setup = section(self.scan("markdown", expected_status=2), "Your setup")
+                self.assertEqual(setup.count("### System requirements\n"), 1)
+                body = setup.split("### System requirements\n")[1].split("\n### ")[0]
+                with self.subTest(format="json"):
+                    for key, value in fields.items():
+                        self.assertEqual(requirements.get(key), {"configured_value": value, "source": source})
+                for key, value in fields.items():
+                    self.assertIn(f"`{key}`", body)
+                    line, = [line for line in body.splitlines() if f"`{key}`" in line]
+                    for word in ("configured", f"`{value}`", f"`{source}`"):
+                        self.assertIn(word, line)
+                for key, choices in ((APPROVAL, ["on-request"]), (SANDBOX, ["read-only", "workspace-write"])):
+                    self.assertEqual(requirements[key], {"configured_allowed": choices, "source": SOURCE})
+                    line, = [line for line in body.splitlines() if f"`{key}`" in line]
+                    for word in (SOURCE, *choices):
+                        self.assertIn(f"`{word}`", line)
