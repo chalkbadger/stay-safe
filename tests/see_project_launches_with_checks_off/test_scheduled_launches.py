@@ -7,6 +7,7 @@ import re
 from unittest.mock import patch
 
 from stay_safe.cli import main
+from stay_safe.save import NAME
 from tests.project_launch_support import CLAUDE_OPTION, DirectLaunchCase, RULE, SOURCE_MARKER
 
 
@@ -118,7 +119,7 @@ class ScheduledLaunchTests(DirectLaunchCase):
         self.write(folder + "alternate.timer", "[Timer]\nUnit=daily.service\n")
         self.assertEqual(self.launches(self.scan("linux", "codex", "json")), [])
 
-    # Why: #1469, #1545
+    # Why: #1469, #1545, #1598
     def test_scheduled_plists_show_program_arguments_and_clear_when_schedule_is_removed(self):
         folder = "Library/LaunchAgents/"
         self.write(folder + "ordinary.plist", plistlib.dumps(JOB))
@@ -165,11 +166,20 @@ class ScheduledLaunchTests(DirectLaunchCase):
         (self.home / ".codex/config.toml").unlink()
         self.write(folder + "x.plist", plistlib.dumps({**JOB, "StartInterval": 300}))
         (self.project / "Makefile").write_text("check:\n\tgemini --yolo\n", encoding="utf-8")
-        markdown = self.scan("darwin", "codex", "markdown", status=2)
+        with patch("stay_safe.save.ROOT", self.project):
+            markdown = self.scan("darwin", "codex", "markdown", "--save", status=2)
+        page = (self.project / NAME).read_text(encoding="utf-8")
         repair = f"Remove `{CLAUDE_OPTION}` from this launch."
         self.assertEqual(markdown.count(repair), 1)
-        link = re.search(r"(?m)^- \[Finding (\d+)\]\(#finding-\1\) — See the scheduled launch repair\.$", markdown)
+        edit = f"Key `ProgramArguments` in `~/Library/LaunchAgents/x.plist`: Remove `{CLAUDE_OPTION}`."
+        changes = markdown.split("**What to change**\n\n")[1].split("\n\n")[0]
+        link = re.search(r"(?m)^- \[Finding (\d+)\]\(#finding-\1\) — " + re.escape(edit) + "$", changes)
         self.assertIsNotNone(link)
+        item, = [line for line in page.split("<strong>What to change</strong>")[1].split("</ul>")[0].splitlines()
+                 if f'href="#finding-{link[1]}"' in line]
+        self.assertIn("Key <code>ProgramArguments</code> in <code>~/Library/LaunchAgents/x.plist</code>", item)
+        self.assertIn(f"Remove <code>{CLAUDE_OPTION}</code>.", item)
+        self.assertEqual(page.count(f'id="finding-{link[1]}"'), 1)
         title = "`x.plist` can start Claude Code without permission prompts."
         self.assertEqual(markdown.count(title), 1)
         detail = markdown.split(f"### Finding {link[1]}\n\n**{title}**\n\n", 1)[1].splitlines()[0]
