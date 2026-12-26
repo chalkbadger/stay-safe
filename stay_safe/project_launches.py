@@ -11,8 +11,8 @@ from .rules import I69_STARTUP_COMMAND, KNOWN_WORM_HOOK, PROJECT_LAUNCH
 
 OPTIONS = {
     "claude": ("Claude Code", ("--dangerously-skip-permissions", "--permission-mode bypassPermissions")),
-    "codex": ("Codex", ("--dangerously-bypass-approvals-and-sandbox",)),
-    "gemini": ("Gemini CLI", ("--yolo",)),
+    "codex": ("Codex", ("--dangerously-bypass-approvals-and-sandbox", "--yolo")),
+    "gemini": ("Gemini CLI", ("--yolo", "-y", "--approval-mode yolo")),
     "q": ("Q CLI", ("--trust-all-tools",)),
 }
 WORD = re.compile(r"""(?:[^\s;&|()<>'"`\\]+|'[^']*'|"(?:\\.|[^"\\])*")+
@@ -81,13 +81,16 @@ def flag_options(words, *, literal=False):
     if "--" in arguments:
         arguments = arguments[:arguments.index("--")]
     for flag in flags:
-        if flag in arguments and " " not in flag:
-            yield tool, flag
-        elif flag == "--permission-mode bypassPermissions":
-            if ("--permission-mode", "bypassPermissions") in zip(arguments, arguments[1:]):
+        name, separator, value = flag.partition(" ")
+        if not separator:
+            if flag in arguments:
                 yield tool, flag
-            if "--permission-mode=bypassPermissions" in arguments:
-                yield tool, "--permission-mode=bypassPermissions"
+        else:
+            if (name, value) in zip(arguments, arguments[1:]):
+                yield tool, flag
+            inline = f"{name}={value}"
+            if inline in arguments:
+                yield tool, inline
 
 
 class Handoff(tuple):
