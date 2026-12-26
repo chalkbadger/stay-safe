@@ -2520,7 +2520,7 @@ def compact_project_finding(report, risk, target, *, guidance, shared, has_launc
         rule = f"`{PROJECT_LAUNCH.id}`"
         url = source_link(report["provenance"]["source_revision"], f"docs/rules.md#{PROJECT_LAUNCH.id}")
         if shared:
-            explanation = "Options request disabling agent checks"
+            explanation = "Options request launches without permission prompts"
             reference = f"[{explanation}]({url})." if url else f"{explanation}. Rule {rule}."
             reference += citation
             action = "Remove the listed options and rescan."
@@ -2567,7 +2567,7 @@ def compact_project_title(risk, grouped, shared):
         return f"Launch {request}"
     if npm_bypass_restricted(risk, grouped):
         return "Project launch requests"
-    return "Launch with checks off" if shared else "Project launch with checks off"
+    return "Launch without permission prompts" if shared else "Project launch without permission prompts"
 
 
 def local_setup_lines(report):

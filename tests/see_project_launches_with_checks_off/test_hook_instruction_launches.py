@@ -51,12 +51,12 @@ class HookInstructionLaunchTests(DirectLaunchCase):
             finding, = matching
             tool = "Claude Code" if flag == CLAUDE_OPTION else "Codex"
             if location.startswith("Line "):
-                self.assertEqual(finding["title"], f"{location} can start {tool} with checks off.")
+                self.assertEqual(finding["title"], f"{location} can start {tool} without permission prompts.")
             else:
                 self.assertIn(location, finding["title"])
-                self.assertTrue(finding["title"].endswith(f" configures a launch of {tool} with checks off."))
+                self.assertTrue(finding["title"].endswith(f" configures a launch of {tool} without permission prompts."))
             self.assertIn("monitor-1b7b58", finding["incidents"])
-            self.assertIn(f"Remove `{flag}` from this launch and scan again.", finding["advice"])
+            self.assertIn(f"Remove `{flag}` and rescan.", finding["advice"])
             for token in (location, f"Remove `{flag}`", *contexts):
                 self.assertIn(token, markdown)
             for context in contexts:

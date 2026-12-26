@@ -221,7 +221,7 @@ UNREVIEWED_PROGRAM = Rule("unreviewed_program_instruction",
 
 
 PROJECT_LAUNCH = Rule("project_checks_off_launch",
-                      "This source can start an agent with its checks off.", ("monitor-1b7b58",))
+                      "This source can start an agent without permission prompts.", ("monitor-1b7b58",))
 
 
 I69_STARTUP_COMMAND = "node .github/setup.js"
