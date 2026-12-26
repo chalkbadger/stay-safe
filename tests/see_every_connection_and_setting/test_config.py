@@ -3,6 +3,7 @@ from pathlib import Path
 import unittest
 
 from stay_safe.report import inspect, markdown
+from tests.see_every_connection_and_setting.test_plain_gaps import cause_and_effect
 from tests.support import SELECTOR_GAP, TABLES_GAP
 from tests.support import CHATGPT_APPS, REVIEWER_UNSET, REVIEWER_UNSET_NEVER, ConfigCase, run_home, section
 
@@ -163,8 +164,10 @@ class CatalogTests(ConfigCase):
     def test_never_is_not_sandbox_bypass(self):
         report = inspect([self.config('approval_policy="never"\nsandbox_mode="read-only"')])
         self.assertEqual([r["rule"] for r in other_risks(report)], ["commands_without_prompts", "environment_inheritance"])
-        self.assertEqual(other_risks(report)[0]["explanation"],
-                         "It won't ask before any command it's allowed to run, so injected or mistaken instructions could make it run code you didn't want.")
+        self.assertEqual(cause_and_effect(other_risks(report)[0]["explanation"]), [
+            "It won't ask before any command it's allowed to run",
+            "injected or mistaken instructions could make it run code you didn't want.",
+        ])
 
     def test_disabled_tools_and_deny_over_allow_do_not_add_active_risks(self):
         path = self.config('''approval_policy="on-request"
