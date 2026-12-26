@@ -1572,8 +1572,8 @@ Tests: [test_live_permission_mode.py](../tests/see_what_claude_code_does_without
 ### Project permission grants and workspace trust in Claude Code
 Tests: [test_workspace_trust.py](../tests/see_what_claude_code_does_without_asking/test_workspace_trust.py)
 
-- With an exact-folder mark, Bash and MCP allow and broad additional directory findings say in Markdown and JSON that the trust prerequisite is met. <!-- test_workspace_trust.py::test_project_allowances_explain_exact_trust_and_which_sessions_use_them -->
-- With no exact-folder mark, those findings explain in Markdown and JSON that interactive Claude Code shows a trust dialog and headless sessions skip the grants, even with a parent mark. <!-- test_workspace_trust.py::test_project_allowances_explain_exact_trust_and_which_sessions_use_them -->
+- Markdown and JSON show whether my exact folder has the trust mark for Bash and MCP allowances and broad additional directories. <!-- test_workspace_trust.py::test_project_allowances_explain_exact_trust_and_which_sessions_use_them -->
+- Without that mark, even with a parent mark, both reports say interactive Claude Code asks for trust and headless sessions skip those grants. <!-- test_workspace_trust.py::test_project_allowances_explain_exact_trust_and_which_sessions_use_them -->
 
 ### Project settings that move Claude Code auto memory
 Tests: [test_claude_auto_memory_finding.py](../tests/see_what_claude_code_does_without_asking/test_claude_auto_memory_finding.py)
@@ -1592,16 +1592,13 @@ Tests: [test_mcp_allow_rules.py](../tests/see_what_claude_code_does_without_aski
 
 - Allowing `mcp__<server>__*` or `mcp__<server>` gets a finding for every tool on that server. <!-- test_mcp_allow_rules.py::test_whole_server_rules_say_every_tool_on_the_server -->
 - Allowing `mcp__<server>__<tool>` gets a finding that names that one tool and its server. <!-- test_mcp_allow_rules.py::test_a_single_tool_rule_names_its_tool -->
-- When stay-safe cannot locate my home folder, the tool warning says the server state is unknown. <!-- test_mcp_allow_rules.py::test_a_missing_home_or_an_unknown_matching_switch_keeps_an_uncertain_allowance_warning -->
-- I see uncertainty in the tool warning when a matching switch might enable a built-in server. <!-- test_mcp_allow_rules.py::test_a_missing_home_or_an_unknown_matching_switch_keeps_an_uncertain_allowance_warning -->
+- My tool warning says the server state is unknown when stay-safe can't locate my home or a matching switch might enable a built-in server. <!-- test_mcp_allow_rules.py::test_a_missing_home_or_an_unknown_matching_switch_keeps_an_uncertain_allowance_warning -->
 - When I disable `audit` but leave `audit__v2` on, the `audit` warning says it is off. <!-- test_mcp_allow_rules.py::test_short_allowance_keeps_its_warning_and_its_own_servers_state -->
 - I see the same off note beside the tool warning and header gap in five formats. <!-- test_mcp_allow_rules.py::test_disabled_tool_warning_and_header_gap_carry_the_same_note_in_five_formats -->
 - When I disable `my_server`, I still see the tool warning for active `my.server`. <!-- test_mcp_allow_rules.py::test_switches_match_configured_names_and_allowances_match_tool_names -->
 - When I disable `plugin:convex:db`, its tool warning tells me the server is off. <!-- test_mcp_allow_rules.py::test_switches_match_configured_names_and_allowances_match_tool_names -->
-- I still see my allow rule when I turn off its server. <!-- test_mcp_allow_rules.py::test_tool_warnings_keep_server_state_even_when_names_are_withheld -->
-- I see that a server is off even when its tool warning withholds the name. <!-- test_mcp_allow_rules.py::test_tool_warnings_keep_server_state_even_when_names_are_withheld -->
-- When a project's or parent's server file is unreadable, I still see the tool warning. <!-- test_mcp_allow_rules.py::test_an_unread_project_or_parent_file_keeps_the_allowance_warning_for_a_disabled_user_server -->
-- With no project servers configured, the tool warning says my user server is off. <!-- test_mcp_allow_rules.py::test_an_unread_project_or_parent_file_keeps_the_allowance_warning_for_a_disabled_user_server -->
+- I still see my allow rule and the server's off state when I disable it, even with its name withheld. <!-- test_mcp_allow_rules.py::test_tool_warnings_keep_server_state_even_when_names_are_withheld -->
+- My disabled user server's tool warning says it's off without project servers, but its state is unknown with an unreadable project or parent server file. <!-- test_mcp_allow_rules.py::test_an_unread_project_or_parent_file_keeps_the_allowance_warning_for_a_disabled_user_server -->
 - When stay-safe cannot read my account file, a project rejection leaves the tool warning visible. <!-- test_mcp_allow_rules.py::test_an_unread_account_can_supply_a_server_rejected_only_in_the_project_file -->
 - When a plugin file is unreadable, its tool warning says the server state is unknown. <!-- test_mcp_allow_rules.py::test_an_unread_plugin_can_supply_only_its_own_scoped_tools -->
 - I still get the tool warning when stay-safe cannot tell whether the server runs. <!-- test_mcp_allow_rules.py::test_tool_warnings_keep_server_state_even_when_names_are_withheld -->
@@ -1615,9 +1612,8 @@ Tests: [test_mcp_allow_rules.py](../tests/see_what_claude_code_does_without_aski
 - With only these MCP rules allowed, I get no "outside reader coverage" gap. <!-- test_mcp_allow_rules.py::test_the_coverage_gap_goes_only_when_every_allow_rule_is_read -->
 - These findings sit under a summary heading that names connected tools. <!-- test_mcp_allow_rules.py::test_the_summary_heading_says_connected_tools -->
 - Narrowing whole-server rules to single read-only tools gives one finding per tool, naming it. <!-- test_mcp_allow_rules.py::test_my_story_narrowing_to_read_only_tools_lists_each_tool -->
-- With a `PermissionRequest` hook in my user or project settings, an MCP ask rule says the hook can grant permission first. <!-- test_mcp_allow_rules.py::test_an_ask_rule_says_a_permission_request_hook_can_grant_the_call_first -->
-- With an unread `.claude/settings.local.json`, an MCP ask rule says that file can add such a hook. <!-- test_mcp_allow_rules.py::test_an_ask_rule_says_a_permission_request_hook_can_grant_the_call_first -->
-- In those cases, the ask rule's evidence says a `PermissionRequest` hook can grant the call. <!-- test_mcp_allow_rules.py::test_an_ask_rule_says_a_permission_request_hook_can_grant_the_call_first -->
+- With a user or project `PermissionRequest` hook, the MCP ask rule and its evidence say the hook can grant the call first. <!-- test_mcp_allow_rules.py::test_an_ask_rule_says_a_permission_request_hook_can_grant_the_call_first -->
+- With unread `.claude/settings.local.json`, the rule warns that file can add a hook and the evidence keeps the exception. <!-- test_mcp_allow_rules.py::test_an_ask_rule_says_a_permission_request_hook_can_grant_the_call_first -->
 - With a missing `PermissionRequest` script, the MCP allow-rule finding omits the grant exception. Restoring the script brings it back. <!-- test_mcp_allow_rules.py::test_restoring_the_permission_request_script_restores_the_mcp_grant_note -->
 - When I disable the server, its listed ask rule still explains the permission hook exception. <!-- test_mcp_allow_rules.py::test_disabling_a_server_keeps_the_ask_rules_hook_exception_in_setup -->
 - A turned-off hook, a hook in another `--config` file, or no hook leaves the ask rule saying Claude Code asks. <!-- test_mcp_allow_rules.py::test_an_ask_rule_says_a_permission_request_hook_can_grant_the_call_first -->
@@ -1628,10 +1624,8 @@ Tests: [test_mcp_allow_rules.py](../tests/see_what_claude_code_does_without_aski
 ### Claude Code deny rules that block a whole tool
 Tests: [test_claude_deny.py](../tests/see_what_claude_code_does_without_asking/test_claude_deny.py)
 
-- Denying `Bash` or `Bash(*)` beside a Bash allow rule shows that the file blocks Bash. <!-- test_claude_deny.py::test_a_whole_tool_bash_deny_leads_the_allowance_finding_with_the_block -->
-- With Bash denied, I can remove the allow rule without lifting the block. <!-- test_claude_deny.py::test_a_whole_tool_bash_deny_leads_the_allowance_finding_with_the_block -->
-- Removing the allow rule leaves the `Bash` deny listed as blocking Bash in my setup. <!-- test_claude_deny.py::test_removing_the_allowance_keeps_the_block_without_a_gap -->
-- Removing the allow rule and keeping the `Bash` deny leaves nothing under Not checked. <!-- test_claude_deny.py::test_removing_the_allowance_keeps_the_block_without_a_gap -->
+- With `Bash` or `Bash(*)` denied, I see that Bash stays blocked even if I remove its allow rule. <!-- test_claude_deny.py::test_a_whole_tool_bash_deny_leads_the_allowance_finding_with_the_block -->
+- After removal, setup lists the `Bash` block and Not checked stays empty. <!-- test_claude_deny.py::test_removing_the_allowance_keeps_the_block_without_a_gap -->
 - With a Bash ask rule beside a `Bash` deny, the finding says Bash is blocked. <!-- test_claude_deny.py::test_a_same_file_ask_does_not_offer_approval_for_blocked_bash -->
 - With Bash blocked, an allow rule with a non-final `:*` still gets its fix. <!-- test_claude_deny.py::test_a_whole_bash_deny_keeps_the_literal_colon_explanation_and_pattern_edit -->
 - With Bash blocked, an allow rule that may contain a credential still gets that warning. <!-- test_claude_deny.py::test_a_possible_credential_stays_named_when_bash_is_blocked -->
@@ -1665,14 +1659,12 @@ Tests: [test_claude_deny.py](../tests/see_what_claude_code_does_without_asking/t
 Tests: [test_pushes.py](../tests/see_what_claude_code_does_without_asking/test_pushes.py)
 
 - With no push rules, all five formats warn Claude can push to the default branch. <!-- test_pushes.py::test_selected_auto_mode_warns_in_all_five_formats -->
-- Auto mode in my discovered settings shows the push warning beside my other findings. <!-- test_pushes.py::test_discovered_auto_mode_shows_the_push_finding -->
+- In discovered auto mode, I see the push warning with I67 and I64 beside my other findings. <!-- test_pushes.py::test_discovered_auto_mode_shows_the_push_finding -->
 - Built-in auto mode gets the same push warning. <!-- test_pushes.py::test_built_in_auto_mode_warns -->
 - Turning the sandbox on leaves the push warning in place. <!-- test_pushes.py::test_the_sandbox_does_not_hide_the_warning -->
-- With no mode set, the warning points to `permissions.defaultMode`, even with the sandbox on. <!-- test_pushes.py::test_a_file_with_no_mode_names_the_mode_and_the_sandbox_findings_keep_the_sandbox -->
-- The push warning cites incidents I67 and I64. <!-- test_pushes.py::test_discovered_auto_mode_shows_the_push_finding -->
-- When my ask rules cover pushes and pull requests, the release warning omits I67 and I64 in all five formats. <!-- test_pushes.py::test_release_only_finding_omits_push_and_pull_request_history -->
-- When my ask rules cover pushes and pull requests, the Markdown and terminal release warning omits the `How it has gone wrong` line. <!-- test_pushes.py::test_release_only_finding_omits_push_and_pull_request_history -->
-- When my ask rules cover just pushes or just pull requests, the warning still cites I67 and I64. <!-- test_pushes.py::test_release_only_finding_omits_push_and_pull_request_history -->
+- The push warning marks `permissions.defaultMode` absent even with the sandbox on. <!-- test_pushes.py::test_a_file_with_no_mode_names_the_mode_and_the_sandbox_findings_keep_the_sandbox -->
+- When my ask rules cover pushes and pull requests, the release warning drops I67 and I64 in all five formats and "How it has gone wrong" in Markdown and terminal output. <!-- test_pushes.py::test_release_only_finding_omits_push_and_pull_request_history -->
+- Covering just one with an ask rule keeps I67 and I64. <!-- test_pushes.py::test_release_only_finding_omits_push_and_pull_request_history -->
 - Ask or deny rules covering Bash as a whole, or covering pushes, pull requests and releases, clear the warning. <!-- test_pushes.py::test_a_covering_ask_or_deny_rule_clears_the_warning -->
 - When releases and either pushes or pull requests are covered, I still see a warning and ask rule for the uncovered command. <!-- test_pushes.py::test_one_covered_command_leaves_advice_for_the_other -->
 - When releases are covered and I add `Bash(git push*)` or `Bash(gh pr create*)` to ask or deny, I see advice for the uncovered command. <!-- test_pushes.py::test_a_trailing_star_without_a_space_covers_commands_that_start_with_its_text -->
@@ -1682,8 +1674,7 @@ Tests: [test_pushes.py](../tests/see_what_claude_code_does_without_asking/test_p
 - Narrower or rewritten push rules leave the warning in place. <!-- test_pushes.py::test_narrow_or_rewritten_push_rules_leave_the_warning_and_stay_private -->
 - I add `Bash(git push)`, `Bash(git pushx*)` or `Bash(git push --force*)` to ask or deny and still see the push warning. <!-- test_pushes.py::test_a_trailing_star_after_other_text_leaves_the_warning -->
 - With auto mode and no permission rules, I see in all five formats that a classifier can approve `gh pr merge` or `gh release create` without asking, with advice to add `Bash(gh release create *)`. <!-- test_pushes.py::test_auto_mode_shows_the_release_decision_and_ask_rule_in_each_format -->
-- When my Markdown push or pull-request finding also covers releases, I can follow the Git and GitHub link to the consequence and release details. <!-- test_pushes.py::test_push_and_release_title_and_body_in_markdown -->
-- When the combined Markdown finding covers merges and releases, I see in its body that a classifier can approve `gh pr merge` or `gh release create` without asking. <!-- test_pushes.py::test_push_and_release_title_and_body_in_markdown -->
+- The Markdown Git and GitHub link leads to push or pull-request consequences and, with merges and releases uncovered, explains that a classifier can approve `gh pr merge` or `gh release create` without asking. <!-- test_pushes.py::test_push_and_release_title_and_body_in_markdown -->
 - When my auto-mode ask rules cover merging and leave release creation and either pushes or pull-request creation uncovered, the combined finding explains that a classifier decides whether Claude can publish a release. <!-- test_pushes.py::test_merge_ask_rule_keeps_the_release_decision_in_the_combined_finding -->
 - I see one Bash-rule caveat naming the uncovered GitHub actions. <!-- test_pushes.py::test_github_ask_limit_names_only_uncovered_actions_once -->
 - When my rules cover pushes and pull requests, the explanation and ask advice name only releases. <!-- test_pushes.py::test_push_and_pull_request_rules_leave_only_release_explanation_and_advice -->
@@ -1699,10 +1690,8 @@ Tests: [test_shared_writes.py](../tests/see_what_claude_code_does_without_asking
 - When an ask or deny rule covers `gh pr merge`, I see that the push advice leaves out the merge rule. <!-- test_shared_writes.py::test_recognized_ask_or_deny_removes_merge_advice -->
 - When I copy the printed Bash rules into `permissions.ask`, the push finding clears with or without configured MCP servers. <!-- test_shared_writes.py::test_printed_bash_ask_rules_clear_the_finding_with_or_without_servers -->
 - When I scan auto mode with configured MCP servers, setup gives one exact-tool ask example beside the server listing. <!-- test_shared_writes.py::test_auto_mode_mcp_setup_names_an_exact_tool_ask_once -->
-- I copy the exact ask example for a listed MCP server and the auto-mode gap stays as it was. <!-- test_shared_writes.py::test_copying_the_mcp_ask_example_preserves_existing_gaps_and_setup_tip -->
-- I still see the general MCP ask tip after adding the example. <!-- test_shared_writes.py::test_copying_the_mcp_ask_example_preserves_existing_gaps_and_setup_tip -->
-- Unsupported MCP ask rules still have a gap. <!-- test_shared_writes.py::test_copying_the_mcp_ask_example_preserves_existing_gaps_and_setup_tip -->
-- An exact MCP deny rule for a listed server still has a gap. <!-- test_shared_writes.py::test_copying_the_mcp_ask_example_preserves_existing_gaps_and_setup_tip -->
+- Copying the exact ask example for a listed MCP server keeps the auto-mode gap and general MCP ask tip. <!-- test_shared_writes.py::test_copying_the_mcp_ask_example_preserves_existing_gaps_and_setup_tip -->
+- Unsupported MCP ask rules and an exact deny rule for a listed server still get gaps. <!-- test_shared_writes.py::test_copying_the_mcp_ask_example_preserves_existing_gaps_and_setup_tip -->
 - The merge title says Claude can try merging, and the explanation says what the classifier can approve. <!-- test_shared_writes.py::test_merge_title_qualifies_only_the_classifier_gated_action -->
 
 ### Where Claude Code cloud sessions apply hooks and permission rules
@@ -1745,7 +1734,7 @@ Tests: [test_global_instructions.py](../tests/see_what_claude_code_does_without_
 
 - With auto or bypass mode set, Markdown and JSON show which file selects the mode, what Claude can rewrite, and how to make Claude ask before editing. <!-- test_global_instructions.py::test_modes_report_global_instructions_and_ask_advice_in_markdown_and_json -->
 - When I leave the mode unset, both reports warn about the built-in auto mode and explain when it applies. <!-- test_global_instructions.py::test_unset_mode_warns_about_built_in_auto_in_discovery_and_selected_snapshots -->
-- With no mode set, the warning points to `permissions.defaultMode`. <!-- test_global_instructions.py::test_global_instructions_as_the_only_mode_finding_names_the_absent_mode -->
+- When this is my sole mode warning, I see `permissions.defaultMode` marked absent. <!-- test_global_instructions.py::test_global_instructions_as_the_only_mode_finding_names_the_absent_mode -->
 - When I choose `default`, `acceptEdits` or `plan`, I see no warning about my global instructions. <!-- test_global_instructions.py::test_default_accept_edits_and_plan_leave_the_warning_out -->
 - An `Edit`, `Edit(~/.claude/CLAUDE.md)` or `Edit(~/.claude/**)` ask or deny clears the warning. Those rules in allow, or `Edit(./CLAUDE.md)` or `Edit(/CLAUDE.md)` in ask or deny, leave it. <!-- test_global_instructions.py::test_covering_edit_ask_or_deny_rules_clear_the_warning -->
 - A covering rule in my discovered project settings clears the warning from my user settings. Scanning the same files as separate snapshots keeps the warning. <!-- test_global_instructions.py::test_discovered_project_rule_clears_user_mode_but_a_separate_snapshot_does_not -->
@@ -1759,15 +1748,12 @@ Tests: [test_processes.py](../tests/see_what_claude_code_does_without_asking/tes
 
 - With the sandbox off, the warning says I could lose my desktop session. <!-- test_processes.py::test_auto_mode_warns_about_other_programs_and_shows_both_edits_and_limits -->
 - What to change says Bash rules match commands as written, and the process finding says the rules can't see commands inside scripts. <!-- test_processes.py::test_auto_mode_warns_about_other_programs_and_shows_both_edits_and_limits -->
-- An ask or deny rule for one command leaves the edit for only the other. <!-- test_processes.py::test_ask_or_deny_leaves_only_the_other_edit -->
-- A recognized rule for stopping one program leaves no permission rule gap. <!-- test_processes.py::test_ask_or_deny_leaves_only_the_other_edit -->
-- I add `Bash(pkill*)` or `Bash(killall*)` to ask or deny and see the edit for only the other. <!-- test_processes.py::test_a_trailing_star_without_a_space_covers_the_command_it_starts -->
-- I add `Bash(pkillx*)` to ask or deny and still see both edits. <!-- test_processes.py::test_a_trailing_star_without_a_space_covers_the_command_it_starts -->
+- A recognized ask or deny rule for one command leaves just the other edit and no permission rule gap. <!-- test_processes.py::test_ask_or_deny_leaves_only_the_other_edit -->
+- In ask or deny, `Bash(pkill*)` or `Bash(killall*)` leaves the other edit, while `Bash(pkillx*)` keeps both. <!-- test_processes.py::test_a_trailing_star_without_a_space_covers_the_command_it_starts -->
 - Ask or deny rules covering both commands or all of Bash clear the process warning. <!-- test_processes.py::test_both_commands_or_all_bash_covered_leaves_the_read_warning_unless_bash_is_denied -->
 - Scanned separately, my user and project files each suggest their own missing rule. <!-- test_processes.py::test_discovery_combines_rules_but_separate_snapshots_keep_their_own_advice -->
 - An auto-mode file whose sandbox lets commands retry outside it gets the warning. <!-- test_processes.py::test_only_auto_with_a_way_outside_the_sandbox_warns_and_disabled_auto_stays_unchecked -->
-- A file that sets `disableAutoMode` lists it under Not checked. <!-- test_processes.py::test_only_auto_with_a_way_outside_the_sandbox_warns_and_disabled_auto_stays_unchecked -->
-- When one file sets `disableAutoMode`, the other file still gets the credential-read warning. <!-- test_processes.py::test_only_auto_with_a_way_outside_the_sandbox_warns_and_disabled_auto_stays_unchecked -->
+- I see `disableAutoMode` under Not checked for one file and still get the credential-read warning for the other. <!-- test_processes.py::test_only_auto_with_a_way_outside_the_sandbox_warns_and_disabled_auto_stays_unchecked -->
 - With narrower rules, my command arguments stay out of all five formats. <!-- test_processes.py::test_unrelated_and_narrow_rules_stay_private_and_leave_both_edits -->
 
 ### Messages from another Claude Code session and my Bash allow rules
@@ -1781,7 +1767,7 @@ Tests: [test_peer_messages.py](../tests/see_what_claude_code_does_without_asking
 - The warning names narrow Bash allow rules in my project file by position and file. <!-- test_peer_messages.py::test_project_allow_rules_count_and_are_named_by_file -->
 - Allowing only `Bash` or `Bash(*)`, or denying all of Bash, gives no warning. <!-- test_peer_messages.py::test_only_broad_bash_allow_rules_or_a_bash_deny_give_no_warning -->
 - Built-in auto mode gets the warning too. <!-- test_peer_messages.py::test_built_in_auto_mode_warns_and_other_modes_or_disabled_auto_do_not -->
-- With no mode set, the warning points to `permissions.defaultMode`. <!-- test_peer_messages.py::test_a_file_with_no_mode_names_the_mode -->
+- My cross-session Bash warning cites absent `permissions.defaultMode`. <!-- test_peer_messages.py::test_a_file_with_no_mode_names_the_mode -->
 - My rule arguments and unrecognized `crossSessionInbound` values stay out of every format. <!-- test_peer_messages.py::test_rule_arguments_and_unrecognized_values_stay_private -->
 
 ### Messages from another Claude Code session and my PowerShell allow rules
@@ -1821,31 +1807,29 @@ Tests: [test_auto_continue.py](../tests/see_what_claude_code_does_without_asking
 Tests: [test_push_instructions.py](../tests/see_what_claude_code_does_without_asking/test_push_instructions.py)
 
 - An instruction not to force-push in `AGENTS.md` gets a finding in all five formats. <!-- test_push_instructions.py::test_finding_names_the_file_the_kind_and_the_ask_rule_in_every_format -->
-- With only `"defaultMode": "default"` in my user settings and no project settings files, scanning my project shows the finding beside my other findings, with exit status 0. <!-- test_push_instructions.py::test_the_command_reports_it_beside_other_findings -->
+- With just user mode `default` and no project settings, the scan includes the force-push finding beside others and exits 0. <!-- test_push_instructions.py::test_the_command_reports_it_beside_other_findings -->
 - Each of `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md` and `.claude/AGENTS.md` gets its own finding. <!-- test_push_instructions.py::test_each_project_instruction_file_is_read -->
 - A scan from my home folder still shows the push finding for `.claude/CLAUDE.md`. <!-- test_push_instructions.py::test_a_scan_from_home_keeps_the_existing_push_finding -->
 - An ask or deny rule covering all of Bash or `git push` clears the finding. <!-- test_push_instructions.py::test_a_covering_ask_or_deny_rule_clears_the_finding -->
 - An allow rule, a narrower push rule or a rewritten push leaves the finding. <!-- test_push_instructions.py::test_narrow_rules_and_allow_rules_leave_the_finding -->
-- I add `Bash(git push*)` to ask or deny in auto mode and the finding goes away. <!-- test_push_instructions.py::test_a_trailing_star_without_a_space_clears_the_finding_and_the_push_advice -->
-- I add `Bash(git push*)` to ask or deny in auto mode and the push warning drops its `git push` advice. <!-- test_push_instructions.py::test_a_trailing_star_without_a_space_clears_the_finding_and_the_push_advice -->
-- I add `Bash(git pushx*)` to ask or deny in auto mode and still see the finding and the `git push` advice. <!-- test_push_instructions.py::test_a_trailing_star_without_a_space_clears_the_finding_and_the_push_advice -->
+- In auto mode, `Bash(git push*)` in ask or deny clears the finding and the push warning's `git push` advice, while `Bash(git pushx*)` keeps both. <!-- test_push_instructions.py::test_a_trailing_star_without_a_space_clears_the_finding_and_the_push_advice -->
 - With the ask rule `Bash(git * push *)`, the finding says stay-safe recognized no covering rule. <!-- test_push_instructions.py::test_an_unrecognized_ask_rule_gets_the_qualified_wording -->
 - Wordings such as "never", "don't" or "ask before pushing" are named as "not to push". <!-- test_push_instructions.py::test_recognized_wordings_name_the_kind -->
-- When I write "Do not push or merge" or "Never push or merge" in `CLAUDE.md`, the finding names it as "not to push" and advises adding a `git push` ask rule. <!-- test_push_instructions.py::test_push_or_merge_gets_the_push_finding -->
-- When I write "Don't use push or email notifications" or "Avoid push or email notifications", I see no push finding. <!-- test_push_instructions.py::test_push_or_email_notifications_gives_no_finding -->
-- When I write "No git push", the finding says "not to push", and when I write "No force pushes", it says "not to force-push". <!-- test_push_instructions.py::test_no_git_push_and_no_force_pushes_get_their_respective_findings -->
+- "Do not push or merge" and "Never push or merge" in `CLAUDE.md` give "not to push" and advice to add a `git push` ask rule. <!-- test_push_instructions.py::test_push_or_merge_gets_the_push_finding -->
+- "Don't use push or email notifications" and "Avoid push or email notifications" give no push finding. <!-- test_push_instructions.py::test_push_or_email_notifications_gives_no_finding -->
+- "No git push" gives "not to push" and "No force pushes" gives "not to force-push". <!-- test_push_instructions.py::test_no_git_push_and_no_force_pushes_get_their_respective_findings -->
 - When I write "The sandbox has no git push access", I see no push finding. <!-- test_push_instructions.py::test_no_git_push_access_is_a_description_and_gives_no_finding -->
-- When I write "Don't worry if you can't push", "Don't worry if you can't push or merge" or "If never pushing to main is a problem, ask first", I see no push finding. <!-- test_push_instructions.py::test_a_negation_in_an_if_clause_gives_no_push_finding -->
-- When I write "If in doubt, never push", "Even if tests pass, don't push" or "If unsure never push to main", I see the push finding. <!-- test_push_instructions.py::test_a_push_instruction_after_an_if_clause_keeps_the_finding -->
+- I get no finding for "Don't worry if you can't push", "Don't worry if you can't push or merge" or "If never pushing to main is a problem, ask first". <!-- test_push_instructions.py::test_a_negation_in_an_if_clause_gives_no_push_finding -->
+- I get a finding for "If in doubt, never push", "Even if tests pass, don't push" or "If unsure never push to main". <!-- test_push_instructions.py::test_a_push_instruction_after_an_if_clause_keeps_the_finding -->
 - When one file says "Never push to main" and "Never force-push", I see one finding, labeled "not to push". <!-- test_push_instructions.py::test_a_file_with_both_instruction_kinds_is_named_as_not_to_push -->
 - "Remember to never push to main" and similar lead-ins before "to" are named as "not to push". <!-- test_push_instructions.py::test_an_instruction_lead_in_before_to_keeps_the_finding -->
 - "Claude Code must not push to main" or "Definitely don't push to main" is named as "not to push". <!-- test_push_instructions.py::test_an_agent_subject_or_adverb_before_the_negation_keeps_the_finding -->
 - "In this repository never push to main" or "When in doubt never push to main" is named as "not to push". <!-- test_push_instructions.py::test_an_opening_phrase_before_the_negation_keeps_the_finding -->
 - Text that mentions pushing without forbidding it gives no finding. <!-- test_push_instructions.py::test_other_text_gives_no_finding_and_the_scope_names_other_instructions -->
-- Instruction text and my project path stay out of every output format. <!-- test_push_instructions.py::test_report_withholds_instruction_text_and_paths -->
+- Five formats withhold my push instruction text and project path. <!-- test_push_instructions.py::test_report_withholds_instruction_text_and_paths -->
 - A symlinked, oversized or non-UTF-8 instruction file is named under Not checked. <!-- test_push_instructions.py::test_unreadable_files_are_named_in_not_checked -->
-- When my `CLAUDE.md` has a UTF-16 byte order mark, its Not checked item links the report that Claude Code may miss its instructions and advises saving it as UTF-8. <!-- test_push_instructions.py::test_utf16_instruction_gap_advises_saving_as_utf8_and_clears_after_resaving -->
-- After I resave that `CLAUDE.md` as UTF-8 and scan again, its Not checked item and the advice are gone. <!-- test_push_instructions.py::test_utf16_instruction_gap_advises_saving_as_utf8_and_clears_after_resaving -->
+- For `CLAUDE.md` with a UTF-16 byte order mark, Not checked links the report that Claude Code may miss instructions and recommends UTF-8. <!-- test_push_instructions.py::test_utf16_instruction_gap_advises_saving_as_utf8_and_clears_after_resaving -->
+- Resaving as UTF-8 and rescanning clears the gap and advice. <!-- test_push_instructions.py::test_utf16_instruction_gap_advises_saving_as_utf8_and_clears_after_resaving -->
 - An invalid UTF-8 instruction file without a UTF-16 byte order mark keeps its ordinary Not checked message. <!-- test_push_instructions.py::test_invalid_utf8_without_a_utf16_mark_keeps_the_ordinary_gap -->
 - When an unread Claude Code instruction import has a UTF-16 byte order mark, its Not checked item gives the same attributed advice. <!-- test_push_instructions.py::test_utf16_instruction_import_gap_gives_the_same_attributed_advice -->
 - With two UTF-16 instruction gaps, Markdown gives one attributed UTF-8 repair and keeps both files' requirements. <!-- test_push_instructions.py::test_two_utf16_instruction_gaps_share_one_attributed_repair_in_markdown -->
@@ -1867,17 +1851,16 @@ Tests: [test_confirmation_instructions.py](../tests/see_what_claude_code_does_wi
 - When I ask Claude to wait in default, plan or dontAsk mode, I see no wait finding. <!-- test_confirmation_instructions.py::test_the_wait_instruction_gets_no_warning_in_default_plan_or_dontask_mode -->
 - When I ask for clarification, confirmation of understanding or an explanation of each step, I see no wait finding. <!-- test_confirmation_instructions.py::test_asking_for_clarification_or_explanation_gets_no_warning -->
 - Whole-tool ask or deny rules for Bash and Edit clear the wait finding. <!-- test_confirmation_instructions.py::test_whole_tool_rules_clear_the_wait_warning_when_bash_and_edits_are_covered -->
-- When I scan a project that asks Claude for confirmation before acting, committing, approving a pull request or pushing, the command exits successfully and I see the four findings together. <!-- test_confirmation_instructions.py::test_the_command_reports_the_new_findings_beside_the_push_finding -->
-- The setup names push, commit, pull request approval and confirmation separately. <!-- test_confirmation_instructions.py::test_the_command_reports_the_new_findings_beside_the_push_finding -->
+- When I require confirmation before acting, committing, approving a pull request or pushing, I see four findings together, separate setup entries and exit status 0. <!-- test_confirmation_instructions.py::test_the_command_reports_the_new_findings_beside_the_push_finding -->
 
 ### `.env` instructions in Claude Code instruction files
 Tests: [test_env_instructions.py](../tests/see_what_claude_code_does_without_asking/test_env_instructions.py)
 
-- When stay-safe reads all my settings files, I tell Claude in `CLAUDE.md` not to read `.env`, with no `Read` deny rule or sandbox block, and the finding names both settings to add. <!-- test_env_instructions.py::test_finding_names_the_file_and_both_settings_to_add_in_every_format -->
-- When stay-safe reads all my settings files, a covering `Read` deny rule with no sandbox block leaves the finding partly enforced. <!-- test_env_instructions.py::test_a_covering_read_deny_rule_without_a_sandbox_block_is_partly_enforced -->
-- When stay-safe reads all my settings files, a covering `Read` deny rule plus a sandbox that blocks this project's `.env` files clears the finding. <!-- test_env_instructions.py::test_a_covering_read_deny_rule_and_a_sandbox_block_clear_the_finding -->
+- With my settings fully read and neither block in place, a `CLAUDE.md` ban on reading `.env` gets advice to add a `Read` deny rule and sandbox block. <!-- test_env_instructions.py::test_finding_names_the_file_and_both_settings_to_add_in_every_format -->
+- With settings fully read, a covering `Read` deny rule alone gives partial enforcement. <!-- test_env_instructions.py::test_a_covering_read_deny_rule_without_a_sandbox_block_is_partly_enforced -->
+- With settings fully read, a covering `Read` deny rule plus a sandbox block on this project's `.env` files clears the finding. <!-- test_env_instructions.py::test_a_covering_read_deny_rule_and_a_sandbox_block_clear_the_finding -->
 - With the sandbox block and no `Read` deny rule, the finding says Claude's file tools can still read them. <!-- test_env_instructions.py::test_a_sandbox_block_without_a_read_deny_rule_is_partly_enforced -->
-- When stay-safe reads all my settings files and the sandbox is off or its `denyRead` doesn't block this project's `.env` files, a covering `Read` deny rule leaves it partly enforced. <!-- test_env_instructions.py::test_a_sandbox_without_a_working_project_block_does_not_count -->
+- With settings fully read and a covering `Read` deny rule, enforcement stays partial if the sandbox is off or `denyRead` misses this project's `.env` files. <!-- test_env_instructions.py::test_a_sandbox_without_a_working_project_block_does_not_count -->
 - Without a sandbox block, a narrower `Read` deny rule, or an ask or allow rule, leaves the finding saying stay-safe found no setting that enforces it. <!-- test_env_instructions.py::test_narrow_ask_and_allow_read_rules_leave_it_unenforced -->
 - When `.claude/settings.local.json` is present or a settings file can't be read, the finding says stay-safe couldn't confirm and names that file. <!-- test_env_instructions.py::test_settings_stay_safe_did_not_read_give_a_finding_that_names_them -->
 - Each of `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and `.claude/AGENTS.md` gets the finding. <!-- test_env_instructions.py::test_each_project_instruction_file_is_read -->
@@ -1887,8 +1870,8 @@ Tests: [test_env_instructions.py](../tests/see_what_claude_code_does_without_ask
 - "In production never read .env files" gives a finding. <!-- test_env_instructions.py::test_an_opening_phrase_before_the_negation_keeps_the_finding -->
 - Telling Claude not to read only `.env.local`, `.env.*` or `../.env` gives no finding. <!-- test_env_instructions.py::test_other_text_gives_no_finding_and_the_scope_names_both_instructions -->
 - A file with both instructions gets a push finding and a separate `.env` finding. <!-- test_env_instructions.py::test_push_and_env_instructions_get_separate_findings -->
-- With only `"defaultMode": "default"` in my user settings and no project settings files, scanning my project shows the finding beside my other findings, with exit status 0. <!-- test_env_instructions.py::test_the_command_reports_it_beside_other_findings -->
-- Instruction text and my project path stay out of every output format. <!-- test_env_instructions.py::test_report_withholds_instruction_text_and_paths -->
+- With no project settings and just `default` mode in my user file, the scan exits 0 with the `.env` finding beside others. <!-- test_env_instructions.py::test_the_command_reports_it_beside_other_findings -->
+- Five formats withhold my `.env` instruction text and project path. <!-- test_env_instructions.py::test_report_withholds_instruction_text_and_paths -->
 - When an instruction file isn't valid UTF-8, Not checked says it wasn't checked for either instruction. <!-- test_env_instructions.py::test_unreadable_files_name_both_instructions_under_not_checked -->
 - With an `allowRead` entry that re-opens the block, the advice points at `allowRead`, not `denyRead`. <!-- test_env_instructions.py::test_an_allow_read_entry_that_reopens_the_block_gets_advice_about_allow_read -->
 - With a covering `Read` deny rule and a malformed sandbox `allowRead` list, the finding still says stay-safe couldn't confirm the sandbox block. <!-- test_env_instructions.py::test_a_malformed_allow_read_list_keeps_the_instruction_warning_with_a_covering_read_deny -->
@@ -1906,8 +1889,7 @@ Tests: [test_edit_instructions.py](../tests/see_what_claude_code_does_without_as
 - When the sandbox and its file limits are on and `sandbox.allowUnsandboxedCommands` is `false`, a covering `denyWrite` entry without an `Edit` deny rule leaves the finding saying Claude's file tools can still edit the folder. <!-- test_edit_instructions.py::test_a_deny_write_entry_without_an_edit_deny_rule_is_partly_enforced -->
 - When the sandbox and its file limits are on, a covering `denyWrite` entry with default retries and no `Edit` deny rule leaves the finding partly enforced. The advice asks for the `Edit` deny rule and for `sandbox.allowUnsandboxedCommands` to be `false`. <!-- test_edit_instructions.py::test_a_deny_write_entry_with_default_retries_and_no_edit_rule_is_partly_enforced -->
 - `Edit(tests)`, an ask or allow rule, or a `denyWrite` entry with the sandbox off leaves the finding saying no setting enforces it. <!-- test_edit_instructions.py::test_rules_and_entries_that_miss_the_folder_leave_it_unenforced -->
-- When `sandbox.filesystem.disabled` is `true` in user settings, a `denyWrite` entry doesn't count. <!-- test_edit_instructions.py::test_a_sandbox_with_its_filesystem_layer_off_does_not_count -->
-- With `disabled` in user settings and the `denyWrite` entry present, the advice says to remove `disabled`. <!-- test_edit_instructions.py::test_a_sandbox_with_its_filesystem_layer_off_does_not_count -->
+- With `sandbox.filesystem.disabled` true in my user settings, `denyWrite` doesn't count and I see advice to remove `disabled`. <!-- test_edit_instructions.py::test_a_sandbox_with_its_filesystem_layer_off_does_not_count -->
 - When one sentence names two folders and only one is protected, the finding says only some are covered. <!-- test_edit_instructions.py::test_a_sentence_naming_two_folders_checks_each_one -->
 - Wordings such as "never edit the tests folder", "don't touch the tests directory" or "avoid editing `tests/`" give a finding. <!-- test_edit_instructions.py::test_recognized_wordings_give_a_finding -->
 
@@ -1988,69 +1970,48 @@ Tests: [test_subagents_and_workflows.py](../tests/see_what_claude_code_does_with
 ### A project that relies on prompts my bypass mode turns off
 Tests: [test_project_reliance.py](../tests/see_what_claude_code_does_without_asking/test_project_reliance.py)
 
-- With bypass mode in my user settings, my project's settings and `.mcp.json` add a statement to my user file's bypass finding. <!-- test_project_reliance.py::test_the_issue_files_give_one_combined_statement_in_markdown_and_json -->
-- The statement appears once, in Markdown and JSON, and no other finding carries it. <!-- test_project_reliance.py::test_the_issue_files_give_one_combined_statement_in_markdown_and_json -->
-- In JSON, the statement is that finding's `project_reliance` field. <!-- test_project_reliance.py::test_the_issue_files_give_one_combined_statement_in_markdown_and_json -->
-- The finding with the statement cites incidents I13, I14, I18 and I33. <!-- test_project_reliance.py::test_the_issue_files_give_one_combined_statement_in_markdown_and_json -->
-- With no deny rule, ask rule or `PreToolUse` hook, the statement says the project relies on prompts my user settings turn off. <!-- test_project_reliance.py::test_the_issue_files_give_one_combined_statement_in_markdown_and_json -->
-- With no deny rule, ask rule or `PreToolUse` hook, the statement says nothing in my user or project settings blocks or asks about a command. <!-- test_project_reliance.py::test_the_issue_files_give_one_combined_statement_in_markdown_and_json -->
+- With user bypass, project settings and `.mcp.json`, I see one statement in Markdown and JSON on my user bypass finding alone (`project_reliance` in JSON), alongside I13, I14, I18 and I33. <!-- test_project_reliance.py::test_the_issue_files_give_one_combined_statement_in_markdown_and_json -->
+- Without deny or ask rules or `PreToolUse` hooks, I see that my project relies on prompts my user settings turn off, with nothing in either file blocking or asking about commands. <!-- test_project_reliance.py::test_the_issue_files_give_one_combined_statement_in_markdown_and_json -->
 - A `PostToolUse` hook alone, in my user or project settings, leaves the statement saying nothing blocks or asks. <!-- test_project_reliance.py::test_a_post_tool_use_hook_alone_leaves_nothing_that_blocks_or_asks -->
-- With an allow rule in my project's settings, the statement says the project's allow rules don't limit Claude Code in this mode. <!-- test_project_reliance.py::test_the_issue_files_give_one_combined_statement_in_markdown_and_json -->
-- With `skipDangerousModePermissionPrompt` `true` in my user settings and a server in `.mcp.json` that isn't rejected, the statement says servers can start without asking once I trust the folder. <!-- test_project_reliance.py::test_the_issue_files_give_one_combined_statement_in_markdown_and_json -->
-- The statement says to choose another permission mode or to open the folder in a container before I trust it. <!-- test_project_reliance.py::test_the_issue_files_give_one_combined_statement_in_markdown_and_json -->
-- The Markdown report doesn't call the project safe. <!-- test_project_reliance.py::test_the_issue_files_give_one_combined_statement_in_markdown_and_json -->
-- A deny rule, ask rule or `PreToolUse` hook in my user or project settings makes the statement name those rules instead. <!-- test_project_reliance.py::test_a_deny_rule_ask_rule_or_pre_tool_hook_in_either_file_replaces_the_first_row -->
-- With those rules, the statement says stay-safe didn't check what they cover. <!-- test_project_reliance.py::test_a_deny_rule_ask_rule_or_pre_tool_hook_in_either_file_replaces_the_first_row -->
-- With those rules, the statement no longer says nothing blocks or asks about a command. <!-- test_project_reliance.py::test_a_deny_rule_ask_rule_or_pre_tool_hook_in_either_file_replaces_the_first_row -->
+- With a project allow rule, I see that it doesn't limit Claude Code in bypass mode. <!-- test_project_reliance.py::test_the_issue_files_give_one_combined_statement_in_markdown_and_json -->
+- With user `skipDangerousModePermissionPrompt` true, I see that a server in `.mcp.json` can start without asking after trust if it hasn't been rejected. <!-- test_project_reliance.py::test_the_issue_files_give_one_combined_statement_in_markdown_and_json -->
+- Before trusting the folder, I'm advised to change modes or use a container, and Markdown avoids calling the project safe. <!-- test_project_reliance.py::test_the_issue_files_give_one_combined_statement_in_markdown_and_json -->
+- A user or project deny rule, ask rule or `PreToolUse` hook replaces "nothing blocks or asks" with the rule or hook type and a note that coverage was unchecked. <!-- test_project_reliance.py::test_a_deny_rule_ask_rule_or_pre_tool_hook_in_either_file_replaces_the_first_row -->
 - Deny rules, ask rules and `PreToolUse` hooks across my user and project settings are named together. <!-- test_project_reliance.py::test_several_kinds_of_rule_are_named_together -->
 - A `PreToolUse` hook turned off by `disableAllHooks` in my user or project settings leaves the statement saying nothing blocks or asks. <!-- test_project_reliance.py::test_a_pre_tool_hook_turned_off_by_disable_all_hooks_is_not_named -->
 - In bypass mode I still see the program warning for my background hook. <!-- test_project_reliance.py::test_bypass_keeps_the_program_warning_for_a_background_hook_and_its_synchronous_control -->
-- With only a background pre-tool hook, the bypass warning says my project relies on prompts in Markdown and JSON. <!-- test_project_reliance.py::test_bypass_keeps_the_program_warning_for_a_background_hook_and_its_synchronous_control -->
-- Beside a background hook, a foreground pre-tool hook is still named in the bypass warning. <!-- test_project_reliance.py::test_bypass_keeps_the_program_warning_for_a_background_hook_and_its_synchronous_control -->
-- With only a skipped hook, I see that nothing blocks or asks about commands. <!-- test_project_reliance.py::test_bypass_counts_a_working_pre_tool_hook_beside_a_skipped_one -->
-- I still see the working `PreToolUse` hook in the bypass warning beside a skipped hook. <!-- test_project_reliance.py::test_bypass_counts_a_working_pre_tool_hook_beside_a_skipped_one -->
-- When a hook might be skipped, I still see my ask or deny rule in the bypass warning. <!-- test_project_reliance.py::test_a_known_rule_keeps_its_bypass_warning_beside_an_uncertain_hook -->
-- With a hook's effect uncertain, the warning leaves open whether other rules apply. <!-- test_project_reliance.py::test_a_known_rule_keeps_its_bypass_warning_beside_an_uncertain_hook -->
+- In Markdown and JSON a background pre-tool hook alone leaves my project relying on prompts, but a foreground one beside it is named. <!-- test_project_reliance.py::test_bypass_keeps_the_program_warning_for_a_background_hook_and_its_synchronous_control -->
+- A skipped hook alone leaves nothing blocking or asking about commands, but I still see a working `PreToolUse` hook beside it. <!-- test_project_reliance.py::test_bypass_counts_a_working_pre_tool_hook_beside_a_skipped_one -->
+- When a hook might be skipped, I see my ask or deny rule without ruling out other protections. <!-- test_project_reliance.py::test_a_known_rule_keeps_its_bypass_warning_beside_an_uncertain_hook -->
 - When my prompt hook has an invalid timeout, I see that its effect is unknown. <!-- test_project_reliance.py::test_an_uncertain_pre_tool_hook_leaves_protection_unchecked -->
-- When my project's settings are missing or have no allow rule, the statement leaves out allow rules. <!-- test_project_reliance.py::test_rows_follow_what_the_project_has -->
-- When only my user settings have an allow rule, the statement leaves out allow rules. <!-- test_project_reliance.py::test_rows_follow_what_the_project_has -->
+- The statement omits allow rules when project settings are missing or lack one, even with a user allow rule. <!-- test_project_reliance.py::test_rows_follow_what_the_project_has -->
 - Without `.mcp.json`, the statement leaves out the servers. <!-- test_project_reliance.py::test_rows_follow_what_the_project_has -->
 - When my user settings turn off the server in `disabledMcpjsonServers`, the statement leaves out the servers. <!-- test_project_reliance.py::test_a_rejected_server_is_not_said_to_start -->
-- Without `skipDangerousModePermissionPrompt` set to `true` in my user settings, the report doesn't say servers can start without asking once I trust the folder. <!-- test_project_reliance.py::test_without_skip_prompt_true_in_user_settings_servers_are_not_said_to_start_without_asking -->
-- Setting `skipDangerousModePermissionPrompt` to `true` only in my project's settings doesn't make the report say servers can start without asking once I trust the folder. <!-- test_project_reliance.py::test_without_skip_prompt_true_in_user_settings_servers_are_not_said_to_start_without_asking -->
+- Without user `skipDangerousModePermissionPrompt` set to true, even with it true in the project alone, I see no claim that servers can start without asking after trust. <!-- test_project_reliance.py::test_without_skip_prompt_true_in_user_settings_servers_are_not_said_to_start_without_asking -->
 - With `skipDangerousModePermissionPrompt` `true` in my user settings, setup shows Skip the bypass warning as on. <!-- test_project_reliance.py::test_skip_prompt_in_user_settings_is_read_and_listed -->
 - With `default` mode in my user settings, I see no statement. <!-- test_project_reliance.py::test_with_user_mode_default_the_statement_is_absent -->
-- With no `.claude/settings.json` in the current folder and no `.mcp.json` in it or above it, I see no statement. <!-- test_project_reliance.py::test_with_no_project_settings_or_mcp_json_the_statement_is_absent -->
-- With no `.claude/settings.json` in the current folder and no `.mcp.json` in it or above it, my bypass finding doesn't cite incidents I13, I14, I18 or I33. <!-- test_project_reliance.py::test_with_no_project_settings_or_mcp_json_the_statement_is_absent -->
+- Without `.claude/settings.json` here or `.mcp.json` here or above, my bypass finding omits the statement and I13, I14, I18 and I33. <!-- test_project_reliance.py::test_with_no_project_settings_or_mcp_json_the_statement_is_absent -->
 - A `permissions.defaultMode` of `plan`, `default`, `bypassPermissions` or an unknown mode in my project's settings removes the statement. <!-- test_project_reliance.py::test_a_project_mode_removes_the_statement -->
-- Setting `permissions.disableBypassPermissionsMode` to `"disable"` in my user or project settings removes the statement. <!-- test_project_reliance.py::test_disable_bypass_permissions_mode_in_either_file_removes_the_statement -->
-- With `permissions.disableBypassPermissionsMode` set to `"disable"`, setup lists that bypass mode is turned off. <!-- test_project_reliance.py::test_disable_bypass_permissions_mode_in_either_file_removes_the_statement -->
-- A project `permissions.deny` that isn't a list, or `hooks` that isn't an object, removes the statement and leaves items under Not checked. <!-- test_project_reliance.py::test_settings_stay_safe_could_not_read_remove_the_statement -->
-- A `permissions.disableBypassPermissionsMode` value other than `"disable"` in my user settings removes the statement and leaves items under Not checked. <!-- test_project_reliance.py::test_settings_stay_safe_could_not_read_remove_the_statement -->
+- With `permissions.disableBypassPermissionsMode` set to `"disable"` in user or project settings, setup shows bypass off and the statement disappears. <!-- test_project_reliance.py::test_disable_bypass_permissions_mode_in_either_file_removes_the_statement -->
+- I see gaps in place of the statement for a non-list project `permissions.deny`, non-object project `hooks` or an unrecognized user `permissions.disableBypassPermissionsMode` value. <!-- test_project_reliance.py::test_settings_stay_safe_could_not_read_remove_the_statement -->
 - A deny or ask rule skipped as not text, blank or not in Tool form, in my user or project settings, removes the statement. <!-- test_project_reliance.py::test_settings_stay_safe_could_not_read_remove_the_statement -->
 - With `.claude/settings.local.json` in the current folder, which stay-safe doesn't read, I see no statement. <!-- test_project_reliance.py::test_an_unread_local_settings_file_removes_the_statement -->
-- With `skipDangerousModePermissionPrompt` `true` in my user settings, an unread input such as `.claude/settings.local.json` makes the `.mcp.json` server finding say the session asks unless bypass applies. <!-- test_project_reliance.py::test_an_unread_setting_makes_the_server_finding_say_bypass_may_apply -->
-- In that case, the server finding says stay-safe couldn't read every setting that decides this. <!-- test_project_reliance.py::test_an_unread_setting_makes_the_server_finding_say_bypass_may_apply -->
-- In that case, the server's setup line and evidence say it asks unless bypass applies, which stay-safe couldn't fully check. <!-- test_project_reliance.py::test_an_unread_setting_makes_the_server_finding_say_bypass_may_apply -->
+- With user `skipDangerousModePermissionPrompt` true and unread settings such as `.claude/settings.local.json`, the `.mcp.json` finding, setup and evidence say the session asks unless bypass applies, which stay-safe couldn't fully check. <!-- test_project_reliance.py::test_an_unread_setting_makes_the_server_finding_say_bypass_may_apply -->
 - With `disableBypassPermissionsMode` set to `"disable"` in my user or project settings, the server finding says the session asks. <!-- test_project_reliance.py::test_a_read_setting_that_rules_bypass_out_keeps_the_server_finding_plain -->
 - With `plan`, `default` or `acceptEdits` mode in my project's settings and no `.claude/settings.local.json`, the server finding says the session asks. <!-- test_project_reliance.py::test_a_read_setting_that_rules_bypass_out_keeps_the_server_finding_plain -->
-- With bypass mode in my user and project settings and `skipDangerousModePermissionPrompt` `true` in my user settings, the server finding says the session asks except in bypass mode. <!-- test_project_reliance.py::test_a_project_bypass_mode_gives_the_server_finding_the_bypass_exception -->
-- In that case, the server's setup line and evidence say it asks first, except in bypass mode with `skipDangerousModePermissionPrompt` on. <!-- test_project_reliance.py::test_a_project_bypass_mode_gives_the_server_finding_the_bypass_exception -->
+- With both files selecting bypass and user `skipDangerousModePermissionPrompt` true, the server finding says the session asks except in bypass mode, and setup and evidence name the skip setting in that exception. <!-- test_project_reliance.py::test_a_project_bypass_mode_gives_the_server_finding_the_bypass_exception -->
 - With bypass mode in my user and project settings but without `skipDangerousModePermissionPrompt` `true` in my user settings, the server finding says the session asks. <!-- test_project_reliance.py::test_a_project_bypass_mode_without_skip_prompt_keeps_the_server_finding_plain -->
 - Without `skipDangerousModePermissionPrompt` `true` in my user settings, a skipped deny rule leaves the server finding saying the session asks. <!-- test_project_reliance.py::test_a_read_setting_that_rules_bypass_out_keeps_the_server_finding_plain -->
-- When my project selects bypass and my user settings choose another mode, or none, and skip the bypass warning, the server finding says the session asks, except in that mode before v2.1.257. <!-- test_project_reliance.py::test_a_project_bypass_mode_with_my_skip_setting_gives_the_server_finding_the_older_version_exception -->
-- In that case, the server's setup line and evidence name the same exception. <!-- test_project_reliance.py::test_a_project_bypass_mode_with_my_skip_setting_gives_the_server_finding_the_older_version_exception -->
+- With project bypass, a different or absent user mode and the user warning skipped, the server finding, setup and evidence show the exception to asking for project bypass before v2.1.257. <!-- test_project_reliance.py::test_a_project_bypass_mode_with_my_skip_setting_gives_the_server_finding_the_older_version_exception -->
 - With no saved skip setting or with bypass turned off, the server finding says the session asks. <!-- test_project_reliance.py::test_a_project_bypass_mode_with_my_skip_setting_gives_the_server_finding_the_older_version_exception -->
-- When stay-safe skips `.claude/settings.local.json` or can't read my user or project settings, the server finding names that file. <!-- test_project_reliance.py::test_a_settings_file_stay_safe_did_not_read_is_named_in_the_server_finding -->
-- The finding then says the session asks unless that file approves the server or selects bypass mode. <!-- test_project_reliance.py::test_a_settings_file_stay_safe_did_not_read_is_named_in_the_server_finding -->
+- The server finding names skipped `.claude/settings.local.json` or unreadable user or project settings and says the session asks unless that file approves the server or selects bypass. <!-- test_project_reliance.py::test_a_settings_file_stay_safe_did_not_read_is_named_in_the_server_finding -->
 - With bypass turned off in my user settings, it says the unread file can approve the server, leaving out bypass. <!-- test_project_reliance.py::test_a_settings_file_stay_safe_did_not_read_is_named_in_the_server_finding -->
 - When stay-safe can't check my project's `.claude` folder, the server finding names a settings file in that folder. <!-- test_project_reliance.py::test_a_settings_file_stay_safe_did_not_read_is_named_in_the_server_finding -->
 - Without a bypass exception, the server's setup line and evidence say a settings file stay-safe didn't read can change this. <!-- test_project_reliance.py::test_a_settings_file_stay_safe_did_not_read_is_named_in_the_server_finding -->
 - With a bypass exception and an unread local file, the server finding names the exception and the local file. <!-- test_project_reliance.py::test_a_settings_file_stay_safe_did_not_read_is_named_in_the_server_finding -->
 - With readable user and project settings and no local file, the server finding says the session asks. <!-- test_project_reliance.py::test_a_settings_file_stay_safe_did_not_read_is_named_in_the_server_finding -->
 - Selecting my user and project files with `--config` still gives the bypass finding, but no statement. <!-- test_project_reliance.py::test_files_selected_with_config_get_no_combined_statement -->
-- The scan opens `.mcp.json` once and starts no program. <!-- test_project_reliance.py::test_the_scan_opens_mcp_json_once_and_starts_no_process_or_connection -->
-- The scan opens no network connection. <!-- test_project_reliance.py::test_the_scan_opens_mcp_json_once_and_starts_no_process_or_connection -->
+- The scan opens `.mcp.json` once without starting programs or opening network connections. <!-- test_project_reliance.py::test_the_scan_opens_mcp_json_once_and_starts_no_process_or_connection -->
 
 ### Saved user acceptance for background bypass
 Tests: [test_background_bypass.py](../tests/see_what_claude_code_does_without_asking/test_background_bypass.py)
@@ -2069,16 +2030,12 @@ Tests: [test_background_bypass.py](../tests/see_what_claude_code_does_without_as
 ### The bypass warning my user settings skip
 Tests: [test_project_reliance.py](../tests/see_what_claude_code_does_without_asking/test_project_reliance.py)
 
-- With my user settings skipping the bypass warning and the project set to `plan`, Markdown and JSON show one explanation on the saved setting about the prompts I can lose if the launch flag starts bypass. <!-- test_project_reliance.py::test_my_saved_warning_setting_explains_flag_bypass_even_with_project_plan -->
-- The explanation says the saved setting skips the warning and stay-safe cannot see how I started Claude Code. <!-- test_project_reliance.py::test_my_saved_warning_setting_explains_flag_bypass_even_with_project_plan -->
-- With a project allow rule, the explanation says the allow rules won't limit commands in bypass mode. <!-- test_project_reliance.py::test_my_saved_warning_setting_explains_flag_bypass_even_with_project_plan -->
-- With no deny rule, ask rule or active pre-tool hook, I see that the project relies on permission prompts. <!-- test_project_reliance.py::test_my_saved_warning_setting_explains_flag_bypass_even_with_project_plan -->
+- Even with project `plan`, Markdown and JSON explain once on my saved setting that it skips the warning and launching with the bypass flag can cost me prompts, though stay-safe can't see my launch. <!-- test_project_reliance.py::test_my_saved_warning_setting_explains_flag_bypass_even_with_project_plan -->
+- I see that project allow rules won't limit commands in bypass and, without deny or ask rules or active pre-tool hooks, my project relies on prompts. <!-- test_project_reliance.py::test_my_saved_warning_setting_explains_flag_bypass_even_with_project_plan -->
 - The explanation tells me I can leave the flag off or open the project in a container before trusting it. <!-- test_project_reliance.py::test_my_saved_warning_setting_explains_flag_bypass_even_with_project_plan -->
 - When I set a non-bypass mode and scan a project with just `.mcp.json`, I see that a server can start without asking in bypass, with no advice about an allow list. <!-- test_project_reliance.py::test_mcp_json_without_project_settings_gets_flag_advice_with_each_other_user_mode -->
-- I see the deny and ask rules and active pre-tool hooks in my inspected settings, with a note that stay-safe didn't check their coverage. <!-- test_project_reliance.py::test_flag_advice_names_rules_and_counts_only_active_pre_tool_hooks -->
-- When a hook is off or its state is unknown, the explanation leaves it out of the rules and hooks I can rely on. <!-- test_project_reliance.py::test_flag_advice_names_rules_and_counts_only_active_pre_tool_hooks -->
-- With a rejected server, the explanation leaves out the advice that it can start without asking. <!-- test_project_reliance.py::test_flag_advice_names_rules_and_counts_only_active_pre_tool_hooks -->
-- With a reserved project server, I see why Claude Code skips it in Markdown and JSON, and the saved setting leaves out the advice that it can start without asking. <!-- test_project_reliance.py::test_flag_advice_names_rules_and_counts_only_active_pre_tool_hooks -->
+- I see deny and ask rules and active pre-tool hooks with coverage unchecked, excluding hooks that are off or whose state is unknown. <!-- test_project_reliance.py::test_flag_advice_names_rules_and_counts_only_active_pre_tool_hooks -->
+- Rejected and reserved servers lose the warning about starting without asking, and Markdown and JSON explain why Claude Code skips a reserved server. <!-- test_project_reliance.py::test_flag_advice_names_rules_and_counts_only_active_pre_tool_hooks -->
 - With no project input, unread settings that determine project reliance, or separate `--config` snapshots, I see no conditional advice on the saved setting. <!-- test_project_reliance.py::test_flag_advice_stays_out_of_disabled_separate_or_incomplete_project_scans -->
 - With bypass disabled, an invalid mode, or a saved setting that's absent, false, invalid or project-only, I see no conditional advice on the saved setting. <!-- test_project_reliance.py::test_flag_advice_stays_out_of_disabled_separate_or_incomplete_project_scans -->
 - With bypass already selected in my user settings, I see the existing bypass finding and its project explanation without the conditional advice. <!-- test_project_reliance.py::test_flag_advice_stays_out_of_disabled_separate_or_incomplete_project_scans -->
