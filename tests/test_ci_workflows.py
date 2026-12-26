@@ -1,3 +1,4 @@
+from functools import partial
 import json
 from pathlib import Path
 import re
@@ -51,13 +52,16 @@ class WorkflowTests(unittest.TestCase):
         for filename in ("open-codex-cases.yml", "report-size.yml", "incidents.yml"):
             self.assertIn("merge_group", workflow(filename), filename)
 
-    # Why: #1447
+    # Why: #1447, #1488
     def test_full_main_run_keeps_nine_reports_and_all_platform_checks(self):
         source = workflow("checks.yml")
         self.assertEqual(job_ids(source), {
             "test", "real-subprocess", "windows-readers", "cited-tests",
             "fixture-parity", "old-python", "python-recovery", "track-failures",
         })
+        windows = source.split("\n  windows-readers:\n", 1)[1]
+        windows = re.split(r"(?m)^  [\w-]+:", windows, maxsplit=1)[0]
+        self.assertNotRegex(windows, r"(?m)^    if *:")
         triggers = source.partition("\non:\n")[2].partition("\npermissions:")[0]
         self.assertRegex(triggers, r"(?m)^  schedule:$")
         self.assertRegex(triggers, r"(?m)^  workflow_dispatch:$")
@@ -76,7 +80,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("Track workflow failures on main", arm64)
         self.assertIn("github.ref == 'refs/heads/main'", arm64)
 
-    # Why: #1447
+    # Why: #1447, #1488
     def test_linux_shards_partition_every_collected_item_once(self):
         collection = list(range(7))
         shards = []
@@ -85,6 +89,8 @@ class WorkflowTests(unittest.TestCase):
             config.getoption.return_value = shard
             items = collection.copy()
             pytest_collection_modifyitems(config, items)
+            removed = [item for item in collection if item not in items]
+            config.hook.pytest_deselected.assert_called_once_with(items=removed)
             shards.append(items)
         self.assertCountEqual(shards[0] + shards[1], collection)
 
@@ -165,28 +171,24 @@ class WorkflowTests(unittest.TestCase):
     # Why: #1447
     def test_each_main_workflow_tracks_current_failures_and_ignores_stale_runs(self):
         helper = tracker.MacosMainIssueTests()
-        run_path = runpy.run_path
 
         for name, job, platform, title in (
             ("Checks", "windows-readers", "windows-latest", "Checks fail on main"),
             ("Daily arm64 Mac", "arm64 Mac tests", "macos-latest", "Daily arm64 Mac fails on main"),
         ):
-            def run_with_workflow(*args, **kwargs):
-                with patch.dict("os.environ", {"TRACK_WORKFLOW": name}):
-                    return run_path(*args, **kwargs)
-
-            with self.subTest(workflow=name), patch("runpy.run_path", side_effect=run_with_workflow):
+            updates = partial(helper.updates, workflow=name)
+            with self.subTest(workflow=name):
                 failures = [recorded_job(job, "failure", platform)]
-                writes = helper.updates(failures, [[]])
+                writes = updates(failures, [[]])
                 self.assertEqual(len(writes), 1)
                 [(method, endpoint, fields)] = writes
                 self.assertEqual((method, endpoint, fields["title"]), ("POST", ISSUES, title))
                 for value in (SHA, RUN_URL, job):
                     self.assertIn(value, fields["body"])
                 issue = {"number": 321, "title": title}
-                [(method, endpoint, _)] = helper.updates(failures, [[issue]])
+                [(method, endpoint, _)] = updates(failures, [[issue]])
                 self.assertEqual((method, endpoint), ("POST", ISSUES + "/321/comments"))
-                self.assertEqual(helper.updates(failures, [[issue]], head=NEWER_SHA), [])
+                self.assertEqual(updates(failures, [[issue]], head=NEWER_SHA), [])
                 green = [{**failures[0], "conclusion": "success"}]
-                self.assertEqual(helper.updates(green, [[issue]], head=NEWER_SHA), [])
-                self.assertEqual(helper.updates(green, [[issue]])[-1], ("PATCH", ISSUES + "/321", {"state": "closed"}))
+                self.assertEqual(updates(green, [[issue]], head=NEWER_SHA), [])
+                self.assertEqual(updates(green, [[issue]])[-1], ("PATCH", ISSUES + "/321", {"state": "closed"}))

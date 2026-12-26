@@ -3,7 +3,6 @@ import os
 import subprocess
 
 
-TITLE = "macOS Checks fail on main"
 TRACKER_JOB = "Track workflow failures on main"
 WORKFLOW_TITLES = {
     "Checks": "Checks fail on main",
@@ -37,15 +36,9 @@ def main():
     repository_url = f"{os.environ['GITHUB_SERVER_URL']}/{repository}"
     run_url = f"{repository_url}/actions/runs/{run_id}"
 
-    workflow = os.environ.get("TRACK_WORKFLOW")
-    jobs = list(run_jobs(repo, run_id))
-    if workflow is None:
-        jobs = [job for job in jobs if any(label.startswith("macos-") for label in job["labels"])]
-        title, scope, run_name = TITLE, "macOS", "Checks"
-    else:
-        jobs = [job for job in jobs if job["name"] != TRACKER_JOB]
-        title, scope, run_name = WORKFLOW_TITLES[workflow], workflow, workflow
-
+    workflow = os.environ["TRACK_WORKFLOW"]
+    title = WORKFLOW_TITLES[workflow]
+    jobs = [job for job in run_jobs(repo, run_id) if job["name"] != TRACKER_JOB]
     failed = [job["name"] for job in jobs if job["conclusion"] in ("failure", "timed_out")]
     green = bool(jobs) and all(job["conclusion"] == "success" for job in jobs)
     if not failed and not green:
@@ -57,7 +50,7 @@ def main():
     )
     head = main_ref.stdout.split()[0]
     if head != commit:
-        print(f"Skipped {scope} tracking issue update for {commit}: main is now at {head}.")
+        print(f"Skipped {workflow} tracking issue update for {commit}: main is now at {head}.")
         return
 
     issues = f"{repo}/issues"
@@ -69,13 +62,13 @@ def main():
     )
     if failed:
         job_list = "\n".join(f"- {name}" for name in failed)
-        body = f"{scope} jobs failed at `{commit}` in this [{run_name} run]({run_url}).\n\n{job_list}"
+        body = f"{workflow} jobs failed at `{commit}` in this [{workflow} run]({run_url}).\n\n{job_list}"
         if number is None:
             write_issue("POST", issues, title=title, body=body)
         else:
             write_issue("POST", f"{issues}/{number}/comments", body=body)
     elif number is not None:
-        body = f"All {scope} jobs passed at `{commit}` in this [{run_name} run]({run_url})."
+        body = f"All {workflow} jobs passed at `{commit}` in this [{workflow} run]({run_url})."
         write_issue("POST", f"{issues}/{number}/comments", body=body)
         write_issue("PATCH", f"{issues}/{number}", state="closed")
 
