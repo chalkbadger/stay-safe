@@ -929,8 +929,7 @@ Tests: [test_workspace_trust.py](../tests/understand_inspection_limits/test_work
 ### Claude Code settings with an invalid cleanup period
 Tests: [test_claude_cleanup_period.py](../tests/understand_inspection_limits/test_claude_cleanup_period.py)
 
-- When my `cleanupPeriodDays` value isn't a number, Markdown and JSON name the file and setting that can prevent Claude Code from loading its hooks and permission rules. <!-- test_claude_cleanup_period.py::test_cleanup_period_qualifies_the_hook_in_its_own_file -->
-- My hook stays visible in both reports with a note that its file may not load. <!-- test_claude_cleanup_period.py::test_cleanup_period_qualifies_the_hook_in_its_own_file -->
+- With non-numeric `cleanupPeriodDays`, Markdown and JSON name the file and setting that could prevent hooks and permission rules from loading and keep the hook finding with a note that Claude Code may not load its file. <!-- test_claude_cleanup_period.py::test_cleanup_period_qualifies_the_hook_in_its_own_file -->
 - When my HTTP hook's file has a non-numeric cleanup period, its network finding carries the file-loading note in Markdown and JSON. <!-- test_claude_cleanup_period.py::test_cleanup_period_qualifies_the_http_hook_in_its_own_file -->
 - The finding about the default sandbox state stays unqualified when the same file has an invalid cleanup period. <!-- test_claude_cleanup_period.py::test_cleanup_period_leaves_default_based_findings_unqualified -->
 - With a numeric cleanup period, both reports leave the hook finding unqualified, including when a different file has an invalid cleanup period. <!-- test_claude_cleanup_period.py::test_cleanup_period_qualifies_the_hook_in_its_own_file -->
@@ -983,6 +982,16 @@ Tests: [test_claude_launcher.py](../tests/understand_inspection_limits/test_clau
 - When discovery cannot read my release, I see one version request naming the unresolved mode and sandbox checks. <!-- test_claude_launcher.py::test_one_version_request_names_the_unresolved_mode_and_sandbox_checks -->
 - When discovery reads my release, the sandbox advice for my auto setting keeps the override check without asking for my version again. <!-- test_claude_launcher.py::test_known_release_keeps_sandbox_approval_and_peer_advice_free_of_version_requests -->
 
+### Recovery in Claude Code and Codex startup notices
+Tests: [test_claude_plugin_startup.py](../tests/understand_inspection_limits/test_claude_plugin_startup.py), [test_codex_plugin_startup.py](../tests/understand_inspection_limits/test_codex_plugin_startup.py)
+
+- After a failed or unusable download, Claude Code shows "Public data check incomplete". <!-- test_claude_plugin_startup.py::test_startup_says_when_public_data_is_missing_or_unusable -->
+- After a failed or unusable download, Codex also shows "Public data check incomplete", even alongside a local scan gap. <!-- test_codex_plugin_startup.py::test_startup_keeps_local_and_public_gaps_visible_and_omits_rejected_warnings -->
+- With empty scanner output, Claude Code says "Could not read the scanner report". <!-- test_claude_plugin_startup.py::test_startup_shows_recovery_when_scanner_output_is_unusable -->
+- Codex reports the same read error. <!-- test_codex_plugin_startup.py::test_startup_shows_recovery_when_scanner_output_is_unusable -->
+- If the scanner rejects the startup option, Claude Code gives the install or update command. <!-- test_claude_plugin_startup.py::test_startup_shows_the_update_command_when_the_scanner_rejects_the_option -->
+- Codex gives the same command, `pipx install --force stay-safe`. <!-- test_codex_plugin_startup.py::test_startup_shows_the_update_command_when_the_scanner_rejects_the_option -->
+
 ### What the Claude Code startup notice shows
 Tests: [test_claude_plugin_startup.py](../tests/understand_inspection_limits/test_claude_plugin_startup.py)
 
@@ -991,10 +1000,7 @@ Tests: [test_claude_plugin_startup.py](../tests/understand_inspection_limits/tes
 - A matching public warning appears with the publication date, and partial local coverage stays visible. <!-- test_claude_plugin_startup.py::test_startup_shows_the_affected_public_warning_before_an_inspection_gap -->
 - A pin outside the warning's affected releases gets no public warning. <!-- test_claude_plugin_startup.py::test_startup_leaves_an_unaffected_pin_without_a_public_warning -->
 - The title of a public warning ends before the rest of the notice. <!-- test_claude_plugin_startup.py::test_startup_ends_the_public_warning_title_before_the_next_sentence -->
-- A failed or unusable download leaves the public data check visibly incomplete. <!-- test_claude_plugin_startup.py::test_startup_says_when_public_data_is_missing_or_unusable -->
 - An unavailable scanner or a scan that times out yields a recovery notice and lets startup continue. <!-- test_claude_plugin_startup.py::test_startup_continues_when_the_scanner_is_unavailable_or_times_out -->
-- When the scanner returns empty output, I see a notice that its report could not be read. <!-- test_claude_plugin_startup.py::test_startup_shows_recovery_when_scanner_output_is_unusable -->
-- When the scanner rejects the startup option, the notice gives me the install or update command. <!-- test_claude_plugin_startup.py::test_startup_shows_the_update_command_when_the_scanner_rejects_the_option -->
 
 ### What the Codex startup notice shows
 Tests: [test_codex_plugin_startup.py](../tests/understand_inspection_limits/test_codex_plugin_startup.py)
@@ -1002,11 +1008,8 @@ Tests: [test_codex_plugin_startup.py](../tests/understand_inspection_limits/test
 - The startup notice summarizes the first finding in the Codex JSON report. <!-- test_codex_plugin_startup.py::test_startup_summarizes_the_same_first_finding_as_the_cli -->
 - When my Codex hooks file contains malformed JSON, the startup notice shows the first finding followed by `Local scan incomplete.` <!-- test_codex_plugin_startup.py::test_startup_keeps_the_first_finding_when_the_local_scan_is_incomplete -->
 - A matching public warning leads the notice. I see the incomplete local scan and publication date while the server name, raw arguments and credentials stay private. <!-- test_codex_plugin_startup.py::test_startup_puts_the_affected_warning_before_ordinary_findings_and_shows_the_data_date -->
-- A failed or unusable download leaves the public data check visibly incomplete. <!-- test_codex_plugin_startup.py::test_startup_keeps_local_and_public_gaps_visible_and_omits_rejected_warnings -->
 - A fixed or unpinned server gets no public warning in the notice. <!-- test_codex_plugin_startup.py::test_startup_does_not_alert_for_a_fixed_or_unpinned_server -->
 - A missing, timed-out or failed scanner yields a short notice while startup continues. <!-- test_codex_plugin_startup.py::test_startup_continues_when_the_scanner_is_missing_times_out_or_fails -->
-- When the scanner returns empty output, I see a notice that its report could not be read. <!-- test_codex_plugin_startup.py::test_startup_shows_recovery_when_scanner_output_is_unusable -->
-- When the scanner rejects the startup option, the notice gives me the install or update command. <!-- test_codex_plugin_startup.py::test_startup_shows_the_update_command_when_the_scanner_rejects_the_option -->
 
 ### Claude Code system policy inspection limits
 Tests: [test_claude_managed_settings.py](../tests/understand_inspection_limits/test_claude_managed_settings.py), [test_claude_managed_policy_access.py](../tests/understand_inspection_limits/test_claude_managed_policy_access.py)
@@ -1015,10 +1018,8 @@ Tests: [test_claude_managed_settings.py](../tests/understand_inspection_limits/t
 - When my system file or its switch cannot be read as supported input, I see the reason and exit status 2. <!-- test_claude_managed_settings.py::test_unusable_system_file_and_invalid_value_are_inspection_gaps -->
 - When a symbolic link leads outside the system folder, I see a gap and no policy from its target. <!-- test_claude_managed_settings.py::test_system_settings_links_do_not_supply_policy -->
 - When a system policy file is a symbolic link, I see an inspection gap and status 2. <!-- test_claude_managed_policy_access.py::test_file_links_keep_the_gap_and_warn_only_when_the_text_does_not_stay_inside -->
-- When a policy file's link text stays inside the system folder, I see its inspection gap without an access warning. <!-- test_claude_managed_policy_access.py::test_file_links_keep_the_gap_and_warn_only_when_the_text_does_not_stay_inside -->
-- When a policy file's symbolic link points outside the system folder or its text leaves the destination uncertain, I see a warning naming the link. <!-- test_claude_managed_policy_access.py::test_file_links_keep_the_gap_and_warn_only_when_the_text_does_not_stay_inside -->
-- When Linux reports the default overflow ID as the owner or group of system policy paths, I see one ownership gap and status 2. <!-- test_claude_managed_policy_access.py::test_linux_overflow_ids_leave_one_ownership_gap_and_keep_the_other_write_warning -->
-- When Linux reports the default overflow ID for an other-writable policy folder, I still see the mode warning. <!-- test_claude_managed_policy_access.py::test_linux_overflow_ids_leave_one_ownership_gap_and_keep_the_other_write_warning -->
+- A system policy symlink gets an access warning naming it if the link text points outside the system folder or leaves the destination uncertain, and none if it stays inside. <!-- test_claude_managed_policy_access.py::test_file_links_keep_the_gap_and_warn_only_when_the_text_does_not_stay_inside -->
+- On Linux, a default overflow owner or group ID on system policy paths gives one ownership gap and status 2 without hiding the mode warning for an other-writable policy folder. <!-- test_claude_managed_policy_access.py::test_linux_overflow_ids_leave_one_ownership_gap_and_keep_the_other_write_warning -->
 - When a local policy document or drop-in folder can't be read, I see its inspection gap and exit status 2. <!-- test_claude_managed_settings.py::test_unusable_ranked_documents_give_gaps_and_qualify_source_selection -->
 - When an unreadable source could change the local policy choice, I see that stay-safe can't determine which source Claude Code uses. <!-- test_claude_managed_settings.py::test_unusable_ranked_documents_give_gaps_and_qualify_source_selection -->
 - When optional local policy documents are absent, the report has no policy inventory or inspection gap, and the JSON scope and full scope guide explain the limits. <!-- test_claude_managed_settings.py::test_missing_ranked_sources_have_no_gap_and_scope_names_policy_limits -->
@@ -1053,26 +1054,21 @@ Tests: [test_claude_sandbox_gaps.py](../tests/understand_inspection_limits/test_
 
 - With my sandbox on and a configured exclusion, I still see the warning and Not checked tells me to review which commands match the patterns. <!-- test_claude_sandbox_gaps.py::test_configured_exclusions_warn_and_leave_command_matching_unchecked -->
 - When I empty the exclusion list, the warning and matching gap clear while unsupported network settings keep their gap. <!-- test_claude_sandbox_gaps.py::test_configured_exclusions_warn_and_leave_command_matching_unchecked -->
-- When I give `sandbox.filesystem` a non-object value, Not checked names the field and withholds its value. <!-- test_claude_sandbox_gaps.py::test_malformed_filesystem_and_malformed_write_list_name_the_field_to_fix -->
-- When I give `allowWrite` a non-list value inside a filesystem object, Not checked names `sandbox.filesystem.allowWrite` and withholds its value. <!-- test_claude_sandbox_gaps.py::test_malformed_filesystem_and_malformed_write_list_name_the_field_to_fix -->
+- For a non-object `sandbox.filesystem` or a non-list `sandbox.filesystem.allowWrite`, Not checked names the offending field and withholds its value. <!-- test_claude_sandbox_gaps.py::test_malformed_filesystem_and_malformed_write_list_name_the_field_to_fix -->
 - When I give `sandbox.credentials.files` a non-list value, Not checked names the field and withholds its value. <!-- test_claude_sandbox_gaps.py::test_non_list_credential_files_name_the_field_to_fix -->
 - When I configure `sandbox.credentials.envVars`, the report still marks other sandbox settings unchecked. <!-- test_claude_sandbox_gaps.py::test_credential_env_vars_still_leave_an_inspection_gap -->
 - A selected file whose only filesystem setting is a valid `denyRead` list exits 0 when there are no other gaps. <!-- test_claude_sandbox_gaps.py::test_selected_deny_read_is_covered_and_other_filesystem_fields_still_leave_a_gap -->
-- When I add an unsupported filesystem setting beside `denyRead`, Not checked still identifies other sandbox settings. <!-- test_claude_sandbox_gaps.py::test_selected_deny_read_is_covered_and_other_filesystem_fields_still_leave_a_gap -->
-- When my `denyRead` list contains a non-text entry, I still see the "Not checked: other `sandbox` settings" item. <!-- test_claude_sandbox_gaps.py::test_selected_deny_read_is_covered_and_other_filesystem_fields_still_leave_a_gap -->
+- An unsupported filesystem setting beside `denyRead` or a non-text entry in its list leaves "Not checked: other `sandbox` settings" visible. <!-- test_claude_sandbox_gaps.py::test_selected_deny_read_is_covered_and_other_filesystem_fields_still_leave_a_gap -->
 - When my `denyRead` value is a non-list and there are no unsupported sandbox settings, the "Not checked: other `sandbox` settings" item is absent. <!-- test_claude_sandbox_gaps.py::test_selected_deny_read_is_covered_and_other_filesystem_fields_still_leave_a_gap -->
 
 ### Exit status and the last stderr line
 Tests: [test_status.py](../tests/understand_inspection_limits/test_status.py)
 
-- With `--fail-on-findings`, I see a separate Claude Code start-up flag and zero findings, and the scan exits 0. <!-- test_status.py::test_fail_on_findings_ignores_startup_flags_but_counts_live_bypass -->
-- When Claude Code also reports live bypass mode, I see one finding and the scan exits 3. <!-- test_status.py::test_fail_on_findings_ignores_startup_flags_but_counts_live_bypass -->
+- With `--fail-on-findings`, a separate Claude Code start-up flag alone gives zero findings and exit 0, rising to one finding and exit 3 if Claude Code also reports live bypass mode. <!-- test_status.py::test_fail_on_findings_ignores_startup_flags_but_counts_live_bypass -->
 - With `--fail-on-findings`, a Codex finding gives exit status 3 even when the Claude Code report that follows is clean. <!-- test_status.py::test_fail_on_findings_counts_codex_when_claude_code_is_clean -->
-- With `--fail-on-findings`, a Claude Code file with a configured SSH command exits 3. <!-- test_status.py::test_fail_on_findings_clears_after_removing_the_command -->
-- With the option still on, removing that command leaves a clean file and the scan exits 0. <!-- test_status.py::test_fail_on_findings_clears_after_removing_the_command -->
+- With `--fail-on-findings`, a Claude Code file with a configured SSH command exits 3, then 0 when removing it leaves the file clean. <!-- test_status.py::test_fail_on_findings_clears_after_removing_the_command -->
 - With `--fail-on-findings`, an unchecked Claude Code setting without findings gives exit status 2. <!-- test_status.py::test_fail_on_findings_clears_after_removing_the_command -->
-- With `--fail-on-findings`, a Codex finding gives exit status 3 even with a config problem and an unchecked setting. <!-- test_status.py::test_fail_on_findings_keeps_the_gap_counts_and_report -->
-- At exit status 3, the last stderr line still counts the config problem and the unchecked setting separately. <!-- test_status.py::test_fail_on_findings_keeps_the_gap_counts_and_report -->
+- With `--fail-on-findings`, a Codex finding gives exit 3 even with a config problem and an unchecked setting, which the last stderr line counts separately. <!-- test_status.py::test_fail_on_findings_keeps_the_gap_counts_and_report -->
 - By default, a Codex file with `approval_policy = "on-request"` and `sandbox_mode = "read-only"` exits 0 with nothing on stderr, in Markdown and JSON. <!-- test_status.py::test_complete_reports_get_no_closing_line -->
 - By default, an unchecked setting gives exit status 2 and a last line counting what wasn't checked. <!-- test_status.py::test_reports_with_gaps_exit_2_and_say_how_many_things_were_not_checked -->
 - Config problems get their own count in the last line, apart from things not checked. <!-- test_status.py::test_reports_with_gaps_exit_2_and_say_how_many_things_were_not_checked -->
@@ -1103,12 +1099,10 @@ Tests: [test_claude_trust_gaps.py](../tests/understand_inspection_limits/test_cl
 ### Selected files stay-safe can't read
 Tests: [test_selected_config_failures.py](../tests/understand_inspection_limits/test_selected_config_failures.py)
 
-- An unreadable Codex config means stay-safe can't tell if Codex passes variables to commands. <!-- test_selected_config_failures.py::test_denied_config_read_leaves_inheritance_unknown_for_that_file -->
-- For an unreadable Codex config, the report says to run `--check-env` in that Codex session. <!-- test_selected_config_failures.py::test_denied_config_read_leaves_inheritance_unknown_for_that_file -->
+- If stay-safe can't read my Codex config, it says it can't tell whether Codex passes variables to commands and directs me to run `--check-env` in that session. <!-- test_selected_config_failures.py::test_denied_config_read_leaves_inheritance_unknown_for_that_file -->
 - An unreadable file beside a readable one still gives the readable file's findings. <!-- test_selected_config_failures.py::test_each_failure_has_a_distinct_private_safe_reason_and_action_in_both_formats -->
-- When I select `hooks.json` with an unquoted `NaN`, `Infinity` or `-Infinity`, the scan exits 2. <!-- test_selected_config_failures.py::test_selected_hooks_with_non_json_numbers_are_excluded_from_counts_and_findings -->
-- When the selected hooks file contains one of those invalid numbers, the report asks me to fix the JSON syntax. <!-- test_selected_config_failures.py::test_selected_hooks_with_non_json_numbers_are_excluded_from_counts_and_findings -->
-- When I select that invalid hooks file beside a readable config, the report shows counts for the readable file alone. <!-- test_selected_config_failures.py::test_selected_hooks_with_non_json_numbers_are_excluded_from_counts_and_findings -->
+- Selecting `hooks.json` with unquoted `NaN`, `Infinity` or `-Infinity` gives exit 2 and a request to fix the JSON syntax. <!-- test_selected_config_failures.py::test_selected_hooks_with_non_json_numbers_are_excluded_from_counts_and_findings -->
+- When I select that invalid hooks file beside a readable config, only the readable file gets counts. <!-- test_selected_config_failures.py::test_selected_hooks_with_non_json_numbers_are_excluded_from_counts_and_findings -->
 - When the invalid number is inside a selected hook, I see no program from that file. <!-- test_selected_config_failures.py::test_selected_hooks_with_non_json_numbers_are_excluded_from_counts_and_findings -->
 - When my selected hook has a numeric timeout, I still see its program. <!-- test_selected_config_failures.py::test_selected_hook_with_numeric_timeout_still_shows_the_program -->
 - A skipped Claude Code settings file shows the reason and what to do. <!-- test_selected_config_failures.py::test_skipped_claude_file_shows_its_reason_and_fix_without_exposing_private_input -->
@@ -1134,14 +1128,10 @@ Tests: [test_spend_limits.py](../tests/understand_inspection_limits/test_spend_l
 ### Limits on checking hooks in the Codex home
 Tests: [test_home_hooks.py](../tests/understand_inspection_limits/test_home_hooks.py)
 
-- With a command in `hooks.json`, I see hook trust and enablement under "Not checked". <!-- test_home_hooks.py::test_a_command_leaves_hook_execution_policy_unchecked -->
-- When `hooks.json` defines a command hook, my scan exits with status 2. <!-- test_home_hooks.py::test_a_command_leaves_hook_execution_policy_unchecked -->
-- For invalid JSON or a file over 1 MiB, I see a gap explaining why. <!-- test_home_hooks.py::test_an_invalid_oversized_or_linked_file_gives_a_gap_and_no_hook -->
-- With unquoted `NaN`, `Infinity` or `-Infinity` in `hooks.json`, I see an invalid JSON warning. <!-- test_home_hooks.py::test_an_invalid_oversized_or_linked_file_gives_a_gap_and_no_hook -->
+- A command hook in `hooks.json` leaves trust and enablement under "Not checked" and gives exit 2. <!-- test_home_hooks.py::test_a_command_leaves_hook_execution_policy_unchecked -->
+- For invalid JSON (including unquoted `NaN`, `Infinity` or `-Infinity`) or a file over 1 MiB, I see a gap explaining why and exit 2. <!-- test_home_hooks.py::test_an_invalid_oversized_or_linked_file_gives_a_gap_and_no_hook -->
 - When I quote those names in the description, my scan finishes without a gap. <!-- test_home_hooks.py::test_quoted_number_names_and_a_numeric_timeout_remain_valid -->
-- When `hooks.json` is a symlink to a file, I see a read error. <!-- test_home_hooks.py::test_an_invalid_oversized_or_linked_file_gives_a_gap_and_no_hook -->
-- When `hooks.json` links to a file with a command hook, I see no program finding. <!-- test_home_hooks.py::test_an_invalid_oversized_or_linked_file_gives_a_gap_and_no_hook -->
-- For invalid JSON, oversized files or symlinks to files, my scan exits with status 2. <!-- test_home_hooks.py::test_an_invalid_oversized_or_linked_file_gives_a_gap_and_no_hook -->
+- A `hooks.json` symlink to a file gives a read error and exit 2 without reporting the target's command hook as a program. <!-- test_home_hooks.py::test_an_invalid_oversized_or_linked_file_gives_a_gap_and_no_hook -->
 
 ### The description in a Codex hooks file
 Tests: [test_home_hooks.py](../tests/understand_inspection_limits/test_home_hooks.py)
@@ -1218,18 +1208,14 @@ Tests: [test_ruled_out.py](../tests/understand_inspection_limits/test_ruled_out.
 - With `auto_review` or `guardian_subagent`, "Ruled out" keeps the sandbox line and drops both asking lines. <!-- test_ruled_out.py::test_an_ai_reviewer_leaves_out_the_lines_that_codex_asks -->
 - With `approvals_reviewer = "user"`, "Ruled out" still says Codex and my MCP server ask. <!-- test_ruled_out.py::test_an_ai_reviewer_leaves_out_the_lines_that_codex_asks -->
 - A config problem or inspection gap for an invalid setting, a permission profile, a `profile` selector or `[profiles]` table, `writable_roots`, an unread field or a permission hook removes the ruled-out statements that rest on that file alone. <!-- test_ruled_out.py::test_any_gap_in_a_file_blocks_every_statement_for_it -->
-- A `hooks.json` in my Codex folder removes the ruled-out statements for its `config.toml`. <!-- test_ruled_out.py::test_a_hooks_json_found_beside_the_config_blocks_its_statements -->
-- With `{}` in my Codex home's `hooks.json`, I see no gap for that file. <!-- test_ruled_out.py::test_a_hooks_json_found_beside_the_config_blocks_its_statements -->
-- Even with `{}` in `hooks.json`, I see no ruled-out statements for the neighboring `config.toml`. <!-- test_ruled_out.py::test_a_hooks_json_found_beside_the_config_blocks_its_statements -->
-- A `work.config.toml` profile file in my Codex folder gets a "Not checked" item that names it. <!-- test_ruled_out.py::test_a_profile_file_beside_the_config_is_named_and_blocks_its_statements -->
-- A `Work.Config.TOML` profile file gets a "Not checked" item that names it without a `--profile` value. <!-- test_ruled_out.py::test_a_profile_file_beside_the_config_is_named_and_blocks_its_statements -->
+- In my Codex folder, `hooks.json` suppresses ruled-out statements for the neighboring `config.toml` even when it contains just `{}` and causes no gap. <!-- test_ruled_out.py::test_a_hooks_json_found_beside_the_config_blocks_its_statements -->
+- In my Codex folder, "Not checked" names `work.config.toml` or `Work.Config.TOML`, omitting the `--profile` value for the latter. <!-- test_ruled_out.py::test_a_profile_file_beside_the_config_is_named_and_blocks_its_statements -->
 - A profile file whose name can't be shared gets the item with its name withheld. <!-- test_ruled_out.py::test_a_profile_file_beside_the_config_is_named_and_blocks_its_statements -->
 - With a profile file, Markdown and JSON give no ruled-out statements and don't claim a complete check. <!-- test_ruled_out.py::test_a_profile_file_beside_the_config_is_named_and_blocks_its_statements -->
 - A `notes.toml` beside `config.toml` leaves the ruled-out statements in place. <!-- test_ruled_out.py::test_a_profile_file_beside_the_config_is_named_and_blocks_its_statements -->
 - In Markdown and JSON, a workspace-write file with no reviewer set keeps its sandbox line and drops both asking lines. A separate file with the user reviewer keeps its asking lines. <!-- test_ruled_out.py::test_an_omitted_reviewer_drops_both_asking_lines_in_its_own_snapshot -->
 - With `on-request` and `read-only`, leaving the reviewer unset keeps the sandbox line and both asking lines in Markdown and JSON. <!-- test_ruled_out.py::test_read_only_with_an_omitted_reviewer_keeps_the_asking_lines -->
-- Two selected files get the separate-snapshots line, even when one isn't valid TOML or is a folder. <!-- test_ruled_out.py::test_two_selected_files_are_called_separate_snapshots_when_one_cannot_be_read -->
-- One selected file gets no separate-snapshots line. <!-- test_ruled_out.py::test_two_selected_files_are_called_separate_snapshots_when_one_cannot_be_read -->
+- I see the separate-snapshots line for two selected files, even if one is invalid TOML or a folder, but not for one file. <!-- test_ruled_out.py::test_two_selected_files_are_called_separate_snapshots_when_one_cannot_be_read -->
 - Gaps about stay-safe itself, such as its revision, leave the ruled-out statements in place. <!-- test_ruled_out.py::test_gaps_about_stay_safe_itself_leave_the_statements -->
 - Markdown, plain text and JSON give the same ruled-out statements. <!-- test_ruled_out.py::test_markdown_plain_and_json_give_the_same_statements_without_withheld_values -->
 - A report with no findings still says "That doesn't mean your setup is safe." <!-- test_ruled_out.py::test_a_clean_report_keeps_its_caution_and_scope -->
@@ -1253,11 +1239,8 @@ Tests: [test_skills_and_environments.py](../tests/understand_inspection_limits/t
 ### Codex projects marked untrusted
 Tests: [test_untrusted_project_skills.py](../tests/understand_inspection_limits/test_untrusted_project_skills.py)
 
-- When I mark a project untrusted, I get one Not checked item about skills in Markdown, JSON and SARIF. <!-- test_untrusted_project_skills.py::test_an_untrusted_project_gives_one_item_saying_its_skills_still_load_and_read_only_limits_them -->
-- The item says Codex is reported to still load the project's skills, and points me to a read-only sandbox. <!-- test_untrusted_project_skills.py::test_an_untrusted_project_gives_one_item_saying_its_skills_still_load_and_read_only_limits_them -->
-- The item says the skills behavior is reported for codex-cli 0.167.0 and not verified. <!-- test_untrusted_project_skills.py::test_an_untrusted_project_gives_one_item_saying_its_skills_still_load_and_read_only_limits_them -->
-- When I mark a project untrusted, the skills warning links to `openai/codex#68473`. <!-- test_untrusted_project_skills.py::test_an_untrusted_project_gives_one_item_saying_its_skills_still_load_and_read_only_limits_them -->
-- The report leaves out the untrusted project's path. <!-- test_untrusted_project_skills.py::test_an_untrusted_project_gives_one_item_saying_its_skills_still_load_and_read_only_limits_them -->
+- When I mark a project untrusted, Markdown, JSON and SARIF each show one "Not checked" item about skills without revealing the project path. <!-- test_untrusted_project_skills.py::test_an_untrusted_project_gives_one_item_saying_its_skills_still_load_and_read_only_limits_them -->
+- The item recommends a read-only sandbox and links to `openai/codex#68473` for the unverified report that codex-cli 0.167.0 still loads the project's skills. <!-- test_untrusted_project_skills.py::test_an_untrusted_project_gives_one_item_saying_its_skills_still_load_and_read_only_limits_them -->
 - With `sandbox_mode = "read-only"`, I still see the warning that Codex may load untrusted projects' skills. <!-- test_untrusted_project_skills.py::test_read_only_keeps_the_untrusted_skills_warning_without_repeating_the_sandbox_advice -->
 - When I set `sandbox_mode = "read-only"` without `default_permissions`, the Markdown skills warning acknowledges my choice. <!-- test_untrusted_project_skills.py::test_read_only_keeps_the_untrusted_skills_warning_without_repeating_the_sandbox_advice -->
 - When `default_permissions` conflicts with my read-only `sandbox_mode`, the Markdown skills warning recommends `--sandbox read-only`. <!-- test_untrusted_project_skills.py::test_conflicting_sandbox_settings_keep_the_command_line_option_for_that_file -->
@@ -1300,10 +1283,9 @@ Tests: [test_counts.py](../tests/understand_inspection_limits/test_counts.py)
 - An empty file shows zero counts and doesn't claim the report covers the whole file. <!-- test_counts.py::test_an_empty_file_reports_zero_counts_without_claiming_full_coverage -->
 - With `{}` in my home `hooks.json`, I see zero settings in Markdown, plain text and JSON. <!-- test_counts.py::test_home_hooks_counts_include_empty_objects_and_exclude_failed_reads -->
 - When my home `hooks.json` links to a file, I see counts for `config.toml` alone. <!-- test_counts.py::test_home_hooks_counts_include_empty_objects_and_exclude_failed_reads -->
-- When I select `hooks.json` containing `{}` or just a description, Markdown and plain text say one file was read. <!-- test_counts.py::test_selected_hooks_without_programs_show_one_file_read_with_matching_counts -->
-- With `{}` in my selected `hooks.json`, I see zero settings in Markdown, plain text and JSON. <!-- test_counts.py::test_selected_hooks_without_programs_show_one_file_read_with_matching_counts -->
-- With `"NaN"`, `"Infinity"` or `"-Infinity"` as the description in my selected `hooks.json`, I see one interpreted setting in Markdown, plain text and JSON. <!-- test_counts.py::test_selected_hooks_without_programs_show_one_file_read_with_matching_counts -->
-- When my selected `hooks.json` contains `{}` or one of those quoted descriptions, the scan exits 0. <!-- test_counts.py::test_selected_hooks_without_programs_show_one_file_read_with_matching_counts -->
+- Selecting `hooks.json` with `{}` or just a description gives one file read in Markdown and plain text. <!-- test_counts.py::test_selected_hooks_without_programs_show_one_file_read_with_matching_counts -->
+- With `{}` or just a description of `"NaN"`, `"Infinity"` or `"-Infinity"`, my selected `hooks.json` gives exit 0. <!-- test_counts.py::test_selected_hooks_without_programs_show_one_file_read_with_matching_counts -->
+- Markdown, plain text and JSON count zero settings for `{}` and one interpreted setting for those quoted descriptions. <!-- test_counts.py::test_selected_hooks_without_programs_show_one_file_read_with_matching_counts -->
 - Two selected files each get their own counts under their own label. <!-- test_counts.py::test_each_selected_file_gets_its_own_counts -->
 - A server table Codex can't load, named by no "Not checked" item, counts as interpreted. <!-- test_counts.py::test_a_table_codex_cannot_load_counts_as_interpreted_when_no_not_checked_item_names_it -->
 - A top-level setting named by a "Not checked" item without a finding on the setting itself counts as not checked. <!-- test_counts.py::test_each_setting_a_not_checked_item_names_counts_as_not_checked -->

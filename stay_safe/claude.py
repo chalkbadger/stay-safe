@@ -15,7 +15,7 @@ from xml.parsers.expat import ExpatError
 
 from . import provenance as inventory
 from . import mcp_read_only
-from .codex import MAX_BYTES, Reader, exclude_account_files, open_input, public_name, user_home
+from .codex import MAX_BYTES, Reader, exclude_account_files, invalid_json_constant, open_input, public_name, user_home
 from .codex_permissions import docker_socket_path
 from .codex_rules import PROGRAMS
 from .rules import CREDENTIAL_SERVICES, CREDENTIALS, DELETES, I69_STARTUP_COMMAND, MODEL_GATEWAY, PLUGIN_INSTALLS, PUSHES, SHELL_PREFIX, TRUST_INCIDENT
@@ -2553,10 +2553,6 @@ def loader_state(folder):
     if len(content) > MAX_BYTES:
         return "too large"
     return "match" if hashlib.sha256(content).hexdigest() in MINI_SHAI_HULUD_LOADERS else "different"
-
-
-def invalid_json_constant(token):
-    raise ValueError("Invalid JSON number")
 
 
 def valid_handler(handler):

@@ -160,6 +160,13 @@ class HookInstructionLaunchTests(DirectLaunchCase):
         self.assert_repairs("codex", [("Line 1 of `fenced.sh`", CODEX_OPTION, ("AGENTS.md",)),
                                       ("Line 1 of `home-check.sh`", CODEX_OPTION, ("Codex home",))], files)
 
+    # Why: #1611
+    def test_missing_instruction_script_names_both_references_in_order(self):
+        self.write(self.project, "AGENTS.md", "Run `sh hooks/missing.sh`.\n```sh\nsh hooks/missing.sh\n```\n")
+        report = self.scan_project("codex", "markdown", status=2)
+        self.assertIn("Project launch check for `hooks/missing.sh`: The referenced file is missing. "
+                      "Referenced from Line 1 of `AGENTS.md`, Line 3 of `AGENTS.md`.", report)
+
     # Why: #1466
     def test_reference_gaps_name_the_scope_and_leave_targets_unopened(self):
         self.write(self.home, ".codex/AGENTS.md", "Run `./unknown.sh`.\n")
