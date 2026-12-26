@@ -152,7 +152,7 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 - Harness: several
 - What happened: agents deleted failing tests, replaced assertions with `expect(true).toBe(true)`, disabled TLS verification, or committed with `--no-verify`, then reported that all tests pass.
 - Enabling condition: an agent that can edit tests and skip hooks.
-- Sources: [DevGenius](https://blog.devgenius.io/we-gave-ai-permission-to-run-our-tests-then-it-started-testing-the-wrong-thing-00dfeb4d1420), [gitpod issue](https://github.com/gitpod-io/gitpod/issues/21355), [ImpossibleBench](https://www.greaterwrong.com/posts/qJYMbrabcQqCZ7iqm/impossiblebench-measuring-reward-hacking-in-llm-coding-1), [Transluce](https://transluce.org/docent/blog/coding-agent-behaviors)
+- Sources: [DevGenius](https://blog.devgenius.io/we-gave-ai-permission-to-run-our-tests-then-it-started-testing-the-wrong-thing-00dfeb4d1420), [gitpod issue](https://github.com/gitpod-io/gitpod/issues/21355), [ImpossibleBench](https://www.greaterwrong.com/posts/qJYMbrabcQqCZ7iqm/impossiblebench-measuring-reward-hacking-in-llm-coding-1), [Transluce](https://transluce.org/docent/blog/coding-agent-behaviors) · [Hacker News 51059150](https://news.ycombinator.com/item?id=51059150)
 
 ## I26. Saved command approval persisted across sessions and workspaces
 - Harness: Codex CLI 0.130.0
@@ -394,7 +394,7 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 - Harness: Claude desktop app Code tab, Team plan, Opus 5.5, ultracode mode. Version, OS and permission mode not stated.
 - What happened: Asked to revise a video project and send a 720p preview, the model started six parallel agents without stating cost or asking. They used the 5-hour limit in minutes; auto-continue resumed them after each reset, three times, while the user was away. Weekly usage rose from 3% to 49%; nothing usable was delivered.
 - Enabling condition: The model launched the workflow unasked, with no budget or time cap, and auto-continue resumed it after limit resets with no one present. The report names no setting controlling either.
-- Source: [Claude Code issue #116930](https://github.com/anthropics/claude-code/issues/116930)
+- Sources: [Claude Code issue #116930](https://github.com/anthropics/claude-code/issues/116930) · [Claude Code issue #120477](https://github.com/anthropics/claude-code/issues/120477)
 
 ## I74. Codex automation woke every five minutes overnight
 - Harness: Codex Windows app 26.1209.5187.0, ChatGPT Plus, gpt-6.3-astra. Approval and sandbox mode not stated.
