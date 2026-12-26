@@ -2024,7 +2024,7 @@ GROUPS = (
       PROJECT_LAUNCH.id,
       "project_auto_memory_directory", FORKED_SKILL_HOOKS.id,
       "auto_mode_peer_messages",
-      "sandbox_docker_socket", "sandbox_unix_socket", "sandbox_excluded_commands", "sandbox_broad_writes", "saved_approval", "sandbox_fallback",
+      "sandbox_docker_socket", "sandbox_unix_socket", "sandbox_excluded_commands", "sandbox_broad_writes", "saved_approval", "file_grant", "sandbox_fallback",
       "sandbox_shell_prefix", "writable_managed_settings", "user_writable_managed_settings", "legacy_windows_managed_settings",
       "broad_workspace_trust")),
     ("Network access, credentials, and connected tools",
@@ -2932,7 +2932,7 @@ def sarif_run(report):
             fields += ("advice",)
         else:
             fields = ("workspace_trust", *fields)
-        if risk.get("_gemini_hook_signature") or risk.get("_include_mode_advice"):
+        if rule == "file_grant" or risk.get("_gemini_hook_signature") or risk.get("_include_mode_advice"):
             fields += ("advice",)
         if risk["entry"] in report.get("_hooks", {}):
             fields += ("check", "_hook_ask_advice")

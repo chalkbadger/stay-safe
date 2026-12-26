@@ -1394,6 +1394,79 @@ RULE_GAP = re.compile(r"([^:]+): Rule ([0-9]+) in (permissions\.(?:allow|ask|den
 WEB_TOOLS = ("WebFetch", "WebSearch")
 
 
+CREDENTIAL_LOCATIONS = {
+    "~/.ssh/**": "SSH",
+    "~/.aws/**": "AWS",
+    "//**/.env": "project .env",
+}
+CREDENTIAL_PATHS = {
+    **CREDENTIAL_LOCATIONS,
+    ".env": "project .env",
+    "./.env": "project .env",
+    "~/.ssh/id_rsa": "SSH",
+    "~/.ssh/id_ed25519": "SSH",
+    "~/.aws/credentials": "AWS",
+}
+
+
+def credential_paths(tool, spec, scope, *, allow=False):
+    if tool == "Write" and spec is not None:
+        return ()
+    if spec is None:
+        if not allow:
+            return tuple(CREDENTIAL_LOCATIONS)
+        return ("~/.ssh/**", "~/.aws/**", ".env") if tool == "Write" else ()
+    if spec in ("**/.env", "./**/.env"):
+        return (".env",)
+    if spec == "/.env" and scope == "project":
+        return ("./.env",)
+    if spec == "~/**":
+        return ("~/.ssh/**", "~/.aws/**")
+    return (spec,) if spec in CREDENTIAL_PATHS else ()
+
+
+def file_grants(readers, release=None):
+    grants = {(tool, path) for reader in readers for _, tool, paths in reader.file_allows for path in paths}
+    blocks = set()
+    version_checks = set()
+    for reader in readers:
+        for key, position, tool, path in reader.file_blocks:
+            targets = {path}
+            if path in CREDENTIAL_LOCATIONS:
+                targets.update(target for target, location in CREDENTIAL_PATHS.items()
+                               if location == CREDENTIAL_LOCATIONS[path])
+            elif path == ".env":
+                targets.add("./.env")
+            tools = {tool}
+            if tool == "Edit":
+                tools.add("Write")
+            if tool == "Read" and key == "deny":
+                tools.add("Edit")
+                if release is None:
+                    version_checks.update(targets)
+                elif release >= (2, 1, 228):
+                    tools.add("Write")
+            matches = {(name, target) for name in tools for target in targets}
+            blocks.update(matches)
+            read_write = tool == "Read" and key == "deny" and any(("Write", target) in grants for target in targets)
+            if read_write and release is None:
+                reader.gap(f"Rule {position} in permissions.deny needs a version check for Write.")
+            if matches & grants or read_write:
+                reader.checked_rules.add((key, position))
+    for reader in readers:
+        group = []
+        for number, tool, paths in reader.file_allows:
+            remaining = [path for path in paths if (tool, path) not in blocks]
+            if remaining:
+                locations = [CREDENTIAL_PATHS[path] for path in remaining]
+                version = tool == "Write" and bool(version_checks.intersection(remaining))
+                reader.add(["permissions", "allow", str(number)], "allow rule", [f"tool: {tool}", *locations],
+                           {"write_version": version})
+                group.append(reader.entries[-1])
+        if group:
+            group[0]["facts"].update(file_grant=True, related_entries=[entry["id"] for entry in group[1:]])
+
+
 def edit_folder(spec, scope):
     if spec is None:
         return ""
@@ -1696,8 +1769,10 @@ class SettingsReader(Reader):
         self.covered_commands = set()
         self.whole_denies, self.scoped_denies = {}, {}
         self.uncertain_bash_deny = False
+        self.file_allows = []
+        self.file_blocks = []
         self.mcp_competing = []
-        self.mcp_competing_checked = set()
+        self.checked_rules = set()
         mcp_positions = set()
         global_instruction_rules = ("Edit",) if os.environ.get("CLAUDE_CONFIG_DIR") else GLOBAL_INSTRUCTION_RULES
         rule_gaps = []
@@ -1727,6 +1802,9 @@ class SettingsReader(Reader):
                     continue
                 has_rule = self.has_permission_rules = True
                 tool, specifier = found.groups()
+                if tool in ("Read", "Edit", "Write"):
+                    for path in credential_paths(tool, specifier, self.scope):
+                        self.file_blocks.append((key, position, tool, path))
                 commands = covered_commands(specifier) if tool == "Bash" else set()
                 self.covered_commands.update(commands)
                 recognized = bool(commands)
@@ -1791,18 +1869,19 @@ class SettingsReader(Reader):
         self.permission_gaps = unchecked_rules, rule_gaps, project_rules, push_or_pr, mcp_positions
         self.cloud_note_index = len(self.entries)
         if not self.defer_permission_gaps:
+            file_grants([self])
             self.finish_permission_rules()
 
     def finish_permission_rules(self, mcp_names=()):
         unchecked_rules, rule_gaps, project_rules, push_or_pr, mcp_positions = self.permission_gaps
-        self.mcp_competing_checked.update(
+        self.checked_rules.update(
             (key, position) for key, position, _, parts in self.mcp_competing
             if key == "ask" and parts is not None and parts[0] in mcp_names
             and parts[1] is not None and parts[1] == mcp_tool_name(parts[1])
         )
         unrecognized_rules = []
         for key, (positions, git_example) in unchecked_rules.items():
-            positions = [position for position in positions if (key, position) not in self.mcp_competing_checked]
+            positions = [position for position in positions if (key, position) not in self.checked_rules]
             unchecked = list(map(str, positions))
             if not unchecked:
                 continue
@@ -1873,6 +1952,13 @@ class SettingsReader(Reader):
             return
         self.has_permission_rules = True
         keys = ["permissions", "allow", str(number)]
+        if found[1] in ("Read", "Edit", "Write"):
+            paths = credential_paths(found[1], found[2], self.scope, allow=True)
+            if paths:
+                self.file_allows.append((number, found[1], paths))
+            else:
+                self.gap(f"Rule {number} in permissions.allow was not checked ({found[1]}).")
+            return
         if found[1] in ("Bash", "Monitor"):
             self.monitor_allows.add(found[1])
         if found[1] == "Bash":
@@ -1935,7 +2021,7 @@ class SettingsReader(Reader):
             if reach is None:
                 continue
             if rule is not None:
-                self.mcp_competing_checked.add((key, position))
+                self.checked_rules.add((key, position))
             shown = named and rule is not None and all(public_name(part) for part in rule if part is not None)
             label = f"{key} rule {position}" + (f" (`{text}`)" if shown else "")
             observations.append(f"{label} not checked" if reach == "unchecked" else

@@ -247,6 +247,13 @@ The Claude Code meanings row links the feature request (anthropics/claude-code#1
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+environment_credentials+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+environment_credentials)
 
+## file_grant
+
+- Settings: [Claude Code meanings](../harnesses/claude-code.md) row `Read`, `Edit` and `Write` in `permissions.allow`
+- Incidents: [I30](../incidents.md#i30-railway-credentials-printed-in-a-claude-code-transcript)
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+file_grant+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+file_grant)
+
 ## model_gateway
 
 - Settings: [Claude Code meanings](../harnesses/claude-code.md) row `env` and [Codex model provider settings](../harnesses/codex.md)

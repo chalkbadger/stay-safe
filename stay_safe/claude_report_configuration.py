@@ -201,8 +201,7 @@ GAPS = {
         "Set it to one of the modes in Claude Code's permission docs."),
     "permissions.allow contains rules for tools outside reader coverage; they were not evaluated.": (
         "**Not checked: some allow rules.** stay-safe didn't evaluate allow rules for tools other than `Bash`, "
-        "`WebFetch` and single MCP servers or tools, such as `Read`, `Write`, `Edit`, `mcp__*` and MCP rules with "
-        "a partial wildcard.",
+        "`WebFetch`, supported file rules and single MCP servers or tools. This includes `mcp__*` and partial MCP wildcards.",
         "Review `permissions.allow` yourself."),
     POWERSHELL_READ: (
         "**Not checked: PowerShell allow rules, except for messages from your other sessions.** stay-safe read "
@@ -395,7 +394,11 @@ def explain_workspace_trust(risks, entries, scopes, gap_notes):
         entry = entries[risk["entry"]]
         note = None
         if entry["kind"] == "allow rule" and scopes.get(entry["source"]) == "project":
-            note = permission_trust(mark, "this allow rule")
+            if risk["rule"] == "file_grant":
+                note = (TRUST_MET.format("these file rules") if mark is True else
+                        "These project file rules require exact-folder trust.")
+            else:
+                note = permission_trust(mark, "this allow rule")
         elif risk["rule"] == BROAD_WRITES.id and project_directories:
             note = permission_trust(mark, "the project's `additionalDirectories` entries")
         elif entry["facts"].get("mcp_file") == MCP_FILE:
