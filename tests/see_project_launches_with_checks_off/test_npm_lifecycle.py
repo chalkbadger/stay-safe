@@ -14,6 +14,30 @@ class NpmLifecycleTests(DirectLaunchCase):
         manifest.write_text(json.dumps({"scripts": scripts}, indent=2) + "\n", encoding="utf-8")
         return package
 
+    # Why: #1611
+    def test_nested_npm_script_gap_names_the_package_for_both_scripts(self):
+        package = self.write_package("demo", {"install": "sh setup.sh"})
+        (package / "setup.sh").write_text("echo setup\n./bin/inner.sh\n", encoding="utf-8")
+        report = self.scan_project("codex", "markdown", status=2)
+        self.assertIn("Project launch check for `node_modules/demo/bin/inner.sh`: "
+                      "Line 2 of `node_modules/demo/setup.sh` starts another shell script.", report)
+
+    # Why: #1611
+    def test_npm_event_location_uses_the_key_line_when_the_value_follows(self):
+        manifest = self.write_package("demo", {}) / "package.json"
+        manifest.write_text('{"scripts": {\n  "postinstall":\n    "codex --yolo"}}', encoding="utf-8")
+        finding, = self.findings("codex")
+        self.assertIn("Line 2 of `node_modules/demo/package.json` (npm `postinstall`)", finding["explanation"])
+
+    # Why: #1611
+    def test_repeated_scripts_key_reports_only_events_from_the_last_object(self):
+        manifest = self.write_package("demo", {}) / "package.json"
+        manifest.write_text('{"scripts": {"preinstall": "gemini -y"},\n'
+                            ' "scripts": {"install": "codex --yolo"}}', encoding="utf-8")
+        finding, = self.findings("codex")
+        self.assertIn("Line 2 of `node_modules/demo/package.json` (npm `install`)", finding["explanation"])
+        self.assertNotIn("preinstall", finding["explanation"])
+
     # Why: #1468
     def test_npm_lifecycle_locations_and_repairs_in_both_scanners(self):
         for agent in ("codex", "claude"):

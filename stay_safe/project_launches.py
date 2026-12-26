@@ -618,10 +618,10 @@ def referenced_launches(read, name, root, path, gaps, *, npm_prefix=None, gemini
             found.extend((number, tool, flag) for tool, flag in matches)
             if nested is not None:
                 reason = f"Line {number} of `{path}` starts another shell script."
-                label = (npm_prefix or "") + nested.removeprefix("./")
+                nested_label = (npm_prefix or "") + nested.removeprefix("./")
                 if gemini and gemini_relative_path(nested) is None:
-                    label = "a withheld shell reference"
-                gaps.append(PROJECT_UNREAD.format(label, reason))
+                    nested_label = "a withheld shell reference"
+                gaps.append(PROJECT_UNREAD.format(nested_label, reason))
     gaps.extend(PROJECT_UNREAD.format(path, reason) for reason in script_gaps)
     return found
 
