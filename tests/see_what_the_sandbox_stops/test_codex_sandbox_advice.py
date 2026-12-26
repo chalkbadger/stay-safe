@@ -254,6 +254,20 @@ class CodexSandboxAdviceTests(WhatToDoCase):
             self.assertEqual(self.target_advice(paths, base)["commands_without_prompts"],
                              commands(file=passed("target"), where=passed("target"), other=("read-only", label)), PROFILE_LAYER)
 
+    # Why: #605
+    def test_writable_profile_does_not_supply_a_read_only_limit_to_the_base(self):
+        file = passed("target")
+        for mode in ("workspace-write", "danger-full-access"):
+            profile = self.config(f'sandbox_mode = "{mode}"\n', "work.config.toml")
+            for setting, rule, expected in (
+                ("", "commands_without_prompts", commands(file=file, where=file)),
+                (FULL, "unrestricted_filesystem", sandbox(file)),
+            ):
+                base = self.config(NEVER + setting)
+                for paths in ([base, profile], [profile, base]):
+                    with self.subTest(mode=mode, rule=rule, first=paths[0].name):
+                        self.assertEqual(self.target_advice(paths, base)[rule], expected, PROFILE_LAYER)
+
     # Why: #165, #605
     def test_full_access_advice_matches_the_read_only_edit_when_another_file_sets_read_only(self):
         first = passed("config-1")

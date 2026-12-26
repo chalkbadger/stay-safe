@@ -2628,6 +2628,8 @@ Tests: [test_codex_sandbox_advice.py](../tests/see_what_the_sandbox_stops/test_c
 - My missing-sandbox step points to the permission selector in the paired file. <!-- test_codex_sandbox_advice.py::test_base_and_profile_share_selector_advice_in_both_orders -->
 - When I scan two profile files with their base, the base points to both selectors. <!-- test_codex_sandbox_advice.py::test_profiles_share_the_base_but_do_not_layer_on_one_another -->
 - When my base omits the mode, its command edit preserves the paired profile's read-only limit. <!-- test_codex_sandbox_advice.py::test_missing_mode_keeps_the_read_only_limit_from_the_paired_file -->
+- With a writable profile file and no base mode, my command edit adds read-only mode to the base. <!-- test_codex_sandbox_advice.py::test_writable_profile_does_not_supply_a_read_only_limit_to_the_base -->
+- With a writable profile file and full access in the base, my sandbox edit offers workspace-write first. <!-- test_codex_sandbox_advice.py::test_writable_profile_does_not_supply_a_read_only_limit_to_the_base -->
 - One profile file's selector leaves the other profile's advice unchanged. <!-- test_codex_sandbox_advice.py::test_profiles_share_the_base_but_do_not_layer_on_one_another -->
 - With `danger-full-access` and `on-request`, the advice suggests `workspace-write`, or stricter `read-only`. <!-- test_codex_sandbox_advice.py::test_full_access_command_finding_with_on_request_recommends_a_sandbox -->
 - With full access and `on-request`, I see when commands without matching rules require approval. <!-- test_codex_sandbox_advice.py::test_full_access_command_finding_with_on_request_recommends_a_sandbox -->
