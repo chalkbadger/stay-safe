@@ -1213,14 +1213,26 @@ def open_input(path, *, dir_fd=None):
     return os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=dir_fd)
 
 
-def bounded_read(fd, limit):
+class MissingInput(FileNotFoundError):
+    pass
+
+
+def bounded_read(path, opener, limit, too_large, *, parse_json=False, hard_link_error=None):
+    try:
+        fd = opener(path)
+    except FileNotFoundError as error:
+        raise MissingInput from error
     with os.fdopen(fd, "rb") as stream:
         info = os.fstat(stream.fileno())
         if not stat.S_ISREG(info.st_mode):
             return None, info, "Not a regular file."
+        if hard_link_error and info.st_nlink > 1:
+            return None, info, hard_link_error
         content = stream.read(limit + 1)
     if len(content) > limit:
-        return None, info, inventory.TOO_LARGE
+        return None, info, too_large
+    if parse_json:
+        content = json.loads(content.decode("utf-8"), parse_constant=invalid_json_constant)
     return content, info, None
 
 
@@ -1338,7 +1350,7 @@ def read_system_toml(path, outcome=None):
 
 def system_toml(path):
     try:
-        content, _, reason = bounded_read(open_input(path), MAX_BYTES)
+        content, _, reason = bounded_read(path, open_input, MAX_BYTES, inventory.TOO_LARGE)
         if reason:
             return {}, reason if reason == inventory.TOO_LARGE else "Use a regular file."
     except FileNotFoundError:
@@ -1487,8 +1499,8 @@ def read_file(path: Path, source: str, *, discovered=False, workspace=None, chec
                     read_only_catalog=read_only_catalog)
     try:
         try:
-            fd = open_input(path)
-        except FileNotFoundError:
+            data, info, reason = bounded_read(path, open_input, MAX_BYTES, inventory.TOO_LARGE, parse_json=hooks_file)
+        except MissingInput:
             inventory.record(outcome, "missing")
             if not discovered or hooks_file:
                 raise
@@ -1496,19 +1508,15 @@ def read_file(path: Path, source: str, *, discovered=False, workspace=None, chec
                 "No default Codex configuration file was found. Assessed defaults: command environment and ChatGPT Apps.",
             ])
             return reader.read({})
-        content, info, reason = bounded_read(fd, MAX_BYTES)
         if reason:
             inventory.record(outcome, "skipped", reason)
             reader.gap("Input exceeds the 1 MiB size limit." if reason == inventory.TOO_LARGE
                        else "Input is not a regular file.")
             return [], sorted(reader.gaps)
-        text = content.decode("utf-8")
-        if hooks_file:
-            data = json.loads(text, parse_constant=invalid_json_constant)
-            if not isinstance(data, dict):
-                raise ValueError
-        else:
-            data = toml.loads(text)
+        if not hooks_file:
+            data = toml.loads(data.decode("utf-8"))
+        elif not isinstance(data, dict):
+            raise ValueError
     except (OSError, RecursionError, ValueError) as error:
         if not isinstance(error, FileNotFoundError):
             reason = inventory.failure(error) if isinstance(error, (OSError, UnicodeDecodeError)) else (

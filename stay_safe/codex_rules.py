@@ -183,7 +183,7 @@ def unbalanced_gap(name, line):
 def read_file(path, source, *, discovered=False, outcome=None):
     reader = Reader(source)
     try:
-        content, _, reason = bounded_read(open_input(path), MAX_BYTES)
+        content, _, reason = bounded_read(path, open_input, MAX_BYTES, inventory.TOO_LARGE)
         if reason:
             inventory.record(outcome, "skipped", reason)
             reader.gap('Rules input exceeds the 1 MiB size limit.' if reason == inventory.TOO_LARGE
@@ -260,7 +260,7 @@ def other_files(path, source, sources=None):
 
 def sibling_line(path, outcome=None):
     try:
-        content, _, reason = bounded_read(open_input(path), MAX_BYTES)
+        content, _, reason = bounded_read(path, open_input, MAX_BYTES, inventory.TOO_LARGE)
         if reason:
             inventory.record(outcome, "skipped", reason)
             return None
