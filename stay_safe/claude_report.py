@@ -239,12 +239,14 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         if not entry["facts"].get("install_folder"):
             coverage.unread_plugin(entry["facts"]["plugin"])
     mcp_labels, mcp_read = {}, []
+    definitions = {}
     settings = [entry for entry in entries if entry["source"].startswith("settings-")]
     for number, (label, path) in enumerate(mcp_files, 1):
         source = f"mcp-{number}"
         servers, missing, read = read_mcp_json(path, settings, discovered_files, source_scopes, coverage, source)
         for server in servers:
             server["facts"]["mcp_file"] = label
+            definitions.setdefault(server["facts"]["mcp_toggle_name"], []).append(server)
         entries.extend(servers)
         gaps.extend(named_gap(gap, label) for gap in missing)
         mcp_labels[source] = label
@@ -971,6 +973,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             "_sandbox_on_source": sandbox_on_source,
             "_sandbox_reads": sandbox_reads,
             "_settings_that_may_not_load": sorted(settings_that_may_not_load),
+            "_duplicate_mcp_notes": duplicate_mcp_notes(definitions),
             "_uncertain_mcp_approvals": [
                 entry["id"] for entry in entries if (facts := entry.get("facts", {})).get("mcp_approval")
                 and settings_that_may_not_load.intersection(facts.get("settings_dependencies", ()))],
@@ -1003,6 +1006,25 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             **({"auto_mode_script_scope": AUTO_SCRIPT_SCOPE} if explicit_auto or discovered_auto else {}),
             **({"gap_advice": gap_advice} if gap_advice else {}),
             **({"managed_policy": managed_policy} if managed_policy else {})}
+
+
+def duplicate_mcp_notes(definitions):
+    notes = {}
+    compared = False
+    for first, *others in definitions.values():
+        if not others:
+            continue
+        closest = first["facts"]["mcp_file"]
+        paths = [f"`{closest}` (closest)"]
+        for other in others:
+            facts = other["facts"]
+            position = "" if facts["mcp_named"] else f" (server {other['name'].split('#')[1]})"
+            paths.append(f"`{facts['mcp_file']}`{position}")
+        notes[first["id"]] = "  - Duplicate: " + ", ".join(paths) + "."
+        if not compared and closest == MCP_FILE and len(others) == 1 and others[0]["facts"]["mcp_file"] == "../.mcp.json":
+            notes[first["id"]] += "\n- Claude Code 2.1.348 chose this folder over its parent in a two-file Linux test."
+            compared = True
+    return notes
 
 
 def qualify_settings_load(risk, entry, uncertain_sources):
@@ -1382,6 +1404,8 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
             prefix = "\n  " if "\n  - " in line else "  - "
             group.append(f"{prefix}{state_note}")
         groups[entry["source"]] += effect_entries(entry, report.get("_hooks", {}), files, report)
+        if duplicate := report.get("_duplicate_mcp_notes", {}).get(entry["id"]):
+            group.append(duplicate)
     if note := report.get("project_settings_note"):
         message = note["message"].replace("~/.claude/settings.json", "`~/.claude/settings.json`")
         groups.setdefault(note["source"], []).append(f"- {message}")
