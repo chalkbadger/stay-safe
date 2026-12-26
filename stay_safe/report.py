@@ -2439,7 +2439,7 @@ def introduction(report, files, read, problems, gaps, absent, risks):
         paragraphs.append(
             f"{count(remaining, 'part', 'parts')} of your setup could not be verified{reason}. "
             f"stay-safe flagged {'it' if one else 'them'} for you to review.")
-    if risks and not only_relay:
+    if risks and not any(risk["rule"] == PROJECT_LAUNCH.id for risk in risks):
         paragraphs.append(LEAD_IN)
     return paragraphs
 
@@ -2673,15 +2673,21 @@ def compact_project_finding(report, risk, target, *, guidance, shared, has_launc
     trigger_text = f" Referenced from {', '.join(triggers)}." if triggers else ""
     if risk["_launch_kind"] == "command hook":
         trigger_text = risk["_launch_reference_note"]
+    concise = shared and report.get("harness") != "Claude Code"
     if request := launch_request(risk):
         if risk.get("_managed_launch") and all(tool == "Claude Code" for tool, _ in risk["_launch_targets"]):
             options = ", ".join(f"`{flag}`" for _, flag in risk["_launch_targets"])
             detail = f"{location}{origin} {request} ({options}).{trigger_text}"
         else:
             detail = f"{location}{origin} {request} — {launches}.{trigger_text}"
+    elif risk.get("_npm_launch"):
+        detail = risk["_launch_row"]
     else:
-        detail = (risk["_launch_row"] if risk.get("_npm_launch")
-                  else f"{location}{origin} — {launches}.{trigger_text}")
+        if concise and not npm_bypass_restricted(risk, grouped):
+            header = f"### {target}"
+            if guidance:
+                launches += " without permission prompts"
+        detail = f"{location}{origin} — {launches}.{trigger_text}"
     sections = [header]
     if not guidance:
         incident_id, = PROJECT_LAUNCH.incidents
@@ -2703,7 +2709,8 @@ def compact_project_finding(report, risk, target, *, guidance, shared, has_launc
                 rule = f"[{rule}]({url})"
             reference = f"**{heading}** {FINDINGS[PROJECT_LAUNCH.id]['how']}{citation} Rule {rule}."
             action = "Remove each listed option from its launch and scan again."
-        sections.extend([reference, f"*What to do:* {action}{control}"])
+        label = "" if concise else "*What to do:* "
+        sections.extend([reference, f"{label}{action}{control}"])
         context = next((other["_launch_context"] for other in report["risks"]
                         if other.get("_launch_context")), "")
         if context:
@@ -2812,8 +2819,6 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
         source = risk["entry"].partition(":")[0]
         if risk["rule"] == PROJECT_LAUNCH.id:
             description = f"{risk['_launch_location']}: {risk['_launch_repairs']}."
-            if compact_scheduled_launch(risk, number, first_launch):
-                description = f"See the scheduled launch repair.\n  {description}"
             changes[source, number, None] = description, [number]
         if risk.get("_gemini_hook_signature") or (compact_launches and risk["rule"] == PROJECT_LAUNCH.id
                                                  and not risk.get("_scheduled_launch")):
@@ -2854,17 +2859,14 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
                       if risk["rule"] == PROJECT_LAUNCH.id else headline[1] if headline else lead)
         target = TARGET.format(number)
         lead = titled_lead(titles[-1], lead)
-        if risk["rule"] == PROJECT_LAUNCH.id:
-            if how:
-                how = "Commands bypassed parent agent checks."
-        elif source in sandbox_edits and risk["rule"] in ("unrestricted_filesystem", "commands_without_prompts"):
+        if source in sandbox_edits and risk["rule"] in ("unrestricted_filesystem", "commands_without_prompts"):
             profile = contexts[source]["full_profile"]
             name = "default_permissions" if profile else "sandbox_mode"
             changes.setdefault((source, name, None), (f"Restrict `{name}`.", []))[1].append(number)
             if risk["rule"] == "unrestricted_filesystem" and not profile:
                 reference = f"*What to do:* Use the sandbox change in {finding_link(sandbox_edits[source])}."
                 step = " ".join(filter(None, (reference, FULL_ACCESS_CAUTION, risk.get("advice"))))
-        else:
+        elif risk["rule"] != PROJECT_LAUNCH.id:
             name = risk["entry"].partition(":")[2]
             description = change_description(risk, name)
             if name == "approval_policy" and contexts[source].get("full_access") == "never":
@@ -3074,9 +3076,7 @@ def page(report, files=None, text=None, title=None):
             runs = []
             for line in block.split("\n"):
                 listed = "ul" if line.startswith("- ") else "ol" if NUMBERED.fullmatch(line) else None
-                if runs and runs[-1][0] == "ul" and line.startswith("  "):
-                    runs[-1][1][-1] += line[1:]
-                elif runs and runs[-1][0] == listed:
+                if runs and runs[-1][0] == listed:
                     runs[-1][1].append(line)
                 else:
                     runs.append((listed, [line]))
