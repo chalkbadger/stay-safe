@@ -37,3 +37,7 @@ class RequirementsCase(ConfigCase):
         self.assertEqual(errors, closing_line(output) if status == 2 else "")
         self.assertNotIn(str(self.system), output + errors)
         return output
+
+
+NETWORK_DOCS = "https://developers.openai.com/codex/enterprise/managed-configuration#configure-network-access-requirements"
+NETWORK_FIELDS = CODEX_SOURCE + "config/src/config_requirements.rs#L562-L641"

@@ -399,6 +399,11 @@ Tests: [test_codex_requirements.py](../tests/see_every_connection_and_setting/te
 - When I select a config snapshot or scan only Claude Code, the system requirements file stays unopened. <!-- test_codex_requirements.py::test_selected_snapshots_and_claude_only_leave_the_system_file_unopened -->
 - A Windows scan leaves the Unix system requirements file unopened. <!-- test_codex_requirements.py::test_windows_leaves_system_requirements_unopened -->
 
+### Codex system network requirements
+Tests: [test_network_requirements.py](../tests/see_every_connection_and_setting/test_network_requirements.py)
+
+- For `network_proxy` and its alias `experimental_network`, I see the source, configured switches and domain rule counts for supported command traffic in Markdown and JSON. <!-- test_network_requirements.py::test_configured_switches_and_domain_counts_for_supported_command_traffic -->
+
 ### Codex system plugin requirements
 Tests: [test_codex_requirements.py](../tests/see_every_connection_and_setting/test_codex_requirements.py)
 
@@ -1111,7 +1116,7 @@ Tests: [test_codex_requirements.py](../tests/understand_inspection_limits/test_c
 
 - I see which higher requirements are outside the scan in Markdown and JSON, with exit status 0 when the scan is otherwise complete. <!-- test_codex_requirements.py::test_higher_requirements_are_unchecked_without_an_inspection_error -->
 - When the requirements file's ownership or permissions cannot be checked, the scan shows an inspection gap and leaves out ruled-out statements. <!-- test_codex_requirements.py::test_unchecked_requirements_access_blocks_ruled_out_statements -->
-- When the system file or a supported requirement cannot be read as documented, I see a gap for the file and exit status 2, with its configured choices left out. <!-- test_codex_requirements.py::test_unusable_file_or_invalid_shape_gives_a_file_gap_and_withholds_all_choices -->
+- When the system file or its sandbox, permission profile or approval limits cannot be read as documented, I see a gap for the file and exit status 2, with its configured choices left out. <!-- test_codex_requirements.py::test_unusable_file_or_invalid_shape_gives_a_file_gap_and_withholds_all_choices -->
 - When the system file has an invalid features table or plugins pin, I see the file gap and exit status 2, with its configured choices left out of Markdown and JSON. <!-- test_codex_requirements.py::test_invalid_features_or_plugins_gives_a_file_gap_and_withholds_choices -->
 - When the system MCP allowlist has an invalid shape, I see the file gap and exit status 2, with its configured choices left out of Markdown and JSON. <!-- test_codex_requirements.py::test_invalid_mcp_allowlist_gives_a_file_gap_and_withholds_choices -->
 - When my MCP server's allowlist entry uses a regex matcher, Markdown and JSON report that the pattern went unchecked, keep the server as configured and exit with status 2. <!-- test_codex_requirements.py::test_mcp_regex_leaves_configured_servers_as_they_were_and_names_the_gap -->
@@ -1125,6 +1130,14 @@ Tests: [test_codex_requirements.py](../tests/understand_inspection_limits/test_c
 - When the file has host sandbox entries, I get a file gap and exit status 2, and I see the configured approval choices without sandbox choices from that file. <!-- test_codex_requirements.py::test_host_overrides_leave_sandbox_values_out_and_keep_approval -->
 - When I select a config snapshot, I still see that managed policies are outside the scan. <!-- test_codex_requirements.py::test_selected_snapshot_still_says_managed_policies_are_unchecked -->
 - When other Codex configuration sits beside the requirements file, I see the system folder gap. <!-- test_codex_requirements.py::test_requirements_stop_triggering_the_system_folder_gap_but_other_config_keeps_it -->
+
+### Limits on checking Codex system network rules
+Tests: [test_network_requirements.py](../tests/understand_inspection_limits/test_network_requirements.py)
+
+- When network entries are malformed or ambiguous, I see a gap alongside my configured approval choices in Markdown and JSON. <!-- test_network_requirements.py::test_unchecked_network_entries_keep_approval_choices_until_rescan_clears_gap -->
+- When I replace the unchecked entries with a supported network switch, my next scan shows no gaps and exits with status 0. <!-- test_network_requirements.py::test_unchecked_network_entries_keep_approval_choices_until_rescan_clears_gap -->
+- When a network field is unsupported, I still see the configured switch alongside the network gap in Markdown and JSON. <!-- test_network_requirements.py::test_unsupported_network_entry_keeps_supported_switch_and_other_file_gap -->
+- When a network switch is unknown, I see a network gap and the recognized switch without the unknown name in Markdown and JSON. <!-- test_network_requirements.py::test_unknown_boolean_keeps_network_gap_and_stays_out_of_switches -->
 
 ### What the Codex system requirements rule out
 Tests: [test_codex_requirement_blocks.py](../tests/understand_inspection_limits/test_codex_requirement_blocks.py)
@@ -3731,6 +3744,11 @@ Tests: [test_claude_gateway_privacy.py](../tests/share_without_exposing_secrets/
 - When I scan a public or loopback gateway address in `env`, the warning appears and the address stays out of every report format. <!-- test_claude_gateway_privacy.py::test_public_and_loopback_gateway_addresses_stay_out_of_every_format -->
 - When I scan a selected Codex provider with a custom address, the warning appears and the address stays out of every report format. <!-- test_codex_gateway_privacy.py::test_selected_gateway_address_stays_out_of_every_format -->
 - When the report withholds the selected Codex provider's name, the Markdown warning refers to its `base_url` without naming the provider. <!-- test_codex_gateway_privacy.py::test_selected_gateway_address_stays_out_of_every_format -->
+
+### Private Codex system network rules
+Tests: [test_network_requirements.py](../tests/share_without_exposing_secrets/test_network_requirements.py)
+
+- My domain patterns and unchecked network text stay out of Markdown, JSON, SARIF, HTML and plain text, including inspection gaps. <!-- test_network_requirements.py::test_domain_patterns_and_unchecked_network_text_stay_private -->
 
 ### Codex values left out of a shared report
 Tests: [test_report.py](../tests/share_without_exposing_secrets/test_report.py), [test_apps_server_transport.py](../tests/share_without_exposing_secrets/test_apps_server_transport.py), [test_header_privacy.py](../tests/share_without_exposing_secrets/test_header_privacy.py), [test_rules_file.py](../tests/share_without_exposing_secrets/test_rules_file.py)
