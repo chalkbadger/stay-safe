@@ -207,7 +207,11 @@ def print_report_changes(base, head):
 def main():
     parser = argparse.ArgumentParser(description="Measure stay-safe reports on fixed fixtures.")
     parser.add_argument("--base", metavar="REF", help="compare the metrics with a Git revision")
+    parser.add_argument("--fail-on-repeat-increase", action="store_true",
+                        help="fail when any fixture has more repeated sentences than at --base")
     args = parser.parse_args()
+    if args.fail_on_repeat_increase and not args.base:
+        parser.error("--fail-on-repeat-increase requires --base")
     fixtures = sorted([*FIXTURES.glob("*.json"), *FIXTURES.glob("*.toml"),
                        *(path for path in FIXTURES.glob("cc-*") if path.is_dir())])
     if not fixtures:
@@ -232,6 +236,10 @@ def main():
         print_row(cells)
     if base_reports is not None:
         print_report_changes(base_reports, head_reports)
+        if args.fail_on_repeat_increase:
+            repeats = METRICS.index("Repeated sentences")
+            if any(head[name][repeats] > base[name][repeats] for name in head_reports):
+                raise SystemExit("Repeated sentences increased. See the fixture table.")
 
 
 if __name__ == "__main__":

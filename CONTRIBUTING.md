@@ -75,6 +75,8 @@ python3 -m pip install build "setuptools>=77" wheel fastjsonschema==2.21.2 \
 Run `python3 check_tests.py`. It checks test-folder package markers before
 running unittest discovery.
 Run `python3 scripts/report_size.py --base origin/main` to compare report sizes and see text changes on the fixed fixtures.
+Add `--fail-on-repeat-increase` to run the pull request and merge queue check locally.
+It fails when any fixture gains repeated sentences, even when the total falls.
 
 - **Characters** counts the Markdown characters, including formatting, after removing commit hashes from repository link targets.
 - **Findings** counts the findings in the JSON report.
