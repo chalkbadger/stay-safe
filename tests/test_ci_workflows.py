@@ -63,6 +63,7 @@ class WorkflowTests(unittest.TestCase):
             "test_fixture_home_reports_both_agents_in_markdown_and_json",
             "name: fixture-${{ matrix.platform }}", "if-no-files-found: error",
             "needs: generate", "needs.generate.result", "pattern: fixture-*", "path: reports",
+            "if: ${{ !cancelled() }}",
             "name: Linux and Windows fixture reports match",
             "run: bash scripts/compare_fixtures.sh",
         ):
