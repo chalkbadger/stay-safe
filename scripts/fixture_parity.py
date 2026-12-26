@@ -15,8 +15,8 @@ LEGACY = "/etc/codex/managed_config.toml"
 LAUNCHER = "Claude Code launcher version"
 SETTING = "Set `sandbox.enabled`"
 WINDOWS_SETTING = "In WSL2, set `sandbox.enabled`"
-DETAIL = ("The sandbox enforces `Read` deny rules on commands (on Windows, only in WSL2). "
-          "No retries outside it. Claude Code stops if the sandbox can't start.")
+DETAIL = ("With this fix, the sandbox applies `Read` deny rules to commands (Windows: WSL2 only), "
+          "and Claude Code can't retry outside it or start without it.")
 
 
 class FixtureMismatch(Exception):
