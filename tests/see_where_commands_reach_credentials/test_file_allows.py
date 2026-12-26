@@ -135,3 +135,27 @@ class FileAllows(ConfigCase):
                 self.assertEqual(grant["configured_evidence"], ["tool: Write", *expected])
                 self.assertNotIn("2.1.228", grant["explanation"])
                 self.assertEqual("SSH" in grant["explanation"], version == "2.1.227")
+
+    # Why: #1502
+    def test_mixed_project_keeps_one_file_fix_and_one_trust_explanation(self):
+        path = self.settings(allow=["Bash(git status)", "Read(~/.ssh/**)", "Edit(~/.aws/**)", "Edit(./.env)"])
+        report = inspect([path], discovered=True, scopes=["project"],
+                         discovered_files={"settings-1": ".claude/settings.json"})
+        text = render(report)
+        self.assertEqual(text.count("Trusting a parent folder does not count."), 1)
+        self.assertIn("exact-folder trust", text)
+        self.assertEqual(text.count("Remove or narrow"), 1)
+        self.assertIn("Command permissions and file access", text)
+        risk, = [item for item in report["risks"] if item["rule"] == "file_grant"]
+        self.assertEqual([risk["entry"], *risk["related_entries"]],
+                         [f"settings-1:permissions.allow.{n}" for n in (2, 3, 4)])
+        self.assertIn("trust", risk["workspace_trust"])
+
+    # Why: #1502
+    def test_the_same_file_clears_after_removing_the_grants(self):
+        path = self.settings(allow=["Read(~/.ssh/**)", "Edit(./.env)"])
+        before, = self.grants(inspect([path]))
+        self.assertEqual(before["rule"], "file_grant")
+        path.write_text('{"permissions":{"defaultMode":"default","allow":[]}}')
+        after = inspect([path])
+        self.assertEqual((after["risks"], after["inspection_gaps"]), ([], []))
