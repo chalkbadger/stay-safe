@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "macos_main_issue.py"
-TITLE = "macOS Checks fail on main"
+TITLE = "Checks fail on main"
 REPO = "chalkbadger/stay-safe"
 SHA = "9865a172e1a04385ed9626032047f64cb7818009"
 NEWER_SHA = "de68a80062826d42c5eba7ff9d52efc166f0a7a7"
@@ -32,7 +32,7 @@ def recorded_job(name, conclusion, label="macos-26-intel"):
 
 
 class MacosMainIssueTests(unittest.TestCase):
-    def updates(self, jobs, issues, *, later_jobs=None, run_id=RUN, sha=SHA,
+    def updates(self, jobs, issues, *, workflow="Checks", later_jobs=None, run_id=RUN, sha=SHA,
                 head=None, head_status=0, writes=None):
         endpoint = f"{API}/actions/runs/{run_id}/jobs?filter=latest&per_page=100"
         pages = [{"jobs": jobs}]
@@ -64,13 +64,14 @@ class MacosMainIssueTests(unittest.TestCase):
                 self.fail(f"Unexpected command: {args}")
             return CompletedProcess(args, 0, stdout=json.dumps(data))
 
-        self.assertTrue(SCRIPT.is_file(), "The workflow has no macOS tracking issue command")
+        self.assertTrue(SCRIPT.is_file(), "The workflow has no workflow tracking issue command")
         env = {
             "GH_TOKEN": "offline-test-token",
             "GITHUB_REPOSITORY": REPO,
             "GITHUB_RUN_ID": str(run_id),
             "GITHUB_SERVER_URL": "https://github.com",
             "GITHUB_SHA": sha,
+            "TRACK_WORKFLOW": workflow,
         }
         with patch.dict(os.environ, env, clear=True), patch("subprocess.run", side_effect=run):
             runpy.run_path(str(SCRIPT), run_name="__main__")
@@ -80,19 +81,20 @@ class MacosMainIssueTests(unittest.TestCase):
         for value in (SHA, RUN_URL, *failed):
             self.assertIn(value, body)
         self.assertNotIn(RECOVERY, body)
-        self.assertNotIn(LINUX, body)
+        self.assertNotIn("Track workflow failures on main", body)
 
     # Why: #1325
-    def test_opens_exactly_one_issue_listing_all_failed_macos_jobs(self):
+    def test_opens_exactly_one_issue_listing_all_failed_workflow_jobs(self):
         jobs = [
             recorded_job(RECOVERY, "success"),
             recorded_job(MATRIX, "failure"),
             recorded_job(SECOND_MATRIX, "timed_out"),
             recorded_job(LINUX, "failure", "ubuntu-24.04"),
+            recorded_job("Track workflow failures on main", "failure", "ubuntu-24.04"),
         ]
         [(method, endpoint, fields)] = self.updates(jobs, [[SIMILAR_ISSUE, PULL_REQUEST]])
         self.assertEqual((method, endpoint, fields["title"]), ("POST", ISSUES, TITLE))
-        self.assert_failure_body(fields["body"], MATRIX, SECOND_MATRIX)
+        self.assert_failure_body(fields["body"], MATRIX, SECOND_MATRIX, LINUX)
 
     # Why: #1325
     def test_comments_on_exact_open_issue_and_preserves_its_first_failure(self):
@@ -123,7 +125,7 @@ class MacosMainIssueTests(unittest.TestCase):
         with redirect_stdout(StringIO()) as output:
             self.assertEqual(self.updates(jobs, [[]], head=NEWER_SHA), [])
         self.assertEqual(output.getvalue().splitlines(), [
-            f"Skipped macOS tracking issue update for {SHA}: main is now at {NEWER_SHA}.",
+            f"Skipped Checks tracking issue update for {SHA}: main is now at {NEWER_SHA}.",
         ])
 
     # Why: #1340
@@ -132,7 +134,7 @@ class MacosMainIssueTests(unittest.TestCase):
         with redirect_stdout(StringIO()) as output:
             self.assertEqual(self.updates(jobs, [[OPEN_ISSUE]], head=NEWER_SHA), [])
         self.assertEqual(output.getvalue().splitlines(), [
-            f"Skipped macOS tracking issue update for {SHA}: main is now at {NEWER_SHA}.",
+            f"Skipped Checks tracking issue update for {SHA}: main is now at {NEWER_SHA}.",
         ])
 
     # Why: #1340
@@ -164,7 +166,7 @@ class MacosMainIssueTests(unittest.TestCase):
         self.assert_failure_body(fields["body"], MATRIX)
 
     # Why: #1325
-    def test_closes_the_issue_after_the_recorded_rerun_of_failed_jobs(self):
+    def test_closes_the_issue_only_once_skipped_rerun_jobs_also_pass(self):
         run_id = 51202717996
         sha = "de68a80062826d42c5eba7ff9d52efc166f0a7a7"
         jobs = [
@@ -182,8 +184,12 @@ class MacosMainIssueTests(unittest.TestCase):
             recorded_job("Every cited test ran and passed", "success", "ubuntu-24.04"),
             recorded_job("Linux and Windows fixture reports match", "skipped", "ubuntu-24.04"),
         ]
+        self.assertEqual(self.updates(jobs, [[OPEN_ISSUE]], run_id=run_id, sha=sha), [])
+        for job in jobs:
+            if job["conclusion"] == "skipped":
+                job["conclusion"] = "success"
         [comment, close] = self.updates(jobs, [[OPEN_ISSUE]], run_id=run_id, sha=sha)
         self.assertEqual(comment[:2], ("POST", ISSUES + "/1325/comments"))
-        self.assertIn(f"All macOS jobs passed at `{sha}`", comment[2]["body"])
+        self.assertIn(f"All Checks jobs passed at `{sha}`", comment[2]["body"])
         self.assertIn(f"https://github.com/{REPO}/actions/runs/{run_id}", comment[2]["body"])
         self.assertEqual(close, ("PATCH", ISSUES + "/1325", {"state": "closed"}))
