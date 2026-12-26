@@ -13,12 +13,10 @@ APP_ENABLED_GAP = "Codex cannot load this configuration file because apps.exampl
 TOOL_ENABLED_GAP = "Codex cannot load this configuration file because apps.example.tools.lookup.enabled is not a boolean."
 
 PLAIN = {
-    **{gap: f'**Codex cannot load this configuration file.** `{field}` must be `"auto"`, `"prompt"`, `"writes"` or `"approve"`. '
-            "Findings for other entries describe settings written in the file."
+    **{gap: f'**Codex cannot load this configuration file.** `{field}` must be `"auto"`, `"prompt"`, `"writes"` or `"approve"`.'
        for gap, field in ((APP_MODE_GAP, "apps.example.default_tools_approval_mode"),
                           (TOOL_MODE_GAP, "apps.example.tools.lookup.approval_mode"))},
-    **{gap: f"**Codex cannot load this configuration file.** `{field}` must be `true` or `false` without quotes. "
-            "Findings for other entries describe settings written in the file."
+    **{gap: f"**Codex cannot load this configuration file.** `{field}` must be `true` or `false` without quotes."
        for gap, field in ((APP_ENABLED_GAP, "apps.example.default_tools_enabled"),
                           (TOOL_ENABLED_GAP, "apps.example.tools.lookup.enabled"))},
     'Selected config file is missing. Check the path supplied to --config.':
@@ -130,8 +128,7 @@ PLAIN = {
         "**Not checked: an MCP header-helper command.** An `http_headers_helper` value isn't a valid command, so "
         f"stay-safe didn't assess it. {WITHHELD}",
     "Codex cannot load this configuration file because apps.team.destructive_enabled is not a boolean.":
-        "**Codex cannot load this configuration file.** `apps.team.destructive_enabled` must be `true` or `false` without quotes. "
-        "Findings for other entries describe settings written in the file.",
+        "**Codex cannot load this configuration file.** `apps.team.destructive_enabled` must be `true` or `false` without quotes.",
     "Per-account app policy is not evaluated; account identifiers were withheld.":
         "**Not checked: per-account app settings.** An app has per-account settings (`links`), which stay-safe "
         "doesn't assess. Account identifiers are left out of this report.",
@@ -439,10 +436,10 @@ class PlainGapTests(ConfigCase):
                             "yourself.\n\n*File `config-1`*"])
         problems = section(text, "Problems in your config file")
         note = "Findings for other entries describe settings written in the file."
-        self.assertEqual(problems.count(note), 1)
+        self.assertNotIn(note, problems)
         for message in load_errors:
             with self.subTest(message=message):
-                body = PLAIN[message].split("** ", 1)[1].removesuffix(" " + note)
+                body = PLAIN[message].split("** ", 1)[1]
                 self.assertIn(f"- {body} {STEPS[message]}", problems)
 
     def test_gaps_from_real_inputs_keep_their_wording_and_order(self):

@@ -1,5 +1,4 @@
 import os
-import sys
 
 from . import claude, claude_startup
 from .claude import (
@@ -389,9 +388,8 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
             return title, lead, how, f"*What to do:* {risk['advice']}"
         path = sandbox_edit_path or path
         change = f"*Change it:* Use {change_reference} in {path}."
-        platform = "In WSL2, " if sys.platform == "win32" else "With these settings, "
-        what = (f"{platform}the sandbox applies your `Read` deny rules to commands. Claude can't retry "
-                "outside it, and Claude Code stops when the sandbox can't start.")
+        what = ("With this fix, the sandbox applies `Read` deny rules to commands (Windows: WSL2 only), "
+                "and Claude Code can't retry outside it or start without it.")
         check = (f"*Check:* Look for `enabled` and `allowUnsandboxedCommands` under `sandbox` in {path}. "
                  "`.claude/settings.local.json`, `--settings` and managed settings can change them."
                  + (f" {risk['check']}" if "check" in risk else ""))

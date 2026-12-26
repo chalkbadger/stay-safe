@@ -67,13 +67,15 @@ class ProviderSettingsTests(ReportLayoutCase):
                     self.assertIn(f"`{label}.{field}` must be `true` or `false` without quotes.", problems)
                     self.assertIn(f"Set `{label}.{field}` to `true` or `false` without quotes.", problems)
                     unchecked = "1 thing" if name_gaps else "0 things"
-                    self.assertIn(f"1 config problem, 1 finding, {unchecked} not checked.", markdown)
+                    self.assertIn(f"1 config problem, 0 findings, {unchecked} not checked.", markdown)
                     for private in ("sk-private", "PRIVATE_FIXTURE"):
                         self.assertNotIn(private, run.stdout + markdown)
                     for boolean in ("true", "false"):
                         control = self.run_cli(BASE + table + f"{field} = {boolean}\n", "json")
                         self.assertEqual(control.returncode, 2 if name_gaps else 0)
-                        self.assertEqual(json.loads(control.stdout)["inspection_gaps"], name_gaps)
+                        fixed = json.loads(control.stdout)
+                        self.assertEqual(fixed["inspection_gaps"], name_gaps)
+                        self.assertEqual([risk["rule"] for risk in fixed["risks"]], ["legacy_sandbox_credential_reads"])
 
     # Why: #251
     def test_rejected_provider_settings_are_named_and_controls_keep_only_credential_gaps(self):

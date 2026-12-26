@@ -250,11 +250,15 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
         gaps.extend(missing)
         if discovered:
             gaps.extend(other_files(rules_path, "rules-1", sources))
+    rejected_sources, _ = report_problems(gaps)
+    if rejected_sources:
+        layers = {source: [key for key in related if key not in rejected_sources]
+                  for source, related in layers.items() if source not in rejected_sources}
     references = ScriptReferences(sources.reader(read_instruction, "Referenced script"))
     launch_entries = []
     for entry in entries:
         commands = entry["facts"].get("hook_launches")
-        if not commands:
+        if not commands or entry["source"] in rejected_sources:
             continue
         source = entry["source"]
         label = (discovered_files or {}).get(source) or source
@@ -285,6 +289,8 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
              + mcp_advisories.findings(entries, local_advisories) + instruction_risks)
     revision = provenance["source_revision"]
     by_id = {entry["id"]: entry for entry in entries}
+    if rejected_sources:
+        risks = [risk for risk in risks if by_id[risk["entry"]]["source"] not in rejected_sources]
     for risk in risks:
         entry = by_id[risk["entry"]]
         risk["configured_evidence"] = list(entry["observations"])
@@ -1019,7 +1025,6 @@ PARSE_EFFECT = ("When one rules file can't be parsed, Codex may ignore every rul
                 "command or ask first may not apply in any of them.")
 UNREADABLE_TITLE = "Stay-safe couldn't read your Codex config file."
 CONFIG_LOAD_ERROR = "Codex cannot load this configuration"
-CONFIG_FINDINGS_NOTE = "Findings for other entries describe settings written in the file."
 
 
 TABLE_GAP_TITLE = (
@@ -1126,7 +1131,7 @@ GAPS = {
         "Review this setting yourself, or switch to `\"on-request\"`, which stay-safe can assess."),
     INVALID_REVIEWER: (
         "**Not checked: who answers approval requests.** Your `{label}` value isn't `\"user\"`, "
-        "`\"auto_review\"` or `\"guardian_subagent\"`, so Codex can't load this file and stay-safe can't tell "
+        "`\"auto_review\"` or `\"guardian_subagent\"`, so stay-safe can't tell "
         f"whether you or an AI reviewer answers Codex's requests. {WITHHELD}",
         'Set `{label} = "user"` to answer requests yourself, or `"auto_review"` for an AI reviewer.'),
     "approval_policy is unsupported or invalid; its value was withheld.": (
@@ -1318,12 +1323,10 @@ GAPS = {
         "Codex added this tool setting in 0.172.0. Check which reviewers your organization allows and whether "
         "it requires AI review for your model."),
     INVALID_APPROVAL: (
-        f"**Codex cannot load this configuration file.** `{{label}}` must be {APPROVAL_OPTIONS}. "
-        + CONFIG_FINDINGS_NOTE,
+        f"**Codex cannot load this configuration file.** `{{label}}` must be {APPROVAL_OPTIONS}.",
         f"Set `{{label}}` to {APPROVAL_OPTIONS}."),
     INVALID_BOOLEAN: (
-        "**Codex cannot load this configuration file.** `{label}` must be `true` or `false` without quotes. "
-        + CONFIG_FINDINGS_NOTE,
+        "**Codex cannot load this configuration file.** `{label}` must be `true` or `false` without quotes.",
         "Set `{label}` to `true` or `false` without quotes."),
     "Model-provider command-backed authentication is outside reader coverage.": (
         "**Not checked: a model provider's sign-in command.** A model provider gets its credentials by running a "
@@ -2410,15 +2413,12 @@ def introduction(report, files, read, problems, gaps, absent, risks, separate):
         total = len(report["inspection_gaps"]) - len(gaps)
         paragraphs.append(f"## Problems in your config file ({total})")
         for source, edits in problems.items():
-            edits = [edit.replace(f" {CONFIG_FINDINGS_NOTE}", "") for edit in edits]
             label = f" (`{files.get(source) or source}`)" if len(read) > 1 else ""
             warning = f"**Codex can't load your config file{label}.**"
             if len(edits) == 1:
                 paragraphs.append(f"{warning} {edits[0]}")
             else:
                 paragraphs.extend([warning, "\n".join(f"- {edit}" for edit in edits)])
-        if any(CONFIG_FINDINGS_NOTE in edit for edits in problems.values() for edit in edits):
-            paragraphs.append(CONFIG_FINDINGS_NOTE)
         if gaps or risks:
             paragraphs.append("## What else the report found")
     only_relay = len(risks) == 1 and risks[0].get("_relayed_launch")
@@ -2958,12 +2958,14 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
             *details,
             step,
             footer])))
-    if summary is not None:
+    if summary is not None and problems:
+        summary.append(summary_line("Codex", lines, "Codex can't load your config file.", "config_problem"))
+    elif summary is not None:
         first = min(range(len(risks)), key=lambda i: fix_priority(risks[i]["rule"]), default=None)
         summary.append(summary_line("Codex", lines, titles[first] if risks else "",
                                     risks[first]["rule"] if risks else ""))
     if risks:
-        lines += ["**What to change**", "", *change_lines(changes, len(read) > 1), ""]
+        intro.insert(len(intro) if problems else 0, "**What to change**\n\n" + "\n".join(change_lines(changes, len(read) > 1)))
     for paragraph in intro:
         lines += [paragraph, ""]
     if risks:
@@ -2973,7 +2975,8 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
     if risks:
         lines += [note(report, files), "", "\n\n---\n\n".join(blocks), ""]
     else:
-        lines += ["None of stay-safe's rules matched your settings. That doesn't mean your setup is safe: "
+        lines += ["No findings to show." if problems else
+                  "None of stay-safe's rules matched your settings. That doesn't mean your setup is safe: "
                   "see what stay-safe didn't check and what this report can't see, below.", ""]
     excluded = report.get("ruled_out", [])
     if excluded:
