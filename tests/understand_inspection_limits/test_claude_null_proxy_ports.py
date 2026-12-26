@@ -177,6 +177,7 @@ class ClaudeNullProxyPortTests(ConfigCase):
         self.assertEqual(run.stdout.count(warning), 1)
         link = re.search(r"\[finding (\d+)\]\(#claude-code-finding-\1\) about loading this file", gaps)
         self.assertIsNotNone(link)
+        self.assertIn("**Not checked: the proxy port.** See " + link[0], gaps)
         detail = section(run.stdout, "Claude Code findings").split(f"### Claude Code finding {link[1]}\n", 1)[1]
         self.assertIn(warning, detail.split("\n### ", 1)[0])
         self.assertIn("Remove `sandbox.network.httpProxyPort`.", gaps)
