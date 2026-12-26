@@ -625,7 +625,7 @@ Tests: [tests/each_risk_shows_its_cause/](../tests/each_risk_shows_its_cause/)
 ### Repeated incident stories
 Tests: [test_incident_stories.py](../tests/each_risk_shows_its_cause/test_incident_stories.py)
 
-- My second server and hook link to the first server’s story and keep their own incident citations. <!-- test_incident_stories.py::test_servers_and_hook_share_the_first_story_and_keep_their_own_incidents -->
+- My second server and hook link to the first server's story and keep their own incident citations. <!-- test_incident_stories.py::test_servers_and_hook_share_the_first_story_and_keep_their_own_incidents -->
 - When I select three Codex files with notify commands, the later findings link to the first story. <!-- test_incident_stories.py::test_selected_codex_files_link_to_the_first_matching_story -->
 - In a combined report, my Claude hook points to the matching Codex story by agent and finding number. <!-- test_incident_stories.py::test_claude_hook_points_to_the_codex_story_in_a_combined_report -->
 
