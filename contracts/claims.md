@@ -2139,6 +2139,7 @@ Tests: [tests/see_project_launches_with_checks_off/](../tests/see_project_launch
 - I see no launch finding for other approval modes or arguments outside the recognized options. `test_launch_aliases.py::test_other_modes_and_non_options_leave_the_launch_check_clear`
 - In my mixed project, each added launch location shares the removal advice and adds at most 130 Markdown characters. `test_launch_aliases.py::test_mixed_launches_share_advice_within_each_location_budget`
 - With both existing launches in my package scripts, the first grouped alias and its advice add at most 130 Markdown characters. `test_launch_aliases.py::test_first_alias_fits_the_mixed_package_budget_with_its_advice`
+- In both scans, my first grouped recipe adds at most 130 Markdown characters including the removal text for each requested spelling. `test_launch_aliases.py::test_first_grouped_recipe_fits_the_budget_with_every_removal`
 - When my list includes a new alias and an existing handoff, I see the original shared removal instruction once. `test_launch_aliases.py::test_alias_and_existing_handoff_keep_the_full_shared_instruction`
 - I see the starting line for a continued recipe launch and an inspection gap when the continuation is incomplete or the recipe prefix is customized. `test_project_scripts.py::test_continued_recipe_preserves_its_starting_line_and_reports_an_incomplete_recipe`
 - Ordinary commands and unrelated mentions do not give a launch finding. `test_project_scripts.py::test_ordinary_commands_and_unrelated_flag_mentions_give_no_finding`

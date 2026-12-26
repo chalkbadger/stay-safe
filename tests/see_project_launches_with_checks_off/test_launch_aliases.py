@@ -96,3 +96,25 @@ class LaunchAliasTests(DirectLaunchCase):
             self.assertEqual(report.count("Other launch locations. Remove the listed options and scan again."), 1)
             self.assertIn("Script 3 in `package.json` — Gemini CLI (`--yolo`)", report)
             self.assertIn("Script 4 in `package.json` — Gemini CLI (`-y`)", report)
+
+    # Why: #1572
+    def test_first_grouped_recipe_fits_the_budget_with_every_removal(self):
+        path = self.project / "Makefile"
+        recipe = f"check:\n\tclaude {CLAUDE_OPTION}\n\tgemini"
+        for agent in ("codex", "claude"):
+            path.write_text(recipe + "\n", encoding="utf-8")
+            before = self.scan_project(agent, "markdown")
+            for options, repair in (
+                ("-y", "`-y`"),
+                ("-y --approval-mode=yolo --approval-mode yolo", "`-y`, `--approval-mode yolo`, `--approval-mode=yolo`"),
+            ):
+                with self.subTest(agent=agent, options=options):
+                    path.write_text(f"{recipe} {options}\n", encoding="utf-8")
+                    after = self.scan_project(agent, "markdown")
+                    self.assertEqual(after.count("Line 3 of `Makefile`"), 1)
+                    self.assertIn(f"Line 3 of `Makefile` (Gemini CLI): Remove {repair}.", after)
+                    self.assertIn(f"Remove `{CLAUDE_OPTION}` and rescan.", after)
+                    self.assertEqual(after.count("Other launch locations."), 1)
+                    self.assertLessEqual(len(after) - len(before), 130)
+                    path.write_text(recipe + "\n", encoding="utf-8")
+                    self.assertEqual(self.scan_project(agent, "markdown"), before)
