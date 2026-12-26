@@ -614,6 +614,23 @@ class ParentMcpServerTests(ConfigCase):
         self.assertEqual(shown.stdout.count("2.1.348"), 1)
 
     # Why: #874
+    def test_duplicate_here_and_two_levels_up_shows_proximity_with_or_without_the_parent(self):
+        folder = self.work("a")
+        self.write(folder, {"example": HTTP})
+        self.write(folder.parents[1], {"example": HTTP})
+        for parent in (False, True):
+            with self.subTest(parent=parent):
+                middle = ""
+                if parent:
+                    self.write(folder.parent, {"example": HTTP})
+                    middle = "`../.mcp.json`, "
+                shown = self.scan(folder)
+                self.assertEqual((shown.returncode, shown.stderr), (0, ""))
+                notes = [line for line in shown.stdout.splitlines() if "Duplicate:" in line]
+                self.assertEqual(notes, [f"  - Duplicate: `.mcp.json` (closest), {middle}`../../.mcp.json`."])
+                self.assertNotIn("2.1.348", shown.stdout)
+
+    # Why: #874
     def test_duplicate_ancestors_show_proximity_and_keep_the_gap_between_them(self):
         folder = self.work("a", "b", "c")
         self.write(folder.parent, {"example": HTTP})
