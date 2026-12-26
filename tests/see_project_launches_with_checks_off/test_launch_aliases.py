@@ -76,8 +76,22 @@ class LaunchAliasTests(DirectLaunchCase):
                 package.write_text(json.dumps({"scripts": dict(scripts, test="gemini --approval-mode=yolo")}),
                                    encoding="utf-8")
                 after = self.scan_project(agent, "markdown")
-                self.assertIn("Script 3 in `package.json` — Gemini CLI (`--approval-mode=yolo`)", after)
-                self.assertEqual(after.count("Remove these. Rescan."), 1)
+                self.assertIn("Script 3 in `package.json` (Gemini CLI): Remove `--approval-mode=yolo`.", after)
+                self.assertEqual(after.count("Other launch locations."), 1)
+                self.assertNotIn("Remove these. Rescan.", after)
+                self.assertIn(f"Remove `{CLAUDE_OPTION}` and rescan.", after)
+                self.assertIn("1 more launch location", after)
                 self.assertLessEqual(len(after) - len(before), 130)
                 package.write_text(json.dumps({"scripts": scripts}), encoding="utf-8")
                 self.assertEqual(self.scan_project(agent, "markdown"), before)
+
+    # Why: #1572
+    def test_alias_and_existing_handoff_keep_the_full_shared_instruction(self):
+        scripts = {"first": f"claude {CLAUDE_OPTION}", "second": "gemini --yolo",
+                   "third": "claude -p 'Run gemini --yolo.'", "fourth": "gemini -y"}
+        (self.project / "package.json").write_text(json.dumps({"scripts": scripts}), encoding="utf-8")
+        for agent in ("codex", "claude"):
+            report = self.scan_project(agent, "markdown")
+            self.assertEqual(report.count("Other launch locations. Remove the listed options and scan again."), 1)
+            self.assertIn("Script 3 in `package.json` — Gemini CLI (`--yolo`)", report)
+            self.assertIn("Script 4 in `package.json` — Gemini CLI (`-y`)", report)
