@@ -155,6 +155,7 @@ jobs:
         run: |
           python -m pytest -p no:cacheprovider -o junit_family=xunit1 --junitxml="$RUNNER_TEMP/junit-windows-latest-3.11.xml" \
             tests/check_every_installed_agent/test_native_readers.py \
+            tests/see_what_plugins_and_mcp_servers_add/test_local_mcp_advisories.py::LocalAdvisoryTests::test_native_local_advisory_warning_including_windows_extended_drive_path \
             tests/see_what_plugins_and_mcp_servers_add/test_plugin_reads.py::ManifestFileReadTests \
             tests/*/test_claude_windows_managed_settings.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

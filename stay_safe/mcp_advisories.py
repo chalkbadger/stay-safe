@@ -74,7 +74,7 @@ def load(selected):
         return {}, ()
     try:
         path = Path(selected)
-        if str(path).startswith("\\"):
+        if str(path).startswith("\\") and not re.fullmatch(r"\\\\\?\\[A-Za-z]:\\", path.anchor):
             raise chalkbadger_data.DataError("select a local file")
         return parse(chalkbadger_data.read(path)), ()
     except chalkbadger_data.DataError as error:
