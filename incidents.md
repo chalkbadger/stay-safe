@@ -394,7 +394,7 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 - Harness: Claude desktop app Code tab, Team plan, Opus 5.5, ultracode mode. Version, OS and permission mode not stated.
 - What happened: Asked to revise a video project and send a 720p preview, the model started six parallel agents without stating cost or asking. They used the 5-hour limit in minutes; auto-continue resumed them after each reset, three times, while the user was away. Weekly usage rose from 3% to 49%; nothing usable was delivered.
 - Enabling condition: The model launched the workflow unasked, with no budget or time cap, and auto-continue resumed it after limit resets with no one present. The report names no setting controlling either.
-- Source: [Claude Code issue #116930](https://github.com/anthropics/claude-code/issues/116930)
+- Sources: [Claude Code issue #116930](https://github.com/anthropics/claude-code/issues/116930) · [Claude Code issue #120477](https://github.com/anthropics/claude-code/issues/120477)
 
 ## I74. Codex automation woke every five minutes overnight
 - Harness: Codex Windows app 26.1209.5187.0, ChatGPT Plus, gpt-6.3-astra. Approval and sandbox mode not stated.
