@@ -21,7 +21,7 @@ class AllowLinkTests(DirectLaunchCase):
         self.assertIn(f"Remove `{option}`", target)
         guidance = target
         if option != CLAUDE_OPTION:
-            number, = re.findall(r"\[Why\]\(#claude-code-finding-(\d+)\)", target)
+            number, = re.findall(r"\[Shared incident\]\(#claude-code-finding-(\d+)\)", target)
             guidance, = [block for block in blocks if f"### Claude Code finding {number}" in block.splitlines()]
             self.assertIn(f"Remove `{CLAUDE_OPTION}`", guidance)
             self.assertIn("Claude Code's bypass mode.", guidance)

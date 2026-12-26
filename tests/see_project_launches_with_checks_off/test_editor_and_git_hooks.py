@@ -301,7 +301,8 @@ class EditorAndGitHookTests(DirectLaunchCase):
                 self.assertNotEqual(codex, claude)
                 self.assertIn(git_hook, codex)
                 self.assertIn(husky_hook, claude)
-                self.assertEqual(markdown.count("Hook activation was not checked."), 1)
+                for detail in (codex, claude):
+                    self.assertEqual(detail.count("Hook activation was not checked."), 1)
                 self.assertEqual(markdown.count("permissions.disableBypassPermissionsMode"), 1)
                 self.assertIn("Remove the listed options and scan again.", markdown)
                 identifiers = {"project-package.json:launch-1"}

@@ -2463,7 +2463,7 @@ def findings_list(risks, titles, labelled, unchecked, grouped_launches):
             total = f" ({totals[group]})" if totals else ""
             paragraphs += [f"**{GROUPS[group][0]}{total}**", ""]
         label = f" (`{risk['entry'].partition(':')[0]}`)" if labelled else ""
-        suffix = launch_overview_note(grouped_launches.get(risk["entry"], ()))
+        suffix = launch_overview_note(grouped_launches.get(risk["entry"], ()), bool(totals))
         paragraphs[-1] += ("\n" if paragraphs[-1] else "") + (
             f"{number}. [{overview_label(risk, title)}](#{anchor(TARGET.format(number))}){label}{suffix}")
     if unchecked:
@@ -2563,8 +2563,8 @@ def compact_scheduled_launch(risk, number, first):
     return risk.get("_scheduled_launch") and number != first
 
 
-def launch_markdown_heading(risk, compact):
-    if risk.get("_launch_qualifier") and not risk.get("_npm_launch"):
+def launch_markdown_heading(risk, compact, separate=False):
+    if separate and risk.get("_launch_qualifier") and not risk.get("_npm_launch"):
         return f"{risk['_launch_heading']} (`{risk['_launch_flags']}`)"
     if compact and risk.get("_alias_repair"):
         return risk["_alias_repair"]
@@ -2610,10 +2610,12 @@ def shares_numbered_launch_guidance(risks):
                                      for risk in launches if not risk.get("_npm_launch"))
 
 
-def launch_overview_note(grouped_launches):
+def launch_overview_note(grouped_launches, separate=False):
     if grouped_launches:
         locations = count(len(grouped_launches), "more launch location", "more launch locations")
         if all(item.get("_alias_repair") for item in grouped_launches):
+            if separate:
+                return f" (+{len(grouped_launches)})"
             if len(grouped_launches) == 1 and len(grouped_launches[0]["_launch_targets"]) > 1:
                 return ""
             return f" ({locations})"
@@ -2621,7 +2623,7 @@ def launch_overview_note(grouped_launches):
     return ""
 
 
-def launch_markdown(risk, number, first, target, risks, grouped, all_risks, *, separate, shared_bypass=False):
+def launch_markdown(risk, number, first, target, risks, grouped, *, shared_bypass=False):
     lead = risk["explanation"]
     if not risk.get("_launch_context") and len({tool for tool, _ in risk["_launch_targets"]}) == 1:
         lead = risk["_launch_reference_note"].strip()
@@ -2667,28 +2669,23 @@ def launch_markdown(risk, number, first, target, risks, grouped, all_risks, *, s
             guidance += f" See [bypass guidance](#{target(bypass_guide)})."
         detail = " ".join(filter(None, (note.strip(), repair + guidance, *scope_notes)))
         return f"**{heading}**\n\n{detail}", "", ""
-    if number == first and separate:
-        step = advice
-    if qualifier := risk.get("_launch_qualifier"):
-        lead = lead.replace(qualifier, "").strip()
-    if number == first:
-        notes = dict.fromkeys(item["_launch_qualifier"] for item in all_risks if item.get("_launch_qualifier"))
-        if notes:
-            step += " " + " ".join(notes)
+
     if first != number and risk.get("_alias_repair"):
-        step = f"[Why](#{target(first)})"
+        step = f"[Shared incident](#{target(first)})"
     if grouped:
         heading = "Other launch locations. Remove the listed options and scan again."
         row = "_launch_row"
         if all(item.get("_alias_repair") for item in grouped):
             heading = "Other launch locations."
             row = "_alias_repair"
-        step += "\n\n" + heading + "\n\n" + "\n".join(
+        notes = dict.fromkeys(item["_launch_qualifier"] for item in grouped)
+        qualifiers = [note for note in notes if note and note != risk.get("_launch_qualifier")]
+        step += "\n\n" + " ".join([heading, *qualifiers]) + "\n\n" + "\n".join(
             f"- {item[row]}" for item in grouped)
     return " ".join((lead, *scope_notes)), how, step
 
 
-def compact_project_finding(report, risk, target, *, guidance, shared, has_launches, grouped, separate):
+def compact_project_finding(report, risk, target, visible, *, guidance, shared, has_launches, grouped, separate):
     warning_lines = chalkbadger_data.finding_warning_lines(risk)
     title = compact_project_title(risk, grouped, shared)
     header = f"### {target}\n\n**{title}**"
@@ -2721,15 +2718,19 @@ def compact_project_finding(report, risk, target, *, guidance, shared, has_launc
     else:
         if concise and not npm_bypass_restricted(risk, grouped):
             header = f"### {target}"
-            if guidance and (not separate or risk.get("_claude_launch")):
+            if guidance and not separate:
                 launches += " without permission prompts"
         detail = f"{location}{origin} — {launches}.{trigger_text}"
     sections = [header]
+    if separate and risk.get("_claude_launch"):
+        first_claude = next(item for item in visible if item.get("_claude_launch"))
+        if risk is first_claude:
+            detail += f" {CLAUDE_BYPASS_CONTROL}"
     if not guidance:
         incident_id, = PROJECT_LAUNCH.incidents
         incident = report["incident_links"].get(incident_id)
         citation = f" [{incident_id}]({incident}) ({report['incident_status']})." if incident else ""
-        control = (" " + CLAUDE_BYPASS_CONTROL if any(other.get("_claude_launch") for other in report["risks"])
+        control = (" " + CLAUDE_BYPASS_CONTROL if not separate and any(other.get("_claude_launch") for other in report["risks"])
                    else "")
         rule = f"`{PROJECT_LAUNCH.id}`"
         url = source_link(report["provenance"]["source_revision"], f"docs/rules.md#{PROJECT_LAUNCH.id}")
@@ -2738,9 +2739,6 @@ def compact_project_finding(report, risk, target, *, guidance, shared, has_launc
             reference = f"[{explanation}]({url})." if url else f"{explanation}. Rule {rule}."
             reference += citation
             action = "Remove the listed options and rescan."
-            if control and concise and separate:
-                control = (' To turn off Claude Code\'s bypass mode, set `permissions.disableBypassPermissionsMode`'
-                           ' to `"disable"` in managed settings.')
         else:
             heading = ("Project launch requests." if request or npm_bypass_restricted(risk, report["risks"])
                        else PROJECT_LAUNCH.explanation)
@@ -2748,7 +2746,7 @@ def compact_project_finding(report, risk, target, *, guidance, shared, has_launc
                 rule = f"[{rule}]({url})"
             reference = f"**{heading}** {FINDINGS[PROJECT_LAUNCH.id]['how']}{citation} Rule {rule}."
             action = "Remove each listed option from its launch and scan again."
-        label = "" if concise else "*What to do:* "
+        label = "" if concise and not separate else "*What to do:* "
         sections.extend([reference, f"{label}{action}{control}"])
         context = next((other["_launch_context"] for other in report["risks"]
                         if other.get("_launch_context")), "")
@@ -2756,11 +2754,15 @@ def compact_project_finding(report, risk, target, *, guidance, shared, has_launc
             sections.append(context)
         if any(other.get("_gemini_hook_launch") or other.get("_gemini_hook_signature") for other in report["risks"]):
             sections.append(GEMINI_HOOK_CONDITION)
-        sections.extend(dict.fromkeys(item["_launch_qualifier"] for item in report["risks"]
-                                      if item.get("_launch_qualifier") and not item.get("_npm_launch")))
     else:
         detail += f" [Fix](#{guidance})."
+    if qualifier := risk.get("_launch_qualifier"):
+        if not risk.get("_npm_launch"):
+            detail += f" {qualifier}"
     if grouped:
+        sections.extend(dict.fromkeys(item["_launch_qualifier"] for item in grouped
+                                      if item.get("_launch_qualifier") and not item.get("_npm_launch")
+                                      and item["_launch_qualifier"] != qualifier))
         sections.append("\n".join(f"- {item['_launch_row']}" for item in grouped))
     return "\n\n".join([*sections, detail, *warning_lines])
 
@@ -2869,7 +2871,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
             guidance = launch_target(first_launch) if first_launch and number != first_launch else None
             if signature:
                 changes[source, number, None] = "Review the I69 startup hook.", [number]
-            blocks.append(compact_project_finding(report, risk, target, guidance=guidance,
+            blocks.append(compact_project_finding(report, risk, target, risks, guidance=guidance,
                                                   shared=shared, has_launches=compact_launches,
                                                   grouped=grouped, separate=separate))
             continue
@@ -2885,7 +2887,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
             kind = risk["_launch_kind"]
             configured = risk["_launch_flags"]
             lead, how, step = launch_markdown(risk, number, first_launch, launch_target, risks,
-                                              grouped, report["risks"], separate=separate, shared_bypass=compact_launches)
+                                              grouped, shared_bypass=compact_launches and not separate)
         elif risk["rule"] == MANAGED_SETTINGS_MODE.id:
             kind = "policy access"
         else:
@@ -2897,7 +2899,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
         headline = re.search(r"^\*\*(.+?)\*\*(?: |$)", lead)
         compact_launch = (compact_scheduled_launch(risk, number, first_launch)
                           or (separate and number != first_launch and risk.get("_alias_repair")))
-        titles.append(launch_markdown_heading(risk, compact_launch)
+        titles.append(launch_markdown_heading(risk, compact_launch, separate)
                       if risk["rule"] == PROJECT_LAUNCH.id else headline[1] if headline else lead)
         target = TARGET.format(number)
         lead = titled_lead(titles[-1], lead)

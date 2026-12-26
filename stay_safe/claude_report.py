@@ -1291,7 +1291,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
         if risk.get("_gemini_hook_signature") or number in shared_launches:
             titles.append(compact_project_title(risk, grouped, shared))
             guidance = finding_target(first_launch) if first_launch and number != first_launch else None
-            blocks.append(compact_project_finding(report, risk, f"{HARNESS} finding {number}",
+            blocks.append(compact_project_finding(report, risk, f"{HARNESS} finding {number}", risks,
                                                   guidance=guidance, shared=shared, has_launches=shared_guidance,
                                                   grouped=grouped, separate=separate))
             continue
@@ -1342,9 +1342,9 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
             if remaining:
                 lead += f"\n\n**{remaining}**"
         if risk["rule"] == PROJECT_LAUNCH.id:
-            title = launch_markdown_heading(risk, number in compact_launches)
+            title = launch_markdown_heading(risk, number in compact_launches, separate)
             lead, how, step = launch_markdown(risk, number, first_launch, finding_target, risks,
-                                              grouped, report["risks"], separate=separate, shared_bypass=shared_guidance)
+                                              grouped, shared_bypass=shared_guidance and not separate)
         citations = ", ".join(f"[{i}]({report['incident_links'][i]})" if i in report["incident_links"] else i
                               for i in risk["incidents"])
         rule = f"`{risk['rule']}`"
@@ -1381,7 +1381,10 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
         footer = "" if number in compact_launches else (
             f"*Rule {rule} · {kind} `{risk['entry']}`{finding_footer_value(kind, configured)}*")
         if separate and risk["rule"] == PROJECT_LAUNCH.id:
-            footer = f"*Rule {rule}*" if number == first_launch else ""
+            footer = ""
+            if number == first_launch:
+                reference = f"[Rule]({url})" if url else f"Rule {rule}"
+                evidence = f"{how} {citations} ({report['incident_status']}). {reference}."
         if number > len(risks):
             option, _, explanation = lead.partition(". ")
             if explanation in explanations:
@@ -1434,7 +1437,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
         if multiple_settings and number not in compact_launches | shared_launches and (label_counts[labels[number - 1]] > 1 or re.search(r"\bThis file\b", title)):
             source = risk["entry"].partition(":")[0]
             label = f" In `{files.get(source, source)}`."
-        suffix = launch_overview_note(grouped_launches.get(risk["entry"], ()))
+        suffix = launch_overview_note(grouped_launches.get(risk["entry"], ()), separate)
         overview.append(f"{number}. [{labels[number - 1]}](#{finding_target(number)}){label}{status}{suffix}")
     if risks:
         overview.append("")
