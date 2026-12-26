@@ -200,7 +200,7 @@ class StartupFlagsTests(unittest.TestCase):
         before = self.scan("--agent", "claude", launch=(OFF,), marker="1")
         self.assertEqual(before.returncode, 0, before.stderr)
         self.assertIn(f"Started with `{OFF}`.", section(before.stdout, heading))
-        self.assertIn("0 file findings,", before.stdout)
+        self.assertIn("0 findings,", before.stdout)
         for launch, marker in (((), "1"), ((MODE, "default"), "1"), (None, None)):
             with self.subTest(launch=launch):
                 after = self.scan("--agent", "claude", launch=launch, marker=marker)

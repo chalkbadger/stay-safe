@@ -255,6 +255,8 @@ Tests: [test_fix_first.py](../tests/overview_lists_findings_first/test_fix_first
 Tests: [test_session.py](../tests/overview_lists_findings_first/test_session.py)
 
 - I see my start-up flags and their restart advice under a separate session count. <!-- test_session.py::test_session_counts_flags_once_and_file_links_start_at_one -->
+- I see one explanation when two start-up options request permission prompts off. <!-- test_session.py::test_session_counts_flags_once_and_file_links_start_at_one -->
+- I see the launcher advisory in the numbered count without a file label. <!-- test_session.py::test_launcher_advisory_stays_in_the_numbered_count -->
 - I see only the file finding in the numbered list and its count. <!-- test_session.py::test_session_counts_flags_once_and_file_links_start_at_one -->
 - I still see bypass mode observed at scan time in the numbered list. <!-- test_session.py::test_live_bypass_stays_numbered_with_or_without_a_launch_flag -->
 
