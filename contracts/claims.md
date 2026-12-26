@@ -689,6 +689,7 @@ Tests: [test_claude_helper_commands_risk.py](../tests/each_risk_shows_its_cause/
 Tests: [test_claude_helper_commands_risk.py](../tests/each_risk_shows_its_cause/test_claude_helper_commands_risk.py)
 
 - With `processWrapper` or `sshHostCommands` in both files, the user command's warning says when it can run. <!-- test_claude_helper_commands_risk.py::test_helper_finding_names_its_file_and_withholds_the_command -->
+- When I select a project file with `--config`, the `processWrapper` warning says Claude Code uses it only in user or managed settings. <!-- test_claude_helper_commands_risk.py::test_selected_file_names_scope_and_project_values_cannot_enable_a_wrapper -->
 - Reusing an `sshConfigs` ID for an SSH command names the connection needing a new ID. <!-- test_claude_helper_commands_risk.py::test_ssh_command_id_already_used_in_ssh_configs_names_the_connection -->
 - With a second SSH connection needing repair, the warning says to fix it first. <!-- test_claude_helper_commands_risk.py::test_selected_file_reports_a_configured_command_beside_an_invalid_connection -->
 - With hooks off in my user settings, the SSH finding becomes a note naming `disableAllHooks`. <!-- test_claude_helper_commands_risk.py::test_user_hook_switch_changes_the_ssh_command_finding -->

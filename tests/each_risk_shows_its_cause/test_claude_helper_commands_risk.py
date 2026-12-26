@@ -193,7 +193,7 @@ class ClaudeHelperCommandRiskTests(ConfigCase):
                 self.assertIn(f'Set `{name}.type` to `"command"`.', run.stdout)
                 self.assertIn(f"Then put the command you want to run in `{name}.command`.", run.stdout)
 
-    # Why: #1614
+    # Why: #163, #1614
     def test_selected_file_names_scope_and_project_values_cannot_enable_a_wrapper(self):
         home, repo = self.workspace("processWrapper", USER)
         path = repo / ".claude/settings.json"
