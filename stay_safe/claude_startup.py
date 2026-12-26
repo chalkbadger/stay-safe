@@ -89,6 +89,10 @@ def permissions(options):
     return list(dict.fromkeys(names)), unknown_mode
 
 
+def is_startup_flag(risk):
+    return risk["rule"] == CLAUDE_STARTUP.id and risk["entry"] != LIVE_BYPASS
+
+
 def finding(flag):
     if flag == ALLOW:
         title = "Bypass mode is available from startup"

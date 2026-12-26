@@ -777,7 +777,9 @@ def main(argv=None):
             report["sources"].extend(shared.entries)
     has_gaps = any(result["inspection_gaps"] for result, _ in runs)
     status = 2 if has_gaps else 0
-    if args.fail_on_findings and any(result["risks"] for result, _ in runs):
+    if args.fail_on_findings and any(
+        not claude_startup.is_startup_flag(risk) for result, _ in runs for risk in result["risks"]
+    ):
         status = 3
     if startup_summary:
         report, _ = runs[0]

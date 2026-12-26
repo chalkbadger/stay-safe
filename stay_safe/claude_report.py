@@ -1188,7 +1188,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
     grouped, grouped_launches = group_markdown_launches(risks)
     flags, risks = [], []
     for risk in grouped:
-        if risk["rule"] == CLAUDE_STARTUP.id and risk["entry"] != claude_startup.LIVE_BYPASS:
+        if claude_startup.is_startup_flag(risk):
             flags.append(risk)
         else:
             risks.append(risk)
