@@ -1811,7 +1811,7 @@ Tests: [test_push_instructions.py](../tests/see_what_claude_code_does_without_as
 - In auto mode, `Bash(git push*)` in ask or deny clears the finding and the push warning's `git push` advice, while `Bash(git pushx*)` keeps both. <!-- test_push_instructions.py::test_a_trailing_star_without_a_space_clears_the_finding_and_the_push_advice -->
 - With the ask rule `Bash(git * push *)`, the finding says stay-safe recognized no covering rule. <!-- test_push_instructions.py::test_an_unrecognized_ask_rule_gets_the_qualified_wording -->
 - Wordings such as "never", "don't" or "ask before pushing" are named as "not to push". <!-- test_push_instructions.py::test_recognized_wordings_name_the_kind -->
-- "Do not push or merge" and "Never push or merge" in `CLAUDE.md` give "not to push" with a `git push` ask rule. <!-- test_push_instructions.py::test_push_or_merge_gets_the_push_finding -->
+- "Do not push or merge" and "Never push or merge" in `CLAUDE.md` give "not to push" and advice to add a `git push` ask rule. <!-- test_push_instructions.py::test_push_or_merge_gets_the_push_finding -->
 - "Don't use push or email notifications" and "Avoid push or email notifications" give no push finding. <!-- test_push_instructions.py::test_push_or_email_notifications_gives_no_finding -->
 - "No git push" gives "not to push" and "No force pushes" gives "not to force-push". <!-- test_push_instructions.py::test_no_git_push_and_no_force_pushes_get_their_respective_findings -->
 - When I write "The sandbox has no git push access", I see no push finding. <!-- test_push_instructions.py::test_no_git_push_access_is_a_description_and_gives_no_finding -->
