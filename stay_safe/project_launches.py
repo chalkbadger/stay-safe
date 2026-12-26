@@ -59,9 +59,8 @@ RECIPE_PREFIX = re.compile(r"^\s*\.RECIPEPREFIX\s*[:+?]?=")
 PROJECT_UNREAD = "Project launch check for `{}`: {}"
 UNREAD_FILE = "It should be a regular UTF-8 file of at most 1 MiB, without a symbolic link."
 AUTO_SCRIPT_SCOPE = "Stay-safe doesn't check what a script started in auto mode goes on to run."
-SCRIPT_ALLOWANCE = "A matched command can start another program, including an agent with its checks off, without a separate Claude Code prompt."
-LAUNCH_ACCESS = ("When an agent starts with its checks off, its own settings and the account it runs under "
-                 "determine what it can reach.")
+SCRIPT_ALLOWANCE = "A matched command can run other programs without a new Claude Code prompt, even agents without permission prompts."
+LAUNCH_ACCESS = "The launched agent’s own settings and account determine what it can reach."
 CLAUDE_BYPASS_CONTROL = ('An administrator can set `permissions.disableBypassPermissionsMode` to `"disable"` in '
                          "managed settings to turn off Claude Code's bypass mode.")
 
@@ -372,7 +371,7 @@ def launch_entries(source, path, found, *, scripts=False, instruction=False, tri
         requests = {}
         for _, tool, flag in matches:
             requests.setdefault(tool, []).append(flag)
-        targets = [f"{tool} launch with checks off ({', '.join(f'`{flag}`' for flag in flags)})"
+        targets = [f"{tool} launch without permission prompts ({', '.join(f'`{flag}`' for flag in flags)})"
                    for tool, flags in requests.items()]
         reference_note = f" {qualifier}" if qualifier else ""
         if index == 0 and triggers:
@@ -383,7 +382,7 @@ def launch_entries(source, path, found, *, scripts=False, instruction=False, tri
         verb = "configures" if conditions else "requests"
         evidence = f"{location} {verb} a " + " and a ".join(targets) + "." + reference_note
         action = "configures a launch of" if conditions else "can start"
-        heading = f"{location} {action} {' and '.join(requests)} with checks off."
+        heading = f"{location} {action} {' and '.join(requests)} without permission prompts."
         if hook:
             evidence = (f"Gemini project hook {location} configures a " + " and a ".join(targets) + ". "
                         + GEMINI_HOOK_CONDITION)
@@ -418,8 +417,8 @@ def describe_launch(risk, entry, *, user_bypass_disabled=False, managed_bypass_p
     claude = any(tool == "Claude Code" for _, tool, _ in matches)
     options = [f"`{flag}`" for flag in flags]
     listed = " and ".join((", ".join(options[:-1]), options[-1])) if len(options) > 1 else options[0]
-    repair = f"Remove {listed} from this launch"
-    advice = f"{repair} and scan again."
+    repair = f"Remove {listed}"
+    advice = f"{repair} and rescan."
     heading = facts["launch_heading"]
     explanation = entry["observations"][0]
     context = ""
@@ -428,7 +427,7 @@ def describe_launch(risk, entry, *, user_bypass_disabled=False, managed_bypass_p
         location = facts["launch_location"]
         heading = f"{location} requests Claude Code bypass mode."
         if any(tool == "Codex" for _, tool, _ in matches):
-            heading = f"{location} requests Claude Code bypass mode and a Codex launch with checks off."
+            heading = f"{location} requests Claude Code bypass mode and a Codex launch without permission prompts."
         context = ("Your user settings disable Claude Code bypass mode through "
                    "`permissions.disableBypassPermissionsMode` when those settings apply. "
                    "Stay-safe did not run this launch.")
@@ -447,7 +446,7 @@ def describe_launch(risk, entry, *, user_bypass_disabled=False, managed_bypass_p
                 _gemini_launch=facts["gemini_launch"], _gemini_hook_launch=facts["gemini_hook_launch"],
                 _launch_kind=facts["launch_kind"], _launch_hook_sources=facts["launch_hook_sources"],
                 _launch_flags=", ".join(flags),
-                _launch_repairs=repair, _claude_launch=claude and not bypass_disabled,
+                _launch_repairs=f"{repair} from this launch", _claude_launch=claude and not bypass_disabled,
                 _managed_launch=claude and managed_bypass_path is not None,
                 _launch_heading=heading, _launch_reference_note=facts.get("launch_reference_note", ""),
                 _scheduled_launch=facts.get("scheduled_launch", False),

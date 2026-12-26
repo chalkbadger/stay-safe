@@ -59,7 +59,7 @@ class EditorAndGitHookTests(DirectLaunchCase):
                     self.assertIn(f"Line {line} of `{TASKS}`", finding["explanation"])
                     self.assertIn("VS Code folder-open task", finding["explanation"])
                     self.assertIn(tool, finding["explanation"])
-                    self.assertIn(f"Remove `{option}` from this launch and scan again.", finding["advice"])
+                    self.assertIn(f"Remove `{option}` and rescan.", finding["advice"])
                     self.assertIn(f"Line {line} of `{TASKS}`", markdown)
                 after = fixture.replace(CLAUDE_OPTION, "")
                 self.put(TASKS, after)
@@ -97,7 +97,7 @@ class EditorAndGitHookTests(DirectLaunchCase):
                 for finding, name, label in zip(findings, (local, husky), ("Git hook", "Husky hook candidate")):
                     self.assertIn(f"Line 2 of `{name}`", finding["explanation"])
                     self.assertIn(label, finding["explanation"])
-                    self.assertIn(f"Remove `{CLAUDE_OPTION}` from this launch and scan again.", finding["advice"])
+                    self.assertIn(f"Remove `{CLAUDE_OPTION}` and rescan.", finding["advice"])
                 self.assertIn("activation was not checked", findings[1]["explanation"])
                 markdown = self.scan_project(agent, "markdown")
                 self.assertIn("Husky hook candidate", markdown)

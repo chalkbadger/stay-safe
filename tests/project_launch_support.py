@@ -57,20 +57,22 @@ class DirectLaunchCase(ConfigCase):
             self.assertIn(f"`{name}`", finding["explanation"])
             self.assertIn(position, finding["explanation"])
             self.assertIn(tool, finding["explanation"])
+            self.assertIn(f"can start {tool} without permission prompts.", finding["title"])
+            self.assertIn(f"{tool} launch without permission prompts", finding["explanation"])
             self.assertIn(f"Remove `{option}`", finding["advice"])
             if tool == "Claude Code":
                 self.assertIn('`permissions.disableBypassPermissionsMode` to `"disable"`', finding["advice"])
                 self.assertIn("Claude Code's bypass mode", finding["advice"])
             for output in ("markdown", "sarif"):
                 view = self.scan_project(agent, output)
-                for expected in (tool, name, position, f"Remove `{option}`"):
+                for expected in (tool, name, position, "without permission prompts", f"Remove `{option}`"):
                     self.assertIn(expected, view)
                 if tool == "Claude Code":
                     self.assertIn("permissions.disableBypassPermissionsMode", view)
                 if output == "markdown":
                     setup_heading = "## Claude Code setup" if agent == "claude" else "## Your setup"
                     setup = view.split(setup_heading, 1)[1]
-                    self.assertNotIn("launch with checks off", setup)
+                    self.assertNotIn("launch without permission prompts", setup)
                     kind = "instruction file" if name.endswith(".md") else "project file"
                     footer, = [line for line in view.splitlines()
                                if line.startswith("*Rule") and "project_checks_off_launch" in line]

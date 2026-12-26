@@ -36,13 +36,13 @@ class GeminiProjectTests(DirectLaunchCase):
                     self.assertIn("Gemini CLI", report)
                     if output == "markdown":
                         self.assertEqual(report.count("Remove each listed option from its launch and scan again."), 1)
-                        self.assertEqual(report.count("This source can start an agent with its checks off."), 1)
+                        self.assertEqual(report.count("This source can start an agent without permission prompts."), 1)
                         self.assertEqual(report.count("Gemini runs enabled, trusted hooks on matching events."), 1)
                         for location in locations:
                             self.assertEqual(report.count(location), 1)
                             line, = [line for line in report.splitlines() if location in line]
                             self.assertIn(f"Gemini CLI (`{OPTION}`)", line)
-                        targets = re.findall(r"(?m)^\d+\. \[Project launch with checks off\]\(#([^)]*)\)$", report)
+                        targets = re.findall(r"(?m)^\d+\. \[Project launch without permission prompts\]\(#([^)]*)\)$", report)
                         self.assertEqual(len(set(targets)), 2)
                         _, html = formatted_scan(self.home, agent, self.project)
                         for target in targets:

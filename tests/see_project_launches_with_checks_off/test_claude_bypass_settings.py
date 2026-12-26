@@ -56,9 +56,9 @@ class ClaudeBypassLaunchSettingsTests(DirectLaunchCase):
                     continue
                 finding, = launch
                 self.assertIn(LOCATION, finding["explanation"])
-                self.assertIn(f"Remove `{CLAUDE_OPTION}` from this launch and scan again.", finding["advice"])
+                self.assertIn(f"Remove `{CLAUDE_OPTION}` and rescan.", finding["advice"])
                 if state == "disabled":
-                    self.assertNotIn(f"{LOCATION} can start Claude Code with checks off", run.stdout)
+                    self.assertNotIn(f"{LOCATION} can start Claude Code without permission prompts", run.stdout)
                     self.assertIn(f"{LOCATION} requests", run.stdout)
                     self.assertIn(f"`permissions.{BLOCK}`", finding["explanation"])
                     self.assertIn("user settings", finding["explanation"])
@@ -139,12 +139,12 @@ class ManagedBypassLaunchSettingsTests(ManagedSettingsCase):
                         if managed:
                             self.assertRegex(links[target], r"requests Claude Code bypass mode|Claude Code bypass request")
                             self.assertIn("requests Claude Code bypass mode", detail)
-                            self.assertNotIn("checks off", links[target])
+                            self.assertNotIn("without permission prompts", links[target])
                             guidance = self.linked_launch_guidance(detail, blocks)
                             self.assertIn(f"Managed policy in `{self.system_path(self.managed)}`", guidance)
                             self.assertIn(f"`permissions.{BLOCK}` to disable bypass when that policy applies", guidance)
                         else:
-                            self.assertIn("checks off", links[target])
+                            self.assertIn("without permission prompts", links[target])
                             guidance = self.linked_launch_guidance(detail, blocks)
                             self.assertIn(f"`permissions.{BLOCK}` to `\"disable\"` in managed settings", guidance)
             with self.subTest(managed=managed, surface="action and rule"):
@@ -162,7 +162,7 @@ class ManagedBypassLaunchSettingsTests(ManagedSettingsCase):
                                                    r"[^\n]*(?:scan again|rescan)")
                         self.assertRegex(guidance, rf"\[[^\]\n]+\]\(https://github\.com/chalkbadger/stay-safe/"
                                                    rf"blob/[0-9a-f]{{40}}/docs/rules\.md#{RULE}\)")
-                        self.assertRegex(guidance, r"(?i)options request disabling agent checks")
+                        self.assertRegex(guidance, r"(?i)options request launches without permission prompts")
                         self.assertRegex(guidance, r"\[monitor-1b7b58\]\(https://[^)]+/incidents/monitor-1b7b58\.md\)")
                         self.assertIn("(reported, not verified)", guidance)
                     self.assertEqual(len(visited), len(locations))
@@ -199,7 +199,7 @@ class ManagedBypassLaunchSettingsTests(ManagedSettingsCase):
         raw = self.scan()
         self.assertEqual((md.returncode, raw.returncode), (2, 2))
         report = json.loads(raw.stdout)
-        repair = f"Remove `{CLAUDE_OPTION}` from this launch and scan again."
+        repair = f"Remove `{CLAUDE_OPTION}` and rescan."
         numbers = []
         for index, location in enumerate((LOCATION, "Line 4 of `Makefile`"), 1):
             with self.subTest(location=location):
@@ -211,7 +211,7 @@ class ManagedBypassLaunchSettingsTests(ManagedSettingsCase):
                 match = re.search(rf"\[{re.escape(location)} requests[^\n]+\]\(#claude-code-finding-(\d+)\)", md.stdout)
                 self.assertIsNotNone(match, md.stdout)
                 numbers.append(match[1])
-                self.assertNotIn(f"{location} can start Claude Code with checks off", md.stdout)
+                self.assertNotIn(f"{location} can start Claude Code without permission prompts", md.stdout)
         first, second = numbers
         context = f"Managed policy in `{path}` configures"
         details = dict(re.findall(r"(?ms)^### Claude Code finding (\d+)\n(.*?)(?=^### |\Z)",
@@ -223,7 +223,7 @@ class ManagedBypassLaunchSettingsTests(ManagedSettingsCase):
         self.assertIn(context, first_detail)
         self.assertIn(f"See [managed bypass policy](#claude-code-finding-{first}).", second_detail)
         for detail in (first_detail, second_detail):
-            self.assertIn(f"Remove `{CLAUDE_OPTION}` from this launch", detail)
+            self.assertIn(f"Remove `{CLAUDE_OPTION}` and rescan.", detail)
         self.assertNotIn("An administrator can set", md.stdout)
         self.assertIn("Managed background bypass", md.stdout)
         self.assertTrue(any(gap.startswith("Managed background bypass:") for gap in report["inspection_gaps"]))
@@ -231,7 +231,7 @@ class ManagedBypassLaunchSettingsTests(ManagedSettingsCase):
         self.write_drop_in("20-rules.json", {"permissions": {"deny": ["Read"]}})
         self.write_profile({"allowManagedHooksOnly": False})
         unlocked = self.scan("markdown").stdout
-        self.assertIn(f"{LOCATION} can start Claude Code with checks off", unlocked)
+        self.assertIn(f"{LOCATION} can start Claude Code without permission prompts", unlocked)
         self.assertIn("An administrator can set", unlocked)
 
         self.write_profile({"managedSourcesBehavior": "merge", "allowManagedHooksOnly": False})
@@ -257,7 +257,7 @@ class ManagedBypassLaunchSettingsTests(ManagedSettingsCase):
         path = self.system_path(self.managed)
         policy = (f"Managed policy in `{path}` configures `permissions.{BLOCK}` to disable bypass "
                   "when that policy applies.")
-        repair = f"Remove `{CLAUDE_OPTION}` from this launch and scan again."
+        repair = f"Remove `{CLAUDE_OPTION}` and rescan."
         for removed in (False, True):
             if removed:
                 hook.write_text(command.replace(CLAUDE_OPTION, ""), encoding="utf-8")

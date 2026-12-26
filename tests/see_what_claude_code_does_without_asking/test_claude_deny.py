@@ -95,7 +95,7 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
                               "(#claude-code-finding-1)", md)
                 self.assertIn(note, section(md, "Claude Code findings"))
 
-    # Why: #387, #1345
+    # Why: #387, #1345, #1506
     def test_scoped_rules_do_not_promise_that_other_calls_are_allowed(self):
         for rule in ("Bash(git status)", "WebFetch(domain:example.test)"):
             with self.subTest(rule=rule):
@@ -104,7 +104,7 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
                 self.assertIn("Rule 1 in permissions.deny", lead)
                 self.assertIn("matches were not checked", lead)
                 self.assertNotIn("still covers the others", lead)
-                expected = ("Bash can skip prompts when a command starts with `git` and allow rule 1 applies. "
+                expected = ("Bash can skip prompts for a narrower set of `git` commands when allow rule 1 applies. "
                             + lead) if rule.startswith("Bash") else lead
                 self.assertIn(without_bold(expected), without_bold(section(with_claude_finding_titles(md), "Claude Code findings")))
 
