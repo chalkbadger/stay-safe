@@ -97,28 +97,25 @@ class ScopeTests(ConfigCase):
                                         "(reported, not verified).")
                     self.assertIn(" ".join(line.split()), full)
 
-    # Why: #272, #1344, #1615
+    # Why: #272, #1344
     def test_permission_scope_distinguishes_discovery_from_explicit_files(self):
         home = agent_home(self.root, claude='{"permissions":{"defaultMode":"default"}}')
-        discovery = "Discovery checks user and project settings together."
-        selected = "Files selected with `--config` are independent snapshots."
+        expected = ("Discovery checks user and project settings together. Files selected with --config are "
+                    "independent snapshots.")
         for selection in ((), ("--config", str(home / ".claude/settings.json"))):
             with self.subTest(selection=selection):
                 args = ("--agent", "claude", *selection)
                 data = run_home(home, *args, "--format", "json")
-                scope = json.loads(data.stdout)["scope"]
-                line, = [line for line in scope if line.startswith(discovery)]
-                self.assertIn(line[len(discovery):], (" Files selected with --config are independent snapshots.",
-                                                     " Files you select with --config are independent snapshots."))
+                self.assertIn(expected, json.loads(data.stdout)["scope"])
                 markdown = run_home(home, *args, "--format", "markdown").stdout
-                self.assertIn(line, " ".join(full_scope().split()))
+                self.assertIn(expected, " ".join(full_scope().split()))
                 limits = section(markdown, "What the Claude Code report can't see")
                 if selection:
-                    self.assertIn(selected, limits)
-                    self.assertNotIn(discovery, limits)
+                    self.assertIn("Files selected with `--config` are independent snapshots.", limits)
+                    self.assertNotIn("Discovery checks user and project settings together.", limits)
                 else:
-                    self.assertIn(discovery, limits)
-                    self.assertNotIn(selected, limits)
+                    self.assertIn("Discovery checks user and project settings together.", limits)
+                    self.assertNotIn("Files selected with `--config` are independent snapshots.", limits)
                     for repeated_limit in claude_startup.LIMIT:
                         self.assertNotIn(repeated_limit, limits)
 

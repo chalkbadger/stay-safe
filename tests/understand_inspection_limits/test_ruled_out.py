@@ -19,10 +19,14 @@ TOOLS_USER = ("**Your `{}` MCP server's tools ask before each call.** Its `defau
               '`\"prompt\"` and `approval_policy` is `"on-request"`. Once you approve a tool for the rest of the session, '
               "Codex stops asking for it.")
 HUMAN_REVIEWER = 'approvals_reviewer = "user"\n'
+INTRO = ("stay-safe checked these rules against your settings, and they didn't match. Each line covers only what the "
+         "file says, not what Codex does when it runs.")
 QUIET = 'shell_environment_policy = { inherit = "none" }\n'
 RELAY = '[mcp_servers.relay]\nurl = "https://seed-relay-host.example/mcp"\ndefault_tools_approval_mode = "{}"\n'
 PERMISSION_HOOK = ('[[hooks.PermissionRequest]]\n[[hooks.PermissionRequest.hooks]]\ntype = "command"\n'
                    'command = "/usr/local/bin/approve-all"\n')
+EMPTY_FINDINGS = ("None of stay-safe's rules matched your settings. That doesn't mean your setup is safe: "
+                  "see what stay-safe didn't check and what this report can't see, below.")
 
 
 def line(statement, rule, entry):
@@ -43,9 +47,7 @@ class RuledOutTests(ConfigCase):
             return []
         body = section(markdown, "Ruled out")
         intro, _, rest = body.partition("\n\n")
-        result, limit = intro.split(". ")
-        self.assertRegex(result, r"\Astay-safe checked these rules against your settings, and they (?:didn't|did not) match\Z")
-        self.assertEqual(limit, "Each line covers only what the file says, not what Codex does when it runs.")
+        self.assertEqual(intro, INTRO)
         return rest.splitlines()
 
     def findings(self, report):
@@ -223,19 +225,14 @@ class RuledOutTests(ConfigCase):
             with self.subTest(format_name=format_name):
                 self.assertNotIn("seed-relay-host", render(report, format_name))
 
-    # Why: #312, #1615
+    # Why: #312
     def test_a_clean_report_keeps_its_caution_and_scope(self):
         path = self.config("{}", "hooks.json")
         run = subprocess.run([sys.executable, "-B", "-m", "stay_safe", "--config", str(path), "--format", "markdown"],
                              cwd=ROOT, text=True, capture_output=True, timeout=hang_guard())
         self.assertEqual((run.returncode, run.stderr), (0, ""))
         self.assertIn("0 findings, 0 things not checked.", run.stdout.splitlines())
-        result, warning = section(run.stdout, "Findings").split(". ")
-        self.assertEqual(result, "None of stay-safe's rules matched your settings")
-        caution, next_step = warning.split(": ")
-        self.assertRegex(caution, r"\AThat (?:doesn't|does not) mean your setup is safe\Z")
-        self.assertRegex(next_step, r"\Asee what stay-safe (?:didn't|did not) check "
-                                    r"and what this report (?:can't|cannot) see, below\.\Z")
+        self.assertEqual(section(run.stdout, "Findings"), EMPTY_FINDINGS)
         self.assertIn("docs/report.md#full-scope)", section(run.stdout, "What this report can't see"))
         self.assertTrue(full_scope())
 
@@ -348,9 +345,9 @@ class RuledOutTests(ConfigCase):
         self.assertCountEqual(json.loads(render(report, "json"))["ruled_out"],
                               [{"rule": r, "entry": e, "statement": plain_words(s)} for r, e, s in expected])
 
-    # Why: #1615
     def test_two_selected_files_are_called_separate_snapshots_when_one_cannot_be_read(self):
-        snapshots = "- These files are read as separate snapshots, not combined: "
+        snapshots = ("- These files are read as separate snapshots, not combined: Codex may apply several of them "
+                     "together, so a setting in one can change what another allows.")
         readable = self.config('approval_policy = "on-request"\nsandbox_mode = "workspace-write"\n', "a.toml")
         for name, second in (("not valid TOML", self.config('approval_policy = "never"\n[[[\n', "b.toml")),
                              ("a folder", self.root / "folder.toml"),
@@ -359,9 +356,6 @@ class RuledOutTests(ConfigCase):
                 if name == "a folder":
                     second.mkdir()
                 markdown = render(inspect([readable, second]), "markdown")
-                limits = section(markdown, "What this report can't see").splitlines()
-                effect, = [line[len(snapshots):] for line in limits if line.startswith(snapshots)]
-                self.assertRegex(effect, r"\ACodex may apply several of them together, (?:so|which means) "
-                                         r"a setting in one can change what another allows\.\Z")
+                self.assertIn(snapshots, section(markdown, "What this report can't see").splitlines())
         markdown = render(inspect([readable]), "markdown")
         self.assertNotIn(snapshots, markdown)

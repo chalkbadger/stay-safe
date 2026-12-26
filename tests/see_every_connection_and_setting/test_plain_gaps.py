@@ -13,12 +13,15 @@ TOOL_MODE_GAP = "Codex cannot load this configuration file because apps.example.
 APP_ENABLED_GAP = "Codex cannot load this configuration file because apps.example.default_tools_enabled is not a boolean."
 TOOL_ENABLED_GAP = "Codex cannot load this configuration file because apps.example.tools.lookup.enabled is not a boolean."
 
-
-def not_checked(subject, reason, consequence=None):
-    if consequence:
-        reason += ", so " + consequence
-    return f"**Not checked: {subject}.** {reason}"
-
+MISSING_POLICY = "`approval_policy` isn't in your config file"
+UNASSESSED_POLICY = "stay-safe recognizes your `approval_policy` value but doesn't assess it"
+UNSUPPORTED_POLICY = "Your `approval_policy` value isn't one stay-safe supports"
+ASKS_BEFORE_COMMANDS = r"Codex asks before (?:it runs|running) commands\."
+APPROVAL_LIMITS = {
+    MISSING_POLICY: "stay-safe can't tell (?:whether|if) " + ASKS_BEFORE_COMMANDS,
+    UNASSESSED_POLICY: "it can't tell when " + ASKS_BEFORE_COMMANDS,
+    UNSUPPORTED_POLICY: "it can't tell (?:whether|if) " + ASKS_BEFORE_COMMANDS + re.escape(" " + WITHHELD),
+}
 
 PLAIN = {
     **{gap: f'**Codex cannot load this configuration file.** `{field}` must be `"auto"`, `"prompt"`, `"writes"` or `"approve"`.'
@@ -28,67 +31,48 @@ PLAIN = {
        for gap, field in ((APP_ENABLED_GAP, "apps.example.default_tools_enabled"),
                           (TOOL_ENABLED_GAP, "apps.example.tools.lookup.enabled"))},
     'Selected config file is missing. Check the path supplied to --config.':
-        not_checked("your config file", "The selected file is missing."),
+        '**Not checked: your config file.** The selected file is missing.',
     'Selected config file is a symlink and was not followed. Select its target file explicitly with --config.':
-        not_checked("your config file",
-                    "The selected file is a symlink",
-                    "stay-safe didn't follow it."),
+        "**Not checked: your config file.** The selected file is a symlink, so stay-safe didn't follow it.",
     **{f"{kind} config file could not be read. Check its permissions and that it is a readable regular file.":
        "**Stay-safe couldn't read your Codex config file.** Stay-safe can't tell from this file whether "
        "Codex passes variables such as `GITHUB_TOKEN` to commands." for kind in ("Selected", "Default")},
     'Selected config file is not valid UTF-8. Save a copy as UTF-8 and select it with --config.':
-        not_checked("your config file",
-                    "The selected file isn't valid UTF-8. Its contents are left out of this report."),
+        "**Not checked: your config file.** The selected file isn't valid UTF-8. Its contents are left out of this report.",
     'Selected config file is not valid TOML. Fix the TOML syntax locally, then run stay-safe again.':
-        not_checked("your config file",
-                    "The selected file isn't valid TOML. Parser details are left out of this report."),
+        "**Not checked: your config file.** The selected file isn't valid TOML. Parser details are left out of this report.",
     "Input is not a regular file.":
-        not_checked("your config file",
-                    "It isn't a regular file",
-                    "stay-safe didn't read it."),
+        "**Not checked: your config file.** It isn't a regular file, so stay-safe didn't read it.",
     "Input exceeds the 1 MiB size limit.":
-        not_checked("your config file",
-                    "It's larger than 1 MiB",
-                    "stay-safe didn't read any of it."),
+        "**Not checked: your config file.** It's larger than 1 MiB, so stay-safe didn't read any of it.",
     "Input is missing, unreadable, a symlink, or invalid UTF-8 TOML; raw errors were withheld.":
-        not_checked("your config file",
-                    "stay-safe couldn't read it: it's missing, unreadable, a symlink, or not valid UTF-8 TOML. "
-                    "Error details are left out of this report."),
+        "**Not checked: your config file.** stay-safe couldn't read it: it's missing, unreadable, a symlink, or "
+        "not valid UTF-8 TOML. Error details are left out of this report.",
     "approval_policy is absent; the reader does not infer its effective value.":
-        not_checked("your approval setting",
-                    "`approval_policy` isn't in your config file",
-                    "stay-safe can't tell whether Codex asks before running commands."),
+        MISSING_POLICY,
     "approval_policy has a known but unhandled value; its behavior is not evaluated.":
-        not_checked("your approval setting",
-                    "stay-safe recognizes your `approval_policy` value but doesn't assess it",
-                    "it can't tell when Codex asks before running commands."),
+        UNASSESSED_POLICY,
     "approval_policy is unsupported or invalid; its value was withheld.":
-        not_checked("your approval setting",
-                    "Your `approval_policy` value isn't one stay-safe supports",
-                    f"it can't tell whether Codex asks before running commands. {WITHHELD}"),
+        UNSUPPORTED_POLICY,
     "sandbox_mode is absent; the reader does not infer its effective value.":
-        not_checked("your sandbox setting",
-                    "`sandbox_mode` isn't in your config file",
-                    "stay-safe can't tell what commands Codex runs are allowed to do."),
+        "**Not checked: your sandbox setting.** `sandbox_mode` isn't in your config file, so stay-safe can't tell "
+        "what commands Codex runs are allowed to do.",
     "sandbox_workspace_write.writable_roots lists extra folders commands may write, some possibly outside the workspace. Their paths are withheld. No --workspace was supplied to check project .codex. The folders' other effects were not assessed.":
-        not_checked("extra writable folders",
-                    "Your config lists folders commands may write. Some may be outside your workspace. Their paths "
-                    "are withheld. Supply `--workspace DIR` to check for a direct grant to the project's `.codex`."),
+        "**Not checked: extra writable folders.** Your config lists folders commands may write. "
+        "Some may be outside your workspace. Their paths are withheld. Supply `--workspace DIR` to check for a "
+        "direct grant to the project's `.codex`.",
     "sandbox_workspace_write.writable_roots is invalid; its value was withheld.":
-        not_checked("extra folders commands can write to",
-                    "Your `writable_roots` isn't a list of folder paths",
-                    f"stay-safe can't tell where commands can write. {WITHHELD}"),
+        "**Not checked: extra folders commands can write to.** Your `writable_roots` isn't a list of folder "
+        f"paths, so stay-safe can't tell where commands can write. {WITHHELD}",
     "sandbox_mode is unsupported or invalid; its value was withheld.":
-        not_checked("your sandbox setting",
-                    "Your `sandbox_mode` value isn't one stay-safe supports",
-                    f"it can't tell what commands Codex runs are allowed to do. {WITHHELD}"),
+        "**Not checked: your sandbox setting.** Your `sandbox_mode` value isn't one stay-safe supports, so it "
+        f"can't tell what commands Codex runs are allowed to do. {WITHHELD}",
     "Named permission profiles are outside reader coverage; sandbox settings are not effective-permission evidence.":
-        not_checked("your permission profiles",
-                    "Stay-safe doesn't check permission profiles or what commands they allow."),
+        "**Not checked: your permission profiles.** Stay-safe doesn't check permission profiles or what commands "
+        "they allow.",
     "default_permissions and sandbox_mode conflict; effective sandbox selection is unknown.":
-        not_checked("which sandbox Codex uses",
-                    "Your config file sets both `default_permissions` and `sandbox_mode`",
-                    "stay-safe can't tell which one Codex uses."),
+        "**Not checked: which sandbox Codex uses.** Your config file sets both `default_permissions` and "
+        "`sandbox_mode`, so stay-safe can't tell which one Codex uses.",
     SELECTOR_GAP:
         "**This file uses an old way to select a profile.** Codex 0.172.0 stops if "
         "`profile` is in the configuration it uses at startup. It ignores this setting in project configuration. "
@@ -101,23 +85,22 @@ PLAIN = {
         "**`profile` isn’t a quoted name.** Codex expects a string here. It ignores this setting in project "
         "configuration.",
     "The profiles table is empty. No profile names are defined. Startup profile selection was not checked.":
-        not_checked("profile selection",
-                    "The `profiles` table is empty. It defines no names that could conflict with a startup profile."),
+        "**Not checked: profile selection.** The `profiles` table is empty. It defines no names that could "
+        "conflict with a startup profile.",
     "shell_environment_policy.inherit is unsupported or invalid; its value was withheld.":
-        not_checked("whether commands get your environment variables",
-                    f"Your `shell_environment_policy.inherit` value isn't one stay-safe supports. {WITHHELD}"),
+        "**Not checked: whether commands get your environment variables.** Your "
+        f"`shell_environment_policy.inherit` value isn't one stay-safe supports. {WITHHELD}",
     "shell_environment_policy.ignore_default_excludes has an invalid boolean; its behavior is unknown.":
-        not_checked("whether commands get your environment variables",
-                    "Your `shell_environment_policy.ignore_default_excludes` isn't true or false."),
+        "**Not checked: whether commands get your environment variables.** Your "
+        "`shell_environment_policy.ignore_default_excludes` isn't true or false.",
     **{f"{label} must be a table.":
        f"**Not checked: your `{label}` settings.** `{label}` isn't written as a group of settings, such as a "
        "`[section]`, so stay-safe couldn't read the settings in it."
        for label in ("sandbox_workspace_write", "shell_environment_policy", "mcp_servers", "apps", "apps._default",
                      "tools", "model_providers", "hooks", "features")},
     "Configuration contains fields outside reader coverage; their values were withheld.":
-        not_checked("some settings in your config file",
-                    "Some settings in your config file aren't ones stay-safe reads",
-                    "it can't tell what they change. Their values are left out of this report."),
+        "**Not checked: some settings in your config file.** Some settings in your config file aren't ones "
+        "stay-safe reads, so it can't tell what they change. Their values are left out of this report.",
     **{f"{label} contains fields outside reader coverage; their values were withheld.":
        f"**Not checked: some `{label}` settings.** Some fields in `{label}` aren't ones stay-safe reads, so it "
        "can't tell what they change. Their values are left out of this report."
@@ -136,150 +119,117 @@ PLAIN = {
        "so stay-safe couldn't read it."
        for label in ("mcp_servers", "apps", "tools", "model_providers")},
     "A tool approval mode is unsupported or invalid; its value was withheld.":
-        not_checked("a tool approval setting",
-                    "A `default_tools_approval_mode` value isn't one stay-safe supports",
-                    f"it can't tell when Codex asks before using those tools. {WITHHELD}"),
+        "**Not checked: a tool approval setting.** A `default_tools_approval_mode` value isn't one stay-safe "
+        f"supports, so it can't tell when Codex asks before using those tools. {WITHHELD}",
     "A per-tool approval mode is unsupported or invalid; its value was withheld.":
-        not_checked("a tool approval setting",
-                    "A tool's `approval_mode` value isn't one stay-safe supports",
-                    f"it can't tell when Codex asks before using that tool. {WITHHELD}"),
+        "**Not checked: a tool approval setting.** A tool's `approval_mode` value isn't one stay-safe supports, "
+        f"so it can't tell when Codex asks before using that tool. {WITHHELD}",
     "A tool allow/deny list contains a name that cannot be included in a shareable report.":
         "**Not shown: a tool name in an allow or deny list.** A name in `enabled_tools` or `disabled_tools` looks "
         "like it could be private, so it's left out of this report.",
     "MCP server broken has an invalid tool list. Tool availability is unknown.":
-        not_checked("tool availability", "MCP server `broken` has an invalid tool list."),
+        "**Not checked: tool availability.** MCP server `broken` has an invalid tool list.",
     "An MCP transport is missing, conflicting or invalid.":
-        not_checked("how an MCP server connects",
-                    "An MCP server needs either a `command` or a `url`; this one has neither, both, or an invalid one",
-                    "stay-safe can't tell how it connects."),
+        "**Not checked: how an MCP server connects.** An MCP server needs either a `command` or a `url`; this one "
+        "has neither, both, or an invalid one, so stay-safe can't tell how it connects.",
     "An MCP header-helper command is invalid; its value was withheld.":
-        not_checked("an MCP header-helper command",
-                    "An `http_headers_helper` value isn't a valid command",
-                    f"stay-safe didn't assess it. {WITHHELD}"),
+        "**Not checked: an MCP header-helper command.** An `http_headers_helper` value isn't a valid command, so "
+        f"stay-safe didn't assess it. {WITHHELD}",
     "Codex cannot load this configuration file because apps.team.destructive_enabled is not a boolean.":
         "**Codex cannot load this configuration file.** `apps.team.destructive_enabled` must be `true` or `false` without quotes.",
     "Per-account app policy is not evaluated; account identifiers were withheld.":
-        not_checked("per-account app settings",
-                    "An app has per-account settings (`links`), which stay-safe doesn't assess. Account identifiers "
-                    "are left out of this report."),
+        "**Not checked: per-account app settings.** An app has per-account settings (`links`), which stay-safe "
+        "doesn't assess. Account identifiers are left out of this report.",
     "App approvals_reviewer is not evaluated; Codex may let a reviewer decide an app's tool calls instead of asking you.":
-        not_checked("an app's approval reviewer",
-                    "An app sets `approvals_reviewer` (in `[apps.<name>]` or `[apps._default]`), which can let a "
-                    "reviewer such as automatic review decide its tool calls instead of asking you. stay-safe doesn't assess it."),
+        "**Not checked: an app's approval reviewer.** An app sets `approvals_reviewer` (in `[apps.<name>]` or "
+        "`[apps._default]`), which can let a reviewer such as automatic review decide its tool calls instead of "
+        "asking you. stay-safe doesn't assess it.",
     "Model-provider command-backed authentication is outside reader coverage.":
-        not_checked("a model provider's sign-in command",
-                    "A model provider gets its credentials by running a command (`auth`), which stay-safe doesn't "
-                    "assess."),
+        "**Not checked: a model provider's sign-in command.** A model provider gets its credentials by running a "
+        "command (`auth`), which stay-safe doesn't assess.",
     "notify is not a command list with a nonempty program.":
-        not_checked("your `notify` setting",
-                    "It isn't a list that starts with a program name",
-                    "stay-safe can't tell whether it starts a program."),
+        "**Not checked: your `notify` setting.** It isn't a list that starts with a program name, so stay-safe "
+        "can't tell whether it starts a program.",
     "hooks contains an invalid event configuration.":
-        not_checked("a hook event",
-                    "A hook event in your config file isn't a list",
-                    "stay-safe couldn't read its hooks."),
+        "**Not checked: a hook event.** A hook event in your config file isn't a list, so stay-safe couldn't read "
+        "its hooks.",
     "hooks contains an invalid handler group.":
-        not_checked("a group of hooks",
-                    "A hook group in your config file isn't in the expected form",
-                    "stay-safe couldn't read the hooks in it."),
+        "**Not checked: a group of hooks.** A hook group in your config file isn't in the expected form, so "
+        "stay-safe couldn't read the hooks in it.",
     "Hook execution policy is outside reader coverage.":
-        not_checked("whether your hooks are trusted and turned on",
-                    "stay-safe doesn't read the settings that decide whether Codex runs your hooks",
-                    "it treats each hook command as able to run."),
+        "**Not checked: whether your hooks are trusted and turned on.** stay-safe doesn't read the settings that "
+        "decide whether Codex runs your hooks, so it treats each hook command as able to run.",
     "web_search is unsupported or invalid; its value was withheld.":
-        not_checked("your web search setting", f"Your `web_search` value isn't one stay-safe supports. {WITHHELD}"),
+        f"**Not checked: your web search setting.** Your `web_search` value isn't one stay-safe supports. {WITHHELD}",
     "Rules input is not a regular file.":
-        not_checked("your rules file",
-                    "It isn't a regular file",
-                    "stay-safe didn't read it."),
+        "**Not checked: your rules file.** It isn't a regular file, so stay-safe didn't read it.",
     "Rules input exceeds the 1 MiB size limit.":
-        not_checked("your rules file",
-                    "It's larger than 1 MiB",
-                    "stay-safe didn't read any of it."),
+        "**Not checked: your rules file.** It's larger than 1 MiB, so stay-safe didn't read any of it.",
     "Selected rules input is missing; its path was withheld.":
-        not_checked("your rules file",
-                    "The rules file you selected doesn't exist. Its path is left out of this report."),
+        "**Not checked: your rules file.** The rules file you selected doesn't exist. Its path is left out of "
+        "this report.",
     "Rules input is unreadable, a symlink or invalid UTF-8; raw errors were withheld.":
-        not_checked("your rules file",
-                    "stay-safe couldn't read it: it's unreadable, a symlink, or not valid UTF-8. Error details are "
-                    "left out of this report."),
+        "**Not checked: your rules file.** stay-safe couldn't read it: it's unreadable, a symlink, or not valid "
+        "UTF-8. Error details are left out of this report.",
     "Rules contain lines that are not inspected.":
-        not_checked("some lines in your rules file",
-                    "stay-safe lists literal `prefix_rule` approvals, including multiline rules and rules that "
-                    "default to allow. Unchecked rules may ask first or forbid commands that a listed approval allows."),
+        "**Not checked: some lines in your rules file.** stay-safe lists literal `prefix_rule` approvals, including "
+        "multiline rules and rules that default to allow. Unchecked rules may ask first or forbid commands that a listed approval allows.",
     "The rules directory cannot be listed; other rules files may exist and were not inspected.":
-        not_checked("other rules files",
-                    "stay-safe couldn't list your `rules` folder",
-                    "there may be rules files it didn't read."),
+        "**Not checked: other rules files.** stay-safe couldn't list your `rules` folder, so there may be rules "
+        "files it didn't read.",
     "A rules entry could not be checked to determine whether it is a file.":
-        not_checked("other rules files",
-                    "stay-safe couldn't tell whether an entry in your `rules` folder is a file."),
+        "**Not checked: other rules files.** stay-safe couldn't tell whether an entry in your `rules` folder is a file.",
     "Other rules files exist and were not inspected.":
-        not_checked("other rules files",
-                    "Your `rules` folder has other `.rules` files besides `default.rules`. Codex reads them too, "
-                    "but stay-safe doesn't."),
+        "**Not checked: other rules files.** Your `rules` folder has other `.rules` files besides "
+        "`default.rules`. Codex reads them too, but stay-safe doesn't.",
     "Codex home: CODEX_HOME is set but is missing, not a directory or cannot be checked; "
     "Codex would not start, so no default files were inspected.":
-        not_checked("your Codex folder",
-                    "`CODEX_HOME` points to something that's missing, isn't a folder or can't be checked. Codex wouldn't start",
-                    "stay-safe read no files."),
+        "**Not checked: your Codex folder.** `CODEX_HOME` points to something that's missing, isn't a folder or "
+        "can't be checked. Codex wouldn't start, so stay-safe read no files.",
     "Codex home: CODEX_HOME is unset and the home directory cannot be determined; no default files were inspected.":
-        not_checked("your Codex folder",
-                    "`CODEX_HOME` isn't set and stay-safe couldn't find your home folder",
-                    "it read no files."),
+        "**Not checked: your Codex folder.** `CODEX_HOME` isn't set and stay-safe couldn't find your home "
+        "folder, so it read no files.",
     "System config folder: /etc/codex holds Codex configuration that was not inspected.":
-        not_checked("Codex's system folder",
-                    "`/etc/codex` holds Codex settings or rules that stay-safe doesn't read."),
+        "**Not checked: Codex's system folder.** `/etc/codex` holds Codex settings or rules that stay-safe "
+        "doesn't read.",
     "Codex home: plugins/cache holds Codex plugins that were not inspected.":
-        not_checked("your Codex plugins",
-                    "Your Codex folder has plugins in `plugins/cache`, which stay-safe doesn't read."),
+        "**Not checked: your Codex plugins.** Your Codex folder has plugins in `plugins/cache`, which stay-safe "
+        "doesn't read.",
     "features.apps has an invalid boolean; its behavior is unknown.":
-        not_checked("the ChatGPT Apps connection",
-                    "Your `features.apps` isn't true or false",
-                    "stay-safe can't tell whether Codex adds the ChatGPT Apps connection."),
+        "**Not checked: the ChatGPT Apps connection.** Your `features.apps` isn't true or false, so stay-safe can't "
+        "tell whether Codex adds the ChatGPT Apps connection.",
     "Could not read hooks.json. Check that it is a readable file and not a symlink.":
-        not_checked("your `hooks.json` file", "Stay-safe couldn't read it."),
+        "**Not checked: your `hooks.json` file.** Stay-safe couldn't read it.",
     "hooks.json is not a valid JSON object. Fix the JSON syntax locally, then run stay-safe again.":
-        not_checked("your `hooks.json` file",
-                    "It isn't a valid JSON object. Parser details are left out of this report."),
+        "**Not checked: your `hooks.json` file.** It isn't a valid JSON object. Parser details are left out of this report.",
     "Codex home: skills holds Codex skills that were not inspected.":
-        not_checked("your Codex skills", "Your Codex folder has skills in `skills`, which stay-safe doesn't read."),
+        "**Not checked: your Codex skills.** Your Codex folder has skills in `skills`, which stay-safe doesn't read.",
     "Codex home: Could not check the skills folder. Check that you can open skills in your Codex folder.":
-        not_checked("your Codex skills", "Could not check the skills folder."),
+        "**Not checked: your Codex skills.** Could not check the skills folder.",
     "Codex home: environments.toml exists and was not inspected.":
-        not_checked("your `environments.toml` file",
-                    "Your Codex folder has an `environments.toml` file, which stay-safe doesn't read."),
+        "**Not checked: your `environments.toml` file.** Your Codex folder has an `environments.toml` file, which "
+        "stay-safe doesn't read.",
     "Codex home: Could not check environments.toml. Check that you can open environments.toml in your Codex folder.":
-        not_checked("your `environments.toml` file", "Could not check it."),
+        "**Not checked: your `environments.toml` file.** Could not check it.",
     "Committed incident citations are incomplete; source links are unavailable.":
-        not_checked("some cited incidents",
-                    "stay-safe couldn't find every cited incident in its incident list",
-                    "those incidents appear without links."),
+        "**Not checked: some cited incidents.** stay-safe couldn't find every cited incident in its incident list, "
+        "so those incidents appear without links.",
     **{f"Incomplete fingerprint: {name} could not be read.":
        f"**Not checked: stay-safe's own file `{name}`.** stay-safe couldn't read it, so the fingerprint that "
        "identifies this version of stay-safe is incomplete."
        for name in ("stay_safe/__init__.py", "harnesses/codex.md", "harnesses/claude-code.md", "incidents.md")},
     "Revision unknown; checkout source links are withheld.":
-        not_checked("which version of stay-safe made this report",
-                    "stay-safe couldn't tell which commit it's running from",
-                    "links to its rules, evidence and incidents are left out."),
+        "**Not checked: which version of stay-safe made this report.** stay-safe couldn't tell which commit it's "
+        "running from, so links to its rules, evidence and incidents are left out.",
 }
 ABSENT = {
     "approval_policy is absent; the reader does not infer its effective value.":
-        not_checked("your approval setting",
-                    "stay-safe found no Codex config file",
-                    "it can't tell whether Codex asks before running commands."),
+        "**Not checked: your approval setting.** stay-safe found no Codex config file, so it can't tell whether "
+        "Codex asks before running commands.",
     "sandbox_mode is absent; the reader does not infer its effective value.":
-        not_checked("your sandbox setting",
-                    "stay-safe found no Codex config file",
-                    "it can't tell what commands Codex runs are allowed to do."),
+        "**Not checked: your sandbox setting.** stay-safe found no Codex config file, so it can't tell what "
+        "commands Codex runs are allowed to do.",
 }
-
-
-def steps(*actions):
-    return " ".join(actions)
-
-
 STEPS = {
     APP_MODE_GAP: 'Set `apps.example.default_tools_approval_mode` to `"auto"`, `"prompt"`, `"writes"` or `"approve"`.',
     TOOL_MODE_GAP: 'Set `apps.example.tools.lookup.approval_mode` to `"auto"`, `"prompt"`, `"writes"` or `"approve"`.',
@@ -323,18 +273,16 @@ STEPS = {
     "default_permissions and sandbox_mode conflict; effective sandbox selection is unknown.":
         "Keep only one of `default_permissions` and `sandbox_mode`, then run stay-safe again.",
     SELECTOR_GAP:
-        steps("Remove the `profile` setting.",
-              "To use a user profile named `work`, move the settings inside `[profiles.work]` in your main config "
-              "into `work.config.toml` in your Codex folder.",
-              "Remove the old table and start Codex with `--profile work`.",
-              "Then run stay-safe with `--config` and the path to that file to check its settings."),
+        "Remove the `profile` setting. To use a user profile named `work`, move the settings inside "
+        "`[profiles.work]` in your main config into `work.config.toml` in your Codex folder. Remove the old table and start Codex "
+        "with `--profile work`. Then run stay-safe with `--config` and the path to that file to check its settings.",
     TABLES_GAP:
-        steps("If you want to use one of these profiles, move its settings into a separate file in your Codex folder "
-              "and remove the matching table from the main config.",
-              "For example, use `work.config.toml` with `--profile work`."),
+        "If you want to use one of these profiles, move its settings into a separate file in your Codex folder "
+        "and remove the matching table from the main config. For example, use `work.config.toml` with "
+        "`--profile work`.",
     "Codex expects a string for the top-level profile setting. It ignores this setting in project configuration.":
-        steps("Remove the `profile` setting.",
-              "To choose a profile, use a separate profile file and select it with `--profile`."),
+        "Remove the `profile` setting. To choose a profile, use a separate profile file and select it with "
+        "`--profile`.",
     "The profiles table is empty. No profile names are defined. Startup profile selection was not checked.":
         "If you start Codex with `--profile`, review the separate profile file you select.",
     "shell_environment_policy.inherit is unsupported or invalid; its value was withheld.":
@@ -370,9 +318,9 @@ STEPS = {
     "Per-account app policy is not evaluated; account identifiers were withheld.":
         "Review those per-account settings yourself.",
     "App approvals_reviewer is not evaluated; Codex may let a reviewer decide an app's tool calls instead of asking you.":
-        steps("Check the tool and linked account first.",
-              "Check the reviewer on the App and on `apps._default`.",
-              "If you remove the App's override, the App can still inherit automatic review from `apps._default`."),
+        "Check the tool and linked account first. "
+        "Check the reviewer on the App and on `apps._default`. If you remove the App's override, the App can still "
+        "inherit automatic review from `apps._default`.",
     "Model-provider command-backed authentication is outside reader coverage.":
         "Review that command yourself; stay-safe doesn't check it.",
     "notify is not a command list with a nonempty program.":
@@ -447,7 +395,11 @@ def gap_text(gap, absent=False, file=None, profile=False):
                       else (PLAIN[message], STEPS[message]))
         if profile and message == "sandbox_mode is absent; the reader does not infer its effective value.":
             step = "Review `default_permissions` in `config-2` and any profile it names."
-        return f"{lead}\n\n*What to do:* {step}\n\n*File `{file or source}`*"
+        details = f"\n\n*What to do:* {step}\n\n*File `{file or source}`*"
+        if lead in APPROVAL_LIMITS:
+            reason = f"**Not checked: your approval setting.** {lead}, so "
+            return re.compile(re.escape(reason) + APPROVAL_LIMITS[lead] + re.escape(details))
+        return lead + details
     return f"{PLAIN[gap]}\n\n*What to do:* {STEPS[gap]}"
 
 
@@ -457,26 +409,16 @@ def labelled(message):
     return ("rules-1: " if message in RULES_GAPS else "config-2: ") + message
 
 
-def gap_parts(item):
-    lead, advice, *source = item.split("\n\n")
-    title, separator, reason = lead.partition("** ")
-    wording = {"can't": "cannot", "couldn't": "could not", "doesn't": "does not", "isn't": "is not",
-               "didn't": "did not", "aren't": "are not", "wouldn't": "would not", "left out": "omitted"}
-    reason = re.sub(r"\b(" + "|".join(wording) + r")\b", lambda match: wording[match[0]], reason)
-    clauses = re.split(r", (?:so|which means|and therefore) ", reason)
-    actions = advice.replace("For instance, ", "For example, ").replace("To select a profile,", "To choose a profile,")
-    actions = actions.replace("Delete the `profile` setting.", "Remove the `profile` setting.")
-    actions = actions.replace("Verify the reviewer on", "Check the reviewer on")
-    return title, separator, clauses, actions, source
-
-
 class PlainGapTests(ConfigCase):
-    def assert_gaps(self, actual, expected):
+    def assert_gap_items(self, actual, expected):
         self.assertEqual(len(actual), len(expected))
         for item, wanted in zip(actual, expected):
-            self.assertEqual(gap_parts(item), gap_parts(wanted))
+            if isinstance(wanted, re.Pattern):
+                self.assertIsNotNone(wanted.fullmatch(item), (item, wanted.pattern))
+            else:
+                self.assertEqual(item, wanted)
 
-    # Why: #330, #1615
+    # Why: #330
     def test_absent_settings_say_there_is_no_config_file_when_none_was_found(self):
         self.require_no_system_folder()
         home = self.root / "empty-codex-home"
@@ -484,8 +426,8 @@ class PlainGapTests(ConfigCase):
         runs = [run_home(self.root, "--format", f, CODEX_HOME=str(home)) for f in ("json", "markdown")]
         gaps = json.loads(runs[0].stdout)["inspection_gaps"]
         self.assertCountEqual([gap.split(": ", 1)[1] for gap in gaps], ABSENT)
-        self.assert_gaps(gap_items(runs[1].stdout),
-                         [gap_text(gap, absent=True, file="$CODEX_HOME/config.toml") for gap in gaps])
+        self.assertEqual(gap_items(runs[1].stdout), [gap_text(gap, absent=True, file="$CODEX_HOME/config.toml")
+                                                     for gap in gaps])
         self.assertNotIn("isn't in your config file", runs[1].stdout)
 
     # Why: #330
@@ -503,16 +445,15 @@ class PlainGapTests(ConfigCase):
                 self.assertIn("without a prompt", step)
                 self.assertIn("project marked untrusted", step)
 
-    # Why: #1615
     def test_every_gap_gets_its_own_paragraph_and_none_is_dropped(self):
         report = inspect([])
         report["inspection_gaps"] = [labelled(message) for message in PLAIN] + ["config-1: A future gap text."]
         text = markdown(report)
         load_errors = [message for message in PLAIN if message.startswith("Codex cannot load this configuration")]
-        self.assert_gaps(gap_items(text),
-                         [gap_text(labelled(message), profile=True) for message in PLAIN if message not in load_errors]
-                         + ["**Not checked:** A future gap text.\n\n*What to do:* Review this part of your setup "
-                            "yourself.\n\n*File `config-1`*"])
+        self.assert_gap_items(gap_items(text),
+                              [gap_text(labelled(message), profile=True) for message in PLAIN if message not in load_errors]
+                              + ["**Not checked:** A future gap text.\n\n*What to do:* Review this part of your setup "
+                                 "yourself.\n\n*File `config-1`*"])
         problems = section(text, "Problems in your config file")
         note = "Findings for other entries describe settings written in the file."
         self.assertNotIn(note, problems)
@@ -521,7 +462,6 @@ class PlainGapTests(ConfigCase):
                 body = PLAIN[message].split("** ", 1)[1]
                 self.assertIn(f"- {body} {STEPS[message]}", problems)
 
-    # Why: #1615
     def test_gaps_from_real_inputs_keep_their_wording_and_order(self):
         config = self.config("""profile = "work"
 future_setting = 1
@@ -593,6 +533,7 @@ future_feature = 1
         self.assertIn(app_problem, gaps)
         self.assertIn("`apps.team.destructive_enabled` must be `true` or `false` without quotes.", problems)
         self.assertIn(STEPS[app_problem.partition(": ")[2]], problems)
-        self.assert_gaps(gap_items(runs[1].stdout), [gap_text(gap) for gap in gaps if gap not in (problem, app_problem)])
+        self.assert_gap_items(gap_items(runs[1].stdout),
+                              [gap_text(gap) for gap in gaps if gap not in (problem, app_problem)])
         self.assertNotIn("seed-", runs[1].stdout)
 
