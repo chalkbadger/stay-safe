@@ -213,7 +213,7 @@ class ReadmeTests(unittest.TestCase):
             self.assertIn("It isn't a list", gap.stdout)
             self.assertEqual(gap.stderr.splitlines(True)[-1], closing_line(gap.stdout))
 
-    # Why: #1281
+    # Why: #1281, #1627
     def test_readme_excerpt_and_full_example_match_the_printed_report(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         self.assertIn("(tests/runs_without_a_coding_agent/sample.toml)", readme)
@@ -221,9 +221,10 @@ class ReadmeTests(unittest.TestCase):
                              text=True, capture_output=True, timeout=hang_guard())
         self.assertEqual((run.returncode, run.stderr), (0, ""))
         guide = (ROOT / "docs" / "report.md").read_text(encoding="utf-8")
-        _, heading, example = guide.partition("\n## Example finding\n")
-        self.assertTrue(heading)
-        full = COMMIT_LINK.sub("<commit>/", first_quote(example))
+        self.assertIn("(example-report.md)", guide)
+        saved = (ROOT / "docs" / "example-report.md").read_text(encoding="utf-8")
+        example, = [item for item in finding_items(saved) if "Rule `commands_without_prompts`" in item]
+        full = COMMIT_LINK.sub("<commit>/", example)
         findings = finding_items(run.stdout)
         approval_finding, = [item for item in findings if "Rule `commands_without_prompts`" in item]
         self.assertEqual(full, COMMIT_LINK.sub("<commit>/", approval_finding))
@@ -235,7 +236,6 @@ class ReadmeTests(unittest.TestCase):
         self.assertIn("To also limit reads of credential files", what)
         self.assertTrue(change.startswith("*Change it:* if you also want to restrict credential reads,"))
         self.assertTrue(check.startswith("*Check:* If you switched to a profile to restrict credential reads,"))
-        saved = (ROOT / "docs" / "example-report.md").read_text(encoding="utf-8")
         self.assertMultiLineEqual(
             FOOTER_REVISION.sub("Made by stay-safe", COMMIT_LINK.sub("<commit>/", saved)),
             FOOTER_REVISION.sub("Made by stay-safe", COMMIT_LINK.sub("<commit>/", run.stdout)),

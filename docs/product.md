@@ -3,9 +3,36 @@
 stay-safe helps people check their Codex and Claude Code settings. Its report
 explains each warning and suggests what to do.
 
-It reads Codex settings and saved approvals, and Claude Code user and project settings and the project's `CLAUDE.md` and `AGENTS.md` files. Only some settings are covered.
-It does not test live connections or what Codex will actually allow. The
-[full scope](report.md#full-scope) and [threat model](security.md) explain the limits.
+## What stay-safe reads
+
+A scan can read these inputs:
+
+- **Codex** settings, saved approvals, rules and user and system hooks.
+- **Claude Code** user and project settings, account preferences, local and
+  project MCP settings, and the project setup script.
+- **Managed policies** for both agents, including system files, configuration
+  profiles and Windows registry policy.
+- **Claude Code plugins** including installation records, manifests, hooks,
+  monitors, skills and MCP files.
+- **Agent instructions and skills** in user, project and parent folders,
+  including imports that reach outside the project.
+- **Project launches** in Gemini settings and instructions, Make recipes,
+  project and installed npm package scripts, VS Code tasks, Git and Husky
+  hooks and referenced shell scripts. The scan also reads local Git settings,
+  worktree pointers and the Git index.
+- **Local setup** including shell startup files, scheduled jobs, environment
+  variables, parent process arguments and Claude Code session records.
+- **Files you choose** including selected settings, private local settings,
+  Codex rules, advisory files and warning and badge data.
+- **stay-safe’s own files** including code, revision information, agent notes,
+  incident reports, the MCP catalog and bundled warning and badge data.
+
+Some checks use only file names or metadata, such as whether a hook script
+exists. See the [full scope](report.md#full-scope) for limits and the
+[usage guide](usage.md) for file locations and scan options.
+
+stay-safe checks configured values. It does not test live connections or
+effective permissions. See the [threat model](security.md).
 
 ## How review works
 
