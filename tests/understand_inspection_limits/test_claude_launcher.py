@@ -156,3 +156,25 @@ class ClaudeLauncherTests(ConfigCase):
         run, _ = fixture.scan("--format", "json")
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertFalse(any("sandbox.autoAllowBashIfSandboxed" in note for note in json.loads(run.stdout)["scope"]))
+
+    # Why: #1504
+    def test_one_version_request_names_the_unresolved_mode_and_sandbox_checks(self):
+        fixture = NativeLauncherFixture(self.root)
+        user = fixture.home / ".claude/settings.json"
+        shared = self.root / ".claude/settings.json"
+        shared.parent.mkdir()
+        for project, mode in ((True, "project bypass"), (False, "startup mode")):
+            shared.write_text('{"permissions":{"defaultMode":"bypassPermissions"}}' if project else "{}")
+            for sandbox in (True, False):
+                user.write_text('{"sandbox":{"enabled":true}}' if sandbox else "{}")
+                for fmt in ("markdown", "json", "sarif"):
+                    with self.subTest(project=project, sandbox=sandbox, format=fmt):
+                        run, audit = fixture.scan("--format", fmt)
+                        self.assertEqual((run.returncode, audit), (0, {"started": [], "status": 2 if sandbox else 0}))
+                        self.assertNotIn("claude --version", run.stdout)
+                        self.assertEqual(run.stdout.count("Check your Claude Code version"), 1)
+                        request = run.stdout.split("Check your Claude Code version", 1)[1].split(".", 1)[0]
+                        self.assertIn(mode, request)
+                        self.assertEqual("sandboxed Bash approvals" in request, sandbox)
+                        self.assertIn("2.1.257" if project else "2.1.283", run.stdout)
+                        self.assertEqual("2.1.324" in run.stdout, sandbox)
