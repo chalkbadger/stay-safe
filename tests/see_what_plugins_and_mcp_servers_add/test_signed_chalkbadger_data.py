@@ -1,6 +1,11 @@
+import base64
 import json
 import subprocess
 import sys
+import unittest
+from unittest.mock import patch
+
+from stay_safe import chalkbadger_data
 
 from tests.chalkbadger_signature_support import signed_data
 from tests.nothing_in_my_setup_changes.test_chalkbadger_data_access import FETCH_TRAP, FILE
@@ -31,6 +36,41 @@ TEST_KEY_TRAP = """
 from tests.chalkbadger_signature_support import use_fixture_public_key
 use_fixture_public_key()
 """ + FETCH_TRAP
+
+
+def envelope(value):
+    return b"stay-safe-rsa-v1 " + base64.b64encode(value.to_bytes(384, "big")) + b"\nabc"
+
+
+class SignatureConformanceTests(unittest.TestCase):
+    # Why: #1187
+    def test_requires_the_complete_sha256_encoded_block(self):
+        block = bytes.fromhex(
+            "0001" + "ff" * 330 + "00" + "3031300d060960864801650304020105000420"
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        )
+        with patch.object(chalkbadger_data, "pow", create=True) as operation:
+            operation.return_value = int.from_bytes(block, "big")
+            self.assertEqual(chalkbadger_data.verified_payload(envelope(1)), b"abc")
+            for index in range(len(block)):
+                with self.subTest(index=index):
+                    changed = bytearray(block)
+                    changed[index] ^= 1
+                    operation.return_value = int.from_bytes(changed, "big")
+                    with self.assertRaisesRegex(chalkbadger_data.DataError, "signature verification failed"):
+                        chalkbadger_data.verified_payload(envelope(1))
+
+    # Why: #1187
+    def test_rejects_representatives_at_or_above_the_modulus_before_the_public_operation(self):
+        modulus = chalkbadger_data.RSA_MODULUS
+        with patch.object(chalkbadger_data, "pow", create=True, return_value=0) as operation:
+            for value in (modulus, modulus + 1):
+                with self.assertRaisesRegex(chalkbadger_data.DataError, "signature verification failed"):
+                    chalkbadger_data.verified_payload(envelope(value))
+            operation.assert_not_called()
+            with self.assertRaisesRegex(chalkbadger_data.DataError, "signature verification failed"):
+                chalkbadger_data.verified_payload(envelope(modulus - 1))
+            operation.assert_called_once_with(modulus - 1, 65537, modulus)
 
 
 class SignedChalkbadgerDataTests(ConfigCase):

@@ -3459,6 +3459,8 @@ Tests: [test_chalkbadger_data.py](../tests/see_what_plugins_and_mcp_servers_add/
 - A single download serves the Codex and Claude Code reports in the same run. When the download fails, both reports show an inspection gap. <!-- test_codex_chalkbadger_data.py::test_one_download_supplies_both_reports_and_marks_a_failed_download_unchecked -->
 - When I download or select valid signed data, my Codex and Claude Code reports show the matching warning, incident link, badge and publication date in Markdown and JSON. <!-- test_signed_chalkbadger_data.py::test_verified_local_and_downloaded_data_supply_matches_for_both_agents -->
 - When local or downloaded data lacks a valid signature, my Codex and Claude Code scans exit 2 with one data gap and local findings in Markdown and JSON, without the copy's matches, date or revision. <!-- test_signed_chalkbadger_data.py::test_bad_signatures_preserve_local_findings_and_exclude_matches_and_provenance -->
+- My data fails verification when one byte of the expected SHA-256 encoded block differs. <!-- test_signed_chalkbadger_data.py::test_requires_the_complete_sha256_encoded_block -->
+- My data fails verification for a signature value equal to the public modulus or one above it before the RSA operation. <!-- test_signed_chalkbadger_data.py::test_rejects_representatives_at_or_above_the_modulus_before_the_public_operation -->
 - When local or downloaded signed JSON exceeds 1 MB, my Claude Code scan exits 2 with a size gap in JSON. <!-- test_signed_chalkbadger_data.py::test_signed_oversized_payload_is_rejected -->
 - When local or downloaded signed JSON is exactly 1 MB, I see the matching warning in Claude Code JSON. <!-- test_signed_chalkbadger_data.py::test_signed_payload_limit_excludes_the_signature_header -->
 
