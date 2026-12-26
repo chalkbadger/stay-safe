@@ -647,6 +647,8 @@ def main(argv=None):
     parser.add_argument("--rules", action="append", metavar="FILE", help="Inspect one saved-rules file independently.")
     parser.add_argument("--agent", action="append", choices=AGENTS,
                         help="Check this coding agent; repeat for both. With no files selected, inspect the agent folders found.")
+    parser.add_argument("--fail-on-findings", action="store_true",
+                        help="Exit 3 if the report has findings, even when some checks were incomplete.")
     parser.add_argument("--format", choices=("markdown", "json", "sarif"),
                         help="Choose the report format.")
     parser.add_argument("--mcp-advisories", metavar="FILE", help="Check MCP packages against local advisories.")
@@ -697,7 +699,10 @@ def main(argv=None):
     else:
         runs = discover_runs(args, agents, check_launcher=not startup_summary, advisories=advisories)
     chalkbadger_data.check(runs, selected=args.data, download=args.fetch_data)
-    status = 2 if any(result["inspection_gaps"] for result, _ in runs) else 0
+    has_gaps = any(result["inspection_gaps"] for result, _ in runs)
+    status = 2 if has_gaps else 0
+    if args.fail_on_findings and any(result["risks"] for result, _ in runs):
+        status = 3
     if startup_summary:
         report, _ = runs[0]
         sys.stdout.buffer.write((summary(report, agents[0]) + "\n").encode("utf-8"))
@@ -713,7 +718,7 @@ def main(argv=None):
     if terminal and not args.save:
         sys.stdout.flush()
         sys.stderr.write("Use --save to save a formatted HTML report.\n")
-    if status == 2:
+    if has_gaps:
         sys.stdout.flush()
         sys.stderr.write(closing_line(runs, args.format))
     return status
