@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import patch
 
 from scripts import report_size, set_version
+from stay_safe import chalkbadger_data
 from tests.support import hang_guard
 
 
@@ -66,7 +67,10 @@ class ReleaseNoteTests(unittest.TestCase):
             with self.subTest(format=name):
                 passed, table = self.compare(status=name)
                 self.assertFalse(passed)
-                self.assertRegex(table, rf"cc-test[.]json: .*{name} exit status 1 to 2")
+                codes = {"markdown": "1", "json": "1", "sarif": "1"}
+                codes[name] = "1 to 2"
+                expected = ", ".join(f"{fmt} exit status {code}" for fmt, code in codes.items())
+                self.assertIn(f"- cc-test.json: {expected}", table.splitlines())
         self.notes.write_text("- Changed status.\n", encoding="utf-8")
         self.assertTrue(self.compare(status="json")[0])
 
@@ -88,3 +92,21 @@ class ReleaseNoteTests(unittest.TestCase):
                 self.assertEqual(set_version.main(["9.8.7"]), 0)
                 self.assertEqual(version.read_text(encoding="utf-8"), "# Draft\n\n- Existing entry.\n")
                 self.assertEqual(self.notes.read_text(encoding="utf-8"), "# Unreleased\n")
+
+    # Why: #1632
+    def test_preparation_with_data_moves_notes_only_after_success(self):
+        (self.root / "stay_safe").mkdir()
+        draft = self.notes.with_name("v9.8.7.md")
+        with patch.object(set_version, "ROOT", self.root), patch.object(set_version, "write"), \
+                patch.object(set_version, "problems", return_value=[]), \
+                patch.object(chalkbadger_data, "fetch", return_value=b"fixture") as fetch, \
+                patch.object(chalkbadger_data, "parse", return_value=({"revision": "a"}, "today", [])), \
+                redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+            fetch.side_effect = chalkbadger_data.DataError("Download failed")
+            self.assertEqual(set_version.main(["9.8.7", "--with-data"]), 1)
+            self.assertFalse(draft.exists())
+            self.assertEqual(self.notes.read_text(encoding="utf-8"), "# Unreleased\n\n- Existing entry.\n")
+            fetch.side_effect = None
+            self.assertEqual(set_version.main(["9.8.7", "--with-data"]), 0)
+            self.assertEqual(draft.read_text(encoding="utf-8"), "# stay-safe 9.8.7\n\n- Existing entry.\n")
+            self.assertEqual(self.notes.read_text(encoding="utf-8"), "# Unreleased\n")
