@@ -2839,11 +2839,38 @@ def combined_opening(summary):
     return "\n".join(lines) + "\n\n"
 
 
-def markdown(report, files=None, *, launch_context=None, share_script_allowance=True, summary=None):
+def finding_evidence(report, risk, kind, configured, how, stories, target, compact, launch, observation=False):
+    links = report["incident_links"]
+    citations = ", ".join(f"[{i}]({links[i]})" if i in links else i for i in risk["incidents"])
+    status = f"{citations} ({report['incident_status']})."
+    rule = risk["rule"]
+    url = source_link(report["provenance"]["source_revision"], f"docs/rules.md#{rule}")
+    label = f"[`{rule}`]({url})" if url else f"`{rule}`"
+    if observation:
+        evidence = f"*Evidence:* {how}" + (f" *Related examples:* {status}" if citations else "")
+    elif how:
+        first = stories.setdefault(how, target)
+        if first != target:
+            name = first.removeprefix("Claude Code ")
+            if target.startswith("Claude Code ") and first.startswith("Finding "):
+                name = f"Codex {first.lower()}"
+            how = f"See [{name}](#{anchor(first)})."
+        if launch:
+            reference = f"[Rule]({url})" if url else f"Rule {label}"
+            return f"{how} {status} {reference}.", ""
+        evidence = f"*How it has gone wrong:* {how} {status}"
+    else:
+        evidence = ""
+    footer = "" if compact or launch else f"*Rule {label} · {kind} `{risk['entry']}`{finding_footer_value(kind, configured)}*"
+    return evidence, footer
+
+
+def markdown(report, files=None, *, launch_context=None, share_script_allowance=True, summary=None, stories=None):
     if report.get("harness") == "Claude Code":
         from .claude_report import markdown as claude_markdown
         return claude_markdown(report, files, launch_context=launch_context,
-                               share_script_allowance=share_script_allowance, summary=summary)
+                               share_script_allowance=share_script_allowance, summary=summary, stories=stories)
+    stories = {} if stories is None else stories
     files = files or {}
     risks, mcp_warnings = group_mcp_warnings(ordered(report["risks"]))
     finding_count = len(risks)
@@ -2896,7 +2923,6 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
                                                   shared=shared, has_launches=compact_launches,
                                                   grouped=grouped, separate=separate))
             continue
-        citations = ", ".join(f"[{i}]({report['incident_links'][i]})" if i in report["incident_links"] else i for i in risk["incidents"])
         recipe = profile_findings.get(source)
         if recipe is not None and number != recipe and WORKSPACE_PROFILE_ADVICE in step:
             step = step.replace(WORKSPACE_PROFILE_ADVICE, f"Use the {profile_recipe_link(recipe)}.")
@@ -2953,18 +2979,8 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
             if covered:
                 step = f"*What to do:* See {finding_link(covered[0])}."
             covered.append(number)
-        rule = f"`{risk['rule']}`"
-        rule_url = source_link(report["provenance"]["source_revision"], f"docs/rules.md#{risk['rule']}")
-        if rule_url:
-            rule = f"[{rule}]({rule_url})"
-        evidence = f"*How it has gone wrong:* {how} {citations} ({report['incident_status']})." if how else ""
-        footer = "" if compact_launch else (
-            f"*Rule {rule} · {kind} `{risk['entry']}`{finding_footer_value(kind, configured)}*")
-        if separate and risk["rule"] == PROJECT_LAUNCH.id:
-            footer = ""
-            if number == first_launch:
-                reference = f"[Rule]({rule_url})" if rule_url else f"Rule {rule}"
-                evidence = f"{how} {citations} ({report['incident_status']}). {reference}."
+        evidence, footer = finding_evidence(report, risk, kind, configured, how, stories, target,
+                                           compact_launch, separate and risk["rule"] == PROJECT_LAUNCH.id)
         blocks.append("\n\n".join(filter(None, [
             f"### {target}",
             lead,
@@ -3302,14 +3318,14 @@ def render_all(runs, format_name="markdown"):
         return render(runs[0][0], format_name, runs[0][1])
     if format_name == "json":
         return json.dumps({"reports": [public(report) for report, _ in runs]}, ensure_ascii=True, indent=2) + "\n"
-    summary, sections = [], []
+    summary, sections, stories = [], [], {}
     include_launch_context = True
     for report, files in runs:
         context = ""
         if include_launch_context and LAUNCH_ACCESS in report.get("scope", ()):
             context = launch_access_markdown([snapshot for snapshot, _ in runs])
             include_launch_context = False
-        sections.append(markdown(report, files, launch_context=context, summary=summary,
+        sections.append(markdown(report, files, launch_context=context, summary=summary, stories=stories,
                                  share_script_allowance=format_name == "markdown"))
     text = combined_opening(summary) + "\n".join(sections)
     if format_name == "html":
