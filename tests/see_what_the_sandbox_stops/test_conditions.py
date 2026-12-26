@@ -184,7 +184,7 @@ class ConfiguredConditionTests(ConfigCase):
     def test_preapproved_mcp_tool_stops_when_its_server_or_lists_make_it_unavailable(self):
         tool = '\n[mcp_servers.remote.tools.read]\napproval_mode="approve"'
         for setting, gaps in [
-            ('enabled_tools=["read", 7]', ['config-1: A tool allow/deny list is invalid; tool availability is unknown.']),
+            ('enabled_tools=["read", 7]', ['config-1: MCP server remote has an invalid tool list. Tool availability is unknown.']),
             ('enabled=false', []),
             ('enabled_tools=[]', []),
         ]:

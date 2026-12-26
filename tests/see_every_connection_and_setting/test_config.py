@@ -67,7 +67,7 @@ class CatalogTests(ConfigCase):
         self.assertNotIn("fake-secret", str(withheld))
         self.assertNotIn("alice@example.com", str(withheld))
         invalid = inspect([self.config(base + 'enabled_tools=[7]')])
-        self.assertEqual(invalid["inspection_gaps"], ["config-1: A tool allow/deny list is invalid; tool availability is unknown."])
+        self.assertEqual(invalid["inspection_gaps"], ["config-1: MCP server github has an invalid tool list. Tool availability is unknown."])
 
     def test_empty_catalog_does_not_claim_a_read_failure(self):
         text = markdown(inspect([self.config('model = "gpt-5"\napprovals_reviewer = 1\nshell_environment_policy=[]\n'

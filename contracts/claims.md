@@ -1218,8 +1218,11 @@ Tests: [test_account_links.py](../tests/understand_inspection_limits/test_accoun
 - Removing only the App's reviewer leaves the `apps._default` reviewer under "Not checked". <!-- test_status.py::test_removing_an_app_reviewer_can_leave_the_default_reviewer_in_place -->
 
 ### Guidance for Codex inspection gaps
-Tests: [test_codex_gap_guidance.py](../tests/understand_inspection_limits/test_codex_gap_guidance.py)
+Tests: [test_codex_gap_guidance.py](../tests/understand_inspection_limits/test_codex_gap_guidance.py), [test_mcp_filter_gaps.py](../tests/understand_inspection_limits/test_mcp_filter_gaps.py)
 
+- In Markdown and JSON I see one tool availability gap per MCP server with a malformed filter, with one shared repair in Markdown. <!-- test_mcp_filter_gaps.py::test_each_bad_filter_pair_names_its_server_once_with_one_shared_repair -->
+- When my server name is private, I see its table number in the Markdown and JSON tool filter gap while its name and malformed value stay hidden. <!-- test_mcp_filter_gaps.py::test_private_server_uses_table_number_and_filter_gap_clears_on_rescan -->
+- When I fix the list and rescan, the server’s tool filter gap clears in Markdown and JSON. <!-- test_mcp_filter_gaps.py::test_fixing_the_named_server_clears_the_gap_on_rescan -->
 - I see a specific action for each inspection gap from the Codex settings reader. <!-- test_codex_gap_guidance.py::test_codex_reader_gaps_get_guidance -->
 - When a system MCP requirement uses a regex matcher, the Markdown report names the server and tells me what to check with my administrator. <!-- test_codex_gap_guidance.py::test_regex_matcher_gap_names_the_server_and_gives_a_next_step -->
 
