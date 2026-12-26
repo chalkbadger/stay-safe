@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DETAIL = ("The sandbox enforces `Read` deny rules on commands (on Windows, only in WSL2). "
           "No retries outside it. Claude Code stops if the sandbox can't start.")
 OLD_DETAIL = ("the sandbox applies your `Read` deny rules to commands. Claude can't retry "
-          "outside it, and Claude Code stops when the sandbox can't start.")
+              "outside it, and Claude Code stops when the sandbox can't start.")
 GUARD = ["~/.local/share/agent-launch-guard/agent-launch-guard", "~/.bashrc", "~/.zshrc",
          "~/.profile", "~/.config/fish/conf.d/agent-launch-guard.fish"]
 PROJECT = ["package.json", "Makefile", ".vscode/tasks.json", "GEMINI.md", ".gemini/settings.json"]
@@ -149,11 +149,14 @@ class FixtureParityTests(unittest.TestCase):
         result = self.compare(linux, windows)
         self.assertEqual(result.returncode, 1)
         self.assertEqual(result.stderr.count(b"Codex source inventory differs"), 2)
-        markdown, data = fixture(False)
-        changed = markdown.replace(DETAIL, "In WSL2, " + OLD_DETAIL)
-        result = self.compare((changed, data), fixture(True))
+        pair = []
+        for windows in (False, True):
+            markdown, data = fixture(windows)
+            pair.append((markdown.replace(DETAIL, "In WSL2, " + OLD_DETAIL), data))
+        result = self.compare(*pair)
         self.assertEqual(result.returncode, 1)
         self.assertIn(b"linux fixture.md: sandbox guidance differs", result.stderr)
+        self.assertIn(b"windows fixture.md: sandbox guidance differs", result.stderr)
 
     # Why: #1602
     def test_the_previous_platform_specific_details_fail_even_as_a_pair(self):
