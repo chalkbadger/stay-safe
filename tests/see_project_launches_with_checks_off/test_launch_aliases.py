@@ -64,3 +64,19 @@ class LaunchAliasTests(DirectLaunchCase):
                         self.assertEqual(current.count("Remove the listed options and rescan."), 1)
                         self.assertLessEqual(len(current) - len(previous), 130)
                     previous = current
+
+    # Why: #1572
+    def test_first_alias_fits_the_mixed_package_budget_with_its_advice(self):
+        scripts = {"check": f"claude {CLAUDE_OPTION}", "review": "gemini --yolo"}
+        package = self.project / "package.json"
+        package.write_text(json.dumps({"scripts": scripts}), encoding="utf-8")
+        for agent in ("codex", "claude"):
+            with self.subTest(agent=agent):
+                before = self.scan_project(agent, "markdown")
+                package.write_text(json.dumps({"scripts": dict(scripts, test="gemini --approval-mode=yolo")}),
+                                   encoding="utf-8")
+                after = self.scan_project(agent, "markdown")
+                self.assertIn("Script 3 in `package.json` — Gemini CLI (`--approval-mode=yolo`)", after)
+                self.assertLessEqual(len(after) - len(before), 130)
+                package.write_text(json.dumps({"scripts": scripts}), encoding="utf-8")
+                self.assertEqual(self.scan_project(agent, "markdown"), before)
