@@ -17,19 +17,28 @@ class ScanSubprocessTests(unittest.TestCase):
     def test_path_environment_value_matches_string_in_both_scan_modes(self):
         with tempfile.TemporaryDirectory() as temporary:
             home = Path(temporary)
-            path = home / "unused path"
+            path = home / "custom codex"
+            path.mkdir()
+            (path / "config.toml").write_text(
+                'approval_policy = "never"\nsandbox_mode = "danger-full-access"\n', encoding="utf-8")
+            cases = [
+                ("UNUSED_PATH", ("--help",), "Read Codex and Claude Code settings"),
+                ("CODEX_HOME", ("--agent", "codex"), "never"),
+            ]
             modes = ("1", "0") if hasattr(os, "fork") else ("1",)
             for forced in modes:
-                with self.subTest(forced=forced), patch.dict(os.environ, {REAL_SUBPROCESS: forced}):
-                    with patch("tests.support.subprocess.run", wraps=subprocess.run) as launched:
-                        control = run_home(home, "--help", UNUSED_PATH=str(path))
-                        result = run_home(home, "--help", UNUSED_PATH=path)
-                    self.assertEqual(launched.call_count, 2 if forced == "1" else 0)
-                    self.assertEqual(control.returncode, 0, control.stderr)
-                    self.assertIn("Read Codex and Claude Code settings", control.stdout)
-                    self.assertEqual(control.stderr, "")
-                    self.assertEqual((result.returncode, result.stdout, result.stderr),
-                                     (control.returncode, control.stdout, control.stderr))
+                with patch.dict(os.environ, {REAL_SUBPROCESS: forced}):
+                    for key, args, expected in cases:
+                        with self.subTest(forced=forced, key=key):
+                            with patch("tests.support.subprocess.run", wraps=subprocess.run) as launched:
+                                control = run_home(home, *args, **{key: str(path)})
+                                result = run_home(home, *args, **{key: path})
+                            self.assertEqual(launched.call_count, 2 if forced == "1" else 0)
+                            self.assertEqual(control.returncode, 0, control.stderr)
+                            self.assertIn(expected, control.stdout)
+                            self.assertEqual(control.stderr, "")
+                            self.assertEqual((result.returncode, result.stdout, result.stderr),
+                                             (control.returncode, control.stdout, control.stderr))
 
     # Why: #1446
     def test_standard_scans_reuse_imports_unless_forced_to_start_python(self):
