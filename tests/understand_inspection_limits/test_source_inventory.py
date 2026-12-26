@@ -1,7 +1,11 @@
+import io
 import json
+import os
 import sys
 from unittest import skipUnless
+from unittest.mock import patch
 
+from stay_safe.cli import main
 from tests.codex_requirements import RequirementsCase
 from tests.managed_settings import ManagedSettingsCase
 from tests.support import run_home
@@ -71,6 +75,38 @@ class SourceInventoryTests(RequirementsCase):
             self.assertEqual([row for row in settings if row["source"] == name], expected)
 
     # Why: #1604
+    def test_invalid_project_mcp_is_skipped_while_parent_mcp_stays_out_of_inventory(self):
+        project = self.root / "project"
+        project.mkdir()
+        (self.root / ".mcp.json").write_text("{}", encoding="utf-8")
+        (project / ".mcp.json").write_text("private-invalid", encoding="utf-8")
+        run = run_home(self.root, "--agent", "claude", "--format", "json", cwd=project)
+        self.assertEqual(run.returncode, 2)
+        report = json.loads(run.stdout)
+        self.assertNotIn("private-invalid", run.stdout + run.stderr)
+        self.assertTrue(any(".mcp.json should be a regular file" in gap for gap in report["inspection_gaps"]))
+        self.assertEqual(report["sources_read"], ["mcp-2"])
+        self.assertEqual([row for row in self.sources(report) if row["source"].endswith(".mcp.json")],
+                         [{"source": ".mcp.json", "status": "skipped",
+                           "reason": "Could not read a JSON object within the size limit."}])
+
+    # Why: #1604
+    def test_marked_session_lists_the_process_only_when_its_launch_options_were_read(self):
+        (self.root / ".claude").mkdir()
+        (self.root / ".claude/settings.json").write_text("{}", encoding="utf-8")
+        gap = "Claude Code start-up flags: stay-safe found no Claude Code process above this scan."
+        read = {"source": "Claude Code process", "status": "read"}
+        for options, status, expected in ((None, 2, []), ([], 0, [read])):
+            with self.subTest(options=options), patch.dict(os.environ, {**self.env, "CLAUDECODE": "1"}, clear=True), \
+                    patch("stay_safe.claude_startup.running_options", return_value=options), \
+                    patch("sys.stdout", io.StringIO()) as output, patch("sys.stderr", io.StringIO()):
+                self.assertEqual(main(["--agent", "claude", "--format", "json"]), status)
+                report = json.loads(output.getvalue())
+                self.assertEqual(gap in report["inspection_gaps"], options is None)
+                self.assertEqual([row for row in self.sources(report) if row["source"] == "Claude Code process"],
+                                 expected)
+
+    # Why: #1604
     def test_parent_reads_and_gaps_stay_out_of_inventory_but_keep_their_report_roles(self):
         parent = self.root / "private-parent"
         project = parent / "child"
@@ -120,7 +156,7 @@ class SourceInventoryTests(RequirementsCase):
 
     # Why: #1540, #1604
     @skipUnless(sys.platform in ("darwin", "linux"), "Unix system requirements discovery")
-    def test_legacy_managed_configuration_tracks_missing_invalid_and_read_on_rescan(self):
+    def test_legacy_config_has_no_row_until_present_then_shows_skip_or_read_on_rescan(self):
         legacy = self.system / "managed_config.toml"
         name = "/etc/codex/managed_config.toml"
         for content, expected in ((None, None),
@@ -177,7 +213,7 @@ class SourceInventoryTests(RequirementsCase):
 
 class ManagedSourceTests(ManagedSettingsCase):
     # Why: #1540, #1604
-    def test_managed_documents_distinguish_absent_settings_valid_drop_in_and_metadata_only_mcp(self):
+    def test_managed_inventory_omits_missing_settings_but_shows_drop_in_read_and_metadata_only_mcp(self):
         self.write_drop_in("private-drop-in.json", {})
         (self.system / "managed-mcp.json").write_text("private-contents", encoding="utf-8")
         rows = json.loads(self.scan().stdout)["sources"]
