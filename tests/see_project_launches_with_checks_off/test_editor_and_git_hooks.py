@@ -388,3 +388,25 @@ class EditorAndGitHookTests(DirectLaunchCase):
                     self.assertIn(f"Remove `{option}` and rescan.", text)
                 hook.unlink()
                 self.assertNotIn(note, self.scan_project(agent, "markdown"))
+
+    # Why: #1599
+    def test_cross_tool_hook_links_to_an_incident_and_names_its_own_removal_once(self):
+        self.git_metadata()
+        commands = [("claude", CLAUDE_OPTION), ("codex", CODEX_OPTION)]
+        for (program, option), (hook, flag) in (commands, commands[::-1]):
+            self.put("package.json", json.dumps({"scripts": {"check": f"{program} {option}"}}))
+            self.put(".husky/pre-push", f"#!/bin/sh\n{hook} {flag}\n")
+            for agent, label in (("codex", "Finding"), ("claude", "Claude Code finding")):
+                with self.subTest(agent=agent, hook=hook):
+                    markdown = self.scan_project(agent, "markdown")
+                    blocks = markdown.split(f"### {label} ")[1:]
+                    first, = [detail for detail in blocks if "Script 1 in `package.json`" in detail]
+                    second, = [detail for detail in blocks if "Line 2 of `.husky/pre-push`" in detail]
+                    self.assertIn(f"Remove `{flag}`", second)
+                    self.assertEqual(second.count(flag), 1)
+                    self.assertIn("Hook activation was not checked.", second)
+                    self.assertNotIn("Hook activation was not checked.", first)
+                    target = label.lower().replace(" ", "-") + "-" + first.splitlines()[0]
+                    self.assertIn(f"[Shared incident](#{target})", second)
+                    self.assertIn("[monitor-1b7b58](", first)
+                    self.assertIn(f"Remove `{option}`", first)

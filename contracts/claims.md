@@ -2205,6 +2205,7 @@ Tests: [test_direct_agent_launches.py](../tests/see_project_instructions_to_run_
 Issue: https://github.com/chalkbadger/stay-safe/issues/1351
 Tests: [tests/see_project_launches_with_checks_off/](../tests/see_project_launches_with_checks_off/)
 
+- With a Gemini instruction, I see the removal action in the separate Claude Code and Codex recipe details. `test_launch_aliases.py::test_separate_compact_launches_say_what_to_remove_in_their_own_detail`
 - I can follow the overview to a separate finding with the location and removal for each tool my recipe starts. `test_launch_aliases.py::test_distinct_tools_have_separate_linked_findings_in_either_order`
 - In Codex's What to change, I can follow each launch edit to the finding for that location and option. `test_codex_changes.py::test_each_codex_launch_change_links_its_location_and_option_to_its_finding`
 - I can follow an exact npm script or Make target approval to the reported launch in the command or its referenced shell script. `test_allow_links.py::test_exact_script_and_target_point_to_their_direct_and_referenced_launches`
@@ -2277,6 +2278,7 @@ Tests: [tests/see_project_launches_with_checks_off/](../tests/see_project_launch
 - Project skills and enabled cached plugins give the location and repair for checks-off launches. `test_hook_instruction_launches.py::test_project_and_enabled_plugin_skills_and_plugin_hook_use_known_roots`
 - A Codex project skill can point to a checks-off launch in a script beside its instructions. `test_hook_instruction_launches.py::test_codex_project_skills_read_the_body_and_resolve_the_skill_folder`
 - A VS Code folder-open task gives the location and repair of its literal launch. Removing the flag or making the task manual clears its finding. `test_editor_and_git_hooks.py::test_folder_open_shell_and_process_tasks_show_the_launch_and_clear_after_edits`
+- I see a hook’s own removal once and can follow its incident link when a package script starts a different tool. `test_editor_and_git_hooks.py::test_cross_tool_hook_links_to_an_incident_and_names_its_own_removal_once`
 - Alongside a package script, I see the activation condition with the Husky launch it qualifies. `test_editor_and_git_hooks.py::test_hook_activation_note_stays_with_its_launch`
 - A local Git hooks path takes precedence over the default. Executable hooks and conventional Husky candidates give the launch location and repair with activation left unchecked. `test_editor_and_git_hooks.py::test_local_hook_path_overrides_default_and_husky_candidates_keep_their_qualification`
 - A shell script referenced from both a folder-open task and a Git hook gives one finding, and a further reference gives an inspection gap. `test_editor_and_git_hooks.py::test_task_and_hook_follow_one_local_shell_reference_and_group_shared_locations`

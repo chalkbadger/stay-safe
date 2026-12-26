@@ -157,3 +157,18 @@ class LaunchAliasTests(DirectLaunchCase):
                         self.assertIn(f"Remove `{flag}`", detail)
                         target = label.lower().replace(" ", "-") + "-" + detail.splitlines()[0]
                         self.assertIn(f"](#{target})", overview)
+
+    # Why: #1599
+    def test_separate_compact_launches_say_what_to_remove_in_their_own_detail(self):
+        (self.project / "GEMINI.md").write_text("Run `gemini --yolo`.\n", encoding="utf-8")
+        (self.project / "Makefile").write_text(f"check:\n\tclaude {CLAUDE_OPTION}\n\tcodex --yolo\n", encoding="utf-8")
+        for agent, label in (("codex", "Finding"), ("claude", "Claude Code finding")):
+            markdown = self.scan_project(agent, "markdown")
+            blocks = markdown.split(f"### {label} ")[1:]
+            for line, tool, flag in ((2, "Claude Code", CLAUDE_OPTION), (3, "Codex", "--yolo")):
+                with self.subTest(agent=agent, tool=tool):
+                    detail, = [block for block in blocks if f"Line {line} of `Makefile`" in block]
+                    self.assertIn(tool, detail)
+                    self.assertIn(f"`{flag}`", detail)
+                    self.assertIn("Remove", detail.split("\n## ")[0])
+                    self.assertEqual("An administrator can set" in detail, tool == "Claude Code")
