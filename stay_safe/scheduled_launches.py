@@ -5,6 +5,7 @@ import stat
 import sys
 from xml.parsers.expat import ExpatError
 
+from .provenance import Inventory
 from .codex import MAX_BYTES, open_input, public_name, user_home
 from .project_launches import ASSIGNMENT, PROJECT_UNREAD, command_words, flag_options, launch_entries
 
@@ -119,15 +120,17 @@ def service_launches(directory, name, path, gaps):
             gaps.append(PROJECT_UNREAD.format(path, f"Line {line} has an unsupported ExecStart command."))
 
 
-def systemd_launches(directory, names, gaps):
+def systemd_launches(directory, names, gaps, sources):
     services = {}
     for name in names:
         path = source_label(SYSTEMD, name)
         try:
             target = timer_service(directory, name)
-        except (OSError, ValueError):
+        except (OSError, ValueError) as error:
+            sources.outcome(path, error)
             gaps.append(PROJECT_UNREAD.format(path, "The timer could not be read as a literal local definition."))
             continue
+        sources.add(path)
         if target:
             services.setdefault(target, []).append(name)
     for name, timers in services.items():
@@ -136,9 +139,11 @@ def systemd_launches(directory, names, gaps):
         note = f" The systemd timer files {triggers} select this service."
         try:
             found = list(service_launches(directory, name, path, gaps))
-        except (OSError, ValueError):
+        except (OSError, ValueError) as error:
+            sources.outcome(path, error)
             gaps.append(PROJECT_UNREAD.format(path, f"The service for {triggers} could not be checked."))
             continue
+        sources.add(path)
         yield from launch_entries(f"systemd-{name}", path, found, source_note=note, scheduled=True)
 
 
@@ -177,21 +182,24 @@ def plist_launches(directory, name):
     return [(1, tool, flag) for tool, flag in direct_options(words)]
 
 
-def launch_agent_launches(directory, names, gaps):
+def launch_agent_launches(directory, names, gaps, sources):
     for name in names:
         path = source_label(LAUNCH_AGENTS, name)
         try:
             found = plist_launches(directory, name)
         except (OSError, ValueError, InvalidFileException, ExpatError, RecursionError, LookupError, AttributeError,
-                OverflowError):
+                OverflowError) as error:
+            sources.outcome(path, error)
             gaps.append(PROJECT_UNREAD.format(path, "The plist or its scheduled ProgramArguments could not be checked."))
             continue
+        sources.add(path)
         yield from launch_entries(f"launch-agent-{name}", path, found, key="ProgramArguments",
                                   source_note=" The LaunchAgent file specifies a schedule.",
                                   scheduled=True)
 
 
-def inspect():
+def inspect(sources=None):
+    sources = sources or Inventory()
     home = user_home()
     if home is None or not home.is_absolute() or os.environ.get("CLAUDE_CODE_REMOTE") == "true":
         return [], []
@@ -220,7 +228,9 @@ def inspect():
             visible = [name for name in names if public_name(name)]
             if len(visible) != len(names):
                 gaps.append(PROJECT_UNREAD.format(f"~/{root}", "Some selected names were withheld and not checked."))
-            entries.extend(reader(directory, visible, gaps))
+            for number in range(len(names) - len(visible)):
+                sources.skipped(f"Scheduler file {number + 1} (name withheld)", "The name did not pass the public name check.")
+            entries.extend(reader(directory, visible, gaps, sources))
     except FileNotFoundError:
         pass
     except OSError:

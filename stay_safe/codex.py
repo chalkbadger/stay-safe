@@ -7,6 +7,7 @@ import re
 import stat
 import sys
 import unicodedata
+from . import provenance as inventory
 from . import codex_permissions, mcp_read_only, toml
 from .rules import (CODEX_AI_APPROVAL_REVIEWER, KUBERNETES_MCP, MODEL_GATEWAY,
                     PROFILE_CREDENTIAL_READS, SOCKETS, WORKSPACE_WRITES)
@@ -1198,6 +1199,7 @@ def account_or_credential_file(path):
 def exclude_account_files(read_file):
     def checked(path, source, **options):
         if account_or_credential_file(path):
+            inventory.record(options.get("outcome"), "skipped", inventory.EXCLUDED)
             return [], [f"{source}: {EXCLUDED_ACCOUNT}"]
         return read_file(path, source, **options)
     return checked
@@ -1317,7 +1319,13 @@ def mcp_requirement_matches(requirement, transport, server):
             and len(matchers) == len(args) and all(mcp_value_matches(matcher, arg) for matcher, arg in zip(matchers, args)))
 
 
-def read_system_toml(path):
+def read_system_toml(path, outcome=None):
+    data, error = system_toml(path)
+    inventory.record(outcome, "missing" if data is None else "skipped" if error else "read", error)
+    return data, error
+
+
+def system_toml(path):
     try:
         fd = open_input(path)
         with os.fdopen(fd, "rb") as stream:
@@ -1341,8 +1349,8 @@ def read_system_toml(path):
     return data, None
 
 
-def read_legacy_requirements(path):
-    data, _ = read_system_toml(path)
+def read_legacy_requirements(path, outcome=None):
+    data, _ = read_system_toml(path, outcome)
     if data is None:
         return None
     choices = {
@@ -1396,8 +1404,8 @@ def read_network_requirement(data, requirements, gaps):
         requirements[name] = summary
 
 
-def read_system_requirements(path):
-    data, error = read_system_toml(path)
+def read_system_requirements(path, outcome=None):
+    data, error = read_system_toml(path, outcome)
     if error:
         return {}, None, error
     data = data or {}
@@ -1458,12 +1466,13 @@ def reject_json_constant(value):
 def read_file(path: Path, source: str, *, discovered=False, workspace=None, check_header_credentials=False,
               coverage=None, suppress_ruled_out=False, managed_hooks=False, discovery_settings=None,
               blocked_settings=None, plugins_pinned=False, mcp_allowlist=None, legacy_config=False, read_only_catalog=None,
-              goal_budgets=None):
+              goal_budgets=None, outcome=None):
     path = Path(path)
     hooks_file = path.name.casefold() == "hooks.json"
     if goal_budgets is not None and not hooks_file:
         goal_budgets[source] = GOAL_BUDGET_UNREAD
     if account_or_credential_file(path):
+        inventory.record(outcome, "skipped", inventory.EXCLUDED)
         return [], [f"{source}: {EXCLUDED_ACCOUNT}"]
     reader = Reader(source, workspace, check_header_credentials=check_header_credentials,
                     suppress_ruled_out=suppress_ruled_out, managed_hooks=managed_hooks,
@@ -1473,6 +1482,7 @@ def read_file(path: Path, source: str, *, discovered=False, workspace=None, chec
         try:
             fd = open_input(path)
         except FileNotFoundError:
+            inventory.record(outcome, "missing")
             if not discovered or hooks_file:
                 raise
             reader.add(["config"], "configuration file", [
@@ -1482,10 +1492,12 @@ def read_file(path: Path, source: str, *, discovered=False, workspace=None, chec
         with os.fdopen(fd, "rb") as stream:
             info = os.fstat(stream.fileno())
             if not stat.S_ISREG(info.st_mode):
+                inventory.record(outcome, "skipped", "Not a regular file.")
                 reader.gap("Input is not a regular file.")
                 return [], sorted(reader.gaps)
             content = stream.read(MAX_BYTES + 1)
         if len(content) > MAX_BYTES:
+            inventory.record(outcome, "skipped", inventory.TOO_LARGE)
             reader.gap("Input exceeds the 1 MiB size limit.")
             return [], sorted(reader.gaps)
         text = content.decode("utf-8")
@@ -1496,6 +1508,10 @@ def read_file(path: Path, source: str, *, discovered=False, workspace=None, chec
         else:
             data = toml.loads(text)
     except (OSError, RecursionError, ValueError) as error:
+        if not isinstance(error, FileNotFoundError):
+            reason = inventory.failure(error) if isinstance(error, (OSError, UnicodeDecodeError)) else (
+                "Invalid hooks JSON." if hooks_file else "Invalid TOML.")
+            inventory.record(outcome, "skipped", reason)
         if discovered and hooks_file and isinstance(error, OSError):
             reader.gap(HOME_HOOKS_UNREADABLE)
         elif not discovered and isinstance(error, FileNotFoundError):

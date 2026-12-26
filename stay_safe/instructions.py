@@ -6,6 +6,7 @@ from bisect import bisect_right
 from pathlib import Path
 from posixpath import normpath
 
+from . import provenance as inventory
 from .codex import MAX_BYTES, account_or_credential_file, open_input
 from .project_launches import FENCE, LIST_ITEM, instruction_launches, launch_location
 
@@ -436,7 +437,9 @@ class Instruction:
 
 
 class ImportScan:
-    def __init__(self, start, project, home, discovered, gaps):
+    def __init__(self, start, project, home, discovered, gaps, sources):
+        self.sources = sources
+        self.exclusions = set()
         self.start = start
         self.project = project
         self.home = home
@@ -466,6 +469,11 @@ class ImportScan:
             if target.anchor == "//":
                 target = Path("/") / target.relative_to("//")
             normalized = Path(normpath(target))
+            if (account_or_credential_file(normalized) or self.excluded(normalized)) and normalized not in self.exclusions:
+                self.exclusions.add(normalized)
+                self.sources.skipped(f"Excluded import {len(self.exclusions)} (path withheld)",
+                                     inventory.EXCLUDED if account_or_credential_file(normalized) else
+                                     "User instruction files are excluded.")
             if account_or_credential_file(normalized):
                 self.gaps.append(IMPORT_ACCOUNT_EXCLUDED.format(first_line, instruction.name))
                 continue
@@ -492,24 +500,33 @@ class ImportScan:
     def document(self, path):
         if path not in self.documents:
             text = read_instruction("/".join(path.parts[1:]), Path(path.anchor))
+            self.sources.outcome(f"Instruction import {len(self.documents) + 1} (path withheld)", text)
             self.documents[path] = text if isinstance(text, Exception) else (hidden_text(text), tuple(imports(text)))
         return self.documents[path]
 
 
-def present(folder):
+def present(folder, sources):
+    unchecked = False
     try:
         names = set(os.listdir(folder))
     except OSError:
+        sources.skipped("Project instructions", "Could not list the starting folder.")
         return []
     if ".claude" in names:
         try:
             names.update(f".claude/{name}" for name in os.listdir(folder / ".claude"))
         except OSError:
-            pass
+            unchecked = True
+    for name in INSTRUCTION_FILES:
+        if name not in names:
+            if unchecked and name.startswith(".claude/"):
+                sources.skipped(name, "Could not list the project settings folder.")
+            else:
+                sources.add(name, "missing")
     return [name for name in INSTRUCTION_FILES if name in names]
 
 
-def parent_names(folder, home):
+def parent_names(folder, home, sources, prefix):
     found, unchecked = [], False
     for name in INSTRUCTION_FILES:
         if folder == home and name == ".claude/CLAUDE.md":
@@ -517,15 +534,18 @@ def parent_names(folder, home):
         try:
             (folder / name).lstat()
         except (FileNotFoundError, NotADirectoryError):
+            sources.add(prefix + name, "missing")
             continue
         except OSError:
+            sources.skipped(prefix + name, "Could not check the instruction file.")
             unchecked = True
             continue
         found.append(name)
     return found, unchecked
 
 
-def read_instructions(start, project, home):
+def read_instructions(start, project, home, sources=None):
+    sources = sources or inventory.Inventory()
     read, gaps = [], []
     discovered, documents = {}, {}
     above_project = project.parents if project is not None else ()
@@ -539,15 +559,16 @@ def read_instructions(start, project, home):
         if level:
             if place is None and folder in above_project:
                 place = "a folder above your project"
-            names, unchecked = parent_names(folder, home)
+            names, unchecked = parent_names(folder, home, sources, prefix)
             if unchecked:
                 gaps.append(f"Instruction files in `{prefix}`: stay-safe couldn't check this folder.")
         else:
-            names = present(folder)
+            names = present(folder, sources)
         for name in names:
             location = None if folder == home and name == ".claude/CLAUDE.md" else place
             relative = prefix + name
             text = read_instruction(name, folder)
+            sources.outcome(relative, text)
             if isinstance(text, Exception):
                 gaps.append(unread_instruction_gap(INSTRUCTION_UNREAD.format(relative), text))
                 read.append(Instruction(relative, None, location))
@@ -576,7 +597,7 @@ def read_instructions(start, project, home):
                         discovered[path] = record
                         documents[path] = (bool(record.hidden), tuple(imports(text)))
                 read.append(record)
-    scan = ImportScan(start, project, home, documents, gaps)
+    scan = ImportScan(start, project, home, documents, gaps, sources)
     for path, record in discovered.items():
         scan.follow(record, path)
     return read, list(dict.fromkeys(gaps))

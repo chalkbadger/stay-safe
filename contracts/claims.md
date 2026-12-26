@@ -845,6 +845,16 @@ Tests: [test_claude_trust_advice.py](../tests/findings_say_what_to_do/test_claud
 Issue: https://github.com/chalkbadger/stay-safe/issues/97
 Tests: [tests/understand_inspection_limits/](../tests/understand_inspection_limits/)
 
+### JSON source inventory
+Tests: [test_source_inventory.py](../tests/understand_inspection_limits/test_source_inventory.py)
+
+- In a combined scan, the format 3 JSON lists source outcomes by agent and tells me why discovery skipped my private project settings. <!-- test_source_inventory.py::test_combined_discovery_separates_private_project_settings_from_shared_settings_and_codex -->
+- Selected snapshots use numbered source labels that withhold my paths and command arguments. <!-- test_source_inventory.py::test_selected_snapshots_keep_private_names_and_contents_out_of_source_entries -->
+- On Linux, the legacy Codex managed configuration entry reflects the latest read attempt. <!-- test_source_inventory.py::test_legacy_managed_configuration_tracks_missing_invalid_and_read_on_rescan -->
+- I can distinguish a skipped configuration from a read with setting gaps and a missing rules file. <!-- test_source_inventory.py::test_bad_settings_and_missing_selected_rules_are_distinct_from_a_read_with_field_gaps -->
+- Codex discovery distinguishes instruction overrides, sibling rules reads and skipped profiles. <!-- test_source_inventory.py::test_discovery_names_the_skipped_profile_and_records_sibling_rules_and_override_selection -->
+- On Linux, the Claude Code inventory distinguishes a managed drop-in read from a metadata-only MCP check. <!-- test_source_inventory.py::test_managed_documents_distinguish_absent_settings_valid_drop_in_and_metadata_only_mcp -->
+
 ### Local launcher guard setup
 Tests: [test_launcher_guard.py](../tests/understand_inspection_limits/test_launcher_guard.py)
 

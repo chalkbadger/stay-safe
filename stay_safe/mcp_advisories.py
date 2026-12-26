@@ -69,15 +69,23 @@ def parse(raw):
     return entries
 
 
-def load(selected):
+def load(selected, sources=None):
     if selected is None:
         return {}, ()
     try:
         path = Path(selected)
         if str(path).startswith("\\") and not re.fullmatch(r"\\\\\?\\[A-Za-z]:\\", path.anchor):
             raise chalkbadger_data.DataError("select a local file")
-        return parse(chalkbadger_data.read(path)), ()
+        data = parse(chalkbadger_data.read(path))
+        if sources:
+            sources.add("Local MCP advisories")
+        return data, ()
     except chalkbadger_data.DataError as error:
+        if sources:
+            if isinstance(error.__cause__, FileNotFoundError):
+                sources.add("Local MCP advisories", "missing")
+            else:
+                sources.skipped("Local MCP advisories", str(error))
         return {}, (f"Local MCP advisories: {error}. The local advisory check was incomplete.",)
 
 
