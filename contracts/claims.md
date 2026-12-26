@@ -2196,6 +2196,7 @@ Tests: [test_direct_agent_launches.py](../tests/see_project_instructions_to_run_
 Issue: https://github.com/chalkbadger/stay-safe/issues/1351
 Tests: [tests/see_project_launches_with_checks_off/](../tests/see_project_launches_with_checks_off/)
 
+- In Codex’s What to change, I can follow each launch edit to the finding for that location and option. `test_codex_changes.py::test_each_codex_launch_change_links_its_location_and_option_to_its_finding`
 - I can follow an exact npm script or Make target approval to the reported launch in the command or its referenced shell script. `test_allow_links.py::test_exact_script_and_target_point_to_their_direct_and_referenced_launches`
 - I see no launch link from an unrelated, ambiguous or blocked approval. `test_allow_links.py::test_unrelated_ambiguous_and_blocked_rules_have_no_link`
 - I see no link from an approved Make target with competing recipes. `test_allow_links.py::test_competing_recipes_do_not_identify_a_launch_for_the_rule`
