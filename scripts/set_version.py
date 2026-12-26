@@ -83,6 +83,18 @@ def release_data(version, check):
     return 0
 
 
+def move_notes(version):
+    pending = ROOT / "release-notes" / "unreleased.md"
+    if not pending.exists():
+        return
+    entries = pending.read_text(encoding="utf-8").removeprefix("# Unreleased").strip()
+    if entries:
+        target = pending.with_name(f"v{version}.md")
+        draft = target.read_text(encoding="utf-8").rstrip() if target.exists() else f"# stay-safe {version}"
+        target.write_text(f"{draft}\n\n{entries}\n", encoding="utf-8")
+        pending.write_text("# Unreleased\n", encoding="utf-8")
+
+
 def prepare_version(version, check):
     if not check:
         write(version)
@@ -102,8 +114,12 @@ def main(argv=None):
         print(f"Not a version: {args.version}", file=sys.stderr)
         return 2
     if args.with_data:
-        return release_data(args.version, args.check)
-    return prepare_version(args.version, args.check)
+        status = release_data(args.version, args.check)
+    else:
+        status = prepare_version(args.version, args.check)
+    if not status and not args.check:
+        move_notes(args.version)
+    return status
 
 
 if __name__ == "__main__":

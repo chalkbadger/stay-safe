@@ -50,7 +50,7 @@ def scan(checkout, fixture, output_format, env):
     )
     if result.returncode < 0 or not result.stdout.strip():
         raise SystemExit(f"{fixture.name} ({output_format}): exit {result.returncode}\n{result.stderr}")
-    return result.stdout
+    return result
 
 
 def sentences(text):
@@ -92,7 +92,7 @@ def sentence_counts(text, *, prose_only=False):
     return counts, examples
 
 
-def measure(checkout, fixture):
+def measure(checkout, fixture, *, statuses=None):
     env = {name: os.environ[name] for name in ("PATH", "SYSTEMROOT") if name in os.environ}
     with TemporaryDirectory() as home:
         env.update(HOME=home, USERPROFILE=home, PYTHONIOENCODING="utf-8")
@@ -101,9 +101,12 @@ def measure(checkout, fixture):
             shutil.copytree(fixture, project)
             subprocess.run(["git", "init", "--quiet", "--template="], cwd=project, env=env, check=True)
             fixture = project
-        markdown = scan(checkout, fixture, "markdown", env)
-        report = json.loads(SOURCE_REVISION.sub(r"\1", scan(checkout, fixture, "json", env)))
-        sarif = json.loads(SOURCE_REVISION.sub(r"\1", scan(checkout, fixture, "sarif", env)))
+        scans = {name: scan(checkout, fixture, name, env) for name in ("markdown", "json", "sarif")}
+        if statuses is not None:
+            statuses.update({name: result.returncode for name, result in scans.items()})
+        markdown = scans["markdown"].stdout
+        report = json.loads(SOURCE_REVISION.sub(r"\1", scans["json"].stdout))
+        sarif = json.loads(SOURCE_REVISION.sub(r"\1", scans["sarif"].stdout))
     markdown = re.sub(r"blob/[0-9a-f]{7,40}/", "blob/", markdown)
     report.pop("provenance", None)
     counts, _ = sentence_counts(markdown)
@@ -121,9 +124,22 @@ def measure(checkout, fixture):
 def measure_all(checkout, fixtures):
     rows, reports = {}, {}
     for fixture in fixtures:
-        rows[fixture.name], reports[fixture.name] = measure(checkout, fixture)
+        statuses = {}
+        rows[fixture.name], report = measure(checkout, fixture, statuses=statuses)
+        reports[fixture.name] = (*report, statuses)
     rows["Total"] = tuple(sum(column) for column in zip(*rows.values()))
     return rows, reports
+
+
+NOTES = Path("release-notes/unreleased.md")
+
+
+def bullets(checkout):
+    path = checkout / NOTES
+    if not path.is_file():
+        return set()
+    return {" ".join(line[2:].split()) for line in path.read_text(encoding="utf-8").splitlines()
+            if line.startswith("- ") and line[2:].strip()}
 
 
 def measure_base(ref, fixtures):
@@ -138,7 +154,7 @@ def measure_base(ref, fixtures):
             cwd=ROOT, check=True,
         )
         try:
-            return measure_all(checkout, fixtures)
+            return (*measure_all(checkout, fixtures), bullets(checkout))
         finally:
             subprocess.run(["git", "worktree", "remove", "--force", str(checkout)],
                            cwd=ROOT, check=True)
@@ -184,11 +200,17 @@ def report_changes(base, head, *, base_risks=(), head_risks=()):
 
 
 def print_report_changes(base, head):
+    print("\n**Exit statuses**\n")
+    for fixture, (_, _, _, statuses) in head.items():
+        previous = base[fixture][3]
+        codes = [f"{name} exit status {old} to {statuses[name]}" if old != statuses[name]
+                 else f"{name} exit status {old}" for name, old in previous.items()]
+        print(f"- {fixture}: " + ", ".join(codes))
     if head == base:
         print("\nNo report text changed on the fixtures.")
         return
-    for fixture, (markdown, report, sarif) in head.items():
-        base_markdown, base_report, base_sarif = base[fixture]
+    for fixture, (markdown, report, sarif, _) in head.items():
+        base_markdown, base_report, base_sarif, _ = base[fixture]
         changes = []
         if markdown != base_markdown:
             changes.extend(report_changes(base_markdown, markdown,
@@ -209,7 +231,11 @@ def main():
     parser.add_argument("--base", metavar="REF", help="compare the metrics with a Git revision")
     parser.add_argument("--fail-on-repeat-increase", action="store_true",
                         help="fail when any fixture has more repeated sentences than at --base")
+    parser.add_argument("--require-release-note", action="store_true",
+                        help="require a new bullet in release-notes/unreleased.md for report or exit status changes")
     args = parser.parse_args()
+    if args.require_release_note and not args.base:
+        parser.error("--require-release-note requires --base")
     if args.fail_on_repeat_increase and not args.base:
         parser.error("--fail-on-repeat-increase requires --base")
     fixtures = sorted([*FIXTURES.glob("*.json"), *FIXTURES.glob("*.toml"),
@@ -218,7 +244,7 @@ def main():
         parser.error(f"no report-size fixtures in {FIXTURES}")
 
     head, head_reports = measure_all(ROOT, fixtures)
-    base, base_reports = measure_base(args.base, fixtures) if args.base else (None, None)
+    base, base_reports, notes = measure_base(args.base, fixtures) if args.base else (None, None, None)
     headings = ["Fixture"]
     for metric in METRICS:
         headings.append(metric)
@@ -236,10 +262,15 @@ def main():
         print_row(cells)
     if base_reports is not None:
         print_report_changes(base_reports, head_reports)
+        failures = []
+        if args.require_release_note and head_reports != base_reports and not bullets(ROOT) - notes:
+            failures.append("Reports or exit statuses changed. Add a new bullet to release-notes/unreleased.md.")
         if args.fail_on_repeat_increase:
             repeats = METRICS.index("Repeated sentences")
             if any(head[name][repeats] > base[name][repeats] for name in head_reports):
-                raise SystemExit("Repeated sentences increased. See the fixture table.")
+                failures.append("Repeated sentences increased. See the fixture table.")
+        if failures:
+            raise SystemExit("\n".join(failures))
 
 
 if __name__ == "__main__":
