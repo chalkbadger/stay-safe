@@ -30,6 +30,7 @@ class ClaudeProcessWrapperRiskTests(ConfigCase):
             self.assertIn(line, markdown)
         self.assertNotIn("seed", (run.stdout + markdown).lower())
 
+    # Why: #1614
     def test_selected_file_names_scope_and_project_values_cannot_enable_a_wrapper(self):
         home = agent_home(self.root, claude=json.dumps({"permissions": {"defaultMode": "default"}}))
         repo = self.root / "repo"
