@@ -352,7 +352,7 @@ On macOS and Linux, Your setup also shows the [sandbox and approval limits](../c
 [plugin locks](../contracts/claims.md#codex-system-plugin-requirements) and [MCP server allowlist](../contracts/claims.md#codex-system-mcp-requirements)
 configured in `/etc/codex/requirements.toml` ([OpenAI's managed configuration guide](https://developers.openai.com/codex/enterprise/managed-configuration)).
 
-It also shows the top-level `approval_policy`, `approvals_reviewer` and `sandbox_mode` values
+It also shows supported top-level `approval_policy`, `approvals_reviewer` and `sandbox_mode` values
 from `/etc/codex/managed_config.toml`. When that file is present, the scan keeps the
 [system folder gap](../contracts/claims.md#limits-on-checking-codex-system-requirements)
 and leaves the effect on your configured warnings unchecked.
