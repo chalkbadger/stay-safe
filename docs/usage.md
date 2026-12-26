@@ -421,6 +421,10 @@ and sandbox guidance.
 
 ## Exit status
 
+Use `--fail-on-findings` to exit `3` when any report has a finding. This takes precedence over `2`. The same gap counts still appear on stderr when checks are incomplete.
+
+Without the option or when there are no findings, the usual statuses apply.
+
 - `0`: the report was printed and every setting stay-safe supports in the files it read was inspected. It is not a safety score: the report can still list findings.
 - `2`: the report was printed and names things in your setup that were not checked. The last line on stderr says how many, and where to read them. In Markdown that is the Codex report's Not checked or Problems in your config file heading and the Claude Code report's Claude Code not checked heading. In JSON it is `inspection_gaps`, and in SARIF `toolExecutionNotifications`. In every format the line counts config problems and things not checked separately, for example "1 config problem and 1 thing not checked." When one run prints both reports, the count covers both.
 - `1`: no report was printed, for example because the arguments were invalid, Python is too old, or `--check-env` ran outside an interactive terminal. Read the error on stderr, not the output.

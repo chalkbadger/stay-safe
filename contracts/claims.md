@@ -998,8 +998,14 @@ Tests: [test_claude_sandbox_gaps.py](../tests/understand_inspection_limits/test_
 ### Exit status and the last stderr line
 Tests: [test_status.py](../tests/understand_inspection_limits/test_status.py)
 
-- A Codex file with `approval_policy = "on-request"` and `sandbox_mode = "read-only"` exits 0 with nothing on stderr, in Markdown and JSON. <!-- test_status.py::test_complete_reports_get_no_closing_line -->
-- An unchecked setting gives exit status 2 and a last line counting what wasn't checked. <!-- test_status.py::test_reports_with_gaps_exit_2_and_say_how_many_things_were_not_checked -->
+- With `--fail-on-findings`, a Codex finding gives exit status 3 even when the Claude Code report that follows is clean. <!-- test_status.py::test_fail_on_findings_counts_codex_when_claude_code_is_clean -->
+- With `--fail-on-findings`, a Claude Code file with a configured SSH command exits 3. <!-- test_status.py::test_fail_on_findings_clears_after_removing_the_command -->
+- With the option still on, removing that command leaves a clean file and the scan exits 0. <!-- test_status.py::test_fail_on_findings_clears_after_removing_the_command -->
+- With `--fail-on-findings`, an unchecked Claude Code setting without findings gives exit status 2. <!-- test_status.py::test_fail_on_findings_clears_after_removing_the_command -->
+- With `--fail-on-findings`, a Codex finding gives exit status 3 even with a config problem and an unchecked setting. <!-- test_status.py::test_fail_on_findings_keeps_the_gap_counts_and_report -->
+- At exit status 3, the last stderr line still counts the config problem and the unchecked setting separately. <!-- test_status.py::test_fail_on_findings_keeps_the_gap_counts_and_report -->
+- By default, a Codex file with `approval_policy = "on-request"` and `sandbox_mode = "read-only"` exits 0 with nothing on stderr, in Markdown and JSON. <!-- test_status.py::test_complete_reports_get_no_closing_line -->
+- By default, an unchecked setting gives exit status 2 and a last line counting what wasn't checked. <!-- test_status.py::test_reports_with_gaps_exit_2_and_say_how_many_things_were_not_checked -->
 - Config problems get their own count in the last line, apart from things not checked. <!-- test_status.py::test_reports_with_gaps_exit_2_and_say_how_many_things_were_not_checked -->
 - With gaps in both Codex and Claude Code reports, one last line counts them all. <!-- test_status.py::test_one_closing_line_counts_the_unchecked_things_of_every_report_in_the_run -->
 - Gaps in Claude Code settings point me to the "Claude Code not checked" heading. <!-- test_status.py::test_claude_code_closing_line_names_the_claude_code_not_checked_heading -->
