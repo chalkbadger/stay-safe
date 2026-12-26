@@ -4,7 +4,7 @@ import subprocess
 import sys
 
 from tests.project_launch_support import CLAUDE_OPTION, DirectLaunchCase, RULE, SOURCE_MARKER
-from tests.support import ROOT
+from tests.support import ROOT, hang_guard
 
 
 class LaunchFormTests(DirectLaunchCase):
@@ -15,7 +15,7 @@ class LaunchFormTests(DirectLaunchCase):
              "import sys; from stay_safe.instructions import FENCE, LIST_ITEM; "
              "from stay_safe.project_launches import instruction_launches; "
              "print(list(instruction_launches(sys.stdin.read(), FENCE, LIST_ITEM)))"],
-            cwd=ROOT, input="Run " + "`label` " * 24000 + "\n", text=True, capture_output=True, timeout=10,
+            cwd=ROOT, input="Run " + "`label` " * 24000 + "\n", text=True, capture_output=True, timeout=hang_guard(),
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout, "[]\n")

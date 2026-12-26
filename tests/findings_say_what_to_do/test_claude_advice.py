@@ -3,7 +3,7 @@ import re
 import subprocess
 import sys
 
-from tests.support import fixture_pythonpath, without_bold
+from tests.support import fixture_pythonpath, without_bold, hang_guard
 from tests.support import ConfigCase, agent_home, items, run_home, section, with_claude_finding_titles
 from tests.split_parts_support import CLAUDE_ADVICE_SETTINGS as SETTINGS
 
@@ -22,7 +22,7 @@ class ClaudeAdviceTests(ConfigCase):
                 run = subprocess.run([sys.executable, "-B", "-c", script, platform, "--agent", "claude",
                                       "--config", str(home / ".claude/settings.json")],
                                      cwd=home, env={"HOME": str(home), "PYTHONPATH": fixture_pythonpath()},
-                                     text=True, capture_output=True, timeout=10)
+                                     text=True, capture_output=True, timeout=hang_guard())
                 self.assertEqual(run.returncode, 0, run.stderr)
                 block, = [b for b in section(run.stdout, "Claude Code findings").split("\n---\n")
                           if "`unsandboxed_reads`" in b]

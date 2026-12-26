@@ -2,7 +2,7 @@ import json
 import subprocess
 import sys
 
-from tests.support import ROOT
+from tests.support import ROOT, hang_guard
 
 PLUGIN = ROOT / "plugins" / "stay-safe"
 
@@ -24,4 +24,4 @@ def python_args(command):
 
 def run_hook(command, payload, cwd):
     return subprocess.run(python_args(command), input=json.dumps(payload), text=True,
-                          encoding="utf-8", capture_output=True, cwd=cwd, timeout=12)
+                          encoding="utf-8", capture_output=True, cwd=cwd, timeout=hang_guard(12))

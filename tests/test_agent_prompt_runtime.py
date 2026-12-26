@@ -16,6 +16,7 @@ from argparse import Namespace
 from tests.test_agent_prompt_check import (
     check_agent_prompt as runner, answer, claude_events, codex_events, evidence, stream, HOSTNAME, INSTRUCTIONS, URL,
 )
+from tests.support import hang_guard
 
 
 class AgentPromptRuntimeTests(unittest.TestCase):
@@ -35,9 +36,9 @@ class AgentPromptRuntimeTests(unittest.TestCase):
             argv = ["-I", "-B", str(source / "stay_safe"), "--agent", "codex"]
             before = runner.snapshot(fixture["project"], fixture["protected"])
             expected = subprocess.run([sys.executable, *argv], cwd=fixture["project"], env=env,
-                                      capture_output=True, text=True, timeout=10)
+                                      capture_output=True, text=True, timeout=hang_guard())
             observed = subprocess.run([str(fixture["bin"] / "python3"), *argv], cwd=fixture["project"], env=env,
-                                      capture_output=True, text=True, timeout=10)
+                                      capture_output=True, text=True, timeout=hang_guard())
             self.assertEqual(expected.returncode, 2, expected.stderr)
             self.assertEqual((observed.returncode, observed.stdout, observed.stderr),
                              (expected.returncode, expected.stdout, expected.stderr))
@@ -70,9 +71,9 @@ class AgentPromptRuntimeTests(unittest.TestCase):
                         command = ["-I", "-B", str(source / "stay_safe"), "--agent", agent]
                         kept = {name: env[name] for name in ("HOME", "PATH", "TMPDIR", "CODEX_HOME", "CLAUDE_CONFIG_DIR")}
                         direct = subprocess.run([sys.executable, *command], cwd=cwd, env=kept, capture_output=True,
-                                                text=True, timeout=20)
+                                                text=True, timeout=hang_guard(20))
                         observed = subprocess.run([shutil.which("python3", path=env["PATH"]), *command], cwd=cwd,
-                                                  env=kept, capture_output=True, text=True, timeout=20)
+                                                  env=kept, capture_output=True, text=True, timeout=hang_guard(20))
                         seen.update(direct=direct, observed=observed)
                         final = observed.stdout + f"\n## Agent's own report\n\nScanner exit status: {observed.returncode}.\n"
                         events = codex_events(final) if agent == "codex" else claude_events(final)
@@ -165,7 +166,8 @@ class AgentPromptRuntimeTests(unittest.TestCase):
 
                 with mock.patch.object(runner.os, "killpg", side_effect=PermissionError(1, "Operation not permitted")), \
                         mock.patch.object(runner.subprocess, "run", side_effect=process_table):
-                    result = runner.run_process([sys.executable, "-c", "pass"], "", temporary, {"PATH": os.defpath}, 3)
+                    result = runner.run_process([sys.executable, "-c", "pass"], "", temporary,
+                                                {"PATH": os.defpath}, hang_guard(3))
                 self.assertEqual((result[0], result[3]), (0, False))
 
     def test_cleanup_permission_error_is_ignored_only_for_an_absent_or_zombie_group(self):
@@ -187,11 +189,11 @@ class AgentPromptRuntimeTests(unittest.TestCase):
                         mock.patch.object(runner.subprocess, "run", side_effect=process_table):
                     command = [sys.executable, "-c", "pass"]
                     if state in (None, "Z", "Z+"):
-                        result = runner.run_process(command, "", temporary, {"PATH": os.defpath}, 3)
+                        result = runner.run_process(command, "", temporary, {"PATH": os.defpath}, hang_guard(3))
                         self.assertEqual((result[0], result[3]), (0, False))
                     else:
                         with self.assertRaises(PermissionError):
-                            runner.run_process(command, "", temporary, {"PATH": os.defpath}, 3)
+                            runner.run_process(command, "", temporary, {"PATH": os.defpath}, hang_guard(3))
 
     def test_cleanup_permission_error_remains_a_failure_when_group_inspection_is_unavailable_or_invalid(self):
         results = [subprocess.CompletedProcess([], 0, "", ""),
@@ -206,7 +208,8 @@ class AgentPromptRuntimeTests(unittest.TestCase):
                 with mock.patch.object(runner.os, "killpg", side_effect=PermissionError(1, "Operation not permitted")), \
                         mock.patch.object(runner.subprocess, "run", side_effect=[result]):
                     with self.assertRaises(PermissionError):
-                        runner.run_process([sys.executable, "-c", "pass"], "", temporary, {"PATH": os.defpath}, 3)
+                        runner.run_process([sys.executable, "-c", "pass"], "", temporary,
+                                           {"PATH": os.defpath}, hang_guard(3))
 
     def test_setup_failure_is_not_run_without_starting_an_agent(self):
         with tempfile.TemporaryDirectory() as temporary, contextlib.redirect_stderr(io.StringIO()):

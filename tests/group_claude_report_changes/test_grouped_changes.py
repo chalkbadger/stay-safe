@@ -42,9 +42,10 @@ class GroupedChangesTests(ConfigCase):
                        STAY_SAFE_TEST_NO_NETWORK="1")
         self.assertEqual((run.returncode, run.stderr), (0, ""))
         summary = self.change_summary(run.stdout)
-        link = re.search(r"(?m)^\[Finding (\d+)\]\(#claude-code-finding-\1\) has its own fix\.$", summary)
+        link = re.search(r"(?m)^See \[the fix in finding (\d+)\]\(#claude-code-finding-\1\)\.$", summary)
         self.assertIsNotNone(link, summary)
         self.assertNotIn("shared", summary)
+        self.assertNotIn("own fix", summary)
         detail = run.stdout.split(f"### Claude Code finding {link[1]}\n", 1)[1].split("\n## ", 1)[0]
         self.assertIn("Remove each listed option", detail)
         self.assertIn("Line 1 of `GEMINI.md`", detail)
@@ -248,11 +249,7 @@ class GroupedChangesTests(ConfigCase):
         ])
         approval_link = f"]({link}{approval})"
         self.assertEqual(summary.count(approval_link), 1)
-        if remaining.startswith("Findings "):
-            self.assertIn(f"[{approval}]({link}{approval})", remaining)
-            self.assertTrue(remaining.endswith(" each have their own fix."), remaining)
-        else:
-            self.assertEqual(remaining, f"[Finding {approval}]({link}{approval}) has its own fix.")
+        self.assertEqual(remaining, f"See [the fix in finding {approval}]({link}{approval}).")
 
     # Why: #1249, #1266, #1273, #1367
     def test_json_keeps_independent_snapshots_and_deduplicates_user_rules(self):
@@ -410,7 +407,10 @@ class GroupedChangesTests(ConfigCase):
         self.assertIn("this matcher includes `Bash` and omits `Monitor`", section(result.stdout, "Claude Code findings"))
         self.assertNotIn("Include `Monitor`", summary)
         closing = summary.split("\n\n", 1)[1]
-        self.assertIn(f"[{number}](#claude-code-finding-{number})", closing)
+        approval = self.finding_number(result.stdout, "saved_approval", "settings-1:permissions.allow.1")
+        first, second = sorted((approval, number))
+        self.assertEqual(closing, f"See findings [{first}](#claude-code-finding-{first}) "
+                         f"and [{second}](#claude-code-finding-{second}).")
 
     # Why: #1266, #1282, #1329
     def test_bypass_change_comes_first_for_a_known_settings_file(self):
@@ -430,5 +430,5 @@ class GroupedChangesTests(ConfigCase):
         self.assertTrue(summary[2].startswith("3. Add `Edit(~/.claude/CLAUDE.md)`"), summary[2])
         snapshot = self.scan(config).stdout
         number = self.finding_number(snapshot, "commands_without_prompts", entry)
-        self.assertIn(f"[Finding {number}](#claude-code-finding-{number}) has its own fix.", self.change_summary(snapshot))
+        self.assertTrue(self.change_summary(snapshot).endswith(f"See [the fix in finding {number}](#claude-code-finding-{number})."))
         self.assertNotIn("Set `permissions.defaultMode`", self.change_summary(snapshot))

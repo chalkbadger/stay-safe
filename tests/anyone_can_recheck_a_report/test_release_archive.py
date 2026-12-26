@@ -6,7 +6,7 @@ import zipfile
 
 from stay_safe.provenance import identify
 from tests.independent_incidents.test_incidents import FIRST, entry
-from tests.support import section
+from tests.support import section, hang_guard
 from tests.anyone_can_recheck_a_report.git_support import GitCase
 
 REVISION_FILE = "stay_safe/release.txt"
@@ -32,7 +32,7 @@ class ReleaseArchiveTests(GitCase):
                                                      encoding="utf-8")
         return subprocess.run([sys.executable, "-B", "-m", "stay_safe", "--format", format_name], cwd=copy,
                               env={"HOME": str(home), "CODEX_HOME": str(home / ".codex")},
-                              text=True, capture_output=True, timeout=10)
+                              text=True, capture_output=True, timeout=hang_guard())
 
     def test_unzipped_archive_reports_archived_commit_and_links_in_both_formats(self):
         self.check_archive(self.checkout(), ("I2", "I3", "I24"))

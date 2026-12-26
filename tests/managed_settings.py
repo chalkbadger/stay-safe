@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 from tests.startup_config import StartupConfigCase
-from tests.support import ROOT
+from tests.support import ROOT, hang_guard
 
 KEY = "allowManagedHooksOnly"
 SOURCE = "managed-settings"
@@ -141,7 +141,7 @@ class ManagedSettingsCase(StartupConfigCase):
              *(("--agent", agent) if agent is not None else ()), *args],
             cwd=self.project, env={"HOME": str(self.home), "PYTHONPATH": str(ROOT),
                                    "STAY_SAFE_TEST_SYSTEM_OWNERS": json.dumps(owners)},
-            capture_output=True, text=True, timeout=10,
+            capture_output=True, text=True, timeout=hang_guard(),
         )
 
     def write_managed(self, data):
