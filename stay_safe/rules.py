@@ -22,7 +22,7 @@ CREDENTIAL_DENIES = ("[filesystem deny entries](https://learn.chatgpt.com/docs/p
 
 LEGACY_CREDENTIAL_READS = Rule(
     "legacy_sandbox_credential_reads",
-    ("When Codex uses this mode, " + CREDENTIAL_READS + "~/.ssh and ~/.aws. " + "When Codex uses this mode, " + CREDENTIAL_READS + "~/.ssh and ~/.aws."),
+    "When Codex uses this mode, " + CREDENTIAL_READS + "~/.ssh and ~/.aws.",
     ("credentials-bf682e",),
     "To also limit reads of credential files, use a permission profile that keeps the write limits you need and adds "
     + CREDENTIAL_DENIES,

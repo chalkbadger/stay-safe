@@ -132,7 +132,7 @@ WHY = {
     "network_access": "Injected instructions could send your private data out in a request.",
     "approved_mcp_tools": "Claude Code can use these tools without asking, and text from a web page or an issue could "
                           "steer it to call them.",
-    "configured_program": "If that command or this file were changed, Claude Code could run code you didn't intend.",
+    "configured_program": "",
     "computer_use": "A mistake, or text on your screen that steers Claude, could change or close your work in an "
                     "app you allowed.",
     ("network_access", HTTP): "Claude Code sends each matching event's details, such as commands, file paths and "
