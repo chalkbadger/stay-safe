@@ -1307,28 +1307,48 @@ def mcp_requirement_matches(requirement, transport, server):
             and len(matchers) == len(args) and all(mcp_value_matches(matcher, arg) for matcher, arg in zip(matchers, args)))
 
 
-def read_system_requirements(path):
+def read_system_toml(path):
     try:
         fd = open_input(path)
         with os.fdopen(fd, "rb") as stream:
             if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
-                return {}, None, "Use a regular file."
+                return {}, "Use a regular file."
             content = stream.read(MAX_BYTES + 1)
     except FileNotFoundError:
-        content = b""
+        return None, None
     except OSError as error:
         if error.errno in (errno.ELOOP, errno.EMLINK):
-            return {}, None, "The file is a symbolic link."
+            return {}, "The file is a symbolic link."
         if error.errno == errno.EISDIR:
-            return {}, None, "Use a regular file."
-        return {}, None, "stay-safe could not read the file."
+            return {}, "Use a regular file."
+        return {}, "stay-safe could not read the file."
     if len(content) > MAX_BYTES:
-        return {}, None, "The file exceeds the 1 MiB size limit."
+        return {}, "The file exceeds the 1 MiB size limit."
     try:
         data = toml.loads(content.decode("utf-8"))
     except (ValueError, RecursionError):
-        return {}, None, "The file must contain valid UTF-8 TOML."
+        return {}, "The file must contain valid UTF-8 TOML."
+    return data, None
 
+
+def read_legacy_requirements(path):
+    data, _ = read_system_toml(path)
+    if data is None:
+        return None
+    choices = {
+        "approval_policy": REQUIREMENT_ENUMS[APPROVAL_REQUIREMENT] - {"granular"},
+        "approvals_reviewer": REVIEWERS,
+        "sandbox_mode": SANDBOXES,
+    }
+    return {key: {"source": "/etc/codex/managed_config.toml", "configured_value": data[key]}
+            for key, allowed in choices.items() if isinstance(data.get(key), str) and data[key] in allowed}
+
+
+def read_system_requirements(path):
+    data, error = read_system_toml(path)
+    if error:
+        return {}, None, error
+    data = data or {}
     features = data.get("features", {})
     if not isinstance(features, dict):
         return {}, None, "`features` must be a table."

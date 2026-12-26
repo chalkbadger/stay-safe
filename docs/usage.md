@@ -352,6 +352,11 @@ On macOS and Linux, Your setup also shows the [sandbox and approval limits](../c
 [plugin locks](../contracts/claims.md#codex-system-plugin-requirements) and [MCP server allowlist](../contracts/claims.md#codex-system-mcp-requirements)
 configured in `/etc/codex/requirements.toml` ([OpenAI's managed configuration guide](https://developers.openai.com/codex/enterprise/managed-configuration)).
 
+It also shows the top-level `approval_policy`, `approvals_reviewer` and `sandbox_mode` values
+from `/etc/codex/managed_config.toml`. When that file is present, the scan keeps the
+[system folder gap](../contracts/claims.md#limits-on-checking-codex-system-requirements)
+and leaves the effect on your configured warnings unchecked.
+
 Other `.rules` files in that `rules/` directory are not read; their
 presence, or a `rules/` directory that cannot be listed, is an [inspection gap](../contracts/claims.md#see_every_connection_and_setting-i-see-supported-settings-and-saved-approvals-from-my-files-with-defaults-identified).
 So are plugins in `plugins/cache`, user skills and an

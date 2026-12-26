@@ -6,7 +6,8 @@ import stat
 import sys
 
 from . import chalkbadger_data, claude_report, claude_skills, claude_startup, launcher_guard, mcp_advisories, scheduled_launches
-from .codex import REQUIREMENTS_FILE, codex_home_override, public_name, read_system_requirements, user_home
+from .codex import (REQUIREMENTS_FILE, codex_home_override, public_name, read_legacy_requirements,
+                    read_system_requirements, user_home)
 from .codex_instructions import project_folders
 from .git_objects import metadata
 from .instructions import read_instruction, read_instructions
@@ -766,6 +767,10 @@ def codex_run(args, *, advisories=None, managed_bypass_path=None):
             requirements, mcp_allowlist, error = read_system_requirements(SYSTEM / "requirements.toml")
             if error:
                 gaps.append(f"{REQUIREMENTS_FILE}: {error}")
+            legacy = read_legacy_requirements(SYSTEM / "managed_config.toml")
+            legacy_config = legacy is not None
+            if legacy:
+                requirements.update(legacy)
             system_policy_folder = SYSTEM
         home, gap = codex_home()
         if home is None:
@@ -793,9 +798,10 @@ def codex_run(args, *, advisories=None, managed_bypass_path=None):
             if environment_gap:
                 gaps.append(environment_gap)
             gaps.extend(profile_files(home))
-            legacy_config = legacy_system_config()
-            if legacy_config or system_config(checked_requirements=requirements is not None):
-                gaps.append("System config folder: /etc/codex holds Codex configuration that was not inspected.")
+            if requirements is None:
+                legacy_config = legacy_system_config()
+        if legacy_config or (home is not None and system_config(checked_requirements=requirements is not None)):
+            gaps.append("System config folder: /etc/codex holds Codex configuration that was not inspected.")
     return inspect(paths, rules_path=rules, discovered=defaults, gaps=gaps, workspace=args.workspace,
                    check_header_credentials=args.check_header_credentials,
                    managed_hooks_source=managed_hooks_source, instruction_home=instruction_home,
