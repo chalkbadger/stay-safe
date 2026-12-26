@@ -2624,11 +2624,11 @@ Tests: [test_codex_sandbox_advice.py](../tests/see_what_the_sandbox_stops/test_c
 - With prompts off and no sandbox mode, the advice lists `read-only` first. <!-- test_codex_sandbox_advice.py::test_missing_sandbox_gap_leads_with_read_only_when_prompts_are_off -->
 - When I add an unrelated read-only or named-profile snapshot in either order, my finding advice stays the same. <!-- test_codex_sandbox_advice.py::test_unrelated_snapshots_leave_target_findings_and_sandbox_gap_unchanged -->
 - My missing-sandbox step stays the same beside those unrelated snapshots. <!-- test_codex_sandbox_advice.py::test_unrelated_snapshots_leave_target_findings_and_sandbox_gap_unchanged -->
-- When my base config or its profile file selects permissions, the other file’s command edit leaves the sandbox alone. <!-- test_codex_sandbox_advice.py::test_base_and_profile_share_selector_advice_in_both_orders -->
+- When my base config or its profile file selects permissions, the other file's command edit leaves the sandbox alone. <!-- test_codex_sandbox_advice.py::test_base_and_profile_share_selector_advice_in_both_orders -->
 - My missing-sandbox step points to the permission selector in the paired file. <!-- test_codex_sandbox_advice.py::test_base_and_profile_share_selector_advice_in_both_orders -->
 - When I scan two profile files with their base, the base points to both selectors. <!-- test_codex_sandbox_advice.py::test_profiles_share_the_base_but_do_not_layer_on_one_another -->
-- When my base omits the mode, its command edit preserves the paired profile’s read-only limit. <!-- test_codex_sandbox_advice.py::test_missing_mode_keeps_the_read_only_limit_from_the_paired_file -->
-- One profile file’s selector leaves the other profile’s advice unchanged. <!-- test_codex_sandbox_advice.py::test_profiles_share_the_base_but_do_not_layer_on_one_another -->
+- When my base omits the mode, its command edit preserves the paired profile's read-only limit. <!-- test_codex_sandbox_advice.py::test_missing_mode_keeps_the_read_only_limit_from_the_paired_file -->
+- One profile file's selector leaves the other profile's advice unchanged. <!-- test_codex_sandbox_advice.py::test_profiles_share_the_base_but_do_not_layer_on_one_another -->
 - With `danger-full-access` and `on-request`, the advice suggests `workspace-write`, or stricter `read-only`. <!-- test_codex_sandbox_advice.py::test_full_access_command_finding_with_on_request_recommends_a_sandbox -->
 - With full access and `on-request`, I see when commands without matching rules require approval. <!-- test_codex_sandbox_advice.py::test_full_access_command_finding_with_on_request_recommends_a_sandbox -->
 - The full-access tool warning offers a copyable edit setting `approval_policy` to `on-request`. <!-- test_codex_sandbox_advice.py::test_full_access_tool_finding_offers_a_copyable_approval_edit_and_a_separate_sandbox_option -->
