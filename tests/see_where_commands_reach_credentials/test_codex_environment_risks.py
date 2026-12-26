@@ -4,11 +4,11 @@ import sys
 from unittest.mock import patch
 
 from stay_safe.report import inspect, render
-from tests.support import without_rule_links
+from tests.support import without_rule_links, hang_guard
 from tests.support import closing_line
 from tests.support import ConfigCase, ROOT, finding_items
 
-BASE = 'approval_policy="on-request"\nsandbox_mode="read-only"\n'
+BASE = 'approval_policy="on-request"\napprovals_reviewer="user"\nsandbox_mode="read-only"\n'
 DEFAULTS = ['inherit: all (default)', 'ignore_default_excludes: true (default)']
 DEFAULT_TITLE = "By default, Codex passes environment variables to the commands it runs."
 EXPLICIT_TITLE = "Your config tells Codex to pass environment variables to the commands it runs."
@@ -32,7 +32,7 @@ class EnvironmentInheritanceTests(ConfigCase):
                 self.assertEqual(len(blocks), len(titles))
                 for number, (block, title) in enumerate(zip(blocks, titles), 1):
                     label = f" (`config-{number}`)" if len(paths) > 1 else ""
-                    self.assertIn(f"{number}. [{title}](#finding-{number}){label}\n", overview)
+                    self.assertIn(f"{number}. [Inherited environment variables](#finding-{number}){label}\n", overview)
                     self.assertTrue(block.startswith(f"**{title}** {TOKEN_EXAMPLE}"), block)
                     self.assertIn(f"`config-{number}:shell_environment_policy`", block)
                 self.assertEqual(markdown.count("GITHUB_TOKEN"), len(titles))
@@ -161,7 +161,7 @@ class EnvironmentInheritanceTests(ConfigCase):
                 with self.subTest(config=config, format=format_name):
                     run = subprocess.run([sys.executable, '-B', '-m', 'stay_safe', '--config', str(path),
                                           '--format', format_name], cwd=ROOT, text=True,
-                                         capture_output=True, timeout=10)
+                                         capture_output=True, timeout=hang_guard())
                     self.assertEqual((run.returncode, run.stderr), (status, closing_line(run.stdout) if status == 2 else ""))
                     if format_name == 'json':
                         report = json.loads(run.stdout)

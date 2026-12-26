@@ -1,12 +1,33 @@
 import json
 import re
+import subprocess
+import sys
 
-from tests.support import without_bold
+from tests.support import fixture_pythonpath, without_bold, hang_guard
 from tests.support import ConfigCase, agent_home, items, run_home, section, with_claude_finding_titles
 from tests.split_parts_support import CLAUDE_ADVICE_SETTINGS as SETTINGS
 
 
+READ_ADVICE = ("*What to do:* With this fix, the sandbox applies `Read` deny rules to commands (Windows: WSL2 only), "
+               "and Claude Code can't retry outside it or start without it.")
+
+
 class ClaudeAdviceTests(ConfigCase):
+    # Why: #1602
+    def test_credential_read_advice_limits_windows_to_wsl2_on_every_scanning_os(self):
+        home = agent_home(self.root, claude="{}")
+        script = "import sys; import stay_safe.cli as cli; sys.platform = sys.argv.pop(1); sys.exit(cli.main())"
+        for platform in ("win32", "linux", "darwin"):
+            with self.subTest(platform=platform):
+                run = subprocess.run([sys.executable, "-B", "-c", script, platform, "--agent", "claude",
+                                      "--config", str(home / ".claude/settings.json")],
+                                     cwd=home, env={"HOME": str(home), "PYTHONPATH": fixture_pythonpath()},
+                                     text=True, capture_output=True, timeout=hang_guard())
+                self.assertEqual(run.returncode, 0, run.stderr)
+                block, = [b for b in section(run.stdout, "Claude Code findings").split("\n---\n")
+                          if "`unsandboxed_reads`" in b]
+                self.assertEqual([p for p in block.split("\n\n") if p.startswith("*What to do:*")], [READ_ADVICE])
+
     # Why: #351
     def test_command_edits_name_the_user_file_or_selected_snapshot(self):
         commands = {"apiKeyHelper": "private-key",
@@ -38,8 +59,13 @@ class ClaudeAdviceTests(ConfigCase):
         self.assertEqual(run.returncode, 0, run.stderr)
         found = items(section(with_claude_finding_titles(run.stdout), "Claude Code findings").split("\n\n", 1)[1])
         opening = section(run.stdout, "What Claude can do without asking you")
-        self.assertIn("[Claude can skip permission prompts.]", opening)
-        self.assertIn("`sandbox.enabled` and `sandbox.failIfUnavailable` to `true`", section(run.stdout, "What to change"))
+        self.assertIn("[Skip permission prompts](#claude-code-finding-1)", opening)
+        self.assertIn("**Claude can skip permission prompts.**", found[0])
+        changes = section(run.stdout, "What to change")
+        self.assertIn("2. Set `sandbox.enabled` and `sandbox.failIfUnavailable` to `true` and "
+                      "`sandbox.allowUnsandboxedCommands` to `false` in `~/.claude/settings.json`, and list "
+                      "credential paths such as `~/.ssh` in `sandbox.filesystem.denyRead`.", changes)
+        self.assertIn("3. Add `Edit(~/.claude/CLAUDE.md)` to `permissions.ask` in `~/.claude/settings.json`.", changes)
         steps = [[p for p in item.split("\n\n")
                   if p.startswith(("*What to do:*", "*Change it:*", "*Check:*", "[What to change step "))]
                  for item in found]
@@ -50,20 +76,12 @@ class ClaudeAdviceTests(ConfigCase):
              "`~/.claude/settings.json` to set `permissions.defaultMode` to `default`; show only what you change.\"",
              "*Check:* Look for `defaultMode` under `permissions` in `~/.claude/settings.json`. A `--permission-mode` "
              "flag or managed settings can still choose another mode."],
-            ["*What to do:* Set "
-             "`sandbox.enabled` to `true`, which also applies your `Read` deny rules to sandboxed commands. List "
-             "credential paths, such as `~/.ssh`, in `sandbox.filesystem.denyRead`. Set "
-             "`sandbox.allowUnsandboxedCommands` to `false` so Claude can't retry a command outside the sandbox, and "
-             "`sandbox.failIfUnavailable` to `true` so Claude Code stops instead of running commands unsandboxed when "
-             "the sandbox can't start.",
-             "*Change it:* `sandbox` in `~/.claude/settings.json`, or ask Claude Code: \"Edit `~/.claude/settings.json` "
-             "to set `sandbox.enabled` to `true` and `sandbox.allowUnsandboxedCommands` to `false`; show only what you "
-             "change.\"",
+            [READ_ADVICE,
+             "*Change it:* Use [What to change step 2](#what-to-change) in `~/.claude/settings.json`.",
              "*Check:* Look for `enabled` and `allowUnsandboxedCommands` under `sandbox` in `~/.claude/settings.json`. "
              "`.claude/settings.local.json`, `--settings` and managed settings can change them."],
-            ["*What to do:* Add `Edit(~/.claude/CLAUDE.md)` to `permissions.ask` in your user settings to ask before "
-             "Claude edits this file. Bash commands that run outside the sandbox can still change the file.",
-             "[What to change step 3](#what-to-change)"],
+            ["*What to do:* Use [What to change step 3](#what-to-change) to ask before Claude edits this file. "
+             "Bash commands that run outside the sandbox can still change the file."],
             ["*What to do:* Keep this rule only if you want every Bash command eligible to run without asking. Remove "
              "this rule and allow only the commands you run often, for example `Bash(npm run test *)`. Check your "
              "other rules for overlapping allowances.",
@@ -112,7 +130,7 @@ class ClaudeAdviceTests(ConfigCase):
                     self.assertIn("trust", advice)
                 self.assertNotIn("private.example", text)
 
-    # Why: #459, #1345
+    # Why: #459, #1345, #1506
     def test_a_bash_rule_with_a_colon_wildcard_before_the_end_says_claude_code_reads_it_as_text(self):
         home = agent_home(self.root)
         rules = ["Bash(git:* seed-private-word)", "Bash(git seed-private-word:*)", "Bash(git:seed-private-word)",
@@ -128,7 +146,7 @@ class ClaudeAdviceTests(ConfigCase):
         self.assertEqual(data["inspection_gaps"], [])
         self.assertEqual([(r["entry"], r["explanation"], r["configured_evidence"]) for r in data["risks"]], [
             ("settings-1:permissions.allow.1", colon, ["tool: Bash", "colon: read as text"]),
-            ("settings-1:permissions.allow.2", plain, ["tool: Bash", "program: git"]),
+            ("settings-1:permissions.allow.2", plain, ["tool: Bash", "program: git", "narrower Git pattern"]),
             ("settings-1:permissions.allow.3", plain, ["tool: Bash"]),
             ("settings-1:permissions.allow.4", colon, ["tool: Bash", "colon: read as text"]),
         ])
@@ -146,7 +164,7 @@ class ClaudeAdviceTests(ConfigCase):
         self.assertIn(colon.removeprefix(plain + " "), without_bold(found[0]))
         setup = [line for line in run.stdout.splitlines() if line.startswith("- Allow rule")]
         self.assertEqual(setup, ["- Allow rule 1: `Bash`, Claude Code reads its `:*` as text",
-                                 "- Allow rule 2: `Bash`, starts with `git`",
+                                 "- Allow rule 2: `Bash`, narrower set of `git` commands",
                                  "- Allow rule 3: `Bash` (details left out)",
                                  "- Allow rule 4: `Bash`, Claude Code reads its `:*` as text"])
         self.assertNotIn("seed-private", run.stdout + json.dumps(data))

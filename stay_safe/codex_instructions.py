@@ -1,9 +1,11 @@
 from pathlib import Path
 import stat
 
+from .provenance import Inventory
 from .instructions import (FENCE, LIST_ITEM, INSTRUCTION_SOURCE, INSTRUCTION_UNREAD, hidden_text, read_instruction, recognize,
                            unreviewed_program_lines)
-from .project_launches import instruction_launches, launch_entries, project_launches
+from .project_launches import instruction_launches, launch_entries, launch_location, project_launches
+from .claude_skills import launch_skills
 from .rules import HIDDEN_INSTRUCTION, INSTRUCTED_NETWORK, UNREVIEWED_PROGRAM
 
 OVERRIDE = "AGENTS.override.md"
@@ -14,7 +16,7 @@ SCOPE = ("The instruction comparison covers configured network access for shell 
          f"instructions to run programs while skipping review. {NETWORK_LIMITS}")
 
 
-def candidate_size(folder, name):
+def candidate_size(folder, name, sources, label):
     try:
         info = (folder / name).lstat()
     except FileNotFoundError:
@@ -23,26 +25,33 @@ def candidate_size(folder, name):
         return 0
     if stat.S_ISREG(info.st_mode):
         return info.st_size
-    return 0 if stat.S_ISLNK(info.st_mode) else None
+    if stat.S_ISLNK(info.st_mode):
+        return 0
+    if sources:
+        sources.skipped(f"{label}: {name}", "Not a regular file.")
+    return None
 
 
-def read(folder, name, label, gaps):
+def read(folder, name, label, gaps, sources):
     text = read_instruction(name, folder)
+    if sources:
+        sources.outcome(f"{label}: {name}", text)
     if isinstance(text, Exception):
         gaps.append(INSTRUCTION_UNREAD.format(f"{label}: {name}"))
         return None
     return text
 
 
-def home_document(home, skipped, gaps):
+def home_document(home, skipped, gaps, sources):
     label = "Codex home"
     for name in (OVERRIDE, DEFAULT):
-        if candidate_size(home, name) is None:
+        if candidate_size(home, name, sources, label) is None:
             continue
-        text = read(home, name, label, gaps)
+        text = read(home, name, label, gaps, sources)
         if text and text.strip():
-            if name == OVERRIDE and candidate_size(home, DEFAULT) is not None:
+            if name == OVERRIDE and candidate_size(home, DEFAULT, sources, label) is not None:
                 skipped.append(f"{label}: {DEFAULT}")
+                sources.skipped(f"{label}: {DEFAULT}", "AGENTS.override.md takes precedence.")
             return [(f"{label}: {name}", text, None)]
     return []
 
@@ -74,7 +83,7 @@ def budget_gap(label, name):
             "because the default 32 KiB budget ran out.")
 
 
-def project_documents(folders, skipped, gaps):
+def project_documents(folders, skipped, gaps, sources):
     documents, used = [], 0
     for index, folder in enumerate(folders):
         if index == len(folders) - 1:
@@ -83,20 +92,25 @@ def project_documents(folders, skipped, gaps):
             label = "Repository root"
         else:
             label = "Folder between the repository root and current folder"
+        inventory = sources if index == len(folders) - 1 else None
         name = OVERRIDE
-        size = candidate_size(folder, name)
+        size = candidate_size(folder, name, inventory, label)
         if size is None:
             name = DEFAULT
-            size = candidate_size(folder, name)
+            size = candidate_size(folder, name, inventory, label)
             if size is None:
                 continue
-        elif candidate_size(folder, DEFAULT) is not None:
+        elif candidate_size(folder, DEFAULT, inventory, label) is not None:
             skipped.append(f"{label}: {DEFAULT}")
+            if inventory:
+                inventory.skipped(f"{label}: {DEFAULT}", "AGENTS.override.md takes precedence.")
         remaining = PROJECT_BUDGET - used
         if not remaining or size > remaining:
+            if inventory:
+                inventory.skipped(f"{label}: {name}", "The project instruction budget ran out.")
             gaps.append(budget_gap(label, name))
             break
-        text = read(folder, name, label, gaps)
+        text = read(folder, name, label, gaps, inventory)
         if text is None:
             return []
         size = len(text.encode("utf-8"))
@@ -129,9 +143,10 @@ def network_setting(settings):
     return None, None
 
 
-def inspect(home, settings):
+def inspect(home, settings, references, sources=None):
+    sources = sources or Inventory()
     skipped, gaps, risks, entries = [], [], [], []
-    documents = home_document(home, skipped, gaps)
+    documents = home_document(home, skipped, gaps, sources)
     limits = project_document_gaps(settings)
     gaps.extend(limits)
     try:
@@ -141,9 +156,14 @@ def inspect(home, settings):
         folders = []
     if folders:
         if not limits:
-            documents.extend(project_documents(folders, skipped, gaps))
+            documents.extend(project_documents(folders, skipped, gaps, sources))
+        for index, folder in enumerate(folders):
+            prefix = "../" * (len(folders) - index - 1)
+            for name in (".agents", ".codex"):
+                launch_skills(folder, (name, "skills"), prefix, "Codex project", references, entries, gaps,
+                              sources=sources, project=(folders[0], "../" * (len(folders) - 1)))
         prefix = "../" * (len(folders) - 1)
-        found, missing = project_launches(folders[0], prefix, read_instruction)
+        found, missing = project_launches(folders[0], prefix, read_instruction, references, sources)
         entries.extend(found)
         gaps.extend(missing)
 
@@ -153,10 +173,18 @@ def inspect(home, settings):
             entries.append({"id": f"{source}:hidden-text", "source": source, "name": "hidden text",
                             "kind": "instruction file", "observations": [f"{label} contains hidden text"],
                             "facts": {HIDDEN_INSTRUCTION.id: True}})
+        scripts = []
+        found = list(instruction_launches(text, FENCE, LIST_ITEM, references=scripts))
+        if path is not None and path.endswith(DEFAULT):
+            entries.extend(launch_entries(source, path, found, instruction=True))
+        for line, reference, at_project_root in scripts:
+            if folders and not limits and (path is not None or at_project_root):
+                depth = len(folders) - 1 if at_project_root else path.count("../")
+                root, prefix = folders[-1 - depth], "../" * depth
+            else:
+                root, prefix = None, ""
+            references.add(reference, launch_location(path or label, line, False), root, prefix, scoped=True)
         if path is not None:
-            if path.endswith(DEFAULT):
-                entries.extend(launch_entries(source, path, instruction_launches(text, FENCE, LIST_ITEM),
-                                              instruction=True))
             for line in unreviewed_program_lines(text):
                 entries.append({"id": f"{source}:unreviewed-program-{line}", "source": source,
                                 "name": "unreviewed program", "kind": "instruction file",

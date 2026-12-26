@@ -4,7 +4,7 @@ import sys
 
 from tests.chalkbadger_signature_support import signed_data
 from tests.nothing_in_my_setup_changes.test_chalkbadger_data_access import FETCH_TRAP, FILE
-from tests.support import ROOT, ConfigCase, agent_home, fixture_pythonpath
+from tests.support import ROOT, ConfigCase, agent_home, fixture_pythonpath, hang_guard
 
 DATE = "2099-01-01"
 REVISION = "sha256:" + "b" * 64
@@ -58,7 +58,7 @@ args = ["-y", "fixture-server@1.2.3"]
              str(self.file), "200", "--agent", agent, "--format", fmt, *options],
             cwd=self.root, env={"HOME": str(self.home), "USERPROFILE": str(self.home),
                                 "PYTHONPATH": fixture_pythonpath()},
-            capture_output=True, text=True, timeout=10,
+            capture_output=True, text=True, timeout=hang_guard(),
         )
 
     # Why: #1187

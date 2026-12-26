@@ -1,9 +1,11 @@
 import io
 import json
+import os
 from unittest.mock import patch
 
+from stay_safe import claude_report
 from stay_safe.cli import main
-from tests.support import FEEDBACK, closing_line, ConfigCase, copy_checkout, run_checkout, section
+from tests.support import FEEDBACK, closing_line, ConfigCase, agent_home, copy_checkout, run_checkout, run_home, section
 from tests.split_parts_support import COMPLETE
 
 
@@ -202,6 +204,86 @@ class StatusTests(ConfigCase):
             with self.subTest(format=format_name):
                 run = run_checkout(checkout, "--config", str(config), "--format", format_name, cwd=self.root)
                 self.assertEqual((run.returncode, run.stderr), (0, ""))
+
+    # Why: #1601
+    def test_fail_on_findings_ignores_startup_flags_but_counts_live_bypass(self):
+        settings = self.config('{"permissions":{"defaultMode":"default"}}', "settings.json")
+        for live, count, expected in ((None, "0 findings", 0), ("bypassPermissions", "1 finding", 3)):
+            with self.subTest(live=live), patch.dict(os.environ, {"CLAUDECODE": "1"}), \
+                    patch("stay_safe.claude_startup.running_options", return_value=[b"--dangerously-skip-permissions"]), \
+                    patch("stay_safe.claude_startup.live_mode", return_value=live):
+                report = claude_report.inspect([settings], discovered=True)
+                for fmt in (None, "json", "sarif"):
+                    args = ["--agent", "claude", "--fail-on-findings"]
+                    if fmt:
+                        args.extend(["--format", fmt])
+                    with self.subTest(format=fmt), patch("stay_safe.cli.discover_runs", return_value=[(report, {})]), \
+                            patch("sys.stdout", io.StringIO()) as output, patch("sys.stderr", io.StringIO()) as errors:
+                        status = main(args)
+                        self.assertEqual((status, errors.getvalue()), (expected, ""))
+                        if fmt is None:
+                            text = output.getvalue()
+                            self.assertIn("Started with `--dangerously-skip-permissions`.",
+                                          section(text, "This session's start-up flags"))
+                            self.assertIn(f"{count}, 0 things not checked.", text)
+                            if live:
+                                self.assertIn("Claude Code reported bypass mode before this scan",
+                                              section(text, "Claude Code findings"))
+
+    # Why: #1537
+    def test_fail_on_findings_counts_codex_when_claude_code_is_clean(self):
+        home = agent_home(self.root, codex=COMPLETE + 'shell_environment_policy.inherit="none"\n',
+                          claude='{"permissions":{"defaultMode":"default"}}')
+        work = home / "work"
+        work.mkdir()
+        args = ("--agent", "claude", "--agent", "codex", "--format", "json")
+        normal = run_home(home, *args, cwd=work)
+        self.assertEqual((normal.returncode, normal.stderr), (0, ""))
+        codex, claude = json.loads(normal.stdout)["reports"]
+        self.assertEqual((codex["harness"], claude["harness"]), ("Codex", "Claude Code"))
+        self.assertIn("legacy_sandbox_credential_reads", [risk["rule"] for risk in codex["risks"]])
+        self.assertEqual(claude["risks"], [])
+        flagged = run_home(home, *args, "--fail-on-findings", cwd=work)
+        self.assertEqual((flagged.returncode, flagged.stderr), (3, ""))
+        self.assertEqual(flagged.stdout, normal.stdout)
+
+    # Why: #1537
+    def test_fail_on_findings_keeps_the_gap_counts_and_report(self):
+        checkout = copy_checkout(self.root / "checkout")
+        config = self.config(COMPLETE + 'shell_environment_policy.inherit="none"\nprivate_key="secret-value"\n'
+                             '[mcp_servers.demo]\ncommand="fixture-server"\nhttp_headers={A="b"}\n')
+        sibling = self.config(COMPLETE + 'shell_environment_policy.inherit="none"\n', "valid.toml")
+        args = ("--config", str(config), "--config", str(sibling), "--format", "json")
+        line = "1 config problem and 1 thing not checked. See inspection_gaps in the report.\n"
+        normal = run_checkout(checkout, *args, cwd=self.root)
+        self.assertEqual((normal.returncode, normal.stderr), (2, line))
+        self.assertIn("legacy_sandbox_credential_reads", [risk["rule"] for risk in json.loads(normal.stdout)["risks"]])
+        self.assertNotIn("secret-value", normal.stdout)
+        flagged = run_checkout(checkout, *args, "--fail-on-findings", cwd=self.root)
+        self.assertEqual((flagged.returncode, flagged.stderr), (3, line))
+        self.assertEqual(flagged.stdout, normal.stdout)
+
+    # Why: #1537
+    def test_fail_on_findings_clears_after_removing_the_command(self):
+        checkout = copy_checkout(self.root / "checkout")
+        settings = {"permissions": {"defaultMode": "default"}}
+        command = {"id": "seed", "name": "sample", "command": "private-command"}
+        for extra, rule, status, line in (
+            ({"sshHostCommands": [command]}, "configured_program", 3, ""),
+            ({"private_key": "secret-value"}, None, 2, "1 thing not checked. See inspection_gaps in the report.\n"),
+            ({}, None, 0, ""),
+        ):
+            with self.subTest(status=status):
+                config = self.config(json.dumps({**settings, **extra}), "settings.json")
+                args = ("--agent", "claude", "--config", str(config), "--format", "json")
+                normal = run_checkout(checkout, *args, cwd=self.root)
+                self.assertEqual((normal.returncode, normal.stderr), (2 if line else 0, line))
+                self.assertEqual([risk["rule"] for risk in json.loads(normal.stdout)["risks"]], [rule] if rule else [])
+                self.assertNotIn("private-command", normal.stdout)
+                self.assertNotIn("secret-value", normal.stdout)
+                flagged = run_checkout(checkout, *args, "--fail-on-findings", cwd=self.root)
+                self.assertEqual((flagged.returncode, flagged.stderr), (status, line))
+                self.assertEqual(flagged.stdout, normal.stdout)
 
     # Why: #350, #619
     def test_invalid_arguments_print_no_report_and_exit_1(self):

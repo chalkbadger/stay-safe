@@ -6,12 +6,13 @@ import sys
 from tests.chalkbadger_signature_support import signed_data
 from tests.claude_plugin_startup_support import StartupCase
 from tests.nothing_in_my_setup_changes.test_chalkbadger_data_access import FETCH_TRAP
+from tests.support import hang_guard
 
 
 class ClaudePluginStartupTests(StartupCase):
     def test_startup_summarizes_the_same_saved_approval_as_the_cli(self):
         run = subprocess.run([sys.executable, "-B", "-c", FETCH_TRAP, str(self.fixture), "200"],
-                             cwd=self.root, env=self.env, capture_output=True, text=True, timeout=12)
+                             cwd=self.root, env=self.env, capture_output=True, text=True, timeout=hang_guard(12))
         self.assertIn(run.returncode, (0, 2), run.stderr)
         self.assertIn("saved_approval", {risk["rule"] for risk in json.loads(run.stdout)["risks"]})
         self.assertIn("Saved approval", self.startup(200))

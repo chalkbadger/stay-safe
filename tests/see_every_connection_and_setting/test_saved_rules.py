@@ -1,4 +1,4 @@
-from tests.support import without_rule_links
+from tests.support import without_rule_links, hang_guard
 """Independent expectations for the saved prefix_rule format and its declared meaning.
 
 Writer: openai/codex@3d86e43b075adeba2193ec5c22ac92f55afd82e6,
@@ -335,7 +335,7 @@ prefix_rule(pattern=["curl"], decision="allow")
         fifo = self.root / 'fifo.rules'
         os.mkfifo(fifo)
         run = subprocess.run([sys.executable, '-B', '-m', 'stay_safe', '--rules', str(fifo), '--format', 'json'],
-                             cwd=ROOT, capture_output=True, text=True, timeout=5)
+                             cwd=ROOT, capture_output=True, text=True, timeout=hang_guard(5))
         self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
         self.assertEqual(json.loads(run.stdout)['catalog'], [])
 

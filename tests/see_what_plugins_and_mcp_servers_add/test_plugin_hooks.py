@@ -24,8 +24,8 @@ MODULES = ("plugin-1: The cached hooks file of " + LABEL + " has a `modules` key
            "inside Claude Code, and stay-safe doesn't read that code.")
 MANIFEST = ("plugin-1: The cached manifest of " + LABEL + " declares hooks, which Claude Code adds to the ones in "
             "`hooks/hooks.json`, and stay-safe doesn't read hooks declared there.")
-MANIFEST_UNREAD = ("plugin-1: stay-safe couldn't read the cached manifest of " + LABEL + ", so it can't tell whether "
-                   "the manifest declares more hooks.")
+MANIFEST_UNREAD = ("plugin-1: stay-safe couldn't read the cached manifest of " + LABEL + ", so its extra hooks and MCP "
+                   "additions or overrides stay unchecked.")
 
 
 class PluginHookCase(ConfigCase):

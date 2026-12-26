@@ -25,7 +25,9 @@ To check inline headers before sharing a Codex settings file, add `--check-heade
 
 To scan a particular Claude file, append `--agent claude --config /path/to/settings.json`. Bare `--config` selects Codex. Each selected file is an independent snapshot. Only Codex accepts `--rules`. Both file options skip `.claude.json` and `.credentials.json` and report a gap.
 
-Claude Code command hooks appear as programs and HTTP hooks as network access. Commands and addresses are withheld. In the JSON catalog, each `enabledPlugins` entry lists `on` or `off`, then a plugin field: ``the plugin `ID` `` when the ID has exactly one `@`, uses only letters, digits, `.`, `_` and `-`, and is at most 100 characters, and `a plugin whose name stay-safe withholds` otherwise. When a settings file turns a plugin on, discovery also reads `plugins/installed_plugins.json` in the Claude Code folder and, in that plugin's cached copy, `hooks/hooks.json`, `.claude-plugin/plugin.json`, `.mcp.json` and `monitors/monitors.json`. It also lists the names in the plugin's `bin/` folder without opening any file there. Discovery also reads the top-level `mcpServers` of `~/.claude.json`, or of `$CLAUDE_CONFIG_DIR/.claude.json` when that variable is set, and lists those servers as user scope. It also lists the servers in this project's entry under `projects` there as local scope for this project, and reads that entry's `enabledMcpServers` and `disabledMcpServers` to mark servers you turned off in `/mcp` and to report `computer-use` when this project turns it on; for other projects it gives how many local-scope servers they have. Discovery reports whether `hasTrustDialogAccepted` marks this project as trusted and counts the absolute project keys with a Boolean true flag. Discovery reads three startup settings from the same file. `claudeInChromeDefaultEnabled` can connect to Chrome, `autoConnectIde` can connect to a running IDE, and the older `remoteControlAtStartup` can connect interactive sessions to Remote Control. See the [startup settings and precedence](../harnesses/claude-code.md#startup-connections-and-older-global-copies). These findings describe configured defaults. Live connection state is outside discovery. Project paths and other account data stay out of the report. The rest of each plugin is outside discovery. For private local settings, see [the opt-in hook switch check](#check-your-private-hook-switch). Local discovery on macOS and Linux also checks for an unread local file at the repository root, or at the main checkout for a linked worktree. An older copy can still exist in the starting folder. [Claude Code’s local settings locations](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings.md#L83-L95). A `.mcp.json` in the starting folder is also named as unchecked, with exit status 2. See the [Claude Code meanings table](../harnesses/claude-code.md) for supported settings and sources.
+Claude Code command hooks appear as programs and HTTP hooks as network access. Commands and addresses are withheld. In the JSON catalog, each `enabledPlugins` entry lists `on` or `off`, then a plugin field: ``the plugin `ID` `` when the ID has exactly one `@`, uses only letters, digits, `.`, `_` and `-`, and is at most 100 characters, and `a plugin whose name stay-safe withholds` otherwise. When a settings file turns a plugin on, discovery also reads `plugins/installed_plugins.json` in the Claude Code folder and, in that plugin's cached copy, `hooks/hooks.json`, `.claude-plugin/plugin.json`, `.mcp.json` and `monitors/monitors.json`. It also reads [local JSON files declared for MCP in the plugin manifest](../harnesses/claude-code.md). It lists program names in the plugin's `bin/` folder. Discovery also checks the plugin's `skills/*/SKILL.md` instructions and bounded shell-script references from its hooks and skills. A named script may be in `bin/`. Discovery also reads the top-level `mcpServers` of `~/.claude.json`, or of `$CLAUDE_CONFIG_DIR/.claude.json` when that variable is set, and lists those servers as user scope. It also lists the servers in this project's entry under `projects` there as local scope for this project, and reads that entry's `enabledMcpServers` and `disabledMcpServers` to mark servers you turned off in `/mcp` and to report `computer-use` when this project turns it on; for other projects it gives how many local-scope servers they have. Discovery reports whether `hasTrustDialogAccepted` marks this project as trusted and counts the absolute project keys with a Boolean true flag. Discovery reads three startup settings from the same file. `claudeInChromeDefaultEnabled` can connect to Chrome, `autoConnectIde` can connect to a running IDE, and the older `remoteControlAtStartup` can connect interactive sessions to Remote Control. See the [startup settings and precedence](../harnesses/claude-code.md#startup-connections-and-older-global-copies). These findings describe configured defaults. Live connection state is outside discovery. Project paths and other account data stay out of the report. For private local settings, see [the opt-in hook switch check](#check-your-private-hook-switch). Local discovery on macOS and Linux also checks for an unread local file at the repository root, or at the main checkout for a linked worktree. An older copy can still exist in the starting folder. [Claude Code’s local settings locations](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings.md#L83-L95). A `.mcp.json` in the starting folder is also named as unchecked, with exit status 2. See the [Claude Code meanings table](../harnesses/claude-code.md) for supported settings and sources.
+
+Discovery checks known project skills for literal launches in Claude Code’s `.claude/skills/` and Codex’s `.agents/skills/` and `.codex/skills/`. The [checks-off launch check](rules.md#project_checks_off_launch) follows a named shell script for one hop when it can establish the folder. See the [launch evidence](../contracts/claims.md#see_project_launches_with_checks_off-i-see-where-project-scripts-request-agent-launches-with-checks-off) for supported sources and inspection gaps.
 
 With `--format json`, a single report is an object with a `harness` field. For two agents the outer object contains a `reports` array, with Codex first and Claude Code second.
 
@@ -52,6 +54,44 @@ read or its signature cannot be verified, the report lists the failed check unde
 **Not checked** and keeps the local settings findings. If a supplied or
 downloaded copy was published before the bundled one, the gap shows both dates.
 Use the bundled copy or choose a newer file.
+
+### Check local MCP package advisories
+
+Run `python3 -m stay_safe --mcp-advisories FILE` to add published advisory
+findings for npm and PyPI MCP packages in Codex and Claude Code. The scanner
+reads the selected JSON file locally and also checks the bundled advisories.
+Use public summaries and source links you are comfortable sharing in reports.
+
+Use the [bundled catalog's package keys and warning fields](../stay_safe/mcp_read_only.json).
+Each package entry contains a `warnings` array. Every local record needs the
+advisory `id` and a supported numeric `fixed` release. You can keep the optional
+`version_source`, `fix_source` and `release_source` links when copying a record.
+The report cites the record's `source` link. Here is a fictional example.
+
+```json
+{
+  "npm:@example/sample-mcp": {
+    "warnings": [{
+      "id": "TEST-2026-001",
+      "affected": "<2.0.0",
+      "fixed": "2.0.0",
+      "summary": "The server can return stale notes.",
+      "source": "https://advisories.example/npm/TEST-2026-001",
+      "checked": "2026-12-25"
+    }]
+  }
+}
+```
+
+Use `npm:` or `pypi:` before the package name and keep the version out of the key.
+Use `==`, `<`, or `<=` before the numeric affected release and give a numeric
+fixed release with no operator. For npm, give all three version components in
+`fixed`. For `<`, give a fixed release at or above the boundary. For `<=` or
+`==`, give one above the boundary. Use a direct public HTTPS link without
+credentials or a query string.
+
+See [local advisory evidence](../contracts/claims.md#local-mcp-package-advisories)
+for matching, pin advice and inspection gaps.
 
 ### Load the Codex plugin
 
@@ -91,11 +131,11 @@ Exit status 0 means ignored and 1 means unignored. Another status means the chec
 
 During local Claude Code discovery, stay-safe reads `managed-settings.json` and the visible `.json` files in `managed-settings.d/` under the system folder. That folder is `/Library/Application Support/ClaudeCode/` on macOS and `/etc/claude-code/` on Linux. On macOS it also checks the computer-wide profile at `/Library/Managed Preferences/com.anthropic.claudecode.plist`. The report lists each document's path, read status and configured `allowManagedHooksOnly` switch when present. [Managed settings files and precedence](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/managed-settings.md#L97-L152) · [macOS profile location](https://www.originhq.com/research/policyhelper)
 
-The report follows the documented local source order, with the profile first and the system file and alphabetically ordered drop-ins forming one source. It shows the behavior and sources that would contribute based on the readable documents. If a gap could change that choice, the report says that stay-safe can't determine which source Claude Code uses. Fetched remote settings rank above the local sources. Stay-safe leaves remote policy, the server-managed cache and per-user profiles unread. It reports when a chosen source specifies `policyHelper` and leaves its output unchecked. Managed policy values stay private except for the reported switch and behavior.
+The report follows the documented local source order, with the profile first and the system file and alphabetically ordered drop-ins forming one source. It shows the behavior and sources that would contribute based on the readable documents. If a gap could change that choice, the report says that stay-safe can't determine which source Claude Code uses. Fetched remote settings rank above the local sources. Stay-safe leaves remote policy, the server-managed cache and per-user profiles unread. It reports when a chosen source specifies `policyHelper` and leaves its output unchecked. For sandbox and bypass settings, see the [configured settings evidence](../contracts/claims.md#claude-code-managed-sandbox-and-bypass-settings). Credential paths and other private policy values stay out of the report.
 
 When the resolved local policy sets `allowManagedHooksOnly: true`, the report marks discovered user and project hooks and their findings as blocked if that policy applies. It also marks discovered plugin hooks and, for Claude Code 2.1.310 or later, plugin monitors, except when that policy force-enables the plugin's exact `plugin@marketplace` ID. Check with your administrator before relying on a marked hook or monitor. [What the switch controls](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings-reference.md#L3631-L3640)
 
-For contributors using `resolve_managed_policy`, the combined file-source data is exact for top-level single values such as `allowManagedHooksOnly`. It replaces earlier values with later ones. The `enabledPlugins` map merges by plugin ID. Other lists and nested settings require separate handling before using their values to decide findings.
+For contributors using `resolve_managed_policy`, the combined file-source data is exact for top-level single values such as `allowManagedHooksOnly`. It replaces earlier values with later ones. The `enabledPlugins` map merges by plugin ID. The sandbox and bypass checks use the contributing documents to resolve individual settings and name their sources. [Drop-in merge rules](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/managed-settings.md#split-a-file-based-policy-across-teams) · [Managed merge precedence](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/managed-settings.md#compose-every-managed-source)
 
 A missing source or switch gives no gap. A linked, unreadable or malformed source, a file over 1 MiB or a switch value other than a Boolean gives an inspection gap and exit status 2. A selected `--config` snapshot or Codex-only scan leaves these managed sources unopened.
 
@@ -153,7 +193,7 @@ A missing or empty Project field leaves that fact unknown.
 Only after confirmation, read the instructions below without changing the checkout
 or its Git metadata. If you can’t read them that way, say “No scan ran” and stop.
 Otherwise follow them and show me the report.
-https://github.com/chalkbadger/stay-safe/blob/v0.3.7/docs/claude-cloud-prompt.txt
+https://github.com/chalkbadger/stay-safe/blob/v0.3.8/docs/claude-cloud-prompt.txt
 ```
 
 Claude uses the released scanner to read the settings. If you change a setting, paste the same message again to see what changed.
@@ -205,8 +245,8 @@ The published package needs Python 3.9 or newer. Use the first of these routes t
 On an older Python, pip, pipx and a virtual environment don't say that your Python is too old. They end with:
 
 ```text
-ERROR: Could not find a version that satisfies the requirement stay-safe==0.3.7 (from versions: none)
-ERROR: No matching distribution found for stay-safe==0.3.7
+ERROR: Could not find a version that satisfies the requirement stay-safe==0.3.8 (from versions: none)
+ERROR: No matching distribution found for stay-safe==0.3.8
 ```
 
 If `python3 --version` reports a version before 3.9, [select or install a newer Python](#python-setup), or use the `uvx` command below, which downloads its own Python.
@@ -214,20 +254,20 @@ If `python3 --version` reports a version before 3.9, [select or install a newer 
 With uv, run the release without installing it:
 
 ```sh
-uvx --python 3.11 stay-safe@0.3.7
+uvx --python 3.11 stay-safe@0.3.8
 ```
 
 With pipx, install it once, then run `stay-safe` from your project:
 
 ```sh
-pipx install stay-safe==0.3.7
+pipx install stay-safe==0.3.8
 ```
 
 Otherwise, install it into its own virtual environment, then run it from your project:
 
 ```sh
 python3 -m venv "$HOME/.stay-safe" &&
-  "$HOME/.stay-safe/bin/python" -m pip install stay-safe==0.3.7
+  "$HOME/.stay-safe/bin/python" -m pip install stay-safe==0.3.8
 "$HOME/.stay-safe/bin/stay-safe"
 ```
 
@@ -250,17 +290,17 @@ You can instead add the folder pip names in its `not on PATH` warning to your `P
 ```sh
 scanner_dir=$(mktemp -d) &&
   git -C "$scanner_dir" init --quiet &&
-  git -C "$scanner_dir" fetch --quiet --depth=1 https://github.com/chalkbadger/stay-safe.git refs/tags/v0.3.7 &&
+  git -C "$scanner_dir" fetch --quiet --depth=1 https://github.com/chalkbadger/stay-safe.git refs/tags/v0.3.8 &&
   git -C "$scanner_dir" checkout --quiet --detach FETCH_HEAD &&
   python3 -I -B "$scanner_dir/stay_safe"
 ```
 
 #### Without Git
 
-[Download the release ZIP](https://github.com/chalkbadger/stay-safe/archive/refs/tags/v0.3.7.zip) and extract it in Downloads. From your project, run:
+[Download the release ZIP](https://github.com/chalkbadger/stay-safe/archive/refs/tags/v0.3.8.zip) and extract it in Downloads. From your project, run:
 
 ```sh
-python3 -I -B "$HOME/Downloads/stay-safe-0.3.7/stay_safe"
+python3 -I -B "$HOME/Downloads/stay-safe-0.3.8/stay_safe"
 ```
 
 If you extracted the ZIP elsewhere, use its absolute path.
@@ -313,6 +353,11 @@ from `/etc/codex/hooks.json`.
 On macOS and Linux, Your setup also shows the [sandbox and approval limits](../contracts/claims.md#codex-system-sandbox-and-approval-requirements),
 [plugin locks](../contracts/claims.md#codex-system-plugin-requirements) and [MCP server allowlist](../contracts/claims.md#codex-system-mcp-requirements)
 configured in `/etc/codex/requirements.toml` ([OpenAI's managed configuration guide](https://developers.openai.com/codex/enterprise/managed-configuration)).
+
+It also shows supported top-level `approval_policy`, `approvals_reviewer` and `sandbox_mode` values
+from `/etc/codex/managed_config.toml`. When that file is present, the scan keeps the
+[system folder gap](../contracts/claims.md#limits-on-checking-codex-system-requirements)
+and leaves the effect on your configured warnings unchecked.
 
 Other `.rules` files in that `rules/` directory are not read; their
 presence, or a `rules/` directory that cannot be listed, is an [inspection gap](../contracts/claims.md#see_every_connection_and_setting-i-see-supported-settings-and-saved-approvals-from-my-files-with-defaults-identified).
@@ -382,6 +427,10 @@ reports with the same scan on Linux, allowing for platform-specific policy
 and sandbox guidance.
 
 ## Exit status
+
+Use `--fail-on-findings` to exit `3` when any report has a finding. This takes precedence over `2`. Claude Code start-up flags listed separately in Markdown do not trigger exit status `3` in any output format. The same gap counts still appear on stderr when checks are incomplete.
+
+Without the option or when there are no findings, the usual statuses apply.
 
 - `0`: the report was printed and every setting stay-safe supports in the files it read was inspected. It is not a safety score: the report can still list findings.
 - `2`: the report was printed and names things in your setup that were not checked. The last line on stderr says how many, and where to read them. In Markdown that is the Codex report's Not checked or Problems in your config file heading and the Claude Code report's Claude Code not checked heading. In JSON it is `inspection_gaps`, and in SARIF `toolExecutionNotifications`. In every format the line counts config problems and things not checked separately, for example "1 config problem and 1 thing not checked." When one run prints both reports, the count covers both.

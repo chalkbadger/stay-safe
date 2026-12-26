@@ -5,11 +5,12 @@ from .claude import (
     decides, DISABLE_AUTO_GAP, effect, field_names, FIELD_TABLE, HTTP, invalid_field_groups, LOADER_STATES,
     matcher_step, runs, wakes, WORM_FILES,
 )
-from .rules import GOAL_INCIDENT
+from .rules import cite, GOAL_INCIDENT, HOOK_ASK_INCIDENT
 from .claude_report_context import (
     place, series, STARTUP_CHOICES, subject, where,
 )
 from .claude_report_finding_text import finding_sentences, HTTP_HOOK_ACTION, WHAT, WHY
+from .claude_report_opening import change_location, default_mode_edit
 from .claude_report_sandbox import bash_write_fixes, instruction_sandbox
 
 
@@ -29,6 +30,38 @@ GOAL_LOOP = (" In a related case, an unattended `/goal` run, not a hook in a set
 KEEP_WORKING = ("Stop", "SubagentStop", "TeammateIdle")
 WAKES = "can wake Claude after Claude stops, which starts another turn."
 PLUGIN_TRUST = " Claude Code can run this plugin's hooks in a `claude -p` run without asking you to trust the folder."
+
+
+HOOK_ASK_WARNING = ("A Claude Desktop Code tab user reported that in auto mode a tool call ran without a prompt "
+                    "after a `PreToolUse` hook returned `ask`.")
+
+
+def warn_about_hook_ask(risks, entries, auto_sources, discovered_files):
+    affected = []
+    for risk in risks:
+        entry = entries.get(risk["entry"])
+        if not entry or entry["kind"] != "hook" or risk["rule"] not in ("configured_program", "network_access"):
+            continue
+        if not discovered_files and entry["source"] not in auto_sources:
+            continue
+        facts = entry["facts"]
+        if facts["turned_off"] or facts.get("managed_hook_block"):
+            continue
+        if any(record["event"] == "PreToolUse" and decides(record) for record in facts["handlers"]):
+            affected.append((entry["source"], risk))
+    if not affected:
+        return
+    eligible = {source for source, _ in affected}
+    mode_sources = [source for source in auto_sources if discovered_files or source in eligible]
+    _, risk = affected[0]
+    locations = series([change_location(source, discovered_files or {}) for source in mode_sources], " and ")
+    advice = default_mode_edit(locations)
+    risk["_hook_ask_advice"] = advice
+    risk["_hook_ask_sources"] = mode_sources
+    risk["advice"] = " ".join(filter(None, (risk.get("advice"), advice)))
+    risk["explanation"] += " " + HOOK_ASK_WARNING
+    risk["_opening"] = " ".join(filter(None, (risk["_opening"], HOOK_ASK_WARNING)))
+    cite(risk, HOOK_ASK_INCIDENT)
 
 
 def goal_loop_hooks(entries):
@@ -86,14 +119,21 @@ def disabled_hook(entry):
     return any(note.startswith("turned off by disableAllHooks") for note in entry["observations"])
 
 
-def monitor_permission_reason(settings, permissions, sources, gaps, scopes, cloud, built_in_auto):
+def hook_permission_modes(settings, sources, scopes):
+    return [settings[source, "permissions.defaultMode"][0] for source in sources if scopes.get(source) != "project"
+            and (source, "permissions.defaultMode") in settings]
+
+
+def bypass_hooks_on_failure(settings, sources, modes, cloud):
+    return not cloud and "bypassPermissions" in modes and not any(
+        (source, "permissions.disableBypassPermissionsMode") in settings for source in sources)
+
+
+def monitor_permission_reason(permissions, sources, gaps, modes, bypass, built_in_auto):
     rules = [permissions[source] for source in sources if source in permissions]
     if any(blocked for _, blocked in rules):
         return None
-    modes = [settings[source, "permissions.defaultMode"][0] for source in sources if scopes.get(source) != "project"
-             and (source, "permissions.defaultMode") in settings]
-    if not cloud and "bypassPermissions" in modes and not any(
-            (source, "permissions.disableBypassPermissionsMode") in settings for source in sources):
+    if bypass:
         return "bypass mode"
     if "auto" in modes and not any(f"{source}: {DISABLE_AUTO_GAP}" in gaps for source in sources):
         return "auto mode"
@@ -117,23 +157,31 @@ def hook_coverage(by_id, permissions, gaps, scopes, discovered, cloud, built_in_
                if any(not record.get("missing_script") and record.get("monitor_rewrite") == "applies"
                       for record in entry["facts"]["handlers"])}
     settings = {(entry["source"], entry["name"]): entry["observations"] for entry in entries
-                if entry["name"] in ("permissions.defaultMode", "permissions.disableBypassPermissionsMode")}
-    sources = tuple(scopes) if discovered else tuple(permissions)
-    reasons = ({source: monitor_permission_reason(settings, permissions, (source,), gaps, scopes, cloud,
-                                                  source in built_in_auto)
-                for source in sources} if not discovered else {})
-    shared = (monitor_permission_reason(settings, permissions, sources, gaps, scopes, cloud, bool(built_in_auto))
-              if discovered else None)
+                if entry["name"] == "permissions.defaultMode"
+                or (entry["name"] == "permissions.disableBypassPermissionsMode" and not entry.get("state_note"))}
+    snapshots = {None: tuple(scopes)} if discovered else {source: (source,) for source in permissions}
+    bypass_modes, reasons = {}, {}
+    for key, sources in snapshots.items():
+        modes = hook_permission_modes(settings, sources, scopes)
+        bypass_modes[key] = bypass_hooks_on_failure(settings, sources, modes, cloud)
+        auto = bool(built_in_auto) if discovered else key in built_in_auto
+        reasons[key] = monitor_permission_reason(permissions, sources, gaps, modes, bypass_modes[key], auto)
     for entry in hooks:
         facts = entry["facts"]
         source = entry["source"]
-        reason = (shared if not covered else None) if discovered else reasons.get(source)
-        fixes = sandbox_advice.get(None if discovered else source, bash_write_fixes({}, False))
+        key = None if discovered else source
+        reason = reasons.get(key)
+        fixes = sandbox_advice.get(key, bash_write_fixes({}, False))
         offset = claude.hook_note_offset(facts)
         for index, record in enumerate(facts["handlers"], offset):
+            if (bypass_modes.get(key) and record["event"] == "PreToolUse"
+                    and record["kind"] in ("command", "http") and claude.decision_hook(record)
+                    and record["on_failure"] != "block" and not record.get("zero_ending")):
+                record["bypass_on_failure"] = True
             if record.get("missing_script"):
                 continue
-            if reason and source not in covered and record.get("monitor_rewrite") in ("matcher", "if"):
+            if (reason and source not in covered and not (discovered and covered)
+                    and record.get("monitor_rewrite") in ("matcher", "if")):
                 record["monitor_permission"] = reason
                 entry["observations"][index] += "; Monitor changes and approvals ignored"
             if record.get("misses_bash_writes") and fixes:
@@ -170,7 +218,8 @@ def field_fix(field, event):
     return step[0].lower() + step[1:].removesuffix(".")
 
 
-HOOK_SCOPE_PREFIX = "Outside Code Mode, Claude Code 2.1.295 or later applies"
+HOOK_FAILURE_RELEASE = "2.1.295"
+HOOK_SCOPE_PREFIX = f"Outside Code Mode, Claude Code {HOOK_FAILURE_RELEASE} or later applies"
 HOOK_CHECK_SCOPE = f"{HOOK_SCOPE_PREFIX} these hook failure rules."
 WINDOWS_HOOK_FAILURE = "With `onFailure` unset, some Windows shell hooks block instead when Git Bash is missing."
 HTTP_FAILURES = "When this hook's service is down, returns an error, or is too slow,"
@@ -188,12 +237,15 @@ def missing_script_headline(records):
 LOCAL_FAILURE_CONTEXT = (", as long as hooks stay on.",
                          " `.claude/settings.local.json`, which stay-safe didn't read, can turn them off with `disableAllHooks`.")
 DEFAULT_FAILURE_CONTEXT = (".", "")
+BYPASS_HOOK_FAILURE = "Claude Code can run the call without asking you, because bypass mode is on."
 
 
-def http_failure(value, failure_context):
+def http_failure(value, failure_context, bypass):
     if value == "block":
         condition, _ = failure_context
         return f"{HTTP_FAILURES} Claude Code blocks the call{condition}"
+    if bypass:
+        return f'{HTTP_FAILURES} {BYPASS_HOOK_FAILURE} To block it instead, set `"onFailure": "block"`.'
     result = 'the call goes ahead to your normal permission checks. To block it instead, set `"onFailure": "block"`.'
     return f"{HTTP_FAILURES} {result}"
 
@@ -248,11 +300,13 @@ def hook_coverage_advice(record):
             "or add `Monitor` to `permissions.deny` when you don't use it.")
 
 
-def command_failure(value, failure_context):
+def command_failure(value, failure_context, bypass):
     setting = '`"onFailure": "block"` stops the call instead.'
     if value == "block":
         condition, _ = failure_context
         return f"Claude Code blocks the matching call when this hook fails or times out{condition}"
+    if bypass:
+        return f"When this hook fails or times out, {BYPASS_HOOK_FAILURE} {setting}"
     follows = "continues" if value == "continue" else "usually continues"
     return f"Claude Code {follows} to its normal permission checks when this hook fails or times out. {setting}"
 
@@ -279,11 +333,12 @@ def hook_entry(record, label, short, path, plugin, failure_context, grouped_miss
         stop = f"If you want this hook to run, {fixes}. If you want the hook gone, delete {short}."
     elif decision:
         lead, detail = CAN_DO[event]
+        bypass = record.get("bypass_on_failure")
         if kind == "command" and event == "PreToolUse":
             if record["zero_ending"]:
                 detail = zero_ending_advice(record["zero_ending"], record["on_failure"], plugin)
             else:
-                detail = command_failure(record["on_failure"], failure_context)
+                detail = command_failure(record["on_failure"], failure_context, bypass)
             if record["if_state"] == "filters":
                 detail = "It runs only for tool calls that match its `if` rule. " + skips_write(record) + detail
         elif kind == "command" and record["if_state"] == "filters":
@@ -291,7 +346,7 @@ def hook_entry(record, label, short, path, plugin, failure_context, grouped_miss
         if kind == "http" and event == "PreToolUse":
             if record["if_state"] == "filters":
                 detail += (" It runs only for tool calls that match its `if` rule. " + skips_write(record)).rstrip()
-            detail += " " + http_failure(record["on_failure"], failure_context)
+            detail += " " + http_failure(record["on_failure"], failure_context, bypass)
         text = " ".join(filter(None, [f"**{label} {lead}.**", missing, detail])) + hook_coverage_advice(record)
         stop = "" if kind == "command" and event == "PreToolUse" else f"To stop this hook from running, delete {short}."
     elif effect(record, False):
@@ -639,9 +694,17 @@ def startup_advice(records):
     return what
 
 
+def pretool_failure_hook(record):
+    return (record["event"] == "PreToolUse" and record["kind"] in ("command", "http")
+            and claude.decision_hook(record))
+
+
+def recommends_failure_block(details):
+    return any(pretool_failure_hook(record) and record["on_failure"] != "block" for record in details["handlers"])
+
+
 def hook_conditions(details):
-    pretool = [record for record in details["handlers"] if record["event"] == "PreToolUse" and claude.decision_hook(record)
-               and record["kind"] in ("command", "http") and not record.get("zero_ending")]
+    pretool = [record for record in details["handlers"] if pretool_failure_hook(record) and not record.get("zero_ending")]
     if not pretool:
         return []
     notes = [(HOOK_CHECK_SCOPE, f"{HOOK_SCOPE_PREFIX} the `PreToolUse` hook failure rules in the findings.")]

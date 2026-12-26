@@ -5,7 +5,7 @@ import sys
 
 from tests.chalkbadger_signature_support import signed_data
 from tests.nothing_in_my_setup_changes.process_support import trapped_run
-from tests.support import ROOT, ConfigCase, agent_home, fixture_pythonpath
+from tests.support import ROOT, ConfigCase, agent_home, fixture_pythonpath, hang_guard
 
 FILE = "stay-safe-v1.json"
 URL = "https://chalkbadger.com/data/" + FILE + ".signed"
@@ -108,7 +108,7 @@ class ChalkbadgerDataAccessTests(ConfigCase):
                     [sys.executable, "-B", "-c", FETCH_TRAP, str(path), str(code)],
                     cwd=self.root, env={"HOME": str(self.home), "PYTHONPATH": fixture_pythonpath(),
                                         "STAY_SAFE_TEST_SIGNED_CATALOG": "1"},
-                    capture_output=True, text=True, timeout=10,
+                    capture_output=True, text=True, timeout=hang_guard(),
                 )
                 self.assertEqual(run.returncode, status, run.stderr)
                 self.assertEqual(json.loads(run.stderr.splitlines()[-1]), {
@@ -141,7 +141,7 @@ class ChalkbadgerDataAccessTests(ConfigCase):
                      "--agent", "claude", "--format", "json", *options],
                     cwd=self.root, env={"HOME": str(self.home), "PYTHONPATH": fixture_pythonpath(),
                                         "STAY_SAFE_TEST_TRACE_RESPONSE": "1"},
-                    capture_output=True, text=True, timeout=10,
+                    capture_output=True, text=True, timeout=hang_guard(),
                 )
                 trace = json.loads(run.stderr.splitlines()[-1])
                 if options == ("--fetch-data",):

@@ -2,7 +2,7 @@ from stay_safe.report import inspect
 from tests.support import ConfigCase
 
 
-BASE = 'approval_policy="on-request"\nsandbox_mode="read-only"\n'
+BASE = 'approval_policy="on-request"\napprovals_reviewer="user"\nsandbox_mode="read-only"\n'
 MCP = '[mcp_servers.remote]\nurl="https://example.com"\n'
 
 

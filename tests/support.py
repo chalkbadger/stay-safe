@@ -1,5 +1,5 @@
 from contextlib import contextmanager
-from functools import cache
+from functools import lru_cache
 import json
 import os
 from pathlib import Path
@@ -118,16 +118,21 @@ def auto_mode_scope(text, sentence, suffix=""):
     return numbers
 
 
+def check_title_link(test, report, title, *, codex=False):
+    heading = "Finding" if codex else "Claude Code finding"
+    anchor = heading.lower().replace(" ", "-")
+    number, = re.findall(rf"(?m)^### {heading} (\d+)\n\n\*\*{re.escape(title)}\*\*", report)
+    label, = re.findall(rf"(?m)^{number}\. \[(.+?)\]\(#{anchor}-{number}\)", report)
+    test.assertNotIn("**", label)
+    test.assertNotEqual(label, title)
+    test.assertEqual(report.count(f"**{title}**"), 1)
+
+
 def with_claude_finding_titles(report):
-    before, separator, findings = report.partition("\n## Claude Code findings\n")
-    opening = before.partition("\n## What Claude can do without asking you\n")[2]
-    opening = opening.partition("\n## What to change\n")[0]
-    titles = dict(re.findall(r"(?m)^(\d+)\. \[(.*)\]\(#claude-code-finding-\1\)", opening))
-    return before + separator + re.sub(
-        r"(?m)^(### Claude Code finding (\d+)\n\n)",
-        lambda match: match[1] + (f"**{titles[match[2]]}** " if match[2] in titles else ""),
-        findings,
-    )
+    for detail in re.split(r"(?m)^### Claude Code finding \d+\n\n", report)[1:]:
+        if not detail.startswith("**"):
+            raise AssertionError("Expected a title at the start of the Claude Code finding")
+    return report
 
 
 def without_bold(text):
@@ -181,9 +186,7 @@ def gap_items(report):
 
 CHATGPT_APPS = ["ChatGPT Apps", "exists only if Codex is signed in with ChatGPT, which is not checked",
                 "features.apps = false turns it off", "apps not named in this file: destructive tools enabled by Codex default"]
-AUTO_REVIEW_DOCS = "https://learn.chatgpt.com/docs/sandboxing/auto-review"
-REVIEWER_UNSET = ["not set", "the Codex desktop app picks an AI reviewer by default for accounts with no approval setting "
-                  f"or policy; approvals_reviewer = \"user\" keeps the decision with you ({AUTO_REVIEW_DOCS})"]
+REVIEWER_UNSET = ["not set", "from Codex 0.180.0, the CLI defaults to AI review in eligible workspace-write sessions"]
 REVIEWER_UNSET_NEVER = ["not set", "with approval_policy never, Codex sends no approval requests"]
 
 
@@ -242,7 +245,11 @@ def fixture_pythonpath(source=ROOT):
     return os.pathsep.join(map(str, (ROOT / "tests" / "fixture_site", source)))
 
 
-@cache
+def hang_guard(seconds=10):
+    return seconds * 2 if sys.platform in ("darwin", "win32") else seconds
+
+
+@lru_cache(maxsize=None)
 def scan_bytecode_cache(module_name):
     cache_dir = tempfile.TemporaryDirectory(prefix=f"stay-safe-{module_name.rsplit('.', 1)[-1]}-")
     warm_scan_bytecode(ROOT, cache_dir.name)
@@ -253,14 +260,53 @@ def warm_scan_bytecode(checkout, cache_directory):
     warm_imports = "import sys; sys.path.append(sys.argv[1]); import unittest.mock; import stay_safe.cli"
     subprocess.run(
         [sys.executable, "-I", "-S", "-X", f"pycache_prefix={cache_directory}", "-c", warm_imports, str(checkout)],
-        cwd=cache_directory, check=True, timeout=60,
+        cwd=cache_directory, check=True, timeout=hang_guard(60),
     )
 
 
+@lru_cache(maxsize=None)
+def checkout_bytecode_cache():
+    directory = tempfile.TemporaryDirectory(prefix="stay-safe-checkout-bytecode-")
+    warm_scan_bytecode(ROOT, directory.name)
+    subprocess.run(
+        [sys.executable, "-I", "-S", "-B", "-X", f"pycache_prefix={directory.name}",
+         "-m", "compileall", "-q", "-f", "--invalidation-mode", "checked-hash", str(ROOT / "stay_safe")],
+        cwd=directory.name, check=True, timeout=hang_guard(60),
+    )
+    return directory
+
+
+def cached_checkout_package(cache_directory, checkout):
+    path = str(checkout.absolute())
+    if checkout.drive.endswith(":"):
+        path = path[len(checkout.drive):]
+    return Path(cache_directory) / path.lstrip(os.sep) / "stay_safe"
+
+
+def scan_can_fork(cwd, overrides):
+    if (not hasattr(os, "fork") or os.environ.get("STAY_SAFE_TEST_REAL_SUBPROCESS") == "1"
+            or any(key.startswith(("PYTHON", "LC_", "LD_", "DYLD_")) for key in overrides)
+            or {"LANG", "__PYVENV_LAUNCHER__", "STAY_SAFE_TEST_NO_NETWORK", "CLAUDECODE"} & overrides.keys()):
+        return False
+    directory = Path(cwd)
+    return directory.is_dir() and not any((directory / name).exists() for name in ("stay_safe", "stay_safe.py"))
+
+
 def run_checkout(checkout, *args, cwd, env=None, user=None):
-    return subprocess.run([sys.executable, "-B", "-m", "stay_safe", *args], cwd=cwd,
-                          env={"HOME": _TEST_HOME.name, **(env or {}), "PYTHONPATH": fixture_pythonpath(checkout)}, user=user,
-                          text=True, capture_output=True, timeout=10)
+    overrides = env or {}
+    environment = {"HOME": _TEST_HOME.name, **overrides, "PYTHONPATH": fixture_pythonpath(checkout)}
+    python = [sys.executable, "-B"]
+    if checkout == ROOT and user is None and scan_can_fork(cwd, overrides):
+        from tests.scan_worker import scan
+        return scan([*python, "-m", "stay_safe", *args], cwd, environment, hang_guard())
+    if user is None:
+        directory = checkout_bytecode_cache().name
+        package = cached_checkout_package(directory, checkout)
+        if not package.is_dir():
+            shutil.copytree(cached_checkout_package(directory, ROOT), package)
+        python.extend(("-X", f"pycache_prefix={directory}"))
+    return subprocess.run([*python, "-m", "stay_safe", *args], cwd=cwd,
+                          env=environment, user=user, text=True, capture_output=True, timeout=hang_guard())
 
 
 def tree_state(*roots):
@@ -424,9 +470,13 @@ def plugin_home(root, settings, hooks, plugin="convex@seed-market"):
 
 
 def run_home(home, *args, cwd=None, **env):
-    return subprocess.run([sys.executable, "-B", "-m", "stay_safe", *args], cwd=cwd or home,
-                          env={"HOME": str(home), "PYTHONPATH": fixture_pythonpath(), **env},
-                          text=True, capture_output=True, timeout=10)
+    cwd = cwd or home
+    command = [sys.executable, "-B", "-m", "stay_safe", *args]
+    environment = {"HOME": str(home), "PYTHONPATH": fixture_pythonpath(), **env}
+    if scan_can_fork(cwd, env):
+        from tests.scan_worker import scan
+        return scan(command, cwd, environment, hang_guard())
+    return subprocess.run(command, cwd=cwd, env=environment, text=True, capture_output=True, timeout=hang_guard())
 
 
 def cached_installs(home, plugins):

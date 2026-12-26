@@ -12,10 +12,10 @@ class StartupHookChoicesTests(ConfigCase):
         (self.project / ".claude").mkdir(parents=True)
         self.settings = self.project / ".claude" / "settings.json"
 
-    def report(self):
+    def report(self, status=0):
         before = self.settings.read_bytes()
         run = run_home(self.home, "--agent", "claude", "--format", "markdown", cwd=self.project)
-        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(run.returncode, status, run.stderr)
         self.assertEqual(self.settings.read_bytes(), before)
         return run.stdout
 
@@ -28,10 +28,11 @@ class StartupHookChoicesTests(ConfigCase):
     # Why: #565
     def test_the_overview_pairs_each_startup_purpose_with_its_hook_number(self):
         before = self.two_startup_hooks()[2]
-        overview = before.split("## Claude Code findings", 1)[0]
+        overview, details = before.split("## Claude Code findings", 1)
+        target, = re.findall(r"\[Attempt to run command hooks\]\(#claude-code-finding-(\d+)\)", overview)
         self.assertIn("on `SessionStart` (matcher group 1, hook 1, success-only placeholder in a POSIX shell) and on "
                       "`SessionStart` (matcher group 1, hook 2, working directory for Claude in a POSIX shell)",
-                      overview)
+                      details.split(f"### Claude Code finding {target}\n\n")[1].split("\n\n")[0])
 
     # Why: #565
     def test_undo_restores_only_the_removed_handler(self):
@@ -107,11 +108,12 @@ class StartupHookChoicesTests(ConfigCase):
                 self.assertEqual("original position" in run.stdout, not disabled)
                 self.assertEqual("returns success without printing anything" in run.stdout, not disabled)
 
-    # Why: #304
+    # Why: #304, #1466
     def test_an_unrecognized_startup_command_keeps_the_trust_advice_and_its_stricter_option(self):
         self.settings.write_text(json.dumps({"hooks": {"SessionStart": [{"hooks": [
             {"type": "command", "command": "./setup.sh private-marker"}]}]}}))
-        report = self.report()
+        report = self.report(status=2)
+        self.assertIn("`hooks.SessionStart` group 1, hook 1: script folder unknown.", report)
         self.assertIn("*What to do:* For hook 1 of matcher group 1 under `hooks.SessionStart`: This command's purpose "
                       "is unknown. Keep it if you trust the command it runs. Stricter: remove it to stop this entry "
                       "from starting it.", report)
@@ -150,7 +152,8 @@ class StartupHookChoicesTests(ConfigCase):
                 report = self.report()
                 self.assertIn("On Windows without Git Bash", report)
                 self.assertIn("PowerShell", report)
-                self.assertIn("POSIX shell", report.split("## Claude Code findings", 1)[0])
+                self.assertIn("[Attempt to run command hooks](#claude-code-finding-1)", report)
+                self.assertIn("POSIX shell", report.split("### Claude Code finding 1\n\n")[1].split("\n\n")[0])
 
     # Why: #304
     def test_a_neighbor_requiring_its_own_advice_preserves_the_startup_decision(self):

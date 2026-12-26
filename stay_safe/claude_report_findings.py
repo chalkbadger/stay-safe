@@ -6,11 +6,13 @@ from .claude import (
     USER_MCP_SOURCE, WORKSPACE_COMMANDS,
 )
 from .claude_skills import UPSTREAM as FORKED_SKILL_REPORT
+from .project_launches import GEMINI_SIGNATURE_HISTORY
 from .rules import (
-    ALLOWED_DOMAINS, BROAD_WRITES, CLAUDE_STARTUP, CREDENTIALS, DELETES, EXCLUDED_COMMANDS, EXTERNAL_IMPORT,
+    ALLOWED_DOMAINS, BACKGROUND_BYPASS, BROAD_WRITES, CLAUDE_RELEASE_ADVISORY, CLAUDE_STARTUP, CREDENTIALS,
+    DELETES, EXCLUDED_COMMANDS, EXTERNAL_IMPORT,
     FALLBACK, FORKED_SKILL_HOOKS, GLOBAL_INSTRUCTIONS, HIDDEN_INSTRUCTION, HOSTS, INSTRUCTED_DATABASE, INSTRUCTED_DELETES,
-    INSTRUCTED_EDITS, INSTRUCTED_ENV_READS, INSTRUCTED_NETWORK, INSTRUCTED_PUSHES, KUBERNETES_MCP,
-    MANAGED_SETTINGS_MODE, MCP_READ_ONLY_WARNING, MODEL_GATEWAY, PARENT_INSTRUCTION, PEERS, PLUGIN_INSTALLS,
+    CONFIRMATION_INSTRUCTION_RULES, INSTRUCTED_CONFIRMATION, INSTRUCTED_EDITS, INSTRUCTED_ENV_READS, INSTRUCTED_NETWORK, INSTRUCTED_PUSHES, KUBERNETES_MCP,
+    MANAGED_SETTINGS_MODE, MCP_PACKAGE_ADVISORY, MCP_READ_ONLY_WARNING, MODEL_GATEWAY, PARENT_INSTRUCTION, PEERS, PLUGIN_INSTALLS,
     PROCESSES, PROJECT_LAUNCH, PROJECT_MEMORY, PUSHES, SHELL_PREFIX, SOCKETS, UNIX_SOCKET, UNREVIEWED_PROGRAM,
     USER_MANAGED_SETTINGS,
 )
@@ -71,7 +73,7 @@ def headline(risk, facts):
     return lead
 
 
-def sandbox_mode_change(source, entries, gaps, discovered_files, project_unread):
+def sandbox_mode_change(source, entries, gaps, discovered_files, project_unread, *, sandbox_default_noted=False):
     override_check = (" Check .claude/settings.local.json, --settings and managed settings for overrides."
                       if discovered_files else " Check where this snapshot applies in settings precedence.")
     if project_unread:
@@ -101,6 +103,9 @@ def sandbox_mode_change(source, entries, gaps, discovered_files, project_unread)
             return (f" If the settings checked apply after the mode change, rule {found[1]} in permissions.deny{where} "
                     f"keeps Bash blocked, including sandboxed commands.{override_check}")
     if auto == "unset":
+        if sandbox_default_noted:
+            return (" Before switching to default, check .claude/settings.local.json, --settings and managed settings "
+                    "for sandbox.autoAllowBashIfSandboxed overrides.")
         subject = "The settings checked omit" if len(sources) > 1 else "This file omits"
         return (f" {subject} sandbox.autoAllowBashIfSandboxed. If the settings checked apply, switching to default "
                 "can still leave eligible sandboxed Bash commands running without a prompt before v2.1.324. "
@@ -133,10 +138,16 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
     rule = risk["rule"]
     title = risk.get("_title") or risk["title"]
     lead = risk.get("_opening", risk["explanation"])
+    if rule == "file_grant":
+        return title, lead, "", f"*What to do:* {risk['advice']}"
+    if rule == CLAUDE_RELEASE_ADVISORY.id:
+        return title, lead, "", f"*What to do:* {risk['advice']}"
     if rule == CLAUDE_STARTUP.id:
         evidence = ("The permission mode Claude Code passed to the Stay Safe plugin."
                     if risk["entry"] == claude_startup.LIVE_BYPASS else "The launch options of this Claude Code session.")
         return title, lead, evidence, f"*What to do:* {risk['advice']}"
+    if rule == BACKGROUND_BYPASS.id:
+        return title, lead, "", f"*What to do:* {risk['advice']}"
     if rule == MANAGED_SETTINGS_MODE.id:
         observed = ("Stay Safe uses the link's text for this check." if claude.MANAGED_LINK_OUTSIDE in risk["configured_evidence"]
                     else "Stay Safe checked the owner and mode of the file or folder.")
@@ -156,13 +167,15 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
         return title, lead, FINDINGS[rule]["how"], f"*What to do:* {risk['advice']}\n\n*Change it:* Edit `env` in {path}."
     if rule == ALLOWED_DOMAINS.id:
         return title, f"Configured in {path}. {lead}", FINDINGS[rule]["how"], f"*What to do:* {risk['advice']}"
+    if rule == MCP_PACKAGE_ADVISORY.id:
+        return title, lead, "", f"*What to do:* {risk['advice']}"
     if rule in (KUBERNETES_MCP.id, MCP_READ_ONLY_WARNING.id):
         source = f"Configured in {path}." if rule == MCP_READ_ONLY_WARNING.id else ""
         return title, source, lead, f"*What to do:* {risk['advice']}"
     if rule in (PARENT_INSTRUCTION.id, GLOBAL_INSTRUCTIONS.id):
         advice = f"*What to do:* {risk['advice']}"
         if rule == GLOBAL_INSTRUCTIONS.id and change_reference:
-            advice += f"\n\n{change_reference}"
+            advice = f"*What to do:* Use {change_reference} {risk['_change_outcome']}"
         elif rule == GLOBAL_INSTRUCTIONS.id:
             settings = "$CLAUDE_CONFIG_DIR/settings.json" if os.environ.get("CLAUDE_CONFIG_DIR") else "~/.claude/settings.json"
             advice += (f"\n\n*Change it:* Edit `{settings}` and keep your existing rules."
@@ -172,6 +185,8 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
         return title, lead, f"[Claude Code issue #120102]({FORKED_SKILL_REPORT})", f"*What to do:* {risk['advice']}"
     if rule in (EXTERNAL_IMPORT.id, HIDDEN_INSTRUCTION.id, UNREVIEWED_PROGRAM.id, PROJECT_LAUNCH.id, PROJECT_MEMORY.id):
         return title, lead, FINDINGS[rule]["how"], f"*What to do:* {risk['advice']}"
+    if risk.get("_gemini_hook_signature"):
+        return title, f"**{title}** {lead}", GEMINI_SIGNATURE_HISTORY, f"*What to do:* {risk['advice']}"
     if rule == "known_worm_hook":
         title, lead, how, step = worm_finding(risk, path, details, cloud)
         return title, lead, how, step + (f" {risk['check']}" if "check" in risk else "")
@@ -179,17 +194,18 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
     what = risk["advice"] if "advice" in risk else WHAT[rule, scope(risk)]
     if rule == "commands_without_prompts" and source_scope == "project":
         return (title, lead, FINDINGS[rule]["how"],
-                "*What to do:* Run `claude --version`. If the session uses bypass, change the setting or startup "
-                "flag that selects it for that version. Keep bypass only for work you intend to run unattended "
+                "*What to do:* If the session uses bypass, change the setting or startup flag that selects it. "
+                "Keep bypass only for work you intend to run unattended "
                 "with access you control." + (f"\n\n{what}" if "advice" in risk else ""))
     if risk["entry"].startswith("plugin-") and ":monitors." in risk["entry"]:
         return (title, lead, FINDINGS[rule]["how"], "\n\n".join([
             f"*What to do:* {risk['advice']}",
             "*Check:* In the plugin's cached `monitors/monitors.json`, this monitor's `command` is what it runs."]))
     if risk["entry"].startswith("plugin-") and ":mcpServers." in risk["entry"]:
+        location = claude.plugin_mcp_place(risk["entry"].partition(":")[0], "the plugin's cached ")
         return (title, lead, FINDINGS[rule]["how"], "\n\n".join([
             f"*What to do:* {risk['advice']}",
-            "*Check:* In the plugin's cached `.mcp.json`, this server's `command` and `args` are what it runs."]))
+            f"*Check:* In {location}, this server's `command` and `args` are what it runs."]))
     if rule == "computer_use":
         return (title, lead, FINDINGS[rule]["how"], "\n\n".join([
             f"*What to do:* {risk['advice']}",
@@ -298,10 +314,12 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
             return title, lead, FINDINGS[rule]["how"], f"{advice} {cost}\n\n{check}"
     elif rule == PEERS.id:
         change = "*Change it:* Add one of these settings. Keep any existing entries."
-        check = ("*Check:* Run `claude --version`. Managed settings and `--settings` can also set "
+        version = "" if risk.get("_version_covered") else "Run `claude --version`. "
+        check = (f"*Check:* {version}Managed settings and `--settings` can also set "
                  "`crossSessionInbound` and `autoMode.classifyAllShell`, and stay-safe can't see them.")
-    elif rule in (INSTRUCTED_PUSHES.id, INSTRUCTED_DATABASE.id):
-        change = ("*Change it:* Add the rule to `permissions.ask` in `.claude/settings.json` to cover everyone who uses "
+    elif rule in (INSTRUCTED_PUSHES.id, INSTRUCTED_DATABASE.id, *CONFIRMATION_INSTRUCTION_RULES):
+        rule_word = "rules" if rule == INSTRUCTED_CONFIRMATION.id else "rule"
+        change = (f"*Change it:* Add the {rule_word} to `permissions.ask` in `.claude/settings.json` to cover everyone who uses "
                   "this project, or in your user settings to cover every project. Keep any existing entries.")
         check = ("*Check:* Review `permissions.ask` and `permissions.deny` in your settings files, then scan again. "
                  "`.claude/settings.local.json`, `--settings` and managed settings can also hold rules stay-safe "
@@ -344,6 +362,8 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
             f"*What to do:* {what}",
             f"*Check:* Review {risk['exception_locations']} locally, then scan again."])
     elif rule == FALLBACK.id:
+        if risk.get("_managed_advice"):
+            return title, lead, how, f"*What to do:* {risk['advice']}"
         change = (f"*Change it:* `sandbox` in {path}, or ask Claude Code: \"Edit {path} to set "
                   "`sandbox.failIfUnavailable` to `true`; show only what you change.\"")
         check = (f"*Check:* Look for `failIfUnavailable` under `sandbox` in {path}. "
@@ -355,7 +375,8 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
             elif risk["incidents"] == ["I64"]:
                 how = f"A user reported that {AUTO_MODE_DEPLOY}"
         if change_reference and rule != PROCESSES.id:
-            change, check = change_reference, None
+            what = f"Follow {change_reference}. {risk['_change_outcome']}"
+            change, check = None, None
         else:
             key = "deny" if rule == PROCESSES.id else "ask"
             change = f"*Change it:* Edit `permissions.{key}` in {path}. Keep any existing entries."
@@ -363,9 +384,12 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
     elif rule == READS:
         for note in risk["_conditions"]:
             conditions.add("read", note, (finding_number, risk["entry"].partition(":")[0]))
+        if risk.get("_managed_advice"):
+            return title, lead, how, f"*What to do:* {risk['advice']}"
         path = sandbox_edit_path or path
-        change = (f"*Change it:* `sandbox` in {path}, or ask Claude Code: \"Edit {path} to set `sandbox.enabled` to "
-                  "`true` and `sandbox.allowUnsandboxedCommands` to `false`; show only what you change.\"")
+        change = f"*Change it:* Use {change_reference} in {path}."
+        what = ("With this fix, the sandbox applies `Read` deny rules to commands (Windows: WSL2 only), "
+                "and Claude Code can't retry outside it or start without it.")
         check = (f"*Check:* Look for `enabled` and `allowUnsandboxedCommands` under `sandbox` in {path}. "
                  "`.claude/settings.local.json`, `--settings` and managed settings can change them."
                  + (f" {risk['check']}" if "check" in risk else ""))

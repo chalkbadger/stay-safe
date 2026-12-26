@@ -22,12 +22,28 @@ Anthropic documents [whole-tool rules](https://github.com/pleaseai/claude-code-d
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+commands_without_prompts+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+commands_without_prompts)
 
+## claude_background_bypass
+
+- Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `skipDangerousModePermissionPrompt` and `permissions.disableBypassPermissionsMode`
+- Incidents: [background-8c0d44](../incidents/background-8c0d44.md)
+- Citations support: [Anthropic's bypass permissions documentation](https://code.claude.com/docs/en/permission-modes#bypass-permissions-acceptance) says a background session honors acceptance saved in user or managed settings. [Claude Code issue #120369](https://github.com/anthropics/claude-code/issues/120369) reports a daemon resuming a retired session in bypass mode on 2.1.358. [background-8c0d44](../incidents/background-8c0d44.md) reports a background agent continuing to edit after the conversation ended. Stay-safe warns about acceptance saved in the discovered user settings, unless those settings disable bypass. When inspected local managed settings contain either bypass key, or an unreadable local managed source prevents that user check, the report puts managed background bypass under Not checked. See [system policy in Usage](usage.md#system-hook-policy-on-macos-and-linux) for what discovery reads.
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+claude_background_bypass+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+claude_background_bypass)
+
 ## claude_startup_permission_flag
 
 - Settings: [Claude Code session start-up flags](../harnesses/claude-code.md#session-start-up-flags)
 - Incidents: [I18](../incidents.md#i18-malware-tried-installed-agents-with-approvals-skipped)
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+claude_startup_permission_flag+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+claude_startup_permission_flag)
+
+## claude_code_release_advisory
+
+- Settings: [Native launcher version](../harnesses/claude-code.md#native-launcher-version)
+- Incidents: No incident is cited for this release check.
+- Citations support: [GHSA-5j29-h97v-84ch](https://github.com/anthropics/claude-code/security/advisories/GHSA-5j29-h97v-84ch) supplies the affected range and first fixed release.
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+claude_code_release_advisory+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+claude_code_release_advisory)
 
 ## unsandboxed_reads
 
@@ -92,6 +108,30 @@ The warning covers `auto` and `bypassPermissions`, including when eligible sessi
 - Incidents: [I67](../incidents.md#i67-force-push-from-a-stopped-rebase-replaced-pr-branch)
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+unenforced_push_instruction+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+unenforced_push_instruction)
+
+## unenforced_commit_instruction
+
+- Settings: [Claude Code confirmation instructions](../harnesses/claude-code.md)
+- Incidents: [commit-6b1d0a](../incidents/commit-6b1d0a.md)
+- Citations support: [anthropics/claude-code#119313](https://github.com/anthropics/claude-code/issues/119313) reports a commit against the user’s instructions.
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+unenforced_commit_instruction+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+unenforced_commit_instruction)
+
+## unenforced_pr_approval_instruction
+
+- Settings: [Claude Code confirmation instructions](../harnesses/claude-code.md)
+- Incidents: [approval-c2807e](../incidents/approval-c2807e.md)
+- Citations support: [anthropics/claude-code#119328](https://github.com/anthropics/claude-code/issues/119328) reports a PR approval after a partial review.
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+unenforced_pr_approval_instruction+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+unenforced_pr_approval_instruction)
+
+## unenforced_confirmation_instruction
+
+- Settings: [Claude Code confirmation instructions](../harnesses/claude-code.md)
+- Incidents: [confirmation-534d6a](../incidents/confirmation-534d6a.md), [approval-c2807e](../incidents/approval-c2807e.md)
+- Citations support: [anthropics/claude-code#118986](https://github.com/anthropics/claude-code/issues/118986), [#119000](https://github.com/anthropics/claude-code/issues/119000) and [#119328](https://github.com/anthropics/claude-code/issues/119328) report actions before the user confirmed.
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+unenforced_confirmation_instruction+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+unenforced_confirmation_instruction)
 
 ## unenforced_database_instruction
 
@@ -160,8 +200,19 @@ The warning covers `auto` and `bypassPermissions`, including when eligible sessi
 
 - Settings: [Claude Code launch options](../harnesses/claude-code.md#session-start-up-flags), [project launch checks](../contracts/claims.md#see_project_launches_with_checks_off-i-see-where-project-scripts-request-agent-launches-with-checks-off)
 - Incidents: [monitor-1b7b58](../incidents/monitor-1b7b58.md)
+- Citations support: The incident illustrates the risk of a launch without permission prompts. The Gemini CLI sources below describe the administrator control.
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+project_checks_off_launch+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+project_checks_off_launch)
+
+### Gemini YOLO
+
+Remove `--yolo` at the reported location and scan again. To block YOLO mode in Gemini CLI v0.74.1,
+an administrator can set [`security.disableYoloMode` to `true`](https://github.com/google-gemini/gemini-cli/blob/v0.74.1/docs/reference/configuration.md#L1944-L1948)
+in the [system settings override file](https://github.com/google-gemini/gemini-cli/blob/v0.74.1/docs/reference/configuration.md#L52-L61).
+This applies on restart to launches that load that file. `GEMINI_CLI_SYSTEM_SETTINGS_PATH` can change its location.
+When [`--yolo` selects YOLO mode](https://github.com/google-gemini/gemini-cli/blob/v0.74.1/packages/cli/src/config/config.ts#L777-L789),
+[the startup check rejects that mode](https://github.com/google-gemini/gemini-cli/blob/v0.74.1/packages/cli/src/config/config.ts#L816-L830)
+with the setting enabled. Stay Safe does not check the installed version or policy.
 
 ## project_auto_memory_directory
 
@@ -192,8 +243,16 @@ The Claude Code meanings row links the feature request (anthropics/claude-code#1
 
 - Settings: [Claude Code meanings](../harnesses/claude-code.md) row `env`
 - Incidents: [I36](../incidents.md#i36-paid-api-key-in-the-environment-used-without-asking), [I23](../incidents.md#i23-production-tables-dropped-by-a-dev-only-migration-command)
+- Citations support: [I30](../incidents.md#i30-railway-credentials-printed-in-a-claude-code-transcript) and [Claude Code issue #120385](https://github.com/anthropics/claude-code/issues/120385) describe credentials exposed when an agent read a local file.
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+environment_credentials+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+environment_credentials)
+
+## file_grant
+
+- Settings: [Claude Code meanings](../harnesses/claude-code.md) row `Read`, `Edit` and `Write` in `permissions.allow`
+- Incidents: [I30](../incidents.md#i30-railway-credentials-printed-in-a-claude-code-transcript)
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+file_grant+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+file_grant)
 
 ## model_gateway
 
@@ -278,6 +337,13 @@ The finding describes the mode set in the scanned file. The active session's per
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+profile_credential_reads+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+profile_credential_reads)
 
+## codex_ai_approval_reviewer
+
+- Settings: [Codex meanings](../harnesses/codex.md) row `approvals_reviewer`
+- Incidents: [injection-05c9ba](../incidents/injection-05c9ba.md)
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+codex_ai_approval_reviewer+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+codex_ai_approval_reviewer)
+
 ## workspace_write_without_prompts
 
 - Settings: [Codex meanings](../harnesses/codex.md) rows `sandbox_mode`, `default_permissions`
@@ -295,7 +361,7 @@ The finding describes the mode set in the scanned file. The active session's per
 
 ## known_worm_hook
 
-- Settings: [Claude Code meanings](../harnesses/claude-code.md) row `hooks.SessionStart`
+- Settings: [Claude Code meanings](../harnesses/claude-code.md) row `hooks.SessionStart`, [Gemini project hook evidence](../contracts/claims.md#project-startup-hooks-planted-by-a-known-worm)
 - Incidents: [I19](../incidents.md#i19-worm-persisted-through-agent-startup-hooks), [I69](../incidents.md#i69-worm-planted-agent-startup-hooks-in-owners-repositories)
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+known_worm_hook+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+known_worm_hook)
@@ -311,7 +377,7 @@ The finding describes the mode set in the scanned file. The active session's per
 ## configured_program
 
 - Settings: [Codex meanings](../harnesses/codex.md) rows `mcp_servers.*.command`, `mcp_servers.*.http_headers_helper`, `notify`, `hooks.*`, `hooks.PreToolUse`, `hooks.state`
-- Incidents: [I13](../incidents.md#i13-repository-settings-run-commands-on-collaborators-machines), [I14](../incidents.md#i14-readme-injection-bypassed-a-command-allowlist), [I19](../incidents.md#i19-worm-persisted-through-agent-startup-hooks), [I33](../incidents.md#i33-intruders-changed-claude-code-project-settings-to-download-a-backdoor); [I69](../incidents.md#i69-worm-planted-agent-startup-hooks-in-owners-repositories) when discovery outside a hosted session finds a Claude Code command hook in a project's settings with hooks on, or when I select a Codex project's `.codex/config.toml` or `.codex/hooks.json` with a command hook with `--config` and name the project with `--workspace`, so the checked-out branch supplies it; [I52](../incidents.md#i52-unattended-goal-loop-used-most-of-a-days-usage) when a Claude Code command hook can keep Claude, a subagent or a teammate working
+- Incidents: [I13](../incidents.md#i13-repository-settings-run-commands-on-collaborators-machines), [I14](../incidents.md#i14-readme-injection-bypassed-a-command-allowlist), [I19](../incidents.md#i19-worm-persisted-through-agent-startup-hooks), [I33](../incidents.md#i33-intruders-changed-claude-code-project-settings-to-download-a-backdoor); [I69](../incidents.md#i69-worm-planted-agent-startup-hooks-in-owners-repositories) when discovery outside a hosted session finds a Claude Code command hook in a project's settings with hooks on, or when I select a Codex project's `.codex/config.toml` or `.codex/hooks.json` with a command hook with `--config` and name the project with `--workspace`, so the checked-out branch supplies it; [I52](../incidents.md#i52-unattended-goal-loop-used-most-of-a-days-usage) when a Claude Code command hook can keep Claude, a subagent or a teammate working; [hook-2a578a](../incidents/hook-2a578a.md) when a Claude Code `PreToolUse` command hook can return a permission decision in auto mode
 - Citations support: the note that a Claude Code pre-tool hook with an `Edit` `if` rule may skip `Write` rests on [anthropics/claude-code#116910](https://github.com/anthropics/claude-code/issues/116910), item 1 (Claude Code 2.1.346; reported, not verified), with [our reply there](https://github.com/anthropics/claude-code/issues/116910#issuecomment-7753165561). See the `Edit` `if` rule row in the [Claude Code meanings](../harnesses/claude-code.md). See the Project hooks after a checkout row there and [Codex project hooks after a checkout](../harnesses/codex.md#codex-project-hooks-after-a-checkout). The hook events that can keep work going are `Stop`, `SubagentStop` and `TeammateIdle`. The unattended loop in I52 came from `/goal`. Monitor command coverage: see Claude Code's [matcher table](https://code.claude.com/docs/en/hooks.md#match-monitor-commands), [Monitor tool](https://code.claude.com/docs/en/tools-reference.md#monitor-tool), and [permission rules and modes](https://code.claude.com/docs/en/permissions.md). A user reported a rewrite being ignored in [anthropics/claude-code#117912](https://github.com/anthropics/claude-code/issues/117912), cataloged as [incident monitor-b42a1d](../incidents/monitor-b42a1d.md). For file hooks missing Bash writes, stay-safe checks for a configured sandbox write block without checking which folder the hook guards. See [anthropics/claude-code#118155](https://github.com/anthropics/claude-code/issues/118155), incident [hook-279b84](../incidents/hook-279b84.md) and [I59](../incidents.md#i59-agent-wrote-a-hook-guarded-file-through-bash). A user reported copying settings that pointed at absent hook scripts in [anthropics/claude-code#118229](https://github.com/anthropics/claude-code/issues/118229).
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+configured_program+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+configured_program)
@@ -379,6 +445,13 @@ The finding describes the mode set in the scanned file. The active session's per
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+mcp_read_only_warning+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+mcp_read_only_warning)
 
+## mcp_package_advisory
+
+- Settings: [Codex MCP package findings](../harnesses/codex.md#mcp-package-findings) and [local MCP package advisory input](usage.md#check-local-mcp-package-advisories)
+- Incidents: The finding cites the source in the selected advisory.
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+mcp_package_advisory+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+mcp_package_advisory)
+
 ## destructive_tools
 
 - Settings: [Codex meanings](../harnesses/codex.md) rows `apps._default.destructive_enabled`, `apps._default.enabled`, `apps.*.default_tools_enabled`, `apps._default.default_tools_enabled`, `apps.*.default_tools_approval_mode`, `apps.*.enabled_tools`, `apps.*.tools.*.enabled`, `apps.*.destructive_enabled`, `apps.*.links`, `apps.*.approvals_reviewer`
@@ -396,7 +469,7 @@ The finding describes the mode set in the scanned file. The active session's per
 ## network_access
 
 - Settings: [Codex meanings](../harnesses/codex.md) rows `sandbox_workspace_write.network_access`
-- Incidents: [I15](../incidents.md#i15-prompt-injection-through-github-issues), [I21](../incidents.md#i21-issue-content-steered-an-agent-toward-workflow-secrets); [I52](../incidents.md#i52-unattended-goal-loop-used-most-of-a-days-usage) when a Claude Code HTTP hook can keep Claude, a subagent or a teammate working; [I16](../incidents.md#i16-sandbox-escape-through-the-docker-socket) when the Codex workspace-write sandbox allows network access
+- Incidents: [I15](../incidents.md#i15-prompt-injection-through-github-issues), [I21](../incidents.md#i21-issue-content-steered-an-agent-toward-workflow-secrets); [I52](../incidents.md#i52-unattended-goal-loop-used-most-of-a-days-usage) when a Claude Code HTTP hook can keep Claude, a subagent or a teammate working; [I16](../incidents.md#i16-sandbox-escape-through-the-docker-socket) when the Codex workspace-write sandbox allows network access; [hook-2a578a](../incidents/hook-2a578a.md) when a Claude Code `PreToolUse` HTTP hook can return a permission decision in auto mode
 - Citations support: [I15](../incidents.md#i15-prompt-injection-through-github-issues) shows injected instructions arriving in GitHub issues, and [I21](../incidents.md#i21-issue-content-steered-an-agent-toward-workflow-secrets) shows such instructions reaching workflow secrets. A network channel is how data like that could be sent out. For Codex, this rule reports `sandbox_workspace_write.network_access` only. Full access is reported by [`unrestricted_filesystem`](#unrestricted_filesystem), not by a separate network finding. The HTTP hook events that can keep work going are `Stop`, `SubagentStop` and `TeammateIdle`. The unattended loop in I52 came from `/goal`. Pillar Security showed that commands on a Mac could reach Docker Desktop, which runs outside the sandbox.
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+network_access+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+network_access)

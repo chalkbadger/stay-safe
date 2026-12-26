@@ -1,4 +1,5 @@
 import json
+import re
 
 from stay_safe.claude_report import inspect
 from stay_safe import report as codex
@@ -34,6 +35,94 @@ class EnvCredentials(ConfigCase):
         text = render(report, "markdown")
         return any(gap.endswith(ENV_GAP) for gap in report["inspection_gaps"]) or ENV_ITEM in text
 
+    # Why: #1495, #1437
+    def test_env_storage_warning_and_advice_in_shareable_reports(self):
+        cases = (({"ANTHROPIC_API_KEY": SECRETS["ANTHROPIC_API_KEY"]}, False),
+                 ({"ANTHROPIC_API_KEY": SECRETS["ANTHROPIC_API_KEY"]}, True),
+                 ({"DATABASE_URL": SECRETS["DATABASE_URL"]}, True),
+                 ({"GH_TOKEN": "fixture-github-value", "OPENAI_API_KEY": "fixture-openai-value"}, True))
+        for credentials, scrub in cases:
+            with self.subTest(names=tuple(credentials), scrub=scrub):
+                env = dict(credentials)
+                if scrub:
+                    env["CLAUDE_CODE_SUBPROCESS_ENV_SCRUB"] = "1"
+                settings = {**QUIET, "env": env}
+                path = self.config(json.dumps(settings), "settings.json")
+                home = agent_home(self.root)
+                args = ("--agent", "claude", "--config", str(path))
+                options = {"cwd": self.root, "STAY_SAFE_TEST_NO_NETWORK": "1"}
+                names = " and ".join(f"`{name}`" for name in credentials)
+                storage = f"Claude can expose {names} by reading this settings file"
+                for output in ("markdown", "json", "sarif"):
+                    with self.subTest(output=output):
+                        run = run_home(home, *args, "--format", output, **options)
+                        self.assertFalse(any(value in run.stdout or value in run.stderr for value in credentials.values()),
+                                         "Report disclosed an env value")
+                        self.assertEqual(run.returncode, 0)
+                        self.assertTrue(all(part in run.stdout for part in (
+                            storage, "settings-1", "plain text",
+                        )), "Report omitted the named file-storage warning")
+                findings = self.found(inspect([path]))
+                self.assertEqual(len(findings), 1, "Expected one credential finding for the settings file")
+                risk, = findings
+                removal = re.match(r"Remove (.+?) from `([^`]+)`\.", risk["advice"])
+                self.assertIsNotNone(removal, "Advice should start with the settings edit")
+                names_to_remove, section_name = removal.groups()
+                for name in re.findall(r"`([^`]+)`", names_to_remove):
+                    del settings[section_name][name]
+                self.assertIn("only to the program that needs it", risk["advice"])
+                self.assertNotIn("apiKeyHelper", risk["advice"])
+                self.assertNotIn("CLAUDE_CODE_SUBPROCESS_ENV_SCRUB", risk["advice"])
+                self.config(json.dumps(settings), path.name)
+                after = run_home(home, *args, "--format", "json", **options)
+                self.assertFalse(any(value in after.stdout or value in after.stderr for value in credentials.values()),
+                                 "Rescan disclosed an env value")
+                self.assertEqual(after.returncode, 0)
+                report = json.loads(after.stdout)
+                self.assertEqual(report["risks"], [])
+                self.assertNotIn("settings-1:apiKeyHelper", [entry["id"] for entry in report["catalog"]])
+
+    # Why: #1437
+    def test_scrubbed_keys_are_not_reported_as_reaching_commands(self):
+        for name in ("ANTHROPIC_API_KEY", "AWS_SECRET_ACCESS_KEY"):
+            with self.subTest(name=name):
+                report = self.scan({name: "inert-fixture", "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": "1"})
+                risk, = self.found(report)
+                storage = (f"Claude can expose `{name}` by reading this settings file, "
+                           "where `env` stores it in plain text.")
+                scrub = ("`CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` is on in this `env`. It removes credentials it recognizes "
+                         "by name or by the shape of their value from Bash commands, hooks and stdio MCP servers, "
+                         f"and leaves GitHub tokens and proxy settings in place. It removes `{name}` from those subprocesses.")
+                with self.subTest(output="finding"):
+                    self.assertEqual(risk["explanation"], f"{storage} {scrub}")
+                with self.subTest(output="markdown"):
+                    markdown = with_claude_finding_titles(render(report, "markdown"))
+                    finding = markdown.partition("\n### Claude Code finding 1\n\n")[2]
+                    self.assertEqual(finding.split("\n\n", 1)[0], f"**{storage}** {scrub}")
+
+    # Why: #1437, #1440
+    def test_env_storage_warning_survives_when_command_inheritance_is_uncertain(self):
+        for scrub, command in ((False, "Every command Claude runs"),
+                               (True, "`CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` is on")):
+            with self.subTest(scrub=scrub):
+                env = {"GH_TOKEN": "offline-fixture-token"}
+                if scrub:
+                    env["CLAUDE_CODE_SUBPROCESS_ENV_SCRUB"] = "1"
+                settings = {**QUIET, "env": env, "sandbox": {"network": {"httpProxyPort": None}}}
+                path = self.config(json.dumps(settings), "settings.json")
+                report = inspect([path])
+                risk, = self.found(report)
+                self.assertIn("by reading this settings file", risk["explanation"])
+                self.assertIn(f"If Claude Code loads this file, {command[0].lower()}{command[1:]}", risk["explanation"])
+                if scrub:
+                    self.assertIn("leaves `GH_TOKEN` in place, so commands still get it", risk["explanation"])
+                self.assertEqual(render(report, "markdown").count("Claude Code may not load this settings file."), 1)
+                del settings["sandbox"]
+                self.config(json.dumps(settings), path.name)
+                repaired, = self.found(inspect([path]))
+                self.assertIn(command, repaired["explanation"])
+                self.assertNotIn("If Claude Code loads this file", repaired["explanation"])
+
     # Why: #998
     def test_anthropic_auth_token_warns_in_all_formats_without_its_value(self):
         token = "gateway-token-value-to-withhold"
@@ -56,9 +145,9 @@ class EnvCredentials(ConfigCase):
         findings = self.found(self.scan({"ANTHROPIC_AUTH_TOKEN": "fixture", "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": "1"}))
         self.assertEqual(len(findings), 1, "Auth token finding is missing with scrub on")
         risk, = findings
-        self.assertIn("removes `ANTHROPIC_AUTH_TOKEN` only when it recognizes it", risk["advice"])
+        self.assertIn("removes `ANTHROPIC_AUTH_TOKEN` only when it recognizes it", risk["explanation"])
 
-    # Why: #726
+    # Why: #1495, #726
     def test_credential_names_in_env_warn_in_all_five_formats_without_their_values(self):
         for env, names in (({"ANTHROPIC_API_KEY": SECRETS["ANTHROPIC_API_KEY"]}, ["ANTHROPIC_API_KEY"]),
                            ({"DATABASE_URL": SECRETS["DATABASE_URL"]}, ["DATABASE_URL"]),
@@ -72,7 +161,7 @@ class EnvCredentials(ConfigCase):
                     self.assertIn(f"`{name}`", risk["explanation"])
                 for words in ("every command claude runs", "every program it starts", "without asking"):
                     self.assertIn(words, risk["explanation"].lower())
-                for words in ("remove", "`env`", "`CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`", "`1`"):
+                for words in ("Remove", "`env`", "only to the program that needs it"):
                     self.assertIn(words, risk["advice"])
                 for output in FORMATS:
                     with self.subTest(output=output):
@@ -114,7 +203,7 @@ class EnvCredentials(ConfigCase):
                 self.assertFalse(self.env_unchecked(report))
                 self.assertNotIn("not evaluated: env", render(report, "markdown"))
 
-    # Why: #726
+    # Why: #1495, #726
     def test_scrub_on_says_what_it_removes_and_leaves(self):
         report = self.scan({**SECRETS, "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": "1"})
         risk, = self.found(report)
@@ -125,10 +214,14 @@ class EnvCredentials(ConfigCase):
         for output in ("markdown", "plain", "html", "json"):
             with self.subTest(output=output):
                 self.assertIn("proxy settings", render(report, output))
-        off = self.found(self.scan({**SECRETS, "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": "0"}))[0]
+        off, = self.found(self.scan(SECRETS))
+        self.assertEqual(risk["advice"], off["advice"])
+        self.assertNotIn("CLAUDE_CODE_SUBPROCESS_ENV_SCRUB", risk["advice"])
+        disabled, = self.found(self.scan({**SECRETS, "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": "0"}))
+        self.assertEqual(disabled["advice"], off["advice"])
         self.assertNotIn("is on", off["explanation"] + " " + off["advice"])
         self.assertNotIn("proxy settings", off["explanation"])
-        self.assertNotIn("ANTHROPIC_API_KEY", risk["explanation"])
+        self.assertIn("removes `ANTHROPIC_API_KEY` from those subprocesses", risk["explanation"])
 
     # Why: #726
     def test_my_story_moving_the_key_out_clears_the_warning(self):
@@ -141,34 +234,40 @@ class EnvCredentials(ConfigCase):
         after = run_home(home, "--agent", "claude", "--format", "json", cwd=self.root)
         self.assertEqual((after.returncode, json.loads(after.stdout)["risks"]), (0, []))
 
-    # Why: #726
+    # Why: #1495, #726
     def test_github_tokens_reach_commands_with_the_scrub_on_or_off(self):
         off, = self.found(self.scan({"GH_TOKEN": "ghp_x"}))
         self.assertNotIn("CLAUDE_CODE_SUBPROCESS_ENV_SCRUB", off["advice"])
-        self.assertIn("remove it from `env`", off["advice"])
+        self.assertIn("Remove `GH_TOKEN` from `env`.", off["advice"])
         self.assertNotIn("each", off["advice"])
         lead, = [line for line in with_claude_finding_titles(render(self.scan({"GH_TOKEN": "ghp_x"}), "markdown")).splitlines()
-                 if line.startswith("**Every command")]
+                 if line.startswith("**Claude can expose `GH_TOKEN`")]
         for words in ("pays", "database"):
             self.assertNotIn(words, lead)
         on, = self.found(self.scan({"GH_TOKEN": "ghp_x", "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": "1"}))
-        self.assertIn("every command claude runs", on["explanation"].lower())
+        self.assertIn("leaves `GH_TOKEN` in place, so commands still get it", on["explanation"])
         self.assertNotIn("unless", on["explanation"])
-        self.assertIn("leaves `GH_TOKEN` in place, so commands still get it", on["advice"])
         mixed, = self.found(self.scan({"GITHUB_TOKEN": "a", "OPENAI_API_KEY": "b"}))
-        self.assertIn("`CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` to `1`", mixed["advice"])
-        self.assertIn("leaves `GITHUB_TOKEN` in place", mixed["advice"])
+        self.assertIn("Remove `GITHUB_TOKEN` and `OPENAI_API_KEY` from `env`.", mixed["advice"])
+        self.assertNotIn("CLAUDE_CODE_SUBPROCESS_ENV_SCRUB", mixed["advice"])
+        mixed_on, = self.found(self.scan({"GITHUB_TOKEN": "a", "OPENAI_API_KEY": "b",
+                                         "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": "1"}))
+        self.assertIn("leaves `GITHUB_TOKEN` in place, so commands still get it", mixed_on["explanation"])
+        self.assertEqual(mixed_on["advice"], mixed["advice"])
 
     # Why: #726
-    def test_with_the_scrub_on_anthropic_api_key_is_left_out(self):
+    def test_with_the_scrub_on_anthropic_api_key_is_removed_from_subprocesses(self):
         alone = self.scan({"ANTHROPIC_API_KEY": "a", "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": "1"})
-        self.assertEqual(self.found(alone), [])
+        risk, = self.found(alone)
+        self.assertIn("removes `ANTHROPIC_API_KEY` from those subprocesses", risk["explanation"])
+        self.assertNotIn("commands still get", risk["explanation"])
         self.assertFalse(self.env_unchecked(alone))
         risk, = self.found(self.scan({"ANTHROPIC_API_KEY": "a", "OPENAI_API_KEY": "b",
                                       "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": "1"}))
-        self.assertNotIn("ANTHROPIC_API_KEY", risk["explanation"] + risk["advice"])
+        self.assertIn("removes `ANTHROPIC_API_KEY` from those subprocesses", risk["explanation"])
+        self.assertNotIn("removes `ANTHROPIC_API_KEY` only when", risk["explanation"])
         self.assertIn("`OPENAI_API_KEY`", risk["explanation"])
-        self.assertIn("removes `OPENAI_API_KEY` only when it recognizes it", risk["advice"])
+        self.assertIn("removes `OPENAI_API_KEY` only when it recognizes it", risk["explanation"])
 
     def test_gemini_and_aws_key_names_in_env_warn_and_take_env_off_not_checked(self):
         for name in ("GEMINI_API_KEY", "GOOGLE_API_KEY", "AWS_SECRET_ACCESS_KEY"):
@@ -183,13 +282,16 @@ class EnvCredentials(ConfigCase):
                 self.assertFalse(self.env_unchecked(report))
                 self.assertNotIn("private-key-value", render(report, "markdown"))
 
-    def test_with_the_scrub_on_aws_secret_access_key_is_left_out(self):
+    def test_with_the_scrub_on_aws_secret_access_key_is_removed_from_subprocesses(self):
         alone = self.scan({"AWS_SECRET_ACCESS_KEY": "a", "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": "1"})
-        self.assertEqual(self.found(alone), [])
+        risk, = self.found(alone)
+        self.assertIn("removes `AWS_SECRET_ACCESS_KEY` from those subprocesses", risk["explanation"])
+        self.assertNotIn("commands still get", risk["explanation"])
         self.assertFalse(self.env_unchecked(alone))
         risk, = self.found(self.scan({"AWS_SECRET_ACCESS_KEY": "a", "OPENAI_API_KEY": "b",
                                       "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": "1"}))
-        self.assertNotIn("AWS_SECRET_ACCESS_KEY", risk["explanation"] + risk["advice"])
+        self.assertIn("removes `AWS_SECRET_ACCESS_KEY` from those subprocesses", risk["explanation"])
+        self.assertNotIn("removes `AWS_SECRET_ACCESS_KEY` only when", risk["explanation"])
         self.assertIn("`OPENAI_API_KEY`", risk["explanation"])
 
     def test_with_the_scrub_on_gemini_names_are_removed_only_when_recognized(self):
@@ -200,8 +302,7 @@ class EnvCredentials(ConfigCase):
                 self.assertEqual(len(found), 1)
                 risk = found[0]
                 self.assertIn(f"`{name}`", risk["explanation"])
-                self.assertIn("unless its credential scrub recognizes it", risk["explanation"])
-                self.assertIn(f"removes `{name}` only when it recognizes it", risk["advice"])
+                self.assertIn(f"removes `{name}` only when it recognizes it", risk["explanation"])
                 self.assertFalse(self.env_unchecked(report))
 
     def test_other_names_get_their_own_env_item_that_names_none_of_them(self):
@@ -240,15 +341,14 @@ class EnvCredentials(ConfigCase):
                     self.assertIn(f"`{name}`", risk["explanation"])
                 self.assertFalse(self.env_unchecked(report))
 
-    def test_the_scrub_leaves_out_only_exactly_named_keys_and_its_switch_matches_exactly(self):
+    def test_the_scrub_classifies_names_and_its_switch_by_exact_spelling(self):
         found = self.found(self.scan({"anthropic_api_key": "a", "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": "1"}))
         self.assertEqual(len(found), 1)
         risk = found[0]
         self.assertIn("`anthropic_api_key`", risk["explanation"])
-        self.assertIn("unless its credential scrub recognizes it", risk["explanation"])
-        self.assertIn("removes `anthropic_api_key` only when it recognizes it", risk["advice"])
+        self.assertIn("removes `anthropic_api_key` only when it recognizes it", risk["explanation"])
         kept, = self.found(self.scan({"gh_token": "a", "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": "1"}))
-        self.assertIn("unless its credential scrub recognizes it", kept["explanation"])
+        self.assertIn("removes `gh_token` only when it recognizes it", kept["explanation"])
         lower = self.scan({"DATABASE_URL": "a", "claude_code_subprocess_env_scrub": "1"})
         off, = self.found(lower)
         self.assertNotIn("is on", off["explanation"] + " " + off["advice"])

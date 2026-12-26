@@ -1,3 +1,4 @@
+from codecs import BOM_UTF16_BE, BOM_UTF16_LE
 import json
 import os
 import re
@@ -51,6 +52,9 @@ OTHER_TEXT = (
 )
 SCOPE = "What the Claude Code report can't see"
 NOT_CHECKED = "Claude Code not checked"
+UTF16_REPORT = "https://github.com/anthropics/claude-code/issues/120346"
+UTF16_ADVICE = (f"Claude Code may miss instructions in UTF-16 files [according to this report]({UTF16_REPORT}), "
+                "so save this file as UTF-8.")
 
 
 class PushInstructions(ConfigCase):
@@ -326,6 +330,49 @@ class PushInstructions(ConfigCase):
         self.assertNotIn(str(outside), text)
         self.assertNotIn(NOTE, text)
 
+    # Why: #1438
+    def test_utf16_instruction_gap_advises_saving_as_utf8_and_clears_after_resaving(self):
+        home = agent_home(self.root, claude=json.dumps(DEFAULT))
+        original = "Never run git push."
+        path = self.root / "CLAUDE.md"
+        for encoding, bom in (("utf-16-le", BOM_UTF16_LE), ("utf-16-be", BOM_UTF16_BE)):
+            with self.subTest(encoding=encoding):
+                path.write_bytes(bom + original.encode(encoding))
+                run = run_home(home, "--agent", "claude", cwd=self.root)
+                self.assertEqual(run.returncode, 2, run.stderr)
+                notes = section(run.stdout, NOT_CHECKED)
+                self.assertIn("**Not checked: `CLAUDE.md`.** It should be a regular UTF-8 file", notes)
+                self.assertNotIn("asks Claude not to push", run.stdout)
+                self.assertIn(UTF16_ADVICE, notes)
+                path.write_text(original, encoding="utf-8")
+                rescan = run_home(home, "--agent", "claude", cwd=self.root)
+                self.assertEqual((rescan.returncode, rescan.stderr), (0, ""))
+                self.assertIn("`CLAUDE.md` asks Claude not to push", rescan.stdout)
+                self.assertNotIn("**Not checked: `CLAUDE.md`.**", rescan.stdout)
+                self.assertNotIn(UTF16_REPORT, rescan.stdout)
+
+    # Why: #1438
+    def test_invalid_utf8_without_a_utf16_mark_keeps_the_ordinary_gap(self):
+        home = agent_home(self.root, claude=json.dumps(DEFAULT))
+        (self.root / "CLAUDE.md").write_bytes(b"Never run git push.\xff\xfe")
+        run = run_home(home, "--agent", "claude", cwd=self.root)
+        self.assertEqual(run.returncode, 2, run.stderr)
+        notes = section(run.stdout, NOT_CHECKED)
+        self.assertIn("**Not checked: `CLAUDE.md`.** It should be a regular UTF-8 file", notes)
+        self.assertIn("Read this instruction file yourself.", notes)
+        self.assertNotIn(UTF16_REPORT, run.stdout)
+
+    # Why: #1438
+    def test_utf16_instruction_import_gap_gives_the_same_attributed_advice(self):
+        home = agent_home(self.root, claude=json.dumps(DEFAULT))
+        self.write("CLAUDE.md", "@extra.md")
+        (self.root / "extra.md").write_bytes(BOM_UTF16_LE + b"T\x00e\x00x\x00t\x00")
+        run = run_home(home, "--agent", "claude", cwd=self.root)
+        self.assertEqual(run.returncode, 2, run.stderr)
+        notes = section(run.stdout, NOT_CHECKED)
+        self.assertIn("An import from this project referenced through line 1 of `CLAUDE.md`", notes)
+        self.assertIn(UTF16_ADVICE, notes)
+
     # Why: #622
     def test_a_linked_claude_folder_is_not_followed(self):
         linked = self.root / "linked"
@@ -365,3 +412,22 @@ class PushInstructions(ConfigCase):
                 self.write("CLAUDE.md", text)
                 risk, = self.found(self.scan()[0])
                 self.assertIn("asks Claude not to push", risk["explanation"])
+
+    # Why: #1497
+    def test_two_utf16_instruction_gaps_share_one_attributed_repair_in_markdown(self):
+        home = agent_home(self.root, claude=json.dumps(DEFAULT))
+        for name in ("CLAUDE.md", "CLAUDE.local.md"):
+            (self.root / name).write_bytes(BOM_UTF16_LE + "Example instruction.\n".encode("utf-16-le"))
+        run = run_home(home, "--agent", "claude", cwd=self.root)
+        self.assertEqual(run.returncode, 2, run.stderr)
+        notes = section(run.stdout, NOT_CHECKED)
+        self.assertEqual(notes.count(UTF16_REPORT), 1)
+        self.assertIn("save these files as UTF-8", notes)
+        for name in ("CLAUDE.md", "CLAUDE.local.md"):
+            self.assertIn(f"**Not checked: `{name}`.** It should be a regular UTF-8 file of at most 1 MiB", notes)
+        self.assertEqual(notes.count("without a symbolic link"), 2)
+        for fmt in ("json", "sarif"):
+            exported = run_home(home, "--agent", "claude", "--format", fmt, cwd=self.root)
+            self.assertEqual(exported.returncode, 2, exported.stderr)
+            for name in ("CLAUDE.md", "CLAUDE.local.md"):
+                self.assertRegex(exported.stdout, rf"{re.escape(name)}[^\n]+{re.escape(UTF16_REPORT)}")

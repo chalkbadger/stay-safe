@@ -6,7 +6,8 @@ from pathlib import Path
 import fastjsonschema
 from fastjsonschema.draft06 import CodeGeneratorDraft06
 
-from tests.support import COPY_REVISION, closing_line, SEEDED, SEEDS, ConfigCase, copy_checkout, run_checkout
+from tests.support import (COPY_REVISION, closing_line, SEEDED, SEEDS, ConfigCase, copy_checkout,
+                           run_checkout, hang_guard)
 
 
 def prompt_hook(command):
@@ -165,7 +166,7 @@ class SarifTests(ConfigCase):
         path.write_text(QUIET.replace("on-request", "never"))
         for args in (("init", "-q"), ("add", "--", path.name),
                      ("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "Fixture")):
-            subprocess.run(["git", *args], cwd=project, check=True, timeout=10)
+            subprocess.run(["git", *args], cwd=project, check=True, timeout=hang_guard())
         document = self.export("--config", path.name, status=0, cwd=project)
         run, = document["runs"]
         expected = [("commands_without_prompts", "approval_policy"),

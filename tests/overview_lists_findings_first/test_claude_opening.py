@@ -13,6 +13,11 @@ READ_LINE = "Unsandboxed Bash commands can read your credentials and change or d
 AUTO = {"permissions": {"defaultMode": "auto", "allow": ["Bash(npm test:*)"]}}
 
 
+def detail_titles(markdown):
+    return {int(number): title for number, title in
+            re.findall(r"(?m)^### Claude Code finding (\d+)\n\n\*\*(.+?)\*\*(?: |$)", markdown)}
+
+
 class ClaudeOpeningTests(ConfigCase):
     def setUp(self):
         super().setUp()
@@ -35,8 +40,9 @@ class ClaudeOpeningTests(ConfigCase):
                 run = self.scan(settings)
                 self.assertEqual(run.returncode, 2 if settings else 0, run.stderr)
                 opening = section(run.stdout, ABILITIES.removeprefix("## "))
-                titles = {int(number): title for number, title in
-                          re.findall(r"(?m)^(\d+)\. \[(.*)\]\(#claude-code-finding-\1\)$", opening)}
+                titles = detail_titles(run.stdout)
+                self.assertEqual([int(n) for n in re.findall(r"(?m)^(\d+)\. \[.*\]\(#claude-code-finding-\1\)$", opening)],
+                                 list(titles))
                 details = without_rule_links(section(run.stdout, "Claude Code findings"))
                 by_rule = {rule: int(number) for number, rule in re.findall(
                     r"(?ms)^### Claude Code finding (\d+)\n(?:(?!^### ).)*?^\*Rule `([a-z_]+)`", details)}
@@ -65,7 +71,7 @@ class ClaudeOpeningTests(ConfigCase):
                 else:
                     self.assertNotIn("auto mode", " ".join(lines[:5]))
                     self.assertIn("in built-in auto mode", lines[5])
-                    self.assertEqual(opening.count("built-in auto mode"), 1)
+                    self.assertEqual(" ".join(lines).count("built-in auto mode"), 1)
                 self.assertIn("even with the sandbox on", run.stdout)
 
     # Why: #1271, #1329
@@ -75,9 +81,11 @@ class ClaudeOpeningTests(ConfigCase):
         opening = section(run.stdout, ABILITIES.removeprefix("## "))
         self.assertRegex(opening, r"`settings-1` selects auto mode[^.]+\. Findings 3, 5, 7, 9, 11 and 13 depend")
         self.assertRegex(opening, r"In auto mode with `settings-2`[^.]+\. Findings 4, 6, 8, 10 and 12 depend")
-        self.assertRegex(opening, r"12\. \[[^\n]+in built-in auto mode\.\]\(#claude-code-finding-12\)")
-        self.assertIn(f"1. [{READ_LINE}](#claude-code-finding-1)", opening)
-        self.assertIn(f"2. [{READ_LINE}](#claude-code-finding-2)", opening)
+        self.assertIn("12. [Rewrite global instructions](#claude-code-finding-12)", opening)
+        self.assertTrue(detail_titles(run.stdout)[12].endswith("in built-in auto mode."))
+        for number in (1, 2):
+            self.assertIn(f"{number}. [Read credentials and change files](#claude-code-finding-{number})", opening)
+            self.assertEqual(detail_titles(run.stdout)[number], READ_LINE)
         self.assertRegex(opening, r"14\. \[[^\n]*starts with `npm`[^\n]*\]\(#claude-code-finding-14\)")
 
     # Why: #1287
@@ -91,8 +99,10 @@ class ClaudeOpeningTests(ConfigCase):
                       "Findings 4, 5, 6, 7, 9 and 10 depend on that mode.", opening)
         self.assertEqual(opening.count("bypassPermissions"), 1)
         self.assertEqual(opening.count("auto mode"), 1)
-        self.assertIn("1. [Claude can skip permission prompts.](#claude-code-finding-1)", opening)
-        self.assertIn("8. [Claude can rewrite `~/.claude/CLAUDE.md` without asking.](#claude-code-finding-8)", opening)
+        self.assertIn("1. [Skip permission prompts](#claude-code-finding-1)", opening)
+        self.assertIn("8. [Rewrite global instructions](#claude-code-finding-8)", opening)
+        self.assertEqual(detail_titles(run.stdout)[1], "Claude can skip permission prompts.")
+        self.assertEqual(detail_titles(run.stdout)[8], "Claude can rewrite `~/.claude/CLAUDE.md` without asking.")
 
     # Why: #1287
     def test_two_bypass_files_list_only_their_own_mode_findings(self):
@@ -149,8 +159,11 @@ class ClaudeOpeningTests(ConfigCase):
         titles = re.findall(r"(?m)^(\d+)\. \[(.+)\]\(#claude-code-finding-(\d+)\)$", top)
         self.assertEqual([(number, target) for number, _, target in titles],
                          [(number, number) for number in numbers])
-        self.assertEqual(titles[0][1], READ_LINE)
-        for number, title, _ in titles:
+        self.assertEqual(detail_titles(markdown)[1], READ_LINE)
+        for number, label, _ in titles:
+            self.assertEqual(top.count(f"[{label}]"), 1)
+            title = detail_titles(markdown)[int(number)]
+            self.assertNotIn(title, top)
             self.assertEqual(markdown.count(title), 1)
             self.assertEqual(top.count(f"](#claude-code-finding-{number})"), 1)
         for detail in details[2::2]:
@@ -200,8 +213,10 @@ class ClaudeOpeningTests(ConfigCase):
         self.assertTrue(top.startswith("This file selects bypassPermissions, where Bash commands run without asking you. "
                                        "Findings 1 and 3 depend on that mode. The Bash sandbox is off.\n\n"))
         self.assertEqual(top.count("bypassPermissions"), 1)
-        self.assertIn("1. [Claude can skip permission prompts.](#claude-code-finding-1)", top)
-        self.assertIn("3. [Claude can rewrite `~/.claude/CLAUDE.md` without asking.](#claude-code-finding-3)", top)
+        self.assertIn("1. [Skip permission prompts](#claude-code-finding-1)", top)
+        self.assertIn("3. [Rewrite global instructions](#claude-code-finding-3)", top)
+        self.assertEqual(detail_titles(result.stdout)[1], "Claude can skip permission prompts.")
+        self.assertEqual(detail_titles(result.stdout)[3], "Claude can rewrite `~/.claude/CLAUDE.md` without asking.")
         details = section(result.stdout, "Claude Code findings")
         self.assertIn("From v2.1.257, project and project-local settings cannot enable bypassPermissions.", details)
         self.assertIn("When bypassPermissions applies, Bash commands that can run do so without asking you", details)
@@ -226,6 +241,8 @@ class ClaudeOpeningTests(ConfigCase):
         self.assertIn(">What Claude can do without asking you</h2>", page)
         self.assertIn(">What to change</h2>", page)
         self.assertEqual(page.count(READ_LINE), 1)
+        self.assertIn(f'<a href="#claude-code-finding-1">Read credentials and change files</a>', page)
+        self.assertIn(f"<strong>{READ_LINE}</strong>", page.split('id="claude-code-finding-1"')[1].split("<h3")[0])
         self.assertNotIn("<strong>Fix first</strong>", page)
         targets = Targets(page)
         for number in range(1, 9):

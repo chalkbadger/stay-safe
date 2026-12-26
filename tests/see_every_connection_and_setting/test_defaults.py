@@ -1,4 +1,4 @@
-from tests.support import without_rule_links
+from tests.support import without_rule_links, hang_guard
 """Default values are independently expected from the pinned Codex conversion:
 https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/config/src/shell_environment_policy.rs#L133-L169
 Selection and absence behavior are specified in stay-safe issue #7; notice wording in issue #42.
@@ -44,7 +44,8 @@ class DefaultConfigTests(ConfigCase):
         self.require_no_system_folder()
         expected_entry = {'id': 'config-1:shell_environment_policy', 'source': 'config-1',
                           'name': 'shell_environment_policy', 'kind': 'permission', 'observations': DEFAULTS}
-        revision = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True, timeout=10).strip()
+        revision = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True,
+                                           timeout=hang_guard()).strip()
         prefix = f'https://github.com/chalkbadger/stay-safe/blob/{revision}/'
         for format_name in ('markdown', 'json'):
             with self.subTest(format=format_name):
@@ -108,7 +109,7 @@ class DefaultConfigTests(ConfigCase):
                 self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
                 self.assertEqual(run.stdout.split("\n\n")[4], "No Codex config file found. Stay-safe checked the defaults.")
                 overview = run.stdout.split("\n## Findings (", 1)[0]
-                self.assertIn(f"[{title}](#finding-", overview)
+                self.assertIn("[Inherited environment variables](#finding-", overview)
                 self.assertIn(f"**{title}** For example, a command that receives `GITHUB_TOKEN`", section(run.stdout, "Findings"))
                 self.assertNotIn("could not read any configuration files", overview)
                 if with_rules:

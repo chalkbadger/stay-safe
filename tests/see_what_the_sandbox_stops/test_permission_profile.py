@@ -15,6 +15,7 @@ PROFILE_SELECTION = '`default_permissions = "credential-safe"`'
 PROFILE_WORKSPACE = '`extends = ":workspace"`'
 PROFILE_READ_ONLY = '`extends = ":read-only"`'
 PROFILE_DENIES = '`"~/.ssh" = "deny"` and `"~/.aws" = "deny"`'
+PROFILE_LINK = '[profile in Finding 1](#finding-1)'
 PROFILE_EDIT = ('*Change it:* near the top of the file, before any `[section]`, or ask Codex: "Edit `<config-1>` to use '
                 'the credential-safe profile above; show only what you change."')
 
@@ -28,6 +29,12 @@ class FullAccessProfileTests(ConfigCase):
 
     def finding(self, markdown, rule):
         return next(item for item in finding_items(markdown) if f"*Rule `{rule}` · " in item)
+
+    def assert_links_to_profile_advice(self, markdown, recommendation):
+        self.assertIn(PROFILE_LINK, recommendation)
+        recipe = self.finding(markdown, "unrestricted_filesystem")
+        for advice in (PROFILE_SELECTION, PROFILE_WORKSPACE, PROFILE_READ_ONLY, PROFILE_DENIES):
+            self.assertIn(advice, recipe)
 
     def test_the_full_access_profile_gets_the_sandbox_off_finding_naming_default_permissions(self):
         for extra, gaps, unchecked in [("", [], 0), ("[permissions.locked]\n", [PROFILE_GAP], 1)]:
@@ -108,7 +115,8 @@ class FullAccessProfileTests(ConfigCase):
         for profile, mode, gaps in cases:
             with self.subTest(profile=profile, mode=mode):
                 report = self.report('approval_policy = "on-request"\n' + profile + mode)
-                self.assertEqual(self.risks(report), [("environment_inheritance", "config-1:shell_environment_policy")])
+                self.assertEqual(self.risks(report), [("codex_ai_approval_reviewer", "config-1:approvals_reviewer"),
+                                                     ("environment_inheritance", "config-1:shell_environment_policy")])
                 self.assertEqual(report["inspection_gaps"], sorted(gaps))
 
     # Why: #788
@@ -128,7 +136,7 @@ class FullAccessProfileTests(ConfigCase):
     # Why: #788
     def test_the_ignored_read_only_mode_does_not_guide_advice_for_another_file(self):
         read_only = 'approval_policy = "on-request"\nsandbox_mode = "read-only"\n'
-        full_access = self.config(read_only.replace('"read-only"', '"danger-full-access"'), "full-access.toml")
+        full_access = self.config(read_only.replace('"read-only"', '"danger-full-access"'), "work.config.toml")
         for profile in (FULL, ""):
             with self.subTest(profile=profile):
                 first = self.config(read_only + profile)
@@ -137,6 +145,11 @@ class FullAccessProfileTests(ConfigCase):
                                       ("unrestricted_filesystem", "sandbox_mode")):
                     item, = [item for item in finding_items(markdown)
                              if f"*Rule `{rule}` · setting `config-2:{setting}`" in item]
+                    if rule == "unrestricted_filesystem":
+                        target = 4 if profile else 3
+                        self.assertIn(f"[Finding {target}](#finding-{target})", item)
+                        item = finding_items(markdown)[target - 1]
+                        self.assertIn("config-2:approval_policy", item)
                     if profile:
                         self.assertIn('*What to do:* Set `sandbox_mode = "workspace-write"`', item)
                         self.assertNotIn('as `config-1` does', item)
@@ -173,6 +186,7 @@ class FullAccessProfileTests(ConfigCase):
         server = '[mcp_servers.r]\nurl = "https://example.com"\n'
         on_request = self.report('approval_policy = "on-request"\n' + FULL)
         self.assertCountEqual(self.risks(on_request), [("commands_without_prompts", "config-1:approval_policy"),
+                                                       ("codex_ai_approval_reviewer", "config-1:approvals_reviewer"),
                                                   ("environment_inheritance", "config-1:shell_environment_policy"),
                                                   ("unrestricted_filesystem", "config-1:default_permissions")])
         markdown = render(on_request, "markdown")
@@ -185,8 +199,8 @@ class FullAccessProfileTests(ConfigCase):
         commands = self.finding(markdown, "commands_without_prompts")
         self.assertIn('With `default_permissions = ":danger-full-access"`, ordinary commands can run without asking',
                       commands)
-        for advice in ('Keep `approval_policy = "on-request"`', PROFILE_SELECTION, PROFILE_WORKSPACE, PROFILE_DENIES):
-            self.assertIn(advice, commands)
+        self.assertIn('Keep `approval_policy = "on-request"`', commands)
+        self.assert_links_to_profile_advice(markdown, commands)
         self.assertNotIn("sandbox_mode", commands)
         never = self.report('approval_policy = "never"\n' + FULL + server)
         self.assertIn(("automatic_tools", "config-1:approval_policy"), self.risks(never))
@@ -198,15 +212,13 @@ class FullAccessProfileTests(ConfigCase):
         tools = self.finding(never_markdown, "automatic_tools")
         self.assertIn('`approval_policy = "never"` with `default_permissions = ":danger-full-access"`', tools)
         self.assertIn('without changing `default_permissions`', tools)
-        for advice in (PROFILE_SELECTION, PROFILE_WORKSPACE, PROFILE_DENIES):
-            self.assertIn(advice, tools)
+        self.assert_links_to_profile_advice(never_markdown, tools)
         self.assertNotIn("sandbox_mode", tools)
         with self.subTest(approval="never", item="commands_without_prompts"):
-            never_commands = self.finding(render(self.report('approval_policy = "never"\n' + FULL), "markdown"),
-                                          "commands_without_prompts")
+            never_only = render(self.report('approval_policy = "never"\n' + FULL), "markdown")
+            never_commands = self.finding(never_only, "commands_without_prompts")
             self.assertIn('`approval_policy = "on-request"`', never_commands)
-            for advice in (PROFILE_SELECTION, PROFILE_WORKSPACE, PROFILE_READ_ONLY, PROFILE_DENIES):
-                self.assertIn(advice, never_commands)
+            self.assert_links_to_profile_advice(never_only, never_commands)
             self.assertIn("*Check:* Look for `approval_policy` and `default_permissions`", never_commands)
             self.assertNotIn("sandbox_mode", never_commands)
         cached = self.report('approval_policy = "on-request"\n' + FULL + 'web_search = "cached"\n')

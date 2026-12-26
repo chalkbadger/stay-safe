@@ -1,14 +1,75 @@
 import json
 
-from tests.support import ConfigCase, run_home, section
+from tests.support import ConfigCase, agent_home, plugin_home, run_home, section
 
 
 SCOPE = "Outside Code Mode, Claude Code 2.1.295 or later applies these hook failure rules."
 SHARED_SCOPE = "Outside Code Mode, Claude Code 2.1.295 or later applies the `PreToolUse` hook failure rules in the findings."
 WINDOWS_EXCEPTION = "With `onFailure` unset, some Windows shell hooks block instead when Git Bash is missing."
+BYPASS_FAILURE = "Claude Code can run the call without asking you, because bypass mode is on."
+COMMAND_BYPASS_FAILURE = f"When this hook fails or times out, {BYPASS_FAILURE}"
+COMMAND_DEFAULT_FAILURE = "Claude Code usually continues to its normal permission checks when this hook fails or times out."
 
 
 class CommandHookFailure(ConfigCase):
+    # Why: #1478
+    def test_bypass_and_on_failure_determine_what_a_failed_pretool_hook_does(self):
+        command = {"type": "command", "command": "echo crashed >&2; exit 1"}
+        http = {"type": "http", "url": "https://example.invalid/check"}
+        bypass = {"defaultMode": "bypassPermissions"}
+        cases = (
+            (bypass, command, {}, COMMAND_BYPASS_FAILURE),
+            ({**bypass, "deny": ["Monitor"]}, command, {}, COMMAND_BYPASS_FAILURE),
+            ({**bypass, "ask": ["Bash(git push *)"]}, command, {}, COMMAND_BYPASS_FAILURE),
+            (bypass, http, {"onFailure": "continue"},
+             f"When this hook's service is down, returns an error, or is too slow, {BYPASS_FAILURE}"),
+            (bypass, command, {"onFailure": "block"},
+             "Claude Code blocks the matching call when this hook fails or times out."),
+            ({"defaultMode": "default"}, command, {}, COMMAND_DEFAULT_FAILURE),
+            ({"defaultMode": "auto"}, command, {}, COMMAND_DEFAULT_FAILURE),
+            ({"defaultMode": "default", "allow": ["Bash"]}, command, {}, COMMAND_DEFAULT_FAILURE),
+            ({"defaultMode": "default"}, http, {},
+             "When this hook's service is down, returns an error, or is too slow, the call goes ahead to your normal permission checks."),
+        )
+        for permissions, hook, policy, expected in cases:
+            with self.subTest(permissions=permissions, kind=hook["type"], policy=policy):
+                home = agent_home(self.root)
+                settings = home / ".claude"
+                settings.mkdir(exist_ok=True)
+                (settings / "settings.json").write_text(json.dumps({
+                    "permissions": permissions, "skipDangerousModePermissionPrompt": True,
+                    "hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{**hook, **policy}]}]},
+                }), encoding="utf-8")
+                folder = self.root / "project"
+                folder.mkdir(exist_ok=True)
+                run = run_home(home, cwd=folder, STAY_SAFE_TEST_NO_NETWORK="1")
+                self.assertEqual(run.returncode, 2 if permissions["defaultMode"] == "auto" else 0, run.stderr)
+                findings = section(run.stdout, "Claude Code findings")
+                entry, = [part for part in findings.split("\n\n") if part.startswith("**Hook 1 can run before Claude uses a tool.**")]
+                self.assertIn(expected, entry)
+                explains_bypass = permissions["defaultMode"] == "bypassPermissions" and policy.get("onFailure") != "block"
+                self.assertEqual(BYPASS_FAILURE in entry, explains_bypass)
+                if explains_bypass:
+                    self.assertNotIn("normal permission checks", entry)
+                    self.assertIn('`"onFailure": "block"`', entry)
+
+    # Why: #1478
+    def test_a_cached_plugin_hook_explains_bypass_failure_and_keeps_its_plugin_advice(self):
+        settings = {"permissions": {"defaultMode": "bypassPermissions"}, "skipDangerousModePermissionPrompt": True}
+        hook = {"type": "command", "command": "echo crashed >&2; exit 1"}
+        home = plugin_home(self.root, settings, {"PreToolUse": [{"matcher": "Bash", "hooks": [hook]}]})
+        folder = self.root / "project"
+        folder.mkdir()
+        run = run_home(home, cwd=folder, STAY_SAFE_TEST_NO_NETWORK="1")
+        self.assertEqual(run.returncode, 2, run.stderr)
+        findings = section(run.stdout, "Claude Code findings")
+        entry, = [part for part in findings.split("\n\n") if part.startswith("**Hook 1 can run before Claude uses a tool.**")]
+        self.assertIn(COMMAND_BYPASS_FAILURE, entry)
+        self.assertNotIn("normal permission checks", entry)
+        self.assertIn("To turn it off, set", findings)
+        self.assertIn("under `enabledPlugins`", findings)
+        self.assertNotIn('`"onFailure": "block"`', section(run.stdout, "What to change"))
+
     def scan(self, handlers, event="PreToolUse", **other):
         path = self.config(json.dumps({"permissions": {"defaultMode": "default"}, **other,
                                        "hooks": {event: [{"hooks": [{"type": "command", "command": "private-guard",

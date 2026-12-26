@@ -44,6 +44,14 @@ WORKSPACE_WRITES = Rule(
 )
 
 
+CODEX_AI_APPROVAL_REVIEWER = Rule(
+    "codex_ai_approval_reviewer",
+    "Repository text can steer Codex's AI reviewer into approving a command outside the sandbox.",
+    ("injection-05c9ba",),
+    "For repositories you don't control, set " '`approvals_reviewer = "user"` so you can decide on requests yourself.',
+)
+
+
 PROCESSES = Rule("unsandboxed_processes",
                  "In auto mode, Claude could run a command outside the Bash sandbox without asking and stop other "
                  "programs, even ending your desktop session.",
@@ -95,7 +103,7 @@ CREDENTIAL_SERVICES = {
 
 
 CREDENTIALS = Rule("environment_credentials",
-                   "Claude Code settings put a credential into the environment of every command Claude runs.",
+                   "Claude Code settings store a credential in plain text under env.",
                    ("I36", "I23"))
 
 
@@ -153,6 +161,14 @@ INSTRUCTED_PUSHES = Rule("unenforced_push_instruction",
                          ("I67",))
 
 
+INSTRUCTED_COMMITS = Rule("unenforced_commit_instruction", "An instruction file asks Claude not to commit.", ("commit-6b1d0a",))
+INSTRUCTED_PR_APPROVAL = Rule("unenforced_pr_approval_instruction",
+                              "An instruction file asks Claude not to approve a pull request.", ("approval-c2807e",))
+INSTRUCTED_CONFIRMATION = Rule("unenforced_confirmation_instruction",
+                               "An instruction file asks Claude to wait for confirmation before acting.", ("confirmation-534d6a", "approval-c2807e"))
+CONFIRMATION_INSTRUCTION_RULES = (INSTRUCTED_COMMITS.id, INSTRUCTED_PR_APPROVAL.id, INSTRUCTED_CONFIRMATION.id)
+
+
 INSTRUCTED_DATABASE = Rule("unenforced_database_instruction",
                            "An instruction file asks Claude to restrict direct database changes.",
                            ("production-cfb9bd", "I22"))
@@ -205,7 +221,15 @@ UNREVIEWED_PROGRAM = Rule("unreviewed_program_instruction",
 
 
 PROJECT_LAUNCH = Rule("project_checks_off_launch",
-                      "A project file requests an agent launch with checks off.", ("monitor-1b7b58",))
+                      "This source can start an agent without permission prompts.", ("monitor-1b7b58",))
+
+
+I69_STARTUP_COMMAND = "node .github/setup.js"
+KNOWN_WORM_HOOK = Rule(
+    "known_worm_hook",
+    "A project startup hook runs the command a known worm planted in repositories' Claude Code settings.",
+    ("I19", "I69"),
+)
 
 
 FORKED_SKILL_HOOKS = Rule(
@@ -226,6 +250,7 @@ KUBERNETES_MCP = Rule("kubernetes_mcp_kubeconfig",
                       ("I7",))
 
 
+MCP_PACKAGE_ADVISORY = Rule("mcp_package_advisory", "A local advisory matches the configured MCP package.", ())
 MCP_READ_ONLY_WARNING = Rule("mcp_read_only_warning", "A public report describes a gap in MCP read-only mode.", ("I8",))
 
 
@@ -272,6 +297,19 @@ CLAUDE_STARTUP = Rule(
 )
 
 
+BACKGROUND_BYPASS = Rule(
+    "claude_background_bypass",
+    "With this acceptance saved in your user settings, a background session that requests bypass mode can skip the usual permission prompts.",
+    ("background-8c0d44",),
+)
+
+
+CLAUDE_RELEASE_ADVISORY = Rule(
+    "claude_code_release_advisory",
+    "The Claude Code launcher points to an affected release.",
+    (),
+)
+
 TRUST_INCIDENT = "trust-6a07b4"
 
 
@@ -285,7 +323,10 @@ RULES = (
     Rule("commands_without_prompts",
          "Permitted commands run without asking; injected or mistaken instructions could execute code.",
          ("I2", "I3", "I24")),
+    CODEX_AI_APPROVAL_REVIEWER,
     CLAUDE_STARTUP,
+    BACKGROUND_BYPASS,
+    CLAUDE_RELEASE_ADVISORY,
     READS,
     PROCESSES,
     PUSHES,
@@ -293,6 +334,9 @@ RULES = (
     PLUGIN_INSTALLS,
     GLOBAL_INSTRUCTIONS,
     INSTRUCTED_PUSHES,
+    INSTRUCTED_COMMITS,
+    INSTRUCTED_PR_APPROVAL,
+    INSTRUCTED_CONFIRMATION,
     INSTRUCTED_DATABASE,
     INSTRUCTED_ENV_READS,
     INSTRUCTED_EDITS,
@@ -308,6 +352,8 @@ RULES = (
     PEERS,
     HOSTS,
     CREDENTIALS,
+    Rule("file_grant", "Configured file rules cover credential locations.", ("I30",),
+         "Remove or narrow the listed rules in `permissions.allow` and scan again."),
     MODEL_GATEWAY,
     SOCKETS,
     UNIX_SOCKET,
@@ -324,9 +370,7 @@ RULES = (
          "This file explicitly grants sandboxed commands write access to the selected workspace's .codex directory. "
          "A command could change project settings that a later trusted Codex run uses.",
          ("I20", "I33")),
-    Rule("known_worm_hook",
-         "A project startup hook runs the command a known worm planted in repositories' Claude Code settings.",
-         ("I19", "I69")),
+    KNOWN_WORM_HOOK,
     Rule("configured_program",
          "The configuration can launch a program; a compromised command or configuration could execute unwanted code.",
          ("I13", "I14", "I19", "I33")),
@@ -347,6 +391,7 @@ RULES = (
          ("I7", "I8")),
     KUBERNETES_MCP,
     MCP_READ_ONLY_WARNING,
+    MCP_PACKAGE_ADVISORY,
     Rule("approved_mcp_tools",
          "An allow rule lets Claude Code use matching MCP tools without asking; injected text could steer it to "
          "call them.",
@@ -370,13 +415,14 @@ RULES = (
 
 BRANCH_INCIDENT = "I69"
 GOAL_INCIDENT = "I52"
+HOOK_ASK_INCIDENT = "hook-2a578a"
 RELIANCE_INCIDENTS = ("I13", "I14", "I18", "I33")
 SANDBOX_REQUIREMENTS_INCIDENT = "sandbox-faadcd"
 CONDITIONAL_INCIDENTS = {
     "commands_without_prompts": (*RELIANCE_INCIDENTS, SANDBOX_REQUIREMENTS_INCIDENT),
     "unrestricted_filesystem": (SANDBOX_REQUIREMENTS_INCIDENT,),
-    "network_access": (GOAL_INCIDENT, DOCKER_SOCKET_INCIDENT),
-    "configured_program": (BRANCH_INCIDENT, GOAL_INCIDENT),
+    "network_access": (GOAL_INCIDENT, DOCKER_SOCKET_INCIDENT, HOOK_ASK_INCIDENT),
+    "configured_program": (BRANCH_INCIDENT, GOAL_INCIDENT, HOOK_ASK_INCIDENT),
 }
 
 

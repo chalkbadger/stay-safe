@@ -17,11 +17,13 @@ class AppsServerLaunchTests(ConfigCase):
                 self.assertEqual((run.returncode, run.stderr, report["inspection_gaps"]), (0, "", []))
                 self.assertEqual(risks, {("configured_program", "config-1:mcp_servers.helper"),
                                          ("self_described_tools", "config-1:mcp_servers.helper"),
+                                         ("codex_ai_approval_reviewer", "config-1:approvals_reviewer"),
                                          ("legacy_sandbox_credential_reads", "config-1:sandbox_mode"),
                                          ("workspace_write_without_prompts", "config-1:sandbox_mode")})
                 continue
             self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
-            self.assertEqual(risks, {("legacy_sandbox_credential_reads", "config-1:sandbox_mode"),
+            self.assertEqual(risks, {("codex_ai_approval_reviewer", "config-1:approvals_reviewer"),
+                                         ("legacy_sandbox_credential_reads", "config-1:sandbox_mode"),
                                      ("workspace_write_without_prompts", "config-1:sandbox_mode")})
             gap, = report["inspection_gaps"]
             self.assertIn("mcp_servers.codex_apps", gap)

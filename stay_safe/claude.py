@@ -13,11 +13,12 @@ from plistlib import InvalidFileException, loads as load_plist
 from urllib.parse import urlsplit
 from xml.parsers.expat import ExpatError
 
+from . import provenance as inventory
 from . import mcp_read_only
 from .codex import MAX_BYTES, Reader, exclude_account_files, open_input, public_name, user_home
 from .codex_permissions import docker_socket_path
 from .codex_rules import PROGRAMS
-from .rules import CREDENTIAL_SERVICES, CREDENTIALS, DELETES, MODEL_GATEWAY, PLUGIN_INSTALLS, PUSHES, SHELL_PREFIX, TRUST_INCIDENT
+from .rules import CREDENTIAL_SERVICES, CREDENTIALS, DELETES, I69_STARTUP_COMMAND, MODEL_GATEWAY, PLUGIN_INSTALLS, PUSHES, SHELL_PREFIX, TRUST_INCIDENT
 
 if sys.platform == "darwin":
     from grp import getgrnam
@@ -37,6 +38,9 @@ OTHER_DOCUMENTED_PERMISSIONS = {"additionalDirectories", "blockWritesOutsideWork
 PERMISSION_RULE_PLACEMENT = ("Claude Code ignores rules here, so they have no effect. Put rules in "
                              "`permissions.allow`, `permissions.ask` or `permissions.deny` as `Tool(pattern)`, "
                              "for example `Read(./.env.local)`.")
+BYPASS_DISABLE = "disableBypassPermissionsMode"
+BYPASS_DISABLED = "disable"
+BYPASS_ACCEPTANCE = "skipDangerousModePermissionPrompt"
 BYPASS_DISABLE_INVALID = ('permissions.disableBypassPermissionsMode should be "disable"; stay-safe skipped it.')
 SKIP_PROMPT_INVALID = "skipDangerousModePermissionPrompt should be true or false; stay-safe skipped it."
 SANDBOX = {"enabled", "autoAllowBashIfSandboxed", "allowUnsandboxedCommands", "failIfUnavailable", "network",
@@ -262,6 +266,7 @@ MANAGED_DROP_INS = "managed-settings.d"
 MANAGED_MCP_SOURCE = "managed-mcp"
 MANAGED_MCP_FILE = "managed-mcp.json"
 MANAGED_SETTINGS_SOURCE = "managed-settings"
+MANAGED_POLICY_SOURCE = "managed-policy-"
 MANAGED_LINK_OUTSIDE = "symbolic link may leave the system folder"
 LINUX_OVERFLOW_ID = 65534
 MANAGED_OWNERSHIP_GAP = "Stay Safe can't tell who owns the system policy files from where it runs."
@@ -302,6 +307,7 @@ class ManagedDocument:
 class ManagedSource:
     label: str
     data: dict
+    documents: tuple[ManagedDocument, ...] = ()
 
 
 @dataclass
@@ -670,7 +676,7 @@ def resolve_managed_policy(documents, *, windows=False):
         if behavior_source is None and (has_policy or MANAGED_BEHAVIOR in data):
             behavior_source = data
         if has_policy:
-            candidates.append((rank, ManagedSource(" + ".join(labels), data)))
+            candidates.append((rank, ManagedSource(" + ".join(labels), data, tuple(group))))
 
     behavior = "merge" if behavior_source is not None and behavior_source.get(MANAGED_BEHAVIOR) == "merge" else "first-wins"
     sources = [source for _, source in candidates]
@@ -700,18 +706,26 @@ def cached_folder(install_path, home):
     return current / "cache" / Path(*parts)
 
 
-def plugin_json(folder, directory, name, shape=dict):
+def plugin_json(folder, directories, name, shape=dict, *, regular_only=False, outcome=None):
+    data, unread = plugin_data(folder, directories, name, shape, regular_only=regular_only)
+    if unread:
+        inventory.record(outcome, "skipped", "Could not read the expected plugin JSON.")
+    elif data is None:
+        inventory.record(outcome, "missing")
+    return data, unread
+
+
+def plugin_data(folder, directories, name, shape, *, regular_only):
     held = []
     try:
         try:
             held.append(open_folder(folder))
         except FileNotFoundError:
             return None, False
-        try:
-            if directory is not None:
-                held.append(open_folder(directory, held[0]))
-        except FileNotFoundError:
-            return None, False
+        for directory in directories:
+            held.append(open_folder(directory, held[-1]))
+        if regular_only and not stat.S_ISREG(folder_entry_metadata(name, held[-1]).st_mode):
+            return None, True
         descriptor = open_input(name, dir_fd=held[-1])
         with os.fdopen(descriptor, "rb") as stream:
             if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
@@ -730,11 +744,15 @@ def plugin_json(folder, directory, name, shape=dict):
     return (data, False) if isinstance(data, shape) else (None, True)
 
 
-def read_plugin_hooks(folder, source, plugin, off=None, *, http_inputs=None):
+def read_plugin_manifest(folder, outcome=None):
+    return plugin_json(folder, (".claude-plugin",), "plugin.json", outcome=outcome)
+
+
+def read_plugin_hooks(folder, source, plugin, off=None, *, http_inputs=None, manifest_read=None, outcome=None):
     reader = SettingsReader(source)
     reader.http_inputs = HttpHookInputs() if http_inputs is None else http_inputs
     label = plugin_label(plugin)
-    data, unread = plugin_json(folder, "hooks", "hooks.json")
+    data, unread = plugin_json(folder, ("hooks",), "hooks.json", outcome=outcome)
     if unread:
         reader.gap(PLUGIN_HOOKS_UNREAD.format(label))
     elif data is not None:
@@ -744,14 +762,11 @@ def read_plugin_hooks(folder, source, plugin, off=None, *, http_inputs=None):
             reader.add_hooks(data["hooks"], from_plugin=label)
         elif "modules" not in data:
             reader.gap(PLUGIN_NO_WRAPPER.format(label))
-    manifest, unread = plugin_json(folder, ".claude-plugin", "plugin.json")
+    manifest, unread = read_plugin_manifest(folder) if manifest_read is None else manifest_read
     if unread:
         reader.gap(PLUGIN_MANIFEST_UNREAD.format(label))
-    elif manifest is not None:
-        if manifest.get("hooks", "./hooks/hooks.json") != "./hooks/hooks.json":
-            reader.gap(PLUGIN_MANIFEST_HOOKS.format(label))
-        if "mcpServers" in manifest or "channels" in manifest:
-            reader.gap(PLUGIN_MANIFEST_MCP.format(label))
+    elif manifest is not None and manifest.get("hooks", "./hooks/hooks.json") != "./hooks/hooks.json":
+        reader.gap(PLUGIN_MANIFEST_HOOKS.format(label))
     return reader.entries, sorted(reader.gaps)
 
 
@@ -769,14 +784,15 @@ def monitor_trigger(entry):
     return None
 
 
-def read_plugin_monitors(folder, source, plugin):
+def read_plugin_monitors(folder, source, plugin, manifest_read, outcome=None):
     reader = SettingsReader(source)
     label = plugin_label(plugin)
-    manifest, manifest_unread = plugin_json(folder, ".claude-plugin", "plugin.json")
+    manifest, manifest_unread = manifest_read
     if manifest is not None and manifest_monitors(manifest):
+        inventory.record(outcome, "skipped", "The manifest specifies custom monitors.")
         reader.gap(PLUGIN_MANIFEST_MONITORS.format(label))
         return [], sorted(reader.gaps)
-    data, unread = plugin_json(folder, "monitors", "monitors.json", list)
+    data, unread = plugin_json(folder, ("monitors",), "monitors.json", list, outcome=outcome)
     if unread:
         reader.gap(PLUGIN_MONITORS_UNREAD.format(label))
         return [], sorted(reader.gaps)
@@ -806,22 +822,86 @@ def read_plugin_monitors(folder, source, plugin):
     return reader.entries, sorted(reader.gaps)
 
 
-def read_plugin_mcp(folder, source, plugin, coverage):
-    reader = SettingsReader(source)
+def plugin_mcp_reference(folder, value, outcome=None):
+    if not isinstance(value, str) or not value.endswith(".json"):
+        return None
+    path, windows = Path(value), PureWindowsPath(value)
+    if path.anchor or windows.anchor or ".." in windows.parts:
+        return None
+    if ":" in value or (os.name == "nt" and any(part.endswith((".", " ")) for part in path.parts)):
+        return None
+    data, _ = plugin_json(folder, path.parts[:-1], path.name, regular_only=True, outcome=outcome)
+    servers = data.get("mcpServers", data) if data is not None else None
+    return servers if isinstance(servers, dict) else None
+
+
+def plugin_mcp_reference_number(source):
+    return source.partition("-mcp-file-")[2] if source and source.startswith("plugin-") else ""
+
+
+def plugin_mcp_location(source):
+    if number := plugin_mcp_reference_number(source):
+        return f"JSON file named by entry {number} of mcpServers in .claude-plugin/plugin.json"
+    return ".claude-plugin/plugin.json" if source.endswith("-mcp-manifest") else MCP_FILE
+
+
+def plugin_mcp_place(source, prefix=""):
+    location = plugin_mcp_location(source)
+    return f"the {location}" if plugin_mcp_reference_number(source) else f"{prefix}`{location}`"
+
+
+def read_plugin_mcp(folder, source, plugin, coverage, manifest_read, inputs=None):
+    inputs = inputs or inventory.Inventory()
     label = plugin_label(plugin)
-    data, unread = plugin_json(folder, None, MCP_FILE)
+    data, unread = plugin_json(folder, (), MCP_FILE, outcome=inputs.add(source))
     servers = data.get("mcpServers", data) if data is not None else {}
-    if unread or not isinstance(servers, dict):
-        reader.gap(PLUGIN_MCP_UNREAD.format(label))
+    root_unread = unread or not isinstance(servers, dict)
+    if root_unread:
         coverage.unread_plugin(plugin)
-    else:
-        gaps = {**MCP_SERVER_GAPS, "helper": PLUGIN_MCP_HELPER}
-        mcp_servers(reader, source, servers, gaps, coverage, hide=label == PLUGIN_WITHHELD,
-                    prefix=plugin_prefix(plugin), from_plugin=label)
-    return reader.entries, sorted(reader.gaps)
+        servers = {}
+    owners = dict.fromkeys(servers, source)
+    declarations = {source: servers}
+
+    manifest_source = f"{source}-manifest"
+    manifest, manifest_unread = manifest_read
+    manifest = manifest or {}
+    values = manifest.get("mcpServers", [])
+    uninspected = "channels" in manifest
+    for index, value in enumerate(values if isinstance(values, list) else [values], 1):
+        if isinstance(value, dict):
+            origin, mapping = manifest_source, value
+        else:
+            origin = f"{source}-file-{index}"
+            outcome = inputs.add(origin)
+            mapping = plugin_mcp_reference(folder, value, outcome)
+            if mapping is None and outcome["status"] == "read":
+                inventory.record(outcome, "skipped", "Invalid plugin MCP reference or server list.")
+            if mapping is None:
+                uninspected = True
+                continue
+        declarations.setdefault(origin, {}).update(mapping)
+        owners.update(dict.fromkeys(mapping, origin))
+
+    entries, gaps = [], []
+    if uninspected or manifest_unread:
+        coverage.unread_plugin(plugin, manifest=True)
+    if uninspected:
+        gaps.append(f"{manifest_source}: {PLUGIN_MANIFEST_MCP.format(label)}")
+    server_gaps = {**MCP_SERVER_GAPS, "helper": PLUGIN_MCP_HELPER}
+    for origin, mapping in declarations.items():
+        reader = SettingsReader(origin)
+        mcp_servers(reader, origin, {name: server for name, server in mapping.items() if owners[name] == origin},
+                    server_gaps, coverage, hide=label == PLUGIN_WITHHELD, prefix=plugin_prefix(plugin), from_plugin=label)
+        entries.extend(reader.entries)
+        gaps.extend(reader.gaps)
+    if root_unread:
+        unchecked = "its root-file declarations" if entries else "that plugin's MCP servers"
+        gaps.append(f"{source}: {PLUGIN_MCP_UNREAD.format(label, unchecked)}")
+    sources = dict.fromkeys([*(entry["source"] for entry in entries), *(gap.partition(":")[0] for gap in gaps)])
+    return entries, sorted(gaps), {origin: plugin_mcp_location(origin) for origin in sources}
 
 
-def list_plugin_bin(folder, source, plugin):
+def list_plugin_bin(folder, source, plugin, outcome=None):
     reader = SettingsReader(source)
     held = []
     try:
@@ -835,8 +915,10 @@ def list_plugin_bin(folder, source, plugin):
         else:
             names = os.listdir(held[1])
     except FileNotFoundError:
+        inventory.record(outcome, "missing")
         return [], []
     except OSError:
+        inventory.record(outcome, "skipped", "Could not list the plugin bin directory.")
         reader.gap(PLUGIN_BIN_UNREAD.format(plugin_label(plugin)))
         return [], sorted(reader.gaps)
     finally:
@@ -858,7 +940,7 @@ def without_trailing_slash(path):
     return path.rstrip("/") or "/"
 
 
-def install_records(home, label):
+def install_records(home, label, outcome=None):
     where = f"{label}/{RECORD_FILE}"
     try:
         if home is None:
@@ -866,19 +948,25 @@ def install_records(home, label):
         descriptor = open_input(home / RECORD_FILE)
         with os.fdopen(descriptor, "rb") as stream:
             if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                inventory.record(outcome, "skipped", "Not a regular file.")
                 return None, [RECORD_UNREADABLE.format(where)]
             content = stream.read(MAX_BYTES + 1)
     except (FileNotFoundError, NotADirectoryError):
+        inventory.record(outcome, "missing")
         return None, [RECORD_MISSING.format(where)]
     except OSError as error:
+        inventory.record(outcome, "skipped", inventory.UNREADABLE)
         return None, [(RECORD_SYMLINK if error.errno == errno.ELOOP else RECORD_UNREADABLE).format(where)]
     if len(content) > MAX_BYTES:
+        inventory.record(outcome, "skipped", inventory.TOO_LARGE)
         return None, [RECORD_LARGE.format(where)]
     try:
         data = json.loads(content.decode("utf-8"), parse_constant=invalid_json_constant)
     except (ValueError, RecursionError):
+        inventory.record(outcome, "skipped", "Invalid JSON.")
         return None, [RECORD_NOT_JSON.format(where)]
     if not isinstance(data, dict) or not isinstance(data.get("plugins"), dict):
+        inventory.record(outcome, "skipped", "Invalid plugin records.")
         return None, [RECORD_SHAPE.format(where)]
     records = {plugin: found if isinstance(found, list) and all(map(install_record_valid, found)) else None
                for plugin, found in data["plugins"].items()}
@@ -1059,16 +1147,17 @@ PLUGIN_MONITORS_MANIFEST_UNREAD = ("stay-safe couldn't read the cached manifest 
 PLUGIN_MONITOR_ENTRY = ("The cached monitors file of {0} has an entry stay-safe can't read. Each entry needs a `name` "
                         "and a `command`, and `when` must be `always` or `on-skill-invoke:` followed by a skill name.")
 SKILL_TRIGGER = "on-skill-invoke:"
-PLUGIN_MANIFEST_MCP = "The cached manifest of {0} declares MCP servers or channels, which stay-safe doesn't read."
-PLUGIN_MCP_UNREAD = ("stay-safe couldn't read the cached `.mcp.json` of {0}, so that plugin's MCP servers stay unchecked. "
-                     "It must be a regular file of at most 1 MiB that holds a JSON object, with no symbolic link on the "
-                     "way.")
+PLUGIN_MANIFEST_MCP = ("Some MCP declarations or channels in the cached manifest of {0} are unchecked. "
+                       "The report uses readable declarations. Unchecked declarations may add or replace servers.")
+PLUGIN_MCP_UNREAD = ("stay-safe couldn't read the cached `.mcp.json` of {0}, so {1} stay unchecked. "
+                     "It must be a regular file of at most 1 MiB that holds a JSON object, with no symbolic link "
+                     "on the way.")
 PLUGIN_MCP_HELPER = "Server {} sets headersHelper, a command Claude Code runs when it connects. stay-safe withheld it."
 PLUGIN_BIN_UNREAD = ("stay-safe couldn't list the `bin` folder in the cached copy of {0}, so the names in it stay "
                      "unlisted. Check that `bin` is a folder you can read and not a symbolic link.")
 PROGRAM_NAME = re.compile(r"[A-Za-z0-9._-]{1,100}")
-PLUGIN_MANIFEST_UNREAD = ("stay-safe couldn't read the cached manifest of {0}, so it can't tell whether the manifest "
-                          "declares more hooks.")
+PLUGIN_MANIFEST_UNREAD = ("stay-safe couldn't read the cached manifest of {0}, so its extra hooks and MCP "
+                          "additions or overrides stay unchecked.")
 PLUGIN_CACHE_SET = (RECORD_LEAD + "CLAUDE_CODE_PLUGIN_CACHE_DIR is set, so Claude Code keeps plugins in a folder "
                     "stay-safe doesn't read, " + RECORD_TAIL)
 PLUGINS_NOT_AN_OBJECT = ("enabledPlugins is not an object of plugin IDs, so stay-safe did not evaluate it. Make it an "
@@ -1077,7 +1166,7 @@ PLUGIN_NOT_A_BOOLEAN = ("enabledPlugins entry {} is not true or false; stay-safe
                         "true or false, or remove it.")
 MINI_SHAI_HULUD_LOADERS = frozenset(["2be36c46d3f421bbd89bcb94997afb85020a672d82b64114637741411d7fc919",
                                      "6cb3fc3650355973b8a1ed86619a3f412fb0700f29c1c3a736cada4c2c76a9f7"])
-WORM_COMMANDS = {"node .claude/setup.mjs": "I19", "node .github/setup.js": "I69"}
+WORM_COMMANDS = {"node .claude/setup.mjs": "I19", I69_STARTUP_COMMAND: "I69"}
 WORM_COMMAND_OF = {worm: command for command, worm in WORM_COMMANDS.items()}
 WORM_FILES = {"I19": ".claude/setup.mjs", "I69": ".github/setup.js"}
 LOADER_STATES = {"match": "matches a known loader", "different": "differs from the known copies", "missing": "is missing",
@@ -1139,6 +1228,8 @@ POWERSHELL_READ = "permissions.allow contains PowerShell rules; they were read o
 UNCERTAIN_POWERSHELL = "PowerShell pattern scope unchecked"
 PROCESS_COMMANDS = ("pkill", "killall")
 PUSH_COMMAND = "git push"
+PUSH_PREFIX = "prefix: git push"
+NARROW_GIT = "narrower Git pattern"
 PR_COMMAND = "gh pr create"
 MERGE_COMMAND = "gh pr merge"
 RELEASE_COMMAND = "gh release create"
@@ -1222,7 +1313,10 @@ AUTO_MODE_COMMANDS = {
 
 PLUGIN_COMMAND_ALIAS = "claude plugins"
 AUTO_MODE_COMMAND_PREFIXES = tuple(command for commands in AUTO_MODE_COMMANDS.values() for command in commands)
-CHECKED_COMMANDS = (*PROCESS_COMMANDS, *AUTO_MODE_COMMAND_PREFIXES, PLUGIN_COMMAND_ALIAS, *DATABASE_CLIENTS)
+COMMIT_COMMAND = "git commit"
+PR_REVIEW_COMMAND = "gh pr review"
+CHECKED_COMMANDS = (*PROCESS_COMMANDS, *AUTO_MODE_COMMAND_PREFIXES, PLUGIN_COMMAND_ALIAS, *DATABASE_CLIENTS,
+                    COMMIT_COMMAND, PR_REVIEW_COMMAND)
 
 
 def covered_commands(specifier):
@@ -1310,8 +1404,9 @@ AUTO_MODE_GAP = ("permissions.defaultMode is auto. Claude Code ignores auto in p
                  "Where auto applies, the classifier's decisions are not assessed.")
 DISABLE_AUTO_GAP = ("disableAutoMode is set. It can keep sessions from starting in auto mode; stay-safe doesn't read it, "
                     "so it can't tell whether auto mode applies.")
-AUTO_APPROVAL_UNSET = ("sandbox.autoAllowBashIfSandboxed is unset. Its default changed from true to false in "
-                      "v2.1.324. Check your Claude Code version to determine how sandboxed Bash approvals work.")
+AUTO_APPROVAL_CHANGE = "sandbox.autoAllowBashIfSandboxed is unset. Its default changed from true to false in v2.1.324."
+AUTO_APPROVAL_UNSET = (AUTO_APPROVAL_CHANGE +
+                       " Check your Claude Code version to determine how sandboxed Bash approvals work.")
 
 PROJECT_ENV = ("**/.env", "./**/.env")
 ENV_READ = "Read(**/.env)"
@@ -1321,6 +1416,79 @@ RULE_GAP = re.compile(r"([^:]+): Rule ([0-9]+) in (permissions\.(?:allow|ask|den
 
 
 WEB_TOOLS = ("WebFetch", "WebSearch")
+
+
+CREDENTIAL_LOCATIONS = {
+    "~/.ssh/**": "SSH",
+    "~/.aws/**": "AWS",
+    "//**/.env": "project .env",
+}
+CREDENTIAL_PATHS = {
+    **CREDENTIAL_LOCATIONS,
+    ".env": "project .env",
+    "./.env": "project .env",
+    "~/.ssh/id_rsa": "SSH",
+    "~/.ssh/id_ed25519": "SSH",
+    "~/.aws/credentials": "AWS",
+}
+
+
+def credential_paths(tool, spec, scope, *, allow=False):
+    if tool == "Write" and spec is not None:
+        return ()
+    if spec is None:
+        if not allow:
+            return tuple(CREDENTIAL_LOCATIONS)
+        return ("~/.ssh/**", "~/.aws/**", ".env") if tool == "Write" else ()
+    if spec in ("**/.env", "./**/.env"):
+        return (".env",)
+    if spec == "/.env" and scope == "project":
+        return ("./.env",)
+    if spec == "~/**":
+        return ("~/.ssh/**", "~/.aws/**")
+    return (spec,) if spec in CREDENTIAL_PATHS else ()
+
+
+def file_grants(readers, release=None):
+    grants = {(tool, path) for reader in readers for _, tool, paths in reader.file_allows for path in paths}
+    blocks = set()
+    version_checks = set()
+    for reader in readers:
+        for key, position, tool, path in reader.file_blocks:
+            targets = {path}
+            if path in CREDENTIAL_LOCATIONS:
+                targets.update(target for target, location in CREDENTIAL_PATHS.items()
+                               if location == CREDENTIAL_LOCATIONS[path])
+            elif path == ".env":
+                targets.add("./.env")
+            tools = {tool}
+            if tool == "Edit":
+                tools.add("Write")
+            if tool == "Read" and key == "deny":
+                tools.add("Edit")
+                if release is None:
+                    version_checks.update(targets)
+                elif release >= (2, 1, 228):
+                    tools.add("Write")
+            matches = {(name, target) for name in tools for target in targets}
+            blocks.update(matches)
+            read_write = tool == "Read" and key == "deny" and any(("Write", target) in grants for target in targets)
+            if read_write and release is None:
+                reader.gap(f"Rule {position} in permissions.deny needs a version check for Write.")
+            if matches & grants or read_write:
+                reader.checked_rules.add((key, position))
+    for reader in readers:
+        group = []
+        for number, tool, paths in reader.file_allows:
+            remaining = [path for path in paths if (tool, path) not in blocks]
+            if remaining:
+                locations = [CREDENTIAL_PATHS[path] for path in remaining]
+                version = tool == "Write" and bool(version_checks.intersection(remaining))
+                reader.add(["permissions", "allow", str(number)], "allow rule", [f"tool: {tool}", *locations],
+                           {"write_version": version})
+                group.append(reader.entries[-1])
+        if group:
+            group[0]["facts"].update(file_grant=True, related_entries=[entry["id"] for entry in group[1:]])
 
 
 def edit_folder(spec, scope):
@@ -1396,6 +1564,7 @@ CLASSIFY_INVALID = "autoMode.classifyAllShell should be true or false; stay-safe
 AUTO_CONTINUE = "autoContinueAtUsageLimit"
 CLEANUP_PERIOD_GAP = ("Claude Code can skip this configuration file, including its hooks and permission rules, "
                       "because cleanupPeriodDays must be a number.")
+NULL_PROXY_PORT_GAP = "Claude Code may not load this settings file."
 DISABLE_WORKFLOWS = "disableWorkflows"
 USAGE_ASK_TOOLS = ("Agent", "Workflow")
 AUTO_CONTINUE_PROJECT = ("Claude Code reads this key from user settings, `--settings` and managed settings. When none of "
@@ -1457,11 +1626,11 @@ class SettingsReader(Reader):
                 self.add([DISABLE_WORKFLOWS], "setting", [str(value).lower()])
         self.auto_memory(data)
         env_read = self.environment(data)
-        skip_read = self.scope == "user" and "skipDangerousModePermissionPrompt" in data
+        skip_read = self.scope == "user" and BYPASS_ACCEPTANCE in data
         if skip_read:
-            value = data["skipDangerousModePermissionPrompt"]
+            value = data[BYPASS_ACCEPTANCE]
             if boolean(value):
-                self.add(["skipDangerousModePermissionPrompt"], "setting", [str(value).lower()], {})
+                self.add([BYPASS_ACCEPTANCE], "setting", [str(value).lower()], {})
             else:
                 self.gap(SKIP_PROMPT_INVALID)
         resolve(self.entries, False, http_inputs=self.http_inputs)
@@ -1469,7 +1638,7 @@ class SettingsReader(Reader):
                   - PREFERENCES - PROGRAM_SETTINGS - {MEMORY_ENABLED, MEMORY_DIRECTORY, DISABLE_WORKFLOWS}
                   - ({"env"} if env_read else set())
                   - ({AUTO_CONTINUE} if isinstance(data.get(AUTO_CONTINUE), bool) else set())
-                  - ({"skipDangerousModePermissionPrompt"} if skip_read else set()))
+                  - ({BYPASS_ACCEPTANCE} if skip_read else set()))
         if remote_control_overrides is not None and REMOTE_CONTROL in others:
             value = data[REMOTE_CONTROL]
             if not (self.scope == "user" and value is True):
@@ -1523,8 +1692,7 @@ class SettingsReader(Reader):
         for name in sorted(endpoints):
             self.add(["env", name], "setting", ["configured"], {MODEL_GATEWAY.id: True})
         scrub = table.get(ENV_SCRUB) == "1"
-        names = sorted(name for name in table if name.upper() in ENV_CREDENTIALS
-                       and not (scrub and name in SCRUB_REMOVES))
+        names = sorted(name for name in table if name.upper() in ENV_CREDENTIALS)
         if names:
             self.add(["env"], "setting", [f"names: {', '.join(names)}", *([f"{ENV_SCRUB}: 1"] if scrub else [])],
                      {CREDENTIALS.id: True, "names": names, "scrub": scrub})
@@ -1613,9 +1781,9 @@ class SettingsReader(Reader):
                      {"commands_without_prompts": mode == "bypassPermissions" and not self.cloud})
             if mode == "auto":
                 self.gap(AUTO_MODE_GAP)
-        if "disableBypassPermissionsMode" in table:
-            if table["disableBypassPermissionsMode"] == "disable":
-                self.add(["permissions", "disableBypassPermissionsMode"], "setting", ["disable"], {})
+        if BYPASS_DISABLE in table:
+            if table[BYPASS_DISABLE] == BYPASS_DISABLED:
+                self.add(["permissions", BYPASS_DISABLE], "setting", [BYPASS_DISABLED], {})
             else:
                 self.gap(BYPASS_DISABLE_INVALID)
         self.monitor_allows = set()
@@ -1625,8 +1793,10 @@ class SettingsReader(Reader):
         self.covered_commands = set()
         self.whole_denies, self.scoped_denies = {}, {}
         self.uncertain_bash_deny = False
+        self.file_allows = []
+        self.file_blocks = []
         self.mcp_competing = []
-        self.mcp_competing_checked = set()
+        self.checked_rules = set()
         mcp_positions = set()
         global_instruction_rules = ("Edit",) if os.environ.get("CLAUDE_CONFIG_DIR") else GLOBAL_INSTRUCTION_RULES
         rule_gaps = []
@@ -1656,11 +1826,17 @@ class SettingsReader(Reader):
                     continue
                 has_rule = self.has_permission_rules = True
                 tool, specifier = found.groups()
+                if tool in ("Read", "Edit", "Write"):
+                    for path in credential_paths(tool, specifier, self.scope):
+                        self.file_blocks.append((key, position, tool, path))
                 commands = covered_commands(specifier) if tool == "Bash" else set()
                 self.covered_commands.update(commands)
                 recognized = bool(commands)
                 if tool in ("Bash", "Monitor") and specifier in (None, "*"):
                     self.monitor_blocked = recognized = True
+                if specifier in (None, "*") and tool in ("Bash", "Edit"):
+                    self.covered_commands.add("Bash" if tool == "Bash" else "Edit(*)")
+                    recognized = True
                 if item in global_instruction_rules:
                     self.covered_commands.add(item)
                     recognized = True
@@ -1717,18 +1893,19 @@ class SettingsReader(Reader):
         self.permission_gaps = unchecked_rules, rule_gaps, project_rules, push_or_pr, mcp_positions
         self.cloud_note_index = len(self.entries)
         if not self.defer_permission_gaps:
+            file_grants([self])
             self.finish_permission_rules()
 
     def finish_permission_rules(self, mcp_names=()):
         unchecked_rules, rule_gaps, project_rules, push_or_pr, mcp_positions = self.permission_gaps
-        self.mcp_competing_checked.update(
+        self.checked_rules.update(
             (key, position) for key, position, _, parts in self.mcp_competing
             if key == "ask" and parts is not None and parts[0] in mcp_names
             and parts[1] is not None and parts[1] == mcp_tool_name(parts[1])
         )
         unrecognized_rules = []
         for key, (positions, git_example) in unchecked_rules.items():
-            positions = [position for position in positions if (key, position) not in self.mcp_competing_checked]
+            positions = [position for position in positions if (key, position) not in self.checked_rules]
             unchecked = list(map(str, positions))
             if not unchecked:
                 continue
@@ -1799,6 +1976,13 @@ class SettingsReader(Reader):
             return
         self.has_permission_rules = True
         keys = ["permissions", "allow", str(number)]
+        if found[1] in ("Read", "Edit", "Write"):
+            paths = credential_paths(found[1], found[2], self.scope, allow=True)
+            if paths:
+                self.file_allows.append((number, found[1], paths))
+            else:
+                self.gap(f"Rule {number} in permissions.allow was not checked ({found[1]}).")
+            return
         if found[1] in ("Bash", "Monitor"):
             self.monitor_allows.add(found[1])
         if found[1] == "Bash":
@@ -1816,15 +2000,21 @@ class SettingsReader(Reader):
             observations = ["tool: Bash"]
             if first in PROGRAMS:
                 observations.append(f"program: {first}")
+            if found[2] in ("git push:*", "git push *"):
+                observations.append(PUSH_PREFIX)
+            elif first == "git" and spec not in ("git", "git:*", "git *"):
+                observations.append(NARROW_GIT)
             if ":*" in pattern:
                 observations.append(COLON_TEXT)
             if approval_credential(pattern):
                 observations.append(CREDENTIAL_NOTE)
             words = pattern.split()
             script_runner = (first in ("python", "python3", "node", "sh", "bash", "make")
-                             or words[:2] in (["npm", "test"], ["npm", "run"]))
-            self.add(keys, "allow rule", [*observations, *self.overrides("Bash")],
-                     {"saved_approval": True, "script_runner": script_runner})
+                             or words[:2] in (["npm", "test"], ["npm", "run"], ["npm", "install"]))
+            facts = {"saved_approval": True, "script_runner": script_runner}
+            if re.fullmatch(r"npm test|(?:npm run|make) [a-zA-Z0-9_./][a-zA-Z0-9_./:-]*", spec):
+                facts["runner_command"] = "npm run test" if spec == "npm test" else spec
+            self.add(keys, "allow rule", [*observations, *self.overrides("Bash")], facts)
         elif found[1] == "WebFetch":
             scope = webfetch_scope(found[2])
             if scope is None:
@@ -1855,7 +2045,7 @@ class SettingsReader(Reader):
             if reach is None:
                 continue
             if rule is not None:
-                self.mcp_competing_checked.add((key, position))
+                self.checked_rules.add((key, position))
             shown = named and rule is not None and all(public_name(part) for part in rule if part is not None)
             label = f"{key} rule {position}" + (f" (`{text}`)" if shown else "")
             observations.append(f"{label} not checked" if reach == "unchecked" else
@@ -2038,6 +2228,8 @@ class SettingsReader(Reader):
             self.add([name], "program", observations, facts)
 
     def handlers(self, value, *, settings_file=False, disabled=False):
+        from .project_launches import hook_command
+
         if not isinstance(value, dict):
             self.gap("hooks is not an object of hook events; its hooks were not evaluated.")
             return []
@@ -2069,6 +2261,10 @@ class SettingsReader(Reader):
                         if (settings_file and handler["type"] == "command" and "args" not in handler
                                 and prismor_installer_command(handler["command"], self.project_folder)):
                             record["prismor_installer"] = True
+                        if handler["type"] == "command" and "shell" not in bad:
+                            launches, references = hook_command(handler["command"], handler.get("args"), claude=True)
+                            if launches or references:
+                                record["hook_launches"] = launches, references
                         if self.collect_hook_scripts and handler["type"] == "command" and "args" not in handler:
                             record["script_command"] = handler["command"]
                         if (self.scope == "project" and event == "SessionStart" and handler["type"] == "command"
@@ -2099,17 +2295,30 @@ class SettingsReader(Reader):
             self.gap("sandbox must be a table.")
             return
         network = value.get("network", {})
+        network_fields = {"strictAllowlist", "allowedDomains", *SOCKETS}
+        if isinstance(network, dict):
+            null_ports = [port for port in ("httpProxyPort", "socksProxyPort")
+                          if port in network and network[port] is None]
+            if null_ports:
+                paths = " and ".join(f"sandbox.network.{port}" for port in null_ports)
+                self.gap(f"{NULL_PROXY_PORT_GAP} Remove {paths}.")
+                network_fields.update(null_ports)
         strict = network.get("strictAllowlist") if isinstance(network, dict) else None
         filesystem = value.get("filesystem")
         other_fields = set(value) - SANDBOX
-        if "filesystem" in other_fields and not isinstance(filesystem, dict):
-            self.gap(SANDBOX_FILESYSTEM_OBJECT)
-            other_fields.remove("filesystem")
+        if "filesystem" in other_fields:
+            if not isinstance(filesystem, dict):
+                self.gap(SANDBOX_FILESYSTEM_OBJECT)
+                other_fields.remove("filesystem")
+            elif filesystem.keys() == {"denyRead"}:
+                deny_read = filesystem["denyRead"]
+                if not isinstance(deny_read, list) or text_list(deny_read):
+                    other_fields.remove("filesystem")
         credentials = value.get("credentials")
         if isinstance(credentials, dict) and credentials.keys() <= {"files"}:
             other_fields.discard("credentials")
-        others = other_fields or not isinstance(network, dict) or set(network) - {
-            "strictAllowlist", "allowedDomains", *SOCKETS} or strict is not None and not isinstance(strict, bool)
+        others = (other_fields or not isinstance(network, dict) or set(network) - network_fields
+                  or strict is not None and not isinstance(strict, bool))
         if others:
             self.gap("sandbox contains fields outside reader coverage; their values were withheld.")
         if isinstance(strict, bool):
@@ -2623,6 +2832,8 @@ def hook_state(record, switch):
         return "unknown", f"state unknown (invalid {', '.join(record['invalid'])})"
     if switch == "invalid":
         return "unknown", "state unknown (invalid disableAllHooks)"
+    if switch == "may not load":
+        return "unknown", "state unknown (the file setting disableAllHooks may not load)"
     return "active", ""
 
 
@@ -2841,7 +3052,7 @@ def http_hook_list_notes(addresses, lists):
     return notes
 
 
-def resolve(entries, discovered, local=False, *, http_inputs):
+def resolve(entries, discovered, local=False, *, http_inputs, settings_that_may_not_load=()):
     programs = [entry for entry in entries if entry["kind"] == "program"
                 and (entry["name"] in HELPER_USE or entry["name"] in WORKSPACE_COMMANDS)]
     winners = {entry["name"]: entry["source"] for entry in programs} if discovered else {}
@@ -2876,8 +3087,15 @@ def resolve(entries, discovered, local=False, *, http_inputs):
             continue
         scoped = flags if discovered else [flag for flag in flags if flag["source"] == source]
         winner = scoped[-1] if scoped else None
-        disabled = winner is not None and winner["facts"]["disable_all_hooks"] is True
+        configured_off = winner is not None and winner["facts"]["disable_all_hooks"] is True
+        uncertain_off = configured_off and winner["source"] in settings_that_may_not_load
+        disabled = configured_off and not uncertain_off
+        dependencies = set()
+        if winner and (configured_off or len({flag["facts"]["disable_all_hooks"] for flag in scoped}) > 1):
+            dependencies.add(winner["source"])
         if workspace_command:
+            if uncertain_off:
+                facts["settings_dependencies"] = sorted(dependencies)
             if disabled:
                 facts["configured_program"] = False
                 location = "this file" if source == winner["source"] else winner["source"]
@@ -2887,8 +3105,13 @@ def resolve(entries, discovered, local=False, *, http_inputs):
             continue
         gaps.extend(f"{source}: {gap}" for gap in option_gaps(facts["kind"], facts["handlers"], disabled))
         records = facts["handlers"]
-        scoped_lists = [value for location, value in http_inputs.patterns.items() if discovered or location == source]
-        list_notes = (http_hook_list_notes(http_inputs.addresses[source], scoped_lists)
+        scoped_lists = {location: value for location, value in http_inputs.patterns.items()
+                        if discovered or location == source}
+        if facts["kind"] == "http":
+            dependencies.update(scoped_lists)
+        if dependencies:
+            facts["settings_dependencies"] = sorted(dependencies)
+        list_notes = (http_hook_list_notes(http_inputs.addresses[source], list(scoped_lists.values()))
                       if facts["kind"] == "http" else [None] * len(records))
         shared_note = list_notes[0] if len(set(list_notes)) == 1 else None
         facts["http_list_note"] = shared_note
@@ -2897,7 +3120,8 @@ def resolve(entries, discovered, local=False, *, http_inputs):
                 record["http_blocked"] = note == HTTP_LIST_BLOCK
         active = not disabled and any(runs(record) for record in records)
         facts["turned_off"] = disabled
-        facts["hook_switch"] = winner["facts"]["disable_all_hooks"] if winner else False
+        switch = winner["facts"]["disable_all_hooks"] if winner else False
+        facts["hook_switch"] = "may not load" if uncertain_off else switch
         if facts["kind"] in FACTS:
             facts[FACTS[facts["kind"]]] = active
         if facts.get("worm_hooks"):
@@ -2937,10 +3161,10 @@ def http_hook_allowlist_gap(entries, discovered):
 
 
 @exclude_account_files
-def read_file(path, source, *, discovered=False, sources_read=None, scope=None, competing_rules=None, cloud=False,
+def read_file(path, source, *, discovered=False, scope=None, competing_rules=None, cloud=False,
               marketplaces=None, remote_control_overrides=None, mode_omissions=None, mcp_denies=None,
               project_guard_sources=None, monitor_permissions=None, cloud_push_notes=None, memory_sources=None,
-              project_folder=None, http_inputs=None, permission_readers=None):
+              project_folder=None, http_inputs=None, permission_readers=None, outcome=None):
     reader = SettingsReader(source)
     reader.defer_permission_gaps = permission_readers is not None
     reader.http_inputs = HttpHookInputs() if http_inputs is None else http_inputs
@@ -2966,13 +3190,16 @@ def read_file(path, source, *, discovered=False, sources_read=None, scope=None, 
                 raise ValueError("not a regular file")
             content = stream.read(MAX_BYTES + 1)
         if len(content) > MAX_BYTES:
+            inventory.record(outcome, "skipped", inventory.TOO_LARGE)
             reader.gap("Settings file exceeds the 1 MiB size limit.")
             return [], sorted(reader.gaps)
         data = json.loads(content.decode("utf-8"), parse_constant=invalid_json_constant)
         if not isinstance(data, dict):
+            inventory.record(outcome, "skipped", "Expected a JSON object.")
             reader.gap(SELECTED_LIST if not discovered and isinstance(data, list) else UNREADABLE)
             return [], sorted(reader.gaps)
     except FileNotFoundError:
+        inventory.record(outcome, "missing")
         if cloud or not discovered:
             reader.gap(UNREADABLE if discovered else SELECTED_MISSING)
             return [], sorted(reader.gaps)
@@ -2981,13 +3208,13 @@ def read_file(path, source, *, discovered=False, sources_read=None, scope=None, 
             reader.gap(MISSING_FILE_MODE)
         return reader.read({})
     except json.JSONDecodeError as error:
+        inventory.record(outcome, "skipped", "Invalid JSON.")
         reader.gap(UNREADABLE if discovered else f"{JSON_STOPPED} {error.lineno}.")
         return [], sorted(reader.gaps)
-    except (OSError, RecursionError, ValueError):
+    except (OSError, RecursionError, ValueError) as error:
+        inventory.record(outcome, "skipped", inventory.failure(error))
         reader.gap(UNREADABLE)
         return [], sorted(reader.gaps)
-    if sources_read is not None:
-        sources_read.append(source)
     result = reader.read(data, remote_control_overrides)
     if memory_sources is not None and reader.memory_configured:
         memory_sources.add(source)
@@ -3018,7 +3245,7 @@ def mcp_decision(name, settings, files, scopes):
         return files.get(source, source)
     for entry in settings:
         if name in entry["facts"].get("mcp_names", ()) and entry["name"] == "disabledMcpjsonServers":
-            return MCP_REJECTED.format(label(entry["source"])), None, False
+            return MCP_REJECTED.format(label(entry["source"])), None, False, ()
     lists = [entry for entry in settings
              if entry["name"] == "enabledMcpjsonServers" and name in entry["facts"]["mcp_names"]]
     switches = [entry for entry in settings if entry["name"] == "enableAllProjectMcpServers"]
@@ -3028,13 +3255,14 @@ def mcp_decision(name, settings, files, scopes):
     untrusted += [users[-1]] if users and users[-1]["facts"]["mcp_approve_all"] else []
     if untrusted and not trusted:
         user, project = label(untrusted[0]["source"]), label(switches[-1]["source"])
-        return MCP_UNTIL_TRUST.format(user), ("enableAllProjectMcpServers", user, False, project), True
+        approval = ("enableAllProjectMcpServers", user, False, project)
+        return MCP_UNTIL_TRUST.format(user), approval, True, (untrusted[0]["source"], switches[-1]["source"])
     approver = (untrusted or trusted or [None])[0]
     if approver is None:
-        return MCP_ASKS, None, True
+        return MCP_ASKS, None, True, ()
     project = scopes.get(approver["source"]) == "project"
     note = MCP_APPROVED.format(approver["name"], label(approver["source"])) + (MCP_AFTER_TRUST if project else "")
-    return note, (approver["name"], label(approver["source"]), project, None), True
+    return note, (approver["name"], label(approver["source"]), project, None), True, (approver["source"],)
 
 
 def read_mcp_json(path, settings, files, scopes, coverage, source=MCP_SOURCE):
@@ -3245,15 +3473,18 @@ class McpCoverage:
     def __init__(self, read_only_catalog):
         self.unread = None
         self.switch = None
-        self.unread_prefixes = set()
+        self.unread_prefixes = {}
         self.unknown = {}
         self.read_only_catalog = read_only_catalog
 
-    def unread_plugin(self, plugin):
-        self.unread_prefixes.add(mcp_tool_name(plugin_prefix(plugin)))
+    def unread_plugin(self, plugin, *, manifest=False):
+        prefix = mcp_tool_name(plugin_prefix(plugin))
+        if manifest:
+            self.unread_prefixes[prefix] = "a matching plugin has unchecked MCP declarations in its cached manifest"
+        else:
+            self.unread_prefixes.setdefault(prefix, "a matching plugin's .mcp.json couldn't be read")
 
-    def invalid_server(self, name, scope):
-        source = ".claude.json" if scope else ".mcp.json"
+    def invalid_server(self, name, source):
         self.unknown[mcp_tool_name(name)] = f"a matching entry in {source} is invalid"
 
     def reason(self, name):
@@ -3261,24 +3492,23 @@ class McpCoverage:
             return self.unknown[name]
         if self.unread:
             return f"{self.unread} couldn't be read"
-        if any(name.startswith(prefix) for prefix in self.unread_prefixes):
-            return "a matching plugin's .mcp.json couldn't be read"
-        return None
+        return next((reason for prefix, reason in self.unread_prefixes.items() if name.startswith(prefix)), None)
 
 
 def mcp_servers(reader, source, servers, gaps, coverage, decide=None, hide=False, scope=None, helper_finding=False,
                 prefix="", **plugin):
+    location = plugin_mcp_location(source) if "from_plugin" in plugin else ".claude.json" if scope else MCP_FILE
     for position, (name, server) in enumerate(servers.items(), 1):
         named = public_name(name) and not hide
         label = name if named else f"{position} (name withheld)"
         if not isinstance(server, dict):
             reader.gap(gaps["object"].format(label))
-            coverage.invalid_server(prefix + name, scope)
+            coverage.invalid_server(prefix + name, location)
             continue
         transport = server.get("type", "stdio")
         if transport not in MCP_TRANSPORTS:
             reader.gap(gaps["type"].format(label))
-            coverage.invalid_server(prefix + name, scope)
+            coverage.invalid_server(prefix + name, location)
             continue
         transport = MCP_ALIASES.get(transport, transport)
         observations = [f"transport: {transport}"]
@@ -3290,7 +3520,7 @@ def mcp_servers(reader, source, servers, gaps, coverage, decide=None, hide=False
             command = server.get("command")
             if not (isinstance(command, str) and command.strip()):
                 reader.gap(gaps["command"].format(label))
-                coverage.invalid_server(prefix + name, scope)
+                coverage.invalid_server(prefix + name, location)
                 continue
             arguments = package_arguments(command, server.get("args")) if command in RUNNERS else None
             if arguments:
@@ -3321,9 +3551,9 @@ def mcp_servers(reader, source, servers, gaps, coverage, decide=None, hide=False
                 reader.gap(helper_gap)
         if scope:
             observations.append(scope)
-        approval, active = None, True
+        approval, active, dependencies = None, True, ()
         if decide:
-            decision, approval, active = decide(name)
+            decision, approval, active, dependencies = decide(name)
             observations.append(decision)
         key = name if named else f"#{position}"
         reader.entries.append({"id": f"{source}:mcpServers.{key}", "source": source,
@@ -3334,6 +3564,7 @@ def mcp_servers(reader, source, servers, gaps, coverage, decide=None, hide=False
                                          "mcp_rejected": not active,
                                          "mcp_toggle_name": prefix + name, "mcp_helper_gap": helper_gap,
                                          "mcp_named": named, "mcp_approval": approval,
+                                         **({"settings_dependencies": dependencies} if dependencies else {}),
                                          "mcp_program": word, "mcp_tool": tool, "mcp_helper": helper,
                                          "mcp_catalog_candidate": catalog_candidate,
                                          "mcp_credential_configured": bool(tool) and mcp_credential_configured(server),

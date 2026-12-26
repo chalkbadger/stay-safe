@@ -13,16 +13,18 @@ import unittest
 from unittest.mock import patch
 
 from scripts import report_size
+from tests.support import hang_guard
 
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def run_report_size(checkout, *args):
+def run_fixture_reports(checkout, *fixtures, base=None, env=None):
     script = checkout / "scripts" / "report_size.py"
+    args = ["--base", base] if base else []
     return subprocess.run(
-        [sys.executable, "-m", "tests.report_size_runner", str(script), *args],
-        cwd=ROOT, capture_output=True, encoding="utf-8", timeout=60,
+        [sys.executable, str(ROOT / "tests" / "report_size_runner.py"), str(script), *fixtures, *args],
+        cwd=ROOT, env=env, capture_output=True, encoding="utf-8", timeout=hang_guard(60),
     )
 
 
@@ -33,7 +35,8 @@ class ReportSizeTests(unittest.TestCase):
         self.assertTrue(script.is_file(), "The report-size command is missing")
         fixtures = [
             "cc-auto.json", "cc-bypass.json", "cc-default.json", "cc-discovery", "cc-hooks-mcp.json",
-            "cc-http-hook-allowlist.json", "cc-pretool-hooks.json", "codex-default.toml", "codex-profile.toml", "codex-ww.toml",
+            "cc-http-hook-allowlist.json", "cc-multi-warning", "cc-pretool-hooks.json",
+            "codex-default.toml", "codex-profile.toml", "codex-ww.toml",
         ]
         columns = [
             "Characters", "Findings", "Not checked items", "Repeated sentences",
@@ -44,7 +47,7 @@ class ReportSizeTests(unittest.TestCase):
                 args = ["--base", "HEAD"] if compare else []
                 result = subprocess.run(
                     [sys.executable, str(script), *args], cwd=ROOT,
-                    capture_output=True, encoding="utf-8", timeout=60,
+                    capture_output=True, encoding="utf-8", timeout=hang_guard(60),
                 )
                 self.assertEqual(result.returncode, 0, result.stderr)
                 rows = [
@@ -174,17 +177,23 @@ class ReportSizeTests(unittest.TestCase):
                 self.assertIn((rule, entry), expected)
                 found = Counter({key: sum(texts.values()) for key, texts in report_size.findings(markdown).items()})
                 self.assertEqual(found, expected)
-                title_line = f"\n1. [{title}](#"
-                self.assertIn(title_line, markdown)
-                edited = markdown.replace(title_line, f"\n1. [{title} Review this setting.](#", 1)
-                changes = list(report_size.report_changes(markdown, edited))
-                self.assertIn(f"- Changed `{rule}` · `{entry}`", changes)
+                heading = "Claude Code finding" if fixture_name.startswith("cc-") else "Finding"
+                anchor = heading.lower().replace(" ", "-")
+                label, = re.findall(rf"(?m)^1\. \[(.+?)\]\(#{anchor}-1\)", markdown)
+                self.assertEqual(markdown.count(title), 1)
+                self.assertIn(f"### {heading} 1\n\n**{title}**", markdown)
+                for before, after in ((f"[{label}](#{anchor}-1)", f"[Review this setting](#{anchor}-1)"),
+                                      (f"**{title}**", f"**{title} Review this setting.**")):
+                    with self.subTest(text=before):
+                        edited = markdown.replace(before, after, 1)
+                        changes = list(report_size.report_changes(markdown, edited))
+                        self.assertIn(f"- Changed `{rule}` · `{entry}`", changes)
 
     # Why: #1284
     def test_comparison_counts_a_sentence_repeated_in_real_finding_titles(self):
         _, (markdown, _, _) = report_size.measure(ROOT, report_size.FIXTURES / "cc-auto.json")
         sentence = "This is a classifier, not you, deciding what to stop."
-        edited, count = re.subn(r"^([12]\. \[.+)(\]\(#claude-code-finding-[12]\))$",
+        edited, count = re.subn(r"^(### Claude Code finding [12]\n\n\*\*.+?)(\*\*)",
                                 rf"\1 {sentence}\2", markdown, flags=re.MULTILINE)
         self.assertEqual(count, 2)
         output = self.compare_reports(markdown, edited)
@@ -196,7 +205,7 @@ class ReportSizeTests(unittest.TestCase):
 
     # Why: #1284, #1423
     def test_comparing_head_to_itself_reports_unchanged_fixture_text(self):
-        result = run_report_size(ROOT, "--base", "HEAD")
+        result = run_fixture_reports(ROOT, "cc-discovery", "codex-default.toml", base="HEAD")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.splitlines()[-1], "No report text changed on the fixtures.")
 
@@ -214,16 +223,13 @@ class ReportSizeTests(unittest.TestCase):
         self.assertIn("Cloud threads in projects skip this file's hooks and permission rules.", markdown)
         self.assertIn("The script file this hook runs is missing", markdown)
 
-    # Why: #1428
+    # Why: #1428, #1553
     def test_discovery_fixture_metrics_ignore_the_callers_claude_code_marker(self):
         env = os.environ.copy()
         env.pop("CLAUDECODE", None)
         rows = []
         for caller_env in (env, {**env, "CLAUDECODE": "1"}):
-            result = subprocess.run(
-                [sys.executable, str(ROOT / "scripts" / "report_size.py")], cwd=ROOT,
-                env=caller_env, capture_output=True, encoding="utf-8", timeout=60,
-            )
+            result = run_fixture_reports(ROOT, "cc-discovery", env=caller_env)
             self.assertEqual(result.returncode, 0, result.stderr)
             row, = [line for line in result.stdout.splitlines() if line.startswith("| cc-discovery |")]
             rows.append(row)
@@ -234,7 +240,7 @@ class ReportSizeTests(unittest.TestCase):
         with TemporaryDirectory() as directory:
             checkout = Path(directory) / "head"
             subprocess.run(["git", "worktree", "add", "--quiet", "--detach", str(checkout), "HEAD"],
-                           cwd=ROOT, check=True, timeout=60)
+                           cwd=ROOT, check=True, timeout=hang_guard(60))
             try:
                 script = "scripts/report_size.py"
                 shutil.copyfile(ROOT / script, checkout / script)
@@ -247,13 +253,16 @@ class ReportSizeTests(unittest.TestCase):
                 note = "Cloud threads in projects skip this file's hooks and permission rules."
                 self.assertEqual(original.count(note), 1)
                 source.write_text(original.replace(note, note + " Fixture-only wording."), encoding="utf-8")
-                result = run_report_size(checkout, "--base", "HEAD")
+                result = run_fixture_reports(checkout, "cc-discovery", "cc-multi-warning",
+                                             "codex-default.toml", base="HEAD")
             finally:
                 subprocess.run(["git", "worktree", "remove", "--force", str(checkout)],
-                               cwd=ROOT, check=True, timeout=60)
+                               cwd=ROOT, check=True, timeout=hang_guard(60))
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(re.findall(r"^### .+$", result.stdout, re.MULTILINE), ["### cc-discovery"])
+        self.assertEqual(re.findall(r"^### .+$", result.stdout, re.MULTILINE),
+                         ["### cc-discovery", "### cc-multi-warning"])
         self.assertIn("### cc-discovery\n\nReport text changed.", result.stdout)
+        self.assertIn("### cc-multi-warning\n\n- Changed `configured_program` · `settings-1:hooks`", result.stdout)
         self.assertNotIn("No report text changed", result.stdout)
 
     # Why: #1301

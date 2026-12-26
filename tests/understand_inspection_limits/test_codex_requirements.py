@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from tests.codex_requirements import APPROVAL, FEATURE_REQUIREMENTS, LISTS, PLUGINS, PROFILES, SANDBOX, SOURCE
 from tests.codex_requirements import CODEX_SOURCE, MCP, MCP_FILTER_TESTS, MCP_MATCHING, MCP_POLICY, RequirementsCase, SETTINGS
-from tests.support import ROOT, closing_line, section
+from tests.support import ROOT, closing_line, section, hang_guard
 
 MANAGED_DOCS = "https://developers.openai.com/codex/enterprise/managed-configuration"
 REFERENCE = "https://developers.openai.com/codex/config-file/config-reference#requirementstoml"
@@ -63,7 +63,7 @@ class CodexRequirementsLimitsTests(RequirementsCase):
                 markdown = self.scan("markdown", expected_status=status)
                 self.assertEqual(report["system_requirements"][MCP], {"configured_allowed": ["docs"], "source": SOURCE})
                 self.assertEqual(report["inspection_gaps"], [FOLDER_GAP] if present else [])
-                entries = {"config-1:sandbox_mode"}
+                entries = {"config-1:approvals_reviewer", "config-1:sandbox_mode"}
                 if present:
                     entries.add("config-1:mcp_servers.docs")
                 expected_risks = [risk for risk in baseline["risks"] if risk["entry"] in entries]
@@ -276,7 +276,7 @@ class CodexRequirementsLimitsTests(RequirementsCase):
                 "cli.SYSTEM = Path(sys.argv[1])\n"
                 "raise SystemExit(cli.main(['--agent', 'codex', '--format', 'json']))\n")
         run = subprocess.run([sys.executable, "-B", "-c", code, str(self.system)], cwd=self.root,
-                             env={**self.env, "PYTHONPATH": str(ROOT)}, capture_output=True, text=True, timeout=10)
+                             env={**self.env, "PYTHONPATH": str(ROOT)}, capture_output=True, text=True, timeout=hang_guard())
         self.assertEqual(run.returncode, 2, run.stderr)
         self.assertEqual(run.stderr, closing_line(run.stdout))
         gap, = json.loads(run.stdout)["inspection_gaps"]
@@ -298,3 +298,75 @@ class CodexRequirementsLimitsTests(RequirementsCase):
             self.assertIn(reason, diagnostic)
         for output in (data, markdown):
             self.assertNotIn("private-", output)
+
+    # Why: #1100
+    def test_legacy_scan_withholds_unsupported_fields_and_keeps_supported_siblings(self):
+        legacy = self.system / "managed_config.toml"
+        for other in ('approval_policy = "private-policy"', 'approvals_reviewer = ["private-reviewer"]',
+                      'private-key = "private-command"', '[private-profile]\napproval_policy = "never"'):
+            with self.subTest(other=other, docs=MANAGED_DOCS):
+                legacy.write_text('sandbox_mode = "read-only"\n' + other, encoding="utf-8")
+                data = self.scan("json", expected_status=2)
+                markdown = self.scan("markdown", expected_status=2)
+                report = json.loads(data)
+                self.assertIn(FOLDER_GAP, report["inspection_gaps"])
+                self.assertIn("Codex's system folder", section(markdown, "Not checked"))
+                for output in (data, markdown):
+                    self.assertNotIn("private-", output)
+                fields = {k: v["configured_value"] for k, v in report["system_requirements"].items()
+                          if "configured_value" in v}
+                self.assertEqual(fields, {"sandbox_mode": "read-only"})
+                setup = section(markdown, "Your setup").split("### System requirements\n")[1]
+                self.assertIn("`read-only`", setup)
+                self.assertNotIn("`never`", setup)
+
+    # Why: #1100
+    def test_unsafe_legacy_inputs_leave_a_gap_without_values(self):
+        legacy = self.system / "managed_config.toml"
+        prefix = b'approval_policy = "never"\n'
+        for suffix in (b"private-broken", b"#private-\xff", b"#" + b"x" * 1048576):
+            with self.subTest(size=len(suffix)):
+                legacy.write_bytes(prefix + suffix)
+                self.assert_legacy_gap()
+        legacy.unlink()
+        legacy.symlink_to(self.config(prefix.decode(), "private-target.toml"))
+        self.assert_legacy_gap()
+
+    def assert_legacy_gap(self):
+        data = self.scan("json", expected_status=2)
+        markdown = self.scan("markdown", expected_status=2)
+        report = json.loads(data)
+        self.assertIn(FOLDER_GAP, report["inspection_gaps"])
+        self.assertIn("Codex's system folder", section(markdown, "Not checked"))
+        self.assertNotIn("approval_policy", report["system_requirements"])
+        self.assertNotIn("`never`", section(markdown, "Your setup"))
+        for output in (data, markdown):
+            self.assertNotIn("private-", output)
+
+    # Why: #1100
+    def test_snapshot_leaves_legacy_requirements_unopened(self):
+        legacy = self.system / "managed_config.toml"
+        legacy.write_text('approval_policy = "never"', encoding="utf-8")
+        real_open = os.open
+
+        def trap(path, *args, **kwargs):
+            self.assertNotEqual(os.path.basename(os.fsdecode(path)), legacy.name)
+            return real_open(path, *args, **kwargs)
+
+        with patch("os.open", side_effect=trap):
+            args = ("--config", str(self.settings))
+            report = json.loads(self.scan("json", *args))
+            self.assertNotIn("system_requirements", report)
+            self.assertIn("Managed policies are outside this scan", self.scan("markdown", *args))
+
+    # Why: #1100
+    def test_legacy_fifo_reports_a_gap_without_waiting_for_a_writer(self):
+        os.mkfifo(self.system / "managed_config.toml")
+        code = ("import sys\nfrom pathlib import Path\nfrom stay_safe import cli\n"
+                "cli.SYSTEM = Path(sys.argv[1])\n"
+                "raise SystemExit(cli.main(['--agent', 'codex', '--format', 'json']))\n")
+        run = subprocess.run([sys.executable, "-B", "-c", code, str(self.system)], cwd=self.root,
+                             env={**self.env, "PYTHONPATH": str(ROOT)}, capture_output=True, text=True, timeout=hang_guard())
+        self.assertEqual(run.returncode, 2, run.stderr)
+        self.assertEqual(run.stderr, closing_line(run.stdout))
+        self.assertIn(FOLDER_GAP, json.loads(run.stdout)["inspection_gaps"])

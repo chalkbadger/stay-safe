@@ -11,7 +11,7 @@ FIXTURE = Path(__file__).with_name("known.toml")
 
 
 def other_risks(report):
-    return [risk for risk in report["risks"] if risk["rule"] != "legacy_sandbox_credential_reads"]
+    return [risk for risk in report["risks"] if risk["rule"] not in {"legacy_sandbox_credential_reads", "codex_ai_approval_reviewer"}]
 
 
 class CatalogTests(ConfigCase):
@@ -67,7 +67,7 @@ class CatalogTests(ConfigCase):
         self.assertNotIn("fake-secret", str(withheld))
         self.assertNotIn("alice@example.com", str(withheld))
         invalid = inspect([self.config(base + 'enabled_tools=[7]')])
-        self.assertEqual(invalid["inspection_gaps"], ["config-1: A tool allow/deny list is invalid; tool availability is unknown."])
+        self.assertEqual(invalid["inspection_gaps"], ["config-1: MCP server github has an invalid tool list. Tool availability is unknown."])
 
     def test_empty_catalog_does_not_claim_a_read_failure(self):
         text = markdown(inspect([self.config('model = "gpt-5"\napprovals_reviewer = 1\nshell_environment_policy=[]\n'
@@ -264,7 +264,7 @@ approval_mode="approve"
     def test_named_permissions_do_not_use_legacy_sandbox_as_effective_policy(self):
         path = self.config('approval_policy="on-request"\nsandbox_mode="danger-full-access"\ndefault_permissions=":read-only"')
         report = inspect([path])
-        self.assertEqual([r["rule"] for r in report["risks"]], ["environment_inheritance"])
+        self.assertEqual([r["rule"] for r in report["risks"]], ["codex_ai_approval_reviewer", "environment_inheritance"])
         self.assertIn("Named permission profiles are outside reader coverage", " ".join(report["inspection_gaps"]))
         self.assertIn("default_permissions and sandbox_mode conflict", " ".join(report["inspection_gaps"]))
         definitions = inspect([self.config('approval_policy="on-request"\nsandbox_mode="danger-full-access"\n[permissions.example]\nextends=":read-only"')])

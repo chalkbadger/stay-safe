@@ -4,7 +4,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-from tests.support import ROOT, ConfigCase, agent_home, scan_bytecode_cache
+from tests.support import ROOT, ConfigCase, agent_home, scan_bytecode_cache, hang_guard
+from tests.see_what_plugins_and_mcp_servers_add.test_plugin_hooks import PluginHookCase
 
 SCAN = """
 import json
@@ -18,9 +19,9 @@ opened, started = [], []
 def guard(event, args):
     if event == "open" and isinstance(args[0], (str, bytes)):
         opened.append(os.fsdecode(args[0]))
-    elif event in PROCESSES:
+    elif event in PROCESSES or event.startswith("socket."):
         started.append(event)
-        raise RuntimeError("stay-safe started a process")
+        raise RuntimeError("stay-safe started a process or used a socket")
 
 sys.addaudithook(guard)
 try:
@@ -32,7 +33,7 @@ try:
         return open_folder(sys.argv[2] if name == "/" and parent is None else name, parent)
 
     with patch.object(claude, "open_folder", side_effect=fixture_root):
-        main(["--agent", "claude", "--format", "json"])
+        raise SystemExit(main(["--agent", "claude", "--format", "json"]))
 finally:
     record = json.dumps({"opened": opened, "started": started})
     with open(sys.argv[1], "w", encoding="utf-8") as file:
@@ -41,8 +42,8 @@ finally:
 
 
 class PluginReadTests(ConfigCase):
-    # Why: #545
-    def test_a_plugin_scan_opens_only_the_five_plugin_files_and_starts_no_process(self):
+    # Why: #545, #1466
+    def test_a_plugin_scan_reads_its_configuration_and_referenced_hook_script_without_starting_a_process(self):
         enabled = {"decoy@market": True, "linked@market": True}
         home = agent_home(self.root, claude=json.dumps({"permissions": {"defaultMode": "default"},
                                                         "enabledPlugins": enabled}))
@@ -76,7 +77,7 @@ class PluginReadTests(ConfigCase):
         run = subprocess.run([sys.executable, "-B", "-c", SCAN, str(record), str(system_root)], cwd=project,
                              env={"HOME": str(home), "PYTHONPATH": str(ROOT),
                                   "PYTHONPYCACHEPREFIX": scan_bytecode_cache(__name__).name},
-                             capture_output=True, text=True, timeout=10)
+                             capture_output=True, text=True, timeout=hang_guard())
         self.assertTrue(record.exists(), run.stderr)
         seen = json.loads(record.read_text(encoding="utf-8"))
         self.assertEqual(seen["started"], [])
@@ -95,5 +96,60 @@ class PluginReadTests(ConfigCase):
         missing_system_folder = {"darwin": {"Library"}, "linux": {"etc"}}.get(sys.platform, set())
         self.assertEqual(beside, missing_system_folder | {
             "cache", "market", "decoy", "linked", "1.0.0", "hooks", "hooks.json",
-            ".claude-plugin", "plugin.json", ".mcp.json", "monitors", "monitors.json", "bin",
+            ".claude-plugin", "plugin.json", ".mcp.json", "monitors", "monitors.json", "bin", "run.sh",
         })
+
+
+class ManifestFileReadTests(PluginHookCase):
+    # Why: #1445
+    def test_manifest_reads_the_nested_json_and_never_opens_rejected_targets_or_starts_a_process(self):
+        nested = "fixture-dir/nested/selected.json"
+        rejected = ["../parent-escape.json", str(self.root / "absolute-escape.json"), "./file-link.json",
+                    "./directory-link/through-link.json", "C:drive-escape.json", "https://example.invalid/remote.json",
+                    "//example.invalid/share/unc-escape.json", "./bundle.dxt", "./directory.json"]
+        unread = ["missing.json", "invalid.json", "oversized.json", "not-object.json", "invalid-wrapper.json"]
+        references = [f"./{nested}", *rejected, *unread]
+        if hasattr(os, "mkfifo"):
+            references.append("pipe.json")
+        home, folder, install = self.case("manifest-files", manifest={"mcpServers": references})
+        payload = '{"mcpServers":{"selected":{"command":"inert-command"}}}'
+        (install / nested).parent.mkdir(parents=True)
+        (install / nested).write_text(payload, encoding="utf-8")
+        for path in (install.parent / "parent-escape.json", self.root / "absolute-escape.json",
+                     install / "file-target.json", install / "not-declared.json", install / "bundle.dxt"):
+            path.write_text(payload, encoding="utf-8")
+        outside = self.root / "outside"
+        outside.mkdir()
+        (outside / "through-link.json").write_text(payload, encoding="utf-8")
+        (install / "file-link.json").symlink_to(install / "file-target.json")
+        (install / "directory-link").symlink_to(outside, target_is_directory=True)
+        (install / "directory.json").mkdir()
+        (install / "invalid.json").write_text("{", encoding="utf-8")
+        (install / "oversized.json").write_text(payload + " " * (1024 * 1024), encoding="utf-8")
+        (install / "not-object.json").write_text("[]", encoding="utf-8")
+        (install / "invalid-wrapper.json").write_text('{"mcpServers":[]}', encoding="utf-8")
+        if hasattr(os, "mkfifo"):
+            os.mkfifo(install / "pipe.json")
+
+        record, system_root = self.root / "record.json", self.root / "system-root"
+        system_root.mkdir()
+        run = subprocess.run([sys.executable, "-B", "-c", SCAN, str(record), str(system_root)], cwd=folder,
+                             env={**{key: os.environ[key] for key in ("SYSTEMROOT", "PATH") if key in os.environ},
+                                  "HOME": str(home), "USERPROFILE": str(home), "PYTHONPATH": str(ROOT),
+                                  "PYTHONIOENCODING": "utf-8",
+                                  "PYTHONPYCACHEPREFIX": scan_bytecode_cache(__name__).name},
+                             capture_output=True, text=True, timeout=hang_guard())
+        self.assertTrue(record.exists(), run.stderr)
+        seen = json.loads(record.read_text(encoding="utf-8"))
+        self.assertEqual(seen["started"], [])
+        opened = {Path(path).name for path in seen["opened"]}
+        self.assertTrue({"selected.json", "invalid.json", "oversized.json", "not-object.json", "invalid-wrapper.json"}
+                        <= opened, opened.intersection({"selected.json", *unread}))
+        self.assertEqual(opened.intersection({"parent-escape.json", "absolute-escape.json", "file-target.json",
+                                             "through-link.json", "remote.json", "drive-escape.json", "unc-escape.json",
+                                             "bundle.dxt", "pipe.json", "file-link.json", "not-declared.json"}), set())
+        self.assertEqual(run.returncode, 2, run.stderr)
+        report = json.loads(run.stdout)
+        self.assertEqual([risk["entry"] for risk in report["risks"]], ["plugin-1-mcp-file-1:mcpServers.selected"])
+        self.assertEqual([gap.partition(": ")[0] for gap in report["inspection_gaps"] if gap.startswith("plugin-")],
+                         ["plugin-1-mcp-manifest"])

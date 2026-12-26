@@ -7,8 +7,10 @@ import re
 import stat
 import sys
 import unicodedata
+from . import provenance as inventory
 from . import codex_permissions, mcp_read_only, toml
-from .rules import KUBERNETES_MCP, MODEL_GATEWAY, PROFILE_CREDENTIAL_READS, SOCKETS, WORKSPACE_WRITES
+from .rules import (CODEX_AI_APPROVAL_REVIEWER, KUBERNETES_MCP, MODEL_GATEWAY,
+                    PROFILE_CREDENTIAL_READS, SOCKETS, WORKSPACE_WRITES)
 
 MAX_BYTES = 1024 * 1024
 NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,79}\Z")
@@ -19,12 +21,10 @@ SELECTED_CONFIG_UNREADABLE = "Selected config file could not be read. " + CONFIG
 APPROVALS = ("auto", "prompt", "writes", "approve")
 AUTO_REVIEW_VALUES = ("auto_review", "guardian_subagent")
 REVIEWERS = ("user", *AUTO_REVIEW_VALUES)
-AUTO_REVIEW_DOCS = "https://learn.chatgpt.com/docs/sandboxing/auto-review"
 AI_REVIEWER_ANSWERS = "an AI reviewer, not you, answers requests to run outside the sandbox or call tools that need approval"
 USER_REVIEWER = "Codex asks you"
 NO_APPROVAL_REQUESTS = "with approval_policy never, Codex sends no approval requests"
-DESKTOP_REVIEWER_DEFAULT = ("the Codex desktop app picks an AI reviewer by default for accounts with no approval setting "
-                            f"or policy; approvals_reviewer = \"user\" keeps the decision with you ({AUTO_REVIEW_DOCS})")
+CLI_REVIEWER_DEFAULT = "from Codex 0.180.0, the CLI defaults to AI review in eligible workspace-write sessions"
 INVALID_REVIEWER = ("Codex cannot load this configuration file because {label} is not "
                     "user, auto_review or guardian_subagent.")
 APP_TOOL_REVIEWER_GAP = ("{label} requests AI review if this tool needs approval. "
@@ -43,6 +43,7 @@ INVALID_PROFILE_SELECTOR = "Codex expects a string for the top-level profile set
 EMPTY_PROFILES = "The profiles table is empty. No profile names are defined. Startup profile selection was not checked."
 INVALID_APPROVAL = "Codex cannot load this configuration file because {label} is not one of " + ", ".join(APPROVALS) + "."
 INVALID_BOOLEAN = "Codex cannot load this configuration file because {label} is not a boolean."
+INVALID_BOOLEAN_GAP = "{label} has an invalid boolean; its behavior is unknown."
 INVALID_MODEL_PROVIDER = "model_provider must be a string."
 INVALID_PROVIDER_BASE_URL = "The selected model provider's base_url must be a string."
 BEDROCK_PROVIDERS = {"amazon-bedrock", "amazon-bedrock-runtime"}
@@ -62,6 +63,7 @@ UNKNOWN_HEADER = " ".join((HEADER_REVIEW, HEADER_REASON, HEADER_ACTION))
 BEARER = re.compile(r"Bearer +[a-zA-Z0-9._~+/-]+=*", re.ASCII | re.IGNORECASE)
 MCP_LAUNCH_ENVIRONMENT = ("{label} selects a named environment to run its program. stay-safe did not check whether "
                           "the environment exists or which machine would run the program.")
+INVALID_TOOL_FILTER = "MCP server {label} has an invalid tool list. Tool availability is unknown."
 INVALID_MCP_MAP = "Codex cannot load this configuration because {label} must be a table of strings."
 MCP_HTTP_AUTH_FIELDS = ("http_headers", "env_http_headers", "bearer_token_env_var", "oauth", "oauth_resource", "auth")
 MCP_STDIO_FIELDS = ("args", "env", "env_vars", "cwd")
@@ -392,7 +394,7 @@ class Reader:
     def boolean(self, table, key, default, label):
         value = table.get(key, default)
         if type(value) is not bool:
-            self.gap(f"{label} has an invalid boolean; its behavior is unknown.")
+            self.gap(INVALID_BOOLEAN_GAP.format(label=label))
             return None
         return value
 
@@ -422,18 +424,25 @@ class Reader:
         else:
             self.gap("approval_policy is unsupported or invalid; its value was withheld.")
 
+    def reviewer_default_may_use_ai(self, data):
+        return ("default_permissions" in data
+                or data.get("sandbox_mode") not in ("read-only", "danger-full-access"))
+
     def reviewer(self, data):
-        value = data.get("approvals_reviewer", "not set")
-        if value != "not set" and not (isinstance(value, str) and value in REVIEWERS):
+        value = data.get("approvals_reviewer")
+        if "approvals_reviewer" in data and value not in REVIEWERS:
             self.gap(INVALID_REVIEWER.format(label="approvals_reviewer"))
             return
         if data.get("approval_policy") == "never":
             meaning = NO_APPROVAL_REQUESTS
-        elif value == "not set":
-            meaning = DESKTOP_REVIEWER_DEFAULT
+        elif value is None:
+            meaning = CLI_REVIEWER_DEFAULT
         else:
             meaning = USER_REVIEWER if value == "user" else AI_REVIEWER_ANSWERS
-        self.add(["approvals_reviewer"], "permission", [value, meaning])
+        ai_review = data.get("approval_policy") == "on-request" and (
+            value in AUTO_REVIEW_VALUES or (value is None and self.reviewer_default_may_use_ai(data)))
+        self.add(["approvals_reviewer"], "permission", [value or "not set", meaning],
+                 {CODEX_AI_APPROVAL_REVIEWER.id: ai_review})
 
     def writable_roots(self, roots, selected_profile):
         if self.workspace is None:
@@ -608,24 +617,28 @@ class Reader:
         self.add(parts + ["tools", name], "tool policy", obs + approval, facts | {"destructive_tools": destructive})
         return mode_valid
 
-    def mcp_tools(self, server, parts, enabled):
-        reserved = parts == ["mcp_servers", "codex_apps"]
+    def mcp_filters(self, server, name, position):
         valid = True
         for key in ("enabled_tools", "disabled_tools"):
             values = server.get(key, [])
             if not (isinstance(values, list) and all(isinstance(v, str) for v in values)):
                 valid = False
-            elif key in server:
+            elif name is not None and key in server:
                 names = [name for name in values if public_name(name, tool=True)]
                 obs = ["configured names: " + ", ".join(names) if names else "no reportable configured names"]
                 if len(names) != len(values):
                     obs.append("some names withheld")
                     self.gap("A tool allow/deny list contains a name that cannot be included in a shareable report.")
-                if reserved:
+                if name == "codex_apps":
                     obs.append("Codex sessions ignore this server table's tool filter")
-                self.add(parts + [key], "tool filter", obs)
+                self.add(["mcp_servers", name, key], "tool filter", obs)
         if not valid:
-            self.gap("A tool allow/deny list is invalid; tool availability is unknown.")
+            label = name if name is not None else f"table {position} (name withheld)"
+            self.gap(INVALID_TOOL_FILTER.format(label=label))
+        return valid
+
+    def mcp_tools(self, server, parts, enabled, valid):
+        reserved = parts == ["mcp_servers", "codex_apps"]
         allow = server.get("enabled_tools")
         def permitted(name):
             return valid and mcp_tool_filter(server, name) is None
@@ -676,6 +689,7 @@ class Reader:
                 section = f"[{config_name(['mcp_servers', name])}]" if name is not None else f"MCP server table {position}"
                 reason = f"quoted {enabled}" if enabled in ("false", "true") else "a non-boolean value"
                 self.gap(f"Codex cannot load this configuration because {section} sets enabled to {reason}.")
+            filters_valid = self.mcp_filters(server, name, position)
             if name is None:
                 continue
             reserved = name == "codex_apps"
@@ -731,7 +745,7 @@ class Reader:
             else:
                 obs.append("transport unknown")
                 self.gap("An MCP transport is missing, conflicting or invalid.")
-            policy, facts, policy_valid = self.mcp_tools(server, parts, enabled is True and valid)
+            policy, facts, policy_valid = self.mcp_tools(server, parts, enabled is True and valid, filters_valid)
             if (enabled is True and valid and policy_valid and values
                     and (helper is None or valid_helper)):
                 if http:
@@ -916,6 +930,8 @@ class Reader:
                 self.gap(LEGACY_PROFILE_TABLES if isinstance(value, dict) else "profiles contains an entry that is not a table.")
 
     def hooks(self, data, *, json_file=False):
+        from .project_launches import hook_command
+
         self.settings = ("hooks",)
         if "hooks" in data:
             if json_file and not isinstance(data["hooks"], dict):
@@ -924,18 +940,32 @@ class Reader:
             else:
                 hooks = self.table(data["hooks"], "hooks")
             self.unknown(hooks, HOOKS if json_file else HOOKS | {"state"}, "hooks")
-            for name in HOOKS & hooks.keys():
+            for name in sorted(HOOKS & hooks.keys()):
                 if not isinstance(hooks[name], list):
                     self.gap("hooks contains an invalid event configuration.")
                     continue
                 program, synchronous_command, policies = False, False, set()
-                for group in hooks[name]:
+                launches = []
+                for group_number, group in enumerate(hooks[name], 1):
                     if not isinstance(group, dict) or not isinstance(group.get("hooks", []), list):
                         self.gap("hooks contains an invalid handler group.")
                         continue
                     handlers = group.get("hooks", [])
                     commands = [h for h in handlers if runs_command(h)]
                     program = program or bool(commands)
+                    for position, handler in enumerate(handlers, 1):
+                        if not runs_command(handler):
+                            continue
+                        for field in ("command", "commandWindows", "command_windows"):
+                            value = handler.get(field)
+                            if not isinstance(value, str):
+                                continue
+                            found, references = hook_command(value)
+                            if found or references:
+                                key = f"`hooks.{name}` group {group_number}, hook {position}"
+                                if field != "command":
+                                    key += f" (`{field}`)"
+                                launches.append((key, found, references))
                     if name == "PreToolUse":
                         synchronous_command = synchronous_command or any(can_stop_call(h) for h in commands)
                         for handler in handlers:
@@ -957,7 +987,8 @@ class Reader:
                     self.gap(HOOKS_CONFIG_UNKNOWN)
                 self.add(["hooks", name], "automation", observations,
                          {"configured_program": program, "from_branch": program and self.project_config is True,
-                          "synchronous_pretooluse_command": synchronous_command})
+                          "synchronous_pretooluse_command": synchronous_command,
+                          "hook_launches": launches})
             if not self.managed_hooks:
                 self.gap("Hook execution policy is outside reader coverage.")
 
@@ -1132,7 +1163,8 @@ class Reader:
         restricted = ("default_permissions" not in data
                       and data.get("sandbox_mode") in ("read-only", "workspace-write"))
         on_request = data.get("approval_policy") == "on-request"
-        asks_you = data.get("approvals_reviewer") not in AUTO_REVIEW_VALUES
+        reviewer = data.get("approvals_reviewer")
+        asks_you = reviewer == "user" or (reviewer is None and not self.reviewer_default_may_use_ai(data))
         for entry in self.entries:
             facts, ruled_out = entry["facts"], []
             if entry["name"] == "approval_policy" and on_request and restricted and asks_you:
@@ -1167,6 +1199,7 @@ def account_or_credential_file(path):
 def exclude_account_files(read_file):
     def checked(path, source, **options):
         if account_or_credential_file(path):
+            inventory.record(options.get("outcome"), "skipped", inventory.EXCLUDED)
             return [], [f"{source}: {EXCLUDED_ACCOUNT}"]
         return read_file(path, source, **options)
     return checked
@@ -1186,6 +1219,10 @@ MCP_REQUIREMENT_OFF = f"disabled because {REQUIREMENTS_FILE} does not allow it"
 SANDBOX_REQUIREMENTS = ("allowed_sandbox_modes", "allowed_permission_profiles")
 APPROVAL_REQUIREMENT = "allowed_approval_policies"
 PLUGINS_REQUIREMENT = "features.plugins"
+NETWORK_TABLES = {"network_proxy", "experimental_network"}
+NETWORK_SWITCHES = ("enabled", "managed_allowed_domains_only", "allow_upstream_proxy", "transparent_tcp",
+                    "dangerously_allow_non_loopback_proxy", "dangerously_allow_all_unix_sockets", "allow_local_binding")
+NETWORK_DOMAINS = {"domains", "allowed_domains", "denied_domains"}
 REMOTE_SANDBOX_REQUIREMENT = "remote_sandbox_config"
 SYSTEM_REQUIREMENT_RULES = {
     "approval_policy": (APPROVAL_REQUIREMENT, "never", "commands_without_prompts"),
@@ -1282,28 +1319,96 @@ def mcp_requirement_matches(requirement, transport, server):
             and len(matchers) == len(args) and all(mcp_value_matches(matcher, arg) for matcher, arg in zip(matchers, args)))
 
 
-def read_system_requirements(path):
+def read_system_toml(path, outcome=None):
+    data, error = system_toml(path)
+    inventory.record(outcome, "missing" if data is None else "skipped" if error else "read", error)
+    return data, error
+
+
+def system_toml(path):
     try:
         fd = open_input(path)
         with os.fdopen(fd, "rb") as stream:
             if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
-                return {}, None, "Use a regular file."
+                return {}, "Use a regular file."
             content = stream.read(MAX_BYTES + 1)
     except FileNotFoundError:
-        content = b""
+        return None, None
     except OSError as error:
         if error.errno in (errno.ELOOP, errno.EMLINK):
-            return {}, None, "The file is a symbolic link."
+            return {}, "The file is a symbolic link."
         if error.errno == errno.EISDIR:
-            return {}, None, "Use a regular file."
-        return {}, None, "stay-safe could not read the file."
+            return {}, "Use a regular file."
+        return {}, "stay-safe could not read the file."
     if len(content) > MAX_BYTES:
-        return {}, None, "The file exceeds the 1 MiB size limit."
+        return {}, "The file exceeds the 1 MiB size limit."
     try:
         data = toml.loads(content.decode("utf-8"))
     except (ValueError, RecursionError):
-        return {}, None, "The file must contain valid UTF-8 TOML."
+        return {}, "The file must contain valid UTF-8 TOML."
+    return data, None
 
+
+def read_legacy_requirements(path, outcome=None):
+    data, _ = read_system_toml(path, outcome)
+    if data is None:
+        return None
+    choices = {
+        "approval_policy": REQUIREMENT_ENUMS[APPROVAL_REQUIREMENT] - {"granular"},
+        "approvals_reviewer": REVIEWERS,
+        "sandbox_mode": SANDBOXES,
+    }
+    return {key: {"source": "/etc/codex/managed_config.toml", "configured_value": data[key]}
+            for key, allowed in choices.items() if isinstance(data.get(key), str) and data[key] in allowed}
+
+
+def configured_domain_counts(table):
+    if "domains" in table:
+        rules = table["domains"]
+        if not isinstance(rules, dict) or "allowed_domains" in table or "denied_domains" in table:
+            return None
+        counts = {"allow": 0, "deny": 0}
+        for host, action in rules.items():
+            if not host.strip() or action not in ("allow", "deny"):
+                return None
+            counts[action] += 1
+        return counts
+    allowed = table.get("allowed_domains", [])
+    denied = table.get("denied_domains", [])
+    for hosts in (allowed, denied):
+        if not isinstance(hosts, list) or not all(isinstance(host, str) and host.strip() for host in hosts):
+            return None
+    return {"allow": len(allowed), "deny": len(denied)}
+
+
+def read_network_requirement(data, requirements, gaps):
+    names = NETWORK_TABLES & data.keys()
+    if not names:
+        return
+    if len(names) > 1:
+        gaps.append("Both network tables are present. Use only one of `network_proxy` and `experimental_network`.")
+        return
+    name, = names
+    table = data[name]
+    if not isinstance(table, dict):
+        gaps.append(f"`{name}` must be a table.")
+        return
+    switches = {key: table[key] for key in NETWORK_SWITCHES if isinstance(table.get(key), bool)}
+    counts = configured_domain_counts(table)
+    if counts is None or table.keys() - switches.keys() - NETWORK_DOMAINS:
+        gaps.append(f"Some `{name}` settings could not be checked.")
+    if switches or (counts is not None and (not table or NETWORK_DOMAINS & table.keys())):
+        summary = {"source": REQUIREMENTS_FILE, "scope": "supported command traffic", "configured_switches": switches}
+        if counts is not None:
+            summary["configured_domains"] = counts
+        requirements[name] = summary
+
+
+def read_system_requirements(path, outcome=None):
+    data, error = read_system_toml(path, outcome)
+    if error:
+        return {}, None, error
+    data = data or {}
     features = data.get("features", {})
     if not isinstance(features, dict):
         return {}, None, "`features` must be a table."
@@ -1346,7 +1451,9 @@ def read_system_requirements(path):
         requirements[MCP_REQUIREMENT] = {"source": REQUIREMENTS_FILE, "configured_allowed": shown}
         if len(shown) != len(mcp_allowlist):
             requirements[MCP_REQUIREMENT]["values_withheld"] = len(mcp_allowlist) - len(shown)
-    if (data.keys() - {*SANDBOX_REQUIREMENTS, APPROVAL_REQUIREMENT, REMOTE_SANDBOX_REQUIREMENT, "features", MCP_REQUIREMENT}
+    read_network_requirement(data, requirements, gaps)
+    if (data.keys() - NETWORK_TABLES - {*SANDBOX_REQUIREMENTS, APPROVAL_REQUIREMENT, REMOTE_SANDBOX_REQUIREMENT,
+                                       "features", MCP_REQUIREMENT}
             or features.keys() - {"plugins"} or ("features" in data and not features)):
         gaps.append("The file holds other settings stay-safe leaves unchecked.")
     return requirements, mcp_allowlist, " ".join(gaps) or None
@@ -1359,12 +1466,13 @@ def reject_json_constant(value):
 def read_file(path: Path, source: str, *, discovered=False, workspace=None, check_header_credentials=False,
               coverage=None, suppress_ruled_out=False, managed_hooks=False, discovery_settings=None,
               blocked_settings=None, plugins_pinned=False, mcp_allowlist=None, legacy_config=False, read_only_catalog=None,
-              goal_budgets=None):
+              goal_budgets=None, outcome=None):
     path = Path(path)
     hooks_file = path.name.casefold() == "hooks.json"
     if goal_budgets is not None and not hooks_file:
         goal_budgets[source] = GOAL_BUDGET_UNREAD
     if account_or_credential_file(path):
+        inventory.record(outcome, "skipped", inventory.EXCLUDED)
         return [], [f"{source}: {EXCLUDED_ACCOUNT}"]
     reader = Reader(source, workspace, check_header_credentials=check_header_credentials,
                     suppress_ruled_out=suppress_ruled_out, managed_hooks=managed_hooks,
@@ -1374,6 +1482,7 @@ def read_file(path: Path, source: str, *, discovered=False, workspace=None, chec
         try:
             fd = open_input(path)
         except FileNotFoundError:
+            inventory.record(outcome, "missing")
             if not discovered or hooks_file:
                 raise
             reader.add(["config"], "configuration file", [
@@ -1383,10 +1492,12 @@ def read_file(path: Path, source: str, *, discovered=False, workspace=None, chec
         with os.fdopen(fd, "rb") as stream:
             info = os.fstat(stream.fileno())
             if not stat.S_ISREG(info.st_mode):
+                inventory.record(outcome, "skipped", "Not a regular file.")
                 reader.gap("Input is not a regular file.")
                 return [], sorted(reader.gaps)
             content = stream.read(MAX_BYTES + 1)
         if len(content) > MAX_BYTES:
+            inventory.record(outcome, "skipped", inventory.TOO_LARGE)
             reader.gap("Input exceeds the 1 MiB size limit.")
             return [], sorted(reader.gaps)
         text = content.decode("utf-8")
@@ -1397,6 +1508,10 @@ def read_file(path: Path, source: str, *, discovered=False, workspace=None, chec
         else:
             data = toml.loads(text)
     except (OSError, RecursionError, ValueError) as error:
+        if not isinstance(error, FileNotFoundError):
+            reason = inventory.failure(error) if isinstance(error, (OSError, UnicodeDecodeError)) else (
+                "Invalid hooks JSON." if hooks_file else "Invalid TOML.")
+            inventory.record(outcome, "skipped", reason)
         if discovered and hooks_file and isinstance(error, OSError):
             reader.gap(HOME_HOOKS_UNREADABLE)
         elif not discovered and isinstance(error, FileNotFoundError):

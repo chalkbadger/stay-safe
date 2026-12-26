@@ -1,7 +1,11 @@
 import json
+from pathlib import PureWindowsPath
+from unittest.mock import patch
+
+from stay_safe import mcp_advisories
 
 from tests.nothing_in_my_setup_changes.process_support import setup_with_programs, trapped_run
-from tests.support import FIRST, REPORT, ROOT, ConfigCase, agent_home
+from tests.support import FIRST, REPORT, ROOT, ConfigCase, agent_home, section, with_claude_finding_titles
 
 CODEX = ("Your `PreToolUse` hooks can start a program on your computer.",
          "Your `github` MCP server can start a program on your computer.",
@@ -77,6 +81,55 @@ class StartsNoProgramTests(ConfigCase):
         self.assertEqual(record, {"started": [], "status": 0})
         self.assertIn("This config turns on read-only mode with `--read-only`.", run.stdout)
 
+    # Why: #1143
+    def test_selected_advisory_rejects_windows_shares_before_reading(self):
+        for selected in (r"\\fixture-host\share\advisories.json", "//fixture-host/share/advisories.json"):
+            with self.subTest(selected=selected), patch.object(mcp_advisories, "Path", PureWindowsPath), \
+                    patch.object(mcp_advisories.chalkbadger_data, "read", return_value=b"{}") as read:
+                advisories, gaps = mcp_advisories.load(selected)
+                read.assert_not_called()
+                self.assertEqual(advisories, {})
+                self.assertEqual(gaps, ("Local MCP advisories: select a local file. "
+                                        "The local advisory check was incomplete.",))
+
+    # Why: #1482
+    def test_extended_windows_shares_and_non_drive_paths_stop_before_reading(self):
+        for selected in (r"\\?\UNC\fixture-host\share\local.json", "//?/UNC/fixture-host/share/local.json",
+                         r"\\.\C:\local.json", r"\\?\GLOBALROOT\Device\local.json",
+                         r"\\?\C:local.json", r"\\?\1:\local.json", r"\\?\é:\local.json"):
+            with self.subTest(selected=selected), patch.object(mcp_advisories, "Path", PureWindowsPath), \
+                    patch.object(mcp_advisories.chalkbadger_data, "read", return_value=b"{}") as read:
+                advisories, gaps = mcp_advisories.load(selected)
+                read.assert_not_called()
+                self.assertEqual(advisories, {})
+                self.assertEqual(gaps, ("Local MCP advisories: select a local file. "
+                                        "The local advisory check was incomplete.",))
+
+    # Why: #1143
+    def test_selected_advisory_starts_no_program_and_uses_no_network(self):
+        self.require_no_system_folder()
+        package = "fixture-mcp"
+        command = {"command": "npx", "args": [package + "@1.0.0"]}
+        home = agent_home(self.root, claude='{"permissions":{"defaultMode":"default"}}',
+                          codex='approval_policy="on-request"\nsandbox_mode="read-only"\n'
+                                '[mcp_servers.fixture]\ncommand="npx"\nargs=["fixture-mcp@1.0.0"]\n')
+        (self.root / ".mcp.json").write_text(json.dumps({"mcpServers": {"fixture": command}}), encoding="utf-8")
+        source = "https://advisories.example/TEST-2026-003"
+        data = {"npm:fixture-mcp": {"warnings": [{"id": "TEST-2026-003", "affected": "<2.0.0",
+                                                 "fixed": "2.0.0", "source": source,
+                                                 "checked": "2026-12-25", "summary": "A test advisory."}]}}
+        selected = self.root / "advisories.json"
+        selected.write_text(json.dumps(data), encoding="utf-8")
+        run, record = trapped_run(ROOT, home, self.root, self.root / "advisory-record.json",
+                                  "--agent", "codex", "--agent", "claude", "--format", "json",
+                                  "--mcp-advisories", str(selected), forbid_network=True)
+        self.assertEqual((run.returncode, run.stderr), (0, ""))
+        self.assertEqual(record, {"started": [], "status": 0})
+        reports = json.loads(run.stdout)["reports"]
+        self.assertEqual({report["harness"] for report in reports}, {"Codex", "Claude Code"})
+        for report in reports:
+            self.assertTrue(any(source in risk["explanation"] for risk in report["risks"]))
+
     # Why: #1110
     def test_default_scan_reports_the_bundled_git_advisory_without_a_network_lookup(self):
         self.require_no_system_folder()
@@ -89,6 +142,23 @@ class StartsNoProgramTests(ConfigCase):
         self.assertIn("https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-6hqx-gqrx-c5r2",
                       run.stdout)
         self.assertIn("Point the server only at repositories you trust.", run.stdout)
+
+    # Why: #1151
+    def test_default_scan_reports_git_docker_guidance_without_running_a_program_or_using_network(self):
+        self.require_no_system_folder()
+        home = agent_home(self.root, codex='approval_policy = "on-request"\nsandbox_mode = "read-only"\n'
+                          'shell_environment_policy.inherit = "none"\nfeatures.apps = false\n'
+                          '\n[mcp_servers.git]\ncommand = "docker"\n'
+                          'args = ["run", "docker.io/mcp/git"]\n',
+                          claude='{"permissions":{"defaultMode":"default"}}')
+        servers = {"git": {"command": "docker", "args": ["run", "mcp/git"]}}
+        (self.root / ".mcp.json").write_text(json.dumps({"mcpServers": servers}), encoding="utf-8")
+        run, record = trapped_run(ROOT, home, self.root, self.root / "git-docker-record.json", forbid_network=True)
+        self.assertEqual((run.returncode, run.stderr), (0, ""))
+        self.assertEqual(record, {"started": [], "status": 0})
+        report = with_claude_finding_titles(run.stdout)
+        for heading in ("Findings", "Claude Code findings"):
+            self.assertIn("treats every repository you mount into it as trusted.", section(report, heading))
 
     # Why: #937
     def test_selected_files_workspace_header_check_json_and_sarif_start_no_program(self):

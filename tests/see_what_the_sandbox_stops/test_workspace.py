@@ -4,7 +4,7 @@ import os
 import subprocess
 import sys
 from contextlib import redirect_stderr, redirect_stdout
-from tests.support import chdir
+from tests.support import chdir, hang_guard
 from pathlib import Path
 from unittest.mock import patch
 
@@ -30,7 +30,7 @@ class WorkspaceSettingsTests(ConfigCase):
         self.target.mkdir()
 
     def settings(self, roots=None, *, mode='sandbox_mode="workspace-write"', name="config.toml", extra=""):
-        lines = ['approval_policy="on-request"', 'shell_environment_policy={inherit="none"}', mode, extra]
+        lines = ['approval_policy="on-request"', 'approvals_reviewer="user"', 'shell_environment_policy={inherit="none"}', mode, extra]
         if roots is not None:
             lines += ["[sandbox_workspace_write]", "writable_roots=" + json.dumps(roots)]
         return self.config("\n".join(lines), name)
@@ -445,7 +445,7 @@ raise SystemExit(main(["--agent", "codex", "--workspace", str(workspace), "--for
 """
         run = subprocess.run([sys.executable, "-B", "-c", script, str(self.workspace)],
                              cwd=ROOT, env={**os.environ, "CODEX_HOME": str(home)},
-                             capture_output=True, text=True, timeout=10)
+                             capture_output=True, text=True, timeout=hang_guard())
         self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
         self.assertNotIn("private-", run.stdout)
         self.assertEqual([r["rule"] for r in other_risks(json.loads(run.stdout))], ["writable_project_settings"])

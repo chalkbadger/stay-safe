@@ -54,24 +54,31 @@ class PluginInstalls(ConfigCase):
                     self.assertIn(ASK, change)
                     if output == "markdown":
                         overview = section(opening, "What Claude can do without asking you")
-                        self.assertIn(f"[{TITLE}](#claude-code-finding-{number})", overview)
+                        self.assertIn(f"[Install plugins](#claude-code-finding-{number})", overview)
                         self.assertIn(f"[{number}](#claude-code-finding-{number})", change)
                     elif output == "html":
-                        self.assertIn(f'<a href="#claude-code-finding-{number}">{TITLE}</a>', opening)
+                        self.assertIn(f'<a href="#claude-code-finding-{number}">Install plugins</a>', opening)
                         self.assertIn(f'<a href="#claude-code-finding-{number}">{number}</a>', change)
                     else:
-                        self.assertIn(f"{number}. {TITLE}", opening)
+                        self.assertIn(f"{number}. Install plugins", opening)
                         self.assertRegex(change, rf"Covers findings? [^.]*\b{number}\b")
-                        self.assertIn("\nWhat to change step 3\n", detail)
+                        self.assertIn("What to change step 2", detail)
                     detail = unescape(re.sub(r"</?\w+[^>]*>", "", detail)) if output == "html" else detail
                     detail = detail.replace("`", "").replace("*Change it:*", "Change it:").replace("*Check:*", "Check:")
+                    self.assertIn(TITLE, detail)
+                    self.assertEqual(shown.count(TITLE), 1)
                     self.assertNotIn("Change it:", detail)
                     self.assertNotIn("Check:", detail)
+                    self.assertIn("What to change step 2", detail)
+                    self.assertIn("permissions.ask", change)
+                    self.assertNotIn(ASK, detail)
                     shown = detail
                 if output in ("json", "sarif"):
                     self.assertIn(TITLE, shown)
                     self.assertIn(BASH_NOTE, shown)
-                for phrase in ("hooks, MCP servers and skills", "later sessions", ASK, "permissions.ask",
+                    self.assertIn(ASK, shown)
+                    self.assertIn("permissions.ask", shown)
+                for phrase in ("hooks, MCP servers and skills", "later sessions",
                                "~/.claude/settings.json", "plugin files", "script", "won't trigger the prompt"):
                     self.assertIn(phrase, shown)
 

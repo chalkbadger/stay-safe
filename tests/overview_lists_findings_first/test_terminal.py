@@ -11,7 +11,8 @@ from unittest.mock import patch
 
 from stay_safe import cli
 from stay_safe.report import inspect, render
-from tests.support import ConfigCase, ROOT, SEEDED, SEEDS, auto_mode_scope, closing_line, copy_checkout, COPY_REVISION, without_rule_links
+from tests.support import (ConfigCase, ROOT, SEEDED, SEEDS, auto_mode_scope, closing_line, copy_checkout, COPY_REVISION,
+                           without_rule_links, hang_guard)
 
 HINT = "Use --save to save a formatted HTML report.\n"
 
@@ -43,12 +44,12 @@ class TerminalTests(ConfigCase):
             reader = threading.Thread(target=read)
             reader.start()
             try:
-                _, stderr = child.communicate(timeout=10)
+                _, stderr = child.communicate(timeout=hang_guard())
             finally:
                 if child.poll() is None:
                     child.kill()
                     child.communicate()
-                reader.join(timeout=10)
+                reader.join(timeout=hang_guard())
             self.assertFalse(reader.is_alive())
             return child.returncode, b''.join(output).decode().replace('\r\n', '\n'), stderr.decode()
         finally:
@@ -102,9 +103,11 @@ class TerminalTests(ConfigCase):
                 details = [int(number) for number in re.findall(r"(?m)^Claude Code finding (\d+)$", output)]
                 self.assertEqual(details, list(range(1, len(details) + 1)))
                 self.assertEqual([number for number, _ in opening], details)
-                known = [(number, title) for number, title in opening if title in titles]
-                self.assertEqual(tuple(title for _, title in known), titles)
-                for _, title in opening:
+                known = list(enumerate(titles, 1))
+                self.assertEqual(len(known), len(opening))
+                for number, title in known:
+                    self.assertNotIn(title, abilities)
+                    self.assertIn(f"Claude Code finding {number}\n\n{title}", output)
                     self.assertEqual(output.count(title), 1, title)
                 if fixture == "cc-bypass":
                     self.assertIn("This file selects bypassPermissions, where Bash commands run without asking you. "
@@ -133,9 +136,11 @@ class TerminalTests(ConfigCase):
         status, terminal, errors = self.terminal("--save", cwd=checkout)
         self.assertEqual((status, errors), (0, ""))
         title = "Two hooks can block or change a matching tool call, or approve it without asking you."
-        self.assertIn("1. " + title, terminal.splitlines())
+        self.assertIn("1. Attempt to run command hooks", terminal.splitlines())
+        self.assertIn(f"Claude Code finding 1\n\n{title}", terminal)
         page = (checkout / "stay-safe-report.html").read_text()
-        self.assertIn(f'<a href="#claude-code-finding-1">{title}</a>', page)
+        self.assertIn('<a href="#claude-code-finding-1">Attempt to run command hooks</a>', page)
+        self.assertIn(f"<strong>{title}</strong>", page.split('id="claude-code-finding-1"')[1].split("<h3")[0])
         self.assertNotIn("private-", terminal + page)
 
     # Why: #52
@@ -169,7 +174,7 @@ class TerminalTests(ConfigCase):
             with self.subTest(format=format_name):
                 status, terminal, errors = self.terminal('--config', str(path), '--format', format_name)
                 piped = subprocess.run([sys.executable, '-B', '-m', 'stay_safe', '--config', str(path),
-                                        '--format', format_name], cwd=ROOT, capture_output=True, text=True, timeout=10)
+                                        '--format', format_name], cwd=ROOT, capture_output=True, text=True, timeout=hang_guard())
                 self.assertEqual((status, errors), (0, ''))
                 self.assertEqual(terminal, piped.stdout)
                 if format_name == 'markdown':
@@ -177,9 +182,9 @@ class TerminalTests(ConfigCase):
                 else:
                     self.assertEqual(json.loads(terminal)['inspection_gaps'], [])
         default = subprocess.run([sys.executable, '-B', '-m', 'stay_safe', '--config', str(path)],
-                                 cwd=ROOT, capture_output=True, text=True, timeout=10)
+                                 cwd=ROOT, capture_output=True, text=True, timeout=hang_guard())
         explicit = subprocess.run([sys.executable, '-B', '-m', 'stay_safe', '--config', str(path), '--format', 'markdown'],
-                                  cwd=ROOT, capture_output=True, text=True, timeout=10)
+                                  cwd=ROOT, capture_output=True, text=True, timeout=hang_guard())
         self.assertEqual((default.returncode, default.stdout, default.stderr),
                          (explicit.returncode, explicit.stdout, ''))
 

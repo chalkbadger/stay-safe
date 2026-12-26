@@ -5,7 +5,7 @@ import sys
 from tempfile import TemporaryDirectory
 import unittest
 
-from tests.support import copy_checkout, fixture_pythonpath, full_scope, section
+from tests.support import copy_checkout, fixture_pythonpath, full_scope, section, hang_guard
 
 
 FLAG_RULE = "claude_startup_permission_flag"
@@ -21,7 +21,7 @@ import json
 import subprocess
 import sys
 
-result = subprocess.run([sys.executable, "-B", "-m", "stay_safe", *json.loads(sys.argv[1])], timeout=10)
+result = subprocess.run([sys.executable, "-B", "-m", "stay_safe", *json.loads(sys.argv[1])], timeout={timeout})
 raise SystemExit(result.returncode)
 """
 
@@ -63,13 +63,15 @@ class StartupFlagsTests(unittest.TestCase):
             command = [sys.executable, "-B", "-c", PROCESS_FIXTURE, process, *args]
         if launch is not None:
             executable = "/bin/bash"
-            command = ["claude", "-c", PARENT, "launcher", sys.executable, WRAPPER, json.dumps(args), *launch]
+            command = ["claude", "-c", PARENT, "launcher", sys.executable,
+                       WRAPPER.format(timeout=hang_guard()), json.dumps(args), *launch]
         env = dict(self.env)
         if marker is not None:
             env["CLAUDECODE"] = marker
         if remote:
             env["CLAUDE_CODE_REMOTE"] = "true"
-        return subprocess.run(command, executable=executable, cwd=self.home, env=env, capture_output=True, text=True, timeout=15)
+        return subprocess.run(command, executable=executable, cwd=self.home, env=env, capture_output=True, text=True,
+                              timeout=hang_guard(15))
 
     @staticmethod
     def findings(run):
@@ -158,7 +160,13 @@ class StartupFlagsTests(unittest.TestCase):
         for remote in (False, True):
             with self.subTest(remote=remote):
                 run = self.scan("--format", "json", launch=(OFF,), marker="1", remote=remote)
-                raw = json.loads(run.stdout)
+                diagnostic = f"exit {run.returncode}, stderr: {run.stderr}"
+                self.assertIn(run.returncode, (0, 2), diagnostic)
+                self.assertTrue(run.stdout.strip(), diagnostic)
+                try:
+                    raw = json.loads(run.stdout)
+                except json.JSONDecodeError as error:
+                    self.fail(f"{diagnostic}, invalid JSON: {error}")
                 reports = raw.get("reports", [raw])
                 claude = [report for report in reports if report["harness"] == "Claude Code"]
                 self.assertEqual(len(claude), 1)
@@ -192,3 +200,19 @@ class StartupFlagsTests(unittest.TestCase):
         self.assertIn("A scan with --config checks the selected files. It leaves Claude Code start-up flags unchecked.",
                       report["scope"])
         self.assertEqual(self.findings(run), [])
+
+    # Why: #1511
+    @unittest.skipUnless(sys.platform.startswith("linux") or sys.platform == "darwin", "requires Linux or macOS")
+    def test_removing_the_flag_clears_the_session_section_on_rescan(self):
+        heading = "This session's start-up flags"
+        before = self.scan("--agent", "claude", launch=(OFF,), marker="1")
+        self.assertEqual(before.returncode, 0, before.stderr)
+        self.assertIn(f"Started with `{OFF}`.", section(before.stdout, heading))
+        self.assertIn("0 findings,", before.stdout)
+        for launch, marker in (((), "1"), ((MODE, "default"), "1"), (None, None)):
+            with self.subTest(launch=launch):
+                after = self.scan("--agent", "claude", launch=launch, marker=marker)
+                self.assertEqual(after.returncode, 0, after.stderr)
+                self.assertNotIn(heading, after.stdout)
+                self.assertNotIn(OFF, after.stdout)
+                self.assertIn("0 findings,", after.stdout)

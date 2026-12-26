@@ -4,7 +4,7 @@ from . import claude, mcp_read_only
 from .claude import (
     cached_folder, COLON_TEXT, decides, ECOSYSTEM_NAMES, list_plugin_bin, MCP_ASKS, MCP_SERVER_GAPS,
     OUTSIDE_CACHE, plugin_label, PLUGIN_MCP_HELPER, PLUGIN_WITHHELD, project_record, read_plugin_hooks,
-    read_plugin_mcp, read_plugin_monitors, RECORD_FILE, resolve, unread_origin, without_trailing_slash,
+    read_plugin_manifest, read_plugin_mcp, read_plugin_monitors, RECORD_FILE, resolve, unread_origin, without_trailing_slash,
 )
 from .mcp_read_only import KUBECONFIG_EVIDENCE, KUBECONFIG_TOOL
 from pathlib import Path
@@ -147,7 +147,8 @@ def mcp_exception(user_bypass, unread, entries, scopes):
 
 
 def bypass_turned_off(entries, scopes):
-    return any(f"{source}:permissions.disableBypassPermissionsMode" in entries for source in scopes)
+    return any((entry := entries.get(f"{source}:permissions.{claude.BYPASS_DISABLE}"))
+               and not entry.get("state_note") for source in scopes)
 
 
 def mcp_unread_names(discovered_files, gaps, sources_read):
@@ -157,11 +158,13 @@ def mcp_unread_names(discovered_files, gaps, sources_read):
     return names + ([PROJECT_FOLDER_NAME] if PROJECT_FOLDER_GAP in gaps else [])
 
 
-def mcp_asks_wording(exception, unread_names, bypass_off, flag_bypass):
+def mcp_asks_wording(exception, unread_names, bypass_off, flag_bypass, *, uncertain_acceptance=False):
     suffix, note = MCP_EXCEPTIONS.get(exception, ("", ""))
     if flag_bypass:
         join = ", or " if exception else ", except "
         condition = f"after you trust the folder if you {FLAG_BYPASS}"
+        if uncertain_acceptance:
+            condition += " and Claude Code loads the saved acceptance"
         suffix += join + condition
         note += join + condition.replace("`", "")
     if not unread_names:
@@ -244,12 +247,13 @@ PLUGIN_MCP_STARTS = ("Claude Code starts it automatically while the plugin is on
                      "`true`. A `/mcp` toggle can turn it off for one project.")
 
 
-def plugin_mcp_headline(facts):
+def plugin_mcp_headline(facts, source):
     label = facts["mcp_label"]
     subject = f"The `{label}` MCP server" if facts["mcp_named"] else f"MCP server {label}"
     program = facts["mcp_program"]
     starts = f"starts `{program}`" if program else "starts a program"
-    title = f"{subject} in the cached `.mcp.json` of {facts['from_plugin']} {starts} on your computer."
+    location = claude.plugin_mcp_place(source, "the cached ")
+    title = f"{subject} in {location} of {facts['from_plugin']} {starts} on your computer."
     return title, PLUGIN_MCP_STARTS
 
 
@@ -327,7 +331,7 @@ def mcp_finding_text(entry, plugin_home):
         title, details = user_mcp_headline(facts)
         advice = user_mcp_advice(facts)
     elif "from_plugin" in facts:
-        title, details = plugin_mcp_headline(facts)
+        title, details = plugin_mcp_headline(facts, entry["source"])
         advice = facts["plugin_advice"]
     else:
         title, details = mcp_headline(facts)
@@ -384,38 +388,49 @@ def plugin_advice(plugin, label, file):
             "If the plugin still loads, check which settings enable it.")
 
 
-def plugin_hooks(turned_on, entries, files, scopes, coverage, http_inputs):
+def plugin_hooks(turned_on, entries, files, scopes, coverage, http_inputs, settings_that_may_not_load, skill_roots, inputs):
     found, gaps, labels = [], [], {}
     readable = [entry for entry in turned_on if entry["facts"].get("install_folder")]
     flags = [entry for entry in entries if "disable_all_hooks" in entry["facts"]]
-    off = flags[-1]["source"] if flags and flags[-1]["facts"]["disable_all_hooks"] is True else None
+    off = None
+    if flags and flags[-1]["facts"]["disable_all_hooks"] is True and flags[-1]["source"] not in settings_that_may_not_load:
+        off = flags[-1]["source"]
     for number, entry in enumerate(readable, 1):
         source, plugin = f"plugin-{number}", entry["facts"]["plugin"]
-        hooks, missing = read_plugin_hooks(entry["facts"]["install_folder"], source, plugin, off, http_inputs=http_inputs)
+        folder = entry["facts"]["install_folder"]
+        skill_roots.append((folder, source, plugin_label(plugin)))
+        manifest_read = read_plugin_manifest(folder, inputs.add(f"{source}/.claude-plugin/plugin.json"))
+        hooks, missing = read_plugin_hooks(folder, source, plugin, off, http_inputs=http_inputs,
+                                           manifest_read=manifest_read, outcome=inputs.add(f"{source}/hooks/hooks.json"))
         advice = plugin_advice(plugin, plugin_label(plugin), files[entry["source"]])
         for hook in hooks:
             hook["facts"]["plugin_advice"] = advice
+            hook["facts"]["hook_launch_root"] = folder
             hook["facts"]["from_project"] = scopes.get(entry["source"]) == "project"
-        servers, unread = read_plugin_mcp(entry["facts"]["install_folder"], f"{source}-mcp", plugin, coverage)
+        servers, unread, server_files = read_plugin_mcp(folder, f"{source}-mcp", plugin, coverage, manifest_read, inputs)
         for server in servers:
             server["facts"]["plugin_advice"] = advice
-        monitors, skipped = read_plugin_monitors(entry["facts"]["install_folder"], f"{source}-monitors", plugin)
+        monitors, skipped = read_plugin_monitors(folder, f"{source}-monitors", plugin, manifest_read,
+                                                inputs.add(f"{source}/monitors/monitors.json"))
         for monitor in monitors:
             monitor["facts"]["plugin_advice"] = f"{advice} {STARTED_MONITOR}"
         for trigger in hooks + monitors:
             trigger["facts"]["plugin_id"] = plugin
-        programs, unlisted = list_plugin_bin(entry["facts"]["install_folder"], f"{source}-bin", plugin)
-        found.extend(hooks + servers + monitors + programs)
+        programs, unlisted = list_plugin_bin(folder, f"{source}-bin", plugin, inputs.add(f"{source}/bin"))
+        additions = hooks + servers + monitors + programs
+        for addition in additions:
+            addition["facts"]["plugin_settings_source"] = entry["source"]
+        found.extend(additions)
         gaps.extend(missing + unread + skipped + unlisted)
         copy = f"(cached copy of {plugin_label(plugin).removeprefix('the plugin ').strip('`')})"
         if hooks or missing:
             labels[source] = f"hooks/hooks.json {copy}"
-        if servers or unread:
-            labels[f"{source}-mcp"] = f".mcp.json {copy}"
+        labels.update({origin: f"{file} {copy}" for origin, file in server_files.items()})
         if monitors or skipped:
             labels[f"{source}-monitors"] = f"monitors/monitors.json {copy}"
         if programs or unlisted:
             labels[f"{source}-bin"] = f"bin/ {copy}"
     switches = [entry for entry in entries if "disable_all_hooks" in entry["facts"]]
-    gaps.extend(resolve([*switches, *found], True, http_inputs=http_inputs))
+    gaps.extend(resolve([*switches, *found], True, http_inputs=http_inputs,
+                        settings_that_may_not_load=settings_that_may_not_load))
     return found, gaps, labels

@@ -13,6 +13,17 @@ ALLOW = ["Bash", "Bash(*)", "Bash(git push:*)", "Bash(seed-private-command --tok
 
 
 class ClaudeSettingsTests(ConfigCase):
+    # Why: #1506
+    def test_numbered_bash_setup_distinguishes_git_prefixes_from_narrower_patterns(self):
+        rules = ["Bash(git:*)", "Bash(git *)", "Bash(git push:*)", "Bash(git push *)",
+                 "Bash(git push private-remote *)", "Bash(git push*)", "Bash(git push)", "Bash( git push *)"]
+        path = self.config(json.dumps({"permissions": {"defaultMode": "default", "allow": rules}}))
+        run = run_home(agent_home(self.root), "--agent", "claude", "--config", str(path))
+        self.assertEqual((run.returncode, run.stderr), (0, ""))
+        labels = ["starts with `git`"] * 2 + ["starts with `git push`"] * 2 + ["narrower set of `git` commands"] * 4
+        self.assertEqual([line for line in run.stdout.splitlines() if line.startswith("- Allow rule ")],
+                         [f"- Allow rule {i}: `Bash`, {label}" for i, label in enumerate(labels, 1)])
+
     # Why: #163
     def test_read_summary_counts_parsed_files_even_when_all_fields_are_invalid(self):
         home = agent_home(self.root)
@@ -309,7 +320,7 @@ class ClaudeSettingsTests(ConfigCase):
         self.assertEqual((explicit.returncode, explicit.stderr), (0, ""))
         self.assertEqual(json.loads(explicit.stdout)["inspection_gaps"], [])
 
-    # Why: #163
+    # Why: #163, #1506, #1502
     def test_allow_rules_for_shell_commands_and_web_fetches(self):
         entries, gaps = self.read({"permissions": {"defaultMode": "default", "allow": ALLOW + ["Read(./src/**)"]},
                                    "sandbox": {"enabled": False}})
@@ -317,23 +328,22 @@ class ClaudeSettingsTests(ConfigCase):
         self.assertEqual([catalog[f"permissions.allow.{n}"] for n in range(1, 7)], [
             (["tool: Bash", "broad: every command"], {"saved_approval"}),
             (["tool: Bash", "broad: every command"], {"saved_approval"}),
-            (["tool: Bash", "program: git"], {"saved_approval"}),
+            (["tool: Bash", "program: git", "prefix: git push"], {"saved_approval"}),
             (["tool: Bash"], {"saved_approval"}),
             (["tool: WebFetch", "every address"], {"network_access"}),
             (["tool: WebFetch", "addresses withheld"], {"network_access"}),
         ])
         self.assertNotIn("permissions.allow.7", catalog)
         self.assertEqual(catalog["sandbox.enabled"], (["false"], set()))
-        self.assertEqual(gaps, ["settings-1: permissions.allow contains rules for tools outside reader coverage; "
-                                "they were not evaluated."])
+        self.assertEqual(gaps, ["settings-1: Rule 7 in permissions.allow was not checked (Read)."])
 
-    # Why: #459
+    # Why: #459, #1506
     def test_a_bash_rule_names_its_program_only_when_the_rule_can_match_that_program(self):
         for rule, observations in (
             ("Bash(git:*)", ["tool: Bash", "program: git"]),
-            ("Bash(git push:*)", ["tool: Bash", "program: git"]),
-            ("Bash(git push *)", ["tool: Bash", "program: git"]),
-            ("Bash(git log * main)", ["tool: Bash", "program: git"]),
+            ("Bash(git push:*)", ["tool: Bash", "program: git", "prefix: git push"]),
+            ("Bash(git push *)", ["tool: Bash", "program: git", "prefix: git push"]),
+            ("Bash(git log * main)", ["tool: Bash", "program: git", "narrower Git pattern"]),
             ("Bash(git)", ["tool: Bash", "program: git"]),
             ("Bash(curl:*)", ["tool: Bash", "program: curl"]),
             ("Bash(git:* push)", ["tool: Bash", "colon: read as text"]),
@@ -490,7 +500,7 @@ class ClaudeSettingsTests(ConfigCase):
                             for risk in report["risks"]))
         self.assertNotIn("not-a-list", run.stdout)
 
-    # Why: #274
+    # Why: #274, #1506, #1502
     def test_allow_list_reports_non_text_positions_and_keeps_valid_rules(self):
         home = agent_home(self.root)
         malformed = "Rule {} in permissions.allow must be written as text."
@@ -500,7 +510,8 @@ class ClaudeSettingsTests(ConfigCase):
             (["Bash(git status)", 7], 1, malformed.format(2), repair),
             (["Bash(git status)", None], 1, malformed.format(2), repair),
             ([{"command": "private-rule-marker"}, "Bash(git status)"], 2, malformed.format(1), repair),
-            (["Bash(git status)", "Read(example.txt)"], 1, unsupported, "allow rules for tools other than"),
+            (["Bash(git status)", "Read(example.txt)"], 1,
+             "Rule 2 in permissions.allow was not checked (Read).", "Rule 2 in permissions.allow"),
             (["Bash(git status)", "mcp__plugin_my-plugin_database-tools__get_*"],
              1, unsupported, "allow rules for tools other than"),
         ):
@@ -517,12 +528,12 @@ class ClaudeSettingsTests(ConfigCase):
                 self.assertEqual([(risk["rule"], risk["entry"]) for risk in report["risks"]],
                                  [("saved_approval", f"settings-1:permissions.allow.{position}")])
                 self.assertIn(markdown, rendered.stdout)
-                self.assertIn("Bash can skip prompts when a command starts with `git` "
-                              f"and allow rule {position} applies.", rendered.stdout)
+                self.assertIn("Bash can skip prompts for a narrower set of `git` commands "
+                              f"when allow rule {position} applies.", rendered.stdout)
                 if diagnosis != unsupported:
                     self.assertNotIn("allow rules for tools other than", rendered.stdout)
 
-    # Why: #419
+    # Why: #419, #1502
     def test_file_tool_allowances_are_named_under_not_checked(self):
         home = agent_home(self.root)
         for rule in ("Read", "Write(private-rule-marker/**)", "Edit"):
@@ -535,14 +546,13 @@ class ClaudeSettingsTests(ConfigCase):
                     self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
                     self.assertNotIn("private-rule-marker", run.stdout)
                 report = json.loads(data.stdout)
-                self.assertEqual((report["risks"], report["inspection_gaps"]), ([], [
-                    "settings-1: permissions.allow contains rules for tools outside reader coverage; they were not evaluated."]))
-                self.assertIn("**Not checked: some allow rules.** stay-safe didn't evaluate allow rules for tools other than "
-                              "`Bash`, `WebFetch` and single MCP servers or tools, such as `Read`, `Write`, `Edit`, "
-                              "`mcp__*` and MCP rules with a partial wildcard.\n\n"
-                              "*What to do:* Review `permissions.allow` yourself.", rendered.stdout)
+                tool = rule.partition("(")[0]
+                gap = f"Rule 1 in permissions.allow was not checked ({tool})."
+                self.assertEqual((report["risks"], report["inspection_gaps"]), ([], ["settings-1: " + gap]))
+                self.assertIn(f"**Not checked:** {gap}\n\n"
+                              "*What to do:* Review this part of your setup yourself.", rendered.stdout)
 
-    # Why: #274
+    # Why: #274, #1502
     def test_malformed_allow_rules_have_ordered_positions_and_one_repair_per_file(self):
         home = agent_home(self.root)
         rules = [None, 7, "Bash", "Read(example.txt)", "mcp__github__get_*",
@@ -560,6 +570,8 @@ class ClaudeSettingsTests(ConfigCase):
         self.assertEqual(report["inspection_gaps"], [
             f"settings-1: Rule 1 in permissions.allow {text}",
             f"settings-1: Rule 2 in permissions.allow {text}",
+            "settings-1: Rule 4 in permissions.allow was not checked (Read).",
+            "settings-1: Rule 8 in permissions.allow was not checked (Read).",
             f"settings-1: Rule 10 in permissions.allow {text}",
             "settings-1: Rule 11 in permissions.allow cannot be blank.",
             "settings-1: Rule 12 in permissions.allow must use Tool or Tool(specifier).",

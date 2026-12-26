@@ -44,7 +44,7 @@ CASES = {
                                           ["An MCP header-helper command is invalid; its value was withheld."], {"mcp_servers.target": TARGET_HTTP},
                                           [("self_described_tools", "mcp_servers.target")]),
     "mcp_servers.*.enabled_tools": ({}, '[mcp_servers.target]\nurl="https://example.com"\nenabled_tools="search"\n',
-                                    ["A tool allow/deny list is invalid; tool availability is unknown."],
+                                    ["MCP server target has an invalid tool list. Tool availability is unknown."],
                                     {"mcp_servers.target": TARGET_HTTP, "mcp_servers.target.enabled_tools": None}, []),
     "mcp_servers.*.default_tools_approval_mode": ({}, '[mcp_servers.target]\nurl="https://example.com"\ndefault_tools_approval_mode="yes"\n',
                                                   ["A tool approval mode is unsupported or invalid; its value was withheld."], {"mcp_servers.target": ["configured enabled", "HTTP; endpoint withheld"]}, []),
@@ -107,14 +107,22 @@ def catalog(report):
 
 
 class InvalidValueTests(ConfigCase):
-    def test_each_invalid_value_is_a_gap_without_findings_and_keeps_unrelated_findings(self):
+    def test_only_file_load_errors_suppress_unrelated_findings_for_invalid_values(self):
         for field, (top, tables, gaps, entries, risks) in CASES.items():
             with self.subTest(field=field):
                 report = inspect([self.config(configuration(top, tables))])
                 self.assertEqual(report["inspection_gaps"], sorted(f"config-1: {gap}" for gap in gaps))
                 expected = {name: obs for name, obs in {**BASELINE, **entries}.items() if obs is not None}
                 self.assertEqual(catalog(report), expected)
+                if any(gap.startswith("Codex cannot load this configuration") for gap in gaps):
+                    self.assertEqual(report["risks"], [])
+                    fixed = inspect([self.config(configuration(top, ""))])
+                    self.assertCountEqual([(r["rule"], r["entry"].removeprefix("config-1:")) for r in fixed["risks"]],
+                                          BASELINE_RISKS)
+                    continue
                 expected = [risk for risk in BASELINE_RISKS if risk[1] not in entries] + risks
+                if "sandbox_mode" in entries:
+                    expected.append(("codex_ai_approval_reviewer", "approvals_reviewer"))
                 self.assertCountEqual([(r["rule"], r["entry"].removeprefix("config-1:")) for r in report["risks"]], expected)
 
     def test_a_disabled_app_gives_no_gap_for_unknown_fields_or_valid_links(self):

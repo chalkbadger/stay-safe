@@ -6,7 +6,7 @@ from tests.support import ConfigCase, closing_line, ROOT, run_checkout, section
 
 
 FIXTURE = Path(__file__).with_name("inline-env.toml")
-BASE = 'approval_policy="on-request"\nsandbox_mode="read-only"\nshell_environment_policy.inherit="none"\nfeatures.apps=false\n'
+BASE = 'approval_policy="on-request"\napprovals_reviewer="user"\nsandbox_mode="read-only"\nshell_environment_policy.inherit="none"\nfeatures.apps=false\n'
 STDIO = 'command="private-command"\ndefault_tools_approval_mode="prompt"\n'
 HTTP = 'url="https://example.invalid"\ndefault_tools_approval_mode="approve"\n'
 
@@ -77,7 +77,7 @@ class InlineMcpTests(ConfigCase):
         bad = BASE + '[mcp_servers.bad]\ncommand="private"\nenv={KEY="private"}\n'
         good = '\n[mcp_servers.good]\n' + STDIO + 'env={KEY="private"}\n'
         for field, error in (('default_tools_approval_mode="broken"', "A tool approval mode is unsupported or invalid; its value was withheld."),
-                             ('enabled_tools="broken"', "A tool allow/deny list is invalid; tool availability is unknown."),
+                             ('enabled_tools="broken"', "MCP server bad has an invalid tool list. Tool availability is unknown."),
                              ('tools.read.approval_mode="broken"', "A per-tool approval mode is unsupported or invalid; its value was withheld.")):
             with self.subTest(field=field):
                 report = inspect([self.config(bad + field + good)])
@@ -85,7 +85,7 @@ class InlineMcpTests(ConfigCase):
                     "config-1: mcp_servers.good.env contains inline values. Check the entries for credentials."])
 
     # Why: #199
-    def test_rejected_inline_maps_keep_the_other_servers_finding(self):
+    def test_rejected_inline_maps_require_string_tables_before_findings_return(self):
         for field, transport in (("env", STDIO), ("http_headers", HTTP)):
             for malformed in ('"private-value"', '{private_member=12}'):
                 with self.subTest(field=field, malformed=malformed):
@@ -93,6 +93,9 @@ class InlineMcpTests(ConfigCase):
                     report = inspect([self.config(text)])
                     self.assertEqual(report["inspection_gaps"], [
                         f"config-1: Codex cannot load this configuration because mcp_servers.bad.{field} must be a table of strings."])
-                    self.assertEqual([(r["rule"], r["entry"]) for r in report["risks"]],
+                    self.assertEqual(report["risks"], [])
+                    fixed = inspect([self.config(text.replace(malformed, "{}"))])
+                    self.assertEqual(fixed["inspection_gaps"], [])
+                    self.assertEqual([(r["rule"], r["entry"]) for r in fixed["risks"] if "mcp_servers.bad" not in r["entry"]],
                                      [("configured_program", "config-1:mcp_servers.good"),
                                       ("legacy_sandbox_credential_reads", "config-1:sandbox_mode")])

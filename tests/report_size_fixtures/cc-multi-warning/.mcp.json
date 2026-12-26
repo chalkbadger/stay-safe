@@ -1,0 +1,6 @@
+{
+  "mcpServers": {
+    "git-image": {"command": "docker", "args": ["run", "mcp/git"]},
+    "git-package": {"command": "uvx", "args": ["mcp-server-git==2026.11.4"]}
+  }
+}

@@ -3,7 +3,7 @@ import subprocess
 import sys
 
 from stay_safe.report import inspect, markdown, render
-from tests.support import INLINE_OVERRIDE, SELECTOR_GAP, TABLES_GAP
+from tests.support import INLINE_OVERRIDE, SELECTOR_GAP, TABLES_GAP, hang_guard
 from tests.support import ConfigCase, ROOT, items, section, gap_items, run_home
 
 WITHHELD = "The value is left out of this report."
@@ -13,12 +13,10 @@ APP_ENABLED_GAP = "Codex cannot load this configuration file because apps.exampl
 TOOL_ENABLED_GAP = "Codex cannot load this configuration file because apps.example.tools.lookup.enabled is not a boolean."
 
 PLAIN = {
-    **{gap: f'**Codex cannot load this configuration file.** `{field}` must be `"auto"`, `"prompt"`, `"writes"` or `"approve"`. '
-            "Findings for other entries describe settings written in the file."
+    **{gap: f'**Codex cannot load this configuration file.** `{field}` must be `"auto"`, `"prompt"`, `"writes"` or `"approve"`.'
        for gap, field in ((APP_MODE_GAP, "apps.example.default_tools_approval_mode"),
                           (TOOL_MODE_GAP, "apps.example.tools.lookup.approval_mode"))},
-    **{gap: f"**Codex cannot load this configuration file.** `{field}` must be `true` or `false` without quotes. "
-            "Findings for other entries describe settings written in the file."
+    **{gap: f"**Codex cannot load this configuration file.** `{field}` must be `true` or `false` without quotes."
        for gap, field in ((APP_ENABLED_GAP, "apps.example.default_tools_enabled"),
                           (TOOL_ENABLED_GAP, "apps.example.tools.lookup.enabled"))},
     'Selected config file is missing. Check the path supplied to --config.':
@@ -121,9 +119,8 @@ PLAIN = {
     "A tool allow/deny list contains a name that cannot be included in a shareable report.":
         "**Not shown: a tool name in an allow or deny list.** A name in `enabled_tools` or `disabled_tools` looks "
         "like it could be private, so it's left out of this report.",
-    "A tool allow/deny list is invalid; tool availability is unknown.":
-        "**Not checked: which tools are available.** An `enabled_tools` or `disabled_tools` list isn't a list of "
-        "names, so stay-safe can't tell which tools Codex can use.",
+    "MCP server broken has an invalid tool list. Tool availability is unknown.":
+        "**Not checked: tool availability.** MCP server `broken` has an invalid tool list.",
     "An MCP transport is missing, conflicting or invalid.":
         "**Not checked: how an MCP server connects.** An MCP server needs either a `command` or a `url`; this one "
         "has neither, both, or an invalid one, so stay-safe can't tell how it connects.",
@@ -131,8 +128,7 @@ PLAIN = {
         "**Not checked: an MCP header-helper command.** An `http_headers_helper` value isn't a valid command, so "
         f"stay-safe didn't assess it. {WITHHELD}",
     "Codex cannot load this configuration file because apps.team.destructive_enabled is not a boolean.":
-        "**Codex cannot load this configuration file.** `apps.team.destructive_enabled` must be `true` or `false` without quotes. "
-        "Findings for other entries describe settings written in the file.",
+        "**Codex cannot load this configuration file.** `apps.team.destructive_enabled` must be `true` or `false` without quotes.",
     "Per-account app policy is not evaluated; account identifiers were withheld.":
         "**Not checked: per-account app settings.** An app has per-account settings (`links`), which stay-safe "
         "doesn't assess. Account identifiers are left out of this report.",
@@ -304,7 +300,7 @@ STEPS = {
         "Set it to `\"auto\"`, `\"prompt\"`, `\"writes\"` or `\"approve\"`; use `\"prompt\"` to request approval.",
     "A tool allow/deny list contains a name that cannot be included in a shareable report.":
         "Review the full list in your config file yourself.",
-    "A tool allow/deny list is invalid; tool availability is unknown.":
+    "MCP server broken has an invalid tool list. Tool availability is unknown.":
         "Make `enabled_tools` and `disabled_tools` lists of tool names.",
     "An MCP transport is missing, conflicting or invalid.": "Give the server either a `command` or a `url`, not both.",
     "An MCP header-helper command is invalid; its value was withheld.":
@@ -440,10 +436,10 @@ class PlainGapTests(ConfigCase):
                             "yourself.\n\n*File `config-1`*"])
         problems = section(text, "Problems in your config file")
         note = "Findings for other entries describe settings written in the file."
-        self.assertEqual(problems.count(note), 1)
+        self.assertNotIn(note, problems)
         for message in load_errors:
             with self.subTest(message=message):
-                body = PLAIN[message].split("** ", 1)[1].removesuffix(" " + note)
+                body = PLAIN[message].split("** ", 1)[1]
                 self.assertIn(f"- {body} {STEPS[message]}", problems)
 
     def test_gaps_from_real_inputs_keep_their_wording_and_order(self):
@@ -505,7 +501,7 @@ future_feature = 1
         args = ["-B", "-m", "stay_safe", "--config", str(missing), "--config", str(config), "--config", str(unset),
                 "--rules", str(rules)]
         runs = [subprocess.run([sys.executable, *args, "--format", f], cwd=ROOT, env={}, text=True,
-                               capture_output=True, timeout=10) for f in ("json", "markdown")]
+                               capture_output=True, timeout=hang_guard()) for f in ("json", "markdown")]
         gaps = json.loads(runs[0].stdout)["inspection_gaps"]
         self.assertGreaterEqual(len(gaps), 25)
         self.assertIn("config-3: approval_policy is absent; the reader does not infer its effective value.", gaps)

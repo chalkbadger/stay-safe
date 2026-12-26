@@ -6,7 +6,7 @@ from unittest.mock import patch
 from stay_safe.codex import open_input
 from stay_safe.report import render
 from tests.instruction_support import MARKER, NOTE, InstructionCase
-from tests.support import items, run_home, section, with_claude_finding_titles
+from tests.support import items, run_home, section, with_claude_finding_titles, hang_guard
 
 RULE = "parent_instruction_file"
 PUSH = "unenforced_push_instruction"
@@ -25,7 +25,7 @@ class ParentInstructions(InstructionCase):
 
     def git(self, folder, *args, input=None):
         return subprocess.run(["git", "-C", str(folder), *args], input=input, text=True,
-                              check=True, capture_output=True, timeout=10).stdout.strip()
+                              check=True, capture_output=True, timeout=hang_guard()).stdout.strip()
 
     # Why: #485
     def test_every_documented_name_above_a_git_project_gets_its_own_finding(self):

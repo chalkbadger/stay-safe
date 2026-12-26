@@ -33,6 +33,113 @@ class GroupedChangesTests(ConfigCase):
     def json_finding_number(self, report, rule, entry):
         return report["risks"].index(self.assert_finding(report, rule, entry)) + 1
 
+    # Why: #1546
+    def test_what_to_change_points_one_gemini_launch_to_its_own_fix(self):
+        (self.home / ".claude").mkdir()
+        (self.home / ".claude/settings.json").write_text("{}", encoding="utf-8")
+        (self.root / "GEMINI.md").write_text("Run `gemini --yolo`.\n", encoding="utf-8")
+        run = run_home(self.home, "--agent", "claude", "--format", "markdown", cwd=self.root,
+                       STAY_SAFE_TEST_NO_NETWORK="1")
+        self.assertEqual((run.returncode, run.stderr), (0, ""))
+        summary = self.change_summary(run.stdout)
+        link = re.search(r"(?m)^See \[the fix in finding (\d+)\]\(#claude-code-finding-\1\)\.$", summary)
+        self.assertIsNotNone(link, summary)
+        self.assertNotIn("shared", summary)
+        self.assertNotIn("own fix", summary)
+        detail = run.stdout.split(f"### Claude Code finding {link[1]}\n", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("Remove each listed option", detail)
+        self.assertIn("Line 1 of `GEMINI.md`", detail)
+        self.assertIn("`--yolo`", detail)
+
+    # Why: #1546
+    def test_what_to_change_points_mixed_launches_to_their_shared_fix(self):
+        (self.home / ".claude").mkdir()
+        (self.home / ".claude/settings.json").write_text("{}", encoding="utf-8")
+        (self.root / "GEMINI.md").write_text("Run `gemini --yolo`.\n", encoding="utf-8")
+        (self.root / "Makefile").write_text("check:\n\tclaude --dangerously-skip-permissions -p fixture\n",
+                                           encoding="utf-8")
+        run = run_home(self.home, "--agent", "claude", "--format", "markdown", cwd=self.root,
+                       STAY_SAFE_TEST_NO_NETWORK="1")
+        self.assertEqual((run.returncode, run.stderr), (0, ""))
+        summary = self.change_summary(run.stdout)
+        link = re.search(r"(?im)^.*\[(?:launch|removal) (?:fix|guidance|options|advice)\]\(#claude-code-finding-(\d+)\).*$", summary)
+        self.assertIsNotNone(link, summary)
+        self.assertRegex(link[0], r"(?i)shared")
+        launches = re.findall(
+            r"(?m)^\d+\. \[(?:Line 1 of `GEMINI.md`|Line 2 of `Makefile`)\]\(#claude-code-finding-(\d+)\)", run.stdout)
+        self.assertEqual(len(launches), 2)
+        self.assertEqual(run.stdout.count("[Options request launches without permission prompts]("), 1)
+        for number in launches:
+            self.assertIn(f"### Claude Code finding {number}\n\n**Launch without permission prompts**", run.stdout)
+            self.assertIn(f"[{number}](#claude-code-finding-{number})", link[0])
+            self.assertNotRegex(summary, rf"(?m)^.*#claude-code-finding-{number}\).+own fix")
+        self.assertRegex(run.stdout.split(f"### Claude Code finding {link[1]}\n", 1)[1]
+                         .split("\n### ", 1)[0], r"Remove (?:each|the) listed options?")
+
+    # Why: #1599
+    def test_what_to_change_links_the_codex_alias_and_shared_launch_advice(self):
+        (self.home / ".claude").mkdir()
+        (self.home / ".claude/settings.json").write_text('{"permissions":{"defaultMode":"default"}}', encoding="utf-8")
+        (self.root / "Makefile").write_text("check:\n\tclaude --dangerously-skip-permissions\n\tcodex --yolo\n",
+                                           encoding="utf-8")
+        for compact in (False, True):
+            with self.subTest(compact=compact):
+                if compact:
+                    (self.root / "GEMINI.md").write_text("Run `gemini --yolo`.\n", encoding="utf-8")
+                run = run_home(self.home, "--agent", "claude", "--format", "markdown", cwd=self.root)
+                self.assertEqual(run.returncode, 0, run.stderr)
+                summary = self.change_summary(run.stdout)
+                blocks = dict(re.findall(r"(?ms)^### Claude Code finding (\d+)\n(.*?)(?=^### |^## |\Z)", run.stdout))
+                codex, = [number for number, detail in blocks.items() if "Line 3 of `Makefile`" in detail]
+                self.assertIn(f"](#claude-code-finding-{codex})", summary)
+                self.assertIn("`--yolo`", blocks[codex])
+                claude, = [detail for detail in blocks.values() if "Line 2 of `Makefile`" in detail]
+                self.assertIn('An administrator can set `permissions.disableBypassPermissionsMode` to '
+                              '`"disable"` in managed settings', claude)
+                self.assertNotIn("permissions.disableBypassPermissionsMode", blocks[codex])
+                if compact:
+                    link = re.search(r"(?i)shared \[launch fix\]\(#claude-code-finding-(\d+)\)", summary)
+                    self.assertIsNotNone(link, summary)
+                    self.assertIn("*What to do:* Remove the listed options and rescan.", blocks[link[1]])
+                    self.assertNotIn("permissions.disableBypassPermissionsMode", blocks[link[1]])
+                else:
+                    self.assertIn("*What to do:* Remove `--dangerously-skip-permissions` and rescan.", claude)
+                    self.assertIn("[Shared incident]", blocks[codex])
+
+    # Why: #1478
+    def test_what_to_change_names_the_failing_hook_and_links_its_finding_in_bypass_mode(self):
+        bypass = {"defaultMode": "bypassPermissions"}
+        cases = (
+            (bypass, {}, True), ({**bypass, "deny": ["Monitor"]}, {}, True),
+            (bypass, {"onFailure": "block"}, False), (bypass, {"command": "guard || true"}, False),
+            (bypass, {"async": True}, False), ({"defaultMode": "default"}, {}, False),
+        )
+        for permissions, fields, should_edit in cases:
+            with self.subTest(permissions=permissions, fields=fields):
+                settings = self.home / ".claude"
+                settings.mkdir(exist_ok=True)
+                hook = {"type": "command", "command": "echo crashed >&2; exit 1", **fields}
+                (settings / "settings.json").write_text(json.dumps({
+                    "permissions": permissions, "skipDangerousModePermissionPrompt": True,
+                    "hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [hook]}]},
+                }), encoding="utf-8")
+                run = run_home(self.home, cwd=self.root, STAY_SAFE_TEST_NO_NETWORK="1")
+                self.assertEqual((run.returncode, run.stderr), (0, ""))
+                summary = self.change_summary(run.stdout)
+                steps = [line for line in summary.splitlines() if '`"onFailure": "block"`' in line]
+                if should_edit:
+                    finding = self.finding_number(run.stdout, "configured_program", "settings-1:hooks")
+                    self.assertEqual(len(steps), 1, summary)
+                    step, = steps
+                    self.assertRegex(step, r"^\d+\. Set ")
+                    self.assertIn("`~/.claude/settings.json`", step)
+                    self.assertIn("`hooks.PreToolUse`, matcher group 1, hook 1", step)
+                    self.assertTrue(step.endswith(f"Covers [finding {finding}](#claude-code-finding-{finding})."), step)
+                    closing = summary.partition("\n\n")[2]
+                    self.assertNotIn(f"#claude-code-finding-{finding})", closing)
+                else:
+                    self.assertEqual(steps, [])
+
     # Why: #1346
     def test_auto_findings_point_to_their_steps_in_selected_and_discovered_reports(self):
         (self.home / ".claude").mkdir()
@@ -48,9 +155,9 @@ class GroupedChangesTests(ConfigCase):
                 self.assertIn(f"*Change it:* Edit `permissions.deny` in `{path}`. Keep any existing entries.", detail)
                 self.assertIn(f"*Check:* Review `permissions.ask` and `permissions.deny` in `{path}`, then scan again.", detail)
                 self.assertNotIn("#what-to-change", detail)
-                permission_step = 2 if discovery else 3
+                permission_step = 2
                 for rule, step in (
-                    ("global_instructions_writable", 2),
+                    ("global_instructions_writable", 2 if discovery else 3),
                     ("auto_mode_pushes", permission_step),
                     ("auto_mode_deletes", permission_step),
                     ("auto_mode_plugin_installs", permission_step),
@@ -101,8 +208,8 @@ class GroupedChangesTests(ConfigCase):
         detail = run.stdout.split(f"### Claude Code finding {edit}\n", 1)[1].split("\n### ", 1)[0]
         self.assertIn("[What to change step 3](#what-to-change)", detail)
 
-    # Why: #1249, #1266, #1273, #1367
-    def test_markdown_groups_fixes_in_priority_order_and_links_the_rest(self):
+    # Why: #1249, #1266, #1273, #1367, #1508
+    def test_markdown_groups_fixes_in_finding_order_and_links_the_rest(self):
         markdown = self.scan(AUTO).stdout
         summary = self.change_summary(markdown)
         mode = "settings-1:permissions.defaultMode"
@@ -134,19 +241,15 @@ class GroupedChangesTests(ConfigCase):
             ("Set `sandbox.enabled` and `sandbox.failIfUnavailable` to `true` and "
              "`sandbox.allowUnsandboxedCommands` to `false` in `<settings-1>`, and list credential paths such as "
              "`~/.ssh` in `sandbox.filesystem.denyRead`.", [(reads, reads), (processes, processes)], ""),
-            ("Add `Edit(~/.claude/CLAUDE.md)` to `permissions.ask` in your user settings.", [(edit, edit)], ""),
             ("Add `Bash(git push *)`, `Bash(gh pr create *)`, `Bash(gh pr merge *)`, `Bash(gh release create *)`, `Bash(rm *)` and `Bash(claude plugin*)` "
              "to `permissions.ask` in `<settings-1>`.", [(push, push), (delete, delete), (plugins, plugins)], f" {BASH_NOTE}."),
+            ("Add `Edit(~/.claude/CLAUDE.md)` to `permissions.ask` in your user settings.", [(edit, edit)], ""),
             ('Set `autoMode.classifyAllShell` to `true` in your user settings, or set `crossSessionInbound` to `"refuse"` there.',
              [(peers, peers)], ""),
         ])
         approval_link = f"]({link}{approval})"
         self.assertEqual(summary.count(approval_link), 1)
-        if remaining.startswith("Findings "):
-            self.assertIn(f"[{approval}]({link}{approval})", remaining)
-            self.assertTrue(remaining.endswith(" each have their own fix."), remaining)
-        else:
-            self.assertEqual(remaining, f"[Finding {approval}]({link}{approval}) has its own fix.")
+        self.assertEqual(remaining, f"See [the fix in finding {approval}]({link}{approval}).")
 
     # Why: #1249, #1266, #1273, #1367
     def test_json_keeps_independent_snapshots_and_deduplicates_user_rules(self):
@@ -213,8 +316,10 @@ class GroupedChangesTests(ConfigCase):
                     self.assertEqual(opening.count("`sandbox.enabled`"), 1, opening)
                     number = self.finding_number(run.stdout, "unsandboxed_reads", "settings-1:permissions.defaultMode")
                     detail = run.stdout.split(f"### Claude Code finding {number}\n", 1)[1].split("\n### ", 1)[0]
-                    self.assertIn(f'*Change it:* `sandbox` in `{path}`, or ask Claude Code: "Edit `{path}` to set '
-                                  "`sandbox.enabled` to `true`", detail)
+                    step, = [line for line in summary.splitlines() if "`sandbox.enabled`" in line]
+                    self.assertIn("`sandbox.enabled` and `sandbox.failIfUnavailable` to `true`", step)
+                    self.assertIn(f"#claude-code-finding-{number})", step)
+                    self.assertIn(f"*Change it:* Use [What to change step {step.split('.')[0]}](#what-to-change) in `{path}`.", detail)
                     self.assertIn(f"*Check:* Look for `enabled` and `allowUnsandboxedCommands` under `sandbox` in `{path}`.",
                                   detail)
                 with self.subTest(mode=mode, sandbox=sandbox, format="json"):
@@ -302,7 +407,10 @@ class GroupedChangesTests(ConfigCase):
         self.assertIn("this matcher includes `Bash` and omits `Monitor`", section(result.stdout, "Claude Code findings"))
         self.assertNotIn("Include `Monitor`", summary)
         closing = summary.split("\n\n", 1)[1]
-        self.assertIn(f"[{number}](#claude-code-finding-{number})", closing)
+        approval = self.finding_number(result.stdout, "saved_approval", "settings-1:permissions.allow.1")
+        first, second = sorted((approval, number))
+        self.assertEqual(closing, f"See findings [{first}](#claude-code-finding-{first}) "
+                         f"and [{second}](#claude-code-finding-{second}).")
 
     # Why: #1266, #1282, #1329
     def test_bypass_change_comes_first_for_a_known_settings_file(self):
@@ -322,5 +430,5 @@ class GroupedChangesTests(ConfigCase):
         self.assertTrue(summary[2].startswith("3. Add `Edit(~/.claude/CLAUDE.md)`"), summary[2])
         snapshot = self.scan(config).stdout
         number = self.finding_number(snapshot, "commands_without_prompts", entry)
-        self.assertIn(f"[Finding {number}](#claude-code-finding-{number}) has its own fix.", self.change_summary(snapshot))
+        self.assertTrue(self.change_summary(snapshot).endswith(f"See [the fix in finding {number}](#claude-code-finding-{number})."))
         self.assertNotIn("Set `permissions.defaultMode`", self.change_summary(snapshot))

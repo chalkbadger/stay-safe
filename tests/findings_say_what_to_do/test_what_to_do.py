@@ -3,7 +3,7 @@ import re
 from stay_safe.report import inspect, render
 from tests.support import NOTE_LABEL, ROOT, section
 from tests.split_parts_support import (
-    BACKING, COMMANDS_KEY, CONFIRMED, EXPECTED, FILE, NOTE, NOT_SETTINGS, PLACEHOLDERS, RULES,
+    BACKING, COMMANDS_KEY, CONFIRMED, ORDINARY, SANDBOX_ADMIN, SAVED_STILL, TOP, EXPECTED, FILE, NOTE, NOT_SETTINGS, PLACEHOLDERS, RULES,
     WHAT_TO_DO_SETTINGS as SETTINGS, USER_READ_ONLY, USER_WORKSPACE, WhatToDoCase, block, commands, environment,
     full_access_tools, group_prompt, notify, options, passed, program_server, sandbox, saved)
 
@@ -55,27 +55,37 @@ class WhatToDoTests(WhatToDoCase):
         clean = self.run_cli("--config", str(self.config("{}", "hooks.json"))).stdout
         self.assertNotIn(NOTE_LABEL, clean)
 
-    def test_advice_never_loosens_a_sandbox_another_inspected_file_sets(self):
+    # Why: #605
+    def test_command_and_sandbox_edits_use_their_own_snapshot(self):
         first, second = passed("config-1"), passed("config-2")
         commands_1 = ("commands_without_prompts", "config-1:approval_policy")
         never = 'approval_policy = "never"\n'
         cases = [
             ((USER_READ_ONLY, never),
-             {COMMANDS_KEY: commands(file=second, where=second, other=("read-only", "config-1"))}),
+             {COMMANDS_KEY: commands(file=second, where=second)}),
             ((USER_WORKSPACE, never), {COMMANDS_KEY: commands(file=second, where=second)}),
             ((USER_READ_ONLY, never + 'sandbox_mode = "workspace-write"\n'),
              {COMMANDS_KEY: commands("workspace-write", second, second)}),
             ((USER_READ_ONLY, never + 'sandbox_mode = "danger-full-access"\n'),
-             {COMMANDS_KEY: commands(file=second, where=second, other=("read-only", "config-1")),
-              ("unrestricted_filesystem", "config-2:sandbox_mode"): sandbox(second, other="config-1")}),
+             {COMMANDS_KEY: commands("danger-full-access", second, second),
+              ("unrestricted_filesystem", "config-2:sandbox_mode"): sandbox(second)}),
             ((USER_WORKSPACE, 'approval_policy = "on-request"\nsandbox_mode = "danger-full-access"\n'),
-             {("unrestricted_filesystem", "config-2:sandbox_mode"): sandbox(second)}),
-            ((never, USER_READ_ONLY), {commands_1: commands(file=first, where=first, other=("read-only", "config-2"))}),
+             {("unrestricted_filesystem", "config-2:sandbox_mode"):
+              "*What to do:* Use the sandbox change in [Finding 4](#finding-4). Keep full access only if the task "
+              "needs to change files you cannot limit to specific folders. " + SANDBOX_ADMIN,
+              COMMANDS_KEY: block('Set `sandbox_mode = "workspace-write"` and keep `approval_policy = "on-request"` '
+                                  "(commands can write in your workspace and in any extra folders in `writable_roots`, "
+                                  f"so review that list). {ORDINARY} Stricter: "
+                                  '`sandbox_mode = "read-only"` (commands can\'t write files). Either way, ' + SAVED_STILL,
+                                  "`sandbox_mode` " + TOP,
+                                  f'Edit {second} to set `sandbox_mode = "workspace-write"` without changing `approval_policy`',
+                                  f"Look for `approval_policy` and `sandbox_mode` in {second}.")}),
+            ((never, USER_READ_ONLY), {commands_1: commands(file=first, where=first)}),
             ((never, USER_WORKSPACE, USER_READ_ONLY),
-             {commands_1: commands(file=first, where=first, other=("read-only", "config-3"))}),
+             {commands_1: commands(file=first, where=first)}),
             ((never + 'sandbox_mode="danger-full-access"\n', 'default_permissions="dev"\nsandbox_mode="read-only"\n'),
-             {commands_1: commands("danger-full-access", first, first, profile="`config-2`"),
-              ("unrestricted_filesystem", "config-1:sandbox_mode"): sandbox(first, other="config-2")}),
+             {commands_1: commands("danger-full-access", first, first),
+              ("unrestricted_filesystem", "config-1:sandbox_mode"): sandbox(first)}),
         ]
         for texts, expected in cases:
             with self.subTest(files=texts):

@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 from stay_safe.cli import codex_run, main
 from stay_safe.report import render
-from tests.support import ConfigCase, run_checkout, ROOT, section
+from tests.support import ConfigCase, run_checkout, ROOT, section, hang_guard
 
 RULE = "unenforced_network_instruction"
 BASE = 'approval_policy = "on-request"\n'
@@ -36,7 +36,7 @@ class CodexInstructions(ConfigCase):
         self.current = self.middle / "private-current-folder"
         self.home.mkdir()
         self.current.mkdir(parents=True)
-        subprocess.run(["git", "init", "-q", str(self.repo)], check=True, timeout=10,
+        subprocess.run(["git", "init", "-q", str(self.repo)], check=True, timeout=hang_guard(),
                        env={**os.environ, "GIT_CONFIG_NOSYSTEM": "1", "HOME": str(self.home)})
         self.current = self.current.resolve()
         os.chdir(self.current)
@@ -65,6 +65,28 @@ class CodexInstructions(ConfigCase):
 
     def instructions(self, report):
         return report.get("project_instructions", {}).get("loaded", [])
+
+    # Why: #1603
+    def test_network_instruction_warning_returns_when_the_config_load_error_is_fixed(self):
+        self.require_no_system_folder()
+        self.write(self.repo)
+        for settings, entry in ((FULL, "sandbox_mode"), (WORKSPACE + NETWORK + "true\n", "sandbox_workspace_write.network_access")):
+            for reviewer in ("invalid", "user"):
+                with self.subTest(entry=entry, reviewer=reviewer):
+                    self.configure(f'approvals_reviewer="{reviewer}"\nshell_environment_policy.inherit="none"\n' + settings)
+                    run = run_checkout(ROOT, "--agent", "codex", "--format", "json", "--fail-on-findings",
+                                       cwd=self.current, env={"CODEX_HOME": str(self.home)})
+                    report = json.loads(run.stdout)
+                    self.assertEqual(self.instructions(report), [REPOSITORY])
+                    self.assertIn("config-1:" + entry, [item["id"] for item in report["catalog"]])
+                    if reviewer == "invalid":
+                        self.assertIn("config-1: Codex cannot load this configuration file because approvals_reviewer "
+                                      "is not user, auto_review or guardian_subagent.", report["inspection_gaps"])
+                        self.assertEqual(report["risks"], [])
+                        self.assertEqual(run.returncode, 2)
+                    else:
+                        self.assertIn((RULE, "config-1:" + entry), [(r["rule"], r["entry"]) for r in report["risks"]])
+                        self.assertEqual(run.returncode, 3)
 
     # Why: #1001
     def test_root_instruction_follows_configured_shell_network_access(self):

@@ -3,7 +3,7 @@ import subprocess
 
 from stay_safe.report import render
 from tests.instruction_support import InstructionCase, MARKER
-from tests.support import full_scope, run_home, section, with_claude_finding_titles
+from tests.support import full_scope, run_home, section, with_claude_finding_titles, hang_guard
 
 RULE = "external_instruction_import"
 NOT_CHECKED = "Claude Code not checked"
@@ -53,7 +53,7 @@ class ExternalImports(InstructionCase):
 
     # Why: #487
     def test_git_root_import_is_external_from_a_subfolder(self):
-        subprocess.run(["git", "init", "-q", str(self.project.parent)], check=True, timeout=10)
+        subprocess.run(["git", "init", "-q", str(self.project.parent)], check=True, timeout=hang_guard())
         self.write("../standards.md", "Use short headings.\n")
         self.write("../CLAUDE.md", "@standards.md\n")
         self.scan()
@@ -161,3 +161,22 @@ class ExternalImports(InstructionCase):
                                       "this project", "this project"), 1):
             self.assertIn(f"import from {place} referenced through line {line} of `CLAUDE.md`", gaps)
         self.assertNotIn("private-", run.stdout)
+
+    # Why: #1021
+    def test_external_warning_clears_when_only_quoted_examples_remain(self):
+        before, after = self.scan_before_and_after_removing_unquoted_import()
+        finding, = self.found(before, RULE)
+        self.assertIn("`CLAUDE.md`", finding["explanation"])
+        self.assertIn("`~`", finding["explanation"])
+        self.assertEqual(self.found(after, RULE), [])
+        self.assertEqual(after["inspection_gaps"], [])
+
+    # Why: #1021
+    def test_unmatched_and_mismatched_quotes_keep_the_external_warning(self):
+        (self.home / "h.md").write_text("Use headings.\n", encoding="utf-8")
+        for token in ('"@~/h.md', "'@~/h.md", '@~/h.md"', '"@~/h.md\'', "'@~/h.md\""):
+            with self.subTest(token=token):
+                self.write("CLAUDE.md", token)
+                report, _ = self.scan()
+                finding, = self.found(report, RULE)
+                self.assertIn("`~`", finding["explanation"])

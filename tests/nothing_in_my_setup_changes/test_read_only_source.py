@@ -31,8 +31,10 @@ CHALKBADGER_READER = "stay_safe/chalkbadger_data.py"
 CHALKBADGER_HTTP_NAMES = {"HTTPSConnection", "HTTPException"}
 CLAUDE_READER = "stay_safe/claude.py"
 CLAUDE_STARTUP_READER = "stay_safe/claude_startup.py"
-CLAUDE_READER_IMPORTS = {"plistlib": {"InvalidFileException", "loads"}, "xml.parsers.expat": {"ExpatError"},
-                         "grp": {"getgrnam"},
+CLAUDE_LAUNCHER_READER = "stay_safe/claude_launcher.py"
+SCHEDULER_READER = "stay_safe/scheduled_launches.py"
+PLIST_IMPORTS = {"plistlib": {"InvalidFileException", "loads"}, "xml.parsers.expat": {"ExpatError"}}
+CLAUDE_READER_IMPORTS = {**PLIST_IMPORTS, "grp": {"getgrnam"},
                          "winreg": {"HKEY_CURRENT_USER", "HKEY_LOCAL_MACHINE", "KEY_QUERY_VALUE",
                                     "OpenKey", "QueryValueEx", "REG_EXPAND_SZ", "REG_SZ"}}
 CLAUDE_METADATA_NAMES = {"stat", "stat_result", "readlink"}
@@ -73,6 +75,7 @@ def violations(source, filename):
     windows = filename == WINDOWS_READER
     macos_process = filename == MACOS_PROCESS_READER
     writer = filename == WRITER
+    scheduler = filename == SCHEDULER_READER
     modules = MODULES | WRITER_MODULES if writer else MODULES
     used_names = USED_NAMES
     if filename == "stay_safe/cli.py":
@@ -92,8 +95,13 @@ def violations(source, filename):
         os_names = os_names | {"O_BINARY", "path"}
     if filename == CLAUDE_STARTUP_READER:
         os_names = os_names | {"getppid", "getuid"}
+    if filename == CLAUDE_LAUNCHER_READER:
+        os_names = os_names | {"access", "X_OK"}
+        used_names = used_names | {"readlink"}
     if macos_process:
         os_names = os_names | {"sysconf"}
+    if scheduler:
+        os_names = os_names | {"scandir", "stat"}
     tree = ast.parse(source, filename)
     found = []
     exempt = {id(n.func) for n in ast.walk(tree) if isinstance(n, ast.Call)
@@ -120,8 +128,9 @@ def violations(source, filename):
             if windows and node.level == 0 and all(
                     alias.name in WINDOWS_IMPORTS.get(node.module, ()) and alias.asname is None for alias in node.names):
                 continue
-            if filename == CLAUDE_READER and node.level == 0 and all(
-                    alias.name in CLAUDE_READER_IMPORTS.get(node.module, ()) for alias in node.names):
+            plist_imports = PLIST_IMPORTS if scheduler else CLAUDE_READER_IMPORTS if filename == CLAUDE_READER else {}
+            if node.level == 0 and all(
+                    alias.name in plist_imports.get(node.module, ()) for alias in node.names):
                 continue
             if filename == CHALKBADGER_READER and node.level == 0 and node.module == "datetime" and all(
                     alias.name == "date" and alias.asname is None for alias in node.names):
@@ -193,7 +202,10 @@ def violations(source, filename):
                 mode = argument(node, 1, "mode")
                 if mode is not None and not (isinstance(mode, ast.Constant) and mode.value in {"r", "rb"}):
                     report(node, "os.fdopen mode must be read-only")
-            elif filename == CLAUDE_READER and node.func.attr in {"stat", "readlink"}:
+            elif scheduler and node.func.attr == "scandir":
+                if not isinstance(argument(node, 0, "path"), ast.Name):
+                    report(node, "os.scandir requires a directory descriptor")
+            elif (filename == CLAUDE_READER or scheduler) and node.func.attr in {"stat", "readlink"}:
                 if not isinstance(argument(node, 1, "dir_fd"), ast.Name):
                     report(node, f"os.{node.func.attr} requires a directory descriptor")
                 if node.func.attr == "stat":

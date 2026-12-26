@@ -2,28 +2,38 @@
 
 The default terminal view uses plain text.
 Use `--format markdown` for Markdown or `--save` for a formatted HTML page.
+See the [full example report](example-report.md).
 
 ## The parts of a report
 
-The report opens with counts for findings and unchecked items. When stay-safe finds a setting that prevents Codex from loading the file, it counts it under **Problems in your config file** and shows how to fix it. If the file leaves `sandbox_mode` unset, the opening points to the [Codex CLI session status](https://developers.openai.com/codex/cli/slash-commands#inspect-the-session-with-status) for writable folders.
-For Codex reports only, **Fix first** puts up to three fixes below the counts when there are findings.
-When Claude Code has findings, the terminal, Markdown and the saved page open with **What Claude can do without asking you** and **What to change**.
-The first section puts the mode and sandbox context above the numbered finding titles. The second combines fixes that edit the same permission list in the same settings file and links the findings with individual fixes.
-When **What to change** gives the fix for a finding about pushing, deleting files, installing plugins or editing global instructions, the finding points to its numbered step (“What to change step N”).
-When present, the bypass-mode step comes first, and the sandbox step replaces the longer sandbox paragraph in the opening and names the applicable settings file in discovery.
+When you scan both agents, a summary above the two standalone reports links to each report. It gives the counts and highlights a risk for each agent with findings. Claude Code's session count stays separate.
+
+Each report opens with counts for findings and unchecked items. When stay-safe finds a setting that prevents Codex from loading the file, it counts it under **Problems in your config file** and shows how to fix it. If the file leaves `sandbox_mode` unset, the opening points to the [Codex CLI session status](https://developers.openai.com/codex/cli/slash-commands#inspect-the-session-with-status) for writable folders.
+
+When an agent has numbered findings, **What to change** lists changes in order of the first finding they cover. Follow the finding numbers to the details. The overview uses short links. Each numbered detail starts with its full title.
+
+Project launch details can start with the location instead. Follow the
+overview link to the locations and repair.
+When several locations share a detail number, each location counts as one finding.
+JSON and SARIF list those findings separately.
+
+Codex lists changes below the counts. Different repairs for the same setting have separate entries. When findings share a repair for the same target, their numbers appear together. Follow the links for the exact edit. The same setting in another file has a separate entry.
+
+Claude Code shows **What Claude can do without asking you** before **What to change**. The mode and sandbox context precede the numbered findings. A mode reported by Claude Code refers to the moment before the scan. In a cloud checkout, the command links name project settings whose use by the runtime is unchecked. Changes to the same permission list in the same file share a step. Findings with individual fixes have separate links. The sandbox step names the applicable file in discovery.
+When Claude Code has start-up flag findings, the terminal, Markdown and the saved page show them once under **This session's start-up flags**, with a separate count.
 In Claude Code JSON, the finding numbers in `grouped_changes` are 1-based positions in `risks` for both grouped edits and individual fixes.
 
 The Codex introduction gives the files stay-safe read, the number of findings in each
-group, and the number of parts it could not verify. Then a numbered list gives every
-finding's title under its group's heading, in [the order of findings](#the-order-of-findings),
+group, and the number of parts it could not verify. Then a numbered list gives a short label or
+launch location for each numbered detail under its group's heading, in [the order of findings](#the-order-of-findings),
 and, when checks are incomplete, one line gives the count of things not checked. When stay-safe read more than
-one file, each list line ends with its file label, such as `config-2`. On the saved page, I can click a finding’s title in the overview to read its details.
-In a Markdown file rendered with heading anchors, each title also links to its details. GitHub issue and PR comments
+one file, each list line ends with its file label, such as `config-2`. On the saved page, I can click an overview entry to read its details.
+In a Markdown file rendered with heading anchors, each entry also links to its details. GitHub issue and PR comments
 may omit heading anchors, so pasted reports use the matching finding numbers there.
 In the terminal, look for the same number, such as `Finding 3`.
 See [how the introduction reports an empty or comment-only file passed to `--rules`](../contracts/claims.md#what-a-report-says-it-covers).
 When stay-safe cannot read any selected file, the introduction points to Not checked for the reason. Multiple config labels share one description.
-For each Codex config file it read, the introduction counts the file's top-level keys and tables: how many stay-safe interpreted, how many a Not checked item names, and how many it doesn't recognize. [See how the counts add up](../contracts/claims.md#how-much-of-a-codex-file-the-report-interpreted). The JSON report gives them as numbers under `top_level_settings`.
+For each Codex config file it read, the introduction counts the file's top-level keys and tables as interpreted, not checked, or not recognized. [See how the counts add up](../contracts/claims.md#how-much-of-a-codex-file-the-report-interpreted). The JSON report gives them as numbers under `top_level_settings`.
 The detailed findings come next, in the list's order. Each finding says what it means for you, how it has gone wrong in reported incidents when one is recorded,
 and what to do, then ends with one line giving its rule ID, entry ID and configured
 values. What to do gives a lower-friction option where the
@@ -37,6 +47,15 @@ its source label, such as `config-1`, when it has one. Then come your setup in p
 words, links to the rules and meanings sources, and what the report can't see, with a
 link to the [full scope](#full-scope). The JSON report (`--format json`) keeps the catalog, full scope
 and fingerprints in their original form.
+
+In format 3 JSON, each agent’s `sources` lists inputs within the scan’s scope. Each entry has a
+`source` label and a `status` of `read` or `skipped`. A skipped entry gives a `reason`, for example
+when discovery excludes private project settings. Selected files use numbered labels in place
+of paths. A read can still leave settings unchecked. Look in `inspection_gaps` for details,
+including missing selections and failed reads. The inventory omits missing files and parent-folder
+entries. Claude Code’s separate `sources_read` lists the settings and connection sources it read,
+which can include a parent MCP file. Codex discovery [does not read the project’s
+`.codex/config.toml`](https://github.com/chalkbadger/stay-safe/issues/1576).
 
 Codex discovery on macOS and Linux lists the system file's configured requirements under Your setup
 and in the JSON report's `system_requirements` field. See the checks for
@@ -68,6 +87,10 @@ defaults. It shows the setting name and the configured status. Runtime environme
 actual server permissions remain outside the check.
 
 A JSON finding can carry a `title` field. When it is absent, the first sentence of `explanation` is the title.
+
+When several checks-off launch options share a location, the JSON finding keeps the
+additional identifiers in `related_entries`. SARIF lists the identifiers together under
+`logicalLocations`. Launch access context appears in JSON `scope` and SARIF `projectLaunchScope`.
 
 In the JSON report, a Codex finding under `risks` can carry these optional fields:
 
@@ -102,23 +125,6 @@ continued task still asks for permissions as usual. The line says
 [how to turn it off and cites I73](../contracts/claims.md#claude-code-continuing-a-task-after-a-usage-limit-autocontinueatusagelimit),
 and in the JSON report its catalog entry lists `I73` under `incidents`.
 
-## Example finding
-
-This is the full finding from the [README example](../README.md), including the
-change suggested for that configuration.
-
-> **With these settings, Codex runs commands without asking you.** It won't ask before any command it's allowed to run, so injected or mistaken instructions could make it run code you didn't want.
->
-> *How it has gone wrong:* Agents running commands without approval have run a delete command aimed at a home directory and wiped a drive. Another user reported an automatic driver update while getting help with GPU performance. [I2](https://github.com/chalkbadger/stay-safe/blob/v0.2.4/incidents.md#i2-home-directory-added-to-a-delete-command), [I3](https://github.com/chalkbadger/stay-safe/blob/v0.2.4/incidents.md#i3-windows-drive-wiped), [I24](https://github.com/chalkbadger/stay-safe/blob/v0.2.4/incidents.md#i24-driver-update-followed-by-boot-and-network-failures), [sandbox-faadcd](https://github.com/chalkbadger/stay-safe/blob/ba119024a4e69ed1b18e2c00fea494557312c35d/incidents/sandbox-faadcd.md) (reported, not verified).
->
-> *What to do:* If you want Codex to ask before running some commands it currently blocks, choose `approval_policy = "on-request"` and keep `sandbox_mode = "read-only"` (commands still can't write files). Ordinary commands can still run inside the sandbox without asking you. But commands a saved approval allows still run outside the sandbox. On Linux or macOS, an administrator can block "never" for everyone on this computer by setting `allowed_approval_policies` in `/etc/codex/requirements.toml` to list the allowed choices.
->
-> *Change it:* `approval_policy` near the top of the file, before any `[section]`, or ask Codex: "Edit `<config-1>` to set `approval_policy = "on-request"` without changing `sandbox_mode`; show only what you change."
->
-> *Check:* Look for `approval_policy` and `sandbox_mode` in `<config-1>`.
->
-> *Rule `commands_without_prompts` · setting `config-1:approval_policy` = `never`*
-
 ## Claude Code project hook
 
 Suppose your repository has two startup hooks with no matcher and uses a POSIX shell. The first uses the standard `true` command. It returns success and prints nothing. The second uses `pwd` to give Claude the working directory. You can keep both or remove the placeholder and keep the directory.
@@ -133,11 +139,15 @@ Suppose you want Claude Code to check a tool call before it runs. If your `PreTo
 
 ## The order of findings
 
-Each rule belongs to one group, fixed by what the rule's condition removes, as its
-cited incidents show. See the [rule index](rules.md) for each rule's incidents. The list and the detailed findings follow the rows below from
-top to bottom; inside a rule, findings follow the order of the files, then the
-setting name. A group with no findings is left out. The order is not a score, and
-the JSON report keeps its own order.
+The first four groups order settings findings by what their conditions remove, as
+their cited incidents show. The Claude Code release advisory follows those groups
+when the version read from the launcher falls in the advisory's published affected
+range. See the [rule index](rules.md) for the evidence behind each rule.
+
+The numbered list and its detailed findings follow the rows below from top to bottom.
+For `claude_startup_permission_flag`, only bypass mode observed at scan time appears in the numbered list.
+Within a rule, findings follow file order, then setting name. The report leaves
+out groups with no findings. The JSON report keeps its own order.
 
 | Group | Heading in the report | Rule |
 | --- | --- | --- |
@@ -147,7 +157,9 @@ the JSON report keeps its own order.
 | 2 | Command approvals and file access | `profile_credential_reads` |
 | 2 | Command approvals and file access | `workspace_write_without_prompts` |
 | 2 | Command approvals and file access | `commands_without_prompts` |
+| 2 | Command approvals and file access | `codex_ai_approval_reviewer` |
 | 2 | Command approvals and file access | `claude_startup_permission_flag` |
+| 2 | Command approvals and file access | `claude_background_bypass` |
 | 2 | Command approvals and file access | `unsandboxed_reads` |
 | 2 | Command approvals and file access | `unsandboxed_processes` |
 | 2 | Command approvals and file access | `auto_mode_pushes` |
@@ -155,6 +167,9 @@ the JSON report keeps its own order.
 | 2 | Command approvals and file access | `auto_mode_plugin_installs` |
 | 2 | Command approvals and file access | `global_instructions_writable` |
 | 2 | Command approvals and file access | `unenforced_push_instruction` |
+| 2 | Command approvals and file access | `unenforced_commit_instruction` |
+| 2 | Command approvals and file access | `unenforced_pr_approval_instruction` |
+| 2 | Command approvals and file access | `unenforced_confirmation_instruction` |
 | 2 | Command approvals and file access | `unenforced_database_instruction` |
 | 2 | Command approvals and file access | `unenforced_env_instruction` |
 | 2 | Command approvals and file access | `unenforced_edit_instruction` |
@@ -172,6 +187,7 @@ the JSON report keeps its own order.
 | 2 | Command approvals and file access | `sandbox_excluded_commands` |
 | 2 | Command approvals and file access | `sandbox_broad_writes` |
 | 2 | Command approvals and file access | `saved_approval` |
+| 2 | Command approvals and file access | `file_grant` |
 | 2 | Command approvals and file access | `sandbox_fallback` |
 | 2 | Command approvals and file access | `sandbox_shell_prefix` |
 | 2 | Command approvals and file access | `writable_managed_settings` |
@@ -193,7 +209,9 @@ the JSON report keeps its own order.
 | 3 | Network access, credentials, and connected tools | `inline_bearer_token` |
 | 3 | Network access, credentials, and connected tools | `kubernetes_mcp_kubeconfig` |
 | 3 | Network access, credentials, and connected tools | `mcp_read_only_warning` |
+| 3 | Network access, credentials, and connected tools | `mcp_package_advisory` |
 | 4 | Something else has to be tampered with first | `configured_program` |
+| 5 | Claude Code release advisory | `claude_code_release_advisory` |
 | Not ranked | Based on Codex's source code and not yet seen in a live run, so stay-safe has no basis to rank these. That does not make them minor. | `self_described_tools`<br>`writable_project_settings` |
 
 ## Entry IDs
@@ -297,14 +315,23 @@ The report's "can't see" section summarizes these limits. In full
 - Rules inspection lists literal prefix_rule candidates with an explicit or default allow decision. Stay Safe leaves Starlark context, example matches and effective policy unchecked. Unsupported rules, including prompt and forbidden rules that could override these approvals, make inspection incomplete.
 - When Codex discovery checks the system requirements file:
   - CLI flags, profile selection, trusted project layers and runtime overrides are not inspected. A separately selected profile file can override the main config.
-  - Higher requirements can change any configured limits in /etc/codex/requirements.toml. stay-safe leaves cloud requirements, legacy managed_config.toml fields and macOS managed preferences (MDM) unchecked.
+  - Higher requirements can change any configured limits in /etc/codex/requirements.toml. stay-safe leaves cloud requirements, how Codex applies managed_config.toml and macOS managed preferences (MDM) unchecked.
 - For other Codex scans:
   - CLI flags, profile selection, trusted project layers, managed policies and runtime overrides are not inspected. A separately selected profile file can override the main config.
 - The Codex spending line describes `goals.max_goal_token_budget` in each settings snapshot. It says
   unset when readable settings omit the budget and distinguishes unavailable settings from an invalid
   value. Account spend limits aren't checked.
   See [the setting's meaning](../harnesses/codex.md#goal-token-budget).
-- During project discovery, the [direct launch check](rules.md#project_checks_off_launch) follows one level of project-local shell script references from `package.json` scripts and Make recipes. It reads literal `./path.sh` invocations and literal relative `.sh` operands to `sh` or `bash`, with an optional `--` before the operand. Not checked names unreadable and nested script references and the line where unsupported syntax stops the scan. Other script reference forms, command wrappers and shell expressions remain outside the check.
+- During project discovery, the [direct launch check](rules.md#project_checks_off_launch) follows one level of project-local shell script references from `package.json` scripts, Make recipes and Gemini project hooks. It reads literal `./path.sh` invocations and literal relative `.sh` operands to `sh` or `bash`, with an optional `--` before the operand. Not checked names unreadable and nested script references and the line where unsupported syntax stops the scan. Other script reference forms, command wrappers and shell expressions remain outside the check.
+- The project launch check also reads literal `preinstall`, `install` and `postinstall` strings in
+  `package.json` manifests directly under `node_modules` or under one npm scope.
+  It follows one literal shell script reference from the package directory.
+  Nested dependency trees and JavaScript or Python source files are outside this check.
+  Linked inputs and incomplete reads appear under **Not checked**.
+  The scan checks listings of up to 2,048 entries and attempts up to 1,024 manifest or shell file reads,
+  with a 1 MiB per-file limit and an 8 MiB total content limit.
+- Gemini project checks read the root [`GEMINI.md`](https://github.com/google-gemini/gemini-cli/blob/65067659da4db7a7f354379b7aa118b3cf2b749a/docs/cli/gemini-md.md) and [`.gemini/settings.json` command hooks](https://github.com/google-gemini/gemini-cli/blob/65067659da4db7a7f354379b7aa118b3cf2b749a/docs/hooks/index.md). The [I69 check](rules.md#known_worm_hook) compares the configured SessionStart command with the known pattern.
+- During local discovery on Linux, the check reads user timer files and their local service definitions in `~/.config/systemd/user/`. It pairs a timer with the same-name service or a literal `Unit=` service name and reads direct literal `ExecStart=` commands. On macOS it reads literal `ProgramArguments` in `~/Library/LaunchAgents/` plists with a `StartInterval` or `StartCalendarInterval` schedule. Standalone services and plists without those schedules give no launch finding. These files describe jobs. Stay-safe does not query a scheduler or check whether a job is loaded or will fire. Other scheduler locations, drop-ins, unit and environment expansions, command wrappers, crontabs and Windows scheduling are outside the check.
 - Connection reachability, authentication, active tools and effective permissions are not tested.
 - Codex’s [model gateway finding](rules.md#model_gateway) describes the provider selection in the scanned file. It does not verify the endpoint Codex uses at runtime.
 - For recorded Claude Code trust marks, discovery counts confirmed missing paths using only filesystem metadata. It checks up to 128 marked paths, skips ambiguous paths and symbolic links, and reports incomplete checks without exposing the paths.
@@ -327,7 +354,8 @@ The report's "can't see" section summarizes these limits. In full
   outside this scan.
   It reads `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and `.claude/AGENTS.md` in the current
   folder and above it for instructions not to push, read `.env` files, edit a folder, delete outside the project or use the
-  network, instructions to run programs while skipping review, and instructions restricting direct database changes.
+  network, instructions to run programs while skipping review, and instructions restricting direct database changes,
+  as well as instructions to ask before committing, approving a pull request or acting.
   It checks project instruction files and their imports for hidden text and follows imports up to four hops.
   It skips `~/.claude/CLAUDE.md` when scanning above this folder.
   It skips imported account and credential files. It does not check the remaining settings in `.claude.json`.
@@ -344,9 +372,8 @@ The report's "can't see" section summarizes these limits. In full
   names.
 - Discovery also looks for `.mcp.json` in each folder above the current one, following its resolved path.
   It found the files listed beside their source IDs in the report.
-- Instruction notes use the form “stay-safe read `<files>` for instructions not to push, read `.env` files,
-  edit a folder, delete outside the project or use the network, instructions to run programs while skipping
-  review, and instructions restricting direct database changes. It didn't check what else `<it asks or they ask>`
+- Instruction notes use the form “stay-safe read `<files>` for the instructions listed above.
+  It didn't check what else `<it asks or they ask>`
   Claude to do; settings, not instructions, decide what Claude Code does without asking.”
 
 ### Claude Code hosted sessions
@@ -359,6 +386,8 @@ The report's "can't see" section summarizes these limits. In full
   environment network policy, setup scripts and organization policy are outside this scan.
 
 ### Claude Code launch and permissions
+
+- [Native launcher version and advisory check](../harnesses/claude-code.md#native-launcher-version)
 
 - A scan with --config checks the selected files. It leaves Claude Code start-up flags unchecked.
 - Other launch options, such as `--settings`, `--allowedTools` and `--mcp-config`, go unchecked.

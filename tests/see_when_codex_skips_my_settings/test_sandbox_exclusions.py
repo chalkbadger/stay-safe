@@ -5,7 +5,7 @@ from tests.support import ConfigCase, ROOT, run_checkout, section, without_rule_
 
 class SandboxExclusionTests(ConfigCase):
     # Why: #183
-    def test_invalid_sandbox_exclusions_name_the_load_error_and_keep_the_network_finding(self):
+    def test_correcting_a_rejected_exclusion_restores_the_network_finding(self):
         settings = ('approval_policy = "on-request"\nsandbox_mode = "workspace-write"\n'
                     'shell_environment_policy.inherit = "none"\n[sandbox_workspace_write]\n'
                     'network_access = true\n')
@@ -34,13 +34,16 @@ class SandboxExclusionTests(ConfigCase):
                             report = json.loads(run.stdout)
                             gap = f"config-1: Codex cannot load this configuration file because {label} is not a boolean."
                             self.assertEqual(report["inspection_gaps"], [gap] if invalid else [])
-                            if mode == "workspace-write":
+                            if invalid:
+                                self.assertEqual(report["risks"], [])
+                            if not invalid:
                                 self.assertIn(("network_access", f"config-1:{network}"),
                                               {(risk["rule"], risk["entry"]) for risk in report["risks"]})
+                            if mode == "workspace-write":
                                 entries = {entry["name"]: entry["observations"] for entry in report["catalog"]}
                                 self.assertEqual(entries[network], ["true", "workspace-write option"])
                         else:
-                            if mode == "workspace-write":
+                            if not invalid:
                                 findings = section(without_rule_links(run.stdout), "Findings")
                                 self.assertIn(f"Rule `network_access` · setting `config-1:{network}`", findings)
                             if invalid:
@@ -48,6 +51,7 @@ class SandboxExclusionTests(ConfigCase):
                                 self.assertIn("**Codex can't load your config file.**", problems)
                                 self.assertIn(f"`{label}` must be `true` or `false` without quotes.", problems)
                                 self.assertIn(f"Set `{label}` to `true` or `false` without quotes.", run.stdout)
-                                self.assertIn("Findings for other entries describe settings written in the file.", run.stdout)
+                                self.assertIn("## Findings (0)", run.stdout)
+                                self.assertNotIn("Rule `network_access`", run.stdout)
                             else:
                                 self.assertIn("0 things not checked.", run.stdout)

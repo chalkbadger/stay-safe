@@ -11,7 +11,7 @@ import venv
 import zipfile
 from shutil import copyfile
 
-from tests.support import closing_line, ROOT, finding_items
+from tests.support import closing_line, ROOT, finding_items, hang_guard
 
 SAMPLE = ROOT / "tests" / "runs_without_a_coding_agent" / "sample.toml"
 COMMIT_LINK = re.compile(r"https://github\.com/chalkbadger/stay-safe/blob/(?:[0-9a-f]{40}|v[0-9]+\.[0-9]+\.[0-9]+)/")
@@ -24,7 +24,7 @@ def isolated_python_bin(root):
     binaries = environment / "bin"
     purelib = subprocess.check_output(
         [str(binaries / "python3"), "-I", "-c", "import sysconfig; print(sysconfig.get_path('purelib'))"],
-        text=True, timeout=10,
+        text=True, timeout=hang_guard(),
     ).strip()
     fixture = "stay_safe_system_fixture.py"
     copyfile(ROOT / "tests" / "fixture_site" / fixture, Path(purelib) / fixture)
@@ -93,7 +93,7 @@ class ReadmeTests(unittest.TestCase):
             for flags in choices:
                 with self.subTest(flags=flags):
                     run = subprocess.run(argv + shlex.split(flags), cwd=project, env=env,
-                                         text=True, capture_output=True, timeout=30)
+                                         text=True, capture_output=True, timeout=hang_guard(30))
                     headings = re.findall(r"^# (.+?) configuration diagnostic$", run.stdout, re.M)
                     self.assertEqual(headings, expected[flags])
                     self.assertEqual("hook 1 of matcher group 1 under `hooks.SessionStart`" in run.stdout, "Claude Code" in headings)
@@ -133,12 +133,12 @@ class ReadmeTests(unittest.TestCase):
             subprocess.run(["git", "clone", "--bare", "--shared", str(ROOT), str(upstream)], env=env, check=True)
             subprocess.run(["git", "-C", str(upstream), "update-ref", f"refs/tags/v{revision}", candidate], env=env, check=True)
             subprocess.run(["git", "config", "--global", f"url.{upstream.as_uri()}.insteadOf",
-                            "https://github.com/chalkbadger/stay-safe.git"], env=env, check=True, timeout=10)
+                            "https://github.com/chalkbadger/stay-safe.git"], env=env, check=True, timeout=hang_guard())
             downloads = home / "Downloads"
             downloads.mkdir()
             archive = root / "source.zip"
             subprocess.run(["git", "archive", "--format=zip", f"--prefix=stay-safe-{revision}/",
-                            "-o", str(archive), candidate], cwd=ROOT, env=env, check=True, timeout=10)
+                            "-o", str(archive), candidate], cwd=ROOT, env=env, check=True, timeout=hang_guard())
             with zipfile.ZipFile(archive) as release:
                 release.extractall(downloads)
             project = root / "my project"
@@ -149,7 +149,7 @@ class ReadmeTests(unittest.TestCase):
             for route, command in (("Git", clone), ("ZIP", archive_command)):
                 with self.subTest(route=route):
                     run = subprocess.run(["sh", "-ec", command], cwd=project, env=env,
-                                         text=True, capture_output=True, timeout=30)
+                                         text=True, capture_output=True, timeout=hang_guard(30))
                     self.assertIn("stay-safe read your Claude Code settings in `.claude/settings.json` without starting Claude Code.", run.stdout)
                     self.assertIn("hook 1 of matcher group 1 under `hooks.SessionStart`", run.stdout)
                     self.assertEqual(run.returncode, 0, run.stderr)
@@ -176,7 +176,7 @@ class ReadmeTests(unittest.TestCase):
             project = root / "connected repo"
             project.mkdir()
             def scan():
-                return subprocess.run(["sh", "-c", command], cwd=project, env=env, timeout=30,
+                return subprocess.run(["sh", "-c", command], cwd=project, env=env, timeout=hang_guard(30),
                                       text=True, capture_output=True)
             missing = scan()
             self.assertEqual((missing.returncode, missing.stdout), (1, ""))
@@ -193,7 +193,7 @@ class ReadmeTests(unittest.TestCase):
             self.assertIn("No scan ran. The pinned scanner is unavailable", blocked.stderr)
             upstream = root / "upstream.git"
             subprocess.run(["git", "clone", "--bare", "--no-tags", "--depth=1", ROOT.as_uri(), str(upstream)],
-                           env=env, check=True, timeout=30)
+                           env=env, check=True, timeout=hang_guard(30))
             subprocess.run(["git", "-C", str(upstream), "update-ref", f"refs/heads/v{version}", head], env=env, check=True)
             subprocess.run(["git", "config", "--global", f"url.{upstream.as_uri()}.insteadOf",
                             "https://github.com/chalkbadger/stay-safe.git"], env=env, check=True)
@@ -213,17 +213,18 @@ class ReadmeTests(unittest.TestCase):
             self.assertIn("It isn't a list", gap.stdout)
             self.assertEqual(gap.stderr.splitlines(True)[-1], closing_line(gap.stdout))
 
-    # Why: #1281
+    # Why: #1281, #1627
     def test_readme_excerpt_and_full_example_match_the_printed_report(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         self.assertIn("(tests/runs_without_a_coding_agent/sample.toml)", readme)
         run = subprocess.run([sys.executable, "-B", "-m", "stay_safe", "--config", str(SAMPLE)], cwd=ROOT, env={},
-                             text=True, capture_output=True, timeout=10)
+                             text=True, capture_output=True, timeout=hang_guard())
         self.assertEqual((run.returncode, run.stderr), (0, ""))
         guide = (ROOT / "docs" / "report.md").read_text(encoding="utf-8")
-        _, heading, example = guide.partition("\n## Example finding\n")
-        self.assertTrue(heading)
-        full = COMMIT_LINK.sub("<commit>/", first_quote(example))
+        self.assertIn("(example-report.md)", guide)
+        saved = (ROOT / "docs" / "example-report.md").read_text(encoding="utf-8")
+        example, = [item for item in finding_items(saved) if "Rule `commands_without_prompts`" in item]
+        full = COMMIT_LINK.sub("<commit>/", example)
         findings = finding_items(run.stdout)
         approval_finding, = [item for item in findings if "Rule `commands_without_prompts`" in item]
         self.assertEqual(full, COMMIT_LINK.sub("<commit>/", approval_finding))
@@ -235,7 +236,6 @@ class ReadmeTests(unittest.TestCase):
         self.assertIn("To also limit reads of credential files", what)
         self.assertTrue(change.startswith("*Change it:* if you also want to restrict credential reads,"))
         self.assertTrue(check.startswith("*Check:* If you switched to a profile to restrict credential reads,"))
-        saved = (ROOT / "docs" / "example-report.md").read_text(encoding="utf-8")
         self.assertMultiLineEqual(
             FOOTER_REVISION.sub("Made by stay-safe", COMMIT_LINK.sub("<commit>/", saved)),
             FOOTER_REVISION.sub("Made by stay-safe", COMMIT_LINK.sub("<commit>/", run.stdout)),

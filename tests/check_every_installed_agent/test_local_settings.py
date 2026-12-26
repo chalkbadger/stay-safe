@@ -5,7 +5,8 @@ import subprocess
 import sys
 import unittest
 
-from tests.support import ConfigCase, closing_line, REPORT, agent_home, copy_checkout, run_home, fixture_pythonpath
+from tests.support import (ConfigCase, closing_line, REPORT, agent_home, copy_checkout, run_home,
+                           fixture_pythonpath, hang_guard)
 
 
 GIT_PATH = os.pathsep.join((os.path.dirname(shutil.which("git")), os.defpath))
@@ -24,20 +25,27 @@ class LocalSettingsTests(ConfigCase):
         subprocess.run(["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", *args],
                        cwd=root, env={"HOME": str(self.home), "PATH": GIT_PATH, "GIT_CONFIG_NOSYSTEM": "1",
                             **{name: os.environ[name] for name in ("GIT_CONFIG_COUNT", "GIT_CONFIG_KEY_0", "GIT_CONFIG_VALUE_0")}},
-                       capture_output=True, check=True, timeout=10)
+                       capture_output=True, check=True, timeout=hang_guard())
 
     def local(self, root):
         folder = root / ".claude"
         folder.mkdir(exist_ok=True)
         (folder / "settings.local.json").write_text('{"permissions":{"allow":["Bash(private-content)"]}}')
 
-    def check(self, root, *roles, args=("--agent", "claude")):
+    def check(self, root, *roles, args=("--agent", "claude"), project_hook_gap=False):
         run = run_home(self.home, *args, "--format", "json", cwd=root)
         self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)) if roles else (0, ""))
         result = json.loads(run.stdout)
         self.assertEqual(result["risks"], [])
         gaps = result["inspection_gaps"]
-        self.assertEqual(len(gaps), len(roles), gaps)
+        hook_gaps = [gap for gap in gaps if gap.startswith("Project launch check for `")]
+        if project_hook_gap:
+            hook_gap, = hook_gaps
+            self.assertIn(".git`: Git hooks were not checked because Git metadata indirection is outside this check.",
+                          hook_gap)
+        else:
+            self.assertEqual(hook_gaps, [])
+        self.assertEqual(len(gaps), len(roles) + project_hook_gap, gaps)
         for role in roles:
             self.assertTrue(any(role in gap and "settings.local.json" in gap for gap in gaps), gaps)
         return gaps
@@ -84,7 +92,7 @@ class LocalSettingsTests(ConfigCase):
         wt = self.home / "private-linked-tree"
         self.git(self.repo, "worktree", "add", "--detach", str(wt))
         self.local(self.repo)
-        self.check(wt, "main checkout")
+        self.check(wt, "main checkout", project_hook_gap=True)
         checkout = copy_checkout(self.root / "scanner")
         script = """
 import os
@@ -104,7 +112,7 @@ with patch.object(sys.stdout, "isatty", return_value=True):
             with self.subTest(args=args):
                 run = subprocess.run([sys.executable, "-B", "-c", script, "--agent", "claude", *args],
                                      cwd=wt, env={"HOME": str(self.home), "PYTHONPATH": fixture_pythonpath(checkout)},
-                                     capture_output=True, text=True, timeout=10)
+                                     capture_output=True, text=True, timeout=hang_guard())
                 self.assertEqual(run.returncode, 2, run.stderr)
                 output = (checkout / REPORT).read_text() if args == ("--save",) else run.stdout
                 self.assertIn("main checkout", output)
@@ -118,9 +126,9 @@ with patch.object(sys.stdout, "isatty", return_value=True):
     # Why: #331
     def test_uncertain_location_keeps_the_starting_copy_visible(self):
         (self.repo / ".git").write_text("gitdir: missing\n")
-        self.check(self.sub, "could not")
+        self.check(self.sub, "could not", project_hook_gap=True)
         self.local(self.sub)
-        self.check(self.sub, "could not", "was not inspected")
+        self.check(self.sub, "could not", "was not inspected", project_hook_gap=True)
 
     # Why: #602, #1282
     def test_unread_root_or_unknown_location_withholds_sandbox_and_mode_messages(self):

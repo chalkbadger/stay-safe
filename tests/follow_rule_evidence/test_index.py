@@ -6,13 +6,21 @@ from unittest.mock import patch
 
 from stay_safe.incidents import Catalog
 from stay_safe.report import cited_links, inspect, render
-from stay_safe.rules import CONDITIONAL_INCIDENTS, RULES, cite
+from stay_safe.rules import CLAUDE_RELEASE_ADVISORY, CONDITIONAL_INCIDENTS, RULES, cite
 from tests.support import ConfigCase, ROOT
 
 REPO = 'https://github.com/chalkbadger/stay-safe'
 REVISION = '1234567890abcdef1234567890abcdef12345678'
 CODEX = '/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/'
+GEMINI = '/google-gemini/gemini-cli/blob/v0.74.1/'
 NOTES = {
+    'project_checks_off_launch': {'rules': [], 'incidents': [], 'external': [
+        (GEMINI + 'docs/reference/configuration.md', 'L52-L61'),
+        (GEMINI + 'docs/reference/configuration.md', 'L1944-L1948'),
+        (GEMINI + 'packages/cli/src/config/config.ts', 'L777-L789'),
+        (GEMINI + 'packages/cli/src/config/config.ts', 'L816-L830')]},
+    'claude_code_release_advisory': {'rules': [], 'incidents': [], 'external': [
+        ('/anthropics/claude-code/security/advisories/GHSA-5j29-h97v-84ch', '')]},
     'workspace_write_without_prompts': {'rules': [], 'incidents': [], 'external': [
         ('/openai/codex/discussions/70274', ''),
         ('/openai/codex/discussions/69161', '')], 'docs': [
@@ -22,6 +30,17 @@ NOTES = {
         ('/chalkbadger/stay-safe/issues/141', ''),
         (CODEX + 'core/src/exec_policy.rs', 'L897-L925'),
         (CODEX + 'shell-command/src/command_safety/is_dangerous_command.rs', '')]},
+    'unenforced_commit_instruction': {'rules': [], 'incidents': [], 'external': [
+        ('/anthropics/claude-code/issues/119313', '')]},
+    'unenforced_pr_approval_instruction': {'rules': [], 'incidents': [], 'external': [
+        ('/anthropics/claude-code/issues/119328', '')]},
+    'unenforced_confirmation_instruction': {'rules': [], 'incidents': [], 'external': [
+        ('/anthropics/claude-code/issues/118986', ''),
+        ('/anthropics/claude-code/issues/119000', ''),
+        ('/anthropics/claude-code/issues/119328', '')]},
+    'claude_background_bypass': {'rules': [], 'incidents': ['background-8c0d44'], 'external': [
+        ('/anthropics/claude-code/issues/120369', '')], 'docs': [
+        'https://code.claude.com/docs/en/permission-modes#bypass-permissions-acceptance']},
     'saved_approval': {'rules': [], 'incidents': [], 'external': [('/chalkbadger/stay-safe/issues/690', '')]},
     'unrestricted_filesystem': {'rules': [], 'incidents': [], 'external': [
         (CODEX + 'protocol/src/models.rs', 'L415-L422'),
@@ -54,6 +73,9 @@ NOTES = {
         ('/anthropics/claude-code/issues/119949', '')]},
     'global_instructions_writable': {'rules': [], 'incidents': [], 'external': [
         ('/anthropics/claude-code/issues/118336', '')]},
+    'environment_credentials': {'rules': [], 'incidents': [], 'external': [
+        ('/anthropics/claude-code/issues/120385', '')], 'related_incidents': {
+        'I30': '../incidents.md#i30-railway-credentials-printed-in-a-claude-code-transcript'}},
 }
 INCIDENT_ID = r'(?:I\d+|[a-z]+-[0-9a-f]{6})'
 INCIDENT = re.compile(rf'\[({INCIDENT_ID})\]\(')
@@ -181,7 +203,12 @@ class RuleIndexTests(ConfigCase):
                 self.assertEqual(INCIDENT.findall(always), list(rule.incidents),
                                  f'{rule.id} incidents differ from the rule')
                 links = LINK.findall(line)
-                self.assertTrue(links, f'{rule.id} links no incidents')
+                if rule.id == 'mcp_package_advisory':
+                    self.assertEqual(line, 'The finding cites the source in the selected advisory.')
+                if rule == CLAUDE_RELEASE_ADVISORY or rule.id == 'mcp_package_advisory':
+                    self.assertEqual(links, [])
+                else:
+                    self.assertTrue(links, f'{rule.id} links no incidents')
                 for incident, link in links:
                     self.assertEqual(link, targets.get(incident), f'{rule.id} links {incident} elsewhere')
 
@@ -274,7 +301,8 @@ class RuleIndexTests(ConfigCase):
                 self.assertEqual({risk['rule'] for risk in report['risks']}, {
                     'saved_approval', 'commands_without_prompts', 'unrestricted_filesystem', 'configured_program',
                     'automatic_tools', 'destructive_tools', 'network_access', 'self_described_tools',
-                    'environment_inheritance', 'legacy_sandbox_credential_reads', 'workspace_write_without_prompts'})
+                    'environment_inheritance', 'legacy_sandbox_credential_reads', 'workspace_write_without_prompts',
+                    'codex_ai_approval_reviewer'})
                 before = copy.deepcopy(report)
                 before_json = json.loads(render(report, 'json'))
                 for format_name in ('markdown', 'html', 'plain'):

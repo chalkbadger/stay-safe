@@ -48,7 +48,7 @@ class Deletes(ConfigCase):
                         if output == "markdown":
                             findings = section(with_claude_finding_titles(shown), "Claude Code findings").split("\n---\n")
                             warning, = [finding for finding in findings if f"`{RULE}`" in finding]
-                            step = 2 if enabled else 3
+                            step = 1 if enabled else 2
                             self.assertIn(f"[What to change step {step}](#what-to-change)", warning)
                             self.assertRegex(section(shown, "What to change"),
                                              rf"(?m)^{step}\. Add .*`Bash\(rm \*\)`.* to `permissions\.ask` in `<settings-1>`\.")

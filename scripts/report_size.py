@@ -164,7 +164,7 @@ def findings(markdown):
     return results
 
 
-def report_changes(base, head):
+def report_changes(base, head, *, base_risks=(), head_risks=()):
     previous, _ = sentence_counts(base)
     counts, examples = sentence_counts(head)
     for sentence, count in counts.items():
@@ -172,11 +172,12 @@ def report_changes(base, head):
             example = " ".join(examples[sentence].splitlines())
             yield f"- Repeated {count} times: {example}"
     base_findings, head_findings = findings(base), findings(head)
+    base_keys = base_findings.keys() | {(risk["rule"], risk["entry"]) for risk in base_risks}
+    head_keys = head_findings.keys() | {(risk["rule"], risk["entry"]) for risk in head_risks}
     for status, keys in (
-        ("Added", head_findings.keys() - base_findings.keys()),
-        ("Removed", base_findings.keys() - head_findings.keys()),
-        ("Changed", {key for key in head_findings.keys() & base_findings.keys()
-                     if base_findings[key] != head_findings[key]}),
+        ("Added", head_keys - base_keys),
+        ("Removed", base_keys - head_keys),
+        ("Changed", {key for key in head_keys & base_keys if base_findings.get(key) != head_findings.get(key)}),
     ):
         for rule, entry in sorted(keys):
             yield f"- {status} `{rule}` · `{entry}`"
@@ -190,7 +191,8 @@ def print_report_changes(base, head):
         base_markdown, base_report, base_sarif = base[fixture]
         changes = []
         if markdown != base_markdown:
-            changes.extend(report_changes(base_markdown, markdown))
+            changes.extend(report_changes(base_markdown, markdown,
+                                          base_risks=base_report["risks"], head_risks=report["risks"]))
             if not changes:
                 changes.append("Report text changed.")
         if report != base_report:

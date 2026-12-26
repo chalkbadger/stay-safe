@@ -2,8 +2,11 @@ import os
 import re
 import stat
 
+from .provenance import Inventory
 from .claude import close_folder, folder_entry_metadata, open_folder
 from .codex import MAX_BYTES, open_input, public_name
+from .instructions import FENCE, LIST_ITEM
+from .project_launches import PROJECT_UNREAD, instruction_launches, launch_entries, launch_location
 from .rules import FORKED_SKILL_HOOKS
 
 
@@ -12,8 +15,8 @@ KEY = re.compile(r"([A-Za-z0-9_-]+):(?: +(.+))?")
 CONTEXT = re.compile(r"""(?:([A-Za-z0-9_-]+)|'([A-Za-z0-9_-]+)'|"([A-Za-z0-9_-]+)")""")
 UNREADABLE = "Could not read `SKILL.md` frontmatter for {}."
 UNSUPPORTED = "Unsupported `SKILL.md` frontmatter for {}."
-ROOT_GAP = "Could not check the Claude Code {} skills folder."
-LINKED_ROOT = "Skipped the Claude Code {} skills folder because its path uses a link."
+ROOT_GAP = "Could not check the {} skills folder."
+LINKED_ROOT = "Skipped the {} skills folder because its path uses a link."
 LINKED_SKILL = "Skipped linked folder for {}."
 
 
@@ -141,21 +144,29 @@ def linked_root_path(base, parts):
     return False
 
 
-def scan_root(base, parts, scope, matches, gaps):
+def skill_documents(base, parts, scope, gaps, *, limit=None, root_scope=None, sources=None):
+    sources = sources or Inventory()
+    root_scope = root_scope or f"Claude Code {scope}"
     opened = []
     try:
         if linked_root_path(base, parts):
-            gaps.append(LINKED_ROOT.format(scope))
+            sources.skipped(f"{root_scope} skills", "The folder path uses a link.")
+            gaps.append(LINKED_ROOT.format(root_scope))
             return
         folder = open_folder(base)
         opened.append(folder)
         for part in parts:
             folder = open_folder(part, folder)
             opened.append(folder)
-        for name, linked in directory_entries(folder):
+        for position, (name, linked) in enumerate(directory_entries(folder), 1):
+            if limit is not None and position > limit:
+                gaps.append(PROJECT_UNREAD.format(scope + " skills", "Only the first 128 skill folders were checked."))
+                break
             label = f"`{name}`" if public_name(name) else "(name withheld)"
             skill = f"{scope} skill {label}"
+            item = sources.numbered(f"{root_scope} skill")
             if linked:
+                sources.skipped(item, "The skill is a symbolic link.")
                 gaps.append(LINKED_SKILL.format(skill))
                 continue
             try:
@@ -166,27 +177,73 @@ def scan_root(base, parts, scope, matches, gaps):
                     close_folder(child)
             except FileNotFoundError:
                 continue
-            except (OSError, UnicodeError):
+            except (OSError, UnicodeError) as error:
+                sources.outcome(item, error)
                 gaps.append(UNREADABLE.format(skill))
                 continue
-            try:
-                if forked_hooks(content):
-                    matches.append(skill)
-            except ValueError:
-                gaps.append(UNSUPPORTED.format(skill))
+            sources.add(item)
+            yield position, name, skill, content
     except FileNotFoundError:
         pass
     except OSError:
-        gaps.append(ROOT_GAP.format(scope))
+        sources.skipped(f"{root_scope} skills", "Could not inspect the skills folder.")
+        gaps.append(ROOT_GAP.format(root_scope))
     finally:
         for directory in reversed(opened):
             close_folder(directory)
 
 
-def inspect(roots):
+def skill_body(text):
+    lines = text.splitlines(keepends=True)
+    if lines and lines[0].strip() == "---":
+        end = next((index for index, line in enumerate(lines[1:], 1) if line.rstrip() == "---"), len(lines) - 1)
+        return "\n" * (end + 1) + "".join(lines[end + 1:])
+    return text
+
+
+def launch_skill(base, parts, prefix, position, name, content, references, entries, gaps, *, condition=None,
+                 project=None):
+    label = name if public_name(name) else f"skill {position} (name withheld)"
+    prefix += "/".join((*parts, label)) + "/"
+    path = prefix + "SKILL.md"
+    scripts = []
+    found = list(instruction_launches(skill_body(content), FENCE, LIST_ITEM, references=scripts))
+    conditions = {line: condition for line, _, _ in found} if condition else None
+    entries.extend(launch_entries(f"project-{path}", path, found, instruction=True, conditions=conditions))
+    unique = {}
+    for line, reference, at_project_root in scripts:
+        unique.setdefault((reference, at_project_root), line)
+    for index, ((reference, at_project_root), line) in enumerate(unique.items()):
+        if index:
+            gaps.append(PROJECT_UNREAD.format(path, "Only the first script reference in this skill was checked."))
+            break
+        trigger = launch_location(path, line, False) + (f" ({condition})" if condition else "")
+        root, root_prefix = (project or (None, "")) if at_project_root else (base.joinpath(*parts, name), prefix)
+        references.add(reference, trigger, root, root_prefix, scoped=True)
+
+
+def launch_skills(base, parts, prefix, scope, references, entries, gaps, *, condition=None, project=None, sources=None):
+    for position, name, _, content in skill_documents(base, parts, scope, gaps, limit=128, root_scope=scope, sources=sources):
+        launch_skill(base, parts, prefix, position, name, content, references, entries, gaps,
+                     condition=condition, project=project)
+
+
+def inspect(roots, *, launch_document=None, sources=None):
     matches, gaps = [], []
     for base, parts, scope in roots:
-        scan_root(base, parts, scope, matches, gaps)
+        limit_reported = False
+        for position, name, skill, content in skill_documents(base, parts, scope, gaps, sources=sources):
+            if scope == "project" and launch_document is not None:
+                if position <= 128:
+                    launch_document(base, parts, position, name, content, gaps)
+                elif not limit_reported:
+                    gaps.append(PROJECT_UNREAD.format(scope + " skill launches", "Only the first 128 skill folders were checked."))
+                    limit_reported = True
+            try:
+                if forked_hooks(content):
+                    matches.append(skill)
+            except ValueError:
+                gaps.append(UNSUPPORTED.format(skill))
     entries = [{"id": f"skill-{number}:hooks", "source": f"skill-{number}", "name": "hooks",
                 "kind": "skill frontmatter", "observations": ["context: fork and hooks configured"],
                 "facts": {FORKED_SKILL_HOOKS.id: True, "skill": skill}}

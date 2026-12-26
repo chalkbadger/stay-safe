@@ -8,9 +8,9 @@ from .claude_report_context import HARNESS, series
 from .claude_report_finding_text import heading_id, NO_UNSANDBOXED, READ_MODES, READ_SANDBOX_CHECK, READS
 
 
-GROUP_LABELS = ("Known worm commands", "Shell commands and permission mode", "Network access", "Programs Claude Code starts")
-NOTE = ("*Before you change anything:* Claude Code combines settings from several files, and a `--permission-mode` "
-        "flag or managed settings can override yours. If you change a setting, run stay-safe again.")
+GROUP_LABELS = ("Known worm commands", "Shell commands and permission mode", "Network access", "Programs Claude Code starts",
+                "Claude Code release advisory")
+NOTE = "*Before you change anything:* Claude Code combines settings from several files. Rescan after edits."
 
 
 def grouped_changes(risks, source_scopes, sandbox_edit_source):
@@ -25,7 +25,7 @@ def grouped_changes(risks, source_scopes, sandbox_edit_source):
         source = risk["entry"].partition(":")[0]
         sandbox_key = (sandbox_edit_source or source, "sandbox")
         permission = risk.get("_permission_change")
-        if rule == READS:
+        if rule == READS and not risk.get("_managed_advice"):
             key = sandbox_key
             extra = {"set": {"sandbox.enabled": True, "sandbox.failIfUnavailable": True,
                              "sandbox.allowUnsandboxedCommands": False},
@@ -53,13 +53,10 @@ def finding_target(number):
     return heading_id(f"{HARNESS} finding {number}")
 
 
-def finding_links(numbers, *, capitalized=False):
-    noun = "finding" if len(numbers) == 1 else "findings"
-    if capitalized:
-        noun = noun.capitalize()
+def finding_links(numbers, single="finding"):
     if len(numbers) == 1:
-        return f"[{noun} {numbers[0]}](#{finding_target(numbers[0])})"
-    return f"{noun} " + series([f"[{number}](#{finding_target(number)})" for number in numbers], " and ")
+        return f"[{single} {numbers[0]}](#{finding_target(numbers[0])})"
+    return "findings " + series([f"[{number}](#{finding_target(number)})" for number in numbers], " and ")
 
 
 def change_location(source, files):
@@ -67,6 +64,10 @@ def change_location(source, files):
         return "your user settings"
     alternate = source if source == ".claude/settings.json" else f"<{source}>"
     return f"`{files.get(source, alternate)}`"
+
+
+def default_mode_edit(location):
+    return f"Set `permissions.defaultMode` to `default` in {location}."
 
 
 def individual_change(risk, report, files):
@@ -77,7 +78,7 @@ def individual_change(risk, report, files):
         return ('Set `autoMode.classifyAllShell` to `true` in your user settings, '
                 'or set `crossSessionInbound` to `"refuse"` there.')
     if rule == "commands_without_prompts" and report.get("_source_scopes", {}).get(source) not in (None, "project"):
-        return f"Set `permissions.defaultMode` to `default` in {location}."
+        return default_mode_edit(location)
     details = report.get("_hooks", {}).get(risk["entry"])
     if details and "from_plugin" not in details and any(
         decides(record) and record.get("monitor_permission") and record["monitor_rewrite"] == "matcher"
@@ -89,10 +90,11 @@ def individual_change(risk, report, files):
     return ""
 
 
-def changes_markdown(report, risks, files, conditions):
+def changes_markdown(report, risks, files, conditions, compact_launches, shared_fixes, separate):
     changes = report["grouped_changes"]
     markdown_numbers = {id(risk): number for number, risk in enumerate(risks, 1)}
-    links = {position: markdown_numbers[id(risk)] for position, risk in enumerate(report["risks"], 1)}
+    links = {position: markdown_numbers[id(risk)] for position, risk in enumerate(report["risks"], 1)
+             if id(risk) in markdown_numbers}
     steps = []
     for edit in changes["edits"]:
         source, setting = edit["file"], edit["setting"]
@@ -111,30 +113,53 @@ def changes_markdown(report, risks, files, conditions):
         if any(rule == "Bash" or rule.startswith("Bash(") for rule in edit.get("rules", ())):
             step += conditions.first(claude.BASH_RULE_LIMIT, numbers[0], suffix=".")
         steps.append((step, numbers))
-    bypass_steps, remaining = [], []
+    remaining = []
+    hook_failures, hook_findings = {}, []
     bypass_findings = dict(conditions.for_placement("bypassPermissions"))
-    for finding_number in sorted(links[position] for position in changes["individual_findings"]):
+    for finding_number in sorted(links[position] for position in changes["individual_findings"] if position in links):
         risk = risks[finding_number - 1]
+        details = report.get("_hooks", {}).get(risk["entry"], {})
+        failing = ([record for record in details.get("handlers", ()) if record.get("bypass_on_failure")]
+                   if "from_plugin" not in details else [])
+        if failing:
+            source = risk["entry"].partition(":")[0]
+            hook_failures.setdefault(source, []).extend(failing)
+            hook_findings.append(finding_number)
         if step := individual_change(risk, report, files):
             if risk["rule"] == "commands_without_prompts":
                 source = risk["entry"].partition(":")[0]
-                bypass_steps.append((f"{step} Covers {finding_links(bypass_findings[source])}.", [finding_number]))
+                steps.append((f"{step} Covers {finding_links(bypass_findings[source])}.", [finding_number]))
             else:
                 steps.append((f"{step} Covers {finding_links([finding_number])}.", [finding_number]))
-        else:
+        elif not failing and (finding_number not in compact_launches or risk.get("_alias_repair")) and finding_number not in shared_fixes:
             remaining.append(finding_number)
+    if hook_failures:
+        targets = []
+        for source, hooks in hook_failures.items():
+            positions = series([f"matcher group {hook['group']}, hook {hook['position']}"
+                                for hook in sorted(hooks, key=lambda hook: (hook["group"], hook["position"]))], " and ")
+            targets.append(f"in {change_location(source, files)} under `hooks.PreToolUse`, {positions}")
+        step = f'Set `"onFailure": "block"` {series(targets, " and ")}. Covers {finding_links(hook_findings)}.'
+        steps.append((step, hook_findings))
+    if shared_fixes:
+        numbers = sorted(shared_fixes)
+        if separate:
+            links = ", ".join(f"[{number}](#{finding_target(number)})" for number in numbers)
+            step = f"Shared [launch fix](#{finding_target(numbers[0])}) — {links}."
+        else:
+            step = f"Use the shared [launch fix](#{finding_target(numbers[0])}). Covers {finding_links(numbers)}."
+        steps.append((step, numbers))
     heading = "What to change"
     lines = [f"## {heading}", ""]
     references = {}
-    for number, (step, covered) in enumerate(bypass_steps + steps, 1):
+    for number, (step, covered) in enumerate(sorted(steps, key=lambda item: item[1][0]), 1):
         lines.append(f"{number}. {step}")
         for finding_number in covered:
             references[finding_number] = f"[{heading} step {number}](#{heading_id(heading)})"
-    if bypass_steps or steps:
+    if steps:
         lines.append("")
     if remaining:
-        ending = "has its own fix" if len(remaining) == 1 else "each have their own fix"
-        lines += [f"{finding_links(remaining, capitalized=True)} {ending}.", ""]
+        lines += [f"See {finding_links(remaining, 'the fix in finding')}.", ""]
     return lines, references
 
 
@@ -191,7 +216,8 @@ class SharedConditions:
         return re.sub(re.escape(claude.BASH_COMMAND_SPELLING) + r" ([a-z])",
                       lambda match: match[1].upper(), text)
 
-    def opening(self, files, settings, sandbox_paragraphs, catalog, sandbox_edit_source, *, selected):
+    def opening(self, files, settings, sandbox_paragraphs, catalog, sandbox_edit_source, *, selected,
+                sandbox_on_source, uncertain_sources, uncertain_project_auto, uncertain_sandbox_findings):
         multiple_settings = len(settings) > 1
         off = READ_SANDBOX_CHECK["off"]
         reads = self.for_placement("read")
@@ -199,17 +225,24 @@ class SharedConditions:
                               if note != off and note in READ_SANDBOX_CHECK.values()
                               for _, source in uses}
         auto_notes = {source: note for note, uses in reads if AUTO_BASH_APPROVAL in note for _, source in uses}
-        explicit_auto = {entry["source"] for entry in catalog
-                         if entry["name"] == "permissions.defaultMode" and entry["observations"][0] == "auto"}
+        explicit_modes = {entry["source"]: entry["observations"][0] for entry in catalog
+                          if entry["name"] == "permissions.defaultMode"}
+        def mode_may_not_load(mode, sources):
+            return ((mode == "auto" and uncertain_project_auto)
+                    or any(source in uncertain_sources and explicit_modes.get(source) == mode for source in sources))
+
         sentences, placed = [], set()
         for mode in ("auto", "bypassPermissions"):
             for source, numbers in self.for_placement(mode):
                 note = READ_MODES[mode]
                 if mode == "auto":
-                    note = auto_notes.get(source, note if source in explicit_auto else f"In auto mode, {AUTO_BASH_APPROVAL}.")
+                    default = note if explicit_modes.get(source) == "auto" else f"In auto mode, {AUTO_BASH_APPROVAL}."
+                    note = auto_notes.get(source, default)
                 placed.add((mode, source))
                 if multiple_settings:
                     note = label_condition(note, [f"`{files.get(source, source)}`"])
+                if mode_may_not_load(mode, (source,)):
+                    note = conditional_settings(note)
                 sentences.append(f"{note} {mode_dependencies(numbers)}")
         for note, uses in reads:
             mode = ("auto" if AUTO_BASH_APPROVAL in note else
@@ -217,10 +250,16 @@ class SharedConditions:
             sources = [source for _, source in uses if (mode, source) not in placed
                        and (note != off or (None not in sandbox_paragraphs and source not in sandbox_paragraphs))]
             if sources:
+                if mode:
+                    uncertain = mode_may_not_load(mode, sources)
+                else:
+                    uncertain = any(number in uncertain_sandbox_findings for number, source in uses if source in sources)
                 if multiple_settings or (note == off and sandbox_edit_source):
                     if note == off and sandbox_edit_source:
                         names = [change_location(entry["source"], files) for entry in catalog
                                  if entry["name"] == "sandbox.enabled" and entry["observations"] == ["false"]]
+                    elif note in READ_SANDBOX_CHECK.values() and sandbox_on_source:
+                        names = [f"`{files.get(sandbox_on_source, sandbox_on_source)}`"]
                     else:
                         names = [f"`{files.get(source, source)}`" for source in sources]
                     names = list(dict.fromkeys(names))
@@ -230,8 +269,12 @@ class SharedConditions:
                             note += " See Claude Code setup for the sandbox state of the other files."
                     else:
                         note = label_condition(note, names)
-                sentences.append(note)
+                sentences.append(conditional_settings(note) if uncertain else note)
         return [" ".join(sentences), ""] if sentences else []
+
+
+def conditional_settings(sentence):
+    return f"If Claude Code loads these settings, {sentence[0].lower()}{sentence[1:]}"
 
 
 def label_condition(note, names):

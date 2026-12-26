@@ -7,7 +7,7 @@ import unittest
 
 from tests.support import (
     REPORT, ConfigCase, agent_home, closing_line, copy_checkout, fixture_pythonpath, full_scope, run_checkout,
-    run_home, scan_bytecode_cache, section,
+    run_home, scan_bytecode_cache, section, hang_guard,
 )
 
 USER = {"permissions": {"defaultMode": "default"}}
@@ -349,7 +349,7 @@ finally:
         run = subprocess.run([sys.executable, "-B", "-c", script, str(record)], cwd=folder,
                              env={"HOME": str(home), "PYTHONPATH": fixture_pythonpath(),
                                   "PYTHONPYCACHEPREFIX": scan_bytecode_cache(__name__).name},
-                             capture_output=True, text=True, timeout=10)
+                             capture_output=True, text=True, timeout=hang_guard())
         self.assertEqual(json.loads(record.read_text(encoding="utf-8")), [], run.stderr)
         report = json.loads(run.stdout)
         self.assertEqual([risk["entry"] for risk in report["risks"]], ["mcp-1:mcpServers.files"])
@@ -502,7 +502,8 @@ finally:
         shown = self.scan(home, folder).stdout
         first = shown.split("### Claude Code finding 1")[1].split("### Claude Code finding 2")[0]
         overview = section(shown, "What Claude can do without asking you")
-        self.assertRegex(overview, r"(?m)^1\. \[.+ MCP server in `.mcp.json`.+\]\(#claude-code-finding-1\)")
+        name, = re.findall(r"(?m)^1\. \[Start the program for `mcpServers\.(db|files)`\]\(#claude-code-finding-1\)", overview)
+        self.assertIn(f"The `{name}` MCP server in `.mcp.json`", first)
         self.assertIn(WITHOUT_ASKING, first)
         self.assertEqual(shown.count(WITHOUT_ASKING), 1)
         for label, user, project, servers in (
@@ -577,6 +578,74 @@ class ParentMcpServerTests(ConfigCase):
     def scan(self, folder, *arguments, home=None):
         return run_home(home or self.home, "--agent", "claude", *arguments, cwd=folder)
 
+    # Why: #874
+    def test_duplicate_keeps_both_warnings_and_clears_after_a_rename(self):
+        folder = self.work("a")
+        self.write(folder, {"example": STDIO})
+        self.write(folder.parent, {"example": STDIO})
+        shown = self.scan(folder)
+        self.assertEqual((shown.returncode, shown.stderr), (0, ""))
+        for path in (".mcp.json", "../.mcp.json"):
+            self.assertIn(f"The `example` MCP server in `{path}` starts `npx` on your computer.", shown.stdout)
+        self.assertEqual(shown.stdout.count(WITHOUT_ASKING), 1)
+        self.assertEqual(shown.stdout.count("  - Duplicate:"), 1)
+        self.assertRegex(shown.stdout, r"- MCP server `example`: .*\n  - Duplicate: `\.mcp\.json` "
+                         r"\(closest\), `\.\./\.mcp\.json`\.")
+        self.assertIn("Claude Code 2.1.348 chose this folder over its parent in a two-file Linux test.", shown.stdout)
+        self.write(folder.parent, {"Example": STDIO})
+        fixed = self.scan(folder)
+        self.assertEqual((fixed.returncode, fixed.stderr), (0, ""))
+        self.assertIn("The `Example` MCP server in `../.mcp.json` starts `npx`", fixed.stdout)
+        self.assertNotIn("Duplicate:", fixed.stdout)
+        self.assertNotIn("2.1.348", fixed.stdout)
+
+    # Why: #874
+    def test_duplicate_notes_share_the_test_result_and_keep_private_names_hidden(self):
+        folder = self.work("a")
+        self.write(folder, {"private one": HTTP, "example": HTTP, "shared secret": HTTP})
+        self.write(folder.parent, {"private two": HTTP, "shared secret": HTTP, "example": HTTP})
+        shown = self.scan(folder)
+        self.assertEqual((shown.returncode, shown.stderr), (0, ""))
+        self.assertNotIn("shared secret", shown.stdout)
+        self.assertEqual(shown.stdout.count("  - Duplicate:"), 2)
+        self.assertRegex(shown.stdout, r"MCP server 3 \(name withheld\): .*\n  - Duplicate: `\.mcp\.json` "
+                         r"\(closest\), `\.\./\.mcp\.json` \(server 2\)\.")
+        self.assertRegex(shown.stdout, r"MCP server `example`: .*\n  - Duplicate: `\.mcp\.json` "
+                         r"\(closest\), `\.\./\.mcp\.json`\.")
+        self.assertEqual(shown.stdout.count("2.1.348"), 1)
+
+    # Why: #874
+    def test_duplicate_here_and_two_levels_up_shows_proximity_with_or_without_the_parent(self):
+        folder = self.work("a")
+        self.write(folder, {"example": HTTP})
+        self.write(folder.parents[1], {"example": HTTP})
+        for parent in (False, True):
+            with self.subTest(parent=parent):
+                middle = ""
+                if parent:
+                    self.write(folder.parent, {"example": HTTP})
+                    middle = "`../.mcp.json`, "
+                shown = self.scan(folder)
+                self.assertEqual((shown.returncode, shown.stderr), (0, ""))
+                notes = [line for line in shown.stdout.splitlines() if "Duplicate:" in line]
+                self.assertEqual(notes, [f"  - Duplicate: `.mcp.json` (closest), {middle}`../../.mcp.json`."])
+                self.assertNotIn("2.1.348", shown.stdout)
+
+    # Why: #874
+    def test_duplicate_ancestors_show_proximity_and_keep_the_gap_between_them(self):
+        folder = self.work("a", "b", "c")
+        self.write(folder.parent, {"example": HTTP})
+        (folder.parents[1] / ".mcp.json").write_text("{", encoding="utf-8")
+        self.write(folder.parents[2], {"example": STDIO})
+        self.write(folder.parents[3], {"example": HTTP})
+        shown = self.scan(folder)
+        self.assertEqual(shown.returncode, 2)
+        self.assertIn("../../.mcp.json", section(shown.stdout, "Claude Code not checked"))
+        self.assertEqual(shown.stdout.count("  - Duplicate:"), 1)
+        self.assertIn("  - Duplicate: `../.mcp.json` (closest), `../../../.mcp.json`, `../../../../.mcp.json`.",
+                      shown.stdout)
+        self.assertNotIn("2.1.348", shown.stdout)
+
     def test_a_parent_mcp_json_one_and_three_levels_up_is_listed_by_relative_path_in_every_format(self):
         folder = self.work("a", "b")
         self.write(folder.parent, {"near": STDIO})
@@ -623,8 +692,8 @@ class ParentMcpServerTests(ConfigCase):
             self.assertIn(f"{title} {package}", risk["explanation"])
         with self.subTest("Markdown"):
             markdown = self.scan(folder).stdout
-            self.assertIn(f"[{title}](#claude-code-finding-1)", section(markdown, "What Claude can do without asking you"))
-            self.assertIn(f"### Claude Code finding 1\n\n{package}", section(markdown, "Claude Code findings"))
+            self.assertIn("[Start the program for `mcpServers.near`](#claude-code-finding-1)", section(markdown, "What Claude can do without asking you"))
+            self.assertIn(f"### Claude Code finding 1\n\n**{title}** {package}", section(markdown, "Claude Code findings"))
 
     def test_the_current_folder_file_comes_first_and_each_parent_file_names_its_own_servers(self):
         folder = self.work("a")
@@ -726,7 +795,7 @@ class ParentMcpServerTests(ConfigCase):
         script = ("import os, sys\nfrom stay_safe.cli import main\nos.chdir(sys.argv[1])\nos.rmdir(sys.argv[1])\n"
                   "sys.exit(main(['--agent', 'claude', '--format', 'json']))\n")
         run = subprocess.run([sys.executable, "-B", "-c", script, str(folder)], cwd=self.root, capture_output=True,
-                             text=True, timeout=10, env={"HOME": str(self.home), "PYTHONPATH": fixture_pythonpath()})
+                             text=True, timeout=hang_guard(), env={"HOME": str(self.home), "PYTHONPATH": fixture_pythonpath()})
         self.assertEqual(run.returncode, 2, run.stderr)
         self.assertIn("stay-safe couldn't find the current folder, so it didn't check the folders above it for a "
                       ".mcp.json.", json.loads(run.stdout)["inspection_gaps"])
@@ -771,7 +840,7 @@ sys.exit(code)
                                     "--agent", "claude", *arguments],
                                    env={"HOME": str(self.home), "PYTHONPATH": fixture_pythonpath(),
                                         "PYTHONPYCACHEPREFIX": scan_bytecode_cache(__name__).name},
-                                   cwd=self.root, capture_output=True, text=True, timeout=10)
+                                   cwd=self.root, capture_output=True, text=True, timeout=hang_guard())
                     for arguments in ((), ("--format", "json"))
                 ]
                 self.assertEqual((shown.returncode, shown.stderr), (2, closing_line(shown.stdout)))

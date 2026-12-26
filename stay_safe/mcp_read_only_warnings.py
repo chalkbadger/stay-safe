@@ -6,6 +6,8 @@ from .rules import MCP_READ_ONLY_WARNING
 
 PYPI_RELEASE = re.compile(r"v?(?:([0-9]+)!)?([0-9]+(?:\.[0-9]+)*)(.*)\Z", re.I)
 PYPI_POST = re.compile(r"[-_.]?(?:post|rev|r)(?![a-z])", re.I)
+GIT_DOCKER_IMAGE = "docker.io/mcp/git"
+GIT_DOCKER_ADVICE = "Remove this MCP server's entry from the configuration file to clear this warning."
 
 
 def numeric_key(digits):
@@ -83,12 +85,26 @@ def applies(tool, warning, bound):
     return matches_affected_range(tool, warning["affected"])
 
 
+def configured_packages(entries):
+    for entry in entries:
+        facts = entry["facts"]
+        if (facts.get("configured_program") and (tool := facts.get("mcp_tool"))
+                and tool["id"] and tool["ecosystem"] in ("docker", "npm", "pypi")):
+            yield entry, tool
+
+
 def findings(entries, catalog):
-    servers = [(entry, tool) for entry in entries if entry["facts"].get("configured_program")
-               and (tool := entry["facts"].get("mcp_tool"))
-               and tool["id"] and tool["ecosystem"] in ("npm", "pypi")]
     risks = []
-    for entry, tool in servers:
+    for entry, tool in configured_packages(entries):
+        if tool["ecosystem"] == "docker":
+            if tool["package"] in ("mcp/git", GIT_DOCKER_IMAGE) and (
+                guidance := catalog.get(catalog_key("docker", GIT_DOCKER_IMAGE))
+            ):
+                subject = "the" if entry["facts"].get("mcp_named") else "The"
+                explanation = (f"{subject} maintainers document that the `mcp/git` image treats every repository "
+                               "you mount into it as trusted. " + guidance_link(guidance))
+                risks.append(warning_finding(entry, explanation, GIT_DOCKER_ADVICE, ()))
+            continue
         key = catalog_key(tool["ecosystem"], tool["package"])
         warnings = catalog.get(key, {}).get("warnings", [])
         bound = configured_lower_bound(tool)

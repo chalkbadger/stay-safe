@@ -1,6 +1,6 @@
 import json
 
-from tests.support import ConfigCase, agent_home, run_home
+from tests.support import ConfigCase, agent_home, run_home, hang_guard
 
 SKIPPED = "Claude Code skipped such a hook in our test"
 TESTED = ("In our test, Claude Code skipped a command or HTTP hook with such a value; stay-safe can't tell "
@@ -85,7 +85,7 @@ class ClaudeHookFieldTests(ConfigCase):
 
     # Why: #263
     def test_valid_field_values_give_no_gap(self):
-        hook = self.command(timeout=30, **{"async": False, "asyncRewake": False, "onFailure": "block"})
+        hook = self.command(timeout=hang_guard(30), **{"async": False, "asyncRewake": False, "onFailure": "block"})
         run, report = self.run_hooks("valid", {"PreToolUse": [{"matcher": "Bash", "hooks": [
             hook, {"type": "http", "url": "https://seed.example/x", "timeout": 1.5, "onFailure": "continue"},
             {"type": "mcp_tool", "server": "seed-server", "tool": "seed-tool", "onFailure": "block"}]}]})
@@ -405,8 +405,9 @@ class ClaudeHookFieldTests(ConfigCase):
             "**Where to edit:** `~/.claude/settings.json`, under `hooks.PreToolUse`, matcher group 1, hook 2.",
             markdown)
         headline = markdown.split("## What Claude can do without asking you", 1)[1].split("## What to change", 1)[0]
-        self.assertIn("[Hook 2 can block or change a matching tool call, or approve it without asking you.]"
-                      "(#claude-code-finding-1)", headline)
+        self.assertIn("1. [Attempt to run command hooks](#claude-code-finding-1)", headline)
+        self.assertIn("### Claude Code finding 1\n\n**Hook 2 can block or change a matching tool call, "
+                      "or approve it without asking you.**", markdown)
         self.assertNotIn("Hook 1 can block or change", headline)
         check = markdown.split("*Check:*", 1)[1]
         self.assertIn("Outside Code Mode, Claude Code 2.1.295 or later", check)

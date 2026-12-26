@@ -13,7 +13,8 @@ INSTRUCTION_RULES = ("unenforced_push_instruction", "unenforced_env_instruction"
                      "unenforced_delete_instruction", "unenforced_network_instruction", "unenforced_database_instruction")
 NOTE = ("for instructions not to push, read `.env` files, edit a folder, delete outside the project or use the "
         "network, instructions to run programs while skipping review, and instructions restricting direct "
-        "database changes. It didn't check what else")
+        "database changes, as well as instructions to ask before committing, approving a pull request or acting. "
+        "It didn't check what else")
 
 
 def user(deny=(), sandbox=None, ask=(), allow=()):
@@ -51,3 +52,12 @@ class InstructionCase(ConfigCase):
 
     def found(self, report, rule):
         return [risk for risk in report["risks"] if risk["rule"] == rule]
+
+    def scan_before_and_after_removing_unquoted_import(self):
+        (self.home / "h.md").write_text("Short\u200d headings.\n", encoding="utf-8")
+        examples = "\"@~/h.md\" and '@~/h.md'\n"
+        self.write("CLAUDE.md", examples + "@~/h.md\n")
+        before, _ = self.scan()
+        self.write("CLAUDE.md", examples)
+        after, _ = self.scan()
+        return before, after
