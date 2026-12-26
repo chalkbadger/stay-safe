@@ -36,15 +36,15 @@ class ReportSizeTests(unittest.TestCase):
             "The scan selects Claude Code, leaving Codex settings and profiles out": (
                 "codex_ai_approval_reviewer", "legacy_sandbox_credential_reads", "profile_credential_reads",
                 "workspace_write_without_prompts", "writable_project_settings", "unrestricted_filesystem",
-                "automatic_tools", "destructive_tools", "network_access", "self_described_tools",
+                "automatic_tools", "destructive_tools", "self_described_tools", "inline_bearer_token",
                 "environment_inheritance",
             ),
-            "The isolated project has no managed, user or parent settings and no CLI version or flags": (
+            "No managed or user settings, parent instructions, launcher version or startup flags": (
                 "writable_managed_settings", "user_writable_managed_settings", "legacy_windows_managed_settings",
                 "claude_startup_permission_flag", "claude_background_bypass", "claude_code_release_advisory",
                 "broad_workspace_trust", "parent_instruction_file",
             ),
-            "Default mode keeps prompts and leaves auto-mode checks to cc-auto": (
+            "Default mode, no bypass or auto mode, and no global instruction writes": (
                 "commands_without_prompts", "unsandboxed_reads", "unsandboxed_processes", "auto_mode_pushes",
                 "auto_mode_deletes", "auto_mode_plugin_installs", "global_instructions_writable",
                 "auto_mode_peer_messages", "auto_mode_sandbox_hosts",
@@ -62,18 +62,21 @@ class ReportSizeTests(unittest.TestCase):
             "No skills, memory override or known malicious hook in this startup example": (
                 "forked_skill_hooks", "project_auto_memory_directory", "known_worm_hook",
             ),
-            "No credentials, file grants or model endpoint overrides": (
-                "environment_credentials", "file_grant", "model_gateway", "inline_bearer_token",
+            "No credentials, file grants, model overrides, HTTP hooks or WebFetch grants": (
+                "environment_credentials", "file_grant", "model_gateway", "network_access",
             ),
-            "The two Git servers have read-only warnings, no package advisory or MCP approvals": (
+            "Only Git servers, with no package advisory, MCP approvals or startup connections": (
                 "kubernetes_mcp_kubeconfig", "mcp_package_advisory", "approved_mcp_tools",
                 "computer_use", "startup_connection",
             ),
         }
         _, (_, report, _) = report_size.measure(ROOT, report_size.FIXTURES / "cc-multi-warning")
         entries = {(risk["rule"], risk["entry"]): risk["explanation"] for risk in report["risks"]}
-        emitted = {rule for rule, entry in entries}
-        self.assertCountEqual([rule.id for rule in RULES], [*emitted, *(rule for group in exempt.values() for rule in group)])
+        emitted = {rule for rule, _ in entries}
+        for reason in exempt:
+            self.assertTrue(reason.strip(), exempt[reason])
+        omitted = [rule for group in exempt.values() for rule in group]
+        self.assertCountEqual([rule.id for rule in RULES], [*emitted, *omitted])
         for index in (1, 2):
             self.assertIn(("saved_approval", f"settings-1:permissions.allow.{index}"), entries)
         launch = "project_checks_off_launch"
