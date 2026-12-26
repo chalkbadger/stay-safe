@@ -1,4 +1,5 @@
 import json
+import re
 import subprocess
 import sys
 
@@ -209,3 +210,27 @@ class LaunchFormTests(DirectLaunchCase):
                 self.assertEqual(markdown.count(f"{repair} from this launch and scan again."), 1)
                 for location in ("Script 2 in `package.json`", "Line 2 of `AGENTS.md`"):
                     self.assertIn(f"{location} — Claude Code (`{CLAUDE_OPTION}`)", markdown)
+
+    # Why: #1529
+    def test_single_print_request_fits_the_clean_report_budget(self):
+        (self.home / ".codex/config.toml").write_text(
+            'approval_policy = "on-request"\napprovals_reviewer = "user"\n'
+            'shell_environment_policy = { inherit = "core" }\n'
+            'default_permissions = "safe"\n[permissions.safe]\nextends = ":read-only"\n'
+            '[permissions.safe.filesystem]\n"~/.ssh" = "deny"\n"~/.aws" = "deny"\n', encoding="utf-8")
+        path = self.project / "package.json"
+        for agent in ("codex", "claude"):
+            with self.subTest(agent=agent):
+                status = 2 if agent == "codex" else 0
+                path.write_text(json.dumps({"scripts": {"review": "claude --print 'Run claude.'"}}),
+                                encoding="utf-8")
+                self.assertEqual(json.loads(self.scan_project(agent, "json", status=status))["risks"], [])
+                clean = self.scan_project(agent, "markdown", status=status)
+                path.write_text(json.dumps({"scripts": {"review": f"claude --print 'Run claude {CLAUDE_OPTION}.'"}}),
+                                encoding="utf-8")
+                report = self.scan_project(agent, "markdown", status=status)
+                self.assertIn("Script 1 in `package.json`", report)
+                self.assertIn(f"Remove `{CLAUDE_OPTION}` from this launch and scan again.", report)
+                report = re.sub(r"blob/[0-9a-f]{7,40}/", "blob/", report)
+                clean = re.sub(r"blob/[0-9a-f]{7,40}/", "blob/", clean)
+                self.assertLessEqual(len(report) - len(clean), 1500)

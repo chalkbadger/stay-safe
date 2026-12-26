@@ -2264,7 +2264,8 @@ def introduction(report, files, read, problems, gaps, absent, risks):
             paragraphs.append(CONFIG_FINDINGS_NOTE)
         if gaps or risks:
             paragraphs.append("## What else the report found")
-    if risks:
+    only_relay = len(risks) == 1 and risks[0].get("_relayed_launch")
+    if risks and not only_relay:
         names = ("finding", "findings") if policy_access else ("risky setting", "risky settings")
         sentences = [f"stay-safe found {count(len(risks), *names)}."]
         for group, (_, (one, several), _) in enumerate(GROUPS):
@@ -2288,7 +2289,7 @@ def introduction(report, files, read, problems, gaps, absent, risks):
         paragraphs.append(
             f"{count(remaining, 'part', 'parts')} of your setup could not be verified{reason}. "
             f"stay-safe flagged {'it' if one else 'them'} for you to review.")
-    if risks:
+    if risks and not only_relay:
         paragraphs.append(LEAD_IN)
     return paragraphs
 

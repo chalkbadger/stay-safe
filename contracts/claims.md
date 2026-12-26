@@ -2107,6 +2107,7 @@ Tests: [tests/see_project_launches_with_checks_off/](../tests/see_project_launch
 - Ordinary commands and unrelated mentions do not give a launch finding. `test_project_scripts.py::test_ordinary_commands_and_unrelated_flag_mentions_give_no_finding`
 - Direct launches and literal handoffs give their location and exact removal advice until I remove the option. The handoff can be a whole-line quoted or inline-code instruction, a quoted command directly after the launch instruction, or a final quoted prompt immediately after Claude's `-p`. `test_launch_forms.py::test_launch_forms_show_their_location_and_exact_edit_in_both_reports`
 - I see where to remove the flag in a quoted request after “Ask the reviewer:” or a Claude print prompt (`--print "prompt"` or `-p "prompt" --model name`) until I remove it and rescan. `test_launch_forms.py::test_relayed_launch_shows_the_location_and_edit_until_removed`
+- A single print request adds at most 1,500 Markdown characters to my clean report. `test_launch_forms.py::test_single_print_request_fits_the_clean_report_budget`
 - I see the relayed locations grouped with an existing launch under one repair in Markdown. `test_launch_forms.py::test_relayed_locations_share_the_existing_launch_repair`
 - I can follow an exact npm or Make approval to its grouped print request. `test_allow_links.py::test_exact_approvals_reach_grouped_print_requests`
 - I see no launch for a quoted example or a request used only as an option value. `test_launch_forms.py::test_quoted_examples_and_option_values_are_not_requests`

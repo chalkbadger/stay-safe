@@ -407,7 +407,9 @@ def launch_entries(source, path, found, *, scripts=False, instruction=False, tri
             facts["scheduled_launch"] = True
             if key:
                 facts["launch_key_path"] = (key, path)
-        if label or (npm and not trigger_condition) or (number in relayed and not reference_note):
+        if number in relayed and not reference_note:
+            facts["relayed_launch"] = True
+        if label or (npm and not trigger_condition) or facts.get("relayed_launch"):
             agents = [f"{tool} ({', '.join(f'`{flag}`' for flag in flags)})" for tool, flags in requests.items()]
             facts["launch_row"] = f"{location} — {' and '.join(agents)}."
             if npm:
@@ -468,6 +470,8 @@ def describe_launch(risk, entry, *, user_bypass_disabled=False, managed_bypass_p
         folder, _, name = path.rpartition("/")
         risk["_launch_compact_heading"] = heading.replace(facts["launch_location"], f"`{name}`", 1)
         risk["_launch_compact_note"] = f" `{key}` in `{folder}/`."
+    if facts.get("relayed_launch"):
+        risk["_relayed_launch"] = True
     if "launch_row" in facts:
         risk.update(_launch_row=facts["launch_row"], _launch_qualifier=facts["launch_qualifier"])
 
