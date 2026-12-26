@@ -15,8 +15,8 @@ LEGACY = "/etc/codex/managed_config.toml"
 LAUNCHER = "Claude Code launcher version"
 SETTING = "Set `sandbox.enabled`"
 WINDOWS_SETTING = "In WSL2, set `sandbox.enabled`"
-DETAIL = ("the sandbox applies your `Read` deny rules to commands. Claude can't retry "
-          "outside it, and Claude Code stops when the sandbox can't start.")
+DETAIL = ("The sandbox enforces `Read` deny rules on commands (on Windows, only in WSL2). "
+          "No retries outside it. Claude Code stops if the sandbox can't start.")
 
 
 class FixtureMismatch(Exception):
@@ -76,7 +76,7 @@ def markdown_report(text, windows):
     overview = section(text, "## What to change")
     finding = section(text, "### Claude Code finding 2")
     setting = WINDOWS_SETTING if windows else SETTING
-    detail = "*What to do:* " + ("In WSL2, " if windows else "With these settings, ") + DETAIL
+    detail = "*What to do:* " + DETAIL
     steps = [line for line in overview.splitlines() if line.startswith("2. ")]
     if (len(steps) != 1 or not steps[0].startswith("2. " + setting)
             or not steps[0].endswith("Covers [finding 2](#claude-code-finding-2).")
@@ -87,7 +87,6 @@ def markdown_report(text, windows):
         raise FixtureMismatch("sandbox guidance differs")
     if windows:
         text = text.replace(steps[0], steps[0].replace(WINDOWS_SETTING, SETTING, 1), 1)
-        text = text.replace(detail, "*What to do:* With these settings, " + DETAIL, 1)
         text = text.replace(" " + WINDOWS_SANDBOX, "", 1)
     else:
         launcher_line = f"- {LAUNCHER_NOTE}\n"
