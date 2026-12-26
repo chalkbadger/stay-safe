@@ -4,7 +4,7 @@ import os
 import subprocess
 import sys
 
-from tests.support import without_bold, with_claude_finding_titles
+from tests.support import without_bold, with_claude_finding_titles, hang_guard
 from tests.support import ConfigCase, agent_home, finding_items, plugin_home, fixture_pythonpath, scan_bytecode_cache
 
 LOADER = b"console.log('harmless stand-in for a known loader');\n"
@@ -136,7 +136,7 @@ class WormHookTests(ConfigCase):
                              env={"HOME": str(home), "PYTHONPATH": fixture_pythonpath(),
                                   "PYTHONPYCACHEPREFIX": scan_bytecode_cache(__name__).name,
                                   **(env or {})},
-                             capture_output=True, text=True, timeout=10)
+                             capture_output=True, text=True, timeout=hang_guard())
         self.assertNotIn("Traceback", run.stderr)
         return run, json.loads(record.read_text(encoding="utf-8"))
 

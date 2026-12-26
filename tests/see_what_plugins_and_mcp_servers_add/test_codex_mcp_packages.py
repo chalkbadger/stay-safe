@@ -3,7 +3,8 @@ import subprocess
 import sys
 
 from stay_safe import report as codex_report
-from tests.support import ROOT, ConfigCase, agent_home, closing_line, fixture_pythonpath, section, with_claude_finding_titles
+from tests.support import (ROOT, ConfigCase, agent_home, closing_line, fixture_pythonpath, section,
+                           with_claude_finding_titles, hang_guard)
 from tests.see_what_plugins_and_mcp_servers_add.test_mcp_packages import DIGEST
 
 CODEX = "https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/"
@@ -68,7 +69,7 @@ class CodexMcpPackageTests(ConfigCase):
                     [sys.executable, "-B", "-c", OFFLINE_SCAN, "--agent", agent, "--format", fmt, *options],
                     cwd=self.root, env={"HOME": str(home), "PYTHONPATH": fixture_pythonpath(),
                                         "MDB_MCP_READ_ONLY": "true"},
-                    text=True, capture_output=True, timeout=10,
+                    text=True, capture_output=True, timeout=hang_guard(),
                 )
                 expected_code = exit_status if agent == "codex" else 0
                 self.assertEqual((run.returncode, run.stderr),

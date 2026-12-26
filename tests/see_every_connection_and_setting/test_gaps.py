@@ -2,7 +2,7 @@ import json
 import subprocess
 import sys
 
-from tests.support import SELECTOR_GAP
+from tests.support import SELECTOR_GAP, hang_guard
 from tests.support import closing_line
 from tests.support import ConfigCase, ROOT, items, section, gap_items
 from tests.see_every_connection_and_setting.test_plain_gaps import gap_text
@@ -22,7 +22,7 @@ class MultiFileGapTests(ConfigCase):
             with self.subTest(format=format_name):
                 run = subprocess.run(
                     [sys.executable, '-B', '-m', 'stay_safe', *arguments, '--format', format_name],
-                    cwd=ROOT, env={}, capture_output=True, text=True, timeout=10,
+                    cwd=ROOT, env={}, capture_output=True, text=True, timeout=hang_guard(),
                 )
                 self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
                 if format_name == 'json':

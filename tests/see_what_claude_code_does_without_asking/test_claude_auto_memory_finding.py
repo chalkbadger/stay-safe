@@ -8,7 +8,7 @@ from unittest.mock import patch
 from stay_safe.cli import discover_runs
 from stay_safe.report import render
 from tests.startup_config import StartupConfigCase
-from tests.support import chdir, fixture_pythonpath
+from tests.support import chdir, fixture_pythonpath, hang_guard
 
 
 RULE = "project_auto_memory_directory"
@@ -156,6 +156,6 @@ raise SystemExit(main(["--agent", "claude", "--format", "json", "--config", ".cl
 """
         run = subprocess.run([sys.executable, "-B", "-c", script], cwd=self.project,
                              env={"HOME": str(self.home), "PYTHONPATH": fixture_pythonpath()},
-                             text=True, capture_output=True, timeout=10)
+                             text=True, capture_output=True, timeout=hang_guard())
         self.assertEqual((run.returncode, run.stderr), (0, ""))
         self.assertIn(SOURCE, self.memory_finding(json.loads(run.stdout))["explanation"])

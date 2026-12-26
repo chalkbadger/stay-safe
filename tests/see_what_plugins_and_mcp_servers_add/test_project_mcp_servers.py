@@ -7,7 +7,7 @@ import unittest
 
 from tests.support import (
     REPORT, ConfigCase, agent_home, closing_line, copy_checkout, fixture_pythonpath, full_scope, run_checkout,
-    run_home, scan_bytecode_cache, section,
+    run_home, scan_bytecode_cache, section, hang_guard,
 )
 
 USER = {"permissions": {"defaultMode": "default"}}
@@ -349,7 +349,7 @@ finally:
         run = subprocess.run([sys.executable, "-B", "-c", script, str(record)], cwd=folder,
                              env={"HOME": str(home), "PYTHONPATH": fixture_pythonpath(),
                                   "PYTHONPYCACHEPREFIX": scan_bytecode_cache(__name__).name},
-                             capture_output=True, text=True, timeout=10)
+                             capture_output=True, text=True, timeout=hang_guard())
         self.assertEqual(json.loads(record.read_text(encoding="utf-8")), [], run.stderr)
         report = json.loads(run.stdout)
         self.assertEqual([risk["entry"] for risk in report["risks"]], ["mcp-1:mcpServers.files"])
@@ -795,7 +795,7 @@ class ParentMcpServerTests(ConfigCase):
         script = ("import os, sys\nfrom stay_safe.cli import main\nos.chdir(sys.argv[1])\nos.rmdir(sys.argv[1])\n"
                   "sys.exit(main(['--agent', 'claude', '--format', 'json']))\n")
         run = subprocess.run([sys.executable, "-B", "-c", script, str(folder)], cwd=self.root, capture_output=True,
-                             text=True, timeout=10, env={"HOME": str(self.home), "PYTHONPATH": fixture_pythonpath()})
+                             text=True, timeout=hang_guard(), env={"HOME": str(self.home), "PYTHONPATH": fixture_pythonpath()})
         self.assertEqual(run.returncode, 2, run.stderr)
         self.assertIn("stay-safe couldn't find the current folder, so it didn't check the folders above it for a "
                       ".mcp.json.", json.loads(run.stdout)["inspection_gaps"])
@@ -840,7 +840,7 @@ sys.exit(code)
                                     "--agent", "claude", *arguments],
                                    env={"HOME": str(self.home), "PYTHONPATH": fixture_pythonpath(),
                                         "PYTHONPYCACHEPREFIX": scan_bytecode_cache(__name__).name},
-                                   cwd=self.root, capture_output=True, text=True, timeout=10)
+                                   cwd=self.root, capture_output=True, text=True, timeout=hang_guard())
                     for arguments in ((), ("--format", "json"))
                 ]
                 self.assertEqual((shown.returncode, shown.stderr), (2, closing_line(shown.stdout)))

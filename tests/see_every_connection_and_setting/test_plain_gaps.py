@@ -3,7 +3,7 @@ import subprocess
 import sys
 
 from stay_safe.report import inspect, markdown, render
-from tests.support import INLINE_OVERRIDE, SELECTOR_GAP, TABLES_GAP
+from tests.support import INLINE_OVERRIDE, SELECTOR_GAP, TABLES_GAP, hang_guard
 from tests.support import ConfigCase, ROOT, items, section, gap_items, run_home
 
 WITHHELD = "The value is left out of this report."
@@ -501,7 +501,7 @@ future_feature = 1
         args = ["-B", "-m", "stay_safe", "--config", str(missing), "--config", str(config), "--config", str(unset),
                 "--rules", str(rules)]
         runs = [subprocess.run([sys.executable, *args, "--format", f], cwd=ROOT, env={}, text=True,
-                               capture_output=True, timeout=10) for f in ("json", "markdown")]
+                               capture_output=True, timeout=hang_guard()) for f in ("json", "markdown")]
         gaps = json.loads(runs[0].stdout)["inspection_gaps"]
         self.assertGreaterEqual(len(gaps), 25)
         self.assertIn("config-3: approval_policy is absent; the reader does not infer its effective value.", gaps)

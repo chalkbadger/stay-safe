@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 from stay_safe.cli import codex_run, main
 from stay_safe.report import render
-from tests.support import ConfigCase, run_checkout, ROOT, section
+from tests.support import ConfigCase, run_checkout, ROOT, section, hang_guard
 
 RULE = "unenforced_network_instruction"
 BASE = 'approval_policy = "on-request"\n'
@@ -36,7 +36,7 @@ class CodexInstructions(ConfigCase):
         self.current = self.middle / "private-current-folder"
         self.home.mkdir()
         self.current.mkdir(parents=True)
-        subprocess.run(["git", "init", "-q", str(self.repo)], check=True, timeout=10,
+        subprocess.run(["git", "init", "-q", str(self.repo)], check=True, timeout=hang_guard(),
                        env={**os.environ, "GIT_CONFIG_NOSYSTEM": "1", "HOME": str(self.home)})
         self.current = self.current.resolve()
         os.chdir(self.current)

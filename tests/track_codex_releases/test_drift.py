@@ -7,6 +7,7 @@ import tempfile
 import unittest
 
 from scripts import codex_drift
+from tests.support import hang_guard
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -51,7 +52,7 @@ class ReleaseTests(unittest.TestCase):
 
     def git(self, *args):
         return subprocess.run(["git", "-C", str(self.repo), *args], env=self.env,
-                              text=True, capture_output=True, timeout=10, check=True).stdout
+                              text=True, capture_output=True, timeout=hang_guard(), check=True).stdout
 
     def commit(self, tag):
         for path, contents in ((SOURCE, "\n".join(self.lines) + "\n"),
@@ -175,14 +176,14 @@ class ReleaseTests(unittest.TestCase):
         command = [sys.executable, str(ROOT / "scripts/codex_drift.py"),
                    "--codex-repo", str(self.repo), "--meanings", str(self.meanings),
                    "--state", str(state)]
-        success = subprocess.run(command, text=True, capture_output=True, timeout=20, env=self.env)
+        success = subprocess.run(command, text=True, capture_output=True, timeout=hang_guard(20), env=self.env)
         self.assertEqual((success.returncode, success.stderr), (0, ""))
         self.assertIn("Scanned 3 stable releases", success.stdout)
         self.assertIn("rust-v0.10.1", success.stdout)
         self.assertIn("cited one changed", success.stdout)
         self.assertEqual(state.read_bytes(), initial)
         state.write_text("{")
-        failure = subprocess.run(command, text=True, capture_output=True, timeout=20, env=self.env)
+        failure = subprocess.run(command, text=True, capture_output=True, timeout=hang_guard(20), env=self.env)
         self.assertEqual(failure.returncode, 2)
         self.assertEqual(failure.stdout, "")
         self.assertIn("state", failure.stderr)

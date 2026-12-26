@@ -4,7 +4,7 @@ import subprocess
 import sys
 
 from tests.startup_config import StartupConfigCase
-from tests.support import copy_checkout, fixture_pythonpath, section
+from tests.support import copy_checkout, fixture_pythonpath, section, hang_guard
 
 
 FORMATS = ("markdown", "plain", "html", "json", "sarif")
@@ -40,7 +40,7 @@ class ClaudeProjectSettingsNoteTests(StartupConfigCase):
         run = subprocess.run([sys.executable, "-B", *command, "--agent", "claude", *options, *args],
                              cwd=self.project, env={"HOME": str(self.home),
                                                     "PYTHONPATH": fixture_pythonpath(self.checkout), **env},
-                             text=True, capture_output=True, timeout=10)
+                             text=True, capture_output=True, timeout=hang_guard())
         output = ((self.checkout / "stay-safe-report.html").read_text(encoding="utf-8")
                   if fmt == "html" else run.stdout)
         return run, output

@@ -4,7 +4,7 @@ from html import unescape
 
 from stay_safe.claude_report import inspect
 from stay_safe.report import render
-from tests.support import ConfigCase, agent_home, run_home, section
+from tests.support import ConfigCase, agent_home, run_home, section, hang_guard
 
 INCIDENT = "https://github.com/chalkbadger/stay-safe/blob/main/incidents/session-810058.md"
 UPSTREAM_REPORT = "https://github.com/anthropics/claude-code/issues/118863"
@@ -103,7 +103,7 @@ class InboundMessages(ConfigCase):
         project = self.root / "project"
         (project / ".claude").mkdir(parents=True)
         self.config('{"permissions":{"allow":["Read"]}}', "project/.claude/settings.json")
-        subprocess.run(["git", "init", "-q", str(project)], check=True, timeout=10)
+        subprocess.run(["git", "init", "-q", str(project)], check=True, timeout=hang_guard())
         expected = (f"{CAN_START} — for a notice instead, set `crossSessionInbound` "
                     'to `"hold"` in your user settings.')
         markdown = run_home(home, "--agent", "claude", cwd=project)
@@ -158,7 +158,7 @@ class InboundMessages(ConfigCase):
         (home / ".claude").mkdir()
         project = self.root / "project"
         project.mkdir()
-        subprocess.run(["git", "init", "-q", str(project)], check=True, timeout=10)
+        subprocess.run(["git", "init", "-q", str(project)], check=True, timeout=hang_guard())
         run = run_home(home, "--agent", "claude", cwd=project)
         self.assertNotIn(CAN_START, section(run.stdout, "Claude Code setup"), DELIVERY_DOCS)
         run = run_home(home, "--agent", "claude", "--format", "json", cwd=project)

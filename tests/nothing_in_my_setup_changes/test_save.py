@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from stay_safe.cli import main
 from tests.overview_lists_findings_first.test_report_layout import AFTER
-from tests.support import FEEDBACK, closing_line
+from tests.support import FEEDBACK, closing_line, hang_guard
 from tests.support import ConfigCase, REPORT, copy_checkout, run_checkout, tree_state
 
 NO_GAPS = 'approval_policy = "on-request"\nsandbox_mode = "read-only"\nshell_environment_policy = { inherit = "none" }\n'
@@ -104,7 +104,7 @@ class SaveTests(ConfigCase):
             with self.subTest(shell=shell):
                 record.unlink(missing_ok=True)
                 subprocess.run([shutil.which(shell), "-c", command], env={"PATH": f"{tools}:/usr/bin:/bin",
-                               "RECORD": str(record)}, check=True, timeout=10)
+                               "RECORD": str(record)}, check=True, timeout=hang_guard())
                 self.assertEqual(record.read_text(encoding="utf-8"), page)
                 self.assertTrue(Path(page).is_file())
 

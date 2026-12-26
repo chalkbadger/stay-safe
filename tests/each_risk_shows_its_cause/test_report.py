@@ -6,7 +6,7 @@ import sys
 
 from tests.see_every_connection_and_setting.test_config import FIXTURE
 from tests.split_parts_support import commands
-from tests.support import closing_line
+from tests.support import closing_line, hang_guard
 from tests.support import finding_items, CHATGPT_APPS, REVIEWER_UNSET_NEVER, ConfigCase, ROOT, items, section, gap_items
 from tests.see_every_connection_and_setting.test_plain_gaps import gap_text
 from stay_safe.provenance import identify
@@ -56,7 +56,7 @@ class RiskOutputTests(ConfigCase):
         path = self.config('approval_policy="never"\nsandbox_mode="read-only"\nshell_environment_policy={inherit="none"}')
         before = path.read_bytes()
         run = subprocess.run([sys.executable, "-B", "-m", "stay_safe", "--config", str(path)],
-                             cwd=checkout, text=True, capture_output=True, timeout=10)
+                             cwd=checkout, text=True, capture_output=True, timeout=hang_guard())
         self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
         self.assertEqual(run.stdout.splitlines()[2], "2 findings, 1 thing not checked.")
         self.assertEqual(section(run.stdout, "Your setup").splitlines(), SETUP)
@@ -84,7 +84,7 @@ class RiskOutputTests(ConfigCase):
                 with self.subTest(incidents=name, format=format_name):
                     run = subprocess.run([sys.executable, "-B", "-m", "stay_safe", "--config", str(config),
                                           "--format", format_name], cwd=checkout, text=True,
-                                         capture_output=True, timeout=10)
+                                         capture_output=True, timeout=hang_guard())
                     self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
                     if format_name == "json":
                         report = json.loads(run.stdout)
@@ -116,7 +116,7 @@ class RiskOutputTests(ConfigCase):
             with self.subTest(format=format_name):
                 run = subprocess.run([sys.executable, "-m", "stay_safe", "--config", str(FIXTURE),
                                       "--format", format_name], cwd=ROOT, text=True,
-                                     capture_output=True, timeout=10)
+                                     capture_output=True, timeout=hang_guard())
                 self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
                 if format_name == "json":
                     report = json.loads(run.stdout)
@@ -162,7 +162,7 @@ class RiskOutputTests(ConfigCase):
                 outputs = {}
                 for format_name in ("json", "sarif"):
                     run = subprocess.run([sys.executable, "-B", "-m", "stay_safe", "--config", str(path), "--format",
-                                          format_name], cwd=ROOT, env={}, text=True, capture_output=True, timeout=10)
+                                          format_name], cwd=ROOT, env={}, text=True, capture_output=True, timeout=hang_guard())
                     outputs[format_name] = json.loads(run.stdout)
                 risk, = [risk for risk in outputs["json"]["risks"] if risk["rule"] == "commands_without_prompts"]
                 self.assertEqual(risk["explanation"], explanation)

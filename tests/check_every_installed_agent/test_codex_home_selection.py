@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 from stay_safe.cli import codex_home, main
 from tests.agent_selection_support import CodexHomeCase
-from tests.support import ROOT
+from tests.support import ROOT, hang_guard
 
 
 class CodexHomeSelectionTests(CodexHomeCase):
@@ -84,7 +84,7 @@ class CodexHomeSelectionTests(CodexHomeCase):
             [sys.executable, '-B', '-m', 'stay_safe', '--agent', 'codex', '--format', 'json'], cwd=ROOT,
             env={'LC_ALL': 'C', 'PYTHONCOERCECLOCALE': '0', 'PYTHONUTF8': '0', 'PYTHONIOENCODING': 'utf-8',
                  'HOME': str(self.home), 'CODEX_HOME': str(override)},
-            capture_output=True, encoding='utf-8', timeout=10)
+            capture_output=True, encoding='utf-8', timeout=hang_guard())
         self.assertIn('commands_without_prompts', [risk['rule'] for risk in json.loads(run.stdout)['risks']])
 
     # Why: #174
