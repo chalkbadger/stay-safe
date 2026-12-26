@@ -15,7 +15,8 @@ from xml.parsers.expat import ExpatError
 
 from . import provenance as inventory
 from . import mcp_read_only
-from .codex import MAX_BYTES, Reader, exclude_account_files, invalid_json_constant, open_input, public_name, user_home
+from .codex import MAX_BYTES, Reader, bounded_descriptor, bounded_read, exclude_account_files, invalid_json_constant
+from .codex import open_input, public_name, user_home
 from .codex_permissions import docker_socket_path
 from .codex_rules import PROGRAMS
 from .rules import CREDENTIAL_SERVICES, CREDENTIALS, DELETES, I69_STARTUP_COMMAND, MODEL_GATEWAY, PLUGIN_INSTALLS, PUSHES, SHELL_PREFIX, TRUST_INCIDENT
@@ -361,13 +362,9 @@ def managed_folder(folder, opened=None):
 
 def managed_settings_content(name, directory):
     descriptor = open_input(name, dir_fd=directory)
-    with os.fdopen(descriptor, "rb") as stream:
-        info = os.fstat(stream.fileno())
-        if not stat.S_ISREG(info.st_mode):
-            raise ValueError("Expected a regular file.")
-        content = stream.read(MAX_BYTES + 1)
-    if len(content) > MAX_BYTES:
-        raise ValueError("The file exceeds the 1 MiB size limit.")
+    content, info, reason = bounded_descriptor(descriptor, MAX_BYTES, inventory.TOO_LARGE)
+    if reason:
+        raise ValueError(reason if reason == inventory.TOO_LARGE else "Expected a regular file.")
     return content, info
 
 
@@ -727,11 +724,8 @@ def plugin_data(folder, directories, name, shape, *, regular_only):
         if regular_only and not stat.S_ISREG(folder_entry_metadata(name, held[-1]).st_mode):
             return None, True
         descriptor = open_input(name, dir_fd=held[-1])
-        with os.fdopen(descriptor, "rb") as stream:
-            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
-                return None, True
-            content = stream.read(MAX_BYTES + 1)
-        if len(content) > MAX_BYTES:
+        content, _, reason = bounded_descriptor(descriptor, MAX_BYTES)
+        if reason:
             return None, True
         data = json.loads(content.decode("utf-8"), parse_constant=invalid_json_constant)
     except FileNotFoundError:
@@ -945,21 +939,16 @@ def install_records(home, label, outcome=None):
     try:
         if home is None:
             raise FileNotFoundError
-        descriptor = open_input(home / RECORD_FILE)
-        with os.fdopen(descriptor, "rb") as stream:
-            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
-                inventory.record(outcome, "skipped", "Not a regular file.")
-                return None, [RECORD_UNREADABLE.format(where)]
-            content = stream.read(MAX_BYTES + 1)
+        content, _, reason = bounded_descriptor(open_input(home / RECORD_FILE), MAX_BYTES, inventory.TOO_LARGE)
     except (FileNotFoundError, NotADirectoryError):
         inventory.record(outcome, "missing")
         return None, [RECORD_MISSING.format(where)]
     except OSError as error:
         inventory.record(outcome, "skipped", inventory.UNREADABLE)
         return None, [(RECORD_SYMLINK if error.errno == errno.ELOOP else RECORD_UNREADABLE).format(where)]
-    if len(content) > MAX_BYTES:
-        inventory.record(outcome, "skipped", inventory.TOO_LARGE)
-        return None, [RECORD_LARGE.format(where)]
+    if reason:
+        inventory.record(outcome, "skipped", reason)
+        return None, [(RECORD_LARGE if reason == inventory.TOO_LARGE else RECORD_UNREADABLE).format(where)]
     try:
         data = json.loads(content.decode("utf-8"), parse_constant=invalid_json_constant)
     except (ValueError, RecursionError):
@@ -2536,28 +2525,23 @@ def subject_text(event, group, position):
 
 
 def loader_state(folder):
-    held = []
+    directory = None
     try:
-        held.append(open_folder(folder))
-        held.append(open_input("setup.mjs", dir_fd=held[0]))
-        info = os.fstat(held[1])
-        if not stat.S_ISREG(info.st_mode):
+        directory = open_folder(folder)
+        fd = open_input("setup.mjs", dir_fd=directory)
+        try:
+            content, _, reason = bounded_descriptor(fd, MAX_BYTES, inventory.TOO_LARGE, check_size=True)
+        except IsADirectoryError:
             return "not regular"
-        if info.st_size > MAX_BYTES:
-            return "too large"
-        with os.fdopen(held.pop(), "rb") as stream:
-            content = stream.read(MAX_BYTES + 1)
     except FileNotFoundError:
         return "missing"
     except OSError as error:
         return "not regular" if error.errno in (errno.ELOOP, errno.ENOTDIR, errno.EMLINK) else "unreadable"
     finally:
-        if len(held) == 2:
-            os.close(held.pop())
-        if held:
-            close_folder(held[0])
-    if len(content) > MAX_BYTES:
-        return "too large"
+        if directory is not None:
+            close_folder(directory)
+    if reason:
+        return "too large" if reason == inventory.TOO_LARGE else "not regular"
     return "match" if hashlib.sha256(content).hexdigest() in MINI_SHAI_HULUD_LOADERS else "different"
 
 
@@ -3186,15 +3170,13 @@ def read_file(path, source, *, discovered=False, scope=None, competing_rules=Non
                 close_folder(directory)
         else:
             fd = open_input(path)
-        with os.fdopen(fd, "rb") as stream:
-            info = os.fstat(stream.fileno())
-            if not stat.S_ISREG(info.st_mode):
-                raise ValueError("not a regular file")
-            content = stream.read(MAX_BYTES + 1)
-        if len(content) > MAX_BYTES:
+        content, _, reason = bounded_descriptor(fd, MAX_BYTES, inventory.TOO_LARGE)
+        if reason == inventory.TOO_LARGE:
             inventory.record(outcome, "skipped", inventory.TOO_LARGE)
             reader.gap("Settings file exceeds the 1 MiB size limit.")
             return [], sorted(reader.gaps)
+        if reason:
+            raise ValueError("not a regular file")
         data = json.loads(content.decode("utf-8"), parse_constant=invalid_json_constant)
         if not isinstance(data, dict):
             inventory.record(outcome, "skipped", "Expected a JSON object.")
@@ -3270,15 +3252,8 @@ def mcp_decision(name, settings, files, scopes):
 def read_mcp_json(path, settings, files, scopes, coverage, source=MCP_SOURCE):
     reader = SettingsReader(source)
     try:
-        fd = open_input(path)
-        with os.fdopen(fd, "rb") as stream:
-            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
-                raise ValueError("not a regular file")
-            content = stream.read(MAX_BYTES + 1)
-        if len(content) > MAX_BYTES:
-            raise ValueError("too large")
-        data = json.loads(content.decode("utf-8"), parse_constant=invalid_json_constant)
-        if not isinstance(data, dict):
+        data, _, reason = bounded_read(path, open_input, MAX_BYTES, "too large", parse_json=True)
+        if reason or not isinstance(data, dict):
             raise ValueError("not an object")
     except (OSError, RecursionError, ValueError):
         coverage.unread = ".mcp.json"
@@ -3613,12 +3588,9 @@ def private_host(url):
 
 def read_account_file(path, project=None):
     try:
-        with os.fdopen(open_input(path), "rb") as stream:
-            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
-                raise ValueError("not a regular file")
-            content = stream.read(ACCOUNT_MAX_BYTES + 1)
-        if len(content) > ACCOUNT_MAX_BYTES:
-            raise ValueError("too large")
+        content, _, reason = bounded_descriptor(open_input(path), ACCOUNT_MAX_BYTES)
+        if reason:
+            return None, True
         if not content.strip():
             return {}, False
         data = json.loads(content.decode("utf-8"), parse_constant=invalid_json_constant)
