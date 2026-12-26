@@ -176,17 +176,23 @@ class ReportSizeTests(unittest.TestCase):
                 self.assertIn((rule, entry), expected)
                 found = Counter({key: sum(texts.values()) for key, texts in report_size.findings(markdown).items()})
                 self.assertEqual(found, expected)
-                title_line = f"\n1. [{title}](#"
-                self.assertIn(title_line, markdown)
-                edited = markdown.replace(title_line, f"\n1. [{title} Review this setting.](#", 1)
-                changes = list(report_size.report_changes(markdown, edited))
-                self.assertIn(f"- Changed `{rule}` · `{entry}`", changes)
+                heading = "Claude Code finding" if fixture_name.startswith("cc-") else "Finding"
+                anchor = heading.lower().replace(" ", "-")
+                label, = re.findall(rf"(?m)^1\. \[(.+?)\]\(#{anchor}-1\)", markdown)
+                self.assertEqual(markdown.count(title), 1)
+                self.assertIn(f"### {heading} 1\n\n**{title}**", markdown)
+                for before, after in ((f"[{label}](#{anchor}-1)", f"[Review this setting](#{anchor}-1)"),
+                                      (f"**{title}**", f"**{title} Review this setting.**")):
+                    with self.subTest(text=before):
+                        edited = markdown.replace(before, after, 1)
+                        changes = list(report_size.report_changes(markdown, edited))
+                        self.assertIn(f"- Changed `{rule}` · `{entry}`", changes)
 
     # Why: #1284
     def test_comparison_counts_a_sentence_repeated_in_real_finding_titles(self):
         _, (markdown, _, _) = report_size.measure(ROOT, report_size.FIXTURES / "cc-auto.json")
         sentence = "This is a classifier, not you, deciding what to stop."
-        edited, count = re.subn(r"^([12]\. \[.+)(\]\(#claude-code-finding-[12]\))$",
+        edited, count = re.subn(r"^(### Claude Code finding [12]\n\n\*\*.+?)(\*\*)",
                                 rf"\1 {sentence}\2", markdown, flags=re.MULTILINE)
         self.assertEqual(count, 2)
         output = self.compare_reports(markdown, edited)
