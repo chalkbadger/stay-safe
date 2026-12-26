@@ -2,7 +2,7 @@ import os
 
 from . import claude, claude_startup
 from .claude import (
-    CREDENTIAL_NOTE, decides, HELPER_USE, LOCAL_COMMAND_SCOPE, LOCAL_MCP_SOURCE, MCP_FILE, PROJECT, runs,
+    BASH_DEFAULT_OFF, DOTTED, CREDENTIAL_NOTE, decides, HELPER_USE, LOCAL_COMMAND_SCOPE, LOCAL_MCP_SOURCE, MCP_FILE, PROJECT, runs,
     USER_MCP_SOURCE, WORKSPACE_COMMANDS,
 )
 from .claude_skills import UPSTREAM as FORKED_SKILL_REPORT
@@ -108,8 +108,8 @@ def sandbox_mode_change(source, entries, gaps, discovered_files, project_unread,
                     "for sandbox.autoAllowBashIfSandboxed overrides.")
         subject = "The settings checked omit" if len(sources) > 1 else "This file omits"
         return (f" {subject} sandbox.autoAllowBashIfSandboxed. If the settings checked apply, switching to default "
-                "can still leave eligible sandboxed Bash commands running without a prompt before v2.1.324. "
-                f"From v2.1.324, the default uses regular permission checks.{override_check}")
+                f"can still leave eligible sandboxed Bash commands running without a prompt before v{DOTTED % BASH_DEFAULT_OFF}. "
+                f"From v{DOTTED % BASH_DEFAULT_OFF}, the default uses regular permission checks.{override_check}")
     location = f" in {discovered_files[origin]}" if discovered_files else ""
     if auto == "invalid":
         return (f" Check the invalid sandbox.autoAllowBashIfSandboxed value{location} before relying on "
