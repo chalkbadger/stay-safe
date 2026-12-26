@@ -213,15 +213,22 @@ class StatusTests(ConfigCase):
                     patch("stay_safe.claude_startup.running_options", return_value=[b"--dangerously-skip-permissions"]), \
                     patch("stay_safe.claude_startup.live_mode", return_value=live):
                 report = claude_report.inspect([settings], discovered=True)
-                with patch("stay_safe.cli.discover_runs", return_value=[(report, {})]), \
-                        patch("sys.stdout", io.StringIO()) as output, patch("sys.stderr", io.StringIO()) as errors:
-                    status = main(["--agent", "claude", "--fail-on-findings"])
-                text = output.getvalue()
-                self.assertIn("Started with `--dangerously-skip-permissions`.", section(text, "This session's start-up flags"))
-                self.assertIn(f"{count}, 0 things not checked.", text)
-                if live:
-                    self.assertIn("Claude Code reported bypass mode before this scan", section(text, "Claude Code findings"))
-                self.assertEqual((status, errors.getvalue()), (expected, ""))
+                for fmt in (None, "json", "sarif"):
+                    args = ["--agent", "claude", "--fail-on-findings"]
+                    if fmt:
+                        args.extend(["--format", fmt])
+                    with self.subTest(format=fmt), patch("stay_safe.cli.discover_runs", return_value=[(report, {})]), \
+                            patch("sys.stdout", io.StringIO()) as output, patch("sys.stderr", io.StringIO()) as errors:
+                        status = main(args)
+                        self.assertEqual((status, errors.getvalue()), (expected, ""))
+                        if fmt is None:
+                            text = output.getvalue()
+                            self.assertIn("Started with `--dangerously-skip-permissions`.",
+                                          section(text, "This session's start-up flags"))
+                            self.assertIn(f"{count}, 0 things not checked.", text)
+                            if live:
+                                self.assertIn("Claude Code reported bypass mode before this scan",
+                                              section(text, "Claude Code findings"))
 
     # Why: #1537
     def test_fail_on_findings_counts_codex_when_claude_code_is_clean(self):
