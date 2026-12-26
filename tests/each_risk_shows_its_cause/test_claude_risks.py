@@ -36,6 +36,21 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
         self.assertEqual([r["entry"] for r in json.loads(again.stdout)["risks"] if r["rule"] == "saved_approval"],
                          ["settings-1:permissions.allow.1"])
 
+        blocked = {"allow": ["Bash(git push:*)", "Bash(git private-sub:*)"], "deny": ["Bash"]}
+        literal = {"allow": ["Bash(git status:* --short)"]}
+        for permissions, titles in (
+            (blocked, ["A deny rule blocks all Bash commands, including allow rule 1 (starts with `git push`).",
+                       "A deny rule blocks all Bash commands, including allow rule 2 (a narrower set of `git` commands)."]),
+            (literal, ["Bash allow rule 1 covers a narrower set of `git` commands and can skip prompts for its literal pattern."]),
+        ):
+            with self.subTest(permissions=permissions):
+                path.write_text(json.dumps({"permissions": {"defaultMode": "default", **permissions}}), encoding="utf-8")
+                run = self.run_cli(*args)
+                self.assertEqual((run.returncode, run.stderr), (0, ""))
+                for title in titles:
+                    self.assertIn(f"[{title}](#claude-code-finding-", run.stdout)
+                self.assertNotIn("private-sub", run.stdout)
+
     # Why: #163, #1287, #1282, #1506
     def test_each_claude_code_warning_names_its_rule_setting_and_incidents(self):
         path = self.config(json.dumps(SETTINGS), "settings.json")
