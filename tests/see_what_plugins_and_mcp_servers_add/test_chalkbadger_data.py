@@ -1,6 +1,7 @@
 from datetime import date, timedelta
 import json
 
+from tests.chalkbadger_signature_support import signed_data
 from tests.support import ROOT, ConfigCase, agent_home, run_home
 
 WARNING = "CBW-2026-0003"
@@ -29,7 +30,8 @@ class ChalkbadgerDataTests(ConfigCase):
         }}), encoding="utf-8")
 
     def scan(self, fmt, *options):
-        return run_home(self.home, "--agent", "claude", "--format", fmt, *options, cwd=self.root)
+        return run_home(self.home, "--agent", "claude", "--format", fmt, *options, cwd=self.root,
+                        STAY_SAFE_TEST_SIGNED_CATALOG="1")
 
     # Why: #1104
     def test_matches_are_listed_beside_the_configured_server_in_both_formats(self):
@@ -110,7 +112,7 @@ class ChalkbadgerDataTests(ConfigCase):
         data = json.loads((ROOT / "stay_safe" / "stay-safe-v1.json").read_bytes())
         next(row for row in data["warnings"] if row["id"] == "CBW-2026-0009")["fixed"] = fixed
         path = self.root / "post-release.json"
-        path.write_text(json.dumps(data), encoding="utf-8")
+        path.write_bytes(signed_data(json.dumps(data).encode()))
         result = self.scan("json", "--data", str(path))
         self.assertEqual(result.returncode, 0, result.stderr)
         entry, = [row for row in json.loads(result.stdout)["catalog"] if row["name"] == "mcpServers.mysql"]
@@ -136,7 +138,7 @@ class ChalkbadgerDataTests(ConfigCase):
             "url": f"https://chalkbadger.com/#warnings/{warning_id}", "complete": False, "incidents": [],
         })
         path = self.root / "docker.json"
-        path.write_text(json.dumps(data), encoding="utf-8")
+        path.write_bytes(signed_data(json.dumps(data).encode()))
         result = self.scan("json", "--data", str(path))
         self.assertEqual(result.returncode, 0, result.stderr)
         entry, = [row for row in json.loads(result.stdout)["catalog"] if row["name"] == "mcpServers.image"]
@@ -156,7 +158,7 @@ class ChalkbadgerDataTests(ConfigCase):
         data = json.loads((ROOT / "stay_safe" / "stay-safe-v1.json").read_bytes())
         next(row for row in data["warnings"] if row["id"] == "CBW-2026-0009")["affected"] = "<=1.1.7"
         path = self.root / "range.json"
-        path.write_text(json.dumps(data), encoding="utf-8")
+        path.write_bytes(signed_data(json.dumps(data).encode()))
         options = ("--data", str(path))
         for fmt in ("json", "markdown"):
             result = self.scan(fmt, *options)
@@ -176,7 +178,8 @@ class ChalkbadgerDataTests(ConfigCase):
                         block = result.stdout.split(f"- MCP server `{name}`:", 1)[1].split("\n- ", 1)[0]
                         self.assertIn("CBW-2026-0009", block)
                         self.assertIn(wording, block)
-        notice = run_home(self.home, "--agent", "claude", *options, "--startup-summary", cwd=self.root)
+        notice = run_home(self.home, "--agent", "claude", *options, "--startup-summary", cwd=self.root,
+                          STAY_SAFE_TEST_SIGNED_CATALOG="1")
         self.assertEqual(notice.returncode, 0, notice.stderr)
         self.assertTrue(notice.stdout.startswith("Stay Safe. A configured MCP pin matches public warning CBW-2026-0009."),
                         notice.stdout)
@@ -188,7 +191,7 @@ class ChalkbadgerDataTests(ConfigCase):
         path = self.root / "invalid-range.json"
         for value in (">=1.0", "<latest", None):
             warning["affected"] = value
-            path.write_text(json.dumps(data), encoding="utf-8")
+            path.write_bytes(signed_data(json.dumps(data).encode()))
             for fmt in ("json", "markdown"):
                 with self.subTest(format=fmt, affected=value):
                     result = self.scan(fmt, "--data", str(path))
@@ -205,7 +208,7 @@ class ChalkbadgerDataTests(ConfigCase):
         pattern = next(assay for assay in data["assays"] if assay["id"] == BADGE)
         pattern["kind"] = "boundary"
         path = self.root / "boundary.json"
-        path.write_text(json.dumps(data), encoding="utf-8")
+        path.write_bytes(signed_data(json.dumps(data).encode()))
         markdown = self.scan("markdown", "--data", str(path))
         self.assertEqual(markdown.returncode, 0, markdown.stderr)
         self.assertIn("Enforced", markdown.stdout)
@@ -227,7 +230,7 @@ class ChalkbadgerDataTests(ConfigCase):
             if contents == "<directory>":
                 path.mkdir()
             elif contents is not None:
-                path.write_text(contents, encoding="utf-8")
+                path.write_bytes(signed_data(contents.encode()))
             with self.subTest(reason=fragment):
                 for fmt in ("json", "markdown"):
                     result = self.scan(fmt, "--data", str(path))
@@ -249,7 +252,7 @@ class ChalkbadgerDataTests(ConfigCase):
         for offset, status in ((-1, 2), (0, 0), (1, 0)):
             selected = (bundled + timedelta(days=offset)).isoformat()
             data["published"] = selected
-            path.write_text(json.dumps(data), encoding="utf-8")
+            path.write_bytes(signed_data(json.dumps(data).encode()))
             for fmt in ("markdown", "json"):
                 with self.subTest(offset=offset, format=fmt):
                     result = self.scan(fmt, "--data", str(path))
