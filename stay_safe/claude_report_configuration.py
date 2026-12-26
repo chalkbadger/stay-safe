@@ -394,7 +394,11 @@ def explain_workspace_trust(risks, entries, scopes, gap_notes):
         entry = entries[risk["entry"]]
         note = None
         if entry["kind"] == "allow rule" and scopes.get(entry["source"]) == "project":
-            note = permission_trust(mark, "this allow rule")
+            if risk["rule"] == "file_grant":
+                note = (TRUST_MET.format("these file rules") if mark is True else
+                        "These project file rules require exact-folder trust.")
+            else:
+                note = permission_trust(mark, "this allow rule")
         elif risk["rule"] == BROAD_WRITES.id and project_directories:
             note = permission_trust(mark, "the project's `additionalDirectories` entries")
         elif entry["facts"].get("mcp_file") == MCP_FILE:

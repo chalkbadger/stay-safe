@@ -1342,14 +1342,14 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
                           any(record["invalid"] for record in report.get("_hooks", {}).get(risk["entry"], {}).get("handlers", []))
                           for risk in risks)
     group = None
-    writable_policy = any(risk["rule"] == MANAGED_SETTINGS_MODE.id for risk in risks)
+    file_access = any(risk["rule"] in (MANAGED_SETTINGS_MODE.id, "file_grant") for risk in risks)
     for number, (risk, title) in enumerate(zip(risks, titles), 1):
         if PLACE[risk["rule"]][0] != group:
             group = PLACE[risk["rule"]][0]
             if number > 1:
                 overview.append("")
             label = "Configured programs" if group == 3 and invalid_program else GROUP_LABELS[group]
-            if group == 1 and writable_policy:
+            if group == 1 and file_access:
                 label = "Command permissions and file access"
             if group == 2 and any(other["rule"] in ("approved_mcp_tools", "computer_use", "startup_connection",
                                                    KUBERNETES_MCP.id, MCP_READ_ONLY_WARNING.id, MCP_PACKAGE_ADVISORY.id) for other in risks):

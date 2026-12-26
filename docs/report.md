@@ -186,6 +186,7 @@ out groups with no findings. The JSON report keeps its own order.
 | 2 | Command approvals and file access | `sandbox_excluded_commands` |
 | 2 | Command approvals and file access | `sandbox_broad_writes` |
 | 2 | Command approvals and file access | `saved_approval` |
+| 2 | Command approvals and file access | `file_grant` |
 | 2 | Command approvals and file access | `sandbox_fallback` |
 | 2 | Command approvals and file access | `sandbox_shell_prefix` |
 | 2 | Command approvals and file access | `writable_managed_settings` |
@@ -199,7 +200,6 @@ out groups with no findings. The JSON report keeps its own order.
 | 3 | Network access, credentials, and connected tools | `auto_mode_sandbox_hosts` |
 | 3 | Network access, credentials, and connected tools | `environment_inheritance` |
 | 3 | Network access, credentials, and connected tools | `environment_credentials` |
-| 3 | Network access, credentials, and connected tools | `file_grant` |
 | 3 | Network access, credentials, and connected tools | `model_gateway` |
 | 3 | Network access, credentials, and connected tools | `automatic_tools` |
 | 3 | Network access, credentials, and connected tools | `approved_mcp_tools` |

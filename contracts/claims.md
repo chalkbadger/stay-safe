@@ -1392,7 +1392,8 @@ Tests: [test_file_allows.py](../tests/see_where_commands_reach_credentials/test_
 - [Supported file rules](../harnesses/claude-code.md) show the tool and credential location in the settings catalog. <!-- test_file_allows.py::test_supported_paths_keep_only_tool_and_location_in_the_catalog -->
 - Markdown, JSON and SARIF identify the numbered grants without showing their path arguments. <!-- test_file_allows.py::test_numbered_grants_share_one_fix_and_withhold_paths -->
 - The Markdown finding gives one fix for the listed grants. <!-- test_file_allows.py::test_numbered_grants_share_one_fix_and_withhold_paths -->
-- Removing those grants clears the finding on rescan. <!-- test_file_allows.py::test_numbered_grants_share_one_fix_and_withhold_paths -->
+- Removing those grants clears the finding on rescan. <!-- test_file_allows.py::test_the_same_file_clears_after_removing_the_grants -->
+- Project file grants share a finding in the file access group. <!-- test_file_allows.py::test_mixed_project_keeps_one_file_fix_and_one_trust_explanation -->
 - A matching ask or deny takes the covered grant out of the catalog. <!-- test_file_allows.py::test_a_matching_block_removes_only_its_own_grant_from_the_catalog -->
 - A partial block leaves the uncovered SSH finding. <!-- test_file_allows.py::test_only_the_uncovered_location_survives_a_partial_block -->
 - An Edit rule can cover a bare Write allowance, while a path-specific Write allowance gives no finding. <!-- test_file_allows.py::test_edit_rules_cover_write_but_path_specific_write_rules_do_not_match -->
