@@ -1,0 +1,96 @@
+import json
+import sys
+from unittest import skipUnless
+
+from tests.codex_requirements import RequirementsCase
+from tests.support import run_home
+
+
+class SourceInventoryTests(RequirementsCase):
+    def sources(self, report):
+        self.assertEqual(report["format_version"], 3)
+        self.assertTrue(report["scope"])
+        sources = report["sources"]
+        for item in sources:
+            self.assertIn(item["status"], ("read", "missing", "skipped"))
+            if item["status"] == "skipped":
+                self.assertTrue(item["reason"].strip())
+        return sources
+
+    # Why: #1540
+    def test_selected_snapshots_keep_private_names_and_contents_out_of_source_entries(self):
+        for agent, prefix, content in (
+            ("codex", "config", '[mcp_servers.demo]\ncommand="demo"\nargs=["private-argument"]'),
+            ("claude", "settings", '{"mcpServers":{"demo":{"command":"demo","args":["private-argument"]}}}'),
+        ):
+            with self.subTest(agent=agent):
+                selected = self.root / "private-input"
+                selected.write_text(content, encoding="utf-8")
+                result = run_home(self.root, "--format", "json", "--agent", agent, "--config", str(selected),
+                                  "--config", "private-missing", "--config", ".credentials.json")
+                self.assertEqual(result.returncode, 2)
+                report = json.loads(result.stdout)
+                self.assertTrue(report["inspection_gaps"])
+                self.assertEqual(self.sources(report), [
+                    {"source": prefix + "-1", "status": "read"},
+                    {"source": prefix + "-2", "status": "missing"},
+                    {"source": prefix + "-3", "status": "skipped", "reason": "Account and credential files are excluded."},
+                ])
+
+    # Why: #1540
+    def test_combined_discovery_separates_private_project_settings_from_shared_settings_and_codex(self):
+        project = self.root / "private-project"
+        folder = project / ".claude"
+        folder.mkdir(parents=True)
+        (folder / "settings.json").write_text("{}", encoding="utf-8")
+        local = folder / "settings.local.json"
+        local.write_text("private-contents", encoding="utf-8")
+        (project / ".mcp.json").write_text("{}", encoding="utf-8")
+        (project / "CLAUDE.md").write_text("private-instructions", encoding="utf-8")
+        for present in (True, False):
+            if not present:
+                local.unlink()
+            result = run_home(self.root, "--format", "json", cwd=project)
+            codex, claude = json.loads(result.stdout)["reports"]
+            configs, settings = self.sources(codex), self.sources(claude)
+            self.assertIn({"source": "~/.codex/config.toml", "status": "read"}, configs)
+            self.assertIn({"source": "~/.codex/rules/default.rules", "status": "missing"}, configs)
+            self.assertNotIn(".claude/", json.dumps(configs))
+            self.assertNotIn(".codex/", json.dumps(settings))
+            self.assertNotIn("private-", json.dumps([configs, settings]))
+            for name in (".claude/settings.json", ".mcp.json", "CLAUDE.md"):
+                self.assertEqual([row for row in settings if row["source"] == name],
+                                 [{"source": name, "status": "read"}])
+            name = ".claude/settings.local.json"
+            expected = {"source": name, "status": "missing"}
+            if present:
+                expected.update(status="skipped", reason="Discovery excludes private project settings.")
+            self.assertEqual([row for row in settings if row["source"] == name], [expected])
+
+    # Why: #1540
+    @skipUnless(sys.platform in ("darwin", "linux"), "Unix system requirements discovery")
+    def test_legacy_managed_configuration_tracks_missing_invalid_and_read_on_rescan(self):
+        legacy = self.system / "managed_config.toml"
+        name = "/etc/codex/managed_config.toml"
+        for content, expected in ((None, {"status": "missing"}),
+                                  ("private-invalid", {"status": "skipped", "reason": "The file must contain valid UTF-8 TOML."}),
+                                  ('approval_policy = "never"', {"status": "read"})):
+            if content is not None:
+                legacy.write_text(content, encoding="utf-8")
+            report = json.loads(self.scan("json", expected_status=2 if content is not None else 0))
+            sources = self.sources(report)
+            self.assertEqual([row for row in sources if row["source"] == name], [{"source": name, **expected}])
+            self.assertIn({"source": "/etc/codex/requirements.toml", "status": "missing"}, sources)
+
+    # Why: #1540
+    def test_bad_settings_and_missing_selected_rules_are_distinct_from_a_read_with_field_gaps(self):
+        self.settings.write_text("private-invalid", encoding="utf-8")
+        args = ("--config", str(self.settings), "--rules", "private-rules")
+        report = json.loads(self.scan("json", *args, expected_status=2))
+        self.assertEqual(self.sources(report), [
+            {"source": "config-1", "status": "skipped", "reason": "Invalid TOML."},
+            {"source": "rules-1", "status": "missing"},
+        ])
+        self.settings.write_text('sandbox_mode = "private-invalid"', encoding="utf-8")
+        report = json.loads(self.scan("json", *args, expected_status=2))
+        self.assertEqual(self.sources(report)[0], {"source": "config-1", "status": "read"})
