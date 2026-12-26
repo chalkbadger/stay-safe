@@ -2,7 +2,7 @@ import json
 import re
 
 from tests.project_launch_support import CLAUDE_OPTION, DirectLaunchCase, RULE, SOURCE_MARKER, formatted_scan
-from tests.support import run_home
+from tests.support import copy_checkout, fixture_pythonpath, run_home
 
 
 CODEX_OPTION = "--dangerously-bypass-approvals-and-sandbox"
@@ -14,6 +14,19 @@ CREDENTIAL_RULES = ("environment_credentials", "environment_inheritance", "legac
 
 
 class SharedLaunchReportTests(DirectLaunchCase):
+    # Why: #1525
+    def test_unknown_revision_keeps_the_gemini_admin_note_plain(self):
+        checkout = copy_checkout(self.root / "scanner")
+        (checkout / ".git").rename(checkout / "metadata")
+        (self.project / "package.json").write_text('{"scripts":{"check":"gemini --yolo"}}', encoding="utf-8")
+        result = run_home(self.home, "--agent", "codex", "--format", "markdown", cwd=self.project,
+                          PYTHONPATH=fixture_pythonpath(checkout))
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("- Gemini CLI admins can set `security.disableYoloMode` to `true` in system settings.",
+                      result.stdout.splitlines())
+        self.assertNotIn("](None)", result.stdout)
+        self.assertNotIn("/blob/", result.stdout)
+
     # Why: #1525
     def test_gemini_admin_note_appears_once_until_the_last_yolo_option_is_removed(self):
         package = self.project / "package.json"
