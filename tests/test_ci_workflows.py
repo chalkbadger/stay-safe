@@ -52,6 +52,22 @@ class WorkflowTests(unittest.TestCase):
         for filename in ("open-codex-cases.yml", "report-size.yml", "incidents.yml"):
             self.assertIn("merge_group", workflow(filename), filename)
 
+    # Why: #1631
+    def test_queue_and_pr_compare_native_linux_and_windows_reports(self):
+        source = workflow("fixture-parity.yml")
+        for event in ("merge_group", "pull_request"):
+            self.assertRegex(source, rf"(?m)^  {event}:$")
+        self.assertNotIn("macos", source)
+        for setting in (
+            "ubuntu-24.04", "windows-latest", "STAY_SAFE_PLATFORM_REPORTS:",
+            "test_fixture_home_reports_both_agents_in_markdown_and_json",
+            "name: fixture-${{ matrix.platform }}", "if-no-files-found: error",
+            "needs: generate", "pattern: fixture-*", "path: reports",
+            "name: Linux and Windows fixture reports match",
+            "run: bash scripts/compare_fixtures.sh",
+        ):
+            self.assertIn(setting, source)
+
     # Why: #1447, #1488
     def test_full_main_run_keeps_nine_reports_and_all_platform_checks(self):
         source = workflow("checks.yml")
