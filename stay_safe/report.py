@@ -2839,7 +2839,7 @@ def combined_opening(summary):
     return "\n".join(lines) + "\n\n"
 
 
-def finding_evidence(report, risk, kind, configured, how, stories, target, compact, launch, observation=False):
+def finding_evidence(report, risk, kind, how, stories, target, compact, launch, observation=False):
     links = report["incident_links"]
     citations = ", ".join(f"[{i}]({links[i]})" if i in links else i for i in risk["incidents"])
     status = f"{citations} ({report['incident_status']})."
@@ -2851,16 +2851,20 @@ def finding_evidence(report, risk, kind, configured, how, stories, target, compa
     elif how:
         first = stories.setdefault(how, target)
         if first != target:
-            name = first.removeprefix("Claude Code ")
-            if target.startswith("Claude Code ") and first.startswith("Finding "):
-                name = f"Codex {first.lower()}"
-            how = f"See [{name}](#{anchor(first)})."
+            cross = target.startswith("Claude Code ") and first.startswith("Finding ")
+            name = f"Codex {first.lower()}" if cross else first.removeprefix("Claude Code ")
+            sources = "".join(f" {m[0]}" for m in INLINE.finditer(how) if m[3])
+            how = f"See [{name}](#{anchor(first)}).{sources}"
         if launch:
             reference = f"[Rule]({url})" if url else f"Rule {label}"
             return f"{how} {status} {reference}.", ""
         evidence = f"*How it has gone wrong:* {how} {status}"
     else:
         evidence = ""
+    if rule == PROJECT_LAUNCH.id:
+        kind, configured = risk["_launch_kind"], risk["_launch_flags"]
+    else:
+        configured = "; ".join(risk["configured_evidence"])
     footer = "" if compact or launch else f"*Rule {label} · {kind} `{risk['entry']}`{finding_footer_value(kind, configured)}*"
     return evidence, footer
 
@@ -2927,19 +2931,16 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
         if recipe is not None and number != recipe and WORKSPACE_PROFILE_ADVICE in step:
             step = step.replace(WORKSPACE_PROFILE_ADVICE, f"Use the {profile_recipe_link(recipe)}.")
             step = step.replace("In either profile, ", "In that profile, ")
-        configured = "; ".join(risk["configured_evidence"])
         if risk["rule"] in (HIDDEN_INSTRUCTION.id, UNREVIEWED_PROGRAM.id):
             kind = "instruction file"
-        elif risk["rule"] == PROJECT_LAUNCH.id:
-            kind = risk["_launch_kind"]
-            configured = risk["_launch_flags"]
-            lead, how, step = launch_markdown(risk, number, first_launch, launch_target, risks,
-                                              grouped, shared_bypass=compact_launches and not separate)
         elif risk["rule"] == MANAGED_SETTINGS_MODE.id:
             kind = "policy access"
         else:
             kind = "rules entry" if risk["entry"].startswith("rules-") else "setting"
-        if risk["rule"] == "configured_program":
+        if risk["rule"] == PROJECT_LAUNCH.id:
+            lead, how, step = launch_markdown(risk, number, first_launch, launch_target, risks,
+                                              grouped, shared_bypass=compact_launches and not separate)
+        elif risk["rule"] == "configured_program":
             lead += launch_links.get(risk["entry"], "")
         warnings = mcp_warnings.get(risk["entry"], ()) if risk["rule"] == "configured_program" else ()
         details, step = mcp_warning_details(warnings, report, step)
@@ -2979,7 +2980,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
             if covered:
                 step = f"*What to do:* See {finding_link(covered[0])}."
             covered.append(number)
-        evidence, footer = finding_evidence(report, risk, kind, configured, how, stories, target,
+        evidence, footer = finding_evidence(report, risk, kind, how, stories, target,
                                            compact_launch, separate and risk["rule"] == PROJECT_LAUNCH.id)
         blocks.append("\n\n".join(filter(None, [
             f"### {target}",

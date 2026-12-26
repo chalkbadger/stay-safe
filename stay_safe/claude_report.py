@@ -1352,17 +1352,13 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
             kind = "launcher"
         elif risk["rule"] in (MANAGED_SETTINGS_MODE.id, *WINDOWS_MANAGED_RULES):
             kind = "policy access"
-        configured = "; ".join(risk["configured_evidence"])
-        if risk["rule"] == PROJECT_LAUNCH.id:
-            kind = risk["_launch_kind"]
-            configured = risk["_launch_flags"]
         if risk["rule"] in ("configured_program", "saved_approval"):
             lead += launch_links.get(risk["entry"], "")
         warnings = mcp_warnings.get(risk["entry"], ()) if risk["rule"] == "configured_program" else ()
         details, step = mcp_warning_details(warnings, report, step)
         lead = lead.strip()
         target = f"{HARNESS} finding {number}"
-        evidence, footer = finding_evidence(report, risk, kind, configured, how, stories, target,
+        evidence, footer = finding_evidence(report, risk, kind, how, stories, target,
                                            number in compact_launches, separate and risk["rule"] == PROJECT_LAUNCH.id, observation)
         if number > len(risks):
             option, _, explanation = lead.partition(". ")
