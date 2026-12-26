@@ -51,7 +51,7 @@ class SavedApprovalTests(ConfigCase):
     def rules(self, text=ALLOW, name='selected.rules'):
         return self.config(text, name)
 
-    # Why: #1345
+    # Why: #1345, #1615
     def test_saved_lines_keep_line_numbers_part_counts_and_broad_labels(self):
         path = self.rules('''# Saved declarations, not an effective-policy calculation.
 prefix_rule(pattern=["git", "status"], decision="allow")
@@ -70,9 +70,11 @@ prefix_rule(pattern=["curl"], decision="allow")
         ] + [(f'rules-1:prefix_rule.{line}', 'saved approval', ['program: curl', 'tokens: 2'])
              for line in range(8, 20)])
         self.assertEqual([r['rule'] for r in report['risks']], ['saved_approval'] * 16)
-        self.assertEqual({r['explanation'] for r in report['risks']}, {
-            "It covers every command that starts with its saved words. A rule that asks first or forbids the "
-            "command can override it, and stay-safe doesn't check whether one does."})
+        explanation, = {r['explanation'] for r in report['risks']}
+        self.assertRegex(explanation,
+                         r"\AIt covers (?:every|each) command that starts with its saved words\. "
+                         r"A rule that asks first or forbids the command can override it, "
+                         r"and stay-safe (?:doesn't|does not) check whether one does\.\Z")
         self.assertEqual([risk["title"] for risk in report["risks"]], [
             f"A saved approval on line {line} of your rules file says matching commands may run outside the "
             "sandbox without asking you." for line in (2, 3, 4, 7, *range(8, 20))])

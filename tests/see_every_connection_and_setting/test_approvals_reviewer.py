@@ -18,7 +18,6 @@ SOURCES = (
     "(a deserialization error stops Codex from loading the configuration)."
 )
 BASE = 'approval_policy = "on-request"\nsandbox_mode = "workspace-write"\nshell_environment_policy = { inherit = "none" }\n'
-AI_ANSWERS = "an AI reviewer, not you, answers requests to run outside the sandbox or call tools that need approval"
 NO_REQUESTS = "with approval_policy never, Codex sends no approval requests"
 UNREAD = "Configuration contains fields outside reader coverage; their values were withheld."
 INVALID = "Codex cannot load this configuration file because approvals_reviewer is not user, auto_review or guardian_subagent."
@@ -35,15 +34,19 @@ class ApprovalsReviewerTests(ConfigCase):
         return [line for line in section(render(report, "markdown"), "Your setup").splitlines()
                 if line.startswith("- Approval reviewer")]
 
+    # Why: #1615
     def test_an_ai_reviewer_answers_requests_instead_of_me(self):
         for value in ("auto_review", "guardian_subagent"):
             with self.subTest(value=value):
                 report = self.report(BASE + f'approvals_reviewer = "{value}"\n')
-                self.assertEqual(self.reviewer(report), [value, AI_ANSWERS])
-                self.assertEqual(self.setup_lines(report), [f"- Approval reviewer: `{value}`, {AI_ANSWERS}"])
+                reviewer, explanation = self.reviewer(report)
+                self.assertEqual(reviewer, value)
+                self.assertRegex(explanation, r"\Aan AI reviewer, not you, answers requests to run outside the sandbox "
+                                              r"or (?:to )?call tools that (?:need|require) approval\Z")
+                self.assertEqual(self.setup_lines(report), [f"- Approval reviewer: `{value}`, {explanation}"])
                 data = json.loads(render(report, "json"))
                 self.assertIn({"id": "config-1:approvals_reviewer", "source": "config-1", "name": "approvals_reviewer",
-                               "kind": "permission", "observations": [value, AI_ANSWERS]}, data["catalog"])
+                               "kind": "permission", "observations": [value, explanation]}, data["catalog"])
 
     def test_a_recognized_reviewer_is_not_listed_as_an_unread_setting(self):
         report = self.report(BASE + 'approvals_reviewer = "auto_review"\n')

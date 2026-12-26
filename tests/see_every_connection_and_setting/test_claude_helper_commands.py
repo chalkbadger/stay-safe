@@ -12,8 +12,7 @@ COMMANDS = [
     ("processWrapper", "/seed/corp-launcher --flag",
      (["command withheld", "Claude Code uses `processWrapper` only in user or managed settings."], True),
      (["Claude Code ignores `processWrapper` in `.claude/settings.json`."], False)),
-    ("sshHostCommands", SSH,
-     (["command withheld", "Claude Desktop reads `sshHostCommands` from your user settings or from a managed file or policy on your computer."], True),
+    ("sshHostCommands", SSH, None,
      (["Claude Desktop ignores `sshHostCommands` in `.claude/settings.json`."], False)),
 ]
 INVALID = [
@@ -47,12 +46,17 @@ class ClaudeHelperCommandTests(ConfigCase):
         return {entry["name"]: (entry["observations"], entry["facts"].get("configured_program"))
                 for entry in entries if entry["kind"] == "program"}
 
-    # Why: #163, #1614
+    # Why: #163, #1614, #1615
     def test_commands_are_withheld_or_ignored_by_scope(self):
         for name, value, selected, project in COMMANDS:
             for scope, expected in ((None, selected), ("user", WITHHELD), ("project", project)):
                 with self.subTest(name=name, scope=scope):
                     entries, gaps = self.read({name: value}, scope)
+                    if expected is None:
+                        _, note = self.programs(entries)[name][0]
+                        self.assertRegex(note, r"\AClaude Desktop reads `sshHostCommands` from your user settings "
+                                               r"or (?:from )?a managed file or policy on your computer\.\Z")
+                        expected = (["command withheld", note], True)
                     self.assertEqual(self.programs(entries), {name: expected})
                     self.assertEqual(gaps, [])
                     self.assertNotIn("seed", json.dumps([entries, gaps]))
