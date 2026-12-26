@@ -94,13 +94,15 @@ class FixtureParityTests(unittest.TestCase):
     def test_only_the_expected_guidance_in_the_overview_and_finding_two_passes(self):
         markdown, data = fixture(True)
         line = "*What to do:* In WSL2, " + DETAIL
-        for changed in (markdown.replace("In WSL2, the", "With these settings, the"),
-                        markdown.replace("In WSL2, the", "In WSL1, the"),
-                        markdown.replace(line, "") + line + "\n",
-                        markdown.replace("In WSL2, set", "Set"),
-                        markdown.replace(DETAIL, "private-canary"),
-                        markdown + "private-canary"):
-            with self.subTest(length=len(changed)):
+        for case, changed in (
+            ("missing", markdown.replace("In WSL2, the", "With these settings, the")),
+            ("changed", markdown.replace("In WSL2, the", "In WSL1, the")),
+            ("misplaced", markdown.replace(line, "") + line + "\n"),
+            ("overview", markdown.replace("In WSL2, set", "Set")),
+            ("advice", markdown.replace(DETAIL, "private-canary")),
+            ("unrelated", markdown + "private-canary"),
+        ):
+            with self.subTest(case=case):
                 result = self.compare(fixture(False), (changed, data))
                 self.assertEqual(result.returncode, 1)
                 self.assertNotIn(b"private-canary", result.stdout + result.stderr)
@@ -113,6 +115,7 @@ class FixtureParityTests(unittest.TestCase):
             ("linux", 0, lambda rows: rows.pop()),
             ("windows", 0, lambda rows: rows.insert(0, rows.pop(3))),
             ("windows", 1, lambda rows: rows.reverse()),
+            ("windows", 1, lambda rows: rows.insert(-1, rows.pop())),
             ("windows", 1, lambda rows: rows[-1].update(status="read")),
             ("windows", 1, lambda rows: rows.pop(8)),
             ("windows", 0, lambda rows: rows.append({"source": "private-canary", "status": "missing"})),
@@ -124,8 +127,37 @@ class FixtureParityTests(unittest.TestCase):
                 change(pair[platform][1]["reports"][agent]["sources"])
                 result = self.compare(**pair)
                 self.assertEqual(result.returncode, 1)
+                self.assertIn(b"source inventory differs", result.stderr)
                 self.assertNotIn(b"private-canary", result.stdout + result.stderr)
         markdown, data = fixture(True)
         data["reports"][0]["other"] = "private-canary"
         result = self.compare(fixture(False), (markdown, data))
         self.assertEqual((result.returncode, result.stdout, result.stderr), (1, b"", b"JSON reports differ\n"))
+
+    # Why: #1587
+    def test_matching_wrong_platform_values_fail_even_when_the_reports_agree(self):
+        linux, windows = fixture(False), fixture(True)
+        for _, data in (linux, windows):
+            for entry in data["reports"][0]["sources"]:
+                if entry["source"] == ".gemini/settings.json":
+                    entry["status"] = "read"
+        result = self.compare(linux, windows)
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stderr.count(b"Codex source inventory differs"), 2)
+        markdown, data = fixture(False)
+        changed = markdown.replace("With these settings, the", "In WSL2, the")
+        result = self.compare((changed, data), fixture(True))
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(b"linux fixture.md: sandbox guidance differs", result.stderr)
+
+    # Why: #1587
+    def test_moving_both_details_to_finding_three_fails_before_comparison(self):
+        pair = []
+        for windows in (False, True):
+            markdown, data = fixture(windows)
+            before, detail = markdown.split("*What to do:* ")
+            line, after = detail.split("\n", 1)
+            pair.append((before + after + "*What to do:* " + line + "\n", data))
+        result = self.compare(*pair)
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stderr.count(b"sandbox guidance differs"), 2)

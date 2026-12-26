@@ -202,47 +202,17 @@ jobs:
           path: reports
       - name: Compare settings and findings with platform-specific guidance accounted for
         run: |
-          python3 - <<'PY'
-          import json
-          import re
-          from pathlib import Path
-
-          from stay_safe.claude_launcher import UNKNOWN as LAUNCHER_NOTE
-          from stay_safe.claude_report import MANAGED_POLICY_SCOPE, WINDOWS_MANAGED_POLICY_SCOPE, WINDOWS_SANDBOX
-          from stay_safe.report import OVERRIDE_SCOPE, SYSTEM_REQUIREMENTS_SCOPE
-
-          def common_guidance(text):
-              return (text.replace(" " + WINDOWS_SANDBOX, "")
-                          .replace("In WSL2, set `sandbox.enabled`", "Set `sandbox.enabled`"))
-
-          for platform in ("linux", "windows"):
-              fixture = Path("reports") / f"fixture-{platform}"
-              markdown = fixture.joinpath("fixture.md").read_text(encoding="utf-8")
-              markdown = re.sub(r"^### System requirements(?: scope)?\n.*?(?=^## )", "",
-                                markdown, flags=re.M | re.S)
-              for line in (MANAGED_POLICY_SCOPE, WINDOWS_MANAGED_POLICY_SCOPE, "Managed policies are outside this scan."):
-                  markdown = markdown.replace(f"- {line}\n", "")
-              structured = json.loads(fixture.joinpath("fixture.json").read_text(encoding="utf-8"))
-              codex, claude = structured["reports"]
-              if platform == "linux":
-                  assert claude.pop("launcher_version_note") == LAUNCHER_NOTE
-                  launcher_line = f"- {LAUNCHER_NOTE}\n"
-                  assert markdown.count(launcher_line) == 1
-                  markdown = markdown.replace(launcher_line, "")
-              Path(f"{platform}.md").write_text(common_guidance(markdown), encoding="utf-8")
-              codex.pop("system_requirements", None)
-              codex["scope"] = [line.replace(OVERRIDE_SCOPE + ", managed policies", OVERRIDE_SCOPE)
-                                for line in codex["scope"] if line != SYSTEM_REQUIREMENTS_SCOPE]
-              claude["scope"] = [line for line in claude["scope"]
-                                 if line not in (MANAGED_POLICY_SCOPE, WINDOWS_MANAGED_POLICY_SCOPE)]
-              for risk in claude["risks"]:
-                  for key in ("explanation", "advice"):
-                      if key in risk:
-                          risk[key] = common_guidance(risk[key])
-              Path(f"{platform}.json").write_text(json.dumps(structured, indent=2) + "\n", encoding="utf-8")
-          PY
-          diff -u linux.md windows.md
-          diff -u linux.json windows.json
+          status=0
+          python3 -m scripts.fixture_parity || status=1
+          if ! diff -u linux.md windows.md > /dev/null 2>&1; then
+            echo "Markdown reports differ" >&2
+            status=1
+          fi
+          if ! diff -u linux.json windows.json > /dev/null 2>&1; then
+            echo "JSON reports differ" >&2
+            status=1
+          fi
+          exit "$status"
   old-python:
     name: old-python (ubuntu-24.04)
     runs-on: ubuntu-24.04
