@@ -590,8 +590,7 @@ class ParentMcpServerTests(ConfigCase):
         self.assertEqual(shown.stdout.count("  - Duplicate:"), 1)
         self.assertRegex(shown.stdout, r"- MCP server `example`: .*\n  - Duplicate: `\.mcp\.json` "
                          r"\(closest\), `\.\./\.mcp\.json`\.")
-        self.assertIn("In a Linux test, Claude Code 2.1.348 chose this folder when only it and its parent "
-                      "defined a name.", shown.stdout)
+        self.assertIn("Claude Code 2.1.348 chose this folder over its parent in a two-file Linux test.", shown.stdout)
         self.write(folder.parent, {"Example": STDIO})
         fixed = self.scan(folder)
         self.assertEqual((fixed.returncode, fixed.stderr), (0, ""))
