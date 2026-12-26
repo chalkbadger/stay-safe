@@ -2,7 +2,7 @@ import json
 import subprocess
 import sys
 
-from tests.support import FIRST, agent_home, copy_checkout, fixture_pythonpath
+from tests.support import FIRST, agent_home, copy_checkout, fixture_pythonpath, hang_guard
 
 STARTS = ("subprocess.Popen", "os.system", "os.exec", "os.spawn", "os.posix_spawn", "os.fork", "os.forkpty",
           "os.startfile")
@@ -64,5 +64,5 @@ def trapped_run(checkout, home, project, record, *args, env=None, forbid_network
     trap = TRAP % (STARTS + NETWORK if forbid_network else STARTS,)
     run = subprocess.run([sys.executable, "-B", "-c", trap, str(record), *args], cwd=project,
                          env={"HOME": str(home), "PYTHONPATH": fixture_pythonpath(checkout), "BROWSER": "seed-browser", **(env or {})},
-                         capture_output=True, text=True, timeout=10)
+                         capture_output=True, text=True, timeout=hang_guard())
     return run, json.loads(record.read_text(encoding="utf-8"))

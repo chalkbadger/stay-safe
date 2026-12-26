@@ -12,7 +12,7 @@ from .claude import (
     TRUST_KEY, TRUST_SOURCE, USER_MCP_SOURCE,
 )
 from .instructions import (
-    HIDDEN_TEXT_ADVICE, INSTRUCTION_SOURCE, OTHER_INSTRUCTIONS, read_instruction, unreviewed_program_explanation, within,
+    HIDDEN_TEXT_ADVICE, INSTRUCTION_SOURCE, OTHER_INSTRUCTIONS, RECOGNIZED, read_instruction, unreviewed_program_explanation, within,
 )
 from .project_launches import (
     AUTO_SCRIPT_SCOPE, GEMINI_SETTINGS, LAUNCH_ACCESS, SCRIPT_ALLOWANCE, ScriptReferences,
@@ -70,7 +70,7 @@ from .claude_report_sandbox import (
 )
 from .claude_report_configuration import (
     auto_continue, auto_memory, background_bypass_risk, CLOUD_CONTEXT, CLOUD_SCOPE, COMPUTER_USE_ADVICE, computer_use_headline,
-    explain_workspace_trust, gap_blocks, INHERITED_CREDENTIALS_INCIDENT, managed_access_risk,
+    explain_workspace_trust, gap_blocks, INHERITED_CREDENTIALS_INCIDENT, INSTRUCTION_GAP, managed_access_risk,
     MANAGED_HELPER_LIMIT, managed_policy_markdown, managed_policy_report, managed_settings_readers, MANAGED_POLICY_SCOPE,
     MCP_HIGHER_PARENTS_UNCHECKED, MCP_PARENT_GAP, MCP_PARENT_UNCHECKED, MCP_PARENTS_UNKNOWN,
     memory_destination, named_gap, NO_SETTINGS_READ, NOT_CHECKED, parent_note, PEER_DELIVERY,
@@ -380,8 +380,11 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                                              f"no instruction not to {subject} recognized"],
                             "facts": {"instruction": kinds[key]}})
     names = [f"`{name}`" for name in recognized_files.values()]
-    read_note = [OTHER_INSTRUCTIONS.format(series(names, " and "), "it asks" if len(names) == 1 else "they ask")
-                 ] if names else []
+
+    def read_note(kinds="the instructions listed above"):
+        return [OTHER_INSTRUCTIONS.format(series(names, " and "), kinds, "it asks" if len(names) == 1 else "they ask")] if names else []
+
+    first_unread = next((g for g in gaps if INSTRUCTION_GAP.match(g)), None)
     documents, resolution = [], None
     managed_bypass_path = None
     managed_bash_auto_approval_present = False
@@ -1057,13 +1060,14 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     if any(risk["rule"] == PROJECT_LAUNCH.id for risk in risks):
         report_scope.append(LAUNCH_ACCESS)
     parent_mcp_note = parent_note(mcp_labels)
-    return {"format_version": 3, "harness": HARNESS, "provenance": provenance, "scope": report_scope + read_note + parent_mcp_note,
+    return {"format_version": 3, "harness": HARNESS, "provenance": provenance, "scope": report_scope + read_note() + parent_mcp_note,
             "sources": inputs.entries,
             "_discovered": discovered,
             "_managed_bypass_path": managed_bypass_path,
             **launcher_scope,
             "_launcher_notes": launcher_notes,
-            "_scope_file_notes": read_note + parent_mcp_note,
+            "_first_unread_instruction": first_unread,
+            "_scope_file_notes": (read_note() if first_unread else read_note(RECOGNIZED)) + parent_mcp_note,
             "_startup_scope": startup_scope,
             "_local_copy_advice": local_copy_advice,
             "_sandbox_off": sandbox_off,
@@ -1465,7 +1469,8 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
     lines += [f"## {HARNESS} not checked", ""]
     if gaps:
         by_id = {entry["id"]: entry for entry in report["catalog"]}
-        gap_details = gap_blocks(gaps, files, by_id, report.get("gap_notes", {}), mode_edits=hook_mode_edits, load_notes=load_notes)
+        gap_details = gap_blocks(gaps, files, by_id, report.get("gap_notes", {}), mode_edits=hook_mode_edits,
+                                 first_unread=report.get("_first_unread_instruction"), load_notes=load_notes)
         gap_details = [conditions.bash_advice(detail, gap) for gap, detail in enumerate(gap_details, 1)]
         lines += [NOT_CHECKED, ""]
         lines += ["\n\n---\n\n".join(gap_details), ""]

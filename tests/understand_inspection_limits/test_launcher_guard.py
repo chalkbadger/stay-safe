@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from tests.project_launch_support import DirectLaunchCase, formatted_scan
 from tests.nothing_in_my_setup_changes.process_support import NETWORK, STARTS
-from tests.support import fixture_pythonpath, run_home
+from tests.support import fixture_pythonpath, run_home, hang_guard
 
 
 GUARD = "agent-launch-guard"
@@ -129,7 +129,7 @@ raise SystemExit(main(["--format", "markdown"]))
 """ % (STARTS + NETWORK,)
         result = subprocess.run([sys.executable, "-B", "-c", script], cwd=self.project,
                                 env={"HOME": str(self.home), "PYTHONPATH": fixture_pythonpath()},
-                                capture_output=True, text=True, timeout=10)
+                                capture_output=True, text=True, timeout=hang_guard())
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stderr, "")
         self.assertEqual(result.stdout.count(GUARD), 2)

@@ -4,7 +4,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from tests.support import ROOT, ConfigCase, agent_home, scan_bytecode_cache
+from tests.support import ROOT, ConfigCase, agent_home, scan_bytecode_cache, hang_guard
 from tests.see_what_plugins_and_mcp_servers_add.test_plugin_hooks import PluginHookCase
 
 SCAN = """
@@ -77,7 +77,7 @@ class PluginReadTests(ConfigCase):
         run = subprocess.run([sys.executable, "-B", "-c", SCAN, str(record), str(system_root)], cwd=project,
                              env={"HOME": str(home), "PYTHONPATH": str(ROOT),
                                   "PYTHONPYCACHEPREFIX": scan_bytecode_cache(__name__).name},
-                             capture_output=True, text=True, timeout=10)
+                             capture_output=True, text=True, timeout=hang_guard())
         self.assertTrue(record.exists(), run.stderr)
         seen = json.loads(record.read_text(encoding="utf-8"))
         self.assertEqual(seen["started"], [])
@@ -138,7 +138,7 @@ class ManifestFileReadTests(PluginHookCase):
                                   "HOME": str(home), "USERPROFILE": str(home), "PYTHONPATH": str(ROOT),
                                   "PYTHONIOENCODING": "utf-8",
                                   "PYTHONPYCACHEPREFIX": scan_bytecode_cache(__name__).name},
-                             capture_output=True, text=True, timeout=10)
+                             capture_output=True, text=True, timeout=hang_guard())
         self.assertTrue(record.exists(), run.stderr)
         seen = json.loads(record.read_text(encoding="utf-8"))
         self.assertEqual(seen["started"], [])

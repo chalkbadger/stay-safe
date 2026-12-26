@@ -2,7 +2,7 @@ import json
 import subprocess
 import sys
 
-from tests.support import ROOT, ConfigCase, agent_home, closing_line, run_home
+from tests.support import ROOT, ConfigCase, agent_home, closing_line, run_home, hang_guard
 
 TRUST = "hasTrustDialogAccepted"
 TOTAL = "`~/.claude.json` records 1 folder marked as trusted in total."
@@ -183,7 +183,7 @@ with patch.object(Path, "lstat", lstat):
 """
         run = subprocess.run([sys.executable, "-B", "-c", script, str(denied), str(link)], cwd=self.project,
                              env={"HOME": str(self.home), "PYTHONPATH": str(ROOT)},
-                             text=True, capture_output=True, timeout=10)
+                             text=True, capture_output=True, timeout=hang_guard())
         report = json.loads(run.stdout)
         self.assertEqual(run.returncode, 2, run.stderr)
         self.assertEqual(run.stderr, closing_line(run.stdout))

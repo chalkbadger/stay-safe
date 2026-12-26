@@ -6,7 +6,7 @@ import subprocess
 import sys
 import unittest
 
-from tests.support import ROOT, ConfigCase, closing_line, agent_home, tree_state, fixture_pythonpath
+from tests.support import ROOT, ConfigCase, closing_line, agent_home, tree_state, fixture_pythonpath, hang_guard
 
 
 GIT_PATH = os.pathsep.join((os.path.dirname(shutil.which("git")), os.defpath))
@@ -30,7 +30,7 @@ class LocalSettingsReadOnlyTests(ConfigCase):
     def git(self, folder, *args, check=True):
         return subprocess.run(["git", "-c", "user.name=Fixture", "-c", "user.email=test@example.invalid", *args],
                               cwd=folder, env={"HOME": str(self.home), "PATH": GIT_PATH, "GIT_CONFIG_NOSYSTEM": "1"},
-                              capture_output=True, check=check, timeout=10).returncode
+                              capture_output=True, check=check, timeout=hang_guard()).returncode
 
     # Why: #618
     def test_ordinary_reports_leave_settings_unopened_and_the_repository_unchanged(self):
@@ -60,7 +60,7 @@ raise SystemExit(main(sys.argv[1:]))
                     result = subprocess.run([sys.executable, "-B", "-c", script, "--agent", "claude", "--format", kind],
                                             cwd=self.repo, env={"HOME": str(self.home), "PYTHONPATH": fixture_pythonpath(),
                                                                 "GIT_CONFIG_NOSYSTEM": "1"}, capture_output=True,
-                                            text=True, timeout=10)
+                                            text=True, timeout=hang_guard())
                     self.assertEqual(result.returncode, 2, result.stderr)
                     self.assertEqual(result.stderr, closing_line(result.stdout))
                     self.assertIn(LOCAL, result.stdout)
@@ -82,7 +82,7 @@ raise SystemExit(main(sys.argv[1:]))
         for command, code in zip(commands, (1, 0)):
             result = subprocess.run(command, cwd=self.repo, env={"HOME": str(self.home), "PATH": GIT_PATH,
                                                                   "GIT_CONFIG_NOSYSTEM": "1"}, capture_output=True,
-                                    text=True, timeout=10)
+                                    text=True, timeout=hang_guard())
             self.assertEqual(result.returncode, code, result.stderr)
             self.assertNotIn("PRIVATE-", result.stderr)
         self.assertEqual(tree_state(self.repo), before)

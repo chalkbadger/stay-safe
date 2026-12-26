@@ -1,7 +1,7 @@
 import re
 import subprocess
 
-from tests.support import ROOT
+from tests.support import ROOT, hang_guard
 from tests.split_parts_support import ENV_CHECK, WhatToDoCase
 
 
@@ -18,7 +18,7 @@ class WhatToDoTests(WhatToDoCase):
         guide = (ROOT / "docs/usage.md").read_text(encoding="utf-8")
         command = re.search(r"^```sh\n(awk [^\n]+)\n```", guide, re.M).group(1)
         env = {"PATH": "/usr/bin:/bin", "SAFE_NAME": "visible-value", "MULTI_LINE": "first-line\nsecret-line\nx=y"}
-        run = subprocess.run(["/bin/sh", "-c", command], env=env, text=True, capture_output=True, timeout=10)
+        run = subprocess.run(["/bin/sh", "-c", command], env=env, text=True, capture_output=True, timeout=hang_guard())
         self.assertEqual((run.returncode, run.stderr), (0, ""))
         lines = run.stdout.splitlines()
         self.assertLessEqual(set(env), set(lines))

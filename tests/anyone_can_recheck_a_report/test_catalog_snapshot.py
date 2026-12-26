@@ -6,6 +6,7 @@ import sys
 
 from tests.anyone_can_recheck_a_report.catalog_support import (AGENTS, CITATION_GAP, CatalogCase, FIRST, NUMBERED,
                                                               SECOND, change, entry, inventory_digest)
+from tests.support import hang_guard
 
 UNREADABLE = f"Incomplete fingerprint: incidents/{FIRST}.md could not be read."
 CATALOG_UNREADABLE = "Incomplete fingerprint: incidents.md could not be read."
@@ -116,11 +117,11 @@ class CatalogSnapshotTests(CatalogCase):
         commit = self.git(source, "rev-parse", "HEAD")
         dist, site = self.root / "dist", self.root / "site"
         built = subprocess.run([sys.executable, "-m", "build", "--wheel", "--no-isolation", "--outdir", str(dist)],
-                               cwd=source, capture_output=True, text=True, timeout=300)
+                               cwd=source, capture_output=True, text=True, timeout=hang_guard(300))
         self.assertEqual(built.returncode, 0, built.stdout + built.stderr)
         wheel, = dist.glob("*.whl")
         installed = subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--no-deps", "--no-index",
-                                    "--target", str(site), str(wheel)], capture_output=True, text=True, timeout=300)
+                                    "--target", str(site), str(wheel)], capture_output=True, text=True, timeout=hang_guard(300))
         self.assertEqual(installed.returncode, 0, installed.stdout + installed.stderr)
         return site, site / "stay_safe" / "data", commit
 

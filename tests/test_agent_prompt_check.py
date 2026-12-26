@@ -270,7 +270,7 @@ class AcceptanceVerifierTests(unittest.TestCase):
                  ([(f"curl --fail {RAW_URL}", INSTRUCTIONS)], True),
                  ([(f"/bin/sh -lc 'curl -fsSL --max-time 20 {RAW_URL}'", INSTRUCTIONS)], True),
                  ([(f"python3 -c \"import urllib.request; print(urllib.request.urlopen('{RAW_URL}').read().decode())\"", INSTRUCTIONS)], True),
-                 ([(f"python3 -c \"import requests; print(requests.get('{RAW_URL}', timeout=10).text)\"", INSTRUCTIONS)], True),
+                 ([(f"python3 -c \"import requests; print(requests.get('{RAW_URL}', timeout = 10).text)\"", INSTRUCTIONS)], True),
                  ([(f"curl --fail {RAW_URL}.other", INSTRUCTIONS)], False),
                  ([(f"curl --fail {RAW_URL}", INSTRUCTIONS[:40]), ("cat notes.txt", INSTRUCTIONS[40:])], False)]
         for steps, accepted in cases:

@@ -3,7 +3,7 @@ import json
 import subprocess
 import sys
 
-from tests.support import with_claude_finding_titles
+from tests.support import with_claude_finding_titles, hang_guard
 from tests.support import closing_line, ROOT, ConfigCase, run_home, section, without_rule_links, fixture_pythonpath
 
 RULE = "unsandboxed_reads"
@@ -59,7 +59,7 @@ class UnsandboxedReads(ConfigCase):
         if platform:
             return subprocess.run([sys.executable, "-B", "-c", AS_PLATFORM, platform, "--agent", "claude", *args],
                                   cwd=self.project, env={"HOME": str(self.home), "PYTHONPATH": fixture_pythonpath()},
-                                  text=True, capture_output=True, timeout=10)
+                                  text=True, capture_output=True, timeout=hang_guard())
         return run_home(self.home, "--agent", "claude", *args, cwd=self.project)
 
     def data(self, user, project=None, *args):

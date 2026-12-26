@@ -3,7 +3,7 @@ import subprocess
 
 from stay_safe.report import render
 from tests.instruction_support import InstructionCase, MARKER
-from tests.support import full_scope, run_home, section, with_claude_finding_titles
+from tests.support import full_scope, run_home, section, with_claude_finding_titles, hang_guard
 
 RULE = "external_instruction_import"
 NOT_CHECKED = "Claude Code not checked"
@@ -53,7 +53,7 @@ class ExternalImports(InstructionCase):
 
     # Why: #487
     def test_git_root_import_is_external_from_a_subfolder(self):
-        subprocess.run(["git", "init", "-q", str(self.project.parent)], check=True, timeout=10)
+        subprocess.run(["git", "init", "-q", str(self.project.parent)], check=True, timeout=hang_guard())
         self.write("../standards.md", "Use short headings.\n")
         self.write("../CLAUDE.md", "@standards.md\n")
         self.scan()

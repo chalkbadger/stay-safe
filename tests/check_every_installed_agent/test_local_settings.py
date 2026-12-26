@@ -5,7 +5,8 @@ import subprocess
 import sys
 import unittest
 
-from tests.support import ConfigCase, closing_line, REPORT, agent_home, copy_checkout, run_home, fixture_pythonpath
+from tests.support import (ConfigCase, closing_line, REPORT, agent_home, copy_checkout, run_home,
+                           fixture_pythonpath, hang_guard)
 
 
 GIT_PATH = os.pathsep.join((os.path.dirname(shutil.which("git")), os.defpath))
@@ -24,7 +25,7 @@ class LocalSettingsTests(ConfigCase):
         subprocess.run(["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", *args],
                        cwd=root, env={"HOME": str(self.home), "PATH": GIT_PATH, "GIT_CONFIG_NOSYSTEM": "1",
                             **{name: os.environ[name] for name in ("GIT_CONFIG_COUNT", "GIT_CONFIG_KEY_0", "GIT_CONFIG_VALUE_0")}},
-                       capture_output=True, check=True, timeout=10)
+                       capture_output=True, check=True, timeout=hang_guard())
 
     def local(self, root):
         folder = root / ".claude"
@@ -111,7 +112,7 @@ with patch.object(sys.stdout, "isatty", return_value=True):
             with self.subTest(args=args):
                 run = subprocess.run([sys.executable, "-B", "-c", script, "--agent", "claude", *args],
                                      cwd=wt, env={"HOME": str(self.home), "PYTHONPATH": fixture_pythonpath(checkout)},
-                                     capture_output=True, text=True, timeout=10)
+                                     capture_output=True, text=True, timeout=hang_guard())
                 self.assertEqual(run.returncode, 2, run.stderr)
                 output = (checkout / REPORT).read_text() if args == ("--save",) else run.stdout
                 self.assertIn("main checkout", output)

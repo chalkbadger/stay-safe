@@ -31,7 +31,7 @@ IMPORT = re.compile(r"""(?<![\w@\\])@((?:\\ |[^\s\\`"'])+)""")
 RECOGNIZED = ("instructions not to push, read `.env` files, edit a folder, delete outside the project or use the "
               "network, instructions to run programs while skipping review, and instructions restricting direct "
               "database changes, as well as instructions to ask before committing, approving a pull request or acting")
-OTHER_INSTRUCTIONS = ("stay-safe read {} for " + RECOGNIZED + ". It didn't check what else {} Claude to do; "
+OTHER_INSTRUCTIONS = ("stay-safe read {} for {}. It didn't check what else {} Claude to do; "
                       "settings, not instructions, decide what Claude Code does without asking.")
 
 NEGATION_WORDS = r"never|don't|dont|do not|must not|mustn't|should not|shouldn't|may not|cannot|can't"

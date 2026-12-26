@@ -4,7 +4,7 @@ import subprocess
 import sys
 
 from tests.project_launch_support import CLAUDE_OPTION, DirectLaunchCase, RULE, SOURCE_MARKER, formatted_scan
-from tests.support import SCAN_TIMEOUT, fixture_pythonpath
+from tests.support import fixture_pythonpath, hang_guard
 
 
 SETTINGS = ".gemini/settings.json"
@@ -229,7 +229,7 @@ sys.exit(main(sys.argv[2:]))
                 result = subprocess.run(
                     [sys.executable, "-B", "-c", guard, outside.name, "--agent", agent, "--format", "json"],
                     cwd=self.project, env={"HOME": str(self.home), "PYTHONPATH": fixture_pythonpath()},
-                    capture_output=True, text=True, timeout=SCAN_TIMEOUT,
+                    capture_output=True, text=True, timeout=hang_guard(),
                 )
                 self.assertEqual(result.returncode, 2, result.stderr)
                 self.assertNotIn(SOURCE_MARKER, result.stdout)
