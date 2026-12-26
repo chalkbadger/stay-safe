@@ -75,3 +75,41 @@ class FileAllows(ConfigCase):
         self.assertIn("Rule 2 in permissions.allow", gaps)
         self.assertIn("Rule 1 in permissions.ask", gaps)
         self.assertNotIn("private-marker", render(report))
+
+    # Why: #1502
+    def test_unknown_write_version_keeps_the_grant_and_names_the_read_deny(self):
+        path = self.settings(allow=["Write"], deny=["Read(~/.ssh/**)"])
+        report = inspect([path])
+        grant, = self.grants(report)
+        self.assertIn("SSH", grant["explanation"])
+        self.assertIn("2.1.228", grant["explanation"])
+        self.assertIn("Rule 1 in permissions.deny", " ".join(report["inspection_gaps"]))
+
+    # Why: #1502
+    def test_supported_paths_keep_only_tool_and_location_in_the_catalog(self):
+        path = self.settings(allow=["Read(~/.ssh/id_ed25519)", "Edit(~/.aws/**)", "Read(**/.env)",
+                                    "Write", "Write(~/.aws/credentials)", "Read(/.env)"])
+        report = inspect([path])
+        self.assertEqual([(item["name"], item["observations"]) for item in report["catalog"]
+                          if item["name"].startswith("permissions.allow.")], [
+            ("permissions.allow.1", ["tool: Read", "SSH"]),
+            ("permissions.allow.2", ["tool: Edit", "AWS"]),
+            ("permissions.allow.3", ["tool: Read", "project .env"]),
+            ("permissions.allow.4", ["tool: Write", "SSH", "AWS", "project .env"]),
+        ])
+        self.assertEqual(report["inspection_gaps"], [
+            "settings-1: Rule 5 in permissions.allow was not checked (Write).",
+            "settings-1: Rule 6 in permissions.allow was not checked (Read).",
+        ])
+        for output in ("markdown", "json", "sarif"):
+            self.assertNotIn("id_ed25519", render(report, output))
+
+    # Why: #1502
+    def test_a_matching_block_removes_only_its_own_grant_from_the_catalog(self):
+        for kind in ("ask", "deny"):
+            with self.subTest(kind=kind):
+                path = self.settings(allow=["Read(~/.ssh/id_rsa)", "Edit(~/.aws/**)", "Read(.env)"],
+                                     **{kind: ["Read(~/.ssh/**)", "Edit(~/.aws/credentials)", "Read(**/.env)"]})
+                report = inspect([path])
+                self.assertEqual([entry["name"] for entry in report["catalog"]
+                                  if entry["name"].startswith("permissions.allow.")], ["permissions.allow.2"])
