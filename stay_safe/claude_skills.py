@@ -111,7 +111,7 @@ def read_skill(folder):
     fd = open_input("SKILL.md", dir_fd=folder)
     try:
         content, _, reason = bounded_descriptor(fd, MAX_BYTES, single_link=True, check_size=True)
-    except (IsADirectoryError, ValueError) as error:
+    except ValueError as error:
         raise OSError() from error
     if reason:
         raise OSError()
