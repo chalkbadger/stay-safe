@@ -136,7 +136,7 @@ class FullAccessProfileTests(ConfigCase):
     # Why: #788
     def test_the_ignored_read_only_mode_does_not_guide_advice_for_another_file(self):
         read_only = 'approval_policy = "on-request"\nsandbox_mode = "read-only"\n'
-        full_access = self.config(read_only.replace('"read-only"', '"danger-full-access"'), "full-access.toml")
+        full_access = self.config(read_only.replace('"read-only"', '"danger-full-access"'), "work.config.toml")
         for profile in (FULL, ""):
             with self.subTest(profile=profile):
                 first = self.config(read_only + profile)

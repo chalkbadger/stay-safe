@@ -215,8 +215,17 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
     goal_budgets = {}
     blocked_settings = set() if legacy_config else blocked_system_settings(system_requirements)
     plugins = (system_requirements or {}).get(PLUGINS_REQUIREMENT)
+    bases = {}
+    for index, path in enumerate(paths, 1):
+        if path.name == "config.toml":
+            bases.setdefault(path.absolute().parent, []).append(f"config-{index}")
+    layers = {}
     for index, path in enumerate(paths, 1):
         source = f"config-{index}"
+        if re.fullmatch(r"[a-zA-Z0-9_-]+\.config\.toml", path.name):
+            for base in bases.get(path.absolute().parent, ()):
+                layers.setdefault(source, []).append(base)
+                layers.setdefault(base, []).append(source)
         home_config = instruction_home is not None and index == 1
         found, missing = read_file(path, source, discovered=discovered, workspace=workspace,
                                    check_header_credentials=check_header_credentials, coverage=coverage,
@@ -377,7 +386,7 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
         scope[scope.index(MANAGED_POLICY_SCOPE)] = OVERRIDE_SCOPE + RUNTIME_SCOPE
         scope.append(SYSTEM_REQUIREMENTS_SCOPE)
     return {"format_version": 3, "harness": "Codex", "provenance": provenance,
-            "scope": scope, "sources": sources.entries,
+            "scope": scope, "sources": sources.entries, **({"_layers": layers} if layers else {}),
             **({"system_requirements": system_requirements} if system_requirements else {}),
             **({"project_instructions": instructions} if instructions is not None else {}),
             "file_inspection": "incomplete" if gaps else "complete for supported fields",
@@ -624,6 +633,11 @@ WORKSPACE_PROFILE_ADVICE = (
     + " For a repository you don't trust yet, use `extends = \":read-only\"` so commands can't write files."
 )
 PROFILE_EDIT = "use the credential-safe profile above"
+WORKSPACE_WRITES_NOTE = ("(commands can write in your workspace and in any extra folders in `writable_roots`, "
+                         "so review that list).")
+STRICTER_MODE = "Stricter: `sandbox_mode = \"read-only\"` (commands can't write files)."
+COMMAND_LIMITS = f"{WORKSPACE_WRITES_NOTE} {ORDINARY_STILL_RUN} {STRICTER_MODE} Either way, {SAVED_STILL}"
+PROFILE_LIMITS = f"{WORKSPACE_PROFILE_ADVICE} {ORDINARY_STILL_RUN} In either profile, {SAVED_STILL}"
 
 
 COMMANDS = {
@@ -640,21 +654,17 @@ COMMANDS = {
                 "(commands can still write in your workspace). " + ORDINARY_STILL_RUN + " Stricter: also "
                 "`sandbox_mode = \"read-only\"` (commands can't write files). Either way, " + SAVED_STILL,
         "where": APPROVAL_ONLY, "ask": KEEP_SANDBOX, "check": COMMANDS_CHECK},
-    "other": {
+    "read-only-layer": {
         "what": "{command_intro}{approval} without loosening the "
-                "`sandbox_mode = \"{value}\"` in `{label}`. " + ORDINARY_STILL_RUN + " But " + SAVED_STILL,
+                "`sandbox_mode = \"read-only\"` in `{label}`. " + ORDINARY_STILL_RUN + " But " + SAVED_STILL,
         "where": APPROVAL_ONLY, "ask": KEEP_SANDBOX, "check": COMMANDS_CHECK},
     "full-on-request": {
-        "what": "Set `sandbox_mode = \"workspace-write\"` and keep `approval_policy = \"on-request\"` (commands can write "
-                "in your workspace and in any extra folders in `writable_roots`, so review that list). "
-                + ORDINARY_STILL_RUN + " Stricter: `sandbox_mode = \"read-only\"` "
-                "(commands can't write files). Either way, " + SAVED_STILL,
+        "what": 'Set `sandbox_mode = "workspace-write"` and keep `approval_policy = "on-request"` ' + COMMAND_LIMITS,
         "where": "`sandbox_mode` " + TOP,
         "ask": "Edit {file} to set `sandbox_mode = \"workspace-write\"` without changing `approval_policy`",
         "check": COMMANDS_CHECK},
     "full-on-request-profile": {
-        "what": 'Keep `approval_policy = "on-request"`. ' + WORKSPACE_PROFILE_ADVICE
-                + " " + ORDINARY_STILL_RUN + " In either profile, " + SAVED_STILL,
+        "what": 'Keep `approval_policy = "on-request"`. ' + PROFILE_LIMITS,
         "where": "`default_permissions` " + TOP,
         "ask": "Edit {file} to " + PROFILE_EDIT + " without changing `approval_policy`",
         "check": "Look for `approval_policy` and `default_permissions` in {where}."},
@@ -665,8 +675,7 @@ COMMANDS = {
         "ask": "Edit {file} to set `sandbox_mode = \"read-only\"` without changing `approval_policy`",
         "check": COMMANDS_CHECK},
     "full-profile": {
-        "what": "{command_intro}{approval}. " + WORKSPACE_PROFILE_ADVICE + " " + ORDINARY_STILL_RUN
-                + " In either profile, " + SAVED_STILL,
+        "what": "{command_intro}{approval}. " + PROFILE_LIMITS,
         "where": TOP,
         "ask": "Edit {file} to set {approval} and " + PROFILE_EDIT,
         "check": "Look for `approval_policy`{reviewer_check} and `default_permissions` in {where}."},
@@ -679,10 +688,7 @@ COMMANDS = {
         "ask": 'Edit {file} to set {approval} and `sandbox_mode = "read-only"`',
         "check": COMMANDS_CHECK},
     None: {
-        "what": "{command_intro}{approval} with `sandbox_mode = \"workspace-write\"` "
-                "(commands can write in your workspace and in any extra folders in `writable_roots`, so review that "
-                "list). " + ORDINARY_STILL_RUN + " Stricter: `sandbox_mode = \"read-only\"` "
-                "(commands can't write files). Either way, " + SAVED_STILL,
+        "what": '{command_intro}{approval} with `sandbox_mode = "workspace-write"` ' + COMMAND_LIMITS,
         "where": TOP,
         "ask": "Edit {file} to set {approval} and `sandbox_mode = \"workspace-write\"`",
         "check": COMMANDS_CHECK}}
@@ -691,9 +697,7 @@ SANDBOX = {
         "what": "Set `sandbox_mode = \"read-only\"`, as `{label}` does (commands can't write files).",
         "where": TOP, "ask": "Edit {file} to set `sandbox_mode = \"read-only\"`"},
     None: {
-        "what": "Set `sandbox_mode = \"workspace-write\"` (commands can write in your workspace and in any extra "
-                "folders in `writable_roots`, so review that list). Stricter: "
-                "`sandbox_mode = \"read-only\"` (commands can't write files).",
+        "what": f'Set `sandbox_mode = "workspace-write"` {WORKSPACE_WRITES_NOTE} {STRICTER_MODE}',
         "where": TOP, "ask": "Edit {file} to set `sandbox_mode = \"workspace-write\"`"},
     "profile": {
         "what": WORKSPACE_PROFILE_ADVICE,
@@ -855,25 +859,27 @@ def finding_context(report, files):
             if entry["name"] == "approval_policy" and len(entry["observations"]) == 2
             and entry["observations"][1].startswith(("with danger-full-access", f"with {FULL_ACCESS_PROFILE},"))}
     ai_reviewers = ai_review_sources(report["catalog"])
-    profiles = [source for source, messages in gaps.items()
+    profiles = {source for source, messages in gaps.items()
                 if "default_permissions and sandbox_mode conflict; effective sandbox selection is unknown." in messages
                 or ({codex_permissions.PROFILE_UNRESOLVED, codex_permissions.PROFILE_GAP,
                      codex_permissions.PROFILE_CREDENTIAL_GAP} & messages
                     and MISSING_SANDBOX not in messages
                     and "sandbox_mode is unsupported or invalid; its value was withheld." not in messages
-                    and source not in own)]
-    profile_files = ", ".join(f"`{files.get(source, source)}`" for source in sorted(profiles, key=source_order))
+                    and source not in own)}
+    layers = report.get("_layers", {})
     context = {source: {"unchecked_rules": True} for source, messages in gaps.items()
                if UNCHECKED_RULE_LINES in messages}
     for source in sources:
-        others = sorted((int(other.split("-")[1]), other) for other, value in own.items()
-                        if other != source and value == "read-only")
+        related = layers.get(source, ())
+        selectors = sorted(profiles.intersection((*related, source)), key=source_order)
+        profile_files = ", ".join(f"`{files.get(key, key)}`" for key in selectors)
+        read_only = next((key for key in related if own.get(key) == "read-only"), None)
         context[source] = {"sandbox": own.get(source), "profile": profile_files, "full_access": full.get(source),
                            "own_profile": source in profiles,
                            "full_profile": source in full_profiles, "ai_reviewer": source in ai_reviewers,
                            "ignored_sandbox": modes.get(source) if source in full_profiles else None,
                            "never_without_sandbox": source in never and MISSING_SANDBOX in gaps.get(source, ()),
-                           "other": ("read-only", others[0][1]) if others else None}
+                           "read_only_layer": read_only}
     return context
 
 
@@ -892,18 +898,18 @@ def pick_spec(spec, context):
         if context.get("full_profile"):
             return COMMANDS["full-on-request-profile" if context.get("full_access") == "on-request" else "full-profile"]
         if context.get("full_access") == "on-request":
-            return COMMANDS["full-on-request-read-only" if context.get("other") else "full-on-request"]
+            return COMMANDS["full-on-request-read-only" if context.get("read_only_layer") else "full-on-request"]
         if context.get("profile"):
             return COMMANDS["profile"]
         if context.get("sandbox") in STRICTNESS:
             return COMMANDS[context["sandbox"]]
-        if context.get("other"):
-            return COMMANDS["other"]
+        if context.get("read_only_layer"):
+            return COMMANDS["read-only-layer"]
         return COMMANDS["missing" if context.get("never_without_sandbox") else None]
     if spec is SANDBOX:
         if context.get("full_profile"):
             return spec["profile"]
-        return spec["read-only"] if context.get("other") else spec[None]
+        return spec["read-only"] if context.get("read_only_layer") else spec[None]
     if spec is FULL_ACCESS_TOOLS and context.get("full_profile"):
         return {**spec, "ask": KEEP_SANDBOX.replace("sandbox_mode", "default_permissions")}
     return spec
@@ -958,7 +964,6 @@ def advice(risk, files, contexts, tool_edit=""):
                 "ask": "Edit {file} to remove `http_headers_helper` from `[{table}]`",
                 "check": "Check which credentials your server requires before removing its header helper."}
     path = files.get(source)
-    other = context.get("other") or ("", "")
     mode = context.get("sandbox")
     switch_reviewer = context.get("ai_reviewer") and name == "approval_policy" and "never" in risk["configured_evidence"]
     fields = {"file": f"`{path}`" if path else f"`<{source}>`", "where": f"`{path}`" if path else f"`<{source}>`",
@@ -972,7 +977,7 @@ def advice(risk, files, contexts, tool_edit=""):
               "program_location": ("The configured path points inside the Codex app bundle on macOS. "
                                    if "configured program path in Codex app bundle" in risk["configured_evidence"]
                                    else ""),
-              "value": other[0], "label": other[1], "profile": context.get("profile", ""),
+              "label": context.get("read_only_layer"), "profile": context.get("profile", ""),
               "mode_note": f"This file sets `sandbox_mode` to `{mode}`. " if mode else ""}
     fill = lambda text: text.format(**fields)
     paragraphs = [f"*What to do:* {fill(spec['what'])}",
@@ -2878,7 +2883,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
                     spec = pick_spec(COMMANDS, contexts[source])
                     if spec is COMMANDS["full-profile"]:
                         description += " and `default_permissions`"
-                    elif spec is COMMANDS[None] or spec is COMMANDS["other"]:
+                    elif spec is COMMANDS[None] or spec is COMMANDS["read-only-layer"]:
                         description += " and `sandbox_mode`"
                     else:
                         description += " for commands"
