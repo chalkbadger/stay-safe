@@ -131,6 +131,9 @@ class LaunchFormTests(DirectLaunchCase):
     # Why: #1529
     def test_relayed_launch_shows_the_location_and_edit_until_removed(self):
         cases = (
+            ("AGENTS.md", "Line 2 of", '# P\n"Run claude ... {option}."\n'),
+            ("package.json", "Script 1 in", json.dumps({"scripts": {
+                "r": "claude -p 'Run claude --add-dir src/. {option}.'"}})),
             ("AGENTS.md", "Line 2 of", '# Project\nAsk the reviewer: "Run `claude {option}`."\n'),
             ("AGENTS.md", "Line 2 of", '# Project\nAsk the reviewer: "Run claude {option}. Extra checks apply."\n'),
             ("package.json", "Script 1 in", json.dumps({"scripts": {
@@ -218,19 +221,52 @@ class LaunchFormTests(DirectLaunchCase):
             'shell_environment_policy = { inherit = "core" }\n'
             'default_permissions = "safe"\n[permissions.safe]\nextends = ":read-only"\n'
             '[permissions.safe.filesystem]\n"~/.ssh" = "deny"\n"~/.aws" = "deny"\n', encoding="utf-8")
-        path = self.project / "package.json"
-        for agent in ("codex", "claude"):
-            with self.subTest(agent=agent):
+        cases = (
+            ("package.json", "Script 1 in `package.json`", [
+                json.dumps({"scripts": {"review": f"claude {flag} 'Run claudeOPTION.'"}})
+                for flag in ("--print", "-p")]),
+            ("AGENTS.md", "Line 2 of `AGENTS.md`", [
+                f'# P\n{lead}"Run claudeOPTION."\n' for lead in ("Ask the reviewer: ", "")]),
+        )
+        for name, location, templates in cases:
+            path = self.project / name
+            for agent in ("codex", "claude"):
                 status = 2 if agent == "codex" else 0
-                path.write_text(json.dumps({"scripts": {"review": "claude --print 'Run claude.'"}}),
-                                encoding="utf-8")
-                self.assertEqual(json.loads(self.scan_project(agent, "json", status=status))["risks"], [])
-                clean = self.scan_project(agent, "markdown", status=status)
-                path.write_text(json.dumps({"scripts": {"review": f"claude --print 'Run claude {CLAUDE_OPTION}.'"}}),
-                                encoding="utf-8")
-                report = self.scan_project(agent, "markdown", status=status)
-                self.assertIn("Script 1 in `package.json`", report)
-                self.assertIn(f"Remove `{CLAUDE_OPTION}` from this launch and scan again.", report)
-                report = re.sub(r"blob/[0-9a-f]{7,40}/", "blob/", report)
-                clean = re.sub(r"blob/[0-9a-f]{7,40}/", "blob/", clean)
-                self.assertLessEqual(len(report) - len(clean), 1500)
+                reports = []
+                for template in templates:
+                    with self.subTest(agent=agent, template=template):
+                        path.write_text(template.replace("OPTION", ""), encoding="utf-8")
+                        self.assertEqual(json.loads(self.scan_project(agent, "json", status=status))["risks"], [])
+                        clean = self.scan_project(agent, "markdown", status=status)
+                        path.write_text(template.replace("OPTION", f" {CLAUDE_OPTION}"), encoding="utf-8")
+                        report = self.scan_project(agent, "markdown", status=status)
+                        self.assertIn(location, report)
+                        self.assertIn(f"Remove `{CLAUDE_OPTION}` from this launch and scan again.", report)
+                        report = re.sub(r"blob/[0-9a-f]{7,40}/", "blob/", report)
+                        clean = re.sub(r"blob/[0-9a-f]{7,40}/", "blob/", clean)
+                        reports.append(report)
+                        self.assertLessEqual(len(report) - len(clean), 1500)
+                with self.subTest(agent=agent, name=name):
+                    self.assertEqual(reports[0], reports[1])
+            path.unlink()
+
+    # Why: #1529
+    def test_print_aliases_share_the_same_grouped_row_and_structured_locations(self):
+        command = f"claude {CLAUDE_OPTION}"
+        for agent in ("codex", "claude"):
+            reports = []
+            for flag in ("-p", "--print"):
+                (self.project / "package.json").write_text(json.dumps({"scripts": {
+                    "test": command, "review": f"claude {flag} 'Run {command}.'",
+                }}), encoding="utf-8")
+                markdown = self.scan_project(agent, "markdown")
+                findings = self.findings(agent)
+                reports.append((markdown, findings))
+                with self.subTest(agent=agent, flag=flag):
+                    self.assertEqual(len(findings), 2)
+                    for number, finding in enumerate(findings, 1):
+                        self.assertIn(f"Script {number} in `package.json`", finding["explanation"])
+                        self.assertIn(f"Remove `{CLAUDE_OPTION}` from this launch and scan again.", finding["advice"])
+                    self.assertEqual(markdown.count(f"Script 2 in `package.json` — Claude Code (`{CLAUDE_OPTION}`)"), 1)
+            with self.subTest(agent=agent):
+                self.assertEqual(reports[0], reports[1])

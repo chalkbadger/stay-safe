@@ -2,7 +2,6 @@ import json
 from pathlib import Path
 import re
 import stat
-from typing import NamedTuple
 
 from .codex import public_name
 from .npm_inputs import NpmInputLimit, NpmReadBudget, installed_manifests, npm_lifecycle
@@ -92,23 +91,13 @@ def flag_options(words, *, literal=False):
                 yield tool, "--permission-mode=bypassPermissions"
 
 
-class RelayedOption(NamedTuple):
-    tool: str
-    flag: str
-
-
-class RelayedLaunch(NamedTuple):
-    position: int
-    tool: str
-    flag: str
+class Handoff(tuple):
+    pass
 
 
 def located_launches(position, matches):
     for match in matches:
-        if isinstance(match, RelayedOption):
-            yield RelayedLaunch(position, *match)
-        else:
-            yield (position, *match)
+        yield type(match)((position, *match))
 
 
 def options(words, *, literal=False):
@@ -122,8 +111,7 @@ def options(words, *, literal=False):
     else:
         return
     if prompt.startswith(("'", '"')) and prompt[-1] == prompt[0]:
-        for match in handoff_launches(prompt[1:-1]):
-            yield match if words[-2] == "-p" else RelayedOption(*match)
+        yield from handoff_launches(prompt[1:-1])
 
 
 def shell_tokens(command):
@@ -167,17 +155,19 @@ def handoff_launches(text):
     quoted = LITERAL.match(command)
     if quoted:
         for words, _ in command_words(literal_text(quoted)):
-            yield from flag_options(words)
+            yield from map(Handoff, flag_options(words))
     else:
         for token in shell_tokens(command):
             if HANDOFF_EXCLUSION.match(command, token.start()):
                 command = command[:token.start()]
                 break
-            if token[0].endswith(".") and token[0] not in {".", ".."} and command[token.end():token.end() + 1].isspace():
+            stem = token[0].rstrip(".")
+            if (stem and stem != token[0] and not stem.endswith(("/", "\\"))
+                    and command[token.end():token.end() + 1].isspace()):
                 command = command[:token.end()]
                 break
         words, _ = next(command_words(command.rstrip().removesuffix(".")))
-        yield from flag_options(words)
+        yield from map(Handoff, flag_options(words))
 
 
 def prose_launches(content):
@@ -197,8 +187,7 @@ def prose_launches(content):
             yield from launches(text)
         if ((start == 0 or (reviewer and start == reviewer.end()))
                 and content[literal.end():].strip() in {"", ".", "!", "?"}):
-            for match in handoff_launches(text):
-                yield RelayedOption(*match) if reviewer else match
+            yield from handoff_launches(text)
 
 
 def shell_reference(words, complete, *, hook=False, literal=False, gemini=False):
@@ -371,7 +360,7 @@ def launch_entries(source, path, found, *, scripts=False, instruction=False, tri
     relayed = set()
     for index, match in enumerate(dict.fromkeys(found), 1):
         number, tool, flag = match
-        if isinstance(match, RelayedLaunch):
+        if isinstance(match, Handoff):
             relayed.add(number)
         locations.setdefault(number, []).append((f"{source}:launch-{index}", tool, flag))
     for index, (number, matches) in enumerate(locations.items()):
