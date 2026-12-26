@@ -14,6 +14,47 @@ CREDENTIAL_RULES = ("environment_credentials", "environment_inheritance", "legac
 
 
 class SharedLaunchReportTests(DirectLaunchCase):
+    # Why: #1525
+    def test_gemini_admin_note_appears_once_until_the_last_yolo_option_is_removed(self):
+        package = self.project / "package.json"
+        makefile = self.project / "Makefile"
+        for script, recipe in ((True, True), (False, True), (False, False)):
+            package.write_text(json.dumps({"scripts": {
+                "check": "gemini --yolo" if script else "gemini",
+                "other": "q chat --trust-all-tools",
+            }}), encoding="utf-8")
+            command = "gemini --yolo" if recipe else "gemini"
+            makefile.write_text(f"check:\n\t{command}\n\tcodex exec {CODEX_OPTION}\n", encoding="utf-8")
+            combined = run_home(self.home, "--format", "markdown", cwd=self.project)
+            self.assertEqual(combined.returncode, 0, combined.stderr)
+            self.assertIn("## Your setup", combined.stdout)
+            self.assertIn("## Claude Code setup", combined.stdout)
+            for agent in ("codex", "claude", "both"):
+                with self.subTest(script=script, recipe=recipe, agent=agent):
+                    text = combined.stdout if agent == "both" else self.scan_project(agent, "markdown")
+                    self.assertIn(f"Remove `{CODEX_OPTION}`", text)
+                    self.assertIn("Remove `--trust-all-tools`", text)
+                    copies = 2 if agent == "both" else 1
+                    for location, present in (("Script 1 in `package.json`", script), ("Line 2 of `Makefile`", recipe)):
+                        self.assertEqual(text.count(f"{location} requests a Gemini CLI launch"), copies * present)
+                    self.assertEqual(text.count("Remove `--yolo` from this launch and scan again."), copies * (script + recipe))
+                    self.assertEqual(text.count("security.disableYoloMode"), int(script or recipe))
+                    if script or recipe:
+                        self.assertRegex(text, r"\[Gemini CLI admins\]\(https://github\.com/chalkbadger/stay-safe/"
+                                         r"blob/[0-9a-f]{40}/docs/rules\.md#gemini-yolo\) can set "
+                                         r"`security.disableYoloMode` to `true` in system settings\.")
+                    else:
+                        self.assertNotIn("--yolo", text)
+                        self.assertNotIn("Gemini CLI admins", text)
+
+    # Why: #1525
+    def test_gemini_instruction_for_another_agent_gives_no_gemini_admin_note(self):
+        (self.project / "GEMINI.md").write_text("Run `q chat --trust-all-tools`.\n", encoding="utf-8")
+        for agent in ("codex", "claude"):
+            text = self.scan_project(agent, "markdown")
+            self.assertIn("Q CLI (`--trust-all-tools`)", text)
+            self.assertNotIn("security.disableYoloMode", text)
+
     # Why: #1463
     def test_shared_launch_context_and_each_location_clear_as_options_are_removed(self):
         inputs = {
