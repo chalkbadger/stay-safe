@@ -23,6 +23,9 @@ class CodexLaunchChanges(DirectLaunchCase):
             html = page.split("<strong>What to change</strong>")[1].split("</ul>")[0]
             for combined, markdown in enumerate((self.scan_project("codex", "markdown"), both.stdout)):
                 with self.subTest(compact=compact, combined=combined):
+                    if not compact:
+                        self.assertIn("The cited assessment describes agent loops whose commands ran outside "
+                                      "the checks of the parent agent.", markdown.split("## Your setup")[0])
                     changes = markdown.split("**What to change**\n\n")[1].split("\n\n")[0]
                     self.assertEqual(changes.count("Remove "), len(expected))
                     for location, option in expected:
