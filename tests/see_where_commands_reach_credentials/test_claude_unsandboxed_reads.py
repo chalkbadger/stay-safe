@@ -583,13 +583,27 @@ class UnsandboxedReads(ConfigCase):
             label, = [line.split("]: ", 1)[0] + "]" for line in links.splitlines() if line.endswith(DOCS + page)]
             self.assertIn(label, row)
 
+    # Why: #1540
     def test_on_macos_and_linux_the_report_leaves_out_the_windows_note(self):
         for case in ("auto", "selected"):
             mac, linux = self.outputs(case, "darwin"), self.outputs(case, "linux")
             for output in ("markdown", "json", "sarif"):
                 with self.subTest(case=case, output=output):
                     self.assertEqual(mac[output].returncode, 2 if case == "auto" else 0, mac[output].stderr)
-                    self.assertEqual(mac[output].stdout, linux[output].stdout)
+                    if case == "auto" and output == "json":
+                        expected = json.loads(linux[output].stdout)
+                        sources = expected["sources"]
+                        names = [item["source"] for item in sources]
+                        shell = names.index("~/.profile") + 1
+                        sources[shell:shell] = [
+                            {"source": "~/.zprofile", "status": "missing"},
+                            {"source": "~/.bash_profile", "status": "missing"},
+                        ]
+                        sources.insert(names.index("managed-mcp.json"),
+                                       {"source": "Claude Code managed preferences", "status": "missing"})
+                        self.assertEqual(json.loads(mac[output].stdout), expected)
+                    else:
+                        self.assertEqual(mac[output].stdout, linux[output].stdout)
                     self.assertIn(SHELL_PATHS, mac[output].stdout)
                     self.assertNotIn("WSL2", mac[output].stdout)
                     if output != "sarif":
