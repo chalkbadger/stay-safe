@@ -20,7 +20,6 @@ def candidate_size(folder, name, sources, label):
     try:
         info = (folder / name).lstat()
     except FileNotFoundError:
-        sources.add(f"{label}: {name}", "missing")
         return None
     except OSError:
         return 0
@@ -28,13 +27,15 @@ def candidate_size(folder, name, sources, label):
         return info.st_size
     if stat.S_ISLNK(info.st_mode):
         return 0
-    sources.skipped(f"{label}: {name}", "Not a regular file.")
+    if sources:
+        sources.skipped(f"{label}: {name}", "Not a regular file.")
     return None
 
 
 def read(folder, name, label, gaps, sources):
     text = read_instruction(name, folder)
-    sources.outcome(f"{label}: {name}", text)
+    if sources:
+        sources.outcome(f"{label}: {name}", text)
     if isinstance(text, Exception):
         gaps.append(INSTRUCTION_UNREAD.format(f"{label}: {name}"))
         return None
@@ -91,22 +92,25 @@ def project_documents(folders, skipped, gaps, sources):
             label = "Repository root"
         else:
             label = "Folder between the repository root and current folder"
+        inventory = sources if index == len(folders) - 1 else None
         name = OVERRIDE
-        size = candidate_size(folder, name, sources, label)
+        size = candidate_size(folder, name, inventory, label)
         if size is None:
             name = DEFAULT
-            size = candidate_size(folder, name, sources, label)
+            size = candidate_size(folder, name, inventory, label)
             if size is None:
                 continue
-        elif candidate_size(folder, DEFAULT, sources, label) is not None:
+        elif candidate_size(folder, DEFAULT, inventory, label) is not None:
             skipped.append(f"{label}: {DEFAULT}")
-            sources.skipped(f"{label}: {DEFAULT}", "AGENTS.override.md takes precedence.")
+            if inventory:
+                inventory.skipped(f"{label}: {DEFAULT}", "AGENTS.override.md takes precedence.")
         remaining = PROJECT_BUDGET - used
         if not remaining or size > remaining:
-            sources.skipped(f"{label}: {name}", "The project instruction budget ran out.")
+            if inventory:
+                inventory.skipped(f"{label}: {name}", "The project instruction budget ran out.")
             gaps.append(budget_gap(label, name))
             break
-        text = read(folder, name, label, gaps, sources)
+        text = read(folder, name, label, gaps, inventory)
         if text is None:
             return []
         size = len(text.encode("utf-8"))

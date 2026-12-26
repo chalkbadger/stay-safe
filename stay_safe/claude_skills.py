@@ -176,7 +176,6 @@ def skill_documents(base, parts, scope, gaps, *, limit=None, root_scope=None, so
                 finally:
                     close_folder(child)
             except FileNotFoundError:
-                sources.add(item, "missing")
                 continue
             except (OSError, UnicodeError) as error:
                 sources.outcome(item, error)

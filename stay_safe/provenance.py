@@ -148,9 +148,13 @@ TOO_LARGE = "The file exceeds the 1 MiB size limit."
 
 class Inventory:
     def __init__(self):
-        self.entries = []
+        self.outcomes = []
         self.paths = set()
         self.counts = {}
+
+    @property
+    def entries(self):
+        return [item for item in self.outcomes if item["status"] != "missing"]
 
     def numbered(self, kind):
         self.counts[kind] = self.counts.get(kind, 0) + 1
@@ -160,7 +164,7 @@ class Inventory:
         entry = {"source": label, "status": status}
         if reason:
             entry["reason"] = reason
-        self.entries.append(entry)
+        self.outcomes.append(entry)
         return entry
 
     def skipped(self, label, reason):
@@ -168,8 +172,8 @@ class Inventory:
 
     def outcome(self, label, result):
         if isinstance(result, FileNotFoundError):
-            self.add(label, "missing")
-        elif isinstance(result, Exception):
+            return
+        if isinstance(result, Exception):
             self.skipped(label, failure(result))
         else:
             self.add(label)

@@ -42,6 +42,15 @@ words, links to the rules and meanings sources, and what the report can't see, w
 link to the [full scope](#full-scope). The JSON report (`--format json`) keeps the catalog, full scope
 and fingerprints in their original form.
 
+In format 3 JSON, each agent’s `sources` lists inputs within the scan’s scope. Each entry has a
+`source` label and a `status` of `read` or `skipped`. A skipped entry gives a `reason`, for example
+when discovery excludes private project settings. Selected files use numbered labels in place
+of paths. A read can still leave settings unchecked. Look in `inspection_gaps` for details,
+including missing selections and failed reads. The inventory omits missing files and parent-folder
+entries. Claude Code’s separate `sources_read` lists the settings and connection sources it read,
+which can include a parent MCP file. Codex discovery [does not read the project’s
+`.codex/config.toml`](https://github.com/chalkbadger/stay-safe/issues/1576).
+
 Codex discovery on macOS and Linux lists the system file's configured requirements under Your setup
 and in the JSON report's `system_requirements` field. See the checks for
 [sandbox and approval limits](../contracts/claims.md#codex-system-sandbox-and-approval-requirements)

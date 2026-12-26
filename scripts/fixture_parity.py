@@ -8,10 +8,6 @@ from stay_safe.claude_report import MANAGED_POLICY_SCOPE, WINDOWS_MANAGED_POLICY
 from stay_safe.report import OVERRIDE_SCOPE, SYSTEM_REQUIREMENTS_SCOPE
 
 
-PROJECT = ("package.json", "Makefile", ".vscode/tasks.json", "GEMINI.md", ".gemini/settings.json")
-GUARD = ("~/.local/share/agent-launch-guard/agent-launch-guard", "~/.bashrc", "~/.zshrc",
-         "~/.profile", "~/.config/fish/conf.d/agent-launch-guard.fish")
-LEGACY = "/etc/codex/managed_config.toml"
 LAUNCHER = "Claude Code launcher version"
 SETTING = "Set `sandbox.enabled`"
 WINDOWS_SETTING = "In WSL2, set `sandbox.enabled`"
@@ -21,48 +17,6 @@ DETAIL = ("With this fix, the sandbox applies `Read` deny rules to commands (Win
 
 class FixtureMismatch(Exception):
     pass
-
-
-def expected_sources(windows, depth):
-    hooks = ["~/.codex/hooks.json", "/etc/codex/hooks.json", "~/.codex/environments.toml"]
-    codex = [*hooks, LEGACY] if windows else ["/etc/codex/requirements.toml", LEGACY, *hooks]
-    codex += ["~/.codex/config.toml", "~/.codex/rules/default.rules", "Codex home: AGENTS.override.md",
-              "Codex home: AGENTS.md", "Current folder: AGENTS.override.md", "Current folder: AGENTS.md", *PROJECT]
-    parents = ["../" * level for level in range(1, depth + 1)]
-    settings = [".claude/settings.json", ".claude/settings.local.json"]
-    claude = [*settings, ".mcp.json"]
-    claude.extend(parent + ".mcp.json" for parent in parents)
-    claude.extend(parent + name for parent in parents for name in settings)
-    for parent in ["", *parents]:
-        claude.extend(parent + name for name in ("CLAUDE.md", ".claude/CLAUDE.md", "CLAUDE.local.md",
-                                                 "AGENTS.md", ".claude/AGENTS.md"))
-    claude += [*PROJECT, "~/.claude/settings.json", "~/.claude.json", "managed-settings.json"]
-    if windows:
-        claude += ["HKLM managed settings", "HKCU managed settings"]
-    else:
-        codex.extend(GUARD)
-        claude += ["managed-mcp.json", LAUNCHER, *GUARD]
-    return codex, claude
-
-
-def expected_entry(name):
-    if name == LAUNCHER:
-        return {"source": name, "status": "skipped", "reason": "Could not identify a native launcher version."}
-    status = "read" if name in ("~/.codex/config.toml", "~/.claude/settings.json") else "missing"
-    return {"source": name, "status": status}
-
-
-def align_sources(reports, windows, depths):
-    expected = expected_sources(windows, depths[windows])
-    other = expected_sources(not windows, depths[not windows])
-    for agent, report, names, counterpart in zip(("Codex", "Claude Code"), reports, expected, other):
-        if report["sources"] != [expected_entry(name) for name in names]:
-            raise FixtureMismatch(f"{agent} source inventory differs")
-        entries = {entry["source"]: entry for entry in report["sources"]}
-        for name in counterpart:
-            if name not in entries:
-                entries[name] = expected_entry(name)
-        report["sources"] = [entries[name] for name in sorted(entries)]
 
 
 def section(text, heading):
@@ -99,9 +53,16 @@ def markdown_report(text, windows):
     return text
 
 
-def json_report(data, windows, depths):
+def json_report(data, windows):
     codex, claude = data["reports"]
-    align_sources(data["reports"], windows, depths)
+    if codex["sources"] != [{"source": "~/.codex/config.toml", "status": "read"}]:
+        raise FixtureMismatch("Codex source inventory differs")
+    if not windows:
+        launcher = {"source": LAUNCHER, "status": "skipped", "reason": "Could not identify a native launcher version."}
+        if not claude["sources"] or claude["sources"].pop() != launcher:
+            raise FixtureMismatch("Claude Code source inventory differs")
+    if claude["sources"] != [{"source": "~/.claude/settings.json", "status": "read"}]:
+        raise FixtureMismatch("Claude Code source inventory differs")
     if not windows and claude.pop("launcher_version_note") != LAUNCHER_NOTE:
         raise FixtureMismatch("launcher note differs")
     codex.pop("system_requirements", None)
@@ -119,26 +80,9 @@ def json_report(data, windows, depths):
     return json.dumps(data, indent=2) + "\n"
 
 
-def captured_depth(folder):
-    value = (folder / "depth.txt").read_text(encoding="ascii")
-    if not re.fullmatch("[1-9][0-9]*", value):
-        raise FixtureMismatch("invalid project depth")
-    depth = int(value)
-    if depth * depth > (folder / "fixture.json").stat().st_size:
-        raise FixtureMismatch("invalid project depth")
-    return depth
-
-
 def main():
     failed = False
     folders = {platform: Path("reports") / f"fixture-{platform}" for platform in ("linux", "windows")}
-    depths = {}
-    for platform, folder in folders.items():
-        try:
-            depths[platform == "windows"] = captured_depth(folder)
-        except (OSError, ValueError, FixtureMismatch):
-            print(f"Invalid {platform} project depth", file=sys.stderr)
-            failed = True
     for platform, folder in folders.items():
         for extension in ("md", "json"):
             try:
@@ -147,9 +91,7 @@ def main():
                 if extension == "md":
                     result = markdown_report(text, windows)
                 else:
-                    if len(depths) != 2:
-                        continue
-                    result = json_report(json.loads(text), windows, depths)
+                    result = json_report(json.loads(text), windows)
                 Path(f"{platform}.{extension}").write_text(result, encoding="utf-8")
             except FixtureMismatch as error:
                 print(f"{platform} fixture.{extension}: {error}", file=sys.stderr)
