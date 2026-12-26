@@ -126,3 +126,29 @@ class ManagedSourceTests(ManagedSettingsCase):
         self.assertIn({"source": "managed-mcp.json", "status": "skipped",
                        "reason": "Only file metadata was checked."}, rows)
         self.assertNotIn("private-", json.dumps(rows))
+
+    # Why: #1540
+    def test_unreachable_managed_folder_skips_mcp_until_the_folder_can_be_checked(self):
+        real = self.fake_root / "private-real"
+        self.system.rename(real)
+        (real / "managed-mcp.json").write_text("{}", encoding="utf-8")
+        self.system.symlink_to(real, target_is_directory=True)
+
+        def check(code, status, reason=None):
+            run = self.scan()
+            self.assertEqual(run.returncode, code, run.stderr)
+            self.assertNotIn("private-real", run.stdout + run.stderr)
+            rows = json.loads(run.stdout)["sources"]
+            expected = {"source": "managed-mcp.json", "status": status}
+            if reason:
+                expected["reason"] = reason
+            self.assertEqual([item for item in rows if item["source"] == "managed-mcp.json"], [expected])
+
+        check(2, "skipped", "A folder in its path is a symbolic link or is not a directory.")
+        self.system.unlink()
+        real.rename(self.system)
+        check(0, "skipped", "Only file metadata was checked.")
+        (self.system / "managed-mcp.json").unlink()
+        check(0, "missing")
+        self.managed.write_text("invalid", encoding="utf-8")
+        check(2, "missing")

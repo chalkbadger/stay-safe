@@ -170,8 +170,7 @@ def managed_sources(inputs, documents, windows, opened):
     else:
         if sys.platform in claude.MANAGED_PROFILE_PATHS:
             labels["plist"] = "Claude Code managed preferences"
-        if opened or not any(item.source == "file" and item.gap for item in documents):
-            labels[claude.MANAGED_MCP_SOURCE] = "managed-mcp.json"
+        labels[claude.MANAGED_MCP_SOURCE] = "managed-mcp.json"
     number = 0
     for document in documents:
         if document.source == "drop-ins":
@@ -181,6 +180,8 @@ def managed_sources(inputs, documents, windows, opened):
             label = labels.pop(document.source)
         if document.gap:
             inputs.skipped(label, document.gap)
+            if not windows and document.source == "file" and document.path.parent not in opened:
+                inputs.skipped(labels.pop(claude.MANAGED_MCP_SOURCE), document.gap)
         elif document.source == claude.MANAGED_MCP_SOURCE:
             inputs.skipped(label, "Only file metadata was checked.")
         else:

@@ -601,7 +601,7 @@ class UnsandboxedReads(ConfigCase):
                         ]
                         sources.insert(names.index("managed-mcp.json"),
                                        {"source": "Claude Code managed preferences", "status": "missing"})
-                        self.assertEqual(json.loads(mac[output].stdout), expected)
+                        self.assertEqual(mac[output].stdout, json.dumps(expected, ensure_ascii=True, indent=2) + "\n")
                     else:
                         self.assertEqual(mac[output].stdout, linux[output].stdout)
                     self.assertIn(SHELL_PATHS, mac[output].stdout)
