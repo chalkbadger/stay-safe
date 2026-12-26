@@ -184,8 +184,7 @@ class McpAllowRules(ConfigCase):
                 self.assertIn(f", {note}", section(text, "Claude Code setup"))
         _, (risk,), text = self.scan({"allow": ["mcp__github"], "deny": ["mcp__github"]})
         findings = section(text, "Claude Code findings")
-        self.assertIn("Claude Code checks deny and ask rules before allow rules, so this allow rule has no effect "
-                      "while that rule stays.", findings)
+        self.assertIn(OVERRIDDEN, findings)
         self.assertIn("*What to do:* Leave rule 1 in `permissions.deny` to keep these tools blocked. You can remove "
                       "rule 1 from `permissions.allow` without lifting the block.", findings)
         self.assertNotIn(WHY, findings)

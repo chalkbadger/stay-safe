@@ -75,8 +75,18 @@ python3 -m pip install build "setuptools>=77" wheel fastjsonschema==2.21.2 \
 Run `python3 check_tests.py`. It checks test-folder package markers before
 running unittest discovery.
 Run `python3 scripts/report_size.py --base origin/main` to compare report sizes and see text changes on the fixed fixtures.
-Add `--fail-on-repeat-increase` to run the pull request and merge queue check locally.
-It fails when any fixture gains repeated sentences, even when the total falls.
+To run the pull request check locally, use
+
+```bash
+python3 scripts/report_size.py --base origin/main --fail-on-repeat-increase --require-release-note
+```
+
+Both pull requests and merge groups fail when any fixture gains repeated sentences, even when the total falls.
+For pull requests, add a new top-level `- ` bullet describing the change in
+[unreleased notes](release-notes/unreleased.md) when the comparison shows a change in
+Markdown, JSON, SARIF or an exit status. The comparison shows each format's exit status
+and ignores routine source revision changes. Reordering, repeating or respacing an existing
+bullet does not count.
 
 - **Characters** counts the Markdown characters, including formatting, after removing commit hashes from repository link targets.
 - **Findings** counts the findings in the JSON report.

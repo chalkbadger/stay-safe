@@ -9,6 +9,7 @@ from unittest.mock import patch
 from stay_safe.cli import main
 from stay_safe.provenance import GAP as REVISION_GAP
 from stay_safe.report import inspect, render
+from tests.see_every_connection_and_setting.test_plain_gaps import cause_and_effect
 from tests.support import ROOT, SELECTOR_GAP, TABLES_GAP, ConfigCase, full_scope, section, hang_guard
 
 COMMANDS_USER = ('**Codex asks before a command runs outside the sandbox.** `approval_policy` is `"on-request"` and '
@@ -346,8 +347,7 @@ class RuledOutTests(ConfigCase):
                               [{"rule": r, "entry": e, "statement": plain_words(s)} for r, e, s in expected])
 
     def test_two_selected_files_are_called_separate_snapshots_when_one_cannot_be_read(self):
-        snapshots = ("- These files are read as separate snapshots, not combined: Codex may apply several of them "
-                     "together, so a setting in one can change what another allows.")
+        snapshots = "- These files are read as separate snapshots, not combined: "
         readable = self.config('approval_policy = "on-request"\nsandbox_mode = "workspace-write"\n', "a.toml")
         for name, second in (("not valid TOML", self.config('approval_policy = "never"\n[[[\n', "b.toml")),
                              ("a folder", self.root / "folder.toml"),
@@ -356,6 +356,9 @@ class RuledOutTests(ConfigCase):
                 if name == "a folder":
                     second.mkdir()
                 markdown = render(inspect([readable, second]), "markdown")
-                self.assertIn(snapshots, section(markdown, "What this report can't see").splitlines())
+                limits = section(markdown, "What this report can't see").splitlines()
+                effects = [cause_and_effect(line[len(snapshots):]) for line in limits if line.startswith(snapshots)]
+                self.assertEqual(effects, [["Codex may apply several of them together",
+                                            "a setting in one can change what another allows."]])
         markdown = render(inspect([readable]), "markdown")
         self.assertNotIn(snapshots, markdown)
