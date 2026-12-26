@@ -1213,6 +1213,29 @@ def open_input(path, *, dir_fd=None):
     return os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=dir_fd)
 
 
+class MissingInput(FileNotFoundError):
+    pass
+
+
+def bounded_read(path, opener, limit, too_large, *, parse_json=False, hard_link_error=None):
+    try:
+        fd = opener(path)
+    except FileNotFoundError as error:
+        raise MissingInput from error
+    with os.fdopen(fd, "rb") as stream:
+        info = os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode):
+            return None, info, "Not a regular file."
+        if hard_link_error and info.st_nlink > 1:
+            return None, info, hard_link_error
+        content = stream.read(limit + 1)
+    if len(content) > limit:
+        return None, info, too_large
+    if parse_json:
+        content = json.loads(content.decode("utf-8"), parse_constant=invalid_json_constant)
+    return content, info, None
+
+
 REQUIREMENTS_FILE = "/etc/codex/requirements.toml"
 MCP_REQUIREMENT = "mcp_servers"
 MCP_REQUIREMENT_OFF = f"disabled because {REQUIREMENTS_FILE} does not allow it"
@@ -1327,11 +1350,9 @@ def read_system_toml(path, outcome=None):
 
 def system_toml(path):
     try:
-        fd = open_input(path)
-        with os.fdopen(fd, "rb") as stream:
-            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
-                return {}, "Use a regular file."
-            content = stream.read(MAX_BYTES + 1)
+        content, _, reason = bounded_read(path, open_input, MAX_BYTES, inventory.TOO_LARGE)
+        if reason:
+            return {}, reason if reason == inventory.TOO_LARGE else "Use a regular file."
     except FileNotFoundError:
         return None, None
     except OSError as error:
@@ -1340,8 +1361,6 @@ def system_toml(path):
         if error.errno == errno.EISDIR:
             return {}, "Use a regular file."
         return {}, "stay-safe could not read the file."
-    if len(content) > MAX_BYTES:
-        return {}, "The file exceeds the 1 MiB size limit."
     try:
         data = toml.loads(content.decode("utf-8"))
     except (ValueError, RecursionError):
@@ -1459,8 +1478,8 @@ def read_system_requirements(path, outcome=None):
     return requirements, mcp_allowlist, " ".join(gaps) or None
 
 
-def reject_json_constant(value):
-    raise ValueError
+def invalid_json_constant(token):
+    raise ValueError("Invalid JSON number")
 
 
 def read_file(path: Path, source: str, *, discovered=False, workspace=None, check_header_credentials=False,
@@ -1480,8 +1499,8 @@ def read_file(path: Path, source: str, *, discovered=False, workspace=None, chec
                     read_only_catalog=read_only_catalog)
     try:
         try:
-            fd = open_input(path)
-        except FileNotFoundError:
+            data, info, reason = bounded_read(path, open_input, MAX_BYTES, inventory.TOO_LARGE, parse_json=hooks_file)
+        except MissingInput:
             inventory.record(outcome, "missing")
             if not discovered or hooks_file:
                 raise
@@ -1489,24 +1508,15 @@ def read_file(path: Path, source: str, *, discovered=False, workspace=None, chec
                 "No default Codex configuration file was found. Assessed defaults: command environment and ChatGPT Apps.",
             ])
             return reader.read({})
-        with os.fdopen(fd, "rb") as stream:
-            info = os.fstat(stream.fileno())
-            if not stat.S_ISREG(info.st_mode):
-                inventory.record(outcome, "skipped", "Not a regular file.")
-                reader.gap("Input is not a regular file.")
-                return [], sorted(reader.gaps)
-            content = stream.read(MAX_BYTES + 1)
-        if len(content) > MAX_BYTES:
-            inventory.record(outcome, "skipped", inventory.TOO_LARGE)
-            reader.gap("Input exceeds the 1 MiB size limit.")
+        if reason:
+            inventory.record(outcome, "skipped", reason)
+            reader.gap("Input exceeds the 1 MiB size limit." if reason == inventory.TOO_LARGE
+                       else "Input is not a regular file.")
             return [], sorted(reader.gaps)
-        text = content.decode("utf-8")
-        if hooks_file:
-            data = json.loads(text, parse_constant=reject_json_constant)
-            if not isinstance(data, dict):
-                raise ValueError
-        else:
-            data = toml.loads(text)
+        if not hooks_file:
+            data = toml.loads(data.decode("utf-8"))
+        elif not isinstance(data, dict):
+            raise ValueError
     except (OSError, RecursionError, ValueError) as error:
         if not isinstance(error, FileNotFoundError):
             reason = inventory.failure(error) if isinstance(error, (OSError, UnicodeDecodeError)) else (

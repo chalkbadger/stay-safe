@@ -283,33 +283,33 @@ def instruction_launches(text, fence_pattern, list_pattern, *, references=None):
                         (snippet.startswith(("./", "../", "/")) or not any(char.isspace() for char in snippet))):
                     references.append((line_number, snippet, at_project_root))
                 else:
-                    collect_references(snippet, line_number, at_project_root, references)
+                    for _, reference, _ in scan_command(snippet):
+                        if reference is not None:
+                            references.append((line_number, reference, at_project_root))
     if fence is not None and fence[1]:
         yield from fenced_launches(rows, fence[2], fence[3], references)
 
 
-def collect_references(command, line, at_project_root, references):
-    for words, complete in command_words(command):
-        if (reference := shell_reference(words, complete)) is not None:
-            references.append((line, reference, at_project_root))
+def scan_command(command, *, literal=False, hook=False, gemini=False):
+    parts = [(command, True)] if literal else command_words(command)
+    for words, complete in parts:
+        reference = shell_reference(words, complete, literal=literal, hook=hook, gemini=gemini)
+        yield tuple(options(words, literal=literal)), reference, (words, complete)
 
 
 def fenced_launches(rows, first, at_project_root, references):
     for index, command in script_lines("\n".join(rows), []):
-        yield from ((first + index, tool, flag) for tool, flag in launches(command))
-        if references is not None:
-            collect_references(command, first + index, at_project_root, references)
+        for matches, reference, _ in scan_command(command):
+            yield from ((first + index, tool, flag) for tool, flag in matches)
+            if references is not None and reference is not None:
+                references.append((first + index, reference, at_project_root))
 
 
 def hook_command(command, args=None, *, claude=False):
-    if args is not None:
-        words = [command, *args]
-        reference = shell_reference(words, True, hook=claude, literal=True)
-        return list(flag_options(words, literal=True)), [reference] if reference is not None else []
     found, references = [], []
-    for words, complete in command_words(command):
-        found.extend(options(words))
-        reference = shell_reference(words, complete, hook=claude)
+    payload = command if args is None else [command, *args]
+    for matches, reference, _ in scan_command(payload, literal=args is not None, hook=claude):
+        found.extend(matches)
         if reference is not None:
             references.append(reference)
     return found, references
@@ -581,41 +581,49 @@ class ScriptReferences:
         for physical, (root, name, path, triggers, scoped) in self.locations.items():
             gemini = physical in self.gemini
             condition = " " + GEMINI_HOOK_CONDITION if gemini else ""
-            if path in self.npm:
-                found, npm_origins = self.npm.pop(path)
-                combined = dict.fromkeys([*reference_origins(triggers), *npm_origins])
-                hook_sources = tuple(dict.fromkeys(source for source, _ in triggers.values() if source))
-                entries.extend(launch_entries(f"project-{path}", path, found, triggers=combined, npm=not hook_sources,
-                                              hook_sources=hook_sources, kind="shell script" if scoped else None,
-                                              trigger_condition=condition))
-                continue
-            text = self.read(name, root)
-            if isinstance(text, Exception):
-                reason = "The referenced file is missing." if isinstance(text, FileNotFoundError) else UNREAD_FILE
-                if scoped:
-                    reason += f" Referenced from {', '.join(triggers)}."
-                label = "hook script" if all(source for source, _ in triggers.values()) else path
-                gaps.append(PROJECT_UNREAD.format(label, reason))
-                continue
-            found, script_gaps = [], []
-            for number, command in script_lines(text, script_gaps):
-                for words, complete in command_words(command):
-                    found.extend((number, tool, flag) for tool, flag in options(words))
-                    nested = shell_reference(words, complete)
-                    if nested is not None:
-                        reason = f"Line {number} of `{path}` starts another shell script."
-                        label = nested.removeprefix("./")
-                        if gemini and gemini_relative_path(nested) is None:
-                            label = "a withheld shell reference"
-                        gaps.append(PROJECT_UNREAD.format(label, reason))
             hook_sources = tuple(dict.fromkeys(source for source, _ in triggers.values() if source))
-            entries.extend(launch_entries(f"project-{path}", path, found, triggers=reference_origins(triggers),
-                                          hook_sources=hook_sources,
+            origins = reference_origins(triggers)
+            npm = path in self.npm
+            if npm:
+                found, npm_origins = self.npm.pop(path)
+                origins = dict.fromkeys([*origins, *npm_origins])
+            else:
+                label = "hook script" if all(source for source, _ in triggers.values()) else path
+                found = referenced_launches(self.read, name, root, path, gaps, gemini=gemini, label=label,
+                                            scoped_triggers=triggers if scoped else None)
+                if found is None:
+                    continue
+            entries.extend(launch_entries(f"project-{path}", path, found, triggers=origins,
+                                          npm=npm and not hook_sources, hook_sources=hook_sources,
                                           kind="shell script" if scoped else None, trigger_condition=condition))
-            gaps.extend(PROJECT_UNREAD.format(path, reason) for reason in script_gaps)
 
         for path, (found, triggers) in self.npm.items():
             entries.extend(launch_entries(f"project-{path}", path, found, triggers=triggers, npm=True))
+
+
+def referenced_launches(read, name, root, path, gaps, *, npm_prefix=None, gemini=False, label=None, scoped_triggers=None):
+    text = read(name, root)
+    if npm_prefix is not None and isinstance(text, NpmInputLimit):
+        gaps.append(PROJECT_UNREAD.format(path, str(text)))
+        return text
+    if isinstance(text, Exception):
+        reason = "The referenced file is missing." if isinstance(text, FileNotFoundError) else UNREAD_FILE
+        if scoped_triggers:
+            reason += f" Referenced from {', '.join(scoped_triggers)}."
+        gaps.append(PROJECT_UNREAD.format(label or path, reason))
+        return None
+    found, script_gaps = [], []
+    for number, command in script_lines(text, script_gaps):
+        for matches, nested, _ in scan_command(command):
+            found.extend((number, tool, flag) for tool, flag in matches)
+            if nested is not None:
+                reason = f"Line {number} of `{path}` starts another shell script."
+                nested_label = (npm_prefix or "") + nested.removeprefix("./")
+                if gemini and gemini_relative_path(nested) is None:
+                    nested_label = "a withheld shell reference"
+                gaps.append(PROJECT_UNREAD.format(nested_label, reason))
+    gaps.extend(PROJECT_UNREAD.format(path, reason) for reason in script_gaps)
+    return found
 
 
 def npm_referenced_launches(references, root, prefix, read, resolved, gaps):
@@ -636,33 +644,17 @@ def npm_referenced_launches(references, root, prefix, read, resolved, gaps):
         if path in resolved:
             resolved[path][1].update(triggers)
             continue
-        text = read(name, root)
-        if isinstance(text, NpmInputLimit):
-            gaps.append(PROJECT_UNREAD.format(path, str(text)))
+        found = referenced_launches(read, name, root, path, gaps, npm_prefix=prefix)
+        if isinstance(found, NpmInputLimit):
             break
-        if isinstance(text, Exception):
-            reason = "The referenced file is missing." if isinstance(text, FileNotFoundError) else UNREAD_FILE
-            gaps.append(PROJECT_UNREAD.format(path, reason))
-            continue
-        found, script_gaps = [], []
-        for number, command in script_lines(text, script_gaps):
-            for words, complete in command_words(command):
-                found.extend((number, tool, flag) for tool, flag in options(words))
-                nested = shell_reference(words, complete)
-                if nested is not None:
-                    reason = f"Line {number} of `{path}` starts another shell script."
-                    label = prefix + nested.removeprefix("./")
-                    gaps.append(PROJECT_UNREAD.format(label, reason))
-        resolved[path] = found, triggers
-        gaps.extend(PROJECT_UNREAD.format(path, reason) for reason in script_gaps)
+        if found is not None:
+            resolved[path] = found, triggers
 
 
 def launch_commands(commands, path, found, add_reference, unread, *, label, literal=False, known_root=True):
     for number, command in commands:
-        parts = [(command, True)] if literal else command_words(command)
-        for words, complete in parts:
-            found.extend((number, tool, flag) for tool, flag in options(words, literal=literal))
-            reference = shell_reference(words, complete, literal=literal)
+        for matches, reference, _ in scan_command(command, literal=literal):
+            found.extend((number, tool, flag) for tool, flag in matches)
             if reference is not None:
                 location = f"{launch_location(path, number, False)} ({label})"
                 if known_root:
@@ -729,12 +721,10 @@ def npm_launches(root, prefix, read, entries, resolved, gaps):
             if not isinstance(command, str):
                 gaps.append(PROJECT_UNREAD.format(path, f"Line {number}: npm `{event}` should be a string."))
                 continue
-            for words, complete in command_words(command):
-                matches = [(number, tool, flag) for tool, flag in options(words)]
+            for matches, reference, _ in scan_command(command):
                 if matches:
                     positions.setdefault(number, {}).setdefault(event, None)
-                    found.extend(matches)
-                reference = shell_reference(words, complete)
+                    found.extend((number, tool, flag) for tool, flag in matches)
                 if reference is not None:
                     references.append((reference, where))
         positions = {number: f'{launch_location(path, number, False)} (npm '
@@ -797,10 +787,8 @@ def project_launches(root, prefix, read, references=None, sources=None):
         found = []
         for position, command, runner in commands:
             origin = launch_location(path, position, scripts)
-            for words, complete in command_words(command):
-                matches = tuple(options(words))
+            for matches, reference, _ in scan_command(command):
                 found.extend(located_launches(position, matches))
-                reference = shell_reference(words, complete)
                 if reference is not None:
                     references.add(reference, origin, root, prefix)
                 if linkable and runner and (matches or reference is not None):
@@ -899,9 +887,8 @@ def gemini_project_launches(root, prefix, read, entries, gaps, references, sourc
             command_gaps = []
             cwd_known = not prefix
             for _, line in script_lines(command, command_gaps):
-                for words, complete in command_words(line):
-                    found.extend((key, tool, flag) for tool, flag in options(words))
-                    reference = shell_reference(words, complete, gemini=True)
+                for matches, reference, (words, complete) in scan_command(line, gemini=True):
+                    found.extend((key, tool, flag) for tool, flag in matches)
                     if reference is not None:
                         name = gemini_relative_path(reference)
                         if name is None:

@@ -4,6 +4,7 @@ import re
 import stat
 
 from .claude import close_folder, folder_entry_metadata, open_folder
+from .project_launch_sources import JSON_SPACE, json_items
 
 
 NPM_DIRECTORY = "node_modules"
@@ -12,8 +13,6 @@ NPM_NAME = re.compile(r"[A-Za-z0-9_~!()'*-][A-Za-z0-9_.~!()'*-]*")
 NPM_DIRECTORY_LIMIT = 2048
 NPM_FILE_LIMIT = 1024
 NPM_BYTE_LIMIT = 8 * 1024 * 1024
-JSON_SPACE = re.compile(r"[ \t\r\n]*")
-JSON_DECODER = json.JSONDecoder()
 MISSING = "This package is missing package.json."
 
 
@@ -137,20 +136,6 @@ def installed_manifests(root):
         yield NPM_DIRECTORY, "The installed npm package folder should be a readable directory without links."
 
 
-def json_members(text, start):
-    index = JSON_SPACE.match(text, start + 1).end()
-    while text[index] != "}":
-        key, end = JSON_DECODER.raw_decode(text, index)
-        colon = JSON_SPACE.match(text, end).end()
-        value_start = JSON_SPACE.match(text, colon + 1).end()
-        _, end = JSON_DECODER.raw_decode(text, value_start)
-        yield key, index, value_start
-        index = JSON_SPACE.match(text, end).end()
-        if text[index] == "}":
-            break
-        index = JSON_SPACE.match(text, index + 1).end()
-
-
 def npm_lifecycle(text):
     package = json.loads(text)
     if not isinstance(package, dict) or not isinstance(package.get("scripts", {}), dict):
@@ -158,10 +143,10 @@ def npm_lifecycle(text):
     if not package.get("scripts"):
         return ()
     start = JSON_SPACE.match(text).end()
-    for key, _, value_start in json_members(text, start):
+    for key, (_, value_start, _) in json_items(text, start):
         if key == "scripts":
             scripts_start = value_start
-    offsets = {key: position for key, position, _ in json_members(text, scripts_start)
+    offsets = {key: position for key, (_, _, position) in json_items(text, scripts_start)
                if key in NPM_LIFECYCLE}
     return [(text.count("\n", 0, position) + 1, key, package["scripts"][key])
             for key, position in sorted(offsets.items(), key=lambda item: item[1])]
