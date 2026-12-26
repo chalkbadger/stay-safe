@@ -577,6 +577,74 @@ class ParentMcpServerTests(ConfigCase):
     def scan(self, folder, *arguments, home=None):
         return run_home(home or self.home, "--agent", "claude", *arguments, cwd=folder)
 
+    # Why: #874
+    def test_duplicate_keeps_both_warnings_and_clears_after_a_rename(self):
+        folder = self.work("a")
+        self.write(folder, {"example": STDIO})
+        self.write(folder.parent, {"example": STDIO})
+        shown = self.scan(folder)
+        self.assertEqual((shown.returncode, shown.stderr), (0, ""))
+        for path in (".mcp.json", "../.mcp.json"):
+            self.assertIn(f"The `example` MCP server in `{path}` starts `npx` on your computer.", shown.stdout)
+        self.assertEqual(shown.stdout.count(WITHOUT_ASKING), 1)
+        self.assertEqual(shown.stdout.count("  - Duplicate:"), 1)
+        self.assertRegex(shown.stdout, r"- MCP server `example`: .*\n  - Duplicate: `\.mcp\.json` "
+                         r"\(closest\), `\.\./\.mcp\.json`\.")
+        self.assertIn("Claude Code 2.1.348 chose this folder over its parent in a two-file Linux test.", shown.stdout)
+        self.write(folder.parent, {"Example": STDIO})
+        fixed = self.scan(folder)
+        self.assertEqual((fixed.returncode, fixed.stderr), (0, ""))
+        self.assertIn("The `Example` MCP server in `../.mcp.json` starts `npx`", fixed.stdout)
+        self.assertNotIn("Duplicate:", fixed.stdout)
+        self.assertNotIn("2.1.348", fixed.stdout)
+
+    # Why: #874
+    def test_duplicate_notes_share_the_test_result_and_keep_private_names_hidden(self):
+        folder = self.work("a")
+        self.write(folder, {"private one": HTTP, "example": HTTP, "shared secret": HTTP})
+        self.write(folder.parent, {"private two": HTTP, "shared secret": HTTP, "example": HTTP})
+        shown = self.scan(folder)
+        self.assertEqual((shown.returncode, shown.stderr), (0, ""))
+        self.assertNotIn("shared secret", shown.stdout)
+        self.assertEqual(shown.stdout.count("  - Duplicate:"), 2)
+        self.assertRegex(shown.stdout, r"MCP server 3 \(name withheld\): .*\n  - Duplicate: `\.mcp\.json` "
+                         r"\(closest\), `\.\./\.mcp\.json` \(server 2\)\.")
+        self.assertRegex(shown.stdout, r"MCP server `example`: .*\n  - Duplicate: `\.mcp\.json` "
+                         r"\(closest\), `\.\./\.mcp\.json`\.")
+        self.assertEqual(shown.stdout.count("2.1.348"), 1)
+
+    # Why: #874
+    def test_duplicate_here_and_two_levels_up_shows_proximity_with_or_without_the_parent(self):
+        folder = self.work("a")
+        self.write(folder, {"example": HTTP})
+        self.write(folder.parents[1], {"example": HTTP})
+        for parent in (False, True):
+            with self.subTest(parent=parent):
+                middle = ""
+                if parent:
+                    self.write(folder.parent, {"example": HTTP})
+                    middle = "`../.mcp.json`, "
+                shown = self.scan(folder)
+                self.assertEqual((shown.returncode, shown.stderr), (0, ""))
+                notes = [line for line in shown.stdout.splitlines() if "Duplicate:" in line]
+                self.assertEqual(notes, [f"  - Duplicate: `.mcp.json` (closest), {middle}`../../.mcp.json`."])
+                self.assertNotIn("2.1.348", shown.stdout)
+
+    # Why: #874
+    def test_duplicate_ancestors_show_proximity_and_keep_the_gap_between_them(self):
+        folder = self.work("a", "b", "c")
+        self.write(folder.parent, {"example": HTTP})
+        (folder.parents[1] / ".mcp.json").write_text("{", encoding="utf-8")
+        self.write(folder.parents[2], {"example": STDIO})
+        self.write(folder.parents[3], {"example": HTTP})
+        shown = self.scan(folder)
+        self.assertEqual(shown.returncode, 2)
+        self.assertIn("../../.mcp.json", section(shown.stdout, "Claude Code not checked"))
+        self.assertEqual(shown.stdout.count("  - Duplicate:"), 1)
+        self.assertIn("  - Duplicate: `../.mcp.json` (closest), `../../../.mcp.json`, `../../../../.mcp.json`.",
+                      shown.stdout)
+        self.assertNotIn("2.1.348", shown.stdout)
+
     def test_a_parent_mcp_json_one_and_three_levels_up_is_listed_by_relative_path_in_every_format(self):
         folder = self.work("a", "b")
         self.write(folder.parent, {"near": STDIO})
