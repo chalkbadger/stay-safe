@@ -53,9 +53,9 @@ def finding_target(number):
     return heading_id(f"{HARNESS} finding {number}")
 
 
-def finding_links(numbers):
+def finding_links(numbers, single="finding"):
     if len(numbers) == 1:
-        return f"[finding {numbers[0]}](#{finding_target(numbers[0])})"
+        return f"[{single} {numbers[0]}](#{finding_target(numbers[0])})"
     return "findings " + series([f"[{number}](#{finding_target(number)})" for number in numbers], " and ")
 
 
@@ -159,7 +159,7 @@ def changes_markdown(report, risks, files, conditions, compact_launches, shared_
     if steps:
         lines.append("")
     if remaining:
-        lines += [f"See {finding_links(remaining)}.", ""]
+        lines += [f"See {finding_links(remaining, 'the fix in finding')}.", ""]
     return lines, references
 
 

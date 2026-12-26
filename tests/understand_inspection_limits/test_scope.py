@@ -168,7 +168,8 @@ class ScopeTests(ConfigCase):
                             self.assertIn("regular UTF-8 file of at most 1 MiB", gap)
                             self.assertIn("without a symbolic link", gap)
                             self.assertIn("*What to do:* Read this instruction file yourself.", gap)
-                    for kind in ("instructions not to push", "instructions to run programs while skipping review",
+                    for kind in ("instructions not to push", "edit a folder, delete outside the project or use the network",
+                                 "instructions to run programs while skipping review", "instructions to ask before committing",
                                  "instructions restricting direct database changes", "approving a pull request or acting"):
                         self.assertEqual(text.count(kind), 1, kind)
 

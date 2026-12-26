@@ -826,7 +826,7 @@ def gap(text, files, entries, gaps, mode_edits=None, *, first_unread=None, share
         step = message.removeprefix(claude.NULL_PROXY_PORT_GAP).strip()
         lead = f"**{claude.NULL_PROXY_PORT_GAP}**"
         if number := (load_notes or {}).get(source):
-            lead = f"**Not checked: the proxy port.** See [finding {number}](#{finding_target(number)}) about loading this file."
+            lead = f"**Not checked: proxy port settings.** See [finding {number}](#{finding_target(number)}) about loading this file."
         lead_step = lead, re.sub(r"sandbox\.network\.\w+", r"`\g<0>`", step)
     elif message == FLAG_GAP and (winner := flag_winner(source, entries)):
         lead_step = (f"**Not checked: `disableAllHooks`.** It isn't `true` or `false` in this file. "

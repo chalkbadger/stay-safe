@@ -164,20 +164,23 @@ class ClaudeNullProxyPortTests(ConfigCase):
 
     # Why: #1497
     def test_the_proxy_port_gap_links_the_single_file_load_warning(self):
-        path = self.config(json.dumps({
-            "permissions": {"defaultMode": "default", "disableBypassPermissionsMode": "disable"},
-            "sandbox": {"network": {"httpProxyPort": None}},
-            "hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "unused-example"}]}]},
-        }), "project.json")
-        run = self.scan("--config", str(path))
-        self.assertEqual(run.returncode, 2)
-        warning = "Claude Code may not load this settings file."
-        self.assertIn(warning, section(run.stdout, "Claude Code findings"))
-        gaps = section(run.stdout, "Claude Code not checked")
-        self.assertEqual(run.stdout.count(warning), 1)
-        link = re.search(r"\[finding (\d+)\]\(#claude-code-finding-\1\) about loading this file", gaps)
-        self.assertIsNotNone(link)
-        self.assertIn("**Not checked: the proxy port.** See " + link[0], gaps)
-        detail = section(run.stdout, "Claude Code findings").split(f"### Claude Code finding {link[1]}\n", 1)[1]
-        self.assertIn(warning, detail.split("\n### ", 1)[0])
-        self.assertIn("Remove `sandbox.network.httpProxyPort`.", gaps)
+        for ports in (PROXY_PORTS[:1], PROXY_PORTS[1:], PROXY_PORTS):
+            with self.subTest(ports=ports):
+                path = self.config(json.dumps({
+                    "permissions": {"defaultMode": "default", "disableBypassPermissionsMode": "disable"},
+                    "sandbox": {"network": dict.fromkeys(ports)},
+                    "hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "unused-example"}]}]},
+                }), "project.json")
+                run = self.scan("--config", str(path))
+                self.assertEqual(run.returncode, 2)
+                warning = "Claude Code may not load this settings file."
+                self.assertIn(warning, section(run.stdout, "Claude Code findings"))
+                gaps = section(run.stdout, "Claude Code not checked")
+                self.assertEqual(run.stdout.count(warning), 1)
+                link = re.search(r"\[finding (\d+)\]\(#claude-code-finding-\1\) about loading this file", gaps)
+                self.assertIsNotNone(link)
+                self.assertIn("**Not checked: proxy port settings.** See " + link[0], gaps)
+                detail = section(run.stdout, "Claude Code findings").split(f"### Claude Code finding {link[1]}\n", 1)[1]
+                self.assertIn(warning, detail.split("\n### ", 1)[0])
+                fields = " and ".join(f"`sandbox.network.{port}`" for port in ports)
+                self.assertIn(f"Remove {fields}.", gaps)

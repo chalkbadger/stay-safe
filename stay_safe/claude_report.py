@@ -1441,7 +1441,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
                 overview[0] = "**Launches**"
             else:
                 change_lines = ["## What to change", "", *overview[2:]]
-                overview = ["Prompt bypass flags.", ""]
+                overview = ["Launches request fewer prompts.", ""]
         lines[after_counts:after_counts] = ["## What Claude can do without asking you", "",
                                             *conditions.opening(files, settings, sandbox_paragraphs,
                                                                 report["catalog"], sandbox_edit_source,
