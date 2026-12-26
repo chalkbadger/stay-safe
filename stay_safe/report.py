@@ -1254,9 +1254,6 @@ GAPS = {
         "**Not shown: a tool name in an allow or deny list.** A name in `enabled_tools` or `disabled_tools` looks "
         "like it could be private, so it's left out of this report.",
         "Review the full list in your config file yourself."),
-    INVALID_TOOL_FILTER: (
-        "**Not checked: tool availability.** MCP server {location} has an invalid tool list.",
-        "Make `enabled_tools` and `disabled_tools` lists of tool names."),
     "An MCP transport is missing, conflicting or invalid.": (
         "**Not checked: how an MCP server connects.** An MCP server needs either a `command` or a `url`; this one "
         "has neither, both, or an invalid one, so stay-safe can't tell how it connects.",
@@ -1751,6 +1748,16 @@ def profile_recipe_link(number):
     return f"[profile in {target}](#{anchor(target)})"
 
 
+FILTER_REPAIR = "Make `enabled_tools` and `disabled_tools` lists of tool names."
+
+
+def filter_location(message):
+    pattern = re.escape(INVALID_TOOL_FILTER).replace(r"\{label\}", r"([\w.-]+|table \d+ \(name withheld\))")
+    match = re.fullmatch(pattern, message)
+    if match:
+        return match[1] if match[1].endswith("(name withheld)") else f"`{match[1]}`"
+
+
 def gap(text, absent, files, contexts=None, profile_findings=None):
     if text.startswith(PROJECT_UNREAD.partition("{}")[0]):
         return f"**Not checked: {text}**"
@@ -1762,6 +1769,9 @@ def gap(text, absent, files, contexts=None, profile_findings=None):
         source, message = None, text
     if source in absent and message in ABSENT:
         lead, step = ABSENT[message]
+    elif location := filter_location(message):
+        lead = f"**Not checked: tool availability.** MCP server {location} has an invalid tool list."
+        step = FILTER_REPAIR
     elif message.startswith(WORKSPACE_HOME):
         positions = message[len(WORKSPACE_HOME):]
         noun, verb = ("entries", "list") if "," in positions else ("entry", "lists")
@@ -1805,26 +1815,23 @@ def gap(text, absent, files, contexts=None, profile_findings=None):
 
 def gap_blocks(gaps, absent, files, contexts, profile_findings):
     filters = {}
-    pattern = re.escape(INVALID_TOOL_FILTER).replace(r"\{label\}", r"([\w.-]+|table \d+ \(name withheld\))")
     for text in gaps:
         source, _, message = text.partition(": ")
-        match = re.fullmatch(pattern, message)
-        if match:
-            label = match[1] if match[1].endswith("(name withheld)") else f"`{match[1]}`"
-            filters[text] = (source, label)
+        if location := filter_location(message):
+            filters[text] = (source, location)
     first = next(iter(filters), None)
     for text in gaps:
         if len(filters) < 2 or text not in filters:
             yield gap(text, absent, files, contexts, profile_findings)
         elif text == first:
-            lines = ["**Not checked: tool availability.** These servers have invalid tool lists."]
+            lines = ["**Not checked: tool availability.** These MCP servers have invalid tool lists."]
             previous = None
             for source, label in filters.values():
                 if source != previous:
                     lines.extend(["", f"*File `{files.get(source, source)}`*", ""])
                     previous = source
-                lines.append(f"- MCP server {label}")
-            yield "\n".join(lines) + f"\n\n*What to do:* {GAPS[INVALID_TOOL_FILTER][1]}"
+                lines.append(f"- {label}")
+            yield "\n".join(lines) + f"\n\n*What to do:* {FILTER_REPAIR}"
 
 
 def gap_file(source, message, files):
