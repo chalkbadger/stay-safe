@@ -58,7 +58,7 @@ from .claude_report_permissions import (
     auto_mode_risks, bash_allowance_advice, confirmation_mode, database_instruction_risks, env_instruction_risks,
     env_messages, ENV_OBSERVED, fallback_risks, flag_bypass_setting, instruction_risks, layered_instruction_risks,
     UNREAD_LAUNCHES,
-    LAYERED_KINDS, mode_omission, NO_ENV_OBSERVED, NO_PUSH_INSTRUCTION, peer_setup, project_reliance,
+    LAYERED_KINDS, startup_default, mode_omission, NO_ENV_OBSERVED, NO_PUSH_INSTRUCTION, peer_setup, project_reliance,
     saved_approval_title, selected_default_risks, SERVERS_BYPASS, SERVERS_UNASKED, SERVERS_UNREAD, subagent_workflow_advice,
 )
 from .claude_report_sandbox import (
@@ -452,12 +452,16 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             gaps[index] += sandbox_mode_change(source, by_id, gaps, discovered_files, project_unread)
     user_settings_location = next((f"`{path}`" for source, path in (discovered_files or {}).items()
                                    if source_scopes.get(source) == "user"), DEFAULT_USER_SETTINGS_LOCATION)
-    mode_risks, discovered_auto, auto_sources, auto_surface = auto_mode_risks(
+    version, launcher_scope, launcher_risks = claude_launcher.inspect() if check_launcher else (None, {}, [])
+    release = claude_launcher.release_key(version) if version else None
+    sandbox_unset = any(gap.endswith(": " + AUTO_APPROVAL_UNSET) for gap in gaps)
+    sandbox_default_noted = version is not None and sandbox_unset
+    mode_risks, discovered_auto, auto_sources, auto_surface, uses_default = auto_mode_risks(
         by_id, gaps, discovered_files, sources_read, source_scopes, project_unread, competing_rules,
-        mode_omissions, user_settings_location)
+        mode_omissions, user_settings_location, release)
     risks += mode_risks
     if recognized_files:
-        mode_note = confirmation_mode(by_id, source_scopes, gaps, discovered_auto, auto_surface)
+        mode_note = confirmation_mode(by_id, source_scopes, gaps, discovered_auto, auto_surface, release)
         risks += instruction_risks(recognized_files, by_id, competing_rules, mode_note)
     risks += socket_risks(by_id, gaps, discovered_files, sources_read, source_scopes)
     risks += allowed_domain_risks(by_id, gaps, discovered_files, sources_read)
@@ -488,8 +492,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                 entry["facts"]["failure_context"] = LOCAL_FAILURE_CONTEXT
     user_sources = [source for source, scope in source_scopes.items() if scope == "user"]
     user_bypass_disabled = discovered and not cloud and bypass_turned_off(by_id, user_sources)
-    version, launcher_scope, launcher_risks = claude_launcher.inspect() if check_launcher else (None, {}, [])
-    sandbox_default_noted = version is not None and any(gap.endswith(": " + AUTO_APPROVAL_UNSET) for gap in gaps)
+    project_bypass = False
     for risk in risks:
         entry = by_id[risk["entry"]]
         risk["configured_evidence"] = list(entry["observations"])
@@ -680,8 +683,15 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         if risk["rule"] == "commands_without_prompts":
             source = entry["source"]
             if source_scopes.get(source) == "project":
-                risk["explanation"] = f"{PROJECT_BYPASS} {WHY[risk['rule']]}"
-                if not local_unread and not managed_mode:
+                project_bypass = True
+                if not release:
+                    limit = PROJECT_BYPASS_VERSION + " Earlier versions could use this file to select bypass."
+                elif release < (2, 1, 257):
+                    limit = "On this release, project and project-local settings can select bypassPermissions."
+                else:
+                    limit = "On this release, project and project-local settings cannot enable bypassPermissions."
+                risk["explanation"] = f"{PROJECT_BYPASS.format(limit)} {WHY[risk['rule']]}"
+                if not local_unread and not managed_mode and (not release or release >= (2, 1, 257)):
                     user = next((key for key, scope in source_scopes.items() if scope == "user"), None)
                     mode = by_id.get(f"{user}:permissions.defaultMode")
                     if mode and mode["observations"][0] not in ("bypassPermissions", "default", "manual"):
@@ -692,10 +702,10 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                 risk["title"] = "Claude can skip permission prompts."
                 risk["_mode"] = "bypassPermissions"
                 risk["_export_notes"] = ("This file selects bypassPermissions.",)
-                risk["explanation"] = (PROJECT_BYPASS_VERSION
+                risk["explanation"] = (("" if release else PROJECT_BYPASS_VERSION)
                                        + sandbox_mode_change(source, by_id, gaps, discovered_files, project_unread,
                                                              sandbox_default_noted=sandbox_default_noted)
-                                       + " " + WHY[risk["rule"]])
+                                       + " " + WHY[risk["rule"]]).strip()
                 reliance = (discovered and not cloud and source_scopes.get(source) == "user"
                             and project_reliance(by_id, gaps, source_scopes, competing_rules, bool(mcp_files),
                                                  project_unread))
@@ -835,14 +845,18 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         offer_edit = not discovered or (
             not any(gap in LOCAL_GAPS for gap in gaps)
             and not any(entry["name"] == "permissions.defaultMode" for entry in entries))
-        entries.extend(mode_omission(source, discovered, explains_auto, offer_edit)
+        entries.extend(mode_omission(source, discovered, explains_auto, offer_edit, release)
                        for source, explains_auto in mode_omissions.items())
     startup_scope, startup_risks, startup_gaps = claude_startup.inspect(discovered)
     risks.extend(startup_risks)
     gaps.extend(startup_gaps)
     launcher_notes = []
-    if version:
-        if (claude_launcher.release_key(version) < claude_launcher.release_key(HOOK_FAILURE_RELEASE)
+    if release:
+        gaps = [gap.removesuffix(MISSING_FILE_MODE) + "Settings file was not found."
+                if gap.endswith(": " + MISSING_FILE_MODE) else gap for gap in gaps]
+        if uses_default:
+            launcher_notes.append(startup_default(release, auto_surface))
+        if (release < claude_launcher.release_key(HOOK_FAILURE_RELEASE)
                 and any(risk["rule"] in ("configured_program", "network_access")
                         and by_id[risk["entry"]]["kind"] == "hook"
                         and recommends_failure_block(by_id[risk["entry"]]["facts"]) for risk in risks)):
@@ -855,12 +869,20 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                 launcher_notes.append(f"{upgrade} Then set the hook to block on failure.")
         if sandbox_default_noted:
             gaps = [gap for gap in gaps if not gap.endswith(": " + AUTO_APPROVAL_UNSET)]
-            if claude_launcher.release_key(version) < (2, 1, 324):
+            if release < (2, 1, 324):
                 effect = "defaults to `true` and automatically approves eligible sandboxed Bash commands"
             else:
                 effect = "defaults to `false` and uses regular permission checks"
             launcher_notes.append(f"With the sandbox enabled, unset `sandbox.autoAllowBashIfSandboxed` {effect} "
                                   f"in `{version}`.")
+    elif check_launcher and (project_bypass or uses_default):
+        mode = "project bypass" if project_bypass else "startup mode"
+        request = f"Check your Claude Code version for {mode}"
+        if sandbox_unset:
+            gaps = [gap.partition("Check your Claude Code version")[0] + request + " and sandboxed Bash approvals."
+                    if gap.endswith(": " + AUTO_APPROVAL_UNSET) else gap for gap in gaps]
+        else:
+            launcher_notes.append(request + ".")
     risks.extend(launcher_risks)
     report_scope = [*(CLOUD_SCOPE if cloud else SCOPE if discovered else SCOPE[1:]), *startup_scope, *launcher_notes]
     report_scope.append("The auto memory check reports the settings it reads and includes the scanner's environment "

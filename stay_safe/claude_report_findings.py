@@ -192,8 +192,8 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
     what = risk["advice"] if "advice" in risk else WHAT[rule, scope(risk)]
     if rule == "commands_without_prompts" and source_scope == "project":
         return (title, lead, FINDINGS[rule]["how"],
-                "*What to do:* Run `claude --version`. If the session uses bypass, change the setting or startup "
-                "flag that selects it for that version. Keep bypass only for work you intend to run unattended "
+                "*What to do:* If the session uses bypass, change the setting or startup flag that selects it. "
+                "Keep bypass only for work you intend to run unattended "
                 "with access you control." + (f"\n\n{what}" if "advice" in risk else ""))
     if risk["entry"].startswith("plugin-") and ":monitors." in risk["entry"]:
         return (title, lead, FINDINGS[rule]["how"], "\n\n".join([
