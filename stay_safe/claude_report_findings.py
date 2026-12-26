@@ -138,6 +138,8 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
     rule = risk["rule"]
     title = risk.get("_title") or risk["title"]
     lead = risk.get("_opening", risk["explanation"])
+    if rule == "file_grant":
+        return title, lead, "", f"*What to do:* {risk['advice']}"
     if rule == CLAUDE_RELEASE_ADVISORY.id:
         return title, lead, "", f"*What to do:* {risk['advice']}"
     if rule == CLAUDE_STARTUP.id:

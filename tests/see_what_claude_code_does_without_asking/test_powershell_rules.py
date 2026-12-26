@@ -15,7 +15,7 @@ ACCEPT = {"crossSessionInbound": "accept"}
 NOTE = "settings-1: permissions.allow contains PowerShell rules; they were read only for the peer-message warning."
 ONLY_POWERSHELL = "commands matching your PowerShell allow rules"
 UNCERTAIN = "settings-1: Could not determine the PowerShell pattern's scope in rule {} of permissions.allow."
-OTHER_TOOLS = "settings-1: permissions.allow contains rules for tools outside reader coverage; they were not evaluated."
+READ_GAP = "settings-1: Rule 2 in permissions.allow was not checked (Read)."
 
 
 class PowerShellRules(ConfigCase):
@@ -93,11 +93,11 @@ class PowerShellRules(ConfigCase):
                 self.assertNotIn("rule 1", risk["advice"])
                 self.assertIn(ONLY_POWERSHELL, risk["explanation"])
 
-    # Why: #699
+    # Why: #699, #1502
     def test_not_checked_note_says_powershell_rules_were_read_only_for_the_peer_warning(self):
         for allow, gaps in ((["PowerShell(private-marker *)"], [NOTE]),
                             (["PowerShell"], [NOTE]),
-                            (["PowerShell(private-marker *)", "Read"], [NOTE, OTHER_TOOLS])):
+                            (["PowerShell(private-marker *)", "Read"], [NOTE, READ_GAP])):
             with self.subTest(allow=allow):
                 report = self.selected({"permissions": {"defaultMode": "default", "allow": allow}})
                 self.assertEqual(report["risks"], [])
