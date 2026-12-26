@@ -125,9 +125,18 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
         self.assertIn("**Network access**\n\n1. [Send hook data over HTTP](#claude-code-finding-1)", markdown)
         self.assertIn("### Claude Code finding 1\n\n**This file's `hooks` setting has an HTTP hook set to send hook data to "
                       "a web address: on `PostToolUse` (matcher group 1, hook 1).**", markdown)
-        self.assertIn(TRUST.format("it").strip(), section(markdown, "Claude Code findings"))
-        self.assertIn("Claude Code sends each matching event's details, such as commands, file paths and prompts, to "
-                      "that address without asking you.", markdown)
+        findings = section(markdown, "Claude Code findings")
+        self.assertIn(TRUST.format("it").strip(), findings)
+        opening = findings.split("### Claude Code finding 1\n\n", 1)[1].split("\n\n", 1)[0]
+        deliveries = [line for line in opening.removesuffix(".").split(". ") if "Claude Code sends" in line]
+        self.assertEqual(len(deliveries), 1, opening)
+        action, _, examples = deliveries[0].partition(", ")
+        examples, _, destination = examples.rpartition(", ")
+        self.assertEqual(action, "Claude Code sends each matching event's details")
+        self.assertTrue(examples.startswith(("such as ", "including ")), examples)
+        payload = examples.removeprefix("such as ").removeprefix("including ")
+        self.assertCountEqual(payload.replace(" and ", ", ").split(", "), ["commands", "file paths", "prompts"])
+        self.assertEqual(destination.removesuffix(" you"), "to that address without asking")
         self.assertIn("*What to do:* Keep the hook if its recipient needs those event details. Remove it to stop this handoff, or set "
                       "`allowedHttpHookUrls` to the addresses you trust.", markdown)
         self.assertIn("*Check:* In `.claude/settings.json`, this hook's `url` is the address it sends to.", markdown)
