@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from tests.codex_requirements import APPROVAL, FEATURE_REQUIREMENTS, LISTS, PLUGINS, PROFILES, SANDBOX, SOURCE
 from tests.codex_requirements import CODEX_SOURCE, MCP, MCP_FILTER_TESTS, MCP_MATCHING, MCP_POLICY, RequirementsCase, SETTINGS
-from tests.support import ROOT, closing_line, section
+from tests.support import ROOT, closing_line, section, hang_guard
 
 MANAGED_DOCS = "https://developers.openai.com/codex/enterprise/managed-configuration"
 REFERENCE = "https://developers.openai.com/codex/config-file/config-reference#requirementstoml"
@@ -276,7 +276,7 @@ class CodexRequirementsLimitsTests(RequirementsCase):
                 "cli.SYSTEM = Path(sys.argv[1])\n"
                 "raise SystemExit(cli.main(['--agent', 'codex', '--format', 'json']))\n")
         run = subprocess.run([sys.executable, "-B", "-c", code, str(self.system)], cwd=self.root,
-                             env={**self.env, "PYTHONPATH": str(ROOT)}, capture_output=True, text=True, timeout=10)
+                             env={**self.env, "PYTHONPATH": str(ROOT)}, capture_output=True, text=True, timeout=hang_guard())
         self.assertEqual(run.returncode, 2, run.stderr)
         self.assertEqual(run.stderr, closing_line(run.stdout))
         gap, = json.loads(run.stdout)["inspection_gaps"]
@@ -366,7 +366,7 @@ class CodexRequirementsLimitsTests(RequirementsCase):
                 "cli.SYSTEM = Path(sys.argv[1])\n"
                 "raise SystemExit(cli.main(['--agent', 'codex', '--format', 'json']))\n")
         run = subprocess.run([sys.executable, "-B", "-c", code, str(self.system)], cwd=self.root,
-                             env={**self.env, "PYTHONPATH": str(ROOT)}, capture_output=True, text=True, timeout=10)
+                             env={**self.env, "PYTHONPATH": str(ROOT)}, capture_output=True, text=True, timeout=hang_guard())
         self.assertEqual(run.returncode, 2, run.stderr)
         self.assertEqual(run.stderr, closing_line(run.stdout))
         self.assertIn(FOLDER_GAP, json.loads(run.stdout)["inspection_gaps"])

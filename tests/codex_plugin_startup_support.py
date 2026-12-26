@@ -5,7 +5,7 @@ import sys
 
 from tests.nothing_in_my_setup_changes.test_chalkbadger_data_access import FETCH_TRAP, FILE
 from tests.see_what_plugins_and_mcp_servers_add.test_codex_mcp_packages import BASE, command_server
-from tests.support import ROOT, ConfigCase, agent_home, fixture_pythonpath
+from tests.support import ROOT, ConfigCase, agent_home, fixture_pythonpath, hang_guard
 
 AGENT_ARGS = ["--agent", "codex", "--fetch-data"]
 PLUGIN = ROOT / "plugins" / "stay-safe-codex"
@@ -75,7 +75,7 @@ class CodexStartupCase(ConfigCase):
     def cli(self):
         return subprocess.run([sys.executable, "-B", "-c", FETCH_TRAP, str(self.fixture), "200",
                                *AGENT_ARGS, "--format", "json"],
-                              cwd=self.root, env=self.env, capture_output=True, text=True, timeout=12)
+                              cwd=self.root, env=self.env, capture_output=True, text=True, timeout=hang_guard(12))
 
     def startup(self, response):
         config = PLUGIN / "hooks" / "hooks.json"
@@ -92,7 +92,7 @@ class CodexStartupCase(ConfigCase):
         script = command[-1].replace("${PLUGIN_ROOT}", str(PLUGIN))
         run = subprocess.run([sys.executable, "-B", "-c", WRAPPER, script, str(self.fixture),
                               str(response), str(self.trace), str(hook["timeout"])], cwd=self.root, env=self.env,
-                             input=self.payload, capture_output=True, text=True, encoding="utf-8", timeout=12)
+                             input=self.payload, capture_output=True, text=True, encoding="utf-8", timeout=hang_guard(12))
         self.assertEqual((run.returncode, run.stderr), (0, ""), run.stderr)
         result = json.loads(run.stdout)
         self.assertEqual(set(result), {"systemMessage"})

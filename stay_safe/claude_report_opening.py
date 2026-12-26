@@ -53,13 +53,10 @@ def finding_target(number):
     return heading_id(f"{HARNESS} finding {number}")
 
 
-def finding_links(numbers, *, capitalized=False):
-    noun = "finding" if len(numbers) == 1 else "findings"
-    if capitalized:
-        noun = noun.capitalize()
+def finding_links(numbers, single="finding"):
     if len(numbers) == 1:
-        return f"[{noun} {numbers[0]}](#{finding_target(numbers[0])})"
-    return f"{noun} " + series([f"[{number}](#{finding_target(number)})" for number in numbers], " and ")
+        return f"[{single} {numbers[0]}](#{finding_target(numbers[0])})"
+    return "findings " + series([f"[{number}](#{finding_target(number)})" for number in numbers], " and ")
 
 
 def change_location(source, files):
@@ -162,11 +159,7 @@ def changes_markdown(report, risks, files, conditions, compact_launches, shared_
     if steps:
         lines.append("")
     if remaining:
-        ending = "has its own fix" if len(remaining) == 1 else "each have their own fix"
-        if separate and all(risks[number - 1].get("_launch_targets") for number in remaining):
-            lines += [f"See {finding_links(remaining)}.", ""]
-        else:
-            lines += [f"{finding_links(remaining, capitalized=True)} {ending}.", ""]
+        lines += [f"See {finding_links(remaining, 'the fix in finding')}.", ""]
     return lines, references
 
 

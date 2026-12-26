@@ -6,7 +6,7 @@ from stay_safe.report import inspect, markdown
 from tests.see_every_connection_and_setting.test_config import FIXTURE
 from tests.see_what_plugins_and_mcp_servers_add.test_known_server_notice import FORM, NOTE, REPO
 from tests.see_what_plugins_and_mcp_servers_add.test_mcp_published_tests import LINE as MCP_TESTS_NOTICE
-from tests.support import CHATGPT_APPS, FIRST, SECOND, ConfigCase, ROOT, section
+from tests.support import CHATGPT_APPS, FIRST, SECOND, ConfigCase, ROOT, section, hang_guard
 
 AUTO = "tool approval `auto`"
 DEFAULT_AUTO = ("tool approval left at the default, `auto`")
@@ -116,7 +116,7 @@ class YourSetupTests(ConfigCase):
                                                                       'prefix_rule(pattern=["deploy"], decision="allow")\n',
                                                                       "selected.rules"))]
         runs = [subprocess.run([sys.executable, "-B", "-m", "stay_safe", *args, "--format", f], cwd=ROOT, env={},
-                               text=True, capture_output=True, timeout=10) for f in ("json", "markdown")]
+                               text=True, capture_output=True, timeout=hang_guard()) for f in ("json", "markdown")]
         report = json.loads(runs[0].stdout)
         catalog = report["catalog"]
         setup = section(runs[1].stdout, "Your setup").removeprefix(WITHHELD + "\n\n")

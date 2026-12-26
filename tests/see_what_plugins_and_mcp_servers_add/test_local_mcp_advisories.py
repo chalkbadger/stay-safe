@@ -8,7 +8,7 @@ from pathlib import PureWindowsPath
 from unittest.mock import patch
 
 from stay_safe import mcp_advisories
-from tests.support import ROOT, ConfigCase, fixture_pythonpath, with_claude_finding_titles
+from tests.support import ROOT, ConfigCase, fixture_pythonpath, with_claude_finding_titles, hang_guard
 
 OPTION = "--mcp-advisories"
 RULE = "mcp_package_advisory"
@@ -62,7 +62,7 @@ class LocalAdvisoryTests(ConfigCase):
     def scan(self, agent, fmt, *options, status=0):
         run = subprocess.run([sys.executable, "-B", "-m", "stay_safe", "--agent", agent, "--format", fmt, *options],
                              cwd=self.root, env={"HOME": str(self.home), "PYTHONPATH": fixture_pythonpath()},
-                             text=True, capture_output=True, timeout=10)
+                             text=True, capture_output=True, timeout=hang_guard())
         self.assertEqual(run.returncode, status, run.stderr)
         if status:
             self.assertIn("not checked", run.stderr)
@@ -95,7 +95,7 @@ class LocalAdvisoryTests(ConfigCase):
             with self.subTest(path=path):
                 run = subprocess.run([sys.executable, "-B", "-m", "stay_safe", "--agent", "codex",
                                       "--format", "json", OPTION, path], cwd=self.root, env=env,
-                                     capture_output=True, text=True, encoding="utf-8", timeout=15)
+                                     capture_output=True, text=True, encoding="utf-8", timeout=hang_guard(15))
                 self.assertEqual((run.returncode, run.stderr), (0, ""))
                 warning = self.warnings(run.stdout)["sample"]
                 self.assertIn(SOURCES["TEST-2026-001"], warning["explanation"])

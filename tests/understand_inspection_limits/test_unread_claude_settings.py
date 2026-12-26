@@ -4,7 +4,7 @@ import shutil
 import subprocess
 import unittest
 
-from tests.support import ConfigCase, agent_home, closing_line, run_home
+from tests.support import ConfigCase, agent_home, closing_line, run_home, hang_guard
 
 
 @unittest.skipIf(os.name == "nt", "repository local settings use the starting folder on Windows")
@@ -18,16 +18,17 @@ class UnreadClaudeSettingsTests(ConfigCase):
         (project / local).write_text("{}", encoding="utf-8")
         git_env = {"HOME": str(home), "PATH": os.pathsep.join((os.path.dirname(shutil.which("git")), os.defpath)),
                    "GIT_CONFIG_NOSYSTEM": "1"}
-        subprocess.run(["git", "init", "-q"], cwd=project, env=git_env, capture_output=True, check=True, timeout=10)
+        subprocess.run(["git", "init", "-q"], cwd=project, env=git_env, capture_output=True, check=True,
+                       timeout=hang_guard())
         ignore = project / ".gitignore"
         reports = {}
         for state in ("eligible", "tracked", "ignored"):
             if state == "tracked":
                 subprocess.run(["git", "add", "--", local],
-                               cwd=project, env=git_env, capture_output=True, check=True, timeout=10)
+                               cwd=project, env=git_env, capture_output=True, check=True, timeout=hang_guard())
             elif state == "ignored":
                 subprocess.run(["git", "rm", "--cached", "--", local],
-                               cwd=project, env=git_env, capture_output=True, check=True, timeout=10)
+                               cwd=project, env=git_env, capture_output=True, check=True, timeout=hang_guard())
                 ignore.write_text(local + "\n", encoding="utf-8")
             structured = run_home(home, "--agent", "claude", "--format", "json", cwd=project,
                                   GIT_CONFIG_NOSYSTEM="1")

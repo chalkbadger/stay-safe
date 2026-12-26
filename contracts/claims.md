@@ -332,7 +332,7 @@ Tests: [test_claude_sandbox_summary.py](../tests/overview_lists_findings_first/t
 Issue: https://github.com/chalkbadger/stay-safe/issues/1249
 Tests: [tests/group_claude_report_changes/](../tests/group_claude_report_changes/)
 
-- When I scan the auto-mode fixture, the Markdown summary links the sandbox and permission edits in finding order, gives the peer-message setting to change and links the remaining finding separately. `test_grouped_changes.py::test_markdown_groups_fixes_in_finding_order_and_links_the_rest`
+- When I scan the auto-mode fixture, the Markdown summary links the sandbox and permission edits in finding order, gives the peer-message setting to change and closes with a separate link to the fix in the saved approval finding. `test_grouped_changes.py::test_markdown_groups_fixes_in_finding_order_and_links_the_rest`
 - When I scan the auto-mode test settings by discovery or by selecting the file, the findings for rewriting global instructions, pushing, deleting and installing plugins link to their numbered step in place of Change it and Check. `test_grouped_changes.py::test_auto_findings_point_to_their_steps_in_selected_and_discovered_reports`
 - When the sandbox step covers the finding for stopping programs, the finding keeps its instructions for where to edit and check the deny rules. `test_grouped_changes.py::test_auto_findings_point_to_their_steps_in_selected_and_discovered_reports`
 - In my saved page, the global instructions finding links to What to change and names the step after the bypass and sandbox edits. `test_grouped_changes.py::test_saved_finding_links_to_the_numbered_step_after_the_bypass_step`
@@ -347,13 +347,13 @@ Tests: [tests/group_claude_report_changes/](../tests/group_claude_report_changes
 - When no change adds Bash rules, the shared limit stays in the finding. `test_grouped_changes.py::test_bash_note_stays_in_the_first_finding_when_no_change_adds_bash_rules`
 - In the auto-mode fixture, the saved page links the Monitor edit when my Bash hook's matcher omits Monitor. `test_grouped_changes.py::test_saved_page_links_the_bash_hook_matcher_edit_only_when_monitor_is_missing`
 - With two Bash-only hook matcher groups in the auto-mode fixture, the Monitor step names both groups as needing the edit. `test_grouped_changes.py::test_auto_mode_monitor_edit_covers_each_bash_matcher_group`
-- In auto mode, a plugin hook whose Bash matcher omits Monitor keeps its finding on the closing line. `test_grouped_changes.py::test_auto_mode_keeps_the_plugin_hook_with_a_monitor_gap_on_the_closing_line`
-- When my user settings select bypass mode, I see the `permissions.defaultMode` edit first in What to change. With `--config`, I see the finding linked on the closing line. `test_grouped_changes.py::test_bypass_change_comes_first_for_a_known_settings_file`
+- In the auto-mode fixture with a plugin Bash hook that omits Monitor, the closing line links the saved approval and hook findings by number without saying they each have their own fix. `test_grouped_changes.py::test_auto_mode_keeps_the_plugin_hook_with_a_monitor_gap_on_the_closing_line`
+- When my user settings select bypass mode, I see the `permissions.defaultMode` edit first in What to change. With `--config`, the closing line links to the fix in the bypass finding. `test_grouped_changes.py::test_bypass_change_comes_first_for_a_known_settings_file`
 - When my Bash hook continues on failure in bypass mode, What to change gives one `"onFailure": "block"` step with the hook's file, position and finding link, even when I deny `Monitor`. `test_grouped_changes.py::test_what_to_change_names_the_failing_hook_and_links_its_finding_in_bypass_mode`
 - When my Bash hook already blocks on failure or my settings select default mode, What to change leaves out the `onFailure` step. `test_grouped_changes.py::test_what_to_change_names_the_failing_hook_and_links_its_finding_in_bypass_mode`
 - In What to change I can follow a Codex alias to its own repair and reach the shared launch fix when a Gemini instruction is present. `test_grouped_changes.py::test_what_to_change_links_the_codex_alias_and_shared_launch_advice`
 - With Gemini and Claude Code project launches, What to change links to the shared removal advice. `test_grouped_changes.py::test_what_to_change_points_mixed_launches_to_their_shared_fix`
-- With one Gemini launch, What to change links to that finding's own fix. `test_grouped_changes.py::test_what_to_change_points_one_gemini_launch_to_its_own_fix`
+- With one Gemini launch, What to change links to the fix in that finding without saying it has its own fix. `test_grouped_changes.py::test_what_to_change_points_one_gemini_launch_to_its_own_fix`
 
 ## [see_every_connection_and_setting] I see supported settings and saved approvals from my files, with defaults identified.
 Issue: https://github.com/chalkbadger/stay-safe/issues/13
@@ -942,7 +942,7 @@ Tests: [test_claude_null_proxy_ports.py](../tests/understand_inspection_limits/t
 - My user hook finding stays unqualified when only my project settings file may not load. <!-- test_claude_null_proxy_ports.py::test_the_file_load_warning_keeps_and_qualifies_the_inert_hook_finding -->
 - A finding that depends on a settings file with a null proxy port carries the file-loading note until I remove that port. <!-- test_claude_settings_load_dependencies.py::test_combined_report_qualifies_findings_by_their_settings_dependencies_until_repaired -->
 - My Markdown report states the file-loading note once per affected file. <!-- test_claude_settings_load_dependencies.py::test_combined_report_qualifies_findings_by_their_settings_dependencies_until_repaired -->
-- When a finding already explains that a file with a null proxy port may not load, its Not checked item links to that warning and names the key to remove. <!-- test_claude_null_proxy_ports.py::test_the_proxy_port_gap_links_the_single_file_load_warning -->
+- When a finding already explains that a file with a null proxy port may not load, its Not checked item starts with a bold proxy port settings title, links to that warning and names the key or keys to remove. <!-- test_claude_null_proxy_ports.py::test_the_proxy_port_gap_links_the_single_file_load_warning -->
 - The opening leaves sandbox protection conditional while the settings that configure it may not load. <!-- test_claude_settings_load_dependencies.py::test_combined_report_qualifies_findings_by_their_settings_dependencies_until_repaired -->
 - My independent findings stay unqualified. <!-- test_claude_settings_load_dependencies.py::test_combined_report_qualifies_findings_by_their_settings_dependencies_until_repaired -->
 - A default-only sandbox finding stays unqualified. <!-- test_claude_settings_load_dependencies.py::test_default_only_sandbox_warning_stays_unqualified -->
@@ -962,6 +962,8 @@ Tests: [test_scope.py](../tests/understand_inspection_limits/test_scope.py)
 - The full scope guide covers every line the Claude Code JSON scope can report. <!-- test_scope.py::test_the_full_scope_holds_every_claude_code_scope_line -->
 - The Claude Code report describes how it read the files for this scan. The JSON scope and full scope guide describe discovery and selected-file snapshots. <!-- test_scope.py::test_permission_scope_distinguishes_discovery_from_explicit_files -->
 - Discovery lists the instruction files it read in the report. A selected-file report leaves out that note and the discovery description. <!-- test_scope.py::test_instruction_file_scope_appears_in_claude_discovery_only -->
+- With unreadable project and parent instruction files, I see the kinds of instructions checked once in Markdown, plain text, HTML and JSON, whether or not another instruction file is readable. <!-- test_scope.py::test_unread_instruction_files_share_one_list_with_the_read_files -->
+- In Markdown, each unreadable instruction file in that scan has its own Not checked item telling me to read it myself. <!-- test_scope.py::test_unread_instruction_files_share_one_list_with_the_read_files -->
 
 ### Claude Code native launcher version
 Tests: [test_claude_launcher.py](../tests/understand_inspection_limits/test_claude_launcher.py)

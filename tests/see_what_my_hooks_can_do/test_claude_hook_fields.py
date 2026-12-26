@@ -1,6 +1,6 @@
 import json
 
-from tests.support import ConfigCase, agent_home, run_home
+from tests.support import ConfigCase, agent_home, run_home, hang_guard
 
 SKIPPED = "Claude Code skipped such a hook in our test"
 TESTED = ("In our test, Claude Code skipped a command or HTTP hook with such a value; stay-safe can't tell "
@@ -85,7 +85,7 @@ class ClaudeHookFieldTests(ConfigCase):
 
     # Why: #263
     def test_valid_field_values_give_no_gap(self):
-        hook = self.command(timeout=30, **{"async": False, "asyncRewake": False, "onFailure": "block"})
+        hook = self.command(timeout=hang_guard(30), **{"async": False, "asyncRewake": False, "onFailure": "block"})
         run, report = self.run_hooks("valid", {"PreToolUse": [{"matcher": "Bash", "hooks": [
             hook, {"type": "http", "url": "https://seed.example/x", "timeout": 1.5, "onFailure": "continue"},
             {"type": "mcp_tool", "server": "seed-server", "tool": "seed-tool", "onFailure": "block"}]}]})
