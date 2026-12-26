@@ -2117,6 +2117,7 @@ Tests: [tests/see_project_launches_with_checks_off/](../tests/see_project_launch
 - I can follow an npm test approval to its referenced script's launch row grouped with another launch. `test_allow_links.py::test_script_link_reaches_a_grouped_launch_row`
 - When I remove the launch flag and scan again, the approval warning remains without the launch or its link. `test_allow_links.py::test_launch_edit_removes_link_but_leaves_allowance`
 - A direct checks-off launch in a package script or recipe gives its location and repair. `test_project_scripts.py::test_project_scripts_show_location_and_repair_in_each_format`
+- I can follow an exact npm or Make approval to its grouped launch alias and shared removal advice. `test_allow_links.py::test_approved_aliases_link_to_their_grouped_locations`
 - When a script uses a Gemini CLI or Codex bypass alias, I see its location and the exact option to remove until I apply the edit. `test_launch_aliases.py::test_aliases_show_the_location_and_exact_repair_until_removed`
 - When a Gemini instruction uses two bypass spellings, I see one finding with both edits until I remove them. `test_launch_aliases.py::test_one_instruction_lists_both_edits_and_clears_on_rescan`
 - I see no launch finding for other approval modes or arguments outside the recognized options. `test_launch_aliases.py::test_other_modes_and_non_options_leave_the_launch_check_clear`
