@@ -5,55 +5,34 @@ explains each warning and suggests what to do.
 
 ## What stay-safe reads
 
-Depending on the agent, platform and folder you scan, discovery can read:
+A scan can read these inputs:
 
-- **Codex.** Your `config.toml`, saved approvals in `default.rules`, user and
-  system `hooks.json`, and system policy in `requirements.toml` and
-  `managed_config.toml`. It checks other rules files beside `default.rules`
-  for unbalanced brackets and quotes.
-- **Claude Code.** User and project `settings.json`, user and project entries in
-  `.claude.json`, and `.mcp.json` here and in parent folders. A matching project
-  hook also triggers a check of `.claude/setup.mjs`.
-- **Claude Code policy and plugins.** System `managed-settings.json` and its
-  drop-ins, the computer-wide macOS profile or Windows registry policy,
-  `installed_plugins.json` and enabled plugins’ cached manifests, hooks,
-  monitors, skills and MCP files, including MCP files named in the manifest.
-- **Instructions and skills.** Codex home and project `AGENTS.md` or
-  `AGENTS.override.md`, Claude Code’s `CLAUDE.md`, `CLAUDE.local.md` and
-  `AGENTS.md` here and above, and their imports, which can reach outside the
-  project. Both agents’ project skills and Claude Code user skills use `SKILL.md`.
-- **Project launches.** `GEMINI.md`, `.gemini/settings.json`, `Makefile`,
-  `package.json` in the project and installed packages under `node_modules`,
-  VS Code tasks, local Git configuration, Git and Husky hooks, and referenced shell
-  scripts from projects, plugins and packages. Git worktree pointers and the
-  index help locate the project.
-- **Local setup.** Shell startup files for launcher guard markers, Linux
-  systemd user timers and their services, and macOS LaunchAgents. Session
-  checks can read parent process arguments and a temporary Linux record of
-  Claude Code’s permission mode.
+- **Codex** settings, saved approvals, rules and user and system hooks.
+- **Claude Code** user and project settings, account preferences, local and
+  project MCP settings, and the project setup script.
+- **Managed policies** for both agents, including system files, configuration
+  profiles and Windows registry policy.
+- **Claude Code plugins** including installation records, manifests, hooks,
+  monitors, skills and MCP files.
+- **Agent instructions and skills** in user, project and parent folders,
+  including imports that reach outside the project.
+- **Project launches** in Gemini settings and instructions, Make recipes,
+  project and installed npm package scripts, VS Code tasks, Git and Husky
+  hooks and referenced shell scripts. The scan also reads local Git settings,
+  worktree pointers and the Git index.
+- **Local setup** including shell startup files, scheduled jobs, environment
+  variables, parent process arguments and Claude Code session records.
+- **Files you choose** including selected settings, private local settings,
+  Codex rules, advisory files and warning and badge data.
+- **stay-safe’s own files** including code, revision information, agent notes,
+  incident reports, the MCP catalog and bundled warning and badge data.
 
-Some checks use only presence or metadata. These include checks for private
-Claude Code `settings.local.json`, skipped parent settings, `managed-mcp.json`, legacy Windows
-policy files, trusted paths, missing hook scripts and the launcher guard
-executable. The Claude version check reads the launcher link target.
-Discovery lists plugin program names and looks for Codex profiles, environments,
-user skills, cached plugins and additional system settings and rules.
+Some checks use only file names or metadata, such as whether a hook script
+exists. See the [full scope](report.md#full-scope) for limits and the
+[usage guide](usage.md) for file locations and scan options.
 
-Use `--config` to select Codex settings, `--agent claude --config` for Claude
-Code settings (including private local settings), or
-`--rules` for Codex approvals. Each file is a separate snapshot.
-`--workspace` identifies the project for path comparisons. The scanner uses
-environment variables for paths and session settings. The separate
-`--check-env` check looks for credential variable names.
-
-stay-safe reads its own code, revision records, agent notes, incidents and MCP
-catalog. It checks bundled warning and badge data by default. You can choose
-a file with `--data` or a download with `--fetch-data`. Use `--mcp-advisories`
-to add a local advisory file.
-
-Only some settings are covered. stay-safe does not test live connections or
-effective permissions. The
-[full scope](report.md#full-scope) and [threat model](security.md) explain the limits.
+stay-safe checks configured values. It does not test live connections or
+effective permissions. See the [threat model](security.md).
 
 ## How review works
 

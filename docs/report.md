@@ -10,9 +10,10 @@ When you scan both agents, a summary above the two standalone reports links to e
 
 Each report opens with counts for findings and unchecked items. When stay-safe finds a setting that prevents Codex from loading the file, it counts it under **Problems in your config file** and shows how to fix it. If the file leaves `sandbox_mode` unset, the opening points to the [Codex CLI session status](https://developers.openai.com/codex/cli/slash-commands#inspect-the-session-with-status) for writable folders.
 
-When an agent has numbered findings, **What to change** lists changes in order of the first finding they cover. Follow the finding numbers to the details. The overview uses short links.
+When an agent has numbered findings, **What to change** lists changes in order of the first finding they cover. Follow the finding numbers to the details. The overview uses short links. Each numbered detail starts with its full title.
 
-For project launches, follow the overview link to the locations and repair.
+Project launch details can start with the location instead. Follow the
+overview link to the locations and repair.
 When several locations share a detail number, each location counts as one finding.
 JSON and SARIF list those findings separately.
 
