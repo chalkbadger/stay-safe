@@ -192,3 +192,19 @@ class StartupFlagsTests(unittest.TestCase):
         self.assertIn("A scan with --config checks the selected files. It leaves Claude Code start-up flags unchecked.",
                       report["scope"])
         self.assertEqual(self.findings(run), [])
+
+    # Why: #1511
+    @unittest.skipUnless(sys.platform.startswith("linux") or sys.platform == "darwin", "requires Linux or macOS")
+    def test_removing_the_flag_clears_the_session_section_on_rescan(self):
+        heading = "This session's start-up flags"
+        before = self.scan("--agent", "claude", launch=(OFF,), marker="1")
+        self.assertEqual(before.returncode, 0, before.stderr)
+        self.assertIn(f"Started with `{OFF}`.", section(before.stdout, heading))
+        self.assertIn("0 file findings,", before.stdout)
+        for launch, marker in (((), "1"), ((MODE, "default"), "1"), (None, None)):
+            with self.subTest(launch=launch):
+                after = self.scan("--agent", "claude", launch=launch, marker=marker)
+                self.assertEqual(after.returncode, 0, after.stderr)
+                self.assertNotIn(heading, after.stdout)
+                self.assertNotIn(OFF, after.stdout)
+                self.assertIn("0 findings,", after.stdout)
