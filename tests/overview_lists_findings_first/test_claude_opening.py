@@ -151,7 +151,9 @@ class ClaudeOpeningTests(ConfigCase):
                          [(number, number) for number in numbers])
         self.assertEqual(titles[0][1], READ_LINE)
         for number, title, _ in titles:
-            self.assertEqual(markdown.count(title), 1)
+            self.assertEqual(top.count(title), 1)
+            self.assertTrue(details[2 * int(number)].startswith(f"**{title}**"))
+            self.assertEqual(markdown.count(title), 2)
             self.assertEqual(top.count(f"](#claude-code-finding-{number})"), 1)
         for detail in details[2::2]:
             for text in ("*How it has gone wrong:*", "*What to do:*", "*Rule "):

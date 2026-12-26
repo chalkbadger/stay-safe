@@ -6,12 +6,12 @@ from tests.report_support import OverviewCase
 from tests.support import REPORT, ROOT, agent_home, copy_checkout, run_checkout, section, without_rule_links
 
 APP = '\n[apps.files]\ndefault_tools_approval_mode = "prompt"\n'
-FIX_FIRST = "**Fix first**"
+FIX_FIRST = "**What to change**"
 
 
 class FixFirstTests(OverviewCase):
     # Why: #1174, #1249, #1273, #1383
-    def test_codex_markdown_and_saved_page_put_three_fixes_before_the_full_list(self):
+    def test_codex_markdown_and_saved_page_link_all_fixes_before_the_full_list(self):
         codex = SANDBOX_ONLY.replace('"on-request"', '"never"') + APP
         home = agent_home(self.root, codex=codex)
         checkout = copy_checkout(self.root / "checkout")
@@ -20,31 +20,33 @@ class FixFirstTests(OverviewCase):
         self.assertIn(result.returncode, (0, 2), result.stderr)
         report = result.stdout
         html = (checkout / REPORT).read_text(encoding="utf-8")
-        fixes = [(1, 'sandbox_mode = "workspace-write"'), (3, "destructive_enabled = false"),
-                 (2, 'approval_policy = "on-request"')]
+        fixes = [(1, 'sandbox_mode = "workspace-write"'), (2, 'approval_policy = "on-request"'),
+                 (3, "destructive_enabled = false"), (4, 'approval_policy = "on-request"')]
         rules = ["unrestricted_filesystem", "commands_without_prompts", "destructive_tools", "automatic_tools"]
         _, counts, heading, first, *_ = report.removeprefix("\n").split("\n\n")
         self.assertTrue(counts.startswith("4 findings,"), counts)
         self.assertEqual(heading, FIX_FIRST)
         bullets = first.splitlines()
-        self.assertEqual(len(bullets), 3)
-        opening, summary, rest = html.partition("<p><strong>Fix first</strong></p>")
+        self.assertEqual(len(bullets), 4)
+        opening, summary, rest = html.partition("<p><strong>What to change</strong></p>")
         self.assertTrue(summary)
         self.assertRegex(opening, r"<p>4 findings,")
         html_list = re.match(r"\s*<ul>\n(.*?)\n</ul>", rest, flags=re.S)
         self.assertIsNotNone(html_list)
         html_bullets = html_list[1].splitlines()
-        self.assertEqual(len(html_bullets), 3)
+        self.assertEqual(len(html_bullets), 4)
         targets = Targets(html)
         for bullet, html_bullet, (number, fix) in zip(bullets, html_bullets, fixes):
             target = f"finding-{number}"
             with self.subTest(format="markdown", number=number):
                 self.assertTrue(bullet.startswith(f"- [Finding {number}](#{target}) — "), bullet)
-                self.assertIn(fix, bullet)
+                self.assertNotIn(fix, bullet)
+                self.assertIn(fix, report.split(f"### Finding {number}\n\n")[1].split("\n---")[0])
             with self.subTest(format="saved page", number=number):
                 self.assertTrue(html_bullet.startswith(f'<li><a href="#{target}">Finding {number}</a> — '),
                                 html_bullet)
-                self.assertIn(fix, "".join(Targets(html_bullet).words))
+                self.assertNotIn(fix, "".join(Targets(html_bullet).words))
+                self.assertIn(fix, targets.text[target])
         self.assertEqual(re.findall(r"(?m)^\d+\. \[.*\]\(#finding-(\d+)\)", report), ["1", "2", "3", "4"])
         for number, rule in enumerate(rules, 1):
             target = f"finding-{number}"
@@ -76,8 +78,13 @@ class FixFirstTests(OverviewCase):
     def test_numbered_fixes_keep_configuration_labels(self):
         report = render(self.report(SANDBOX_ONLY, SANDBOX_ONLY), "markdown")
         first = report.partition(f"\n\n{FIX_FIRST}\n\n")[2].split("\n\n", 1)[0]
-        self.assertEqual(re.findall(r"(?m)^- \[Finding (\d+)\]\(#finding-(\d+)\) \(`(config-\d+)`\) — ", first),
-                         [("1", "1", "config-1"), ("2", "2", "config-2"), ("3", "3", "config-1")])
+        self.assertEqual(first.splitlines(), [
+            "- [Finding 1](#finding-1), [Finding 3](#finding-3) (`config-1`) — `sandbox_mode`",
+            "- [Finding 2](#finding-2), [Finding 4](#finding-4) (`config-2`) — `sandbox_mode`",
+        ])
+        self.assertEqual(report.count('Set `sandbox_mode = "workspace-write"`'), 2)
+        for n in (1, 2):
+            self.assertIn(f"[Finding {n + 2}](#finding-{n + 2})", report.split(f"### Finding {n}\n\n")[1].split("---")[0])
 
     # Why: #1174
     def test_markdown_lists_every_fix_when_there_are_one_to_three_findings(self):
@@ -89,7 +96,7 @@ class FixFirstTests(OverviewCase):
             with self.subTest(findings=len(expected)):
                 report = render(self.report(config), "markdown")
                 first = report.partition(f"\n\n{FIX_FIRST}\n\n")[2].split("\n\n", 1)[0]
-                fixes = [int(number) for number in re.findall(r"(?m)^- \[.*?\]\(#finding-(\d+)\)", first)]
+                fixes = [int(number) for number in re.findall(r"\[Finding \d+\]\(#finding-(\d+)\)", first)]
                 self.assertCountEqual(fixes, [number for number, *_ in details(report)])
                 self.assertEqual(fixes, expected)
 
@@ -99,7 +106,7 @@ class FixFirstTests(OverviewCase):
         markdown = render(report, "markdown")
         self.assertEqual(report["risks"], [])
         self.assertNotIn(FIX_FIRST, markdown)
-        self.assertNotIn("<strong>Fix first</strong>", render(report, "html"))
+        self.assertNotIn("<strong>What to change</strong>", render(report, "html"))
 
     # Why: #1174
     def test_every_ranked_rule_has_a_rule_index_entry(self):
@@ -107,3 +114,22 @@ class FixFirstTests(OverviewCase):
         documented = set(re.findall(r"^## ([a-z_]+)$", index, re.M))
         ranked = {rule for tier in FIX_FIRST_ORDER for rule in tier}
         self.assertEqual(ranked - documented, set())
+
+    # Why: #1508
+    def test_shared_sandbox_change_links_to_both_findings_and_clears_them(self):
+        scan = self.report(SANDBOX_ONLY)
+        report = render(scan, "markdown")
+        change = "- [Finding 1](#finding-1), [Finding 2](#finding-2) — `sandbox_mode`"
+        self.assertEqual(report.split(FIX_FIRST + "\n\n")[1].split("\n\n")[0], change)
+        html = render(scan, "html")
+        opening = html.split("<strong>What to change</strong>")[1].split("</ul>")[0]
+        targets = Targets(html)
+        for number, rule in enumerate(("unrestricted_filesystem", "commands_without_prompts"), 1):
+            target = f"finding-{number}"
+            self.assertIn(f'<a href="#{target}">Finding {number}</a>', opening)
+            self.assertEqual(targets.ids.count(target), 1)
+            self.assertIn(f"Rule {rule} · ", targets.text[target])
+        edit, = re.findall(r'Set `(sandbox_mode = "workspace-write")`', report)
+        repaired = self.report(SANDBOX_ONLY.replace('sandbox_mode = "danger-full-access"', edit))
+        self.assertFalse({"unrestricted_filesystem", "commands_without_prompts"} &
+                         {risk["rule"] for risk in repaired["risks"]})

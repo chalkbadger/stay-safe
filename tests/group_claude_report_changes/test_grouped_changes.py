@@ -122,9 +122,9 @@ class GroupedChangesTests(ConfigCase):
                 self.assertIn(f"*Change it:* Edit `permissions.deny` in `{path}`. Keep any existing entries.", detail)
                 self.assertIn(f"*Check:* Review `permissions.ask` and `permissions.deny` in `{path}`, then scan again.", detail)
                 self.assertNotIn("#what-to-change", detail)
-                permission_step = 2 if discovery else 3
+                permission_step = 2
                 for rule, step in (
-                    ("global_instructions_writable", 2),
+                    ("global_instructions_writable", 2 if discovery else 3),
                     ("auto_mode_pushes", permission_step),
                     ("auto_mode_deletes", permission_step),
                     ("auto_mode_plugin_installs", permission_step),
@@ -176,7 +176,7 @@ class GroupedChangesTests(ConfigCase):
         self.assertIn("[What to change step 3](#what-to-change)", detail)
 
     # Why: #1249, #1266, #1273, #1367
-    def test_markdown_groups_fixes_in_priority_order_and_links_the_rest(self):
+    def test_markdown_groups_fixes_in_finding_order_and_links_the_rest(self):
         markdown = self.scan(AUTO).stdout
         summary = self.change_summary(markdown)
         mode = "settings-1:permissions.defaultMode"
@@ -208,9 +208,9 @@ class GroupedChangesTests(ConfigCase):
             ("Set `sandbox.enabled` and `sandbox.failIfUnavailable` to `true` and "
              "`sandbox.allowUnsandboxedCommands` to `false` in `<settings-1>`, and list credential paths such as "
              "`~/.ssh` in `sandbox.filesystem.denyRead`.", [(reads, reads), (processes, processes)], ""),
-            ("Add `Edit(~/.claude/CLAUDE.md)` to `permissions.ask` in your user settings.", [(edit, edit)], ""),
             ("Add `Bash(git push *)`, `Bash(gh pr create *)`, `Bash(gh pr merge *)`, `Bash(gh release create *)`, `Bash(rm *)` and `Bash(claude plugin*)` "
              "to `permissions.ask` in `<settings-1>`.", [(push, push), (delete, delete), (plugins, plugins)], f" {BASH_NOTE}."),
+            ("Add `Edit(~/.claude/CLAUDE.md)` to `permissions.ask` in your user settings.", [(edit, edit)], ""),
             ('Set `autoMode.classifyAllShell` to `true` in your user settings, or set `crossSessionInbound` to `"refuse"` there.',
              [(peers, peers)], ""),
         ])

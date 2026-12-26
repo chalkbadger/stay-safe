@@ -149,14 +149,15 @@ class SharedLaunchReportTests(DirectLaunchCase):
         label = "Finding" if agent == "codex" else "Claude Code finding"
         for name, (_, position, tool, _) in locations.items():
             title = f"{position} `{name}` can start {tool} without permission prompts."
-            link = re.search(rf"(?m)^(\d+)\. \[{re.escape(title)}\]\(#{anchor}-\1\)", markdown)
+            location = f"{position} `{name}`"
+            link = re.search(rf"(?m)^(\d+)\. \[{re.escape(location)}\]\(#{anchor}-\1\)", markdown)
             self.assertIsNotNone(link, title)
             number = link[1]
-            self.assertIn(f"### {label} {number}\n\n", markdown)
+            self.assertIn(f"### {label} {number}\n\n**{title}**", markdown)
             self.assertEqual(markdown.count(title), 1)
             plain_title = title.replace("`", "")
-            self.assertIn(f"{number}. {plain_title}\n", plain)
-            self.assertIn(f"{label} {number}\n\n", plain)
+            self.assertIn(f"{number}. {position} {name}\n", plain)
+            self.assertIn(f"{label} {number}\n\n{plain_title}", plain)
             self.assertEqual(plain.count(plain_title), 1)
 
     def check_credentials_link(self, markdown):

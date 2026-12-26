@@ -104,8 +104,10 @@ class TerminalTests(ConfigCase):
                 self.assertEqual([number for number, _ in opening], details)
                 known = [(number, title) for number, title in opening if title in titles]
                 self.assertEqual(tuple(title for _, title in known), titles)
-                for _, title in opening:
-                    self.assertEqual(output.count(title), 1, title)
+                for number, title in opening:
+                    self.assertEqual(abilities.count(title), 1, title)
+                    self.assertIn(f"Claude Code finding {number}\n\n{title}", output)
+                    self.assertEqual(output.count(title), 2, title)
                 if fixture == "cc-bypass":
                     self.assertIn("This file selects bypassPermissions, where Bash commands run without asking you. "
                                   "Findings 1 and 3 depend on that mode. The Bash sandbox is off.\n\n"

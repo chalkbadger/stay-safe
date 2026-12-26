@@ -49,7 +49,7 @@ class SharedProfileAdviceTests(ConfigCase, ReportRuns):
         args = [arg for path in paths for arg in ('--config', str(path))]
         run = self.run_cli('--agent', 'codex', *args, '--format', 'markdown')
         self.assertEqual((run.returncode, run.stderr), (0, ''))
-        overview = run.stdout.split('**Fix first**\n\n', 1)[1].split('\n\n', 1)[0]
+        overview = run.stdout.split('**What to change**\n\n', 1)[1].split('\n\n', 1)[0]
         findings = items(section(run.stdout, 'Findings'))
 
         for index, path in enumerate(paths, 1):
