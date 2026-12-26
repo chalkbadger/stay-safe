@@ -32,6 +32,10 @@ class PublishedMeaningTests(ConfigCase):
         baseline = [('approval_policy="on-request"', ("approval_policy", "on-request")),
                     ('sandbox_mode="read-only"', ("sandbox_mode", "read-only")),
                     (None, ("shell_environment_policy", "omitted"))]
+        control = inspect([self.config("\n".join(line for line, _ in baseline if line), "control.toml")])
+        self.assertEqual(control["inspection_gaps"], [])
+        for _, row in baseline:
+            self.assertEqual([r["rule"] for r in control["risks"] if r["entry"] == "config-1:" + row[0]], rows[row][1])
         for case in fixtures:
             key = (case["setting"], case["value"])
             with self.subTest(setting=key[0], value=key[1]):
@@ -41,6 +45,11 @@ class PublishedMeaningTests(ConfigCase):
                 with patch.dict(os.environ, {"CODEX_HOME": str(self.root.resolve() / "user-settings")}):
                     report = inspect([self.config(config)], rules_path=rules, workspace=workspace,
                                      check_header_credentials=case.get("check_header_credentials", False))
+                gaps = case.get("gaps", [])
+                rejected = any(gap.startswith("Codex cannot load this configuration") for gap in gaps)
+                if rejected:
+                    self.assertEqual(report["risks"], [])
+
                 catalog = {e["name"]: e["observations"] for e in report["catalog"]}
 
                 def assert_entry(name, row):
@@ -53,8 +62,10 @@ class PublishedMeaningTests(ConfigCase):
                     kept = (line in case["config"].splitlines() if line
                             else "shell_environment_policy" not in case["config"])
                     if kept and row[0] != case["entry"]:
-                        assert_entry(row[0], row)
-                gaps = case.get("gaps", [])
+                        if rejected:
+                            self.assertEqual(catalog.get(row[0]), rows[row][0], row[0])
+                        else:
+                            assert_entry(row[0], row)
                 self.assertEqual(bool(gaps), rows[key][2])
                 self.assertEqual(report["inspection_gaps"],
                                  [text if text.startswith("rules-") else "config-1: " + text for text in gaps])

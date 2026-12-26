@@ -85,7 +85,7 @@ class InlineMcpTests(ConfigCase):
                     "config-1: mcp_servers.good.env contains inline values. Check the entries for credentials."])
 
     # Why: #199
-    def test_rejected_inline_maps_keep_the_other_servers_finding(self):
+    def test_rejected_inline_maps_require_string_tables_before_findings_return(self):
         for field, transport in (("env", STDIO), ("http_headers", HTTP)):
             for malformed in ('"private-value"', '{private_member=12}'):
                 with self.subTest(field=field, malformed=malformed):
@@ -93,6 +93,9 @@ class InlineMcpTests(ConfigCase):
                     report = inspect([self.config(text)])
                     self.assertEqual(report["inspection_gaps"], [
                         f"config-1: Codex cannot load this configuration because mcp_servers.bad.{field} must be a table of strings."])
-                    self.assertEqual([(r["rule"], r["entry"]) for r in report["risks"]],
+                    self.assertEqual(report["risks"], [])
+                    fixed = inspect([self.config(text.replace(malformed, "{}"))])
+                    self.assertEqual(fixed["inspection_gaps"], [])
+                    self.assertEqual([(r["rule"], r["entry"]) for r in fixed["risks"] if "mcp_servers.bad" not in r["entry"]],
                                      [("configured_program", "config-1:mcp_servers.good"),
                                       ("legacy_sandbox_credential_reads", "config-1:sandbox_mode")])

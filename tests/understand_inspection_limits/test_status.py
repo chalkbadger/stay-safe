@@ -252,7 +252,8 @@ class StatusTests(ConfigCase):
         checkout = copy_checkout(self.root / "checkout")
         config = self.config(COMPLETE + 'shell_environment_policy.inherit="none"\nprivate_key="secret-value"\n'
                              '[mcp_servers.demo]\ncommand="fixture-server"\nhttp_headers={A="b"}\n')
-        args = ("--config", str(config), "--format", "json")
+        sibling = self.config(COMPLETE + 'shell_environment_policy.inherit="none"\n', "valid.toml")
+        args = ("--config", str(config), "--config", str(sibling), "--format", "json")
         line = "1 config problem and 1 thing not checked. See inspection_gaps in the report.\n"
         normal = run_checkout(checkout, *args, cwd=self.root)
         self.assertEqual((normal.returncode, normal.stderr), (2, line))

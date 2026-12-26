@@ -35,23 +35,26 @@ class AppReviewerTests(ConfigCase):
                         if fmt == "markdown":
                             problems = section(run.stdout, "Problems in your config file")
                             self.assertIn(f'Your `{label}` value isn\'t `"user"`, `"auto_review"` or `"guardian_subagent"`', problems)
-                            self.assertIn("so Codex can't load this file", problems)
+                            self.assertEqual(problems.count("Codex can't load your config file."), 1)
                             self.assertIn(f'Set `{label} = "user"` to answer requests yourself, or `"auto_review"` for an AI reviewer.',
                                           problems)
                             findings = section(without_rule_links(run.stdout), "Findings")
+                            self.assertIn("## Findings (0)", run.stdout)
+                            self.assertNotIn("Rule `", findings)
+                            corrected = self.config(path.read_text().replace(value, '"user"'), "corrected.toml")
+                            fixed = run_checkout(checkout, "--config", str(corrected), "--format", fmt, cwd=self.root)
+                            self.assertEqual(fixed.returncode, 0)
+                            findings = section(without_rule_links(fixed.stdout), "Findings")
                             for rule in SIBLING_RULES:
                                 self.assertIn(f'Rule `{rule}` · setting `config-1:apps.notes` = `{"; ".join(SIBLING_OBSERVATIONS)}`',
                                               findings)
-                            self.assertNotIn(f'`config-1:apps.{name}`', findings)
                             continue
                         report = json.loads(run.stdout)
                         self.assertEqual(report["inspection_gaps"], ["config-1: " + message])
                         rows = {row["name"]: row["observations"] for row in report["catalog"]}
                         self.assertIn(observation, rows[f"apps.{name}"])
                         self.assertEqual(rows["apps.notes"], SIBLING_OBSERVATIONS)
-                        self.assertEqual({risk["rule"] for risk in report["risks"] if risk["entry"] == "config-1:apps.notes"},
-                                         SIBLING_RULES)
-                        self.assertNotIn(f"config-1:apps.{name}", {risk["entry"] for risk in report["risks"]})
+                        self.assertEqual(report["risks"], [])
 
     # Why: #182
     def test_accepted_app_reviewers_keep_the_same_configured_observations_as_omission(self):
@@ -73,6 +76,8 @@ class AppReviewerTests(ConfigCase):
                     rows = {row["name"]: row["observations"] for row in report["catalog"]}
                     self.assertEqual(rows[f"apps.{name}"], observations)
                     self.assertEqual(rows["apps.notes"], SIBLING_OBSERVATIONS)
+                    self.assertEqual({risk["rule"] for risk in report["risks"] if risk["entry"] == "config-1:apps.notes"},
+                                     SIBLING_RULES)
                     if value is None:
                         baseline = report["risks"]
                         if name == "calendar":

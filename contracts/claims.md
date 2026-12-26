@@ -2602,7 +2602,8 @@ Tests: [test_permission_profile.py](../tests/see_what_the_sandbox_stops/test_per
 ### Network instructions in Codex instruction files
 Tests: [test_codex_instructions.py](../tests/see_what_the_sandbox_stops/test_codex_instructions.py)
 
-- A rule against network use in my repository root gives a finding when the configured sandbox allows shell network access. <!-- test_codex_instructions.py::test_root_instruction_follows_configured_shell_network_access -->
+- A rule against network use in my repository root gives a finding when my loadable config allows shell network access. <!-- test_codex_instructions.py::test_root_instruction_follows_configured_shell_network_access -->
+- When I fix a rejected reviewer, the network instruction warning returns for the configured sandbox. <!-- test_codex_instructions.py::test_network_instruction_warning_returns_when_the_config_load_error_is_fixed -->
 - Turning off the workspace-write network setting clears the finding and keeps the same instruction files listed. <!-- test_codex_instructions.py::test_root_instruction_follows_configured_shell_network_access -->
 - An override takes the place of the instruction file beside it and the report names the file it skipped. <!-- test_codex_instructions.py::test_project_overrides_only_replace_the_file_beside_them -->
 - A rule in my Codex home gives a finding and its file is listed ahead of project instructions. <!-- test_codex_instructions.py::test_home_falls_back_from_blank_override_and_loads_before_project -->
@@ -3576,7 +3577,7 @@ Tests: [test_mcp_environment.py](../tests/see_what_plugins_and_mcp_servers_add/t
 - The same server in two files gets one reminder per table per file. <!-- test_inline_mcp.py::test_each_populated_field_names_its_snapshot_and_server_once -->
 - A disabled server, an empty table, or variables named by reference get no credential reminder. <!-- test_inline_mcp.py::test_only_enabled_compatible_populated_tables_get_the_credentials_advice -->
 - An invalid tool setting gets its own error, with no credential reminder for that server. <!-- test_inline_mcp.py::test_rejected_tool_settings_keep_their_diagnostic_without_credentials_advice -->
-- A wrong-type `env` or `http_headers` gets a gap requiring a table of strings. <!-- test_inline_mcp.py::test_rejected_inline_maps_keep_the_other_servers_finding -->
+- A wrong-type `env` or `http_headers` gets a gap requiring a table of strings. <!-- test_inline_mcp.py::test_rejected_inline_maps_require_string_tables_before_findings_return -->
 
 ### Reading `installed_plugins.json` when a Claude Code plugin is on
 Tests: [test_install_record.py](../tests/see_what_plugins_and_mcp_servers_add/test_install_record.py)
@@ -3673,6 +3674,14 @@ Tests: [tests/see_when_codex_skips_my_settings/](../tests/see_when_codex_skips_m
 Tests: [test_load_errors.py](../tests/see_when_codex_skips_my_settings/test_load_errors.py)
 
 - When my file contains settings that Codex refuses to load, every reported load error shares one lead under Problems in your config file and counts only as a config problem. <!-- test_load_errors.py::test_load_errors_share_one_lead_and_count_only_as_config_problems -->
+- With a rejected reviewer, I see the error without the file's findings in Markdown, terminal, JSON and SARIF. <!-- test_load_errors.py::test_rejected_snapshot_keeps_redacted_inventory_and_only_corrected_settings_raise_findings -->
+- I still see my configured sandbox in setup and the JSON inventory with the notification command withheld. <!-- test_load_errors.py::test_rejected_snapshot_keeps_redacted_inventory_and_only_corrected_settings_raise_findings -->
+- When I fix the reviewer, the sandbox warning returns. <!-- test_load_errors.py::test_rejected_snapshot_keeps_redacted_inventory_and_only_corrected_settings_raise_findings -->
+- With `--fail-on-findings`, I get exit 2 for the rejected file alone. <!-- test_load_errors.py::test_rejected_snapshot_keeps_redacted_inventory_and_only_corrected_settings_raise_findings -->
+- I see advice to preserve a paired file's read-only sandbox only after I fix its rejected reviewer. <!-- test_load_errors.py::test_sibling_advice_uses_the_base_sandbox_only_after_its_reviewer_is_fixed -->
+- When I also select a valid file with findings, I get exit 3 for that file's findings. <!-- test_load_errors.py::test_valid_sibling_still_triggers_exit_three_beside_a_rejected_file -->
+- In a two-agent scan, I see the load error before the independent Makefile launch warning. <!-- test_load_errors.py::test_discovered_file_error_leads_the_combined_report_before_independent_launches -->
+- When my config fails to load, I still see the separate hooks file's launch and my rules file's saved approval. <!-- test_load_errors.py::test_rejected_inline_hook_does_not_hide_a_separate_hook_or_saved_approval -->
 
 ### Codex permission settings in the TUI table
 Tests: [test_tui_settings.py](../tests/see_when_codex_skips_my_settings/test_tui_settings.py)
@@ -3683,28 +3692,28 @@ Tests: [test_tui_settings.py](../tests/see_when_codex_skips_my_settings/test_tui
 ### Codex App settings that stop Codex loading the file
 Tests: [test_named_app_validation.py](../tests/see_when_codex_skips_my_settings/test_named_app_validation.py), [test_app_template_settings.py](../tests/see_when_codex_skips_my_settings/test_app_template_settings.py), [test_app_reviewers.py](../tests/see_when_codex_skips_my_settings/test_app_reviewers.py)
 
-- A quoted `open_world_enabled` or `destructive_enabled` is named as the setting Codex can't load. <!-- test_named_app_validation.py::test_both_flags_reject_the_file_and_preserve_independent_app_settings -->
+- A quoted `open_world_enabled` or `destructive_enabled` is named as the setting Codex can't load. <!-- test_named_app_validation.py::test_correcting_either_flag_restores_the_sibling_app_warning -->
 - For `open_world_enabled = "false"`, the report says to remove the quotes. <!-- test_named_app_validation.py::test_markdown_explains_how_to_correct_a_quoted_boolean -->
 - `0` or `1` for `default_tools_enabled` or a tool's `enabled` is reported as not a boolean. <!-- test_named_app_validation.py::test_app_and_tool_flags_reject_integer_zero_and_one -->
 - An invalid `open_world_enabled` on one app gives an error naming that app. <!-- test_named_app_validation.py::test_invalid_open_world_flag_names_the_app_and_preserves_its_sibling -->
-- An invalid tool setting drops that App's findings and keeps a valid sibling App's findings. <!-- test_named_app_validation.py::test_app_tool_load_errors_name_the_field_in_both_formats -->
-- An invalid approval mode in `apps._default` gets an error on `apps._default`. <!-- test_named_app_validation.py::test_invalid_default_mode_is_attributed_to_its_declaration_and_an_independent_app_can_override_it -->
+- When I fix an invalid App tool setting, the sibling App's findings return. <!-- test_named_app_validation.py::test_app_tool_load_errors_name_the_field_in_both_formats -->
+- An invalid approval mode in `apps._default` gets an error on `apps._default`. <!-- test_named_app_validation.py::test_correcting_the_default_mode_restores_the_named_app_warning -->
 - An invalid `apps._default.destructive_enabled` marks destructive tools unknown for apps my file doesn't name. <!-- test_app_template_settings.py::test_invalid_template_leaves_apps_not_named_unknown_and_keeps_its_gap -->
-- When I set an invalid App or template reviewer, the scan exits 2 and both reports name the field, withhold the value and keep the configured findings for a valid sibling App. <!-- test_app_reviewers.py::test_invalid_app_reviewers_name_the_field_and_withhold_the_value_in_both_formats -->
+- When I set an invalid App or template reviewer, the scan exits 2 and both reports name the field, withhold the value and omit findings from the file. <!-- test_app_reviewers.py::test_invalid_app_reviewers_name_the_field_and_withhold_the_value_in_both_formats -->
 - When I disable an App with an invalid reviewer, I still see why it is off alongside the reviewer load error. <!-- test_app_reviewers.py::test_invalid_app_reviewers_name_the_field_and_withhold_the_value_in_both_formats -->
 - When I set an accepted App or template reviewer, I see the same configured observations as when I leave the reviewer unset. <!-- test_app_reviewers.py::test_accepted_app_reviewers_keep_the_same_configured_observations_as_omission -->
 
 ### Codex sandbox exclusions that stop Codex loading the file
 Tests: [test_sandbox_exclusions.py](../tests/see_when_codex_skips_my_settings/test_sandbox_exclusions.py)
 
-- When I set a workspace-write exclusion to a string in `workspace-write` or `read-only` mode, the scan exits 2 and the Markdown and JSON reports name the field Codex can't load while withholding its value. <!-- test_sandbox_exclusions.py::test_invalid_sandbox_exclusions_name_the_load_error_and_keep_the_network_finding -->
-- In `workspace-write` mode, I still see my network finding when an exclusion is invalid, and setting the exclusion to `true` or `false` gives the same report as leaving it out. <!-- test_sandbox_exclusions.py::test_invalid_sandbox_exclusions_name_the_load_error_and_keep_the_network_finding -->
+- When I set a workspace-write exclusion to a string in `workspace-write` or `read-only` mode, the scan exits 2 and the Markdown and JSON reports name the field Codex can't load while withholding its value. <!-- test_sandbox_exclusions.py::test_correcting_a_rejected_exclusion_restores_the_network_finding -->
+- In `workspace-write` mode, I see the network warning again after correcting the exclusion to `true` or `false`. <!-- test_sandbox_exclusions.py::test_correcting_a_rejected_exclusion_restores_the_network_finding -->
 
 ### Other Codex Apps when one App setting is invalid
 Tests: [test_named_app_validation.py](../tests/see_when_codex_skips_my_settings/test_named_app_validation.py)
 
-- An invalid flag on one app leaves another app's approval warning in place. <!-- test_named_app_validation.py::test_both_flags_reject_the_file_and_preserve_independent_app_settings -->
-- A named app set to `approve` keeps its approval warning despite an invalid `apps._default` mode. <!-- test_named_app_validation.py::test_invalid_default_mode_is_attributed_to_its_declaration_and_an_independent_app_can_override_it -->
+- When I correct the quoted flag, the other App's approval warning returns. <!-- test_named_app_validation.py::test_correcting_either_flag_restores_the_sibling_app_warning -->
+- When I fix the `apps._default` mode, the approval warning returns for the App set to `approve`. <!-- test_named_app_validation.py::test_correcting_the_default_mode_restores_the_named_app_warning -->
 - An invalid flag on a disabled app still shows why the app is off. <!-- test_named_app_validation.py::test_invalid_flag_on_a_disabled_app_keeps_the_off_reason_and_only_the_validation_gap -->
 - A withheld tool's invalid approval mode shows the load error on the app's other tools. <!-- test_named_app_validation.py::test_withheld_invalid_tool_marks_all_public_tools_unloadable_unless_apps_are_off -->
 - With `features.apps = false`, the app's other tool is marked off by that setting. <!-- test_named_app_validation.py::test_withheld_invalid_tool_marks_all_public_tools_unloadable_unless_apps_are_off -->
