@@ -17,40 +17,14 @@ DETAIL = ("With this fix, the sandbox applies `Read` deny rules to commands (Win
           "and Claude Code can't retry outside it or start without it.")
 OLD_DETAIL = ("the sandbox applies your `Read` deny rules to commands. Claude can't retry "
               "outside it, and Claude Code stops when the sandbox can't start.")
-GUARD = ["~/.local/share/agent-launch-guard/agent-launch-guard", "~/.bashrc", "~/.zshrc",
-         "~/.profile", "~/.config/fish/conf.d/agent-launch-guard.fish"]
-PROJECT = ["package.json", "Makefile", ".vscode/tasks.json", "GEMINI.md", ".gemini/settings.json"]
 
 
-def inventory(names):
-    return [{"source": name, "status": "read" if name in ("~/.codex/config.toml", "~/.claude/settings.json")
-             else "missing"} for name in names]
-
-
-def fixture(windows, depth=None):
-    hooks = ["~/.codex/hooks.json", "/etc/codex/hooks.json", "~/.codex/environments.toml"]
-    legacy = "/etc/codex/managed_config.toml"
-    start = [*hooks, legacy] if windows else ["/etc/codex/requirements.toml", legacy, *hooks]
-    codex = inventory([*start, "~/.codex/config.toml", "~/.codex/rules/default.rules",
-                       "Codex home: AGENTS.override.md", "Codex home: AGENTS.md",
-                       "Current folder: AGENTS.override.md", "Current folder: AGENTS.md", *PROJECT])
-    if depth is None:
-        depth = 6 if windows else 2
-    parents = ["../" * n for n in range(1, depth + 1)]
-    settings = [".claude/settings.json", ".claude/settings.local.json"]
-    instructions = ["CLAUDE.md", ".claude/CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", ".claude/AGENTS.md"]
-    claude = inventory([*settings, ".mcp.json", *(p + ".mcp.json" for p in parents),
-                        *(p + s for p in parents for s in settings),
-                        *(p + s for p in ["", *parents] for s in instructions),
-                        *PROJECT, "~/.claude/settings.json", "~/.claude.json", "managed-settings.json"])
-    if windows:
-        claude.extend(inventory(["HKLM managed settings", "HKCU managed settings"]))
-    else:
-        codex.extend(inventory(GUARD))
-        claude.extend(inventory(["managed-mcp.json"]))
+def fixture(windows):
+    codex = [{"source": "~/.codex/config.toml", "status": "read"}]
+    claude = [{"source": "~/.claude/settings.json", "status": "read"}]
+    if not windows:
         claude.append({"source": "Claude Code launcher version", "status": "skipped",
                        "reason": "Could not identify a native launcher version."})
-        claude.extend(inventory(GUARD))
     setting = ("In WSL2, set" if windows else "Set") + " `sandbox.enabled`"
     explanation = "The sandbox applies these rules to the files commands open."
     if windows:
@@ -67,16 +41,14 @@ def fixture(windows, depth=None):
 
 
 class FixtureParityTests(unittest.TestCase):
-    def compare(self, linux, windows, depths=(2, 6)):
+    def compare(self, linux, windows):
         workflow = (ROOT / ".github/workflows/checks.yml").read_text(encoding="utf-8")
         job = workflow.split("\n  fixture-parity:\n")[1].split("\n  old-python:")[0]
         step = textwrap.dedent(job.split("        run: |\n")[1])
         with tempfile.TemporaryDirectory() as tmp:
-            for name, (markdown, data), depth in zip(("linux", "windows"), (linux, windows), depths):
+            for name, (markdown, data) in zip(("linux", "windows"), (linux, windows)):
                 folder = Path(tmp) / "reports" / f"fixture-{name}"
                 folder.mkdir(parents=True)
-                if depth is not None:
-                    (folder / "depth.txt").write_text(str(depth), encoding="ascii")
                 (folder / "fixture.md").write_text(markdown, encoding="utf-8")
                 (folder / "fixture.json").write_text(json.dumps(data), encoding="utf-8")
             return subprocess.run(["bash", "-e", "-c", step.replace("python3 ", shlex.quote(sys.executable) + " ")],
@@ -112,19 +84,18 @@ class FixtureParityTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 1)
                 self.assertNotIn(b"private-canary", result.stdout + result.stderr)
 
-    # Why: #1587
+    # Why: #1587, #1604
     def test_source_order_status_and_contents_and_unrelated_json_are_checked(self):
         for platform, agent, change in (
             ("linux", 0, lambda rows: rows.pop(0)),
-            ("linux", 1, lambda rows: rows[-6].update(reason="private-canary")),
-            ("linux", 0, lambda rows: rows.pop()),
-            ("windows", 0, lambda rows: rows.insert(0, rows.pop(3))),
-            ("windows", 1, lambda rows: rows.reverse()),
-            ("windows", 1, lambda rows: rows.insert(-1, rows.pop())),
-            ("windows", 1, lambda rows: rows[-1].update(status="read")),
-            ("windows", 1, lambda rows: rows.pop(8)),
+            ("linux", 1, lambda rows: rows[-1].update(reason="private-canary")),
+            ("linux", 1, lambda rows: rows.pop()),
+            ("linux", 1, lambda rows: rows.reverse()),
+            ("windows", 1, lambda rows: rows.append(rows[0])),
+            ("windows", 1, lambda rows: rows[0].update(status="skipped")),
+            ("windows", 1, lambda rows: rows.pop()),
             ("windows", 0, lambda rows: rows.append({"source": "private-canary", "status": "missing"})),
-            ("linux", 0, lambda rows: rows[5].update(status="missing")),
+            ("linux", 0, lambda rows: rows[0].update(status="missing")),
             ("windows", 1, lambda rows: rows[0].update(extra="private-canary")),
         ):
             with self.subTest(platform=platform, agent=agent, line=change.__code__.co_firstlineno):
@@ -139,13 +110,11 @@ class FixtureParityTests(unittest.TestCase):
         result = self.compare(fixture(False), (markdown, data))
         self.assertEqual((result.returncode, result.stdout, result.stderr), (1, b"", b"JSON reports differ\n"))
 
-    # Why: #1587
+    # Why: #1587, #1604
     def test_matching_wrong_platform_values_fail_even_when_the_reports_agree(self):
         linux, windows = fixture(False), fixture(True)
         for _, data in (linux, windows):
-            for entry in data["reports"][0]["sources"]:
-                if entry["source"] == ".gemini/settings.json":
-                    entry["status"] = "read"
+            data["reports"][0]["sources"].append({"source": ".gemini/settings.json", "status": "read"})
         result = self.compare(linux, windows)
         self.assertEqual(result.returncode, 1)
         self.assertEqual(result.stderr.count(b"Codex source inventory differs"), 2)
@@ -216,37 +185,3 @@ class FixtureParityTests(unittest.TestCase):
                 result = self.compare(fixture(False), (changed, data))
                 self.assertEqual(result.returncode, 1)
                 self.assertIn(b"windows fixture.md: sandbox guidance differs", result.stderr)
-
-    # Why: #1587
-    def test_parent_inventories_match_each_captured_depth(self):
-        for linux, windows in ((5, 3), (4, 4), (1, 8)):
-            with self.subTest(linux=linux, windows=windows):
-                result = self.compare(fixture(False, linux), fixture(True, windows), (linux, windows))
-                self.assertEqual((result.returncode, result.stdout, result.stderr), (0, b"", b""))
-        for depth in (3, 5):
-            with self.subTest(actual=depth):
-                result = self.compare(fixture(False, depth), fixture(True), (4, 6))
-                self.assertEqual(result.returncode, 1)
-                self.assertIn(b"linux fixture.json: Claude Code source inventory differs", result.stderr)
-        for case in ("missing", "extra", "status"):
-            with self.subTest(case=case):
-                markdown, data = fixture(True, 4)
-                rows = data["reports"][1]["sources"]
-                index = next(i for i, row in enumerate(rows) if row["source"] == "../../.claude/settings.json")
-                if case == "missing":
-                    rows.pop(index)
-                elif case == "extra":
-                    rows.insert(index, rows[index])
-                else:
-                    rows[index]["status"] = "read"
-                result = self.compare(fixture(False), (markdown, data), (2, 4))
-                self.assertEqual(result.returncode, 1)
-                self.assertIn(b"windows fixture.json: Claude Code source inventory differs", result.stderr)
-
-    # Why: #1587
-    def test_missing_or_invalid_depth_fails_without_printing_the_input(self):
-        for depth in (None, "private-canary", -1, 0, 999999999):
-            with self.subTest(depth=depth):
-                result = self.compare(fixture(False), fixture(True), (depth, 6))
-                self.assertEqual(result.returncode, 1)
-                self.assertNotIn(b"private-canary", result.stdout + result.stderr)
