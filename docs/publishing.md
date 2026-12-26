@@ -18,7 +18,9 @@ A release is one pull request and one tag. The `Release` workflow does the rest.
    upload, so these change before the build.
    For the first release with the [cloud quickstart](usage.md#claude-code-cloud), run the published message through
    [the hosted acceptance cases](https://github.com/chalkbadger/stay-safe/issues/300).
-3. Write `release-notes/vX.Y.Z.md`. If `release-notes/unreleased.md` exists, fold it into the new notes and remove it.
+3. Review `release-notes/vX.Y.Z.md`. The preparation command appends pending entries from
+   `release-notes/unreleased.md` to the version draft and resets the pending file to its heading.
+   Create the draft yourself when there are no pending entries. Commit both files when they change.
    Write `RELEASE_COMMIT` wherever the notes name
    or link the source commit; the workflow replaces it with the tagged commit.
 4. Open a pull request. Get [README approval](../CONTRIBUTING.md#readme-approval)

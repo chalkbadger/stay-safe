@@ -34,8 +34,10 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
         run: |
           table="$RUNNER_TEMP/report-size.md"
+          notes=()
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then notes+=(--require-release-note); fi
           status=0
-          python3 scripts/report_size.py --base "$BASE" --fail-on-repeat-increase > "$table" || status=$?
+          python3 scripts/report_size.py --base "$BASE" --fail-on-repeat-increase "${notes[@]}" > "$table" || status=$?
           cat "$table" >> "$GITHUB_STEP_SUMMARY"
           printf 'table=%s\n' "$(base64 -w0 "$table")" >> "$GITHUB_OUTPUT"
           exit "$status"

@@ -42,8 +42,10 @@ class WorkflowTests(unittest.TestCase):
             self.assertRegex(source, rf"(?m)^  {event}:$")
         self.assertIn("github.event.pull_request.base.sha || github.event.merge_group.base_sha", source)
         self.assertIn(
+            'notes=()\n'
+            'if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then notes+=(--require-release-note); fi\n'
             'status=0\n'
-            'python3 scripts/report_size.py --base "$BASE" --fail-on-repeat-increase > "$table" || status=$?\n'
+            'python3 scripts/report_size.py --base "$BASE" --fail-on-repeat-increase "${notes[@]}" > "$table" || status=$?\n'
             'cat "$table" >> "$GITHUB_STEP_SUMMARY"\n'
             """printf 'table=%s\\n' "$(base64 -w0 "$table")" >> "$GITHUB_OUTPUT"\n"""
             'exit "$status"',

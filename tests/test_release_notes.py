@@ -66,7 +66,7 @@ class ReleaseNoteTests(unittest.TestCase):
             with self.subTest(format=name):
                 passed, table = self.compare(status=name)
                 self.assertFalse(passed)
-                self.assertIn(f"cc-test.json: {name} exit status 1 → 2", table)
+                self.assertRegex(table, rf"cc-test[.]json: .*{name} exit status 1 to 2")
         self.notes.write_text("- Changed status.\n", encoding="utf-8")
         self.assertTrue(self.compare(status="json")[0])
 
