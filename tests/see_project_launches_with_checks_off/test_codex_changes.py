@@ -32,7 +32,7 @@ class CodexLaunchChanges(DirectLaunchCase):
                         detail = markdown.split(f"### Finding {number}\n\n")[1].split("\n---")[0]
                         self.assertIn(location, detail)
                         self.assertIn(f"`{option}`", detail)
-                        if option == CLAUDE_OPTION:
+                        if location == ("Line 1 of `GEMINI.md`" if compact else "Line 2 of `Makefile`"):
                             for index, alias in enumerate(("--yolo", "-y", "--approval-mode=yolo"), 3):
                                 row, = [s for s in detail.splitlines() if f"Line {index} of `Makefile`" in s]
                                 self.assertIn(f"`{alias}`", row)
