@@ -69,9 +69,9 @@ class LaunchAliasTests(DirectLaunchCase):
     def test_first_alias_fits_the_mixed_package_budget_with_its_advice(self):
         scripts = {"check": f"claude {CLAUDE_OPTION}", "review": "gemini --yolo"}
         package = self.project / "package.json"
-        package.write_text(json.dumps({"scripts": scripts}), encoding="utf-8")
         for agent in ("codex", "claude"):
             with self.subTest(agent=agent):
+                package.write_text(json.dumps({"scripts": scripts}), encoding="utf-8")
                 before = self.scan_project(agent, "markdown")
                 package.write_text(json.dumps({"scripts": dict(scripts, test="gemini --approval-mode=yolo")}),
                                    encoding="utf-8")
