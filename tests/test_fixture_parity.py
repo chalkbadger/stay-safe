@@ -13,7 +13,9 @@ from stay_safe.claude_report import WINDOWS_SANDBOX
 
 
 ROOT = Path(__file__).resolve().parents[1]
-DETAIL = ("the sandbox applies your `Read` deny rules to commands. Claude can't retry "
+DETAIL = ("The sandbox enforces `Read` deny rules on commands (on Windows, only in WSL2). "
+          "No retries outside it. Claude Code stops if the sandbox can't start.")
+OLD_DETAIL = ("the sandbox applies your `Read` deny rules to commands. Claude can't retry "
           "outside it, and Claude Code stops when the sandbox can't start.")
 GUARD = ["~/.local/share/agent-launch-guard/agent-launch-guard", "~/.bashrc", "~/.zshrc",
          "~/.profile", "~/.config/fish/conf.d/agent-launch-guard.fish"]
@@ -53,10 +55,9 @@ def fixture(windows, depth=None):
     explanation = "The sandbox applies these rules to the files commands open."
     if windows:
         explanation += " " + WINDOWS_SANDBOX
-    qualifier = "In WSL2, " if windows else "With these settings, "
     markdown = (f"## What to change\n\n1. First\n2. {setting}. Covers [finding 2](#claude-code-finding-2).\n"
                 f"\n## Claude Code findings\n\n### Claude Code finding 2\n\n{explanation}\n\n"
-                f"*What to do:* {qualifier}{DETAIL}\n\n### Claude Code finding 3\n\nOther text\n")
+                f"*What to do:* {DETAIL}\n\n### Claude Code finding 3\n\nOther text\n")
     report = {"scope": [], "sources": claude, "risks": [
         {"rule": "unsandboxed_reads", "explanation": explanation, "advice": setting}]}
     if not windows:
@@ -97,10 +98,10 @@ class FixtureParityTests(unittest.TestCase):
     # Why: #1587
     def test_only_the_expected_guidance_in_the_overview_and_finding_two_passes(self):
         markdown, data = fixture(True)
-        line = "*What to do:* In WSL2, " + DETAIL
+        line = "*What to do:* " + DETAIL
         for case, changed in (
-            ("missing", markdown.replace("In WSL2, the", "With these settings, the")),
-            ("changed", markdown.replace("In WSL2, the", "In WSL1, the")),
+            ("missing", markdown.replace(" (on Windows, only in WSL2)", "")),
+            ("changed", markdown.replace("only in WSL2", "only in WSL1")),
             ("misplaced", markdown.replace(line, "") + line + "\n"),
             ("overview", markdown.replace("In WSL2, set", "Set")),
             ("advice", markdown.replace(DETAIL, "private-canary")),
@@ -149,10 +150,19 @@ class FixtureParityTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertEqual(result.stderr.count(b"Codex source inventory differs"), 2)
         markdown, data = fixture(False)
-        changed = markdown.replace("With these settings, the", "In WSL2, the")
+        changed = markdown.replace(DETAIL, "In WSL2, " + OLD_DETAIL)
         result = self.compare((changed, data), fixture(True))
         self.assertEqual(result.returncode, 1)
         self.assertIn(b"linux fixture.md: sandbox guidance differs", result.stderr)
+
+    # Why: #1602
+    def test_the_previous_platform_specific_details_fail_even_as_a_pair(self):
+        linux, unix_data = fixture(False)
+        windows, win_data = fixture(True)
+        result = self.compare((linux.replace(DETAIL, "With these settings, " + OLD_DETAIL), unix_data),
+                              (windows.replace(DETAIL, "In WSL2, " + OLD_DETAIL), win_data))
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stderr.count(b"sandbox guidance differs"), 2)
 
     # Why: #1587
     def test_moving_both_details_to_finding_three_fails_before_comparison(self):

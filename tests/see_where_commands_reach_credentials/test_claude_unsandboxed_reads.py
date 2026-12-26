@@ -93,8 +93,8 @@ class UnsandboxedReads(ConfigCase):
         self.assertIn("`sandbox.enabled` and `sandbox.failIfUnavailable` to `true` and "
                       "`sandbox.allowUnsandboxedCommands` to `false`", change)
         self.assertIn("list credential paths such as `~/.ssh` in `sandbox.filesystem.denyRead`", change)
-        self.assertIn("the sandbox applies your `Read` deny rules to commands", block)
-        self.assertIn("Claude can't retry outside it, and Claude Code stops when the sandbox can't start.", block)
+        self.assertIn("The sandbox enforces `Read` deny rules on commands", block)
+        self.assertIn("No retries outside it. Claude Code stops if the sandbox can't start.", block)
         return change
 
     # Why: #645
@@ -576,7 +576,7 @@ class UnsandboxedReads(ConfigCase):
                 self.assertEqual(block.count(WINDOWS), 1, block)
                 self.assertNotIn(WINDOWS, block.split("*What to do:*", 1)[1])
                 self.assertIn(". In WSL2, set `sandbox.enabled`", self.sandbox_step(runs["markdown"], block))
-                self.assertTrue(block.split("*What to do:* ", 1)[1].startswith("In WSL2, "))
+                self.assertIn("(on Windows, only in WSL2)", block.split("*What to do:* ", 1)[1])
                 risk, = [risk for risk in json.loads(runs["json"].stdout)["risks"] if risk["rule"] == RULE]
                 self.assertIn(f"{SHELL_PATHS} {WINDOWS}", risk["explanation"])
                 self.assertTrue(risk["advice"].startswith("In WSL2, set `sandbox.enabled` to `true`"), risk["advice"])
@@ -596,7 +596,7 @@ class UnsandboxedReads(ConfigCase):
             self.assertIn(label, row)
 
     # Why: #1540
-    def test_on_macos_and_linux_the_report_leaves_out_the_windows_note(self):
+    def test_on_macos_and_linux_only_markdown_advice_mentions_wsl2(self):
         for case in ("auto", "selected"):
             mac, linux = self.outputs(case, "darwin"), self.outputs(case, "linux")
             for output in ("markdown", "json", "sarif"):
@@ -617,9 +617,11 @@ class UnsandboxedReads(ConfigCase):
                     else:
                         self.assertEqual(mac[output].stdout, linux[output].stdout)
                     self.assertIn(SHELL_PATHS, mac[output].stdout)
-                    self.assertNotIn("WSL2", mac[output].stdout)
+                    self.assertEqual(mac[output].stdout.count("WSL2"), int(output == "markdown"))
                     if output == "json":
                         self.assertIn(WHAT, mac[output].stdout)
                     if output == "markdown":
-                        self.sandbox_step(mac[output], self.finding(mac[output]))
+                        block = self.finding(mac[output])
+                        self.sandbox_step(mac[output], block)
+                        self.assertIn("(on Windows, only in WSL2)", block.split("*What to do:* ", 1)[1])
                     self.assertNotIn("native Windows", mac[output].stdout)
