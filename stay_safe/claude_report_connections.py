@@ -2,7 +2,7 @@ import re
 
 from . import claude, mcp_read_only
 from .claude import (
-    cached_folder, COLON_TEXT, decides, ECOSYSTEM_NAMES, list_plugin_bin, MCP_ASKS, MCP_SERVER_GAPS,
+    PROJECT_BYPASS_END, DOTTED, cached_folder, COLON_TEXT, decides, ECOSYSTEM_NAMES, list_plugin_bin, MCP_ASKS, MCP_SERVER_GAPS,
     OUTSIDE_CACHE, plugin_label, PLUGIN_MCP_HELPER, PLUGIN_WITHHELD, project_record, read_plugin_hooks,
     read_plugin_manifest, read_plugin_mcp, read_plugin_monitors, RECORD_FILE, resolve, unread_origin, without_trailing_slash,
 )
@@ -121,9 +121,9 @@ MCP_EXCEPTIONS = {
                       "on, applies here. stay-safe couldn't read every setting that decides this",
                       " unless bypass mode with skipDangerousModePermissionPrompt on applies, which stay-safe couldn't "
                       "fully check"),
-    "project bypass": (", except before v2.1.257 in the bypass mode your project's settings select, with "
+    "project bypass": (f", except before v{DOTTED % PROJECT_BYPASS_END} in the bypass mode your project's settings select, with "
                        "`skipDangerousModePermissionPrompt` on, as your user settings set it",
-                       ", except before v2.1.257 in the bypass mode the project selects with "
+                       f", except before v{DOTTED % PROJECT_BYPASS_END} in the bypass mode the project selects with "
                        "skipDangerousModePermissionPrompt on")}
 PROJECT_FOLDER_NAME = "a settings file in the project's `.claude` folder"
 

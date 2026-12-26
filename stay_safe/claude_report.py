@@ -6,7 +6,7 @@ from pathlib import Path, PureWindowsPath
 from .provenance import Inventory
 from . import chalkbadger_data, claude, claude_launcher, claude_skills, claude_startup, mcp_advisories, mcp_read_only, mcp_read_only_warnings
 from .claude import (
-    AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, BUILT_IN_MCP, COLON_TEXT, CREDENTIAL_NOTE, DISABLE_AUTO_GAP,
+    AUTO_ELIGIBLE, DOTTED, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, BUILT_IN_MCP, COLON_TEXT, CREDENTIAL_NOTE, DISABLE_AUTO_GAP,
     GLOBAL_CONFIG_SOURCE, hook_notes, install_records, LOCAL_MCP_SOURCE, MCP_FILE, McpCoverage,
     MISSING_FILE_MODE, PLUGIN_CACHE_SET, read_file, read_global_config, read_mcp_json, resolve, resolve_mcp,
     TRUST_KEY, TRUST_SOURCE, USER_MCP_SOURCE,
@@ -569,7 +569,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                 tool, *locations = grant["observations"]
                 lines.append(f"`{identifier}` — {tool.removeprefix('tool: ')} covers {series(locations, ' and ')}.")
                 if grant["facts"]["write_version"]:
-                    lines.append("A matching Read deny also blocks Write from Claude Code v2.1.228.")
+                    lines.append(f"A matching Read deny also blocks Write from Claude Code v{DOTTED % AUTO_ELIGIBLE}.")
             risk["title"] = risk["explanation"]
             risk["explanation"] = " ".join(lines)
             continue
@@ -753,12 +753,11 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                 project_bypass = True
                 if not release:
                     limit = PROJECT_BYPASS_VERSION + " Earlier versions could use this file to select bypass."
-                elif release < (2, 1, 257):
-                    limit = "On this release, project and project-local settings can select bypassPermissions."
                 else:
-                    limit = "On this release, project and project-local settings cannot enable bypassPermissions."
+                    action = "can select" if release < claude.PROJECT_BYPASS_END else "cannot enable"
+                    limit = f"On this release, project and project-local settings {action} bypassPermissions."
                 risk["explanation"] = f"{PROJECT_BYPASS.format(limit)} {WHY[risk['rule']]}"
-                if not local_unread and not managed_mode and (not release or release >= (2, 1, 257)):
+                if not local_unread and not managed_mode and (not release or release >= claude.PROJECT_BYPASS_END):
                     user = next((key for key, scope in source_scopes.items() if scope == "user"), None)
                     mode = by_id.get(f"{user}:permissions.defaultMode")
                     if mode and mode["observations"][0] not in ("bypassPermissions", "default", "manual"):
@@ -941,11 +940,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                 launcher_notes.append(f"{upgrade} Then set the hook to block on failure.")
         if sandbox_default_noted:
             gaps = [gap for gap in gaps if not gap.endswith(": " + AUTO_APPROVAL_UNSET)]
-            if release < (2, 1, 324):
-                effect = "defaults to `true` and automatically approves eligible sandboxed Bash commands"
-            else:
-                effect = "defaults to `false` and uses regular permission checks"
-            launcher_notes.append(f"With the sandbox enabled, unset `sandbox.autoAllowBashIfSandboxed` {effect} "
+            effect = ("`true` and automatically approves eligible sandboxed Bash commands" if release < claude.BASH_DEFAULT_OFF
+                      else "`false` and uses regular permission checks")
+            launcher_notes.append(f"With the sandbox enabled, unset `sandbox.autoAllowBashIfSandboxed` defaults to {effect} "
                                   f"in `{version}`.")
     elif check_launcher and (project_bypass or discovered_auto):
         mode = "project bypass" if project_bypass else "startup mode"
