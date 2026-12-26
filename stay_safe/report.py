@@ -2516,10 +2516,13 @@ def launch_access_markdown(reports):
     from .claude_report_opening import finding_target
 
     links = {}
+    access = LAUNCH_ACCESS
     for report in reports:
         claude = report["harness"] == "Claude Code"
         risks, _ = group_mcp_warnings(ordered(report["risks"]))
         risks, _ = group_markdown_launches(risks)
+        if has_gemini_alias_row(risks):
+            access = "Each agent’s account and settings govern access."
         for number, risk in enumerate(risks, 1):
             if risk["rule"] in ("environment_credentials", "environment_inheritance", LEGACY_CREDENTIAL_READS.id,
                                 PROFILE_CREDENTIAL_READS.id):
@@ -2529,7 +2532,7 @@ def launch_access_markdown(reports):
         if report.get("mcp_server_tests"):
             links.setdefault("MCP servers", "claude-code-setup" if claude else "your-setup")
     related = " and ".join(f"[{label}](#{target})" for label, target in links.items())
-    context = LAUNCH_ACCESS + (f" See {related} in this scan." if related else "")
+    context = access + (f" See {related} in this scan." if related else "")
     if any("_launch_targets" in risk and "Gemini CLI" in launch_tools(risk)
            for report in reports for risk in report["risks"]):
         url = source_link(reports[0]["provenance"]["source_revision"], "docs/rules.md#gemini-yolo")
@@ -2593,6 +2596,10 @@ def group_markdown_launches(risks):
     return visible, grouped
 
 
+def has_gemini_alias_row(risks):
+    return any(risk.get("_alias_repair") and "Gemini CLI" in launch_tools(risk) for risk in risks)
+
+
 def separate_launch_rows(risks):
     return (any("_launch_row" in risk for risk in risks)
             and len({launch_tools(risk) for risk in risks if "_launch_targets" in risk}) > 1)
@@ -2647,7 +2654,11 @@ def launch_markdown(risk, number, first, target, risks, grouped, *, shared_bypas
         bypass_guide = next((index for index, other in enumerate(previous, 1) if other.get("_claude_launch")), number)
         if bypass_guide != number:
             advice = advice.removesuffix(f" {CLAUDE_BYPASS_CONTROL}")
-    step = f"*What to do:* {advice}"
+    if number == first and has_gemini_alias_row(risks):
+        how = "Commands ran outside the parent’s checks."
+        step = advice
+    else:
+        step = f"*What to do:* {advice}"
     if first != number:
         link = "launch guidance" if launch_tools(risk) == launch_tools(risks[first - 1]) else "Shared incident"
         step += f" See [{link}](#{target(first)})."
