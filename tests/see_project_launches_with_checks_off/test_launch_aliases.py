@@ -135,3 +135,23 @@ class LaunchAliasTests(DirectLaunchCase):
                 self.assertNotIn(SOURCE_MARKER, report)
                 path.write_text("check:\n\tgemini\n\tcodex\n", encoding="utf-8")
                 self.assertEqual(self.findings(agent), [])
+
+    # Why: #1599
+    def test_distinct_tools_have_separate_linked_findings_in_either_order(self):
+        launches = [("claude", "Claude Code", CLAUDE_OPTION), ("codex", "Codex", "--yolo"),
+                    ("gemini", "Gemini CLI", "-y")]
+        for agent, label in (("codex", "Finding"), ("claude", "Claude Code finding")):
+            for order in (launches, launches[::-1]):
+                with self.subTest(agent=agent, order=order):
+                    recipe = "".join(f"\t{command} {flag}\n" for command, _, flag in order)
+                    (self.project / "Makefile").write_text("check:\n" + recipe, encoding="utf-8")
+                    markdown = self.scan_project(agent, "markdown")
+                    overview, *details = markdown.split("### " + label + " ")
+                    for line, (_, tool, flag) in enumerate(order, 2):
+                        location = f"Line {line} of `Makefile`"
+                        detail, = [block for block in details if location in block]
+                        self.assertEqual(detail.count("of `Makefile`"), 1)
+                        self.assertIn(tool, detail)
+                        self.assertIn(f"Remove `{flag}`", detail)
+                        target = label.lower().replace(" ", "-") + "-" + detail.splitlines()[0]
+                        self.assertIn(f"](#{target})", overview)

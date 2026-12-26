@@ -728,6 +728,8 @@ Tests: [test_claude_windows_managed_settings.py](../tests/each_risk_shows_its_ca
 Issue: https://github.com/chalkbadger/stay-safe/issues/1345
 Tests: [tests/same_finding_words_in_each_format/](../tests/same_finding_words_in_each_format/)
 
+- When my project starts several tools with checks off, I see the same finding totals including repeat locations in both report openings and the exports. `test_launch_counts.py::test_both_openings_count_each_launch_location_across_formats`
+
 ### Finding titles and openings
 Tests: [test_formats.py](../tests/same_finding_words_in_each_format/test_formats.py)
 
@@ -2199,6 +2201,7 @@ Tests: [test_direct_agent_launches.py](../tests/see_project_instructions_to_run_
 Issue: https://github.com/chalkbadger/stay-safe/issues/1351
 Tests: [tests/see_project_launches_with_checks_off/](../tests/see_project_launches_with_checks_off/)
 
+- I can follow the overview to a separate finding with the location and removal for each tool my recipe starts. `test_launch_aliases.py::test_distinct_tools_have_separate_linked_findings_in_either_order`
 - In Codex's What to change, I can follow each launch edit to the finding for that location and option. `test_codex_changes.py::test_each_codex_launch_change_links_its_location_and_option_to_its_finding`
 - I can follow an exact npm script or Make target approval to the reported launch in the command or its referenced shell script. `test_allow_links.py::test_exact_script_and_target_point_to_their_direct_and_referenced_launches`
 - I see no launch link from an unrelated, ambiguous or blocked approval. `test_allow_links.py::test_unrelated_ambiguous_and_blocked_rules_have_no_link`
