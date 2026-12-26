@@ -3,6 +3,7 @@ import os
 import sys
 from contextlib import ExitStack, redirect_stderr, redirect_stdout
 from io import StringIO
+from pathlib import Path
 from unittest.mock import Mock, patch
 
 from stay_safe import claude, claude_report, cli, report
@@ -210,6 +211,38 @@ class HookInstructionLaunchTests(DirectLaunchCase):
                         self.assertFalse(any(risk["rule"] == RULE for risk in scan["risks"]))
             if root == self.home:
                 self.write(root, ".claude/settings.json", {"permissions": {"defaultMode": "default"}})
+
+    # Why: #1552
+    def test_absolute_claude_hook_keeps_its_gap_through_a_shared_parent_alias(self):
+        alias = self.root / "private-alias"
+        try:
+            alias.symlink_to(self.root.resolve(), target_is_directory=True)
+        except OSError as error:
+            if os.name != "nt" or error.winerror != 1314:
+                raise
+            self.skipTest(str(error))
+        self.home = alias / "home"
+        script = self.project / "private-hook.sh"
+        external = self.write(self.root, "other/project/private-hook.sh", CODEX_LAUNCH)
+        gap = "Project launch check for `.claude/settings.json`: `hooks.SessionStart` group 1, hook 1: script folder unknown."
+        for present in (False, True):
+            if present:
+                script.write_text(CODEX_LAUNCH, encoding="utf-8")
+            for parent in (self.root.resolve(), alias):
+                with self.subTest(present=present, parent=parent):
+                    target = parent / script.relative_to(self.root)
+                    outside = parent / external.relative_to(self.root)
+                    self.write(self.project, ".claude/settings.json", hooks(
+                        SessionStart=[command(f'sh "{target.as_posix()}"'), command(f'sh "{outside.as_posix()}"')]))
+                    with patch.object(Path, "resolve", autospec=True, side_effect=Path.resolve) as resolve:
+                        status, scan, opened = self.observed_scan("claude")
+                    self.assertFalse([call for call in resolve.call_args_list if call.args[0].name == script.name])
+                    self.assertEqual((status, scan["inspection_gaps"], opened), (2, [gap], []))
+                    for private in (alias.name, script.name, SOURCE_MARKER):
+                        self.assertNotIn(private, json.dumps(scan))
+        self.write(self.project, ".claude/settings.json", hooks(SessionStart=[command(f'sh "{outside.as_posix()}"')]))
+        status, scan, opened = self.observed_scan("claude")
+        self.assertEqual((status, scan["inspection_gaps"], opened), (0, [], []))
 
     # Why: #1466, #1545
     def test_hook_scripts_without_a_root_give_gaps_and_stay_unopened(self):
