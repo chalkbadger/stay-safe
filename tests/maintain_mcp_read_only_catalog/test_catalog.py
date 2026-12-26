@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from zipfile import ZipFile
 
-from tests.support import ROOT
+from tests.support import ROOT, hang_guard
 
 
 CATALOG = Path('stay_safe/mcp_read_only.json')
@@ -35,14 +35,14 @@ class CatalogTests(unittest.TestCase):
         shutil.copytree(ROOT, source, ignore=shutil.ignore_patterns(
             '.git', '.claude', '__pycache__', 'build', 'dist', '*.egg-info',
         ))
-        revision = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True, timeout=10)
+        revision = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True, timeout=hang_guard())
         (source / 'stay_safe/release.txt').write_text(revision, encoding='utf-8')
         return source
 
     def build(self, source, distribution='--wheel'):
         return subprocess.run(
             [sys.executable, '-m', 'build', distribution, '--no-isolation'],
-            cwd=source, capture_output=True, text=True, timeout=60,
+            cwd=source, capture_output=True, text=True, timeout=hang_guard(60),
         )
 
     # Why: #1037

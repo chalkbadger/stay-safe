@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from stay_safe.cli import main
 from stay_safe.rules import CREDENTIAL_SERVICES
-from tests.support import ConfigCase, REPORT, ROOT, full_scope
+from tests.support import ConfigCase, REPORT, ROOT, full_scope, hang_guard
 
 
 SCOPE = "We checked this command’s environment for variable names commonly used to store API keys and tokens."
@@ -203,7 +203,7 @@ class EnvironmentCheckTests(ConfigCase):
         for name, other in (("GH_TOKEN", "OPENAI_API_KEY"), ("OPENAI_API_KEY", "GH_TOKEN")):
             with self.subTest(name=name):
                 result = subprocess.run([sys.executable, "-B", "-c", script], cwd=ROOT,
-                                        env={name: ""}, text=True, capture_output=True, timeout=10)
+                                        env={name: ""}, text=True, capture_output=True, timeout=hang_guard())
                 self.assertEqual((result.returncode, result.stderr), (0, ""))
                 self.assertIn(name, result.stdout)
                 self.assertNotIn(other, result.stdout)

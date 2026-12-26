@@ -4,7 +4,7 @@ import subprocess
 import sys
 
 from tests.startup_config import StartupConfigCase
-from tests.support import ROOT
+from tests.support import ROOT, hang_guard
 
 KEY = "allowManagedHooksOnly"
 HKLM = r"HKLM\SOFTWARE\Policies\ClaudeCode\Settings"
@@ -83,7 +83,7 @@ class WindowsManagedSettingsCase(StartupConfigCase):
             cwd=self.project,
             env={**os.environ, "HOME": str(self.home), "PYTHONPATH": str(ROOT),
                  "CLAUDE_CONFIG_DIR": str(self.home / ".claude"), "CLAUDE_CODE_REMOTE": "false"},
-            capture_output=True, text=True, timeout=10,
+            capture_output=True, text=True, timeout=hang_guard(),
         )
 
     def write_policy(self, path, data):

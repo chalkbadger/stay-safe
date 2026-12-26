@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from stay_safe.cli import main
-from tests.support import without_bold, with_claude_finding_titles
+from tests.support import without_bold, with_claude_finding_titles, hang_guard
 from tests.support import FEEDBACK, closing_line, ConfigCase, agent_home, run_home, fixture_pythonpath
 
 CODEX = 'approval_policy = "never"\nsandbox_mode = "read-only"\n'
@@ -47,7 +47,7 @@ raise SystemExit(main(["--format", "json"]))
 """
         run = subprocess.run([sys.executable, "-B", "-c", script], cwd=project,
                              env={"HOME": str(home), "PYTHONPATH": fixture_pythonpath()},
-                             capture_output=True, text=True, timeout=10)
+                             capture_output=True, text=True, timeout=hang_guard())
         self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
         report = json.loads(run.stdout)
         self.assertEqual(report["harness"], "Claude Code")

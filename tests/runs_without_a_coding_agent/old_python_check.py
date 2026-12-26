@@ -12,6 +12,9 @@ FAKE = "#!/bin/sh\necho started > \"$(dirname \"$0\")/started-$(basename \"$0\")
 FEEDBACK = "Report a problem or suggest an idea: https://github.com/chalkbadger/stay-safe/issues/new/choose\n"
 
 def main():
+    sys.path.insert(0, str(ROOT))
+    from tests.support import hang_guard
+
     this = "%d.%d.%d" % tuple(sys.version_info[:3])
     if sys.version_info >= (3, 9):
         print("FAIL: Python %s at %s is 3.9 or newer, so nothing was checked." % (this, sys.executable))
@@ -29,7 +32,7 @@ def main():
                 command = [sys.executable, "-B"] + way + ["--config", str(SAMPLE)]
                 run = subprocess.run(command, cwd=str(ROOT), env=dict(os.environ, PATH=path),
                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True,
-                                     timeout=60)
+                                     timeout=hang_guard(60))
                 started = sorted(p.name for p in Path(path).iterdir() if p.name.startswith("started-"))
                 ok = (run.returncode, run.stdout, run.stderr, started) == (1, "", expected, [])
                 failures += not ok

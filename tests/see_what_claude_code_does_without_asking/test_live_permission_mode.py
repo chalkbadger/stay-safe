@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from uuid import uuid4
 
-from tests.support import fixture_pythonpath, section
+from tests.support import fixture_pythonpath, section, hang_guard
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -43,7 +43,7 @@ class LivePermissionModeTests(unittest.TestCase):
         for hook in hooks:
             args = [arg.replace("${CLAUDE_PLUGIN_ROOT}", str(PLUGIN)) for arg in hook["args"]]
             run = subprocess.run([sys.executable, *args], input=json.dumps(payload), env=self.env,
-                                 cwd=self.home, text=True, capture_output=True, timeout=5)
+                                 cwd=self.home, text=True, capture_output=True, timeout=hang_guard(5))
             self.assertEqual(run.returncode, 0, run.stderr)
             output.append(run.stdout)
         return output
@@ -59,7 +59,7 @@ class LivePermissionModeTests(unittest.TestCase):
             env.pop("CLAUDECODE")
             command, executable = [sys.executable, "-B", "-m", "stay_safe", *args], None
         result = subprocess.run(command, executable=executable, env=env, cwd=self.home,
-                                text=True, capture_output=True, timeout=10)
+                                text=True, capture_output=True, timeout=hang_guard())
         self.assertEqual(result.returncode, 0, result.stderr or result.stdout)
         return json.loads(result.stdout) if "json" in args else result.stdout
 

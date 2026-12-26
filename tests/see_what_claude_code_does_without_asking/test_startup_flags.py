@@ -5,7 +5,7 @@ import sys
 from tempfile import TemporaryDirectory
 import unittest
 
-from tests.support import copy_checkout, fixture_pythonpath, full_scope, section
+from tests.support import copy_checkout, fixture_pythonpath, full_scope, section, hang_guard
 
 
 FLAG_RULE = "claude_startup_permission_flag"
@@ -21,7 +21,7 @@ import json
 import subprocess
 import sys
 
-result = subprocess.run([sys.executable, "-B", "-m", "stay_safe", *json.loads(sys.argv[1])], timeout=10)
+result = subprocess.run([sys.executable, "-B", "-m", "stay_safe", *json.loads(sys.argv[1])], timeout={timeout})
 raise SystemExit(result.returncode)
 """
 
@@ -63,13 +63,15 @@ class StartupFlagsTests(unittest.TestCase):
             command = [sys.executable, "-B", "-c", PROCESS_FIXTURE, process, *args]
         if launch is not None:
             executable = "/bin/bash"
-            command = ["claude", "-c", PARENT, "launcher", sys.executable, WRAPPER, json.dumps(args), *launch]
+            command = ["claude", "-c", PARENT, "launcher", sys.executable,
+                       WRAPPER.format(timeout=hang_guard()), json.dumps(args), *launch]
         env = dict(self.env)
         if marker is not None:
             env["CLAUDECODE"] = marker
         if remote:
             env["CLAUDE_CODE_REMOTE"] = "true"
-        return subprocess.run(command, executable=executable, cwd=self.home, env=env, capture_output=True, text=True, timeout=15)
+        return subprocess.run(command, executable=executable, cwd=self.home, env=env, capture_output=True, text=True,
+                              timeout=hang_guard(15))
 
     @staticmethod
     def findings(run):
@@ -158,7 +160,12 @@ class StartupFlagsTests(unittest.TestCase):
         for remote in (False, True):
             with self.subTest(remote=remote):
                 run = self.scan("--format", "json", launch=(OFF,), marker="1", remote=remote)
-                raw = json.loads(run.stdout)
+                diagnostic = f"exit {run.returncode}, stderr: {run.stderr}"
+                self.assertEqual(run.returncode, 0, diagnostic)
+                try:
+                    raw = json.loads(run.stdout)
+                except json.JSONDecodeError as error:
+                    self.fail(f"{diagnostic}, invalid JSON: {error}")
                 reports = raw.get("reports", [raw])
                 claude = [report for report in reports if report["harness"] == "Claude Code"]
                 self.assertEqual(len(claude), 1)

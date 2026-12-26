@@ -6,6 +6,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from tests.support import hang_guard
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "list_quantifier_evidence.py"
@@ -124,14 +125,14 @@ class CommandTests(unittest.TestCase):
         self.git("tag", "base")
 
     def git(self, *args):
-        subprocess.run(["git", *args], cwd=self.repo, env=self.env, check=True, timeout=60)
+        subprocess.run(["git", *args], cwd=self.repo, env=self.env, check=True, timeout=hang_guard(60))
 
     def write(self, text):
         (self.repo / "contracts" / "claims.md").write_text(text, encoding="utf-8")
 
     def run_script(self, *args):
         return subprocess.run([sys.executable, "-I", "scripts/list_quantifier_evidence.py", *args],
-                              cwd=self.repo, env=self.env, capture_output=True, text=True, timeout=60)
+                              cwd=self.repo, env=self.env, capture_output=True, text=True, timeout=hang_guard(60))
 
     def test_a_base_revision_lists_only_new_or_changed_lines_and_exits_0(self):
         result = self.run_script("base")
