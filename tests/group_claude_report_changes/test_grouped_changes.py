@@ -75,6 +75,36 @@ class GroupedChangesTests(ConfigCase):
         self.assertRegex(run.stdout.split(f"### Claude Code finding {link[1]}\n", 1)[1]
                          .split("\n### ", 1)[0], r"Remove (?:each|the) listed options?")
 
+    # Why: #1599
+    def test_what_to_change_links_the_codex_alias_and_shared_launch_advice(self):
+        (self.home / ".claude").mkdir()
+        (self.home / ".claude/settings.json").write_text('{"permissions":{"defaultMode":"default"}}', encoding="utf-8")
+        (self.root / "Makefile").write_text("check:\n\tclaude --dangerously-skip-permissions\n\tcodex --yolo\n",
+                                           encoding="utf-8")
+        for compact in (False, True):
+            with self.subTest(compact=compact):
+                if compact:
+                    (self.root / "GEMINI.md").write_text("Run `gemini --yolo`.\n", encoding="utf-8")
+                run = run_home(self.home, "--agent", "claude", "--format", "markdown", cwd=self.root)
+                self.assertEqual(run.returncode, 0, run.stderr)
+                summary = self.change_summary(run.stdout)
+                blocks = dict(re.findall(r"(?ms)^### Claude Code finding (\d+)\n(.*?)(?=^### |^## |\Z)", run.stdout))
+                codex, = [number for number, detail in blocks.items() if "Line 3 of `Makefile`" in detail]
+                self.assertIn(f"](#claude-code-finding-{codex})", summary)
+                self.assertIn("`--yolo`", blocks[codex])
+                claude, = [detail for detail in blocks.values() if "Line 2 of `Makefile`" in detail]
+                self.assertIn('An administrator can set `permissions.disableBypassPermissionsMode` to '
+                              '`"disable"` in managed settings', claude)
+                self.assertNotIn("permissions.disableBypassPermissionsMode", blocks[codex])
+                if compact:
+                    link = re.search(r"(?i)shared \[launch fix\]\(#claude-code-finding-(\d+)\)", summary)
+                    self.assertIsNotNone(link, summary)
+                    self.assertIn("*What to do:* Remove the listed options and rescan.", blocks[link[1]])
+                    self.assertNotIn("permissions.disableBypassPermissionsMode", blocks[link[1]])
+                else:
+                    self.assertIn("*What to do:* Remove `--dangerously-skip-permissions` and rescan.", claude)
+                    self.assertIn("[Shared incident]", blocks[codex])
+
     # Why: #1478
     def test_what_to_change_names_the_failing_hook_and_links_its_finding_in_bypass_mode(self):
         bypass = {"defaultMode": "bypassPermissions"}

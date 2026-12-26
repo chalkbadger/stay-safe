@@ -345,3 +345,45 @@ class EditorAndGitHookTests(DirectLaunchCase):
         self.assertIn(TASKS, restricted)
         self.assertEqual(restricted.count("Your user settings disable Claude Code bypass mode"), 1)
         self.assertNotIn("An administrator can set", restricted)
+
+    # Why: #1599
+    def test_hook_activation_note_stays_with_its_launch(self):
+        self.git_metadata()
+        package = self.project / "package.json"
+        hook = self.project / ".husky/pre-push"
+        note = "Hook activation was not checked."
+        for agent in ("codex", "claude"):
+            for tool, option in (("claude", CLAUDE_OPTION), ("codex", CODEX_OPTION)):
+                self.put(".husky/pre-push", f"#!/bin/sh\n{tool} {option}\n")
+                name = "Codex" if tool == "codex" else "Claude Code"
+                for compact in (False, True):
+                    with self.subTest(agent=agent, tool=tool, compact=compact):
+                        if compact:
+                            self.put("GEMINI.md", "Run `gemini --yolo`.\n")
+                        self.put("package.json", json.dumps({"scripts": {"check": f"codex {CODEX_OPTION}"}}))
+                        text = self.scan_project(agent, "markdown")
+                        blocks = text.split("\n### ")[1:]
+                        detail, = [block for block in blocks if "`.husky/pre-push`" in block]
+                        self.assertEqual(detail.count(note), 1)
+                        self.assertIn(name, detail)
+                        self.assertIn(option, detail)
+                        for block in blocks:
+                            if block != detail:
+                                self.assertNotIn(note, block)
+                        if tool == "codex":
+                            self.assertIn("Script 1 in `package.json`", detail)
+                            if not compact:
+                                self.assertIn(f"Other launch locations. Remove the listed options and scan again. {note}", detail)
+                        else:
+                            self.assertNotIn("Script 1 in `package.json`", detail)
+                        if compact:
+                            (self.project / "GEMINI.md").unlink()
+                package.unlink()
+                (self.project / "GEMINI.md").unlink(missing_ok=True)
+                with self.subTest(agent=agent, tool=tool, alone=True):
+                    text = self.scan_project(agent, "markdown")
+                    self.assertIn(f"**Line 2 of `.husky/pre-push` (Husky hook candidate) can start {name} "
+                                  f"without permission prompts.** {note}", text)
+                    self.assertIn(f"Remove `{option}` and rescan.", text)
+                hook.unlink()
+                self.assertNotIn(note, self.scan_project(agent, "markdown"))

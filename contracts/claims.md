@@ -351,6 +351,7 @@ Tests: [tests/group_claude_report_changes/](../tests/group_claude_report_changes
 - When my user settings select bypass mode, I see the `permissions.defaultMode` edit first in What to change. With `--config`, I see the finding linked on the closing line. `test_grouped_changes.py::test_bypass_change_comes_first_for_a_known_settings_file`
 - When my Bash hook continues on failure in bypass mode, What to change gives one `"onFailure": "block"` step with the hook's file, position and finding link, even when I deny `Monitor`. `test_grouped_changes.py::test_what_to_change_names_the_failing_hook_and_links_its_finding_in_bypass_mode`
 - When my Bash hook already blocks on failure or my settings select default mode, What to change leaves out the `onFailure` step. `test_grouped_changes.py::test_what_to_change_names_the_failing_hook_and_links_its_finding_in_bypass_mode`
+- In What to change I can follow a Codex alias to its own repair and reach the shared launch fix when a Gemini instruction is present. `test_grouped_changes.py::test_what_to_change_links_the_codex_alias_and_shared_launch_advice`
 - With Gemini and Claude Code project launches, What to change links to the shared removal advice. `test_grouped_changes.py::test_what_to_change_points_mixed_launches_to_their_shared_fix`
 - With one Gemini launch, What to change links to that finding's own fix. `test_grouped_changes.py::test_what_to_change_points_one_gemini_launch_to_its_own_fix`
 
@@ -2276,6 +2277,7 @@ Tests: [tests/see_project_launches_with_checks_off/](../tests/see_project_launch
 - Project skills and enabled cached plugins give the location and repair for checks-off launches. `test_hook_instruction_launches.py::test_project_and_enabled_plugin_skills_and_plugin_hook_use_known_roots`
 - A Codex project skill can point to a checks-off launch in a script beside its instructions. `test_hook_instruction_launches.py::test_codex_project_skills_read_the_body_and_resolve_the_skill_folder`
 - A VS Code folder-open task gives the location and repair of its literal launch. Removing the flag or making the task manual clears its finding. `test_editor_and_git_hooks.py::test_folder_open_shell_and_process_tasks_show_the_launch_and_clear_after_edits`
+- Alongside a package script, I see the activation condition with the Husky launch it qualifies. `test_editor_and_git_hooks.py::test_hook_activation_note_stays_with_its_launch`
 - A local Git hooks path takes precedence over the default. Executable hooks and conventional Husky candidates give the launch location and repair with activation left unchecked. `test_editor_and_git_hooks.py::test_local_hook_path_overrides_default_and_husky_candidates_keep_their_qualification`
 - A shell script referenced from both a folder-open task and a Git hook gives one finding, and a further reference gives an inspection gap. `test_editor_and_git_hooks.py::test_task_and_hook_follow_one_local_shell_reference_and_group_shared_locations`
 - Identified unreadable or unsupported task and hook inputs give scoped inspection gaps. `test_editor_and_git_hooks.py::test_identified_unreadable_or_unsupported_inputs_give_scoped_gaps`
