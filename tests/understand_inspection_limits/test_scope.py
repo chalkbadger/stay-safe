@@ -141,6 +141,38 @@ class ScopeTests(ConfigCase):
             self.assertEqual(observed in limits, not args)
             self.assertNotIn(instruction_files, limits)
 
+    # Why: #1619
+    def test_unread_instruction_files_share_one_list_with_the_read_files(self):
+        home = agent_home(self.root, claude='{"permissions":{"defaultMode":"default"}}')
+        project = home / "project"
+        project.mkdir()
+        (home / "CLAUDE.md").write_bytes(b"\xff")
+        (project / "CLAUDE.local.md").write_bytes(b"\xff")
+        for readable in (False, True):
+            if readable:
+                (project / "AGENTS.md").write_text("Never push.", encoding="utf-8")
+            instructions, gaps = read_instructions(project, project, home)
+            report = claude_report.inspect([home / ".claude/settings.json"], discovered=True,
+                                           instructions=instructions, gaps=gaps)
+            for output in ("markdown", "plain", "html", "json"):
+                with self.subTest(readable=readable, output=output):
+                    text = render(report, output)
+                    if output == "json":
+                        text = "\n".join(json.loads(text)["scope"])
+                    else:
+                        self.assertEqual(text.count("Read this instruction file yourself."), 2)
+                    if output == "markdown":
+                        gaps = section(text, "Claude Code not checked").split("\n---\n")
+                        for name in ("../CLAUDE.md", "CLAUDE.local.md"):
+                            gap, = [block for block in gaps if f"**Not checked: `{name}`.**" in block]
+                            self.assertIn("regular UTF-8 file of at most 1 MiB", gap)
+                            self.assertIn("without a symbolic link", gap)
+                            self.assertIn("*What to do:* Read this instruction file yourself.", gap)
+                    for kind in ("instructions not to push", "edit a folder, delete outside the project or use the network",
+                                 "instructions to run programs while skipping review", "instructions to ask before committing",
+                                 "instructions restricting direct database changes", "approving a pull request or acting"):
+                        self.assertEqual(text.count(kind), 1, kind)
+
     # Why: #119
     def test_selected_rules_file_is_named_when_it_has_no_saved_approvals(self):
         checkout = copy_checkout(self.root / "checkout")

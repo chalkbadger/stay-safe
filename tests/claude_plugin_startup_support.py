@@ -4,7 +4,7 @@ import sys
 
 from tests.claude_plugin_support import handler, python_args
 from tests.nothing_in_my_setup_changes.test_chalkbadger_data_access import FETCH_TRAP, FILE
-from tests.support import ROOT, ConfigCase, agent_home, fixture_pythonpath
+from tests.support import ROOT, ConfigCase, agent_home, fixture_pythonpath, hang_guard
 
 WRAPPER = """
 import json
@@ -72,7 +72,7 @@ class StartupCase(ConfigCase):
         script = python_args(hook)[-1]
         run = subprocess.run([sys.executable, "-B", "-c", WRAPPER, script, str(self.fixture),
                               str(response), str(self.trace), str(hook["timeout"])], cwd=self.root, env=self.env,
-                             input=self.payload, capture_output=True, text=True, encoding="utf-8", timeout=12)
+                             input=self.payload, capture_output=True, text=True, encoding="utf-8", timeout=hang_guard(12))
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertEqual(run.stderr, "")
         result = json.loads(run.stdout)

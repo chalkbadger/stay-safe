@@ -6,7 +6,7 @@ import sys
 import tempfile
 import unittest
 
-from tests.support import ROOT
+from tests.support import ROOT, hang_guard
 
 
 class PythonCompatibilityTests(unittest.TestCase):
@@ -25,7 +25,8 @@ class PythonCompatibilityTests(unittest.TestCase):
                     config.write_text(value, encoding="utf-8")
                     args = ["-I", "-B", "-S", str(ROOT / "stay_safe"), "--config", str(config), "--format", "json"]
                     env = {"HOME": str(home), "PATH": os.defpath}
-                    run = subprocess.run([sys.executable, *args], cwd=root, env=env, capture_output=True, timeout=20)
+                    run = subprocess.run([sys.executable, *args], cwd=root, env=env, capture_output=True,
+                                         timeout=hang_guard(20))
                     self.assertEqual(run.returncode, status, run.stderr)
                     self.assertTrue(run.stdout, run.stderr)
                     report = json.loads(run.stdout)
@@ -38,5 +39,6 @@ class PythonCompatibilityTests(unittest.TestCase):
                     self.assertEqual(list(home.iterdir()), [])
                     reference = os.environ.get("STAY_SAFE_REFERENCE_PYTHON")
                     if reference:
-                        control = subprocess.run([reference, *args], cwd=root, env=env, capture_output=True, timeout=20)
+                        control = subprocess.run([reference, *args], cwd=root, env=env, capture_output=True,
+                                                 timeout=hang_guard(20))
                         self.assertEqual((run.stdout, run.returncode), (control.stdout, control.returncode))

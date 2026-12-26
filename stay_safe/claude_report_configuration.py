@@ -790,7 +790,7 @@ ALL_HTTP_BLOCKED, SOME_HTTP_BLOCKED = (template.partition("{}")[0] for template 
                                      (claude.UNREAD_HTTP_LIST, claude.PARTIAL_HTTP_LIST))
 
 
-def gap(text, files, entries, gaps, mode_edits=None, *, share_encoding_advice=False, load_notes=None):
+def gap(text, files, entries, gaps, mode_edits=None, *, first_unread=None, share_encoding_advice=False, load_notes=None):
     if text.startswith(PROJECT_UNREAD.partition("{}")[0]):
         return f"**Not checked: {text}**"
     if text.startswith(chalkbadger_data.GAP_PREFIX):
@@ -826,7 +826,7 @@ def gap(text, files, entries, gaps, mode_edits=None, *, share_encoding_advice=Fa
         step = message.removeprefix(claude.NULL_PROXY_PORT_GAP).strip()
         lead = f"**{claude.NULL_PROXY_PORT_GAP}**"
         if number := (load_notes or {}).get(source):
-            lead = f"See [finding {number}](#{finding_target(number)}) about loading this file."
+            lead = f"**Not checked: proxy port settings.** See [finding {number}](#{finding_target(number)}) about loading this file."
         lead_step = lead, re.sub(r"sandbox\.network\.\w+", r"`\g<0>`", step)
     elif message == FLAG_GAP and (winner := flag_winner(source, entries)):
         lead_step = (f"**Not checked: `disableAllHooks`.** It isn't `true` or `false` in this file. "
@@ -868,8 +868,9 @@ def gap(text, files, entries, gaps, mode_edits=None, *, share_encoding_advice=Fa
     instruction_message = message.removesuffix(" " + UTF16_INSTRUCTION_ADVICE)
     unread = INSTRUCTION_GAP.fullmatch(instruction_message)
     if unread:
+        kinds = RECOGNIZED if text == first_unread else "the instructions listed in this report"
         lead_step = (f"**Not checked: `{unread[1]}`.** It should be a regular UTF-8 file of at most 1 MiB, opened "
-                     "without a symbolic link, so stay-safe didn't read it or check it for " + RECOGNIZED + ".",
+                     "without a symbolic link, so stay-safe didn't read it or check it for " + kinds + ".",
                      "Read this instruction file yourself.")
     if instruction_message.startswith(IMPORT_UNREAD.split("{}", 1)[0]):
         lead_step = (f"**Not checked:** {instruction_message}",
@@ -954,7 +955,7 @@ def gap(text, files, entries, gaps, mode_edits=None, *, share_encoding_advice=Fa
     return f"{lead}\n\n*What to do:* {step}{footer}"
 
 
-def gap_blocks(gaps, files, entries, notes, *, mode_edits=None, load_notes=None):
+def gap_blocks(gaps, files, entries, notes, *, mode_edits=None, first_unread=None, load_notes=None):
     share_encoding_advice = sum(text.endswith(UTF16_INSTRUCTION_ADVICE) for text in gaps) > 1
     blocks, encoding_blocks = [], []
     rule_lists = {}
@@ -971,7 +972,7 @@ def gap_blocks(gaps, files, entries, notes, *, mode_edits=None, load_notes=None)
                 groups.append((reason, []))
             groups[-1][1].append(number)
         else:
-            block = gap(text, files, entries, gaps, mode_edits,
+            block = gap(text, files, entries, gaps, mode_edits, first_unread=first_unread,
                         share_encoding_advice=share_encoding_advice, load_notes=load_notes)
             if text in notes:
                 block += f"\n\n**{notes[text]}**"

@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 
 from stay_safe.cli import main
-from tests.support import FEEDBACK, ROOT
+from tests.support import FEEDBACK, ROOT, hang_guard
 
 MESSAGE = "--save takes no path. It saves stay-safe-report.html in the stay-safe folder.\n" + FEEDBACK
 PRIVATE = "/private/customer-token/report.html"
@@ -15,7 +15,7 @@ PRIVATE = "/private/customer-token/report.html"
 class SavePathTests(unittest.TestCase):
     def test_save_path_explains_the_supported_form_without_echoing_the_path(self):
         run = subprocess.run([sys.executable, "-B", "-m", "stay_safe", "--save", PRIVATE],
-                             cwd=ROOT, env={}, capture_output=True, text=True, timeout=10)
+                             cwd=ROOT, env={}, capture_output=True, text=True, timeout=hang_guard())
         self.assertEqual((run.returncode, run.stdout, run.stderr), (1, "", MESSAGE))
 
     def test_save_path_stops_before_discovery_inspection_or_save(self):

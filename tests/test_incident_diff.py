@@ -4,6 +4,7 @@ import sys
 from tempfile import TemporaryDirectory
 import unittest
 from pathlib import Path
+from tests.support import hang_guard
 
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = importlib.util.spec_from_file_location("check_incident_diff", ROOT / "scripts" / "check_incident_diff.py")
@@ -123,7 +124,7 @@ class IncidentDiffTests(unittest.TestCase):
 
             def check():
                 return subprocess.run([sys.executable, "-I", script, "main", "daily"],
-                                      cwd=root, text=True, capture_output=True, timeout=15)
+                                      cwd=root, text=True, capture_output=True, timeout=hang_guard(15))
 
             result = check()
             self.assertEqual(result.returncode, 0, result.stderr)

@@ -5,7 +5,7 @@ import sys
 import tempfile
 import unittest
 
-from tests.support import FEEDBACK, ROOT
+from tests.support import FEEDBACK, ROOT, hang_guard
 
 SAMPLE = ROOT / "tests" / "runs_without_a_coding_agent" / "sample.toml"
 OLD_PYTHON = """import collections, json, runpy, sys
@@ -30,7 +30,7 @@ FAKE = "#!/bin/sh\necho started > \"$(dirname \"$0\")/started-$(basename \"$0\")
 
 def run(*args, env=None):
     return subprocess.run([sys.executable, "-B", *args], cwd=ROOT, env=env or {}, text=True, capture_output=True,
-                          timeout=20)
+                          timeout=hang_guard(20))
 
 
 def old_python(way, path, version="3.8.20"):

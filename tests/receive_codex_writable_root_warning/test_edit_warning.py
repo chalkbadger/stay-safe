@@ -4,7 +4,7 @@ import shutil
 import subprocess
 import sys
 
-from tests.support import ConfigCase, ROOT
+from tests.support import ConfigCase, ROOT, hang_guard
 
 PLUGIN = ROOT / "plugins" / "stay-safe-codex"
 UNCHECKED = "Stay Safe: Edits outside the project aren't being checked in this session."
@@ -73,7 +73,7 @@ class CodexEditWarningCase(ConfigCase):
             [sys.executable, "-I", "-B", "-c", LOCAL_ONLY, script, str(self.scanner), reader],
             cwd=self.project, env={"HOME": str(self.home), "USERPROFILE": str(self.home),
                                    "CODEX_HOME": str(self.codex_home), "PYTHONPATH": str(self.project)},
-            input=payload, text=True, encoding="utf-8", capture_output=True, timeout=5,
+            input=payload, text=True, encoding="utf-8", capture_output=True, timeout=hang_guard(5),
         )
         self.assertEqual((result.returncode, result.stderr), (0, ""))
         reply = json.loads(result.stdout or "{}")

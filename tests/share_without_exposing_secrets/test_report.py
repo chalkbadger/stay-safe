@@ -6,7 +6,7 @@ import sys
 from stay_safe.report import inspect, plain
 from tests.see_every_connection_and_setting.test_config import FIXTURE
 from tests.nothing_in_my_setup_changes.test_page import Page
-from tests.support import FEEDBACK, closing_line
+from tests.support import FEEDBACK, closing_line, hang_guard
 from tests.support import REPORT, SEEDED, SEEDS, ConfigCase, ReportRuns, ROOT, copy_checkout, gap_items, run_checkout, section
 from tests.see_every_connection_and_setting.test_plain_gaps import gap_text
 
@@ -232,7 +232,7 @@ with patch('stay_safe.codex.os.open', side_effect=denied):
                 with self.subTest(input=name, format=format_name):
                     run = subprocess.run([sys.executable, '-B', *args, format_name], cwd=self.root,
                                          env={'HOME': str(self.root), 'CODEX_HOME': str(selected_home), 'PYTHONPATH': str(ROOT)}, text=True,
-                                         capture_output=True, timeout=10)
+                                         capture_output=True, timeout=hang_guard())
                     self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
                     if format_name == 'json':
                         self.assertCountEqual(json.loads(run.stdout)['inspection_gaps'], gaps)

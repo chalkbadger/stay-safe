@@ -3,7 +3,7 @@ import re
 import subprocess
 import sys
 
-from tests.support import without_bold, with_claude_finding_titles
+from tests.support import without_bold, with_claude_finding_titles, hang_guard
 from tests.support import ConfigCase, agent_home, closing_line, run_home, fixture_pythonpath, scan_bytecode_cache
 
 USER = {"permissions": {"defaultMode": "default"}}
@@ -240,7 +240,7 @@ finally:
         run = subprocess.run([sys.executable, "-B", "-c", script, str(record)], cwd=folder,
                              env={"HOME": str(home), "PYTHONPATH": fixture_pythonpath(),
                                   "PYTHONPYCACHEPREFIX": scan_bytecode_cache(__name__).name},
-                             capture_output=True, text=True, timeout=10)
+                             capture_output=True, text=True, timeout=hang_guard())
         self.assertEqual(json.loads(record.read_text(encoding="utf-8")), [], run.stderr)
         report = json.loads(run.stdout)
         self.assertEqual([risk["entry"] for risk in report["risks"]], ["user-mcp:mcpServers.github"])

@@ -96,6 +96,8 @@ reports together. To write a report for local inspection, run
 and use `wirth check report.xml` from the repository root. A platform-specific
 test can require a report from its own platform.
 
+Follow the [Codex release scan procedure](docs/codex-update-process.md) when a new stable version ships.
+
 ### Checking open Codex cases
 
 Run `python3 check_tests.py --open-cases` to check the [open probes, controls and pinned sources](scripts/open_cases/README.md). The [push check](.github/workflows/open-codex-cases.yml) runs the same command. A green result means each listed bug still gives its recorded wrong answer and its control gives the expected report. Read the issue, input, format and observed result on any failing line.

@@ -4,7 +4,7 @@ import subprocess
 import sys
 
 from tests.nothing_in_my_setup_changes.process_support import trapped_run
-from tests.support import ROOT, ConfigCase, agent_home, fixture_pythonpath
+from tests.support import ROOT, ConfigCase, agent_home, fixture_pythonpath, hang_guard
 
 FILE = "stay-safe-v1.json"
 URL = "https://chalkbadger.com/data/" + FILE
@@ -91,7 +91,7 @@ class ChalkbadgerDataAccessTests(ConfigCase):
                 run = subprocess.run(
                     [sys.executable, "-B", "-c", FETCH_TRAP, str(path), str(code)],
                     cwd=self.root, env={"HOME": str(self.home), "PYTHONPATH": fixture_pythonpath()},
-                    capture_output=True, text=True, timeout=10,
+                    capture_output=True, text=True, timeout=hang_guard(),
                 )
                 self.assertEqual(run.returncode, status, run.stderr)
                 self.assertEqual(json.loads(run.stderr.splitlines()[-1]), {

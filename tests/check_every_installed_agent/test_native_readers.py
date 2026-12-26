@@ -4,7 +4,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from tests.support import without_bold, with_claude_finding_titles
+from tests.support import without_bold, with_claude_finding_titles, hang_guard
 from tests.support import ROOT, ConfigCase, agent_home
 
 CODEX = 'approval_policy = "never"\nsandbox_mode = "read-only"\n'
@@ -20,7 +20,7 @@ class NativeReaderTests(ConfigCase):
             env.pop(key, None)
         return subprocess.run([sys.executable, "-B", "-m", "stay_safe", "--format", fmt, *args],
                               cwd=self.root, env=env, capture_output=True, text=True,
-                              encoding="utf-8", timeout=15)
+                              encoding="utf-8", timeout=hang_guard(15))
 
     # Why: #989, #1287, #1345
     def test_fixture_home_reports_both_agents_in_markdown_and_json(self):
@@ -62,7 +62,7 @@ class NativeReaderTests(ConfigCase):
         if os.name == "nt":
             junction = self.root / "junction"
             subprocess.run(["cmd.exe", "/d", "/c", "mklink", "/J", str(junction), str(target)],
-                           capture_output=True, check=True, timeout=10)
+                           capture_output=True, check=True, timeout=hang_guard())
             self.addCleanup(junction.rmdir)
             paths.append(junction / config.relative_to(target))
         for path in paths:

@@ -4,7 +4,7 @@ import sys
 
 from tests.nothing_in_my_setup_changes.test_chalkbadger_data_access import FETCH_TRAP, FILE, URL
 from tests.see_what_plugins_and_mcp_servers_add.test_codex_mcp_packages import BASE, command_server
-from tests.support import ROOT, ConfigCase, agent_home, fixture_pythonpath, run_home
+from tests.support import ROOT, ConfigCase, agent_home, fixture_pythonpath, run_home, hang_guard
 
 DATA = ROOT / "stay_safe" / FILE
 WARNING = "CBW-2026-0007"
@@ -99,7 +99,7 @@ class CodexChalkbadgerDataTests(ConfigCase):
                                        "--fetch-data", "--format", "json", *options], cwd=self.root,
                                       env={"HOME": str(self.home), "USERPROFILE": str(self.home),
                                            "PYTHONPATH": fixture_pythonpath()},
-                                      capture_output=True, text=True, timeout=10)
+                                      capture_output=True, text=True, timeout=hang_guard())
                 self.assertEqual(scan.returncode, 0 if http_status == 200 else 2, scan.stderr)
                 trace, = [line for line in scan.stderr.splitlines() if line.startswith("{")]
                 self.assertEqual(json.loads(trace), {

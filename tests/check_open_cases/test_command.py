@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 
 from scripts.open_cases.check import ISSUES
+from tests.support import hang_guard
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -23,7 +24,7 @@ class OpenCaseCommandTests(unittest.TestCase):
             (root / 'stay_safe').symlink_to(ROOT / 'stay_safe', target_is_directory=True)
             (root / 'scripts').symlink_to(ROOT / 'scripts', target_is_directory=True)
             result = subprocess.run([sys.executable, 'check_tests.py', '--open-cases'], cwd=root,
-                                    capture_output=True, text=True, timeout=120)
+                                    capture_output=True, text=True, timeout=hang_guard(120))
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         expected = [
             f'#{issue} {side} {fmt} run {n}: {verdict}'
@@ -41,7 +42,7 @@ class OpenCaseCommandTests(unittest.TestCase):
             for args in (['--open-case'], ['--open-cases', '--typo'], ['unexpected']):
                 with self.subTest(args=args):
                     result = subprocess.run([sys.executable, 'check_tests.py', *args], cwd=root,
-                                            capture_output=True, text=True, timeout=10)
+                                            capture_output=True, text=True, timeout=hang_guard())
                     self.assertEqual(result.returncode, 2)
                     self.assertIn(args[-1], result.stderr)
                     self.assertNotIn('test discovery ran', result.stderr)

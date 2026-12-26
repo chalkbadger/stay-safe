@@ -13,6 +13,7 @@ import unittest
 from unittest.mock import patch
 
 from scripts import report_size
+from tests.support import hang_guard
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -23,7 +24,7 @@ def run_fixture_reports(checkout, *fixtures, base=None, env=None):
     args = ["--base", base] if base else []
     return subprocess.run(
         [sys.executable, str(ROOT / "tests" / "report_size_runner.py"), str(script), *fixtures, *args],
-        cwd=ROOT, env=env, capture_output=True, encoding="utf-8", timeout=60,
+        cwd=ROOT, env=env, capture_output=True, encoding="utf-8", timeout=hang_guard(60),
     )
 
 
@@ -46,7 +47,7 @@ class ReportSizeTests(unittest.TestCase):
                 args = ["--base", "HEAD"] if compare else []
                 result = subprocess.run(
                     [sys.executable, str(script), *args], cwd=ROOT,
-                    capture_output=True, encoding="utf-8", timeout=60,
+                    capture_output=True, encoding="utf-8", timeout=hang_guard(60),
                 )
                 self.assertEqual(result.returncode, 0, result.stderr)
                 rows = [
@@ -239,7 +240,7 @@ class ReportSizeTests(unittest.TestCase):
         with TemporaryDirectory() as directory:
             checkout = Path(directory) / "head"
             subprocess.run(["git", "worktree", "add", "--quiet", "--detach", str(checkout), "HEAD"],
-                           cwd=ROOT, check=True, timeout=60)
+                           cwd=ROOT, check=True, timeout=hang_guard(60))
             try:
                 script = "scripts/report_size.py"
                 shutil.copyfile(ROOT / script, checkout / script)
@@ -256,7 +257,7 @@ class ReportSizeTests(unittest.TestCase):
                                              "codex-default.toml", base="HEAD")
             finally:
                 subprocess.run(["git", "worktree", "remove", "--force", str(checkout)],
-                               cwd=ROOT, check=True, timeout=60)
+                               cwd=ROOT, check=True, timeout=hang_guard(60))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(re.findall(r"^### .+$", result.stdout, re.MULTILINE),
                          ["### cc-discovery", "### cc-multi-warning"])
