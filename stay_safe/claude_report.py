@@ -1169,7 +1169,13 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
     )
     files = {source: path for source, path in (files or {}).items() if path is not None}
     risks, mcp_warnings = group_mcp_warnings(ordered(report["risks"]))
-    risks, grouped_launches = group_markdown_launches(risks)
+    grouped, grouped_launches = group_markdown_launches(risks)
+    flags, risks = [], []
+    for risk in grouped:
+        if risk["rule"] == CLAUDE_STARTUP.id and risk["entry"] != claude_startup.LIVE_BYPASS:
+            flags.append(risk)
+        else:
+            risks.append(risk)
     gaps = report["inspection_gaps"]
     script_scope = report.get("auto_mode_script_scope")
     not_checked = len(gaps) + bool(script_scope)
@@ -1179,7 +1185,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
     uncertain_sources = set(report.get("_settings_that_may_not_load", ()))
     uncertain_sandbox_findings = {number for number, risk in enumerate(risks, 1)
                                   if uncertain_sources.intersection(risk.get("_sandbox_dependencies", ()))}
-    assessed = bool(sources or risks)
+    assessed = bool(sources or risks or flags)
     if assessed:
         lines = [f"# {HARNESS} configuration diagnostic", "",
                  f"{count(len(risks), 'finding', 'findings')}, {count(not_checked, 'thing', 'things')} not checked.", ""]
@@ -1264,7 +1270,9 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
     script_allowance_shown = False
     bypass_version_finding = None
     launch_links = launch_source_links(risks, finding_target, grouped_launches)
-    for number, risk in enumerate(risks, 1):
+    session = []
+    explanations = set()
+    for number, risk in enumerate(risks + flags, 1):
         if risk.get("_gemini_hook_signature") or number in shared_launches:
             titles.append(compact_project_title(risk, grouped_launches, shared))
             guidance = finding_target(first_launch) if first_launch and number != first_launch else None
@@ -1322,7 +1330,6 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
             title = launch_markdown_heading(risk, number in compact_launches)
             lead, how, step = launch_markdown(risk, number, first_launch, finding_target, risks,
                                               grouped_launches, shared_bypass=shared_guidance)
-        titles.append(title)
         citations = ", ".join(f"[{i}]({report['incident_links'][i]})" if i in report["incident_links"] else i
                               for i in risk["incidents"])
         rule = f"`{risk['rule']}`"
@@ -1358,6 +1365,16 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
         lead = lead.strip()
         footer = "" if number in compact_launches else (
             f"*Rule {rule} · {kind} `{risk['entry']}`{finding_footer_value(kind, configured)}*")
+        if number > len(risks):
+            option, _, explanation = lead.partition(". ")
+            if explanation in explanations:
+                lead = option + "."
+            explanations.add(explanation)
+            session += [lead, "", *chalkbadger_data.finding_warning_lines(risk), step, "", footer, ""]
+            if risk is flags[-1]:
+                session += [evidence, ""]
+            continue
+        titles.append(title)
         blocks.append("\n\n".join([
             f"### {HARNESS} finding {number}", *filter(None, (lead, evidence)),
             *chalkbadger_data.finding_warning_lines(risk), *details, *filter(None, (step, footer))]))
@@ -1405,6 +1422,8 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
                                                                 uncertain_sandbox_findings=uncertain_sandbox_findings),
                                             *overview,
                                             *change_lines]
+    if flags:
+        lines[after_counts:after_counts] = [f"## This session's start-up flags ({len(flags)})", "", *session]
     if not_checked:
         lines += [f"{count(not_checked, 'thing', 'things')} not checked: see [Not checked]"
                   f"(#{heading_id(f'{HARNESS} not checked')}).", ""]

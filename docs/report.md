@@ -7,7 +7,8 @@ Use `--format markdown` for Markdown or `--save` for a formatted HTML page.
 
 The report opens with counts for findings and unchecked items. When stay-safe finds a setting that prevents Codex from loading the file, it counts it under **Problems in your config file** and shows how to fix it. If the file leaves `sandbox_mode` unset, the opening points to the [Codex CLI session status](https://developers.openai.com/codex/cli/slash-commands#inspect-the-session-with-status) for writable folders.
 For Codex reports only, **Fix first** puts up to three fixes below the counts when there are findings.
-When Claude Code has findings, the terminal, Markdown and the saved page open with **What Claude can do without asking you** and **What to change**.
+When Claude Code has start-up flag findings, the terminal, Markdown and the saved page show them once under **This session's start-up flags**, with a separate count.
+For numbered Claude Code findings, the report opens with **What Claude can do without asking you** and **What to change**.
 The first section puts the mode and sandbox context above the numbered finding titles. The second combines fixes that edit the same permission list in the same settings file and links the findings with individual fixes.
 When **What to change** gives the fix for a finding about pushing, deleting files, installing plugins or editing global instructions, the finding points to its numbered step (“What to change step N”).
 When present, the bypass-mode step comes first, and the sandbox step replaces the longer sandbox paragraph in the opening and names the applicable settings file in discovery.
@@ -142,7 +143,8 @@ their cited incidents show. The Claude Code release advisory follows those group
 when the version read from the launcher falls in the advisory's published affected
 range. See the [rule index](rules.md) for the evidence behind each rule.
 
-The list and the detailed findings follow the rows below from top to bottom.
+The numbered list and its detailed findings follow the rows below from top to bottom.
+For `claude_startup_permission_flag`, only bypass mode observed at scan time appears in the numbered list.
 Within a rule, findings follow file order, then setting name. The report leaves
 out groups with no findings. The JSON report keeps its own order.
 

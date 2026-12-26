@@ -10,10 +10,15 @@ from .project_launch_sources import GIT_LABEL, HOOK_ACTIVATION, HUSKY_LABEL, TAS
 from .project_launch_sources import git_hook_directory, hook_files, vscode_tasks
 from .rules import I69_STARTUP_COMMAND, KNOWN_WORM_HOOK, PROJECT_LAUNCH
 
+GROUPED_ALIASES = {
+    "Codex": ("--yolo",),
+    "Gemini CLI": ("-y", "--approval-mode yolo", "--approval-mode=yolo"),
+}
 OPTIONS = {
-    "claude": ("Claude Code", ("--dangerously-skip-permissions", "--permission-mode bypassPermissions")),
-    "codex": ("Codex", ("--dangerously-bypass-approvals-and-sandbox",)),
-    "gemini": ("Gemini CLI", ("--yolo",)),
+    "claude": ("Claude Code", ("--dangerously-skip-permissions", "--permission-mode bypassPermissions",
+                               "--permission-mode=bypassPermissions")),
+    "codex": ("Codex", ("--dangerously-bypass-approvals-and-sandbox", *GROUPED_ALIASES["Codex"])),
+    "gemini": ("Gemini CLI", ("--yolo", *GROUPED_ALIASES["Gemini CLI"])),
     "q": ("Q CLI", ("--trust-all-tools",)),
 }
 WORD = re.compile(r"""(?:[^\s;&|()<>'"`\\]+|'[^']*'|"(?:\\.|[^"\\])*")+
@@ -82,13 +87,11 @@ def flag_options(words, *, literal=False):
     if "--" in arguments:
         arguments = arguments[:arguments.index("--")]
     for flag in flags:
-        if flag in arguments and " " not in flag:
-            yield tool, flag
-        elif flag == "--permission-mode bypassPermissions":
-            if ("--permission-mode", "bypassPermissions") in zip(arguments, arguments[1:]):
+        if " " in flag:
+            if tuple(flag.split()) in zip(arguments, arguments[1:]):
                 yield tool, flag
-            if "--permission-mode=bypassPermissions" in arguments:
-                yield tool, "--permission-mode=bypassPermissions"
+        elif flag in arguments:
+            yield tool, flag
 
 
 class Handoff(tuple):
@@ -398,13 +401,18 @@ def launch_entries(source, path, found, *, scripts=False, instruction=False, tri
                 facts["launch_key_path"] = (key, path)
         if number in relayed and not reference_note:
             facts["relayed_launch"] = True
-        if label or (npm and not trigger_condition) or facts.get("relayed_launch"):
+        direct_alias = (not reference_note and not triggers and not hook and not hook_sources and not scheduled
+                        and all(flag in GROUPED_ALIASES.get(tool, ()) for _, tool, flag in matches))
+        if label or (npm and not trigger_condition) or facts.get("relayed_launch") or direct_alias:
             agents = [f"{tool} ({', '.join(f'`{flag}`' for flag in flags)})" for tool, flags in requests.items()]
             facts["launch_row"] = f"{location} — {' and '.join(agents)}."
-            if npm:
+            if npm or direct_alias:
                 repairs = " ".join(f"({tool}): Remove {', '.join(f'`{flag}`' for flag in flags)}."
                                    for tool, flags in requests.items())
-                facts.update(npm_launch=True, launch_row=f"{location} {repairs}{reference_note}")
+                if npm:
+                    facts.update(npm_launch=True, launch_row=f"{location} {repairs}{reference_note}")
+                else:
+                    facts["alias_repair"] = f"{location} {repairs}"
             facts["launch_qualifier"] = qualifier
         yield {"id": matches[0][0], "source": source, "name": "agent launch",
                "kind": "project hook" if hook else "instruction file" if instruction else "project launch",
@@ -459,6 +467,8 @@ def describe_launch(risk, entry, *, user_bypass_disabled=False, managed_bypass_p
         folder, _, name = path.rpartition("/")
         risk["_launch_compact_heading"] = heading.replace(facts["launch_location"], f"`{name}`", 1)
         risk["_launch_compact_note"] = f" `{key}` in `{folder}/`."
+    if alias_repair := facts.get("alias_repair"):
+        risk["_alias_repair"] = alias_repair
     if facts.get("relayed_launch"):
         risk["_relayed_launch"] = True
     if "launch_row" in facts:

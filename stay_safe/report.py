@@ -15,7 +15,7 @@ from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEW
                     HOOK_DESCRIPTION_INVALID, HOOKS_FILE_INVALID, HOOKS_NOT_OBJECT, JSON_ACTION,
                     INLINE_HTTP_HEADERS, INLINE_MCP_VALUES, INLINE_PROFILE_OVERRIDE,
                     AUTO_REVIEW_VALUES, CLI_REVIEWER_DEFAULT, INVALID_REVIEWER,
-                    NO_APPROVAL_REQUESTS, PLUGINS_REQUIREMENT, PROJECT_INHERIT_UNSET, REVIEWERS,
+                    NETWORK_TABLES, NO_APPROVAL_REQUESTS, PLUGINS_REQUIREMENT, PROJECT_INHERIT_UNSET, REVIEWERS,
                     INVALID_APPROVAL, INVALID_BOOLEAN, INVALID_MCP_MAP, INVALID_MODEL_PROVIDER, INVALID_PROFILE_SELECTOR,
                     INVALID_PROVIDER_BASE_URL, BEDROCK_FIELD_REJECTED, PROVIDER_AWS_REJECTED, PROVIDER_FIELDS_CONFLICT,
                     LEGACY_PROFILE_SELECTOR, LEGACY_PROFILE_TABLES, MCP_HTTP_AUTH_FIELDS, MCP_LAUNCH_ENVIRONMENT,
@@ -2317,6 +2317,13 @@ def findings_list(risks, titles, labelled, unchecked, first_launch, grouped_laun
 def system_requirements_markdown(requirements):
     lines = ["### System requirements", ""]
     for key, requirement in requirements.items():
+        if key in NETWORK_TABLES:
+            fields = [f"`{name}={str(value).lower()}`" for name, value in requirement["configured_switches"].items()]
+            if domains := requirement.get("configured_domains"):
+                fields.append(f"domain rules ({domains['allow']} allow, {domains['deny']} deny)")
+            lines.append(f"- `{key}`, configured in `{requirement['source']}` for {requirement['scope']}: "
+                         f"{', '.join(fields)}.")
+            continue
         if key == PLUGINS_REQUIREMENT:
             state = "on" if requirement["configured_enabled"] else "off"
             line = f"- **Plugins {state}.** Locked by `{requirement['source']}`."
@@ -2425,7 +2432,12 @@ def shares_numbered_launch_guidance(risks):
 
 def launch_overview_note(grouped_launches):
     if grouped_launches:
-        return f" Also covers {count(len(grouped_launches), 'more launch location', 'more launch locations')}."
+        locations = count(len(grouped_launches), "more launch location", "more launch locations")
+        if all(item.get("_alias_repair") for item in grouped_launches):
+            if len(grouped_launches) == 1 and len(grouped_launches[0]["_launch_targets"]) > 1:
+                return ""
+            return f" ({locations})"
+        return f" Also covers {locations}."
     return ""
 
 
@@ -2484,8 +2496,12 @@ def launch_markdown(risk, number, first, target, risks, grouped, *, shared_bypas
             if not any(item.get("_launch_context") == context for item in risks):
                 step += " " + context
         heading = "Other launch locations. Remove the listed options and scan again."
+        row = "_launch_row"
+        if all(item.get("_alias_repair") for item in grouped):
+            heading = "Other launch locations."
+            row = "_alias_repair"
         step += "\n\n" + " ".join([heading, *qualifiers]) + "\n\n" + "\n".join(
-            f"- {item['_launch_row']}" for item in grouped)
+            f"- {item[row]}" for item in grouped)
     return " ".join((lead, *scope_notes)), how, step
 
 

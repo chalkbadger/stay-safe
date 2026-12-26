@@ -251,6 +251,15 @@ Tests: [test_fix_first.py](../tests/overview_lists_findings_first/test_fix_first
 - When there are no findings, the report leaves out Fix first. <!-- test_fix_first.py::test_no_findings_leave_out_fix_first -->
 - Each rule ranked by Fix first has an entry in the rule index. <!-- test_fix_first.py::test_every_ranked_rule_has_a_rule_index_entry -->
 
+### Claude Code session findings
+Tests: [test_session.py](../tests/overview_lists_findings_first/test_session.py)
+
+- I see my start-up flags and their restart advice under a separate session count. <!-- test_session.py::test_session_counts_flags_once_and_file_links_start_at_one -->
+- I see one explanation when two start-up options request permission prompts off. <!-- test_session.py::test_session_counts_flags_once_and_file_links_start_at_one -->
+- I see the launcher advisory in the numbered count without a file label. <!-- test_session.py::test_launcher_advisory_stays_in_the_numbered_count -->
+- I see only the file finding in the numbered list and its count. <!-- test_session.py::test_session_counts_flags_once_and_file_links_start_at_one -->
+- I still see bypass mode observed at scan time in the numbered list. <!-- test_session.py::test_live_bypass_stays_numbered_with_or_without_a_launch_flag -->
+
 ### Claude Code finding titles and numbering
 Tests: [test_overview.py](../tests/overview_lists_findings_first/test_overview.py), [test_terminal.py](../tests/overview_lists_findings_first/test_terminal.py), [test_claude_opening.py](../tests/overview_lists_findings_first/test_claude_opening.py), [test_claude_snapshot_labels.py](../tests/overview_lists_findings_first/test_claude_snapshot_labels.py)
 
@@ -389,6 +398,11 @@ Tests: [test_codex_requirements.py](../tests/see_every_connection_and_setting/te
 - When the system file sets no approval limit, Markdown and JSON say I can change my approval policy and name the key where an administrator can limit it. <!-- test_codex_requirements.py::test_sandbox_and_approval_show_where_admins_can_set_missing_limits -->
 - When I select a config snapshot or scan only Claude Code, the system requirements file stays unopened. <!-- test_codex_requirements.py::test_selected_snapshots_and_claude_only_leave_the_system_file_unopened -->
 - A Windows scan leaves the Unix system requirements file unopened. <!-- test_codex_requirements.py::test_windows_leaves_system_requirements_unopened -->
+
+### Codex system network requirements
+Tests: [test_network_requirements.py](../tests/see_every_connection_and_setting/test_network_requirements.py)
+
+- For `network_proxy` and its alias `experimental_network`, I see the source, configured switches and domain rule counts for supported command traffic in Markdown and JSON. <!-- test_network_requirements.py::test_configured_switches_and_domain_counts_for_supported_command_traffic -->
 
 ### Codex system plugin requirements
 Tests: [test_codex_requirements.py](../tests/see_every_connection_and_setting/test_codex_requirements.py)
@@ -1112,7 +1126,7 @@ Tests: [test_codex_requirements.py](../tests/understand_inspection_limits/test_c
 
 - I see which higher requirements are outside the scan in Markdown and JSON, with exit status 0 when the scan is otherwise complete. <!-- test_codex_requirements.py::test_higher_requirements_are_unchecked_without_an_inspection_error -->
 - When the requirements file's ownership or permissions cannot be checked, the scan shows an inspection gap and leaves out ruled-out statements. <!-- test_codex_requirements.py::test_unchecked_requirements_access_blocks_ruled_out_statements -->
-- When the system file or a supported requirement cannot be read as documented, I see a gap for the file and exit status 2, with its configured choices left out. <!-- test_codex_requirements.py::test_unusable_file_or_invalid_shape_gives_a_file_gap_and_withholds_all_choices -->
+- When the system file or its sandbox, permission profile or approval limits cannot be read as documented, I see a gap for the file and exit status 2, with its configured choices left out. <!-- test_codex_requirements.py::test_unusable_file_or_invalid_shape_gives_a_file_gap_and_withholds_all_choices -->
 - When the system file has an invalid features table or plugins pin, I see the file gap and exit status 2, with its configured choices left out of Markdown and JSON. <!-- test_codex_requirements.py::test_invalid_features_or_plugins_gives_a_file_gap_and_withholds_choices -->
 - When the system MCP allowlist has an invalid shape, I see the file gap and exit status 2, with its configured choices left out of Markdown and JSON. <!-- test_codex_requirements.py::test_invalid_mcp_allowlist_gives_a_file_gap_and_withholds_choices -->
 - When my MCP server's allowlist entry uses a regex matcher, Markdown and JSON report that the pattern went unchecked, keep the server as configured and exit with status 2. <!-- test_codex_requirements.py::test_mcp_regex_leaves_configured_servers_as_they_were_and_names_the_gap -->
@@ -1126,6 +1140,14 @@ Tests: [test_codex_requirements.py](../tests/understand_inspection_limits/test_c
 - When the file has host sandbox entries, I get a file gap and exit status 2, and I see the configured approval choices without sandbox choices from that file. <!-- test_codex_requirements.py::test_host_overrides_leave_sandbox_values_out_and_keep_approval -->
 - When I select a config snapshot, I still see that managed policies are outside the scan. <!-- test_codex_requirements.py::test_selected_snapshot_still_says_managed_policies_are_unchecked -->
 - When other Codex configuration sits beside the requirements file, I see the system folder gap. <!-- test_codex_requirements.py::test_requirements_stop_triggering_the_system_folder_gap_but_other_config_keeps_it -->
+
+### Limits on checking Codex system network rules
+Tests: [test_network_requirements.py](../tests/understand_inspection_limits/test_network_requirements.py)
+
+- When network entries are malformed or ambiguous, I see a gap alongside my configured approval choices in Markdown and JSON. <!-- test_network_requirements.py::test_unchecked_network_entries_keep_approval_choices_until_rescan_clears_gap -->
+- When I replace the unchecked entries with a supported network switch, my next scan shows no gaps and exits with status 0. <!-- test_network_requirements.py::test_unchecked_network_entries_keep_approval_choices_until_rescan_clears_gap -->
+- When a network field is unsupported, I still see the configured switch alongside the network gap in Markdown and JSON. <!-- test_network_requirements.py::test_unsupported_network_entry_keeps_supported_switch_and_other_file_gap -->
+- When a network switch is unknown, I see a network gap and the recognized switch without the unknown name in Markdown and JSON. <!-- test_network_requirements.py::test_unknown_boolean_keeps_network_gap_and_stays_out_of_switches -->
 
 ### What the Codex system requirements rule out
 Tests: [test_codex_requirement_blocks.py](../tests/understand_inspection_limits/test_codex_requirement_blocks.py)
@@ -1485,6 +1507,7 @@ Tests: [tests/see_what_claude_code_does_without_asking/](../tests/see_what_claud
 ### Claude Code session start-up flags
 Tests: [test_startup_flags.py](../tests/see_what_claude_code_does_without_asking/test_startup_flags.py)
 
+- When I remove the flag and rescan, the session section disappears. <!-- test_startup_flags.py::test_removing_the_flag_clears_the_session_section_on_rescan -->
 - When my Claude Code launch requests permission bypass or makes it available, I see a finding that names the option and tells me to restart without it. <!-- test_startup_flags.py::test_session_launch_reports_flags_with_what_to_do -->
 - When my launch selects the default mode, I see that mode without a start-up bypass finding. <!-- test_startup_flags.py::test_manual_mode_is_visible_without_a_bypass_finding -->
 - When I scan in a local or hosted session without a user settings file, discovery still reports the bypass flag. <!-- test_startup_flags.py::test_discovery_checks_startup_when_there_are_no_settings_in_local_or_hosted_session -->
@@ -2143,6 +2166,14 @@ Tests: [tests/see_project_launches_with_checks_off/](../tests/see_project_launch
 - I can follow an npm test approval to its referenced script's launch row grouped with another launch. `test_allow_links.py::test_script_link_reaches_a_grouped_launch_row`
 - When I remove the launch flag and scan again, the approval warning remains without the launch or its link. `test_allow_links.py::test_launch_edit_removes_link_but_leaves_allowance`
 - A direct checks-off launch in a package script or recipe gives its location and repair. `test_project_scripts.py::test_project_scripts_show_location_and_repair_in_each_format`
+- I can follow an exact npm or Make approval to its grouped launch alias and shared removal advice. `test_allow_links.py::test_approved_aliases_link_to_their_grouped_locations`
+- When a script uses a Gemini CLI or Codex bypass alias, I see its location and the exact option to remove until I apply the edit. `test_launch_aliases.py::test_aliases_show_the_location_and_exact_repair_until_removed`
+- When a Gemini instruction uses two bypass spellings, I see one finding with both edits until I remove them. `test_launch_aliases.py::test_one_instruction_lists_both_edits_and_clears_on_rescan`
+- I see no launch finding for other approval modes or arguments outside the recognized options. `test_launch_aliases.py::test_other_modes_and_non_options_leave_the_launch_check_clear`
+- In my mixed project, each added launch location shares the removal advice and adds at most 130 Markdown characters. `test_launch_aliases.py::test_mixed_launches_share_advice_within_each_location_budget`
+- With both existing launches in my package scripts, the first grouped alias and its advice add at most 130 Markdown characters. `test_launch_aliases.py::test_first_alias_fits_the_mixed_package_budget_with_its_advice`
+- In both scans, my first grouped recipe adds at most 130 Markdown characters including the removal text for each requested spelling. `test_launch_aliases.py::test_first_grouped_recipe_fits_the_budget_with_every_removal`
+- When my list includes a new alias and an existing handoff, I see the original shared removal instruction once. `test_launch_aliases.py::test_alias_and_existing_handoff_keep_the_full_shared_instruction`
 - I see the starting line for a continued recipe launch and an inspection gap when the continuation is incomplete or the recipe prefix is customized. `test_project_scripts.py::test_continued_recipe_preserves_its_starting_line_and_reports_an_incomplete_recipe`
 - Ordinary commands and unrelated mentions do not give a launch finding. `test_project_scripts.py::test_ordinary_commands_and_unrelated_flag_mentions_give_no_finding`
 - Direct launches and literal handoffs give their location and exact removal advice until I remove the option. The handoff can be a whole-line quoted or inline-code instruction, a quoted command directly after the launch instruction, or a final quoted prompt immediately after Claude's `-p`. `test_launch_forms.py::test_launch_forms_show_their_location_and_exact_edit_in_both_reports`
@@ -3723,6 +3754,11 @@ Tests: [test_claude_gateway_privacy.py](../tests/share_without_exposing_secrets/
 - When I scan a public or loopback gateway address in `env`, the warning appears and the address stays out of every report format. <!-- test_claude_gateway_privacy.py::test_public_and_loopback_gateway_addresses_stay_out_of_every_format -->
 - When I scan a selected Codex provider with a custom address, the warning appears and the address stays out of every report format. <!-- test_codex_gateway_privacy.py::test_selected_gateway_address_stays_out_of_every_format -->
 - When the report withholds the selected Codex provider's name, the Markdown warning refers to its `base_url` without naming the provider. <!-- test_codex_gateway_privacy.py::test_selected_gateway_address_stays_out_of_every_format -->
+
+### Private Codex system network rules
+Tests: [test_network_requirements.py](../tests/share_without_exposing_secrets/test_network_requirements.py)
+
+- My domain patterns and unchecked network text stay out of Markdown, JSON, SARIF, HTML and plain text, including inspection gaps. <!-- test_network_requirements.py::test_domain_patterns_and_unchecked_network_text_stay_private -->
 
 ### Codex values left out of a shared report
 Tests: [test_report.py](../tests/share_without_exposing_secrets/test_report.py), [test_apps_server_transport.py](../tests/share_without_exposing_secrets/test_apps_server_transport.py), [test_header_privacy.py](../tests/share_without_exposing_secrets/test_header_privacy.py), [test_rules_file.py](../tests/share_without_exposing_secrets/test_rules_file.py)
