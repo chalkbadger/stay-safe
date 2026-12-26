@@ -36,8 +36,10 @@ class ReportSizeTests(unittest.TestCase):
 
         def scan(checkout, fixture, output_format, env):
             if output_format == "markdown":
-                return (sentence + "\n") * copies[fixture.name][checkout == ROOT]
-            return '{"risks": [], "inspection_gaps": []}'
+                text = (sentence + "\n") * copies[fixture.name][checkout == ROOT]
+            else:
+                text = '{"risks": [], "inspection_gaps": []}'
+            return subprocess.CompletedProcess([], 0, text)
 
         argv = ["report_size.py", "--base", "HEAD"]
         with TemporaryDirectory() as directory:
@@ -101,7 +103,7 @@ class ReportSizeTests(unittest.TestCase):
 
         def scan(checkout, fixture, output_format, env):
             before, after = formats[output_format]
-            return after if checkout == ROOT else before
+            return subprocess.CompletedProcess([], 0, after if checkout == ROOT else before)
 
         with TemporaryDirectory() as directory, redirect_stdout(StringIO()) as stdout:
             fixtures = Path(directory)
@@ -199,8 +201,8 @@ class ReportSizeTests(unittest.TestCase):
                     env.pop(name, None)
                 env.update(HOME=home, USERPROFILE=home, PYTHONIOENCODING="utf-8")
                 fixture = report_size.FIXTURES / fixture_name
-                markdown = report_size.scan(ROOT, fixture, "markdown", env)
-                report = json.loads(report_size.scan(ROOT, fixture, "json", env))
+                markdown = report_size.scan(ROOT, fixture, "markdown", env).stdout
+                report = json.loads(report_size.scan(ROOT, fixture, "json", env).stdout)
                 expected = Counter((risk["rule"], risk["entry"]) for risk in report["risks"])
                 self.assertIn((rule, entry), expected)
                 found = Counter({key: sum(texts.values()) for key, texts in report_size.findings(markdown).items()})
