@@ -22,7 +22,7 @@ def run_fixture_reports(checkout, *fixtures, base=None, env=None):
     script = checkout / "scripts" / "report_size.py"
     args = ["--base", base] if base else []
     return subprocess.run(
-        [sys.executable, "-m", "tests.report_size_runner", str(script), *fixtures, *args],
+        [sys.executable, str(ROOT / "tests" / "report_size_runner.py"), str(script), *fixtures, *args],
         cwd=ROOT, env=env, capture_output=True, encoding="utf-8", timeout=60,
     )
 
