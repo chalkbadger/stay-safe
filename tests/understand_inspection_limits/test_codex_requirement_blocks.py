@@ -148,3 +148,17 @@ class CodexRequirementBlockTests(RequirementsCase):
         self.assertIn(rule, [risk["rule"] for risk in report["risks"]])
         self.assertNotIn(rule, [item["rule"] for item in report["ruled_out"]])
         self.assertIn(f"`{rule}`", section(markdown, "Findings"))
+
+    # Why: #1100
+    def test_restrictive_legacy_values_keep_both_configured_warnings(self):
+        with self.subTest(source=LEGACY_REQUIREMENTS, order=LEGACY_ORDER):
+            self.settings.write_text(FULL.replace("on-request", "never"), encoding="utf-8")
+            self.requirements.write_text(LISTS, encoding="utf-8")
+            legacy = self.system / "managed_config.toml"
+            legacy.write_text('approval_policy = "untrusted"\napprovals_reviewer = "user"\nsandbox_mode = "read-only"\n',
+                              encoding="utf-8")
+            for rule in (COMMANDS, FILESYSTEM):
+                self.assert_warning_remains(rule, status=2)
+            legacy.unlink()
+            self.assert_blocked(COMMANDS, "approval_policy", "never", APPROVAL)
+            self.assert_blocked(FILESYSTEM, "sandbox_mode", "danger-full-access", SANDBOX)

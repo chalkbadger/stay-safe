@@ -311,7 +311,7 @@ The report's "can't see" section summarizes these limits. In full
 - Rules inspection lists literal prefix_rule candidates with an explicit or default allow decision. Stay Safe leaves Starlark context, example matches and effective policy unchecked. Unsupported rules, including prompt and forbidden rules that could override these approvals, make inspection incomplete.
 - When Codex discovery checks the system requirements file:
   - CLI flags, profile selection, trusted project layers and runtime overrides are not inspected. A separately selected profile file can override the main config.
-  - Higher requirements can change any configured limits in /etc/codex/requirements.toml. stay-safe leaves cloud requirements, legacy managed_config.toml fields and macOS managed preferences (MDM) unchecked.
+  - Higher requirements can change any configured limits in /etc/codex/requirements.toml. stay-safe leaves cloud requirements, how Codex applies managed_config.toml and macOS managed preferences (MDM) unchecked.
 - For other Codex scans:
   - CLI flags, profile selection, trusted project layers, managed policies and runtime overrides are not inspected. A separately selected profile file can override the main config.
 - The Codex spending line describes `goals.max_goal_token_budget` in each settings snapshot. It says
