@@ -112,7 +112,7 @@ class ClaudeAdviceTests(ConfigCase):
                     self.assertIn("trust", advice)
                 self.assertNotIn("private.example", text)
 
-    # Why: #459, #1345
+    # Why: #459, #1345, #1506
     def test_a_bash_rule_with_a_colon_wildcard_before_the_end_says_claude_code_reads_it_as_text(self):
         home = agent_home(self.root)
         rules = ["Bash(git:* seed-private-word)", "Bash(git seed-private-word:*)", "Bash(git:seed-private-word)",
@@ -128,7 +128,7 @@ class ClaudeAdviceTests(ConfigCase):
         self.assertEqual(data["inspection_gaps"], [])
         self.assertEqual([(r["entry"], r["explanation"], r["configured_evidence"]) for r in data["risks"]], [
             ("settings-1:permissions.allow.1", colon, ["tool: Bash", "colon: read as text"]),
-            ("settings-1:permissions.allow.2", plain, ["tool: Bash", "program: git"]),
+            ("settings-1:permissions.allow.2", plain, ["tool: Bash", "program: git", "narrower Git pattern"]),
             ("settings-1:permissions.allow.3", plain, ["tool: Bash"]),
             ("settings-1:permissions.allow.4", colon, ["tool: Bash", "colon: read as text"]),
         ])
@@ -146,7 +146,7 @@ class ClaudeAdviceTests(ConfigCase):
         self.assertIn(colon.removeprefix(plain + " "), without_bold(found[0]))
         setup = [line for line in run.stdout.splitlines() if line.startswith("- Allow rule")]
         self.assertEqual(setup, ["- Allow rule 1: `Bash`, Claude Code reads its `:*` as text",
-                                 "- Allow rule 2: `Bash`, starts with `git`",
+                                 "- Allow rule 2: `Bash`, narrower set of `git` commands",
                                  "- Allow rule 3: `Bash` (details left out)",
                                  "- Allow rule 4: `Bash`, Claude Code reads its `:*` as text"])
         self.assertNotIn("seed-private", run.stdout + json.dumps(data))
