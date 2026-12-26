@@ -63,7 +63,8 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
         self.assertEqual(report["risks"][0]["incidents"], ["I13", "I14", "I19", "I33", "I69"])
 
         markdown = run_home(home, "--format", "markdown", cwd=folder).stdout
-        self.assertIn("**Programs Claude Code starts**\n\n1. [" + START, markdown)
+        self.assertIn("**Programs Claude Code starts**\n\n1. [Command hooks](#claude-code-finding-1)", markdown)
+        self.assertIn("### Claude Code finding 1\n\n**" + START + "**", markdown)
         self.assertIn("*Change it:* in `.claude/settings.json`, remove hook 1 of matcher group 1 under "
                       "`hooks.SessionStart` using a text editor.", markdown)
         self.assertIn("**Settings file `.claude/settings.json` (`settings-2`)**\n- `hooks`: command withheld, "
@@ -121,8 +122,9 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
         self.assertEqual(self.result(run, report),
                          (0, "", "Claude Code", [("settings-2:hooks.http", "network_access")], []))
         markdown = run_home(home, cwd=folder).stdout
-        self.assertIn("**Network access**\n\n1. [This file's `hooks` setting has an HTTP hook set to send hook data to "
-                      "a web address: on `PostToolUse` (matcher group 1, hook 1).](#claude-code-finding-1)", markdown)
+        self.assertIn("**Network access**\n\n1. [HTTP hooks](#claude-code-finding-1)", markdown)
+        self.assertIn("### Claude Code finding 1\n\n**This file's `hooks` setting has an HTTP hook set to send hook data to "
+                      "a web address: on `PostToolUse` (matcher group 1, hook 1).**", markdown)
         self.assertIn(TRUST.format("it").strip(), section(markdown, "Claude Code findings"))
         self.assertIn("Claude Code sends each matching event's details, such as commands, file paths and prompts, to "
                       "that address without asking you.", markdown)
@@ -269,8 +271,9 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
                 groups = [{"hooks": [{**command, flag: True}]}, {"hooks": [command]}]
                 home, folder = self.case(flag, {"hooks": {"PreToolUse": groups}})
                 report = run_home(home, cwd=folder).stdout
-                self.assertIn("1. [Hook 1 in group 2 under `hooks.PreToolUse` can block or change a matching tool call, "
-                              "or approve it without asking you.](#claude-code-finding-1)", report)
+                self.assertIn("1. [Command hooks](#claude-code-finding-1)", report)
+                self.assertIn("### Claude Code finding 1\n\n**Hook 1 in group 2 under `hooks.PreToolUse` can block or change a matching tool call, "
+                              "or approve it without asking you.**", report)
                 self.assertIn("If you don’t want this program reviewing those calls, remove hook 1 "
                               "from group 2 under `hooks.PreToolUse`.", report)
 

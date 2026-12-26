@@ -48,7 +48,8 @@ class SharedLaunchReportTests(DirectLaunchCase):
                     self.assertIn("Remove `--trust-all-tools`", text)
                     copies = 2 if agent == "both" else 1
                     for location, present in (("Script 1 in `package.json`", script), ("Line 2 of `Makefile`", recipe)):
-                        self.assertEqual(text.count(f"{location} requests a Gemini CLI launch"), copies * present)
+                        self.assertEqual(text.count(f"**{location} can start Gemini CLI without permission prompts.**"), copies * present)
+                        self.assertNotIn(f"{location} requests a Gemini CLI launch", text)
                     self.assertEqual(text.count("Remove `--yolo` and rescan."), copies * (script + recipe))
                     self.assertEqual(text.count("security.disableYoloMode"), int(script or recipe))
                     if script or recipe:

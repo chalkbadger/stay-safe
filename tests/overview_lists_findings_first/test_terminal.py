@@ -102,12 +102,12 @@ class TerminalTests(ConfigCase):
                 details = [int(number) for number in re.findall(r"(?m)^Claude Code finding (\d+)$", output)]
                 self.assertEqual(details, list(range(1, len(details) + 1)))
                 self.assertEqual([number for number, _ in opening], details)
-                known = [(number, title) for number, title in opening if title in titles]
-                self.assertEqual(tuple(title for _, title in known), titles)
-                for number, title in opening:
-                    self.assertEqual(abilities.count(title), 1, title)
+                known = list(enumerate(titles, 1))
+                self.assertEqual(len(known), len(opening))
+                for number, title in known:
+                    self.assertNotIn(title, abilities)
                     self.assertIn(f"Claude Code finding {number}\n\n{title}", output)
-                    self.assertEqual(output.count(title), 2, title)
+                    self.assertEqual(output.count(title), 1, title)
                 if fixture == "cc-bypass":
                     self.assertIn("This file selects bypassPermissions, where Bash commands run without asking you. "
                                   "Findings 1 and 3 depend on that mode. The Bash sandbox is off.\n\n"
@@ -135,9 +135,11 @@ class TerminalTests(ConfigCase):
         status, terminal, errors = self.terminal("--save", cwd=checkout)
         self.assertEqual((status, errors), (0, ""))
         title = "Two hooks can block or change a matching tool call, or approve it without asking you."
-        self.assertIn("1. " + title, terminal.splitlines())
+        self.assertIn("1. Command hooks", terminal.splitlines())
+        self.assertIn(f"Claude Code finding 1\n\n{title}", terminal)
         page = (checkout / "stay-safe-report.html").read_text()
-        self.assertIn(f'<a href="#claude-code-finding-1">{title}</a>', page)
+        self.assertIn('<a href="#claude-code-finding-1">Command hooks</a>', page)
+        self.assertIn(f"<strong>{title}</strong>", page.split('id="claude-code-finding-1"')[1].split("<h3")[0])
         self.assertNotIn("private-", terminal + page)
 
     # Why: #52

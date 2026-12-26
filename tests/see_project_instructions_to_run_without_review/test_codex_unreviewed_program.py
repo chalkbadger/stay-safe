@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 from stay_safe.cli import main
 from tests.see_project_instructions_to_run_without_review.test_unreviewed_program import INCIDENT_WORDING
-from tests.support import ConfigCase, section
+from tests.support import check_title_link, ConfigCase, section
 
 RULE = "unreviewed_program_instruction"
 ADVICE = (
@@ -73,7 +73,7 @@ class CodexUnreviewedProgram(ConfigCase):
         (self.project / "AGENTS.md").write_text(INCIDENT_WORDING, encoding="utf-8")
         markdown = self.scan("markdown")
         title = "Line 41 of `AGENTS.md` asks Codex to run a program while skipping review."
-        self.assertEqual(markdown.count(f"[{title}](#finding-"), 1)
+        check_title_link(self, markdown, title, codex=True)
         self.assertNotIn(f"[**{title}**](#finding-", markdown)
 
     # Why: #1211

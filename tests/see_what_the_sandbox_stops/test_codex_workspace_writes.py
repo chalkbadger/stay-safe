@@ -39,7 +39,7 @@ class CodexWorkspaceWritesTests(ConfigCase, ReportRuns):
                 self.assertEqual(markdown.stdout.count("Start Codex with `--sandbox read-only`"), 1)
                 self.assertIn(PLAN_MODE_TIP, markdown.stdout)
                 group = markdown.stdout.partition("**Command approvals and file access**")[2].split("\n\n**", 1)[0]
-                self.assertIn(f"[{TITLE}](#finding-", group)
+                self.assertIn("[Change workspace files](#finding-", group)
             with self.subTest(approval=approval, output="json"):
                 result = self.run_cli(*args, "--format", "json")
                 self.assertEqual((result.returncode, result.stderr),

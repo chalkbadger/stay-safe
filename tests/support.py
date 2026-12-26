@@ -118,6 +118,16 @@ def auto_mode_scope(text, sentence, suffix=""):
     return numbers
 
 
+def check_title_link(test, report, title, *, codex=False):
+    heading = "Finding" if codex else "Claude Code finding"
+    anchor = heading.lower().replace(" ", "-")
+    number, = re.findall(rf"(?m)^### {heading} (\d+)\n\n\*\*{re.escape(title)}\*\*", report)
+    label, = re.findall(rf"(?m)^{number}\. \[(.+?)\]\(#{anchor}-{number}\)", report)
+    test.assertNotIn("**", label)
+    test.assertNotEqual(label, title)
+    test.assertEqual(report.count(f"**{title}**"), 1)
+
+
 def with_claude_finding_titles(report):
     for detail in re.split(r"(?m)^### Claude Code finding \d+\n\n", report)[1:]:
         if not detail.startswith("**"):

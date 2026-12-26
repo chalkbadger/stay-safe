@@ -133,3 +133,13 @@ class FixFirstTests(OverviewCase):
         repaired = self.report(SANDBOX_ONLY.replace('sandbox_mode = "danger-full-access"', edit))
         self.assertFalse({"unrestricted_filesystem", "commands_without_prompts"} &
                          {risk["rule"] for risk in repaired["risks"]})
+
+    # Why: #1508
+    def test_full_access_distinguishes_command_and_tool_approval_changes(self):
+        report = render(self.report(SANDBOX_ONLY.replace('"on-request"', '"never"')))
+        opening = report.split(CHANGES + "\n\n")[1].split("\n\n")[0]
+        self.assertIn('[Finding 2](#finding-2) — `approval_policy` and `sandbox_mode`', opening)
+        self.assertIn('[Finding 3](#finding-3) — `approval_policy` for tool requests', opening)
+        command, tool = report.split("### Finding 2\n\n")[1].split("### Finding 3\n\n")
+        self.assertIn('set `approval_policy = "on-request"` and `sandbox_mode = "workspace-write"`', command)
+        self.assertIn('set `approval_policy = "on-request"` without changing `sandbox_mode`', tool)

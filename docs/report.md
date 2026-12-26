@@ -9,7 +9,7 @@ When you scan both agents, a summary above the two standalone reports links to e
 
 Each report opens with counts for findings and unchecked items. When stay-safe finds a setting that prevents Codex from loading the file, it counts it under **Problems in your config file** and shows how to fix it. If the file leaves `sandbox_mode` unset, the opening points to the [Codex CLI session status](https://developers.openai.com/codex/cli/slash-commands#inspect-the-session-with-status) for writable folders.
 
-When an agent has numbered findings, **What to change** lists changes in order of the first finding they cover. Follow the finding numbers to the details. Each numbered detail starts with its title. For project launches, the overview links the location to that title and the repair.
+When an agent has numbered findings, **What to change** lists changes in order of the first finding they cover. Follow the finding numbers to the details. The overview uses short links. Each numbered detail starts with its full title. For project launches, the overview links the location to that title and the repair.
 
 Codex lists the affected settings below the counts. When findings share a repair for the same target, their numbers appear together. Follow the links for the exact edit. The same setting in another file has a separate entry.
 
@@ -19,7 +19,7 @@ In Claude Code JSON, the finding numbers in `grouped_changes` are 1-based positi
 
 The Codex introduction gives the files stay-safe read, the number of findings in each
 group, and the number of parts it could not verify. Then a numbered list gives every
-finding's title or launch location under its group's heading, in [the order of findings](#the-order-of-findings),
+finding's short label or launch location under its group's heading, in [the order of findings](#the-order-of-findings),
 and, when checks are incomplete, one line gives the count of things not checked. When stay-safe read more than
 one file, each list line ends with its file label, such as `config-2`. On the saved page, I can click an overview entry to read its details.
 In a Markdown file rendered with heading anchors, each entry also links to its details. GitHub issue and PR comments

@@ -125,7 +125,9 @@ class OverviewTests(OverviewCase):
         self.assertEqual(hosted.returncode, 0, hosted.stderr)
         hosted_overview = hosted.stdout.split("## Claude Code findings", 1)[0]
         self.assertEqual(re.findall(r"^\d+\. \[(.*?)\]\(", hosted_overview, re.M),
-                         ["`apiKeyHelper`", "`fileSuggestion`", "`statusLine`"])
+                         ["Configured program"] * 3)
+        for n, field in enumerate(("apiKeyHelper", "fileSuggestion", "statusLine"), 1):
+            self.assertIn(f"### Claude Code finding {n}\n\n**`{field}`**", hosted.stdout)
         for scope, command, args in (
             ("project", "the project’s command", ()),
             ("selected", "the selected file’s command", ("--config", str(path))),
@@ -138,7 +140,9 @@ class OverviewTests(OverviewCase):
                 self.assertEqual(run.returncode, 0, run.stderr)
                 overview = run.stdout.split("## Claude Code findings", 1)[0]
                 credential_command = "this project’s command" if scope == "project" else command
-                self.assertEqual(re.findall(r"^\d+\. \[(.*?)\]\(#claude-code-finding-\d+\)$", overview, re.M), [
+                self.assertEqual(re.findall(r"^(\d+)\. \[(.*?)\]\(#claude-code-finding-\1\)$", overview, re.M),
+                                 [("1", "`apiKeyHelper`"), ("2", "`fileSuggestion`"), ("3", "`statusLine`")])
+                self.assertEqual(re.findall(r"^### Claude Code finding \d+\n\n\*\*(.+?)\*\*", run.stdout, re.M), [
                     f"Claude Code can run {credential_command} to get a credential for model requests.",
                     f"When you type `@` in a trusted project, Claude Code can run {command} to suggest files.",
                     f"Once the project is trusted, Claude Code can run {command} to update your status line.",
@@ -184,24 +188,30 @@ class OverviewTests(OverviewCase):
         self.assertEqual([(rule, entry) for _, _, rule, entry in found], expected)
         self.assertEqual([number for number, *_ in found], list(range(1, 20)))
         headings = [GROUP_1] * 8 + [GROUP_2] * 9 + [GROUP_3, NOT_RANKED]
+        labels = (["Unrestricted file access"] + ["Read credential files"] * 2 + ["Change workspace files"] * 2
+                  + ["Skip permission prompts", "`prefix_rule.2`", "`prefix_rule.10`"]
+                  + ["`apps.calendar`", "`apps.files`"] * 2 + ["`sandbox_workspace_write.network_access`"] * 2
+                  + ["Inherited environment variables", "`approval_policy`", "`mcp_servers.search`"]
+                  + ["`mcp_servers.github`"] * 2)
         self.assertEqual(listed(markdown), [
-            (heading, number, f"[{headline}](#finding-{number}) (`{entry.split(':')[0]}`)")
-            for heading, (number, headline, _, entry) in zip(headings, found)])
+            (heading, number, f"[{label}](#finding-{number}) (`{entry.split(':')[0]}`)")
+            for heading, label, (number, _, _, entry) in zip(headings, labels, found)])
         plain = render(report, "plain")
-        for number, headline, _, entry in found:
-            line = f"{number}. {headline.replace('`', '')} ({entry.split(':')[0]})"
+        for label, (number, headline, _, entry) in zip(labels, found):
+            line = f"{number}. {label.replace('`', '')} ({entry.split(':')[0]})"
             self.assertEqual(plain.count("\n" + line + "\n"), 1)
             self.assertEqual(plain.count(f"\nFinding {number}\n"), 1)
+            self.assertIn(f"\nFinding {number}\n\n{headline.replace('`', '')}", plain)
         self.assertLess(plain.index("\n16. "), plain.index("\nFinding 1\n"))
         self.assertNotIn("#finding", plain)
 
     def test_two_files_with_the_same_title_keep_their_labels_and_each_link_reaches_its_own_finding(self):
         report = self.report(SANDBOX_ONLY, SANDBOX_ONLY)
         markdown = render(report, "markdown")
-        self.assertEqual(listed(markdown), [(GROUP_1, 1, f"[{SANDBOX_OFF}](#finding-1) (`config-1`)"),
-                                            (GROUP_1, 2, f"[{SANDBOX_OFF}](#finding-2) (`config-2`)"),
-                                            (GROUP_1, 3, f"[{MOST_COMMANDS}](#finding-3) (`config-1`)"),
-                                            (GROUP_1, 4, f"[{MOST_COMMANDS}](#finding-4) (`config-2`)")])
+        self.assertEqual(listed(markdown), [(GROUP_1, 1, f"[Unrestricted file access](#finding-1) (`config-1`)"),
+                                            (GROUP_1, 2, f"[Unrestricted file access](#finding-2) (`config-2`)"),
+                                            (GROUP_1, 3, f"[Skip permission prompts](#finding-3) (`config-1`)"),
+                                            (GROUP_1, 4, f"[Skip permission prompts](#finding-4) (`config-2`)")])
         body = section(markdown, "Findings")
         for number in (1, 2):
             heading = f"Finding {number}"
@@ -223,8 +233,8 @@ class OverviewTests(OverviewCase):
             self.assertNotIn(f"config-{3 - number}:sandbox_mode", page.text[f"finding-{number}"])
         self.assertTrue(page.text["not-checked-0"].startswith("Not checked"))
         self.assertEqual(listed(render(self.report(SANDBOX_ONLY), "markdown")),
-                         [(GROUP_1, 1, f"[{SANDBOX_OFF}](#finding-1)"),
-                          (GROUP_1, 2, f"[{MOST_COMMANDS}](#finding-2)")])
+                         [(GROUP_1, 1, f"[Unrestricted file access](#finding-1)"),
+                          (GROUP_1, 2, f"[Skip permission prompts](#finding-2)")])
 
     # Why: #432
     def test_saved_overview_links_reach_each_agents_own_finding_details(self):
@@ -239,8 +249,10 @@ class OverviewTests(OverviewCase):
         parts = re.split(r"<h1[^>]*>(.*?)</h1>", html, flags=re.S)
         sections = dict(zip(parts[1::2], parts[2::2]))
         expected = {
-            "Codex": {SANDBOX_OFF: "config-1:sandbox_mode", MOST_COMMANDS: "config-1:approval_policy"},
-            "Claude Code": {"Any Bash command can run without asking when allow rule 1 applies.": "settings-1:permissions.allow.1"},
+            "Codex": {"Unrestricted file access": (SANDBOX_OFF, "config-1:sandbox_mode"),
+                      "Skip permission prompts": (MOST_COMMANDS, "config-1:approval_policy")},
+            "Claude Code": {"Allow rule 1": ("Any Bash command can run without asking when allow rule 1 applies.",
+                                              "settings-1:permissions.allow.1")},
         }
         for agent, settings in expected.items():
             html_section = sections[f"{agent} configuration diagnostic"]
@@ -256,7 +268,9 @@ class OverviewTests(OverviewCase):
                     self.assertTrue(href.startswith("#"), href)
                     target = href[1:]
                     self.assertEqual(ids.count(target), 1, href)
-                    self.assertIn(f"setting {settings[title]} =", page.text.get(target, ""))
+                    headline, entry = settings[title]
+                    self.assertIn(headline, page.text[target])
+                    self.assertIn(f"setting {entry} =", page.text[target])
 
     # Why: #153
     def test_network_credentials_and_tools_group_uses_topic_and_count(self):
@@ -374,14 +388,14 @@ class OverviewTests(OverviewCase):
         written = [f"`{name}`" for name in names]
         lines = [(number, text) for heading, number, text in listed(markdown) if heading == GROUP_3]
         self.assertCountEqual([re.sub(r"\(#finding-(\d+)\)$", "", text) for _, text in lines],
-                              [f"[Your {name} MCP server can start a program on your computer.]" for name in written])
+                              [f"[`mcp_servers.{json.dumps(name)}`]" for name in names])
         for number, text in lines:
             self.assertTrue(text.endswith(f"](#finding-{number})"), text)
         page = Targets(html)
         for name in names:
             sentence = f"Your {name} MCP server can start a program on your computer."
             self.assertIn(sentence, "".join(page.words))
-            self.assertRegex(plain, r"\n\d+\. " + re.escape(sentence) + r"\n")
+            self.assertRegex(plain, r"\nFinding \d+\n\n" + re.escape(sentence))
         self.assertEqual([tag for tag in page.tags if tag in {"script", "b", "img"}], [])
         own = [f"#finding-{number}" for number in range(1, len(report["risks"]) + 1)]
         self.assertEqual([link for _, link in page.finding_links], own)

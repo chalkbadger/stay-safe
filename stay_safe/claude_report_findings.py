@@ -20,7 +20,6 @@ from .rules import (
 from .claude_report_connections import (
     MCP_PROJECT_TRUST, MCP_WITHOUT_ASKING,
 )
-from .claude_report_opening import finding_links
 from .claude_report_context import DEFAULT_USER_SETTINGS_LOCATION, from_mcp_file
 from .claude_report_finding_text import (
     COMMAND_MESSAGES, HEADLINES, LOCAL_COMMAND_USE,
@@ -235,15 +234,11 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
         if trust := risk.get("workspace_trust"):
             startup.append(trust)
         check = conditions.linked_check(startup, finding_number)
-        commands = (f"In {path}, this server's `command` and `args` are what it runs. If they name a script, "
-                    "check that file too.")
-        if path == f"`{MCP_FILE}`":
-            commands += " In a git repository, `git log -p -- .mcp.json` shows who changed it."
-        previous = conditions.add("server check", commands, finding_number)
-        if previous:
-            commands = f"Check this server's command and scripts as in {finding_links([previous])}."
         return (title, approval, FINDINGS[rule]["how"], "\n\n".join([
-            f"*What to do:* {risk['advice']}", f"*Check:* {commands}{check}"]))
+            f"*What to do:* {risk['advice']}",
+            f"*Check:* In {path}, this server's `command` and `args` are what it runs. If they name a script, "
+            "check that file too." + (" In a git repository, `git log -p -- .mcp.json` shows who changed it."
+                                      if path == f"`{MCP_FILE}`" else "") + check]))
     how = FINDINGS[rule]["how"]
     if details is not None:
         what, change, check = hook_advice(rule, details, path)

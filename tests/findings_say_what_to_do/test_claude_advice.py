@@ -38,7 +38,8 @@ class ClaudeAdviceTests(ConfigCase):
         self.assertEqual(run.returncode, 0, run.stderr)
         found = items(section(with_claude_finding_titles(run.stdout), "Claude Code findings").split("\n\n", 1)[1])
         opening = section(run.stdout, "What Claude can do without asking you")
-        self.assertIn("[Claude can skip permission prompts.]", opening)
+        self.assertIn("[Skip permission prompts](#claude-code-finding-1)", opening)
+        self.assertIn("**Claude can skip permission prompts.**", found[0])
         changes = section(run.stdout, "What to change")
         self.assertIn("2. Set `sandbox.enabled` and `sandbox.failIfUnavailable` to `true` and "
                       "`sandbox.allowUnsandboxedCommands` to `false` in `~/.claude/settings.json`, and list "

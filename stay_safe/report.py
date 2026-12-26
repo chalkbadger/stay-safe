@@ -2158,10 +2158,50 @@ def change_lines(changes, labelled):
         yield f"- {links}{label} — {description}"
 
 
+OVERVIEW_LABELS = {
+    "commands_without_prompts": "Skip permission prompts",
+    "unrestricted_filesystem": "Unrestricted file access",
+    "legacy_sandbox_credential_reads": "Read credential files",
+    "profile_credential_reads": "Read credential files",
+    "workspace_write_without_prompts": "Change workspace files",
+    "unsandboxed_reads": "Read credentials and change files",
+    "unsandboxed_processes": "Stop programs",
+    "auto_mode_pushes": "Git and GitHub commands",
+    "auto_mode_deletes": "Delete files",
+    "auto_mode_plugin_installs": "Install plugins",
+    "global_instructions_writable": "Rewrite global instructions",
+    "auto_mode_peer_messages": "Messages from other sessions",
+    "environment_inheritance": "Inherited environment variables",
+    "claude_startup_permission_flag": "Session permissions",
+    "unenforced_database_instruction": "Database changes",
+}
+
+
 def overview_label(risk, title):
     if title == risk.get("_launch_compact_heading"):
         return title[:title.index("`", 1) + 1]
-    return risk.get("_launch_location", risk.get("_gemini_hook_location", title))
+    if location := risk.get("_launch_location") or risk.get("_gemini_hook_location"):
+        return location
+    rule = risk["rule"]
+    if rule in OVERVIEW_LABELS:
+        return OVERVIEW_LABELS[rule]
+    name = risk["entry"].partition(":")[2]
+    if name.startswith("permissions.allow."):
+        number = name.rsplit(".", 1)[1]
+        if match := re.search(r"starts with (`[^`]+`)", title):
+            return f"Allow rule {number} starts with {match[1]}"
+        if "WebFetch" in title:
+            return f"WebFetch rule {number}"
+        if "MCP server" in title:
+            return f"MCP rule {number}"
+        return f"Allow rule {number}"
+    if name == "hooks":
+        return "Command hooks"
+    if name == "hooks.http":
+        return "HTTP hooks"
+    if name and title != f"`{name}`":
+        return f"`{name}`"
+    return rule.replace("_", " ").capitalize()
 
 
 def titled_lead(title, lead):
@@ -2487,7 +2527,9 @@ def launch_overview_note(grouped_launches):
 
 def launch_markdown(risk, number, first, target, risks, grouped, *, shared_bypass=False):
     lead = risk["explanation"]
-    if risk["_launch_kind"] in ("shell script", "command hook"):
+    if not risk.get("_launch_context") and len({tool for tool, _ in risk["_launch_targets"]}) == 1:
+        lead = risk["_launch_reference_note"].strip()
+    elif risk["_launch_kind"] in ("shell script", "command hook"):
         lead = f"{risk['_launch_location']}.{risk['_launch_reference_note']}"
         if context := risk.get("_launch_context"):
             lead += f" {context}"
@@ -2747,8 +2789,8 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
         titles.append(launch_markdown_heading(risk, compact_launch)
                       if risk["rule"] == PROJECT_LAUNCH.id else headline[1] if headline else lead)
         target = TARGET.format(number)
+        lead = titled_lead(titles[-1], lead)
         if risk["rule"] == PROJECT_LAUNCH.id:
-            lead = titled_lead(titles[-1], lead)
             description = "See the scheduled launch repair." if compact_launch else "See launch guidance."
             changes[source, number, None] = description, [number]
         elif source in sandbox_edits and risk["rule"] in ("unrestricted_filesystem", "commands_without_prompts"):
@@ -2761,6 +2803,19 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
         else:
             name = risk["entry"].partition(":")[2]
             description = f"`{name}`"
+            if name == "approval_policy" and contexts[source].get("full_access") == "never":
+                if contexts[source].get("ai_reviewer"):
+                    description += " and `approvals_reviewer`"
+                if risk["rule"] == "automatic_tools":
+                    description += " for tool requests"
+                elif risk["rule"] == "commands_without_prompts":
+                    spec = pick_spec(COMMANDS, contexts[source])
+                    if spec is COMMANDS["full-profile"]:
+                        description += " and `default_permissions`"
+                    elif spec is COMMANDS[None] or spec is COMMANDS["other"]:
+                        description += " and `sandbox_mode`"
+                    else:
+                        description += " for commands"
             if recipe and number != recipe and profile_recipe_link(recipe) in step:
                 description += f" and the {profile_recipe_link(recipe)}"
             _, covered = changes.setdefault((source, name, step), (description, []))

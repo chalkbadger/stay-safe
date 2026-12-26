@@ -108,7 +108,8 @@ class ServerSettingsTests(ReportLayoutCase):
                 self.assertEqual("After fixing" in opening, bool(header))
                 self.assertEqual("Problems in your config file" in opening, bool(header))
                 self.assertEqual("remove `http_headers` from `[mcp_servers.git]`" in opening, bool(header))
-                self.assertEqual("Your `git` MCP server can start a program on your computer." in opening, not header)
+                self.assertEqual("[`mcp_servers.git`](#finding-" in opening, not header)
+                self.assertEqual("Your `git` MCP server can start a program on your computer." in details, not header)
 
     # Why: #347
     def test_only_the_file_with_the_rejected_header_gets_the_repair_first_instruction(self):

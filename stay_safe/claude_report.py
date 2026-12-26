@@ -1400,9 +1400,10 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
         else:
             summary.append((f"- [{HARNESS}](#{heading_id(heading)}) — not assessed.", "", ""))
     overview = []
-    title_counts = {}
-    for title in titles:
-        title_counts[title] = title_counts.get(title, 0) + 1
+    labels = [overview_label(risk, title) for risk, title in zip(risks, titles)]
+    label_counts = {}
+    for label in labels:
+        label_counts[label] = label_counts.get(label, 0) + 1
     invalid_program = any(risk["rule"] == "configured_program" and
                           any(record["invalid"] for record in report.get("_hooks", {}).get(risk["entry"], {}).get("handlers", []))
                           for risk in risks)
@@ -1426,11 +1427,11 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
             status = status.removeprefix(SETTINGS_MAY_NOT_LOAD).lstrip()
         status = f" {status}" if status else ""
         label = ""
-        if multiple_settings and number not in compact_launches | shared_launches and (title_counts[title] > 1 or re.search(r"\bThis file\b", title)):
+        if multiple_settings and number not in compact_launches | shared_launches and (label_counts[labels[number - 1]] > 1 or re.search(r"\bThis file\b", title)):
             source = risk["entry"].partition(":")[0]
             label = f" In `{files.get(source, source)}`."
         suffix = launch_overview_note(grouped_launches) if number == first_launch else ""
-        overview.append(f"{number}. [{overview_label(risk, title)}](#{finding_target(number)}){label}{status}{suffix}")
+        overview.append(f"{number}. [{labels[number - 1]}](#{finding_target(number)}){label}{status}{suffix}")
     if risks:
         overview.append("")
         lines[after_counts:after_counts] = ["## What Claude can do without asking you", "",
@@ -1573,11 +1574,11 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
     startup_scope = report.get("_startup_scope", ())
     mode_limit = " This report cannot see mode changes after startup." if claude_startup.LIMIT[1] in startup_scope else ""
     lines += [
-        "- Flags (`--settings`, `--permission-mode`, `--allowedTools` "
+        "- Settings you choose with command-line flags (such as `--settings`, `--permission-mode`, `--allowedTools` "
         f"and `--mcp-config`), managed settings and other files can override your config.{mode_limit}",
         "- Whether connections work or what Claude Code allows at runtime. "
-        "Watch for prompts.",
-        "- Commands, addresses and tokens are withheld. Names like `github` remain. "
+        "Stay-safe reads your settings from files and doesn't start Claude Code. Watch what Claude Code asks before it acts.",
+        "- Private values such as commands, addresses and tokens are left out, but names like `github` are shown as written. "
         "Plugin, marketplace, MCP server and package names can identify a project or a person, so check them before sharing.",
     ]
     if first_launch and launch_context != "":

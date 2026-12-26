@@ -1,6 +1,6 @@
 import json
 
-from tests.support import ConfigCase, agent_home, run_home
+from tests.support import ConfigCase, agent_home, check_title_link, run_home
 
 TIMING = {
     "awsAuthRefresh": "when the AWS credential check fails",
@@ -29,7 +29,7 @@ class ClaudeHelperRiskTests(ConfigCase):
             self.assertIn("without a trust prompt", risk["explanation"])
             self.assertIn("`claude -p`", risk["explanation"])
             self.assertIn("parent folder", risk["explanation"])
-            self.assertIn(f"[`{name}`](#claude-code-finding-", markdown)
+            check_title_link(self, markdown, f"`{name}`")
             self.assertIn(f"Remove `{name}` from `.claude/settings.json`", markdown)
         self.assertIn("read that script", markdown)
         self.assertIn("git log -p -- .claude/", markdown)

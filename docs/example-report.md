@@ -19,8 +19,8 @@ Here are the findings for you to review, with actionable advice.
 
 **Command approvals and file access**
 
-1. [Your configured sandbox mode allows reads of credential files.](#finding-1)
-2. [With these settings, Codex runs commands without asking you.](#finding-2)
+1. [Read credential files](#finding-1)
+2. [Skip permission prompts](#finding-2)
 
 ## Findings (2)
 

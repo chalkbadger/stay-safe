@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from stay_safe.cli import codex_run, main
 from stay_safe.report import render
-from tests.support import ConfigCase, section
+from tests.support import check_title_link, ConfigCase, section
 
 RULE = "hidden_instruction_text"
 HIDDEN = "\u200b"
@@ -76,7 +76,7 @@ class CodexHiddenText(ConfigCase):
         (self.project / "AGENTS.md").write_text(PRIVATE_TEXT + HIDDEN + "\n", encoding="utf-8")
         markdown = self.scan("markdown")
         title = "Repository root: AGENTS.md contains hidden text."
-        self.assertEqual(markdown.count(f"[{title}](#finding-"), 1)
+        check_title_link(self, markdown, title, codex=True)
         self.assertNotIn(f"[**{title}**](#finding-", markdown)
 
     # Why: #1113

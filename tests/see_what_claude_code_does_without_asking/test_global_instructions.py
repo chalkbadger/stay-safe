@@ -89,8 +89,8 @@ class GlobalInstructions(ConfigCase):
                         self.assertIn(anchor, block)
                         number = block.split("### Claude Code finding ", 1)[1].splitlines()[0]
                         opening = section(rendered, "What Claude can do without asking you")
-                        self.assertIn(f"{number}. [Claude can rewrite `{PATH}` without asking in built-in auto mode.]"
-                                      f"(#claude-code-finding-{number})", opening)
+                        self.assertIn(f"{number}. [Rewrite global instructions](#claude-code-finding-{number})", opening)
+                        self.assertIn(f"**Claude can rewrite `{PATH}` without asking in built-in auto mode.**", block)
                         evidence = block
                     phrases = (PATH, "without asking", "built-in auto mode") if output == "json" else (PATH, "without asking")
                     for phrase in phrases:

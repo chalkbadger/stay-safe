@@ -28,7 +28,7 @@ class PreToolCommandPermission(ConfigCase):
                 self.assertIn("1 finding, 0 things not checked.", run.stdout)
                 overview, details = with_claude_finding_titles(run.stdout).split("## Claude Code findings", 1)
                 title = "Hook 1 in group 1 under `hooks.PreToolUse` " + CAPABILITY
-                self.assertIn("[" + title + "](#claude-code-finding-1)", overview)
+                self.assertIn("[Command hooks](#claude-code-finding-1)", overview)
                 finding = details.split("## Claude Code setup", 1)[0]
                 self.assertIn("**" + title + "** " + INPUT + " " + CHECK, finding)
                 self.assertEqual(finding.count(CAPABILITY), 1)
@@ -77,7 +77,7 @@ class PreToolCommandPermission(ConfigCase):
         mixed = self.report({"PreToolUse": [[{}]], "PermissionRequest": [[{}]]})
         finding = section(with_claude_finding_titles(mixed.stdout), "Claude Code findings")
         shared = "Two hooks can change a matching tool call or approve it without asking you."
-        self.assertIn("[" + shared + "](#claude-code-finding-1)", with_claude_finding_titles(mixed.stdout).split("## Claude Code findings", 1)[0])
+        self.assertIn("[Command hooks](#claude-code-finding-1)", with_claude_finding_titles(mixed.stdout).split("## Claude Code findings", 1)[0])
         self.assertIn("**" + shared + "**", finding)
         self.assertIn("a matching `PreToolUse` hook receives the tool name and arguments and can also block the call.", finding)
         self.assertIn("grant the permission without asking", finding)
