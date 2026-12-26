@@ -3306,7 +3306,7 @@ Tests: [test_project_mcp_servers.py](../tests/see_what_plugins_and_mcp_servers_a
 - With a parent `.mcp.json`, the JSON scope pairs each `.mcp.json` with its source ID, such as `../.mcp.json` (`mcp-2`). <!-- test_project_mcp_servers.py::test_the_current_folder_file_comes_first_and_each_parent_file_names_its_own_servers -->
 - When my folder and its parent define `example`, I see one Markdown note with both paths marking my file closest. <!-- test_project_mcp_servers.py::test_duplicate_keeps_both_warnings_and_clears_after_a_rename -->
 - I see the program warning for `example` from each file. <!-- test_project_mcp_servers.py::test_duplicate_keeps_both_warnings_and_clears_after_a_rename -->
-- When I rename the parent’s server to `Example` and rescan, the duplicate note disappears. <!-- test_project_mcp_servers.py::test_duplicate_keeps_both_warnings_and_clears_after_a_rename -->
+- When I rename the parent's server to `Example` and rescan, the duplicate note disappears. <!-- test_project_mcp_servers.py::test_duplicate_keeps_both_warnings_and_clears_after_a_rename -->
 - For two shared names, I see the Claude Code 2.1.348 test result once. <!-- test_project_mcp_servers.py::test_duplicate_notes_share_the_test_result_and_keep_private_names_hidden -->
 - I can match a withheld duplicate by its server numbers without seeing its name. <!-- test_project_mcp_servers.py::test_duplicate_notes_share_the_test_result_and_keep_private_names_hidden -->
 - When three ancestors define `example`, I see their paths together with the nearest marked and no 2.1.348 result. <!-- test_project_mcp_servers.py::test_duplicate_ancestors_show_proximity_and_keep_the_gap_between_them -->
