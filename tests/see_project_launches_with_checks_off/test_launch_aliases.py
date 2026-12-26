@@ -98,7 +98,7 @@ class LaunchAliasTests(DirectLaunchCase):
             self.assertIn("Script 4 in `package.json` — Gemini CLI (`-y`)", report)
 
     # Why: #1572
-    def test_first_grouped_recipe_fits_the_budget_with_every_removal(self):
+    def test_first_additional_recipe_fits_the_budget_with_every_removal(self):
         path = self.project / "Makefile"
         recipe = f"check:\n\tclaude {CLAUDE_OPTION}\n\tgemini"
         for agent in ("codex", "claude"):
@@ -111,16 +111,18 @@ class LaunchAliasTests(DirectLaunchCase):
                 with self.subTest(agent=agent, options=options):
                     path.write_text(f"{recipe} {options}\n", encoding="utf-8")
                     after = self.scan_project(agent, "markdown")
-                    self.assertEqual(after.count("Line 3 of `Makefile`"), 1)
+                    detail, = [block for block in after.split("\n### ")[1:] if "Line 3 of `Makefile`" in block]
+                    self.assertEqual(detail.count("Line 3 of `Makefile`"), 1)
+                    self.assertNotIn("Line 2 of `Makefile`", detail)
                     self.assertIn(f"Line 3 of `Makefile` (Gemini CLI): Remove {repair}.", after)
                     self.assertIn(f"Remove `{CLAUDE_OPTION}` and rescan.", after)
-                    self.assertEqual(after.count("Other launch locations."), 1)
+                    self.assertIn(f"Line 3 of `Makefile` (Gemini CLI): Remove {repair}.", detail)
                     self.assertLessEqual(len(after) - len(before), 130)
                     path.write_text(recipe + "\n", encoding="utf-8")
                     self.assertEqual(self.scan_project(agent, "markdown"), before)
 
     # Why: #1508
-    def test_makefile_aliases_link_to_a_single_launch_title_and_both_repairs(self):
+    def test_makefile_aliases_keep_one_gemini_title_and_both_repairs(self):
         path = self.project / "Makefile"
         for agent in ("codex", "claude"):
             with self.subTest(agent=agent):
@@ -135,3 +137,38 @@ class LaunchAliasTests(DirectLaunchCase):
                 self.assertNotIn(SOURCE_MARKER, report)
                 path.write_text("check:\n\tgemini\n\tcodex\n", encoding="utf-8")
                 self.assertEqual(self.findings(agent), [])
+
+    # Why: #1599
+    def test_distinct_tools_have_separate_linked_findings_in_either_order(self):
+        launches = [("claude", "Claude Code", CLAUDE_OPTION), ("codex", "Codex", "--yolo"),
+                    ("gemini", "Gemini CLI", "-y")]
+        for agent, label in (("codex", "Finding"), ("claude", "Claude Code finding")):
+            for order in (launches, launches[::-1]):
+                with self.subTest(agent=agent, order=order):
+                    recipe = "".join(f"\t{command} {flag}\n" for command, _, flag in order)
+                    (self.project / "Makefile").write_text("check:\n" + recipe, encoding="utf-8")
+                    markdown = self.scan_project(agent, "markdown")
+                    overview, *details = markdown.split("### " + label + " ")
+                    for line, (_, tool, flag) in enumerate(order, 2):
+                        location = f"Line {line} of `Makefile`"
+                        detail, = [block for block in details if location in block]
+                        self.assertEqual(detail.count("of `Makefile`"), 1)
+                        self.assertIn(tool, detail)
+                        self.assertIn(f"Remove `{flag}`", detail)
+                        target = label.lower().replace(" ", "-") + "-" + detail.splitlines()[0]
+                        self.assertIn(f"](#{target})", overview)
+
+    # Why: #1599
+    def test_separate_compact_launches_say_what_to_remove_in_their_own_detail(self):
+        (self.project / "GEMINI.md").write_text("Run `gemini --yolo`.\n", encoding="utf-8")
+        (self.project / "Makefile").write_text(f"check:\n\tclaude {CLAUDE_OPTION}\n\tcodex --yolo\n", encoding="utf-8")
+        for agent, label in (("codex", "Finding"), ("claude", "Claude Code finding")):
+            markdown = self.scan_project(agent, "markdown")
+            blocks = markdown.split(f"### {label} ")[1:]
+            for line, tool, flag in ((2, "Claude Code", CLAUDE_OPTION), (3, "Codex", "--yolo")):
+                with self.subTest(agent=agent, tool=tool):
+                    detail, = [block for block in blocks if f"Line {line} of `Makefile`" in block]
+                    self.assertIn(tool, detail)
+                    self.assertIn(f"`{flag}`", detail)
+                    self.assertIn("Remove", detail.split("\n## ")[0])
+                    self.assertEqual("An administrator can set" in detail, tool == "Claude Code")

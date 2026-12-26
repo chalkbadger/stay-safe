@@ -12,14 +12,21 @@ class AllowLinkTests(DirectLaunchCase):
         report = self.scan_project("claude", "markdown")
         return items(section(with_claude_finding_titles(report), "Claude Code findings"))
 
-    def check_destination(self, blocks, position, location):
+    def check_destination(self, blocks, position, location, option=CLAUDE_OPTION):
         rule, = [block for block in blocks if f"· setting `settings-1:permissions.allow.{position}`" in block]
         links = re.findall(r"\[Launch (\d+)\]\(#claude-code-finding-\1\)", rule)
         self.assertEqual(len(links), 1, rule)
         target, = [block for block in blocks if f"### Claude Code finding {links[0]}" in block.splitlines()]
         self.assertIn(location, target)
-        self.assertIn("project_checks_off_launch", target)
-        self.assertIn(f"Remove `{CLAUDE_OPTION}`", target)
+        self.assertIn(f"Remove `{option}`", target)
+        guidance = target
+        if option != CLAUDE_OPTION:
+            number, = re.findall(r"\[Shared incident\]\(#claude-code-finding-(\d+)\)", target)
+            guidance, = [block for block in blocks if f"### Claude Code finding {number}" in block.splitlines()]
+            self.assertIn(f"Remove `{CLAUDE_OPTION}`", guidance)
+            self.assertIn("Claude Code's bypass mode.", guidance)
+            self.assertIn("monitor-1b7b58", guidance)
+        self.assertIn("project_checks_off_launch", guidance)
         return target
 
     # Why: #1465
@@ -140,15 +147,15 @@ class AllowLinkTests(DirectLaunchCase):
         self.assertEqual(npm, make)
 
     # Why: #1572
-    def test_approved_aliases_link_to_their_grouped_locations(self):
+    def test_approved_aliases_link_to_their_own_locations(self):
         (self.project / "package.json").write_text(json.dumps({"scripts": {
             "first": f"claude {CLAUDE_OPTION}", "test": f"gemini -y {SOURCE_MARKER}",
         }}), encoding="utf-8")
         (self.project / "Makefile").write_text("review:\n\tcodex --yolo\n", encoding="utf-8")
         blocks = self.report(["Bash(npm test)", "Bash(make review)"])
-        npm = self.check_destination(blocks, 1, "Script 2 in `package.json` (Gemini CLI): Remove `-y`.")
-        make = self.check_destination(blocks, 2, "Line 2 of `Makefile` (Codex): Remove `--yolo`.")
-        self.assertEqual(npm, make)
-        self.assertEqual(npm.count("Other launch locations."), 1)
-        self.assertNotIn("Remove these. Rescan.", npm)
-        self.assertIn("Claude Code's bypass mode.\n\nOther launch locations.\n\n- Line 2 of `Makefile`", npm)
+        npm = self.check_destination(blocks, 1, "Script 2 in `package.json` (Gemini CLI): Remove `-y`.", "-y")
+        make = self.check_destination(blocks, 2, "Line 2 of `Makefile` (Codex): Remove `--yolo`.", "--yolo")
+        self.assertNotEqual(npm, make)
+        self.assertNotIn("Remove these. Rescan.", "".join(blocks))
+        self.assertNotIn("Line 2 of `Makefile`", npm)
+        self.assertNotIn("Script 2 in `package.json`", make)

@@ -264,7 +264,7 @@ class EditorAndGitHookTests(DirectLaunchCase):
                 self.assertEqual(self.findings(agent, status=2), [])
 
     # Why: #1467
-    def test_new_launch_locations_share_one_markdown_block_and_keep_structured_findings(self):
+    def test_task_and_hook_launches_share_markdown_by_tool_and_keep_structured_findings(self):
         self.git_metadata()
         self.put("package.json", json.dumps({"scripts": {"check": f"codex {CODEX_OPTION}"}}))
         self.put(TASKS, json.dumps({"tasks": [{
@@ -284,29 +284,40 @@ class EditorAndGitHookTests(DirectLaunchCase):
                 )
                 markdown = self.scan_project(agent, "markdown")
                 report = json.loads(self.scan_project(agent, "json"))
-                block_count = len(report["risks"]) - len(expected)
+                total = len(report["risks"])
+                block_count = total - 2
                 numbered = "Claude Code finding" if agent == "claude" else "Finding"
-                self.assertRegex(markdown, rf"(?m)^{block_count} findings?, \d+ things? not checked\.$")
+                self.assertRegex(markdown, rf"(?m)^{total} findings?, \d+ things? not checked\.$")
                 self.assertRegex(markdown, rf"(?m)^### {numbered} {block_count}$")
                 self.assertNotIn(f"\n### {numbered} {block_count + 1}\n", markdown)
                 if agent == "codex":
-                    self.assertIn(f"## Findings ({block_count})", markdown)
-                    self.assertIn(f"stay-safe found {block_count} risky settings. "
-                                  "2 are about command approvals or file access.", markdown)
+                    self.assertIn(f"## Findings ({total})", markdown)
+                    self.assertIn("**Command approvals and file access (5)**", markdown)
                 overview = markdown.split(f"\n### {numbered} 1\n", 1)[0]
-                self.assertRegex(overview, r"(?m)^\d+\. \[Script 1 in `package\.json`[^\n]+\)"
-                                           r"[^\n]*Also covers 3 more launch locations\.$")
-                self.assertEqual(markdown.count("Hook activation was not checked."), 1)
+                self.assertEqual(overview.count("Also covers 1 more launch location."), 2)
+                blocks = markdown.split(f"\n### {numbered} ")[1:]
+                codex, = [block for block in blocks if "Script 1 in `package.json`" in block]
+                claude, = [block for block in blocks if TASKS in block]
+                self.assertNotEqual(codex, claude)
+                self.assertIn(git_hook, codex)
+                self.assertIn(husky_hook, claude)
+                for detail in (codex, claude):
+                    self.assertEqual(detail.count("Hook activation was not checked."), 1)
                 self.assertEqual(markdown.count("permissions.disableBypassPermissionsMode"), 1)
                 self.assertIn("Remove the listed options and scan again.", markdown)
                 identifiers = {"project-package.json:launch-1"}
                 for path, location, source, tool, flag in expected:
                     identifiers.add(f"project-{path}:launch-1")
-                    self.assertEqual(markdown.count(f"`{path}`"), 1)
-                    rows = [line for line in markdown.splitlines() if f"`{path}`" in line]
+                    detail = codex if tool == "Codex" else claude
+                    rows = [line for line in detail.splitlines() if f"`{path}`" in line]
                     self.assertEqual(len(rows), 1)
-                    for value in (location, source, tool, flag):
+                    for value in (location, source, tool):
                         self.assertIn(value, rows[0])
+                    if path == husky_hook:
+                        self.assertIn(f"Remove `{flag}`", detail)
+                        self.assertNotIn(flag, rows[0])
+                    else:
+                        self.assertIn(flag, rows[0])
                 self.assertEqual({finding["entry"] for finding in self.findings(agent)}, identifiers)
                 results = json.loads(self.scan_project(agent, "sarif"))["runs"][0]["results"]
                 actual = {item["locations"][0]["logicalLocations"][0]["fullyQualifiedName"]
@@ -314,7 +325,7 @@ class EditorAndGitHookTests(DirectLaunchCase):
                 self.assertEqual(actual, identifiers)
 
     # Why: #1467
-    def test_grouped_claude_locations_keep_bypass_settings_context(self):
+    def test_claude_task_keeps_bypass_settings_context_alongside_codex(self):
         self.git_metadata()
         self.put("package.json", json.dumps({"scripts": {"check": f"codex {CODEX_OPTION}"}}))
         self.put(TASKS, json.dumps({"tasks": [{
@@ -328,7 +339,11 @@ class EditorAndGitHookTests(DirectLaunchCase):
         }), encoding="utf-8")
         accepted = self.scan_project("claude", "markdown")
         self.assertRegex(accepted, r"See \[project launch (\d+)\]\(#claude-code-finding-\1\) for requests")
-        self.assertIn("Other launch locations", accepted)
+        number = re.search(r"See \[project launch (\d+)\]", accepted)[1]
+        detail = accepted.split(f"### Claude Code finding {number}\n")[1].split("\n---")[0]
+        self.assertIn(TASKS, detail)
+        self.assertIn(f"Remove `{CLAUDE_OPTION}`", detail)
+        self.assertNotIn("Script 1 in `package.json`", detail)
         self.assertIn(TASKS, accepted)
         settings.write_text(json.dumps({"permissions": {"disableBypassPermissionsMode": "disable"}}),
                             encoding="utf-8")
@@ -336,3 +351,67 @@ class EditorAndGitHookTests(DirectLaunchCase):
         self.assertIn(TASKS, restricted)
         self.assertEqual(restricted.count("Your user settings disable Claude Code bypass mode"), 1)
         self.assertNotIn("An administrator can set", restricted)
+
+    # Why: #1599
+    def test_hook_activation_note_stays_with_its_launch(self):
+        self.git_metadata()
+        package = self.project / "package.json"
+        hook = self.project / ".husky/pre-push"
+        note = "Hook activation was not checked."
+        for agent in ("codex", "claude"):
+            for tool, option in (("claude", CLAUDE_OPTION), ("codex", CODEX_OPTION)):
+                self.put(".husky/pre-push", f"#!/bin/sh\n{tool} {option}\n")
+                name = "Codex" if tool == "codex" else "Claude Code"
+                for compact in (False, True):
+                    with self.subTest(agent=agent, tool=tool, compact=compact):
+                        if compact:
+                            self.put("GEMINI.md", "Run `gemini --yolo`.\n")
+                        self.put("package.json", json.dumps({"scripts": {"check": f"codex {CODEX_OPTION}"}}))
+                        text = self.scan_project(agent, "markdown")
+                        blocks = text.split("\n### ")[1:]
+                        detail, = [block for block in blocks if "`.husky/pre-push`" in block]
+                        self.assertEqual(detail.count(note), 1)
+                        self.assertIn(name, detail)
+                        self.assertIn(option, detail)
+                        for block in blocks:
+                            if block != detail:
+                                self.assertNotIn(note, block)
+                        if tool == "codex":
+                            self.assertIn("Script 1 in `package.json`", detail)
+                            if not compact:
+                                self.assertIn(f"Other launch locations. Remove the listed options and scan again. {note}", detail)
+                        else:
+                            self.assertNotIn("Script 1 in `package.json`", detail)
+                        if compact:
+                            (self.project / "GEMINI.md").unlink()
+                package.unlink()
+                (self.project / "GEMINI.md").unlink(missing_ok=True)
+                with self.subTest(agent=agent, tool=tool, alone=True):
+                    text = self.scan_project(agent, "markdown")
+                    self.assertIn(f"**Line 2 of `.husky/pre-push` (Husky hook candidate) can start {name} "
+                                  f"without permission prompts.** {note}", text)
+                    self.assertIn(f"Remove `{option}` and rescan.", text)
+                hook.unlink()
+                self.assertNotIn(note, self.scan_project(agent, "markdown"))
+
+    # Why: #1599
+    def test_cross_tool_hook_links_to_an_incident_and_names_its_own_removal_once(self):
+        self.git_metadata()
+        commands = [("claude", CLAUDE_OPTION), ("codex", CODEX_OPTION)]
+        for (program, option), (hook, flag) in (commands, commands[::-1]):
+            self.put("package.json", json.dumps({"scripts": {"check": f"{program} {option}"}}))
+            self.put(".husky/pre-push", f"#!/bin/sh\n{hook} {flag}\n")
+            for agent, label in (("codex", "Finding"), ("claude", "Claude Code finding")):
+                with self.subTest(agent=agent, hook=hook):
+                    markdown = self.scan_project(agent, "markdown")
+                    blocks = markdown.split(f"### {label} ")[1:]
+                    first, = [detail for detail in blocks if "Script 1 in `package.json`" in detail]
+                    second, = [detail for detail in blocks if "Line 2 of `.husky/pre-push`" in detail]
+                    self.assertIn(f"Remove `{flag}`", second)
+                    self.assertEqual(second.count(flag), 1)
+                    self.assertIn("Hook activation was not checked.", second)
+                    self.assertNotIn("Hook activation was not checked.", first)
+                    target = label.lower().replace(" ", "-") + "-" + first.splitlines()[0]
+                    self.assertIn(f"[Shared incident](#{target})", second)
+                    self.assertIn("[monitor-1b7b58](", first)
+                    self.assertIn(f"Remove `{option}`", first)
