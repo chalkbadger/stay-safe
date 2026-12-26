@@ -247,7 +247,7 @@ class SharedLaunchReportTests(DirectLaunchCase):
                 self.assertIn(f"Remove `{CODEX_OPTION}`", incident_block)
                 claude_block, = [block for block in markdown.split("\n\n---\n\n")
                                  if f"Remove `{CLAUDE_OPTION}`" in block]
-                self.assertIn(f"[launch guidance](#claude-code-finding-{first[1]})", claude_block)
+                self.assertIn(f"[Shared incident](#claude-code-finding-{first[1]})", claude_block)
                 self.assertEqual("managed settings to turn off Claude Code's bypass mode." in claude_block,
                                  not restricted)
                 self.assertEqual("Your user settings disable Claude Code bypass mode" in claude_block, restricted)

@@ -93,7 +93,7 @@ def individual_change(risk, report, files):
     return ""
 
 
-def changes_markdown(report, risks, files, conditions, compact_launches, shared_fixes):
+def changes_markdown(report, risks, files, conditions, compact_launches, shared_fixes, separate):
     changes = report["grouped_changes"]
     markdown_numbers = {id(risk): number for number, risk in enumerate(risks, 1)}
     links = {position: markdown_numbers[id(risk)] for position, risk in enumerate(report["risks"], 1)
@@ -134,7 +134,7 @@ def changes_markdown(report, risks, files, conditions, compact_launches, shared_
                 steps.append((f"{step} Covers {finding_links(bypass_findings[source])}.", [finding_number]))
             else:
                 steps.append((f"{step} Covers {finding_links([finding_number])}.", [finding_number]))
-        elif not failing and finding_number not in compact_launches and finding_number not in shared_fixes:
+        elif not failing and (finding_number not in compact_launches or risk.get("_alias_repair")) and finding_number not in shared_fixes:
             remaining.append(finding_number)
     if hook_failures:
         targets = []
@@ -146,7 +146,12 @@ def changes_markdown(report, risks, files, conditions, compact_launches, shared_
         steps.append((step, hook_findings))
     if shared_fixes:
         numbers = sorted(shared_fixes)
-        steps.append((f"Use the shared [launch fix](#{finding_target(numbers[0])}). Covers {finding_links(numbers)}.", numbers))
+        if separate:
+            links = ", ".join(f"[{number}](#{finding_target(number)})" for number in numbers)
+            step = f"Shared [launch fix](#{finding_target(numbers[0])}) — {links}."
+        else:
+            step = f"Use the shared [launch fix](#{finding_target(numbers[0])}). Covers {finding_links(numbers)}."
+        steps.append((step, numbers))
     heading = "What to change"
     lines = [f"## {heading}", ""]
     references = {}
@@ -158,7 +163,10 @@ def changes_markdown(report, risks, files, conditions, compact_launches, shared_
         lines.append("")
     if remaining:
         ending = "has its own fix" if len(remaining) == 1 else "each have their own fix"
-        lines += [f"{finding_links(remaining, capitalized=True)} {ending}.", ""]
+        if separate and all(risks[number - 1].get("_launch_targets") for number in remaining):
+            lines += [f"See {finding_links(remaining)}.", ""]
+        else:
+            lines += [f"{finding_links(remaining, capitalized=True)} {ending}.", ""]
     return lines, references
 
 

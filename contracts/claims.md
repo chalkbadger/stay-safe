@@ -351,6 +351,7 @@ Tests: [tests/group_claude_report_changes/](../tests/group_claude_report_changes
 - When my user settings select bypass mode, I see the `permissions.defaultMode` edit first in What to change. With `--config`, I see the finding linked on the closing line. `test_grouped_changes.py::test_bypass_change_comes_first_for_a_known_settings_file`
 - When my Bash hook continues on failure in bypass mode, What to change gives one `"onFailure": "block"` step with the hook's file, position and finding link, even when I deny `Monitor`. `test_grouped_changes.py::test_what_to_change_names_the_failing_hook_and_links_its_finding_in_bypass_mode`
 - When my Bash hook already blocks on failure or my settings select default mode, What to change leaves out the `onFailure` step. `test_grouped_changes.py::test_what_to_change_names_the_failing_hook_and_links_its_finding_in_bypass_mode`
+- In What to change I can follow a Codex alias to its own repair and reach the shared launch fix when a Gemini instruction is present. `test_grouped_changes.py::test_what_to_change_links_the_codex_alias_and_shared_launch_advice`
 - With Gemini and Claude Code project launches, What to change links to the shared removal advice. `test_grouped_changes.py::test_what_to_change_points_mixed_launches_to_their_shared_fix`
 - With one Gemini launch, What to change links to that finding's own fix. `test_grouped_changes.py::test_what_to_change_points_one_gemini_launch_to_its_own_fix`
 
@@ -727,6 +728,11 @@ Tests: [test_claude_windows_managed_settings.py](../tests/each_risk_shows_its_ca
 ## [same_finding_words_in_each_format] I read the same finding words in Markdown, JSON and SARIF.
 Issue: https://github.com/chalkbadger/stay-safe/issues/1345
 Tests: [tests/same_finding_words_in_each_format/](../tests/same_finding_words_in_each_format/)
+
+### Launch totals
+Tests: [test_launch_counts.py](../tests/same_finding_words_in_each_format/test_launch_counts.py)
+
+- When my project starts several tools with checks off, I see the same finding totals including repeat locations in both report openings and the exports. <!-- test_launch_counts.py::test_both_openings_count_each_launch_location_across_formats -->
 
 ### Finding titles and openings
 Tests: [test_formats.py](../tests/same_finding_words_in_each_format/test_formats.py)
@@ -2206,6 +2212,8 @@ Tests: [test_direct_agent_launches.py](../tests/see_project_instructions_to_run_
 Issue: https://github.com/chalkbadger/stay-safe/issues/1351
 Tests: [tests/see_project_launches_with_checks_off/](../tests/see_project_launches_with_checks_off/)
 
+- With a Gemini instruction, I see the removal action in the separate Claude Code and Codex recipe details. `test_launch_aliases.py::test_separate_compact_launches_say_what_to_remove_in_their_own_detail`
+- I can follow the overview to a separate finding with the location and removal for each tool my recipe starts. `test_launch_aliases.py::test_distinct_tools_have_separate_linked_findings_in_either_order`
 - In Codex's What to change, I can follow each launch edit to the finding for that location and option. `test_codex_changes.py::test_each_codex_launch_change_links_its_location_and_option_to_its_finding`
 - I can follow an exact npm script or Make target approval to the reported launch in the command or its referenced shell script. `test_allow_links.py::test_exact_script_and_target_point_to_their_direct_and_referenced_launches`
 - I see no launch link from an unrelated, ambiguous or blocked approval. `test_allow_links.py::test_unrelated_ambiguous_and_blocked_rules_have_no_link`
@@ -2215,14 +2223,14 @@ Tests: [tests/see_project_launches_with_checks_off/](../tests/see_project_launch
 - I can follow an npm test approval to its referenced script's launch row grouped with another launch. `test_allow_links.py::test_script_link_reaches_a_grouped_launch_row`
 - When I remove the launch flag and scan again, the approval warning remains without the launch or its link. `test_allow_links.py::test_launch_edit_removes_link_but_leaves_allowance`
 - A direct checks-off launch in a package script or recipe gives its location and repair. `test_project_scripts.py::test_project_scripts_show_location_and_repair_in_each_format`
-- I can follow an exact npm or Make approval to its grouped launch alias and shared removal advice. `test_allow_links.py::test_approved_aliases_link_to_their_grouped_locations`
-- When two Makefile lines request Gemini and Codex launches, I see one Gemini title and both removal instructions. `test_launch_aliases.py::test_makefile_aliases_link_to_a_single_launch_title_and_both_repairs`
+- I can follow an exact npm or Make approval to its own launch alias and linked guidance. `test_allow_links.py::test_approved_aliases_link_to_their_own_locations`
+- When two Makefile lines request Gemini and Codex launches, I see one Gemini title and both removal instructions. `test_launch_aliases.py::test_makefile_aliases_keep_one_gemini_title_and_both_repairs`
 - When a script uses a Gemini CLI or Codex bypass alias, I see its location and the exact option to remove until I apply the edit. `test_launch_aliases.py::test_aliases_show_the_location_and_exact_repair_until_removed`
 - When a Gemini instruction uses two bypass spellings, I see one finding with both edits until I remove them. `test_launch_aliases.py::test_one_instruction_lists_both_edits_and_clears_on_rescan`
 - I see no launch finding for other approval modes or arguments outside the recognized options. `test_launch_aliases.py::test_other_modes_and_non_options_leave_the_launch_check_clear`
 - In my mixed project, each added launch location shares the removal advice and adds at most 130 Markdown characters. `test_launch_aliases.py::test_mixed_launches_share_advice_within_each_location_budget`
 - With both existing launches in my package scripts, the first grouped alias and its advice add at most 130 Markdown characters. `test_launch_aliases.py::test_first_alias_fits_the_mixed_package_budget_with_its_advice`
-- In both scans, my first grouped recipe adds at most 130 Markdown characters including the removal text for each requested spelling. `test_launch_aliases.py::test_first_grouped_recipe_fits_the_budget_with_every_removal`
+- In both scans, my first additional recipe adds at most 130 Markdown characters including the removal text for each requested spelling. `test_launch_aliases.py::test_first_additional_recipe_fits_the_budget_with_every_removal`
 - When my list includes a new alias and an existing handoff, I see the original shared removal instruction once. `test_launch_aliases.py::test_alias_and_existing_handoff_keep_the_full_shared_instruction`
 - I see the starting line for a continued recipe launch and an inspection gap when the continuation is incomplete or the recipe prefix is customized. `test_project_scripts.py::test_continued_recipe_preserves_its_starting_line_and_reports_an_incomplete_recipe`
 - Ordinary commands and unrelated mentions do not give a launch finding. `test_project_scripts.py::test_ordinary_commands_and_unrelated_flag_mentions_give_no_finding`
@@ -2250,7 +2258,7 @@ Tests: [tests/see_project_launches_with_checks_off/](../tests/see_project_launch
 - A Q CLI launch in `GEMINI.md` gives me no Gemini administrator note. `test_shared_launch_report.py::test_gemini_instruction_for_another_agent_gives_no_gemini_admin_note`
 - In a report with package, recipe, referenced script and instruction launches, I see one sentence about what the launched agent can reach. Removing the last flagged option clears the final finding and that sentence. `test_shared_launch_report.py::test_shared_launch_context_and_each_location_clear_as_options_are_removed`
 - I see one finding with both repairs when two checks-off options share a location. `test_shared_launch_report.py::test_two_options_on_one_line_share_a_location_with_both_repairs`
-- When a Claude Code launch follows a Codex launch, I can follow its launch guidance link to the incident citation and see the bypass advice that applies to the Claude Code launch. `test_shared_launch_report.py::test_a_claude_launch_after_codex_links_to_the_launch_incident`
+- When a Claude Code launch follows a Codex launch, I can follow its shared incident link to the citation and see the bypass advice that applies to the Claude Code launch. `test_shared_launch_report.py::test_a_claude_launch_after_codex_links_to_the_launch_incident`
 - With multiple project launches, Markdown gives each heading once and a single removal sentence per launch, and JSON and SARIF give the combined repair. `test_shared_launch_report.py::test_markdown_lists_each_launch_heading_once_and_groups_repairs`
 - The saved bypass-warning setup links to the project launch request the scan found. `test_claude_bypass_settings.py::test_discovered_request_stays_visible_when_user_settings_disable_bypass`
 - My user-level bypass restriction leaves the launch request and its removal advice visible with the restriction's scope. `test_claude_bypass_settings.py::test_discovered_request_stays_visible_when_user_settings_disable_bypass`
@@ -2277,6 +2285,8 @@ Tests: [tests/see_project_launches_with_checks_off/](../tests/see_project_launch
 - Project skills and enabled cached plugins give the location and repair for checks-off launches. `test_hook_instruction_launches.py::test_project_and_enabled_plugin_skills_and_plugin_hook_use_known_roots`
 - A Codex project skill can point to a checks-off launch in a script beside its instructions. `test_hook_instruction_launches.py::test_codex_project_skills_read_the_body_and_resolve_the_skill_folder`
 - A VS Code folder-open task gives the location and repair of its literal launch. Removing the flag or making the task manual clears its finding. `test_editor_and_git_hooks.py::test_folder_open_shell_and_process_tasks_show_the_launch_and_clear_after_edits`
+- I see a hook's own removal once and can follow its incident link when a package script starts a different tool. `test_editor_and_git_hooks.py::test_cross_tool_hook_links_to_an_incident_and_names_its_own_removal_once`
+- Alongside a package script, I see the activation condition with the Husky launch it qualifies. `test_editor_and_git_hooks.py::test_hook_activation_note_stays_with_its_launch`
 - A local Git hooks path takes precedence over the default. Executable hooks and conventional Husky candidates give the launch location and repair with activation left unchecked. `test_editor_and_git_hooks.py::test_local_hook_path_overrides_default_and_husky_candidates_keep_their_qualification`
 - A shell script referenced from both a folder-open task and a Git hook gives one finding, and a further reference gives an inspection gap. `test_editor_and_git_hooks.py::test_task_and_hook_follow_one_local_shell_reference_and_group_shared_locations`
 - Identified unreadable or unsupported task and hook inputs give scoped inspection gaps. `test_editor_and_git_hooks.py::test_identified_unreadable_or_unsupported_inputs_give_scoped_gaps`
@@ -2285,8 +2295,8 @@ Tests: [tests/see_project_launches_with_checks_off/](../tests/see_project_launch
 - A task or hook that names a relative script from an unchecked working directory gives a scoped gap. `test_editor_and_git_hooks.py::test_non_root_tasks_and_push_hooks_do_not_resolve_scripts_from_the_project_root`
 - Linked task files and Git hook directories give scoped inspection gaps without revealing link targets. `test_editor_and_git_hooks.py::test_linked_hook_directory_and_task_inputs_are_named_without_following_the_links`
 - Folder-open tasks use their configured command type, and an unlabeled task gives an inspection gap. `test_editor_and_git_hooks.py::test_task_uses_its_configured_runtime_and_reports_an_unlabeled_folder_open_task_as_unchecked`
-- Markdown counts numbered findings and links to shared guidance for additional task and hook locations. JSON and SARIF give each location separately. `test_editor_and_git_hooks.py::test_new_launch_locations_share_one_markdown_block_and_keep_structured_findings`
-- A grouped Claude Code launch keeps the setup link for saved bypass acceptance and names the scope of a user bypass restriction when present. `test_editor_and_git_hooks.py::test_grouped_claude_locations_keep_bypass_settings_context`
+- I see task and hook launches grouped by tool in Markdown with the same total as the individual findings in JSON and SARIF. `test_editor_and_git_hooks.py::test_task_and_hook_launches_share_markdown_by_tool_and_keep_structured_findings`
+- A Claude Code task alongside a Codex launch keeps the setup link for saved bypass acceptance and names the scope of a user bypass restriction when present. `test_editor_and_git_hooks.py::test_claude_task_keeps_bypass_settings_context_alongside_codex`
 - When local timers point to a service with a checks-off launch, I see its line, repair and scheduler scope with no inspection gap, and removing the flag clears the finding and scope. `test_scheduled_launches.py::test_timer_pairs_show_one_service_location_and_the_repair_clears_it`
 - A scheduled user LaunchAgent shows the launch's key, repair and scheduler scope with no inspection gap, and removing its schedule clears the finding. `test_scheduled_launches.py::test_scheduled_plists_show_program_arguments_and_clear_when_schedule_is_removed`
 - With several scheduled launch findings in one report, I see the scheduler scope once. `test_scheduled_launches.py::test_multiple_scheduled_findings_share_one_scope_note`
@@ -2608,7 +2618,8 @@ Tests: [test_permission_profile.py](../tests/see_what_the_sandbox_stops/test_per
 ### Network instructions in Codex instruction files
 Tests: [test_codex_instructions.py](../tests/see_what_the_sandbox_stops/test_codex_instructions.py)
 
-- A rule against network use in my repository root gives a finding when the configured sandbox allows shell network access. <!-- test_codex_instructions.py::test_root_instruction_follows_configured_shell_network_access -->
+- A rule against network use in my repository root gives a finding when my loadable config allows shell network access. <!-- test_codex_instructions.py::test_root_instruction_follows_configured_shell_network_access -->
+- When I fix a rejected reviewer, the network instruction warning returns for the configured sandbox. <!-- test_codex_instructions.py::test_network_instruction_warning_returns_when_the_config_load_error_is_fixed -->
 - Turning off the workspace-write network setting clears the finding and keeps the same instruction files listed. <!-- test_codex_instructions.py::test_root_instruction_follows_configured_shell_network_access -->
 - An override takes the place of the instruction file beside it and the report names the file it skipped. <!-- test_codex_instructions.py::test_project_overrides_only_replace_the_file_beside_them -->
 - A rule in my Codex home gives a finding and its file is listed ahead of project instructions. <!-- test_codex_instructions.py::test_home_falls_back_from_blank_override_and_loads_before_project -->
@@ -3582,7 +3593,7 @@ Tests: [test_mcp_environment.py](../tests/see_what_plugins_and_mcp_servers_add/t
 - The same server in two files gets one reminder per table per file. <!-- test_inline_mcp.py::test_each_populated_field_names_its_snapshot_and_server_once -->
 - A disabled server, an empty table, or variables named by reference get no credential reminder. <!-- test_inline_mcp.py::test_only_enabled_compatible_populated_tables_get_the_credentials_advice -->
 - An invalid tool setting gets its own error, with no credential reminder for that server. <!-- test_inline_mcp.py::test_rejected_tool_settings_keep_their_diagnostic_without_credentials_advice -->
-- A wrong-type `env` or `http_headers` gets a gap requiring a table of strings. <!-- test_inline_mcp.py::test_rejected_inline_maps_keep_the_other_servers_finding -->
+- A wrong-type `env` or `http_headers` gets a gap requiring a table of strings. <!-- test_inline_mcp.py::test_rejected_inline_maps_require_string_tables_before_findings_return -->
 
 ### Reading `installed_plugins.json` when a Claude Code plugin is on
 Tests: [test_install_record.py](../tests/see_what_plugins_and_mcp_servers_add/test_install_record.py)
@@ -3679,6 +3690,14 @@ Tests: [tests/see_when_codex_skips_my_settings/](../tests/see_when_codex_skips_m
 Tests: [test_load_errors.py](../tests/see_when_codex_skips_my_settings/test_load_errors.py)
 
 - When my file contains settings that Codex refuses to load, every reported load error shares one lead under Problems in your config file and counts only as a config problem. <!-- test_load_errors.py::test_load_errors_share_one_lead_and_count_only_as_config_problems -->
+- With a rejected reviewer, I see the error without the file's findings in Markdown, terminal, JSON and SARIF. <!-- test_load_errors.py::test_rejected_snapshot_keeps_redacted_inventory_and_only_corrected_settings_raise_findings -->
+- I still see my configured sandbox in setup and the JSON inventory with the notification command withheld. <!-- test_load_errors.py::test_rejected_snapshot_keeps_redacted_inventory_and_only_corrected_settings_raise_findings -->
+- When I fix the reviewer, the sandbox warning returns. <!-- test_load_errors.py::test_rejected_snapshot_keeps_redacted_inventory_and_only_corrected_settings_raise_findings -->
+- With `--fail-on-findings`, I get exit 2 for the rejected file alone. <!-- test_load_errors.py::test_rejected_snapshot_keeps_redacted_inventory_and_only_corrected_settings_raise_findings -->
+- I see advice to preserve a paired file's read-only sandbox only after I fix its rejected reviewer. <!-- test_load_errors.py::test_sibling_advice_uses_the_base_sandbox_only_after_its_reviewer_is_fixed -->
+- When I also select a valid file with findings, I get exit 3 for that file's findings. <!-- test_load_errors.py::test_valid_sibling_still_triggers_exit_three_beside_a_rejected_file -->
+- In a two-agent scan, I see the load error before the independent Makefile launch warning. <!-- test_load_errors.py::test_discovered_file_error_leads_the_combined_report_before_independent_launches -->
+- When my config fails to load, I still see the separate hooks file's launch and my rules file's saved approval. <!-- test_load_errors.py::test_rejected_inline_hook_does_not_hide_a_separate_hook_or_saved_approval -->
 
 ### Codex permission settings in the TUI table
 Tests: [test_tui_settings.py](../tests/see_when_codex_skips_my_settings/test_tui_settings.py)
@@ -3689,28 +3708,28 @@ Tests: [test_tui_settings.py](../tests/see_when_codex_skips_my_settings/test_tui
 ### Codex App settings that stop Codex loading the file
 Tests: [test_named_app_validation.py](../tests/see_when_codex_skips_my_settings/test_named_app_validation.py), [test_app_template_settings.py](../tests/see_when_codex_skips_my_settings/test_app_template_settings.py), [test_app_reviewers.py](../tests/see_when_codex_skips_my_settings/test_app_reviewers.py)
 
-- A quoted `open_world_enabled` or `destructive_enabled` is named as the setting Codex can't load. <!-- test_named_app_validation.py::test_both_flags_reject_the_file_and_preserve_independent_app_settings -->
+- A quoted `open_world_enabled` or `destructive_enabled` is named as the setting Codex can't load. <!-- test_named_app_validation.py::test_correcting_either_flag_restores_the_sibling_app_warning -->
 - For `open_world_enabled = "false"`, the report says to remove the quotes. <!-- test_named_app_validation.py::test_markdown_explains_how_to_correct_a_quoted_boolean -->
 - `0` or `1` for `default_tools_enabled` or a tool's `enabled` is reported as not a boolean. <!-- test_named_app_validation.py::test_app_and_tool_flags_reject_integer_zero_and_one -->
 - An invalid `open_world_enabled` on one app gives an error naming that app. <!-- test_named_app_validation.py::test_invalid_open_world_flag_names_the_app_and_preserves_its_sibling -->
-- An invalid tool setting drops that App's findings and keeps a valid sibling App's findings. <!-- test_named_app_validation.py::test_app_tool_load_errors_name_the_field_in_both_formats -->
-- An invalid approval mode in `apps._default` gets an error on `apps._default`. <!-- test_named_app_validation.py::test_invalid_default_mode_is_attributed_to_its_declaration_and_an_independent_app_can_override_it -->
+- When I fix an invalid App tool setting, the sibling App's findings return. <!-- test_named_app_validation.py::test_app_tool_load_errors_name_the_field_in_both_formats -->
+- An invalid approval mode in `apps._default` gets an error on `apps._default`. <!-- test_named_app_validation.py::test_correcting_the_default_mode_restores_the_named_app_warning -->
 - An invalid `apps._default.destructive_enabled` marks destructive tools unknown for apps my file doesn't name. <!-- test_app_template_settings.py::test_invalid_template_leaves_apps_not_named_unknown_and_keeps_its_gap -->
-- When I set an invalid App or template reviewer, the scan exits 2 and both reports name the field, withhold the value and keep the configured findings for a valid sibling App. <!-- test_app_reviewers.py::test_invalid_app_reviewers_name_the_field_and_withhold_the_value_in_both_formats -->
+- When I set an invalid App or template reviewer, the scan exits 2 and both reports name the field, withhold the value and omit findings from the file. <!-- test_app_reviewers.py::test_invalid_app_reviewers_name_the_field_and_withhold_the_value_in_both_formats -->
 - When I disable an App with an invalid reviewer, I still see why it is off alongside the reviewer load error. <!-- test_app_reviewers.py::test_invalid_app_reviewers_name_the_field_and_withhold_the_value_in_both_formats -->
 - When I set an accepted App or template reviewer, I see the same configured observations as when I leave the reviewer unset. <!-- test_app_reviewers.py::test_accepted_app_reviewers_keep_the_same_configured_observations_as_omission -->
 
 ### Codex sandbox exclusions that stop Codex loading the file
 Tests: [test_sandbox_exclusions.py](../tests/see_when_codex_skips_my_settings/test_sandbox_exclusions.py)
 
-- When I set a workspace-write exclusion to a string in `workspace-write` or `read-only` mode, the scan exits 2 and the Markdown and JSON reports name the field Codex can't load while withholding its value. <!-- test_sandbox_exclusions.py::test_invalid_sandbox_exclusions_name_the_load_error_and_keep_the_network_finding -->
-- In `workspace-write` mode, I still see my network finding when an exclusion is invalid, and setting the exclusion to `true` or `false` gives the same report as leaving it out. <!-- test_sandbox_exclusions.py::test_invalid_sandbox_exclusions_name_the_load_error_and_keep_the_network_finding -->
+- When I set a workspace-write exclusion to a string in `workspace-write` or `read-only` mode, the scan exits 2 and the Markdown and JSON reports name the field Codex can't load while withholding its value. <!-- test_sandbox_exclusions.py::test_correcting_a_rejected_exclusion_restores_the_network_finding -->
+- In `workspace-write` mode, I see the network warning again after correcting the exclusion to `true` or `false`. <!-- test_sandbox_exclusions.py::test_correcting_a_rejected_exclusion_restores_the_network_finding -->
 
 ### Other Codex Apps when one App setting is invalid
 Tests: [test_named_app_validation.py](../tests/see_when_codex_skips_my_settings/test_named_app_validation.py)
 
-- An invalid flag on one app leaves another app's approval warning in place. <!-- test_named_app_validation.py::test_both_flags_reject_the_file_and_preserve_independent_app_settings -->
-- A named app set to `approve` keeps its approval warning despite an invalid `apps._default` mode. <!-- test_named_app_validation.py::test_invalid_default_mode_is_attributed_to_its_declaration_and_an_independent_app_can_override_it -->
+- When I correct the quoted flag, the other App's approval warning returns. <!-- test_named_app_validation.py::test_correcting_either_flag_restores_the_sibling_app_warning -->
+- When I fix the `apps._default` mode, the approval warning returns for the App set to `approve`. <!-- test_named_app_validation.py::test_correcting_the_default_mode_restores_the_named_app_warning -->
 - An invalid flag on a disabled app still shows why the app is off. <!-- test_named_app_validation.py::test_invalid_flag_on_a_disabled_app_keeps_the_off_reason_and_only_the_validation_gap -->
 - A withheld tool's invalid approval mode shows the load error on the app's other tools. <!-- test_named_app_validation.py::test_withheld_invalid_tool_marks_all_public_tools_unloadable_unless_apps_are_off -->
 - With `features.apps = false`, the app's other tool is marked off by that setting. <!-- test_named_app_validation.py::test_withheld_invalid_tool_marks_all_public_tools_unloadable_unless_apps_are_off -->

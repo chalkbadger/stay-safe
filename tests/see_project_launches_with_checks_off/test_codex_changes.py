@@ -11,7 +11,8 @@ class CodexLaunchChanges(DirectLaunchCase):
             f"check:\n\tclaude {CLAUDE_OPTION}\n\tcodex --yolo\n\tgemini -y\n"
             "\tgemini --approval-mode=yolo\n\tgemini --yolo\n\tgemini --approval-mode=default\n",
             encoding="utf-8")
-        expected = [("Line 2 of `Makefile`", CLAUDE_OPTION), ("Line 6 of `Makefile`", "--yolo")]
+        expected = [("Line 2 of `Makefile`", CLAUDE_OPTION), ("Line 3 of `Makefile`", "--yolo"),
+                    ("Line 6 of `Makefile`", "--yolo")]
         for compact in (False, True):
             if compact:
                 (self.project / "GEMINI.md").write_text("Run `gemini --yolo`.\n", encoding="utf-8")
@@ -35,10 +36,14 @@ class CodexLaunchChanges(DirectLaunchCase):
                         detail = markdown.split(f"### Finding {number}\n\n")[1].split("\n---")[0]
                         self.assertIn(location, detail)
                         self.assertIn(f"`{option}`", detail)
-                        if location == ("Line 1 of `GEMINI.md`" if compact else "Line 2 of `Makefile`"):
-                            for index, alias in enumerate(("--yolo", "-y", "--approval-mode=yolo"), 3):
+                        if location == ("Line 1 of `GEMINI.md`" if compact else "Line 6 of `Makefile`"):
+                            for index, alias in enumerate(("-y", "--approval-mode=yolo"), 4):
                                 row, = [s for s in detail.splitlines() if f"Line {index} of `Makefile`" in s]
                                 self.assertIn(f"`{alias}`", row)
+                            self.assertNotIn("Line 3 of `Makefile`", detail)
+                        if location == "Line 3 of `Makefile`":
+                            self.assertIn("Codex", detail)
+                            self.assertNotIn("Gemini CLI", detail)
                         if not combined:
                             text, = [s for s in terminal.splitlines() if location.replace("`", "") in s]
                             self.assertIn(f"Remove {option}", text)
