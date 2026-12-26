@@ -62,7 +62,7 @@ class WorkflowTests(unittest.TestCase):
             "ubuntu-24.04", "windows-latest", "STAY_SAFE_PLATFORM_REPORTS:",
             "test_fixture_home_reports_both_agents_in_markdown_and_json",
             "name: fixture-${{ matrix.platform }}", "if-no-files-found: error",
-            "needs: generate", "pattern: fixture-*", "path: reports",
+            "needs: generate", "needs.generate.result", "pattern: fixture-*", "path: reports",
             "name: Linux and Windows fixture reports match",
             "run: bash scripts/compare_fixtures.sh",
         ):
@@ -86,11 +86,15 @@ class WorkflowTests(unittest.TestCase):
             "os: [ubuntu-24.04, macos-latest]", "python: ['3.9', '3.10', '3.11', '3.x']",
             "macos-26-intel", "EXPECTED_REPORTS: 9", "wirth check reports/junit-*.xml",
             "STAY_SAFE_TEST_REAL_SUBPROCESS: '1'", "STAY_SAFE_PLATFORM_REPORTS:",
-            "test_claude_windows_managed_settings.py", "diff -u linux.json windows.json",
+            "test_claude_windows_managed_settings.py", "run: bash scripts/compare_fixtures.sh",
             "old_python_check.py", "Python 3.8 to 3.15 recovery",
             "Track workflow failures on main", "github.ref == 'refs/heads/main'",
         ):
             self.assertIn(setting, source)
+        comparison = (ROOT / "scripts/compare_fixtures.sh").read_text(encoding="utf-8")
+        self.assertIn("python3 -m scripts.fixture_parity", comparison)
+        self.assertIn("diff -u linux.md windows.md", comparison)
+        self.assertIn("diff -u linux.json windows.json", comparison)
         arm64 = workflow("arm64.yml")
         self.assertIn("test \"$(uname -m)\" = arm64", arm64)
         self.assertIn("Track workflow failures on main", arm64)

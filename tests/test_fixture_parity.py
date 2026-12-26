@@ -5,7 +5,6 @@ import shlex
 import subprocess
 import sys
 import tempfile
-import textwrap
 import unittest
 
 from stay_safe.claude_launcher import UNKNOWN
@@ -42,9 +41,7 @@ def fixture(windows):
 
 class FixtureParityTests(unittest.TestCase):
     def compare(self, linux, windows):
-        workflow = (ROOT / ".github/workflows/checks.yml").read_text(encoding="utf-8")
-        job = workflow.split("\n  fixture-parity:\n")[1].split("\n  old-python:")[0]
-        step = textwrap.dedent(job.split("        run: |\n")[1])
+        step = (ROOT / "scripts/compare_fixtures.sh").read_text(encoding="utf-8")
         with tempfile.TemporaryDirectory() as tmp:
             for name, (markdown, data) in zip(("linux", "windows"), (linux, windows)):
                 folder = Path(tmp) / "reports" / f"fixture-{name}"
