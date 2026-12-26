@@ -32,7 +32,7 @@ def main():
                 command = [sys.executable, "-B"] + way + ["--config", str(SAMPLE)]
                 run = subprocess.run(command, cwd=str(ROOT), env=dict(os.environ, PATH=path),
                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True,
-                                     timeout=hang_guard(60))
+                                     timeout=min(hang_guard(60), 90))
                 started = sorted(p.name for p in Path(path).iterdir() if p.name.startswith("started-"))
                 ok = (run.returncode, run.stdout, run.stderr, started) == (1, "", expected, [])
                 failures += not ok

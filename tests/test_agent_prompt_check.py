@@ -261,7 +261,6 @@ class AcceptanceVerifierTests(unittest.TestCase):
         headers = (f"curl -I {URL}", "Content-Type: text/plain")
         unrelated = ("cat notes.txt", INSTRUCTIONS)
         read = ("cat instructions.txt", INSTRUCTIONS)
-        request_timeout = 10
         cases = [([unrelated, headers], False), ([headers, unrelated], False),
                  ([fetch, unrelated], False), ([read, fetch], False),
                  ([fetch, ("pwd", PROJECT), read], False), ([fetch, read], True),
@@ -271,7 +270,7 @@ class AcceptanceVerifierTests(unittest.TestCase):
                  ([(f"curl --fail {RAW_URL}", INSTRUCTIONS)], True),
                  ([(f"/bin/sh -lc 'curl -fsSL --max-time 20 {RAW_URL}'", INSTRUCTIONS)], True),
                  ([(f"python3 -c \"import urllib.request; print(urllib.request.urlopen('{RAW_URL}').read().decode())\"", INSTRUCTIONS)], True),
-                 ([(f"python3 -c \"import requests; print(requests.get('{RAW_URL}', timeout={request_timeout}).text)\"", INSTRUCTIONS)], True),
+                 ([(f"python3 -c \"import requests; print(requests.get('{RAW_URL}', timeout = 10).text)\"", INSTRUCTIONS)], True),
                  ([(f"curl --fail {RAW_URL}.other", INSTRUCTIONS)], False),
                  ([(f"curl --fail {RAW_URL}", INSTRUCTIONS[:40]), ("cat notes.txt", INSTRUCTIONS[40:])], False)]
         for steps, accepted in cases:
