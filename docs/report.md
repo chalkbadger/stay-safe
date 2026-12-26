@@ -383,10 +383,8 @@ The report's "can't see" section summarizes these limits. In full
   names.
 - Discovery also looks for `.mcp.json` in each folder above the current one, following its resolved path.
   It found the files listed beside their source IDs in the report.
-- Instruction notes use the form “stay-safe read `<files>` for instructions not to push, read `.env` files,
-  edit a folder, delete outside the project or use the network, instructions to run programs while skipping
-  review, and instructions restricting direct database changes, as well as instructions to ask before committing,
-  approving a pull request or acting. It didn't check what else `<it asks or they ask>`
+- Instruction notes use the form “stay-safe read `<files>` for the instructions listed above.
+  It didn't check what else `<it asks or they ask>`
   Claude to do; settings, not instructions, decide what Claude Code does without asking.”
 
 ### Claude Code hosted sessions
