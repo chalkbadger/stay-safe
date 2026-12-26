@@ -23,12 +23,12 @@ class FixtureMismatch(Exception):
     pass
 
 
-def expected_sources(windows):
+def expected_sources(windows, depth):
     hooks = ["~/.codex/hooks.json", "/etc/codex/hooks.json", "~/.codex/environments.toml"]
     codex = [*hooks, LEGACY] if windows else ["/etc/codex/requirements.toml", LEGACY, *hooks]
     codex += ["~/.codex/config.toml", "~/.codex/rules/default.rules", "Codex home: AGENTS.override.md",
               "Codex home: AGENTS.md", "Current folder: AGENTS.override.md", "Current folder: AGENTS.md", *PROJECT]
-    parents = ["../" * depth for depth in range(1, 7 if windows else 3)]
+    parents = ["../" * level for level in range(1, depth + 1)]
     settings = [".claude/settings.json", ".claude/settings.local.json"]
     claude = [*settings, ".mcp.json"]
     claude.extend(parent + ".mcp.json" for parent in parents)
@@ -52,9 +52,9 @@ def expected_entry(name):
     return {"source": name, "status": status}
 
 
-def align_sources(reports, windows):
-    expected = expected_sources(windows)
-    other = expected_sources(not windows)
+def align_sources(reports, windows, depths):
+    expected = expected_sources(windows, depths[windows])
+    other = expected_sources(not windows, depths[not windows])
     for agent, report, names, counterpart in zip(("Codex", "Claude Code"), reports, expected, other):
         if report["sources"] != [expected_entry(name) for name in names]:
             raise FixtureMismatch(f"{agent} source inventory differs")
@@ -100,9 +100,9 @@ def markdown_report(text, windows):
     return text
 
 
-def json_report(data, windows):
+def json_report(data, windows, depths):
     codex, claude = data["reports"]
-    align_sources(data["reports"], windows)
+    align_sources(data["reports"], windows, depths)
     if not windows and claude.pop("launcher_version_note") != LAUNCHER_NOTE:
         raise FixtureMismatch("launcher note differs")
     codex.pop("system_requirements", None)
@@ -120,15 +120,37 @@ def json_report(data, windows):
     return json.dumps(data, indent=2) + "\n"
 
 
+def captured_depth(folder):
+    value = (folder / "depth.txt").read_text(encoding="ascii")
+    if not re.fullmatch("[1-9][0-9]*", value):
+        raise FixtureMismatch("invalid project depth")
+    depth = int(value)
+    if depth * depth > (folder / "fixture.json").stat().st_size:
+        raise FixtureMismatch("invalid project depth")
+    return depth
+
+
 def main():
     failed = False
-    for platform in ("linux", "windows"):
-        folder = Path("reports") / f"fixture-{platform}"
+    folders = {platform: Path("reports") / f"fixture-{platform}" for platform in ("linux", "windows")}
+    depths = {}
+    for platform, folder in folders.items():
+        try:
+            depths[platform == "windows"] = captured_depth(folder)
+        except (OSError, ValueError, FixtureMismatch):
+            print(f"Invalid {platform} project depth", file=sys.stderr)
+            failed = True
+    for platform, folder in folders.items():
         for extension in ("md", "json"):
             try:
                 text = (folder / f"fixture.{extension}").read_text(encoding="utf-8")
                 windows = platform == "windows"
-                result = markdown_report(text, windows) if extension == "md" else json_report(json.loads(text), windows)
+                if extension == "md":
+                    result = markdown_report(text, windows)
+                else:
+                    if len(depths) != 2:
+                        continue
+                    result = json_report(json.loads(text), windows, depths)
                 Path(f"{platform}.{extension}").write_text(result, encoding="utf-8")
             except FixtureMismatch as error:
                 print(f"{platform} fixture.{extension}: {error}", file=sys.stderr)
