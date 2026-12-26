@@ -3,6 +3,7 @@ import os
 import sys
 from contextlib import ExitStack, redirect_stderr, redirect_stdout
 from io import StringIO
+from pathlib import Path
 from unittest.mock import Mock, patch
 
 from stay_safe import claude, claude_report, cli, report
@@ -233,7 +234,9 @@ class HookInstructionLaunchTests(DirectLaunchCase):
                     outside = parent / external.relative_to(self.root)
                     self.write(self.project, ".claude/settings.json", hooks(
                         SessionStart=[command(f'sh "{target.as_posix()}"'), command(f'sh "{outside.as_posix()}"')]))
-                    status, scan, opened = self.observed_scan("claude")
+                    with patch.object(Path, "resolve", autospec=True, side_effect=Path.resolve) as resolve:
+                        status, scan, opened = self.observed_scan("claude")
+                    self.assertFalse([call for call in resolve.call_args_list if call.args[0].name == script.name])
                     self.assertEqual((status, scan["inspection_gaps"], opened), (2, [gap], []))
                     for private in (alias.name, script.name, SOURCE_MARKER):
                         self.assertNotIn(private, json.dumps(scan))
