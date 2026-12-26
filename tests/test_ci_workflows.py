@@ -35,6 +35,17 @@ def job_ids(source):
 
 
 class WorkflowTests(unittest.TestCase):
+    # Why: #1628
+    def test_report_size_gates_both_events_and_comments_on_same_repo_failure(self):
+        source = workflow("report-size.yml")
+        for event in ("pull_request", "merge_group"):
+            self.assertRegex(source, rf"(?m)^  {event}:$")
+        self.assertIn("github.event.pull_request.base.sha || github.event.merge_group.base_sha", source)
+        self.assertIn('python3 scripts/report_size.py --base "$BASE" --fail-on-repeat-increase', source)
+        self.assertIn("!cancelled() && github.event_name == 'pull_request' && "
+                      "github.event.pull_request.head.repo.full_name == github.repository", source)
+        self.assertIn("TABLE: ${{ needs.measure.outputs.table }}", source)
+
     # Why: #1447
     def test_pr_and_queue_run_two_shards_and_one_required_gate(self):
         source = workflow("pr-checks.yml")
