@@ -2576,10 +2576,10 @@ def local_setup_lines(report):
     return [*notes, ""] if notes else []
 
 
-def markdown(report, files=None, *, launch_context=None):
+def markdown(report, files=None, *, launch_context=None, share_script_allowance=True):
     if report.get("harness") == "Claude Code":
         from .claude_report import markdown as claude_markdown
-        return claude_markdown(report, files, launch_context=launch_context)
+        return claude_markdown(report, files, launch_context=launch_context, share_script_allowance=share_script_allowance)
     files = files or {}
     risks, mcp_warnings = group_mcp_warnings(ordered(report["risks"]))
     risks, grouped_launches = group_markdown_launches(risks)
@@ -2832,7 +2832,7 @@ def inline(line):
 
 def page(report, files=None, text=None, title=None):
     body = []
-    text = markdown(report, files) if text is None else text
+    text = markdown(report, files, share_script_allowance=False) if text is None else text
     title = title or text.split("\n", 1)[0].removeprefix("# ")
     for block in text.rstrip("\n").split("\n\n"):
         if block.startswith("# "):
@@ -2868,7 +2868,7 @@ def page(report, files=None, text=None, title=None):
 
 
 def plain(report, files=None):
-    return plain_markdown(markdown(report, files))
+    return plain_markdown(markdown(report, files, share_script_allowance=False))
 
 
 def plain_markdown(markdown_text):
@@ -3007,7 +3007,7 @@ def render_all(runs, format_name="markdown"):
         if include_launch_context and LAUNCH_ACCESS in report.get("scope", ()):
             context = launch_access_markdown([snapshot for snapshot, _ in runs])
             include_launch_context = False
-        sections.append(markdown(report, files, launch_context=context))
+        sections.append(markdown(report, files, launch_context=context, share_script_allowance=format_name == "markdown"))
     text = "\n".join(sections)
     if format_name == "html":
         return page(None, text=text, title=" and ".join(report["harness"] for report, _ in runs)

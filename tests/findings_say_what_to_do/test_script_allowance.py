@@ -27,7 +27,7 @@ class ScriptAllowanceTests(ConfigCase):
                         explanation = risks[f"settings-1:permissions.allow.{position}"]["explanation"]
                         self.assertEqual(SCRIPT_NOTE in explanation, position <= 8, explanation)
                 else:
-                    self.assertEqual(run.stdout.count(SCRIPT_NOTE), 8)
+                    self.assertEqual(run.stdout.count(SCRIPT_NOTE), 1 if output == "markdown" else 8)
         for report in formatted_scan(home, "claude", home):
             self.assertEqual(report.count(SCRIPT_NOTE), 8)
 
@@ -47,3 +47,29 @@ class ScriptAllowanceTests(ConfigCase):
                     if allow and output == "markdown":
                         self.assertIn("Remove it to withdraw this allowance.", run.stdout)
                         self.assertIn("rule 1 of `permissions.allow` in `~/.claude/settings.json`", run.stdout)
+
+    # Why: #1560
+    def test_project_runner_consequence_follows_remaining_unblocked_approvals(self):
+        home = agent_home(self.root, claude="{}")
+        project = self.root / "project"
+        settings = project / ".claude/settings.json"
+        settings.parent.mkdir(parents=True)
+        rules = ["Bash(npm test)", "Bash(make verify)", "Bash(npm install)"]
+        other = ["Bash(git status)"]
+        for allow, deny, copies in (
+            (other + rules[:2], [], 1), (other + rules, [], 1), (other + rules[2:], [], 1), (other, [], 0),
+            (rules, [], 1), (rules[1:], [], 1), (rules[2:], [], 1), ([], [], 0), (rules, ["Bash"], 0),
+        ):
+            permissions = {"defaultMode": "default", "allow": allow, "deny": deny}
+            settings.write_text(json.dumps({"permissions": permissions}), encoding="utf-8")
+            with self.subTest(allow=allow, deny=deny):
+                run = run_home(home, "--agent", "claude", "--format", "markdown", cwd=project)
+                self.assertEqual((run.returncode, run.stderr), (0, ""))
+                self.assertEqual(run.stdout.count(SCRIPT_NOTE), copies)
+                self.assertEqual("A deny rule blocks" in run.stdout, bool(deny))
+                self.assertEqual(run.stdout.count("· setting `settings-2:permissions.allow."), len(allow))
+                if not deny:
+                    self.assertEqual(run.stdout.count("Remove it to withdraw this allowance."), len(allow))
+                    for index in range(1, len(allow) + 1):
+                        self.assertIn(f"*Change it:* rule {index} of `permissions.allow` in `.claude/settings.json`",
+                                      run.stdout)

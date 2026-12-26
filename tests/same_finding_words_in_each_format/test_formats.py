@@ -309,3 +309,20 @@ class FormatTests(ConfigCase):
         numbered = dict(re.findall(r"(?ms)^### (?:Claude Code finding|Finding) (\d+)\n(.*?)(?=^#{1,3} |\Z)",
                                    outputs["markdown"]))
         return markdown, json_risks, sarif_risks, (set(finding_sentences(overview)), numbered)
+
+    # Why: #1560
+    def test_each_runner_export_keeps_the_consequence_shared_in_markdown(self):
+        config = self.root / "cc-runners.json"
+        rules = ["Bash(npm test)", "Bash(make verify)", "Bash(npm install)"]
+        config.write_text(json.dumps({"permissions": {"defaultMode": "default", "allow": rules}}), encoding="utf-8")
+        markdown, exported, sarif, _ = self.scan_findings(config, 0)
+        note = ("A matched command can start another program, including an agent with its checks off, "
+                "without a separate Claude Code prompt.")
+        copies = 0
+        for index in range(1, 4):
+            key = ("saved_approval", f"settings-1:permissions.allow.{index}")
+            self.assertEqual(exported[key].count(note), 1)
+            self.assertEqual(sarif[key].count(note), 1)
+            (_, block), = markdown[key]
+            copies += block.count(note)
+        self.assertEqual(copies, 1)

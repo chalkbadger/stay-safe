@@ -1047,7 +1047,7 @@ def append_finding_explanation(risk, settings_file_read, cloud):
             risk["_opening"] = " ".join(filter(None, (risk["_opening"], why)))
 
 
-def markdown(report, files=None, *, launch_context=None):
+def markdown(report, files=None, *, launch_context=None, share_script_allowance=True):
     from .report import (
         PLACE, compact_project_finding, compact_project_title, compact_scheduled_launch, count, finding_footer_value,
         group_markdown_launches, group_mcp_warnings, launch_source_links, launch_access_markdown, launch_markdown,
@@ -1149,6 +1149,7 @@ def markdown(report, files=None, *, launch_context=None):
     load_notes = {}
     null_proxy_sources = {source for source, _, message in (gap.partition(": ") for gap in gaps)
                           if message.startswith(claude.NULL_PROXY_PORT_GAP)}
+    script_allowance_shown = False
     bypass_version_finding = None
     launch_links = launch_source_links(risks, finding_target, grouped_launches)
     for number, risk in enumerate(risks, 1):
@@ -1184,6 +1185,10 @@ def markdown(report, files=None, *, launch_context=None):
                 target = finding_target(bypass_version_finding)
                 lead = lead.replace(PROJECT_BYPASS_VERSION,
                                     f"See [finding {bypass_version_finding}](#{target}) for the version limit.", 1)
+        if share_script_allowance and risk["rule"] == "saved_approval" and SCRIPT_ALLOWANCE in lead:
+            if script_allowance_shown:
+                lead = lead.replace(SCRIPT_ALLOWANCE + " ", "", 1)
+            script_allowance_shown = True
         if multiple_settings and (allowance := risk.get("_allowance")):
             title = risk["_title_template"].format(allowance=f"{allowance} in `{files.get(source, source)}`")
         if "workspace_trust" in risk and not from_mcp_file(risk["entry"]):
