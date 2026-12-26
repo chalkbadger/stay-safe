@@ -62,6 +62,7 @@ UNKNOWN_HEADER = " ".join((HEADER_REVIEW, HEADER_REASON, HEADER_ACTION))
 BEARER = re.compile(r"Bearer +[a-zA-Z0-9._~+/-]+=*", re.ASCII | re.IGNORECASE)
 MCP_LAUNCH_ENVIRONMENT = ("{label} selects a named environment to run its program. stay-safe did not check whether "
                           "the environment exists or which machine would run the program.")
+INVALID_TOOL_FILTER = "MCP server {label} has an invalid tool list. Tool availability is unknown."
 INVALID_MCP_MAP = "Codex cannot load this configuration because {label} must be a table of strings."
 MCP_HTTP_AUTH_FIELDS = ("http_headers", "env_http_headers", "bearer_token_env_var", "oauth", "oauth_resource", "auth")
 MCP_STDIO_FIELDS = ("args", "env", "env_vars", "cwd")
@@ -615,24 +616,28 @@ class Reader:
         self.add(parts + ["tools", name], "tool policy", obs + approval, facts | {"destructive_tools": destructive})
         return mode_valid
 
-    def mcp_tools(self, server, parts, enabled):
-        reserved = parts == ["mcp_servers", "codex_apps"]
+    def mcp_filters(self, server, name, position):
         valid = True
         for key in ("enabled_tools", "disabled_tools"):
             values = server.get(key, [])
             if not (isinstance(values, list) and all(isinstance(v, str) for v in values)):
                 valid = False
-            elif key in server:
+            elif name is not None and key in server:
                 names = [name for name in values if public_name(name, tool=True)]
                 obs = ["configured names: " + ", ".join(names) if names else "no reportable configured names"]
                 if len(names) != len(values):
                     obs.append("some names withheld")
                     self.gap("A tool allow/deny list contains a name that cannot be included in a shareable report.")
-                if reserved:
+                if name == "codex_apps":
                     obs.append("Codex sessions ignore this server table's tool filter")
-                self.add(parts + [key], "tool filter", obs)
+                self.add(["mcp_servers", name, key], "tool filter", obs)
         if not valid:
-            self.gap("A tool allow/deny list is invalid; tool availability is unknown.")
+            label = name if name is not None else f"table {position} (name withheld)"
+            self.gap(INVALID_TOOL_FILTER.format(label=label))
+        return valid
+
+    def mcp_tools(self, server, parts, enabled, valid):
+        reserved = parts == ["mcp_servers", "codex_apps"]
         allow = server.get("enabled_tools")
         def permitted(name):
             return valid and mcp_tool_filter(server, name) is None
@@ -683,6 +688,7 @@ class Reader:
                 section = f"[{config_name(['mcp_servers', name])}]" if name is not None else f"MCP server table {position}"
                 reason = f"quoted {enabled}" if enabled in ("false", "true") else "a non-boolean value"
                 self.gap(f"Codex cannot load this configuration because {section} sets enabled to {reason}.")
+            filters_valid = self.mcp_filters(server, name, position)
             if name is None:
                 continue
             reserved = name == "codex_apps"
@@ -738,7 +744,7 @@ class Reader:
             else:
                 obs.append("transport unknown")
                 self.gap("An MCP transport is missing, conflicting or invalid.")
-            policy, facts, policy_valid = self.mcp_tools(server, parts, enabled is True and valid)
+            policy, facts, policy_valid = self.mcp_tools(server, parts, enabled is True and valid, filters_valid)
             if (enabled is True and valid and policy_valid and values
                     and (helper is None or valid_helper)):
                 if http:
