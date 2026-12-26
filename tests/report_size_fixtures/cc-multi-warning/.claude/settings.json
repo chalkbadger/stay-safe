@@ -1,5 +1,5 @@
 {
-  "permissions": {"defaultMode": "default"},
+  "permissions": {"defaultMode": "default", "allow": ["Bash(git status)", "Bash(git diff)"]},
   "sandbox": {"network": {"httpProxyPort": null, "socksProxyPort": null}},
   "hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "unused-example"}]}]}
 }
