@@ -1235,7 +1235,7 @@ def bounded_descriptor(fd, limit, too_large="too large", *, hard_link_error=None
     try:
         info = os.fstat(fd)
         if stat.S_ISDIR(info.st_mode):
-            raise IsADirectoryError(errno.EISDIR, os.strerror(errno.EISDIR), fd)
+            raise IsADirectoryError(errno.EISDIR, "Is a directory", fd)
         if not stat.S_ISREG(info.st_mode):
             return None, info, "Not a regular file."
         if single_link and info.st_nlink != 1:
