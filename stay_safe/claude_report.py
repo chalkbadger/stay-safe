@@ -266,7 +266,11 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         coverage.unread = coverage.switch = "the Claude Code home"
     mcp_names = {claude.mcp_tool_name(entry["facts"]["mcp_toggle_name"])
                  for entry in entries if entry["kind"] == "MCP server"}
+    if discovered:
+        claude.file_grants(permission_readers.values())
     for source, reader in permission_readers.items():
+        if not discovered:
+            claude.file_grants([reader])
         reader.finish_permission_rules(mcp_names)
         reader.record_competing_rules(competing_rules)
         settings_results[source] = reader.entries, sorted(reader.gaps, key=claude.gap_order)
