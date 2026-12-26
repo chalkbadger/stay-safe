@@ -56,6 +56,7 @@ class ScanWorker:
         return (self.path / name).read_text(encoding=self.encoding)
 
     def scan(self, command, cwd, environment, timeout):
+        environment = {key: os.fsdecode(value) for key, value in environment.items()}
         (self.path / "request").write_text(
             json.dumps([list(map(os.fsdecode, command[4:])), str(Path.cwd() / cwd), environment]),
             encoding="utf-8",

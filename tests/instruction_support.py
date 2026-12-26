@@ -52,3 +52,12 @@ class InstructionCase(ConfigCase):
 
     def found(self, report, rule):
         return [risk for risk in report["risks"] if risk["rule"] == rule]
+
+    def scan_before_and_after_removing_unquoted_import(self):
+        (self.home / "h.md").write_text("Short\u200d headings.\n", encoding="utf-8")
+        examples = "\"@~/h.md\" and '@~/h.md'\n"
+        self.write("CLAUDE.md", examples + "@~/h.md\n")
+        before, _ = self.scan()
+        self.write("CLAUDE.md", examples)
+        after, _ = self.scan()
+        return before, after
