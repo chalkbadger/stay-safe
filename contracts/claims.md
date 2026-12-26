@@ -220,6 +220,14 @@ Tests: [test_claude_plugin_data_access.py](../tests/nothing_in_my_setup_changes/
 Issue: https://github.com/chalkbadger/stay-safe/issues/82
 Tests: [tests/overview_lists_findings_first/](../tests/overview_lists_findings_first/)
 
+### Combined report opening
+Tests: [test_combined_summary.py](../tests/overview_lists_findings_first/test_combined_summary.py)
+
+- In a mixed project, I see both finding counts and leading risks before the two complete Markdown reports. <!-- test_combined_summary.py::test_mixed_project_opens_with_counts_and_top_risks_linked_to_complete_reports -->
+- On the saved page, each agent link takes me to its report heading. <!-- test_combined_summary.py::test_saved_page_links_land_on_the_two_report_headings -->
+- In the terminal, I see a separate start-up flag count that clears when I rescan without the flags. <!-- test_combined_summary.py::test_terminal_separates_startup_flags_from_numbered_findings_and_clears_on_rescan -->
+- When Claude Code settings were unavailable, the saved page links to the unassessed report beside the Codex credential warning. <!-- test_combined_summary.py::test_unassessed_claude_links_to_its_gap_beside_the_codex_credential_warning -->
+
 ### Codex report overview
 Tests: [test_terminal.py](../tests/overview_lists_findings_first/test_terminal.py), [test_overview.py](../tests/overview_lists_findings_first/test_overview.py)
 
