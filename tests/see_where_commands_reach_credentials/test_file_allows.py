@@ -159,3 +159,33 @@ class FileAllows(ConfigCase):
         path.write_text('{"permissions":{"defaultMode":"default","allow":[]}}')
         after = inspect([path])
         self.assertEqual((after["risks"], after["inspection_gaps"]), ([], []))
+
+    # Why: #1502
+    def test_env_block_must_cover_the_grants_anchor_and_depth(self):
+        for kind in ("ask", "deny"):
+            for grant, block, remains in (("**/.env", "./.env", True), (".env", "./.env", True),
+                                          ("./**/.env", "/.env", True), ("//**/.env", "./.env", True),
+                                          ("//**/.env", "**/.env", True), ("**/.env", "**/.env", False),
+                                          ("./.env", "/.env", False), ("/.env", ".env", False),
+                                          ("./**/.env", ".env", False), ("//**/.env", "//**/.env", False),
+                                          (".env", "//**/.env", False)):
+                with self.subTest(kind=kind, grant=grant, block=block):
+                    path = self.settings(allow=[f"Read({grant})"], **{kind: [f"Read({block})"]})
+                    report = inspect([path], discovered=True, scopes=["project"],
+                                     discovered_files={"settings-1": ".claude/settings.json"})
+                    self.assertEqual([risk["entry"] for risk in self.grants(report)],
+                                     ["settings-1:permissions.allow.1"] if remains else [])
+                    if remains:
+                        self.assertEqual(self.grants(report)[0]["configured_evidence"], ["tool: Read", "project .env"])
+                    for output in ("markdown", "json", "sarif"):
+                        self.assertNotIn(f"Read({grant})", render(report, output))
+
+    # Why: #1502
+    def test_read_ask_leaves_edit_and_write_grants(self):
+        path = self.settings(allow=["Edit(~/.ssh/**)", "Write"], ask=["Read(~/.ssh/**)"])
+        risk, = self.grants(inspect([path]))
+        self.assertEqual((risk["entry"], risk["related_entries"]),
+                         ("settings-1:permissions.allow.1", ["settings-1:permissions.allow.2"]))
+        self.assertIn("Edit covers SSH", risk["explanation"])
+        self.assertIn("Write covers SSH", risk["explanation"])
+        self.assertNotIn("2.1.228", risk["explanation"])
