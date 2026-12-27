@@ -367,7 +367,7 @@ Tests: [test_claude_project_trust.py](../tests/see_every_connection_and_setting/
 
 - From a repository root, a subfolder or a folder outside Git, I see what `~/.claude.json` records for this project in Markdown and JSON. <!-- test_claude_project_trust.py::test_the_report_shows_the_mark_for_the_repository_root_or_the_folder_outside_git -->
 - With `CLAUDE_CONFIG_DIR` set, I see the total marks from that account file in Markdown and JSON, with a relative key excluded from the count. <!-- test_claude_project_trust.py::test_the_custom_account_file_counts_only_absolute_project_keys_and_shows_zero -->
-- In Markdown and JSON I see how many marked paths are missing (even zero) and, beside a positive count, the incident reference and how a folder could be deleted or marked before cloning. <!-- test_claude_project_trust.py::test_the_discovery_report_counts_confirmed_missing_marks_and_explains_them -->
+- In Markdown and JSON I see how many marked paths are missing (zero when the marked folder still exists) and, beside a positive count, the incident reference and how a folder could be deleted or marked before cloning. <!-- test_claude_project_trust.py::test_the_discovery_report_counts_confirmed_missing_marks_and_explains_them -->
 
 ### Codex settings listed from each config file
 Tests: [test_config.py](../tests/see_every_connection_and_setting/test_config.py), [test_saved_scan_example.py](../tests/see_every_connection_and_setting/test_saved_scan_example.py)
@@ -478,7 +478,7 @@ Tests: [test_saved_rules.py](../tests/see_every_connection_and_setting/test_save
 ### Which Claude Code settings files were read
 Tests: [test_claude_settings.py](../tests/see_every_connection_and_setting/test_claude_settings.py), [test_claude_programs.py](../tests/see_every_connection_and_setting/test_claude_programs.py)
 
-- When my selected file can't be read, I see no settings and a gap giving the JSON error line, naming a symlink as a possible cause for a linked file or reporting a missing file as not found. <!-- test_claude_settings.py::test_unreadable_files_give_a_gap_and_no_entries -->
+- I see no settings and a gap for a selected file with a JSON syntax error (the line where parsing stopped), a symbolic link (a symlink named as a possible cause) or a missing file (not found). <!-- test_claude_settings.py::test_unreadable_files_give_a_gap_and_no_entries -->
 - A file with valid JSON but invalid settings still counts in the read summary. <!-- test_claude_settings.py::test_read_summary_counts_parsed_files_even_when_all_fields_are_invalid -->
 - My user settings and project `.claude/settings.json` are each read once. <!-- test_claude_programs.py::test_discovery_reads_the_project_file_in_the_current_folder_once -->
 - If my project's `.claude` folder can't be opened, its settings are marked not checked. <!-- test_claude_programs.py::test_unreadable_project_folder_is_a_named_gap -->
@@ -544,7 +544,7 @@ Tests: [test_claude_managed_settings.py](../tests/see_every_connection_and_setti
 - When my system file sets `allowManagedHooksOnly`, I see its Boolean and source alongside my user hook in Markdown and JSON. <!-- test_claude_managed_settings.py::test_system_boolean_and_user_hook_appear_in_both_reports -->
 - When the file or key is absent, I see no configured switch from that source. <!-- test_claude_managed_settings.py::test_missing_system_file_or_absent_key_supplies_no_switch -->
 - When I select a settings snapshot or scan Codex alone, the system Claude Code file stays unopened. <!-- test_claude_managed_settings.py::test_selected_snapshots_and_codex_leave_the_system_file_unopened -->
-- In Markdown and JSON I see local managed documents in precedence order with their hook switches and which sources Claude Code would choose under the configured policy. <!-- test_claude_managed_settings.py::test_local_policy_reports_ranked_documents_and_selected_sources_in_both_formats -->
+- In Markdown and JSON I see local managed documents in precedence order with their hook switches and which sources Claude Code would choose under the configured behavior. <!-- test_claude_managed_settings.py::test_local_policy_reports_ranked_documents_and_selected_sources_in_both_formats -->
 - When the chosen policy turns on `allowManagedHooksOnly`, I still see my user and project hooks and their findings, marked with the conditional block and its source in Markdown and JSON. <!-- test_claude_managed_settings.py::test_managed_lock_marks_user_and_project_hooks_and_their_findings -->
 - When a later drop-in turns the lock off or first-wins skips the source that turns it on, my hooks have no blocked mark. In merge mode I see which source turns it on. <!-- test_claude_managed_settings.py::test_hook_lock_uses_last_drop_in_and_only_the_contributing_sources -->
 - When I select a snapshot or scan only Codex, Claude Code profiles and drop-ins stay unopened. <!-- test_claude_managed_settings.py::test_selected_snapshots_and_codex_leave_all_local_policy_unopened -->
