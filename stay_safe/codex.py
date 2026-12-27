@@ -50,6 +50,8 @@ BEDROCK_PROVIDERS = {"amazon-bedrock", "amazon-bedrock-runtime"}
 PROVIDER_AWS_REJECTED = ("Codex cannot load this configuration because provider {label} sets aws, "
                          "which requires amazon-bedrock or amazon-bedrock-runtime.")
 BEDROCK_FIELD_REJECTED = "Codex cannot load this configuration because Bedrock provider {label} sets {field}."
+FORWARDING = "Unchecked: In {label}, gateway_oauth.openai_delivery requests forwarding the OpenAI credential in a separate header."
+FORWARDING_CONFLICT = FORWARDING + " Forwarding in this file needs requires_openai_auth = true and the gateway token in Authorization (Bearer)."
 PROVIDER_FIELDS_CONFLICT = "Codex cannot load this configuration because provider {label} sets both {field} and {other}."
 FIXED_PROVIDER_ENDPOINTS = {"openai", "ollama", "lmstudio"}
 INLINE_MCP_VALUES = "{label} contains inline values. Check the entries for credentials."
@@ -1034,6 +1036,15 @@ class Reader:
 
     def provider_conflicts(self, name, provider, position):
         label = config_name(["model_providers", name]) if name is not None else f"table {position} (name withheld)"
+        gateway = provider.get("gateway_oauth")
+        if isinstance(gateway, dict) and "openai_delivery" in gateway:
+            delivery = gateway.get("delivery")
+            bearer = "delivery" not in gateway or (
+                isinstance(delivery, dict) and delivery.get("kind") == "header"
+                and isinstance(delivery.get("name"), str) and delivery["name"].lower() == "authorization"
+                and isinstance(scheme := delivery.get("scheme", "Bearer"), str) and scheme.lower() == "bearer")
+            route = FORWARDING if provider.get("requires_openai_auth") is True and bearer else FORWARDING_CONFLICT
+            self.gap(route.format(label=label))
         for field in ("requires_openai_auth", "supports_websockets"):
             if field in provider and not isinstance(provider[field], bool):
                 self.gap(INVALID_BOOLEAN.format(label=f"{label}.{field}"))

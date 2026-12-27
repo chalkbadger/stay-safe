@@ -1184,7 +1184,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
             flags.append(risk)
         else:
             risks.append(risk)
-    finding_count = len(risks)
+    finding_count = len(report["risks"]) - len(flags)
     risks, grouped_launches = group_markdown_launches(risks)
     gaps = report["inspection_gaps"]
     script_scope = report.get("auto_mode_script_scope")
@@ -1286,7 +1286,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
             guidance = finding_target(first_launch) if first_launch and number != first_launch else None
             blocks.append(compact_project_finding(report, risk, f"{HARNESS} finding {number}", risks,
                                                   guidance=guidance, shared=shared, has_launches=shared_guidance,
-                                                  grouped=grouped, separate=separate))
+                                                  grouped=grouped, separate=separate, stories=stories))
             continue
         source, _, name = risk["entry"].partition(":")
         path = f"`{files[source]}`" if source in files else f"`<{source}>`"
@@ -1432,8 +1432,9 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
     if flags:
         lines[after_counts:after_counts] = [f"## This session's start-up flags ({len(flags)})", "", *session]
     if not_checked:
-        lines += [f"{count(not_checked, 'thing', 'things')} not checked: see [Not checked]"
-                  f"(#{heading_id(f'{HARNESS} not checked')}).", ""]
+        link = f"[Not checked](#{heading_id(f'{HARNESS} not checked')})"
+        lines += [f"{link}: {not_checked}." if mcp_warnings else
+                  f"{count(not_checked, 'thing', 'things')} not checked: see {link}.", ""]
     if risks:
         lines += [f"## {HARNESS} findings", ""]
         note = ("Review the named setting in the cloud checkout. If you change it, rerun stay-safe from the "

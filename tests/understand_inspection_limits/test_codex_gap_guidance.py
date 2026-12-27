@@ -58,6 +58,7 @@ class CodexGapGuidanceTests(unittest.TestCase):
                 {"sandbox_workspace_write": {"network_access": "yes"},
                  "apps": {"demo": {"enabled": "yes", "zzz": 1}}},
                 {"profile": "old", "profiles": False, "sandbox_mode": "danger-full-access", "web_search": "cached"},
+                {"model_providers": {"relay": {"gateway_oauth": {"openai_delivery": {}}}}},
                 {"profile": False, "model_provider": "demo",
                  "model_providers": {
                      "demo": {"base_url": False, "auth": {}, "env_key": "EXAMPLE", "requires_openai_auth": "false",
