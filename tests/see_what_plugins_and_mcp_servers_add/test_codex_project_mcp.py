@@ -1,4 +1,5 @@
 import json
+import subprocess
 
 from tests.codex_requirements import RequirementsCase
 from tests.support import run_home
@@ -31,7 +32,7 @@ class ProjectMcpTests(RequirementsCase):
 
                 report = json.loads(scan("json"))
                 servers = [(e["source"], e["name"], e["observations"][0]) for e in report["catalog"]
-                           if e["kind"] == "MCP server"]
+                           if e["kind"] == "MCP server" and e["name"].startswith("mcp_servers.")]
                 self.assertCountEqual(servers, [("config-1", "mcp_servers.demo", "configured enabled"),
                                                 *((path, "mcp_servers." + name, "enabled = false")
                                                   for path, name in expected)])
@@ -72,3 +73,21 @@ class ProjectMcpTests(RequirementsCase):
                           CODEX_HOME=str(path.parent / ".." / ".codex"))
         self.assertEqual([e["source"] for e in json.loads(result.stdout)["catalog"]
                           if e["name"] == "mcp_servers.project"], ["config-1"])
+
+    # Why: #1576
+    def test_linked_worktree_stops_at_its_own_root(self):
+        repo = self.root / "main"
+        linked = self.root / "outer" / "linked"
+        self.config(repo, "original")
+        self.config(linked.parent, "above")
+        for args in (("init", "--quiet", "--template="),
+                     ("-c", "user.name=Fixture", "-c", "user.email=fixture@example.com",
+                      "commit", "--allow-empty", "-qm", "init"),
+                     ("worktree", "add", "--quiet", "--detach", str(linked))):
+            subprocess.run(["git", *args], cwd=repo, check=True, timeout=30)
+        self.config(linked, "worktree")
+        child = linked / "app"
+        child.mkdir()
+        result = run_home(self.root, "--agent", "codex", "--format", "json", cwd=child)
+        self.assertEqual([(e["source"], e["name"]) for e in json.loads(result.stdout)["catalog"]
+                          if e["name"].startswith("mcp_servers.")], [("../.codex/config.toml", "mcp_servers.worktree")])
