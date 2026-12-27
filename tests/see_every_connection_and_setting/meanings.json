@@ -713,6 +713,15 @@
     ]
   },
   {
+    "setting": "model_providers.*.gateway_oauth.openai_delivery",
+    "value": "present",
+    "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\n[model_providers.internal]\nrequires_openai_auth=true\ngateway_oauth.openai_delivery={kind=\"header\",name=\"Example-Auth\"}",
+    "entry": "model_providers.internal",
+    "gaps": [
+      "Unchecked: In model_providers.internal, gateway_oauth.openai_delivery requests forwarding the OpenAI credential in a separate header."
+    ]
+  },
+  {
     "setting": "model_providers.*.gateway_oauth.credential_export",
     "value": "present",
     "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\n[model_providers.internal.gateway_oauth.credential_export]\ncommand=\"synthetic-export\"",

@@ -17,7 +17,7 @@ from .codex import (series, APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOO
                     AUTO_REVIEW_VALUES, CLI_REVIEWER_DEFAULT, INVALID_REVIEWER,
                     NETWORK_TABLES, NO_APPROVAL_REQUESTS, PLUGINS_REQUIREMENT, PROJECT_INHERIT_UNSET, REVIEWERS,
                     INVALID_APPROVAL, INVALID_BOOLEAN, INVALID_MCP_MAP, INVALID_TOOL_FILTER, INVALID_MODEL_PROVIDER, INVALID_PROFILE_SELECTOR,
-                    INVALID_PROVIDER_BASE_URL, BEDROCK_FIELD_REJECTED, PROVIDER_AWS_REJECTED, PROVIDER_FIELDS_CONFLICT,
+                    FORWARDING, FORWARDING_CONFLICT, INVALID_PROVIDER_BASE_URL, BEDROCK_FIELD_REJECTED, PROVIDER_AWS_REJECTED, PROVIDER_FIELDS_CONFLICT,
                     LEGACY_PROFILE_SELECTOR, LEGACY_PROFILE_TABLES, MCP_HTTP_AUTH_FIELDS, MCP_LAUNCH_ENVIRONMENT,
                     MCP_REQUIREMENT, MCP_REQUIREMENT_OFF, MCP_STDIO_FIELDS,
                     BACKGROUND_HOOK, MISSING_SANDBOX, ON_FAILURE, PROFILE_LOADER_VERSION, HOOKS_CONFIG_UNKNOWN, ROOTS_CONFIG_UNKNOWN, ROOTS_NO_WORKSPACE, ROOTS_SCOPE,
@@ -1030,6 +1030,8 @@ CONFIG_LOAD_ERROR = "Codex cannot load this configuration"
 TABLE_GAP_TITLE = (
     "**Not checked: your `{label}` settings.** `{label}` isn't written as a group of settings, such as a "
     "`[section]`, so stay-safe couldn't read the settings in it.")
+FORWARDING_LEAD = ("**Not checked:** In {location}, `gateway_oauth.openai_delivery` requests forwarding the OpenAI credential "
+                   "in a separate header.")
 GAPS = {
     INVALID_MODEL_PROVIDER: (
         "**Not checked: your model provider selection.** `model_provider` must be a string.",
@@ -1301,6 +1303,12 @@ GAPS = {
     BEDROCK_FIELD_REJECTED: (
         "**Codex cannot load this configuration.** Bedrock provider {location} sets `{field}`.",
         "In {location}, remove `{field}`."),
+    FORWARDING: (
+        FORWARDING_LEAD,
+        "Check that the gateway expects this header and you trust it with the credential."),
+    FORWARDING_CONFLICT: (
+        FORWARDING_LEAD,
+        "Check this file. Forwarding needs `requires_openai_auth = true` and the gateway token in `Authorization` (Bearer)."),
     PROVIDER_FIELDS_CONFLICT: (
         "**Codex cannot load this configuration.** Provider {location} sets both `{field}` and `{other}`.",
         "In {location}, remove either `{field}` or `{other}`."),
@@ -2700,7 +2708,7 @@ def launch_markdown(risk, number, first, target, risks, grouped, *, shared_bypas
     return " ".join((lead, *scope_notes)), how, step
 
 
-def compact_project_finding(report, risk, target, visible, *, guidance, shared, has_launches, grouped, separate):
+def compact_project_finding(report, risk, target, visible, *, guidance, shared, has_launches, grouped, separate, stories):
     warning_lines = chalkbadger_data.finding_warning_lines(risk)
     title = compact_project_title(risk, grouped, shared)
     header = f"### {target}\n\n**{title}**"
@@ -2784,6 +2792,11 @@ def compact_project_finding(report, risk, target, visible, *, guidance, shared, 
                                       if item.get("_launch_qualifier") and not item.get("_npm_launch")
                                       and item["_launch_qualifier"] != qualifier))
         sections.append("\n".join(f"- {item['_launch_row']}" for item in grouped))
+    if shared and separate and not guidance:
+        first = stories.setdefault(tuple(sections[1:]), target)
+        if first != target:
+            name = f"Codex {first.lower()}" if first.startswith("Finding ") else first
+            sections = [header, f"See [{name}](#{anchor(first)}) for launch locations, fixes and evidence."]
     return "\n\n".join([*sections, detail, *warning_lines])
 
 
@@ -2924,7 +2937,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
                 changes[source, number, None] = "Review the I69 startup hook.", [number]
             blocks.append(compact_project_finding(report, risk, target, risks, guidance=guidance,
                                                   shared=shared, has_launches=compact_launches,
-                                                  grouped=grouped, separate=separate))
+                                                  grouped=grouped, separate=separate, stories=stories))
             continue
         recipe = profile_findings.get(source)
         if recipe is not None and number != recipe and WORKSPACE_PROFILE_ADVICE in step:
