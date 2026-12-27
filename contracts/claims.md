@@ -225,7 +225,7 @@ Tests: [tests/overview_lists_findings_first/](../tests/overview_lists_findings_f
 ### Managed settings
 Tests: [test_managed_sandbox_scope.py](../tests/overview_lists_findings_first/test_managed_sandbox_scope.py)
 
-- When managed policy and my user file disagree, I can distinguish the user file’s sandbox switch from the summary naming the policy. <!-- test_managed_sandbox_scope.py::test_user_switch_is_file_scoped_beside_the_managed_sandbox_summary_in_both_directions -->
+- When managed policy and my user file disagree, I can distinguish the user file's sandbox switch from the summary naming the policy. <!-- test_managed_sandbox_scope.py::test_user_switch_is_file_scoped_beside_the_managed_sandbox_summary_in_both_directions -->
 
 ### Combined report opening
 Tests: [test_combined_summary.py](../tests/overview_lists_findings_first/test_combined_summary.py)
