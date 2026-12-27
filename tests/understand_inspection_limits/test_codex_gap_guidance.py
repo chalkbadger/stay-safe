@@ -11,7 +11,7 @@ from tests.support import section
 
 
 class CodexGapGuidanceTests(unittest.TestCase):
-    # Why: #1331, #1335, #1349, #958, #1645
+    # Why: #1331, #1335, #1349, #958, #1645, #1646
     def test_codex_reader_gaps_get_guidance(self):
         calls = set()
         emitted = set()
@@ -61,7 +61,7 @@ class CodexGapGuidanceTests(unittest.TestCase):
                 {"model_providers": {"relay": {"gateway_oauth": {"openai_delivery": {}}}}},
                 {"profile": False, "model_provider": "demo",
                  "model_providers": {
-                     "demo": {"base_url": False, "auth": {}, "env_key": "EXAMPLE", "requires_openai_auth": "false",
+                     "demo": {"base_url": False, "usage_url": False, "auth": {}, "env_key": "EXAMPLE", "requires_openai_auth": "false",
                               "aws": {"credential_export": "example", "auth_refresh": "example"},
                               "gateway_oauth": {"credential_export": "example"}},
                      "amazon-bedrock": {"auth": {}, "aws": {"credential_export": "example", "profile": "demo"},
