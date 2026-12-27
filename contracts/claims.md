@@ -223,6 +223,11 @@ Tests: [test_claude_plugin_data_access.py](../tests/nothing_in_my_setup_changes/
 Issue: https://github.com/chalkbadger/stay-safe/issues/82
 Tests: [tests/overview_lists_findings_first/](../tests/overview_lists_findings_first/)
 
+### Managed settings
+Tests: [test_managed_sandbox_scope.py](../tests/overview_lists_findings_first/test_managed_sandbox_scope.py)
+
+- When managed policy and my user file disagree, I see `Sandbox in this file:` for my user switch beside the summary naming the managed file. <!-- test_managed_sandbox_scope.py::test_user_switch_is_file_scoped_beside_the_managed_sandbox_summary_in_both_directions -->
+
 ### Combined report opening
 Tests: [test_combined_summary.py](../tests/overview_lists_findings_first/test_combined_summary.py)
 
@@ -731,6 +736,14 @@ Tests: [test_formats.py](../tests/same_finding_words_in_each_format/test_formats
 Issue: https://github.com/chalkbadger/stay-safe/issues/12
 Tests: [tests/findings_say_what_to_do/](../tests/findings_say_what_to_do/)
 
+### Managed settings
+Tests: [test_managed_checks.py](../tests/findings_say_what_to_do/test_managed_checks.py)
+
+- After stay-safe reads managed policy, the closing scope note says `unchecked managed settings and other files can override your config.` <!-- test_managed_checks.py::test_peer_and_network_checks_name_the_unchecked_fields_after_reading_policy -->
+- When a managed file or drop-in sets Bash auto-approval, I see `Check sandbox.autoAllowBashIfSandboxed in` followed by its path and `(value unchecked)`. <!-- test_managed_checks.py::test_auto_mode_names_the_unchecked_bash_override_in_the_read_file_or_drop_in -->
+- After stay-safe reads managed policy, the peer and network checks name the fields it leaves unchecked. <!-- test_managed_checks.py::test_peer_and_network_checks_name_the_unchecked_fields_after_reading_policy -->
+- When a read drop-in omits Bash auto-approval, I see `Check .claude/settings.local.json, --settings and unchecked managed settings for overrides.` <!-- test_managed_checks.py::test_auto_mode_limits_override_check_to_unchecked_sources_after_reading_a_drop_in -->
+
 ### Claude Code allow rule advice when workspace trust applies
 Tests: [test_workspace_trust.py](../tests/findings_say_what_to_do/test_workspace_trust.py)
 
@@ -845,6 +858,11 @@ Tests: [test_claude_trust_advice.py](../tests/findings_say_what_to_do/test_claud
 ## [understand_inspection_limits] I can tell what the report establishes and what needs further checking.
 Issue: https://github.com/chalkbadger/stay-safe/issues/97
 Tests: [tests/understand_inspection_limits/](../tests/understand_inspection_limits/)
+
+### Managed settings
+Tests: [test_managed_bypass_step.py](../tests/understand_inspection_limits/test_managed_bypass_step.py)
+
+- I get one administrator step for the managed background bypass gap in text reports and retain the gap in JSON and SARIF. <!-- test_managed_bypass_step.py::test_read_and_unavailable_policy_leave_one_administrator_step_and_the_exported_gap -->
 
 ### JSON source inventory
 Tests: [test_source_inventory.py](../tests/understand_inspection_limits/test_source_inventory.py)
@@ -1243,6 +1261,17 @@ Tests: [test_codex_gap_guidance.py](../tests/understand_inspection_limits/test_c
 - When I fix the list and rescan, the server's tool filter gap clears in Markdown and JSON. <!-- test_mcp_filter_gaps.py::test_fixing_the_named_server_clears_the_gap_on_rescan -->
 - I see a specific action for each inspection gap from the Codex settings reader. <!-- test_codex_gap_guidance.py::test_codex_reader_gaps_get_guidance -->
 - When a system MCP requirement uses a regex matcher, the Markdown report names the server and tells me what to check with my administrator. <!-- test_codex_gap_guidance.py::test_regex_matcher_gap_names_the_server_and_gives_a_next_step -->
+
+### Codex usage requests
+Tests: [test_codex_usage.py](../tests/understand_inspection_limits/test_codex_usage.py)
+
+- I see how to check my usage destination locally in Markdown and terminal output. <!-- test_codex_usage.py::test_usage_review_and_request_limits_are_private_in_each_format_even_for_wrong_types -->
+- Even with a malformed value, I see the usage request and credential limits without the address in Markdown, terminal output, JSON and SARIF. <!-- test_codex_usage.py::test_usage_review_and_request_limits_are_private_in_each_format_even_for_wrong_types -->
+- I see a usage gap only for a custom provider selected in the same file. <!-- test_codex_usage.py::test_only_local_custom_selection_counts_and_usage_alone_adds_no_model_finding -->
+- When a custom provider ID uses a built-in authentication name, I still see the model gateway finding without a usage gap. <!-- test_codex_usage.py::test_builtin_auth_names_exclude_only_usage_for_a_custom_id -->
+- When I set only a usage destination, I see no model gateway finding. <!-- test_codex_usage.py::test_only_local_custom_selection_counts_and_usage_alone_adds_no_model_finding -->
+- When I select several files, I can locate a private provider by table position in its own snapshot. <!-- test_codex_usage.py::test_selected_snapshots_keep_private_positions_and_do_not_share_selection -->
+- When I scan both agents, I see my home usage gap counted in the Codex report. <!-- test_codex_usage.py::test_combined_discovery_counts_home_usage_only_under_codex -->
 
 ### Codex gateway credential forwarding
 Tests: [test_codex_forwarding.py](../tests/understand_inspection_limits/test_codex_forwarding.py)

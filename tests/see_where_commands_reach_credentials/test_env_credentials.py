@@ -203,7 +203,7 @@ class EnvCredentials(ConfigCase):
                 self.assertFalse(self.env_unchecked(report))
                 self.assertNotIn("not evaluated: env", render(report, "markdown"))
 
-    # Why: #1495, #726
+    # Why: #1495, #726, #1690
     def test_scrub_on_says_what_it_removes_and_leaves(self):
         report = self.scan({**SECRETS, "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": "1"})
         risk, = self.found(report)
@@ -211,6 +211,7 @@ class EnvCredentials(ConfigCase):
         for words in ("`CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`", "is on", "by name", "value", "GitHub tokens",
                       "proxy settings"):
             self.assertIn(words, text)
+        self.assertIn("and leaves GitHub tokens and proxy settings in place.", risk["explanation"])
         for output in ("markdown", "plain", "html", "json"):
             with self.subTest(output=output):
                 self.assertIn("proxy settings", render(report, output))

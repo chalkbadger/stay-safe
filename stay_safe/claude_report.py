@@ -388,7 +388,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     first_unread = next((g for g in gaps if INSTRUCTION_GAP.match(g)), None)
     documents, resolution = [], None
     managed_bypass_path = None
-    managed_bash_auto_approval_present = False
+    managed_approval_path = None
     opened = {}
     windows_paths = claude.windows_managed_paths() if discovered and not cloud else None
     windows_policy = windows_paths is not None
@@ -401,7 +401,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             documents = claude.read_managed_documents(folder, claude.MANAGED_PROFILE_PATHS.get(sys.platform), opened=opened)
         managed_sources(inputs, documents, windows_policy, opened)
         resolution = claude.resolve_managed_policy(documents, windows=windows_policy)
-        managed_readers, managed_bash_auto_approval_present = managed_settings_readers(resolution)
+        managed_readers, managed_approval_path = managed_settings_readers(resolution)
         for path, reader in reversed(managed_readers.items()):
             entries.extend(reader.entries)
             gaps.extend(sorted(reader.gaps))
@@ -488,7 +488,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         if discovered and enabled == "true":
             sandbox_on_source = source
         auto, _ = sandbox_setting("autoAllowBashIfSandboxed", discovered_files, by_id, gaps)
-        approval_unset = enabled == "true" and auto == "unset" and not managed_bash_auto_approval_present
+        approval_unset = enabled == "true" and auto == "unset" and not managed_approval_path
         unresolved = f"{source}: {AUTO_APPROVAL_UNSET}" if approval_unset else None
         gaps = [gap for gap in gaps if not gap.endswith(": " + AUTO_APPROVAL_UNSET) or gap == unresolved]
         if unresolved and source_scopes.get(source) == "managed":
@@ -501,6 +501,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         inputs.add("Claude Code launcher version")
     elif launcher_scope:
         inputs.skipped("Claude Code launcher version", "Could not identify a native launcher version.")
+    managed_read = any(document.data is not None for document in documents)
     sandbox_unset = any(gap.endswith(": " + AUTO_APPROVAL_UNSET) for gap in gaps)
     sandbox_default_noted = version is not None and sandbox_unset
     for index, item in enumerate(gaps):
@@ -509,7 +510,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             sources = (discovered_files if discovered else None) or (source,)
             gaps[index] += subagent_workflow_advice(sources, by_id, usage_asks)
             gaps[index] += sandbox_mode_change(source, by_id, gaps, discovered_files, project_unread,
-                                               sandbox_default_noted=sandbox_default_noted)
+                                               sandbox_default_noted=sandbox_default_noted, managed_read=managed_read,
+                                               managed_approval_path=managed_approval_path)
     user_settings_location = next((f"`{path}`" for source, path in (discovered_files or {}).items()
                                    if source_scopes.get(source) == "user"), DEFAULT_USER_SETTINGS_LOCATION)
     mode_risks, discovered_auto, auto_sources, auto_surface, startup = auto_mode_risks(
@@ -775,7 +777,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                 risk["_export_notes"] = ("This file selects bypassPermissions.",)
                 risk["explanation"] = (("" if release else PROJECT_BYPASS_VERSION)
                                        + sandbox_mode_change(source, by_id, gaps, discovered_files, project_unread,
-                                                             sandbox_default_noted=sandbox_default_noted)
+                                                             sandbox_default_noted=sandbox_default_noted,
+                                                             managed_read=managed_read,
+                                                             managed_approval_path=managed_approval_path)
                                        + " " + WHY[risk["rule"]]).strip()
                 reliance = (discovered and not cloud and source_scopes.get(source) == "user"
                             and project_reliance(by_id, gaps, source_scopes, competing_rules, bool(mcp_files),
@@ -1219,15 +1223,14 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
     sandbox_edits = {edit["file"] for edit in report["grouped_changes"]["edits"] if edit["setting"] == "sandbox"}
     sandbox_paragraphs = [label for label, source in sandbox_off
                           if source not in sandbox_edits and (source is not None or not sandbox_edits)]
-    managed_sandbox_off = next((entry.get("configured_in") for entry in report["catalog"]
-                                if entry["name"] == "sandbox.enabled" and entry.get("configured_in")
-                                and entry["observations"] == ["false"]), None)
+    managed_switch = next((entry for entry in report["catalog"]
+                           if entry["name"] == "sandbox.enabled" and entry.get("configured_in")), None)
     for number, source in enumerate(sandbox_paragraphs):
         note = f" {WINDOWS_SANDBOX}" if windows and number == 0 else ""
-        if managed_sandbox_off:
+        if managed_switch and managed_switch["observations"] == ["false"]:
             action = "" if any(risk["rule"] == READS for risk in risks) else (
                 " Ask your administrator to set `sandbox.enabled` to `true`.")
-            lines += [f"Managed policy in `{managed_sandbox_off}` leaves the Bash sandbox off as configured."
+            lines += [f"Managed policy in `{managed_switch['configured_in']}` leaves the Bash sandbox off as configured."
                       f"{action}{note}", ""]
             continue
         if source is not None:
@@ -1513,6 +1516,8 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
                 line = line.replace("- Sandbox:", "- Sandbox configured:", 1)
             if entry["name"] == "disableAllHooks" and value == ["true"]:
                 line = line.replace("`disableAllHooks`: on", "`disableAllHooks`: configured on", 1)
+        if managed_switch and entry["name"] == "sandbox.enabled":
+            line = line.replace("- Sandbox:", "- Sandbox in this file:", 1)
         if entry["id"] in report.get("_uncertain_mcp_approvals", ()):
             line = line.replace("approved by ", "configured approval by ", 1)
         if entry["name"] == MODE_OMITTED and (reference := hook_mode_edits.get(entry["source"])):
@@ -1573,8 +1578,8 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
     startup_scope = report.get("_startup_scope", ())
     mode_limit = " This report cannot see mode changes after startup." if claude_startup.LIMIT[1] in startup_scope else ""
     lines += [
-        "- Settings you choose with command-line flags (such as `--settings`, `--permission-mode`, `--allowedTools` "
-        f"and `--mcp-config`), managed settings and other files can override your config.{mode_limit}",
+        "- Command-line flags (such as `--settings`, `--permission-mode`, `--allowedTools` "
+        f"and `--mcp-config`), unchecked managed settings and other files can override your config.{mode_limit}",
         "- Whether connections work or what Claude Code allows at runtime. "
         "Stay-safe reads your settings from files and doesn't start Claude Code. Watch what Claude Code asks before it acts.",
         "- Private values such as commands, addresses and tokens are left out, but names like `github` are shown as written. "
