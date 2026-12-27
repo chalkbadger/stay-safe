@@ -1382,7 +1382,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
                 lead = lead.replace(PROJECT_BYPASS_VERSION,
                                     f"See [finding {bypass_version_finding}](#{target}) for the version limit.", 1)
         if risk.get("_web_evidence") and "_web_group" not in risk:
-            lead = lead.replace(WHY["saved_approval"], "")
+            lead = lead.replace(WHY["saved_approval"], "Check its scope.")
         if share_script_allowance and risk["rule"] == "saved_approval" and SCRIPT_ALLOWANCE in lead:
             if script_allowance_shown:
                 lead = lead.replace(SCRIPT_ALLOWANCE + " ", "", 1)
