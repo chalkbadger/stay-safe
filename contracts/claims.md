@@ -367,14 +367,12 @@ Tests: [test_claude_project_trust.py](../tests/see_every_connection_and_setting/
 
 - From a repository root, a subfolder or a folder outside Git, I see what `~/.claude.json` records for this project in Markdown and JSON. <!-- test_claude_project_trust.py::test_the_report_shows_the_mark_for_the_repository_root_or_the_folder_outside_git -->
 - With `CLAUDE_CONFIG_DIR` set, I see the total marks from that account file in Markdown and JSON, with a relative key excluded from the count. <!-- test_claude_project_trust.py::test_the_custom_account_file_counts_only_absolute_project_keys_and_shows_zero -->
-- When my saved trust marks include missing folders, Markdown and JSON show how many are missing, with a count of zero when the marked folder still exists. <!-- test_claude_project_trust.py::test_the_discovery_report_counts_confirmed_missing_marks_and_explains_them -->
-- Beside the missing count, I see how a folder may have been deleted or marked before a clone, with the incident reference. <!-- test_claude_project_trust.py::test_the_discovery_report_counts_confirmed_missing_marks_and_explains_them -->
+- In Markdown and JSON I see how many marked paths are missing (zero when the marked folder still exists) and, beside a positive count, the incident reference and how a folder could be deleted or marked before cloning. <!-- test_claude_project_trust.py::test_the_discovery_report_counts_confirmed_missing_marks_and_explains_them -->
 
 ### Codex settings listed from each config file
 Tests: [test_config.py](../tests/see_every_connection_and_setting/test_config.py), [test_saved_scan_example.py](../tests/see_every_connection_and_setting/test_saved_scan_example.py)
 
-- A `notify` command appears in my settings list with the command withheld. <!-- test_config.py::test_known_configuration_has_exact_named_catalog_and_risks -->
-- A `notify` command gets a finding that it can start a program. <!-- test_config.py::test_known_configuration_has_exact_named_catalog_and_risks -->
+- I see `notify` in my settings with its command withheld and a finding that it can start a program. <!-- test_config.py::test_known_configuration_has_exact_named_catalog_and_risks -->
 - With two config files, each approval policy appears under its own file's label. <!-- test_config.py::test_files_remain_independent_and_identity_preserves_dotted_name -->
 - An MCP server name with a period stays whole, quoted in its JSON entry ID. <!-- test_config.py::test_files_remain_independent_and_identity_preserves_dotted_name -->
 - The saved-scan example prints the tool-description flag for `team.api` beside its `approve` policy. <!-- test_saved_scan_example.py::test_published_example_pairs_the_flag_with_the_selected_snapshot -->
@@ -382,16 +380,14 @@ Tests: [test_config.py](../tests/see_every_connection_and_setting/test_config.py
 ### Codex network access for commands
 Tests: [test_mcp_network_scope.py](../tests/see_every_connection_and_setting/test_mcp_network_scope.py)
 
-- With workspace-write network access off, the network line in that snapshot says the setting covers commands and names my stdio and HTTP MCP servers, including one with unknown enablement. <!-- test_mcp_network_scope.py::test_network_off_names_stdio_http_and_unknown_servers_in_its_snapshot -->
-- With workspace-write network access off, the network line leaves out my disabled server and the reserved ChatGPT Apps server. <!-- test_mcp_network_scope.py::test_network_off_names_stdio_http_and_unknown_servers_in_its_snapshot -->
+- With workspace-write network access off, my snapshot's network line says the limit covers commands only and lists stdio and HTTP MCP servers, including unknown enablement but excluding disabled servers and the reserved ChatGPT Apps server. <!-- test_mcp_network_scope.py::test_network_off_names_stdio_http_and_unknown_servers_in_its_snapshot -->
 - With no applicable server or workspace-write network limit, the network line stays unchanged. <!-- test_mcp_network_scope.py::test_network_line_with_no_applicable_servers_or_network_limit_stays_unchanged -->
 - My MCP command, host and endpoint stay out of Markdown, plain text, HTML, JSON and SARIF. <!-- test_mcp_network_scope.py::test_server_commands_hosts_and_urls_stay_out_of_report_formats -->
 
 ### Codex inheritance left unset in a project file
 Tests: [test_codex_project_inheritance.py](../tests/see_every_connection_and_setting/test_codex_project_inheritance.py)
 
-- When I select my workspace's `.codex/config.toml` and it leaves `inherit` out, Markdown setup and the JSON catalog show that it is unset in the file and its effective value is unknown. <!-- test_codex_project_inheritance.py::test_selected_project_setup_shows_unset_inheritance_and_supported_policy_fields -->
-- The same setup still shows `ignore_default_excludes` when my project sets it. <!-- test_codex_project_inheritance.py::test_selected_project_setup_shows_unset_inheritance_and_supported_policy_fields -->
+- When I select my workspace's `.codex/config.toml` without `inherit`, Markdown setup and the JSON catalog show it as unset with effective value unknown, alongside `ignore_default_excludes` when set. <!-- test_codex_project_inheritance.py::test_selected_project_setup_shows_unset_inheritance_and_supported_policy_fields -->
 
 ### Hooks in the Codex home
 Tests: [test_hooks_json.py](../tests/see_every_connection_and_setting/test_hooks_json.py)
@@ -433,16 +429,14 @@ Tests: [test_codex_requirements.py](../tests/see_every_connection_and_setting/te
 
 - When the system file lists allowed MCP servers, I see the shareable server names and source in Markdown and JSON, with their command and URL identities withheld. <!-- test_codex_requirements.py::test_mcp_allowlist_shows_names_and_source_with_identities_withheld -->
 - When the allowlist is empty, I see that the file allows no MCP servers, and my configured MCP server shows as off in Markdown and JSON. <!-- test_codex_requirements.py::test_empty_mcp_allowlist_shows_no_servers_allowed_and_keeps_codex_apps -->
-- When my MCP server is absent from the list or fails the command or URL match, Markdown and JSON show it as off, name the system file and drop its warnings. <!-- test_codex_requirements.py::test_mcp_requirements_filter_by_name_and_identity_in_both_reports -->
-- When my MCP server matches its entry, Markdown and JSON keep its configured state and warnings. <!-- test_codex_requirements.py::test_mcp_requirements_filter_by_name_and_identity_in_both_reports -->
+- In Markdown and JSON I keep my MCP server's configured state and warnings on a match, but a missing list entry or command or URL mismatch shows it as off with the system file named and warnings removed. <!-- test_codex_requirements.py::test_mcp_requirements_filter_by_name_and_identity_in_both_reports -->
 - When the system file is absent or has no MCP allowlist, Markdown and JSON keep my MCP servers' configured state and warnings. <!-- test_codex_requirements.py::test_empty_mcp_allowlist_shows_no_servers_allowed_and_keeps_codex_apps -->
 
 ### Codex with no config file or approval left unset
 Tests: [test_defaults.py](../tests/see_every_connection_and_setting/test_defaults.py), [test_plain_gaps.py](../tests/see_every_connection_and_setting/test_plain_gaps.py)
 
 - Without a default config file, the report opens by saying it checked the defaults. <!-- test_defaults.py::test_absent_config_opens_with_the_defaults_even_when_saved_approvals_are_read -->
-- Without a config file, my report says it checked the command-environment and ChatGPT Apps defaults. <!-- test_defaults.py::test_both_formats_report_cited_defaults_and_retained_gaps -->
-- Without a config file, my approval policy and sandbox mode are marked as not checked. <!-- test_defaults.py::test_both_formats_report_cited_defaults_and_retained_gaps -->
+- Without a config file, I see the command environment and ChatGPT Apps defaults checked and approval policy and sandbox mode unchecked. <!-- test_defaults.py::test_both_formats_report_cited_defaults_and_retained_gaps -->
 - Without a config file, the advice says I can leave approval and sandbox settings unset. <!-- test_plain_gaps.py::test_absent_settings_say_there_is_no_config_file_when_none_was_found -->
 - When my file leaves out `approval_policy`, the advice offers keeping it unset before `on-request`. <!-- test_plain_gaps.py::test_an_omitted_approval_policy_offers_inheritance_before_the_on_request_edit -->
 
@@ -459,10 +453,8 @@ Tests: [test_approvals_reviewer.py](../tests/see_every_connection_and_setting/te
 ### Codex ChatGPT Apps: which apps are on and which approval applies
 Tests: [test_config.py](../tests/see_every_connection_and_setting/test_config.py), [test_chatgpt_apps.py](../tests/see_every_connection_and_setting/test_chatgpt_apps.py), [test_reserved_apps_server.py](../tests/see_every_connection_and_setting/test_reserved_apps_server.py), [test_named_app_validation.py](../tests/see_every_connection_and_setting/test_named_app_validation.py)
 
-- With `features.apps = false` and `features.connectors` unset, my named apps show as off. <!-- test_config.py::test_named_apps_respect_the_apps_switch_in_each_file -->
-- Files with Apps turned off get no app warnings; files with Apps on still do. <!-- test_config.py::test_named_apps_respect_the_apps_switch_in_each_file -->
-- Turning apps off in `apps._default` marks apps my file doesn't name as off. <!-- test_chatgpt_apps.py::test_chatgpt_apps_connection_says_whether_apps_not_named_can_change_data -->
-- For unnamed apps, the report says whether `apps._default` or Codex's default sets destructive tools. <!-- test_chatgpt_apps.py::test_chatgpt_apps_connection_says_whether_apps_not_named_can_change_data -->
+- I see my named apps off with `features.apps = false` and `features.connectors` unset, and app warnings stay with files where Apps are on. <!-- test_config.py::test_named_apps_respect_the_apps_switch_in_each_file -->
+- For unnamed apps I see whether `apps._default` or Codex's default controls destructive tools, or that `apps._default` turns the apps off. <!-- test_chatgpt_apps.py::test_chatgpt_apps_connection_says_whether_apps_not_named_can_change_data -->
 - Disabling `mcp_servers.codex_apps` turns off the ChatGPT Apps connection and its apps in that file only. <!-- test_reserved_apps_server.py::test_disabled_reserved_name_turns_off_only_its_own_files_apps -->
 - With approval set on both the reserved server and an app, the app's policy applies. <!-- test_reserved_apps_server.py::test_reserved_server_approval_comes_from_apps_instead_of_its_tool_settings -->
 - Tool filters on `mcp_servers.codex_apps` get a note that Codex sessions ignore them. <!-- test_reserved_apps_server.py::test_sessions_ignore_tool_filters_only_on_the_reserved_server -->
@@ -479,17 +471,14 @@ Tests: [test_saved_rules.py](../tests/see_every_connection_and_setting/test_save
 - A broken declaration leaves a gap and the other readable approvals still appear. <!-- test_saved_rules.py::test_broken_input_keeps_other_approvals_without_echoing_it -->
 - Rules scope describes the approvals listed and the checks left open. <!-- test_saved_rules.py::test_scope_calls_listed_entries_candidates_with_unchecked_context_and_effect -->
 - A folder ending in `.rules` beside my saved approval adds no extra-file warning. <!-- test_other_rules_files.py::test_rules_named_directory_adds_no_gap_and_the_saved_approval_stays_visible -->
-- A file named just `.rules` beside my approval adds no extra-file warning. <!-- test_other_rules_files.py::test_only_a_rules_extension_adds_a_gap -->
-- A `team.rules` file beside my approval adds an extra-file warning. <!-- test_other_rules_files.py::test_only_a_rules_extension_adds_a_gap -->
+- Beside my saved approval, `team.rules` triggers an extra-file warning and a file named just `.rules` does not. <!-- test_other_rules_files.py::test_only_a_rules_extension_adds_a_gap -->
 - A symbolic link or named pipe beside my approval leaves the report unchanged. <!-- test_other_rules_files.py::test_symlinks_and_pipes_add_no_rules_gap_and_preserve_the_approval -->
 - An entry whose type can't be checked adds a warning beside my approval. <!-- test_other_rules_files.py::test_an_uninspectable_sibling_reports_an_incomplete_check_and_preserves_the_approval -->
 
 ### Which Claude Code settings files were read
 Tests: [test_claude_settings.py](../tests/see_every_connection_and_setting/test_claude_settings.py), [test_claude_programs.py](../tests/see_every_connection_and_setting/test_claude_programs.py)
 
-- A selected file with a JSON syntax error shows the line where parsing stopped. <!-- test_claude_settings.py::test_unreadable_files_give_a_gap_and_no_entries -->
-- A selected settings file that is a symbolic link gives no settings and a gap naming a symlink as one possible reason. <!-- test_claude_settings.py::test_unreadable_files_give_a_gap_and_no_entries -->
-- A selected file that doesn't exist is reported as not found. <!-- test_claude_settings.py::test_unreadable_files_give_a_gap_and_no_entries -->
+- I see no settings and a gap for a selected file with a JSON syntax error (the line where parsing stopped), a symbolic link (a symlink named as a possible cause) or a missing file (not found). <!-- test_claude_settings.py::test_unreadable_files_give_a_gap_and_no_entries -->
 - A file with valid JSON but invalid settings still counts in the read summary. <!-- test_claude_settings.py::test_read_summary_counts_parsed_files_even_when_all_fields_are_invalid -->
 - My user settings and project `.claude/settings.json` are each read once. <!-- test_claude_programs.py::test_discovery_reads_the_project_file_in_the_current_folder_once -->
 - If my project's `.claude` folder can't be opened, its settings are marked not checked. <!-- test_claude_programs.py::test_unreadable_project_folder_is_a_named_gap -->
@@ -504,15 +493,12 @@ Tests: [test_claude_project_settings_note.py](../tests/see_every_connection_and_
 ### The Claude Code permission mode in my settings
 Tests: [test_claude_settings.py](../tests/see_every_connection_and_setting/test_claude_settings.py)
 
-- Each supported mode I set appears in my settings list. <!-- test_claude_settings.py::test_each_permission_mode_is_listed_and_only_bypass_runs_without_asking -->
+- I see each supported mode I set, with a note for `auto` that classifier decisions weren't assessed. <!-- test_claude_settings.py::test_each_permission_mode_is_listed_and_only_bypass_runs_without_asking -->
 - When I set `plan`, Markdown setup says file edits wait until I approve the plan and shell commands can still change files, with `doesn't edit files` absent from Markdown, JSON and SARIF. <!-- test_claude_settings.py::test_plan_mode_setup_distinguishes_file_edits_from_shell_commands -->
-- Setting the mode to `auto` adds a note that classifier decisions weren't assessed. <!-- test_claude_settings.py::test_each_permission_mode_is_listed_and_only_bypass_runs_without_asking -->
-- When my selected file leaves the mode out, setup explains why the starting mode is uncertain. <!-- test_claude_settings.py::test_missing_mode_advice_offers_an_edit_when_no_mode_is_set -->
-- When my user and project files leave the mode out and no unread local file could override them, discovery explains which sessions can start in auto mode. <!-- test_claude_settings.py::test_unread_local_settings_leave_startup_uncertain_and_withhold_mode_edit_advice -->
+- When my selected file omits the mode, setup explains why my starting mode is uncertain and how I can set a mode in that file. <!-- test_claude_settings.py::test_missing_mode_advice_offers_an_edit_when_no_mode_is_set -->
+- When my user and project files omit the mode and no unread local file could override them, discovery tells me which sessions can start in auto mode and how to choose a mode. <!-- test_claude_settings.py::test_unread_local_settings_leave_startup_uncertain_and_withhold_mode_edit_advice -->
 - An invalid mode is reported with its value withheld. <!-- test_claude_settings.py::test_absent_modes_are_not_guessed_and_invalid_modes_are_withheld -->
 - Without `--config`, `plan` set only in my project file appears with its source and without advice to set it again. <!-- test_claude_settings.py::test_project_mode_resolves_the_missing_mode_only_during_discovery -->
-- When my selected file leaves the mode out, setup tells me how to set one in that file if I choose. <!-- test_claude_settings.py::test_missing_mode_advice_offers_an_edit_when_no_mode_is_set -->
-- When my user and project files leave the mode out and no unread local file could override them, discovery tells me how to set a mode if I choose. <!-- test_claude_settings.py::test_unread_local_settings_leave_startup_uncertain_and_withhold_mode_edit_advice -->
 - With the mode omitted in both files and an unread project-local file present, discovery flags the possible override, gives general startup uncertainty and withholds advice to set a mode. <!-- test_claude_settings.py::test_unread_local_settings_leave_startup_uncertain_and_withhold_mode_edit_advice -->
 - With no user file and no project mode, the report says I can create one. <!-- test_claude_settings.py::test_absent_discovered_user_file_gets_optional_creation_advice -->
 - I'm warned that an unread project-local settings file could override my project mode. <!-- test_claude_settings.py::test_discovery_flags_the_uninspected_project_local_file_above_the_read_mode -->
@@ -522,8 +508,7 @@ Tests: [test_claude_settings.py](../tests/see_every_connection_and_setting/test_
 
 - I see the Git command scope beside the Bash allow rule number in setup. <!-- test_claude_settings.py::test_numbered_bash_setup_distinguishes_git_prefixes_from_narrower_patterns -->
 - Each Bash or WebFetch allow rule appears by number with its tool, without its text. <!-- test_claude_settings.py::test_allow_rules_for_shell_commands_and_web_fetches -->
-- A rule like `Bash(git:* push)` names no program and says `:*` is read as text. <!-- test_claude_settings.py::test_a_bash_rule_names_its_program_only_when_the_rule_can_match_that_program -->
-- A rule like `Bash(git push *)` or `Bash(git:*)` names `git` as its program. <!-- test_claude_settings.py::test_a_bash_rule_names_its_program_only_when_the_rule_can_match_that_program -->
+- I see `git` named for `Bash(git push *)` and `Bash(git:*)`, while `Bash(git:* push)` names no program and treats the colon in `:*` as text. <!-- test_claude_settings.py::test_a_bash_rule_names_its_program_only_when_the_rule_can_match_that_program -->
 - Turning the sandbox off shows `sandbox.enabled` as `false`. <!-- test_claude_settings.py::test_allow_rules_for_shell_commands_and_web_fetches -->
 - Unrecognized ask and deny rules and unread settings are listed as not checked, without their values. <!-- test_claude_settings.py::test_unrecognized_ask_and_deny_rules_and_uncovered_settings_are_gaps -->
 - An unrecognized MCP ask rule appears by number under Not checked, with its value withheld and exit status 2. <!-- test_claude_settings.py::test_an_unrecognized_mcp_ask_rule_is_listed_by_number_under_not_checked -->
@@ -544,20 +529,14 @@ Tests: [test_claude_settings.py](../tests/see_every_connection_and_setting/test_
 ### Claude Code helper commands listed with the command withheld
 Tests: [test_claude_helper_commands.py](../tests/see_every_connection_and_setting/test_claude_helper_commands.py), [test_claude_cloud_helpers.py](../tests/see_every_connection_and_setting/test_claude_cloud_helpers.py)
 
-- `apiKeyHelper` is listed with its command withheld. <!-- test_claude_helper_commands.py::test_commands_are_withheld_or_ignored_by_scope -->
-- A blank or non-text `apiKeyHelper` is flagged with the reason. <!-- test_claude_helper_commands.py::test_malformed_commands_name_the_setting_and_reason -->
+- I see `apiKeyHelper`, `fileSuggestion` and `statusLine` listed with commands withheld. <!-- test_claude_helper_commands.py::test_commands_are_withheld_or_ignored_by_scope -->
+- I see the setting and reason for a blank or non-text `apiKeyHelper` or `processWrapper`, or an invalid `fileSuggestion` or `statusLine` command. <!-- test_claude_helper_commands.py::test_malformed_commands_name_the_setting_and_reason -->
 - Each AWS, GCP or telemetry helper is listed with its command withheld. <!-- test_claude_cloud_helpers.py::test_each_helper_is_listed_with_its_command_withheld -->
 - A blank or non-text AWS, GCP or telemetry helper gets steps to fix it. <!-- test_claude_cloud_helpers.py::test_invalid_helper_value_names_the_setting -->
-- `fileSuggestion` or `statusLine` is listed with its command withheld. <!-- test_claude_helper_commands.py::test_commands_are_withheld_or_ignored_by_scope -->
-- An invalid `fileSuggestion` or `statusLine` command names the setting that needs attention. <!-- test_claude_helper_commands.py::test_malformed_commands_name_the_setting_and_reason -->
-- `processWrapper` in my user settings is listed with its command withheld. <!-- test_claude_helper_commands.py::test_commands_are_withheld_or_ignored_by_scope -->
-- `processWrapper` in my project settings gets a note that Claude Code ignores it there. <!-- test_claude_helper_commands.py::test_commands_are_withheld_or_ignored_by_scope -->
-- A blank or non-text `processWrapper` is flagged with the reason. <!-- test_claude_helper_commands.py::test_malformed_commands_name_the_setting_and_reason -->
-- `sshHostCommands` in my user settings is listed with its command withheld. <!-- test_claude_helper_commands.py::test_commands_are_withheld_or_ignored_by_scope -->
-- `sshHostCommands` in my project settings gets a note that Claude Desktop ignores it there. <!-- test_claude_helper_commands.py::test_commands_are_withheld_or_ignored_by_scope -->
+- In user settings I see `processWrapper` and `sshHostCommands` with commands withheld. <!-- test_claude_helper_commands.py::test_commands_are_withheld_or_ignored_by_scope -->
+- In project settings I see that Claude Code ignores `processWrapper` and Claude Desktop ignores `sshHostCommands`. <!-- test_claude_helper_commands.py::test_commands_are_withheld_or_ignored_by_scope -->
 - An SSH connection missing a field is reported by number, naming the missing field. <!-- test_claude_helper_commands.py::test_malformed_ssh_host_commands_names_the_setting -->
-- Two SSH connections with the same ID are both reported by number. <!-- test_claude_helper_commands.py::test_invalid_and_duplicate_connection_fields_are_reported_by_position -->
-- An SSH connection with an invalid ID or name is reported by number. <!-- test_claude_helper_commands.py::test_invalid_and_duplicate_connection_fields_are_reported_by_position -->
+- I see connection numbers for invalid SSH IDs or names and both numbers for a shared ID. <!-- test_claude_helper_commands.py::test_invalid_and_duplicate_connection_fields_are_reported_by_position -->
 
 ### Claude Code system hook policy
 Tests: [test_claude_managed_settings.py](../tests/see_every_connection_and_setting/test_claude_managed_settings.py)
@@ -565,8 +544,7 @@ Tests: [test_claude_managed_settings.py](../tests/see_every_connection_and_setti
 - When my system file sets `allowManagedHooksOnly`, I see its Boolean and source alongside my user hook in Markdown and JSON. <!-- test_claude_managed_settings.py::test_system_boolean_and_user_hook_appear_in_both_reports -->
 - When the file or key is absent, I see no configured switch from that source. <!-- test_claude_managed_settings.py::test_missing_system_file_or_absent_key_supplies_no_switch -->
 - When I select a settings snapshot or scan Codex alone, the system Claude Code file stays unopened. <!-- test_claude_managed_settings.py::test_selected_snapshots_and_codex_leave_the_system_file_unopened -->
-- When I scan local managed policy, I see the documents in precedence order with their configured hook switches in Markdown and JSON. <!-- test_claude_managed_settings.py::test_local_policy_reports_ranked_documents_and_selected_sources_in_both_formats -->
-- When local policy sources compete, I see which sources Claude Code would choose under the configured behavior. <!-- test_claude_managed_settings.py::test_local_policy_reports_ranked_documents_and_selected_sources_in_both_formats -->
+- In Markdown and JSON I see local managed documents in precedence order with their hook switches and which sources Claude Code would choose under the configured behavior. <!-- test_claude_managed_settings.py::test_local_policy_reports_ranked_documents_and_selected_sources_in_both_formats -->
 - When the chosen policy turns on `allowManagedHooksOnly`, I still see my user and project hooks and their findings, marked with the conditional block and its source in Markdown and JSON. <!-- test_claude_managed_settings.py::test_managed_lock_marks_user_and_project_hooks_and_their_findings -->
 - When a later drop-in turns the lock off or first-wins skips the source that turns it on, my hooks have no blocked mark. In merge mode I see which source turns it on. <!-- test_claude_managed_settings.py::test_hook_lock_uses_last_drop_in_and_only_the_contributing_sources -->
 - When I select a snapshot or scan only Codex, Claude Code profiles and drop-ins stay unopened. <!-- test_claude_managed_settings.py::test_selected_snapshots_and_codex_leave_all_local_policy_unopened -->
@@ -575,8 +553,7 @@ Tests: [test_claude_managed_settings.py](../tests/see_every_connection_and_setti
 Tests: [test_claude_managed_sandbox.py](../tests/see_every_connection_and_setting/test_claude_managed_sandbox.py)
 
 - When the local managed recipe enables the sandbox and forbids retries, Markdown and JSON clear the unsandboxed-read finding and the proposed user-file edit, even if my user file turns the sandbox off. <!-- test_claude_managed_sandbox.py::test_managed_sandbox_recipe_supersedes_user_values_in_both_reports -->
-- I see the managed sandbox and bypass switches with their source in Markdown and JSON. <!-- test_claude_managed_sandbox.py::test_managed_sandbox_recipe_supersedes_user_values_in_both_reports -->
-- I see the managed credential-file setting in Markdown and JSON with private paths withheld. <!-- test_claude_managed_sandbox.py::test_managed_sandbox_recipe_supersedes_user_values_in_both_reports -->
+- In Markdown and JSON I see the source of the managed sandbox and bypass switches alongside their values and the credential-file setting, with private paths withheld. <!-- test_claude_managed_sandbox.py::test_managed_sandbox_recipe_supersedes_user_values_in_both_reports -->
 - When managed sources compete, first-wins skips the lower source and merge keeps its sibling sandbox settings with their original sources, including the later drop-in that sets the startup stop switch. <!-- test_claude_managed_sandbox.py::test_competing_managed_sources_preserve_siblings_and_name_the_winning_documents -->
 - When a contributing drop-in cannot be read, Markdown and JSON keep the inspection gap and the scan exits 2. <!-- test_claude_managed_sandbox.py::test_unread_contributing_policy_keeps_selection_uncertain -->
 - When managed policy allows unsandboxed retries, the advice names the policy to change, and setting its switch to `false` clears the finding. <!-- test_claude_managed_sandbox.py::test_managed_retry_advice_targets_the_policy_and_clears_after_the_edit -->
