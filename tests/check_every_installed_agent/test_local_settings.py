@@ -50,7 +50,7 @@ class LocalSettingsTests(ConfigCase):
             self.assertTrue(any(role in gap and "settings.local.json" in gap for gap in gaps), gaps)
         return gaps
 
-    # Why: #618, #331
+    # Why: #618, #331, #1703
     def test_subfolder_discovery_names_both_root_and_starting_copies(self):
         self.git(self.repo, "init", "-q")
         self.local(self.repo)
@@ -73,10 +73,17 @@ class LocalSettingsTests(ConfigCase):
                 self.assertEqual(root_only.returncode, 2, root_only.stderr)
                 self.assertEqual(root_only.stdout.count(link), 1)
                 self.assertEqual(root_only.stdout.count(command), 1)
+                if kind == "markdown":
+                    opening = root_only.stdout.partition(command)[0]
+                    self.assertIn("repository root", opening)
+                    self.assertNotIn("starting folder", opening)
         self.local(self.sub)
         self.check(self.sub, "repository root", "is present and was not inspected")
         markdown = run_home(self.home, "--agent", "claude", "--format", "markdown", cwd=self.sub)
         self.assertEqual(markdown.returncode, 2, markdown.stderr)
+        opening = markdown.stdout.partition(command)[0]
+        self.assertIn("starting folder", opening)
+        self.assertIn("repository root", opening)
         self.assertIn("the starting folder unread", markdown.stdout)
         self.assertIn("at the repository root were not inspected", markdown.stdout)
         self.assertEqual(markdown.stdout.count(link), 1)
@@ -85,7 +92,7 @@ class LocalSettingsTests(ConfigCase):
         self.assertEqual(both.stdout.count(link), 1)
         self.check(self.repo, "was not inspected")
 
-    # Why: #618, #331
+    # Why: #618, #331, #1703
     def test_worktree_discovery_reports_the_unread_main_checkout_file_privately(self):
         self.git(self.repo, "init", "-q")
         self.git(self.repo, "commit", "--allow-empty", "-qm", "fixture")
@@ -116,6 +123,10 @@ with patch.object(sys.stdout, "isatty", return_value=True):
                 self.assertEqual(run.returncode, 2, run.stderr)
                 output = (checkout / REPORT).read_text() if args == ("--save",) else run.stdout
                 self.assertIn("main checkout", output)
+                if args not in (("--format", "json"), ("--format", "sarif")):
+                    opening = output.partition("--agent claude --config")[0]
+                    self.assertIn("main checkout", opening)
+                    self.assertNotIn("starting folder", opening)
                 for private in (str(self.home), self.repo.name, wt.name, "private-content"):
                     self.assertNotIn(private, output + run.stderr)
                 self.assertEqual(output.count("docs/usage.md#check-git-status-for-local-settings"), 1)
