@@ -1432,8 +1432,9 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
     if flags:
         lines[after_counts:after_counts] = [f"## This session's start-up flags ({len(flags)})", "", *session]
     if not_checked:
-        lines += [f"{count(not_checked, 'thing', 'things')} not checked: see [Not checked]"
-                  f"(#{heading_id(f'{HARNESS} not checked')}).", ""]
+        link = f"[Not checked](#{heading_id(f'{HARNESS} not checked')})"
+        lines += [f"{link}: {not_checked}." if mcp_warnings else
+                  f"{count(not_checked, 'thing', 'things')} not checked: see {link}.", ""]
     if risks:
         lines += [f"## {HARNESS} findings", ""]
         note = ("Review the named setting in the cloud checkout. If you change it, rerun stay-safe from the "

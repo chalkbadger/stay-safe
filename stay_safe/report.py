@@ -2143,7 +2143,7 @@ def mcp_warning_details(warnings, report, step):
         details.extend(chalkbadger_data.finding_warning_lines(warning))
         rule = MCP_READ_ONLY_WARNING.id
         url = source_link(report["provenance"]["source_revision"], f"docs/rules.md#{rule}")
-        label = f"[{rule}]({url})" if url else f"`{rule}`"
+        label = f"[`{rule}`]({url})" if url else f"`{rule}`"
         citations = ", ".join(f"[{i}]({report['incident_links'][i]})" if i in report["incident_links"] else i
                               for i in warning["incidents"])
         details.append(f"*Rule {label}*" + (f" · {citations} ({report['incident_status']})." if citations else ""))
