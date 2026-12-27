@@ -1,5 +1,7 @@
 # Unreleased
 
+- Claude Code reports group saved Bash approvals by file and list broad program rules first. Possible credentials still get separate warnings. JSON and SARIF keep individual approvals.
+
 - When Claude Code’s private local settings are left unread, the report shows how to check saved approvals before the findings count.
 
 - Project reports keep Gemini conditions with the hook, distinguish recognized startup launches from unknown commands, describe missing hook scripts without a placeholder filename and count Codex launch findings accurately.

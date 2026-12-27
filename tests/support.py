@@ -146,6 +146,10 @@ def full_scope(root=ROOT):
     return section(guide.read_text(encoding="utf-8"), "Full scope")
 
 
+def approval_details(block):
+    return re.split(r"(?m)(?<=\*)\n\n(?=\*\*[^\n]*allow rule \d+)", block)
+
+
 def items(body):
     return [item for item in body.split("\n\n---\n\n") if item]
 

@@ -2,7 +2,7 @@ import json
 import re
 
 from tests.project_launch_support import CLAUDE_OPTION, DirectLaunchCase, SOURCE_MARKER
-from tests.support import items, section, with_claude_finding_titles
+from tests.support import approval_details, items, section, with_claude_finding_titles
 
 
 class AllowLinkTests(DirectLaunchCase):
@@ -13,7 +13,8 @@ class AllowLinkTests(DirectLaunchCase):
         return items(section(with_claude_finding_titles(report), "Claude Code findings"))
 
     def check_destination(self, blocks, position, location, option=CLAUDE_OPTION):
-        rule, = [block for block in blocks if f"· setting `settings-1:permissions.allow.{position}`" in block]
+        rule, = [detail for block in blocks for detail in approval_details(block)
+                 if f"· setting `settings-1:permissions.allow.{position}`" in detail]
         links = re.findall(r"\[Launch (\d+)\]\(#claude-code-finding-\1\)", rule)
         self.assertEqual(len(links), 1, rule)
         target, = [block for block in blocks if f"### Claude Code finding {links[0]}" in block.splitlines()]
@@ -29,7 +30,7 @@ class AllowLinkTests(DirectLaunchCase):
         self.assertIn("project_checks_off_launch", guidance)
         return target
 
-    # Why: #1465
+    # Why: #1465, #1704
     def test_exact_script_and_target_point_to_their_direct_and_referenced_launches(self):
         command = f"claude {CLAUDE_OPTION}"
         scripts = {"other": "true", SOURCE_MARKER: command, "test": "sh check.sh"}
@@ -38,6 +39,9 @@ class AllowLinkTests(DirectLaunchCase):
         (self.project / "Makefile").write_text(
             f"verify: other\n\t{command}\nother: ; sh check.sh\n", encoding="utf-8")
         blocks = self.report([f"Bash(npm run {SOURCE_MARKER})", "Bash(make verify)", "Bash(npm test)", "Bash(make other)"])
+        group, = [block for block in blocks if ":permissions.allow." in block]
+        self.assertEqual(group.count("### Claude Code finding "), 1)
+        self.assertEqual(len(approval_details(group)), 4)
         for position, where in enumerate(("Script 2 in `package.json`", "Line 2 of `Makefile`",
                                           "Line 1 of `check.sh`", "Line 1 of `check.sh`"), 1):
             with self.subTest(position=position):

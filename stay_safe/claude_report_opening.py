@@ -5,12 +5,56 @@ from . import claude
 from .claude import decides
 from .rules import AUTO_BASH_APPROVAL, PEERS, PROCESSES
 from .claude_report_context import HARNESS, series
-from .claude_report_finding_text import heading_id, NO_UNSANDBOXED, READ_MODES, READ_SANDBOX_CHECK, READS
+from .claude_report_finding_text import (blocked_allowance, blocked_elsewhere, heading_id, NO_UNSANDBOXED, READ_MODES,
+                                         READ_SANDBOX_CHECK, READS)
 
 
 GROUP_LABELS = ("Known worm commands", "Shell commands and permission mode", "Network access", "Programs Claude Code starts",
                 "Claude Code release advisory")
 NOTE = "*Before you change anything:* Claude Code combines settings from several files. Rescan after edits."
+
+
+def group_approvals(risks):
+    visible, sources = [], {}
+    for risk in risks:
+        if risk["rule"] == "saved_approval" and claude.CREDENTIAL_NOTE not in risk["configured_evidence"]:
+            source = risk["entry"].partition(":")[0]
+            group = sources.setdefault(source, [])
+            group.append(risk)
+            if len(group) > 1:
+                continue
+        visible.append(risk)
+    return visible, {id(group[0]): group for group in sources.values() if len(group) > 1}
+
+
+def approval_summary(group, location):
+    programs, narrower = [], []
+    all_commands = unclear = 0
+    for risk in group:
+        notes = risk["configured_evidence"]
+        if "broad: every command" in notes:
+            all_commands += 1
+        elif claude.UNCERTAIN_BASH in notes:
+            unclear += 1
+        else:
+            label = next((f"`{note.removeprefix('program: ')}`" for note in notes if note.startswith("program: ")),
+                         "rule " + risk["entry"].rsplit(".", 1)[1])
+            (programs if risk.get("_whole_program") else narrower).append(label)
+    lines = [f"{len(group)} saved approvals{location}."]
+    if programs:
+        verb = "covers" if len(programs) == 1 else "cover"
+        lines.append(f"{len(programs)} {verb} every use of a program ({series(list(dict.fromkeys(programs)))}).")
+    if all_commands:
+        verb = "covers" if all_commands == 1 else "cover"
+        lines.append(f"{all_commands} {verb} every Bash command.")
+    if narrower:
+        noun = "rule" if len(narrower) == 1 else "rules"
+        lines.append(f"{len(narrower)} narrower {noun} ({series(list(dict.fromkeys(narrower)))}).")
+    if unclear:
+        lines.append(f"{unclear} unclear scope.")
+    if blocked_allowance(group[0]) or blocked_elsewhere(group[0]):
+        lines.insert(1, "A deny rule blocks these commands.")
+    return " ".join(lines)
 
 
 def grouped_changes(risks, source_scopes, sandbox_edit_source):

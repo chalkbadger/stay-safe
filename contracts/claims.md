@@ -256,6 +256,15 @@ Tests: [test_overview.py](../tests/overview_lists_findings_first/test_overview.p
 - In a saved two-agent report, each overview link takes me to the right agent's finding. <!-- test_overview.py::test_saved_overview_links_reach_each_agents_own_finding_details -->
 - When I compare Claude Code auto and bypass snapshots, each repeated title links to the numbered finding for the file named after the link. <!-- test_claude_snapshot_labels.py::test_repeated_titles_label_each_link_to_its_own_snapshot -->
 
+### Claude Code saved approvals
+Tests: [test_saved_approvals.py](../tests/overview_lists_findings_first/test_saved_approvals.py)
+
+- In the terminal, Markdown and saved page, I see broad program approvals before the narrower count in each selected file's summary. <!-- test_saved_approvals.py::test_each_file_links_to_one_group_with_all_rule_positions_and_separate_credentials -->
+- From the abilities and changes in Markdown and the saved page, I can reach every Bash approval's position in its file. <!-- test_saved_approvals.py::test_each_file_links_to_one_group_with_all_rule_positions_and_separate_credentials -->
+- I see each possible credential in a separate numbered finding. <!-- test_saved_approvals.py::test_each_file_links_to_one_group_with_all_rule_positions_and_separate_credentials -->
+- In a combined scan, I see the unread local approvals notice before the count of user and project findings. <!-- test_saved_approvals.py::test_combined_discovery_warns_before_the_group_count_and_keeps_project_rules_separate -->
+- When the combined report groups saved approvals, I still get one entry per approval in JSON and SARIF. <!-- test_saved_approvals.py::test_exports_keep_the_entry_for_each_approval_after_rendering_a_group -->
+
 ### Codex changes in finding order
 Tests: [test_fix_first.py](../tests/overview_lists_findings_first/test_fix_first.py)
 

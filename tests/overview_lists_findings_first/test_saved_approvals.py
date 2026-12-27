@@ -34,7 +34,7 @@ class SavedApprovals(OverviewCase):
                               "2 cover every Bash command. 1 narrower rule (git). 1 unclear scope.", abilities)
                 self.assertIn("2 saved approvals in settings-2. 1 covers every use of a program (make). "
                               "1 narrower rule (npm).", abilities)
-                blocks = re.split(r"Claude Code finding (\d+)", details)
+                blocks = re.split(r"Claude Code finding (\d+)", details.split("Claude Code not checked", 1)[0])
                 self.assertEqual(blocks[1::2], ["1", "2", "3", "4"])
                 for number, (source, positions) in enumerate(((1, [1, 2, 4, 5, 6, 7]), (1, [3]), (1, [8]), (2, [1, 2])), 1):
                     block = blocks[2 * number]

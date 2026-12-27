@@ -117,16 +117,21 @@ class ClaudeOpeningTests(ConfigCase):
             "Findings 2 and 6 depend on that mode.",
         ])
 
-    # Why: #1271
+    # Why: #1271, #1704
     def test_bash_allow_lines_use_reported_programs_or_the_withheld_rule_number(self):
         run = self.scan({"permissions": {"defaultMode": "default", "allow": [
             "Bash(npm test:*)", "Bash(make test:*)", "Bash(private-program *)",
         ]}})
         self.assertEqual(run.returncode, 0, run.stderr)
         opening = section(run.stdout, ABILITIES.removeprefix("## "))
-        for number, label in enumerate(("starts with `npm`", "starts with `make`", "rule 3"), 1):
-            with self.subTest(number=number):
-                self.assertRegex(opening, rf"{number}\. \[[^\n]*{label}[^\n]*\]\(#claude-code-finding-{number}\)")
+        self.assertIn("1. [3 saved approvals. 1 covers every use of a program (rule 3). "
+                      "2 narrower rules (`npm` and `make`).](#claude-code-finding-1)", opening)
+        self.assertEqual(opening.count("](#claude-code-finding-"), 1)
+        details = section(run.stdout, "Claude Code findings")
+        self.assertEqual(details.count("### Claude Code finding "), 1)
+        for number, program in enumerate(("`npm`", "`make`"), 1):
+            self.assertIn(f"starts with {program} and allow rule {number} applies", details)
+        self.assertIn("Matching Bash commands can skip prompts when allow rule 3 applies", details)
         self.assertNotIn("private-program", run.stdout)
 
     # Why: #1271

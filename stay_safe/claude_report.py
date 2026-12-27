@@ -54,8 +54,8 @@ from .claude_report_hooks import (
     warn_about_hook_ask, worm_headline, worm_run,
 )
 from .claude_report_opening import (
-    change_location, changes_markdown, finding_target, GROUP_LABELS, grouped_changes, individual_change, NOTE,
-    SharedConditions,
+    approval_summary, change_location, changes_markdown, finding_target, group_approvals, GROUP_LABELS, grouped_changes,
+    individual_change, NOTE, SharedConditions,
 )
 from .claude_report_permissions import (
     auto_mode_risks, bash_allowance_advice, confirmation_mode, database_instruction_risks, env_instruction_risks,
@@ -754,6 +754,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                 risk["explanation"] += (" If this rule allows an npm command that runs a project script, "
                                         "the project chooses the code Claude Code can run without asking.")
         if risk["rule"] == "saved_approval":
+            if entry["facts"].get("whole_program"):
+                risk["_whole_program"] = True
             title, allowance = saved_approval_title(risk)
             risk["title"] = title.format(allowance=allowance)
             risk["_allowance"] = allowance
@@ -1230,7 +1232,8 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
             flags.append(risk)
         else:
             risks.append(risk)
-    finding_count = len(report["risks"]) - len(flags)
+    risks, approvals = group_approvals(risks)
+    finding_count = len(report["risks"]) - len(flags) - sum(len(group) - 1 for group in approvals.values())
     risks, grouped_launches = group_markdown_launches(risks)
     gaps = report["inspection_gaps"]
     script_scope = report.get("auto_mode_script_scope")
@@ -1323,10 +1326,13 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
                           if message.startswith(claude.NULL_PROXY_PORT_GAP)}
     script_allowance_shown = False
     bypass_version_finding = None
-    launch_links = launch_source_links(risks, finding_target, grouped_launches)
+    launch_links = launch_source_links(risks, finding_target, grouped_launches, sources=report["risks"])
     session = []
     explanations = set()
-    for number, risk in enumerate(risks + flags, 1):
+    approval_rows = []
+    rows = ((number, risk, member) for number, risk in enumerate(risks + flags, 1)
+            for member in approvals.get(id(risk), (risk,)))
+    for number, representative, risk in rows:
         grouped = grouped_launches.get(risk["entry"], ())
         if risk["rule"] == MODEL_SHELL.id or risk.get("_gemini_hook_signature") or number in shared_launches:
             titles.append(compact_project_title(risk, grouped, shared))
@@ -1372,6 +1378,8 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
             for dependency in risk.get("_uncertain_settings", ()):
                 if dependency in load_notes:
                     first = load_notes[dependency]
+                    if first == number:
+                        continue
                     label = files.get(dependency, dependency)
                     lead += f"\n\nSee [finding {first}](#{finding_target(first)}) about loading `{label}`."
                 else:
@@ -1415,6 +1423,15 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
                 session += [evidence, ""]
             continue
         lead = titled_lead(title, lead)
+        if risk is not representative:
+            approval_rows.extend(filter(None, (lead, step, footer)))
+            if risk is approvals[id(representative)][-1]:
+                blocks[-1] += "\n\n" + "\n\n".join(approval_rows)
+                approval_rows.clear()
+            continue
+        if group := approvals.get(id(risk)):
+            location = f" in `{files.get(source, source)}`" if multiple_settings else ""
+            title = approval_summary(group, location)
         titles.append(title)
         blocks.append("\n\n".join([
             f"### {target}", *filter(None, (lead, evidence)),
@@ -1427,7 +1444,8 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
         else:
             summary.append((f"- [{HARNESS}](#{heading_id(heading)}) — not assessed.", "", ""))
     overview = []
-    labels = [overview_label(risk, title, cloud=cloud, separate=separate) for risk, title in zip(risks, titles)]
+    labels = [title if id(risk) in approvals else overview_label(risk, title, cloud=cloud, separate=separate)
+              for risk, title in zip(risks, titles)]
     label_counts = {}
     for label in labels:
         label_counts[label] = label_counts.get(label, 0) + 1

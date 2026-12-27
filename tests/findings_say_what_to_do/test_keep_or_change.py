@@ -2,7 +2,7 @@ import json
 
 from stay_safe import claude_report
 from stay_safe.report import render
-from tests.support import finding_items, section
+from tests.support import approval_details, finding_items, section
 from tests.split_parts_support import BASE, KeepOrChangeCase
 
 
@@ -29,7 +29,10 @@ class KeepOrChangeTests(KeepOrChangeCase):
             report = claude_report.inspect([config])
             self.assertEqual(len(report['risks']),len(allow))
             blocks = section(render(report), 'Claude Code findings').split('\n\n---\n\n')
-            for block in blocks:
+            self.assertEqual(len(blocks), len(allow) - int(allow == rules))
+            details = [detail for block in blocks for detail in approval_details(block)]
+            self.assertEqual(len(details), len(allow))
+            for block in details:
                 self.assertIn("other rules", block)
                 self.assertIn("without asking", block)
                 self.assertNotIn("example.invalid", block)

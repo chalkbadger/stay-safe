@@ -2,7 +2,7 @@ import json
 
 import re
 
-from tests.support import check_title_link, without_bold
+from tests.support import approval_details, check_title_link, without_bold
 from tests.support import with_claude_finding_titles
 from tests.support import closing_line, ConfigCase, ReportRuns, agent_home, items, run_home, section, without_rule_links
 
@@ -23,12 +23,18 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
         run = self.run_cli(*args)
         self.assertEqual((run.returncode, run.stderr), (0, ""))
         overview, details = with_claude_finding_titles(run.stdout).split("## Claude Code findings", 1)
+        self.assertIn("1. [7 saved approvals. 2 cover every use of a program (`git`). "
+                      "5 narrower rules (`git`).](#claude-code-finding-1)", overview)
+        self.assertEqual(details.count("### Claude Code finding "), 1)
+        group = approval_details(section(run.stdout, "Claude Code findings"))
+        self.assertEqual(len(group), 7)
         for number, command in enumerate(("git", "git", "git push", "git push", None, None, None), 1):
             phrase = (f"when a command starts with `{command}` and" if command else
                       "for a narrower set of `git` commands when")
             title = f"Bash can skip prompts {phrase} allow rule {number} applies."
-            check_title_link(self, overview + details, title)
-            self.assertIn(title, details)
+            self.assertEqual(details.count(f"**{title}**"), 1)
+            self.assertIn(f"**{title}**", group[number - 1])
+            self.assertIn(f"settings-1:permissions.allow.{number}`", group[number - 1])
         path.write_text(json.dumps({"permissions": {"defaultMode": "default", "allow": rules[:1]}}),
                         encoding="utf-8")
         again = self.run_cli(*args, "--format", "json")
@@ -47,8 +53,12 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
                 path.write_text(json.dumps({"permissions": {"defaultMode": "default", **permissions}}), encoding="utf-8")
                 run = self.run_cli(*args)
                 self.assertEqual((run.returncode, run.stderr), (0, ""))
-                for title in titles:
-                    check_title_link(self, run.stdout, title)
+                check_title_link(self, run.stdout, titles[0])
+                if permissions == blocked:
+                    self.assertIn("2 saved approvals. A deny rule blocks these commands.", run.stdout)
+                    self.assertEqual(run.stdout.count("### Claude Code finding "), 1)
+                    self.assertEqual(run.stdout.count(f"**{titles[1]}**"), 1)
+                    self.assertIn(f"**{titles[1]}**", approval_details(section(run.stdout, "Claude Code findings"))[1])
                 self.assertNotIn("private-sub", run.stdout)
 
     # Why: #163, #1287, #1282, #1506
@@ -75,7 +85,10 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
         text = without_rule_links(run.stdout)
         found = items(section(with_claude_finding_titles(text), "Claude Code findings").split("\n\n", 1)[1])
         self.assertTrue(all(re.match(r"### Claude Code finding \d+\n\n", item) for item in found))
+        self.assertEqual(len(found), 5)
+        self.assertIn("2 saved approvals. 1 covers every Bash command. 1 narrower rule (`git`).](#claude-code-finding-4)", text)
         heads = [item.split("\n\n")[1].split("** ", 1)[0] + "**" for item in found]
+        heads.insert(4, approval_details(found[3])[1].split("** ", 1)[0] + "**")
         self.assertEqual(heads, [
             "**Claude can skip permission prompts.**",
             "**Unsandboxed Bash commands can read your credentials and change or delete your files.**",
