@@ -1,5 +1,7 @@
 # Unreleased
 
+- Claude Code reports distinguish the sandbox switch in a file from managed policy, identify unchecked settings and give one administrator step for managed background bypass.
+
 - Codex reports now point you to `usage_url` on the custom provider selected in the same file so you can check the usage destination privately.
 
 - Markdown finding totals now include warnings shown inside MCP server details.

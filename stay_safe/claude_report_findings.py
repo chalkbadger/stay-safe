@@ -73,9 +73,14 @@ def headline(risk, facts):
     return lead
 
 
-def sandbox_mode_change(source, entries, gaps, discovered_files, project_unread, *, sandbox_default_noted=False):
-    override_check = (" Check .claude/settings.local.json, --settings and managed settings for overrides."
+def sandbox_mode_change(source, entries, gaps, discovered_files, project_unread, *, sandbox_default_noted=False,
+                        managed_read=False, managed_approval_path=None):
+    policy = "unchecked managed settings" if managed_read else "managed settings"
+    override_check = (f" Check .claude/settings.local.json, --settings and {policy} for overrides."
                       if discovered_files else " Check where this snapshot applies in settings precedence.")
+    if managed_approval_path:
+        override_check = (f" Check sandbox.autoAllowBashIfSandboxed in `{managed_approval_path}` "
+                          "(value unchecked), .claude/settings.local.json and --settings.")
     if project_unread:
         return (" Check .claude/settings.json first. stay-safe could not check whether it overrides the user file's "
                 "sandbox settings. Review the project file before deciding where to change "
@@ -104,7 +109,7 @@ def sandbox_mode_change(source, entries, gaps, discovered_files, project_unread,
                     f"keeps Bash blocked, including sandboxed commands.{override_check}")
     if auto == "unset":
         if sandbox_default_noted:
-            return (" Before switching to default, check .claude/settings.local.json, --settings and managed settings "
+            return (f" Before switching to default, check .claude/settings.local.json, --settings and {policy} "
                     "for sandbox.autoAllowBashIfSandboxed overrides.")
         subject = "The settings checked omit" if len(sources) > 1 else "This file omits"
         return (f" {subject} sandbox.autoAllowBashIfSandboxed. If the settings checked apply, switching to default "
@@ -315,8 +320,8 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
     elif rule == PEERS.id:
         change = "*Change it:* Add one of these settings. Keep any existing entries."
         version = "" if risk.get("_version_covered") else "Run `claude --version`. "
-        check = (f"*Check:* {version}Managed settings and `--settings` can also set "
-                 "`crossSessionInbound` and `autoMode.classifyAllShell`, and stay-safe can't see them.")
+        check = (f"*Check:* {version}Unchecked in managed policy and `--settings`: "
+                 "`crossSessionInbound` and `autoMode.classifyAllShell`.")
     elif rule in (INSTRUCTED_PUSHES.id, INSTRUCTED_DATABASE.id, *CONFIRMATION_INSTRUCTION_RULES):
         rule_word = "rules" if rule == INSTRUCTED_CONFIRMATION.id else "rule"
         change = (f"*Change it:* Add the {rule_word} to `permissions.ask` in `.claude/settings.json` to cover everyone who uses "
@@ -347,8 +352,8 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
                 f"{HOSTS_MANAGED_SETTING}. {HOSTS_DOMAIN_LISTS}")
         change = (f'*Change it:* Add `"strictAllowlist": true` under `sandbox.network` in {user_settings_location}. '
                   "Keep any existing entries.")
-        check = ("*Check:* Managed settings and `--settings` can also set `strictAllowlist` or "
-                 "`allowManagedDomainsOnly`, and stay-safe can't see them.")
+        check = ("*Check:* Unchecked in managed policy and `--settings`: "
+                 "`strictAllowlist` and `allowManagedDomainsOnly`.")
     elif rule == CREDENTIALS.id:
         change = f"*Change it:* Edit `env` in {path}. Keep the entries you still need."
         check = (f"*Check:* Look at the names under `env` in {path}. Other settings files, managed settings and your "
