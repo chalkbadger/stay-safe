@@ -11,6 +11,7 @@ from .claude_report_finding_text import finding_sentences, heading_id as anchor
 from .codex import (series, APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEWER_GAP, CACHED_FULL_ACCESS_GAP, FULL_ACCESS_PROFILE,
                     CONFIG_READ_ACTION, DEFAULT_CONFIG_UNREADABLE, EMPTY_PROFILES, ENV_GAP, EXCLUDED_ACCOUNT, HEADER_ACTION,
                     GOAL_BUDGET_KEY, GOAL_BUDGET_UNREAD, INVALID_GOAL_BUDGET, INVALID_GOAL_BUDGET_GAP,
+                    HELPER_ENTRY, HELPER_ERROR, HELPER_NAMES, HELPER_REQUEST, HELPER_SOURCE,
                     HEADER_CHECK_HINT, HEADER_REASON, HEADER_REVIEW, HOME_HOOKS_INVALID, HOME_HOOKS_UNREADABLE,
                     HOOK_DESCRIPTION_INVALID, HOOKS_FILE_INVALID, HOOKS_NOT_OBJECT, JSON_ACTION,
                     INLINE_HTTP_HEADERS, INLINE_MCP_VALUES, INLINE_PROFILE_OVERRIDE,
@@ -947,6 +948,9 @@ HOOK_TERMINAL_SCOPE = ("For shell commands, `PreToolUse` checks only commands Co
                        "`sandbox_mode` for the limits on commands Codex types into an open terminal.")
 
 
+HELPER_KEYS = "`http_headers_helper` and `http_headers_helper_env_vars`"
+
+
 def advice(risk, files, contexts, tool_edit=""):
     source, _, name = risk["entry"].partition(":")
     keys = parts(name)
@@ -962,12 +966,12 @@ def advice(risk, files, contexts, tool_edit=""):
                                  "on that machine for the program without running it or sharing private values. "
                                  "If you cannot identify the host, the feature using this program remains unknown."}
     if risk["rule"] == "configured_program" and "HTTP; endpoint withheld" in risk["configured_evidence"]:
+        keys_to_remove = HELPER_KEYS if HELPER_REQUEST in risk["configured_evidence"] else "`http_headers_helper`"
         spec = {**spec,
-                "what": "This command supplies HTTP headers for the server connection. Remove "
-                        "`http_headers_helper` to stop this connection from calling the helper. The server stays enabled but may stop "
+                "what": "This command supplies HTTP headers. After removal, the server stays enabled but may stop "
                         "authenticating. Disable the server instead if you do not use its tools.",
-                "where": "under `[{table}]`, remove `http_headers_helper`",
-                "ask": "Edit {file} to remove `http_headers_helper` from `[{table}]`",
+                "where": "under `[{table}]`, remove " + keys_to_remove,
+                "ask": "Edit {file} to remove " + keys_to_remove + " from `[{table}]`",
                 "check": "Check which credentials your server requires before removing its header helper."}
     path = files.get(source)
     mode = context.get("sandbox")
@@ -1292,6 +1296,10 @@ GAPS = {
         "which Codex rejects on both stdio and HTTP servers.",
         "Remove `bearer_token` from this server's settings. For HTTP bearer authentication, "
         "use `bearer_token_env_var` to name the environment variable."),
+    **{HELPER_ERROR.format(label="{label}", reason=reason): (
+        "**Codex cannot load this configuration.** On MCP server {location}, `http_headers_helper_env_vars` " + reason + ".",
+        "Remove `http_headers_helper_env_vars` to drop the request.")
+       for reason in (HELPER_SOURCE, HELPER_ENTRY, HELPER_NAMES)},
     "Codex cannot load this configuration because stdio MCP server {label} sets http_headers_helper.": (
         "**Codex can't load this configuration.** The `{label}` server uses `command` (stdio). "
         "Codex accepts `http_headers_helper` only on HTTP servers.",
@@ -1672,6 +1680,8 @@ def finding_words(risk, contexts):
     if risk["rule"] == "configured_program" and "program host not checked" in risk["configured_evidence"]:
         headline = "{Subject} is configured to start a program in a named environment."
         why = "Stay-safe did not check whether that environment exists or where the program runs. " + PROGRAM
+    if risk["rule"] == "configured_program" and HELPER_REQUEST in risk["configured_evidence"]:
+        why += " The configured header helper requests extra host variables."
     if risk["rule"] == "environment_inheritance" and "inherit: all (explicit)" in risk["configured_evidence"]:
         headline = "Your config tells Codex to pass environment variables to the commands it runs."
     if "scope_note" in risk:
@@ -1734,6 +1744,8 @@ def set_finding_text(risk, contexts):
     additional = ()
     if rule in TOOL_APPROVAL_RULES:
         additional = (risk["_tool_edit"],)
+    elif rule == "configured_program" and HELPER_REQUEST in risk["configured_evidence"]:
+        additional = (f"To stop using the helper, remove {HELPER_KEYS}.",)
     elif rule == "configured_program" and "terminal_scope_note" in risk:
         additional = (risk["terminal_scope_note"],)
     elif rule == "commands_without_prompts" and title == FULL_ACCESS_COMMANDS[0]:

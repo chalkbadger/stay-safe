@@ -477,6 +477,11 @@ The report's advice rests on these:
   deleted.
 - A stdio MCP server runs `command` with `args` ([command][mcp-command]), so with a launcher or interpreter
   what runs is in `args`; `http_headers_helper` is a program too ([helper][mcp-headers-helper]).
+- Codex 0.180.0 [checks helper requests before merging layers](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/config/src/mcp_header_helper.rs#L69-L136).
+  A nonempty `http_headers_helper_env_vars` needs user or administrator configuration with a URL and
+  an absolute helper path in that entry. Names must be nonempty strings without `=` or NUL.
+  An empty list [clears a grant](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/config/src/mcp_header_helper.rs#L14-L68).
+  Stay-safe reports the request without resolving what the helper receives.
 - `codex --help` (0.167.0) lists `-a, --ask-for-approval`, `-s, --sandbox`, `-p, --profile` and
   `-c, --config`, which override a file.
 - A later layer's `sandbox_mode` replaces a permission profile, and with `default_permissions` the profile, not

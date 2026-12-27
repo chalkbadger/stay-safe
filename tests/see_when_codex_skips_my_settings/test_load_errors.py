@@ -200,3 +200,77 @@ env_key = ""
                 else:
                     self.assertIn('choose `approval_policy = "on-request"` without loosening the '
                                   '`sandbox_mode = "read-only"` in `config-1`.', findings)
+
+    # Why: #1645
+    def test_header_helper_list_requires_url_and_absolute_path_in_one_entry(self):
+        url = 'url="https://private.invalid"\n'
+        helper = 'http_headers_helper=' + json.dumps(str(self.root / "private-helper")) + '\n'
+        names = 'http_headers_helper_env_vars=["PRIVATE_NAME"]\n'
+        other = '[mcp_servers.other]\n' + url + helper
+        for fields in (url, helper, url + 'http_headers_helper="relative"\n'):
+            path = self.config('[mcp_servers.demo]\n' + fields + names + other, "example.toml")
+            for fmt in ("markdown", "plain", "json", "sarif"):
+                with self.subTest(fields=fields, fmt=fmt):
+                    if fmt == "plain":
+                        text = render(inspect([path]), fmt)
+                    else:
+                        run = run_checkout(ROOT, "--config=" + str(path), "--format", fmt,
+                                           "--fail-on-findings", cwd=self.root)
+                        self.assertEqual(run.returncode, 2)
+                        text = run.stdout
+                    for private in ("PRIVATE_NAME", "private.invalid", "private-helper"):
+                        self.assertNotIn(private, text)
+                    if fmt == "json":
+                        data = json.loads(text)
+                        self.assertEqual(data["risks"], [])
+                        text = " ".join(data["inspection_gaps"])
+                    elif fmt == "sarif":
+                        run, = json.loads(text)["runs"]
+                        self.assertEqual(run["results"], [])
+                        text = " ".join(n["message"]["text"] for n in run["invocations"][0]["toolExecutionNotifications"])
+                    else:
+                        self.assertIn("1 config problem", text)
+                        self.assertIn("Findings (0)", text)
+                        text = text.split("Findings (0)")[0]
+                    for phrase in ("demo", "http_headers_helper_env_vars", "URL", "absolute", "same entry"):
+                        self.assertIn(phrase, text)
+        self.assertNotIn("cannot load", str(inspect([self.config('[mcp_servers.demo]\n' + url +
+                                                                'http_headers_helper_env_vars=[]')])["inspection_gaps"]))
+
+    # Why: #1645
+    def test_project_cannot_grant_helper_variables_beside_a_valid_selected_snapshot(self):
+        home = agent_home(self.root)
+        project = self.root / "repo"
+        path = project / ".codex" / "config.toml"
+        path.parent.mkdir(parents=True)
+        fields = ('mcp_servers.demo.url="https://private.invalid"\nmcp_servers.demo.http_headers_helper='
+                  + json.dumps(str(self.root / "private-helper")) + '\nmcp_servers.demo.http_headers_helper_env_vars=')
+        selected = self.config(fields + '["PRIVATE_NAME"]', "example.toml")
+        for names in ('["PRIVATE_NAME"]', '[]'):
+            path.write_text(fields + names, encoding="utf-8")
+            run = run_home(home, "--workspace", str(project), "--config", str(path), "--config=" + str(selected),
+                           "--format", "json", "--fail-on-findings", USERPROFILE=str(home))
+            self.assertEqual(run.returncode, 3)
+            report = json.loads(run.stdout)
+            errors = [g for g in report["inspection_gaps"] if "cannot load" in g]
+            programs = [r["entry"] for r in report["risks"] if r["rule"] == "configured_program"]
+            if names != "[]":
+                self.assertEqual(programs, ["config-2:mcp_servers.demo"])
+                error, = errors
+                for phrase in ("config-1", "http_headers_helper_env_vars", "user or administrator"):
+                    self.assertIn(phrase, error)
+            else:
+                self.assertFalse(errors)
+                self.assertCountEqual(programs, ["config-1:mcp_servers.demo", "config-2:mcp_servers.demo"])
+
+    # Why: #1645
+    def test_disabled_helper_with_invalid_variable_names_still_prevents_loading(self):
+        server = ('[mcp_servers.demo]\nenabled=false\nurl="https://private.invalid"\nhttp_headers_helper='
+                  + json.dumps(str(self.root / "private-helper")) + '\nhttp_headers_helper_env_vars=')
+        for names in ('[""]', '["PRIVATE_NAME=private-value"]', '["PRIVATE_NAME\\u0000"]', '[1]', 'false'):
+            with self.subTest(names=names):
+                report = inspect([self.config(server + names)])
+                self.assertIn("cannot load", str(report["inspection_gaps"]))
+                self.assertIn("list of valid variable names", str(report["inspection_gaps"]))
+                self.assertNotIn("PRIVATE_NAME", str(report))
+                self.assertNotIn("private-value", str(report))

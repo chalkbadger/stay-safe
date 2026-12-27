@@ -108,3 +108,24 @@ class KeepOrChangeTests(KeepOrChangeCase):
             else:
                 self.assertIn("configured path points inside the Codex app bundle", block)
                 self.assertIn("your local agent", block)
+
+    # Why: #1645
+    def test_header_helper_requests_host_variables_and_both_keys_are_removed_together(self):
+        helper = json.dumps(str(self.root / "private-helper"))
+        server = BASE + '["mcp_servers"."docs.api"]\nurl="https://private.invalid"\ndefault_tools_approval_mode="prompt"\n'
+        for extra in ('', '"http_headers_helper_env_vars"=[]', '"http_headers_helper_env_vars"=["PRIVATE_NAME"]'):
+            request = "PRIVATE_NAME" in extra
+            report = self.codex(server + f'http_headers_helper={helper}\n' + extra)
+            for fmt in ('markdown', 'plain', 'json', 'sarif', 'html'):
+                with self.subTest(extra=extra, fmt=fmt):
+                    text = render(report, fmt).replace('`', '')
+                    if fmt == "html":
+                        text = text.replace("<code>", "").replace("</code>", "")
+                    for private in ('private-helper', 'private.invalid', 'PRIVATE_NAME'):
+                        self.assertNotIn(private, text)
+                    self.assertEqual("requests extra host variables" in text, request)
+                    self.assertEqual("remove http_headers_helper and http_headers_helper_env_vars" in text.lower(), request)
+                    if request:
+                        self.assertNotRegex(text.lower(), r"remove http_headers_helper (?:from|to)")
+                    self.assertFalse(report["inspection_gaps"])
+        self.assertEqual([r["rule"] for r in self.codex(server)["risks"]], ["legacy_sandbox_credential_reads"])

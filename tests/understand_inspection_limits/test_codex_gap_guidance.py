@@ -11,7 +11,7 @@ from tests.support import section
 
 
 class CodexGapGuidanceTests(unittest.TestCase):
-    # Why: #1331, #1335, #1349, #958
+    # Why: #1331, #1335, #1349, #958, #1645
     def test_codex_reader_gaps_get_guidance(self):
         calls = set()
         emitted = set()
@@ -34,6 +34,9 @@ class CodexGapGuidanceTests(unittest.TestCase):
                 "bad_map": {"url": demo_url, "http_headers": {"accept": False}},
                 "headers": {"url": demo_url, "http_headers": {"accept": "text/plain"}},
                 "bad_helper": {"url": demo_url, "http_headers_helper": False},
+                "missing_helper": {"url": demo_url, "http_headers_helper_env_vars": ["EXAMPLE"]},
+                "bad_names": {"url": demo_url, "http_headers_helper": str(root / "helper"),
+                              "http_headers_helper_env_vars": [""]},
                 "codex_apps": {"command": "example"},
                 "env": {"command": "example", "env": {"EXAMPLE": "sample"}, "environment_id": "other"},
                 "tools": {"url": demo_url, "enabled_tools": ["bad name"], "disabled_tools": False,
@@ -73,6 +76,9 @@ class CodexGapGuidanceTests(unittest.TestCase):
                 codex.Reader("config-1").read(data)
 
             codex.Reader("config-1").mcp({"mcp_servers": mcp})
+            project = codex.Reader("config-1")
+            project.project_only_config = True
+            project.mcp({"mcp_servers": {"demo": mcp["missing_helper"]}})
             codex.Reader("config-1", check_header_credentials=True).mcp({"mcp_servers": {"headers": mcp["headers"]}})
             matcher = ("url", {"match": "regex", "expression": "sample.*"})
             codex.Reader("config-1", mcp_allowlist={"demo": matcher}).mcp({"mcp_servers": {"demo": {"url": demo_url}}})
