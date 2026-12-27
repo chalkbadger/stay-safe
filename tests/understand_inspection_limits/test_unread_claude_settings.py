@@ -1,10 +1,13 @@
 import json
+import re
+import shlex
+import sys
 import os
 import shutil
 import subprocess
 import unittest
 
-from tests.support import ConfigCase, agent_home, closing_line, run_home, hang_guard
+from tests.support import ConfigCase, REPORT, agent_home, closing_line, copy_checkout, fixture_pythonpath, hang_guard, run_home
 
 
 @unittest.skipIf(os.name == "nt", "repository local settings use the starting folder on Windows")
@@ -75,3 +78,65 @@ class UnreadClaudeSettingsTests(ConfigCase):
         self.assertEqual(sum("docs/usage.md#check-git-status-for-local-settings" in line
                              for line in scope), 1)
         self.assertIn("--agent claude --config .claude/settings.local.json", markdown)
+
+
+class SavedApprovalTests(ConfigCase):
+    # Why: #1703
+    def test_unchecked_approvals_and_command_precede_the_count(self):
+        home = agent_home(self.root)
+        project = self.root / "project"
+        local = project / ".claude/settings.local.json"
+        local.parent.mkdir(parents=True)
+        local.write_text('{"permissions":{"allow":["Bash(curl:*)"]}}', encoding="utf-8")
+        scanner = copy_checkout(self.root / "scanner folder")
+        script = """
+import sys
+from stay_safe.cli import main
+from unittest.mock import patch
+
+def guard(event, args):
+    if event == "open" and str(args[0]).endswith("settings.local.json"):
+        raise AssertionError("opened private settings")
+
+sys.addaudithook(guard)
+with patch.object(sys.stdout, "isatty", return_value=True):
+    raise SystemExit(main(sys.argv[1:]))
+"""
+        for combined in (False, True):
+            if combined:
+                agent_home(self.root, codex="")
+            for args in ((), ("--format", "markdown"), ("--save",)):
+                with self.subTest(combined=combined, args=args):
+                    run = subprocess.run([sys.executable, "-B", "-c", script, *args], cwd=project,
+                                         env={"HOME": str(home), "PYTHONPATH": fixture_pythonpath(scanner)},
+                                         text=True, capture_output=True, timeout=hang_guard())
+                    self.assertEqual(run.returncode, 2, run.stderr)
+                    output = (scanner / REPORT).read_text(encoding="utf-8") if args == ("--save",) else run.stdout
+                    opening, count, _ = output.partition(" finding" if combined else "thing not checked")
+                    self.assertTrue(count)
+                    self.assertIn("saved approvals", opening)
+                    self.assertIn("starting folder", opening)
+                    self.assertIn("didn't check", opening)
+                    command = "--agent claude --config .claude/settings.local.json"
+                    self.assertIn(command, opening)
+                    self.assertEqual(output.count(command), 1)
+                    self.assertNotIn("curl", output)
+
+    # Why: #1703
+    def test_copying_the_command_reports_the_approval_in_a_separate_scan(self):
+        home = agent_home(self.root)
+        project = self.root / "project"
+        local = project / ".claude/settings.local.json"
+        local.parent.mkdir(parents=True)
+        self.assertNotIn("saved approvals", run_home(home, "--agent", "claude", cwd=project).stdout)
+        local.write_text('{"permissions":{"allow":["Bash(curl:*)"]}}', encoding="utf-8")
+        output = run_home(home, cwd=project).stdout
+        commands = re.findall(r"^`([^`]+ --agent claude --config .claude/settings.local.json)`$", output, re.M)
+        self.assertEqual(len(commands), 1)
+        command, = commands
+        (project / "stay_safe.py").write_text("raise AssertionError('project import')", encoding="utf-8")
+        result = subprocess.run(shlex.split(command), cwd=project, env={"HOME": str(home), "PATH": os.defpath},
+                                capture_output=True, text=True, timeout=hang_guard())
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("when a command starts with `curl`", result.stdout)
+        self.assertNotIn("saved approvals", result.stdout)
