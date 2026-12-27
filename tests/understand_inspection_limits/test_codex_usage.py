@@ -85,3 +85,16 @@ class CodexUsageTests(ConfigCase, ReportRuns):
         count = len(reports[0]["inspection_gaps"])
         self.assertIn(f"{count} things not checked", codex)
         self.assertIn(f"## Not checked ({count})", codex)
+
+    # Why: #1646
+    def test_builtin_auth_names_exclude_only_usage_for_a_custom_id(self):
+        for name, expected in (
+            ('"OpenAI"', 0), ('"Amazon Bedrock"', 0), ('"Amazon Bedrock Runtime"', 0),
+            ('"Google Cloud Vertex AI"', 0), ('"Demo"', 1), ('"openai"', 1),
+            ('["OpenAI"]', 1), ('{ value = "OpenAI" }', 1),
+        ):
+            with self.subTest(name=name):
+                config = SELECT + TABLE.replace('"Demo"', name) + BASE + USAGE + OAUTH
+                report = inspect([self.config(config)])
+                self.assertEqual(len(self.findings_for_rule(report, "model_gateway")), 1)
+                self.assertEqual(sum("usage_url" in gap for gap in report["inspection_gaps"]), expected)
