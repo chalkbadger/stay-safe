@@ -13,15 +13,16 @@ TOOL = {"type": "mcp_tool", "server": "private-server", "tool": "private-tool"}
 FIELD = "includeWorkspaceRoots"
 REQUEST = "requests workspace roots in event input (possibly none)"
 OFF = "Set includeWorkspaceRoots to false"
-TEMPLATE = "Its argument template selects what the tool gets"
+TEMPLATE = "MCP argument templates select tool input"
 
 
 def snapshot(event, handler, filename):
     if filename == "hooks.json":
-        return json.dumps({"hooks": {event: [{"hooks": [TOOL]}, {"hooks": [TOOL, handler]}]}})
+        return json.dumps({"hooks": {event: [{"hooks": [TOOL]}, {"hooks": [TOOL, TOOL, handler]}]}})
     fields = "\n".join(f"{key} = {json.dumps(value)}" for key, value in handler.items())
     return (f'[[hooks.{event}]]\n[[hooks.{event}.hooks]]\ntype = "mcp_tool"\nserver = "private-server"\ntool = "private-tool"\n'
             f'[[hooks.{event}]]\n[[hooks.{event}.hooks]]\ntype = "mcp_tool"\nserver = "private-server"\ntool = "private-tool"\n'
+            f'[[hooks.{event}.hooks]]\ntype = "mcp_tool"\nserver = "private-server"\ntool = "private-tool"\n'
             f'[[hooks.{event}.hooks]]\n{fields}\n')
 
 
@@ -61,11 +62,22 @@ class WorkspaceRootsTests(ConfigCase):
                 for filename in ("config.toml", "hooks.json"):
                     with self.subTest(event=event, handler=handler["type"], filename=filename):
                         for fmt, text, setup, gaps in self.outputs(event, {**handler, FIELD: True}, filename):
-                            self.assertIn(f"Group 2, hook 2 {REQUEST}", setup)
+                            self.assertIn(f"Group 2, hook 3 {REQUEST}", setup)
                             self.assertIn(OFF, setup)
                             self.assertEqual(TEMPLATE in setup, handler == TOOL)
                             self.assertEqual(text.count(REQUEST), 1)
                             self.assertNotIn(FIELD, gaps)
+
+    # Why: #1648
+    def test_two_mcp_requests_share_the_explanation_and_opt_out(self):
+        tool = {**TOOL, FIELD: True}
+        path = self.config(json.dumps({"hooks": {"PreToolUse": [{"hooks": [tool, tool]}]}}), "hooks.json")
+        status, out, err = system_scan(self.root / "missing", "--config", str(path), env={"HOME": str(self.root)})
+        self.assertEqual(status, 2)
+        self.assertNotIn("private-", out + err)
+        self.assertIn("Group 1, hooks 1 and 2 request workspace roots in event input (possibly none)", section(out, "Your setup"))
+        self.assertEqual(out.count(OFF), 1)
+        self.assertEqual(out.count(TEMPLATE), 1)
 
     # Why: #1648
     def test_unrequested_or_unsupported_roots_stay_out(self):
@@ -77,13 +89,15 @@ class WorkspaceRootsTests(ConfigCase):
 
     # Why: #1648
     def test_bad_flags_leave_the_program_and_failure_policy_visible(self):
-        for filename, value in (("config.toml", "private-value"), ("hooks.json", None), ("hooks.json", 1)):
-            for fmt, text, setup, gaps in self.outputs("PreToolUse", {**COMMAND, FIELD: value}, filename):
+        for filename, handler, value in (("config.toml", COMMAND, "private-value"), ("hooks.json", COMMAND, None),
+                                         ("hooks.json", COMMAND, 1), ("hooks.json", TOOL, "private-value")):
+            for fmt, text, setup, gaps in self.outputs("PreToolUse", {**handler, FIELD: value}, filename):
                 self.assertIn(FIELD, gaps)
                 self.assertIn("PreToolUse", gaps)
-                self.assertIn("group 2, hook 2", gaps)
+                self.assertIn("group 2, hook 3", gaps)
                 self.assertNotIn(REQUEST, text)
-                self.assertIn("can start a program", text)
+                if handler == COMMAND:
+                    self.assertIn("can start a program", text)
                 if fmt != "sarif":
                     self.assertIn("tool call", setup)
 
