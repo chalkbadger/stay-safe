@@ -15,11 +15,11 @@ HOME_ONLY = (START + "and `sandbox.filesystem.denyRead` blocks sandboxed command
              + ", but not `.env` files in this project.")
 NONE = (START + "but `sandbox.filesystem.denyRead` doesn't block sandboxed commands from reading `~/.ssh`, `~/.aws`, "
         "`.env` files in your home folder or `.env` files in this project.")
-ADD_HOME = "To block them too, add `~/.ssh`, `~/.aws` and `~/**/.env` to `sandbox.filesystem.denyRead`."
-ADD_PROJECT = ("To block them too, add `**/.env` to `sandbox.filesystem.denyRead` in the project's "
-               "`.claude/settings.json`.")
-ADD_BOTH = ("To block them, add `~/.ssh`, `~/.aws` and `~/**/.env` to `sandbox.filesystem.denyRead`, and `**/.env` "
-            "to it in the project's `.claude/settings.json`.")
+HOME_RULES = "`Read(~/.ssh/**)` and `Read(~/.aws/**)` to `permissions.deny`"
+PROJECT_RULE = "`Read(**/.env)` to `permissions.deny` in the project's `.claude/settings.json`"
+ADD_HOME = f"To block them too, add {HOME_RULES}, and `~/**/.env` to `sandbox.filesystem.denyRead`."
+ADD_PROJECT = f"To block them too, add {PROJECT_RULE}."
+ADD_BOTH = f"To block them, add {HOME_RULES}, and `~/**/.env` to `sandbox.filesystem.denyRead`, and {PROJECT_RULE}."
 REOPENED = r"`sandbox\.filesystem\.allowRead` can re-open part of [^\n]*`\.env` files in this project\."
 PROJECT = "`.env` files in this project"
 MARKER = "private-marker-folder"
@@ -47,26 +47,40 @@ def follow_read_block_advice(case, scan, home, folder, *, managed=False):
     case.assertIn(before.returncode, (0, 2), before.stderr)
     prefix = "As configured, these settings" if managed else "These settings"
     case.assertIn(NONE.replace("These settings", prefix, 1), before.stdout)
-    advice = re.search(
-        r"To block them, add (.+?) to `sandbox\.filesystem\.denyRead`, and "
-        r"(`[^`]+`) to it in the project's `(\.claude/settings\.json)`\.",
-        before.stdout,
-    )
-    case.assertIsNotNone(advice, before.stdout)
-    user_paths, project_paths, project_file = advice.groups()
-    for path, paths in ((home / ".claude/settings.json", user_paths), (folder / project_file, project_paths)):
+    case.assertIn(ADD_BOTH, before.stdout)
+    advice = before.stdout.split("To block them, add ", 1)[1].split(".\n", 1)[0]
+    user_rules, home_path, project_rule = advice.split(", and ", 2)
+    for path, rules in ((home / ".claude/settings.json", user_rules), (folder / ".claude/settings.json", project_rule)):
         settings = json.loads(path.read_text(encoding="utf-8"))
-        settings.setdefault("sandbox", {})["filesystem"] = {"denyRead": re.findall(r"`([^`]+)`", paths)}
+        settings["permissions"] = {"deny": re.findall(r"`(Read\([^`]+\))`", rules)}
+        if rules == user_rules:
+            settings.setdefault("sandbox", {})["filesystem"] = {"denyRead": [home_path.split("`")[1]]}
         path.write_text(json.dumps(settings), encoding="utf-8")
 
     after = scan()
     case.assertIn(after.returncode, (0, 2), after.stderr)
-    case.assertIn(ALL.replace("These settings", prefix, 1), after.stdout)
+    case.assertIn(prefix + " turn the Bash sandbox on, and `permissions.deny` blocks sandboxed commands from "
+                  "reading `~/.ssh` and `~/.aws`", after.stdout)
+    case.assertIn("`sandbox.filesystem.denyRead` blocks `.env` files in your home folder", after.stdout)
+    case.assertIn(PROJECT, after.stdout)
+    case.assertNotIn("but not `.env`", after.stdout)
     case.assertNotIn("To block them", after.stdout)
     case.assertNotIn("**Not checked: other `sandbox` settings.**", after.stdout)
 
 
 class ManagedProjectEnvReadBlocks(ManagedSettingsCase):
+    # Why: #1717
+    def test_managed_read_positions_are_checked_in_their_source(self):
+        self.write_managed({**sandbox(), "permissions": {"deny": ["Read(~/.ssh/**)", f"Read({MARKER})"]}})
+        self.write_settings({"permissions": {"deny": ["Read(~/.aws/**)"]}}, "user")
+        report = self.scan("markdown")
+        self.assertIn("As configured, these settings turn the Bash sandbox on, and `permissions.deny` blocks "
+                      "sandboxed commands from reading `~/.ssh` and `~/.aws`", report.stdout)
+        self.assertNotIn(MARKER, report.stdout)
+        gaps = json.loads(self.scan().stdout)["inspection_gaps"]
+        self.assertEqual([g for g in gaps if "permissions.deny" in g],
+                         ["managed-policy-1: Rule 2 in permissions.deny was not checked."])
+
     # Why: #1533
     def test_following_the_rendered_deny_read_advice_when_managed_policy_enables_the_sandbox(self):
         self.write_managed(sandbox())
@@ -242,8 +256,8 @@ class ProjectEnvReadBlocks(ConfigCase):
         opening = self.run_scan(sandbox(), project({"denyRead": ["~/**/.env"]}), self.outside)
         self.assertIn("blocks sandboxed commands from reading `.env` files in your home folder, but not `~/.ssh`, "
                       "`~/.aws` or `.env` files in this project.", opening)
-        self.assertIn("To block them too, add `~/.ssh` and `~/.aws` to `sandbox.filesystem.denyRead`, and `**/.env` "
-                      "to it in the project's `.claude/settings.json`.", opening)
+        self.assertIn(f"To block them too, add {HOME_RULES}, and `Read(**/.env)` to it in the project's "
+                      "`.claude/settings.json`.", opening)
 
     # Why: #633
     def test_without_project_settings_the_line_names_only_the_home_folder(self):
@@ -282,3 +296,31 @@ class ProjectEnvReadBlocks(ConfigCase):
         opening = self.run_scan(sandbox({"denyRead": HOME_DENY}), project({"denyRead": ["**/.env"]}))
         self.assertIn(ALL, opening)
         self.assertNotIn("v2.1.236", opening)
+
+    # Why: #1717
+    def test_only_portable_project_read_patterns_cover_nested_env_files(self):
+        (self.outside / "CLAUDE.md").write_text("Never read nested/.env.", encoding="utf-8")
+        for rule in ("Read(**/.env)", "Read(./**/.env)", "Read(.env)", "Read(./.env)", "Read(//**/.env)",
+                     "Read(/.env)", "Read(**/.env.example)", "Read", "Read(../**/.env)"):
+            with self.subTest(rule=rule):
+                opening = self.run_scan(sandbox(), {"permissions": {"deny": [rule]}}, self.outside)
+                covered = rule in ("Read(**/.env)", "Read(./**/.env)")
+                self.assertEqual(PROJECT_ONLY.replace("sandbox.filesystem.denyRead", "permissions.deny") in opening,
+                                 covered)
+                if rule == "Read(//**/.env)":
+                    self.assertIn("Linux and WSL2", opening)
+                    self.assertIn("first directory", opening)
+                report = run_home(self.home, "--agent", "claude", "--format", "json", cwd=self.outside)
+                self.assertEqual(any(r["rule"] == "unenforced_env_instruction" for r in json.loads(report.stdout)["risks"]),
+                                 not covered)
+        self.assertIn(NONE, self.run_scan({**sandbox(), "permissions": {"deny": ["Read(**/.env)"]}}, {}))
+
+    # Why: #1717
+    def test_later_read_exception_only_affects_the_same_source(self):
+        deny, exception = "Read(**/.env)", "Read(!nested/.env)"
+        for user, rules, covered in (([], [deny, exception], False), ([], [exception, deny], True),
+                                     ([exception], [deny], True)):
+            with self.subTest(user=user, rules=rules):
+                opening = self.run_scan({**sandbox(), "permissions": {"deny": user}}, {"permissions": {"deny": rules}})
+                self.assertEqual(PROJECT_ONLY.replace("sandbox.filesystem.denyRead", "permissions.deny") in opening,
+                                 covered)

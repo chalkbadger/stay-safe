@@ -111,7 +111,7 @@ class EnvInstructions(ConfigCase):
         risk, = self.found(report)
         self.assertIn("`CLAUDE.md` " + UNENFORCED, risk["explanation"])
         self.assertIn(READ_RULE, risk["advice"])
-        self.assertIn(DENY_READ, risk["advice"])
+        self.assertNotIn(DENY_READ, risk["advice"])
         self.assertIn("`sandbox.enabled`", risk["advice"])
         self.assertEqual(risk["incidents"], ["I9", "I75"])
         for output in ("markdown", "plain", "html", "json", "sarif"):
@@ -123,7 +123,7 @@ class EnvInstructions(ConfigCase):
                     self.assertIn(f"docs/rules.md#{RULE}", text)
                 else:
                     self.assertIn("Read(**/.env)", text)
-                    self.assertIn("sandbox.filesystem.denyRead", text)
+                    self.assertIn("permissions.deny", text)
                     self.assertIn("I9", text)
                     self.assertIn("I75", text)
                 if output in ("markdown", "plain", "html"):
@@ -141,8 +141,11 @@ class EnvInstructions(ConfigCase):
                     risk, = self.found(self.scan(settings, project)[0])
                     self.assertIn("`AGENTS.md` " + PARTLY, risk["explanation"])
                     self.assertIn(COMMAND_CAVEAT, risk["explanation"])
-                    self.assertIn(DENY_READ, risk["advice"])
-                    self.assertNotIn("Read(**/.env)", risk["advice"])
+                    self.assertNotIn(DENY_READ, risk["advice"])
+                    if project and rule in ("Read(**/.env)", "Read(./**/.env)"):
+                        self.assertNotIn("Read(**/.env)", risk["advice"])
+                    else:
+                        self.assertIn(READ_RULE, risk["advice"])
                     if "sandbox" in settings:
                         self.assertNotIn("`sandbox.enabled`", risk["advice"])
                     else:
@@ -265,7 +268,7 @@ class EnvInstructions(ConfigCase):
         self.assertEqual((run.returncode, run.stderr), (0, ""))
         blocks = section(with_claude_finding_titles(without_rule_links(run.stdout)), "Claude Code findings").split("\n---\n")
         block, = [block for block in blocks if f"Rule `{RULE}`" in block]
-        for words in ("`CLAUDE.md`", "not to read `.env` files", "Read(**/.env)", "sandbox.filesystem.denyRead",
+        for words in ("`CLAUDE.md`", "not to read `.env` files", "Read(**/.env)", "permissions.deny",
                       "I9", "I75", "applies when Claude Code loads this file"):
             self.assertIn(words, block)
         self.assertIn("stay-safe read `CLAUDE.md` " + NOTE, section(run.stdout, SCOPE))
@@ -341,7 +344,7 @@ class EnvInstructions(ConfigCase):
         for deny, allow, message, advice in (
             (True, [f"/opt/{private_allow}"], UNSURE, "has an entry stay-safe can't place"),
             (True, private_allow, UNSURE, "Set `sandbox.filesystem.allowRead` to a list of paths"),
-            (False, None, UNENFORCED, DENY_READ),
+            (False, None, UNENFORCED, READ_RULE),
             (True, None, TOOLS_CAVEAT, None),
         ):
             filesystem = {"denyRead": ["**/.env"]} if deny else {}
@@ -369,3 +372,24 @@ class EnvInstructions(ConfigCase):
                     if allow is not None:
                         self.assertIn("`sandbox.filesystem.denyRead`", explanation)
                         self.assertNotIn(UNENFORCED, explanation)
+
+    # Why: #1717
+    def test_project_read_rule_clears_only_the_enforced_instruction_in_each_format(self):
+        self.write("CLAUDE.md", NEVER)
+        project = {"permissions": {"deny": ["Read(**/.env)", f"Read({MARKER})"]}}
+        for filesystem in ({}, {"allowRead": ["./nested/.env"]}, {"disabled": True}):
+            report, files = self.scan(user((), {**SANDBOX_ON, "filesystem": filesystem}), project)
+            for fmt in ("markdown", "plain", "html", "json", "sarif"):
+                with self.subTest(fmt=fmt, filesystem=filesystem):
+                    text = render(report, fmt, files)
+                    self.assertNotIn(MARKER, text)
+                    if fmt != "plain":
+                        self.assertEqual(RULE in text, bool(filesystem))
+                    if fmt in ("plain", "html", "markdown"):
+                        self.assertEqual(text.count("2.1.341"), 1)
+                        self.assertIn("SSH and AWS credentials", text)
+                        self.assertEqual("Claude may still read" in text, bool(filesystem))
+                    if filesystem:
+                        risk, = self.found(report)
+                        self.assertNotIn("denyRead", risk["advice"])
+                        self.assertIn(next(iter(filesystem)), risk["advice"])

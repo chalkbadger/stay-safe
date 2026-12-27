@@ -239,8 +239,8 @@ class GroupedChangesTests(ConfigCase):
                 subject_steps.append((instruction, subject_links, note))
         self.assertEqual(subject_steps, [
             ("Set `sandbox.enabled` and `sandbox.failIfUnavailable` to `true` and "
-             "`sandbox.allowUnsandboxedCommands` to `false` in `<settings-1>`, and list credential paths such as "
-             "`~/.ssh` in `sandbox.filesystem.denyRead`.", [(reads, reads), (processes, processes)], ""),
+             "`sandbox.allowUnsandboxedCommands` to `false` in `<settings-1>`, and use rules such as "
+             "`Read(~/.ssh/**)` in `permissions.deny`.", [(reads, reads), (processes, processes)], ""),
             ("Add `Bash(git push *)`, `Bash(gh pr create *)`, `Bash(gh pr merge *)`, `Bash(gh release create *)`, `Bash(rm *)` and `Bash(claude plugin*)` "
              "to `permissions.ask` in `<settings-1>`.", [(push, push), (delete, delete), (plugins, plugins)], f" {BASH_NOTE}."),
             ("Add `Edit(~/.claude/CLAUDE.md)` to `permissions.ask` in your user settings.", [(edit, edit)], ""),

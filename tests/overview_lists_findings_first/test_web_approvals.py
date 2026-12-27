@@ -269,7 +269,7 @@ class WebApprovals(OverviewCase):
         repair = section(render(result), "What to change")
         step = repair.splitlines()[0]
         for phrase in ("1. ", "only the sites", "WebFetch", "gh", "#claude-code-finding-1)", "sandbox.enabled",
-                       "sandbox.filesystem.denyRead"):
+                       "permissions.deny"):
             self.assertIn(phrase, step)
         self.assertEqual(repair.count("sandbox.enabled"), 1)
         self.assertEqual(repair.count("#claude-code-finding-1)"), 1)

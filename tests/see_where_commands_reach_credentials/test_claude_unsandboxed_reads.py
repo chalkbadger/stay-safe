@@ -35,8 +35,7 @@ DOCS = "https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef541687
 WINDOWS = ("Claude Code's sandbox runs on macOS, Linux and WSL2, not on native Windows, where "
            "`sandbox.failIfUnavailable` set to `true` stops Claude Code from starting. To get the sandbox, run "
            "Claude Code in WSL2.")
-WHAT = ("Set `sandbox.enabled` to `true`, which also applies your `Read` deny rules to sandboxed commands. List "
-        "credential paths, such as `~/.ssh`, in `sandbox.filesystem.denyRead`. Set "
+WHAT = ("Set `sandbox.enabled` to `true`, and use rules such as `Read(~/.ssh/**)` in `permissions.deny`. Set "
         "`sandbox.allowUnsandboxedCommands` to `false` so Claude can't retry a command outside the sandbox, and "
         "`sandbox.failIfUnavailable` to `true` so Claude Code stops instead of running commands unsandboxed when the "
         "sandbox can't start.")
@@ -94,7 +93,7 @@ class UnsandboxedReads(ConfigCase):
         self.assertIn(f"#claude-code-finding-{number})", change)
         self.assertIn("`sandbox.enabled` and `sandbox.failIfUnavailable` to `true` and "
                       "`sandbox.allowUnsandboxedCommands` to `false`", change)
-        self.assertIn("list credential paths such as `~/.ssh` in `sandbox.filesystem.denyRead`", change)
+        self.assertIn("use rules such as `Read(~/.ssh/**)` in `permissions.deny`", change)
         self.assertIn("With this fix, the sandbox applies `Read` deny rules to commands", block)
         self.assertIn("and Claude Code can't retry outside it or start without it.", block)
         return change
