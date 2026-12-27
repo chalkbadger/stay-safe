@@ -2128,12 +2128,16 @@ Issue: https://github.com/chalkbadger/stay-safe/issues/1484
 Tests: [tests/see_model_shell_calls/](../tests/see_model_shell_calls/)
 
 - I scan Make and npm scripts and see matching Python and Node shell call lines and repairs in terminal, Markdown, JSON and SARIF. <!-- test_sources.py::test_make_and_npm_show_shell_call_lines_and_repairs_in_four_formats -->
+- I see no model warning from an ordinary environment variable or a call that does not use a shell. <!-- test_sources.py::test_ordinary_environment_names_and_non_shell_executors_stay_clear -->
+- My report stays unchanged for oversized, unreadable and excess script references. <!-- test_sources.py::test_large_unreadable_and_excess_sources_leave_the_report_unchanged -->
+- I see the direct shell call inside a Python main guard while its assignment stays within that block. <!-- test_sources.py::test_main_guard_allows_direct_calls_but_bindings_stop_at_a_dedent -->
 - I see shell calls fed by requests identified through a model key or base URL. <!-- test_sources.py::test_request_key_and_base_url_reach_direct_and_assigned_shell_arguments -->
 - I see the shell location when I save a response before extracting its text. <!-- test_sources.py::test_response_objects_supply_text_to_shell_calls -->
 - I see no warning for unrelated calls beside a model request. <!-- test_sources.py::test_unrelated_shell_arguments_and_unrelated_requests_stay_clear -->
 - I replace the argument before the shell call and the warning clears. <!-- test_sources.py::test_replacing_the_argument_breaks_the_flow -->
 - I see no warning from quoted examples or a matching name in another function. <!-- test_sources.py::test_function_boundaries_and_quoted_examples_stay_clear -->
 - I can check a directly named script while unreferenced source stays unopened. <!-- test_sources.py::test_reader_opens_only_direct_literal_project_sources -->
+- I see no script inheritance note without a shell finding and an unscrubbed model key. <!-- test_sources.py::test_credential_note_requires_a_finding_and_unscrubbed_model_key -->
 - With an OpenAI key in Claude Code settings, I see one warning about the script inheriting credentials without seeing the value. <!-- test_sources.py::test_configured_key_context_names_environment_access_once_without_values -->
 
 ## [see_project_launches_with_checks_off] I see where project scripts request agent launches with checks off.

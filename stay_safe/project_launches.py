@@ -752,6 +752,7 @@ def unambiguous_makefile(root, scanned):
 
 def project_launches(root, prefix, read, references=None, sources=None):
     sources = sources or Inventory()
+    read_script = read
     read = sources.reader(read)
     entries, gaps = [], []
     own_references = references is None
@@ -788,7 +789,7 @@ def project_launches(root, prefix, read, references=None, sources=None):
             commands = recipe_lines(text, recipe_gaps, ambiguous)
         found = []
         for position, command, runner in commands:
-            if script := source_name(command):
+            if len(scripts_to_check) < 32 and (script := source_name(command)):
                 scripts_to_check[script] = None
             origin = launch_location(path, position, scripts)
             for matches, reference, _ in scan_command(command):
@@ -799,19 +800,13 @@ def project_launches(root, prefix, read, references=None, sources=None):
                     references.runner_origins.setdefault(runner, set()).add(origin)
         entries.extend(launch_entries(f"project-{name}", path, found, scripts=scripts))
         gaps.extend(PROJECT_UNREAD.format(path, reason) for reason in recipe_gaps)
-    for index, script in enumerate(scripts_to_check):
-        if index == 32:
-            gaps.append(PROJECT_UNREAD.format("model shell calls", "Only the first 32 script references were checked."))
-            break
-        text = read(script, root)
-        if isinstance(text, FileNotFoundError):
-            continue
-        if isinstance(text, Exception):
-            gaps.append(PROJECT_UNREAD.format(prefix + script, UNREAD_FILE))
-        elif len(text) > 32768:
-            gaps.append(PROJECT_UNREAD.format(prefix + script, "The script exceeds 32,768 characters."))
-        else:
-            entries.extend(model_entries(prefix + script, text))
+    for script in scripts_to_check:
+        text = read_script(script, root)
+        if isinstance(text, str) and len(text) <= 32768:
+            matches = list(model_entries(prefix + script, text))
+            if matches:
+                sources.add(sources.numbered("Project script"))
+                entries.extend(matches)
     for target in ambiguous:
         references.runner_origins.pop(target, None)
     editor_and_hook_launches(root, prefix, read, entries, gaps, references, sources)

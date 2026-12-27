@@ -220,7 +220,7 @@ UNREVIEWED_PROGRAM = Rule("unreviewed_program_instruction",
                           ("injection-c1edfa",))
 
 
-MODEL_SHELL = Rule("model_response_shell", "A shell call takes a model response", ("monitor-1b7b58",),
+MODEL_SHELL = Rule("model_response_shell", "A shell call takes a model response.", ("monitor-1b7b58",),
                    "Remove the shell call.")
 
 

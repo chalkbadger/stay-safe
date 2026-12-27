@@ -1,6 +1,4 @@
-import ast
 import re
-import warnings
 
 from .rules import MODEL_SHELL
 
@@ -26,70 +24,36 @@ def source_name(command):
     return "/".join(part for part in path.split("/") if part not in ("", "."))
 
 
-def attribute(expr, module, field):
-    return (isinstance(expr, ast.Attribute) and expr.attr == field
-            and isinstance(expr.value, ast.Name) and expr.value.id == module)
-
-
-def literal(expr):
-    if isinstance(expr, ast.Constant) and isinstance(expr.value, str):
-        return expr.value
-    return ""
+PY_STRING = r"""(?:"[^"\\]*"|'[^'\\]*')"""
+LOOKUP = rf"os\.(?:environ\[\s*{PY_STRING}\s*\]|getenv\(\s*{PY_STRING}\s*\))"
+POST = re.compile(rf"requests\.post\(\s*({PY_STRING}|{LOOKUP}|[A-Za-z_]\w*)"
+                  rf"(?:\s*,\s*headers\s*=\s*\{{\s*({PY_STRING})\s*:\s*({LOOKUP})\s*\}})?\s*\)")
+PY_ASSIGN = re.compile(r"([A-Za-z_]\w*)\s*=\s*(.+)")
+SYSTEM = re.compile(r"os\.system\((.+)\)")
+RUN = re.compile(r"subprocess\.run\((.+),\s*shell\s*=\s*True\s*\)")
+PY_COMMENT = re.compile(r"""'[^']*'|"[^"]*"|#.*""")
 
 
 def environment(expr, names):
-    if isinstance(expr, ast.Subscript) and attribute(expr.value, "os", "environ"):
-        return literal(expr.slice) in names
-    return (isinstance(expr, ast.Call) and attribute(expr.func, "os", "getenv")
-            and len(expr.args) == 1 and literal(expr.args[0]) in names)
+    return expr.startswith("os.") and re.search(PY_STRING, expr)[0][1:-1] in names
 
 
 def model_request(expr):
-    if not isinstance(expr, ast.Call) or not attribute(expr.func, "requests", "post") or not expr.args:
+    match = POST.fullmatch(expr)
+    if not match:
         return False
-    url = expr.args[0]
-    if MODEL_URL.fullmatch(literal(url)) or environment(url, BASES):
+    url, header, value = match.groups()
+    if (url.startswith(("'", '"')) and MODEL_URL.fullmatch(url[1:-1])) or environment(url, BASES):
         return True
-    for option in expr.keywords:
-        if option.arg == "headers" and isinstance(option.value, ast.Dict):
-            for name, value in zip(option.value.keys, option.value.values):
-                if literal(name).lower() in ("x-api-key", "authorization") and environment(value, KEYS):
-                    return True
-    return False
+    return (header and header[1:-1].lower() in ("x-api-key", "authorization")
+            and environment(value, KEYS))
 
 
 def response_text(expr, bindings):
-    if isinstance(expr, ast.Name):
-        return bindings.get(expr.id) == "text"
-    if isinstance(expr, ast.Attribute) and expr.attr == "text":
-        value = expr.value
-        return model_request(value) or (isinstance(value, ast.Name) and bindings.get(value.id) == "response")
-    return False
-
-
-def python_calls(statements):
-    bindings = {}
-    for statement in statements:
-        if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            yield from python_calls(statement.body)
-        if isinstance(statement, ast.Assign) and len(statement.targets) == 1 and isinstance(statement.targets[0], ast.Name):
-            name = statement.targets[0].id
-            if response_text(statement.value, bindings):
-                bindings[name] = "text"
-            elif model_request(statement.value):
-                bindings[name] = "response"
-            else:
-                bindings.clear()
-            continue
-        if isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Call):
-            call = statement.value
-            if call.args and response_text(call.args[0], bindings):
-                shell = any(arg.arg == "shell" and isinstance(arg.value, ast.Constant)
-                            and arg.value.value is True for arg in call.keywords)
-                if attribute(call.func, "os", "system") or (attribute(call.func, "subprocess", "run") and shell):
-                    yield call.lineno
-                    continue
-        bindings.clear()
+    if expr.endswith(".text"):
+        value = expr[:-5]
+        return model_request(value) or bindings.get(value) == "response"
+    return bindings.get(expr) == "text"
 
 
 IDENTIFIER = r"[A-Za-z_$][\w$]*"
@@ -112,47 +76,49 @@ def node_text(expr, bindings):
     return match and (fetch(match[1] or "") or bindings.get(match[2]) == "response")
 
 
-def node_calls(text):
-    if any(token in text for token in ("/*", "`", "\\\n")):
+def shell_calls(text, python):
+    if python:
+        excluded = ("'" * 3, '"' * 3)
+        comment, assignments, request, argument = PY_COMMENT, PY_ASSIGN, model_request, response_text
+    else:
+        excluded = ("/*", "`")
+        comment, assignments, request, argument = COMMENT, ASSIGN, fetch, node_text
+    if any(token in text for token in (*excluded, "\\\n")):
         return
     bindings = {}
+    indent = ""
     for number, line in enumerate(text.split("\n"), 1):
-        for token in COMMENT.finditer(line):
-            if token[0].startswith("//"):
+        for token in comment.finditer(line):
+            if token[0].startswith(("#", "//")):
                 line = line[:token.start()]
                 break
-        line = line.strip().removesuffix(";").strip()
-        if not line:
+        if not line.strip():
             continue
-        if assignment := ASSIGN.fullmatch(line):
+        margin = line[:len(line) - len(line.lstrip())]
+        if python and margin != indent:
+            bindings.clear()
+            indent = margin
+        line = line.strip().removesuffix(";").strip()
+        if assignment := assignments.fullmatch(line):
             name, value = assignment.groups()
-            if node_text(value, bindings):
+            if argument(value, bindings):
                 bindings[name] = "text"
                 continue
-            if fetch(value):
+            if request(value):
                 bindings[name] = "response"
                 continue
-        if call := EXEC.fullmatch(line):
-            if node_text(call[1].strip(), bindings):
-                yield number
-                continue
+        call = (SYSTEM.fullmatch(line) or RUN.fullmatch(line)) if python else EXEC.fullmatch(line)
+        if call and argument(call[1].strip(), bindings):
+            yield number
+            continue
         bindings.clear()
 
 
 def model_entries(path, text):
     text = text.replace("\r\n", "\n").replace("\r", "\n")
-    if path.endswith(".py"):
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
-            try:
-                statements = ast.parse(text).body
-            except (SyntaxError, ValueError, RecursionError, OverflowError):
-                return
-        calls = python_calls(statements)
-    else:
-        calls = node_calls(text)
+    calls = shell_calls(text, path.endswith(".py"))
     source = f"project-{path}"
-    for line in dict.fromkeys(calls):
+    for line in calls:
         where = f"Line {line} of `{path}`"
         yield {"id": f"{source}:shell-{line}", "source": source, "name": "shell call", "kind": "project launch",
                "observations": [where], "facts": {MODEL_SHELL.id: True}}

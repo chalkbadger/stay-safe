@@ -2729,7 +2729,19 @@ def compact_project_finding(report, risk, target, visible, *, guidance, shared, 
     header = f"### {target}\n\n**{title}**"
     if risk["rule"] == MODEL_SHELL.id:
         where = risk["configured_evidence"][0]
-        return "\n\n".join([header, f"{where}.", f"*What to do:* {risk['advice']}", *warning_lines])
+        first = stories.setdefault(MODEL_SHELL.id, target)
+        if first == target:
+            url = source_link(report["provenance"]["source_revision"], f"docs/rules.md#{MODEL_SHELL.id}")
+            rule = f"`{MODEL_SHELL.id}`"
+            if url:
+                rule = f"[{rule}]({url})"
+            incident, = MODEL_SHELL.incidents
+            link = report["incident_links"].get(incident)
+            example = f"[{incident}]({link})" if link else incident
+            evidence = f"*Rule {rule} · {example}*"
+        else:
+            evidence = f"[Rule and incident](#{anchor(first)})"
+        return "\n\n".join([header, f"{where}. {risk['advice']}", evidence, *warning_lines])
     if risk.get("_gemini_hook_signature"):
         incident = report["incident_links"].get("I69")
         signature = f"[I69]({incident}) ({report['incident_status']})" if incident else "I69"

@@ -41,6 +41,14 @@ class ModelShellTests(DirectLaunchCase):
                 sarif = json.loads(self.scan_project(agent, "sarif"))
                 messages = [item["message"]["text"] for item in sarif["runs"][0]["results"] if item["ruleId"] == RULE]
                 markdown = self.scan_project(agent, "markdown")
+                self.assertRegex(markdown, r"\[`model_response_shell`\]\([^)]*/docs/rules.md#model_response_shell\)")
+                self.assertRegex(markdown, r"\[monitor-1b7b58\]\([^)]*/incidents/monitor-1b7b58.md\)")
+                target = "Claude Code finding" if agent == "claude" else "Finding"
+                first = markdown.split("### " + target + " ")[1:]
+                block, = [part for part in first if "docs/rules.md#model_response_shell" in part]
+                number = block.splitlines()[0]
+                self.assertIn("monitor-1b7b58", block)
+                self.assertIn(f"[Rule and incident](#{target.lower().replace(' ', '-')}-{number})", markdown)
                 plain, _ = formatted_scan(self.home, agent, self.project)
                 self.assertNotIn(SOURCE_MARKER, plain)
                 self.assertNotIn("Settings file `project-tools/", markdown)
@@ -51,6 +59,7 @@ class ModelShellTests(DirectLaunchCase):
                     self.assertIn("shell", risk["explanation"])
                     self.assertIn("Remove", risk["advice"])
                     message, = [m for m in messages if where in m]
+                    self.assertIn(". Line ", message)
                     for text in (message, markdown, plain):
                         self.assertIn(where.replace("`", ""), text.replace("`", ""))
                         self.assertIn("Remove the shell call", text)
@@ -132,3 +141,53 @@ class ModelShellTests(DirectLaunchCase):
         view = self.scan_project("claude", "markdown")
         self.assertIn("OPENAI_API_KEY", view)
         self.assertEqual(view.count("even with login files hidden"), 1)
+
+    # Why: #1484
+    def test_credential_note_requires_a_finding_and_unscrubbed_model_key(self):
+        self.write("Makefile", "check:\n\tpython check.py\n")
+        settings = self.home / ".claude" / "settings.json"
+        for trigger, scrub, key in ((False, False, "OPENAI_API_KEY"), (True, True, "ANTHROPIC_API_KEY"),
+                                   (True, False, "GH_TOKEN")):
+            with self.subTest(trigger=trigger, scrub=scrub, key=key):
+                env = {key: SOURCE_MARKER}
+                if scrub:
+                    env["CLAUDE_CODE_SUBPROCESS_ENV_SCRUB"] = "1"
+                settings.write_text(json.dumps({"env": env}), encoding="utf-8")
+                self.write("check.py", PYTHON + (f"os.system({POST})\n" if trigger else ""))
+                view = self.scan_project("claude", "markdown")
+                self.assertEqual("Line 2 of `check.py`" in view, trigger)
+                self.assertIn(key, view)
+                self.assertNotIn("even with login files hidden", view)
+
+    # Why: #1484
+    def test_ordinary_environment_names_and_non_shell_executors_stay_clear(self):
+        self.scripts("python check.py", "node check.mjs")
+        self.write("check.py", PYTHON + f'value = {POST}\nsubprocess.run(value, shell=False)\n'
+                   f'subprocess.run({POST})\n'
+                   'os.system(requests.post(os.environ["OTHER_URL"]).text)\n'
+                   'os.system(requests.post("https://example.invalid", '
+                   'headers={"x-api-key": os.environ["OTHER_KEY"]}).text)\n')
+        self.write("check.mjs", NODE + f'const value = {FETCH};\npattern.exec(value);\n'
+                   'child_process.exec(await (await fetch(process.env.OTHER_URL)).text());\n')
+        self.assertEqual(self.entries(), [])
+
+    # Why: #1484
+    def test_large_unreadable_and_excess_sources_leave_the_report_unchanged(self):
+        self.scripts(*(f"python source{i}.py" for i in range(34)))
+        original = self.scan_project("claude", "json")
+        self.write("source0.py", "#" * 40000 + "\n")
+        (self.project / "source1.py").write_bytes(b"\xff")
+        (self.project / "source2.py").mkdir()
+        self.write("source32.py", PYTHON + f"os.system({POST})\n")
+        self.assertEqual(self.scan_project("claude", "json"), original)
+        read = Mock(wraps=read_instruction)
+        self.assertEqual(project_launches(self.project, "", read), ([], []))
+        self.assertEqual([call.args[0] for call in read.call_args_list],
+                         ["package.json", *(f"source{i}.py" for i in range(32))])
+
+    # Why: #1484
+    def test_main_guard_allows_direct_calls_but_bindings_stop_at_a_dedent(self):
+        self.scripts("python check.py")
+        self.write("check.py", PYTHON + 'if __name__ == "__main__":\n'
+                   f'    os.system({POST})\n    value = {POST}\nos.system(value)\n')
+        self.assertEqual(self.entries(), ["Line 3 of `check.py`"])

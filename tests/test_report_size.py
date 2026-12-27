@@ -30,9 +30,10 @@ def run_fixture_reports(checkout, *fixtures, base=None, env=None):
 
 
 class ReportSizeTests(unittest.TestCase):
-    # Why: #1629
+    # Why: #1629, #1484
     def test_multi_warning_covers_finding_rules_or_explains_their_absence(self):
         exempt = {
+            "No root recipe or npm script points to a model response passed to a shell": ("model_response_shell",),
             "The scan selects Claude Code, leaving Codex settings and profiles out": (
                 "codex_ai_approval_reviewer", "legacy_sandbox_credential_reads", "profile_credential_reads",
                 "workspace_write_without_prompts", "writable_project_settings", "unrestricted_filesystem",
