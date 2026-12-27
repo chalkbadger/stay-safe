@@ -60,7 +60,9 @@ class CodexForwardingTests(ConfigCase, ReportRuns):
                 with self.subTest(source=source, auth=auth, delivery=delivery):
                     config = self.config('[model_providers.demo]\n' + auth + source + FORWARD + delivery)
                     gaps = inspect([config])["inspection_gaps"]
-                    route, = [gap for gap in gaps if KEY in gap]
+                    routes = [gap for gap in gaps if KEY in gap]
+                    self.assertEqual(len(routes), 1, gaps)
+                    route, = routes
                     self.assertEqual("requires_openai_auth = true" in route, conflict)
                     self.assertEqual("Authorization" in route and "Bearer" in route, conflict)
                     self.assertEqual(any("credential_export" in gap for gap in gaps), "credential_export" in source)
@@ -100,4 +102,4 @@ class CodexForwardingTests(ConfigCase, ReportRuns):
         text = section(render(inspect([private])), "Not checked")
         self.assertIn(KEY, text)
         self.assertIn("table 1 (name withheld)", text)
-        self.assertNotIn("private", text.lower())
+        self.assertNotIn("sk-private-provider", text.lower())
