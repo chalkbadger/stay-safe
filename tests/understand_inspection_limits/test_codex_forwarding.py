@@ -1,7 +1,7 @@
 import json
 
 from stay_safe.report import inspect, render
-from tests.support import ConfigCase, ReportRuns, agent_home, run_home, section
+from tests.support import ConfigCase, ReportRuns, agent_home, closing_line, run_home, section
 
 
 PROVIDER = ('approval_policy = "on-request"\nsandbox_mode = "read-only"\nmodel_provider = "demo"\n'
@@ -77,7 +77,8 @@ class CodexForwardingTests(ConfigCase, ReportRuns):
         second = self.config(PROVIDER + OAUTH + '[model_providers.demo.gateway_oauth.openai_delivery]\n'
                              'kind = "header"\nname = "Private-Forward"\n', "work.config.toml")
         run = self.run_cli("--config", str(first), f"--config={second}", "--format", "json")
-        self.assertEqual((run.returncode, run.stderr), (2, ""))
+        self.assertEqual(run.returncode, 2)
+        self.assertEqual(run.stderr, closing_line(run.stdout))
         gaps = json.loads(run.stdout)["inspection_gaps"]
         self.assertEqual([(gap.split(":")[0], "requires_openai_auth" in gap) for gap in gaps if KEY in gap],
                          [("config-1", False), ("config-2", True)])
@@ -86,7 +87,8 @@ class CodexForwardingTests(ConfigCase, ReportRuns):
     def test_discovery_puts_one_route_in_the_combined_codex_gaps(self):
         home = agent_home(self.root, codex=PROVIDER + AUTH + OAUTH + FORWARD, claude="{}")
         run = run_home(home, "--format", "markdown")
-        self.assertEqual((run.returncode, run.stderr), (2, ""))
+        self.assertEqual(run.returncode, 2)
+        self.assertEqual(run.stderr, closing_line(run.stdout))
         codex, claude = run.stdout.split("# Claude Code configuration diagnostic")
         self.assertIn(KEY, section(codex, "Not checked"))
         self.assertEqual(codex.count(KEY), 1)

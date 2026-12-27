@@ -125,3 +125,23 @@ class CombinedSummaryTests(OverviewCase):
         self.assertNotEqual(titles[0], titles[-1])
         self.assertTrue(opening.splitlines()[1].endswith(titles[0]))
         self.assertNotIn(titles[-1], opening)
+
+    # Why: #1647
+    def test_combined_launch_guidance_links_to_the_shared_repairs_and_evidence(self):
+        home = agent_home(self.root, codex=QUIET, claude="{}")
+        project = home / "project"
+        package = project / "node_modules/demo"
+        package.mkdir(parents=True)
+        (package / "package.json").write_text('{"scripts":{"postinstall":"claude --dangerously-skip-permissions"}}')
+        (project / "Makefile").write_text("check:\n\tclaude --dangerously-skip-permissions\n\tcodex --yolo\n")
+        run = run_home(home, "--format", "markdown", cwd=project)
+        codex, claude = run.stdout.split("# Claude Code configuration diagnostic")
+        self.assertIn("### Finding 1\n", codex)
+        first = codex.split("### Finding 1\n")[1].split("### Finding 2")[0]
+        for text in ("monitor-1b7b58", "Remove the listed options and rescan.", "node_modules/demo/package.json"):
+            self.assertIn(text, first)
+            self.assertNotIn(text, claude)
+        self.assertIn("[Codex finding 1](#finding-1)", claude)
+        for body in (codex, claude):
+            self.assertIn("Line 2 of `Makefile`", body)
+            self.assertIn("Line 3 of `Makefile`", body)
