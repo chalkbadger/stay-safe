@@ -433,6 +433,15 @@ the configured sandbox and leaves web search, MCP servers, apps and runtime over
 - A file can mark a project `trust_level = "untrusted"` under `[projects."<path>"]`. A source-level report on codex-cli 0.167.0, [openai/codex#68473](https://github.com/openai/codex/issues/68473), says Codex then skips the project's `config.toml` and `AGENTS.md` but still loads its `.codex/skills` and `.agents/skills` into the developer instructions (reported, not verified).
 - See [report guidance for projects marked untrusted](../contracts/claims.md#codex-projects-marked-untrusted). The project skill scan checks [literal launch instructions and script references](../contracts/claims.md#see_project_launches_with_checks_off-i-see-where-project-scripts-request-agent-launches-with-checks-off).
 
+## Codex hooks that request workspace roots
+
+For [#1648](https://github.com/chalkbadger/stay-safe/issues/1648), [handler discovery](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/hooks/src/engine/discovery.rs#L1014-L1025)
+reads `includeWorkspaceRoots` on command and MCP tool hooks. On `PreToolUse`, `PostToolUse`, `Stop` and `SubagentStop`,
+`true` requests workspace roots in the [event input](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/hooks/src/engine/mod.rs#L183-L211).
+The list can be empty. The [MCP runner](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/hooks/src/engine/mcp_runner.rs#L37-L56) expands the tool's argument template
+against that input. The [report](../contracts/claims.md#codex-hooks-that-request-workspace-roots) identifies the configured
+request by group and hook number without inferring session paths or whether the hook runs.
+
 ## Codex hooks that fail
 
 Checked against openai/codex at `93fa3c4db59f6e85703253ce68cd54c8fac4f958` for [#707](https://github.com/chalkbadger/stay-safe/issues/707).

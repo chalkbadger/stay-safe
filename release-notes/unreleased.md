@@ -1,5 +1,7 @@
 # Unreleased
 
+- Codex reports show which hooks request workspace roots in their event input and how to turn that request off. Malformed `includeWorkspaceRoots` values appear under Not checked.
+
 - Codex reports now point you to `usage_url` on the custom provider selected in the same file so you can check the usage destination privately.
 
 - Markdown finding totals now include warnings shown inside MCP server details.
