@@ -134,25 +134,28 @@ def message(rules, hooks, classify):
     names = ", ".join(f"`{rule}`" for rule in rules)
     shell = any(rule in SHELL for rule in rules)
     fetch = any(rule in FETCH for rule in rules)
-    condition = "this approval applies" if len(rules) == 1 else "any of these approvals applies"
-    text = f"When {condition}, your settings allow Claude to read web pages and send project data without asking via {names}."
+    text = f"With {names} in effect, your settings allow Claude to read pages and send files without asking."
     if FETCH[0] in rules:
         text += " This includes a WebFetch allow rule for every web address."
-    if shell and (classify or any(SHELL.get(rule) == "*" for rule in rules)):
-        text += " Shell approvals apply outside auto mode." if classify else " Blanket Bash approvals apply outside auto mode."
+    blanket = any(SHELL.get(rule) == "*" for rule in rules)
+    if blanket:
+        text += " Blanket rules make every Bash command eligible to run without asking outside auto mode."
+    if shell and classify and (not blanket or any(SHELL.get(rule) not in (None, "*") for rule in rules)):
+        text += " Shell approvals apply outside auto mode."
     if hooks:
-        text += " A PreToolUse hook might stop this. Stay Safe can't tell."
+        text += " A hook might stop this. Stay Safe can't tell."
     if FETCH[1] in rules:
         text += " The domain wildcard (v2.1.172+) can also allow every sandbox host from v2.1.186."
     advice = []
     if shell:
-        text += " Sandbox and network checks may still block commands."
-        action = "Remove this rule" if len(rules) == 1 else "Remove the Bash approvals"
-        advice.append("In user settings (WSL2 on Windows), set `sandbox.enabled`, `sandbox.failIfUnavailable` and "
+        text += " Sandbox limits apply."
+        action = ("Remove this rule and allow only the commands you run often, for example `Bash(npm run test *)`."
+                  if blanket else "Remove broad Bash approvals if you allow sites.")
+        advice.append("In user settings, set `sandbox.enabled`, `sandbox.failIfUnavailable` and "
                       "`sandbox.network.strictAllowlist` to `true`, `sandbox.allowUnsandboxedCommands` to `false`. "
                       "Clear `sandbox.excludedCommands`, `sandbox.network.allowedDomains` and WebFetch domain grants. "
-                      f"{action} if you keep allowed sites. Those sites could still receive data. Check project and managed overrides.")
+                      f"Commands could reach allowed sites. {action}")
     if fetch:
-        advice.append("Remove these WebFetch approvals. WebFetch runs outside the Bash sandbox.")
-    advice.append("Check your other rules for overlapping allowances.")
+        advice.append("Remove broad WebFetch approvals. WebFetch runs outside the Bash sandbox.")
+    advice.append("Check your other rules for overlapping allowances." if blanket else "Check other rules too.")
     return text, " ".join(advice)

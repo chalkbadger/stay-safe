@@ -176,3 +176,36 @@ class WebApprovals(OverviewCase):
         self.assertIn("outside auto mode", first["explanation"])
         self.assertIn("Bash(curl:*)", first["explanation"])
         self.assertNotIn("gh api", first["explanation"])
+
+    # Why: #1700
+    def test_only_local_scan_trusts_the_required_shell_sandbox(self):
+        path = self.config(json.dumps(dict(settings("Bash(curl *)"), sandbox=LOCK)), "settings.json")
+        local = render(claude_report.inspect([path], hosted=False))
+        self.assertNotIn(TITLE, local)
+        self.assertIn("settings-1:permissions.allow.1", local)
+        for options in ({"hosted": True}, {"cloud": True}):
+            with self.subTest(options=options):
+                hosted = render(claude_report.inspect([path], **options))
+                self.assertIn(f"1. [{TITLE}](#claude-code-finding-1)", hosted)
+                self.assertIn("Bash(curl *)", hosted)
+
+    # Why: #1700
+    def test_first_finding_keeps_the_approval_edit_check_and_blanket_scope(self):
+        for rule in ("Bash", "Bash(*)", "Bash(curl *)", "WebFetch", "WebFetch(domain:*)", "Bash(make *)"):
+            with self.subTest(rule=rule):
+                report = self.scan(settings(rule))
+                first = section(render(report), "Claude Code findings").split("### Claude Code finding 2")[0]
+                self.assertIn("rule 1 of `permissions.allow`", first)
+                self.assertIn("or ask Claude Code:", first)
+                self.assertIn("remove it", first)
+                self.assertIn("show only what you change", first)
+                self.assertIn("*Check:* Look at `permissions.allow`", first)
+                if rule in ("Bash", "Bash(*)"):
+                    for text in (first, render(report, "json"), render(report, "sarif")):
+                        self.assertIn("every Bash command", text)
+                        self.assertIn("without asking", text)
+                        self.assertIn("outside auto mode", text)
+                        self.assertIn("allow only the commands you run often", text)
+                    control = render(self.scan(dict(settings(rule), sandbox=LOCK)))
+                    self.assertIn("Any Bash command can run without asking", control)
+                    self.assertNotIn(TITLE, control)

@@ -5,8 +5,9 @@ from tests.support import ConfigCase, ReportRuns, agent_home, items, run_home, s
 
 BROAD = "Any Bash command can run without asking when allow rule 1 applies."
 WEB = "A web page could get Claude to share your project files."
-ALLOW_REASON = ("When this approval applies, your settings allow Claude to read web pages and send project data without asking via `Bash(*)`. "
-                "Blanket Bash approvals apply outside auto mode. Sandbox and network checks may still block commands.")
+ALLOW_REASON = ("With `Bash(*)` in effect, your settings allow Claude to read pages and send files without asking. "
+                "Blanket rules make every Bash command eligible to run without asking outside auto mode. "
+                "Sandbox limits apply.")
 BLOCK_REASON = ("Claude Code checks deny rules before allow rules, so this allow rule has no effect while "
                 "rule 1 of `permissions.deny` in this file stays.")
 BYPASS_CONDITION = " This file selects bypassPermissions."
@@ -95,6 +96,8 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
                 self.assertIn(f"1. [{WEB}](#claude-code-finding-1)", md)
                 self.assertIn(f"### Claude Code finding 1\n\n**{WEB}**", md)
                 self.assertIn(note, section(md, "Claude Code findings"))
+                self.assertIn("every Bash command eligible to run without asking outside auto mode", md)
+                self.assertIn("allow only the commands you run often", md)
 
     # Why: #387, #1345, #1506
     def test_scoped_rules_do_not_promise_that_other_calls_are_allowed(self):

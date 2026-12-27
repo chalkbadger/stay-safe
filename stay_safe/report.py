@@ -2948,7 +2948,7 @@ def finding_evidence(report, risk, kind, how, stories, target, compact, launch, 
             reference = f"[Rule]({url})" if url else f"Rule {label}"
             return f"{how} {status} {reference}.", ""
         evidence = f"*How it has gone wrong:* {how} {status}"
-        if risk.get("_web_evidence"):
+        if risk.get("_web_evidence") or "_web_group" in risk:
             evidence = f"*Related examples:* {status}" if first == target else how
     else:
         evidence = ""

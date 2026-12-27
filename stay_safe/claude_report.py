@@ -46,7 +46,7 @@ from .claude_report_finding_text import (
     blocked_allowance, blocked_elsewhere, COLON_EDIT, COMMAND_MESSAGES, competing_rule_note, DATABASE_INSTRUCTION,
     deny_headline, finding_sentences, heading_id, PUSH_SETTINGS_DETAIL, READS, scope, SCOPED_DENY, WHAT, WHY, WINDOWS_SANDBOX,
 )
-from .claude_report_findings import finding, headline, helper_words, sandbox_mode_change
+from .claude_report_findings import approval_edit, finding, headline, helper_words, sandbox_mode_change
 from .claude_report_hooks import (
     effect_entries, from_branch, goal_loop_hooks, hook_coverage, hook_conditions, hook_finding_text,
     HOOK_FAILURE_RELEASE, keeps_working, LOCAL_FAILURE_CONTEXT, recommends_failure_block, SELECTED_WORM_GAP,
@@ -1431,10 +1431,14 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
         evidence, footer = finding_evidence(report, risk, kind, how, stories, target,
                                            number in compact_launches, separate and risk["rule"] == PROJECT_LAUNCH.id, observation)
         if "_web_group" in risk:
-            location = files.get(source, source)
+            position = name.rsplit(".", 1)[-1]
             if report.get("_source_scopes", {}).get(source) == "managed":
                 location = next(row["configured_in"] for row in report["catalog"] if row["id"] == risk["entry"])
-            footer = f"*Change it:* rule {name.rsplit('.', 1)[-1]} of `permissions.allow` in `{location}`.\n\n{footer}"
+                footer = (f"*Change it:* Ask your administrator to remove rule {position} of `permissions.allow` "
+                          f"in `{location}`.\n\n*Check:* Confirm the change with your administrator.\n\n{footer}")
+            else:
+                change, check = approval_edit(position, path)
+                footer = f"{change}\n\n{check}\n\n{footer}"
         if number > len(risks):
             option, _, explanation = lead.partition(". ")
             if explanation in explanations:

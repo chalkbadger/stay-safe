@@ -52,7 +52,7 @@ class ClaudeAdviceTests(ConfigCase):
                         self.assertIn(f"To stop using {command}, remove `{name}` from `{path}`.", block)
                 self.assertNotIn("private-", run.stdout)
 
-    # Why: #163, #1287, #1346, #1384
+    # Why: #163, #1287, #1346, #1384, #1700
     def test_bypass_off_sandbox_and_bash_webfetch_allow_rules_show_changes_locations_and_checks(self):
         home = agent_home(self.root, claude=SETTINGS)
         run = run_home(home, "--agent", "claude")
@@ -72,6 +72,13 @@ class ClaudeAdviceTests(ConfigCase):
         self.assertEqual(len(found), 6)
         self.assertIn("sandbox.network.strictAllowlist", steps[0][0])
         self.assertIn("rule 1 of `permissions.allow` in `~/.claude/settings.json`", steps[0][1])
+        self.assertIn("every Bash command", found[0])
+        self.assertIn("Remove this rule and allow only the commands you run often", steps[0][0])
+        self.assertIn("Check your other rules for overlapping allowances.", steps[0][0])
+        self.assertEqual(steps[0][1:], [
+            '*Change it:* rule 1 of `permissions.allow` in `~/.claude/settings.json`, or ask Claude Code: "Show me '
+            'rule 1 of `permissions.allow` in `~/.claude/settings.json` and remove it; show only what you change."',
+            "*Check:* Look at `permissions.allow` in `~/.claude/settings.json`."])
         self.assertEqual(steps[1:], [
             ["*What to do:* Set `permissions.defaultMode` to `default` to stop requesting bypass in this file. "
              "Review any separate allow rules for actions you want to approve yourself.",

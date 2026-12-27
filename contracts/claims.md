@@ -264,7 +264,7 @@ Tests: [test_web_approvals.py](../tests/overview_lists_findings_first/test_web_a
 - I see its title on the combined report's Claude Code line. <!-- test_web_approvals.py::test_broad_approvals_lead_in_each_format_and_name_the_rule -->
 - I find the covered rule's position in the web warning, outside the remaining saved approvals. <!-- test_web_approvals.py::test_broad_approvals_lead_in_each_format_and_name_the_rule -->
 - I see that blanket Bash approvals apply outside auto mode. <!-- test_web_approvals.py::test_broad_approvals_lead_in_each_format_and_name_the_rule -->
-- I get no web warning for a fixed address, an unsupported spelling or a covered ask or deny override. <!-- test_web_approvals.py::test_bounded_and_overridden_rules_stay_out -->
+- I get no web warning for a fixed address or a matching ask or deny rule. <!-- test_web_approvals.py::test_bounded_and_overridden_rules_stay_out -->
 - I see the shell warning clear after requiring a working sandbox with strict, empty network permissions and no retries or exclusions. <!-- test_web_approvals.py::test_shell_repair_closes_only_restricted_commands_and_names_remaining_approvals -->
 - I see the other broad approvals that could still work with allowed sites or outside the sandbox. <!-- test_web_approvals.py::test_shell_repair_closes_only_restricted_commands_and_names_remaining_approvals -->
 - With strict network limits I see the shell approval return for the WebFetch domain wildcard but stay out for bare WebFetch. <!-- test_web_approvals.py::test_domain_wildcard_also_opens_shell_access_and_hooks_may_intervene -->
@@ -276,6 +276,9 @@ Tests: [test_web_approvals.py](../tests/overview_lists_findings_first/test_web_a
 - I see a domain grant affect shell access even with WebFetch blocked. <!-- test_web_approvals.py::test_shell_uses_domain_grants_even_with_fetch_blocked_and_checks_proxy_and_denied_hosts -->
 - With a custom network proxy I still see the warning despite a sandbox domain denial. <!-- test_web_approvals.py::test_shell_uses_domain_grants_even_with_fetch_blocked_and_checks_proxy_and_denied_hosts -->
 - With shell classification enabled I see the remaining shell approval qualified for auto mode. <!-- test_web_approvals.py::test_shell_classifier_qualification_and_mixed_blocked_rules -->
+- With the same required sandbox, I see the shell warning in hosted and cloud scans but not locally. <!-- test_web_approvals.py::test_only_local_scan_trusts_the_required_shell_sandbox -->
+- I can check the approval and ask Claude Code to remove it from the first finding. <!-- test_web_approvals.py::test_first_finding_keeps_the_approval_edit_check_and_blanket_scope -->
+- With a blanket approval I see which Bash commands qualify and how to narrow the rule. <!-- test_web_approvals.py::test_first_finding_keeps_the_approval_edit_check_and_blanket_scope -->
 
 ### Claude Code saved approvals
 Tests: [test_saved_approvals.py](../tests/overview_lists_findings_first/test_saved_approvals.py)
