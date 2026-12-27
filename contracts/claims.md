@@ -31,6 +31,7 @@
 - [Find model responses passed to a shell](#see_model_shell_calls-i-see-where-project-scripts-pass-model-responses-to-a-shell)
 - [Find project scripts that request agent launches with checks off](#see_project_launches_with_checks_off-i-see-where-project-scripts-request-agent-launches-with-checks-off)
 - [See what your sandbox actually stops](#see_what_the_sandbox_stops-i-see-what-my-sandbox-actually-stops)
+- [Block a warned MCP server in Claude Code](#block_warned_servers-i-can-confirm-a-block-for-a-claude-code-server-that-matches-an-open-warning)
 - [Confirm tested Bash worktree removals](#receive_claude_code_worktree_warning-i-can-confirm-tested-bash-worktree-removals-with-the-plugin-active)
 - [See when a Codex patch targets an extra writable folder](#receive_codex_writable_root_warning-with-the-codex-plugin-active-i-see-a-warning-when-a-patch-targets-an-extra-writable-folder-outside-my-project)
 - [See what your hooks can do](#see_what_my_hooks_can_do-i-see-what-my-hooks-can-do)
@@ -751,6 +752,11 @@ Tests: [test_formats.py](../tests/same_finding_words_in_each_format/test_formats
 ## [findings_say_what_to_do] Each finding explains what is wrong and what I can do.
 Issue: https://github.com/chalkbadger/stay-safe/issues/12
 Tests: [tests/findings_say_what_to_do/](../tests/findings_say_what_to_do/)
+
+### Blocking an affected Claude Code MCP server
+Tests: [test_block_template.py](../tests/findings_say_what_to_do/test_block_template.py)
+
+- Beside the open Zotero warning I see a `deniedMcpServers` template that tells me to copy `command` and `args` without printing my private argument. <!-- test_block_template.py::test_open_warning_gives_a_private_fill_in_template -->
 
 ### Managed settings
 Tests: [test_managed_checks.py](../tests/findings_say_what_to_do/test_managed_checks.py)
@@ -2661,6 +2667,34 @@ Tests: [test_windows_read_limits.py](../tests/see_what_the_sandbox_stops/test_wi
 - Elevated mode with a `"deny"` filesystem entry gets a "reported, not verified" Not checked item. <!-- test_windows_read_limits.py::test_the_forum_config_says_read_limits_are_reported_not_to_hold_on_the_elevated_windows_sandbox -->
 - Unelevated mode, or no `"deny"` filesystem entry, gives no such item. <!-- test_windows_read_limits.py::test_the_item_needs_the_elevated_windows_sandbox_and_a_deny_entry -->
 - The item leaves my findings and the permission profiles item unchanged. <!-- test_windows_read_limits.py::test_the_forum_config_keeps_its_findings_and_permission_profiles_item -->
+
+## [block_warned_servers] I can confirm a block for a Claude Code server that matches an open warning.
+Issue: https://github.com/chalkbadger/stay-safe/issues/1708
+Tests: [tests/block_warned_servers/](../tests/block_warned_servers/)
+
+### Private review in the Claude Code plugin
+Tests: [test_startup_offer.py](../tests/block_warned_servers/test_startup_offer.py), [test_block.py](../tests/block_warned_servers/test_block.py)
+
+- The startup notice directs me to `/stay-safe:block` for an affected pin and keeps my private argument out of the notice. <!-- test_startup_offer.py::test_startup_points_to_private_review_without_disclosing_or_writing_the_entry -->
+- When my user settings contain the exact command and arguments, the startup notice reports the configured block and drops its offer for that command. <!-- test_startup_offer.py::test_startup_distinguishes_exact_user_blocks_from_remaining_offers -->
+- If another warned command still needs a block, I still see the startup offer. <!-- test_startup_offer.py::test_startup_distinguishes_exact_user_blocks_from_remaining_offers -->
+- Before I decide, I see the exact command and arguments in order and learn when the block starts and how a changed command gets past it. <!-- test_block.py::test_preview_and_no_leave_user_settings_byte_identical -->
+- When I say no my settings stay byte-identical. <!-- test_block.py::test_preview_and_no_leave_user_settings_byte_identical -->
+- When I type yes, the plugin appends the previewed entry in my custom Claude Code directory and keeps my previous settings. <!-- test_block.py::test_yes_preserves_settings_and_explains_how_to_undo_just_this_entry -->
+- When I add my first block, I keep my theme alongside the new list. <!-- test_block.py::test_first_block_keeps_other_user_settings -->
+- If the public data download fails, I see an error before any preview and my settings stay unchanged. <!-- test_block.py::test_download_failure_stops_before_preview -->
+- Inside Claude Code, the plugin directs me to a separate terminal without displaying the entry. <!-- test_block.py::test_inside_claude_code_the_command_refuses_even_a_terminal -->
+- A disabled server or a command with a nonprinting argument gives me no preview. <!-- test_block.py::test_disabled_and_nonprintable_commands_have_no_preview -->
+- A server discovered in a plugin cache stays out of my private block review. <!-- test_block.py::test_cached_plugin_server_is_discovered_but_withheld_from_private_review -->
+- Before I confirm on POSIX, I see when the file mode will change from 0640 or 0644 to 0600. <!-- test_block.py::test_existing_list_undo_restores_bytes_and_reports_posix_mode_before_consent -->
+- After removing the entry from my existing list, I can use the displayed mode to restore my previous POSIX permissions. <!-- test_block.py::test_existing_list_undo_restores_bytes_and_reports_posix_mode_before_consent -->
+- My undo instructions distinguish a new setting from a new file and tell me how to keep later edits. <!-- test_block.py::test_undo_distinguishes_a_new_setting_from_a_new_file_and_keeps_later_edits -->
+- I can follow the removal instructions to restore my original settings. <!-- test_block.py::test_yes_preserves_settings_and_explains_how_to_undo_just_this_entry -->
+- When I confirm the first of two commands and leave the second unanswered, my default user settings block the first command alone. <!-- test_block.py::test_each_command_needs_fresh_consent_in_the_default_home -->
+- Sending yes through redirected input leaves my settings unchanged. <!-- test_block.py::test_redirected_yes_cannot_preview_or_write -->
+- I get no offer for an ambiguous command, a substitution, a remote address without a matching warning, a resolved warning or a fixed pin. <!-- test_block.py::test_no_offer_for_ambiguous_substituted_remote_resolved_or_fixed_servers -->
+- I get no offer when project MCP data has duplicate keys or cannot be read. <!-- test_block.py::test_duplicate_keys_and_unread_sources_withhold_the_offer -->
+- The plugin preserves malformed settings and edits I make during confirmation. <!-- test_block.py::test_unsafe_settings_and_concurrent_edits_are_preserved -->
 
 ## [receive_claude_code_worktree_warning] I can confirm tested Bash worktree removals with the plugin active.
 Issue: https://github.com/chalkbadger/stay-safe/issues/1047

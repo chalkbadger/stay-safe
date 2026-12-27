@@ -3323,6 +3323,8 @@ def sarif_run(report):
             fields += ("check", "_hook_ask_advice")
         message = " ".join(filter(None, (risk.get("title"), risk["explanation"], *export_notes(risk),
                                            *(risk[key] for key in fields if key in risk))))
+        if "_block" in risk:
+            message += " " + risk["_block"]
         messages = {"text": message}
         if warning_lines := chalkbadger_data.finding_warning_lines(risk):
             literal_message = re.sub(r"[^\w\s]", lambda match: f"&#{ord(match[0])};", message)
