@@ -14,6 +14,7 @@ from .claude import (
 from .instructions import (
     HIDDEN_TEXT_ADVICE, INSTRUCTION_SOURCE, OTHER_INSTRUCTIONS, RECOGNIZED, read_instruction, unreviewed_program_explanation, within,
 )
+from .model_shell import MODEL_CREDENTIALS
 from .project_launches import (
     AUTO_SCRIPT_SCOPE, GEMINI_SETTINGS, LAUNCH_ACCESS, SCRIPT_ALLOWANCE, ScriptReferences,
     describe_gemini_signature, describe_launch, hook_launches, launch_entries,
@@ -27,7 +28,7 @@ from .rules import (
     EXCLUDED_COMMANDS, EXTERNAL_IMPORT, FALLBACK, FORKED_SKILL_HOOKS, GLOBAL_INSTRUCTIONS, GOAL_INCIDENT, HIDDEN_INSTRUCTION,
     CONFIRMATION_INSTRUCTION_RULES, HOSTS, INSTRUCTED_DATABASE, INSTRUCTED_DELETES, INSTRUCTED_EDITS, INSTRUCTED_ENV_READS,
     INSTRUCTED_NETWORK, INSTRUCTED_PUSHES, KUBERNETES_MCP, MANAGED_SETTINGS_MODE, MCP_PACKAGE_ADVISORY, MCP_READ_ONLY_WARNING,
-    MODEL_GATEWAY, PARENT_INSTRUCTION, PEERS, PLUGIN_INSTALLS, PROCESSES, PROJECT_LAUNCH, PROJECT_MEMORY, PUSHES,
+    MODEL_GATEWAY, MODEL_SHELL, PARENT_INSTRUCTION, PEERS, PLUGIN_INSTALLS, PROCESSES, PROJECT_LAUNCH, PROJECT_MEMORY, PUSHES,
     RELIANCE_INCIDENTS, SHELL_PREFIX, SOCKETS, UNIX_SOCKET, UNREVIEWED_PROGRAM,
 )
 from .claude_report_connections import (
@@ -626,6 +627,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         elif risk["rule"] == HIDDEN_INSTRUCTION.id:
             risk["explanation"] = f"{entry['facts']['label']} contains hidden text."
             risk["advice"] = HIDDEN_TEXT_ADVICE
+        elif risk["rule"] == MODEL_SHELL.id:
+            risk["title"] = MODEL_SHELL.explanation
+            risk["explanation"] = entry["observations"][0] + " passes a model response to a shell."
         elif risk["rule"] == PROJECT_LAUNCH.id:
             describe_launch(risk, entry, user_bypass_disabled=user_bypass_disabled,
                             managed_bypass_path=managed_bypass_path)
@@ -812,6 +816,14 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                         if scope(risk) == COLON_TEXT:
                             risk["advice"] += " " + COLON_EDIT
                         break
+    if any(risk["rule"] == MODEL_SHELL.id for risk in risks):
+        for risk in risks:
+            if risk["rule"] == CREDENTIALS.id:
+                facts = by_id[risk["entry"]]["facts"]
+                if not facts["scrub"] and MODEL_CREDENTIALS.intersection(facts["names"]):
+                    risk["explanation"] += (" The project script could inherit a model key from the environment "
+                                            "even with login files hidden.")
+                    break
     exception = mcp_exception(servers_bypass or any(SERVERS_UNASKED in risk.get("project_reliance", "")
                                                     for risk in risks),
                               servers_unread, by_id, source_scopes)
@@ -1281,7 +1293,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
     explanations = set()
     for number, risk in enumerate(risks + flags, 1):
         grouped = grouped_launches.get(risk["entry"], ())
-        if risk.get("_gemini_hook_signature") or number in shared_launches:
+        if risk["rule"] == MODEL_SHELL.id or risk.get("_gemini_hook_signature") or number in shared_launches:
             titles.append(compact_project_title(risk, grouped, shared))
             guidance = finding_target(first_launch) if first_launch and number != first_launch else None
             blocks.append(compact_project_finding(report, risk, f"{HARNESS} finding {number}", risks,
@@ -1482,7 +1494,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
     groups = {}
     mcp_scope = sandbox_mcp_scope(report["catalog"])
     for entry in report["catalog"]:
-        if entry["name"] == "agent launch" or entry["source"] == LOCAL_SETUP:
+        if entry["name"] in ("agent launch", "shell call") or entry["source"] == LOCAL_SETUP:
             continue
         if entry["source"] == "environment" and entry["name"] == claude.MEMORY_DISABLE_ENV:
             continue

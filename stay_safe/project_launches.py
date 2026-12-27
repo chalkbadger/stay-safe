@@ -3,6 +3,7 @@ from pathlib import Path
 import re
 import stat
 
+from .model_shell import model_entries, source_name
 from .provenance import Inventory
 from .codex import public_name, series
 from .npm_inputs import NpmInputLimit, NpmReadBudget, installed_manifests, npm_lifecycle
@@ -757,6 +758,7 @@ def project_launches(root, prefix, read, references=None, sources=None):
     if own_references:
         references = ScriptReferences(read)
     ambiguous = set()
+    scripts_to_check = {}
     for name in ("package.json", "Makefile"):
         path = prefix + name
         try:
@@ -786,6 +788,8 @@ def project_launches(root, prefix, read, references=None, sources=None):
             commands = recipe_lines(text, recipe_gaps, ambiguous)
         found = []
         for position, command, runner in commands:
+            if script := source_name(command):
+                scripts_to_check[script] = None
             origin = launch_location(path, position, scripts)
             for matches, reference, _ in scan_command(command):
                 found.extend(located_launches(position, matches))
@@ -795,6 +799,19 @@ def project_launches(root, prefix, read, references=None, sources=None):
                     references.runner_origins.setdefault(runner, set()).add(origin)
         entries.extend(launch_entries(f"project-{name}", path, found, scripts=scripts))
         gaps.extend(PROJECT_UNREAD.format(path, reason) for reason in recipe_gaps)
+    for index, script in enumerate(scripts_to_check):
+        if index == 32:
+            gaps.append(PROJECT_UNREAD.format("model shell calls", "Only the first 32 script references were checked."))
+            break
+        text = read(script, root)
+        if isinstance(text, FileNotFoundError):
+            continue
+        if isinstance(text, Exception):
+            gaps.append(PROJECT_UNREAD.format(prefix + script, UNREAD_FILE))
+        elif len(text) > 32768:
+            gaps.append(PROJECT_UNREAD.format(prefix + script, "The script exceeds 32,768 characters."))
+        else:
+            entries.extend(model_entries(prefix + script, text))
     for target in ambiguous:
         references.runner_origins.pop(target, None)
     editor_and_hook_launches(root, prefix, read, entries, gaps, references, sources)

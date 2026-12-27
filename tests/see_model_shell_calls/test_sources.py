@@ -43,6 +43,7 @@ class ModelShellTests(DirectLaunchCase):
                 markdown = self.scan_project(agent, "markdown")
                 plain, _ = formatted_scan(self.home, agent, self.project)
                 self.assertNotIn(SOURCE_MARKER, plain)
+                self.assertNotIn("Settings file `project-tools/", markdown)
                 for line, path in ((3, "tools/check.py"), (2, "tools/check.mjs")):
                     where = f"Line {line} of `{path}`"
                     risk, = [r for r in findings if where in r["explanation"]]
@@ -52,7 +53,8 @@ class ModelShellTests(DirectLaunchCase):
                     message, = [m for m in messages if where in m]
                     for text in (message, markdown, plain):
                         self.assertIn(where.replace("`", ""), text.replace("`", ""))
-                        self.assertIn("Remove", text)
+                        self.assertIn("Remove the shell call", text)
+                        self.assertIn("model response", text)
 
     # Why: #1484
     def test_request_key_and_base_url_reach_direct_and_assigned_shell_arguments(self):
@@ -66,6 +68,17 @@ class ModelShellTests(DirectLaunchCase):
         self.assertEqual(len(result), 2)
         self.assertIn("Line 3 of `check.py`", result[0])
         self.assertIn("Line 4 of `check.js`", result[1])
+
+    # Why: #1484
+    def test_response_objects_supply_text_to_shell_calls(self):
+        self.scripts("node check.js", 'python3 "tools/test script.py"')
+        self.write("check.js", NODE + 'const response = await fetch("https://api.anthropic.com/v1/messages");\n'
+                   'const result = await response.text();\nchild_process.execSync(result);\n')
+        self.write("tools/test script.py", PYTHON + 'response = requests.post(os.getenv("OPENAI_BASE_URL"))\n'
+                   'os.system(response.text)\n')
+        first, second = self.entries()
+        self.assertIn("Line 4 of `check.js`", first)
+        self.assertIn("Line 3 of `tools/test script.py`", second)
 
     # Why: #1484
     def test_unrelated_shell_arguments_and_unrelated_requests_stay_clear(self):
@@ -91,7 +104,9 @@ class ModelShellTests(DirectLaunchCase):
                    'def second(value):\n    os.system(value)\n'
                    f'example = """\nos.system({POST})\n"""\n')
         self.write("check.mjs", NODE + f'async function first() {{\nlet value = {FETCH};\n}}\n'
-                   'function second(value) {\nchild_process.exec(value);\n}\n'
+                   'function second(value) {\nchild_process.exec(value);\n}\n')
+        self.assertEqual(self.entries(), [])
+        self.write("check.mjs", NODE +
                    f'const example = `\nchild_process.exec({FETCH});\n`;\n')
         self.assertEqual(self.entries(), [])
 
