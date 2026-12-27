@@ -93,6 +93,7 @@ JSON_ACTION = "Fix the JSON syntax locally, then run stay-safe again."
 HOOKS_FILE_INVALID = "Selected hooks file is not a valid JSON object. " + JSON_ACTION
 HOME_HOOKS_INVALID = "hooks.json is not a valid JSON object. " + JSON_ACTION
 HOME_HOOKS_UNREADABLE = "Could not read hooks.json. Check that it is a readable file and not a symlink."
+INVALID_HOOK_ROOTS = "{label} group {position}, hook {count}: includeWorkspaceRoots must be true or false."
 UNKNOWN_ON_FAILURE = "A PreToolUse hook's onFailure is not \"continue\" or \"block\"; its effect was not checked."
 UNKNOWN_BACKGROUND_ON_FAILURE = UNKNOWN_ON_FAILURE + " The hook sets async = true."
 ON_FAILURE = {frozenset({"continue"}): "on failure: the tool call runs",
@@ -187,6 +188,20 @@ def can_stop_call(handler):
         return handler.get("async") is not True
     return (isinstance(handler, dict) and handler.get("type") == "mcp_tool"
             and all(isinstance(handler.get(key), str) and bool(handler[key].strip()) for key in ("server", "tool")))
+
+
+def hook_root_request(requests):
+    groups = {}
+    for group, position, kind in requests:
+        groups.setdefault(group, []).append(str(position))
+    locations = [f"group {group}, hook{'s' if len(numbers) > 1 else ''} {series(numbers)}"
+                 for group, numbers in groups.items()]
+    verb = "requests" if len(requests) == 1 else "request"
+    note = (f"{series(locations).capitalize()} {verb} workspace roots in event input (possibly none). "
+            "Set includeWorkspaceRoots to false.")
+    if any(kind == "mcp_tool" for _, _, kind in requests):
+        note += " MCP argument templates select tool input."
+    return note
 
 
 def failure_policy(handler):
@@ -964,6 +979,13 @@ class Reader:
             for value in self.table(profiles, "profiles").values():
                 self.gap(LEGACY_PROFILE_TABLES if isinstance(value, dict) else "profiles contains an entry that is not a table.")
 
+    def hook_roots(self, name, group, position, handler, requests):
+        roots = handler["includeWorkspaceRoots"]
+        if not isinstance(roots, bool):
+            self.gap(INVALID_HOOK_ROOTS.format(label=f"hooks.{name}", position=group, count=position))
+        elif roots and name in {"PreToolUse", "PostToolUse", "Stop", "SubagentStop"}:
+            requests.append((group, position, handler["type"]))
+
     def hooks(self, data, *, json_file=False):
         from .project_launches import hook_command
 
@@ -981,6 +1003,7 @@ class Reader:
                     continue
                 program, synchronous_command, policies = False, False, set()
                 launches = []
+                requests = []
                 for group_number, group in enumerate(hooks[name], 1):
                     if not isinstance(group, dict) or not isinstance(group.get("hooks", []), list):
                         self.gap("hooks contains an invalid handler group.")
@@ -989,6 +1012,8 @@ class Reader:
                     commands = [h for h in handlers if runs_command(h)]
                     program = program or bool(commands)
                     for position, handler in enumerate(handlers, 1):
+                        if (runs_command(handler) or can_stop_call(handler)) and "includeWorkspaceRoots" in handler:
+                            self.hook_roots(name, group_number, position, handler, requests)
                         if not runs_command(handler):
                             continue
                         for field in ("command", "commandWindows", "command_windows"):
@@ -1023,7 +1048,8 @@ class Reader:
                 self.add(["hooks", name], "automation", observations,
                          {"configured_program": program, "from_branch": program and self.project_config is True,
                           "synchronous_pretooluse_command": synchronous_command,
-                          "hook_launches": launches})
+                          "hook_launches": launches},
+                         **({"workspace_root_request": hook_root_request(requests)} if requests else {}))
             if not self.managed_hooks:
                 self.gap("Hook execution policy is outside reader coverage.")
 

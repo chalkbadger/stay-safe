@@ -23,7 +23,8 @@ def system_scan(folder, *args, env, ownership=None):
     out, err = io.StringIO(), io.StringIO()
     stat_path = Path.stat
     lstat_path = Path.lstat
-    owners = {folder: (0, 0), folder / "requirements.toml": (0, 0), **(ownership or {})}
+    owners = {folder: (0, 0), folder / "requirements.toml": (0, 0),
+              folder / "managed_config.toml": (0, 0), **(ownership or {})}
 
     def fixture_ownership(path, info):
         if path in owners:

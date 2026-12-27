@@ -696,6 +696,8 @@ Tests: [test_claude_managed_settings_mode.py](../tests/each_risk_shows_its_cause
 Tests: [test_codex_system_policy_access.py](../tests/each_risk_shows_its_cause/test_codex_system_policy_access.py)
 
 - When ownership or mode lets ordinary users change my Codex system requirements file or add policy in its folder, the local scan names the affected paths and causes in Markdown and JSON and tells me what to ask my administrator to fix. <!-- test_codex_system_policy_access.py::test_requirements_file_and_folder_warnings_name_the_path_and_cause -->
+- When ordinary users could change my valid legacy Codex policy, I see its path, cause and administrator fix in Markdown and JSON. <!-- test_codex_system_policy_access.py::test_legacy_policy_warning_names_unsafe_owner_or_mode_and_administrator_fix -->
+- When the requirements file and folder already have access warnings, I see the legacy warning counted once in the combined report and the Codex opening. <!-- test_codex_system_policy_access.py::test_both_agent_scan_counts_legacy_access_once_beside_requirements_and_folder -->
 
 ### Claude Code managed policy warnings on Windows
 Tests: [test_claude_windows_managed_settings.py](../tests/each_risk_shows_its_cause/test_claude_windows_managed_settings.py)
@@ -2810,6 +2812,17 @@ Tests: [test_hooks.py](../tests/see_what_my_hooks_can_do/test_hooks.py), [test_c
 - An `onFailure` other than `"continue"` or `"block"` is listed under Not checked. <!-- test_codex_hook_failure.py::test_an_unknown_onfailure_value_is_not_checked -->
 - Hooks that can't stop a call, such as background hooks, get no failure text. <!-- test_codex_hook_failure.py::test_hooks_that_cannot_stop_a_call_get_no_failure_text -->
 - Only findings with a synchronous `PreToolUse` command hook tell me to check `sandbox_mode` for commands Codex types into an open terminal, once in What to do and once in the JSON explanation. <!-- test_codex_hook_failure.py::test_only_findings_with_synchronous_pretooluse_commands_explain_terminal_scope -->
+
+### Codex hooks that request workspace roots
+Tests: [test_codex_workspace_roots.py](../tests/see_what_my_hooks_can_do/test_codex_workspace_roots.py)
+
+- In Markdown, terminal text, JSON and SARIF, I can locate a command or MCP tool hook requesting workspace roots on `PreToolUse`, `PostToolUse`, `Stop` or `SubagentStop` and see how to turn the request off. <!-- test_codex_workspace_roots.py::test_requests_identify_the_event_handler_and_opt_out -->
+- For an MCP tool request I see that its argument template selects what the tool gets. <!-- test_codex_workspace_roots.py::test_requests_identify_the_event_handler_and_opt_out -->
+- For two MCP requests in one group I see both hook numbers with one explanation and opt-out. <!-- test_codex_workspace_roots.py::test_two_mcp_requests_share_the_explanation_and_opt_out -->
+- I see no request with a false or missing flag or with true on `SessionStart`. <!-- test_codex_workspace_roots.py::test_unrequested_or_unsupported_roots_stay_out -->
+- When `includeWorkspaceRoots` is malformed, I see the field under Not checked alongside the existing hook report. <!-- test_codex_workspace_roots.py::test_bad_flags_leave_the_program_and_failure_policy_visible -->
+- I see separate requests from my home and system `hooks.json` files. <!-- test_codex_workspace_roots.py::test_home_and_system_files_keep_separate_requests -->
+- When I select my project's hook file with its workspace, I see the request alongside the checkout warning. <!-- test_codex_workspace_roots.py::test_selected_project_request_keeps_the_checkout_warning -->
 
 ### Claude Code hooks whose output can tell Claude what to install or run
 Tests: [test_hook_output.py](../tests/see_what_my_hooks_can_do/test_hook_output.py)

@@ -11,7 +11,7 @@ from tests.support import section
 
 
 class CodexGapGuidanceTests(unittest.TestCase):
-    # Why: #1331, #1335, #1349, #958, #1645, #1646
+    # Why: #1331, #1335, #1349, #958, #1645, #1646, #1648
     def test_codex_reader_gaps_get_guidance(self):
         calls = set()
         emitted = set()
@@ -90,6 +90,9 @@ class CodexGapGuidanceTests(unittest.TestCase):
                     {"type": "command", "command": "example", "async": background, "onFailure": "invalid"}
                 ]}]}})
             codex.Reader("config-1").read_hooks_file({"hooks": [], "description": []})
+            codex.Reader("config-1").read_hooks_file({"hooks": {"Stop": [{"hooks": [
+                {"type": "command", "command": "example", "includeWorkspaceRoots": "invalid"}
+            ]}]}})
 
             target = root / ".codex"
             codex.Reader("config-1").writable_roots([str(target)], False)

@@ -23,7 +23,7 @@ from .codex import (series, APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOO
                     MCP_REQUIREMENT, MCP_REQUIREMENT_OFF, MCP_STDIO_FIELDS,
                     BACKGROUND_HOOK, MISSING_SANDBOX, ON_FAILURE, PROFILE_LOADER_VERSION, HOOKS_CONFIG_UNKNOWN, ROOTS_CONFIG_UNKNOWN, ROOTS_NO_WORKSPACE, ROOTS_SCOPE,
                     REQUIREMENTS_FILE, ROOT_HOME_UNKNOWN, SELECTED_CONFIG_UNREADABLE, SYSTEM_REQUIREMENT_RULES,
-                    TUI_PERMISSION_PLACEMENT, UNKNOWN_BACKGROUND_ON_FAILURE, UNKNOWN_HEADER, UNKNOWN_ON_FAILURE, WEB_SEARCH_MODES, WINDOWS_READ_LIMITS,
+                    TUI_PERMISSION_PLACEMENT, UNKNOWN_BACKGROUND_ON_FAILURE, UNKNOWN_HEADER, INVALID_HOOK_ROOTS, UNKNOWN_ON_FAILURE, WEB_SEARCH_MODES, WINDOWS_READ_LIMITS,
                     WINDOWS_READ_LIMITS_ISSUE, WINDOWS_READ_LIMITS_REPLY, UNTRUSTED_PROJECT_SKILLS, UNTRUSTED_SKILLS_ISSUE,
                     UNTRUSTED_SKILLS_VERSION, WORKSPACE_HOME,
                     WORKSPACE_HOME_UNKNOWN, WORKSPACE_UNKNOWN, blocked_system_settings, config_name, read_file)
@@ -158,11 +158,20 @@ def kubernetes_mcp_messages(entry):
             "Also turn off the `config` toolset and give the server a kubeconfig for an identity with read-only cluster permissions.")
 
 
-def system_policy_access(folder, gaps):
+LEGACY_POLICY = "/etc/codex/managed_config.toml"
+LEGACY_ENTRY = f"system-policy:{LEGACY_POLICY}"
+
+
+def system_policy_access(folder, gaps, sources):
     requirements = Path(REQUIREMENTS_FILE)
     admin_groups = managed_admin_groups()
-    for path, label, is_folder in ((folder / requirements.name, requirements, False),
-                                   (folder, requirements.parent, True)):
+    legacy = Path(LEGACY_POLICY)
+    labels = [requirements, requirements.parent]
+    if any(item["source"] == LEGACY_POLICY and item["status"] == "read" for item in sources.outcomes):
+        labels.append(legacy)
+    for label in labels:
+        is_folder = label == requirements.parent
+        path = folder if is_folder else folder / label.name
         try:
             info = path.stat() if is_folder else path.lstat()
         except (FileNotFoundError, NotADirectoryError):
@@ -174,10 +183,22 @@ def system_policy_access(folder, gaps):
             continue
         causes = managed_mode_causes(info, admin_groups, gaps)
         if causes:
-            cause, effect, advice = managed_mode_words(causes, is_folder,
-                                                       folder_action="could add system policy files in this folder")
+            if label == legacy:
+                reasons = {
+                    "non-root ownership": "non-root owner",
+                    "non-administrator group-write bit set": "non-admin group-write bit",
+                    "POSIX other-write bit set": "other-write bit",
+                }
+                title = f"`{label}`: " + ", ".join(reasons[item] for item in causes) + "."
+                effect = "ACLs may block user writes."
+                advice = ("Ask your administrator to check the policy and make it root-owned "
+                          "and writable only by administrators.")
+            else:
+                cause, effect, advice = managed_mode_words(causes, is_folder,
+                                                           folder_action="could add system policy files in this folder")
+                title = f"`{label}` {cause}."
             yield {"rule": MANAGED_SETTINGS_MODE.id, "entry": f"system-policy:{label}",
-                   "title": f"`{label}` {cause}.", "explanation": effect,
+                   "title": title, "explanation": effect,
                    "configured_evidence": causes, "advice": advice, "incidents": []}
 
 
@@ -206,7 +227,7 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
             managed_bypass_path=None, launch_sources=((), ()), discovered_files=None, sources=None):
     sources = sources or Inventory()
     entries, gaps, coverage = [], list(gaps), {}
-    policy_risks = list(system_policy_access(system_policy_folder, gaps)) if system_policy_folder is not None else []
+    policy_risks = list(system_policy_access(system_policy_folder, gaps, sources)) if system_policy_folder is not None else []
     suppress_ruled_out = bool(gaps) or (discovered and len(paths) > 1)
     catalog = read_catalog()
     read_only_bytes, read_only_catalog = mcp_read_only.load_catalog(gaps)
@@ -1377,6 +1398,9 @@ GAPS = {
         "**Not checked: where your hooks come from.** Stay-safe could not tell whether the selected file is the "
         "project's settings file, so it didn't say whether its hooks come from the checked-out branch.",
         "Check that the selected workspace and its `.codex` folder are accessible, then rerun the check."),
+    INVALID_HOOK_ROOTS: (
+        "**Not checked: `includeWorkspaceRoots` in {location} group {position}, hook {count}.**",
+        "Use `true` or `false`."),
     UNKNOWN_ON_FAILURE: (
         "**Not checked: a `PreToolUse` hook's `onFailure` value.** It isn't `\"continue\"` or `\"block\"`, so stay-safe "
         "didn't check what Codex does with the tool call when your `PreToolUse` hooks fail.",
@@ -2013,6 +2037,8 @@ def setup_line(entry):
         text += (" " if words.startswith("(") else ", " if text else "") + words
     if read_only := entry.get("read_only"):
         text += f". {mcp_read_only.markdown(read_only)}"
+    if request := entry.get("workspace_root_request"):
+        text += ". " + request
     if guidance := entry.get("plan_mode_guidance"):
         text += ". " + cell(guidance).replace("--sandbox read-only", "`--sandbox read-only`")
     return f"- {label}: {text}" if text else f"- {label}"
@@ -2234,6 +2260,8 @@ def overview_label(risk, title, *, cloud=False, separate=False):
     if location := risk.get("_launch_location") or risk.get("_gemini_hook_location"):
         return location
     rule = risk["rule"]
+    if risk["entry"] == LEGACY_ENTRY:
+        return "Legacy system policy access"
     if rule in OVERVIEW_LABELS:
         return OVERVIEW_LABELS[rule]
     name = risk["entry"].partition(":")[2]
@@ -2280,6 +2308,8 @@ def overview_label(risk, title, *, cloud=False, separate=False):
 
 
 def change_description(risk, name):
+    if risk["entry"] == LEGACY_ENTRY:
+        return "Secure policy"
     rule = risk["rule"]
     if rule in (LEGACY_CREDENTIAL_READS.id, PROFILE_CREDENTIAL_READS.id):
         return "Restrict credential reads"
@@ -2402,6 +2432,7 @@ def report_problems(messages):
 
 def introduction(report, files, read, problems, gaps, absent, risks, separate):
     policy_access = any(risk["rule"] == MANAGED_SETTINGS_MODE.id for risk in risks)
+    describe_access = any(risk["rule"] == MANAGED_SETTINGS_MODE.id and risk["entry"] != LEGACY_ENTRY for risk in risks)
     paragraphs = ["No Codex config file found. Stay-safe checked the defaults."] if absent else []
     if read:
         names = []
@@ -2410,7 +2441,7 @@ def introduction(report, files, read, problems, gaps, absent, risks, separate):
             if labels:
                 names.append(f"{description} ({series(labels)})")
         number = NUMBERS[len(read) - 1] if len(read) <= len(NUMBERS) else str(len(read))
-        policy_scope = " and system policy access" if policy_access else ""
+        policy_scope = " and system policy access" if describe_access else ""
         subject = "the file" if len(read) == 1 else "them"
         paragraphs.append(
             f"stay-safe read {number} {'file' if len(read) == 1 else 'files'}: "
@@ -2428,7 +2459,7 @@ def introduction(report, files, read, problems, gaps, absent, risks, separate):
             paragraphs.append(UNREADABLE_TITLE + " See Not checked for details.")
         else:
             paragraphs.append("stay-safe could not read any configuration files. See Not checked for the reason.")
-    if policy_access and not read:
+    if describe_access and not read:
         paragraphs.append("The report includes a system policy access check.")
     if ("rules-1" in read and files.get("rules-1") is None
             and not any(entry["source"] == "rules-1" for entry in report["catalog"])
@@ -2897,6 +2928,8 @@ def finding_evidence(report, risk, kind, how, stories, target, compact, launch, 
     rule = risk["rule"]
     url = source_link(report["provenance"]["source_revision"], f"docs/rules.md#{rule}")
     label = f"[`{rule}`]({url})" if url else f"`{rule}`"
+    if risk["entry"] == LEGACY_ENTRY:
+        return "", f"[Rule]({url})" if url else f"Rule {label}"
     if observation:
         evidence = f"*Evidence:* {how}" + (f" *Related examples:* {status}" if citations else "")
     elif how:
@@ -3303,6 +3336,8 @@ def sarif_run(report):
     if note := report.get("project_settings_note"):
         notifications.append({"level": "note", "message": {"text": note["message"]}})
     for entry in report["catalog"]:
+        if request := entry.get("workspace_root_request"):
+            notifications.append({"level": "note", "message": {"text": f"{entry['id']}: {request}"}})
         if entry["kind"] == "setup note":
             notifications.append({"level": "note", "message": {
                 "text": f"{entry['source']}: {entry['observations'][0]}"}})

@@ -2,11 +2,15 @@
 
 - Project reports keep Gemini conditions with the hook, distinguish recognized startup launches from unknown commands, describe missing hook scripts without a placeholder filename and count Codex launch findings accurately.
 
+- On Linux and macOS, local Codex scans now warn when ownership or permissions could let ordinary users edit a readable, valid `/etc/codex/managed_config.toml`.
+
 - Project scans now point to shell calls that take model responses in supported Python and Node scripts named by Make or npm.
 
 - Claude Code reports distinguish the sandbox switch in a file from managed policy, identify unchecked settings and give one administrator step for managed background bypass.
 
 - Codex reports now point you to `usage_url` on the custom provider selected in the same file so you can check the usage destination privately.
+
+- Codex reports show which hooks request workspace roots in their event input and how to turn that request off. Malformed `includeWorkspaceRoots` values appear under Not checked.
 
 - Markdown finding totals now include warnings shown inside MCP server details.
 
