@@ -50,10 +50,12 @@ BEDROCK_PROVIDERS = {"amazon-bedrock", "amazon-bedrock-runtime"}
 PROVIDER_AWS_REJECTED = ("Codex cannot load this configuration because provider {label} sets aws, "
                          "which requires amazon-bedrock or amazon-bedrock-runtime.")
 BEDROCK_FIELD_REJECTED = "Codex cannot load this configuration because Bedrock provider {label} sets {field}."
+USAGE_DESTINATION = "Unchecked: In {label}, usage_url is for usage requests. Stay-safe did not check whether your session sends a request or what credentials it uses."
 FORWARDING = "Unchecked: In {label}, gateway_oauth.openai_delivery requests forwarding the OpenAI credential in a separate header."
 FORWARDING_CONFLICT = FORWARDING + " Forwarding in this file needs requires_openai_auth = true and the gateway token in Authorization (Bearer)."
 PROVIDER_FIELDS_CONFLICT = "Codex cannot load this configuration because provider {label} sets both {field} and {other}."
 FIXED_PROVIDER_ENDPOINTS = {"openai", "ollama", "lmstudio"}
+BUILTIN_PROVIDERS = FIXED_PROVIDER_ENDPOINTS | BEDROCK_PROVIDERS | {"gcp"}
 INLINE_MCP_VALUES = "{label} contains inline values. Check the entries for credentials."
 HEADER_CHECK_HINT = "Run the same command with --check-header-credentials to check these entries on your computer."
 INLINE_HTTP_HEADERS = "{label}.http_headers contains inline values. " + HEADER_CHECK_HINT
@@ -1034,8 +1036,10 @@ class Reader:
         self.entries.sort(key=lambda e: e["name"])
         return self.entries, sorted(self.gaps)
 
-    def provider_conflicts(self, name, provider, position):
+    def provider_gaps(self, name, provider, position, selected_custom):
         label = config_name(["model_providers", name]) if name is not None else f"table {position} (name withheld)"
+        if selected_custom and "usage_url" in provider:
+            self.gap(USAGE_DESTINATION.format(label=label))
         gateway = provider.get("gateway_oauth")
         if isinstance(gateway, dict) and "openai_delivery" in gateway:
             delivery = gateway.get("delivery")
@@ -1105,7 +1109,8 @@ class Reader:
             selected = providers.get(selector) if isinstance(selector, str) else None
             tables = self.named(providers, "model_providers", include_withheld=True, include_position=True)
             for position, name, provider in tables:
-                self.provider_conflicts(name, provider, position)
+                selected_custom = provider is selected and selector not in BUILTIN_PROVIDERS
+                self.provider_gaps(name, provider, position, selected_custom)
                 valid_base_url = isinstance(provider.get("base_url"), str)
                 if provider is selected and "base_url" in provider and not valid_base_url:
                     self.gap(INVALID_PROVIDER_BASE_URL)

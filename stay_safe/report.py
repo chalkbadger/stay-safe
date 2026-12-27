@@ -18,7 +18,7 @@ from .codex import (series, APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOO
                     AUTO_REVIEW_VALUES, CLI_REVIEWER_DEFAULT, INVALID_REVIEWER,
                     NETWORK_TABLES, NO_APPROVAL_REQUESTS, PLUGINS_REQUIREMENT, PROJECT_INHERIT_UNSET, REVIEWERS,
                     INVALID_APPROVAL, INVALID_BOOLEAN, INVALID_MCP_MAP, INVALID_TOOL_FILTER, INVALID_MODEL_PROVIDER, INVALID_PROFILE_SELECTOR,
-                    FORWARDING, FORWARDING_CONFLICT, INVALID_PROVIDER_BASE_URL, BEDROCK_FIELD_REJECTED, PROVIDER_AWS_REJECTED, PROVIDER_FIELDS_CONFLICT,
+                    USAGE_DESTINATION, FORWARDING, FORWARDING_CONFLICT, INVALID_PROVIDER_BASE_URL, BEDROCK_FIELD_REJECTED, PROVIDER_AWS_REJECTED, PROVIDER_FIELDS_CONFLICT,
                     LEGACY_PROFILE_SELECTOR, LEGACY_PROFILE_TABLES, MCP_HTTP_AUTH_FIELDS, MCP_LAUNCH_ENVIRONMENT,
                     MCP_REQUIREMENT, MCP_REQUIREMENT_OFF, MCP_STDIO_FIELDS,
                     BACKGROUND_HOOK, MISSING_SANDBOX, ON_FAILURE, PROFILE_LOADER_VERSION, HOOKS_CONFIG_UNKNOWN, ROOTS_CONFIG_UNKNOWN, ROOTS_NO_WORKSPACE, ROOTS_SCOPE,
@@ -1311,6 +1311,9 @@ GAPS = {
     BEDROCK_FIELD_REJECTED: (
         "**Codex cannot load this configuration.** Bedrock provider {location} sets `{field}`.",
         "In {location}, remove `{field}`."),
+    USAGE_DESTINATION: (
+        "**Not checked:** In {location}, `usage_url` is for usage requests. Stay-safe did not check whether your session sends a request or what credentials it uses.",
+        "Compare the address in this file with the usage endpoint you expect."),
     FORWARDING: (
         FORWARDING_LEAD,
         "Check that the gateway expects this header and you trust it with the credential."),
