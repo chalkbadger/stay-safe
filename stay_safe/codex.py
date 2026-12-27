@@ -56,6 +56,7 @@ FORWARDING_CONFLICT = FORWARDING + " Forwarding in this file needs requires_open
 PROVIDER_FIELDS_CONFLICT = "Codex cannot load this configuration because provider {label} sets both {field} and {other}."
 FIXED_PROVIDER_ENDPOINTS = {"openai", "ollama", "lmstudio"}
 BUILTIN_PROVIDERS = FIXED_PROVIDER_ENDPOINTS | BEDROCK_PROVIDERS | {"gcp"}
+BUILTIN_AUTH_NAMES = {"OpenAI", "Amazon Bedrock", "Amazon Bedrock Runtime", "Google Cloud Vertex AI"}
 INLINE_MCP_VALUES = "{label} contains inline values. Check the entries for credentials."
 HEADER_CHECK_HINT = "Run the same command with --check-header-credentials to check these entries on your computer."
 INLINE_HTTP_HEADERS = "{label}.http_headers contains inline values. " + HEADER_CHECK_HINT
@@ -1038,7 +1039,9 @@ class Reader:
 
     def provider_gaps(self, name, provider, position, selected_custom):
         label = config_name(["model_providers", name]) if name is not None else f"table {position} (name withheld)"
-        if selected_custom and "usage_url" in provider:
+        display_name = provider.get("name")
+        builtin_auth = isinstance(display_name, str) and display_name in BUILTIN_AUTH_NAMES
+        if selected_custom and not builtin_auth and "usage_url" in provider:
             self.gap(USAGE_DESTINATION.format(label=label))
         gateway = provider.get("gateway_oauth")
         if isinstance(gateway, dict) and "openai_delivery" in gateway:
