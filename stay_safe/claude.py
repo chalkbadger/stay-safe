@@ -3145,7 +3145,7 @@ def http_hook_allowlist_gap(entries, discovered):
 def read_file(path, source, *, discovered=False, scope=None, competing_rules=None, cloud=False,
               marketplaces=None, remote_control_overrides=None, mode_omissions=None, mcp_denies=None,
               project_guard_sources=None, monitor_permissions=None, cloud_push_notes=None, memory_sources=None,
-              project_folder=None, http_inputs=None, permission_readers=None, outcome=None):
+              project_folder=None, http_inputs=None, permission_readers=None, outcome=None, blocked_commands=None):
     reader = SettingsReader(source)
     reader.defer_permission_gaps = permission_readers is not None
     reader.http_inputs = HttpHookInputs() if http_inputs is None else http_inputs
@@ -3194,6 +3194,13 @@ def read_file(path, source, *, discovered=False, scope=None, competing_rules=Non
         inventory.record(outcome, "skipped", inventory.failure(error))
         reader.gap(UNREADABLE)
         return [], sorted(reader.gaps)
+    denied = data.get("deniedMcpServers")
+    if discovered and scope == "user" and blocked_commands is not None and isinstance(denied, list):
+        for item in denied:
+            if isinstance(item, dict) and item.keys() == {"serverCommand"}:
+                command = item["serverCommand"]
+                if isinstance(command, list) and all(isinstance(word, str) for word in command):
+                    blocked_commands.add(tuple(command))
     result = reader.read(data, remote_control_overrides)
     if memory_sources is not None and reader.memory_configured:
         memory_sources.add(source)

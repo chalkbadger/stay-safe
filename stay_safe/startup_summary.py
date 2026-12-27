@@ -40,8 +40,12 @@ def summary(report, agent):
         parts.append(f"Public data published {published}.")
     else:
         parts.append("Public data check incomplete.")
-    if agent == "claude" and warning and any(
-            "block" in item for entry in report["catalog"]
-            for item in entry.get("chalkbadger", {}).get("warnings", ())):
-        parts.append("Review a block with /stay-safe:block.")
+    if agent == "claude" and warning:
+        warned = {entry["id"] for entry in report["catalog"]
+                  if any("block" in item for item in entry.get("chalkbadger", {}).get("warnings", ()))}
+        configured = warned.intersection(report.get("_configured_blocks", ()))
+        if configured:
+            parts.append("A startup block is configured for a warned command.")
+        if warned - configured:
+            parts.append("Review another block with /stay-safe:block." if configured else "Review a block with /stay-safe:block.")
     return "Stay Safe. " + " ".join(parts)

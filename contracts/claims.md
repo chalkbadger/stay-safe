@@ -2658,6 +2658,8 @@ Tests: [tests/block_warned_servers/](../tests/block_warned_servers/)
 Tests: [test_startup_offer.py](../tests/block_warned_servers/test_startup_offer.py), [test_block.py](../tests/block_warned_servers/test_block.py)
 
 - The startup notice directs me to `/stay-safe:block` for an affected pin and keeps my private argument out of the notice. <!-- test_startup_offer.py::test_startup_points_to_private_review_without_disclosing_or_writing_the_entry -->
+- When my user settings contain the exact command and arguments, the startup notice reports the configured block and drops its offer for that command. <!-- test_startup_offer.py::test_startup_distinguishes_exact_user_blocks_from_remaining_offers -->
+- If another warned command still needs a block, I still see the startup offer. <!-- test_startup_offer.py::test_startup_distinguishes_exact_user_blocks_from_remaining_offers -->
 - Before I decide, I see the exact command and arguments in order and learn when the block starts and how a changed command gets past it. <!-- test_block.py::test_preview_and_no_leave_user_settings_byte_identical -->
 - When I say no my settings stay byte-identical. <!-- test_block.py::test_preview_and_no_leave_user_settings_byte_identical -->
 - When I type yes, the plugin appends the previewed entry in my custom Claude Code directory and keeps my previous settings. <!-- test_block.py::test_yes_preserves_settings_and_explains_how_to_undo_just_this_entry -->
