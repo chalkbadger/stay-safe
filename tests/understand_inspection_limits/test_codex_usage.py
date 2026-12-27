@@ -58,10 +58,11 @@ class CodexUsageTests(ConfigCase, ReportRuns):
 
     # Why: #1646
     def test_selected_snapshots_keep_private_positions_and_do_not_share_selection(self):
-        first = self.config(SELECT + 'model_providers.other.name = "Other"\nmodel_providers.demo.' + USAGE)
+        (self.root / ".codex").mkdir()
+        first = self.config(SELECT + "model_providers.demo." + USAGE, ".codex/config.toml")
         second = self.config(TABLE + USAGE, "other.toml")
         profile = self.config((SELECT + TABLE + USAGE).replace("demo", "sk-private-provider"), "work.config.toml")
-        run = self.run_cli("--config", str(first), f"--config={second}", f"--config={profile}", "--format", "json")
+        run = self.run_cli("--workspace", str(self.root), "--config", str(first), f"--config={second}", f"--config={profile}", "--format", "json")
         self.assertEqual(run.returncode, 2)
         self.assertEqual(run.stderr, closing_line(run.stdout))
         self.assertNotIn("private-", run.stdout.lower())
@@ -71,20 +72,16 @@ class CodexUsageTests(ConfigCase, ReportRuns):
         self.assertIn("table 1 (name withheld)", gaps[1])
 
     # Why: #1646
-    def test_combined_discovery_counts_home_and_project_usage_only_under_codex(self):
+    def test_combined_discovery_counts_home_usage_only_under_codex(self):
         home = agent_home(self.root, codex=SELECT + TABLE + USAGE, claude="{}")
-        project = home / "project"
-        (project / ".codex").mkdir(parents=True)
-        (project / ".git").mkdir()
-        (project / ".codex/config.toml").write_text(SELECT + "model_providers.demo." + USAGE, encoding="utf-8")
-        run = run_home(home, "--format", "markdown", cwd=project)
+        run = run_home(home, "--format", "markdown")
         self.assertEqual(run.returncode, 2)
         self.assertEqual(run.stderr, closing_line(run.stdout))
         codex, claude = run.stdout.split("# Claude Code configuration diagnostic")
-        self.assertEqual(section(codex, "Not checked").count("usage_url"), 2)
+        self.assertEqual(section(codex, "Not checked").count("usage_url"), 1)
         self.assertNotIn("usage_url", claude)
-        reports = json.loads(run_home(home, "--format", "json", cwd=project).stdout)["reports"]
-        self.assertEqual([sum("usage_url" in gap for gap in r["inspection_gaps"]) for r in reports], [2, 0])
+        reports = json.loads(run_home(home, "--format", "json").stdout)["reports"]
+        self.assertEqual([sum("usage_url" in gap for gap in r["inspection_gaps"]) for r in reports], [1, 0])
         count = len(reports[0]["inspection_gaps"])
         self.assertIn(f"{count} things not checked", codex)
         self.assertIn(f"## Not checked ({count})", codex)

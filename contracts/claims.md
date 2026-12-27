@@ -1251,7 +1251,7 @@ Tests: [test_codex_usage.py](../tests/understand_inspection_limits/test_codex_us
 - I see a usage gap only for a custom provider selected in the same file. <!-- test_codex_usage.py::test_only_local_custom_selection_counts_and_usage_alone_adds_no_model_finding -->
 - When I set only a usage destination, I see no model gateway finding. <!-- test_codex_usage.py::test_only_local_custom_selection_counts_and_usage_alone_adds_no_model_finding -->
 - When I select several files, I can locate a private provider by table position in its own snapshot. <!-- test_codex_usage.py::test_selected_snapshots_keep_private_positions_and_do_not_share_selection -->
-- When I scan both agents, I see my home and project usage gaps counted in the Codex report. <!-- test_codex_usage.py::test_combined_discovery_counts_home_and_project_usage_only_under_codex -->
+- When I scan both agents, I see my home usage gap counted in the Codex report. <!-- test_codex_usage.py::test_combined_discovery_counts_home_usage_only_under_codex -->
 
 ### Codex gateway credential forwarding
 Tests: [test_codex_forwarding.py](../tests/understand_inspection_limits/test_codex_forwarding.py)
