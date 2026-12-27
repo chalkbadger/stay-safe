@@ -1,5 +1,7 @@
 # Unreleased
 
+- Project reports keep Gemini conditions with the hook, distinguish recognized startup launches from unknown commands, describe missing hook scripts without a placeholder filename and count Codex launch findings accurately.
+
 - Project scans now point to shell calls that take model responses in supported Python and Node scripts named by Make or npm.
 
 - Claude Code reports distinguish the sandbox switch in a file from managed policy, identify unchecked settings and give one administrator step for managed background bypass.

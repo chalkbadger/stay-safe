@@ -34,7 +34,7 @@ from .instructions import HIDDEN_TEXT_ADVICE, INSTRUCTION_SOURCE, unreviewed_pro
 from .instructions import read_instruction
 from .launcher_guard import LOCAL_SETUP
 from .project_launches import (
-    CLAUDE_BYPASS_CONTROL, GEMINI_HOOK_CONDITION, GEMINI_SIGNATURE_HISTORY, LAUNCH_ACCESS, PROJECT_UNREAD,
+    CLAUDE_BYPASS_CONTROL, GEMINI_HOOK_CONDITION, GEMINI_SIGNATURE_HISTORY, LAUNCH_ACCESS, PROJECT_UNREAD_PREFIX,
     ScriptReferences, describe_gemini_signature, describe_launch, hook_launches,
 )
 from .rules import (BACKGROUND_BYPASS, BRANCH_INCIDENT, CLAUDE_RELEASE_ADVISORY, CLAUDE_STARTUP,
@@ -1798,7 +1798,7 @@ def filter_location(message):
 
 
 def gap(text, absent, files, contexts=None, profile_findings=None):
-    if text.startswith(PROJECT_UNREAD.partition("{}")[0]):
+    if text.startswith(PROJECT_UNREAD_PREFIX):
         return f"**Not checked: {text}**"
     source, separator, message = text.partition(": ")
     if source == REQUIREMENTS_FILE:
@@ -2410,11 +2410,11 @@ def introduction(report, files, read, problems, gaps, absent, risks, separate):
             if labels:
                 names.append(f"{description} ({series(labels)})")
         number = NUMBERS[len(read) - 1] if len(read) <= len(NUMBERS) else str(len(read))
-        policy_scope = " and what stay-safe found when checking system policy access" if policy_access else ""
+        policy_scope = " and system policy access" if policy_access else ""
+        subject = "the file" if len(read) == 1 else "them"
         paragraphs.append(
             f"stay-safe read {number} {'file' if len(read) == 1 else 'files'}: "
-            f"{series(names)}. This report describes what "
-            f"{'that file says' if len(read) == 1 else 'those files say'}{policy_scope}, without running any tests in Codex.")
+            f"{series(names)}. It checked {subject}{policy_scope} without running any tests in Codex.")
         for source in read:
             counts = report.get("top_level_settings", {}).get(source)
             if counts:
@@ -2448,7 +2448,8 @@ def introduction(report, files, read, problems, gaps, absent, risks, separate):
             paragraphs.append("## What else the report found")
     only_relay = len(risks) == 1 and risks[0].get("_relayed_launch")
     if risks and not only_relay and not separate:
-        names = ("finding", "findings") if policy_access else ("risky setting", "risky settings")
+        include_launches = any(risk["rule"] == PROJECT_LAUNCH.id for risk in risks)
+        names = ("finding", "findings") if policy_access or include_launches else ("risky setting", "risky settings")
         sentences = [f"stay-safe found {count(len(risks), *names)}."]
         for group, (_, (one, several), _) in enumerate(GROUPS):
             number = sum(PLACE[risk["rule"]][0] == group for risk in risks)
@@ -2726,7 +2727,7 @@ def launch_markdown(risk, number, first, target, risks, grouped, *, shared_bypas
     return " ".join((lead, *scope_notes)), how, step
 
 
-def compact_project_finding(report, risk, target, visible, *, guidance, shared, has_launches, grouped, separate, stories):
+def compact_project_finding(report, risk, target, visible, *, guidance, shared, grouped, separate, stories):
     warning_lines = chalkbadger_data.finding_warning_lines(risk)
     title = compact_project_title(risk, grouped, shared)
     header = f"### {target}\n\n**{title}**"
@@ -2745,10 +2746,14 @@ def compact_project_finding(report, risk, target, visible, *, guidance, shared, 
         else:
             evidence = f"[Rule and incident](#{anchor(first)})"
         return "\n\n".join([header, f"{where}. {risk['advice']}", evidence, *warning_lines])
+    condition = ""
+    if risk.get("_gemini_hook_signature") or any(item.get("_gemini_hook_launch") for item in (risk, *grouped)):
+        if GEMINI_HOOK_CONDITION not in stories:
+            stories[GEMINI_HOOK_CONDITION] = target
+            condition = f" {GEMINI_HOOK_CONDITION}"
     if risk.get("_gemini_hook_signature"):
         incident = report["incident_links"].get("I69")
         signature = f"[I69]({incident}) ({report['incident_status']})" if incident else "I69"
-        condition = "" if has_launches else f" {GEMINI_HOOK_CONDITION}"
         detail = (f"{risk['_gemini_hook_location']} matches the {signature} command pattern. "
                   f"{risk['advice']}{condition}")
         return "\n\n".join([header, detail, *warning_lines])
@@ -2815,8 +2820,7 @@ def compact_project_finding(report, risk, target, visible, *, guidance, shared, 
                         if other.get("_launch_context")), "")
         if context:
             sections.append(context)
-        if any(other.get("_gemini_hook_launch") or other.get("_gemini_hook_signature") for other in report["risks"]):
-            sections.append(GEMINI_HOOK_CONDITION)
+    detail += condition
     if qualifier := risk.get("_launch_qualifier"):
         if not risk.get("_npm_launch"):
             detail += f" {qualifier}"
@@ -2973,7 +2977,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
             if signature:
                 changes[source, number, None] = "Review the I69 startup hook.", [number]
             blocks.append(compact_project_finding(report, risk, target, risks, guidance=guidance,
-                                                  shared=shared, has_launches=compact_launches,
+                                                  shared=shared,
                                                   grouped=grouped, separate=separate, stories=stories))
             continue
         recipe = profile_findings.get(source)
