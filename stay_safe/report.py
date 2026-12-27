@@ -3371,6 +3371,7 @@ def render_all(runs, format_name="markdown"):
     summary, sections, stories = [], [], {}
     include_launch_context = True
     for report, files in runs:
+        stories.pop(GEMINI_HOOK_CONDITION, None)
         context = ""
         if include_launch_context and LAUNCH_ACCESS in report.get("scope", ()):
             context = launch_access_markdown([snapshot for snapshot, _ in runs])

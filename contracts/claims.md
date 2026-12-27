@@ -2192,7 +2192,7 @@ Tests: [test_project_scripts.py](../tests/see_project_launches_with_checks_off/t
 - Both scans show me the script and line under Not checked when unsupported shell syntax stops inspection. <!-- test_referenced_scripts.py::test_unsupported_shell_syntax_names_the_file_and_line_in_both_scanners -->
 - I see a gap for a script reached through a file or directory link. <!-- test_referenced_scripts.py::test_references_through_links_give_gaps_without_launch_findings -->
 - I see one location with its sources when several triggers reach the same shell script. <!-- test_hook_instruction_launches.py::test_hook_and_instruction_triggers_share_the_scripts_physical_line -->
-- A missing hook script leaves a gap with its hook location and a private filename. <!-- test_hook_instruction_launches.py::test_missing_hook_script_names_the_hook_without_a_placeholder_filename -->
+- A missing hook script leaves a gap that identifies the hook without revealing the script’s name. <!-- test_hook_instruction_launches.py::test_missing_hook_script_names_the_hook_without_a_placeholder_filename -->
 - I see unknown-purpose advice only for startup hooks without a recognized launch. <!-- test_hook_instruction_launches.py::test_startup_launch_links_leave_unknown_advice_only_on_other_hooks -->
 - I see the launch line and fix in a script named literally in instructions. <!-- test_hook_instruction_launches.py::test_codex_instructions_follow_fences_and_explicit_project_base_and_ignore_mentions -->
 - I see a scoped gap for an instruction reference the scan cannot follow. <!-- test_hook_instruction_launches.py::test_reference_gaps_name_the_scope_and_leave_targets_unopened -->
