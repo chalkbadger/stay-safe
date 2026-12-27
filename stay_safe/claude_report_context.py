@@ -17,9 +17,8 @@ PROJECT_LOCAL_GAP = (f"In the {STARTING_FOLDER}, .claude/settings.local.json is 
 ROOT_LOCAL_GAPS = {place: f".claude/settings.local.json at the {place} was not inspected. "
                           "It can override settings in the user and shared project files."
                    for place in ("repository root", "main checkout")}
-SKIPPED_LOCAL_HOOK_NOTE = ("stay-safe skipped .claude/settings.local.json. It could turn these hooks off. "
-                           "Run stay-safe with `--agent claude --config .claude/settings.local.json` "
-                           "to inspect it separately.")
+LOCAL_HOOK_COMMAND = " Run stay-safe with `--agent claude --config .claude/settings.local.json` to inspect it separately."
+SKIPPED_LOCAL_HOOK_NOTE = "stay-safe skipped .claude/settings.local.json. It could turn these hooks off." + LOCAL_HOOK_COMMAND
 
 LOCAL_LOCATION_GAP = ("The location of .claude/settings.local.json could not be checked. "
                       "Repository metadata or the settings folder was inaccessible or invalid.")

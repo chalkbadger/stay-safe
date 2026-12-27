@@ -3413,7 +3413,8 @@ def render_all(runs, format_name="markdown"):
             include_launch_context = False
         sections.append(markdown(report, files, launch_context=context, summary=summary, stories=stories,
                                  share_script_allowance=format_name == "markdown"))
-    text = combined_opening(summary) + "\n".join(sections)
+    notice = "".join(advice["opening"] for report, _ in runs if (advice := report.get("_local_copy_advice")))
+    text = notice + combined_opening(summary) + "\n".join(sections)
     if format_name == "html":
         return page(None, text=text, title=" and ".join(report["harness"] for report, _ in runs)
                     + " configuration diagnostic")

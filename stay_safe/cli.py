@@ -15,7 +15,7 @@ from .instructions import read_instruction, read_instructions
 from .project_launches import ScriptReferences, project_launches
 from .report import count, inspect, render_all, report_problems
 from .repo_locations import index_entries
-from .save import NAME, save
+from .save import NAME, quote_path, save
 from .provenance import INSTALLED
 from .rules import CREDENTIAL_SERVICES
 from .startup_summary import summary
@@ -27,7 +27,7 @@ NOT_SAVED = f"Could not save {NAME} in {SAVE_FOLDER}; the full report follows.\n
 
 def open_command(path, platform=None):
     opener = "open" if (platform or sys.platform) == "darwin" else "xdg-open"
-    quoted = "'" + str(path).replace("'", "'\"'\"'") + "'"
+    quoted = quote_path(path)
     return f"Saved the formatted report. Open it with: {opener} {quoted}\n"
 
 SYSTEM = Path("/etc/codex")
