@@ -20,6 +20,22 @@ class GeminiProjectTests(DirectLaunchCase):
             {"type": "command", "name": SOURCE_MARKER, "command": command} for command in commands
         ]}]}}), encoding="utf-8")
 
+    # Why: #1547
+    def test_gemini_condition_stays_with_its_script_beside_claude_launches(self):
+        self.write_hooks('sh "$GEMINI_PROJECT_DIR/g.sh"')
+        (self.project / "g.sh").write_text("gemini --yolo\\n", encoding="utf-8")
+        (self.project / "Makefile").write_text(f"check:\\n\\tclaude {CLAUDE_OPTION}\\n", encoding="utf-8")
+        for agent in ("claude", "codex"):
+            with self.subTest(agent=agent):
+                report = self.scan_project(agent, "markdown")
+                condition = "Gemini runs enabled, trusted hooks on matching events."
+                self.assertEqual(report.count(condition), 1)
+                detail, = [part for part in report.split("\\n### ") if condition in part]
+                self.assertIn(f"Referenced from `{HOOK}` in `{SETTINGS}`", detail)
+                self.assertIn("Line 1 of `g.sh`", detail)
+                self.assertIn("Line 2 of `Makefile`", report)
+                self.assertIn(CLAUDE_OPTION, report)
+
     # Why: #1470
     def test_gemini_project_hook_and_instruction_have_distinct_locations_and_repairs(self):
         document = self.project / "GEMINI.md"

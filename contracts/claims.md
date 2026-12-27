@@ -242,6 +242,7 @@ Tests: [test_terminal.py](../tests/overview_lists_findings_first/test_terminal.p
 
 - By default, I see plain text and full source URLs in the terminal. <!-- test_terminal.py::test_terminal_default_is_plain_with_links_and_private_values_withheld -->
 - In Markdown, I see each finding once in fixed group order, linked to numbered details for its setting and file. <!-- test_overview.py::test_every_finding_appears_once_in_policy_order_with_matching_details -->
+- The Codex opening identifies the files read and counts project launches as findings. <!-- test_overview.py::test_codex_opening_counts_launches_as_findings_and_limits_the_file_list -->
 - I see a count for the network access, credentials and connected tools group. <!-- test_overview.py::test_network_credentials_and_tools_group_uses_topic_and_count -->
 - With a system policy access warning, the Markdown overview describes the access check and counts it as a finding. <!-- test_overview.py::test_system_policy_access_overview_counts_findings_and_names_access_check -->
 - With no findings, I still see a reminder that scans can miss risks and the reason for a skipped setting under "Not checked". <!-- test_overview.py::test_no_findings_does_not_imply_safety_or_hide_incomplete_checks -->
@@ -2191,6 +2192,8 @@ Tests: [test_project_scripts.py](../tests/see_project_launches_with_checks_off/t
 - Both scans show me the script and line under Not checked when unsupported shell syntax stops inspection. <!-- test_referenced_scripts.py::test_unsupported_shell_syntax_names_the_file_and_line_in_both_scanners -->
 - I see a gap for a script reached through a file or directory link. <!-- test_referenced_scripts.py::test_references_through_links_give_gaps_without_launch_findings -->
 - I see one location with its sources when several triggers reach the same shell script. <!-- test_hook_instruction_launches.py::test_hook_and_instruction_triggers_share_the_scripts_physical_line -->
+- A missing hook script leaves a gap with its hook location and a private filename. <!-- test_hook_instruction_launches.py::test_missing_hook_script_names_the_hook_without_a_placeholder_filename -->
+- I see unknown-purpose advice only for startup hooks without a recognized launch. <!-- test_hook_instruction_launches.py::test_startup_launch_links_leave_unknown_advice_only_on_other_hooks -->
 - I see the launch line and fix in a script named literally in instructions. <!-- test_hook_instruction_launches.py::test_codex_instructions_follow_fences_and_explicit_project_base_and_ignore_mentions -->
 - I see a scoped gap for an instruction reference the scan cannot follow. <!-- test_hook_instruction_launches.py::test_reference_gaps_name_the_scope_and_leave_targets_unopened -->
 - I see the event, condition and fix for a literal command hook. <!-- test_hook_instruction_launches.py::test_literal_hook_launches_name_the_event_and_condition_and_repair -->
@@ -2205,6 +2208,7 @@ Tests: [test_project_scripts.py](../tests/see_project_launches_with_checks_off/t
 - I see a scoped gap for a skill's unopened second script reference. <!-- test_hook_instruction_launches.py::test_only_the_first_script_reference_in_a_skill_is_read -->
 - I see a gap for project skill folders beyond the scan limit. <!-- test_hook_instruction_launches.py::test_skill_folder_limit_reports_the_unchecked_launches -->
 - I see Gemini project hook and root instruction launch locations until I remove the respective options. <!-- test_gemini_project.py::test_gemini_project_hook_and_instruction_have_distinct_locations_and_repairs -->
+- The Gemini condition stays with its hook when Claude Code launches have separate details. <!-- test_gemini_project.py::test_gemini_condition_stays_with_its_script_beside_claude_launches -->
 - I see no Gemini project launch for nested instructions, user hooks or mentions inside another command. <!-- test_gemini_project.py::test_gemini_project_scan_does_not_treat_other_inputs_as_hooks_or_instructions -->
 - I see one launch with both triggers for a script shared by a Gemini project hook and package script. <!-- test_gemini_project.py::test_gemini_hook_references_show_one_shell_location_and_its_triggers -->
 - With a Gemini launch I see grouped VS Code task and Git hook launch locations with their scope. <!-- test_gemini_project.py::test_gemini_launch_report_keeps_grouped_task_and_hook_locations -->

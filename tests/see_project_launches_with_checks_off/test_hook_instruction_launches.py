@@ -65,6 +65,38 @@ class HookInstructionLaunchTests(DirectLaunchCase):
             file.write_text(file.read_text(encoding="utf-8").replace(flag, ""), encoding="utf-8")
         self.assertEqual(self.findings(agent, *args, status=status), [])
 
+    # Why: #1547
+    def test_startup_launch_links_leave_unknown_advice_only_on_other_hooks(self):
+        self.write(self.project, "ordinary.sh", "echo ok")
+        self.write(self.project, "start.sh", CLAUDE_LAUNCH)
+        for commands, unknown in (
+                ([CLAUDE_LAUNCH], []),
+                (['sh "$CLAUDE_PROJECT_DIR/start.sh"'], []),
+                (["unused-example", CLAUDE_LAUNCH, 'sh "${CLAUDE_PROJECT_DIR}/start.sh"',
+                  'sh "$CLAUDE_PROJECT_DIR/ordinary.sh"'], [1, 4])):
+            with self.subTest(commands=commands):
+                self.write(self.project, ".claude/settings.json", hooks(SessionStart=[command(c) for c in commands]))
+                markdown = self.scan_project("claude", "markdown")
+                self.assertRegex(markdown, r"\[Launch (\d+)\]\(#claude-code-finding-\1\)")
+                self.assertIn(CLAUDE_OPTION, markdown)
+                self.assertEqual(markdown.count("purpose is unknown"), len(unknown))
+                for number in unknown:
+                    self.assertIn(f"For hook {number} of matcher group 1 under `hooks.SessionStart`: "
+                                  "This command's purpose is unknown. Keep it if you trust", markdown)
+
+    # Why: #1547
+    def test_missing_hook_script_names_the_hook_without_a_placeholder_filename(self):
+        for root, variable in ((self.home, "$CLAUDE_PROJECT_DIR"), (self.project, "${CLAUDE_PROJECT_DIR}")):
+            with self.subTest(root=root):
+                self.write(root, ".claude/settings.json", hooks(
+                    SessionStart=[command(f'sh "{variable}/{SOURCE_MARKER}.sh"')]))
+                for output in ("markdown", "json", "sarif"):
+                    text = self.scan_project("claude", output, status=2)
+                    self.assertNotIn("`hook script`", text)
+                    self.assertIn("The referenced file is missing. Referenced from `hooks.SessionStart` group 1, hook 1", text)
+                    self.assertIn(".claude/settings.json", text)
+                self.write(root, ".claude/settings.json", {})
+
     # Why: #1466
     def test_literal_hook_launches_name_the_event_and_condition_and_repair(self):
         cases = (

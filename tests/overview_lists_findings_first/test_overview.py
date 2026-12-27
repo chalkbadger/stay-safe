@@ -306,6 +306,19 @@ class OverviewTests(OverviewCase):
                         self.assertIn(heading, text)
                         self.assertIn(f"{count_phrase} {topic}.", text)
 
+    # Why: #1547
+    def test_codex_opening_counts_launches_as_findings_and_limits_the_file_list(self):
+        self.require_no_system_folder()
+        home = agent_home(self.root, codex=QUIET)
+        (self.root / "Makefile").write_text("check:\\n\\tcodex --yolo\\n", encoding="utf-8")
+        result = run_home(home, "--agent", "codex", "--format", "markdown", cwd=self.root)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Line 2 of `Makefile`", result.stdout)
+        self.assertIn("stay-safe found 1 finding.", result.stdout)
+        self.assertIn("stay-safe read one file: your Codex settings (`~/.codex/config.toml`).", result.stdout)
+        self.assertNotIn("This report describes what that file says", result.stdout)
+        self.assertIn("without running any tests in Codex", result.stdout)
+
     def test_representative_introduction_explains_results_and_limits(self):
         self.require_no_system_folder()
         home = self.root / "home"
