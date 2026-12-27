@@ -196,6 +196,16 @@ The warning covers `auto` and `bypassPermissions`, including when eligible sessi
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+unreviewed_program_instruction+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+unreviewed_program_instruction)
 
+## model_response_shell
+
+- Settings: [Project script checks](../contracts/claims.md#see_model_shell_calls-i-see-where-project-scripts-pass-model-responses-to-a-shell), [Claude Code environment](../harnesses/claude-code.md), [credential findings](../contracts/claims.md#see_where_commands_reach_credentials-i-see-where-commands-can-reach-my-credentials-without-the-report-showing-them)
+- Incidents: [monitor-1b7b58](../incidents/monitor-1b7b58.md)
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+model_response_shell+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+model_response_shell)
+
+Unlike a [checks-off launch](#project_checks_off_launch), this path can reach a shell without launching an agent CLI.
+Review the shell argument before running the project. The scan cannot tell whether the script runs or what the model returns.
+
 ## project_checks_off_launch
 
 - Settings: [Claude Code launch options](../harnesses/claude-code.md#session-start-up-flags), [project launch checks](../contracts/claims.md#see_project_launches_with_checks_off-i-see-where-project-scripts-request-agent-launches-with-checks-off)

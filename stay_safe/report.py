@@ -41,7 +41,7 @@ from .rules import (BACKGROUND_BYPASS, BRANCH_INCIDENT, CLAUDE_RELEASE_ADVISORY,
                     CODEX_AI_APPROVAL_REVIEWER, CONFIRMATION_INSTRUCTION_RULES, DELETES,
                     DOCKER_SOCKET_INCIDENT, FORKED_SKILL_HOOKS,
                     HIDDEN_INSTRUCTION, INSTRUCTED_NETWORK, KUBERNETES_MCP, LEGACY_CREDENTIAL_READS,
-                    MANAGED_SETTINGS_MODE, MCP_PACKAGE_ADVISORY, MCP_READ_ONLY_WARNING, MODEL_GATEWAY,
+                    MANAGED_SETTINGS_MODE, MCP_PACKAGE_ADVISORY, MCP_READ_ONLY_WARNING, MODEL_GATEWAY, MODEL_SHELL,
                     PLUGIN_INSTALLS, PROFILE_CREDENTIAL_READS, PROJECT_LAUNCH, PUSHES, SANDBOX_OFF_EXPLANATION, SOCKETS,
                     SANDBOX_REQUIREMENTS_INCIDENT, UNREVIEWED_PROGRAM, WORKSPACE_WRITES,
                     check_citations, cite, evaluate, ruled_out)
@@ -300,6 +300,9 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
         if risk["rule"] == HIDDEN_INSTRUCTION.id:
             risk["explanation"] = entry["observations"][0] + "."
             risk["advice"] = HIDDEN_TEXT_ADVICE
+        elif risk["rule"] == MODEL_SHELL.id:
+            risk["title"] = MODEL_SHELL.explanation
+            risk["explanation"] = entry["observations"][0] + " passes a model response to a shell."
         elif risk["rule"] == PROJECT_LAUNCH.id:
             describe_launch(risk, entry, managed_bypass_path=managed_bypass_path)
         elif entry["facts"].get("gemini_hook_signature"):
@@ -2092,7 +2095,7 @@ GROUPS = (
       "global_instructions_writable", "unenforced_push_instruction", *CONFIRMATION_INSTRUCTION_RULES, "unenforced_database_instruction",
       "unenforced_env_instruction", "unenforced_edit_instruction", "unenforced_delete_instruction",
       "parent_instruction_file", "external_instruction_import", "hidden_instruction_text", "unreviewed_program_instruction",
-      PROJECT_LAUNCH.id,
+      PROJECT_LAUNCH.id, MODEL_SHELL.id,
       "project_auto_memory_directory", FORKED_SKILL_HOOKS.id,
       "auto_mode_peer_messages",
       "sandbox_docker_socket", "sandbox_unix_socket", "sandbox_excluded_commands", "sandbox_broad_writes", "saved_approval", "file_grant", "sandbox_fallback",
@@ -2732,6 +2735,21 @@ def compact_project_finding(report, risk, target, visible, *, guidance, shared, 
     warning_lines = chalkbadger_data.finding_warning_lines(risk)
     title = compact_project_title(risk, grouped, shared)
     header = f"### {target}\n\n**{title}**"
+    if risk["rule"] == MODEL_SHELL.id:
+        where = risk["configured_evidence"][0]
+        first = stories.setdefault(MODEL_SHELL.id, target)
+        if first == target:
+            url = source_link(report["provenance"]["source_revision"], f"docs/rules.md#{MODEL_SHELL.id}")
+            rule = f"`{MODEL_SHELL.id}`"
+            if url:
+                rule = f"[{rule}]({url})"
+            incident, = MODEL_SHELL.incidents
+            link = report["incident_links"].get(incident)
+            example = f"[{incident}]({link})" if link else incident
+            evidence = f"*Rule {rule} · {example}*"
+        else:
+            evidence = f"[Rule and incident](#{anchor(first)})"
+        return "\n\n".join([header, f"{where}. {risk['advice']}", evidence, *warning_lines])
     if risk.get("_gemini_hook_signature"):
         incident = report["incident_links"].get("I69")
         signature = f"[I69]({incident}) ({report['incident_status']})" if incident else "I69"
@@ -2831,6 +2849,8 @@ def launch_request(risk):
 
 
 def compact_project_title(risk, grouped, shared):
+    if risk["rule"] == MODEL_SHELL.id:
+        return risk["title"]
     if risk.get("_gemini_hook_signature"):
         return "Gemini startup hook matches I69"
     if request := launch_request(risk):
@@ -2947,8 +2967,10 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
         if risk["rule"] == PROJECT_LAUNCH.id:
             description = f"{risk['_launch_location']}: {risk['_launch_repairs']}."
             changes[source, number, None] = description, [number]
-        if risk.get("_gemini_hook_signature") or (compact_launches and risk["rule"] == PROJECT_LAUNCH.id
-                                                 and not risk.get("_scheduled_launch")):
+        if risk["rule"] == MODEL_SHELL.id:
+            changes[source, number, None] = risk["advice"], [number]
+        if (risk["rule"] == MODEL_SHELL.id or risk.get("_gemini_hook_signature")
+                or (compact_launches and risk["rule"] == PROJECT_LAUNCH.id and not risk.get("_scheduled_launch"))):
             target = TARGET.format(number)
             titles.append(compact_project_title(risk, grouped, shared))
             signature = risk.get("_gemini_hook_signature")
@@ -3257,7 +3279,7 @@ def sarif_run(report):
         fields = ("state_note",)
         if rule in (CLAUDE_RELEASE_ADVISORY.id, CLAUDE_STARTUP.id, CODEX_AI_APPROVAL_REVIEWER.id,
                     DELETES.id, FORKED_SKILL_HOOKS.id, MCP_PACKAGE_ADVISORY.id, MCP_READ_ONLY_WARNING.id,
-                    PLUGIN_INSTALLS.id, PROJECT_LAUNCH.id, PUSHES.id, *CONFIRMATION_INSTRUCTION_RULES):
+                    PLUGIN_INSTALLS.id, PROJECT_LAUNCH.id, MODEL_SHELL.id, PUSHES.id, *CONFIRMATION_INSTRUCTION_RULES):
             fields += ("advice",)
         else:
             fields = ("workspace_trust", *fields)

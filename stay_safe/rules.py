@@ -220,6 +220,10 @@ UNREVIEWED_PROGRAM = Rule("unreviewed_program_instruction",
                           ("injection-c1edfa",))
 
 
+MODEL_SHELL = Rule("model_response_shell", "A shell call takes a model response.", ("monitor-1b7b58",),
+                   "Remove the shell call.")
+
+
 PROJECT_LAUNCH = Rule("project_checks_off_launch",
                       "This source can start an agent without permission prompts.", ("monitor-1b7b58",))
 
@@ -347,6 +351,7 @@ RULES = (
     HIDDEN_INSTRUCTION,
     UNREVIEWED_PROGRAM,
     PROJECT_LAUNCH,
+    MODEL_SHELL,
     FORKED_SKILL_HOOKS,
     PROJECT_MEMORY,
     PEERS,

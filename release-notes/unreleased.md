@@ -1,5 +1,7 @@
 # Unreleased
 
+- Project scans now point to shell calls that take model responses in supported Python and Node scripts named by Make or npm.
+
 - Claude Code reports distinguish the sandbox switch in a file from managed policy, identify unchecked settings and give one administrator step for managed background bypass.
 
 - Codex reports now point you to `usage_url` on the custom provider selected in the same file so you can check the usage destination privately.
