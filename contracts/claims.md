@@ -2674,6 +2674,9 @@ Tests: [test_startup_offer.py](../tests/block_warned_servers/test_startup_offer.
 - Inside Claude Code, the plugin directs me to a separate terminal without displaying the entry. <!-- test_block.py::test_inside_claude_code_the_command_refuses_even_a_terminal -->
 - A disabled server or a command with a nonprinting argument gives me no preview. <!-- test_block.py::test_disabled_and_nonprintable_commands_have_no_preview -->
 - A server discovered in a plugin cache stays out of my private block review. <!-- test_block.py::test_cached_plugin_server_is_discovered_but_withheld_from_private_review -->
+- Before I confirm on POSIX, I see when the file mode will change from 0640 or 0644 to 0600. <!-- test_block.py::test_existing_list_undo_restores_bytes_and_reports_posix_mode_before_consent -->
+- After removing the entry from my existing list, I can use the displayed mode to restore my previous POSIX permissions. <!-- test_block.py::test_existing_list_undo_restores_bytes_and_reports_posix_mode_before_consent -->
+- My undo instructions distinguish a new setting from a new file and tell me how to keep later edits. <!-- test_block.py::test_undo_distinguishes_a_new_setting_from_a_new_file_and_keeps_later_edits -->
 - I can follow the removal instructions to restore my original settings. <!-- test_block.py::test_yes_preserves_settings_and_explains_how_to_undo_just_this_entry -->
 - When I confirm the first of two commands and leave the second unanswered, my default user settings block the first command alone. <!-- test_block.py::test_each_command_needs_fresh_consent_in_the_default_home -->
 - Sending yes through redirected input leaves my settings unchanged. <!-- test_block.py::test_redirected_yes_cannot_preview_or_write -->

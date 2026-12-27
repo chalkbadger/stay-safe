@@ -79,9 +79,18 @@ The preview can contain sensitive arguments. Keep it out of chat. Type
 `yes` for each entry you want to add to `deniedMcpServers` in your user
 `settings.json`. Press Enter to skip. A block applies across projects starting
 next session. It leaves running servers alone and cannot undo code that ran.
-Changing an argument or the command bypasses the block. To undo, remove just
-the displayed object and its separating comma. If the list was newly created
-and is now empty, remove that setting too.
+Changing an argument or the command bypasses the block.
+
+Keep the undo instructions in your private terminal. If the list already
+existed, remove the displayed object and its separating comma, if present.
+If the command created the list, remove the whole setting and its separating
+comma unless you have added other entries since. Remove a newly created file
+only if it still contains just this change. Keep later edits.
+
+On POSIX, the replacement file is private to protect arguments copied from
+another file. If permissions change, the preview shows the old and new modes.
+After removing the entry, use the printed `chmod` command to restore the old
+mode if the remaining settings are safe to share with the previous readers.
 
 The plugin needs an unambiguous literal command and a matching open package
 warning. It cannot infer what version runs behind a URL. A block leaves the

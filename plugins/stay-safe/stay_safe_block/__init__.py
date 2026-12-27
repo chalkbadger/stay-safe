@@ -2,6 +2,7 @@ import argparse
 import json
 import os
 import re
+import stat
 import sys
 import tempfile
 
@@ -15,16 +16,16 @@ KEY = "deniedMcpServers"
 
 def settings(path):
     try:
-        raw, _, reason = bounded_descriptor(open_input(path), MAX_BYTES, single_link=True)
+        raw, info, reason = bounded_descriptor(open_input(path), MAX_BYTES, single_link=True)
     except FileNotFoundError:
-        return None, {}
+        return None, {}, None
     if reason:
         raise ValueError
     text = raw.decode("utf-8")
     data = json.loads(text, parse_constant=invalid_json_constant, object_pairs_hook=unique_object)
     if not isinstance(data, dict) or not isinstance(data.get(KEY, []), list):
         raise ValueError
-    return text, data
+    return text, data, stat.S_IMODE(info.st_mode) if os.name == "posix" else None
 
 
 def append(text, data, entry):
@@ -57,7 +58,7 @@ def save(path, original, updated):
     try:
         with os.fdopen(fd, "wb") as stream:
             stream.write(updated)
-        if settings(path)[0] != original:
+        if settings(path) != original:
             raise ValueError
         os.replace(name, path)
     finally:
@@ -75,6 +76,21 @@ def confirm():
         termios.tcflush(sys.stdin, termios.TCIFLUSH)
     print("Type yes to add this entry, or press Enter to skip: ", end="", flush=True)
     return sys.stdin.readline() == "yes\n"
+
+
+def undo_instructions(label, original, data, mode):
+    print(f"Added. Undo in {label}/settings.json. Keep unrelated edits.")
+    if original is None:
+        print("You can remove the new file only if it still contains just this change. Otherwise edit it as follows.")
+    if KEY in data:
+        print(f"From {KEY}, remove only the entry above and its separating comma, if present.")
+    else:
+        print(f"If the list has no other entries, remove the entire added {KEY} setting and its separating comma, if present. "
+              "If there are other entries, remove only the entry above and its separating comma.")
+    if mode is not None and mode != 0o600:
+        folder = "$HOME/.claude" if label == "~/.claude" else label
+        print("After removing the entry, if it is safe to restore the previous permissions, "
+              f'run chmod {mode:04o} "{folder}/settings.json"')
 
 
 def review(offline):
@@ -96,7 +112,8 @@ def review(offline):
         entry = starts.get(server["id"])
         if not warning or not entry:
             continue
-        original, data = settings(path)
+        snapshot = settings(path)
+        original, data, mode = snapshot
         if entry in data.get(KEY, []):
             continue
         updated = append(original, data, entry)
@@ -105,11 +122,13 @@ def review(offline):
               f'Add to {KEY} in {label}/settings.json for all projects?')
         print(json.dumps(entry), flush=True)
         print("Starts next session. This cannot undo code that already ran. A changed command or argument gets past it.", flush=True)
+        if mode is not None and mode != 0o600:
+            print(f"To protect private arguments, this changes the file mode from {mode:04o} to 0600.", flush=True)
         if not confirm():
             print("Skipped.")
             continue
-        save(path, original, updated)
-        print(f"Added. To undo, remove only the entry above from {KEY} in {label}/settings.json.")
+        save(path, snapshot, updated)
+        undo_instructions(label, original, data, mode)
     if not offered:
         print("No new exact blocks for open warnings.")
     return 0

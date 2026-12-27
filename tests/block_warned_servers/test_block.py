@@ -174,3 +174,59 @@ class BlockTests(ConfigCase):
         self.assertIn("plugin-1-mcp:mcpServers.books", [row["id"] for row in report["catalog"]])
         self.assertEqual(starts, {})
         self.assertEqual(self.interact("yes").strip(), "No new exact blocks for open warnings.")
+
+    # Why: #1708
+    def test_existing_list_undo_restores_bytes_and_reports_posix_mode_before_consent(self):
+        for mode in (0o640, 0o644, 0o600):
+            with self.subTest(mode=mode):
+                self.settings.write_bytes(OLD)
+                if os.name == "posix":
+                    self.settings.chmod(mode)
+                refused = self.interact("no")
+                self.assertEqual(self.settings.read_bytes(), OLD)
+                if os.name == "posix":
+                    self.assertEqual(self.settings.stat().st_mode & 0o777, mode)
+                accepted = self.interact("yes")
+                preview, undo = accepted.split("Type yes")
+                self.assertIn("remove only the entry above", undo)
+                if os.name == "posix":
+                    self.assertEqual(self.settings.stat().st_mode & 0o777, 0o600)
+                    if mode != 0o600:
+                        change = f"{mode:04o} to 0600"
+                        self.assertIn(change, preview)
+                        self.assertIn(change, refused.split("Type yes")[0])
+                        self.assertIn(f'chmod {mode:04o} "$CLAUDE_CONFIG_DIR/settings.json"', undo)
+                    else:
+                        self.assertNotIn("chmod", accepted)
+                self.assertIn("separating comma", undo)
+                self.settings.write_bytes(self.settings.read_bytes().replace(b"," + json.dumps(ENTRY).encode(), b""))
+                if os.name == "posix" and mode != 0o600:
+                    self.settings.chmod(int(undo.split("chmod ")[1].split()[0], 8))
+                    self.assertEqual(self.settings.stat().st_mode & 0o777, mode)
+                self.assertEqual(self.settings.read_bytes(), OLD)
+
+    # Why: #1708
+    def test_undo_distinguishes_a_new_setting_from_a_new_file_and_keeps_later_edits(self):
+        for before in (b'{"theme":"dark"}\n', b'{}', None):
+            with self.subTest(before=before):
+                if before is None:
+                    self.settings.unlink()
+                else:
+                    self.settings.write_bytes(before)
+                text = self.interact("yes")
+                undo = text.split("Added.")[1]
+                self.assertIn("remove only the entry", undo)
+                if before is None:
+                    self.assertIn("remove the new file only if it still contains just this change", undo)
+                else:
+                    self.assertNotIn("remove the new file", undo)
+                self.assertIn("remove the entire added deniedMcpServers setting", undo)
+                self.assertIn("separating comma", undo)
+                self.assertIn("other entries", undo)
+                self.assertIn("Keep unrelated edits", undo)
+                addition = b'"deniedMcpServers": [' + json.dumps(ENTRY).encode() + b']'
+                if before is None:
+                    self.assertEqual(self.settings.read_bytes(), b"{" + addition + b"}")
+                else:
+                    separator = b"," if json.loads(before) else b""
+                    self.assertEqual(self.settings.read_bytes().replace(separator + addition, b""), before)
