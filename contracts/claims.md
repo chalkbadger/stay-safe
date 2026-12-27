@@ -225,111 +225,100 @@ Tests: [tests/overview_lists_findings_first/](../tests/overview_lists_findings_f
 ### Combined report opening
 Tests: [test_combined_summary.py](../tests/overview_lists_findings_first/test_combined_summary.py)
 
-- I can follow the combined report's link to the shared project launch repairs and evidence. <!-- test_combined_summary.py::test_combined_launch_guidance_links_to_the_shared_repairs_and_evidence -->
-- In a mixed project, I see both finding counts and leading risks before the two complete Markdown reports. <!-- test_combined_summary.py::test_mixed_project_opens_with_counts_and_top_risks_linked_to_complete_reports -->
-- On the saved page, each agent link takes me to its report heading. <!-- test_combined_summary.py::test_saved_page_links_land_on_the_two_report_headings -->
-- In the terminal, I see a separate start-up flag count that clears when I rescan without the flags. <!-- test_combined_summary.py::test_terminal_separates_startup_flags_from_numbered_findings_and_clears_on_rescan -->
-- When Claude Code settings were unavailable, the saved page links to the unassessed report beside the Codex credential warning. <!-- test_combined_summary.py::test_unassessed_claude_links_to_its_gap_beside_the_codex_credential_warning -->
+- In a mixed project, I see each agent's finding count and leading risk before the two full Markdown reports. <!-- test_combined_summary.py::test_mixed_project_opens_with_counts_and_top_risks_linked_to_complete_reports -->
+- On the saved page, I can jump to each agent's report heading. <!-- test_combined_summary.py::test_saved_page_links_land_on_the_two_report_headings -->
+- In the terminal, I see a separate start-up flag count that disappears when I rescan without flags. <!-- test_combined_summary.py::test_terminal_separates_startup_flags_from_numbered_findings_and_clears_on_rescan -->
+- If Claude Code settings were unavailable, I see the saved page link to its unassessed report beside the Codex credential warning. <!-- test_combined_summary.py::test_unassessed_claude_links_to_its_gap_beside_the_codex_credential_warning -->
+- I can follow the combined report's link to shared project launch repairs and evidence. <!-- test_combined_summary.py::test_combined_launch_guidance_links_to_the_shared_repairs_and_evidence -->
 
 ### Codex report overview
 Tests: [test_terminal.py](../tests/overview_lists_findings_first/test_terminal.py), [test_overview.py](../tests/overview_lists_findings_first/test_overview.py)
 
-- The default terminal report is plain text with source URLs written out. <!-- test_terminal.py::test_terminal_default_is_plain_with_links_and_private_values_withheld -->
-- The Markdown overview lists each finding once, in a fixed order by group. <!-- test_overview.py::test_every_finding_appears_once_in_policy_order_with_matching_details -->
-- Each Markdown overview entry links to the numbered details for that setting and file. <!-- test_overview.py::test_every_finding_appears_once_in_policy_order_with_matching_details -->
-- The network access, credentials and connected tools group says how many findings it holds. <!-- test_overview.py::test_network_credentials_and_tools_group_uses_topic_and_count -->
+- By default, I see plain text and full source URLs in the terminal. <!-- test_terminal.py::test_terminal_default_is_plain_with_links_and_private_values_withheld -->
+- In Markdown, I see each finding once in fixed group order, linked to numbered details for its setting and file. <!-- test_overview.py::test_every_finding_appears_once_in_policy_order_with_matching_details -->
+- I see a count for the network access, credentials and connected tools group. <!-- test_overview.py::test_network_credentials_and_tools_group_uses_topic_and_count -->
 - With a system policy access warning, the Markdown overview describes the access check and counts it as a finding. <!-- test_overview.py::test_system_policy_access_overview_counts_findings_and_names_access_check -->
-- With no findings, the report reminds me that a scan can still miss risks. <!-- test_overview.py::test_no_findings_does_not_imply_safety_or_hide_incomplete_checks -->
-- With no findings, a setting that wasn't checked still shows its reason under "Not checked". <!-- test_overview.py::test_no_findings_does_not_imply_safety_or_hide_incomplete_checks -->
+- With no findings, I still see a reminder that scans can miss risks and the reason for a skipped setting under "Not checked". <!-- test_overview.py::test_no_findings_does_not_imply_safety_or_hide_incomplete_checks -->
 
 ### Links from the overview to finding details
 Tests: [test_overview.py](../tests/overview_lists_findings_first/test_overview.py), [test_claude_snapshot_labels.py](../tests/overview_lists_findings_first/test_claude_snapshot_labels.py)
 
-- When two files share a finding title, Markdown labels each link with its file. <!-- test_overview.py::test_two_files_with_the_same_title_keep_their_labels_and_each_link_reaches_its_own_finding -->
-- When two files share the sandbox-off title, each of its two links on the HTML page reaches that file's details. <!-- test_overview.py::test_two_files_with_the_same_title_keep_their_labels_and_each_link_reaches_its_own_finding -->
-- In a saved Codex and Claude Code report, each overview link reaches that agent's finding. <!-- test_overview.py::test_saved_overview_links_reach_each_agents_own_finding_details -->
-- When I compare Claude Code auto and bypass snapshots, repeated labels name their file after the link. <!-- test_claude_snapshot_labels.py::test_repeated_titles_label_each_link_to_its_own_snapshot -->
-- Each of those repeated labels links to the numbered finding for the file beside it. <!-- test_claude_snapshot_labels.py::test_repeated_titles_label_each_link_to_its_own_snapshot -->
+- When two files share a title, I see file labels beside the Markdown links and can follow each sandbox-off link in HTML to its own file's details. <!-- test_overview.py::test_two_files_with_the_same_title_keep_their_labels_and_each_link_reaches_its_own_finding -->
+- In a saved two-agent report, each overview link takes me to the right agent's finding. <!-- test_overview.py::test_saved_overview_links_reach_each_agents_own_finding_details -->
+- When I compare Claude Code auto and bypass snapshots, each repeated title links to the numbered finding for the file named after the link. <!-- test_claude_snapshot_labels.py::test_repeated_titles_label_each_link_to_its_own_snapshot -->
 
 ### Codex changes in finding order
 Tests: [test_fix_first.py](../tests/overview_lists_findings_first/test_fix_first.py)
 
-- When my Codex scan has four findings, I see four links in finding order under What to change in Markdown and on the saved page. <!-- test_fix_first.py::test_codex_markdown_and_saved_page_link_all_fixes_before_the_full_list -->
-- In the Markdown report and saved page, I can follow each numbered change link to the corresponding repair. <!-- test_fix_first.py::test_codex_markdown_and_saved_page_link_all_fixes_before_the_full_list -->
-- When I compare Codex configuration files, I see the file label beside the findings that share a sandbox change. <!-- test_fix_first.py::test_numbered_fixes_keep_configuration_labels -->
-- Every finding remains in its original place in the overview. <!-- test_fix_first.py::test_codex_markdown_and_saved_page_link_all_fixes_before_the_full_list -->
-- With one to three findings, I see the change links in finding order. <!-- test_fix_first.py::test_markdown_lists_every_fix_when_there_are_one_to_three_findings -->
-- When there are no Codex findings, I see no What to change list. <!-- test_fix_first.py::test_no_findings_leave_out_fix_first -->
-- I can find each rule ranked for the Codex summary in the rule index. <!-- test_fix_first.py::test_every_ranked_rule_has_a_rule_index_entry -->
-- With full access and on-request approval, I can follow one sandbox change to both findings in Markdown and on the saved page. <!-- test_fix_first.py::test_shared_sandbox_change_links_to_both_findings_and_clears_them -->
-- When I apply the workspace-write edit and rescan, the full-access and command findings clear. <!-- test_fix_first.py::test_shared_sandbox_change_links_to_both_findings_and_clears_them -->
+- With no Codex findings, I see no What to change list. <!-- test_fix_first.py::test_no_findings_leave_out_fix_first -->
+- With one to three findings, I see Markdown change links in finding order. <!-- test_fix_first.py::test_markdown_lists_every_fix_when_there_are_one_to_three_findings -->
+- With four findings, I can follow four numbered What to change links in finding order to their repairs in Markdown and saved HTML. <!-- test_fix_first.py::test_codex_markdown_and_saved_page_link_all_fixes_before_the_full_list -->
+- I still see all four findings in their original overview order. <!-- test_fix_first.py::test_codex_markdown_and_saved_page_link_all_fixes_before_the_full_list -->
+- Comparing Codex files, I see a file label beside the findings that share a sandbox change. <!-- test_fix_first.py::test_numbered_fixes_keep_configuration_labels -->
+- With full access and on-request approval, I can follow one sandbox change to both findings in Markdown and saved HTML. <!-- test_fix_first.py::test_shared_sandbox_change_links_to_both_findings_and_clears_them -->
+- After I apply the workspace-write edit and rescan, the full-access and command findings clear. <!-- test_fix_first.py::test_shared_sandbox_change_links_to_both_findings_and_clears_them -->
 - With full access and approvals set to `never`, I see separate changes for commands and tool requests. <!-- test_fix_first.py::test_full_access_distinguishes_command_and_tool_approval_changes -->
-- In my workspace-write scan, I can distinguish credential reads from backup advice and server startup from tool approvals. <!-- test_fix_first.py::test_workspace_and_server_changes_name_the_action_for_each_finding -->
+- With workspace-write, I can tell credential reads from backup advice and server startup from tool approvals. <!-- test_fix_first.py::test_workspace_and_server_changes_name_the_action_for_each_finding -->
+- I can find each rule ranked for the Codex summary in the rule index. <!-- test_fix_first.py::test_every_ranked_rule_has_a_rule_index_entry -->
 
 ### Claude Code session findings
 Tests: [test_session.py](../tests/overview_lists_findings_first/test_session.py)
 
-- I see my start-up flags and their restart advice under a separate session count. <!-- test_session.py::test_session_counts_flags_once_and_file_links_start_at_one -->
-- I see one explanation when two start-up options request permission prompts off. <!-- test_session.py::test_session_counts_flags_once_and_file_links_start_at_one -->
-- I see the launcher advisory in the numbered count without a file label. <!-- test_session.py::test_launcher_advisory_stays_in_the_numbered_count -->
-- I see only the file finding in the numbered list and its count. <!-- test_session.py::test_session_counts_flags_once_and_file_links_start_at_one -->
-- I see the bypass mode Claude Code reported before the scan in the numbered list. <!-- test_session.py::test_live_bypass_stays_numbered_with_or_without_a_launch_flag -->
-- I can distinguish a reported bypass mode from an allow rule even when a start-up flag is also present. <!-- test_session.py::test_live_bypass_stays_numbered_with_or_without_a_launch_flag -->
+- I see start-up flags and restart advice under a separate session count, with one explanation for two options requesting prompts off. <!-- test_session.py::test_session_counts_flags_once_and_file_links_start_at_one -->
+- With start-up flags and one file finding, I see only the file finding numbered and counted as a finding. <!-- test_session.py::test_session_counts_flags_once_and_file_links_start_at_one -->
+- With or without a start-up flag, I see the bypass mode Claude Code reported before the scan numbered separately from the allow rule. <!-- test_session.py::test_live_bypass_stays_numbered_with_or_without_a_launch_flag -->
+- I see the launcher advisory counted and numbered without a file label. <!-- test_session.py::test_launcher_advisory_stays_in_the_numbered_count -->
 
 ### Claude Code finding titles and numbering
 Tests: [test_overview.py](../tests/overview_lists_findings_first/test_overview.py), [test_terminal.py](../tests/overview_lists_findings_first/test_terminal.py), [test_claude_opening.py](../tests/overview_lists_findings_first/test_claude_opening.py), [test_claude_snapshot_labels.py](../tests/overview_lists_findings_first/test_claude_snapshot_labels.py)
 
-- When stay-safe reads my Claude Code settings and finds no risks, I see the zero count and a reminder that a scan can miss risks. <!-- test_overview.py::test_claude_settings_with_no_findings_keep_the_count_and_reminder -->
-- In Markdown and the saved page, numbering continues from one group to the next. <!-- test_overview.py::test_claude_finding_groups_keep_numbered_lists_in_markdown_and_html -->
-- The hook title counts only hooks that can change or approve a matching tool call. <!-- test_terminal.py::test_command_hook_overviews_count_only_hooks_that_can_decide -->
-- In the cloud overview I can distinguish the three project commands by their setting names. <!-- test_overview.py::test_claude_command_titles_name_the_source_and_trigger -->
-- Credential helper, file suggestion and status line titles name where each command comes from. <!-- test_overview.py::test_claude_command_titles_name_the_source_and_trigger -->
-
-- When I scan the auto-mode fixture in Markdown, I see the mode and sandbox sentences once above the grouped findings. <!-- test_claude_opening.py::test_auto_markdown_moves_the_conditions_and_links_each_title_once -->
-- When I scan the auto-mode report-size fixture in the terminal, I see the mode and sandbox sentences once above the grouped findings. <!-- test_terminal.py::test_claude_size_fixtures_open_with_abilities_and_changes_and_show_titles_once -->
-- When I scan the Claude Code report-size fixtures in the terminal, I see What Claude can do without asking you, then What to change. <!-- test_terminal.py::test_claude_size_fixtures_open_with_abilities_and_changes_and_show_titles_once -->
-- The Claude Code report-size fixtures have no Fix first section in the terminal. <!-- test_terminal.py::test_claude_size_fixtures_open_with_abilities_and_changes_and_show_titles_once -->
+- When Claude Code settings are read and no risks turn up, I see zero findings and a reminder that scans can miss risks. <!-- test_overview.py::test_claude_settings_with_no_findings_keep_the_count_and_reminder -->
+- With no findings in my selected settings, I see neither the abilities nor the changes section in Markdown. <!-- test_claude_opening.py::test_no_findings_omit_both_sections -->
+- In Markdown and saved HTML, I see numbering continue across groups. <!-- test_overview.py::test_claude_finding_groups_keep_numbered_lists_in_markdown_and_html -->
+- For Claude Code report-size fixtures, I see What Claude can do without asking you followed by What to change in the terminal, with no Fix first section. <!-- test_terminal.py::test_claude_size_fixtures_open_with_abilities_and_changes_and_show_titles_once -->
 - In those terminal reports, I see each title once at the start of its numbered detail. <!-- test_terminal.py::test_claude_size_fixtures_open_with_abilities_and_changes_and_show_titles_once -->
-- When I scan the auto-mode fixture in Markdown, I see each linked consequence once at the start of its numbered details. <!-- test_claude_opening.py::test_auto_markdown_moves_the_conditions_and_links_each_title_once -->
-- When I scan the auto and default fixtures, I see short consequences with a shared mode condition that names the findings it covers. <!-- test_claude_opening.py::test_short_shell_consequences_show_which_lines_depend_on_auto_mode -->
-- When I scan a sandboxed auto-mode file without a credential finding, the opening still tells me which shell findings depend on that mode. <!-- test_claude_opening.py::test_sandboxed_auto_without_the_read_warning_still_scopes_auto_mode -->
-- When I scan Bash allow rules, the opening names their reported programs or the rule number for a withheld program. <!-- test_claude_opening.py::test_bash_allow_lines_use_reported_programs_or_the_withheld_rule_number -->
-- When I scan an auto-mode file alongside a default-mode file, Markdown names the auto-mode file in the mode and sandbox sentences. <!-- test_claude_opening.py::test_two_selected_files_name_the_file_that_selects_auto_and_leaves_the_sandbox_off -->
-- When I select files with explicit and built-in auto mode, I see which findings depend on each file's mode. <!-- test_claude_opening.py::test_explicit_and_built_in_auto_conditions_name_their_own_findings -->
-- When I scan the built-in auto fixture, the opening's mode range includes the global instructions finding. <!-- test_claude_opening.py::test_short_shell_consequences_show_which_lines_depend_on_auto_mode -->
-- When I select one bypass-mode file and one auto-mode file, Markdown names each file and the findings that depend on its mode. <!-- test_claude_opening.py::test_bypass_and_auto_conditions_name_their_own_findings -->
-- When I select two bypass-mode files, Markdown gives each file its own mode sentence with that file's dependent findings. <!-- test_claude_opening.py::test_two_bypass_files_list_only_their_own_mode_findings -->
-- When I compare two snapshots with WebFetch findings, each WebFetch link names its snapshot. <!-- test_claude_snapshot_labels.py::test_this_file_titles_name_their_snapshots_even_when_distinct -->
-- When discovery reads my user and project settings, the WebFetch finding names the project settings path after the link. <!-- test_claude_snapshot_labels.py::test_discovery_uses_the_project_path_and_leaves_out_the_setup_pointer -->
-- When two selected snapshots have MCP findings with a server state note, the file label comes before that note. <!-- test_claude_snapshot_labels.py::test_mcp_labels_precede_the_state_note -->
-- When I scan the bypass-mode fixture in Markdown, the opening states the mode once above the consequences and names the findings that depend on it. <!-- test_claude_opening.py::test_bypass_mode_uses_the_linked_title_and_keeps_the_bash_consequence_in_details -->
-- When I scan the bypass-mode fixture in the terminal, the opening states the mode once above the consequences and names the findings that depend on it. <!-- test_terminal.py::test_claude_size_fixtures_open_with_abilities_and_changes_and_show_titles_once -->
-- The bypass-mode fixture's Markdown details say what happens to Bash prompts when bypass mode applies. <!-- test_claude_opening.py::test_bypass_mode_uses_the_linked_title_and_keeps_the_bash_consequence_in_details -->
-- When I save the auto-mode report, I can follow the opening's links to the numbered findings. <!-- test_claude_opening.py::test_saved_page_has_both_sections_and_working_links -->
-- When my selected Claude Code settings produce no findings, the Markdown leaves out both opening sections. <!-- test_claude_opening.py::test_no_findings_omit_both_sections -->
+- In the auto fixture's Markdown, I see the mode and sandbox sentences once above the groups and each linked consequence once at the start of its numbered details. <!-- test_claude_opening.py::test_auto_markdown_moves_the_conditions_and_links_each_title_once -->
+- In the auto-mode fixture's terminal report, I see mode and sandbox sentences once above the groups. <!-- test_terminal.py::test_claude_size_fixtures_open_with_abilities_and_changes_and_show_titles_once -->
+- In saved auto-mode HTML, I can follow the opening links to numbered findings. <!-- test_claude_opening.py::test_saved_page_has_both_sections_and_working_links -->
+- In the bypass fixture's Markdown, I see the mode once above the consequences with its dependent findings. <!-- test_claude_opening.py::test_bypass_mode_uses_the_linked_title_and_keeps_the_bash_consequence_in_details -->
+- In that fixture's Markdown details, I see that Bash runs without asking when bypass applies. <!-- test_claude_opening.py::test_bypass_mode_uses_the_linked_title_and_keeps_the_bash_consequence_in_details -->
+- In the bypass fixture's terminal opening, I see the mode once above the consequences with its dependent findings. <!-- test_terminal.py::test_claude_size_fixtures_open_with_abilities_and_changes_and_show_titles_once -->
+- In the auto and default fixtures, I see short consequences and a shared mode condition listing affected findings, including global instructions for built-in auto. <!-- test_claude_opening.py::test_short_shell_consequences_show_which_lines_depend_on_auto_mode -->
+- With sandboxed auto mode and no credential finding, I still see which shell findings depend on auto mode in the opening. <!-- test_claude_opening.py::test_sandboxed_auto_without_the_read_warning_still_scopes_auto_mode -->
+- When I select auto and default files, Markdown names the auto file in the mode and sandbox sentences. <!-- test_claude_opening.py::test_two_selected_files_name_the_file_that_selects_auto_and_leaves_the_sandbox_off -->
+- For selected explicit and built-in auto snapshots, I see which findings depend on each file's mode. <!-- test_claude_opening.py::test_explicit_and_built_in_auto_conditions_name_their_own_findings -->
+- Selecting bypass and auto files, I see each file and its mode-dependent findings in Markdown. <!-- test_claude_opening.py::test_bypass_and_auto_conditions_name_their_own_findings -->
+- Selecting two bypass files, I see a separate Markdown mode sentence with each file's own dependent findings. <!-- test_claude_opening.py::test_two_bypass_files_list_only_their_own_mode_findings -->
+- In the cloud overview, I can tell the three project commands apart by setting name. <!-- test_overview.py::test_claude_command_titles_name_the_source_and_trigger -->
+- I see the command source in credential helper, file suggestion and status line titles. <!-- test_overview.py::test_claude_command_titles_name_the_source_and_trigger -->
+- The hook title counts only hooks that can change or approve a matching tool call. <!-- test_terminal.py::test_command_hook_overviews_count_only_hooks_that_can_decide -->
+- For Bash allow rules, I see the program in the opening or the rule number if the program is withheld. <!-- test_claude_opening.py::test_bash_allow_lines_use_reported_programs_or_the_withheld_rule_number -->
+- Comparing two WebFetch snapshots, I see each link identify its snapshot. <!-- test_claude_snapshot_labels.py::test_this_file_titles_name_their_snapshots_even_when_distinct -->
+- When discovery reads user and project settings, I see the project path after the WebFetch link. <!-- test_claude_snapshot_labels.py::test_discovery_uses_the_project_path_and_leaves_out_the_setup_pointer -->
+- When two selected snapshots have MCP findings, I see the file label before the server state note. <!-- test_claude_snapshot_labels.py::test_mcp_labels_precede_the_state_note -->
 
 ### Claude Code: sentence at the top when the Bash sandbox is off
 Tests: [test_claude_sandbox_summary.py](../tests/overview_lists_findings_first/test_claude_sandbox_summary.py), [test_claude_snapshot_labels.py](../tests/overview_lists_findings_first/test_claude_snapshot_labels.py)
 
-- When my settings leave the sandbox off and What to change has no sandbox step, the opening says to set `sandbox.enabled` to `true`. <!-- test_claude_sandbox_summary.py::test_opening_gives_the_sandbox_step_or_the_sandbox_off_paragraph -->
-- When my user settings select auto or bypass mode and leave the sandbox off, the opening gives the sandbox edit once. <!-- test_claude_sandbox_summary.py::test_discovery_gives_one_sandbox_edit_in_the_opening -->
-- When my user settings turn the sandbox on and select auto mode, and my project settings turn the sandbox off, the opening gives the project sandbox edit once. <!-- test_claude_sandbox_summary.py::test_discovery_gives_the_project_sandbox_edit_once_when_it_overrides_the_user_setting -->
-- When my settings explicitly turn the Bash sandbox off and What to change has a sandbox step, the opening still says the sandbox is off and names the file in discovery. <!-- test_claude_sandbox_summary.py::test_explicit_sandbox_off_keeps_the_short_sentence_with_a_sandbox_step -->
-- When my user settings select auto or bypass and both settings files turn the sandbox off, the discovery opening names both files. <!-- test_claude_sandbox_summary.py::test_discovery_names_both_files_that_turn_the_sandbox_off -->
-- When I select two files that turn the sandbox off and What to change gives a sandbox step for one file, I still see the sandbox-off paragraph for the other file. <!-- test_claude_sandbox_summary.py::test_selected_files_keep_the_sandbox_paragraph_for_the_file_without_an_edit -->
-- When I have no user settings file and turn the sandbox off in my project settings, the opening gives the sandbox step for the project file. <!-- test_claude_sandbox_summary.py::test_project_sandbox_reports_off_without_user_settings -->
-- If my project turns the sandbox on, the opening has no sandbox-off sentence. <!-- test_claude_sandbox_summary.py::test_an_override_unknown_or_project_only_omission_does_not_report_sandbox_off -->
-- When I select files that turn the sandbox on, turn it off and omit the setting, and What to change has no sandbox step, the sandbox-off sentence names only the file that turns it off. <!-- test_claude_sandbox_summary.py::test_selected_files_identify_only_the_snapshot_with_sandbox_explicitly_off -->
-- When my project settings turn on the sandbox and my user settings select auto mode, the discovery opening names each setting's own file. <!-- test_claude_sandbox_summary.py::test_discovery_names_the_project_sandbox_and_user_mode -->
-- When my project settings turn on the sandbox but may fail to load, the opening still names that file and qualifies the sandbox sentence. <!-- test_claude_sandbox_summary.py::test_discovery_qualifies_the_project_sandbox_when_its_file_may_not_load -->
-- When my user settings turn on the sandbox, the discovery opening names the user file. <!-- test_claude_sandbox_summary.py::test_discovery_names_the_user_sandbox_when_enabled_there -->
-- When I compare an auto-mode file with a default-mode file and the sandbox-off sentence names only the auto-mode file, the opening points me to Claude Code setup for the other file's sandbox state. <!-- test_claude_snapshot_labels.py::test_sandbox_sentence_points_to_setup_when_it_leaves_out_a_selected_file -->
-- When I compare two auto-mode files and the opening has a sandbox-on sentence for one and a sandbox-off sentence for the other, it omits the pointer to Claude Code setup. <!-- test_claude_snapshot_labels.py::test_sandbox_sentences_cover_both_selected_files_without_a_setup_pointer -->
-- When I add a default-mode file whose sandbox state the two sentences leave out, the opening points me to Claude Code setup. <!-- test_claude_snapshot_labels.py::test_sandbox_sentences_keep_the_setup_pointer_for_an_unmentioned_third_file -->
-- When discovery reads my auto-mode user settings and default-mode project settings, the opening leaves out the pointer to other snapshots. <!-- test_claude_snapshot_labels.py::test_discovery_uses_the_project_path_and_leaves_out_the_setup_pointer -->
-- When I scan on native Windows without an `unsandboxed_reads` finding, the sandbox-off opening says once to use WSL2. <!-- test_claude_sandbox_summary.py::test_on_native_windows_without_the_reads_finding_the_opening_says_the_sandbox_needs_wsl2_once -->
-- When I scan on native Windows with an `unsandboxed_reads` finding, the opening gives the sandbox step for WSL2 without the full Windows note. <!-- test_claude_sandbox_summary.py::test_on_native_windows_with_the_reads_finding_the_opening_leaves_out_the_windows_note -->
-- When I scan on macOS or Linux, the sandbox-off opening leaves out the Windows note. <!-- test_claude_sandbox_summary.py::test_on_macos_and_linux_the_opening_leaves_out_the_windows_note -->
+- With the sandbox off and no sandbox step in What to change, I see advice to set `sandbox.enabled` to `true` in the opening. <!-- test_claude_sandbox_summary.py::test_opening_gives_the_sandbox_step_or_the_sandbox_off_paragraph -->
+- If I explicitly disable the sandbox, the opening still says it's off alongside the What to change step and names the file in discovery. <!-- test_claude_sandbox_summary.py::test_explicit_sandbox_off_keeps_the_short_sentence_with_a_sandbox_step -->
+- When discovery finds user auto or bypass mode with the sandbox off, I see one sandbox edit in the opening. <!-- test_claude_sandbox_summary.py::test_discovery_gives_one_sandbox_edit_in_the_opening -->
+- When my project turns off the sandbox my auto-mode user settings turn on, I see the project sandbox edit once in the opening. <!-- test_claude_sandbox_summary.py::test_discovery_gives_the_project_sandbox_edit_once_when_it_overrides_the_user_setting -->
+- With user auto or bypass mode and both files disabling the sandbox, I see both paths in the discovery opening. <!-- test_claude_sandbox_summary.py::test_discovery_names_both_files_that_turn_the_sandbox_off -->
+- With no user file and the project sandbox explicitly off, I see the project file's sandbox step in the opening. <!-- test_claude_sandbox_summary.py::test_project_sandbox_reports_off_without_user_settings -->
+- When my project enables the sandbox, I see no sandbox-off sentence in the opening. <!-- test_claude_sandbox_summary.py::test_an_override_unknown_or_project_only_omission_does_not_report_sandbox_off -->
+- In the discovery opening, I see the project file credited for enabling the sandbox and the user file for selecting auto mode. <!-- test_claude_sandbox_summary.py::test_discovery_names_the_project_sandbox_and_user_mode -->
+- If the project file enabling the sandbox may fail to load, I see its path and a conditional sandbox statement in the discovery opening. <!-- test_claude_sandbox_summary.py::test_discovery_qualifies_the_project_sandbox_when_its_file_may_not_load -->
+- When my user settings enable the sandbox, I see the user path in the discovery opening. <!-- test_claude_sandbox_summary.py::test_discovery_names_the_user_sandbox_when_enabled_there -->
+- When discovery finds user auto mode and project default mode, I see no pointer to other snapshots in the opening. <!-- test_claude_snapshot_labels.py::test_discovery_uses_the_project_path_and_leaves_out_the_setup_pointer -->
+- Selecting two files that disable the sandbox, I see the sandbox-off paragraph for the file without a What to change step when the other has one. <!-- test_claude_sandbox_summary.py::test_selected_files_keep_the_sandbox_paragraph_for_the_file_without_an_edit -->
+- If I select files that enable, disable and omit the sandbox and What to change has no sandbox step, the sandbox-off sentence names only the file that disables it. <!-- test_claude_sandbox_summary.py::test_selected_files_identify_only_the_snapshot_with_sandbox_explicitly_off -->
+- Comparing auto and default files, I get a Claude Code setup pointer for the default file's sandbox state when only the auto file appears in the sandbox-off sentence. <!-- test_claude_snapshot_labels.py::test_sandbox_sentence_points_to_setup_when_it_leaves_out_a_selected_file -->
+- When sandbox-on and sandbox-off sentences cover both selected auto files, I see no Claude Code setup pointer. <!-- test_claude_snapshot_labels.py::test_sandbox_sentences_cover_both_selected_files_without_a_setup_pointer -->
+- Adding a default-mode file omitted from both sandbox sentences, I see the Claude Code setup pointer in the opening. <!-- test_claude_snapshot_labels.py::test_sandbox_sentences_keep_the_setup_pointer_for_an_unmentioned_third_file -->
+- On native Windows without an `unsandboxed_reads` finding, I see advice to use WSL2 once in the sandbox-off opening. <!-- test_claude_sandbox_summary.py::test_on_native_windows_without_the_reads_finding_the_opening_says_the_sandbox_needs_wsl2_once -->
+- On native Windows with an `unsandboxed_reads` finding, I see the WSL2 sandbox step without the full Windows note in the opening. <!-- test_claude_sandbox_summary.py::test_on_native_windows_with_the_reads_finding_the_opening_leaves_out_the_windows_note -->
+- On macOS or Linux, I see no Windows note in the sandbox-off opening. <!-- test_claude_sandbox_summary.py::test_on_macos_and_linux_the_opening_leaves_out_the_windows_note -->
 
 ## [group_claude_report_changes] I can see which settings to change to address Claude Code findings.
 Issue: https://github.com/chalkbadger/stay-safe/issues/1249
