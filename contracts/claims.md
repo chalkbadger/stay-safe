@@ -279,6 +279,13 @@ Tests: [test_web_approvals.py](../tests/overview_lists_findings_first/test_web_a
 - With the same required sandbox, I see the shell warning in hosted and cloud scans but not locally. <!-- test_web_approvals.py::test_only_local_scan_trusts_the_required_shell_sandbox -->
 - I can check the approval and ask Claude Code to remove it from the first finding. <!-- test_web_approvals.py::test_first_finding_keeps_the_approval_edit_check_and_blanket_scope -->
 - With a blanket approval I see which Bash commands qualify and how to narrow the rule. <!-- test_web_approvals.py::test_first_finding_keeps_the_approval_edit_check_and_blanket_scope -->
+- After limiting sandboxed commands to named sites, I see the unrestricted curl and wget warning clear. <!-- test_web_approvals.py::test_strict_named_sites_close_open_web_access_but_github_and_fetch_can_remain -->
+- When GitHub stays allowed, I see the broad GitHub CLI approval in the warning. <!-- test_web_approvals.py::test_strict_named_sites_close_open_web_access_but_github_and_fetch_can_remain -->
+- With GitHub CLI approvals alone I see GitHub text named in the title. <!-- test_web_approvals.py::test_broad_approvals_lead_in_each_format_and_name_the_rule -->
+- With WebFetch alone I see how a web request could share information. <!-- test_web_approvals.py::test_first_repair_merges_shared_sandbox_step_and_names_remaining_edits -->
+- For sandboxed commands without an allowed host I see the warning depend on the configured permission mode. <!-- test_web_approvals.py::test_new_host_decisions_depend_on_mode_unless_commands_can_run_outside -->
+- I see the web repair first with the shared sandbox step and the remaining GitHub and WebFetch changes. <!-- test_web_approvals.py::test_first_repair_merges_shared_sandbox_step_and_names_remaining_edits -->
+- I read a plain sentence before the settings in the web repair. <!-- test_web_approvals.py::test_first_repair_merges_shared_sandbox_step_and_names_remaining_edits -->
 
 ### Claude Code saved approvals
 Tests: [test_saved_approvals.py](../tests/overview_lists_findings_first/test_saved_approvals.py)

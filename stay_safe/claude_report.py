@@ -1092,6 +1092,10 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     from .claude_web import promote
     promote(risks, permission_readers, source_scopes, resolution, discovered, hosted or cloud)
     changes = grouped_changes(risks, source_scopes, sandbox_edit_source)
+    for risk in risks:
+        if risk.get("_web_shell"):
+            risk["_shared_sandbox"] = any(edit["setting"] == "sandbox" and risk["_web_group"] in ("discovery", edit["file"])
+                                          for edit in changes["edits"])
     shared_project_approval = sum(from_mcp_file(risk["entry"]) and MCP_AFTER_TRUST in risk["explanation"]
                                   for risk in risks) > 1
     for risk in risks:

@@ -12,6 +12,8 @@ from tests.support import agent_home, run_home, section
 
 
 TITLE = "A web page could get Claude to share your project files."
+GITHUB = "Text on GitHub could get Claude to share your project files."
+FETCH = "A web page could get Claude to share project information in a request."
 LOCK = {"enabled": True, "failIfUnavailable": True, "allowUnsandboxedCommands": False,
         "network": {"strictAllowlist": True}}
 
@@ -39,40 +41,43 @@ class WebApprovals(OverviewCase):
         for rule in ["Bash", "Bash(*)", "WebFetch", "WebFetch(domain:*)",
                      *(f"Bash({prefix}{end})" for prefix in ("curl", "wget", "gh", "gh api") for end in (":*", " *"))]:
             with self.subTest(rule=rule):
+                title = GITHUB if rule.startswith("Bash(gh") else FETCH if rule.startswith("WebFetch") else TITLE
                 report = self.scan(settings("Bash(make *)", rule, "Bash(git status)", defaultMode="auto"))
                 for fmt in ("markdown", "plain", "html"):
                     raw = render(report, fmt)
                     text = unescape(re.sub("<[^>]+>", "", raw)) if fmt == "html" else raw.replace("`", "")
                     opening, details = text.split("Claude Code findings", 1)
-                    self.assertLess(opening.index(TITLE), opening.index("2 saved approvals"))
+                    self.assertLess(opening.index(title), opening.index("2 saved approvals"))
                     first, rest = details.split("Claude Code finding 2", 1)
-                    for part in (TITLE, rule, "your settings allow", "without asking", "settings-1:permissions.allow.2"):
+                    for part in (title, rule, "your settings allow", "without asking", "settings-1:permissions.allow.2"):
                         self.assertIn(part, first)
                     self.assertNotIn("settings-1:permissions.allow.2", rest)
                     if rule in ("Bash", "Bash(*)"):
                         self.assertIn("outside auto mode", first)
                 risk = json.loads(render(report, "json"))["risks"][0]
-                self.assertEqual(risk["title"], TITLE)
+                self.assertEqual(risk["title"], title)
                 self.assertEqual(risk["entry"], "settings-1:permissions.allow.2")
                 self.assertIn(rule, risk["explanation"])
                 row = json.loads(render(report, "sarif"))["runs"][0]["results"][0]
-                for part in (TITLE, rule, risk["advice"]):
+                for part in (title, rule, risk["advice"]):
                     self.assertIn(part, row["message"]["text"])
                 summary = render_all([(self.report(QUIET), {}), (report, {})]).split("# Codex configuration")[0]
-                self.assertIn(TITLE, summary)
+                self.assertIn(title, summary)
 
     # Why: #1700
     def test_bounded_and_overridden_rules_stay_out(self):
         for rule in ("Bash(curl https://example.invalid)", "Bash(/bin/wget *)", "Bash(gh api read *)",
                      "Bash(curl*)", "Bash(fetch *)", "WebFetch(domain:example.invalid)"):
-            self.assertNotIn(TITLE, render(self.scan(settings(rule))))
+            for title in (TITLE, GITHUB, FETCH):
+                self.assertNotIn(title, render(self.scan(settings(rule))))
         for key in ("deny", "ask"):
             for rule, block in (("Bash(curl *)", "Bash(curl:*)"), ("Bash(wget:*)", "Bash(*)"),
                                 ("Bash(gh api:*)", "Bash(gh *)"), ("Bash", "Bash"),
                                 ("WebFetch", "WebFetch(domain:*)"), ("WebFetch(domain:*)", "WebFetch")):
                 with self.subTest(key=key, rule=rule):
-                    self.assertNotIn(TITLE, render(self.scan(settings(rule, **{key: [block]}))))
-        self.assertIn(TITLE, render(self.scan(settings("Bash(gh *)", deny=["Bash(gh api *)"]))))
+                    for title in (TITLE, GITHUB, FETCH):
+                        self.assertNotIn(title, render(self.scan(settings(rule, **{key: [block]}))))
+        self.assertIn(GITHUB, render(self.scan(settings("Bash(gh *)", deny=["Bash(gh api *)"]))))
 
     # Why: #1700
     def test_shell_repair_closes_only_restricted_commands_and_names_remaining_approvals(self):
@@ -83,14 +88,14 @@ class WebApprovals(OverviewCase):
             self.assertIn(term, first)
         data["sandbox"] = LOCK
         self.assertIn("WebFetch", self.scan(data)["risks"][0]["explanation"])
-        data = dict(settings("Bash(curl *)", "Bash(gh *)"), sandbox=LOCK)
+        data = dict(settings("Bash(curl *)", "Bash(gh *)", defaultMode="auto"), sandbox=LOCK)
         self.assertNotIn(TITLE, render(self.scan(data)))
         for change in ({"enabled": False}, {"failIfUnavailable": False}, {"allowUnsandboxedCommands": True},
                        {"excludedCommands": ["curl *"]}, {"network": {}},
                        {"network": {"strictAllowlist": True, "allowedDomains": ["api.github.com"]}}):
             with self.subTest(change=change):
                 result = self.scan(dict(data, sandbox={**LOCK, **change}))
-                self.assertEqual(result["risks"][0].get("title"), TITLE)
+                self.assertEqual(result["risks"][0].get("title"), GITHUB if change.get("network") else TITLE)
                 if "network" in change:
                     self.assertIn("Bash(gh *)", result["risks"][0]["explanation"])
         self.assertNotIn(TITLE, render(self.scan(dict(data, sandbox={**LOCK, "excludedCommands": ["make *"]}))))
@@ -101,7 +106,7 @@ class WebApprovals(OverviewCase):
         for web in ("WebFetch", "WebFetch(domain:*)"):
             report = self.scan(dict(settings("Bash(curl *)", web), sandbox=LOCK))
             first = report["risks"][0]
-            self.assertEqual(first.get("title"), TITLE)
+            self.assertEqual(first.get("title"), TITLE if ":" in web else FETCH)
             self.assertIn(web, first["explanation"])
             self.assertEqual("curl" in first["explanation"], ":" in web)
             if ":" in web:
@@ -121,7 +126,7 @@ class WebApprovals(OverviewCase):
         self.assertNotIn(TITLE, render(self.discovery(user, {}, {"allowManagedPermissionRulesOnly": True})))
         self.assertNotIn(TITLE, render(self.discovery(user, {}, settings(deny=["Bash"]))))
         self.assertIn(TITLE, render(self.discovery({}, {}, settings("Bash(wget:*)"))))
-        self.assertIn(TITLE, render(self.discovery(user, {"sandbox": LOCK}, {})))
+        self.assertIn(TITLE, render(self.discovery(settings("Bash(curl *)", defaultMode="auto"), {"sandbox": LOCK}, {})))
         self.assertNotIn(TITLE, render(self.discovery(user, {}, {"sandbox": LOCK})))
 
     # Why: #1700
@@ -152,7 +157,7 @@ class WebApprovals(OverviewCase):
         user["sandbox"] = {**LOCK, "network": {"allowedDomains": ["example.invalid"]}}
         policy = {"sandbox": {"network": {"allowManagedDomainsOnly": True}}}
         self.assertNotIn(TITLE, render(self.discovery(user, {}, policy)))
-        policy["sandbox"]["network"]["allowedDomains"] = ["example.invalid"]
+        policy["sandbox"]["network"]["allowedDomains"] = ["*"]
         self.assertIn(TITLE, render(self.discovery(user, {}, policy)))
 
     # Why: #1700
@@ -209,3 +214,68 @@ class WebApprovals(OverviewCase):
                     control = render(self.scan(dict(settings(rule), sandbox=LOCK)))
                     self.assertIn("Any Bash command can run without asking", control)
                     self.assertNotIn(TITLE, control)
+
+    # Why: #1700
+    def test_strict_named_sites_close_open_web_access_but_github_and_fetch_can_remain(self):
+        for rule in ("Bash(curl *)", "Bash(wget:*)", "Bash(gh *)", "Bash(gh api:*)"):
+            data = settings(rule)
+            github = rule.startswith("Bash(gh")
+            with self.subTest(rule=rule):
+                first = self.scan(data)["risks"][0]
+                self.assertEqual(first["title"], GITHUB if github else TITLE)
+                self.assertIn("only the sites", first["advice"])
+                self.assertIn("allowed sites", first["advice"])
+                self.assertNotIn("Clear `sandbox.network.allowedDomains`", first["advice"])
+                for site in ("registry.npmjs.org", "*.example.invalid", "api.github.com", "*.github.com", "github.com", "*"):
+                    data["sandbox"] = {**LOCK, "network": {"strictAllowlist": True, "allowedDomains": [site]}}
+                    report = self.scan(data)
+                    expected = site == "*" or github and site.endswith("github.com")
+                    self.assertEqual((GITHUB if github else TITLE) in render(report), expected, site)
+                    if expected:
+                        self.assertIn(rule, report["risks"][0]["explanation"])
+        data = dict(settings("Bash(curl *)", "Bash(gh *)", "WebFetch"),
+                    sandbox={**LOCK, "network": {"strictAllowlist": True, "allowedDomains": ["github.com"]}})
+        first = self.scan(data)["risks"][0]
+        self.assertIn("Bash(gh *)", first["explanation"])
+        self.assertIn("WebFetch", first["explanation"])
+        self.assertNotIn("curl", first["explanation"])
+
+    # Why: #1700
+    def test_new_host_decisions_depend_on_mode_unless_commands_can_run_outside(self):
+        sandbox = {**LOCK, "network": {}}
+        for mode in ("default", "manual", "acceptEdits", "dontAsk", "auto", "bypassPermissions", "plan"):
+            with self.subTest(mode=mode):
+                data = dict(settings("Bash(curl *)", defaultMode=mode), sandbox=sandbox)
+                report = self.scan(data)
+                if mode in ("auto", "bypassPermissions", "plan"):
+                    self.assertEqual(report["risks"][0]["title"], TITLE)
+                    text = report["risks"][0]["explanation"]
+                    self.assertIn({"auto": "classifier", "plan": "bypass", "bypassPermissions": "bypassPermissions"}[mode], text)
+                else:
+                    self.assertNotIn(TITLE, render(report))
+                for change in ({"allowUnsandboxedCommands": True}, {"excludedCommands": ["curl *"]}):
+                    self.assertIn(TITLE, render(self.scan(dict(data, sandbox={**sandbox, **change}))))
+        blocked = settings("Bash(curl *)", defaultMode="plan", disableBypassPermissionsMode="disable")
+        self.assertNotIn(TITLE, render(self.scan(dict(blocked, sandbox=sandbox))))
+
+    # Why: #1700
+    def test_first_repair_merges_shared_sandbox_step_and_names_remaining_edits(self):
+        data = settings("Bash(gh api *)", "Bash(curl *)", "WebFetch", defaultMode="auto")
+        result = self.scan(data)
+        first = result["risks"][0]
+        self.assertEqual(first["title"], TITLE)
+        repair = section(render(result), "What to change")
+        step = repair.splitlines()[0]
+        for phrase in ("1. ", "only the sites", "WebFetch", "gh", "#claude-code-finding-1)", "sandbox.enabled",
+                       "sandbox.filesystem.denyRead"):
+            self.assertIn(phrase, step)
+        self.assertEqual(repair.count("sandbox.enabled"), 1)
+        self.assertEqual(repair.count("#claude-code-finding-1)"), 1)
+        self.assertNotIn("`", first["advice"].split(".")[0])
+        detail = render(result).split("*What to do:* ", 1)[1]
+        self.assertNotIn("`", detail.split(".", 1)[0])
+        for rule in ("WebFetch", "WebFetch(domain:*)"):
+            report = self.scan(settings(rule))
+            self.assertIn("web request", report["risks"][0]["explanation"])
+            self.assertNotIn("send files", report["risks"][0]["explanation"])
+            self.assertIn("1. Remove", section(render(report), "What to change"))

@@ -1,4 +1,6 @@
 TITLE = "A web page could get Claude to share your project files."
+GITHUB_TITLE = "Text on GitHub could get Claude to share your project files."
+FETCH_TITLE = "A web page could get Claude to share project information in a request."
 SHELL = {"Bash": "*", "Bash(*)": "*", **{
     f"Bash({prefix}{end})": prefix for prefix in ("curl", "wget", "gh", "gh api") for end in (":*", " *")
 }}
@@ -45,6 +47,31 @@ def domains(data, kind):
             yield rule[len(prefix):-1].lower()
 
 
+def new_host_check(layers):
+    mode = None
+    disabled = False
+    for scope, data in layers:
+        permissions = table(data.get("permissions"))
+        if "defaultMode" in permissions:
+            mode = permissions["defaultMode"]
+            if scope == "project" and mode in ("auto", "bypassPermissions"):
+                mode = None
+        disabled |= permissions.get("disableBypassPermissionsMode") == "disable"
+    if mode in ("default", "manual", "acceptEdits", "dontAsk"):
+        return None
+    if mode == "plan":
+        return None if disabled else "In plan mode new hosts need approval unless bypass is available."
+    if mode == "auto":
+        return "In auto mode the classifier can approve new hosts."
+    if mode == "bypassPermissions" and not disabled:
+        return "In bypassPermissions mode new hosts need no prompt."
+    return "Your session mode decides whether new hosts need approval."
+
+
+def github_allowed(hosts):
+    return any(host.partition(":")[0].rstrip(".") in ("github.com", "api.github.com", "*.github.com") for host in hosts)
+
+
 def shell_openings(layers, hosted):
     sandboxes = [(scope, table(data.get("sandbox")), data) for scope, data in layers]
     managed = {key: value for scope, sandbox, _ in sandboxes if scope == "managed" for key, value in sandbox.items()}
@@ -62,9 +89,10 @@ def shell_openings(layers, hosted):
                     continue
                 switches[key] = sandbox[key]
         exceptions.extend(strings(sandbox.get("excludedCommands")))
-    if (hosted or switches.get("enabled") is not True or switches.get("failIfUnavailable") is not True
-            or switches.get("allowUnsandboxedCommands") is not False):
-        return set(SHELL)
+    if hosted or switches.get("enabled") is not True:
+        return set(SHELL), ""
+    if switches.get("failIfUnavailable") is not True or switches.get("allowUnsandboxedCommands") is not False:
+        return set(SHELL), "Network prompts may still apply inside the sandbox."
     allowed, denied = set(), set()
     for scope, network, data in networks:
         denied.update(host.lower() for host in strings(network.get("deniedDomains")))
@@ -72,12 +100,20 @@ def shell_openings(layers, hosted):
         if (scope != "managed" and locked) or (scope == "project" and (strict or required)):
             continue
         if any(network.get(key) for key in ("httpProxyPort", "socksProxyPort")):
-            return set(SHELL)
+            return set(SHELL), "The proxy decides which sites are reachable."
         allowed.update(host.lower() for host in strings(network.get("allowedDomains")))
         allowed.update(domains(data, "allow"))
-    if "*" not in denied and (not (strict or locked) or allowed - denied):
-        return set(SHELL)
-    return {rule for rule, command in SHELL.items() if any(excluded(item, command) for item in exceptions)}
+    outside = {rule for rule, command in SHELL.items() if any(excluded(item, command) for item in exceptions)}
+    if "*" in denied:
+        return outside, ""
+    hosts = allowed - denied
+    if "*" in hosts:
+        return set(SHELL), ""
+    if not (strict or locked) and (condition := new_host_check(layers)):
+        return set(SHELL), condition
+    if github_allowed(hosts):
+        outside.update(rule for rule, prefix in SHELL.items() if prefix in ("gh", "gh api", "*"))
+    return outside, ""
 
 
 def promote(risks, readers, scopes, resolution, discovered, hosted):
@@ -102,7 +138,7 @@ def promote(risks, readers, scopes, resolution, discovered, hosted):
         layers += managed
         blocks = [rule for scope, data in layers if not locked or scope == "managed"
                   for key in ("ask", "deny") for rule in strings(table(data.get("permissions")).get(key))]
-        shell = shell_openings(layers, hosted)
+        shell, condition = shell_openings(layers, hosted)
         active = [(risk, rule) for risk, rule in candidates if (rule in FETCH or rule in shell)
                   and not any(covers(block, rule) for block in blocks)]
         if not active:
@@ -111,7 +147,7 @@ def promote(risks, readers, scopes, resolution, discovered, hosted):
         hooks = any(table(data.get("hooks")).get("PreToolUse") for _, data in layers)
         classify = any(table(data.get("autoMode")).get("classifyAllShell") is True
                        for scope, data in layers if scope != "project")
-        explanation, advice = message(rules, hooks, classify)
+        title, explanation, action, advice = message(rules, hooks, classify, condition)
         explanation += "".join(dict.fromkeys(risk.get("_competition", "") for risk, _ in active))
         extra = next((risk["_sandbox_reminder"] for risk, _ in active if risk.get("_sandbox_reminder")), "")
         if any(any(table(table(data.get("sandbox")).get("network")).get(key)
@@ -121,7 +157,9 @@ def promote(risks, readers, scopes, resolution, discovered, hosted):
         for risk, _ in active:
             for key in ("_title", "_opening", "_allowance", "_export_notes"):
                 risk.pop(key, None)
-            risk.update(title=TITLE, explanation=explanation, advice=advice, _web_group=source or "discovery")
+            risk.update(title=title, explanation=explanation, advice=f"{action} {advice}",
+                        _web_group=source or "discovery", _web_action=action,
+                        _web_shell=any(item in SHELL for item in rules))
     web_sources = {risk["entry"].partition(":")[0] for risk in risks
                    if "_web_group" in risk and risk["rule"] == "saved_approval"}
     for risk in risks:
@@ -130,32 +168,53 @@ def promote(risks, readers, scopes, resolution, discovered, hosted):
     risks.sort(key=lambda risk: "_web_group" not in risk)
 
 
-def message(rules, hooks, classify):
+SANDBOX_SETTINGS = ("In user settings set `sandbox.enabled` and `sandbox.failIfUnavailable` true, "
+                    "`sandbox.allowUnsandboxedCommands` false. ")
+
+
+def message(rules, hooks, classify, condition):
     names = ", ".join(f"`{rule}`" for rule in rules)
     shell = any(rule in SHELL for rule in rules)
     fetch = any(rule in FETCH for rule in rules)
-    text = f"With {names} in effect, your settings allow Claude to read pages and send files without asking."
-    if FETCH[0] in rules:
-        text += " This includes a WebFetch allow rule for every web address."
+    github = any(SHELL.get(rule) in ("gh", "gh api") for rule in rules)
+    github_only = all(SHELL.get(rule) in ("gh", "gh api") for rule in rules)
+    title = GITHUB_TITLE if github_only else TITLE if shell else FETCH_TITLE
     blanket = any(SHELL.get(rule) == "*" for rule in rules)
-    if blanket:
-        text += " Blanket rules make every Bash command eligible to run without asking outside auto mode."
+    if not shell:
+        text = f"With {names}, your settings allow a web request without asking."
+    elif blanket:
+        text = (f"With {names}, your settings allow commands. Blanket rules make every Bash command "
+                "eligible to run without asking outside auto mode.")
+        if condition:
+            text += " " + condition
+    elif condition:
+        text = f"With {names}, your settings allow commands without asking. {condition}"
+    else:
+        source = "GitHub text" if github_only else "pages"
+        text = f"With {names} in effect, your settings allow Claude to read {source} and send files without asking."
+    if FETCH[0] in rules:
+        text += " You have a WebFetch allow rule for every web address."
     if shell and classify and (not blanket or any(SHELL.get(rule) not in (None, "*") for rule in rules)):
         text += " Shell approvals apply outside auto mode."
     if hooks:
         text += " A hook might stop this. Stay Safe can't tell."
     if FETCH[1] in rules:
         text += " The domain wildcard (v2.1.172+) can also allow every sandbox host from v2.1.186."
-    advice = []
+    actions, advice = [], []
     if shell:
-        text += " Sandbox limits apply."
-        action = ("Remove this rule and allow only the commands you run often, for example `Bash(npm run test *)`."
-                  if blanket else "Remove broad Bash approvals if you allow sites.")
-        advice.append("In user settings, set `sandbox.enabled`, `sandbox.failIfUnavailable` and "
-                      "`sandbox.network.strictAllowlist` to `true`, `sandbox.allowUnsandboxedCommands` to `false`. "
-                      "Clear `sandbox.excludedCommands`, `sandbox.network.allowedDomains` and WebFetch domain grants. "
-                      f"Commands could reach allowed sites. {action}")
+        if not condition:
+            text += " Sandbox limits apply."
+        actions.append("Turn on the sandbox and list only the sites commands need.")
+        if github:
+            actions.append("Narrow `gh` if GitHub stays allowed.")
+        advice.append(SANDBOX_SETTINGS + "Set `sandbox.network.strictAllowlist` to `true`. Limit "
+                      "`sandbox.network.allowedDomains` and WebFetch domains. Clear `sandbox.excludedCommands`.")
+        if blanket:
+            advice.append("Remove this rule and allow only the commands you run often, for example `Bash(npm run test *)`.")
     if fetch:
-        advice.append("Remove broad WebFetch approvals. WebFetch runs outside the Bash sandbox.")
+        actions.append("Remove all-site WebFetch grants.")
+        advice.append("WebFetch works outside the sandbox. Remove this grant.")
+    if shell:
+        advice.insert(0, "Data could reach allowed sites.")
     advice.append("Check your other rules for overlapping allowances." if blanket else "Check other rules too.")
-    return text, " ".join(advice)
+    return title, text, " ".join(actions), " ".join(advice)

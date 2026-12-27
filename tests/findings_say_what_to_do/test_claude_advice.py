@@ -62,7 +62,7 @@ class ClaudeAdviceTests(ConfigCase):
         self.assertIn("[Skip permission prompts](#claude-code-finding-2)", opening)
         self.assertIn("**Claude can skip permission prompts.**", found[1])
         changes = section(run.stdout, "What to change")
-        self.assertIn("2. Set `sandbox.enabled` and `sandbox.failIfUnavailable` to `true` and "
+        self.assertIn("1. Turn on the sandbox and list only the sites commands need. Set `sandbox.enabled` and `sandbox.failIfUnavailable` to `true` and "
                       "`sandbox.allowUnsandboxedCommands` to `false` in `~/.claude/settings.json`, and list "
                       "credential paths such as `~/.ssh` in `sandbox.filesystem.denyRead`.", changes)
         self.assertIn("3. Add `Edit(~/.claude/CLAUDE.md)` to `permissions.ask` in `~/.claude/settings.json`.", changes)
@@ -87,7 +87,7 @@ class ClaudeAdviceTests(ConfigCase):
              "*Check:* Look for `defaultMode` under `permissions` in `~/.claude/settings.json`. A `--permission-mode` "
              "flag or managed settings can still choose another mode."],
             [READ_ADVICE,
-             "*Change it:* Use [What to change step 2](#what-to-change) in `~/.claude/settings.json`.",
+             "*Change it:* Use [What to change step 1](#what-to-change) in `~/.claude/settings.json`.",
              "*Check:* Look for `enabled` and `allowUnsandboxedCommands` under `sandbox` in `~/.claude/settings.json`. "
              "`.claude/settings.local.json`, `--settings` and managed settings can change them."],
             ["*What to do:* Use [What to change step 3](#what-to-change) to ask before Claude edits this file. "

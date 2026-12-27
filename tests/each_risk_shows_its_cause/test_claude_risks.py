@@ -210,7 +210,7 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
                     title = (first + "." if risk["rule"] == "network_access" else
                              "Bash can skip prompts for a narrower set of `git` commands when allow rule 1 applies.")
                     if risk["rule"] == "network_access" and not gaps:
-                        title = "A web page could get Claude to share your project files."
+                        title = "A web page could get Claude to share project information in a request."
                         self.assertIn(f"[{title}](#claude-code-finding-1)", overview)
                         rest = lead
                     else:

@@ -2917,8 +2917,8 @@ def combined_opening(summary):
         if len("\n".join(lines)) + 2 <= 350:
             break
         prefix, title, rule = summary[index]
-        from .claude_web import TITLE
-        if title == TITLE:
+        from .claude_web import FETCH_TITLE, GITHUB_TITLE, TITLE
+        if title in (TITLE, GITHUB_TITLE, FETCH_TITLE):
             continue
         topic = rule.replace("_", " ").capitalize() + "."
         if len(topic) < len(title):
