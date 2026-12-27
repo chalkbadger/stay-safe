@@ -1,0 +1,141 @@
+import json
+import re
+import sys
+from html import unescape
+from unittest.mock import patch
+
+from stay_safe import claude, claude_report
+from stay_safe.report import render, render_all
+from tests.overview_lists_findings_first.test_overview import QUIET
+from tests.report_support import OverviewCase
+from tests.support import agent_home, run_home, section
+
+
+TITLE = "A web page could get Claude to share your project files."
+LOCK = {"enabled": True, "failIfUnavailable": True, "allowUnsandboxedCommands": False,
+        "network": {"strictAllowlist": True}}
+
+
+def settings(*rules, **permissions):
+    return {"permissions": {"defaultMode": "default", "allow": rules, **permissions}}
+
+
+class WebApprovals(OverviewCase):
+    def scan(self, *configs):
+        return claude_report.inspect([self.config(json.dumps(data), f"{i}.json") for i, data in enumerate(configs)])
+
+    def discovery(self, user, project, managed):
+        document = claude.ManagedDocument("file", self.root / "managed-settings.json", managed)
+        with patch.object(claude, "windows_managed_paths", return_value=None), patch.dict(
+                claude.MANAGED_SETTINGS_DIRS, {sys.platform: self.root}), patch.object(
+                claude, "read_managed_documents", return_value=[document]):
+            return claude_report.inspect([self.config(json.dumps(user), "user.json"),
+                                          self.config(json.dumps(project), "project.json")],
+                                         discovered=True, scopes=["user", "project"],
+                                         discovered_files={"settings-1": "user", "settings-2": "project"})
+
+    # Why: #1700
+    def test_broad_approvals_lead_in_each_format_and_name_the_rule(self):
+        for rule in ["Bash", "Bash(*)", "WebFetch", "WebFetch(domain:*)",
+                     *(f"Bash({prefix}{end})" for prefix in ("curl", "wget", "gh", "gh api") for end in (":*", " *"))]:
+            with self.subTest(rule=rule):
+                report = self.scan(settings("Bash(make *)", rule, "Bash(git status)", defaultMode="auto"))
+                for fmt in ("markdown", "plain", "html"):
+                    raw = render(report, fmt)
+                    text = unescape(re.sub("<[^>]+>", "", raw)) if fmt == "html" else raw.replace("`", "")
+                    opening, details = text.split("Claude Code findings", 1)
+                    self.assertLess(opening.index(TITLE), opening.index("2 saved approvals"))
+                    first, rest = details.split("Claude Code finding 2", 1)
+                    for part in (TITLE, rule, "your settings allow", "without asking", "settings-1:permissions.allow.2"):
+                        self.assertIn(part, first)
+                    self.assertNotIn("settings-1:permissions.allow.2", rest)
+                    if rule in ("Bash", "Bash(*)"):
+                        self.assertIn("outside auto mode", first)
+                risk = json.loads(render(report, "json"))["risks"][0]
+                self.assertEqual(risk["title"], TITLE)
+                self.assertEqual(risk["entry"], "settings-1:permissions.allow.2")
+                self.assertIn(rule, risk["explanation"])
+                row = json.loads(render(report, "sarif"))["runs"][0]["results"][0]
+                for part in (TITLE, rule, risk["advice"]):
+                    self.assertIn(part, row["message"]["text"])
+                summary = render_all([(self.report(QUIET), {}), (report, {})]).split("# Codex configuration")[0]
+                self.assertIn(TITLE, summary)
+
+    # Why: #1700
+    def test_bounded_and_overridden_rules_stay_out(self):
+        for rule in ("Bash(curl https://example.invalid)", "Bash(/bin/wget *)", "Bash(gh api read *)",
+                     "Bash(curl*)", "Bash(fetch *)", "WebFetch(domain:example.invalid)"):
+            self.assertNotIn(TITLE, render(self.scan(settings(rule))))
+        for key in ("deny", "ask"):
+            for rule, block in (("Bash(curl *)", "Bash(curl:*)"), ("Bash(wget:*)", "Bash(*)"),
+                                ("Bash(gh api:*)", "Bash(gh *)"), ("Bash", "Bash"),
+                                ("WebFetch", "WebFetch(domain:*)"), ("WebFetch(domain:*)", "WebFetch")):
+                with self.subTest(key=key, rule=rule):
+                    self.assertNotIn(TITLE, render(self.scan(settings(rule, **{key: [block]}))))
+        self.assertIn(TITLE, render(self.scan(settings("Bash(gh *)", deny=["Bash(gh api *)"]))))
+
+    # Why: #1700
+    def test_shell_repair_closes_only_restricted_commands_and_names_remaining_approvals(self):
+        data = settings("Bash(curl *)", "Bash(gh *)", "WebFetch")
+        first = section(render(self.scan(data)), "Claude Code findings").split("### Claude Code finding 2")[0]
+        for term in ("sandbox.enabled", "failIfUnavailable", "allowUnsandboxedCommands", "false", "strictAllowlist",
+                     "excludedCommands", "allowedDomains", "Bash(gh *)", "allowed sites", "WebFetch", "outside"):
+            self.assertIn(term, first)
+        data["sandbox"] = LOCK
+        self.assertIn("WebFetch", self.scan(data)["risks"][0]["explanation"])
+        data = dict(settings("Bash(curl *)", "Bash(gh *)"), sandbox=LOCK)
+        self.assertNotIn(TITLE, render(self.scan(data)))
+        for change in ({"enabled": False}, {"failIfUnavailable": False}, {"allowUnsandboxedCommands": True},
+                       {"excludedCommands": ["curl *"]}, {"network": {}},
+                       {"network": {"strictAllowlist": True, "allowedDomains": ["api.github.com"]}}):
+            with self.subTest(change=change):
+                result = self.scan(dict(data, sandbox={**LOCK, **change}))
+                self.assertEqual(result["risks"][0].get("title"), TITLE)
+                if "network" in change:
+                    self.assertIn("Bash(gh *)", result["risks"][0]["explanation"])
+        self.assertNotIn(TITLE, render(self.scan(dict(data, sandbox={**LOCK, "excludedCommands": ["make *"]}))))
+        self.assertNotIn(TITLE, render(self.scan(settings("WebFetch(domain:example.invalid)"))))
+
+    # Why: #1700
+    def test_domain_wildcard_also_opens_shell_access_and_hooks_may_intervene(self):
+        for web in ("WebFetch", "WebFetch(domain:*)"):
+            report = self.scan(dict(settings("Bash(curl *)", web), sandbox=LOCK))
+            first = report["risks"][0]
+            self.assertEqual(first.get("title"), TITLE)
+            self.assertIn(web, first["explanation"])
+            self.assertEqual("curl" in first["explanation"], ":" in web)
+            if ":" in web:
+                self.assertIn("sandbox", first["explanation"])
+        hooks = {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "private-check"}]}]}
+        text = self.scan(dict(settings("Bash(curl *)"), hooks=hooks))["risks"][0]["explanation"]
+        self.assertIn("hook might stop", text)
+        self.assertIn("can't tell", text)
+        self.assertNotIn("private-check", text)
+
+    # Why: #1700
+    def test_discovery_respects_scope_and_managed_rules_but_selections_are_independent(self):
+        user = settings("Bash(curl *)")
+        project = settings(ask=["Bash(curl:*)"])
+        self.assertNotIn(TITLE, render(self.discovery(user, project, {})))
+        self.assertIn(TITLE, render(self.scan(user, project)))
+        self.assertNotIn(TITLE, render(self.discovery(user, {}, {"allowManagedPermissionRulesOnly": True})))
+        self.assertNotIn(TITLE, render(self.discovery(user, {}, settings(deny=["Bash"]))))
+        self.assertIn(TITLE, render(self.discovery({}, {}, settings("Bash(wget:*)"))))
+        self.assertIn(TITLE, render(self.discovery(user, {"sandbox": LOCK}, {})))
+        self.assertNotIn(TITLE, render(self.discovery(user, {}, {"sandbox": LOCK})))
+
+    # Why: #1700
+    def test_unread_local_notice_precedes_count_and_explicit_local_scan_leads_with_web_finding(self):
+        self.require_no_system_folder()
+        home = agent_home(self.root, codex=QUIET, claude=json.dumps(settings("Bash(curl *)")))
+        project = home / "project"
+        local = project / ".claude" / "settings.local.json"
+        local.parent.mkdir(parents=True)
+        local.write_text(json.dumps(settings("Bash(wget *)")))
+        run = run_home(home, cwd=project)
+        self.assertEqual(run.returncode, 2, run.stderr)
+        opening = run.stdout.split("# Codex configuration")[0]
+        self.assertLess(opening.index("saved approvals"), opening.index("1 finding,"))
+        self.assertIn(TITLE, opening)
+        self.assertNotIn("Bash(wget *)", run.stdout)
+        self.assertIn("Bash(wget *)", claude_report.inspect([local])["risks"][0]["explanation"])
