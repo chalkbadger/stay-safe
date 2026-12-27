@@ -190,6 +190,20 @@ def can_stop_call(handler):
             and all(isinstance(handler.get(key), str) and bool(handler[key].strip()) for key in ("server", "tool")))
 
 
+def hook_root_request(requests):
+    groups = {}
+    for group, position, kind in requests:
+        groups.setdefault(group, []).append(str(position))
+    locations = [f"group {group}, hook{'s' if len(numbers) > 1 else ''} {series(numbers)}"
+                 for group, numbers in groups.items()]
+    verb = "requests" if len(requests) == 1 else "request"
+    note = (f"{series(locations).capitalize()} {verb} workspace roots in event input (possibly none). "
+            "Set includeWorkspaceRoots to false.")
+    if any(kind == "mcp_tool" for _, _, kind in requests):
+        note += " MCP argument templates select tool input."
+    return note
+
+
 def failure_policy(handler):
     value = handler.get("onFailure", "continue")
     return value if isinstance(value, str) and value in ("continue", "block") else None
@@ -970,11 +984,7 @@ class Reader:
         if not isinstance(roots, bool):
             self.gap(INVALID_HOOK_ROOTS.format(label=f"hooks.{name}", position=group, count=position))
         elif roots and name in {"PreToolUse", "PostToolUse", "Stop", "SubagentStop"}:
-            request = (f"Group {group}, hook {position} requests workspace roots in event input "
-                       "(possibly none). Set includeWorkspaceRoots to false.")
-            if handler["type"] == "mcp_tool":
-                request += " Its argument template selects what the tool gets."
-            requests.append(request)
+            requests.append((group, position, handler["type"]))
 
     def hooks(self, data, *, json_file=False):
         from .project_launches import hook_command
@@ -1039,7 +1049,7 @@ class Reader:
                          {"configured_program": program, "from_branch": program and self.project_config is True,
                           "synchronous_pretooluse_command": synchronous_command,
                           "hook_launches": launches},
-                         **({"workspace_root_requests": requests} if requests else {}))
+                         **({"workspace_root_request": hook_root_request(requests)} if requests else {}))
             if not self.managed_hooks:
                 self.gap("Hook execution policy is outside reader coverage.")
 

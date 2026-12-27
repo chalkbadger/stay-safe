@@ -2772,6 +2772,7 @@ Tests: [test_codex_workspace_roots.py](../tests/see_what_my_hooks_can_do/test_co
 
 - In Markdown, terminal text, JSON and SARIF, I can locate a command or MCP tool hook requesting workspace roots on `PreToolUse`, `PostToolUse`, `Stop` or `SubagentStop` and see how to turn the request off. <!-- test_codex_workspace_roots.py::test_requests_identify_the_event_handler_and_opt_out -->
 - For an MCP tool request I see that its argument template selects what the tool gets. <!-- test_codex_workspace_roots.py::test_requests_identify_the_event_handler_and_opt_out -->
+- For two MCP requests in one group I see both hook numbers with one explanation and opt-out. <!-- test_codex_workspace_roots.py::test_two_mcp_requests_share_the_explanation_and_opt_out -->
 - I see no request with a false or missing flag or with true on `SessionStart`. <!-- test_codex_workspace_roots.py::test_unrequested_or_unsupported_roots_stay_out -->
 - When `includeWorkspaceRoots` is malformed, I see the field under Not checked alongside the existing hook report. <!-- test_codex_workspace_roots.py::test_bad_flags_leave_the_program_and_failure_policy_visible -->
 - I see separate requests from my home and system `hooks.json` files. <!-- test_codex_workspace_roots.py::test_home_and_system_files_keep_separate_requests -->

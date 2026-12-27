@@ -1376,7 +1376,7 @@ GAPS = {
         "Check that the selected workspace and its `.codex` folder are accessible, then rerun the check."),
     INVALID_HOOK_ROOTS: (
         "**Not checked: `includeWorkspaceRoots` in {location} group {position}, hook {count}.**",
-        "Set `includeWorkspaceRoots` to `true` or `false`."),
+        "Use `true` or `false`."),
     UNKNOWN_ON_FAILURE: (
         "**Not checked: a `PreToolUse` hook's `onFailure` value.** It isn't `\"continue\"` or `\"block\"`, so stay-safe "
         "didn't check what Codex does with the tool call when your `PreToolUse` hooks fail.",
@@ -2013,8 +2013,8 @@ def setup_line(entry):
         text += (" " if words.startswith("(") else ", " if text else "") + words
     if read_only := entry.get("read_only"):
         text += f". {mcp_read_only.markdown(read_only)}"
-    if requests := entry.get("workspace_root_requests"):
-        text += ". " + " ".join(requests)
+    if request := entry.get("workspace_root_request"):
+        text += ". " + request
     if guidance := entry.get("plan_mode_guidance"):
         text += ". " + cell(guidance).replace("--sandbox read-only", "`--sandbox read-only`")
     return f"- {label}: {text}" if text else f"- {label}"
@@ -3282,7 +3282,7 @@ def sarif_run(report):
     if note := report.get("project_settings_note"):
         notifications.append({"level": "note", "message": {"text": note["message"]}})
     for entry in report["catalog"]:
-        for request in entry.get("workspace_root_requests", ()):
+        if request := entry.get("workspace_root_request"):
             notifications.append({"level": "note", "message": {"text": f"{entry['id']}: {request}"}})
         if entry["kind"] == "setup note":
             notifications.append({"level": "note", "message": {
