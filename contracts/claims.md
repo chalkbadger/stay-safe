@@ -1383,7 +1383,7 @@ Tests: [test_environment.py](../tests/see_where_commands_reach_credentials/test_
 Tests: [test_environment.py](../tests/see_where_commands_reach_credentials/test_environment.py)
 
 - With no `env` in a readable settings file, JSON scope and the full scope guide each cite I36 and remind me once to check inherited keys with `--check-env` in the intended session. <!-- test_environment.py::test_claude_report_points_to_private_check_without_inspecting_credential_names -->
-- Adding a credential to the scanner’s environment leaves that Markdown report unchanged. <!-- test_environment.py::test_claude_report_points_to_private_check_without_inspecting_credential_names -->
+- Adding a credential to the scanner's environment leaves that Markdown report unchanged. <!-- test_environment.py::test_claude_report_points_to_private_check_without_inspecting_credential_names -->
 
 ### Codex environment variables passed to commands
 Tests: [test_codex_environment_risks.py](../tests/see_where_commands_reach_credentials/test_codex_environment_risks.py), [test_what_to_do.py](../tests/see_where_commands_reach_credentials/test_what_to_do.py)
@@ -1397,9 +1397,9 @@ Tests: [test_codex_environment_risks.py](../tests/see_where_commands_reach_crede
 Tests: [test_codex_project_inheritance.py](../tests/see_where_commands_reach_credentials/test_codex_project_inheritance.py)
 
 - If my selected workspace config omits `inherit`, I get no inheritance warning or advice to change it. <!-- test_codex_project_inheritance.py::test_selected_project_warns_about_its_server_and_only_explicit_all_inheritance -->
-- I still see the project’s MCP server finding and inspection gaps. <!-- test_codex_project_inheritance.py::test_selected_project_warns_about_its_server_and_only_explicit_all_inheritance -->
+- I still see the project's MCP server finding and inspection gaps. <!-- test_codex_project_inheritance.py::test_selected_project_warns_about_its_server_and_only_explicit_all_inheritance -->
 - Setting `inherit = "all"` in that project gives me the explicit inheritance warning. <!-- test_codex_project_inheritance.py::test_selected_project_warns_about_its_server_and_only_explicit_all_inheritance -->
-- I see the default warning without a config or when the selected file’s workspace role is uncertain, including a user config sharing the workspace’s `.codex` folder. <!-- test_codex_project_inheritance.py::test_other_codex_configs_keep_default_inheritance_and_each_file_keeps_its_own_result -->
+- I see the default warning without a config or when the selected file's workspace role is uncertain, including a user config sharing the workspace's `.codex` folder. <!-- test_codex_project_inheritance.py::test_other_codex_configs_keep_default_inheritance_and_each_file_keeps_its_own_result -->
 - When I select both files, the default warning follows the user config in either order. <!-- test_codex_project_inheritance.py::test_other_codex_configs_keep_default_inheritance_and_each_file_keeps_its_own_result -->
 
 ### Codex server headers to review before sharing settings
@@ -1416,7 +1416,7 @@ Tests: [test_headers.py](../tests/see_where_commands_reach_credentials/test_head
 ### Saved Codex approvals that may contain credentials
 Tests: [test_saved_credentials.py](../tests/see_where_commands_reach_credentials/test_saved_credentials.py)
 
-- I see the warning on the literal credential’s line, not on lines using `$VAR`, `${VAR}` or `%VAR%`. <!-- test_saved_credentials.py::test_only_rules_with_a_literal_credential_are_flagged_on_their_own_lines -->
+- I see the warning on the literal credential's line, not on lines using `$VAR`, `${VAR}` or `%VAR%`. <!-- test_saved_credentials.py::test_only_rules_with_a_literal_credential_are_flagged_on_their_own_lines -->
 - With `mysql -p` or `curl -u`, only a literal password gets the warning. <!-- test_saved_credentials.py::test_mysql_and_curl_password_options_require_a_literal_in_the_right_command -->
 - A flagged approval's line and possible credential come first, before what can override it. <!-- test_saved_credentials.py::test_credential_headline_comes_first_and_keeps_qualifications_in_each_report -->
 - Every format names the flagged lines without showing their command or value. <!-- test_saved_credentials.py::test_reports_identify_the_matching_line_without_disclosing_its_command_or_value -->
@@ -1487,7 +1487,7 @@ Tests: [test_approvals.py](../tests/see_where_commands_reach_credentials/test_ap
 ### Claude Code commands that can read or change files outside the sandbox
 Tests: [test_claude_unsandboxed_reads.py](../tests/see_where_commands_reach_credentials/test_claude_unsandboxed_reads.py)
 
-- I see how a shell-built path like `cat .en?` can evade a selected file’s `Read` denies, whose text stays out of Markdown, JSON and SARIF. <!-- test_claude_unsandboxed_reads.py::test_each_selected_file_supplies_its_own_credential_read_evidence -->
+- I see how a shell-built path like `cat .en?` can evade a selected file's `Read` denies, whose text stays out of Markdown, JSON and SARIF. <!-- test_claude_unsandboxed_reads.py::test_each_selected_file_supplies_its_own_credential_read_evidence -->
 - Auto mode commands without the sandbox can read `~/.ssh`, `~/.aws` and `.env` files. <!-- test_claude_unsandboxed_reads.py::test_auto_mode_with_the_sandbox_off_says_commands_can_read_credentials_and_names_the_fix -->
 - When several findings share mode and sandbox conditions, the Markdown report states them once. <!-- test_claude_unsandboxed_reads.py::test_selected_reports_state_shared_mode_and_sandbox_conditions_once -->
 - Commands outside the sandbox can also delete or change any file my account can. <!-- test_claude_unsandboxed_reads.py::test_commands_outside_the_sandbox_can_delete_or_change_files_anywhere_my_account_can -->
@@ -1497,7 +1497,7 @@ Tests: [test_claude_unsandboxed_reads.py](../tests/see_where_commands_reach_cred
 - My user settings' `Read` deny rules never appear in Markdown, JSON or SARIF. <!-- test_claude_unsandboxed_reads.py::test_no_output_format_shows_configured_rule_text -->
 - The `unsandboxed_reads` docs say the rule covers writes and list the delete incidents. <!-- test_claude_unsandboxed_reads.py::test_the_rule_docs_list_the_delete_incidents_and_pin_where_the_sandbox_limits_writes -->
 - On native Windows, Markdown, JSON and SARIF tell me to run Claude Code in WSL2 for sandboxing and warn that `sandbox.failIfUnavailable = true` blocks native startup. <!-- test_claude_unsandboxed_reads.py::test_on_native_windows_the_finding_says_the_sandbox_needs_wsl2_in_every_format -->
-- The WSL2 note omits Claude Code docs links, and JSON advice starts with “In WSL2,” followed by the sandbox setting. <!-- test_claude_unsandboxed_reads.py::test_on_native_windows_the_finding_says_the_sandbox_needs_wsl2_in_every_format -->
+- The WSL2 note omits Claude Code docs links, and JSON advice starts with "In WSL2," followed by the sandbox setting. <!-- test_claude_unsandboxed_reads.py::test_on_native_windows_the_finding_says_the_sandbox_needs_wsl2_in_every_format -->
 - On macOS and Linux I see WSL2 once in Markdown advice and nowhere in JSON or SARIF. <!-- test_claude_unsandboxed_reads.py::test_on_macos_and_linux_only_markdown_advice_mentions_wsl2 -->
 - The fix names `sandbox.enabled`, `denyRead`, `allowUnsandboxedCommands` and `failIfUnavailable`. <!-- test_claude_unsandboxed_reads.py::test_on_macos_and_linux_only_markdown_advice_mentions_wsl2 -->
 
@@ -1517,7 +1517,7 @@ Tests: [test_claude_unsandboxed_reads.py](../tests/see_where_commands_reach_cred
 Tests: [test_claude_unsandboxed_reads.py](../tests/see_where_commands_reach_credentials/test_claude_unsandboxed_reads.py)
 
 - I can follow the finding to the step that turns on `sandbox.enabled`. <!-- test_claude_unsandboxed_reads.py::test_a_selected_file_without_a_mode_explains_its_credential_read_risk -->
-- Setup says the file can’t establish my starting mode, and the finding’s Check tells me which sessions can start in auto. <!-- test_claude_unsandboxed_reads.py::test_a_selected_file_without_a_mode_explains_its_credential_read_risk -->
+- Setup says the file can't establish my starting mode, and the finding's Check tells me which sessions can start in auto. <!-- test_claude_unsandboxed_reads.py::test_a_selected_file_without_a_mode_explains_its_credential_read_risk -->
 - In SARIF I see one note per selected file saying it cannot establish my starting mode. <!-- test_claude_unsandboxed_reads.py::test_a_selected_file_without_a_mode_explains_the_starting_mode_limit_in_sarif -->
 - When I select two files, Markdown, JSON and SARIF name the file behind the warning that auto mode Bash commands can read my credential files. <!-- test_claude_unsandboxed_reads.py::test_each_selected_file_supplies_its_own_credential_read_evidence -->
 
