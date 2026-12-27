@@ -3571,7 +3571,7 @@ Tests: [tests/see_when_codex_skips_my_settings/](../tests/see_when_codex_skips_m
 ### Codex load errors in the report
 Tests: [test_load_errors.py](../tests/see_when_codex_skips_my_settings/test_load_errors.py)
 
-- I see load errors grouped under one lead in Problems in your config file, counted only as config problems. <!-- test_load_errors.py::test_load_errors_share_one_lead_and_count_only_as_config_problems -->
+- I see my file's load errors grouped under one lead in Problems in your config file, counted only as config problems. <!-- test_load_errors.py::test_load_errors_share_one_lead_and_count_only_as_config_problems -->
 - In Markdown, terminal, JSON and SARIF, I see a load error and no findings for a rejected reviewer, then the sandbox warning when I fix it. <!-- test_load_errors.py::test_rejected_snapshot_keeps_redacted_inventory_and_only_corrected_settings_raise_findings -->
 - Even with a rejected reviewer, I see my sandbox in setup and the JSON inventory, with the notification command withheld. <!-- test_load_errors.py::test_rejected_snapshot_keeps_redacted_inventory_and_only_corrected_settings_raise_findings -->
 - With `--fail-on-findings`, I get exit 2 for the rejected file alone. <!-- test_load_errors.py::test_rejected_snapshot_keeps_redacted_inventory_and_only_corrected_settings_raise_findings -->
@@ -3580,7 +3580,7 @@ Tests: [test_load_errors.py](../tests/see_when_codex_skips_my_settings/test_load
 - In a two-agent scan, I see the discovered file's load error before the independent Makefile launch warning. <!-- test_load_errors.py::test_discovered_file_error_leads_the_combined_report_before_independent_launches -->
 - When my config fails to load, I still see the separate hook file's launch and the rules file's saved approval. <!-- test_load_errors.py::test_rejected_inline_hook_does_not_hide_a_separate_hook_or_saved_approval -->
 - I see why a nonempty header helper variable list needs a URL and an absolute helper path in the same server entry. <!-- test_load_errors.py::test_header_helper_list_requires_url_and_absolute_path_in_one_entry -->
-- When I use `--workspace` and select the project's `.codex/config.toml`, I see that extra header helper variables require user or administrator settings. <!-- test_load_errors.py::test_project_cannot_grant_helper_variables_beside_a_valid_selected_snapshot -->
+- When I select my workspace's `.codex/config.toml` with `--workspace` and it requests extra header helper variables, I see that the request requires user or administrator settings. <!-- test_load_errors.py::test_project_cannot_grant_helper_variables_beside_a_valid_selected_snapshot -->
 - I see a load error for invalid helper variable names even on a disabled server. <!-- test_load_errors.py::test_disabled_helper_with_invalid_variable_names_still_prevents_loading -->
 
 ### Codex permission settings in the TUI table
@@ -3654,7 +3654,7 @@ Tests: [test_server_settings.py](../tests/see_when_codex_skips_my_settings/test_
 ### Codex MCP server settings that stop Codex loading the file
 Tests: [test_server_settings.py](../tests/see_when_codex_skips_my_settings/test_server_settings.py), [test_status.py](../tests/see_when_codex_skips_my_settings/test_status.py)
 
-- For a `command` server, I see advice to remove `http_headers` under Problems in your config file. <!-- test_server_settings.py::test_rejected_server_header_opens_with_the_edit_and_counts_once -->
+- When a `command` server sets `http_headers`, I see advice to remove it under Problems in your config file. <!-- test_server_settings.py::test_rejected_server_header_opens_with_the_edit_and_counts_once -->
 - When I remove `http_headers` from a `command` server, I see the program launch finding alongside advice to check folders with `/status` when `sandbox_mode` is unset. <!-- test_server_settings.py::test_fixing_only_the_header_keeps_the_folder_question_and_reveals_the_program -->
 - Of two files, only the one with rejected `http_headers` is told to fix it first. <!-- test_server_settings.py::test_only_the_file_with_the_rejected_header_gets_the_repair_first_instruction -->
 - I see which HTTP header helper setting to remove from a stdio server. <!-- test_status.py::test_stdio_header_helper_names_the_rejected_setting -->
