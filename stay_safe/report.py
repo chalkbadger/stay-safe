@@ -2602,9 +2602,9 @@ def launch_access_markdown(reports):
     return context
 
 
-def launch_source_links(risks, target, grouped, *, sources=()):
+def launch_source_links(risks, target, grouped, *, approvals=()):
     rules = {}
-    for risk in sources or risks:
+    for risk in approvals or risks:
         for origin in risk.get("_runner_origins", ()):
             rules.setdefault(origin, []).append(risk["entry"])
     links = {}

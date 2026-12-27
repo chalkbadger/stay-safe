@@ -1326,7 +1326,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
                           if message.startswith(claude.NULL_PROXY_PORT_GAP)}
     script_allowance_shown = False
     bypass_version_finding = None
-    launch_links = launch_source_links(risks, finding_target, grouped_launches, sources=report["risks"])
+    launch_links = launch_source_links(risks, finding_target, grouped_launches, approvals=report["risks"])
     session = []
     explanations = set()
     approval_rows = []

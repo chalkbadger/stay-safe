@@ -156,7 +156,7 @@ class OverviewTests(OverviewCase):
                 ])
                 self.assertNotIn("private-", run.stdout)
 
-    # Why: #163
+    # Why: #163, #1704
     def test_claude_finding_groups_keep_numbered_lists_in_markdown_and_html(self):
         path = self.config(json.dumps({"permissions": {"defaultMode": "default",
                                                       "allow": ["Bash", "Bash(git status)", "WebFetch"]}}))
@@ -164,9 +164,15 @@ class OverviewTests(OverviewCase):
         run = run_checkout(checkout, "--agent", "claude", "--config", str(path), "--format", "markdown",
                            "--save", cwd=checkout)
         self.assertEqual(run.returncode, 0)
-        self.assertRegex(run.stdout, r"(?m)^2\. .*\n\n\*\*Network access\*\*\n\n3\. ")
+        self.assertRegex(run.stdout, r"(?m)^1\. \[2 saved approvals\..*\]\(#claude-code-finding-1\)\n\n"
+                         r"\*\*Network access\*\*\n\n2\. \[Fetch any address under rule 3\]\(#claude-code-finding-2\)")
         page = (checkout / REPORT).read_text()
-        self.assertEqual(re.findall(r'<ol start="(\d+)">', page), ["1", "3"])
+        self.assertEqual(re.findall(r'<ol start="(\d+)">', page), ["1", "2"])
+        group = page.split('id="claude-code-finding-1"')[1].split('id="claude-code-finding-2"')[0]
+        self.assertIn("settings-1:permissions.allow.1", group)
+        self.assertIn("settings-1:permissions.allow.2", group)
+        self.assertNotIn("settings-1:permissions.allow.3", group)
+        self.assertIn("settings-1:permissions.allow.3", page.split('id="claude-code-finding-2"')[1])
 
     def test_every_finding_appears_once_in_policy_order_with_matching_details(self):
         report = self.report(EVERY_GROUP, CHANNELS, CHANNELS, rules=APPROVALS)
