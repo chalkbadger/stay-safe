@@ -189,6 +189,10 @@ def managed_sources(inputs, documents, windows, opened):
             inputs.add(label)
 
 
+def powershell_path(path):
+    return "'" + re.sub("['‘’‚‛]", lambda match: match[0] * 2, path) + "'"
+
+
 def local_copy_opening(gaps, command):
     places = [STARTING_FOLDER] if PROJECT_LOCAL_GAP in gaps else []
     places.extend(place for place, gap in ROOT_LOCAL_GAPS.items() if gap in gaps)
@@ -196,16 +200,16 @@ def local_copy_opening(gaps, command):
     notice = (f"Stay-safe didn't check `.claude/settings.local.json` in the {folder}. "
               "Claude Code can store your saved approvals there.")
     path = sys.executable if INSTALLED else str(ROOT / "stay_safe")
-    if not path.isprintable() or "`" in path:
+    windows = sys.platform == "win32"
+    if not path.isprintable() or "`" in path or windows and (not sys.executable.isprintable() or "`" in sys.executable):
         return f"{notice} Rerun your scan with `{command}`.\n\n"
-    home = os.environ.get("HOME", "").rstrip("/")
-    if sys.platform == "win32":
-        quoted = f'"{path}"'
-    elif home and path.startswith(home + "/"):
-        quoted = '"$HOME"/' + quote_path(path[len(home) + 1:])
+    if windows:
+        target = "-m stay_safe" if INSTALLED else powershell_path(path)
+        launcher = f"& {powershell_path(sys.executable)} -I -B {target}"
     else:
-        quoted = quote_path(path)
-    launcher = f"{quoted} -I -B -m stay_safe" if INSTALLED else f"python3 -I -B {quoted}"
+        home = os.environ.get("HOME", "").rstrip("/")
+        quoted = '"$HOME"/' + quote_path(path[len(home) + 1:]) if home and path.startswith(home + "/") else quote_path(path)
+        launcher = f"{quoted} -I -B -m stay_safe" if INSTALLED else f"python3 -I -B {quoted}"
     action = "Run this in each folder" if len(places) > 1 else "Run this in that folder"
     return f"{notice} {action}:\n\n`{launcher} {command}`\n\n"
 

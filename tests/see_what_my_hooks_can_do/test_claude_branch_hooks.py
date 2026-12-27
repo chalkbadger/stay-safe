@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 
 from tests.agent_selection_support import ClaudeHookReportCase
@@ -70,7 +71,8 @@ class BranchHookTests(ClaudeHookReportCase):
             self.assertIn("could turn these hooks off", output)
             if output == markdown:
                 self.assertEqual(output.count("--agent claude --config .claude/settings.local.json"), 1)
-                self.assertRegex(output, r"(?m)^`python3 -I -B .+ --agent claude --config \.claude/settings\.local\.json`$")
+                launcher = r"& '.+\.exe'" if os.name == "nt" else "python3"
+                self.assertRegex(output, rf"(?m)^`{launcher} -I -B .+ --agent claude --config \.claude/settings\.local\.json`$")
             else:
                 self.assertIn("`--agent claude --config .claude/settings.local.json`", output)
         for output in (markdown, self.sarif_text(sarif)[0]):

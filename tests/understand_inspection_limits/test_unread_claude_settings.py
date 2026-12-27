@@ -12,7 +12,6 @@ from unittest.mock import patch
 
 from stay_safe import claude_report
 from tests.runs_without_a_coding_agent.test_package import build_wheel
-
 from tests.support import ConfigCase, REPORT, agent_home, closing_line, copy_checkout, fixture_pythonpath, hang_guard, run_home
 
 

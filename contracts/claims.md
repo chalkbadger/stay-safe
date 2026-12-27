@@ -147,6 +147,8 @@ Tests: [test_codex_home_selection.py](../tests/check_every_installed_agent/test_
 Tests: [test_local_settings.py](../tests/check_every_installed_agent/test_local_settings.py)
 
 - Copies in my Git subfolder and at the repository root are both listed as unread. <!-- test_local_settings.py::test_subfolder_discovery_names_both_root_and_starting_copies -->
+- From a subfolder, I see the repository root named before the command to inspect its local settings. <!-- test_local_settings.py::test_subfolder_discovery_names_both_root_and_starting_copies -->
+- From a linked worktree, I see the main checkout named before the command to inspect its local settings. <!-- test_local_settings.py::test_worktree_discovery_reports_the_unread_main_checkout_file_privately -->
 - A repository-root copy is enough for discovery to select Claude Code. <!-- test_local_settings.py::test_subfolder_discovery_names_both_root_and_starting_copies -->
 - When the repository root holds the only unread copy, my report links to the manual Git checks. <!-- test_local_settings.py::test_subfolder_discovery_names_both_root_and_starting_copies -->
 - My Markdown and SARIF reports link to the manual Git checks once when they name two unread copies. <!-- test_local_settings.py::test_subfolder_discovery_names_both_root_and_starting_copies -->
@@ -899,7 +901,8 @@ Tests: [test_unread_claude_settings.py](../tests/understand_inspection_limits/te
 
 - With just private local settings, I see the saved approvals notice and command before the count in the terminal, Markdown and saved page. <!-- test_unread_claude_settings.py::test_unchecked_approvals_and_command_precede_the_count -->
 - When I also have Codex settings, I see that notice and command before the combined counts. <!-- test_unread_claude_settings.py::test_unchecked_approvals_and_command_precede_the_count -->
-- Running the command from my project shows my saved curl approval. <!-- test_unread_claude_settings.py::test_copying_the_command_reports_the_approval_in_a_separate_scan -->
+- With the installed package or checkout, running the command from my project shows my saved curl approval. <!-- test_unread_claude_settings.py::test_copying_the_command_reports_the_approval_in_a_separate_scan -->
+- On Windows, the PowerShell command quotes the interpreter and source folder even when their names contain an apostrophe. <!-- test_unread_claude_settings.py::test_powershell_launches_the_quoted_interpreter_and_source_directory -->
 - I see the same unread-copy notice with exit status 2 as the copy's Git status changes. <!-- test_unread_claude_settings.py::test_the_unread_copy_report_is_the_same_whether_eligible_ignored_or_tracked -->
 - My Markdown, JSON and SARIF reports link to the manual Git checks for the unread copy in my starting folder. <!-- test_unread_claude_settings.py::test_the_unread_copy_report_is_the_same_whether_eligible_ignored_or_tracked -->
 - The JSON scope gives me one command to inspect the unread copy in my starting folder. <!-- test_unread_claude_settings.py::test_the_unread_copy_report_is_the_same_whether_eligible_ignored_or_tracked -->
