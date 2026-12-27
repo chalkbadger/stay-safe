@@ -377,7 +377,7 @@ class EnvInstructions(ConfigCase):
     def test_project_read_rule_clears_only_the_enforced_instruction_in_each_format(self):
         self.write("CLAUDE.md", NEVER)
         project = {"permissions": {"deny": ["Read(**/.env)", f"Read({MARKER})"]}}
-        for filesystem in ({}, {"allowRead": ["./nested/.env"]}, {"disabled": True}):
+        for filesystem in ({}, {"allowRead": [f"~/{MARKER}/app/nested/.env"]}, {"disabled": True}):
             report, files = self.scan(user((), {**SANDBOX_ON, "filesystem": filesystem}), project)
             for fmt in ("markdown", "plain", "html", "json", "sarif"):
                 with self.subTest(fmt=fmt, filesystem=filesystem):

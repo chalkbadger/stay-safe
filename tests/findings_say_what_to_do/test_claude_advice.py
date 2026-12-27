@@ -66,7 +66,7 @@ class ClaudeAdviceTests(ConfigCase):
                       "`sandbox.network.strictAllowlist` to `true`. Limit `sandbox.network.allowedDomains`. Clear `sandbox.excludedCommands`. "
                       "Set `sandbox.enabled` and `sandbox.failIfUnavailable` to `true` and "
                       "`sandbox.allowUnsandboxedCommands` to `false` in `~/.claude/settings.json`, and use "
-                      "rules such as `Read(~/.ssh/**)` in `permissions.deny`.", changes)
+                      "rules such as `Read(~/.aws/**)` in `permissions.deny`.", changes)
         self.assertIn("3. Add `Edit(~/.claude/CLAUDE.md)` to `permissions.ask` in `~/.claude/settings.json`.", changes)
         steps = [[p for p in item.split("\n\n")
                   if p.startswith(("*What to do:*", "*Change it:*", "*Check:*", "[What to change step "))]
