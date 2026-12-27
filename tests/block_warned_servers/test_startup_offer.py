@@ -23,10 +23,7 @@ class OfferTests(StartupCase):
         command = ["uvx", "zotero-mcp-server==0.18.1", "private-startup-argument"]
         project = self.root / ".mcp.json"
         servers = {"books": {"command": command[0], "args": command[1:]}}
-        config = self.root / "custom"
-        config.mkdir()
-        self.env["CLAUDE_CONFIG_DIR"] = str(config)
-        settings = config / "settings.json"
+        settings = self.root / "home/.claude/settings.json"
         (self.root / ".claude").mkdir()
         exact = json.dumps({"deniedMcpServers": [{"serverCommand": command}]})
         (self.root / ".claude/settings.json").write_text(exact, encoding="utf-8")
@@ -49,7 +46,7 @@ class OfferTests(StartupCase):
                 self.assertNotIn("serverCommand", notice)
                 self.assertEqual(json.loads(self.trace.read_text(encoding="utf-8").splitlines()[-1])["writes"], [])
         result = run_home(self.root / "home", "--agent", "claude", "--format", "markdown",
-                          cwd=self.root, CLAUDE_CONFIG_DIR=str(config))
+                          cwd=self.root)
         section = result.stdout.split("- MCP server `books`:", 1)[1].split("\n- ", 1)[0]
         self.assertIn("CBW-2026-0003", section)
         self.assertIn("Stop the server", section)
