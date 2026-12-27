@@ -65,6 +65,11 @@ MCP_LAUNCH_ENVIRONMENT = ("{label} selects a named environment to run its progra
                           "the environment exists or which machine would run the program.")
 INVALID_TOOL_FILTER = "MCP server {label} has an invalid tool list. Tool availability is unknown."
 INVALID_MCP_MAP = "Codex cannot load this configuration because {label} must be a table of strings."
+HELPER_REQUEST = "header helper requests extra host variables"
+HELPER_SOURCE = "requires user or administrator config"
+HELPER_ENTRY = "requires a URL and an absolute helper path in the same entry"
+HELPER_NAMES = "requires a list of valid variable names"
+HELPER_ERROR = "Codex cannot load this configuration because MCP server {label} sets http_headers_helper_env_vars, which {reason}."
 MCP_HTTP_AUTH_FIELDS = ("http_headers", "env_http_headers", "bearer_token_env_var", "oauth", "oauth_resource", "auth")
 MCP_STDIO_FIELDS = ("args", "env", "env_vars", "cwd")
 WEB_SEARCH_MODES = {"disabled", "cached", "indexed", "live"}
@@ -678,6 +683,23 @@ class Reader:
         if bearer_entries:
             self.add(field, "HTTP headers", ["literal bearer credentials", *bearer_entries], {"inline_bearer_token": True})
 
+    def helper_request(self, server, name, position):
+        names = server.get("http_headers_helper_env_vars", [])
+        if names == []:
+            return False
+        helper = server.get("http_headers_helper")
+        if self.project_only_config:
+            reason = HELPER_SOURCE
+        elif not (isinstance(server.get("url"), str) and isinstance(helper, str) and Path(helper).is_absolute()):
+            reason = HELPER_ENTRY
+        elif not isinstance(names, list) or not all(isinstance(key, str) and key and "=" not in key and "\0" not in key
+                                                    for key in names):
+            reason = HELPER_NAMES
+        else:
+            return True
+        self.gap(HELPER_ERROR.format(label=name or f"table {position} (name withheld)", reason=reason))
+        return False
+
     def mcp(self, data):
         apps_server_off = False
         servers = self.table(data.get("mcp_servers", {}), "mcp_servers")
@@ -685,6 +707,7 @@ class Reader:
                  "scopes", "name", "enabled",
                  "enabled_tools", "disabled_tools", "startup_timeout_sec", "startup_timeout_ms", "tool_timeout_sec",
                  "required", "startup_readiness", "default_tools_approval_mode", "tools", "http_headers_helper",
+                 "http_headers_helper_env_vars",
                  "environment_id", "supports_parallel_tool_calls", "tool_input_schema_max_bytes", "omit_tools_from"}
         tables = self.named(servers, "mcp_servers", include_withheld=True)
         for position, (name, server) in enumerate(tables, 1):
@@ -693,6 +716,7 @@ class Reader:
                 section = f"[{config_name(['mcp_servers', name])}]" if name is not None else f"MCP server table {position}"
                 reason = f"quoted {enabled}" if enabled in ("false", "true") else "a non-boolean value"
                 self.gap(f"Codex cannot load this configuration because {section} sets enabled to {reason}.")
+            request = self.helper_request(server, name, position)
             filters_valid = self.mcp_filters(server, name, position)
             if name is None:
                 continue
@@ -749,6 +773,8 @@ class Reader:
             else:
                 obs.append("transport unknown")
                 self.gap("An MCP transport is missing, conflicting or invalid.")
+            if request:
+                obs.append(HELPER_REQUEST)
             policy, facts, policy_valid = self.mcp_tools(server, parts, enabled is True and valid, filters_valid)
             if (enabled is True and valid and policy_valid and values
                     and (helper is None or valid_helper)):
