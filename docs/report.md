@@ -179,6 +179,7 @@ out groups with no findings. The JSON report keeps its own order.
 | 2 | Command approvals and file access | `hidden_instruction_text` |
 | 2 | Command approvals and file access | `unreviewed_program_instruction` |
 | 2 | Command approvals and file access | `project_checks_off_launch` |
+| 2 | Command approvals and file access | `model_response_shell` |
 | 2 | Command approvals and file access | `project_auto_memory_directory` |
 | 2 | Command approvals and file access | `forked_skill_hooks` |
 | 2 | Command approvals and file access | `auto_mode_peer_messages` |
@@ -322,6 +323,11 @@ The report's "can't see" section summarizes these limits. In full
   unset when readable settings omit the budget and distinguishes unavailable settings from an invalid
   value. Account spend limits aren't checked.
   See [the setting's meaning](../harnesses/codex.md#goal-token-budget).
+- The [model response check](rules.md#model_response_shell) considers the first 32 distinct literal script paths in root package.json scripts and Makefile recipes, in that order. It covers standalone `python` or `python3` commands with a relative `.py` path, or `node` with `.js`, `.cjs` or `.mjs`. Quotes and leading `./` are supported. Flags, wrappers, arguments and computed paths are outside this check. It reports matches only in readable project files up to 32,768 characters. Other references produce no warning or new inspection gap.
+  - Use one statement per line. The check follows direct calls and consecutive simple assignments of a response or its text. For Python, the lines must have the same indentation, including inside a function or main guard. A separate line must start with `os.system(text)` or `subprocess.run(text, shell=True)`. Node checks standalone `child_process.exec(text)` and `child_process.execSync(text)`.
+  - Python recognizes `requests.post(url).text` and Node recognizes `await (await fetch(url)).text()`. The URL must be a literal HTTP or HTTPS address on `api.openai.com` or `api.anthropic.com`, or a direct lookup of `OPENAI_BASE_URL` or `ANTHROPIC_BASE_URL`. Supported lookups are `os.environ[...]`, `os.getenv(...)` and Node’s `process.env.NAME`.
+  - Python also accepts a second argument `headers={...}` with one Authorization or x-api-key header. A direct lookup of `OPENAI_API_KEY` or `ANTHROPIC_API_KEY` there identifies a model request even with another URL or a simple URL variable. Formatted Bearer strings and other arguments are outside the check.
+  - The check skips Python files with triple quotes, Node files with backticks or block comment openers, and files with backslash line continuations. It can miss other syntax, JSON extraction and flows through intervening statements. It checks spellings without resolving imports or running scripts.
 - During project discovery, the [direct launch check](rules.md#project_checks_off_launch) follows one level of project-local shell script references from `package.json` scripts, Make recipes, Gemini project hooks, VS Code tasks and Git hooks. It reads literal `./path.sh` invocations and literal relative `.sh` operands to `sh` or `bash`, with an optional `--` before the operand. Not checked names unreadable and nested script references and the line where unsupported syntax stops the scan. Other script reference forms, command wrappers and shell expressions remain outside the check.
 - The project launch check also reads literal `preinstall`, `install` and `postinstall` strings in
   `package.json` manifests directly under `node_modules` or under one npm scope.

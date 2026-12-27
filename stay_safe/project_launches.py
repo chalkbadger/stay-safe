@@ -3,6 +3,7 @@ from pathlib import Path
 import re
 import stat
 
+from .model_shell import model_entries, source_name
 from .provenance import Inventory
 from .codex import public_name, series
 from .npm_inputs import NpmInputLimit, NpmReadBudget, installed_manifests, npm_lifecycle
@@ -751,12 +752,14 @@ def unambiguous_makefile(root, scanned):
 
 def project_launches(root, prefix, read, references=None, sources=None):
     sources = sources or Inventory()
+    read_script = read
     read = sources.reader(read)
     entries, gaps = [], []
     own_references = references is None
     if own_references:
         references = ScriptReferences(read)
     ambiguous = set()
+    scripts_to_check = {}
     for name in ("package.json", "Makefile"):
         path = prefix + name
         try:
@@ -786,6 +789,8 @@ def project_launches(root, prefix, read, references=None, sources=None):
             commands = recipe_lines(text, recipe_gaps, ambiguous)
         found = []
         for position, command, runner in commands:
+            if len(scripts_to_check) < 32 and (script := source_name(command)):
+                scripts_to_check[script] = None
             origin = launch_location(path, position, scripts)
             for matches, reference, _ in scan_command(command):
                 found.extend(located_launches(position, matches))
@@ -795,6 +800,13 @@ def project_launches(root, prefix, read, references=None, sources=None):
                     references.runner_origins.setdefault(runner, set()).add(origin)
         entries.extend(launch_entries(f"project-{name}", path, found, scripts=scripts))
         gaps.extend(PROJECT_UNREAD.format(path, reason) for reason in recipe_gaps)
+    for script in scripts_to_check:
+        text = read_script(script, root)
+        if isinstance(text, str) and len(text) <= 32768:
+            matches = list(model_entries(prefix + script, text))
+            if matches:
+                sources.add(sources.numbered("Project script"))
+                entries.extend(matches)
     for target in ambiguous:
         references.runner_origins.pop(target, None)
     editor_and_hook_launches(root, prefix, read, entries, gaps, references, sources)

@@ -28,6 +28,7 @@
 - [Find Claude Code instruction imports outside my working folder](#see_external_claude_instruction_imports-i-see-which-claude-code-instruction-files-import-from-outside-my-working-folder)
 - [Find hidden text in instruction files](#see_hidden_claude_instruction_text-i-see-which-instruction-files-and-imports-contain-hidden-text)
 - [Find project instructions to run a program while skipping review](#see_project_instructions_to_run_without_review-i-see-where-a-project-instruction-asks-an-agent-to-run-a-program-while-skipping-review)
+- [Find model responses passed to a shell](#see_model_shell_calls-i-see-where-project-scripts-pass-model-responses-to-a-shell)
 - [Find project scripts that request agent launches with checks off](#see_project_launches_with_checks_off-i-see-where-project-scripts-request-agent-launches-with-checks-off)
 - [See what your sandbox actually stops](#see_what_the_sandbox_stops-i-see-what-my-sandbox-actually-stops)
 - [Confirm tested Bash worktree removals](#receive_claude_code_worktree_warning-i-can-confirm-tested-bash-worktree-removals-with-the-plugin-active)
@@ -2150,6 +2151,27 @@ Tests: [test_direct_agent_launches.py](../tests/see_project_instructions_to_run_
 - The report locates a direct launch with checks off and shows how to remove the option, including the managed bypass control for a Claude Code launch. <!-- test_direct_agent_launches.py::test_direct_launches_show_location_and_repair_in_each_format -->
 - A launch in inline code keeps its location and repair when the launch instruction includes prose before the command. <!-- test_direct_agent_launches.py::test_prose_before_direct_inline_launch_preserves_location_and_repair -->
 - Ordinary launches and unrelated mentions in project instructions give no launch finding. <!-- test_direct_agent_launches.py::test_instruction_mentions_and_ordinary_launches_do_not_give_findings -->
+
+## [see_model_shell_calls] I see where project scripts pass model responses to a shell.
+Issue: https://github.com/chalkbadger/stay-safe/issues/1484
+Tests: [tests/see_model_shell_calls/](../tests/see_model_shell_calls/)
+
+### Direct shell arguments and source boundaries
+Tests: [test_sources.py](../tests/see_model_shell_calls/test_sources.py)
+
+- I scan Make and npm scripts and see matching Python and Node shell call lines and repairs in terminal, Markdown, JSON and SARIF. <!-- test_sources.py::test_make_and_npm_show_shell_call_lines_and_repairs_in_four_formats -->
+- I see no model warning from an ordinary environment variable or a call that does not use a shell. <!-- test_sources.py::test_ordinary_environment_names_and_non_shell_executors_stay_clear -->
+- I see the shell call in a 32,768-character script and no finding when I add one character to its final comment. <!-- test_sources.py::test_direct_call_at_but_not_beyond_character_limit -->
+- My report stays unchanged for oversized, unreadable and excess script references. <!-- test_sources.py::test_large_unreadable_and_excess_sources_leave_the_report_unchanged -->
+- I see the direct shell call inside a Python main guard while its assignment stays within that block. <!-- test_sources.py::test_main_guard_allows_direct_calls_but_bindings_stop_at_a_dedent -->
+- I see shell calls fed by requests identified through a model key or base URL. <!-- test_sources.py::test_request_key_and_base_url_reach_direct_and_assigned_shell_arguments -->
+- I see the shell location when I save a response before extracting its text. <!-- test_sources.py::test_response_objects_supply_text_to_shell_calls -->
+- I see no warning for unrelated calls beside a model request. <!-- test_sources.py::test_unrelated_shell_arguments_and_unrelated_requests_stay_clear -->
+- I replace the argument before the shell call and the warning clears. <!-- test_sources.py::test_replacing_the_argument_breaks_the_flow -->
+- I see no warning from quoted examples or a matching name in another function. <!-- test_sources.py::test_function_boundaries_and_quoted_examples_stay_clear -->
+- I can check a directly named script while unreferenced source stays unopened. <!-- test_sources.py::test_reader_opens_only_direct_literal_project_sources -->
+- I see no script inheritance note without a shell finding and an unscrubbed model key. <!-- test_sources.py::test_credential_note_requires_a_finding_and_unscrubbed_model_key -->
+- With an OpenAI key in Claude Code settings, I see one warning about the script inheriting credentials without seeing the value. <!-- test_sources.py::test_configured_key_context_names_environment_access_once_without_values -->
 
 ## [see_project_launches_with_checks_off] I see where project scripts request agent launches with checks off.
 Issue: https://github.com/chalkbadger/stay-safe/issues/1351
