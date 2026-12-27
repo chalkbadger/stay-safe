@@ -1,11 +1,13 @@
+import argparse
 import io
 import json
 import os
 import runpy
 from unittest.mock import patch
 
+from stay_safe import chalkbadger_data, cli
 from tests.claude_plugin_support import PLUGIN
-from tests.support import ConfigCase, agent_home
+from tests.support import ConfigCase, agent_home, plugin_home
 
 
 COMMAND = ["uvx", "--quiet", "zotero-mcp-server==0.18.1", "--library", "private path"]
@@ -26,7 +28,7 @@ class BlockTests(ConfigCase):
         self.account = self.config / ".claude.json"
         self.account.write_text(json.dumps({"mcpServers": {"books": SERVER}}), encoding="utf-8")
 
-    def interact(self, answer, *, terminal=True, status=0):
+    def interact(self, answer, *, terminal=True, status=0, offline=True, **env):
         skill = PLUGIN / "skills" / "block" / "SKILL.md"
         self.assertTrue(skill.exists(), "The plugin has no /stay-safe:block action")
         self.assertIn("stay-safe-block", skill.read_text(encoding="utf-8"))
@@ -35,9 +37,10 @@ class BlockTests(ConfigCase):
         stream = io.StringIO(answer + "\n")
         output.isatty = stream.isatty = lambda: terminal
         flush = patch("msvcrt.kbhit", return_value=False) if os.name == "nt" else patch("termios.tcflush")
-        with flush, patch.dict(os.environ, {"HOME": str(self.home), "USERPROFILE": str(self.home),
-                                     "CLAUDE_CONFIG_DIR": str(self.config)}, clear=True), \
-                patch("sys.stdout", output), patch("sys.stdin", stream), patch("sys.argv", ["stay-safe-block", "--offline"]):
+        args = ["stay-safe-block", "--offline"] if offline else ["stay-safe-block"]
+        environment = {"HOME": str(self.home), "USERPROFILE": str(self.home), "CLAUDE_CONFIG_DIR": str(self.config), **env}
+        with flush, patch.dict(os.environ, environment, clear=True), \
+                patch("sys.stdout", output), patch("sys.stdin", stream), patch("sys.argv", args):
             self.assertEqual(action["main"](), status, output.getvalue())
         return output.getvalue()
 
@@ -125,3 +128,49 @@ class BlockTests(ConfigCase):
             project.write_text(raw, encoding="utf-8")
             self.assertNotIn("Type yes", self.interact("yes"))
             self.assertEqual(self.settings.read_bytes(), OLD)
+
+    # Why: #1708
+    def test_first_block_keeps_other_user_settings(self):
+        self.settings.write_bytes(b'{"theme": "dark"}\n')
+        text = self.interact("yes")
+        self.assertIn(json.dumps(ENTRY), text.split("Type yes")[0])
+        self.assertEqual(json.loads(self.settings.read_bytes()), {"theme": "dark", "deniedMcpServers": [ENTRY]})
+
+    # Why: #1708
+    def test_download_failure_stops_before_preview(self):
+        with patch.object(chalkbadger_data, "fetch", side_effect=chalkbadger_data.DataError("could not download the file")) as fetch:
+            text = self.interact("yes", offline=False, status=1)
+        fetch.assert_called_once_with()
+        self.assertEqual(text.strip(), "Could not check public data. No changes.")
+        self.assertEqual(self.settings.read_bytes(), OLD)
+
+    # Why: #1708
+    def test_inside_claude_code_the_command_refuses_even_a_terminal(self):
+        text = self.interact("yes", CLAUDECODE="1", status=1)
+        self.assertEqual(text.strip(), "Run stay-safe-block in a separate private terminal outside Claude Code.")
+        self.assertEqual(self.settings.read_bytes(), OLD)
+
+    # Why: #1708
+    def test_disabled_and_nonprintable_commands_have_no_preview(self):
+        for data in ({"mcpServers": {"books": SERVER},
+                      "projects": {str(self.root.resolve()): {"disabledMcpServers": ["books"]}}},
+                     {"mcpServers": {"books": {**SERVER, "args": [*COMMAND[1:], "private\x1b[31m"]}}}):
+            self.account.write_text(json.dumps(data), encoding="utf-8")
+            self.assertEqual(self.interact("yes").strip(), "No new exact blocks for open warnings.")
+            self.assertEqual(self.settings.read_bytes(), OLD)
+
+    # Why: #1708
+    def test_cached_plugin_server_is_discovered_but_withheld_from_private_review(self):
+        (self.root / "plugin").mkdir()
+        self.home = plugin_home(self.root / "plugin", {}, {})
+        self.config = self.home / ".claude"
+        install = self.config / "plugins/cache/seed-market/convex/1.0.0"
+        (install / ".mcp.json").write_text(json.dumps({"mcpServers": {"books": SERVER}}), encoding="utf-8")
+        starts = {}
+        with patch.dict(os.environ, {"HOME": str(self.home), "USERPROFILE": str(self.home),
+                                     "CLAUDE_CONFIG_DIR": str(self.config)}, clear=True):
+            (report, _), = cli.discovered_agent_reports(argparse.Namespace(workspace=None), ["claude"],
+                                                       check_launcher=False, advisories=None, private_starts=starts)
+        self.assertIn("plugin-1-mcp:mcpServers.books", [row["id"] for row in report["catalog"]])
+        self.assertEqual(starts, {})
+        self.assertEqual(self.interact("yes").strip(), "No new exact blocks for open warnings.")

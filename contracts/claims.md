@@ -2661,6 +2661,11 @@ Tests: [test_startup_offer.py](../tests/block_warned_servers/test_startup_offer.
 - Before I decide, I see the exact command and arguments in order and learn when the block starts and how a changed command gets past it. <!-- test_block.py::test_preview_and_no_leave_user_settings_byte_identical -->
 - When I say no my settings stay byte-identical. <!-- test_block.py::test_preview_and_no_leave_user_settings_byte_identical -->
 - When I type yes, the plugin appends the previewed entry in my custom Claude Code directory and keeps my previous settings. <!-- test_block.py::test_yes_preserves_settings_and_explains_how_to_undo_just_this_entry -->
+- When I add my first block, I keep my theme alongside the new list. <!-- test_block.py::test_first_block_keeps_other_user_settings -->
+- If the public data download fails, I see an error before any preview and my settings stay unchanged. <!-- test_block.py::test_download_failure_stops_before_preview -->
+- Inside Claude Code, the plugin directs me to a separate terminal without displaying the entry. <!-- test_block.py::test_inside_claude_code_the_command_refuses_even_a_terminal -->
+- A disabled server or a command with a nonprinting argument gives me no preview. <!-- test_block.py::test_disabled_and_nonprintable_commands_have_no_preview -->
+- A server discovered in a plugin cache stays out of my private block review. <!-- test_block.py::test_cached_plugin_server_is_discovered_but_withheld_from_private_review -->
 - I can follow the removal instructions to restore my original settings. <!-- test_block.py::test_yes_preserves_settings_and_explains_how_to_undo_just_this_entry -->
 - When I confirm the first of two commands and leave the second unanswered, my default user settings block the first command alone. <!-- test_block.py::test_each_command_needs_fresh_consent_in_the_default_home -->
 - Sending yes through redirected input leaves my settings unchanged. <!-- test_block.py::test_redirected_yes_cannot_preview_or_write -->
