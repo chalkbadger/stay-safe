@@ -6,6 +6,8 @@
 
 - Codex reports now point you to `usage_url` on the custom provider selected in the same file so you can check the usage destination privately.
 
+- Codex reports show which hooks request workspace roots in their event input and how to turn that request off. Malformed `includeWorkspaceRoots` values appear under Not checked.
+
 - Markdown finding totals now include warnings shown inside MCP server details.
 
 - Codex reports now flag requests to forward the OpenAI credential to a gateway in a separate header and explain conflicting settings in the same file. Combined reports link to repeated launch guidance.

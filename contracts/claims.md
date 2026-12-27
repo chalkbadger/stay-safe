@@ -2807,6 +2807,17 @@ Tests: [test_hooks.py](../tests/see_what_my_hooks_can_do/test_hooks.py), [test_c
 - Hooks that can't stop a call, such as background hooks, get no failure text. <!-- test_codex_hook_failure.py::test_hooks_that_cannot_stop_a_call_get_no_failure_text -->
 - Only findings with a synchronous `PreToolUse` command hook tell me to check `sandbox_mode` for commands Codex types into an open terminal, once in What to do and once in the JSON explanation. <!-- test_codex_hook_failure.py::test_only_findings_with_synchronous_pretooluse_commands_explain_terminal_scope -->
 
+### Codex hooks that request workspace roots
+Tests: [test_codex_workspace_roots.py](../tests/see_what_my_hooks_can_do/test_codex_workspace_roots.py)
+
+- In Markdown, terminal text, JSON and SARIF, I can locate a command or MCP tool hook requesting workspace roots on `PreToolUse`, `PostToolUse`, `Stop` or `SubagentStop` and see how to turn the request off. <!-- test_codex_workspace_roots.py::test_requests_identify_the_event_handler_and_opt_out -->
+- For an MCP tool request I see that its argument template selects what the tool gets. <!-- test_codex_workspace_roots.py::test_requests_identify_the_event_handler_and_opt_out -->
+- For two MCP requests in one group I see both hook numbers with one explanation and opt-out. <!-- test_codex_workspace_roots.py::test_two_mcp_requests_share_the_explanation_and_opt_out -->
+- I see no request with a false or missing flag or with true on `SessionStart`. <!-- test_codex_workspace_roots.py::test_unrequested_or_unsupported_roots_stay_out -->
+- When `includeWorkspaceRoots` is malformed, I see the field under Not checked alongside the existing hook report. <!-- test_codex_workspace_roots.py::test_bad_flags_leave_the_program_and_failure_policy_visible -->
+- I see separate requests from my home and system `hooks.json` files. <!-- test_codex_workspace_roots.py::test_home_and_system_files_keep_separate_requests -->
+- When I select my project's hook file with its workspace, I see the request alongside the checkout warning. <!-- test_codex_workspace_roots.py::test_selected_project_request_keeps_the_checkout_warning -->
+
 ### Claude Code hooks whose output can tell Claude what to install or run
 Tests: [test_hook_output.py](../tests/see_what_my_hooks_can_do/test_hook_output.py)
 

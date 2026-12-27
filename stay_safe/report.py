@@ -23,7 +23,7 @@ from .codex import (series, APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOO
                     MCP_REQUIREMENT, MCP_REQUIREMENT_OFF, MCP_STDIO_FIELDS,
                     BACKGROUND_HOOK, MISSING_SANDBOX, ON_FAILURE, PROFILE_LOADER_VERSION, HOOKS_CONFIG_UNKNOWN, ROOTS_CONFIG_UNKNOWN, ROOTS_NO_WORKSPACE, ROOTS_SCOPE,
                     REQUIREMENTS_FILE, ROOT_HOME_UNKNOWN, SELECTED_CONFIG_UNREADABLE, SYSTEM_REQUIREMENT_RULES,
-                    TUI_PERMISSION_PLACEMENT, UNKNOWN_BACKGROUND_ON_FAILURE, UNKNOWN_HEADER, UNKNOWN_ON_FAILURE, WEB_SEARCH_MODES, WINDOWS_READ_LIMITS,
+                    TUI_PERMISSION_PLACEMENT, UNKNOWN_BACKGROUND_ON_FAILURE, UNKNOWN_HEADER, INVALID_HOOK_ROOTS, UNKNOWN_ON_FAILURE, WEB_SEARCH_MODES, WINDOWS_READ_LIMITS,
                     WINDOWS_READ_LIMITS_ISSUE, WINDOWS_READ_LIMITS_REPLY, UNTRUSTED_PROJECT_SKILLS, UNTRUSTED_SKILLS_ISSUE,
                     UNTRUSTED_SKILLS_VERSION, WORKSPACE_HOME,
                     WORKSPACE_HOME_UNKNOWN, WORKSPACE_UNKNOWN, blocked_system_settings, config_name, read_file)
@@ -1377,6 +1377,9 @@ GAPS = {
         "**Not checked: where your hooks come from.** Stay-safe could not tell whether the selected file is the "
         "project's settings file, so it didn't say whether its hooks come from the checked-out branch.",
         "Check that the selected workspace and its `.codex` folder are accessible, then rerun the check."),
+    INVALID_HOOK_ROOTS: (
+        "**Not checked: `includeWorkspaceRoots` in {location} group {position}, hook {count}.**",
+        "Use `true` or `false`."),
     UNKNOWN_ON_FAILURE: (
         "**Not checked: a `PreToolUse` hook's `onFailure` value.** It isn't `\"continue\"` or `\"block\"`, so stay-safe "
         "didn't check what Codex does with the tool call when your `PreToolUse` hooks fail.",
@@ -2013,6 +2016,8 @@ def setup_line(entry):
         text += (" " if words.startswith("(") else ", " if text else "") + words
     if read_only := entry.get("read_only"):
         text += f". {mcp_read_only.markdown(read_only)}"
+    if request := entry.get("workspace_root_request"):
+        text += ". " + request
     if guidance := entry.get("plan_mode_guidance"):
         text += ". " + cell(guidance).replace("--sandbox read-only", "`--sandbox read-only`")
     return f"- {label}: {text}" if text else f"- {label}"
@@ -3299,6 +3304,8 @@ def sarif_run(report):
     if note := report.get("project_settings_note"):
         notifications.append({"level": "note", "message": {"text": note["message"]}})
     for entry in report["catalog"]:
+        if request := entry.get("workspace_root_request"):
+            notifications.append({"level": "note", "message": {"text": f"{entry['id']}: {request}"}})
         if entry["kind"] == "setup note":
             notifications.append({"level": "note", "message": {
                 "text": f"{entry['source']}: {entry['observations'][0]}"}})
