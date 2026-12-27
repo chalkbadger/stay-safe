@@ -114,15 +114,19 @@ def promote(risks, readers, scopes, resolution, discovered, hosted):
         explanation, advice = message(rules, hooks, classify)
         explanation += "".join(dict.fromkeys(risk.get("_competition", "") for risk, _ in active))
         extra = next((risk["_sandbox_reminder"] for risk, _ in active if risk.get("_sandbox_reminder")), "")
+        if any(any(table(table(data.get("sandbox")).get("network")).get(key)
+                   for key in ("httpProxyPort", "socksProxyPort")) for _, data in layers) and any(rule in SHELL for rule in rules):
+            advice += " Remove custom sandbox proxy ports or restrict hosts at the proxy."
         advice += extra
-        for risk, rule in active:
+        for risk, _ in active:
             for key in ("_title", "_opening", "_allowance", "_export_notes"):
                 risk.pop(key, None)
             risk.update(title=TITLE, explanation=explanation, advice=advice, _web_group=source or "discovery")
-    if any("_web_group" in risk and risk["rule"] == "saved_approval" for risk in risks):
-        for risk in risks:
-            if risk["rule"] == "saved_approval":
-                risk["_web_evidence"] = True
+    web_sources = {risk["entry"].partition(":")[0] for risk in risks
+                   if "_web_group" in risk and risk["rule"] == "saved_approval"}
+    for risk in risks:
+        if risk["rule"] == "saved_approval" and risk["entry"].partition(":")[0] in web_sources:
+            risk["_web_evidence"] = True
     risks.sort(key=lambda risk: "_web_group" not in risk)
 
 
@@ -130,9 +134,10 @@ def message(rules, hooks, classify):
     names = ", ".join(f"`{rule}`" for rule in rules)
     shell = any(rule in SHELL for rule in rules)
     fetch = any(rule in FETCH for rule in rules)
-    text = f"When these rules apply, your settings allow Claude to read web pages and send project data without asking via {names}."
+    condition = "this approval applies" if len(rules) == 1 else "any of these approvals applies"
+    text = f"When {condition}, your settings allow Claude to read web pages and send project data without asking via {names}."
     if FETCH[0] in rules:
-        text += " This is a WebFetch allow rule for every web address."
+        text += " This includes a WebFetch allow rule for every web address."
     if shell and (classify or any(SHELL.get(rule) == "*" for rule in rules)):
         text += " Shell approvals apply outside auto mode." if classify else " Blanket Bash approvals apply outside auto mode."
     if hooks:
@@ -143,10 +148,10 @@ def message(rules, hooks, classify):
     if shell:
         text += " Sandbox and network checks may still block commands."
         action = "Remove this rule" if len(rules) == 1 else "Remove the Bash approvals"
-        advice.append("In user settings (Windows: WSL2), set `sandbox.enabled`, `sandbox.failIfUnavailable` and "
+        advice.append("In user settings (WSL2 on Windows), set `sandbox.enabled`, `sandbox.failIfUnavailable` and "
                       "`sandbox.network.strictAllowlist` to `true`, `sandbox.allowUnsandboxedCommands` to `false`. "
                       "Clear `sandbox.excludedCommands`, `sandbox.network.allowedDomains` and WebFetch domain grants. "
-                      f"{action} if you keep allowed sites. Commands could still reach them. Check project and managed overrides.")
+                      f"{action} if you keep allowed sites. Those sites could still receive data. Check project and managed overrides.")
     if fetch:
         advice.append("Remove these WebFetch approvals. WebFetch runs outside the Bash sandbox.")
     advice.append("Check your other rules for overlapping allowances.")

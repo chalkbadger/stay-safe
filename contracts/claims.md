@@ -261,14 +261,14 @@ Tests: [test_overview.py](../tests/overview_lists_findings_first/test_overview.p
 Tests: [test_web_approvals.py](../tests/overview_lists_findings_first/test_web_approvals.py)
 
 - I see the broad web approval first in Markdown, terminal, saved HTML, JSON and SARIF. <!-- test_web_approvals.py::test_broad_approvals_lead_in_each_format_and_name_the_rule -->
-- I see its title on the combined report’s Claude Code line. <!-- test_web_approvals.py::test_broad_approvals_lead_in_each_format_and_name_the_rule -->
-- I find the covered rule’s position in the web warning, outside the remaining saved approvals. <!-- test_web_approvals.py::test_broad_approvals_lead_in_each_format_and_name_the_rule -->
+- I see its title on the combined report's Claude Code line. <!-- test_web_approvals.py::test_broad_approvals_lead_in_each_format_and_name_the_rule -->
+- I find the covered rule's position in the web warning, outside the remaining saved approvals. <!-- test_web_approvals.py::test_broad_approvals_lead_in_each_format_and_name_the_rule -->
 - I see that blanket Bash approvals apply outside auto mode. <!-- test_web_approvals.py::test_broad_approvals_lead_in_each_format_and_name_the_rule -->
 - I get no web warning for a fixed address, an unsupported spelling or a covered ask or deny override. <!-- test_web_approvals.py::test_bounded_and_overridden_rules_stay_out -->
 - I see the shell warning clear after requiring a working sandbox with strict, empty network permissions and no retries or exclusions. <!-- test_web_approvals.py::test_shell_repair_closes_only_restricted_commands_and_names_remaining_approvals -->
 - I see the other broad approvals that could still work with allowed sites or outside the sandbox. <!-- test_web_approvals.py::test_shell_repair_closes_only_restricted_commands_and_names_remaining_approvals -->
 - With strict network limits I see the shell approval return for the WebFetch domain wildcard but stay out for bare WebFetch. <!-- test_web_approvals.py::test_domain_wildcard_also_opens_shell_access_and_hooks_may_intervene -->
-- With a command hook I see that it might intervene and Stay Safe can’t tell. <!-- test_web_approvals.py::test_domain_wildcard_also_opens_shell_access_and_hooks_may_intervene -->
+- With a command hook I see that it might intervene and Stay Safe can't tell. <!-- test_web_approvals.py::test_domain_wildcard_also_opens_shell_access_and_hooks_may_intervene -->
 - I see a project ask rule stop the warning during discovery while separate snapshots keep their own results. <!-- test_web_approvals.py::test_discovery_respects_scope_and_managed_rules_but_selections_are_independent -->
 - I see the selected managed policy restrict or supply the approval. <!-- test_web_approvals.py::test_discovery_respects_scope_and_managed_rules_but_selections_are_independent -->
 - I see unread local approvals before the count and the local rule when I select its file. <!-- test_web_approvals.py::test_unread_local_notice_precedes_count_and_explicit_local_scan_leads_with_web_finding -->

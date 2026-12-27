@@ -163,6 +163,7 @@ class WebApprovals(OverviewCase):
         self.assertNotIn(TITLE, render(self.scan(config)))
         config["sandbox"] = {**LOCK, "network": {"strictAllowlist": True, "httpProxyPort": 8000}}
         self.assertIn(TITLE, render(self.scan(config)))
+        self.assertIn("restrict hosts at the proxy", self.scan(config)["risks"][0]["advice"])
         config["sandbox"] = {**LOCK, "network": {"allowedDomains": ["example.invalid"], "deniedDomains": ["*"]}}
         self.assertNotIn(TITLE, render(self.scan(config)))
 

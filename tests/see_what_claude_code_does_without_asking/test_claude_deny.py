@@ -5,7 +5,7 @@ from tests.support import ConfigCase, ReportRuns, agent_home, items, run_home, s
 
 BROAD = "Any Bash command can run without asking when allow rule 1 applies."
 WEB = "A web page could get Claude to share your project files."
-ALLOW_REASON = ("When these rules apply, your settings allow Claude to read web pages and send project data without asking via `Bash(*)`. "
+ALLOW_REASON = ("When this approval applies, your settings allow Claude to read web pages and send project data without asking via `Bash(*)`. "
                 "Blanket Bash approvals apply outside auto mode. Sandbox and network checks may still block commands.")
 BLOCK_REASON = ("Claude Code checks deny rules before allow rules, so this allow rule has no effect while "
                 "rule 1 of `permissions.deny` in this file stays.")

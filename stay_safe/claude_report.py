@@ -43,9 +43,8 @@ from .claude_report_context import (
     LOCAL_HOOK_COMMAND, series, SKIPPED_LOCAL_HOOK_NOTE, STARTING_FOLDER,
 )
 from .claude_report_finding_text import (
-    WHAT,
     blocked_allowance, blocked_elsewhere, COLON_EDIT, COMMAND_MESSAGES, competing_rule_note, DATABASE_INSTRUCTION,
-    deny_headline, finding_sentences, heading_id, PUSH_SETTINGS_DETAIL, READS, scope, SCOPED_DENY, WHY, WINDOWS_SANDBOX,
+    deny_headline, finding_sentences, heading_id, PUSH_SETTINGS_DETAIL, READS, scope, SCOPED_DENY, WHAT, WHY, WINDOWS_SANDBOX,
 )
 from .claude_report_findings import finding, headline, helper_words, sandbox_mode_change
 from .claude_report_hooks import (
@@ -1382,6 +1381,8 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
                 target = finding_target(bypass_version_finding)
                 lead = lead.replace(PROJECT_BYPASS_VERSION,
                                     f"See [finding {bypass_version_finding}](#{target}) for the version limit.", 1)
+        if risk.get("_web_evidence") and "_web_group" not in risk:
+            lead = lead.replace(WHY["saved_approval"], "Sandbox limits still apply to sandboxed commands.")
         if share_script_allowance and risk["rule"] == "saved_approval" and SCRIPT_ALLOWANCE in lead:
             if script_allowance_shown:
                 lead = lead.replace(SCRIPT_ALLOWANCE + " ", "", 1)
@@ -1494,7 +1495,8 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
             status = status.removeprefix(SETTINGS_MAY_NOT_LOAD).lstrip()
         status = f" {status}" if status else ""
         label = ""
-        if multiple_settings and number not in compact_launches | shared_launches and ("_web_group" in risk or label_counts[labels[number - 1]] > 1 or re.search(r"\bThis file\b", title)):
+        needs_label = "_web_group" in risk or label_counts[labels[number - 1]] > 1 or re.search(r"\bThis file\b", title)
+        if multiple_settings and number not in compact_launches | shared_launches and needs_label:
             source = risk["entry"].partition(":")[0]
             label = f" In `{files.get(source, source)}`."
         suffix = launch_overview_note(grouped_launches.get(risk["entry"], ()), separate)
