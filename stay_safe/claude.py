@@ -3145,7 +3145,7 @@ def http_hook_allowlist_gap(entries, discovered):
 def read_file(path, source, *, discovered=False, scope=None, competing_rules=None, cloud=False,
               marketplaces=None, remote_control_overrides=None, mode_omissions=None, mcp_denies=None,
               project_guard_sources=None, monitor_permissions=None, cloud_push_notes=None, memory_sources=None,
-              project_folder=None, http_inputs=None, permission_readers=None, outcome=None):
+              project_folder=None, http_inputs=None, permission_readers=None, outcome=None, blocked_commands=None):
     reader = SettingsReader(source)
     reader.defer_permission_gaps = permission_readers is not None
     reader.http_inputs = HttpHookInputs() if http_inputs is None else http_inputs
@@ -3194,6 +3194,13 @@ def read_file(path, source, *, discovered=False, scope=None, competing_rules=Non
         inventory.record(outcome, "skipped", inventory.failure(error))
         reader.gap(UNREADABLE)
         return [], sorted(reader.gaps)
+    denied = data.get("deniedMcpServers")
+    if discovered and scope == "user" and blocked_commands is not None and isinstance(denied, list):
+        for item in denied:
+            if isinstance(item, dict) and item.keys() == {"serverCommand"}:
+                command = item["serverCommand"]
+                if isinstance(command, list) and all(isinstance(word, str) for word in command):
+                    blocked_commands.add(tuple(command))
     result = reader.read(data, remote_control_overrides)
     if memory_sources is not None and reader.memory_configured:
         memory_sources.add(source)
@@ -3247,8 +3254,11 @@ def mcp_decision(name, settings, files, scopes):
 def read_mcp_json(path, settings, files, scopes, coverage, source=MCP_SOURCE):
     reader = SettingsReader(source)
     try:
-        data, _, reason = bounded_read(path, open_input, MAX_BYTES, "too large", parse_json=True)
-        if reason or not isinstance(data, dict):
+        raw, _, reason = bounded_read(path, open_input, MAX_BYTES, "too large")
+        if reason:
+            raise ValueError
+        data = coverage.document(raw)
+        if not isinstance(data, dict):
             raise ValueError("not an object")
     except (OSError, RecursionError, ValueError):
         coverage.unread = ".mcp.json"
@@ -3446,8 +3456,18 @@ class McpCoverage:
         self.unread = None
         self.switch = None
         self.unread_prefixes = {}
+        self.duplicate_keys = False
         self.unknown = {}
         self.read_only_catalog = read_only_catalog
+
+    def document(self, raw):
+        def object_fields(pairs):
+            fields = dict(pairs)
+            if len(fields) != len(pairs):
+                self.duplicate_keys = True
+            return fields
+
+        return json.loads(raw.decode("utf-8"), parse_constant=invalid_json_constant, object_pairs_hook=object_fields)
 
     def unread_plugin(self, plugin, *, manifest=False):
         prefix = mcp_tool_name(plugin_prefix(plugin))
@@ -3465,6 +3485,35 @@ class McpCoverage:
         if self.unread:
             return f"{self.unread} couldn't be read"
         return next((reason for prefix, reason in self.unread_prefixes.items() if name.startswith(prefix)), None)
+
+
+def literal_start(server):
+    if "url" in server or "headers" in server or "headersHelper" in server:
+        return None
+    words = [server["command"], *server["args"]]
+    if any("${" in word or "\0" in word or not word.isprintable() for word in words):
+        return None
+    return {"serverCommand": words}
+
+
+def blockable_servers(entries, coverage, private):
+    servers = {}
+    for entry in entries:
+        if entry["kind"] == "MCP server":
+            servers.setdefault(entry["facts"]["mcp_toggle_name"], []).append(entry)
+    eligible = []
+    if coverage.duplicate_keys:
+        return eligible
+    for name, group in servers.items():
+        if len(group) != 1 or coverage.reason(mcp_tool_name(name)):
+            continue
+        entry, = group
+        start = entry["facts"].get("literal_start")
+        if start and not entry.get("state_note"):
+            eligible.append(entry["id"])
+            if private is not None:
+                private[entry["id"]] = start
+    return eligible
 
 
 def mcp_servers(reader, source, servers, gaps, coverage, decide=None, hide=False, scope=None, helper_finding=False,
@@ -3488,6 +3537,7 @@ def mcp_servers(reader, source, servers, gaps, coverage, decide=None, hide=False
         read_only = None
         catalog_candidate = False
         helper_gap = None
+        start = None
         if transport == "stdio":
             command = server.get("command")
             if not (isinstance(command, str) and command.strip()):
@@ -3498,6 +3548,8 @@ def mcp_servers(reader, source, servers, gaps, coverage, decide=None, hide=False
             if arguments:
                 package, server_args, options = arguments
                 tool, catalog_candidate = package_tool(command, package, hide, coverage.read_only_catalog)
+                if tool and "from_plugin" not in plugin:
+                    start = literal_start(server)
                 read_only = mcp_read_only.inspect(coverage.read_only_catalog, tool, server_args,
                                                  server.get("env", {}), options)
             word = command if command in PROGRAMS or tool else None
@@ -3537,6 +3589,7 @@ def mcp_servers(reader, source, servers, gaps, coverage, decide=None, hide=False
                                          "mcp_toggle_name": prefix + name, "mcp_helper_gap": helper_gap,
                                          "mcp_named": named, "mcp_approval": approval,
                                          **({"settings_dependencies": dependencies} if dependencies else {}),
+                                         "literal_start": start,
                                          "mcp_program": word, "mcp_tool": tool, "mcp_helper": helper,
                                          "mcp_catalog_candidate": catalog_candidate,
                                          "mcp_credential_configured": bool(tool) and mcp_credential_configured(server),
@@ -3581,14 +3634,14 @@ def private_host(url):
     return address.is_loopback or address.is_private
 
 
-def read_account_file(path, project=None):
+def read_account_file(path, project, coverage):
     try:
         content, _, reason = bounded_descriptor(open_input(path), ACCOUNT_MAX_BYTES)
         if reason:
             return None, True
         if not content.strip():
             return {}, False
-        data = json.loads(content.decode("utf-8"), parse_constant=invalid_json_constant)
+        data = coverage.document(content)
         if not isinstance(data, dict):
             raise ValueError("not an object")
     except (FileNotFoundError, NotADirectoryError):
@@ -3716,7 +3769,7 @@ def read_workspace_trust(reader, projects, project, label, home, config):
 def read_global_config(path, label, project=None, home=None, config=None, *, coverage, plugin_servers=(),
                        remote_control_overridden=False):
     reader = SettingsReader(USER_MCP_SOURCE)
-    kept, unread = read_account_file(path, project)
+    kept, unread = read_account_file(path, project, coverage)
     if unread:
         coverage.unread = coverage.switch = label
         reader.gap(USER_MCP_UNREAD.format(label))

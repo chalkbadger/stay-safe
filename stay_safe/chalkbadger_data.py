@@ -340,6 +340,17 @@ def assay_badges(data, tool_id):
     ]
 
 
+BLOCK = ('In user settings.json, add `{"serverCommand": ["COMMAND", "ARG", "..."]}` to `deniedMcpServers`. '
+         "Copy this server’s `command` followed by every `args` item in order. "
+         "The block starts next session across projects. It cannot undo code that already ran. "
+         "A changed command or argument gets past it.")
+
+
+def block_warning(entry):
+    return next((warning for warning in entry.get("chalkbadger", {}).get("warnings", ())
+                 if warning["status"] == "Open" and warning["state"] == "affected"), None)
+
+
 def check(runs, *, selected=None, download=False):
     targets, findings_only = [], []
     for report, _ in runs:
@@ -388,9 +399,17 @@ def check(runs, *, selected=None, download=False):
         for report in findings_only:
             if match_findings(report, by_rule):
                 report["chalkbadger_data"] = metadata
-    for _, entries, hooks in targets:
+    for report, entries, hooks in targets:
+        eligible = set(report.get("_blockable", ()))
+        offers = {}
         for entry in entries:
             match(entry, data, packages)
+            if entry["id"] in eligible and (warning := block_warning(entry)):
+                warning["block"] = BLOCK
+                offers[entry["id"]] = warning["id"]
+        for risk in report["risks"]:
+            if risk["entry"] in offers and risk["rule"] == "configured_program":
+                risk["_block"] = f'{offers[risk["entry"]]}: {BLOCK}'
         if hooks and (badges := assay_badges(data, "prismor")):
             for entry in hooks:
                 entry["chalkbadger"] = {"assays": badges}
@@ -423,6 +442,8 @@ def server_lines(entry):
         lines.append(f"  - chalkbadger warning [{warning['id']}]({warning['url']}): "
                      f"{markdown_text(warning['title'])}. {state}.{markdown_text(fixed)} "
                      f"Scope: {markdown_text(warning['scope'])}. {markdown_text(warning['action'])}")
+        if "block" in warning:
+            lines.append("    - " + warning["block"])
         for incident in warning["incidents"]:
             lines.append(f"  - Incident [{markdown_text(incident['id'])}]({incident['url']}): "
                          f"{markdown_text(incident['title'])}")

@@ -217,7 +217,7 @@ def local_copy_opening(gaps, command):
 def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=None, cloud=False,
             plugin_home=None, mcp_files=(), hosted=False, instructions=(), account_file=None,
             has_local=False, memory_project=None, unloaded_settings=(), skill_entries=(), project_entries=(),
-            check_launcher=False, advisories=None, launch_references=None, sources=None):
+            check_launcher=False, advisories=None, launch_references=None, sources=None, private_starts=None):
     inputs = sources or Inventory()
     entries, gaps, sources_read = [*project_entries, *skill_entries], list(gaps), []
     references = launch_references if launch_references is not None else ScriptReferences(inputs.reader(read_instruction, "Referenced script"))
@@ -230,6 +230,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     provenance = identify(hashes=hashes)
     competing_rules = {}
     mcp_denies = set()
+    blocked_commands = set()
     marketplaces = {}
     remote_control_overrides = set()
     mode_omissions = {}
@@ -253,7 +254,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                                    project_guard_sources=project_guard_sources, monitor_permissions=monitor_permissions,
                                    cloud_push_notes=cloud_push_notes, memory_sources=memory_sources,
                                    project_folder=memory_project, http_inputs=http_inputs,
-                                   permission_readers=permission_readers, outcome=outcome)
+                                   permission_readers=permission_readers, outcome=outcome, blocked_commands=blocked_commands)
         if outcome["status"] == "read":
             sources_read.append(source)
         elif file_scope == "project" and not found:
@@ -1117,6 +1118,10 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             "_sandbox_on_source": sandbox_on_source,
             "_sandbox_reads": sandbox_reads,
             "_settings_that_may_not_load": sorted(settings_that_may_not_load),
+            "_configured_blocks": [entry["id"] for entry in entries if entry["kind"] == "MCP server"
+                                   and (start := entry["facts"].get("literal_start"))
+                                   and tuple(start["serverCommand"]) in blocked_commands],
+            "_blockable": claude.blockable_servers(entries, coverage, private_starts),
             "_duplicate_mcp_notes": duplicate_mcp_notes(definitions),
             "_uncertain_mcp_approvals": [
                 entry["id"] for entry in entries if (facts := entry.get("facts", {})).get("mcp_approval")
