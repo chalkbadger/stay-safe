@@ -1286,7 +1286,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
             guidance = finding_target(first_launch) if first_launch and number != first_launch else None
             blocks.append(compact_project_finding(report, risk, f"{HARNESS} finding {number}", risks,
                                                   guidance=guidance, shared=shared, has_launches=shared_guidance,
-                                                  grouped=grouped, separate=separate))
+                                                  grouped=grouped, separate=separate, stories=stories))
             continue
         source, _, name = risk["entry"].partition(":")
         path = f"`{files[source]}`" if source in files else f"`<{source}>`"
