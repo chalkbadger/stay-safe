@@ -314,3 +314,13 @@ class WebApprovals(OverviewCase):
                     detail = section(before, "Claude Code findings").split("### Claude Code finding 2")[0]
                     action = detail.split("*What to do:* ", 1)[1].split("\n\n", 1)[0]
                     self.assertLess(action.index("Check WebFetch domains"), action.index("allowed sites"))
+
+    # Why: #1700
+    def test_disabled_sandbox_does_not_claim_limits_apply(self):
+        data = dict(settings("Bash(curl:*)"), sandbox={"enabled": False})
+        report = self.scan(data)
+        for fmt in ("markdown", "plain", "html", "json", "sarif"):
+            with self.subTest(fmt=fmt):
+                text = render(report, fmt)
+                self.assertIn(TITLE, text)
+                self.assertNotIn("Sandbox limits apply.", text)

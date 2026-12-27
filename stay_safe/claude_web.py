@@ -199,8 +199,6 @@ def message(rules, hooks, classify, condition, enabled):
         text += " The domain wildcard (v2.1.172+) can also allow every sandbox host from v2.1.186."
     actions, advice, setup = [], [], ""
     if shell:
-        if not condition:
-            text += " Sandbox limits apply."
         actions.append("List only the sites commands need." if enabled else
                        "Turn on the sandbox and list only the sites commands need.")
         actions.append("In user settings set `sandbox.network.strictAllowlist` to `true`. "
