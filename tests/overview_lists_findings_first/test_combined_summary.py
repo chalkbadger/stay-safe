@@ -128,7 +128,7 @@ class CombinedSummaryTests(OverviewCase):
 
     # Why: #1647
     def test_combined_launch_guidance_links_to_the_shared_repairs_and_evidence(self):
-        home = agent_home(self.root, codex=QUIET, claude="{}")
+        home = agent_home(self.root, codex='model = "gpt-5"', claude="{}")
         project = home / "project"
         package = project / "node_modules/demo"
         package.mkdir(parents=True)
