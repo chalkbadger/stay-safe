@@ -499,7 +499,7 @@ class UnsandboxedReads(ConfigCase):
         ])
         self.assertNotIn("2.1.283", run.stdout)
 
-    # Why: #621, #1231
+    # Why: #621, #1231, #1690
     def test_restating_the_starting_mode_keeps_counts_and_exit_status(self):
         for user in ({}, None):
             with self.subTest(user=user):
@@ -510,11 +510,19 @@ class UnsandboxedReads(ConfigCase):
                 self.assertIn("Scripts started in auto mode", section(run.stdout, "Claude Code not checked"))
                 data = json.loads(self.scan(user, None, "--format", "json").stdout)
                 self.assertEqual(len(data["inspection_gaps"]), 1 if user is None else 0)
-                self.assert_finding(data, RULE, SANDBOX_ENTRY)
+                reads = self.assert_finding(data, RULE, SANDBOX_ENTRY)
+                self.assertIn(AUTO_SCOPE, reads["explanation"])
+                self.assertIn(SANDBOX_OFF, reads["explanation"])
                 self.assert_finding(data, PROCESSES, SANDBOX_ENTRY)
                 for rule in (PUSHES, DELETES):
                     self.assert_finding(data, rule, MODE_ENTRY)
-                self.assert_finding(data, GLOBAL, MODE_ENTRY)
+                instructions = self.assert_finding(data, GLOBAL, MODE_ENTRY)
+                self.assertIn("without asking in built-in auto mode.", instructions["title"])
+                condition = "In auto mode, a classifier, not you, approves Bash commands."
+                self.assertCountEqual(
+                    [(risk["rule"], risk["entry"]) for risk in data["risks"] if condition in risk["explanation"]],
+                    [(PROCESSES, SANDBOX_ENTRY), (PUSHES, MODE_ENTRY), (DELETES, MODE_ENTRY)],
+                )
 
     # Why: #621, #1381
     def test_commands_outside_the_sandbox_can_delete_or_change_files_anywhere_my_account_can(self):
