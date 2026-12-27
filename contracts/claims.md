@@ -222,6 +222,11 @@ Tests: [test_claude_plugin_data_access.py](../tests/nothing_in_my_setup_changes/
 Issue: https://github.com/chalkbadger/stay-safe/issues/82
 Tests: [tests/overview_lists_findings_first/](../tests/overview_lists_findings_first/)
 
+### Managed settings
+Tests: [test_managed_sandbox_scope.py](../tests/overview_lists_findings_first/test_managed_sandbox_scope.py)
+
+- When managed policy and my user file disagree, I can distinguish the user file’s sandbox switch from the summary naming the policy. <!-- test_managed_sandbox_scope.py::test_user_switch_is_file_scoped_beside_the_managed_sandbox_summary_in_both_directions -->
+
 ### Combined report opening
 Tests: [test_combined_summary.py](../tests/overview_lists_findings_first/test_combined_summary.py)
 
@@ -730,6 +735,12 @@ Tests: [test_formats.py](../tests/same_finding_words_in_each_format/test_formats
 Issue: https://github.com/chalkbadger/stay-safe/issues/12
 Tests: [tests/findings_say_what_to_do/](../tests/findings_say_what_to_do/)
 
+### Managed settings
+Tests: [test_managed_checks.py](../tests/findings_say_what_to_do/test_managed_checks.py)
+
+- After stay-safe reads managed policy, the peer and network checks name the fields it leaves unchecked. <!-- test_managed_checks.py::test_peer_and_network_checks_name_the_unchecked_fields_after_reading_policy -->
+- After a managed drop-in is read, my auto-mode override check points to unchecked sources. <!-- test_managed_checks.py::test_auto_mode_limits_override_check_to_unchecked_sources_after_reading_a_drop_in -->
+
 ### Claude Code allow rule advice when workspace trust applies
 Tests: [test_workspace_trust.py](../tests/findings_say_what_to_do/test_workspace_trust.py)
 
@@ -844,6 +855,11 @@ Tests: [test_claude_trust_advice.py](../tests/findings_say_what_to_do/test_claud
 ## [understand_inspection_limits] I can tell what the report establishes and what needs further checking.
 Issue: https://github.com/chalkbadger/stay-safe/issues/97
 Tests: [tests/understand_inspection_limits/](../tests/understand_inspection_limits/)
+
+### Managed settings
+Tests: [test_managed_bypass_step.py](../tests/understand_inspection_limits/test_managed_bypass_step.py)
+
+- I get one administrator step for the managed background bypass gap in text reports and retain the gap in JSON and SARIF. <!-- test_managed_bypass_step.py::test_read_and_unavailable_policy_leave_one_administrator_step_and_the_exported_gap -->
 
 ### JSON source inventory
 Tests: [test_source_inventory.py](../tests/understand_inspection_limits/test_source_inventory.py)
