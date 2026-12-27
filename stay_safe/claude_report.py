@@ -387,7 +387,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     first_unread = next((g for g in gaps if INSTRUCTION_GAP.match(g)), None)
     documents, resolution = [], None
     managed_bypass_path = None
-    managed_bash_auto_approval_present = False
+    managed_approval_path = None
     opened = {}
     windows_paths = claude.windows_managed_paths() if discovered and not cloud else None
     windows_policy = windows_paths is not None
@@ -400,7 +400,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             documents = claude.read_managed_documents(folder, claude.MANAGED_PROFILE_PATHS.get(sys.platform), opened=opened)
         managed_sources(inputs, documents, windows_policy, opened)
         resolution = claude.resolve_managed_policy(documents, windows=windows_policy)
-        managed_readers, managed_bash_auto_approval_present = managed_settings_readers(resolution)
+        managed_readers, managed_approval_path = managed_settings_readers(resolution)
         for path, reader in reversed(managed_readers.items()):
             entries.extend(reader.entries)
             gaps.extend(sorted(reader.gaps))
@@ -487,7 +487,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         if discovered and enabled == "true":
             sandbox_on_source = source
         auto, _ = sandbox_setting("autoAllowBashIfSandboxed", discovered_files, by_id, gaps)
-        approval_unset = enabled == "true" and auto == "unset" and not managed_bash_auto_approval_present
+        approval_unset = enabled == "true" and auto == "unset" and not managed_approval_path
         unresolved = f"{source}: {AUTO_APPROVAL_UNSET}" if approval_unset else None
         gaps = [gap for gap in gaps if not gap.endswith(": " + AUTO_APPROVAL_UNSET) or gap == unresolved]
         if unresolved and source_scopes.get(source) == "managed":
@@ -509,7 +509,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             sources = (discovered_files if discovered else None) or (source,)
             gaps[index] += subagent_workflow_advice(sources, by_id, usage_asks)
             gaps[index] += sandbox_mode_change(source, by_id, gaps, discovered_files, project_unread,
-                                               sandbox_default_noted=sandbox_default_noted, managed_read=managed_read)
+                                               sandbox_default_noted=sandbox_default_noted, managed_read=managed_read,
+                                               managed_approval_path=managed_approval_path)
     user_settings_location = next((f"`{path}`" for source, path in (discovered_files or {}).items()
                                    if source_scopes.get(source) == "user"), DEFAULT_USER_SETTINGS_LOCATION)
     mode_risks, discovered_auto, auto_sources, auto_surface, startup = auto_mode_risks(
@@ -773,7 +774,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                 risk["explanation"] = (("" if release else PROJECT_BYPASS_VERSION)
                                        + sandbox_mode_change(source, by_id, gaps, discovered_files, project_unread,
                                                              sandbox_default_noted=sandbox_default_noted,
-                                                             managed_read=managed_read)
+                                                             managed_read=managed_read,
+                                                             managed_approval_path=managed_approval_path)
                                        + " " + WHY[risk["rule"]]).strip()
                 reliance = (discovered and not cloud and source_scopes.get(source) == "user"
                             and project_reliance(by_id, gaps, source_scopes, competing_rules, bool(mcp_files),

@@ -677,10 +677,10 @@ MANAGED_SANDBOX_SWITCHES = ("enabled", "failIfUnavailable", "allowUnsandboxedCom
 
 def managed_settings_readers(resolution):
     if resolution.uncertain:
-        return {}, False
+        return {}, None
     readers = {}
     claimed = set()
-    managed_bash_auto_approval_present = False
+    managed_approval_path = None
     bypass_locked = False
     for source in resolution.chosen:
         checked_bypass = False
@@ -697,7 +697,7 @@ def managed_settings_readers(resolution):
                 if key in sandbox and key not in claimed:
                     claimed.add(key)
                     if key == MANAGED_BASH_AUTO_APPROVAL:
-                        managed_bash_auto_approval_present = True
+                        managed_approval_path = path
                         if not isinstance(sandbox[key], bool):
                             reader.gaps.add(INVALID_BOOLEAN_GAP.format(label=f"{path}: sandbox.{key}"))
                         continue
@@ -724,7 +724,7 @@ def managed_settings_readers(resolution):
                 for entry in reader.entries:
                     entry["configured_in"] = path
                 readers[path] = reader
-    return readers, managed_bash_auto_approval_present
+    return readers, managed_approval_path
 
 
 def managed_policy_report(documents, resolution, gaps):

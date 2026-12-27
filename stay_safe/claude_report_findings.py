@@ -74,10 +74,13 @@ def headline(risk, facts):
 
 
 def sandbox_mode_change(source, entries, gaps, discovered_files, project_unread, *, sandbox_default_noted=False,
-                        managed_read=False):
-    policy = "unchecked policy" if managed_read else "managed settings"
+                        managed_read=False, managed_approval_path=None):
+    policy = "unchecked managed settings" if managed_read else "managed settings"
     override_check = (f" Check .claude/settings.local.json, --settings and {policy} for overrides."
                       if discovered_files else " Check where this snapshot applies in settings precedence.")
+    if managed_approval_path:
+        override_check = (f" Check sandbox.autoAllowBashIfSandboxed in `{managed_approval_path}` "
+                          "(value unchecked), .claude/settings.local.json and --settings.")
     if project_unread:
         return (" Check .claude/settings.json first. stay-safe could not check whether it overrides the user file's "
                 "sandbox settings. Review the project file before deciding where to change "
