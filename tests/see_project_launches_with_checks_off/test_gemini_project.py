@@ -4,7 +4,7 @@ import subprocess
 import sys
 
 from tests.project_launch_support import CLAUDE_OPTION, DirectLaunchCase, RULE, SOURCE_MARKER, formatted_scan
-from tests.support import fixture_pythonpath, hang_guard
+from tests.support import fixture_pythonpath, hang_guard, run_home
 
 
 SETTINGS = ".gemini/settings.json"
@@ -25,9 +25,14 @@ class GeminiProjectTests(DirectLaunchCase):
         self.write_hooks('sh "$GEMINI_PROJECT_DIR/g.sh"')
         (self.project / "g.sh").write_text("gemini --yolo\n", encoding="utf-8")
         (self.project / "Makefile").write_text(f"check:\n\tclaude {CLAUDE_OPTION}\n", encoding="utf-8")
-        for agent in ("claude", "codex"):
+        combined = run_home(self.home, "--format", "markdown", cwd=self.project)
+        self.assertEqual(combined.returncode, 0, combined.stderr)
+        self.assertNotIn(SOURCE_MARKER, combined.stdout)
+        _, codex, claude = re.split(r"(?m)^# (?:Codex|Claude Code) configuration diagnostic$", combined.stdout)
+        for agent, report in (("claude", self.scan_project("claude", "markdown")),
+                              ("codex", self.scan_project("codex", "markdown")),
+                              ("combined Codex", codex), ("combined Claude Code", claude)):
             with self.subTest(agent=agent):
-                report = self.scan_project(agent, "markdown")
                 condition = "Gemini runs enabled, trusted hooks on matching events."
                 self.assertEqual(report.count(condition), 1)
                 detail, = [part for part in report.split("\n### ") if condition in part]
