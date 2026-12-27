@@ -159,13 +159,13 @@ class OverviewTests(OverviewCase):
     # Why: #163, #1704
     def test_claude_finding_groups_keep_numbered_lists_in_markdown_and_html(self):
         path = self.config(json.dumps({"permissions": {"defaultMode": "default",
-                                                      "allow": ["Bash", "Bash(git status)", "WebFetch"]}}))
+                                                      "allow": ["Bash(make *)", "Bash(git status)", "WebFetch(domain:example.invalid)"]}}))
         checkout = copy_checkout(self.root / "checkout")
         run = run_checkout(checkout, "--agent", "claude", "--config", str(path), "--format", "markdown",
                            "--save", cwd=checkout)
         self.assertEqual(run.returncode, 0)
         self.assertRegex(run.stdout, r"(?m)^1\. \[2 saved approvals\..*\]\(#claude-code-finding-1\)\n\n"
-                         r"\*\*Network access\*\*\n\n2\. \[Fetch any address under rule 3\]\(#claude-code-finding-2\)")
+                         r"\*\*Network access\*\*\n\n2\. \[Fetch matching addresses under rule 3\]\(#claude-code-finding-2\)")
         page = (checkout / REPORT).read_text()
         self.assertEqual(re.findall(r'<ol start="(\d+)">', page), ["1", "2"])
         group = page.split('id="claude-code-finding-1"')[1].split('id="claude-code-finding-2"')[0]
@@ -267,7 +267,7 @@ class OverviewTests(OverviewCase):
         expected = {
             "Codex": {"Unrestricted file access": (SANDBOX_OFF, "config-1:sandbox_mode"),
                       "Skip permission prompts": (MOST_COMMANDS, "config-1:approval_policy")},
-            "Claude Code": {"Any Bash command under allow rule 1": ("Any Bash command can run without asking when allow rule 1 applies.",
+            "Claude Code": {"A web page could get Claude to share your project files.": ("A web page could get Claude to share your project files.",
                                               "settings-1:permissions.allow.1")},
         }
         for agent, settings in expected.items():

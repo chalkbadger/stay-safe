@@ -126,7 +126,7 @@ class McpAllowRules(ConfigCase):
         _, _, text = self.scan({"allow": ["mcp__github"]})
         self.assertIn("**Connected tools**\n\n1. [", text)
         self.assertNotIn("**Network access**", text)
-        _, _, text = self.scan({"allow": ["mcp__github", "WebFetch"]})
+        _, _, text = self.scan({"allow": ["mcp__github", "WebFetch(domain:example.invalid)"]})
         self.assertIn("**Network access and connected tools**\n\n1. [", text)
         path = self.config(json.dumps({
             "permissions": {"defaultMode": "default", "allow": ["mcp__github"]},

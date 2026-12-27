@@ -2164,7 +2164,7 @@ def source_order(source):
 def ordered(risks):
     def key(risk):
         source, _, name = risk["entry"].partition(":")
-        return (*PLACE[risk["rule"]], bool(risk.get("_scheduled_launch")), source_order(source),
+        return ("_web_group" not in risk, *PLACE[risk["rule"]], bool(risk.get("_scheduled_launch")), source_order(source),
                 [(0, int(part), "") if part.isdigit() else (1, 0, part) for part in parts(name)])
     return sorted(risks, key=key)
 
@@ -2917,6 +2917,9 @@ def combined_opening(summary):
         if len("\n".join(lines)) + 2 <= 350:
             break
         prefix, title, rule = summary[index]
+        from .claude_web import FETCH_TITLE, GITHUB_TITLE, TITLE
+        if title in (TITLE, GITHUB_TITLE, FETCH_TITLE):
+            continue
         topic = rule.replace("_", " ").capitalize() + "."
         if len(topic) < len(title):
             lines[index] = f"{prefix} {topic}"
@@ -2945,6 +2948,8 @@ def finding_evidence(report, risk, kind, how, stories, target, compact, launch, 
             reference = f"[Rule]({url})" if url else f"Rule {label}"
             return f"{how} {status} {reference}.", ""
         evidence = f"*How it has gone wrong:* {how} {status}"
+        if risk.get("_web_evidence") or "_web_group" in risk:
+            evidence = f"*Related examples:* {status}" if first == target else how
     else:
         evidence = ""
     if rule == PROJECT_LAUNCH.id:
@@ -3317,7 +3322,7 @@ def sarif_run(report):
             fields += ("advice",)
         else:
             fields = ("workspace_trust", *fields)
-        if rule == "file_grant" or risk.get("_gemini_hook_signature") or risk.get("_include_mode_advice"):
+        if "_web_group" in risk or rule == "file_grant" or risk.get("_gemini_hook_signature") or risk.get("_include_mode_advice"):
             fields += ("advice",)
         if risk["entry"] in report.get("_hooks", {}):
             fields += ("check", "_hook_ask_advice")

@@ -54,11 +54,13 @@ class ClaudeSnapshotLabelTests(ConfigCase):
                 report = self.scan(broad, other)
                 opening = section(report, ABILITIES)
                 for n, target in enumerate(("every web address", scope), 1):
-                    self.assertIn(f"### Claude Code finding {n}\n\n**This file has a WebFetch allow rule for {target}.**", report)
+                    title = "A web page could get Claude to share project information in a request." if target == "every web address" else (
+                        f"This file has a WebFetch allow rule for {target}.")
+                    self.assertIn(f"### Claude Code finding {n}\n\n**{title}**", report)
                 self.assertEqual(re.findall(r"(?m)^\d+\. .+$", opening), [
-                    "1. [Fetch any address under rule 1]"
+                    "1. [A web page could get Claude to share project information in a request.]"
                     "(#claude-code-finding-1) In `settings-1`.",
-                    f"2. [Fetch {'any address' if other == broad else 'matching addresses'} under rule 1]"
+                    f"2. [{'A web page could get Claude to share project information in a request.' if other == broad else 'Fetch matching addresses under rule 1'}]"
                     "(#claude-code-finding-2) In `settings-2`.",
                 ])
 
@@ -74,9 +76,9 @@ class ClaudeSnapshotLabelTests(ConfigCase):
         subprocess.run(["git", "init", "--quiet", "--template="], cwd=project, check=True)
         run = run_home(home, "--agent", "claude", "--format", "markdown", cwd=project)
         opening = section(run.stdout, ABILITIES)
-        number, = re.findall(r"(?m)^(\d+)\. \[Fetch any address under rule 1\]"
+        number, = re.findall(r"(?m)^(\d+)\. \[A web page could get Claude to share project information in a request.\]"
                              r"\(#claude-code-finding-\1\) In `\.claude/settings\.json`\.$", opening)
-        self.assertIn(f"### Claude Code finding {number}\n\n**This file has a WebFetch allow rule for every web address.**", run.stdout)
+        self.assertIn(f"### Claude Code finding {number}\n\n**A web page could get Claude to share project information in a request.**", run.stdout)
         self.assertNotIn(SANDBOX_REFERENCE, opening)
 
     # Why: #1268

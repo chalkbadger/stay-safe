@@ -17,8 +17,8 @@ NOTE = "*Before you change anything:* Claude Code combines settings from several
 def group_approvals(risks):
     visible, sources = [], {}
     for risk in risks:
-        if risk["rule"] == "saved_approval" and claude.CREDENTIAL_NOTE not in risk["configured_evidence"]:
-            source = risk["entry"].partition(":")[0]
+        if "_web_group" in risk or (risk["rule"] == "saved_approval" and claude.CREDENTIAL_NOTE not in risk["configured_evidence"]):
+            source = ("web", risk["_web_group"]) if "_web_group" in risk else risk["entry"].partition(":")[0]
             group = sources.setdefault(source, [])
             group.append(risk)
             if len(group) > 1:
@@ -145,6 +145,7 @@ def changes_markdown(report, risks, files, conditions, compact_launches, shared_
     links = {position: markdown_numbers[id(risk)] for position, risk in enumerate(report["risks"], 1)
              if id(risk) in markdown_numbers}
     steps = []
+    web = {n: risk for n, risk in enumerate(risks, 1) if "_web_group" in risk}
     for edit in changes["edits"]:
         source, setting = edit["file"], edit["setting"]
         location = change_location(source, files)
@@ -158,6 +159,12 @@ def changes_markdown(report, risks, files, conditions, compact_launches, shared_
             rules = series([f"`{rule}`" for rule in edit["rules"]], " and ")
             step = f"Add {rules} to `{setting}` in {location}."
         numbers = sorted(links[position] for position in edit["findings"])
+        if setting == "sandbox":
+            for n, risk in list(web.items()):
+                if risk["_web_shell"] and risk["_web_group"] in ("discovery", source):
+                    step = f"{risk['_web_action']} {step}"
+                    numbers.insert(0, n)
+                    del web[n]
         step += f" Covers {finding_links(numbers)}."
         if any(rule == "Bash" or rule.startswith("Bash(") for rule in edit.get("rules", ())):
             step += conditions.first(claude.BASH_RULE_LIMIT, numbers[0], suffix=".")
@@ -167,6 +174,10 @@ def changes_markdown(report, risks, files, conditions, compact_launches, shared_
     bypass_findings = dict(conditions.for_placement("bypassPermissions"))
     for finding_number in sorted(links[position] for position in changes["individual_findings"] if position in links):
         risk = risks[finding_number - 1]
+        if "_web_group" in risk:
+            if finding_number in web:
+                steps.append((f"{risk['_web_action']}{risk['_web_setup']} See {finding_links([finding_number])}.", [finding_number]))
+            continue
         details = report.get("_hooks", {}).get(risk["entry"], {})
         failing = ([record for record in details.get("handlers", ()) if record.get("bypass_on_failure")]
                    if "from_plugin" not in details else [])

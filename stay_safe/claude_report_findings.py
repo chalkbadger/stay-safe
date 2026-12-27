@@ -136,6 +136,13 @@ def helper_words(name, source_scope):
     return title.format(subject), command, trigger
 
 
+def approval_edit(number, path):
+    change = (f"*Change it:* rule {number} of `permissions.allow` in {path}, or ask Claude Code: \"Show me rule "
+              f"{number} of `permissions.allow` in {path} and remove it; show only what you change.\"")
+    check = f"*Check:* Look at `permissions.allow` in {path}."
+    return change, check
+
+
 def finding(risk, path, number, details=None, source_scope=None, cloud=False, hosted=False, *, conditions,
             finding_number,
             user_settings_location=DEFAULT_USER_SETTINGS_LOCATION, sandbox_edit_path=None, change_reference=None):
@@ -143,6 +150,9 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
     rule = risk["rule"]
     title = risk.get("_title") or risk["title"]
     lead = risk.get("_opening", risk["explanation"])
+    if "_web_group" in risk:
+        advice = risk["_web_detail"]
+        return title, lead, FINDINGS[rule]["how"], f"*What to do:* {advice}"
     if rule == "file_grant":
         return title, lead, "", f"*What to do:* {risk['advice']}"
     if rule == CLAUDE_RELEASE_ADVISORY.id:
@@ -414,9 +424,7 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
                 "If the file was already shared, replace the credential as well.")
         return title, lead, FINDINGS[rule]["how"], f"*What to do:* {what}"
     else:
-        change = (f"*Change it:* rule {number} of `permissions.allow` in {path}, or ask Claude Code: \"Show me rule "
-                  f"{number} of `permissions.allow` in {path} and remove it; show only what you change.\"")
-        check = f"*Check:* Look at `permissions.allow` in {path}."
+        change, check = approval_edit(number, path)
     if reliance:
         lead += f" {reliance}"
         how += f" {RELIANCE_HOW}"

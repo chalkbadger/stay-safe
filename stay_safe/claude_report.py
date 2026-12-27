@@ -44,9 +44,9 @@ from .claude_report_context import (
 )
 from .claude_report_finding_text import (
     blocked_allowance, blocked_elsewhere, COLON_EDIT, COMMAND_MESSAGES, competing_rule_note, DATABASE_INSTRUCTION,
-    deny_headline, finding_sentences, heading_id, PUSH_SETTINGS_DETAIL, READS, scope, SCOPED_DENY, WHY, WINDOWS_SANDBOX,
+    deny_headline, finding_sentences, heading_id, PUSH_SETTINGS_DETAIL, READS, scope, SCOPED_DENY, WHAT, WHY, WINDOWS_SANDBOX,
 )
-from .claude_report_findings import finding, headline, helper_words, sandbox_mode_change
+from .claude_report_findings import approval_edit, finding, headline, helper_words, sandbox_mode_change
 from .claude_report_hooks import (
     effect_entries, from_branch, goal_loop_hooks, hook_coverage, hook_conditions, hook_finding_text,
     HOOK_FAILURE_RELEASE, keeps_working, LOCAL_FAILURE_CONTEXT, recommends_failure_block, SELECTED_WORM_GAP,
@@ -58,7 +58,7 @@ from .claude_report_opening import (
     individual_change, NOTE, SharedConditions,
 )
 from .claude_report_permissions import (
-    auto_mode_risks, bash_allowance_advice, confirmation_mode, database_instruction_risks, env_instruction_risks,
+    auto_mode_risks, bash_allowance_reminder, confirmation_mode, database_instruction_risks, env_instruction_risks,
     env_messages, ENV_OBSERVED, fallback_risks, flag_bypass_setting, instruction_risks, layered_instruction_risks,
     UNREAD_LAUNCHES,
     LAYERED_KINDS, mode_omission, NO_ENV_OBSERVED, NO_PUSH_INSTRUCTION, peer_setup, project_reliance,
@@ -433,6 +433,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         resolution = claude.resolve_managed_policy(documents, windows=windows_policy)
         managed_readers, managed_approval_path = managed_settings_readers(resolution)
         for path, reader in reversed(managed_readers.items()):
+            permission_readers[reader.source] = reader
             entries.extend(reader.entries)
             gaps.extend(sorted(reader.gaps))
             sources_read.append(reader.source)
@@ -743,10 +744,13 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             if elsewhere:
                 risk["configured_evidence"].append(
                     f"blocked by deny rule {elsewhere[1]} in {discovered_files[elsewhere[0]]}")
+            original = risk["explanation"]
             risk["explanation"] = deny_headline(risk)
             blocked = blocked_allowance(risk)
             risk["explanation"] += competing_rule_note(entry["source"], competing_rules, discovered,
                                                        blocked, elsewhere[0] if elsewhere else None)
+            if risk["explanation"].startswith(original) and risk["explanation"] != original:
+                risk["_competition"] = risk["explanation"][len(original):]
             if entry["facts"].get("script_runner") and not (blocked or elsewhere):
                 risk["explanation"] += " " + SCRIPT_ALLOWANCE
                 risk["_runner_origins"] = references.runner_origins.get(entry["facts"].get("runner_command"), ())
@@ -840,7 +844,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                 if COLON_TEXT in risk["configured_evidence"]:
                     risk["advice"] += " " + COLON_EDIT
             elif scope(risk) == "broad: every command":
-                risk["advice"] = bash_allowance_advice(entry["source"], by_id, gaps, discovered_files, project_unread)
+                reminder = bash_allowance_reminder(entry["source"], by_id, gaps, discovered_files, project_unread)
+                risk["_sandbox_reminder"] = reminder
+                risk["advice"] = WHAT["saved_approval", "broad: every command"] + reminder
             elif scope(risk) in (None, COLON_TEXT):
                 for note in risk["configured_evidence"]:
                     if matches := SCOPED_DENY.fullmatch(note):
@@ -1083,6 +1089,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         gaps.append(GAP)
     gap_advice = {gap: SELECTED_WORM_STEP for gap in gaps if SELECTED_WORM_GAP.search(gap)}
     unloaded_note = UNLOADED_SETTINGS_NOTE.format(", ".join(f"`{path}`" for path in unloaded_settings))
+    from .claude_web import promote
+    promote(risks, permission_readers, source_scopes, resolution, discovered, hosted or cloud)
     changes = grouped_changes(risks, source_scopes, sandbox_edit_source)
     shared_project_approval = sum(from_mcp_file(risk["entry"]) and MCP_AFTER_TRUST in risk["explanation"]
                                   for risk in risks) > 1
@@ -1195,6 +1203,8 @@ def qualify_settings_load(risk, entry, uncertain_sources):
 
 
 def append_finding_explanation(risk, settings_file_read, cloud):
+    if "_web_group" in risk:
+        return
     rule = risk["rule"]
     if rule in (INSTRUCTED_PUSHES.id, INSTRUCTED_DATABASE.id, INSTRUCTED_ENV_READS.id,
                 INSTRUCTED_EDITS.id, INSTRUCTED_DELETES.id, INSTRUCTED_NETWORK.id, HOSTS.id,
@@ -1371,6 +1381,8 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
                 target = finding_target(bypass_version_finding)
                 lead = lead.replace(PROJECT_BYPASS_VERSION,
                                     f"See [finding {bypass_version_finding}](#{target}) for the version limit.", 1)
+        if risk.get("_web_evidence") and "_web_group" not in risk:
+            lead = lead.replace(WHY["saved_approval"], "Check its scope.")
         if share_script_allowance and risk["rule"] == "saved_approval" and SCRIPT_ALLOWANCE in lead:
             if script_allowance_shown:
                 lead = lead.replace(SCRIPT_ALLOWANCE + " ", "", 1)
@@ -1418,6 +1430,15 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
         target = f"{HARNESS} finding {number}"
         evidence, footer = finding_evidence(report, risk, kind, how, stories, target,
                                            number in compact_launches, separate and risk["rule"] == PROJECT_LAUNCH.id, observation)
+        if "_web_group" in risk:
+            position = name.rsplit(".", 1)[-1]
+            if report.get("_source_scopes", {}).get(source) == "managed":
+                location = next(row["configured_in"] for row in report["catalog"] if row["id"] == risk["entry"])
+                footer = (f"*Change it:* Ask your administrator to remove rule {position} of `permissions.allow` "
+                          f"in `{location}`.\n\n*Check:* Confirm the change with your administrator.\n\n{footer}")
+            else:
+                change, check = approval_edit(position, path)
+                footer = f"{change}\n\n{check}\n\n{footer}"
         if number > len(risks):
             option, _, explanation = lead.partition(". ")
             if explanation in explanations:
@@ -1429,12 +1450,13 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
             continue
         lead = titled_lead(title, lead)
         if risk is not representative:
-            approval_rows.extend(filter(None, (lead, step, footer)))
+            approval_rows.extend([*chalkbadger_data.finding_warning_lines(risk), footer]
+                                 if "_web_group" in risk else filter(None, (lead, step, footer)))
             if risk is approvals[id(representative)][-1]:
                 blocks[-1] += "\n\n" + "\n\n".join(approval_rows)
                 approval_rows.clear()
             continue
-        if group := approvals.get(id(risk)):
+        if "_web_group" not in risk and (group := approvals.get(id(risk))):
             location = f" in `{files.get(source, source)}`" if multiple_settings else ""
             title = approval_summary(group, location)
         titles.append(title)
@@ -1449,7 +1471,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
         else:
             summary.append((f"- [{HARNESS}](#{heading_id(heading)}) — not assessed.", "", ""))
     overview = []
-    labels = [title if id(risk) in approvals else overview_label(risk, title, cloud=cloud, separate=separate)
+    labels = [title if id(risk) in approvals or "_web_group" in risk else overview_label(risk, title, cloud=cloud, separate=separate)
               for risk, title in zip(risks, titles)]
     label_counts = {}
     for label in labels:
@@ -1460,7 +1482,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
     group = None
     file_access = any(risk["rule"] in (MANAGED_SETTINGS_MODE.id, "file_grant") for risk in risks)
     for number, (risk, title) in enumerate(zip(risks, titles), 1):
-        if PLACE[risk["rule"]][0] != group:
+        if "_web_group" not in risk and PLACE[risk["rule"]][0] != group:
             group = PLACE[risk["rule"]][0]
             if number > 1:
                 overview.append("")
@@ -1477,7 +1499,8 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
             status = status.removeprefix(SETTINGS_MAY_NOT_LOAD).lstrip()
         status = f" {status}" if status else ""
         label = ""
-        if multiple_settings and number not in compact_launches | shared_launches and (label_counts[labels[number - 1]] > 1 or re.search(r"\bThis file\b", title)):
+        needs_label = "_web_group" in risk or label_counts[labels[number - 1]] > 1 or re.search(r"\bThis file\b", title)
+        if multiple_settings and number not in compact_launches | shared_launches and needs_label:
             source = risk["entry"].partition(":")[0]
             label = f" In `{files.get(source, source)}`."
         suffix = launch_overview_note(grouped_launches.get(risk["entry"], ()), separate)
