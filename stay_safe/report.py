@@ -2889,7 +2889,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
     stories = {} if stories is None else stories
     files = files or {}
     risks, mcp_warnings = group_mcp_warnings(ordered(report["risks"]))
-    finding_count = len(risks)
+    finding_count = len(report["risks"])
     problems, gaps = report_problems(report["inspection_gaps"])
     read = files_read(report, files)
     absent = {entry["source"] for entry in report["catalog"] if entry["kind"] == "configuration file"}
