@@ -119,6 +119,8 @@ class KeepOrChangeTests(KeepOrChangeCase):
             for fmt in ('markdown', 'plain', 'json', 'sarif', 'html'):
                 with self.subTest(extra=extra, fmt=fmt):
                     text = render(report, fmt).replace('`', '')
+                    if fmt == "html":
+                        text = text.replace("<code>", "").replace("</code>", "")
                     for private in ('private-helper', 'private.invalid', 'PRIVATE_NAME'):
                         self.assertNotIn(private, text)
                     self.assertEqual("requests extra host variables" in text, request)

@@ -262,3 +262,15 @@ env_key = ""
             else:
                 self.assertFalse(errors)
                 self.assertCountEqual(programs, ["config-1:mcp_servers.demo", "config-2:mcp_servers.demo"])
+
+    # Why: #1645
+    def test_disabled_helper_with_invalid_variable_names_still_prevents_loading(self):
+        server = ('[mcp_servers.demo]\nenabled=false\nurl="https://private.invalid"\nhttp_headers_helper='
+                  + json.dumps(str(self.root / "private-helper")) + '\nhttp_headers_helper_env_vars=')
+        for names in ('[""]', '["PRIVATE_NAME=private-value"]', '["PRIVATE_NAME\\u0000"]', '[1]', 'false'):
+            with self.subTest(names=names):
+                report = inspect([self.config(server + names)])
+                self.assertIn("cannot load", str(report["inspection_gaps"]))
+                self.assertIn("list of valid variable names", str(report["inspection_gaps"]))
+                self.assertNotIn("PRIVATE_NAME", str(report))
+                self.assertNotIn("private-value", str(report))
