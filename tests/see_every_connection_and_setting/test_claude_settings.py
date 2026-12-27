@@ -337,7 +337,7 @@ class ClaudeSettingsTests(ConfigCase):
         self.assertEqual(catalog["sandbox.enabled"], (["false"], set()))
         self.assertEqual(gaps, ["settings-1: Rule 7 in permissions.allow was not checked (Read)."])
 
-    # Why: #459, #1506
+    # Why: #459, #1506, #1704
     def test_a_bash_rule_names_its_program_only_when_the_rule_can_match_that_program(self):
         for rule, observations in (
             ("Bash(git:*)", ["tool: Bash", "program: git"]),
@@ -357,7 +357,8 @@ class ClaudeSettingsTests(ConfigCase):
             with self.subTest(rule=rule):
                 entries, gaps = self.read({"permissions": {"defaultMode": "default", "allow": [rule]},
                                            "sandbox": {"enabled": False}})
-                self.assertEqual(self.catalog(entries)["permissions.allow.1"], (observations, {"saved_approval"}))
+                facts = {"saved_approval", "whole_program"} if rule in ("Bash(git:*)", "Bash(curl:*)") else {"saved_approval"}
+                self.assertEqual(self.catalog(entries)["permissions.allow.1"], (observations, facts))
                 self.assertEqual(gaps, [])
 
     # Why: #163

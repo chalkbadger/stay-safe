@@ -2004,6 +2004,8 @@ class SettingsReader(Reader):
             script_runner = (first in ("python", "python3", "node", "sh", "bash", "make")
                              or words[:2] in (["npm", "test"], ["npm", "run"], ["npm", "install"]))
             facts = {"saved_approval": True, "script_runner": script_runner}
+            if spec in (first + ":*", first + " *") and first and not any(c in first for c in "*?\\"):
+                facts["whole_program"] = True
             if re.fullmatch(r"npm test|(?:npm run|make) [a-zA-Z0-9_./][a-zA-Z0-9_./:-]*", spec):
                 facts["runner_command"] = "npm run test" if spec == "npm test" else spec
             self.add(keys, "allow rule", [*observations, *self.overrides("Bash")], facts)

@@ -229,6 +229,8 @@ class FormatTests(ConfigCase):
                     for export in (json_risks[key], sarif_risks[key]):
                         self.assertIn(request, set(finding_sentences(export)))
                     shared_edits.add(request)
+                if name == "cc-multi-warning" and key == ("saved_approval", "settings-1:permissions.allow.2"):
+                    visible.update({"Claude Code may not load this settings file."}.intersection(finding_sentences(numbered["3"])))
                 bypass_control = ('An administrator can set permissions.disableBypassPermissionsMode to "disable" in '
                                   "managed settings to turn off Claude Code's bypass mode.")
                 for target in re.findall(r"\[(?:launch|bypass) guidance\]\(#(?:claude-code-)?finding-(\d+)\)", block):
@@ -376,8 +378,11 @@ class FormatTests(ConfigCase):
             target = numbered["3"]
             self.assertIn(f"**{note}**", target)
             self.assertIn("settings-1:permissions.allow.1", target)
-            for number in ("4", "7"):
-                self.assertIn(link, numbered[number])
+            self.assertIn("settings-1:permissions.allow.2", target)
+            self.assertIn("2 saved approvals. 2 narrower rules.](#claude-code-finding-3)", text)
+            self.assertEqual(target.count(note), 1)
+            self.assertNotIn(link, target)
+            self.assertIn(link, numbered["6"])
             text = text.replace(link, note)
         markdown = findings(text)
         for blocks in markdown.values():

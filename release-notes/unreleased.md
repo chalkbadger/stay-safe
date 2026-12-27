@@ -1,5 +1,7 @@
 # Unreleased
 
+- Claude Code reports group saved Bash approvals by file and list broad program rules first. Possible credentials still get separate warnings. JSON and SARIF keep individual approvals.
+
 - An open MCP warning in Claude Code can now show a block template. The plugin offers a private preview and asks before adding the block to user settings.
 
 - When Claude Code’s private local settings are left unread, the report shows how to check saved approvals before the findings count.

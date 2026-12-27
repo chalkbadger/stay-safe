@@ -3,7 +3,7 @@ import re
 import subprocess
 import sys
 
-from tests.support import fixture_pythonpath, without_bold, hang_guard
+from tests.support import approval_details, fixture_pythonpath, without_bold, hang_guard
 from tests.support import ConfigCase, agent_home, items, run_home, section, with_claude_finding_titles
 from tests.split_parts_support import CLAUDE_ADVICE_SETTINGS as SETTINGS
 
@@ -68,7 +68,9 @@ class ClaudeAdviceTests(ConfigCase):
         self.assertIn("3. Add `Edit(~/.claude/CLAUDE.md)` to `permissions.ask` in `~/.claude/settings.json`.", changes)
         steps = [[p for p in item.split("\n\n")
                   if p.startswith(("*What to do:*", "*Change it:*", "*Check:*", "[What to change step "))]
-                 for item in found]
+                 for block in found for item in approval_details(block)]
+        self.assertEqual(len(found), 5)
+        self.assertEqual(len(approval_details(found[3])), 2)
         self.assertEqual(steps, [
             ["*What to do:* Set `permissions.defaultMode` to `default` to stop requesting bypass in this file. "
              "Review any separate allow rules for actions you want to approve yourself.",
@@ -153,6 +155,8 @@ class ClaudeAdviceTests(ConfigCase):
         run = run_home(home, *args)
         self.assertEqual((run.returncode, run.stderr), (0, ""))
         found = items(section(with_claude_finding_titles(run.stdout), "Claude Code findings").split("\n\n", 1)[1])
+        self.assertEqual(len(found), 1)
+        found = approval_details(found[0])
         advice = [next(p for p in item.split("\n\n") if p.startswith("*What to do:*")) for item in found]
         fix = ("*What to do:* If you meant a wildcard, replace that `:*` with a space and `*`, for example "
                "`Bash(git push *)`. Remove the rule if you don't need it. Your other rules can still allow matching "
