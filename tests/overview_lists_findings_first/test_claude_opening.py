@@ -118,14 +118,14 @@ class ClaudeOpeningTests(ConfigCase):
         ])
 
     # Why: #1271, #1704
-    def test_bash_allow_lines_use_reported_programs_or_the_withheld_rule_number(self):
+    def test_grouped_bash_details_keep_programs_and_withheld_rule_numbers(self):
         run = self.scan({"permissions": {"defaultMode": "default", "allow": [
             "Bash(npm test:*)", "Bash(make test:*)", "Bash(private-program *)",
         ]}})
         self.assertEqual(run.returncode, 0, run.stderr)
         opening = section(run.stdout, ABILITIES.removeprefix("## "))
-        self.assertIn("1. [3 saved approvals. 1 covers every use of a program (rule 3). "
-                      "2 narrower rules (`npm` and `make`).](#claude-code-finding-1)", opening)
+        self.assertIn("1. [3 saved approvals. 1 covers every use of a program. "
+                      "2 narrower rules.](#claude-code-finding-1)", opening)
         self.assertEqual(opening.count("](#claude-code-finding-"), 1)
         details = section(run.stdout, "Claude Code findings")
         self.assertEqual(details.count("### Claude Code finding "), 1)

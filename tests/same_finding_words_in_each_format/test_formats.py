@@ -379,7 +379,7 @@ class FormatTests(ConfigCase):
             self.assertIn(f"**{note}**", target)
             self.assertIn("settings-1:permissions.allow.1", target)
             self.assertIn("settings-1:permissions.allow.2", target)
-            self.assertIn("2 saved approvals. 2 narrower rules (`git`).](#claude-code-finding-3)", text)
+            self.assertIn("2 saved approvals. 2 narrower rules.](#claude-code-finding-3)", text)
             self.assertEqual(target.count(note), 1)
             self.assertNotIn(link, target)
             self.assertIn(link, numbered["6"])

@@ -28,28 +28,33 @@ def group_approvals(risks):
 
 
 def approval_summary(group, location):
-    programs, narrower = [], []
-    all_commands = unclear = 0
+    programs = []
+    broad = all_commands = narrower = unclear = 0
     for risk in group:
         notes = risk["configured_evidence"]
+        program = next((note.removeprefix("program: ") for note in notes if note.startswith("program: ")), None)
         if "broad: every command" in notes:
             all_commands += 1
-        elif claude.UNCERTAIN_BASH in notes:
-            unclear += 1
+        elif risk.get("_whole_program"):
+            broad += 1
+            if program:
+                programs.append(f"`{program}`")
+        elif program:
+            narrower += 1
         else:
-            label = next((f"`{note.removeprefix('program: ')}`" for note in notes if note.startswith("program: ")),
-                         "rule " + risk["entry"].rsplit(".", 1)[1])
-            (programs if risk.get("_whole_program") else narrower).append(label)
+            unclear += 1
     lines = [f"{len(group)} saved approvals{location}."]
-    if programs:
-        verb = "covers" if len(programs) == 1 else "cover"
-        lines.append(f"{len(programs)} {verb} every use of a program ({series(list(dict.fromkeys(programs)))}).")
+    if broad:
+        verb = "covers" if broad == 1 else "cover"
+        qualifier = "including " if broad > len(programs) else ""
+        names = f" ({qualifier}{series(list(dict.fromkeys(programs)))})" if programs else ""
+        lines.append(f"{broad} {verb} every use of a program{names}.")
     if all_commands:
         verb = "covers" if all_commands == 1 else "cover"
         lines.append(f"{all_commands} {verb} every Bash command.")
     if narrower:
-        noun = "rule" if len(narrower) == 1 else "rules"
-        lines.append(f"{len(narrower)} narrower {noun} ({series(list(dict.fromkeys(narrower)))}).")
+        noun = "rule" if narrower == 1 else "rules"
+        lines.append(f"{narrower} narrower {noun}.")
     if unclear:
         lines.append(f"{unclear} unclear scope.")
     if blocked_allowance(group[0]) or blocked_elsewhere(group[0]):

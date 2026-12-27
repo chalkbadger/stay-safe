@@ -24,7 +24,7 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
         self.assertEqual((run.returncode, run.stderr), (0, ""))
         overview, details = with_claude_finding_titles(run.stdout).split("## Claude Code findings", 1)
         self.assertIn("1. [7 saved approvals. 2 cover every use of a program (`git`). "
-                      "5 narrower rules (`git`).](#claude-code-finding-1)", overview)
+                      "5 narrower rules.](#claude-code-finding-1)", overview)
         self.assertEqual(details.count("### Claude Code finding "), 1)
         group = approval_details(section(run.stdout, "Claude Code findings"))
         self.assertEqual(len(group), 7)
@@ -86,7 +86,7 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
         found = items(section(with_claude_finding_titles(text), "Claude Code findings").split("\n\n", 1)[1])
         self.assertTrue(all(re.match(r"### Claude Code finding \d+\n\n", item) for item in found))
         self.assertEqual(len(found), 5)
-        self.assertIn("2 saved approvals. 1 covers every Bash command. 1 narrower rule (`git`).](#claude-code-finding-4)", text)
+        self.assertIn("2 saved approvals. 1 covers every Bash command. 1 narrower rule.](#claude-code-finding-4)", text)
         heads = [item.split("\n\n")[1].split("** ", 1)[0] + "**" for item in found]
         heads.insert(4, approval_details(found[3])[1].split("** ", 1)[0] + "**")
         self.assertEqual(heads, [

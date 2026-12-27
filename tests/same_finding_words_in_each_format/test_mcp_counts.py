@@ -60,7 +60,7 @@ class McpCounts(ConfigCase):
                     if label == "Claude Code":
                         self.assertEqual([risk["entry"] for risk in risks if risk["rule"] == "saved_approval"],
                                          ["settings-1:permissions.allow.1", "settings-1:permissions.allow.2"])
-                        self.assertIn("2 saved approvals. 2 narrower rules (`git`).", markdown)
+                        self.assertIn("2 saved approvals. 2 narrower rules.", markdown)
                         self.assertIn("rule 2 of `permissions.allow` in `.claude/settings.json`", markdown)
                         count -= 1
                     total = f"{count} findings,"
