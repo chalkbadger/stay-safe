@@ -2132,6 +2132,7 @@ Tests: [test_sources.py](../tests/see_model_shell_calls/test_sources.py)
 
 - I scan Make and npm scripts and see matching Python and Node shell call lines and repairs in terminal, Markdown, JSON and SARIF. <!-- test_sources.py::test_make_and_npm_show_shell_call_lines_and_repairs_in_four_formats -->
 - I see no model warning from an ordinary environment variable or a call that does not use a shell. <!-- test_sources.py::test_ordinary_environment_names_and_non_shell_executors_stay_clear -->
+- I see the shell call in a 32,768-character script and no finding when I add one character to its final comment. <!-- test_sources.py::test_direct_call_at_but_not_beyond_character_limit -->
 - My report stays unchanged for oversized, unreadable and excess script references. <!-- test_sources.py::test_large_unreadable_and_excess_sources_leave_the_report_unchanged -->
 - I see the direct shell call inside a Python main guard while its assignment stays within that block. <!-- test_sources.py::test_main_guard_allows_direct_calls_but_bindings_stop_at_a_dedent -->
 - I see shell calls fed by requests identified through a model key or base URL. <!-- test_sources.py::test_request_key_and_base_url_reach_direct_and_assigned_shell_arguments -->

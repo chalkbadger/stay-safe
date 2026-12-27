@@ -191,3 +191,13 @@ class ModelShellTests(DirectLaunchCase):
         self.write("check.py", PYTHON + 'if __name__ == "__main__":\n'
                    f'    os.system({POST})\n    value = {POST}\nos.system(value)\n')
         self.assertEqual(self.entries(), ["Line 3 of `check.py`"])
+
+    # Why: #1484
+    def test_direct_call_at_but_not_beyond_character_limit(self):
+        self.scripts("python check.py")
+        script = self.project / "check.py"
+        source = (PYTHON + f"os.system({POST})\n#").ljust(32768, "é")
+        script.write_bytes(source.encode("utf-8"))
+        self.assertEqual(self.entries(), ["Line 2 of `check.py`"])
+        script.write_bytes((source + "é").encode("utf-8"))
+        self.assertEqual(self.entries(), [])
