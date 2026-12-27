@@ -2607,7 +2607,7 @@ Tests: [test_workspace.py](../tests/see_what_the_sandbox_stops/test_workspace.py
 - Removing the `.codex` entry clears the finding. <!-- test_workspace.py::test_removing_direct_grant_leaves_parent_sibling_lookalike_and_narrower_roots_without_a_warning -->
 - Empty, inactive or invalid `writable_roots`, or a permission profile, gives no finding. <!-- test_workspace.py::test_inactive_empty_invalid_and_profile_cases -->
 - Not checked says extra writable folders may reach outside the workspace, without their paths. <!-- test_workspace.py::test_extra_folder_gap_explains_outside_access_and_withheld_paths -->
-- With `--workspace` and discovered settings, I get the finding without stay-safe opening the project. <!-- test_workspace.py::test_workspace_compares_discovered_settings_without_opening_project_contents -->
+- With `--workspace`, I get the finding without opening project files except for the project MCP check of `.codex/config.toml` during discovery. <!-- test_workspace.py::test_workspace_comparison_allows_only_project_config_in_discovery -->
 - A `~` or `..` entry gives a finding only when it names the project's `.codex`. <!-- test_workspace.py::test_equivalent_home_and_parent_spellings_identify_only_direct_grants -->
 - When `HOME` isn't absolute, a `~/` entry is listed under Not checked. <!-- test_workspace.py::test_home_relative_root_with_unknown_home_keeps_independent_direct_grants -->
 

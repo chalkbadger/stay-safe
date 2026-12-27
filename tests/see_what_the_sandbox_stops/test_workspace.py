@@ -422,8 +422,8 @@ class WorkspaceSettingsTests(ConfigCase):
         self.assertEqual(other_risks(report), [])
         self.assertIn("could not be distinguished", " ".join(report["inspection_gaps"]))
 
-    # Why: #35
-    def test_workspace_compares_discovered_settings_without_opening_project_contents(self):
+    # Why: #35, #1576
+    def test_workspace_comparison_allows_only_project_config_in_discovery(self):
         home = self.root.resolve() / "private-codex-home"
         home.mkdir()
         self.settings([str(self.target)]).rename(home / "config.toml")
@@ -435,17 +435,23 @@ from pathlib import Path
 from stay_safe.cli import main
 
 workspace = Path(sys.argv[1])
+selected = sys.argv[2:]
 def guard(event, args):
     if event in ("open", "os.listdir", "os.scandir") and isinstance(args[0], str):
         path = Path(args[0])
-        if path == workspace or workspace in path.parents:
+        if not selected and event == "open" and path in (workspace / ".codex", workspace / ".codex/config.toml"):
+            return
+        if path == workspace or workspace in path.parents or path in (Path("AGENTS.md"), Path("auth.json")):
             raise RuntimeError("opened project contents")
 sys.addaudithook(guard)
-raise SystemExit(main(["--agent", "codex", "--workspace", str(workspace), "--format", "json"]))
+raise SystemExit(main(["--agent", "codex", "--workspace", str(workspace), "--format", "json", *selected]))
 """
-        run = subprocess.run([sys.executable, "-B", "-c", script, str(self.workspace)],
-                             cwd=ROOT, env={**os.environ, "CODEX_HOME": str(home)},
-                             capture_output=True, text=True, timeout=hang_guard())
-        self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
-        self.assertNotIn("private-", run.stdout)
-        self.assertEqual([r["rule"] for r in other_risks(json.loads(run.stdout))], ["writable_project_settings"])
+        for selected in ([], ["--config", str(home / "config.toml")]):
+            run = subprocess.run([sys.executable, "-B", "-c", script, str(self.workspace), *selected],
+                                 cwd=ROOT, env={**os.environ, "CODEX_HOME": str(home)},
+                                 capture_output=True, text=True, timeout=hang_guard())
+            self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
+            self.assertNotIn("private-", run.stdout)
+            report = json.loads(run.stdout)
+            self.assertEqual([r["rule"] for r in other_risks(report)], ["writable_project_settings"])
+            self.assertEqual(any(g.startswith(".codex/config.toml:") for g in report["inspection_gaps"]), not selected)

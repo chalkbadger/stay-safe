@@ -110,13 +110,14 @@ SCOPE = [
 ]
 
 
-def mcp_server_tests(entries):
+def mcp_server_tests(entries, *, project=False):
     if any(entry["kind"] in ("MCP server", BUILT_IN_MCP) and entry["name"] != "features.apps" for entry in entries):
         return {"mcp_server_tests": {
-            "question": "Has anyone published tests of these MCP servers?",
+            "question": "Tests for project MCP servers?" if project else "Has anyone published tests of these MCP servers?",
             "link_text": "Chalkbadger's tool list",
             "url": "https://chalkbadger.com/#tools",
-            "note": "A published result covers the release and setup it names.",
+            "note": ("Check the tested release and setup against this project." if project else
+                     "A published result covers the release and setup it names."),
         }}
     return {}
 
@@ -428,7 +429,7 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
             "top_level_settings": {source: top_level_counts(source, settings, unchecked, finding_entries)
                                    for source, settings in coverage.items()},
             "catalog": [{k: v for k, v in entry.items() if k != "facts"} for entry in entries],
-            **mcp_server_tests(entries),
+            **mcp_server_tests(entries, project=bool(project_servers)),
             **mcp_server_withholding(entries, provenance["source_revision"]),
             "risks": risks,
             "ruled_out": [{**item, "statement": plain_statement(item, entries)} for item in ruled_out(entries)],
