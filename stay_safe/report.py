@@ -185,13 +185,14 @@ def system_policy_access(folder, gaps, sources):
         if causes:
             if label == legacy:
                 reasons = {
-                    "non-root ownership": "owned by an account other than root",
+                    "non-root ownership": "non-root owner",
                     "non-administrator group-write bit set": "non-admin group-write bit",
                     "POSIX other-write bit set": "other-write bit",
                 }
                 title = f"`{label}`: " + ", ".join(reasons[item] for item in causes) + "."
-                effect = "Ordinary users may edit it."
-                advice = "Ask your administrator to make it root-owned and writable only by administrators."
+                effect = "ACLs may block user writes."
+                advice = ("Ask your administrator to check the policy and make it root-owned "
+                          "and writable only by administrators.")
             else:
                 cause, effect, advice = managed_mode_words(causes, is_folder,
                                                            folder_action="could add system policy files in this folder")
