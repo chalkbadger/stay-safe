@@ -897,6 +897,9 @@ Tests: [test_launcher_guard.py](../tests/understand_inspection_limits/test_launc
 ### Unread Claude Code local settings
 Tests: [test_unread_claude_settings.py](../tests/understand_inspection_limits/test_unread_claude_settings.py)
 
+- With just private local settings, I see the saved approvals notice and command before the count in the terminal, Markdown and saved page. <!-- test_unread_claude_settings.py::test_unchecked_approvals_and_command_precede_the_count -->
+- When I also have Codex settings, I see that notice and command before the combined counts. <!-- test_unread_claude_settings.py::test_unchecked_approvals_and_command_precede_the_count -->
+- Running the command from my project shows my saved curl approval. <!-- test_unread_claude_settings.py::test_copying_the_command_reports_the_approval_in_a_separate_scan -->
 - I see the same unread-copy notice with exit status 2 as the copy's Git status changes. <!-- test_unread_claude_settings.py::test_the_unread_copy_report_is_the_same_whether_eligible_ignored_or_tracked -->
 - My Markdown, JSON and SARIF reports link to the manual Git checks for the unread copy in my starting folder. <!-- test_unread_claude_settings.py::test_the_unread_copy_report_is_the_same_whether_eligible_ignored_or_tracked -->
 - The JSON scope gives me one command to inspect the unread copy in my starting folder. <!-- test_unread_claude_settings.py::test_the_unread_copy_report_is_the_same_whether_eligible_ignored_or_tracked -->
@@ -2904,7 +2907,7 @@ Tests: [test_claude_branch_hooks.py](../tests/see_what_my_hooks_can_do/test_clau
 - Selecting a file with `--config` also omits both. <!-- test_claude_branch_hooks.py::test_a_selected_file_gets_no_branch_text -->
 - A user hook gets no checkout warning. <!-- test_claude_branch_hooks.py::test_a_hook_in_user_settings_gets_no_branch_text_but_can_still_reject_prompts -->
 - Setting `"disableAllHooks": true` in the project file suppresses the checkout warning and I69. <!-- test_claude_branch_hooks.py::test_a_project_file_that_turns_hooks_off_gets_no_branch_text -->
-- When my local file is skipped, the branch finding says the file could turn the hooks off and offers `--agent claude --config .claude/settings.local.json` in Markdown, JSON and SARIF. <!-- test_claude_branch_hooks.py::test_the_skipped_local_file_note_points_to_a_separate_scan -->
+- When my local file is skipped, the report says the file could turn the hooks off and offers `--agent claude --config .claude/settings.local.json` in Markdown, JSON and SARIF. <!-- test_claude_branch_hooks.py::test_the_skipped_local_file_note_points_to_a_separate_scan -->
 - When I select `.claude/settings.local.json` with `--agent claude --config` and it sets `disableAllHooks: true`, the report shows its hook as turned off. <!-- test_claude_branch_hooks.py::test_a_selected_local_file_reports_its_disabled_hook -->
 
 ### Codex project hooks after a branch checkout

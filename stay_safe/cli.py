@@ -6,7 +6,7 @@ import stat
 import sys
 
 from .provenance import Inventory
-from . import chalkbadger_data, claude_report, claude_skills, claude_startup, launcher_guard, mcp_advisories, scheduled_launches
+from . import quote_path, chalkbadger_data, claude_report, claude_skills, claude_startup, launcher_guard, mcp_advisories, scheduled_launches
 from .codex import (REQUIREMENTS_FILE, codex_home_override, public_name, series, read_legacy_requirements,
                     read_system_requirements, user_home)
 from .codex_instructions import project_folders
@@ -27,7 +27,7 @@ NOT_SAVED = f"Could not save {NAME} in {SAVE_FOLDER}; the full report follows.\n
 
 def open_command(path, platform=None):
     opener = "open" if (platform or sys.platform) == "darwin" else "xdg-open"
-    quoted = "'" + str(path).replace("'", "'\"'\"'") + "'"
+    quoted = quote_path(path)
     return f"Saved the formatted report. Open it with: {opener} {quoted}\n"
 
 SYSTEM = Path("/etc/codex")

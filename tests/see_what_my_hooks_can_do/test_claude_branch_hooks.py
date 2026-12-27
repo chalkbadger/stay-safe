@@ -50,7 +50,7 @@ class BranchHookTests(ClaudeHookReportCase):
             for word in PRISMOR_WORDS:
                 self.assertNotIn(word, output.lower())
 
-    # Why: #909, #1348
+    # Why: #909, #1348, #1703
     def test_the_skipped_local_file_note_points_to_a_separate_scan(self):
         project = {"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [
             {"type": "command", "command": "./check.sh", "onFailure": "block"}]}]}}
@@ -68,7 +68,11 @@ class BranchHookTests(ClaudeHookReportCase):
         self.assertIn("which stay-safe didn't read", markdown)
         for output in (risk["state_note"], markdown, self.sarif_text(sarif)[0]):
             self.assertIn("could turn these hooks off", output)
-            self.assertIn("`--agent claude --config .claude/settings.local.json`", output)
+            if output == markdown:
+                self.assertEqual(output.count("--agent claude --config .claude/settings.local.json"), 1)
+                self.assertRegex(output, r"(?m)^`python3 -I -B .+ --agent claude --config \.claude/settings\.local\.json`$")
+            else:
+                self.assertIn("`--agent claude --config .claude/settings.local.json`", output)
         for output in (markdown, self.sarif_text(sarif)[0]):
             self.assertIn("the branch that's checked out", output)
 

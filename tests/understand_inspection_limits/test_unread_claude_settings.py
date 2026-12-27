@@ -1,10 +1,10 @@
 import json
+import os
 import re
 import shlex
-import sys
-import os
 import shutil
 import subprocess
+import sys
 import unittest
 
 from tests.support import ConfigCase, REPORT, agent_home, closing_line, copy_checkout, fixture_pythonpath, hang_guard, run_home
@@ -102,17 +102,19 @@ sys.addaudithook(guard)
 with patch.object(sys.stdout, "isatty", return_value=True):
     raise SystemExit(main(sys.argv[1:]))
 """
-        for combined in (False, True):
-            if combined:
+        for case in ("local only", "assessed", "combined"):
+            if case == "assessed":
+                agent_home(self.root, claude='{"permissions":{"defaultMode":"default"}}')
+            if case == "combined":
                 agent_home(self.root, codex="")
             for args in ((), ("--format", "markdown"), ("--save",)):
-                with self.subTest(combined=combined, args=args):
+                with self.subTest(case=case, args=args):
                     run = subprocess.run([sys.executable, "-B", "-c", script, *args], cwd=project,
                                          env={"HOME": str(home), "PYTHONPATH": fixture_pythonpath(scanner)},
                                          text=True, capture_output=True, timeout=hang_guard())
                     self.assertEqual(run.returncode, 2, run.stderr)
                     output = (scanner / REPORT).read_text(encoding="utf-8") if args == ("--save",) else run.stdout
-                    opening, count, _ = output.partition(" finding" if combined else "thing not checked")
+                    opening, count, _ = output.partition("thing not checked" if case == "local only" else " finding")
                     self.assertTrue(count)
                     self.assertIn("saved approvals", opening)
                     self.assertIn("starting folder", opening)
@@ -131,11 +133,11 @@ with patch.object(sys.stdout, "isatty", return_value=True):
         self.assertNotIn("saved approvals", run_home(home, "--agent", "claude", cwd=project).stdout)
         local.write_text('{"permissions":{"allow":["Bash(curl:*)"]}}', encoding="utf-8")
         output = run_home(home, cwd=project).stdout
-        commands = re.findall(r"^`([^`]+ --agent claude --config .claude/settings.local.json)`$", output, re.M)
+        commands = re.findall(r"^`([^`]+ --agent claude --config \.claude/settings\.local\.json)`$", output, re.M)
         self.assertEqual(len(commands), 1)
         command, = commands
         (project / "stay_safe.py").write_text("raise AssertionError('project import')", encoding="utf-8")
-        result = subprocess.run(shlex.split(command), cwd=project, env={"HOME": str(home), "PATH": os.defpath},
+        result = subprocess.run(shlex.split(command), cwd=project, env={"HOME": str(home), "PATH": os.pathsep.join((os.path.dirname(sys.executable), os.defpath))},
                                 capture_output=True, text=True, timeout=hang_guard())
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("when a command starts with `curl`", result.stdout)

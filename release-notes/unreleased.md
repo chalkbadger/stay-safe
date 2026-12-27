@@ -1,5 +1,7 @@
 # Unreleased
 
+- When Claude Code’s private local settings are left unread, the report shows how to check saved approvals before the findings count.
+
 - Project reports keep Gemini conditions with the hook, distinguish recognized startup launches from unknown commands, describe missing hook scripts without a placeholder filename and count Codex launch findings accurately.
 
 - On Linux and macOS, local Codex scans now warn when ownership or permissions could let ordinary users edit a readable, valid `/etc/codex/managed_config.toml`.
