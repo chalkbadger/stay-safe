@@ -225,7 +225,7 @@ Tests: [tests/overview_lists_findings_first/](../tests/overview_lists_findings_f
 ### Combined report opening
 Tests: [test_combined_summary.py](../tests/overview_lists_findings_first/test_combined_summary.py)
 
-- I can follow the combined report’s link to the shared project launch repairs and evidence. <!-- test_combined_summary.py::test_combined_launch_guidance_links_to_the_shared_repairs_and_evidence -->
+- I can follow the combined report's link to the shared project launch repairs and evidence. <!-- test_combined_summary.py::test_combined_launch_guidance_links_to_the_shared_repairs_and_evidence -->
 - In a mixed project, I see both finding counts and leading risks before the two complete Markdown reports. <!-- test_combined_summary.py::test_mixed_project_opens_with_counts_and_top_risks_linked_to_complete_reports -->
 - On the saved page, each agent link takes me to its report heading. <!-- test_combined_summary.py::test_saved_page_links_land_on_the_two_report_headings -->
 - In the terminal, I see a separate start-up flag count that clears when I rescan without the flags. <!-- test_combined_summary.py::test_terminal_separates_startup_flags_from_numbered_findings_and_clears_on_rescan -->
@@ -1278,7 +1278,7 @@ Tests: [test_codex_forwarding.py](../tests/understand_inspection_limits/test_cod
 - I see the requested separate OpenAI credential header under Not checked without its name. <!-- test_codex_forwarding.py::test_forwarding_is_a_private_gap_in_each_view_with_or_without_a_delivery_conflict -->
 - When my file conflicts with forwarding, I see the authorization requirements for that provider. <!-- test_codex_forwarding.py::test_same_file_prerequisites_for_oauth_and_export_even_on_unselected_providers -->
 - When I select project and profile files together, I see each forwarding gap tied to its own file. <!-- test_codex_forwarding.py::test_selected_project_and_profile_keep_dotted_and_subtable_routes_separate -->
-- When I scan both agents, I see my home file’s forwarding request once in the Codex gaps. <!-- test_codex_forwarding.py::test_discovery_puts_one_route_in_the_combined_codex_gaps -->
+- When I scan both agents, I see my home file's forwarding request once in the Codex gaps. <!-- test_codex_forwarding.py::test_discovery_puts_one_route_in_the_combined_codex_gaps -->
 - When my provider name is withheld, I can locate its forwarding request by table position. <!-- test_codex_forwarding.py::test_private_provider_uses_a_position_and_gateway_delivery_alone_keeps_only_the_endpoint -->
 
 ### How much of a Codex file the report interpreted
