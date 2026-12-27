@@ -67,9 +67,10 @@ class CodexSystemPolicyAccessTests(RequirementsCase):
         legacy = self.system / "managed_config.toml"
         rule = "writable_managed_settings"
         for contents, mode, owners, cause in (
-            ("", 0o644, (12345, 0), "owned by an account other than root"),
-            ('sandbox_mode="read-only"', 0o664, (0, 12345), "group-write bit"),
+            ("", 0o644, (12345, 0), "non-root owner"),
+            ('sandbox_mode="read-only"', 0o664, (0, 12345), "non-admin group-write bit"),
             ('sandbox_mode="read-only"', 0o666, (0, 0), "other-write bit"),
+            ("", 0o666, (12345, 12345), "non-root owner, non-admin group-write bit, other-write bit"),
             ('sandbox_mode="read-only"', 0o664, (0, 0), None),
             ("broken =", 0o666, (12345, 0), None),
         ):
@@ -85,15 +86,22 @@ class CodexSystemPolicyAccessTests(RequirementsCase):
                     self.assertEqual(report["system_requirements"]["sandbox_mode"]["configured_value"], "read-only")
                     self.assertIn("`read-only`", markdown.split("### System requirements\n")[1])
                 risks = self.findings_for_rule(report, rule)
-                for warnings in ([f"{r['title']} {r['explanation']} {r['advice']}" for r in risks],
-                                 [item for item in finding_items(markdown) if rule in item]):
-                    if cause is None:
-                        self.assertEqual(warnings, [])
-                    else:
-                        self.assertEqual(len(warnings), 1)
-                        for text in ("/etc/codex/managed_config.toml", cause, "Ask your administrator",
-                                     "root", "writable only by administrators"):
-                            self.assertIn(text, warnings[0])
+                items = [item for item in finding_items(markdown) if rule in item]
+                if cause is None:
+                    self.assertEqual(risks, [])
+                    self.assertEqual(items, [])
+                    continue
+                self.assertEqual(len(risks), 1)
+                self.assertEqual(len(items), 1)
+                title = f"`/etc/codex/managed_config.toml`: {cause}."
+                effect = "ACLs may block user writes."
+                advice = ("Ask your administrator to check the policy and make it root-owned "
+                          "and writable only by administrators.")
+                self.assertEqual(risks[0]["title"], title)
+                self.assertEqual(risks[0]["explanation"], effect)
+                self.assertEqual(risks[0]["advice"], advice)
+                self.assertIn(f"**{title}** {effect}", items[0])
+                self.assertIn(f"*What to do:* {advice}", items[0])
 
     # Why: #1580
     def test_both_agent_scan_counts_legacy_access_once_beside_requirements_and_folder(self):
