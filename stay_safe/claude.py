@@ -1599,7 +1599,10 @@ class SettingsReader(Reader):
     memory_configured = False
     defer_permission_gaps = False
 
+    web_settings = {}
+
     def read(self, data, remote_control_overrides=None):
+        self.web_settings = data
         if "cleanupPeriodDays" in data and type(data["cleanupPeriodDays"]) not in (int, float):
             self.gap(CLEANUP_PERIOD_GAP)
         self.permissions(data.get("permissions", {}))

@@ -257,6 +257,26 @@ Tests: [test_overview.py](../tests/overview_lists_findings_first/test_overview.p
 - In a saved two-agent report, each overview link takes me to the right agent's finding. <!-- test_overview.py::test_saved_overview_links_reach_each_agents_own_finding_details -->
 - When I compare Claude Code auto and bypass snapshots, each repeated title links to the numbered finding for the file named after the link. <!-- test_claude_snapshot_labels.py::test_repeated_titles_label_each_link_to_its_own_snapshot -->
 
+### Claude Code web approvals
+Tests: [test_web_approvals.py](../tests/overview_lists_findings_first/test_web_approvals.py)
+
+- I see the broad web approval first in Markdown, terminal, saved HTML, JSON and SARIF. <!-- test_web_approvals.py::test_broad_approvals_lead_in_each_format_and_name_the_rule -->
+- I see its title on the combined report’s Claude Code line. <!-- test_web_approvals.py::test_broad_approvals_lead_in_each_format_and_name_the_rule -->
+- I find the covered rule’s position in the web warning, outside the remaining saved approvals. <!-- test_web_approvals.py::test_broad_approvals_lead_in_each_format_and_name_the_rule -->
+- I see that blanket Bash approvals apply outside auto mode. <!-- test_web_approvals.py::test_broad_approvals_lead_in_each_format_and_name_the_rule -->
+- I get no web warning for a fixed address, an unsupported spelling or a covered ask or deny override. <!-- test_web_approvals.py::test_bounded_and_overridden_rules_stay_out -->
+- I see the shell warning clear after requiring a working sandbox with strict, empty network permissions and no retries or exclusions. <!-- test_web_approvals.py::test_shell_repair_closes_only_restricted_commands_and_names_remaining_approvals -->
+- I see the other broad approvals that could still work with allowed sites or outside the sandbox. <!-- test_web_approvals.py::test_shell_repair_closes_only_restricted_commands_and_names_remaining_approvals -->
+- With strict network limits I see the shell approval return for the WebFetch domain wildcard but stay out for bare WebFetch. <!-- test_web_approvals.py::test_domain_wildcard_also_opens_shell_access_and_hooks_may_intervene -->
+- With a command hook I see that it might intervene and Stay Safe can’t tell. <!-- test_web_approvals.py::test_domain_wildcard_also_opens_shell_access_and_hooks_may_intervene -->
+- I see a project ask rule stop the warning during discovery while separate snapshots keep their own results. <!-- test_web_approvals.py::test_discovery_respects_scope_and_managed_rules_but_selections_are_independent -->
+- I see the selected managed policy restrict or supply the approval. <!-- test_web_approvals.py::test_discovery_respects_scope_and_managed_rules_but_selections_are_independent -->
+- I see unread local approvals before the count and the local rule when I select its file. <!-- test_web_approvals.py::test_unread_local_notice_precedes_count_and_explicit_local_scan_leads_with_web_finding -->
+- I see the sandbox respect which sources can add hosts and exclusions under user and managed restrictions. <!-- test_web_approvals.py::test_managed_and_user_network_limits_filter_project_exceptions_and_hosts -->
+- I see a domain grant affect shell access even with WebFetch blocked. <!-- test_web_approvals.py::test_shell_uses_domain_grants_even_with_fetch_blocked_and_checks_proxy_and_denied_hosts -->
+- With a custom network proxy I still see the warning despite a sandbox domain denial. <!-- test_web_approvals.py::test_shell_uses_domain_grants_even_with_fetch_blocked_and_checks_proxy_and_denied_hosts -->
+- With shell classification enabled I see the remaining shell approval qualified for auto mode. <!-- test_web_approvals.py::test_shell_classifier_qualification_and_mixed_blocked_rules -->
+
 ### Claude Code saved approvals
 Tests: [test_saved_approvals.py](../tests/overview_lists_findings_first/test_saved_approvals.py)
 
@@ -517,7 +537,7 @@ Tests: [test_claude_settings.py](../tests/see_every_connection_and_setting/test_
 Tests: [test_claude_settings.py](../tests/see_every_connection_and_setting/test_claude_settings.py)
 
 - I see the Git command scope beside the Bash allow rule number in setup. <!-- test_claude_settings.py::test_numbered_bash_setup_distinguishes_git_prefixes_from_narrower_patterns -->
-- Each Bash or WebFetch allow rule appears by number with its tool, without its text. <!-- test_claude_settings.py::test_allow_rules_for_shell_commands_and_web_fetches -->
+- In setup I see each Bash or WebFetch allow rule by number and tool, with private arguments withheld. <!-- test_claude_settings.py::test_allow_rules_for_shell_commands_and_web_fetches -->
 - I see `git` named for `Bash(git push *)` and `Bash(git:*)`, while `Bash(git:* push)` names no program and treats the colon in `:*` as text. <!-- test_claude_settings.py::test_a_bash_rule_names_its_program_only_when_the_rule_can_match_that_program -->
 - Turning the sandbox off shows `sandbox.enabled` as `false`. <!-- test_claude_settings.py::test_allow_rules_for_shell_commands_and_web_fetches -->
 - Unrecognized ask and deny rules and unread settings are listed as not checked, without their values. <!-- test_claude_settings.py::test_unrecognized_ask_and_deny_rules_and_uncovered_settings_are_gaps -->

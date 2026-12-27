@@ -31,7 +31,9 @@ class KeepOrChangeTests(KeepOrChangeCase):
             blocks = section(render(report), 'Claude Code findings').split('\n\n---\n\n')
             self.assertEqual(len(blocks), len(allow) - int(allow == rules))
             details = [detail for block in blocks for detail in approval_details(block)]
-            self.assertEqual(len(details), len(allow))
+            self.assertEqual(len(details), len(blocks))
+            for n in range(1, len(allow) + 1):
+                self.assertIn(f"settings-1:permissions.allow.{n}`", render(report))
             for block in details:
                 self.assertIn("other rules", block)
                 self.assertIn("without asking", block)

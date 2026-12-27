@@ -17,8 +17,8 @@ NOTE = "*Before you change anything:* Claude Code combines settings from several
 def group_approvals(risks):
     visible, sources = [], {}
     for risk in risks:
-        if risk["rule"] == "saved_approval" and claude.CREDENTIAL_NOTE not in risk["configured_evidence"]:
-            source = risk["entry"].partition(":")[0]
+        if "_web_group" in risk or (risk["rule"] == "saved_approval" and claude.CREDENTIAL_NOTE not in risk["configured_evidence"]):
+            source = ("web", risk["_web_group"]) if "_web_group" in risk else risk["entry"].partition(":")[0]
             group = sources.setdefault(source, [])
             group.append(risk)
             if len(group) > 1:

@@ -676,6 +676,7 @@ MANAGED_SANDBOX_SWITCHES = ("enabled", "failIfUnavailable", "allowUnsandboxedCom
 
 
 def managed_settings_readers(resolution):
+    from .claude_web import approvals
     if resolution.uncertain:
         return {}, None
     readers = {}
@@ -689,6 +690,11 @@ def managed_settings_readers(resolution):
                 continue
             path = managed_path_label(document.path)
             reader = claude.SettingsReader(f"{claude.MANAGED_POLICY_SOURCE}{len(readers) + 1}")
+            reader.web_settings = document.data
+            if any(approvals(document.data)):
+                reader.permissions({})
+                for position, rule in approvals(document.data):
+                    reader.allow(position, rule)
             raw_sandbox = document.data.get("sandbox", {})
             sandbox = reader.table(raw_sandbox, "sandbox")
             if not isinstance(raw_sandbox, dict):

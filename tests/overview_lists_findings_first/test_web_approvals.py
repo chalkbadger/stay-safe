@@ -17,7 +17,7 @@ LOCK = {"enabled": True, "failIfUnavailable": True, "allowUnsandboxedCommands": 
 
 
 def settings(*rules, **permissions):
-    return {"permissions": {"defaultMode": "default", "allow": rules, **permissions}}
+    return {"permissions": {"defaultMode": "default", "allow": list(rules), **permissions}}
 
 
 class WebApprovals(OverviewCase):
@@ -139,3 +139,39 @@ class WebApprovals(OverviewCase):
         self.assertIn(TITLE, opening)
         self.assertNotIn("Bash(wget *)", run.stdout)
         self.assertIn("Bash(wget *)", claude_report.inspect([local])["risks"][0]["explanation"])
+
+    # Why: #1700
+    def test_managed_and_user_network_limits_filter_project_exceptions_and_hosts(self):
+        user = dict(settings("Bash(curl *)"), sandbox=LOCK)
+        project = {"sandbox": {"network": {"allowedDomains": ["example.invalid"]},
+                               "allowUnsandboxedCommands": True}}
+        self.assertNotIn(TITLE, render(self.discovery(user, project, {})))
+        project["sandbox"]["excludedCommands"] = ["curl *"]
+        self.assertIn(TITLE, render(self.discovery(user, project, {})))
+        self.assertNotIn(TITLE, render(self.discovery(user, project, {"sandbox": LOCK})))
+        user["sandbox"] = {**LOCK, "network": {"allowedDomains": ["example.invalid"]}}
+        policy = {"sandbox": {"network": {"allowManagedDomainsOnly": True}}}
+        self.assertNotIn(TITLE, render(self.discovery(user, {}, policy)))
+        policy["sandbox"]["network"]["allowedDomains"] = ["example.invalid"]
+        self.assertIn(TITLE, render(self.discovery(user, {}, policy)))
+
+    # Why: #1700
+    def test_shell_uses_domain_grants_even_with_fetch_blocked_and_checks_proxy_and_denied_hosts(self):
+        config = dict(settings("Bash(curl *)", "WebFetch(domain:*)", deny=["WebFetch"]), sandbox=LOCK)
+        self.assertIn(TITLE, render(self.scan(config)))
+        config["permissions"]["deny"] = ["WebFetch(domain:*)"]
+        self.assertNotIn(TITLE, render(self.scan(config)))
+        config["sandbox"] = {**LOCK, "network": {"strictAllowlist": True, "httpProxyPort": 8000}}
+        self.assertIn(TITLE, render(self.scan(config)))
+        config["sandbox"] = {**LOCK, "network": {"allowedDomains": ["example.invalid"], "deniedDomains": ["*"]}}
+        self.assertNotIn(TITLE, render(self.scan(config)))
+
+    # Why: #1700
+    def test_shell_classifier_qualification_and_mixed_blocked_rules(self):
+        data = dict(settings("Bash(gh api *)", "Bash(curl:*)", ask=["Bash(gh *)"]),
+                    autoMode={"classifyAllShell": True})
+        first = self.scan(data)["risks"][0]
+        self.assertEqual(first.get("title"), TITLE)
+        self.assertIn("outside auto mode", first["explanation"])
+        self.assertIn("Bash(curl:*)", first["explanation"])
+        self.assertNotIn("gh api", first["explanation"])

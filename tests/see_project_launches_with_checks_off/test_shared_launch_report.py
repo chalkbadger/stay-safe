@@ -202,8 +202,8 @@ class SharedLaunchReportTests(DirectLaunchCase):
         (self.home / ".claude/settings.json").write_text(json.dumps(settings), encoding="utf-8")
         (self.project / "Makefile").write_text(f"check:\n\tclaude {CLAUDE_OPTION} -p hello\n", encoding="utf-8")
         markdown = self.scan_project("claude", "markdown")
-        self.assertEqual(markdown.count("### Claude Code finding "), 3)
-        self.assertIn("3 saved approvals.", markdown)
+        self.assertEqual(markdown.count("### Claude Code finding "), 4)
+        self.assertIn("2 saved approvals.", markdown)
         self.check_credentials_link(markdown, claude=True)
 
     def check_credentials_link(self, markdown, *, claude=False):
@@ -216,7 +216,7 @@ class SharedLaunchReportTests(DirectLaunchCase):
         self.assertTrue(heading, access_line)
         block = body.split("\n### ", 1)[0].split("\n## ", 1)[0]
         if claude:
-            self.assertEqual(target[1], "3")
+            self.assertEqual(target[1], "4")
             self.assertIn("`environment_credentials`", block)
         self.assertRegex(block, r"\*Rule (?:\[)?`(?:" + "|".join(CREDENTIAL_RULES) + r")`")
 

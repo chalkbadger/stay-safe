@@ -59,8 +59,8 @@ class ClaudeAdviceTests(ConfigCase):
         self.assertEqual(run.returncode, 0, run.stderr)
         found = items(section(with_claude_finding_titles(run.stdout), "Claude Code findings").split("\n\n", 1)[1])
         opening = section(run.stdout, "What Claude can do without asking you")
-        self.assertIn("[Skip permission prompts](#claude-code-finding-1)", opening)
-        self.assertIn("**Claude can skip permission prompts.**", found[0])
+        self.assertIn("[Skip permission prompts](#claude-code-finding-2)", opening)
+        self.assertIn("**Claude can skip permission prompts.**", found[1])
         changes = section(run.stdout, "What to change")
         self.assertIn("2. Set `sandbox.enabled` and `sandbox.failIfUnavailable` to `true` and "
                       "`sandbox.allowUnsandboxedCommands` to `false` in `~/.claude/settings.json`, and list "
@@ -69,9 +69,10 @@ class ClaudeAdviceTests(ConfigCase):
         steps = [[p for p in item.split("\n\n")
                   if p.startswith(("*What to do:*", "*Change it:*", "*Check:*", "[What to change step "))]
                  for block in found for item in approval_details(block)]
-        self.assertEqual(len(found), 5)
-        self.assertEqual(len(approval_details(found[3])), 2)
-        self.assertEqual(steps, [
+        self.assertEqual(len(found), 6)
+        self.assertIn("sandbox.network.strictAllowlist", steps[0][0])
+        self.assertIn("rule 1 of `permissions.allow` in `~/.claude/settings.json`", steps[0][1])
+        self.assertEqual(steps[1:], [
             ["*What to do:* Set `permissions.defaultMode` to `default` to stop requesting bypass in this file. "
              "Review any separate allow rules for actions you want to approve yourself.",
              "*Change it:* `permissions.defaultMode` in `~/.claude/settings.json`, or ask Claude Code: \"Edit "
@@ -84,12 +85,6 @@ class ClaudeAdviceTests(ConfigCase):
              "`.claude/settings.local.json`, `--settings` and managed settings can change them."],
             ["*What to do:* Use [What to change step 3](#what-to-change) to ask before Claude edits this file. "
              "Bash commands that run outside the sandbox can still change the file."],
-            ["*What to do:* Keep this rule only if you want every Bash command eligible to run without asking. Remove "
-             "this rule and allow only the commands you run often, for example `Bash(npm run test *)`. Check your "
-             "other rules for overlapping allowances.",
-             "*Change it:* rule 1 of `permissions.allow` in `~/.claude/settings.json`, or ask Claude Code: \"Show me "
-             "rule 1 of `permissions.allow` in `~/.claude/settings.json` and remove it; show only what you change.\"",
-             "*Check:* Look at `permissions.allow` in `~/.claude/settings.json`."],
             ["*What to do:* Keep this shortcut for commands you want Claude Code to run without asking. Remove it to "
              "withdraw this allowance. Your other rules can still allow matching commands.",
              "*Change it:* rule 2 of `permissions.allow` in `~/.claude/settings.json`, or ask Claude Code: \"Show me "

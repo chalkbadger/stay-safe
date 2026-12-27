@@ -4,8 +4,9 @@ from tests.support import without_bold
 from tests.support import ConfigCase, ReportRuns, agent_home, items, run_home, section, with_claude_finding_titles
 
 BROAD = "Any Bash command can run without asking when allow rule 1 applies."
-ALLOW_REASON = ("An allow rule can cover more than the command you remember. A rule for a program you use to "
-                "download a file can cover uploads too. Sandbox restrictions still apply when the command runs sandboxed.")
+WEB = "A web page could get Claude to share your project files."
+ALLOW_REASON = ("When these rules apply, your settings allow Claude to read web pages and send project data without asking via `Bash(*)`. "
+                "Blanket Bash approvals apply outside auto mode. Sandbox and network checks may still block commands.")
 BLOCK_REASON = ("Claude Code checks deny rules before allow rules, so this allow rule has no effect while "
                 "rule 1 of `permissions.deny` in this file stays.")
 BYPASS_CONDITION = " This file selects bypassPermissions."
@@ -90,10 +91,9 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
                 expected_gap = (DENY_GAP if len(deny) == 1 else
                                 "settings-1: Rules 2 and 3 in permissions.deny were not checked.")
                 self.assertEqual(report["inspection_gaps"], [expected_gap])
-                self.assertEqual(leads, [f"{note} {ALLOW_REASON} This file has an allow rule for every Bash command."])
-                self.assertIn("1. [Commands covered by allow rule 1](#claude-code-finding-1)", md)
-                self.assertIn("### Claude Code finding 1\n\n**Bash can skip prompts under allow rule 1 for commands "
-                              "your deny rules leave uncovered.**", md)
+                self.assertEqual(leads, [f"{ALLOW_REASON} {note}"])
+                self.assertIn(f"1. [{WEB}](#claude-code-finding-1)", md)
+                self.assertIn(f"### Claude Code finding 1\n\n**{WEB}**", md)
                 self.assertIn(note, section(md, "Claude Code findings"))
 
     # Why: #387, #1345, #1506
@@ -209,11 +209,8 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
                         self.assertIn("rule 1 of permissions.allow", gaps)
                         self.assertNotIn("for every Bash command", lead)
                     title = ("Bash allow rule 1 can skip prompts, but stay-safe couldn't determine its scope." if allow == rule else
-                             "Bash can skip prompts under allow rule 1 for commands your deny rules leave uncovered.")
-                    scope_note = " This file has an allow rule for every Bash command."
-                    if allow != rule:
-                        self.assertTrue(lead.endswith(scope_note), lead)
-                    self.assertIn(title + " " + lead.removesuffix(scope_note),
+                             WEB)
+                    self.assertIn(title + " " + lead,
                                   without_bold(section(with_claude_finding_titles(md), "Claude Code findings")))
                     if extra:
                         self.assertIn("Rule 2 in permissions.deny blocks matching Bash commands", lead)
@@ -357,9 +354,8 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
         for name, user, project in (("user-deny", deny, wildcard), ("project-deny", wildcard, deny)):
             with self.subTest(name=name):
                 report, risks, md = self.discover(name, user, project)
-                self.assertTrue(risks["network_access"]["explanation"].startswith(
-                    "This wildcard covers every WebFetch domain from Claude Code v2.1.172. From v2.1.186 it also "
-                    "adds every host to the sandbox network allowlist."))
+                self.assertIn("The domain wildcard (v2.1.172+) can also allow every sandbox host from v2.1.186.",
+                              risks["network_access"]["explanation"])
                 for output in (section(md, "Claude Code findings"), json.dumps(report["risks"])):
                     self.assertNotIn("blocks Claude Code from using Bash", output)
                     self.assertNotIn("without lifting", output)

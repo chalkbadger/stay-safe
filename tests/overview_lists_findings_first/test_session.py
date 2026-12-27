@@ -41,8 +41,8 @@ class SessionTests(ConfigCase):
         self.assertIn("1 finding, 0 things not checked.", text)
         opening = section(text, "What Claude can do without asking you")
         self.assertEqual(re.findall(r"(?m)^\d+\. .*", opening),
-                         ["1. [Any Bash command under allow rule 1](#claude-code-finding-1)"])
-        self.assertIn("### Claude Code finding 1\n\n**Any Bash command can run without asking when allow rule 1 applies.**", text)
+                         ["1. [A web page could get Claude to share your project files.](#claude-code-finding-1)"])
+        self.assertIn("### Claude Code finding 1\n\n**A web page could get Claude to share your project files.**", text)
         self.assertEqual(re.findall(r"(?m)^### Claude Code finding .*", text), ["### Claude Code finding 1"])
         self.assertNotIn("#claude-code-finding-2", text)
         self.assertNotIn("claude_startup_permission_flag", section(text, "Claude Code findings"))
@@ -63,10 +63,10 @@ class SessionTests(ConfigCase):
         for flags in ((), (OFF,)):
             with self.subTest(flags=flags):
                 text = self.scan(*flags, live="bypassPermissions")
-                self.assertIn("1. [Bypass mode reported before the scan](#claude-code-finding-1)",
+                self.assertIn("2. [Bypass mode reported before the scan](#claude-code-finding-2)",
                               section(text, "What Claude can do without asking you"))
-                self.assertIn("2. [Any Bash command under allow rule 1](#claude-code-finding-2)", text)
-                self.assertIn("### Claude Code finding 1\n\n**Claude Code reported bypass mode before this scan**", text)
+                self.assertIn("1. [A web page could get Claude to share your project files.](#claude-code-finding-1)", text)
+                self.assertIn("### Claude Code finding 2\n\n**Claude Code reported bypass mode before this scan**", text)
                 self.assertIn("Leave bypass mode (in the CLI, Shift+Tab cycles modes).",
                               section(text, "Claude Code findings"))
                 if flags:

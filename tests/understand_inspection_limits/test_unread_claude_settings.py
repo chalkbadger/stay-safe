@@ -167,7 +167,7 @@ with patch.object(sys.stdout, "isatty", return_value=True):
                 result = subprocess.run([*shell, command], cwd=project, env=env,
                                         capture_output=True, text=True, timeout=hang_guard())
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertIn("when a command starts with `curl`", result.stdout)
+                self.assertIn("`Bash(curl:*)`", result.stdout)
                 self.assertNotIn("saved approvals", result.stdout)
 
     # Why: #1703
