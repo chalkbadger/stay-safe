@@ -1,5 +1,7 @@
 # Unreleased
 
+- Codex setup now lists project MCP declarations by folder through the Git root, explains when trust matters and flags unread project files.
+
 - On Linux and macOS, local Codex scans now warn when ownership or permissions could let ordinary users edit a readable, valid `/etc/codex/managed_config.toml`.
 
 - Project scans now point to shell calls that take model responses in supported Python and Node scripts named by Make or npm.

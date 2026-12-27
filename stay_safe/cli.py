@@ -9,7 +9,7 @@ from .provenance import Inventory
 from . import chalkbadger_data, claude_report, claude_skills, claude_startup, launcher_guard, mcp_advisories, scheduled_launches
 from .codex import (REQUIREMENTS_FILE, codex_home_override, public_name, series, read_legacy_requirements,
                     read_system_requirements, user_home)
-from .codex_instructions import project_folders
+from .codex_instructions import project_configs, project_folders
 from .git_objects import metadata
 from .instructions import read_instruction, read_instructions
 from .project_launches import ScriptReferences, project_launches
@@ -616,7 +616,7 @@ def discovered_agent_reports(args, agents, *, check_launcher, advisories):
         include_codex = True
         if args.workspace is None and (status == "directory" or found_project) and not codex_home_override():
             codex, _ = codex_home()
-            include_codex = codex is not None and directory_status(codex) != "missing"
+            include_codex = (codex is not None and directory_status(codex) != "missing") or any(project_configs(None))
     runs = []
     managed_bypass_path = None
     if include_claude:
@@ -683,7 +683,7 @@ def main(argv=None):
     parser.add_argument("--check-header-credentials", action="store_true",
                         help="Check inline headers of enabled Codex HTTP servers for bearer tokens.")
     parser.add_argument("--workspace", action="append", metavar="DIR",
-                        help="Compare Codex extra writable folders with this project's .codex directory.")
+                        help="Check project MCP declarations and compare Codex extra writable folders with this project's .codex directory.")
     parser.add_argument("--rules", action="append", metavar="FILE", help="Inspect one saved-rules file independently.")
     parser.add_argument("--agent", action="append", choices=AGENTS,
                         help="Check this coding agent; repeat for both. With no files selected, inspect the agent folders found.")

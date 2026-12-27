@@ -198,6 +198,12 @@ In [`goals.max_goal_token_budget`](https://github.com/openai/codex/blob/157d33b4
 Codex specifies a positive integer. Stay-safe reads TOML integers from 1 through 9,223,372,036,854,775,807
 for this setting. It gives the maximum token budget for a Goal and the default budget for new Goals. See [what the report can establish](../docs/report.md#full-scope).
 
+## Project MCP declarations
+
+The [project loader][project-layer] distinguishes Codex home and gates project configuration on folder trust.
+Stay Safe lists `mcp_servers` declarations in `.codex/config.toml` from the scanned folder through the nearest Git root, or just the scanned folder outside Git.
+It does not resolve custom root markers, trust, layer precedence or runtime state.
+
 ## MCP package findings
 
 For a stdio server, Codex starts the [configured command with its arguments][mcp-stdio-launch].

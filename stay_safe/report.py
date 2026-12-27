@@ -406,9 +406,13 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
     gaps.extend(f"Incomplete fingerprint: {name} could not be read." for name, value in hashes.items() if value is None)
     if revision is None:
         gaps.append(GAP)
+    project_servers = codex_instructions.project_mcp(workspace, sources, gaps) if discovered else []
     unchecked = set(report_problems(gaps)[1])
     finding_entries = {risk["entry"] for risk in risks}
     scope = [*SCOPE, goal_budget_scope(goal_budgets)]
+    if project_servers:
+        scope.append(codex_instructions.PROJECT_TRUST)
+        entries.extend(project_servers)
     if instructions is not None:
         scope.append(codex_instructions.SCOPE)
     if any(risk["rule"] == PROJECT_LAUNCH.id for risk in risks):
@@ -3130,6 +3134,8 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
             withheld_note += " The report can show an MCP server's host when it matches the bundled catalog."
         lines += [withheld_note, ""]
     missing = {entry["source"] for entry in report["catalog"] if entry["kind"] in ("configuration file", "rules file")}
+    if codex_instructions.PROJECT_TRUST in report["scope"]:
+        lines += [codex_instructions.PROJECT_TRUST, ""]
     for source, entries in groups.items():
         lines += [file_heading(source, files, missing), *entries, ""]
     if not groups:
