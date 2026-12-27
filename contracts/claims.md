@@ -738,6 +738,11 @@ Tests: [test_launch_counts.py](../tests/same_finding_words_in_each_format/test_l
 
 - When my project starts several tools with checks off, I see the same finding totals including repeat locations in both report openings and the exports. <!-- test_launch_counts.py::test_both_openings_count_each_launch_location_across_formats -->
 
+### MCP warning totals
+Tests: [test_mcp_counts.py](../tests/same_finding_words_in_each_format/test_mcp_counts.py)
+
+- When I scan both agents, I see the same totals including warnings inside MCP server details in the summary, agent openings and exports. <!-- test_mcp_counts.py::test_both_openings_count_nested_server_warnings_across_formats -->
+
 ### Finding titles and openings
 Tests: [test_formats.py](../tests/same_finding_words_in_each_format/test_formats.py)
 
