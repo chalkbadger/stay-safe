@@ -34,7 +34,8 @@ class BlockTests(ConfigCase):
         output = io.StringIO()
         stream = io.StringIO(answer + "\n")
         output.isatty = stream.isatty = lambda: terminal
-        with patch.dict(os.environ, {"HOME": str(self.home), "USERPROFILE": str(self.home),
+        flush = patch("msvcrt.kbhit", return_value=False) if os.name == "nt" else patch("termios.tcflush")
+        with flush, patch.dict(os.environ, {"HOME": str(self.home), "USERPROFILE": str(self.home),
                                      "CLAUDE_CONFIG_DIR": str(self.config)}, clear=True), \
                 patch("sys.stdout", output), patch("sys.stdin", stream), patch("sys.argv", ["stay-safe-block", "--offline"]):
             self.assertEqual(action["main"](), status, output.getvalue())
@@ -86,3 +87,41 @@ class BlockTests(ConfigCase):
         (self.root / ".mcp.json").write_text(json.dumps({"mcpServers": {"books": {"command": "other"}}}), encoding="utf-8")
         self.assertNotIn("Type yes", self.interact("yes"))
         self.assertEqual(self.settings.read_bytes(), OLD)
+
+    # Why: #1708
+    def test_each_command_needs_fresh_consent_in_the_default_home(self):
+        self.account.unlink()
+        project = self.root / ".mcp.json"
+        project.write_text(json.dumps({"mcpServers": {
+            "one": SERVER, "two": {"command": "npx", "args": ["-y", "@benborla29/mcp-server-mysql@2.0.9"]}
+        }}), encoding="utf-8")
+        self.config = ""
+        text = self.interact("yes")
+        self.assertEqual(text.count("Type yes"), 2)
+        self.assertIn("CBW-2026-0010", text)
+        self.assertIn("Skipped", text)
+        self.assertEqual(json.loads((self.home / ".claude/settings.json").read_bytes()), {"deniedMcpServers": [ENTRY]})
+
+    # Why: #1708
+    def test_unsafe_settings_and_concurrent_edits_are_preserved(self):
+        for raw in (b"{", b'{"deniedMcpServers":{}}', b'{"theme":1,"theme":2}'):
+            self.settings.write_bytes(raw)
+            self.assertNotIn("Added", self.interact("yes", status=1))
+            self.assertEqual(self.settings.read_bytes(), raw)
+        self.settings.write_bytes(OLD)
+
+        def edit(stream, *args):
+            self.settings.write_bytes(b'{"theme":"light"}')
+            return "yes\n"
+
+        with patch("io.StringIO", type("Editing", (io.StringIO,), {"readline": edit})):
+            self.assertNotIn("Added", self.interact("yes", status=1))
+        self.assertEqual(self.settings.read_bytes(), b'{"theme":"light"}')
+
+    # Why: #1708
+    def test_duplicate_keys_and_unread_sources_withhold_the_offer(self):
+        project = self.root / ".mcp.json"
+        for raw in ('{"mcpServers": {}, "mcpServers": {}}', "{"):
+            project.write_text(raw, encoding="utf-8")
+            self.assertNotIn("Type yes", self.interact("yes"))
+            self.assertEqual(self.settings.read_bytes(), OLD)

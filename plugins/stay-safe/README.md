@@ -67,6 +67,27 @@ unattended `claude -p` run with nobody to answer permission prompts, Claude Code
 denies the call and provides the reason in the tool result.
 [Claude Code hook and permission behavior](https://code.claude.com/docs/en/hooks.md#pretooluse-decision-control)
 
+## Block a warned server
+
+When a warning applies, use `/stay-safe:block` for instructions. Run
+`stay-safe-block` in a **separate private terminal** in the same project with
+the same `CLAUDE_CONFIG_DIR`. The command comes with the scanner. It checks
+the signed data again. Use `stay-safe-block --offline` to check the bundled
+snapshot instead.
+
+The preview can contain sensitive arguments. Keep it out of chat. Type
+`yes` for each entry you want to add to `deniedMcpServers` in your user
+`settings.json`. Press Enter to skip. A block applies across projects starting
+next session. It leaves running servers alone and cannot undo code that ran.
+Changing an argument or the command bypasses the block. To undo, remove just
+the displayed object and its separating comma. If the list was newly created
+and is now empty, remove that setting too.
+
+The plugin needs an unambiguous literal command and a matching open package
+warning. It cannot infer what version runs behind a URL. A block leaves the
+package installed, so the scanner can still report it. Follow the warning's
+remediation steps before re-enabling it.
+
 ## Remove
 
 Run `claude plugin uninstall stay-safe@chalkbadger`. If you loaded it with

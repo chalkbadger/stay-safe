@@ -17,9 +17,11 @@ Issues = "https://github.com/chalkbadger/stay-safe/issues"
 
 [project.scripts]
 stay-safe = "stay_safe.cli:main"
+stay-safe-block = "stay_safe_block:main"
 
 [tool.setuptools]
-packages = ["stay_safe", "stay_safe._tomli"]
+packages = ["stay_safe", "stay_safe._tomli", "stay_safe_block"]
+package-dir = {stay_safe_block = "plugins/stay-safe/stay_safe_block"}
 
 [tool.setuptools.package-data]
 "stay_safe" = ["mcp_read_only.json", "stay-safe-v1.json"]

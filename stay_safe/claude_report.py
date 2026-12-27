@@ -192,7 +192,7 @@ def managed_sources(inputs, documents, windows, opened):
 def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=None, cloud=False,
             plugin_home=None, mcp_files=(), hosted=False, instructions=(), account_file=None,
             has_local=False, memory_project=None, unloaded_settings=(), skill_entries=(), project_entries=(),
-            check_launcher=False, advisories=None, launch_references=None, sources=None):
+            check_launcher=False, advisories=None, launch_references=None, sources=None, private_starts=None):
     inputs = sources or Inventory()
     entries, gaps, sources_read = [*project_entries, *skill_entries], list(gaps), []
     references = launch_references if launch_references is not None else ScriptReferences(inputs.reader(read_instruction, "Referenced script"))
@@ -1091,6 +1091,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             "_sandbox_on_source": sandbox_on_source,
             "_sandbox_reads": sandbox_reads,
             "_settings_that_may_not_load": sorted(settings_that_may_not_load),
+            "_blockable": claude.blockable_servers(entries, coverage, private_starts),
             "_duplicate_mcp_notes": duplicate_mcp_notes(definitions),
             "_uncertain_mcp_approvals": [
                 entry["id"] for entry in entries if (facts := entry.get("facts", {})).get("mcp_approval")

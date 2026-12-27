@@ -40,4 +40,8 @@ def summary(report, agent):
         parts.append(f"Public data published {published}.")
     else:
         parts.append("Public data check incomplete.")
+    if agent == "claude" and warning and any(
+            "block" in item for entry in report["catalog"]
+            for item in entry.get("chalkbadger", {}).get("warnings", ())):
+        parts.append("Review a block with /stay-safe:block.")
     return "Stay Safe. " + " ".join(parts)

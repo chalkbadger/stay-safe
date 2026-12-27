@@ -491,7 +491,7 @@ def claude_instructions(references, sources=None):
 
 def claude_run(home, label, status, path, local_gaps, project_gap, required, has_mcp=False, has_local=False,
                root_gap=None, root=None, skill_entries=(), skill_gaps=(), skill_launches=(), references=None,
-               check_launcher=True, advisories=None, sources=None):
+               check_launcher=True, advisories=None, sources=None, private_starts=None):
     sources = sources or Inventory()
     if status not in ("missing", "directory"):
         sources.skipped(label, "Could not open the settings directory.")
@@ -520,7 +520,7 @@ def claude_run(home, label, status, path, local_gaps, project_gap, required, has
     gaps.extend(unchecked)
     mcp_files = [(claude_report.MCP_FILE, Path(claude_report.MCP_FILE))] if has_mcp else []
     return claude_report.inspect(paths, discovered=True, scopes=scopes, gaps=gaps, discovered_files=files,
-                                 plugin_home=(home if status == "directory" else None, label),
+                                 private_starts=private_starts, plugin_home=(home if status == "directory" else None, label),
                                  mcp_files=mcp_files + parents, instructions=instructions, account_file=account_file(home),
                                  has_local=has_local, memory_project=memory_project,
                                  unloaded_settings=unloaded, skill_entries=skill_entries, project_entries=[*launches, *scheduled],
@@ -584,7 +584,7 @@ def discover_runs(args, agents, *, check_launcher=True, advisories=None):
     return runs
 
 
-def discovered_agent_reports(args, agents, *, check_launcher, advisories):
+def discovered_agent_reports(args, agents, *, check_launcher, advisories, private_starts=None):
     if agents == ["codex"]:
         return [codex_run(args, advisories=advisories)]
     sources = Inventory()
@@ -622,7 +622,7 @@ def discovered_agent_reports(args, agents, *, check_launcher, advisories):
     if include_claude:
         required = bool(agents) or configured or status != "missing"
         claude_scan = claude_run(home, label, status, path, local_gaps, project_gap, required, has_mcp,
-                                 has_local=has_local, root_gap=root_gap, root=root,
+                                 private_starts=private_starts, has_local=has_local, root_gap=root_gap, root=root,
                                  skill_entries=skill_entries, skill_gaps=skill_gaps,
                                  skill_launches=skill_launches, references=references,
                                  check_launcher=check_launcher, advisories=advisories, sources=sources)
