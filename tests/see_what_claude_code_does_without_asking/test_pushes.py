@@ -1,6 +1,10 @@
 import json
 import os
 import re
+import sys
+from unittest.mock import patch
+
+from stay_safe import claude
 
 from stay_safe.claude_report import inspect
 from stay_safe.report import render
@@ -559,3 +563,33 @@ class Pushes(ConfigCase):
             data = json.loads(run_home(home, *args, "--config", str(path), cwd=self.root).stdout)
             self.assertEqual(self.pushes(data), [])
             self.assertIn("explicit pushes to main", self.feature_notes(data)[0])
+
+    # Why: #1716
+    def test_feature_pushes_respect_mode_whole_push_and_managed_only_policy(self):
+        rules = FORCE + MAIN + [MERGE_ASK, RELEASE_ASK]
+        for permissions in ({"defaultMode": "default"}, {"ask": [PUSH_COVERING[0]]}):
+            report = self.selected({"permissions": {"deny": rules, **permissions}})
+            self.assertEqual(self.feature_notes(report), [])
+            if "ask" in permissions:
+                risk, = self.pushes(report)
+                self.assertIn(PR_ASK, risk["advice"])
+                self.assertNotIn("feature branches", risk["advice"])
+        path = self.config(json.dumps({"permissions": {"defaultMode": "auto", "deny": rules}}))
+        document = claude.ManagedDocument("file", self.root / "managed-settings.json",
+                                          {"allowManagedPermissionRulesOnly": True})
+        with patch.object(claude, "windows_managed_paths", return_value=None), patch.dict(
+                claude.MANAGED_SETTINGS_DIRS, {sys.platform: self.root}), patch.object(
+                claude, "read_managed_documents", return_value=[document]):
+            report = inspect([path], discovered=True, scopes=["user"], discovered_files={"settings-1": "user"})
+        self.assertEqual(self.feature_notes(report), [])
+        risk, = self.pushes(report)
+        self.assertIn("managed", risk["advice"])
+
+    # Why: #1716
+    def test_feature_pushes_show_deny_before_ask_and_keep_creation_separate(self):
+        report = self.selected({"permissions": {"deny": FORCE + MAIN + [MERGE_ASK],
+                                                 "ask": [MERGE_ASK, PR_COVERING[0], RELEASE_ASK]}})
+        self.assertEqual(self.pushes(report), [])
+        note, = self.feature_notes(report)
+        self.assertIn("deny `gh pr merge`", note)
+        self.assertNotIn("may still open pull requests", note)
