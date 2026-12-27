@@ -225,7 +225,7 @@ Tests: [tests/overview_lists_findings_first/](../tests/overview_lists_findings_f
 ### Managed settings
 Tests: [test_managed_sandbox_scope.py](../tests/overview_lists_findings_first/test_managed_sandbox_scope.py)
 
-- When managed policy and my user file disagree, I can distinguish the user file's sandbox switch from the summary naming the policy. <!-- test_managed_sandbox_scope.py::test_user_switch_is_file_scoped_beside_the_managed_sandbox_summary_in_both_directions -->
+- When managed policy and my user file disagree, I see `Sandbox in this file:` for my user switch beside the summary naming the managed file. <!-- test_managed_sandbox_scope.py::test_user_switch_is_file_scoped_beside_the_managed_sandbox_summary_in_both_directions -->
 
 ### Combined report opening
 Tests: [test_combined_summary.py](../tests/overview_lists_findings_first/test_combined_summary.py)
@@ -738,8 +738,10 @@ Tests: [tests/findings_say_what_to_do/](../tests/findings_say_what_to_do/)
 ### Managed settings
 Tests: [test_managed_checks.py](../tests/findings_say_what_to_do/test_managed_checks.py)
 
+- After stay-safe reads managed policy, the closing scope note says `unchecked managed settings and other files can override your config.` <!-- test_managed_checks.py::test_peer_and_network_checks_name_the_unchecked_fields_after_reading_policy -->
+- When a managed file or drop-in sets Bash auto-approval, I see `Check sandbox.autoAllowBashIfSandboxed in` followed by its path and `(value unchecked)`. <!-- test_managed_checks.py::test_auto_mode_names_the_unchecked_bash_override_in_the_read_file_or_drop_in -->
 - After stay-safe reads managed policy, the peer and network checks name the fields it leaves unchecked. <!-- test_managed_checks.py::test_peer_and_network_checks_name_the_unchecked_fields_after_reading_policy -->
-- After a managed drop-in is read, my auto-mode override check points to unchecked sources. <!-- test_managed_checks.py::test_auto_mode_limits_override_check_to_unchecked_sources_after_reading_a_drop_in -->
+- When a read drop-in omits Bash auto-approval, I see `Check .claude/settings.local.json, --settings and unchecked managed settings for overrides.` <!-- test_managed_checks.py::test_auto_mode_limits_override_check_to_unchecked_sources_after_reading_a_drop_in -->
 
 ### Claude Code allow rule advice when workspace trust applies
 Tests: [test_workspace_trust.py](../tests/findings_say_what_to_do/test_workspace_trust.py)
