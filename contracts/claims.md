@@ -1243,6 +1243,16 @@ Tests: [test_codex_gap_guidance.py](../tests/understand_inspection_limits/test_c
 - I see a specific action for each inspection gap from the Codex settings reader. <!-- test_codex_gap_guidance.py::test_codex_reader_gaps_get_guidance -->
 - When a system MCP requirement uses a regex matcher, the Markdown report names the server and tells me what to check with my administrator. <!-- test_codex_gap_guidance.py::test_regex_matcher_gap_names_the_server_and_gives_a_next_step -->
 
+### Codex usage requests
+Tests: [test_codex_usage.py](../tests/understand_inspection_limits/test_codex_usage.py)
+
+- I see how to check my usage destination locally in Markdown and terminal output. <!-- test_codex_usage.py::test_usage_review_and_request_limits_are_private_in_each_format_even_for_wrong_types -->
+- Even with a malformed value, I see the usage request and credential limits without the address in Markdown, terminal output, JSON and SARIF. <!-- test_codex_usage.py::test_usage_review_and_request_limits_are_private_in_each_format_even_for_wrong_types -->
+- I see a usage gap only for a custom provider selected in the same file. <!-- test_codex_usage.py::test_only_local_custom_selection_counts_and_usage_alone_adds_no_model_finding -->
+- When I set only a usage destination, I see no model gateway finding. <!-- test_codex_usage.py::test_only_local_custom_selection_counts_and_usage_alone_adds_no_model_finding -->
+- When I select several files, I can locate a private provider by table position in its own snapshot. <!-- test_codex_usage.py::test_selected_snapshots_keep_private_positions_and_do_not_share_selection -->
+- When I scan both agents, I see my home and project usage gaps counted in the Codex report. <!-- test_codex_usage.py::test_combined_discovery_counts_home_and_project_usage_only_under_codex -->
+
 ### Codex gateway credential forwarding
 Tests: [test_codex_forwarding.py](../tests/understand_inspection_limits/test_codex_forwarding.py)
 
