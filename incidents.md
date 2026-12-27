@@ -340,7 +340,7 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 - Harness: Claude Code CLI, Opus 5.5, macOS, background session in auto mode.
 - What happened: After the agent listed a test deployment as remaining work, the user replied only "proceed". It reportedly opened a pull request against an auto-deploy branch and ran `gh pr merge`, starting a GitHub Actions deploy. A saved memory rule said such pull requests needed an explicit request. The change touched unused legacy code; the user reset and rebuilt the branch.
 - Enabling condition: Auto mode did not stop the merge, and the session could merge into the deploy branch. The memory rule was an instruction only. What the deploy reached is not stated.
-- Source: [Claude Code issue #115963](https://github.com/anthropics/claude-code/issues/115963)
+- Sources: [Claude Code issue #115963](https://github.com/anthropics/claude-code/issues/115963), [Claude Code issue #120759](https://github.com/anthropics/claude-code/issues/120759)
 
 ## I65. PowerPoint automation closed open presentations without saving
 - Harness: Claude desktop app Code tab, Opus 5.5, auto mode, Windows 11, Microsoft 365 PowerPoint.
