@@ -1,5 +1,7 @@
 # Unreleased
 
+- On Linux and macOS, local Codex scans now warn when ownership or permissions could let ordinary users edit a readable, valid `/etc/codex/managed_config.toml`.
+
 - Project scans now point to shell calls that take model responses in supported Python and Node scripts named by Make or npm.
 
 - Claude Code reports distinguish the sandbox switch in a file from managed policy, identify unchecked settings and give one administrator step for managed background bypass.

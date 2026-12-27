@@ -695,6 +695,8 @@ Tests: [test_claude_managed_settings_mode.py](../tests/each_risk_shows_its_cause
 Tests: [test_codex_system_policy_access.py](../tests/each_risk_shows_its_cause/test_codex_system_policy_access.py)
 
 - When ownership or mode lets ordinary users change my Codex system requirements file or add policy in its folder, the local scan names the affected paths and causes in Markdown and JSON and tells me what to ask my administrator to fix. <!-- test_codex_system_policy_access.py::test_requirements_file_and_folder_warnings_name_the_path_and_cause -->
+- When ordinary users could change my valid legacy Codex policy, I see its path, cause and administrator fix in Markdown and JSON. <!-- test_codex_system_policy_access.py::test_legacy_policy_warning_names_unsafe_owner_or_mode_and_administrator_fix -->
+- When the requirements file and folder already have access warnings, I see the legacy warning counted once in the combined report and the Codex opening. <!-- test_codex_system_policy_access.py::test_both_agent_scan_counts_legacy_access_once_beside_requirements_and_folder -->
 
 ### Claude Code managed policy warnings on Windows
 Tests: [test_claude_windows_managed_settings.py](../tests/each_risk_shows_its_cause/test_claude_windows_managed_settings.py)
