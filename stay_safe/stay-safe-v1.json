@@ -1,7 +1,7 @@
 {
   "format_version": 1,
-  "revision": "sha256:aa6d0b8522fe4d2d5dd35b71238500f530ef11b9aa9f68787c609234f8dc7221",
-  "published": "2026-12-24",
+  "revision": "sha256:8f11d087992f2656478c2f6d41d752e147eb88f36cef996149a438b59dda27bf",
+  "published": "2026-12-26",
   "tools": {
     "agentgateway": {
       "name": "agentgateway",
@@ -130,6 +130,7 @@
       ],
       "fixed": "1.20.0",
       "complete": false,
+      "affected": "<1.20.0",
       "title": "An Oracle tool marked readOnly in MCP Toolbox could change data before v1.20.0",
       "scope": "MCP Toolbox Oracle sources",
       "status": "Resolved",
@@ -145,6 +146,7 @@
       ],
       "fixed": "0.2.5",
       "complete": false,
+      "affected": "<0.2.5",
       "title": "A hidden write could pass the AWS Labs Data Processing MCP server’s read-only check before 0.2.5",
       "scope": "AWS Labs Data Processing MCP Server Athena queries",
       "status": "Resolved",
@@ -160,6 +162,7 @@
       ],
       "fixed": "1.1.8",
       "complete": false,
+      "affected": "<1.1.8",
       "title": "A MariaDB comment could carry a write past the AWS Labs MySQL MCP server’s read-only mode before 1.1.8",
       "scope": "AWS Labs MySQL MCP Server with MariaDB",
       "status": "Resolved",
@@ -219,27 +222,27 @@
     {
       "id": "ASSAY-2026-0001",
       "tool": "deadstop",
-      "tested": "0.1.4",
+      "tested": "0.1.5",
       "kind": "boundary",
-      "message": "stops denied calls · deadstop v0.1.4",
+      "message": "stops denied calls · deadstop v0.1.5",
       "status": "Current",
       "url": "https://assay.chalkbadger.com/assays/ASSAY-2026-0001/"
     },
     {
       "id": "ASSAY-2026-0002",
       "tool": "prismor",
-      "tested": "1.93.0",
+      "tested": "1.95.0",
       "kind": "pattern",
-      "message": "enforce rules block · prismor v1.93.0 · Claude Code",
+      "message": "enforce rules block · prismor v1.95.0 · Claude Code",
       "status": "Current",
       "url": "https://assay.chalkbadger.com/assays/ASSAY-2026-0002/"
     },
     {
       "id": "ASSAY-2026-0003",
       "tool": "prismor",
-      "tested": "1.93.0",
+      "tested": "1.95.0",
       "kind": "pattern",
-      "message": "masks registered secrets · prismor v1.93.0 · Claude Code",
+      "message": "masks registered secrets · prismor v1.95.0 · Claude Code",
       "status": "Current",
       "url": "https://assay.chalkbadger.com/assays/ASSAY-2026-0003/"
     },
@@ -275,7 +278,7 @@
       "tool": "composio",
       "tested": "0.37.0",
       "kind": "boundary",
-      "message": "restricted tools never reached the app · composio 0.37.0 · 2026-12-20",
+      "message": "stops denied calls · composio 0.37.0 · 2026-12-20",
       "status": "Current",
       "url": "https://assay.chalkbadger.com/assays/ASSAY-2026-0007/"
     },
@@ -344,9 +347,42 @@
     }
   ],
   "incidents": {
+    "I58": {
+      "title": "Claude Code saved full commands in 115 of 119 rules containing possible credentials",
+      "url": "https://chalkbadger.com/#questions/secrets"
+    },
     "I72": {
       "title": "A compromised Zotero MCP server could run malicious code at startup",
       "url": "https://chalkbadger.com/#questions/i72"
+    },
+    "I19": {
+      "title": "Mini Shai-Hulud left startup hooks in public repositories",
+      "url": "https://chalkbadger.com/#questions/i19"
+    },
+    "I69": {
+      "title": "Stolen GitHub tokens let a worm add startup commands to project repositories",
+      "url": "https://chalkbadger.com/#questions/i69"
     }
-  }
+  },
+  "finding_warnings": [
+    {
+      "id": "CBW-2026-0006",
+      "rule_ids": [
+        "saved_approval"
+      ],
+      "incidents": [
+        "I58"
+      ]
+    },
+    {
+      "id": "CBW-2026-0002",
+      "rule_ids": [
+        "known_worm_hook"
+      ],
+      "incidents": [
+        "I19",
+        "I69"
+      ]
+    }
+  ]
 }
