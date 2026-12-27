@@ -176,7 +176,7 @@ def changes_markdown(report, risks, files, conditions, compact_launches, shared_
         risk = risks[finding_number - 1]
         if "_web_group" in risk:
             if finding_number in web:
-                steps.append((f"{risk['_web_action']} See {finding_links([finding_number])}.", [finding_number]))
+                steps.append((f"{risk['_web_action']}{risk['_web_setup']} See {finding_links([finding_number])}.", [finding_number]))
             continue
         details = report.get("_hooks", {}).get(risk["entry"], {})
         failing = ([record for record in details.get("handlers", ()) if record.get("bypass_on_failure")]

@@ -62,7 +62,9 @@ class ClaudeAdviceTests(ConfigCase):
         self.assertIn("[Skip permission prompts](#claude-code-finding-2)", opening)
         self.assertIn("**Claude can skip permission prompts.**", found[1])
         changes = section(run.stdout, "What to change")
-        self.assertIn("1. Turn on the sandbox and list only the sites commands need. Set `sandbox.enabled` and `sandbox.failIfUnavailable` to `true` and "
+        self.assertIn("1. Turn on the sandbox and list only the sites commands need. In user settings set "
+                      "`sandbox.network.strictAllowlist` to `true`. Limit `sandbox.network.allowedDomains`. Clear `sandbox.excludedCommands`. "
+                      "Set `sandbox.enabled` and `sandbox.failIfUnavailable` to `true` and "
                       "`sandbox.allowUnsandboxedCommands` to `false` in `~/.claude/settings.json`, and list "
                       "credential paths such as `~/.ssh` in `sandbox.filesystem.denyRead`.", changes)
         self.assertIn("3. Add `Edit(~/.claude/CLAUDE.md)` to `permissions.ask` in `~/.claude/settings.json`.", changes)
@@ -70,7 +72,7 @@ class ClaudeAdviceTests(ConfigCase):
                   if p.startswith(("*What to do:*", "*Change it:*", "*Check:*", "[What to change step "))]
                  for block in found for item in approval_details(block)]
         self.assertEqual(len(found), 6)
-        self.assertIn("sandbox.network.strictAllowlist", steps[0][0])
+        self.assertIn("sandbox.network.strictAllowlist", changes.splitlines()[0])
         self.assertIn("rule 1 of `permissions.allow` in `~/.claude/settings.json`", steps[0][1])
         self.assertIn("every Bash command", found[0])
         self.assertIn("Remove this rule and allow only the commands you run often", steps[0][0])

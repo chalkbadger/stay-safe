@@ -1092,10 +1092,6 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     from .claude_web import promote
     promote(risks, permission_readers, source_scopes, resolution, discovered, hosted or cloud)
     changes = grouped_changes(risks, source_scopes, sandbox_edit_source)
-    for risk in risks:
-        if risk.get("_web_shell"):
-            risk["_shared_sandbox"] = any(edit["setting"] == "sandbox" and risk["_web_group"] in ("discovery", edit["file"])
-                                          for edit in changes["edits"])
     shared_project_approval = sum(from_mcp_file(risk["entry"]) and MCP_AFTER_TRUST in risk["explanation"]
                                   for risk in risks) > 1
     for risk in risks:
@@ -1386,7 +1382,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
                 lead = lead.replace(PROJECT_BYPASS_VERSION,
                                     f"See [finding {bypass_version_finding}](#{target}) for the version limit.", 1)
         if risk.get("_web_evidence") and "_web_group" not in risk:
-            lead = lead.replace(WHY["saved_approval"], "Sandbox limits still apply to sandboxed commands.")
+            lead = lead.replace(WHY["saved_approval"], "")
         if share_script_allowance and risk["rule"] == "saved_approval" and SCRIPT_ALLOWANCE in lead:
             if script_allowance_shown:
                 lead = lead.replace(SCRIPT_ALLOWANCE + " ", "", 1)

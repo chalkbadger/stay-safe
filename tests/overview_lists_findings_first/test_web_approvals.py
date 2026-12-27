@@ -82,7 +82,9 @@ class WebApprovals(OverviewCase):
     # Why: #1700
     def test_shell_repair_closes_only_restricted_commands_and_names_remaining_approvals(self):
         data = settings("Bash(curl *)", "Bash(gh *)", "WebFetch")
-        first = section(render(self.scan(data)), "Claude Code findings").split("### Claude Code finding 2")[0]
+        output = render(self.scan(data))
+        first = (section(output, "What to change").splitlines()[0] +
+                 section(output, "Claude Code findings").split("### Claude Code finding 2")[0])
         for term in ("sandbox.enabled", "failIfUnavailable", "allowUnsandboxedCommands", "false", "strictAllowlist",
                      "excludedCommands", "allowedDomains", "Bash(gh *)", "allowed sites", "WebFetch", "outside"):
             self.assertIn(term, first)
@@ -279,3 +281,36 @@ class WebApprovals(OverviewCase):
             self.assertIn("web request", report["risks"][0]["explanation"])
             self.assertNotIn("send files", report["risks"][0]["explanation"])
             self.assertIn("1. Remove", section(render(report), "What to change"))
+
+    # Why: #1700
+    def test_applying_first_step_in_user_settings_clears_the_web_warning(self):
+        for mode in ("default", "auto"):
+            for enabled in (False, True):
+                with self.subTest(mode=mode, enabled=enabled):
+                    data = dict(settings("Bash(curl *)", defaultMode=mode), sandbox={"enabled": enabled, "excludedCommands": ["curl *"]})
+                    before = render(self.scan(data))
+                    self.assertIn(TITLE, before)
+                    step = section(before, "What to change").splitlines()[0]
+                    self.assertEqual("Turn on the sandbox" in step, not enabled)
+                    self.assertIn("user settings", step)
+                    self.assertIn("`sandbox.network.strictAllowlist` to `true`", step)
+                    self.assertIn("`sandbox.network.allowedDomains`", step)
+                    self.assertIn("only the sites", step)
+                    self.assertIn("Clear `sandbox.excludedCommands`", step)
+                    data["sandbox"]["excludedCommands"] = []
+                    applied = {}
+                    for keys, value in re.findall(r"(`sandbox\.[\w.]+`(?: and `sandbox\.[\w.]+`)*) to `(true|false)`", step):
+                        for key in re.findall(r"`sandbox\.([\w.]+)`", keys):
+                            applied[key] = value == "true"
+                    self.assertEqual(applied.get("network.strictAllowlist"), True)
+                    data["sandbox"]["enabled"] = applied.pop("enabled", enabled)
+                    self.assertTrue(data["sandbox"]["enabled"])
+                    self.assertEqual(applied["failIfUnavailable"], True)
+                    self.assertEqual(applied["allowUnsandboxedCommands"], False)
+                    data["sandbox"]["network"] = {"strictAllowlist": applied.pop("network.strictAllowlist"),
+                                                   "allowedDomains": ["registry.npmjs.org"]}
+                    data["sandbox"].update(applied)
+                    self.assertNotIn(TITLE, render(self.scan(data)))
+                    detail = section(before, "Claude Code findings").split("### Claude Code finding 2")[0]
+                    action = detail.split("*What to do:* ", 1)[1].split("\n\n", 1)[0]
+                    self.assertLess(action.index("Check WebFetch domains"), action.index("allowed sites"))

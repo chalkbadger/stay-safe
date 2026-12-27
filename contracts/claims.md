@@ -286,6 +286,9 @@ Tests: [test_web_approvals.py](../tests/overview_lists_findings_first/test_web_a
 - For sandboxed commands without an allowed host I see the warning depend on the configured permission mode. <!-- test_web_approvals.py::test_new_host_decisions_depend_on_mode_unless_commands_can_run_outside -->
 - I see the web repair first with the shared sandbox step and the remaining GitHub and WebFetch changes. <!-- test_web_approvals.py::test_first_repair_merges_shared_sandbox_step_and_names_remaining_edits -->
 - I read a plain sentence before the settings in the web repair. <!-- test_web_approvals.py::test_first_repair_merges_shared_sandbox_step_and_names_remaining_edits -->
+- I can clear the curl warning by applying the first step in user settings with a named site. <!-- test_web_approvals.py::test_applying_first_step_in_user_settings_clears_the_web_warning -->
+- When the sandbox is on, the first step skips the instruction to turn it on. <!-- test_web_approvals.py::test_applying_first_step_in_user_settings_clears_the_web_warning -->
+- I see the allowed-site caution after the action in the first finding. <!-- test_web_approvals.py::test_applying_first_step_in_user_settings_clears_the_web_warning -->
 
 ### Claude Code saved approvals
 Tests: [test_saved_approvals.py](../tests/overview_lists_findings_first/test_saved_approvals.py)
