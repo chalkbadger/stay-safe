@@ -86,6 +86,9 @@ def sandbox_read_blocks(snapshots, discovered, entries, gaps, place=None, *, set
         if enabled != "true":
             continue
         subject = "These settings turn" if discovered else f"`{sources[0]}` turns"
+        if origin.startswith(claude.MANAGED_POLICY_SOURCE) and any(
+                entries.get(f"{source}:sandbox.enabled", {}).get("observations") == ["false"] for source in sources):
+            subject = "Managed policy turns"
         facts = [entries[f"{source}:sandbox_reads"]["facts"] for source in sources
                  if f"{source}:sandbox_reads" in entries]
         dependencies = {origin, *(source for source in sources if f"{source}:sandbox_reads" in entries)}

@@ -322,7 +322,7 @@ The report's "can't see" section summarizes these limits. In full
   unset when readable settings omit the budget and distinguishes unavailable settings from an invalid
   value. Account spend limits aren't checked.
   See [the setting's meaning](../harnesses/codex.md#goal-token-budget).
-- During project discovery, the [direct launch check](rules.md#project_checks_off_launch) follows one level of project-local shell script references from `package.json` scripts, Make recipes and Gemini project hooks. It reads literal `./path.sh` invocations and literal relative `.sh` operands to `sh` or `bash`, with an optional `--` before the operand. Not checked names unreadable and nested script references and the line where unsupported syntax stops the scan. Other script reference forms, command wrappers and shell expressions remain outside the check.
+- During project discovery, the [direct launch check](rules.md#project_checks_off_launch) follows one level of project-local shell script references from `package.json` scripts, Make recipes, Gemini project hooks, VS Code tasks and Git hooks. It reads literal `./path.sh` invocations and literal relative `.sh` operands to `sh` or `bash`, with an optional `--` before the operand. Not checked names unreadable and nested script references and the line where unsupported syntax stops the scan. Other script reference forms, command wrappers and shell expressions remain outside the check.
 - The project launch check also reads literal `preinstall`, `install` and `postinstall` strings in
   `package.json` manifests directly under `node_modules` or under one npm scope.
   It follows one literal shell script reference from the package directory.

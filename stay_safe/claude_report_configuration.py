@@ -791,6 +791,8 @@ ALL_HTTP_BLOCKED, SOME_HTTP_BLOCKED = (template.partition("{}")[0] for template 
 
 
 def gap(text, files, entries, gaps, mode_edits=None, *, first_unread=None, share_encoding_advice=False, load_notes=None):
+    if text == MANAGED_BACKGROUND_BYPASS_GAP:
+        return f"**Not checked:** {text}"
     if text.startswith(PROJECT_UNREAD.partition("{}")[0]):
         return f"**Not checked: {text}**"
     if text.startswith(chalkbadger_data.GAP_PREFIX):
