@@ -1184,7 +1184,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
             flags.append(risk)
         else:
             risks.append(risk)
-    finding_count = len(risks)
+    finding_count = len(report["risks"]) - len(flags)
     risks, grouped_launches = group_markdown_launches(risks)
     gaps = report["inspection_gaps"]
     script_scope = report.get("auto_mode_script_scope")
