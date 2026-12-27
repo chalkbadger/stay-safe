@@ -3571,110 +3571,105 @@ Tests: [tests/see_when_codex_skips_my_settings/](../tests/see_when_codex_skips_m
 ### Codex load errors in the report
 Tests: [test_load_errors.py](../tests/see_when_codex_skips_my_settings/test_load_errors.py)
 
-- I see why a nonempty header helper variable list needs a URL and an absolute helper path in the same server entry. <!-- test_load_errors.py::test_header_helper_list_requires_url_and_absolute_path_in_one_entry -->
-- When I select my workspace's `.codex/config.toml` with `--workspace` and it requests extra header helper variables, I see that the request requires user or administrator settings. <!-- test_load_errors.py::test_project_cannot_grant_helper_variables_beside_a_valid_selected_snapshot -->
-- I see a load error for invalid helper variable names even on a disabled server. <!-- test_load_errors.py::test_disabled_helper_with_invalid_variable_names_still_prevents_loading -->
-- When my file contains settings that Codex refuses to load, every reported load error shares one lead under Problems in your config file and counts only as a config problem. <!-- test_load_errors.py::test_load_errors_share_one_lead_and_count_only_as_config_problems -->
-- With a rejected reviewer, I see the error without the file's findings in Markdown, terminal, JSON and SARIF. <!-- test_load_errors.py::test_rejected_snapshot_keeps_redacted_inventory_and_only_corrected_settings_raise_findings -->
-- I still see my configured sandbox in setup and the JSON inventory with the notification command withheld. <!-- test_load_errors.py::test_rejected_snapshot_keeps_redacted_inventory_and_only_corrected_settings_raise_findings -->
-- When I fix the reviewer, the sandbox warning returns. <!-- test_load_errors.py::test_rejected_snapshot_keeps_redacted_inventory_and_only_corrected_settings_raise_findings -->
+- I see load errors grouped under one lead in Problems in your config file, counted only as config problems. <!-- test_load_errors.py::test_load_errors_share_one_lead_and_count_only_as_config_problems -->
+- In Markdown, terminal, JSON and SARIF, I see a load error and no findings for a rejected reviewer, then the sandbox warning when I fix it. <!-- test_load_errors.py::test_rejected_snapshot_keeps_redacted_inventory_and_only_corrected_settings_raise_findings -->
+- Even with a rejected reviewer, I see my sandbox in setup and the JSON inventory, with the notification command withheld. <!-- test_load_errors.py::test_rejected_snapshot_keeps_redacted_inventory_and_only_corrected_settings_raise_findings -->
 - With `--fail-on-findings`, I get exit 2 for the rejected file alone. <!-- test_load_errors.py::test_rejected_snapshot_keeps_redacted_inventory_and_only_corrected_settings_raise_findings -->
+- With `--fail-on-findings`, a valid file's findings give me exit 3 even beside a rejected file. <!-- test_load_errors.py::test_valid_sibling_still_triggers_exit_three_beside_a_rejected_file -->
 - I see advice to preserve a paired file's read-only sandbox only after I fix its rejected reviewer. <!-- test_load_errors.py::test_sibling_advice_uses_the_base_sandbox_only_after_its_reviewer_is_fixed -->
-- When I also select a valid file with findings, I get exit 3 for that file's findings. <!-- test_load_errors.py::test_valid_sibling_still_triggers_exit_three_beside_a_rejected_file -->
-- In a two-agent scan, I see the load error before the independent Makefile launch warning. <!-- test_load_errors.py::test_discovered_file_error_leads_the_combined_report_before_independent_launches -->
-- When my config fails to load, I still see the separate hooks file's launch and my rules file's saved approval. <!-- test_load_errors.py::test_rejected_inline_hook_does_not_hide_a_separate_hook_or_saved_approval -->
+- In a two-agent scan, I see the discovered file's load error before the independent Makefile launch warning. <!-- test_load_errors.py::test_discovered_file_error_leads_the_combined_report_before_independent_launches -->
+- When my config fails to load, I still see the separate hook file's launch and the rules file's saved approval. <!-- test_load_errors.py::test_rejected_inline_hook_does_not_hide_a_separate_hook_or_saved_approval -->
+- I see why a nonempty header helper variable list needs a URL and an absolute helper path in the same server entry. <!-- test_load_errors.py::test_header_helper_list_requires_url_and_absolute_path_in_one_entry -->
+- When I use `--workspace` and select the project's `.codex/config.toml`, I see that extra header helper variables require user or administrator settings. <!-- test_load_errors.py::test_project_cannot_grant_helper_variables_beside_a_valid_selected_snapshot -->
+- I see a load error for invalid helper variable names even on a disabled server. <!-- test_load_errors.py::test_disabled_helper_with_invalid_variable_names_still_prevents_loading -->
 
 ### Codex permission settings in the TUI table
 Tests: [test_tui_settings.py](../tests/see_when_codex_skips_my_settings/test_tui_settings.py)
 
-- For a permission setting directly in `[tui]`, the report names the setting, says Codex ignores it there and identifies where it belongs. <!-- test_tui_settings.py::test_misplaced_permission_settings_are_named_with_their_top_level_home -->
-- A TUI preference, a permission setting in a TUI subtable and a permission setting in a profile table get no placement note. <!-- test_tui_settings.py::test_a_tui_preference_and_other_tables_get_no_placement_note -->
+- I see which permission setting Codex ignores directly in `[tui]` and where to move it above the first table. <!-- test_tui_settings.py::test_misplaced_permission_settings_are_named_with_their_top_level_home -->
+- I get no placement note for TUI preferences or for permission settings in TUI subtables or profile tables. <!-- test_tui_settings.py::test_a_tui_preference_and_other_tables_get_no_placement_note -->
 
 ### Codex App settings that stop Codex loading the file
 Tests: [test_named_app_validation.py](../tests/see_when_codex_skips_my_settings/test_named_app_validation.py), [test_app_template_settings.py](../tests/see_when_codex_skips_my_settings/test_app_template_settings.py), [test_app_reviewers.py](../tests/see_when_codex_skips_my_settings/test_app_reviewers.py)
 
-- A quoted `open_world_enabled` or `destructive_enabled` is named as the setting Codex can't load. <!-- test_named_app_validation.py::test_correcting_either_flag_restores_the_sibling_app_warning -->
-- For `open_world_enabled = "false"`, the report says to remove the quotes. <!-- test_named_app_validation.py::test_markdown_explains_how_to_correct_a_quoted_boolean -->
-- `0` or `1` for `default_tools_enabled` or a tool's `enabled` is reported as not a boolean. <!-- test_named_app_validation.py::test_app_and_tool_flags_reject_integer_zero_and_one -->
-- An invalid `open_world_enabled` on one app gives an error naming that app. <!-- test_named_app_validation.py::test_invalid_open_world_flag_names_the_app_and_preserves_its_sibling -->
+- I see which quoted flag stops loading, `open_world_enabled` or `destructive_enabled`. <!-- test_named_app_validation.py::test_correcting_either_flag_restores_the_sibling_app_warning -->
+- For `open_world_enabled = "false"`, I see how to remove the quotes. <!-- test_named_app_validation.py::test_markdown_explains_how_to_correct_a_quoted_boolean -->
+- I see `0` and `1` flagged as non-booleans for `default_tools_enabled` or a tool's `enabled`. <!-- test_named_app_validation.py::test_app_and_tool_flags_reject_integer_zero_and_one -->
+- I see which App has an invalid `open_world_enabled`. <!-- test_named_app_validation.py::test_invalid_open_world_flag_names_the_app_and_preserves_its_sibling -->
 - When I fix an invalid App tool setting, the sibling App's findings return. <!-- test_named_app_validation.py::test_app_tool_load_errors_name_the_field_in_both_formats -->
-- An invalid approval mode in `apps._default` gets an error on `apps._default`. <!-- test_named_app_validation.py::test_correcting_the_default_mode_restores_the_named_app_warning -->
-- An invalid `apps._default.destructive_enabled` marks destructive tools unknown for apps my file doesn't name. <!-- test_app_template_settings.py::test_invalid_template_leaves_apps_not_named_unknown_and_keeps_its_gap -->
-- When I set an invalid App or template reviewer, the scan exits 2 and both reports name the field, withhold the value and omit findings from the file. <!-- test_app_reviewers.py::test_invalid_app_reviewers_name_the_field_and_withhold_the_value_in_both_formats -->
-- When I disable an App with an invalid reviewer, I still see why it is off alongside the reviewer load error. <!-- test_app_reviewers.py::test_invalid_app_reviewers_name_the_field_and_withhold_the_value_in_both_formats -->
-- When I set an accepted App or template reviewer, I see the same configured observations as when I leave the reviewer unset. <!-- test_app_reviewers.py::test_accepted_app_reviewers_keep_the_same_configured_observations_as_omission -->
+- I see `apps._default` named in its approval mode error. <!-- test_named_app_validation.py::test_correcting_the_default_mode_restores_the_named_app_warning -->
+- With an invalid `apps._default.destructive_enabled`, I see “destructive tools unknown” for Apps my file omits. <!-- test_app_template_settings.py::test_invalid_template_leaves_apps_not_named_unknown_and_keeps_its_gap -->
+- For an invalid App or template reviewer, I get exit 2 and see the field in Markdown and JSON without its value or the file's findings. <!-- test_app_reviewers.py::test_invalid_app_reviewers_name_the_field_and_withhold_the_value_in_both_formats -->
+- In JSON I still see why a disabled App is off alongside its reviewer error. <!-- test_app_reviewers.py::test_invalid_app_reviewers_name_the_field_and_withhold_the_value_in_both_formats -->
+- I see the same configured observations whether I set an accepted App or template reviewer or leave it unset. <!-- test_app_reviewers.py::test_accepted_app_reviewers_keep_the_same_configured_observations_as_omission -->
 
 ### Codex sandbox exclusions that stop Codex loading the file
 Tests: [test_sandbox_exclusions.py](../tests/see_when_codex_skips_my_settings/test_sandbox_exclusions.py)
 
-- When I set a workspace-write exclusion to a string in `workspace-write` or `read-only` mode, the scan exits 2 and the Markdown and JSON reports name the field Codex can't load while withholding its value. <!-- test_sandbox_exclusions.py::test_correcting_a_rejected_exclusion_restores_the_network_finding -->
-- In `workspace-write` mode, I see the network warning again after correcting the exclusion to `true` or `false`. <!-- test_sandbox_exclusions.py::test_correcting_a_rejected_exclusion_restores_the_network_finding -->
+- For a string workspace-write exclusion in `workspace-write` or `read-only` mode, I get exit 2 and see the rejected field without its value in Markdown and JSON. <!-- test_sandbox_exclusions.py::test_correcting_a_rejected_exclusion_restores_the_network_finding -->
+- In `workspace-write` mode, setting the exclusion to `true` or `false` restores my network warning. <!-- test_sandbox_exclusions.py::test_correcting_a_rejected_exclusion_restores_the_network_finding -->
 
 ### Other Codex Apps when one App setting is invalid
 Tests: [test_named_app_validation.py](../tests/see_when_codex_skips_my_settings/test_named_app_validation.py)
 
-- When I correct the quoted flag, the other App's approval warning returns. <!-- test_named_app_validation.py::test_correcting_either_flag_restores_the_sibling_app_warning -->
+- When I correct either quoted flag, I see the other App's approval warning again. <!-- test_named_app_validation.py::test_correcting_either_flag_restores_the_sibling_app_warning -->
 - When I fix the `apps._default` mode, the approval warning returns for the App set to `approve`. <!-- test_named_app_validation.py::test_correcting_the_default_mode_restores_the_named_app_warning -->
-- An invalid flag on a disabled app still shows why the app is off. <!-- test_named_app_validation.py::test_invalid_flag_on_a_disabled_app_keeps_the_off_reason_and_only_the_validation_gap -->
-- A withheld tool's invalid approval mode shows the load error on the app's other tools. <!-- test_named_app_validation.py::test_withheld_invalid_tool_marks_all_public_tools_unloadable_unless_apps_are_off -->
-- With `features.apps = false`, the app's other tool is marked off by that setting. <!-- test_named_app_validation.py::test_withheld_invalid_tool_marks_all_public_tools_unloadable_unless_apps_are_off -->
-- A disabled app's invalid tool setting shows `*` in place of the tool's email-address name. <!-- test_named_app_validation.py::test_disabled_app_reports_a_malformed_setting_when_its_tool_name_is_withheld -->
+- I still see why a disabled App is off when a flag is invalid. <!-- test_named_app_validation.py::test_invalid_flag_on_a_disabled_app_keeps_the_off_reason_and_only_the_validation_gap -->
+- When a tool with a withheld name has an invalid approval mode, I see the load error on the App's other tool unless `features.apps = false` marks it off. <!-- test_named_app_validation.py::test_withheld_invalid_tool_marks_all_public_tools_unloadable_unless_apps_are_off -->
+- In a disabled App's tool setting error, I see `*` in place of the tool's email address. <!-- test_named_app_validation.py::test_disabled_app_reports_a_malformed_setting_when_its_tool_name_is_withheld -->
 
 ### Codex rules files with an unclosed bracket or quote
 Tests: [test_unbalanced_rules.py](../tests/see_when_codex_skips_my_settings/test_unbalanced_rules.py)
 
-- An unclosed `prefix_rule(` in a selected rules file is named with its file and line. <!-- test_unbalanced_rules.py::test_a_selected_file_with_an_unclosed_rule_names_the_file_and_line_in_every_report -->
-- A file of valid multiline rules gets no unbalanced-bracket item. <!-- test_unbalanced_rules.py::test_a_selected_file_of_valid_multiline_rules_keeps_only_the_some_lines_item -->
-- The item for a broken `broken.rules` beside `default.rules` goes away once I close the rule. <!-- test_unbalanced_rules.py::test_a_broken_file_found_beside_default_rules_is_named_once_and_goes_away_when_fixed -->
-- An unclosed rule on line 3 of `default.rules` is named with that file and line. <!-- test_unbalanced_rules.py::test_a_broken_default_rules_is_named_and_its_valid_neighbor_is_not -->
-- Two broken rules files each get their own item with their own line. <!-- test_unbalanced_rules.py::test_two_broken_neighbors_are_each_named_with_their_own_line -->
-- A found broken file with a possibly private name is reported by line, not name. <!-- test_unbalanced_rules.py::test_a_neighbor_with_a_name_that_cannot_be_shown_is_reported_without_its_name -->
-- A selected broken file with a possibly private name is reported without its name. <!-- test_unbalanced_rules.py::test_a_selected_file_with_a_name_that_cannot_be_shown_is_reported_without_its_name -->
-- Three withheld-name files broken on line 1 share one item that counts them. <!-- test_unbalanced_rules.py::test_neighbors_with_withheld_names_broken_on_the_same_line_are_counted_in_one_item -->
+- When I select a file with an unclosed `prefix_rule(`, I see the file and line. <!-- test_unbalanced_rules.py::test_a_selected_file_with_an_unclosed_rule_names_the_file_and_line_in_every_report -->
+- I get no unbalanced-bracket warning for valid multiline rules. <!-- test_unbalanced_rules.py::test_a_selected_file_of_valid_multiline_rules_keeps_only_the_some_lines_item -->
+- Closing the rule in `broken.rules` beside `default.rules` clears its warning. <!-- test_unbalanced_rules.py::test_a_broken_file_found_beside_default_rules_is_named_once_and_goes_away_when_fixed -->
+- I see `default.rules` and line 3 when an unclosed rule starts there. <!-- test_unbalanced_rules.py::test_a_broken_default_rules_is_named_and_its_valid_neighbor_is_not -->
+- For two broken neighbors, I see separate items with their own lines. <!-- test_unbalanced_rules.py::test_two_broken_neighbors_are_each_named_with_their_own_line -->
+- For a broken neighbor with a possibly private name, I see the line without the name. <!-- test_unbalanced_rules.py::test_a_neighbor_with_a_name_that_cannot_be_shown_is_reported_without_its_name -->
+- When I select a broken file with a possibly private name, I see the error without the name. <!-- test_unbalanced_rules.py::test_a_selected_file_with_a_name_that_cannot_be_shown_is_reported_without_its_name -->
+- I see one item counting three files with withheld names broken on line 1. <!-- test_unbalanced_rules.py::test_neighbors_with_withheld_names_broken_on_the_same_line_are_counted_in_one_item -->
 - Neighboring files that are links, over 1 MiB, not UTF-8 or pipes aren't checked. <!-- test_unbalanced_rules.py::test_a_neighbor_outside_the_file_limits_is_not_checked -->
-- Brackets and quotes inside comments or strings don't count as unbalanced. <!-- test_unbalanced_rules.py::test_brackets_and_quotes_in_comments_and_strings_do_not_count -->
-- The item names the line where the unbalanced bracket or quote starts. <!-- test_unbalanced_rules.py::test_the_line_where_an_unbalanced_bracket_or_quote_starts_is_named -->
+- Brackets and quotes in comments or strings trigger no balance warning. <!-- test_unbalanced_rules.py::test_brackets_and_quotes_in_comments_and_strings_do_not_count -->
+- I see the line where an unbalanced bracket or quote starts. <!-- test_unbalanced_rules.py::test_the_line_where_an_unbalanced_bracket_or_quote_starts_is_named -->
 - The JSON scope says other rules files are checked only for unbalanced brackets and quotes. <!-- test_unbalanced_rules.py::test_the_scope_says_other_rules_files_are_checked_only_for_balance -->
 
 ### Codex profile settings that stop Codex loading the file
 Tests: [test_profiles.py](../tests/see_when_codex_skips_my_settings/test_profiles.py)
 
-- The old `profile` selector and a `[profiles]` table get different explanations of when loading stops. <!-- test_profiles.py::test_selector_and_named_tables_report_different_loading_conditions -->
-- A project file's `profile` selector is explained as ignored in project configuration. <!-- test_profiles.py::test_project_file_explains_why_its_selector_can_be_ignored -->
-- The report says a separate profile file can override my main config. <!-- test_profiles.py::test_migrated_profile_can_be_inspected_separately_from_the_main_config -->
-- With `profile` set, a `profiles` value that isn't a table still goes under "Not checked". <!-- test_profiles.py::test_selector_does_not_hide_a_malformed_profiles_value -->
-- With two files, each profile message appears under its own file. <!-- test_profiles.py::test_each_snapshot_keeps_its_own_profile_message_and_settings -->
+- I see when the old `profile` selector stops loading and how that differs for a `[profiles]` table. <!-- test_profiles.py::test_selector_and_named_tables_report_different_loading_conditions -->
+- I see that Codex ignores `profile` in project settings. <!-- test_profiles.py::test_project_file_explains_why_its_selector_can_be_ignored -->
+- I see that a separate profile file can override my main config. <!-- test_profiles.py::test_migrated_profile_can_be_inspected_separately_from_the_main_config -->
+- With `profile` set, I still see a non-table `profiles` value flagged under “Not checked”. <!-- test_profiles.py::test_selector_does_not_hide_a_malformed_profiles_value -->
+- When I select two files, I see each profile message under its own file. <!-- test_profiles.py::test_each_snapshot_keeps_its_own_profile_message_and_settings -->
 
 ### Quoted `enabled` values on Codex MCP servers
 Tests: [test_server_settings.py](../tests/see_when_codex_skips_my_settings/test_server_settings.py)
 
-- For `enabled = "true"`, the report says to remove the quotes to turn the server on. <!-- test_server_settings.py::test_quoted_true_shows_the_unquoted_edit_to_turn_the_server_on -->
-- Changing `enabled = "false"` to `false` lists the server as off. <!-- test_server_settings.py::test_fixing_server_switches_one_at_a_time_removes_only_the_completed_edits -->
-- After I fix one server, the remove-quotes edit appears only for servers still quoted. <!-- test_server_settings.py::test_fixing_server_switches_one_at_a_time_removes_only_the_completed_edits -->
-- An unreadable `enabled` value gets advice to use `enabled = false` or `enabled = true`. <!-- test_server_settings.py::test_an_unrecognized_switch_value_offers_both_unquoted_choices -->
-- A quoted `enabled` on a withheld-name server is identified by its server table number. <!-- test_server_settings.py::test_server_switch_edits_for_private_names_identify_the_table_without_revealing_the_name -->
+- For `enabled = "true"`, I see how to turn the server on by removing the quotes. <!-- test_server_settings.py::test_quoted_true_shows_the_unquoted_edit_to_turn_the_server_on -->
+- When I change `enabled = "false"` to `false`, I see that server listed as off and the remove-quotes edit only for servers still quoted. <!-- test_server_settings.py::test_fixing_server_switches_one_at_a_time_removes_only_the_completed_edits -->
+- For an unreadable `enabled` value, I see both choices, `enabled = false` and `enabled = true`. <!-- test_server_settings.py::test_an_unrecognized_switch_value_offers_both_unquoted_choices -->
+- I can locate a quoted `enabled` by server table number when the name is withheld. <!-- test_server_settings.py::test_server_switch_edits_for_private_names_identify_the_table_without_revealing_the_name -->
 
 ### Codex MCP server settings that stop Codex loading the file
 Tests: [test_server_settings.py](../tests/see_when_codex_skips_my_settings/test_server_settings.py), [test_status.py](../tests/see_when_codex_skips_my_settings/test_status.py)
 
-- For `http_headers` on a `command` server, the config problems section says to remove `http_headers`. <!-- test_server_settings.py::test_rejected_server_header_opens_with_the_edit_and_counts_once -->
-- Removing `http_headers` from a `command` server reveals the finding that it can start a program. <!-- test_server_settings.py::test_fixing_only_the_header_keeps_the_folder_question_and_reveals_the_program -->
-- With `http_headers` removed and `sandbox_mode` unset, the report says to check folders with `/status`. <!-- test_server_settings.py::test_fixing_only_the_header_keeps_the_folder_question_and_reveals_the_program -->
+- For a `command` server, I see advice to remove `http_headers` under Problems in your config file. <!-- test_server_settings.py::test_rejected_server_header_opens_with_the_edit_and_counts_once -->
+- When I remove `http_headers` from a `command` server, I see the program launch finding alongside advice to check folders with `/status` when `sandbox_mode` is unset. <!-- test_server_settings.py::test_fixing_only_the_header_keeps_the_folder_question_and_reveals_the_program -->
 - Of two files, only the one with rejected `http_headers` is told to fix it first. <!-- test_server_settings.py::test_only_the_file_with_the_rejected_header_gets_the_repair_first_instruction -->
-- An HTTP header helper on a stdio server is named, with advice to remove it. <!-- test_status.py::test_stdio_header_helper_names_the_rejected_setting -->
-- For static `http_headers` on a stdio server, the report names the server Codex rejects. <!-- test_status.py::test_static_http_headers_require_an_http_server -->
-- An HTTP authentication setting on a stdio server is named as the setting Codex rejects. <!-- test_status.py::test_stdio_rejects_http_authentication_settings_by_presence -->
-- A stdio setting (`args`, `env`, `env_vars` or `cwd`) on an HTTP server is named with its edit under Problems in your config file and counts as one config problem. <!-- test_status.py::test_http_rejects_stdio_settings_by_presence -->
-- A literal `bearer_token` on a stdio or HTTP server stops Codex loading the file. <!-- test_status.py::test_literal_mcp_bearer_token_is_rejected_on_both_transports -->
+- I see which HTTP header helper setting to remove from a stdio server. <!-- test_status.py::test_stdio_header_helper_names_the_rejected_setting -->
+- I see which stdio server Codex rejects for static `http_headers`. <!-- test_status.py::test_static_http_headers_require_an_http_server -->
+- I see which HTTP authentication setting Codex rejects on a stdio server. <!-- test_status.py::test_stdio_rejects_http_authentication_settings_by_presence -->
+- For `args`, `env`, `env_vars` or `cwd` on an HTTP server, I see one config problem naming the field and its fix under Problems in your config file. <!-- test_status.py::test_http_rejects_stdio_settings_by_presence -->
+- I see that a literal `bearer_token` stops loading on stdio or HTTP servers. <!-- test_status.py::test_literal_mcp_bearer_token_is_rejected_on_both_transports -->
 
 ### Codex model-provider settings that stop Codex loading the file
 Tests: [test_provider_settings.py](../tests/see_when_codex_skips_my_settings/test_provider_settings.py)
 
-- For rejected model-provider settings, I see one load error that names the provider and settings with their values withheld. <!-- test_provider_settings.py::test_rejected_provider_settings_are_named_and_controls_keep_only_credential_gaps -->
-- When I correct the rejected setting, its load error disappears and credential-command gaps stay. <!-- test_provider_settings.py::test_rejected_provider_settings_are_named_and_controls_keep_only_credential_gaps -->
-- The Markdown report gives a removal step for each rejected Bedrock field or misplaced AWS table and identifies withheld providers by table number. <!-- test_provider_settings.py::test_report_names_each_conflict_with_an_edit_and_withholds_private_provider_names -->
-- When a provider sets a rejected pair, the Markdown report tells me to remove either setting. <!-- test_provider_settings.py::test_markdown_names_the_rejected_pair_and_offers_to_remove_either_setting -->
-- A non-boolean `requires_openai_auth` or `supports_websockets` gets a config problem with the field and a repair, while private provider names and invalid values are withheld. <!-- test_provider_settings.py::test_provider_flags_require_booleans_without_revealing_private_names -->
+- Fixing my provider settings clears one load error naming the provider and fields without their values, leaving credential-command gaps intact. <!-- test_provider_settings.py::test_rejected_provider_settings_are_named_and_controls_keep_only_credential_gaps -->
+- In Markdown I see a removal step for each rejected Bedrock field or misplaced AWS table, with private providers identified by table number. <!-- test_provider_settings.py::test_report_names_each_conflict_with_an_edit_and_withholds_private_provider_names -->
+- For a rejected pair, Markdown tells me I can remove either setting. <!-- test_provider_settings.py::test_markdown_names_the_rejected_pair_and_offers_to_remove_either_setting -->
+- For non-boolean `requires_openai_auth` or `supports_websockets`, I see the field and fix under config problems without private provider names or invalid values. <!-- test_provider_settings.py::test_provider_flags_require_booleans_without_revealing_private_names -->
 
 ## [see_when_claude_code_skips_my_settings] I see when Claude Code skips settings in a parent folder.
 Issue: https://github.com/chalkbadger/stay-safe/issues/1031
