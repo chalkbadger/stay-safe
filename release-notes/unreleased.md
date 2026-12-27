@@ -2,6 +2,8 @@
 
 - Claude Code reports distinguish the sandbox switch in a file from managed policy, identify unchecked settings and give one administrator step for managed background bypass.
 
+- Codex reports now point you to `usage_url` on the custom provider selected in the same file so you can check the usage destination privately.
+
 - Markdown finding totals now include warnings shown inside MCP server details.
 
 - Codex reports now flag requests to forward the OpenAI credential to a gateway in a separate header and explain conflicting settings in the same file. Combined reports link to repeated launch guidance.

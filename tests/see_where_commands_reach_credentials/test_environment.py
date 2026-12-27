@@ -115,7 +115,7 @@ class EnvironmentCheckTests(ConfigCase):
         for unlisted in ("GEMINI_PROJECT", "AWS_ACCESS_KEY_ID"):
             self.assertNotIn(unlisted, out)
 
-    # Why: #1109
+    # Why: #1109, #1690
     def test_check_env_reveals_only_safe_prefixed_credential_names_after_consent(self):
         services = {"PAID_GEMINI_API_KEY": "Gemini API", "team_2_OPENAI_API_KEY": "OpenAI"}
         hidden = ("GEMINI_API_KEY_BACKUP", "PAIDGEMINI_API_KEY", "PAID-GEMINI_API_KEY",
@@ -124,15 +124,15 @@ class EnvironmentCheckTests(ConfigCase):
         names = (*services, *hidden)
         env = dict.fromkeys(names, value)
 
-        status, out, err = self.check(env, "\n")
-        self.assertEqual((status, err), (0, ""))
-        self.assertNotIn(value, out)
-        for name in names:
-            self.assertNotIn(name, out)
-        self.assertIn("Names withheld.", out)
-
         for input_env in (env, NamesOnly(names)):
             with self.subTest(environment=type(input_env).__name__):
+                status, out, err = self.check(input_env, "\n")
+                self.assertEqual((status, err), (0, ""))
+                self.assertNotIn(value, out)
+                for name in names:
+                    self.assertNotIn(name, out)
+                self.assertIn("Names withheld.", out)
+
                 status, out, err = self.check(input_env, REVEAL + "\n")
                 self.assertEqual((status, err), (0, ""))
                 notice = out.index("Anyone who can read this terminal can see the names you reveal.")

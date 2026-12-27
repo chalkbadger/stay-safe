@@ -713,6 +713,15 @@
     ]
   },
   {
+    "setting": "model_providers.*.usage_url",
+    "value": "selected custom provider",
+    "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\nmodel_provider=\"internal\"\n[model_providers.internal]\nname=\"Internal\"\nusage_url=\"https://example.invalid/usage\"",
+    "entry": "model_providers.internal",
+    "gaps": [
+      "Unchecked: In model_providers.internal, usage_url is for usage requests. Stay-safe did not check whether your session sends a request or what credentials it uses."
+    ]
+  },
+  {
     "setting": "model_providers.*.gateway_oauth.openai_delivery",
     "value": "present",
     "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\n[model_providers.internal]\nrequires_openai_auth=true\ngateway_oauth.openai_delivery={kind=\"header\",name=\"Example-Auth\"}",
