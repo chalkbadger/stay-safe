@@ -1369,7 +1369,7 @@ Tests: [test_environment.py](../tests/see_where_commands_reach_credentials/test_
 
 - Choosing `Show matching names` lists each recognized name with its service, without reading values. <!-- test_environment.py::test_only_names_are_compared_and_each_match_names_the_service -->
 - In the usage guide's known-names table, I see each known name `Show matching names` recognizes, with its service. <!-- test_environment.py::test_usage_guide_lists_the_known_names_and_their_services -->
-- When I choose `Show matching names`, I see `GEMINI_API_KEY` and `GOOGLE_API_KEY` under Gemini API and `AWS_SECRET_ACCESS_KEY` under AWS. <!-- test_environment.py::test_gemini_and_aws_key_names_are_listed_with_the_service_their_docs_name -->
+- When I set `GEMINI_API_KEY`, `GOOGLE_API_KEY` or `AWS_SECRET_ACCESS_KEY` and choose `Show matching names`, I see the name with its service (Gemini API for the first two, AWS for the third). <!-- test_environment.py::test_gemini_and_aws_key_names_are_listed_with_the_service_their_docs_name -->
 - I set `ANTHROPIC_AUTH_TOKEN`, choose `Show matching names`, and see the name identified as Anthropic access. <!-- test_environment.py::test_check_env_lists_anthropic_auth_token_without_reading_its_value -->
 - Until I choose `Show matching names`, prefixed names stay hidden. <!-- test_environment.py::test_check_env_reveals_only_safe_prefixed_credential_names_after_consent -->
 - The check lists safe underscore-prefixed names with their services after consent, leaves values unread and hides unsafe or partial matches. <!-- test_environment.py::test_check_env_reveals_only_safe_prefixed_credential_names_after_consent -->
@@ -1499,7 +1499,7 @@ Tests: [test_claude_unsandboxed_reads.py](../tests/see_where_commands_reach_cred
 - On native Windows, Markdown, JSON and SARIF tell me to run Claude Code in WSL2 for sandboxing and warn that `sandbox.failIfUnavailable = true` blocks native startup. <!-- test_claude_unsandboxed_reads.py::test_on_native_windows_the_finding_says_the_sandbox_needs_wsl2_in_every_format -->
 - The WSL2 note omits Claude Code docs links, and JSON advice starts with "In WSL2," followed by the sandbox setting. <!-- test_claude_unsandboxed_reads.py::test_on_native_windows_the_finding_says_the_sandbox_needs_wsl2_in_every_format -->
 - On macOS and Linux I see WSL2 once in Markdown advice and nowhere in JSON or SARIF. <!-- test_claude_unsandboxed_reads.py::test_on_macos_and_linux_only_markdown_advice_mentions_wsl2 -->
-- The fix names `sandbox.enabled`, `denyRead`, `allowUnsandboxedCommands` and `failIfUnavailable`. <!-- test_claude_unsandboxed_reads.py::test_on_macos_and_linux_only_markdown_advice_mentions_wsl2 -->
+- On macOS or Linux, the fix names `sandbox.enabled`, `denyRead`, `allowUnsandboxedCommands` and `failIfUnavailable`. <!-- test_claude_unsandboxed_reads.py::test_on_macos_and_linux_only_markdown_advice_mentions_wsl2 -->
 
 ### Which Claude Code permission modes get the credential-read finding
 Tests: [test_claude_unsandboxed_reads.py](../tests/see_where_commands_reach_credentials/test_claude_unsandboxed_reads.py)
@@ -1509,7 +1509,7 @@ Tests: [test_claude_unsandboxed_reads.py](../tests/see_where_commands_reach_cred
 - Without a user mode, project mode `plan` warns that VS Code sessions start in auto. <!-- test_claude_unsandboxed_reads.py::test_another_project_mode_without_a_user_mode_names_vs_code_sessions -->
 - `bypassPermissions` mode gets this finding beside the bypass finding. <!-- test_claude_unsandboxed_reads.py::test_bypass_mode_gets_the_finding_beside_the_bypass_finding -->
 - With one `auto` file and one `bypassPermissions` file selected, each keeps its own findings. <!-- test_claude_unsandboxed_reads.py::test_selected_explicit_modes_keep_their_findings -->
-- I see the built-in auto mode and its `default` exceptions once in discovery or once per selected `--config` file, in setup for an omitted mode, under Not checked for a missing file or in the relevant finding. <!-- test_claude_unsandboxed_reads.py::test_the_starting_mode_is_stated_once_where_the_finding_relies_on_the_built_in_auto_mode -->
+- Where the report describes the built-in auto starting mode, I see it and its `default` exceptions once in discovery and once per file I select with `--config`, in setup for an omitted mode, under Not checked for a missing file or in the relevant finding. <!-- test_claude_unsandboxed_reads.py::test_the_starting_mode_is_stated_once_where_the_finding_relies_on_the_built_in_auto_mode -->
 - When discovery reads a user settings file that omits `permissions.defaultMode`, SARIF states the built-in starting mode and its exceptions once in a notification. <!-- test_claude_unsandboxed_reads.py::test_discovery_states_the_built_in_starting_mode_once_in_sarif -->
 - With or without an empty user file, I still see three conditional findings. <!-- test_claude_unsandboxed_reads.py::test_restating_the_starting_mode_keeps_counts_and_exit_status -->
 
