@@ -25,4 +25,7 @@ class ManagedBypassStep(ManagedSettingsCase):
                     else:
                         self.assertIn("Managed background bypass", run.stdout)
                         self.assertEqual(run.stdout.count(step), 1)
-                        self.assertNotIn("Review this part of your setup yourself.", run.stdout)
+                        generic = "Review this part of your setup yourself."
+                        self.assertEqual(run.stdout.count(generic), int(access == "denied"))
+                        if access == "denied":
+                            self.assertIn("The path could not be read.", run.stdout)
