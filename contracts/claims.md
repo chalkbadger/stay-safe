@@ -2516,7 +2516,7 @@ Tests: [test_claude_allowed_domains.py](../tests/see_what_the_sandbox_stops/test
 Tests: [test_sandbox_overview.py](../tests/see_what_the_sandbox_stops/test_sandbox_overview.py)
 
 - Without a permission profile, my Markdown overview says commands can change no files in `read-only`, files in my workspace and other writable folders in `workspace-write`, and files my account can write in `danger-full-access`. <!-- test_sandbox_overview.py::test_command_overview_explains_what_each_configured_sandbox_allows -->
-- I see “can't change files” in the read-only Markdown overview unless I have a `[profiles]` table, a `profile` key or a profile file in my Codex folder. <!-- test_sandbox_overview.py::test_a_profile_that_can_replace_the_sandbox_leaves_out_the_read_only_summary -->
+- I see "can't change files" in the read-only Markdown overview unless I have a `[profiles]` table, a `profile` key or a profile file in my Codex folder. <!-- test_sandbox_overview.py::test_a_profile_that_can_replace_the_sandbox_leaves_out_the_read_only_summary -->
 
 ### Codex sandbox and approval warnings
 Tests: [test_conditions.py](../tests/see_what_the_sandbox_stops/test_conditions.py)
