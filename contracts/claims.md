@@ -1533,7 +1533,7 @@ Tests: [test_keep_or_change.py](../tests/see_where_commands_reach_credentials/te
 - A server with `environment_id` set tells me to find which machine runs it. <!-- test_keep_or_change.py::test_a_server_in_an_unknown_environment_directs_the_check_to_its_actual_host -->
 - The advice says removing `http_headers_helper` keeps the server enabled, but it may stop authenticating. <!-- test_keep_or_change.py::test_http_header_helper_advice_distinguishes_authentication_from_disabling_tools -->
 - I see when my header helper requests extra host variables, with their names withheld. <!-- test_keep_or_change.py::test_header_helper_requests_host_variables_and_both_keys_are_removed_together -->
-- To stop that helper, I’m told to remove both the command and its nonempty variable list. <!-- test_keep_or_change.py::test_header_helper_requests_host_variables_and_both_keys_are_removed_together -->
+- To stop that helper, I'm told to remove both the command and its nonempty variable list. <!-- test_keep_or_change.py::test_header_helper_requests_host_variables_and_both_keys_are_removed_together -->
 - Findings say whether a helper's path is inside the Codex app bundle, without showing it. <!-- test_keep_or_change.py::test_helper_location_does_not_identify_its_purpose_or_publisher -->
 - Turning off one of two helpers clears only that helper's findings. <!-- test_keep_or_change.py::test_removing_the_notification_or_disabling_the_server_affects_only_that_helper -->
 - The bearer token finding notes that moving it doesn't revoke it or erase earlier copies. <!-- test_keep_or_change.py::test_moving_a_bearer_token_protects_future_copies_without_revoking_it -->
@@ -3556,7 +3556,7 @@ Tests: [tests/see_when_codex_skips_my_settings/](../tests/see_when_codex_skips_m
 Tests: [test_load_errors.py](../tests/see_when_codex_skips_my_settings/test_load_errors.py)
 
 - I see why a nonempty header helper variable list needs a URL and an absolute helper path in the same server entry. <!-- test_load_errors.py::test_header_helper_list_requires_url_and_absolute_path_in_one_entry -->
-- When I select my workspace’s `.codex/config.toml` with `--workspace` and it requests extra header helper variables, I see that the request requires user or administrator settings. <!-- test_load_errors.py::test_project_cannot_grant_helper_variables_beside_a_valid_selected_snapshot -->
+- When I select my workspace's `.codex/config.toml` with `--workspace` and it requests extra header helper variables, I see that the request requires user or administrator settings. <!-- test_load_errors.py::test_project_cannot_grant_helper_variables_beside_a_valid_selected_snapshot -->
 - I see a load error for invalid helper variable names even on a disabled server. <!-- test_load_errors.py::test_disabled_helper_with_invalid_variable_names_still_prevents_loading -->
 - When my file contains settings that Codex refuses to load, every reported load error shares one lead under Problems in your config file and counts only as a config problem. <!-- test_load_errors.py::test_load_errors_share_one_lead_and_count_only_as_config_problems -->
 - With a rejected reviewer, I see the error without the file's findings in Markdown, terminal, JSON and SARIF. <!-- test_load_errors.py::test_rejected_snapshot_keeps_redacted_inventory_and_only_corrected_settings_raise_findings -->
