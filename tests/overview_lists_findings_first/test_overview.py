@@ -306,6 +306,19 @@ class OverviewTests(OverviewCase):
                         self.assertIn(heading, text)
                         self.assertIn(f"{count_phrase} {topic}.", text)
 
+    # Why: #1547
+    def test_codex_opening_counts_launches_as_findings_and_limits_the_file_list(self):
+        self.require_no_system_folder()
+        home = agent_home(self.root, codex=QUIET)
+        (self.root / "Makefile").write_text("check:\n\tcodex --yolo\n", encoding="utf-8")
+        result = run_home(home, "--agent", "codex", "--format", "markdown", cwd=self.root)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Line 2 of `Makefile`", result.stdout)
+        self.assertIn("stay-safe found 2 findings.", result.stdout)
+        self.assertIn("stay-safe read one file: your Codex settings (`~/.codex/config.toml`).", result.stdout)
+        self.assertNotIn("This report describes what that file says", result.stdout)
+        self.assertIn("without running any tests in Codex", result.stdout)
+
     def test_representative_introduction_explains_results_and_limits(self):
         self.require_no_system_folder()
         home = self.root / "home"
@@ -324,7 +337,7 @@ class OverviewTests(OverviewCase):
         self.assertEqual([counts, *intro[:5]], [
             "4 findings, 2 things not checked.",
             "stay-safe read two files: your Codex settings (`~/.codex/config.toml`) and your saved approvals "
-            "(`~/.codex/rules/default.rules`). This report describes what those files say, without running any tests "
+            "(`~/.codex/rules/default.rules`). It checked them without running any tests "
             "in Codex.",
             "`~/.codex/config.toml` has 8 top-level settings: stay-safe interpreted 6, lists 1 under Not checked "
             "and doesn't recognize 1.",

@@ -129,6 +129,10 @@ def hook_launch_entries(hook, label, references, gaps, *, project=None, conditio
         event, group, position = (handler[key] for key in ("event", "group", "position"))
         key = f"`hooks.{event}` group {group}, hook {position}"
         matches, scripts = launch
+        if matches:
+            handler["recognized_launch"] = True
+        if scripts:
+            references.hook_handlers[hook["id"], key] = handler
         scoped = []
         for script in scripts:
             candidate = Path(script)
@@ -1300,7 +1304,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
             titles.append(compact_project_title(risk, grouped, shared))
             guidance = finding_target(first_launch) if first_launch and number != first_launch else None
             blocks.append(compact_project_finding(report, risk, f"{HARNESS} finding {number}", risks,
-                                                  guidance=guidance, shared=shared, has_launches=shared_guidance,
+                                                  guidance=guidance, shared=shared,
                                                   grouped=grouped, separate=separate, stories=stories))
             continue
         source, _, name = risk["entry"].partition(":")

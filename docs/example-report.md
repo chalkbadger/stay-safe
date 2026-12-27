@@ -7,7 +7,7 @@
 - [Finding 1](#finding-1) — Restrict credential reads
 - [Finding 2](#finding-2) — `approval_policy`
 
-stay-safe read one file: your Codex settings (`config-1`). This report describes what that file says, without running any tests in Codex.
+stay-safe read one file: your Codex settings (`config-1`). It checked the file without running any tests in Codex.
 
 `config-1` has 3 top-level settings: stay-safe interpreted 3, lists 0 under Not checked and doesn't recognize 0.
 
