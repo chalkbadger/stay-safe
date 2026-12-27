@@ -3598,7 +3598,7 @@ Tests: [test_named_app_validation.py](../tests/see_when_codex_skips_my_settings/
 - I see which App has an invalid `open_world_enabled`. <!-- test_named_app_validation.py::test_invalid_open_world_flag_names_the_app_and_preserves_its_sibling -->
 - When I fix an invalid App tool setting, the sibling App's findings return. <!-- test_named_app_validation.py::test_app_tool_load_errors_name_the_field_in_both_formats -->
 - I see `apps._default` named in its approval mode error. <!-- test_named_app_validation.py::test_correcting_the_default_mode_restores_the_named_app_warning -->
-- With an invalid `apps._default.destructive_enabled`, I see “destructive tools unknown” for Apps my file omits. <!-- test_app_template_settings.py::test_invalid_template_leaves_apps_not_named_unknown_and_keeps_its_gap -->
+- With an invalid `apps._default.destructive_enabled`, I see "destructive tools unknown" for Apps my file omits. <!-- test_app_template_settings.py::test_invalid_template_leaves_apps_not_named_unknown_and_keeps_its_gap -->
 - For an invalid App or template reviewer, I get exit 2 and see the field in Markdown and JSON without its value or the file's findings. <!-- test_app_reviewers.py::test_invalid_app_reviewers_name_the_field_and_withhold_the_value_in_both_formats -->
 - In JSON I still see why a disabled App is off alongside its reviewer error. <!-- test_app_reviewers.py::test_invalid_app_reviewers_name_the_field_and_withhold_the_value_in_both_formats -->
 - I see the same configured observations whether I set an accepted App or template reviewer or leave it unset. <!-- test_app_reviewers.py::test_accepted_app_reviewers_keep_the_same_configured_observations_as_omission -->
@@ -3640,7 +3640,7 @@ Tests: [test_profiles.py](../tests/see_when_codex_skips_my_settings/test_profile
 - I see when the old `profile` selector stops loading and how that differs for a `[profiles]` table. <!-- test_profiles.py::test_selector_and_named_tables_report_different_loading_conditions -->
 - I see that Codex ignores `profile` in project settings. <!-- test_profiles.py::test_project_file_explains_why_its_selector_can_be_ignored -->
 - I see that a separate profile file can override my main config. <!-- test_profiles.py::test_migrated_profile_can_be_inspected_separately_from_the_main_config -->
-- With `profile` set, I still see a non-table `profiles` value flagged under “Not checked”. <!-- test_profiles.py::test_selector_does_not_hide_a_malformed_profiles_value -->
+- With `profile` set, I still see a non-table `profiles` value flagged under "Not checked". <!-- test_profiles.py::test_selector_does_not_hide_a_malformed_profiles_value -->
 - When I select two files, I see each profile message under its own file. <!-- test_profiles.py::test_each_snapshot_keeps_its_own_profile_message_and_settings -->
 
 ### Quoted `enabled` values on Codex MCP servers
