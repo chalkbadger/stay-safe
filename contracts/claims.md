@@ -2127,6 +2127,9 @@ Tests: [test_direct_agent_launches.py](../tests/see_project_instructions_to_run_
 Issue: https://github.com/chalkbadger/stay-safe/issues/1484
 Tests: [tests/see_model_shell_calls/](../tests/see_model_shell_calls/)
 
+### Direct shell arguments and source boundaries
+Tests: [test_sources.py](../tests/see_model_shell_calls/test_sources.py)
+
 - I scan Make and npm scripts and see matching Python and Node shell call lines and repairs in terminal, Markdown, JSON and SARIF. <!-- test_sources.py::test_make_and_npm_show_shell_call_lines_and_repairs_in_four_formats -->
 - I see no model warning from an ordinary environment variable or a call that does not use a shell. <!-- test_sources.py::test_ordinary_environment_names_and_non_shell_executors_stay_clear -->
 - My report stays unchanged for oversized, unreadable and excess script references. <!-- test_sources.py::test_large_unreadable_and_excess_sources_leave_the_report_unchanged -->
