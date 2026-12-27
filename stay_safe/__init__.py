@@ -7,10 +7,6 @@ import sys
 FEEDBACK = "Report a problem or suggest an idea: https://github.com/chalkbadger/stay-safe/issues/new/choose\n"
 
 
-def quote_path(path):
-    return "'" + str(path).replace("'", "'\"'\"'") + "'"
-
-
 def command(path):
     try:
         return path.is_file() and bool(path.stat().st_mode & (stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH))

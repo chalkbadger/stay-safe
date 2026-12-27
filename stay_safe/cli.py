@@ -6,7 +6,7 @@ import stat
 import sys
 
 from .provenance import Inventory
-from . import quote_path, chalkbadger_data, claude_report, claude_skills, claude_startup, launcher_guard, mcp_advisories, scheduled_launches
+from . import chalkbadger_data, claude_report, claude_skills, claude_startup, launcher_guard, mcp_advisories, scheduled_launches
 from .codex import (REQUIREMENTS_FILE, codex_home_override, public_name, series, read_legacy_requirements,
                     read_system_requirements, user_home)
 from .codex_instructions import project_folders
@@ -15,7 +15,7 @@ from .instructions import read_instruction, read_instructions
 from .project_launches import ScriptReferences, project_launches
 from .report import count, inspect, render_all, report_problems
 from .repo_locations import index_entries
-from .save import NAME, save
+from .save import NAME, quote_path, save
 from .provenance import INSTALLED
 from .rules import CREDENTIAL_SERVICES
 from .startup_summary import summary
