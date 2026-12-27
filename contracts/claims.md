@@ -1346,10 +1346,9 @@ Tests: [tests/see_where_commands_reach_credentials/](../tests/see_where_commands
 ### Credential files readable in legacy Codex sandbox modes
 Tests: [test_codex_legacy_reads.py](../tests/see_where_commands_reach_credentials/test_codex_legacy_reads.py)
 
-- With legacy `read-only` or `workspace-write` set, I see a warning about credential reads at the configured setting in the structured report and Markdown. <!-- test_codex_legacy_reads.py::test_explicit_legacy_modes_warn_at_the_setting_and_link_to_read_denies -->
-- Both reports point me to filesystem deny entries to restrict reads. <!-- test_codex_legacy_reads.py::test_explicit_legacy_modes_warn_at_the_setting_and_link_to_read_denies -->
-- With the mode unset or a named profile selected, I see no legacy credential-read warning, and a profile that permits credential reads gives its own warning. <!-- test_codex_legacy_reads.py::test_unset_and_selected_profile_modes_leave_the_legacy_warning_out -->
-- With a named profile selected, I still see my permission profiles under Not checked. <!-- test_codex_legacy_reads.py::test_unset_and_selected_profile_modes_leave_the_legacy_warning_out -->
+- In Markdown and the structured report, I see the credential-read warning at my legacy `read-only` or `workspace-write` setting, with a link to filesystem denies. <!-- test_codex_legacy_reads.py::test_explicit_legacy_modes_warn_at_the_setting_and_link_to_read_denies -->
+- I see no legacy warning if I omit the mode or select a named profile. <!-- test_codex_legacy_reads.py::test_unset_and_selected_profile_modes_leave_the_legacy_warning_out -->
+- Selected profiles stay under Not checked even when I get a separate warning for permitted credential reads. <!-- test_codex_legacy_reads.py::test_unset_and_selected_profile_modes_leave_the_legacy_warning_out -->
 - With `danger-full-access` set, I still see the warning that the sandbox is off. <!-- test_codex_legacy_reads.py::test_full_access_still_warns_that_the_sandbox_is_off -->
 
 ### Credential files readable in Codex permission profiles
@@ -1370,29 +1369,26 @@ Tests: [test_environment.py](../tests/see_where_commands_reach_credentials/test_
 
 - Choosing `Show matching names` lists each recognized name with its service, without reading values. <!-- test_environment.py::test_only_names_are_compared_and_each_match_names_the_service -->
 - In the usage guide's known-names table, I see each known name `Show matching names` recognizes, with its service. <!-- test_environment.py::test_usage_guide_lists_the_known_names_and_their_services -->
-- I set `GEMINI_API_KEY`, `GOOGLE_API_KEY` or `AWS_SECRET_ACCESS_KEY`, choose `Show matching names`, and see it listed with Gemini API or AWS. <!-- test_environment.py::test_gemini_and_aws_key_names_are_listed_with_the_service_their_docs_name -->
+- When I choose `Show matching names`, I see `GEMINI_API_KEY` and `GOOGLE_API_KEY` under Gemini API and `AWS_SECRET_ACCESS_KEY` under AWS. <!-- test_environment.py::test_gemini_and_aws_key_names_are_listed_with_the_service_their_docs_name -->
 - I set `ANTHROPIC_AUTH_TOKEN`, choose `Show matching names`, and see the name identified as Anthropic access. <!-- test_environment.py::test_check_env_lists_anthropic_auth_token_without_reading_its_value -->
-- I choose `Show matching names` and see safe underscore-prefixed credential names with their services. <!-- test_environment.py::test_check_env_reveals_only_safe_prefixed_credential_names_after_consent -->
-- A name with an unsafe character or a partial match stays hidden, even when I choose to see matching names. <!-- test_environment.py::test_check_env_reveals_only_safe_prefixed_credential_names_after_consent -->
-- The private check leaves prefixed names hidden until I consent and leaves their values unread. <!-- test_environment.py::test_check_env_reveals_only_safe_prefixed_credential_names_after_consent -->
+- Until I choose `Show matching names`, prefixed names stay hidden. <!-- test_environment.py::test_check_env_reveals_only_safe_prefixed_credential_names_after_consent -->
+- The check lists safe underscore-prefixed names with their services after consent, leaves values unread and hides unsafe or partial matches. <!-- test_environment.py::test_check_env_reveals_only_safe_prefixed_credential_names_after_consent -->
 - An empty answer, `no` or `yes` keeps names and values out of the output. <!-- test_environment.py::test_names_are_withheld_until_the_recipient_notice_and_exact_choice -->
 - Each of two commands shows only the credential names it received. <!-- test_environment.py::test_two_processes_report_only_the_names_each_received -->
 - With only unlisted names, I'm told credentials under other names would go undetected. <!-- test_environment.py::test_unlisted_names_give_the_limit_of_a_zero_match -->
-- Redirecting input or output, or adding a report option, gives an error naming `--check-env`. <!-- test_environment.py::test_redirected_streams_and_report_options_cannot_reveal_names -->
-- Redirecting input or output, or adding a report option, exits 1 with empty standard output. <!-- test_environment.py::test_redirected_streams_and_report_options_cannot_reveal_names -->
+- If I redirect input or output or add a report option, I get a `--check-env` error, exit 1 and empty standard output. <!-- test_environment.py::test_redirected_streams_and_report_options_cannot_reveal_names -->
 - A report printed, saved or exported after revealing names holds none of my variables. <!-- test_environment.py::test_revealing_then_saving_and_exporting_keeps_the_inventory_private -->
 
 ### Credential names Claude Code commands may inherit at startup
 Tests: [test_environment.py](../tests/see_where_commands_reach_credentials/test_environment.py)
 
-- When a readable Claude Code settings file leaves out `env`, the JSON scope and full scope guide each give one reminder about inherited keys, point to `--check-env` in the session I want to check and cite I36. <!-- test_environment.py::test_claude_report_points_to_private_check_without_inspecting_credential_names -->
-- Adding a credential to the scanner's environment leaves that Claude Code report unchanged. <!-- test_environment.py::test_claude_report_points_to_private_check_without_inspecting_credential_names -->
+- With no `env` in a readable settings file, JSON scope and the full scope guide each cite I36 and remind me once to check inherited keys with `--check-env` in the intended session. <!-- test_environment.py::test_claude_report_points_to_private_check_without_inspecting_credential_names -->
+- Adding a credential to the scanner’s environment leaves that Markdown report unchanged. <!-- test_environment.py::test_claude_report_points_to_private_check_without_inspecting_credential_names -->
 
 ### Codex environment variables passed to commands
 Tests: [test_codex_environment_risks.py](../tests/see_where_commands_reach_credentials/test_codex_environment_risks.py), [test_what_to_do.py](../tests/see_where_commands_reach_credentials/test_what_to_do.py)
 
-- The warning says whether Codex's default or my own file passes variables to commands. <!-- test_codex_environment_risks.py::test_each_file_names_the_source_of_inheritance_in_the_overview_and_finding -->
-- The warning explains that a command receiving `GITHUB_TOKEN` can read private repositories. <!-- test_codex_environment_risks.py::test_each_file_names_the_source_of_inheritance_in_the_overview_and_finding -->
+- I see whether Codex passes variables by default or by configuration and how a command could use `GITHUB_TOKEN` to read private repositories the token can access. <!-- test_codex_environment_risks.py::test_each_file_names_the_source_of_inheritance_in_the_overview_and_finding -->
 - The warning's last step tells me to rerun with only `--check-env` in my Codex session. <!-- test_what_to_do.py::test_environment_warning_offers_the_private_check_in_the_selected_session -->
 - The usage guide's manual command prints variable names only, even for multi-line values. <!-- test_what_to_do.py::test_environment_check_lists_variable_names_without_values -->
 - Policy fields stay-safe doesn't read get a note that the final environment is unchecked. <!-- test_codex_environment_risks.py::test_extra_fields_preserve_the_starting_policy_and_leave_the_final_environment_unknown -->
@@ -1400,20 +1396,19 @@ Tests: [test_codex_environment_risks.py](../tests/see_where_commands_reach_crede
 ### Command environment findings for selected Codex project files
 Tests: [test_codex_project_inheritance.py](../tests/see_where_commands_reach_credentials/test_codex_project_inheritance.py)
 
-- When my selected workspace config leaves out `inherit`, I see no inheritance finding or advice to edit that setting. <!-- test_codex_project_inheritance.py::test_selected_project_warns_about_its_server_and_only_explicit_all_inheritance -->
-- I still see the selected project's MCP server finding. <!-- test_codex_project_inheritance.py::test_selected_project_warns_about_its_server_and_only_explicit_all_inheritance -->
-- I still see the gaps for settings the scan cannot check. <!-- test_codex_project_inheritance.py::test_selected_project_warns_about_its_server_and_only_explicit_all_inheritance -->
-- When the project sets `inherit = "all"`, I see the explicit inheritance finding. <!-- test_codex_project_inheritance.py::test_selected_project_warns_about_its_server_and_only_explicit_all_inheritance -->
-- Where I scan without a config or select a file whose role as workspace config is unconfirmed, I still see the default inheritance finding, including for my user config when it shares the workspace's `.codex` folder. <!-- test_codex_project_inheritance.py::test_other_codex_configs_keep_default_inheritance_and_each_file_keeps_its_own_result -->
-- When I select user and project configs in the same scan, the default inheritance finding belongs to the user file. <!-- test_codex_project_inheritance.py::test_other_codex_configs_keep_default_inheritance_and_each_file_keeps_its_own_result -->
+- If my selected workspace config omits `inherit`, I get no inheritance warning or advice to change it. <!-- test_codex_project_inheritance.py::test_selected_project_warns_about_its_server_and_only_explicit_all_inheritance -->
+- I still see the project’s MCP server finding and inspection gaps. <!-- test_codex_project_inheritance.py::test_selected_project_warns_about_its_server_and_only_explicit_all_inheritance -->
+- Setting `inherit = "all"` in that project gives me the explicit inheritance warning. <!-- test_codex_project_inheritance.py::test_selected_project_warns_about_its_server_and_only_explicit_all_inheritance -->
+- I see the default warning without a config or when the selected file’s workspace role is uncertain, including a user config sharing the workspace’s `.codex` folder. <!-- test_codex_project_inheritance.py::test_other_codex_configs_keep_default_inheritance_and_each_file_keeps_its_own_result -->
+- When I select both files, the default warning follows the user config in either order. <!-- test_codex_project_inheritance.py::test_other_codex_configs_keep_default_inheritance_and_each_file_keeps_its_own_result -->
 
 ### Codex server headers to review before sharing settings
 Tests: [test_headers.py](../tests/see_where_commands_reach_credentials/test_headers.py)
 
 - With `http_headers` set, a default run offers `--check-header-credentials` under Not checked. <!-- test_headers.py::test_default_warning_offers_the_local_check -->
-- An `Authorization` bearer token's finding explains moving it to `bearer_token_env_var` and revoking it. <!-- test_headers.py::test_bearer_finding_explains_moving_and_replacing_the_token -->
+- With that check on, I see how to move an `Authorization` bearer token to `bearer_token_env_var` and revoke the exposed token. <!-- test_headers.py::test_bearer_finding_explains_moving_and_replacing_the_token -->
 - `Accept` set to `custom-format` or `Other` set to `application/json` gets a note naming the entry. <!-- test_headers.py::test_only_the_known_accept_value_clears_review -->
-- An `Authorization` header with a complete bearer value gets a token finding. <!-- test_headers.py::test_only_authorization_with_a_complete_bearer_value_is_a_finding -->
+- I get a finding for a complete `Authorization` bearer value even with mixed header and scheme casing. <!-- test_headers.py::test_only_authorization_with_a_complete_bearer_value_is_a_finding -->
 - With bearer tokens under `Authorization` and `authorization`, the finding lists both entries to remove. <!-- test_headers.py::test_case_variant_bearers_identify_every_entry_to_remove -->
 - With two files of mixed headers, each header to check names its entry and file. <!-- test_headers.py::test_mixed_tables_keep_positions_snapshots_and_other_results -->
 - Tokens on a disabled server or in a command server's `env` get no bearer finding. <!-- test_headers.py::test_opt_in_keeps_disabled_servers_and_stdio_outside_the_header_check -->
@@ -1421,7 +1416,7 @@ Tests: [test_headers.py](../tests/see_where_commands_reach_credentials/test_head
 ### Saved Codex approvals that may contain credentials
 Tests: [test_saved_credentials.py](../tests/see_where_commands_reach_credentials/test_saved_credentials.py)
 
-- A literal credential gets the warning on its own line, not on variable-reference lines. <!-- test_saved_credentials.py::test_only_rules_with_a_literal_credential_are_flagged_on_their_own_lines -->
+- I see the warning on the literal credential’s line, not on lines using `$VAR`, `${VAR}` or `%VAR%`. <!-- test_saved_credentials.py::test_only_rules_with_a_literal_credential_are_flagged_on_their_own_lines -->
 - With `mysql -p` or `curl -u`, only a literal password gets the warning. <!-- test_saved_credentials.py::test_mysql_and_curl_password_options_require_a_literal_in_the_right_command -->
 - A flagged approval's line and possible credential come first, before what can override it. <!-- test_saved_credentials.py::test_credential_headline_comes_first_and_keeps_qualifications_in_each_report -->
 - Every format names the flagged lines without showing their command or value. <!-- test_saved_credentials.py::test_reports_identify_the_matching_line_without_disclosing_its_command_or_value -->
@@ -1440,10 +1435,9 @@ Tests: [test_saved_credentials.py](../tests/see_where_commands_reach_credentials
 Tests: [test_file_allows.py](../tests/see_where_commands_reach_credentials/test_file_allows.py)
 
 - Supported file rules show the tool and credential location in the settings catalog. <!-- test_file_allows.py::test_supported_paths_keep_only_tool_and_location_in_the_catalog -->
-- Markdown, JSON and SARIF identify the numbered grants without showing their path arguments. <!-- test_file_allows.py::test_numbered_grants_share_one_fix_and_withhold_paths -->
-- The Markdown finding gives one fix for the listed grants. <!-- test_file_allows.py::test_numbered_grants_share_one_fix_and_withhold_paths -->
+- In Markdown, JSON and SARIF I see numbered grants without path arguments, with one shared fix in Markdown. <!-- test_file_allows.py::test_numbered_grants_share_one_fix_and_withhold_paths -->
 - Removing those grants clears the finding on rescan. <!-- test_file_allows.py::test_the_same_file_clears_after_removing_the_grants -->
-- Project file grants share a finding in the file access group. <!-- test_file_allows.py::test_mixed_project_keeps_one_file_fix_and_one_trust_explanation -->
+- In discovery, I see project grants together under command permissions and file access, with one explanation of exact-folder trust. <!-- test_file_allows.py::test_mixed_project_keeps_one_file_fix_and_one_trust_explanation -->
 - A matching ask or deny takes the covered grant out of the catalog. <!-- test_file_allows.py::test_a_matching_block_removes_only_its_own_grant_from_the_catalog -->
 - A narrower `.env` block leaves the broader grant visible. <!-- test_file_allows.py::test_env_block_must_cover_the_grants_anchor_and_depth -->
 - A Read ask leaves the Edit and Write grants on SSH visible. <!-- test_file_allows.py::test_read_ask_leaves_edit_and_write_grants -->
@@ -1463,22 +1457,19 @@ Tests: [test_env_credentials.py](../tests/see_where_commands_reach_credentials/t
 - With only recognized names, `env` is no longer listed under Not checked. <!-- test_env_credentials.py::test_only_recognized_names_give_the_finding_and_take_env_off_not_checked -->
 - Unrecognized names such as `DISABLE_AUTO_COMPACT` give no finding and keep `env` under Not checked. <!-- test_env_credentials.py::test_unrecognized_names_give_no_finding_keep_env_not_checked_and_stay_private -->
 - Moving the key out of `env` and scanning again clears the warning. <!-- test_env_credentials.py::test_my_story_moving_the_key_out_clears_the_warning -->
-- With `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` set to `"1"`, the finding says GitHub tokens and proxy settings remain. <!-- test_env_credentials.py::test_scrub_on_says_what_it_removes_and_leaves -->
-- Turning on the scrub leaves the file-storage finding and its removal advice in place. <!-- test_env_credentials.py::test_scrub_on_says_what_it_removes_and_leaves -->
+- With `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` set to `"1"`, I still see the storage warning and removal advice, plus a note that GitHub tokens and proxy settings remain. <!-- test_env_credentials.py::test_scrub_on_says_what_it_removes_and_leaves -->
 - With `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` on, the finding says it leaves configured GitHub tokens in place. <!-- test_env_credentials.py::test_github_tokens_reach_commands_with_the_scrub_on_or_off -->
 - With the scrub on, the finding says it removes `ANTHROPIC_API_KEY` from subprocesses. <!-- test_env_credentials.py::test_with_the_scrub_on_anthropic_api_key_is_removed_from_subprocesses -->
-- I put `GEMINI_API_KEY`, `GOOGLE_API_KEY` or `AWS_SECRET_ACCESS_KEY` in `env`, and the warning names it and `env` leaves Not checked. <!-- test_env_credentials.py::test_gemini_and_aws_key_names_in_env_warn_and_take_env_off_not_checked -->
+- I see `GEMINI_API_KEY`, `GOOGLE_API_KEY` or `AWS_SECRET_ACCESS_KEY` named in the warning and `env` cleared from Not checked. <!-- test_env_credentials.py::test_gemini_and_aws_key_names_in_env_warn_and_take_env_off_not_checked -->
 - With the scrub on, the finding says it removes `AWS_SECRET_ACCESS_KEY` from subprocesses. <!-- test_env_credentials.py::test_with_the_scrub_on_aws_secret_access_key_is_removed_from_subprocesses -->
-- With the scrub on and `ANTHROPIC_API_KEY` or `AWS_SECRET_ACCESS_KEY` as the sole credential name in `env`, the finding warns about file storage and makes no claim that commands inherit the key. <!-- test_env_credentials.py::test_scrubbed_keys_are_not_reported_as_reaching_commands -->
+- With the scrub on and just `ANTHROPIC_API_KEY` or `AWS_SECRET_ACCESS_KEY`, I see a storage warning without a claim that commands inherit the key. <!-- test_env_credentials.py::test_scrubbed_keys_are_not_reported_as_reaching_commands -->
 - I turn the scrub on with `GEMINI_API_KEY` or `GOOGLE_API_KEY` in `env`, and the finding says the scrub removes it only when it recognizes it. <!-- test_env_credentials.py::test_with_the_scrub_on_gemini_names_are_removed_only_when_recognized -->
-- I add an unrecognized name to `env`, and Not checked says stay-safe checked `env` only for credential names it recognizes. <!-- test_env_credentials.py::test_other_names_get_their_own_env_item_that_names_none_of_them -->
-- I add an unrecognized name to `env`, and the "doesn't yet read these settings" item leaves out `env`, and no format shows the name. <!-- test_env_credentials.py::test_other_names_get_their_own_env_item_that_names_none_of_them -->
-- I write `database_url` in `env`, and the finding names `database_url` and `env` leaves Not checked. <!-- test_env_credentials.py::test_credential_names_in_another_case_warn_by_the_name_as_written -->
-- I turn the scrub on with `anthropic_api_key` in `env`, and the finding says the scrub removes it only when it recognizes it. <!-- test_env_credentials.py::test_the_scrub_classifies_names_and_its_switch_by_exact_spelling -->
-- I write the scrub switch as `claude_code_subprocess_env_scrub`, and the finding doesn't say the scrub is on. <!-- test_env_credentials.py::test_the_scrub_classifies_names_and_its_switch_by_exact_spelling -->
+- For unrecognized names I get a separate Not checked note limiting `env` checks to recognized credentials, with no unrecognized names in the reports or `env` in the generic unread list. <!-- test_env_credentials.py::test_other_names_get_their_own_env_item_that_names_none_of_them -->
+- For `database_url`, I see that spelling in the finding and no `env` gap. <!-- test_env_credentials.py::test_credential_names_in_another_case_warn_by_the_name_as_written -->
+- With the scrub on, I see that it removes `anthropic_api_key` only when recognized. <!-- test_env_credentials.py::test_the_scrub_classifies_names_and_its_switch_by_exact_spelling -->
+- A lowercase `claude_code_subprocess_env_scrub` switch gives me no indication that the scrub is on. <!-- test_env_credentials.py::test_the_scrub_classifies_names_and_its_switch_by_exact_spelling -->
 - I put `DATABASE_URL` in `env` and scan a Codex config, and both environment findings say a user reported the dropped production tables. <!-- test_env_credentials.py::test_both_database_incident_sentences_say_a_user_reported_them -->
-- Markdown, JSON and SARIF identify the credentials that Claude can expose by reading the settings file, including with the scrub on. <!-- test_env_credentials.py::test_env_storage_warning_and_advice_in_shareable_reports -->
-- Markdown, JSON and SARIF withhold those credential values. <!-- test_env_credentials.py::test_env_storage_warning_and_advice_in_shareable_reports -->
+- Even with the scrub on, Markdown, JSON and SARIF name the credentials Claude can expose by reading the settings file and withhold their values. <!-- test_env_credentials.py::test_env_storage_warning_and_advice_in_shareable_reports -->
 - Removing the keys as advised clears the warning on rescan and leaves no helper finding. <!-- test_env_credentials.py::test_env_storage_warning_and_advice_in_shareable_reports -->
 - If Claude Code may ignore the file, the finding still warns about stored credentials and makes command inheritance conditional on the file loading. <!-- test_env_credentials.py::test_env_storage_warning_survives_when_command_inheritance_is_uncertain -->
 
@@ -1496,22 +1487,19 @@ Tests: [test_approvals.py](../tests/see_where_commands_reach_credentials/test_ap
 ### Claude Code commands that can read or change files outside the sandbox
 Tests: [test_claude_unsandboxed_reads.py](../tests/see_where_commands_reach_credentials/test_claude_unsandboxed_reads.py)
 
-- A shell-built path, such as `cat .en?`, can get past my `Read` deny rules. <!-- test_claude_unsandboxed_reads.py::test_each_selected_file_supplies_its_own_credential_read_evidence -->
+- I see how a shell-built path like `cat .en?` can evade a selected file’s `Read` denies, whose text stays out of Markdown, JSON and SARIF. <!-- test_claude_unsandboxed_reads.py::test_each_selected_file_supplies_its_own_credential_read_evidence -->
 - Auto mode commands without the sandbox can read `~/.ssh`, `~/.aws` and `.env` files. <!-- test_claude_unsandboxed_reads.py::test_auto_mode_with_the_sandbox_off_says_commands_can_read_credentials_and_names_the_fix -->
 - When several findings share mode and sandbox conditions, the Markdown report states them once. <!-- test_claude_unsandboxed_reads.py::test_selected_reports_state_shared_mode_and_sandbox_conditions_once -->
 - Commands outside the sandbox can also delete or change any file my account can. <!-- test_claude_unsandboxed_reads.py::test_commands_outside_the_sandbox_can_delete_or_change_files_anywhere_my_account_can -->
 - User mode `default`, a project's `bypassPermissions`, or denying all `Bash` gives no credential-read finding. <!-- test_claude_unsandboxed_reads.py::test_a_user_mode_a_project_bypass_or_a_whole_bash_deny_gives_no_finding -->
 - Turning the sandbox on with `sandbox.allowUnsandboxedCommands` set to `false` clears the credential-read finding. <!-- test_claude_unsandboxed_reads.py::test_only_a_sandbox_that_is_on_with_the_retry_off_clears_the_finding -->
-- When the project sets `sandbox.allowUnsandboxedCommands` to `true` against my `false`, the finding stays. <!-- test_claude_unsandboxed_reads.py::test_a_project_retry_that_older_versions_let_win_keeps_the_finding_for_those_versions -->
-- A selected file's `Read` deny rules never appear in Markdown, JSON or SARIF. <!-- test_claude_unsandboxed_reads.py::test_each_selected_file_supplies_its_own_credential_read_evidence -->
+- If the project sets `sandbox.allowUnsandboxedCommands` to `true` against my `false`, I still get the finding, with a note that my setting wins from 2.1.285. <!-- test_claude_unsandboxed_reads.py::test_a_project_retry_that_older_versions_let_win_keeps_the_finding_for_those_versions -->
 - My user settings' `Read` deny rules never appear in Markdown, JSON or SARIF. <!-- test_claude_unsandboxed_reads.py::test_no_output_format_shows_configured_rule_text -->
 - The `unsandboxed_reads` docs say the rule covers writes and list the delete incidents. <!-- test_claude_unsandboxed_reads.py::test_the_rule_docs_list_the_delete_incidents_and_pin_where_the_sandbox_limits_writes -->
-- When I scan on native Windows, the finding says to run Claude Code in WSL2 for the sandbox, in Markdown, JSON and SARIF. <!-- test_claude_unsandboxed_reads.py::test_on_native_windows_the_finding_says_the_sandbox_needs_wsl2_in_every_format -->
-- When I scan on native Windows, the finding says `sandbox.failIfUnavailable` set to `true` stops Claude Code from starting. <!-- test_claude_unsandboxed_reads.py::test_on_native_windows_the_finding_says_the_sandbox_needs_wsl2_in_every_format -->
-- When I scan on native Windows, the finding's advice starts with "In WSL2," in JSON. <!-- test_claude_unsandboxed_reads.py::test_on_native_windows_the_finding_says_the_sandbox_needs_wsl2_in_every_format -->
-- When I scan on native Windows, the finding's WSL2 note has no links to Claude Code's docs. <!-- test_claude_unsandboxed_reads.py::test_on_native_windows_the_finding_says_the_sandbox_needs_wsl2_in_every_format -->
-- In the credential-read finding on macOS or Linux, I see WSL2 once in the Markdown advice and never in JSON or SARIF. <!-- test_claude_unsandboxed_reads.py::test_on_macos_and_linux_only_markdown_advice_mentions_wsl2 -->
-- When I scan on macOS or Linux, the advice names `sandbox.enabled`, `denyRead`, `allowUnsandboxedCommands` and `failIfUnavailable`. <!-- test_claude_unsandboxed_reads.py::test_on_macos_and_linux_only_markdown_advice_mentions_wsl2 -->
+- On native Windows, Markdown, JSON and SARIF tell me to run Claude Code in WSL2 for sandboxing and warn that `sandbox.failIfUnavailable = true` blocks native startup. <!-- test_claude_unsandboxed_reads.py::test_on_native_windows_the_finding_says_the_sandbox_needs_wsl2_in_every_format -->
+- The WSL2 note omits Claude Code docs links, and JSON advice starts with “In WSL2,” followed by the sandbox setting. <!-- test_claude_unsandboxed_reads.py::test_on_native_windows_the_finding_says_the_sandbox_needs_wsl2_in_every_format -->
+- On macOS and Linux I see WSL2 once in Markdown advice and nowhere in JSON or SARIF. <!-- test_claude_unsandboxed_reads.py::test_on_macos_and_linux_only_markdown_advice_mentions_wsl2 -->
+- The fix names `sandbox.enabled`, `denyRead`, `allowUnsandboxedCommands` and `failIfUnavailable`. <!-- test_claude_unsandboxed_reads.py::test_on_macos_and_linux_only_markdown_advice_mentions_wsl2 -->
 
 ### Which Claude Code permission modes get the credential-read finding
 Tests: [test_claude_unsandboxed_reads.py](../tests/see_where_commands_reach_credentials/test_claude_unsandboxed_reads.py)
@@ -1521,19 +1509,17 @@ Tests: [test_claude_unsandboxed_reads.py](../tests/see_where_commands_reach_cred
 - Without a user mode, project mode `plan` warns that VS Code sessions start in auto. <!-- test_claude_unsandboxed_reads.py::test_another_project_mode_without_a_user_mode_names_vs_code_sessions -->
 - `bypassPermissions` mode gets this finding beside the bypass finding. <!-- test_claude_unsandboxed_reads.py::test_bypass_mode_gets_the_finding_beside_the_bypass_finding -->
 - With one `auto` file and one `bypassPermissions` file selected, each keeps its own findings. <!-- test_claude_unsandboxed_reads.py::test_selected_explicit_modes_keep_their_findings -->
-- Where the report describes the built-in auto starting mode, I see it once in discovery and once for each file I select with `--config`, including which sessions start in `default`, in setup for an omitted setting, under Not checked for a missing file, or in the finding that explains the mode. <!-- test_claude_unsandboxed_reads.py::test_the_starting_mode_is_stated_once_where_the_finding_relies_on_the_built_in_auto_mode -->
+- I see the built-in auto mode and its `default` exceptions once in discovery or once per selected `--config` file, in setup for an omitted mode, under Not checked for a missing file or in the relevant finding. <!-- test_claude_unsandboxed_reads.py::test_the_starting_mode_is_stated_once_where_the_finding_relies_on_the_built_in_auto_mode -->
 - When discovery reads a user settings file that omits `permissions.defaultMode`, SARIF states the built-in starting mode and its exceptions once in a notification. <!-- test_claude_unsandboxed_reads.py::test_discovery_states_the_built_in_starting_mode_once_in_sarif -->
 - With or without an empty user file, I still see three conditional findings. <!-- test_claude_unsandboxed_reads.py::test_restating_the_starting_mode_keeps_counts_and_exit_status -->
 
 ### Selected Claude Code settings files without a permission mode
 Tests: [test_claude_unsandboxed_reads.py](../tests/see_where_commands_reach_credentials/test_claude_unsandboxed_reads.py)
 
-- The finding links to the sandbox step that tells me to turn on `sandbox.enabled`. <!-- test_claude_unsandboxed_reads.py::test_a_selected_file_without_a_mode_explains_its_credential_read_risk -->
-- The finding's Check says which sessions can start in auto mode. <!-- test_claude_unsandboxed_reads.py::test_a_selected_file_without_a_mode_explains_its_credential_read_risk -->
-- A setup note says this file can't establish my starting mode. <!-- test_claude_unsandboxed_reads.py::test_a_selected_file_without_a_mode_explains_its_credential_read_risk -->
-- When I select a Claude Code file without a mode, SARIF says once in a note that this file can't establish my starting mode. <!-- test_claude_unsandboxed_reads.py::test_a_selected_file_without_a_mode_explains_the_starting_mode_limit_in_sarif -->
-- Markdown, JSON and SARIF all say auto mode Bash commands can read my credential files. <!-- test_claude_unsandboxed_reads.py::test_each_selected_file_supplies_its_own_credential_read_evidence -->
-- With two files selected, the credential-read finding names the file that warrants it. <!-- test_claude_unsandboxed_reads.py::test_each_selected_file_supplies_its_own_credential_read_evidence -->
+- I can follow the finding to the step that turns on `sandbox.enabled`. <!-- test_claude_unsandboxed_reads.py::test_a_selected_file_without_a_mode_explains_its_credential_read_risk -->
+- Setup says the file can’t establish my starting mode, and the finding’s Check tells me which sessions can start in auto. <!-- test_claude_unsandboxed_reads.py::test_a_selected_file_without_a_mode_explains_its_credential_read_risk -->
+- In SARIF I see one note per selected file saying it cannot establish my starting mode. <!-- test_claude_unsandboxed_reads.py::test_a_selected_file_without_a_mode_explains_the_starting_mode_limit_in_sarif -->
+- When I select two files, Markdown, JSON and SARIF name the file behind the warning that auto mode Bash commands can read my credential files. <!-- test_claude_unsandboxed_reads.py::test_each_selected_file_supplies_its_own_credential_read_evidence -->
 
 ### Claude Code settings that leave the mode or sandbox uncertain
 Tests: [test_claude_unsandboxed_reads.py](../tests/see_where_commands_reach_credentials/test_claude_unsandboxed_reads.py)
@@ -1548,8 +1534,7 @@ Tests: [test_keep_or_change.py](../tests/see_where_commands_reach_credentials/te
 - Disabling a server leaves the finding for my notification that starts the same program. <!-- test_keep_or_change.py::test_disabling_the_server_leaves_a_notification_that_starts_the_same_program -->
 - A server with `environment_id` set tells me to find which machine runs it. <!-- test_keep_or_change.py::test_a_server_in_an_unknown_environment_directs_the_check_to_its_actual_host -->
 - The advice says removing `http_headers_helper` keeps the server enabled, but it may stop authenticating. <!-- test_keep_or_change.py::test_http_header_helper_advice_distinguishes_authentication_from_disabling_tools -->
-- I see when my header helper requests extra host variables, with their names withheld. <!-- test_keep_or_change.py::test_header_helper_requests_host_variables_and_both_keys_are_removed_together -->
-- To stop that helper, I'm told to remove both the command and its nonempty variable list. <!-- test_keep_or_change.py::test_header_helper_requests_host_variables_and_both_keys_are_removed_together -->
+- I see when a header helper requests extra host variables (names withheld) and how to remove both the command and its nonempty variable list. <!-- test_keep_or_change.py::test_header_helper_requests_host_variables_and_both_keys_are_removed_together -->
 - Findings say whether a helper's path is inside the Codex app bundle, without showing it. <!-- test_keep_or_change.py::test_helper_location_does_not_identify_its_purpose_or_publisher -->
 - Turning off one of two helpers clears only that helper's findings. <!-- test_keep_or_change.py::test_removing_the_notification_or_disabling_the_server_affects_only_that_helper -->
 - The bearer token finding notes that moving it doesn't revoke it or erase earlier copies. <!-- test_keep_or_change.py::test_moving_a_bearer_token_protects_future_copies_without_revoking_it -->
