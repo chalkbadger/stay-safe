@@ -55,6 +55,7 @@ class CodexForwardingTests(ConfigCase, ReportRuns):
                 ("requires_openai_auth = false\n", "", True),
                 (AUTH, OTHER, True),
                 (AUTH, 'delivery = {kind="cookie", name="private-cookie"}\n', True),
+                (AUTH, 'delivery = {kind="cookie", name="Authorization"}\n', True),
                 (AUTH, 'delivery = {kind="header", name="Authorization", scheme="Basic"}\n', True),
             ):
                 with self.subTest(source=source, auth=auth, delivery=delivery):

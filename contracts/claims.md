@@ -1280,6 +1280,7 @@ Tests: [test_codex_forwarding.py](../tests/understand_inspection_limits/test_cod
 - When I select project and profile files together, I see each forwarding gap tied to its own file. <!-- test_codex_forwarding.py::test_selected_project_and_profile_keep_dotted_and_subtable_routes_separate -->
 - When I scan both agents, I see my home file's forwarding request once in the Codex gaps. <!-- test_codex_forwarding.py::test_discovery_puts_one_route_in_the_combined_codex_gaps -->
 - When my provider name is withheld, I can locate its forwarding request by table position. <!-- test_codex_forwarding.py::test_private_provider_uses_a_position_and_gateway_delivery_alone_keeps_only_the_endpoint -->
+- When my gateway uses its own header without forwarding, I see the model endpoint finding without a forwarding gap. <!-- test_codex_forwarding.py::test_private_provider_uses_a_position_and_gateway_delivery_alone_keeps_only_the_endpoint -->
 
 ### How much of a Codex file the report interpreted
 Tests: [test_counts.py](../tests/understand_inspection_limits/test_counts.py)
