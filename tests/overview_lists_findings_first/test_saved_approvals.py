@@ -31,9 +31,9 @@ class SavedApprovals(OverviewCase):
                 abilities, changes = opening.split("What to change", 1)
                 self.assertIn("What Claude can do without asking you", abilities)
                 self.assertIn("6 saved approvals in settings-1. 2 cover every use of a program (curl and python). "
-                              "2 cover every Bash command. 1 narrower rule (git). 1 unclear scope.", abilities)
+                              "2 cover every Bash command. 1 narrower rule. 1 unclear scope.", abilities)
                 self.assertIn("2 saved approvals in settings-2. 1 covers every use of a program (make). "
-                              "1 narrower rule (npm).", abilities)
+                              "1 narrower rule.", abilities)
                 blocks = re.split(r"Claude Code finding (\d+)", details.split("Claude Code not checked", 1)[0])
                 self.assertEqual(blocks[1::2], ["1", "2", "3", "4"])
                 for number, (source, positions) in enumerate(((1, [1, 2, 4, 5, 6, 7]), (1, [3]), (1, [8]), (2, [1, 2])), 1):
@@ -84,3 +84,34 @@ class SavedApprovals(OverviewCase):
         results = json.loads(render(report, "sarif"))["runs"][0]["results"]
         self.assertEqual([row["locations"][0]["logicalLocations"][0]["fullyQualifiedName"]
                           for row in results if row["ruleId"] == "saved_approval"], expected)
+
+    # Why: #1704
+    def test_unclassified_patterns_do_not_count_as_narrower_commands(self):
+        for program, broad, other in (("git", "git *", "git*"), ("curl", "curl:*", ":*"),
+                                      ("git", "git *", "* *"), ("git", "git *", "*:*"),
+                                      ("curl", "curl:*", "curl*")):
+            with self.subTest(pattern=other):
+                path = self.config(settings(f"Bash({broad})", f"Bash({other})"), "settings.json")
+                markdown = render(claude_report.inspect([path]))
+                opening = section(markdown, "What Claude can do without asking you")
+                self.assertIn(f"2 saved approvals. 1 covers every use of a program (`{program}`). "
+                              "1 unclear scope.](#claude-code-finding-1)", opening)
+                self.assertNotIn("narrower", opening)
+                self.assertIn("Matching Bash commands can skip prompts when allow rule 2 applies.", markdown)
+
+    # Why: #1704
+    def test_many_rules_add_counts_but_only_known_broad_program_names_to_the_opening(self):
+        rules = ["Bash(curl:*)", "Bash(curl *)", "Bash(python *)"]
+        for index in range(30):
+            rules.extend([f"Bash(private-{index} *)", f"Bash(git status {index})", f"Bash(make build-{index})"])
+        path = self.config(settings(*rules), "settings.json")
+        markdown = render(claude_report.inspect([path]))
+        opening = section(markdown, "What Claude can do without asking you")
+        self.assertEqual([line for line in opening.splitlines() if line.startswith("1. ")], [
+            "1. [93 saved approvals. 33 cover every use of a program (including `curl` and `python`). "
+            "60 narrower rules.](#claude-code-finding-1)"])
+        self.assertNotIn("private-", markdown)
+        details = section(markdown, "Claude Code findings")
+        self.assertEqual(re.findall(r"setting `settings-1:permissions.allow\.(\d+)`", details),
+                         [str(number) for number in range(1, 94)])
+        self.assertEqual(details.count("*What to do:*"), 93)
