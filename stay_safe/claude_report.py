@@ -1118,7 +1118,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             "_sandbox_on_source": sandbox_on_source,
             "_sandbox_reads": sandbox_reads,
             "_settings_that_may_not_load": sorted(settings_that_may_not_load),
-            "_configured_blocks": [entry["id"] for entry in entries if (start := entry["facts"].get("literal_start"))
+            "_configured_blocks": [entry["id"] for entry in entries if entry["kind"] == "MCP server"
+                                   and (start := entry["facts"].get("literal_start"))
                                    and tuple(start["serverCommand"]) in blocked_commands],
             "_blockable": claude.blockable_servers(entries, coverage, private_starts),
             "_duplicate_mcp_notes": duplicate_mcp_notes(definitions),
