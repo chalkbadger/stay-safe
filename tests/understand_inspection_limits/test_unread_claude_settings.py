@@ -1,10 +1,18 @@
 import json
 import os
+import re
 import shutil
 import subprocess
+import sys
 import unittest
+import venv
+import zipfile
+from pathlib import Path
+from unittest.mock import patch
 
-from tests.support import ConfigCase, agent_home, closing_line, run_home, hang_guard
+from stay_safe import claude_report
+from tests.runs_without_a_coding_agent.test_package import build_wheel
+from tests.support import ConfigCase, REPORT, agent_home, closing_line, copy_checkout, fixture_pythonpath, hang_guard, run_home
 
 
 @unittest.skipIf(os.name == "nt", "repository local settings use the starting folder on Windows")
@@ -75,3 +83,99 @@ class UnreadClaudeSettingsTests(ConfigCase):
         self.assertEqual(sum("docs/usage.md#check-git-status-for-local-settings" in line
                              for line in scope), 1)
         self.assertIn("--agent claude --config .claude/settings.local.json", markdown)
+
+
+class SavedApprovalTests(ConfigCase):
+    # Why: #1703
+    def test_unchecked_approvals_and_command_precede_the_count(self):
+        home = agent_home(self.root)
+        project = self.root / "project"
+        local = project / ".claude/settings.local.json"
+        local.parent.mkdir(parents=True)
+        local.write_text('{"permissions":{"allow":["Bash(curl:*)"]}}', encoding="utf-8")
+        scanner = copy_checkout(self.root / "scanner folder")
+        script = """
+import sys
+from stay_safe.cli import main
+from unittest.mock import patch
+
+def guard(event, args):
+    if event == "open" and str(args[0]).endswith("settings.local.json"):
+        raise AssertionError("opened private settings")
+
+sys.addaudithook(guard)
+with patch.object(sys.stdout, "isatty", return_value=True):
+    raise SystemExit(main(sys.argv[1:]))
+"""
+        for case in ("local only", "assessed", "combined"):
+            if case == "assessed":
+                agent_home(self.root, claude='{"permissions":{"defaultMode":"default"}}')
+            if case == "combined":
+                agent_home(self.root, codex="")
+            for args in ((), ("--format", "markdown"), ("--save",)):
+                with self.subTest(case=case, args=args):
+                    run = subprocess.run([sys.executable, "-B", "-c", script, *args], cwd=project,
+                                         env={"HOME": str(home), "PYTHONPATH": fixture_pythonpath(scanner)},
+                                         text=True, capture_output=True, timeout=hang_guard())
+                    self.assertEqual(run.returncode, 2, run.stderr)
+                    output = (scanner / REPORT).read_text(encoding="utf-8") if args == ("--save",) else run.stdout
+                    opening, count, _ = output.partition("thing not checked" if case == "local only" else " finding")
+                    self.assertTrue(count)
+                    self.assertIn("saved approvals", opening)
+                    self.assertIn("starting folder", opening)
+                    self.assertIn("didn't check", opening)
+                    command = "--agent claude --config .claude/settings.local.json"
+                    self.assertIn(command, opening)
+                    self.assertEqual(output.count(command), 1)
+                    self.assertNotIn("curl", output)
+
+    # Why: #1703
+    def test_copying_the_command_reports_the_approval_in_a_separate_scan(self):
+        home = agent_home(self.root)
+        project = self.root / "project"
+        local = project / ".claude/settings.local.json"
+        local.parent.mkdir(parents=True)
+        self.assertNotIn("saved approvals", run_home(home, "--agent", "claude", cwd=project).stdout)
+        local.write_text('{"permissions":{"allow":["Bash(curl:*)"]}}', encoding="utf-8")
+        source = run_home(home, cwd=project).stdout
+        environment = home / "stay safe's"
+        venv.EnvBuilder().create(environment)
+        python = environment / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+        packages = subprocess.check_output([str(python), "-I", "-c", "import sysconfig; print(sysconfig.get_path('purelib'))"],
+                                           text=True, timeout=hang_guard()).strip()
+        with zipfile.ZipFile(build_wheel(self, self.root)) as wheel:
+            wheel.extractall(packages)
+        env = {"HOME": str(home), "PATH": os.pathsep.join((os.path.dirname(sys.executable), os.defpath))}
+        shell = ["sh", "-c"]
+        if os.name == "nt":
+            env["SystemRoot"] = os.environ["SystemRoot"]
+            shell = [shutil.which("powershell"), "-NoProfile", "-Command"]
+        (project / "stay_safe.py").write_text("raise AssertionError('project import')", encoding="utf-8")
+        installed = subprocess.run([str(python), "-I", "-B", "-m", "stay_safe"], cwd=project, env=env,
+                                   capture_output=True, text=True, timeout=hang_guard())
+        self.assertEqual(installed.returncode, 2, installed.stderr)
+        for kind, output in (("checkout", source), ("installed", installed.stdout)):
+            with self.subTest(kind=kind):
+                commands = re.findall(r"^`([^`]+ --agent claude --config \.claude/settings\.local\.json)`$", output, re.M)
+                self.assertEqual(len(commands), 1)
+                command, = commands
+                self.assertIn(" -I -B ", command)
+                if kind == "installed":
+                    self.assertIn(" -m stay_safe ", command)
+                    if os.name != "nt":
+                        self.assertIn('"$HOME"/', command)
+                result = subprocess.run([*shell, command], cwd=project, env=env,
+                                        capture_output=True, text=True, timeout=hang_guard())
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("when a command starts with `curl`", result.stdout)
+                self.assertNotIn("saved approvals", result.stdout)
+
+    # Why: #1703
+    def test_powershell_launches_the_quoted_interpreter_and_source_directory(self):
+        flags = "--agent claude --config .claude/settings.local.json"
+        with patch.object(sys, "platform", "win32"), patch.object(sys, "executable", "C:/Sam's Tools/python.exe"), \
+                patch.object(claude_report, "ROOT", Path("C:/Sam's Tools")):
+            for installed, target in ((True, "-m stay_safe"), (False, "'C:/Sam''s Tools/stay_safe'")):
+                with self.subTest(installed=installed), patch.object(claude_report, "INSTALLED", installed):
+                    opening = claude_report.local_copy_opening([claude_report.PROJECT_LOCAL_GAP], flags)
+                    self.assertIn(f"`& 'C:/Sam''s Tools/python.exe' -I -B {target} {flags}`", opening.replace("\\", "/"))

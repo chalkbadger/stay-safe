@@ -3,7 +3,7 @@ import re
 import sys
 from pathlib import Path, PureWindowsPath
 
-from .provenance import Inventory
+from .save import quote_path
 from . import chalkbadger_data, claude, claude_launcher, claude_skills, claude_startup, mcp_advisories, mcp_read_only, mcp_read_only_warnings
 from .claude import (
     AUTO_ELIGIBLE, DOTTED, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, BUILT_IN_MCP, COLON_TEXT, CREDENTIAL_NOTE, DISABLE_AUTO_GAP,
@@ -21,7 +21,7 @@ from .project_launches import (
 )
 from .launcher_guard import LOCAL_SETUP
 from .provenance import (
-    fingerprints, GAP, identify, MCP_READ_ONLY_CATALOG, read_catalog, REPOSITORY, source_link,
+    fingerprints, GAP, identify, INSTALLED, Inventory, MCP_READ_ONLY_CATALOG, read_catalog, REPOSITORY, ROOT, source_link,
 )
 from .rules import (
     ALLOWED_DOMAINS, BRANCH_INCIDENT, BROAD_WRITES, cite, CLAUDE_RELEASE_ADVISORY, CLAUDE_STARTUP, CREDENTIALS, DELETES, evaluate,
@@ -40,7 +40,7 @@ from .claude_report_connections import (
 from .claude_report_context import (
     CHOOSE_MODE, DEFAULT_USER_SETTINGS_LOCATION, from_mcp_file, HARNESS, LOCAL_COPY_GAPS, LOCAL_GAPS,
     LOCAL_LOCATION_GAP, MISSING_FILE_KNOWN, MODE_OMITTED, PROJECT_FOLDER_GAP, PROJECT_LOCAL_GAP, ROOT_LOCAL_GAPS,
-    series, SKIPPED_LOCAL_HOOK_NOTE,
+    LOCAL_HOOK_COMMAND, series, SKIPPED_LOCAL_HOOK_NOTE, STARTING_FOLDER,
 )
 from .claude_report_finding_text import (
     blocked_allowance, blocked_elsewhere, COLON_EDIT, COMMAND_MESSAGES, competing_rule_note, DATABASE_INSTRUCTION,
@@ -187,6 +187,31 @@ def managed_sources(inputs, documents, windows, opened):
             inputs.skipped(label, "Only file metadata was checked.")
         else:
             inputs.add(label)
+
+
+def powershell_path(path):
+    return "'" + re.sub("['‘’‚‛]", lambda match: match[0] * 2, path) + "'"
+
+
+def local_copy_opening(gaps, command):
+    places = [STARTING_FOLDER] if PROJECT_LOCAL_GAP in gaps else []
+    places.extend(place for place, gap in ROOT_LOCAL_GAPS.items() if gap in gaps)
+    folder = series(places, " and the ")
+    notice = (f"Stay-safe didn't check `.claude/settings.local.json` in the {folder}. "
+              "Claude Code can store your saved approvals there.")
+    path = sys.executable if INSTALLED else str(ROOT / "stay_safe")
+    windows = sys.platform == "win32"
+    if not path.isprintable() or "`" in path or windows and (not sys.executable.isprintable() or "`" in sys.executable):
+        return f"{notice} Rerun your scan with `{command}`.\n\n"
+    if windows:
+        target = "-m stay_safe" if INSTALLED else powershell_path(path)
+        launcher = f"& {powershell_path(sys.executable)} -I -B {target}"
+    else:
+        home = os.environ.get("HOME", "").rstrip("/")
+        quoted = '"$HOME"/' + quote_path(path[len(home) + 1:]) if home and path.startswith(home + "/") else quote_path(path)
+        launcher = f"{quoted} -I -B -m stay_safe" if INSTALLED else f"python3 -I -B {quoted}"
+    action = "Run this in each folder" if len(places) > 1 else "Run this in that folder"
+    return f"{notice} {action}:\n\n`{launcher} {command}`\n\n"
 
 
 def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=None, cloud=False,
@@ -993,14 +1018,15 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         scan = "To inspect a copy, run stay-safe from its named folder with {}."
         markdown_link = f"[{label}]({url})."
         local_copy_advice = {
-            "markdown": f"{scan.format(inline_command)} {markdown_link}",
+            "opening": local_copy_opening(gaps, command),
+            "link": markdown_link,
             "text": f"{scan.format(command)} {label}: {url}",
         }
         if has_local:
             report_scope.append("To inspect a copy, including its auto memory settings, run stay-safe from its named "
                                 f"folder and select the file with {inline_command}. {markdown_link}")
         else:
-            report_scope.append(local_copy_advice["markdown"])
+            report_scope.append(f"{scan.format(inline_command)} {markdown_link}")
     if discovered and not cloud and (
         background_bypass := background_bypass_risk(by_id, source_scopes, user_settings_location, documents, gaps,
                                                    settings_that_may_not_load=settings_that_may_not_load)
@@ -1225,6 +1251,8 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
                  f"{count(finding_count, 'finding', 'findings')}, {count(not_checked, 'thing', 'things')} not checked.", ""]
     else:
         lines = [f"# {HARNESS}: not assessed.", ""]
+    if summary is None and (advice := report.get("_local_copy_advice")):
+        lines[2:2] = advice["opening"].splitlines()
     after_counts = len(lines)
     windows = sys.platform == "win32" and all(risk["rule"] != "unsandboxed_reads" for risk in risks)
     sandbox_off = report.get("_sandbox_off", [])
@@ -1355,6 +1383,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
                     label = f" File: `{files.get(dependency, dependency)}`." if multiple_settings else ""
                     lead += f"\n\n**{SETTINGS_MAY_NOT_LOAD}**{label}"
             remaining = state_note.removeprefix(SETTINGS_MAY_NOT_LOAD).strip() if risk.get("_uncertain_settings") else state_note
+            remaining = remaining.removesuffix(LOCAL_HOOK_COMMAND)
             if remaining:
                 lead += f"\n\n**{remaining}**"
         if risk["rule"] == PROJECT_LAUNCH.id:
@@ -1424,7 +1453,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
                 label = ("Network access and connected tools" if any(
                     other["rule"] in ("network_access", ALLOWED_DOMAINS.id) for other in risks) else "Connected tools")
             overview += [f"**{label}**", ""]
-        status = risk.get("state_note", "")
+        status = risk.get("state_note", "").removesuffix(LOCAL_HOOK_COMMAND)
         if risk.get("_uncertain_settings"):
             status = status.removeprefix(SETTINGS_MAY_NOT_LOAD).lstrip()
         status = f" {status}" if status else ""
@@ -1476,7 +1505,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
         lines += [NOT_CHECKED, ""]
         lines += ["\n\n---\n\n".join(gap_details), ""]
         if advice := report.get("_local_copy_advice"):
-            lines += [advice["markdown"], ""]
+            lines += [advice["link"], ""]
     elif not script_scope:
         lines += ["stay-safe checked every Claude Code setting it supports in the files it read.", ""]
     if script_scope:
