@@ -237,7 +237,7 @@ Tests: [test_terminal.py](../tests/overview_lists_findings_first/test_terminal.p
 - By default, I see plain text and full source URLs in the terminal. <!-- test_terminal.py::test_terminal_default_is_plain_with_links_and_private_values_withheld -->
 - In Markdown, I see each finding once in fixed group order, linked to numbered details for its setting and file. <!-- test_overview.py::test_every_finding_appears_once_in_policy_order_with_matching_details -->
 - I see a count for the network access, credentials and connected tools group. <!-- test_overview.py::test_network_credentials_and_tools_group_uses_topic_and_count -->
-- In Markdown, I see the system policy access check named and its warning counted as a finding. <!-- test_overview.py::test_system_policy_access_overview_counts_findings_and_names_access_check -->
+- With a system policy access warning, the Markdown overview describes the access check and counts it as a finding. <!-- test_overview.py::test_system_policy_access_overview_counts_findings_and_names_access_check -->
 - With no findings, I still see a reminder that scans can miss risks and the reason for a skipped setting under "Not checked". <!-- test_overview.py::test_no_findings_does_not_imply_safety_or_hide_incomplete_checks -->
 
 ### Links from the overview to finding details
@@ -291,7 +291,7 @@ Tests: [test_overview.py](../tests/overview_lists_findings_first/test_overview.p
 - Selecting two bypass files, I see a separate Markdown mode sentence with each file's own dependent findings. <!-- test_claude_opening.py::test_two_bypass_files_list_only_their_own_mode_findings -->
 - In the cloud overview, I can tell the three project commands apart by setting name. <!-- test_overview.py::test_claude_command_titles_name_the_source_and_trigger -->
 - I see the command source in credential helper, file suggestion and status line titles. <!-- test_overview.py::test_claude_command_titles_name_the_source_and_trigger -->
-- In the hook title, I count only hooks that can change or approve a matching tool call. <!-- test_terminal.py::test_command_hook_overviews_count_only_hooks_that_can_decide -->
+- The hook title counts only hooks that can change or approve a matching tool call. <!-- test_terminal.py::test_command_hook_overviews_count_only_hooks_that_can_decide -->
 - For Bash allow rules, I see the program in the opening or the rule number if the program is withheld. <!-- test_claude_opening.py::test_bash_allow_lines_use_reported_programs_or_the_withheld_rule_number -->
 - Comparing two WebFetch snapshots, I see each link identify its snapshot. <!-- test_claude_snapshot_labels.py::test_this_file_titles_name_their_snapshots_even_when_distinct -->
 - When discovery reads user and project settings, I see the project path after the WebFetch link. <!-- test_claude_snapshot_labels.py::test_discovery_uses_the_project_path_and_leaves_out_the_setup_pointer -->
