@@ -195,7 +195,7 @@ def path_steps(candidates, active, blocks):
     return entries, open_steps, covered, blanket
 
 
-def sharing(candidates, active, blocks):
+def sharing(candidates, active, blocks, wildcard):
     path = path_steps(candidates, active, blocks)
     if not path:
         return None
@@ -204,7 +204,7 @@ def sharing(candidates, active, blocks):
     direct = [name for name in SHARED if name in open_steps]
     api = any(web_command(rule) == "gh api" for _, rule in active)
     members = list(active)
-    notes = []
+    notes = [] if blanket or wildcard else [f"`{risk['entry']}`" for risk, _ in active[1:]]
     for risk, rule, names in entries:
         if risk and (risk, rule) not in members:
             members.append((risk, rule))
@@ -291,7 +291,8 @@ def promote(risks, readers, scopes, resolution, discovered, hosted):
     for source, candidates in groups.items():
         layers, _, blocks, web, condition, enabled = context(readers, scopes, resolution, hosted, source)
         active = [(risk, rule) for risk, rule in candidates if rule in web]
-        path = sharing(candidates, active, blocks)
+        wildcard = any(rule not in SHELL and rule not in FETCH for _, rule in active)
+        path = sharing(candidates, active, blocks, wildcard)
         if not active and not path:
             continue
         rules = list(dict.fromkeys(rule for _, rule in active))
@@ -300,7 +301,7 @@ def promote(risks, readers, scopes, resolution, discovered, hosted):
         classify = any(table(data.get("autoMode")).get("classifyAllShell") is True
                        for scope, data in layers if scope != "project")
         if active:
-            title, explanation, action, setup, advice = message(active, path, hooks, classify, condition, enabled)
+            title, explanation, action, setup, advice = message(active, path, wildcard, hooks, classify, condition, enabled)
         else:
             title, explanation, action, setup, advice = NEAR, "", "", "", ""
         if path:
@@ -355,13 +356,13 @@ def promote(risks, readers, scopes, resolution, discovered, hosted):
     risks.sort(key=lambda risk: "_web_group" not in risk)
 
 
-def message(active, path, hooks, classify, condition, enabled):
+def message(active, path, wildcard, hooks, classify, condition, enabled):
     rules = [rule for _, rule in active]
     commands = [web_command(rule) for rule in rules]
     labels = []
     for (risk, rule), command in zip(active, commands):
         label = rule if rule in SHELL or rule in FETCH else f"{command} wildcard (arguments withheld)"
-        location = f" at `{risk['entry']}`" if path and "*" not in commands else ""
+        location = f" at `{risk['entry']}`" if path and wildcard and "*" not in commands else ""
         labels.append(f"`{label}`{location}")
     names = ", ".join(dict.fromkeys(labels))
     shell = any(commands)
@@ -378,16 +379,16 @@ def message(active, path, hooks, classify, condition, enabled):
         if condition:
             text += " " + condition
     elif condition:
-        text = f"With {names}, your settings allow commands to read outside text and send files without asking. {condition}"
+        scope = " to read outside text and send files" if wildcard else ""
+        text = f"With {names}, your settings allow commands{scope} without asking. {condition}"
     else:
         source = "GitHub text" if github_only else "pages"
         text = f"With {names} in effect, your settings allow Claude to read {source} and send files without asking."
-    wildcard = any(command not in (None, "*") for command in commands)
     if wildcard:
         text += " A trailing wildcard leaves additional arguments open."
     if FETCH[0] in rules:
         text += " You have a WebFetch allow rule for every web address."
-    if classify and wildcard:
+    if classify and any(command not in (None, "*") for command in commands):
         text += " Shell approvals apply outside auto mode."
     if hooks:
         text += " A hook might stop this. Stay Safe can't tell."
