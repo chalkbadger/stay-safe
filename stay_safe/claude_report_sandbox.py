@@ -583,7 +583,9 @@ def configured_sandbox_exceptions(discovered_files, sources_read, entries, gaps,
             settings = series([f"`{field}`" for field in names], " and ")
             locations = series([f"`{field}` in `{source}`" for source, field in matches], " and ")
             advice = (f"Remove patterns you don't need from {settings}." if rule == EXCLUDED_COMMANDS else
-                      f"Replace broad entries in {settings} with the specific directories the command needs.")
+                      f"Replace broad entries in {settings} with the specific directories the command needs. "
+                      "When you run Claude Code in an external sandbox, keep its `~/.claude.json` separate "
+                      "from the copy used by unsandboxed sessions.")
             source, field = matches[0]
             title = ("Commands matching `sandbox.excludedCommands` can run unsandboxed with your account's access."
                      if rule == EXCLUDED_COMMANDS else
