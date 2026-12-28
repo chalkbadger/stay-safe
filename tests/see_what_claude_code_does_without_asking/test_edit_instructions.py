@@ -203,6 +203,7 @@ class EditInstructions(InstructionCase):
         for text, path in (("Do not edit .swiftlint.yml.", ".swiftlint.yml"),
                            ("Never modify `./CI/Lint.yml`.", "CI/Lint.yml"),
                            ("Don't touch README.md.", "README.md"),
+                           ("Do not edit src/__init__.py.", "src/__init__.py"),
                            ("Avoid editing `config.json`.", "config.json")):
             with self.subTest(text=text):
                 self.write(".claude/AGENTS.md", text)
@@ -248,7 +249,8 @@ class EditInstructions(InstructionCase):
     def test_quoted_and_fenced_examples_stay_out_of_edit_findings(self):
         for example in ('"Never edit Tests/."', "‘Never edit Tests/.’", "> Do not edit Tests/ or lint.yml.",
                         "`Never edit Tests/`", "~~~md\nNever edit Tests/\n~~~", "```\nNever edit lint.yml.\n```",
-                        "“Never edit .swiftlint.yml.”", "Never edit the SwiftLint baseline."):
+                        "“Never edit .swiftlint.yml.”", "Never edit the SwiftLint baseline.",
+                        "Never edit *.yml.", "Never edit config.yml, unless approved."):
             with self.subTest(example=example):
                 self.write("CLAUDE.md", example)
                 self.assertEqual(self.found(self.scan()[0], RULE), [])
