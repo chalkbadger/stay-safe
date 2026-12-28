@@ -405,6 +405,9 @@ Tests: [tests/group_claude_report_changes/](../tests/group_claude_report_changes
 - A middle wildcard or leading-option prefix can cover option forms while leaving plain push and publish prompts in my block. `test_sharing_changes.py::test_middle_wildcards_and_option_prefixes_cover_only_option_forms`
 - The sandbox cost explains that a registry allowed for installs is reachable for publishing. `test_sharing_changes.py::test_auto_without_publish_grant_prompts_for_option_forms_and_explains_costs`
 - My block omits Git and npm prompts already covered by a matching ask or deny. `test_sharing_changes.py::test_existing_rules_cover_only_matching_prompts`
+- Adding the suggested GitHub MCP prompts closes the remaining direct writes on rescan. `test_sharing_changes.py::test_github_mcp_block_prompts_for_remaining_writes`
+- A selected bypass mode offers matching interactive sharing prompts where my rules leave them uncovered. `test_sharing_changes.py::test_bypass_offers_matching_interactive_prompts_and_rescans`
+- When a block enables the sandbox I see what can interrupt npm caching and Git staging. `test_sharing_changes.py::test_enabling_sandbox_names_cache_and_staging_costs`
 - For a configured GitHub MCP server I see how to ask for a write tool by name without assuming a live tool list. `test_sharing_changes.py::test_only_configured_github_server_supplies_a_write_tool_template`
 - After merging the proposed asks for push, merge and publish, I see the remaining script or install approval that could still allow a push. `test_sharing_changes.py::test_merged_block_leaves_only_script_or_package_access`
 - With push already covered, the block adds the publishing prompt and the sandbox advice names logins that remain readable. `test_sharing_changes.py::test_mixed_readers_share_one_change_and_name_the_remaining_command`
@@ -1663,6 +1666,8 @@ Tests: [tests/see_what_claude_code_does_without_asking/](../tests/see_what_claud
 ### Claude Code approvals that work together
 Tests: [test_sharing_steps.py](../tests/see_what_claude_code_does_without_asking/test_sharing_steps.py)
 
+- A recognized GitHub MCP write joins my sharing path once unless an ask or deny covers it. <!-- test_sharing_steps.py::test_github_writes_join_the_path_once_and_respect_blocks -->
+- When the scan cannot identify a possible MCP write, it asks me to check the missing step. <!-- test_sharing_steps.py::test_unverified_github_write_qualifies_the_missing_step -->
 - An ask or deny that covers a step breaks the path while a narrower push rule leaves broader access visible. <!-- test_sharing_steps.py::test_matching_rules_break_only_the_covered_steps -->
 - An unrestricted package install counts as a way in while a lockfile install does not. <!-- test_sharing_steps.py::test_matching_rules_break_only_the_covered_steps -->
 - I see when a direct sharing approval is the missing step. <!-- test_sharing_steps.py::test_matching_rules_break_only_the_covered_steps -->

@@ -102,7 +102,7 @@ class SharingPath(SharingCase):
                 self.assertNotIn(NEAR, text)
                 self.assertNotIn("approved_mcp_tools", text)
             for kind in ("ask", "deny"):
-                for block in (rule, server, server + "__*"):
+                for block in (rule, server, server + "__*", "mcp__*", "mcp__team_git__" + name[:3] + "*"):
                     blocked = settings("WebFetch", SCRIPT, rule, **{kind: [block]})
                     self.assertNotIn(SHARE, render(self.github(blocked, "team.git")))
 
@@ -115,8 +115,9 @@ class SharingPath(SharingCase):
             text = render(report)
             self.assertNotIn(SHARE, text)
             self.assertNotIn(NEAR, text)
-            self.assertIn("Check whether an MCP approval", text)
+            self.assertIn("Check whether MCP allows sharing", text)
         for name in ("get_file_contents", "issue_write", "add_issue_comment"):
             report = self.github(settings("WebFetch", SCRIPT, "mcp__github__" + name))
             self.assertNotIn(SHARE, render(report))
+            self.assertIn(NEAR, render(report))
         self.assertIn(NEAR, render(self.scan(settings("WebFetch", SCRIPT), settings(write))))

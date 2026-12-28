@@ -107,6 +107,9 @@ def grouped_changes(risks, source_scopes, sandbox_edit_source, remaining_asks, o
             option_note = ""
         if any(rule.startswith("Bash(npm ") for rule in rules):
             notes.append(claude.PUBLISH_NOTE)
+        if any(risk["rule"] == "commands_without_prompts" and risk["entry"] == f"{source}:permissions.defaultMode"
+               for risk in risks):
+            notes = ["Leave bypass mode first. These rules prompt for matching commands in interactive sessions."]
         edit["note"] = " ".join(notes)
     for edit in edits.values():
         edit["findings"].sort()
@@ -211,7 +214,9 @@ def paste_lines(changes, files, revision):
     sandbox = settings.get("sandbox", {})
     if any(key != "filesystem" for key in sandbox):
         costs.append("Sandboxing can stop tools or connections. Pushing and installing need allowed sites. "
-                     "Allowing a registry also lets Bash reach it for publishing, subject to other checks.")
+                     "Allowing a registry also lets Bash reach it for publishing, subject to other checks. "
+                     "Even with registry access, npm may need a writable cache. "
+                     "`git add -A` can fail when adding files by name works.")
     denies = permissions.get("deny", [])
     credentials = [name for name, rule in (("SSH", "Read(~/.ssh/**)"), ("AWS", "Read(~/.aws/**)")) if rule in denies]
     if credentials:
