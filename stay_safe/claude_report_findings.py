@@ -347,7 +347,9 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
         check = ("*Check:* Review `permissions.deny` and `sandbox` in your settings files, then scan again. "
                  "`.claude/settings.local.json`, `--settings` and managed settings can also hold settings stay-safe "
                  "doesn't read.")
-        if ENV_UNSURE in risk["explanation"]:
+        if "`sandbox.filesystem.disabled`" in risk["advice"] or "`sandbox.filesystem.allowRead`" in risk["advice"]:
+            change = "*Change it:* Check the file that sets the sandbox exception, including managed policy."
+        elif ENV_UNSURE in risk["explanation"]:
             change = "*Change it:* Edit a settings file only when your check finds a setting missing."
     elif rule in (INSTRUCTED_EDITS.id, INSTRUCTED_DELETES.id, INSTRUCTED_NETWORK.id):
         change = ("*Change it:* Make the change in `.claude/settings.json` to cover everyone who uses this project, or "
