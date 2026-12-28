@@ -125,6 +125,9 @@ class SettingsProposal:
                         self.include(source, "sandbox", name, value)
                 if edit["add_examples"]:
                     self.examples[source] = edit
+            elif (edit["setting"] == "permissions.deny" and claude.ENV_READ in edit["rules"]
+                  and scopes.get(source) == "project" and not claude.project_wildcard_limit()):
+                self.permissions(source, "deny", [claude.ENV_READ])
             elif edit["setting"] == "permissions.ask":
                 asks = [rule for rule in edit["rules"] if rule in GITHUB_ACTIONS]
                 self.permissions(source, "ask", asks)
@@ -191,13 +194,17 @@ def paste_lines(changes, files, revision):
             "$CLAUDE_CONFIG_DIR/settings.json": 'f="$CLAUDE_CONFIG_DIR/settings.json"',
             ".claude/settings.json": 'f="$PWD/.claude/settings.json"'}.get(files.get(source))
     prompt = "" if path else " Enter the original absolute path when it waits."
-    lines += [" ".join(costs), "", f"Back up {location} first (sh).{prompt} Stop on failure.", "",
+    if files.get(source) == ".claude/settings.json":
+        prompt = " Run this in the scanned project."
+    lines += [" ".join(costs), "", f"Back up {location} first (sh).{prompt} Stop on failure. Keep backups private.", "",
               "```sh", 'ss_backup=', f'{path or "IFS= read -r f"} &&',
-              'case "$f" in /*) [ -f "$f" ] && t=$(mktemp "$f.XXXXXX") && cp "$f" "$t" && ss_backup=$t;; *) false;; esac 2>/dev/null',
+              'case "$f" in', '  /*) [ -f "$f" ] && t=$(mktemp "$f.XXXXXX") &&',
+              '      cp "$f" "$t" && ss_backup=$t;;', '  *) false;;', 'esac 2>/dev/null',
               "```", "", f"Merge into {location}. Merge objects, replace differing booleans as shown, append missing entries and keep other settings. Finish other steps manually.", "",
               "```json", json.dumps(settings, indent=2), "```", "",
               "Scan again with the same options. To restore in the same shell:", "",
-              "```sh", '[ -n "${ss_backup-}" ] && [ "${ss_backup%.*}" = "$f" ] && cp "$ss_backup" "$f" 2>/dev/null', "```", ""]
+              "```sh", '[ -n "${ss_backup-}" ] && [ "${ss_backup%.*}" = "$f" ] &&',
+              '  cp "$ss_backup" "$f" 2>/dev/null', "```", ""]
     return lines
 
 
@@ -268,7 +275,7 @@ def changes_markdown(report, risks, files, conditions, compact_launches, shared_
             shown = included.get("permissions", {}).get(setting.split(".")[1], [])
             rules = [f"`{rule}`" for rule in edit["rules"] if rule not in shown]
             if any(rule in shown for rule in edit["rules"]):
-                rules.insert(0, "the ask rules below")
+                rules.insert(0, "the ask rules below" if setting == "permissions.ask" else "the deny rule below")
             step = f"Add {series(rules, ' and ')} to `{setting}` in {location}."
         numbers = sorted(links[position] for position in edit["findings"])
         if setting == "sandbox":
@@ -332,7 +339,6 @@ def changes_markdown(report, risks, files, conditions, compact_launches, shared_
         lines.append("")
     if remaining:
         lines += [f"See {finding_links(remaining, 'the fix in finding')}.", ""]
-    lines.extend(paste_lines(changes, files, report["provenance"]["source_revision"]))
     return lines, references
 
 

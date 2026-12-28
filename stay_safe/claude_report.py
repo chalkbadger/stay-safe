@@ -55,7 +55,7 @@ from .claude_report_hooks import (
 )
 from .claude_report_opening import (
     approval_summary, change_location, changes_markdown, finding_target, group_approvals, GROUP_LABELS, grouped_changes,
-    individual_change, NOTE, SettingsProposal, SharedConditions,
+    individual_change, NOTE, paste_lines, SettingsProposal, SharedConditions,
 )
 from .claude_report_permissions import (
     FeaturePushes, auto_mode_risks, bash_allowance_reminder, confirmation_mode, database_instruction_risks, env_instruction_risks,
@@ -1308,6 +1308,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
                   f"To enable the Bash sandbox, set `sandbox.enabled` to `true`.{note}", ""]
     for sentence in report.get("_sandbox_reads", []):
         lines += [sentence, ""]
+    lines.extend(paste_lines(report["grouped_changes"], files, report["provenance"]["source_revision"]))
     if sources:
         names = series(list(dict.fromkeys(f"`{files.get(s) or s}`" for s in sources)), " and ")
         lines += [f"stay-safe read your Claude Code settings in {names} without starting Claude Code.", ""]
