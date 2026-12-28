@@ -163,8 +163,6 @@ def eligible_reads(facts, place, rules):
         rule = f"Read({path}/**)" if kind in ("ssh", "aws") else claude.ENV_READ
         if kind == "env" or rule not in rules:
             continue
-        if any(fact["home_read_rule"] or (path, False) in fact["read_deny"] for fact in facts):
-            continue
         deny = "project" if kind == "project" else path
         if read_status(kind, facts, place, [(deny, False)], placed, unplaced)[0] == "blocked":
             result.append(rule)
