@@ -176,7 +176,10 @@ class RuleIndexTests(ConfigCase):
                 self.assertEqual(len(links), section.count(']('), 'Malformed link in ' + rule.id)
                 self.assertTrue(any(link.startswith(('../harnesses/codex.md', '../harnesses/claude-code.md'))
                                     for link in links))
-                guides = BRANCH_GUIDES if rule.id == 'auto_mode_pushes' else []
+                guides = {
+                    'auto_mode_pushes': BRANCH_GUIDES,
+                    'unenforced_edit_instruction': ['https://news.ycombinator.com/item?id=51059150'],
+                }.get(rule.id, [])
                 external, vendor_docs = [], []
                 for link in links:
                     target = urlsplit(link)

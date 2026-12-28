@@ -61,7 +61,7 @@ from .claude_report_permissions import (
     FeaturePushes, auto_mode_risks, bash_allowance_reminder, confirmation_mode, database_instruction_risks, env_instruction_risks,
     env_messages, ENV_OBSERVED, fallback_risks, flag_bypass_setting, instruction_risks, layered_instruction_risks,
     UNREAD_LAUNCHES,
-    LAYERED_KINDS, mode_omission, NO_ENV_OBSERVED, NO_PUSH_INSTRUCTION, peer_setup, project_reliance,
+    edit_subject, LAYERED_KINDS, mode_omission, NO_ENV_OBSERVED, NO_PUSH_INSTRUCTION, peer_setup, project_reliance,
     saved_approval_title, selected_default_risks, SERVERS_BYPASS, SERVERS_UNASKED, SERVERS_UNREAD, subagent_workflow_advice,
 )
 from .claude_report_sandbox import (
@@ -446,6 +446,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                                          "no instruction restricting direct database changes recognized"],
                         "facts": {"instruction": kinds["database"]}})
         for key, (subject, _) in LAYERED_KINDS.items():
+            if key == "edit" and kinds[key]:
+                subject = edit_subject(kinds[key])
             entries.append({"id": f"{source}:{key}", "source": source, "name": key, "kind": "instruction file",
                             "observations": [f"asks Claude not to {subject}" if kinds[key] else
                                              f"no instruction not to {subject} recognized"],
@@ -1293,7 +1295,10 @@ def append_finding_explanation(risk, settings_file_read, cloud):
             return
         name = risk["entry"].partition(":")[2]
         why = WHY[rule]
-        if rule == INSTRUCTED_PUSHES.id:
+        if "_edit_paths" in risk:
+            why = ("This applies when Claude Code loads this file. An `Edit` deny limits file tools. "
+                   "Project `denyWrite` entries limit sandboxed commands.")
+        elif rule == INSTRUCTED_PUSHES.id:
             why = why.format(PUSH_SETTINGS_DETAIL if settings_file_read else ".")
         elif rule == "network_access" and (blocked := blocked_allowance(risk)):
             why = ("Claude Code checks deny rules before allow rules, so this allow rule cannot permit WebFetch calls while "
@@ -1308,6 +1313,41 @@ def append_finding_explanation(risk, settings_file_read, cloud):
         risk["explanation"] = f"{risk['explanation']} {why}"
         if "_opening" in risk:
             risk["_opening"] = " ".join(filter(None, (risk["_opening"], why)))
+
+
+EDIT_DETAIL_LIMIT = 350
+
+
+def compact_edit_finding(risk, number, revision, shared):
+    paths = risk["_edit_paths"]
+    source = risk["_edit_source"]
+    url = source_link(revision, f"docs/rules.md#{risk['rule']}")
+    rule = f"[Rule]({url})" if url else f"Rule `{risk['rule']}`"
+    advice = risk["advice"]
+    setup = risk["_edit_shared"]
+    lead = f"Claude may still edit files despite `{source}`."
+    if risk["_edit_unread"]:
+        lead = f"Edit limits in `{source}` could not be confirmed."
+    if len(advice) <= EDIT_DETAIL_LIMIT:
+        unlisted = [f"`{path}`" for path in paths
+                    if f"`./{path.rstrip('/')}`" not in advice and f"Edit(./{path}{'**' if path.endswith('/') else ''})" not in advice]
+        if unlisted:
+            lead += " Paths: " + series(unlisted) + "."
+    summary = len(advice) + len(lead) > EDIT_DETAIL_LIMIT
+    if summary:
+        count = f"{len(paths)} paths" if len(paths) > 1 else "one path"
+        lead = f"`{source}` asks Claude not to edit {count}."
+        status = "Some settings were unread." if risk["_edit_unread"] else "Settings leave gaps."
+        setup = f"{status} For the full list and settings advice, use JSON (`--format json`)."
+        advice = setup
+    if setup:
+        first = shared.setdefault(setup, number)
+        if first != number:
+            advice = advice.removesuffix(setup).rstrip()
+            if not advice:
+                label = "JSON command" if summary else "settings advice"
+                advice = f"See the {label} in [finding {first}](#{finding_target(first)})."
+    return f"### {HARNESS} finding {number}\n\n{lead} {rule}\n\n*What to do:* {advice}"
 
 
 def markdown(report, files=None, *, launch_context=None, share_script_allowance=True, summary=None, stories=None):
@@ -1429,10 +1469,15 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
     first_keychain = None
     keychain_fixes = set()
     approval_rows = []
+    shared_edit_advice = {}
     rows = ((number, risk, member) for number, risk in enumerate(risks + flags, 1)
             for member in approvals.get(id(risk), (risk,)))
     for number, representative, risk in rows:
         grouped = grouped_launches.get(risk["entry"], ())
+        if "_edit_paths" in risk:
+            titles.append(risk["title"])
+            blocks.append(compact_edit_finding(risk, number, report["provenance"]["source_revision"], shared_edit_advice))
+            continue
         if risk["rule"] == MODEL_SHELL.id or risk.get("_gemini_hook_signature") or number in shared_launches:
             titles.append(compact_project_title(risk, grouped, shared))
             guidance = finding_target(first_launch) if first_launch and number != first_launch else None

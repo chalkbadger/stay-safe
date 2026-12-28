@@ -2,6 +2,8 @@
 
 - Claude Code reports now point to the skill line and Bash rule that could let a command run without asking when the skill loads, even in a quoted example. The command stays private.
 
+- Claude Code edit warnings now name files and paths in lists and show which deny settings are missing.
+
 - Claude Code reports connect saved GitHub MCP writes to sharing paths, suggest sharing prompts for selected bypass settings and flag npm cache and Git staging limits when enabling the sandbox.
 
 - Claude Code reports now flag Bash approvals that could skip Claude’s prompt for a macOS Keychain read and explain how to restore the prompt.

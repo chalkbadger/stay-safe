@@ -1545,12 +1545,11 @@ def file_grants(readers, release=None):
             group[0]["facts"].update(file_grant=True, related_entries=[entry["id"] for entry in group[1:]])
 
 
-def edit_folder(spec, scope):
+def edit_marker(spec, scope):
     if spec is None:
-        return ""
-    if not spec.endswith("/**"):
-        return None
-    path = spec[:-3]
+        return "Edit()"
+    folder = spec.endswith("/**")
+    path = spec.removesuffix("/**")
     if path.startswith("/") and not path.startswith("//"):
         path = path[1:] if scope == "project" else None
     elif path.startswith("./"):
@@ -1559,13 +1558,14 @@ def edit_folder(spec, scope):
         path = path[3:]
     if not path or any(char in path for char in "*?[~\\") or path.startswith("/") or ".." in path.split("/"):
         return None
-    return path
+    if folder:
+        return f"Edit({path})"
+    return f"EditFile({path})" if re.search(r"\.\w[\w-]*$", path) else None
 
 
 def instruction_marker(tool, spec, scope):
     if tool == "Edit":
-        folder = edit_folder(spec, scope)
-        return None if folder is None else f"Edit({folder})"
+        return edit_marker(spec, scope)
     if tool in WEB_TOOLS and (spec is None or tool == "WebFetch" and spec == "domain:*"):
         return tool
     return None

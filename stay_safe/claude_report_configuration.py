@@ -1059,6 +1059,8 @@ def setup_line(entry, files, cloud=False, report=None):
         label = {"edit": "Folder edit", "delete": "Delete", "network": "Network",
                  "database": "Database", "commit": "Commit", "pr-approval": "Pull request approval",
                  "confirmation": "Confirmation"}.get(entry["name"], "Push")
+        if entry["name"] == "edit" and entry["observations"][0].endswith(("a file", "files")):
+            label = "Edit"
         return f"- {label} instruction: {entry['observations'][0]}"
     if entry["kind"] == "monitor":
         first, *rest = entry["observations"]

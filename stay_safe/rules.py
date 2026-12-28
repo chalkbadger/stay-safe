@@ -182,7 +182,7 @@ INSTRUCTED_ENV_READS = Rule("unenforced_env_instruction",
 
 
 INSTRUCTED_EDITS = Rule("unenforced_edit_instruction",
-                        "An instruction file asks Claude not to edit a folder, but stay-safe recognized no `Edit` deny "
+                        "An instruction file asks Claude not to edit a file or folder, but stay-safe recognized no `Edit` deny "
                         "rule and sandbox write block that together cover it; Claude Code treats instructions as "
                         "context, not enforced rules.",
                         ("I25", "I59"))
