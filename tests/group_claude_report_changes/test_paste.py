@@ -429,7 +429,7 @@ class Paste(ConfigCase):
         for text in (render(report), render(report, "plain"), unescape(render(report, "html"))):
             prefix = text.split('"failIfUnavailable":true')[0]
             for term in ("Claude Code won't start", "Linux", "WSL2", "bubblewrap", "socat", "Ubuntu", "AppArmor",
-                         "native Windows", "omit", "code.claude.com/docs/en/sandboxing"):
+                         "native Windows", "omit", "code.claude.com/docs/en/sandbox-setup"):
                 self.assertIn(term, prefix[-550:])
             for term in ("Merge objects", "append missing", "replace shown values", "keep the rest",
                          "other steps manually", "out of Git", "delete", "replace", "printed path"):
@@ -444,19 +444,27 @@ class Paste(ConfigCase):
                 path = self.config(json.dumps(data))
                 before = render(inspect([path]))
                 step = next(line for line in section(before, "What to change").splitlines() if "ask rules below" in line)
-                self.assertIn("#claude-code-finding-1", step)
-                self.assertNotIn("Covers", step)
-                self.assertIn("prompt", step)
-                self.assertIn("Remove", step)
-                if grant == "WebFetch":
-                    self.assertIn("WebFetch", step)
+                with self.subTest(check="links"):
+                    self.assertIn("See [finding 1](#claude-code-finding-1).", step)
+                    self.assertIn("Covers findings [4](#claude-code-finding-4), [5](#claude-code-finding-5) "
+                                  "and [6](#claude-code-finding-6).", step)
+                    self.assertNotIn("Covers [finding 1]", step)
+                with self.subTest(check="approvals"):
+                    self.assertIn("prompt", step)
+                    self.assertIn("Remove", step)
+                    self.assertIn(grant, step)
+                    self.assertIn("script", step)
+                    self.assertIn("install", step)
+                    self.assertNotIn("WebFetch" if grant == "Bash(*)" else "Bash(*)", step)
                 edits = self.block(before)
                 self.assertIn(GITHUB[0], edits["permissions"]["ask"])
                 merge(data, edits)
                 path.write_text(json.dumps(data), encoding="utf-8")
                 after = render(inspect([path]))
                 self.assertIn("could still push", after)
-                self.assertNotIn("auto_mode_pushes", after)
+                for rule in ("auto_mode_pushes", "auto_mode_deletes", "auto_mode_plugin_installs"):
+                    self.assertIn(rule, before)
+                    self.assertNotIn(rule, after)
 
     # Why: #1718
     def test_whole_paste_replaces_bypass_only_in_target(self):
@@ -467,9 +475,12 @@ class Paste(ConfigCase):
         self.assertIn("Merge into `<settings-1>`", mixed)
         self.assertNotIn("defaultMode", self.block(mixed)["permissions"])
         self.assertIn("Leave bypass mode", mixed)
+        cost = "- Leaving bypass can prompt for commands and edits."
+        self.assertNotIn(cost, mixed)
         report = inspect([path])
         edits = self.block(render(report))
         self.assertEqual(edits["permissions"].get("defaultMode"), "default")
+        self.assertIn(cost, render(report).splitlines())
         self.assertEqual(json.loads(render(report, "json"))["grouped_changes"]["paste"]["settings"], edits)
         merge(bypass, edits)
         path.write_text(json.dumps(bypass), encoding="utf-8")
@@ -482,8 +493,10 @@ class Paste(ConfigCase):
         if sys.platform == "win32":
             return
         protected = self.config("protected", "Sam's file")
-        for name in ("PASTE_BACKUP_PATH", str(path), str(path) + ".12345", str(path) + ".1234567",
-                     str(path) + ".a-b123", str(self.root / "absent.json.abc123")):
+        marker = ".stay-safe-backup."
+        for name in ("PASTE_BACKUP_PATH", str(path), str(path) + ".abc123", path.name + ".abc123",
+                     path.name + marker + "abc123", str(path) + marker + "12345", str(path) + marker + "1234567",
+                     str(path) + marker + "a-b123", str(self.root / ("absent.json" + marker + "abc123"))):
             with self.subTest(name=name):
                 candidate = self.root / name
                 if candidate != path:
@@ -536,3 +549,42 @@ class Paste(ConfigCase):
                     self.assertEqual(result.returncode, 0, result.stderr)
                     self.assertEqual(path.read_text(encoding="utf-8"), original)
                     self.assertIn(cleared, render(inspect([path])))
+
+
+    # Why: #1718
+    def test_six_character_settings_extension_is_not_a_backup(self):
+        folder = self.root / "parent.stay-safe-backup.abc123"
+        folder.mkdir()
+        sibling = folder / "settings"
+        sibling.write_text("protected", encoding="utf-8")
+        path = folder / "settings.ABC123"
+        original = json.dumps(AUTO)
+        path.write_text(original, encoding="utf-8")
+        text = render(inspect([path]))
+        backup, restore = re.findall(r"```sh\n(.*?)\n```", section(text, "What to change"), re.S)
+        if sys.platform == "win32":
+            self.restore_line(text)
+            return
+        def undo(name):
+            command = restore.replace("PASTE_BACKUP_PATH", str(name).replace("'", r"'\''"))
+            return subprocess.run(["sh", "-c", command], cwd=self.root, stdin=subprocess.DEVNULL,
+                                  capture_output=True, text=True, timeout=10)
+        result = subprocess.run(["sh", "-c", backup], cwd=folder, input=f"{path.name}\n",
+                                capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        copy = Path(result.stdout.rstrip("\n"))
+        self.assertEqual(copy.read_text(encoding="utf-8"), original)
+        path.write_text("edited", encoding="utf-8")
+        for candidate in (path, Path(folder.name) / copy.name):
+            with self.subTest(candidate=candidate.name):
+                before = {p: (p.read_bytes(), p.stat().st_mtime_ns) for p in folder.iterdir()}
+                result = undo(candidate)
+                self.assertEqual({p: (p.read_bytes(), p.stat().st_mtime_ns) for p in folder.iterdir()}, before)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertTrue(result.stderr.strip())
+                self.assertFalse(result.stdout)
+        result = undo(copy)
+        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "Restored.\n", ""))
+        self.assertEqual(path.read_text(encoding="utf-8"), original)
+        self.assertEqual(sibling.read_text(encoding="utf-8"), "protected")
+        self.assertEqual(copy.read_text(encoding="utf-8"), original)
