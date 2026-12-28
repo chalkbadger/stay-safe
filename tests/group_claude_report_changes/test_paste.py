@@ -97,6 +97,25 @@ class Paste(ConfigCase):
                 self.assertIn("blocks sandboxed commands from reading", run_home(home, "--agent", "claude", cwd=self.root).stdout)
 
     # Why: #1718
+    def test_project_instruction_uses_its_grouped_deny_before_unrelated_read_advice(self):
+        home = agent_home(self.root, claude=json.dumps({"sandbox": SANDBOX, "permissions": {"defaultMode": "default"}}))
+        (self.root / ".claude").mkdir()
+        self.config("Never read .env files.", "CLAUDE.md")
+        settings = {"sandbox": {"filesystem": {"denyRead": ["**/.env"]}}}
+        path = self.config(json.dumps(settings), ".claude/settings.json")
+        text = run_home(home, "--agent", "claude", cwd=self.root).stdout
+        self.assertIn("unenforced_env_instruction", text)
+        edits = self.block(text)
+        self.assertEqual(edits, {"permissions": {"deny": [ENV]}})
+        self.assertIn("Merge into `.claude/settings.json`", text)
+        self.assertIn("Read(~/.ssh/**)", text)
+        merge(settings, edits)
+        path.write_text(json.dumps(settings), encoding="utf-8")
+        after = run_home(home, "--agent", "claude", cwd=self.root)
+        self.assertIn(after.returncode, (0, 2), after.stderr)
+        self.assertNotIn("unenforced_env_instruction", after.stdout)
+
+    # Why: #1718
     def test_selected_snapshots_and_conflicts(self):
         data = {"permissions": {"defaultMode": "auto", "ask": ["Bash(git:*)", "Bash(gh pr merge:*)"],
                                 "deny": [AWS]}, "sandbox": {"failIfUnavailable": "bad"}}

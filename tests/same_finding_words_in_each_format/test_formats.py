@@ -3,6 +3,7 @@ import re
 import shutil
 
 from scripts.report_size import FIXTURES, findings, sentences, without_link_targets
+from tests.paste_support import paste_settings
 from tests.support import ROOT, ConfigCase, run_home, without_rule_links
 
 
@@ -202,11 +203,15 @@ class FormatTests(ConfigCase):
                     self.assertTrue(numbered[str(3 + list(edits).index(key[0]))].strip().startswith(f"**{title}**"))
                     self.assertIn("to `permissions.ask` in `<settings-1>`.", change_line)
                     commands = [f"Bash({command})" for command in edits[key[0]]]
-                    change, = [sentence for sentence in shared if sentence.startswith("Add Bash(git push *)")]
+                    change, = [sentence for sentence in shared if sentence.startswith("Add the ask rules below")]
                     self.assertTrue(change.endswith(" to permissions.ask in <settings-1>."), change)
+                    asks = paste_settings(overview)["permissions"]["ask"]
+                    self.assertIn("the ask rules below", change_line)
                     for command in commands:
-                        self.assertEqual(change_line.count(f"`{command}`"), 1)
-                        self.assertEqual(change.count(command), 1)
+                        expected = int(key[0] != "auto_mode_pushes")
+                        self.assertEqual(change_line.count(f"`{command}`"), expected)
+                        self.assertEqual(change.count(command), expected)
+                        self.assertEqual(asks.count(command), 1 - expected)
                         self.assertNotIn(command, block.replace("`", ""))
                     rules = " and ".join([", ".join(commands[:-1]), commands[-1]]) if len(commands) > 1 else commands[0]
                     outcome, = [sentence for sentence in visible if sentence.startswith("Claude Code asks before ")]

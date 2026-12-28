@@ -382,6 +382,7 @@ Tests: [tests/group_claude_report_changes/](../tests/group_claude_report_changes
 - After I merge the auto-mode block and rescan, the push finding clears while the deletion advice remains. `test_paste.py::test_merge_auto_and_rescan`
 - When my project disables the sandbox and my user file selects auto mode, I get a project block with the user asks left in the steps. `test_paste.py::test_mixed_project_keeps_user_asks_manual`
 - When my project needs a .env deny, I see its exact pattern and the cost to test commands. `test_paste.py::test_project_rule_and_exception`
+- When my sandbox already blocks project `.env` reads, merging the project block clears my partly enforced instruction finding on rescan. `test_paste.py::test_project_instruction_uses_its_grouped_deny_before_unrelated_read_advice`
 - When I select two files, the first block asks for the missing GitHub actions in that snapshot. `test_paste.py::test_selected_snapshots_and_conflicts`
 - When I use a custom configuration directory, the backup uses its variable while managed-only permission rules suppress the local block. `test_paste.py::test_custom_directory_and_managed_rules`
 - I see the same proposed settings in Markdown, terminal output, saved HTML and grouped JSON. `test_paste.py::test_formats_agree`

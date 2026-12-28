@@ -3,6 +3,7 @@ import shutil
 
 from stay_safe.claude_report import inspect
 from stay_safe.report import render
+from tests.paste_support import paste_settings
 from tests.support import ConfigCase, agent_home, run_home, section, without_rule_links
 
 DRAFT = {"autoMode": {
@@ -60,8 +61,8 @@ class AutoModeSetup(ConfigCase):
             self.assertIn(words, environment)
         self.assertNotIn("entry 3", environment)
         findings = section(without_rule_links(markdown), "Claude Code findings")
-        step, = [line for line in section(markdown, "What to change").splitlines() if "Bash(git push *)" in line]
-        self.assertIn("Bash(gh pr create *)", step)
+        step, = [line for line in section(markdown, "What to change").splitlines() if "the ask rules below" in line]
+        self.assertEqual(paste_settings(markdown)["permissions"]["ask"], FIXED["permissions"]["ask"])
         for words in (f"Rule `{PUSHES}`", f"[What to change step {step.split('.')[0]}](#what-to-change)", "I64"):
             self.assertIn(words, findings)
         self.assertNotIn("autoMode entries", section(markdown, "Claude Code not checked"))
