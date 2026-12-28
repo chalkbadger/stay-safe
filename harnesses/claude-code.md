@@ -118,6 +118,12 @@ The [Bash patterns] and [current wildcard rules](https://code.claude.com/docs/en
 
 [Permission names][MCP tool names] use the configured server and a tool name from Claude Code. The scan uses recognized [GitHub server packages and hosts](../stay_safe/mcp_read_only.json) without contacting them. [Sandbox network isolation] and the [sandbox reference](https://code.claude.com/docs/en/sandbox-reference.md) describe host access. Allowing a registry does not restrict requests to installs.
 
+## Keychain reads
+
+The [reported OpenAI incident](../incidents/credentials-bf682e.md) involved a different agent. The [Keychain prompt discussion](https://news.ycombinator.com/item?id=51050610) describes the separate macOS decision. Stay Safe checks settings only. It cannot tell whether an item is locked, which programs have access or whether macOS will prompt.
+
+For Claude Code, [Rule order], [Tool-wide rules], [Bash patterns] and [Colon wildcard] govern the [approval check](../contracts/claims.md#keychain-reads). It looks for direct `security` or `/usr/bin/security` commands with `find-generic-password`, `find-internet-password` or `dump-keychain`. It checks exact commands, trailing wildcards, program prefixes and all-Bash rules against matching ask and deny rules. It doesn't inspect aliases or scripts. A rule for one spelling may leave another open. Selected files stand alone.
+
 ## Broad web approvals
 
 [Report evidence](../contracts/claims.md#claude-code-web-approvals). Checked against the official Claude Code pages on December 27, 2026. The pinned references below preserve the rule meanings used here.
