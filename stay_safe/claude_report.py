@@ -208,7 +208,7 @@ def local_copy_opening(gaps, command):
         launcher = f"& {powershell_path(sys.executable)} -I -B {target}"
     else:
         home = os.environ.get("HOME", "").rstrip("/")
-        quoted = next(('"$HOME"/' + quote_path(path[len(folder) + 1:]) for folder in (home, os.path.realpath(home))
+        quoted = next(('"$HOME"/' + quote_path(path[len(folder) + 1:]) for folder in (home, str(Path(home).resolve()))
                        if home and path.startswith(folder + "/")), quote_path(path))
         launcher = f"{quoted} -I -B -m stay_safe" if INSTALLED else f"python3 -I -B {quoted}"
     action = "Run this in each folder" if len(places) > 1 else "Run this in that folder"
