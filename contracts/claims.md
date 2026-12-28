@@ -257,6 +257,14 @@ Tests: [test_overview.py](../tests/overview_lists_findings_first/test_overview.p
 - In a saved two-agent report, each overview link takes me to the right agent's finding. <!-- test_overview.py::test_saved_overview_links_reach_each_agents_own_finding_details -->
 - When I compare Claude Code auto and bypass snapshots, each repeated title links to the numbered finding for the file named after the link. <!-- test_claude_snapshot_labels.py::test_repeated_titles_label_each_link_to_its_own_snapshot -->
 
+### Sharing paths in the opening
+Tests: [test_sharing_path.py](../tests/overview_lists_findings_first/test_sharing_path.py)
+
+- I see how outside text could lead to code execution alongside the warning about reaching other people in Markdown, terminal, saved HTML, JSON and SARIF. <!-- test_sharing_path.py::test_overlapping_paths_lead_once_and_withhold_arguments_in_each_format -->
+- The combined report leads its Claude Code summary with the shared risk. <!-- test_sharing_path.py::test_overlapping_paths_lead_once_and_withhold_arguments_in_each_format -->
+- The warning withholds my push destination. <!-- test_sharing_path.py::test_overlapping_paths_lead_once_and_withhold_arguments_in_each_format -->
+- My warning qualifies the approvals outside auto mode and points out GitHub reviews the scan cannot see. <!-- test_sharing_path.py::test_overlapping_paths_lead_once_and_withhold_arguments_in_each_format -->
+
 ### Claude Code web approvals
 Tests: [test_web_approvals.py](../tests/overview_lists_findings_first/test_web_approvals.py)
 
@@ -379,6 +387,9 @@ Tests: [test_claude_sandbox_summary.py](../tests/overview_lists_findings_first/t
 Issue: https://github.com/chalkbadger/stay-safe/issues/1249
 Tests: [tests/group_claude_report_changes/](../tests/group_claude_report_changes/)
 
+- After merging the proposed asks for push, merge and publish, I see the remaining script or install approval that could still allow a push. `test_sharing_changes.py::test_merged_block_leaves_only_script_or_package_access`
+- With push already covered, the block adds the publishing prompt and the sandbox advice names logins that remain readable. `test_sharing_changes.py::test_mixed_readers_share_one_change_and_name_the_remaining_command`
+- After I add direct sharing prompts to a blanket Bash approval, the report still shows how outside text could trigger a script. `test_sharing_changes.py::test_blanket_bash_rescan_keeps_web_and_script_risk_after_direct_asks`
 - With `Read(~/**)` or `Read` already denied, I merge the proposed SSH and AWS denies and see both sandbox blocks confirmed on rescan. `test_paste.py::test_broad_read_rules_keep_missing_sandbox_denies_in_the_block`
 - From a different project I can restore the original settings without changing the current project. `test_paste.py::test_restore_from_another_project_uses_only_the_printed_backup_path`
 - Leaving the backup placeholder unchanged fails without changing my files. `test_paste.py::test_restore_from_another_project_uses_only_the_printed_backup_path`
@@ -1630,6 +1641,19 @@ Tests: [test_status.py](../tests/see_where_commands_reach_credentials/test_statu
 Issue: https://github.com/chalkbadger/stay-safe/issues/795
 Tests: [tests/see_what_claude_code_does_without_asking/](../tests/see_what_claude_code_does_without_asking/)
 
+### Claude Code approvals that work together
+Tests: [test_sharing_steps.py](../tests/see_what_claude_code_does_without_asking/test_sharing_steps.py)
+
+- An ask or deny that covers a step breaks the path while a narrower push rule leaves broader access visible. <!-- test_sharing_steps.py::test_matching_rules_break_only_the_covered_steps -->
+- An unrestricted package install counts as a way in while a lockfile install does not. <!-- test_sharing_steps.py::test_matching_rules_break_only_the_covered_steps -->
+- I see when a direct sharing approval is the missing step. <!-- test_sharing_steps.py::test_matching_rules_break_only_the_covered_steps -->
+- Discovery combines user and project approvals subject to managed restrictions. <!-- test_sharing_steps.py::test_discovery_managed_policy_and_selected_snapshots -->
+- Selected files stay independent and a private file can show its own path. <!-- test_sharing_steps.py::test_discovery_managed_policy_and_selected_snapshots -->
+- An unrelated managed approval adds no finding or inspection gap. <!-- test_sharing_steps.py::test_managed_approvals_only_supplement_a_recognized_path -->
+- Managed sharing approvals can complete a path and direct me to my administrator. <!-- test_sharing_steps.py::test_managed_approvals_only_supplement_a_recognized_path -->
+- An ask or deny on tool-wide file changes or unrestricted installs breaks the path. <!-- test_sharing_steps.py::test_edit_and_install_blocks_remove_the_path -->
+- For npm, pnpm, Yarn and Twine I see the publishing prompt for the recognized command. <!-- test_sharing_steps.py::test_each_publishing_rule_opens_and_closes_direct_sharing -->
+
 ### Claude Code session start-up flags
 Tests: [test_startup_flags.py](../tests/see_what_claude_code_does_without_asking/test_startup_flags.py)
 
@@ -1722,6 +1746,7 @@ Tests: [test_claude_deny.py](../tests/see_what_claude_code_does_without_asking/t
 ### Claude Code deny rules that cover only some commands or addresses
 Tests: [test_claude_deny.py](../tests/see_what_claude_code_does_without_asking/test_claude_deny.py)
 
+- With a scoped Bash deny I still see the sharing consequence of my blanket Bash approval. <!-- test_claude_deny.py::test_a_scoped_bash_deny_names_its_position_and_what_the_allowance_still_covers -->
 - A scoped Bash deny beside a broad Bash allow rule is named by its position. <!-- test_claude_deny.py::test_a_scoped_bash_deny_names_its_position_and_what_the_allowance_still_covers -->
 - The same narrow rule in allow and deny gets advice to check whether they overlap. <!-- test_claude_deny.py::test_scoped_deny_advice_leaves_narrow_allowance_overlap_unchecked -->
 - The same scoped rule in allow and deny is reported with its matches not checked. <!-- test_claude_deny.py::test_scoped_rules_do_not_promise_that_other_calls_are_allowed -->

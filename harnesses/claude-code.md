@@ -101,6 +101,16 @@ Claude Code combines rules across its settings files and can apply session overr
 | File format | Settings files are JSON. `NaN`, `Infinity` and `-Infinity`, which Python's JSON reader accepts, are invalid values. | [JSON settings] |
 | Spend limits | The [settings index][Settings index] lists no key that caps spending, so the settings files stay-safe reads can't limit what Claude Code spends. Where a limit is set depends on how you pay: on a Pro, Max or Ultra plan, the monthly spend limit in claude.ai **Settings > Usage**; on a Team or Enterprise plan, spend limits in the organization's admin settings; with the Claude Console, workspace spend limits; on Amazon Bedrock, Google Cloud's Agent Platform or Microsoft Foundry, the cloud's own budget controls. `--max-budget-usd` and `--max-turns` apply only in print mode (`claude -p`), and stay-safe leaves those flags unchecked. Reports in [I51](../incidents.md#i51-agent-created-recurring-job-cost-about-630-overnight), [I52](../incidents.md#i52-unattended-goal-loop-used-most-of-a-days-usage), [I73](../incidents.md#i73-auto-continue-restarted-an-unapproved-six-agent-workflow) and [I36](../incidents.md#i36-paid-api-key-in-the-environment-used-without-asking) describe the loss. | [Subscription spend limit], [Spend caps by setup], [Console spend limits], [Cloud spend controls], [Print-mode spend flags] |
 
+## Approvals that work together
+
+[Report evidence](../contracts/claims.md#claude-code-approvals-that-work-together). [Rule order], [Tool-wide rules], [Bash patterns] and [Colon wildcard] explain why a matching ask or deny takes priority and why a rule for one command can leave other arguments open. [Sandbox credentials] explains why npm and GitHub logins need separate protection.
+
+Stay Safe checks these configured approvals together in one settings context.
+
+- A way in can be a [broad web approval](#broad-web-approvals) or unrestricted package installation. The install check recognizes `npm install`, `npm i`, `pip install`, `pip3 install`, `yarn add` and `pnpm add`. It excludes `npm ci`.
+- A way to act can be such an install, a tool-wide Edit or Write approval or unrestricted use of `python`, `python3`, `node`, `bash` or `sh`.
+- Direct sharing covers `git push`, `gh pr merge`, `npm publish`, `pnpm publish`, `yarn publish` and `twine upload`. The proposed prompts cover these spellings. Stay Safe cannot establish account access, branch protections or what ran.
+
 ## Broad web approvals
 
 [Report evidence](../contracts/claims.md#claude-code-web-approvals). Checked against the official Claude Code pages on December 27, 2026. The pinned references below preserve the rule meanings used here.

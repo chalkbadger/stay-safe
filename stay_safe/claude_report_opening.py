@@ -88,6 +88,8 @@ def grouped_changes(risks, source_scopes, sandbox_edit_source):
             target, setting, _ = permission
             key = (targets.get(target, source), setting)
             extra = {"rules": []}
+            if risk.get("_managed_path"):
+                extra["managed"] = True
         else:
             individual.append(number)
             continue
@@ -206,6 +208,8 @@ def paste_lines(changes, files, revision):
         costs.append("Sandboxed test or dev runs loading `.env` fail. `.env.example` stays readable. Add `.env.local` by name.")
     if asks:
         names = [GITHUB_ACTIONS[rule].replace("pull requests", "PRs") for rule in asks if rule in GITHUB_ACTIONS]
+        if any(rule == f"Bash({command} *)" for command in claude.PUBLISH_COMMANDS for rule in asks):
+            names.append("publishing packages")
         actions = series(names, " or ") if names else "these actions"
         costs.append(f"Prompts for {actions} can pause unattended work.")
     path = {"~/.claude/settings.json": '"$HOME/.claude/settings.json"',

@@ -1304,15 +1304,16 @@ PLUGIN_COMMAND_ALIAS = "claude plugins"
 AUTO_MODE_COMMAND_PREFIXES = tuple(command for commands in AUTO_MODE_COMMANDS.values() for command in commands)
 COMMIT_COMMAND = "git commit"
 PR_REVIEW_COMMAND = "gh pr review"
-CHECKED_COMMANDS = (*PROCESS_COMMANDS, *AUTO_MODE_COMMAND_PREFIXES, PLUGIN_COMMAND_ALIAS, *DATABASE_CLIENTS,
+PUBLISH_COMMANDS = ("npm publish", "pnpm publish", "yarn publish", "twine upload")
+CHECKED_COMMANDS = (*PUBLISH_COMMANDS, *PROCESS_COMMANDS, *AUTO_MODE_COMMAND_PREFIXES, PLUGIN_COMMAND_ALIAS, *DATABASE_CLIENTS,
                     COMMIT_COMMAND, PR_REVIEW_COMMAND)
 
 
-def covered_commands(specifier):
+def covered_commands(specifier, commands=CHECKED_COMMANDS):
     def prefixes(command):
         words = command.split()
         return {" ".join(words[:n]) for n in range(1, len(words) + 1)}
-    return {command for command in CHECKED_COMMANDS
+    return {command for command in commands
             if specifier in (None, "*") or any(specifier in (f"{p} *", f"{p}:*") for p in prefixes(command))
             or specifier.endswith("*") and command.startswith(specifier[:-1])}
 

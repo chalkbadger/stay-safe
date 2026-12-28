@@ -433,7 +433,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             documents = claude.read_managed_documents(folder, claude.MANAGED_PROFILE_PATHS.get(sys.platform), opened=opened)
         managed_sources(inputs, documents, windows_policy, opened)
         resolution = claude.resolve_managed_policy(documents, windows=windows_policy)
-        managed_readers, managed_approval_path = managed_settings_readers(resolution)
+        managed_readers, managed_approval_path = managed_settings_readers(
+            resolution, permission_readers, source_scopes, hosted or cloud)
         for path, reader in reversed(managed_readers.items()):
             permission_readers[reader.source] = reader
             entries.extend(reader.entries)
@@ -768,8 +769,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                 risk["_runner_origins"] = references.runner_origins.get(entry["facts"].get("runner_command"), ())
             if (source_scopes.get(entry["source"]) == "user" and "program: npm" in risk["configured_evidence"]
                     and not blocked):
-                risk["explanation"] += (" If this rule allows an npm command that runs a project script, "
-                                        "the project chooses the code Claude Code can run without asking.")
+                risk["_npm_note"] = (" If this rule allows an npm command that runs a project script, "
+                                     "the project chooses the code Claude Code can run without asking.")
+                risk["explanation"] += risk["_npm_note"]
         if risk["rule"] == "saved_approval":
             if entry["facts"].get("whole_program"):
                 risk["_whole_program"] = True
