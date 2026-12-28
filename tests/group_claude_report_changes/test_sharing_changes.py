@@ -115,3 +115,51 @@ class SharingPath(SharingCase):
         quiet = claude_report.inspect([path], discovered=True, scopes=["user"], plugin_home=(self.root, "~/.claude"),
                                       discovered_files={"settings-1": "user"}, mcp_files=[(".mcp.json", mcp)])
         self.assertIn("mcp__team_git__<tool>", render(quiet))
+
+    # Why: #1706
+    def test_auto_mode_explains_what_matching_publish_asks_change(self):
+        for existing in ([], [PUSH, PUBLISH[0]]):
+            text = render(self.scan(settings(defaultMode="auto", ask=existing)))
+            self.assertIn("Without these rules, auto mode may approve", text)
+            self.assertIn("Matching `npm publish` commands prompt", text)
+            self.assertNotIn("Auto mode may approve matching `npm publish` forms without asking", text)
+
+    # Why: #1706
+    def test_publish_prompts_remain_after_git_and_github_are_covered(self):
+        github = [PUSH, "Bash(gh pr create *)", "Bash(gh pr merge *)", "Bash(gh release create *)"]
+        for git in ([], GIT_OPTIONS):
+            for allow in ([], [INSTALL], ["WebFetch", SCRIPT]):
+                with self.subTest(git=git, allow=allow):
+                    data = settings(*allow, defaultMode="auto", ask=github + git + ["Bash(rm *)", "Bash(claude plugin*)"])
+                    before = render(self.scan(data))
+                    block = paste_settings(before)
+                    self.assertEqual(block["permissions"]["ask"], ([] if git else GIT_OPTIONS) + PUBLISH)
+                    self.assertIn("Matching `npm publish` commands prompt", before)
+                    merge(data, block)
+                    after = render(self.scan(data))
+                    self.assertNotIn("Matching `npm publish` commands prompt", after)
+                    self.assertNotIn("```json", after)
+                    self.assertIn("strictAllowlist", after)
+                    if allow:
+                        self.assertIn("could still push", after)
+                        self.assertIn(NEAR, after)
+
+    # Why: #1706
+    def test_overlapping_implicit_auto_and_sharing_show_option_cost_once(self):
+        data = settings("Bash(curl *)", SCRIPT, PUSH, "Bash(gh pr merge *)", PUBLISH[0], INSTALL, "Bash(git status)")
+        del data["permissions"]["defaultMode"]
+        text = render(self.scan(data))
+        self.assertIn(SHARE, text)
+        for note in ("another Git command with a `push` argument", "Bash rules don't cover MCP tools"):
+            self.assertEqual(text.count(note), 1)
+
+    # Why: #1706
+    def test_middle_wildcards_and_option_prefixes_cover_only_option_forms(self):
+        for rules in (["Bash(git * push)", "Bash(git * push *)", "Bash(npm * publish)", "Bash(npm * publish *)"],
+                      ["Bash(git -*)", "Bash(npm -*)"], ["Bash(git * fetch)", "Bash(npm * install)"]):
+            for key in ("ask", "deny"):
+                report = self.scan(settings(INSTALL, PUSH, PUBLISH[0], **{key: rules}))
+                unrelated = "fetch" in rules[0]
+                self.assertEqual(bool(report["inspection_gaps"]), unrelated)
+                expected = [PUSH, PUBLISH[0]] + (GIT_OPTIONS + NPM_OPTIONS if unrelated else [])
+                self.assertCountEqual(paste_settings(render(report))["permissions"]["ask"], expected)

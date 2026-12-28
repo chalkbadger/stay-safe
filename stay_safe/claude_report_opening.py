@@ -64,7 +64,7 @@ def approval_summary(group, location):
     return " ".join(lines)
 
 
-def grouped_changes(risks, source_scopes, sandbox_edit_source):
+def grouped_changes(risks, source_scopes, sandbox_edit_source, remaining_asks, option_note):
     from .report import fix_priority, ordered
     edits, individual = {}, []
     targets = {"user": "user settings", "project": ".claude/settings.json"}
@@ -97,6 +97,17 @@ def grouped_changes(risks, source_scopes, sandbox_edit_source):
         if permission:
             edit["rules"] = list(dict.fromkeys([*edit["rules"], *permission[2]]))
         edit["findings"].append(number)
+    for source, rules in remaining_asks.items():
+        edit = edits.setdefault((source, "permissions.ask"), {"file": source, "setting": "permissions.ask",
+                                                             "rules": [], "findings": []})
+        edit["rules"] = list(dict.fromkeys(rules + edit["rules"]))
+        notes = []
+        if option_note and any(rule.startswith("Bash(git -") for rule in rules):
+            notes.append(option_note)
+            option_note = ""
+        if any(rule.startswith("Bash(npm ") for rule in rules):
+            notes.append(claude.PUBLISH_NOTE)
+        edit["note"] = " ".join(notes)
     for edit in edits.values():
         edit["findings"].sort()
     return {"edits": list(edits.values()), "individual_findings": sorted(individual)}
@@ -315,9 +326,12 @@ def changes_markdown(report, risks, files, conditions, compact_launches, shared_
                     step = f"{risk['_web_action']} {step}"
                     numbers.insert(0, n)
                     del web[n]
-        step += f" Covers {finding_links(numbers)}."
+        if numbers:
+            step += f" Covers {finding_links(numbers)}."
+        if edit.get("note"):
+            step += " " + edit["note"]
         if any(rule == "Bash" or rule.startswith("Bash(") for rule in edit.get("rules", ())):
-            step += conditions.first(claude.BASH_RULE_LIMIT, numbers[0], suffix=".")
+            step += conditions.first(claude.BASH_RULE_LIMIT, numbers[0] if numbers else 0, suffix=".")
         steps.append((step, numbers))
     remaining = []
     hook_failures, hook_findings = {}, []
@@ -362,7 +376,7 @@ def changes_markdown(report, risks, files, conditions, compact_launches, shared_
     heading = "What to change"
     lines = [f"## {heading}", ""]
     references = {}
-    for number, (step, covered) in enumerate(sorted(steps, key=lambda item: item[1][0]), 1):
+    for number, (step, covered) in enumerate(sorted(steps, key=lambda item: item[1][0] if item[1] else 0), 1):
         lines.append(f"{number}. {step}")
         for finding_number in covered:
             references[finding_number] = f"[{heading} step {number}](#{heading_id(heading)})"

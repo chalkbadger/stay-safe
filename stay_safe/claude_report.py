@@ -1127,11 +1127,21 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     if github and not sharing:
         entries.append({"id": f"{server_source}:github-mcp-ask", "source": server_source, "name": "github-mcp-ask",
                         "kind": "setup note", "observations": [github], "facts": {}})
-    for risk in sharing[:1] if discovered else sharing:
+    option_note = claude.PUSH_OPTIONS_NOTE
+    mcp_note = github or "Bash rules don't cover MCP tools."
+    for risk in sharing:
+        rules = risk.get("_permission_change", (None, None, ()))[2]
+        notes = []
+        if option_note and any(rule.startswith("Bash(git -") for rule in rules):
+            notes.append(option_note)
+            option_note = ""
+        if mcp_note:
+            notes.append(mcp_note)
+            mcp_note = ""
         for field in ("advice", "_change_outcome", "_web_detail"):
-            if field in risk:
-                risk[field] += " " + (github or "Bash rules don't cover MCP tools.")
-    changes = grouped_changes(risks, source_scopes, sandbox_edit_source)
+            if field in risk and notes:
+                risk[field] += " " + " ".join(notes)
+    changes = grouped_changes(risks, source_scopes, sandbox_edit_source, feature_pushes.remaining_asks, option_note)
     proposal = SettingsProposal(changes, permission_readers, source_scopes, settings_that_may_not_load,
                                 feature_pushes.managed_only, resolution and resolution.uncertain)
     sandbox_reads = sandbox_read_blocks(summary_snapshots, discovered, by_id, gaps, proposal,

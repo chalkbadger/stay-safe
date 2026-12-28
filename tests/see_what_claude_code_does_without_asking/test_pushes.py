@@ -297,8 +297,7 @@ class Pushes(ConfigCase):
             "A leading `+` in a refspec can force an update. Other pushes may run via other spellings, scripts or `gh api`. "
             "Also add `Bash(git -* push)`, `Bash(git -* push *)`, `Bash(npm publish *)`, `Bash(npm -* publish)` "
             "and `Bash(npm -* publish *)` to `permissions.ask`. "
-            "Option patterns can match `git -C <folder> push` or another Git command with a `push` argument. "
-            "Auto mode may approve matching `npm publish` forms without asking.")
+            "Without these rules, auto mode may approve publication. Matching `npm publish` commands prompt.")
         protected = {"sandbox": {"enabled": True, "allowUnsandboxedCommands": False, "failIfUnavailable": True},
                      "disableAutoMode": "disable"}
         for snapshots, source in ((({}, protected), "settings-1"), ((protected, {}), "settings-2")):
@@ -309,7 +308,9 @@ class Pushes(ConfigCase):
                 results = json.loads(render(report, "sarif"))["runs"][0]["results"]
                 self.assertEqual([(item["locations"][0]["logicalLocations"][0]["fullyQualifiedName"],
                                    item["message"]["text"]) for item in results if item["ruleId"] == RULE],
-                                 [(entry, f"{title} {push} {mode} {push_advice} [{BRANCH_CHECK}]({branch_url(report)}). Bash rules don't cover MCP tools.")])
+                                 [(entry, f"{title} {push} {mode} {push_advice} [{BRANCH_CHECK}]({branch_url(report)}). "
+                                          "Option patterns can match `git -C <folder> push` or another Git command with a `push` argument. "
+                                          "Bash rules don't cover MCP tools.")])
 
     # Why: #678, #712
     def test_a_file_with_no_mode_names_the_mode_and_the_sandbox_findings_keep_the_sandbox(self):

@@ -1309,6 +1309,7 @@ OPTION_FORMS = {PUSH_COMMAND: ("git -* push", "git -* push *"),
                 "npm publish": ("npm -* publish", "npm -* publish *")}
 OPTION_PATTERNS = tuple(pattern for forms in OPTION_FORMS.values() for pattern in forms)
 PUSH_OPTIONS_NOTE = "Option patterns can match `git -C <folder> push` or another Git command with a `push` argument."
+PUBLISH_NOTE = "Without these rules, auto mode may approve publication. Matching `npm publish` commands prompt."
 CHECKED_COMMANDS = (*OPTION_PATTERNS, *PUBLISH_COMMANDS, *PROCESS_COMMANDS, *AUTO_MODE_COMMAND_PREFIXES, PLUGIN_COMMAND_ALIAS, *DATABASE_CLIENTS,
                     COMMIT_COMMAND, PR_REVIEW_COMMAND)
 

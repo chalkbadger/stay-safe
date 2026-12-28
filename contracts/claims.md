@@ -399,6 +399,10 @@ Issue: https://github.com/chalkbadger/stay-safe/issues/1249
 Tests: [tests/group_claude_report_changes/](../tests/group_claude_report_changes/)
 
 - In auto mode I get Git push and npm publish prompts for leading options with or without arguments, even without a saved publishing approval. `test_sharing_changes.py::test_auto_without_publish_grant_prompts_for_option_forms_and_explains_costs`
+- The report distinguishes what auto mode can approve before the change from what prompts after it. `test_sharing_changes.py::test_auto_mode_explains_what_matching_publish_asks_change`
+- With Git and GitHub already covered, I can add npm prompts and rescan while script or package access stays visible. `test_sharing_changes.py::test_publish_prompts_remain_after_git_and_github_are_covered`
+- Overlapping sharing and built-in auto-mode advice explains the Git option cost once. `test_sharing_changes.py::test_overlapping_implicit_auto_and_sharing_show_option_cost_once`
+- A middle wildcard or leading-option prefix can cover option forms while leaving plain push and publish prompts in my block. `test_sharing_changes.py::test_middle_wildcards_and_option_prefixes_cover_only_option_forms`
 - The sandbox cost explains that a registry allowed for installs is reachable for publishing. `test_sharing_changes.py::test_auto_without_publish_grant_prompts_for_option_forms_and_explains_costs`
 - My block omits Git and npm prompts already covered by a matching ask or deny. `test_sharing_changes.py::test_existing_rules_cover_only_matching_prompts`
 - For a configured GitHub MCP server I see how to ask for a write tool by name without assuming a live tool list. `test_sharing_changes.py::test_only_configured_github_server_supplies_a_write_tool_template`

@@ -234,8 +234,6 @@ def sharing(candidates, active, blocks, wildcard):
     advice = ""
     if direct:
         advice = "Ask before " + ", ".join(f"`{name}`" for name in direct) + " as written. Other spellings and aliases can still work. "
-        if claude.PUSH_COMMAND in direct:
-            advice += claude.PUSH_OPTIONS_NOTE + " "
     if api:
         advice += "Move the matching API rule from `permissions.allow` to `permissions.ask`. "
     if installs or open_steps.intersection(RUN):
