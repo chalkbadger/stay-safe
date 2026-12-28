@@ -391,4 +391,6 @@ class EditInstructions(InstructionCase):
         report, files = self.scan()
         markdown = render(report, "markdown", files)
         self.assertEqual(markdown.count("--format json"), 1)
-        self.assertIn("JSON", markdown.split("### Claude Code finding 2")[1])
+        second = markdown.split("### Claude Code finding 2")[1]
+        self.assertIn("JSON", second)
+        self.assertIn("[finding 1](#claude-code-finding-1)", second)

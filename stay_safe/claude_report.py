@@ -1294,25 +1294,35 @@ def append_finding_explanation(risk, settings_file_read, cloud):
 EDIT_DETAIL_LIMIT = 350
 
 
-def compact_edit_finding(risk, number, revision):
+def compact_edit_finding(risk, number, revision, shared):
     paths = risk["_edit_paths"]
     source = risk["_edit_source"]
     url = source_link(revision, f"docs/rules.md#{risk['rule']}")
     rule = f"[Rule]({url})" if url else f"Rule `{risk['rule']}`"
     advice = risk["advice"]
+    setup = risk["_edit_shared"]
     lead = f"Claude may still edit files despite `{source}`."
     if risk["_edit_unread"]:
-        lead = f"Some settings were unread. Check the edit limits in `{source}`."
+        lead = f"Edit limits in `{source}` could not be confirmed."
     if len(advice) <= EDIT_DETAIL_LIMIT:
         unlisted = [f"`{path}`" for path in paths
                     if f"`./{path.rstrip('/')}`" not in advice and f"Edit(./{path}{'**' if path.endswith('/') else ''})" not in advice]
         if unlisted:
             lead += " Paths: " + series(unlisted) + "."
-    if len(advice) + len(lead) > EDIT_DETAIL_LIMIT:
+    summary = len(advice) + len(lead) > EDIT_DETAIL_LIMIT
+    if summary:
         count = f"{len(paths)} paths" if len(paths) > 1 else "one path"
         lead = f"`{source}` asks Claude not to edit {count}."
         status = "Some settings were unread." if risk["_edit_unread"] else "Settings leave gaps."
-        advice = f"{status} For the full list and settings advice, use JSON (`--format json`)."
+        setup = f"{status} For the full list and settings advice, use JSON (`--format json`)."
+        advice = setup
+    if setup:
+        first = shared.setdefault(setup, number)
+        if first != number:
+            advice = advice.removesuffix(setup).rstrip()
+            if not advice:
+                label = "JSON command" if summary else "settings advice"
+                advice = f"See the {label} in [finding {first}](#{finding_target(first)})."
     return f"### {HARNESS} finding {number}\n\n{lead} {rule}\n\n*What to do:* {advice}"
 
 
@@ -1435,13 +1445,14 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
     first_keychain = None
     keychain_fixes = set()
     approval_rows = []
+    shared_edit_advice = {}
     rows = ((number, risk, member) for number, risk in enumerate(risks + flags, 1)
             for member in approvals.get(id(risk), (risk,)))
     for number, representative, risk in rows:
         grouped = grouped_launches.get(risk["entry"], ())
         if "_edit_paths" in risk:
             titles.append(risk["title"])
-            blocks.append(compact_edit_finding(risk, number, report["provenance"]["source_revision"]))
+            blocks.append(compact_edit_finding(risk, number, report["provenance"]["source_revision"], shared_edit_advice))
             continue
         if risk["rule"] == MODEL_SHELL.id or risk.get("_gemini_hook_signature") or number in shared_launches:
             titles.append(compact_project_title(risk, grouped, shared))

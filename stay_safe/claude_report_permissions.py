@@ -451,6 +451,14 @@ def edit_subject(paths):
     return "edit a file" if len(paths) == 1 else "edit files"
 
 
+def edit_setup(sandbox, has_path):
+    fixes = bash_write_fixes(sandbox, has_path)
+    if not fixes:
+        return ""
+    fix = series(fixes)
+    return fix[0].upper() + fix[1:] + "."
+
+
 def edit_state(paths, markers, sandbox):
     folders = [marker[5:-1] for marker in markers if marker.startswith("Edit(")]
     ruled = [f"EditFile({path})" in markers or any(not folder or path.startswith(folder + "/") for folder in folders)
@@ -471,10 +479,8 @@ def edit_state(paths, markers, sandbox):
     if writes and named:
         entries = [f"`./{path.rstrip('/')}`" for path in writes]
         advice.append(f"Add {series(entries)} to `sandbox.filesystem.denyWrite` in the project's `.claude/settings.json`.")
-    fixes = bash_write_fixes(sandbox, named or sandbox["on"] and all(covered))
-    if fixes:
-        fix = series(fixes)
-        advice.append(fix[0].upper() + fix[1:] + ".")
+    if setup := edit_setup(sandbox, named or sandbox["on"] and all(covered)):
+        advice.append(setup)
     target = "folder" if all(path.endswith("/") for path in paths) else "path"
     return edit_gap(ruled, covered, blocked, sandbox, target), " ".join(advice)
 
@@ -584,6 +590,7 @@ def layered_instruction_risks(files, entries, competing_rules, sandbox, unread):
                 paths = [path for path, visible in found.items() if visible]
                 risk["_edit_paths"] = paths
                 risk["_edit_unread"] = bool(unread)
+                risk["_edit_shared"] = risk["advice"] if unread else edit_setup(sandbox, True)
                 risk["explanation"] += " Paths: " + series([f"`{path}`" for path in paths]) + "."
             if key != "network":
                 risk["title"] = f"Claude may still {subject} despite your instruction."
