@@ -1,7 +1,7 @@
 from . import claude
 from .claude_report_context import series
 from .claude_report_finding_text import READS, WHAT, WHY
-from .rules import cite
+from .rules import SKILL_INCIDENT, cite
 
 
 TITLE = "A web page could get Claude to share your project files."
@@ -448,6 +448,10 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers):
             elif not rules:
                 advice += " " + anchor.get("advice", WHAT["saved_approval", None])
             consumed.update(id(risk) for risk, _ in members[len(active):])
+            for risk in risks:
+                if id(risk) in consumed and "_skill_warning" in risk:
+                    anchor["_skill_warning"] = risk["_skill_warning"]
+                    cite(anchor, SKILL_INCIDENT)
             risks[:] = [risk for risk in risks if id(risk) not in consumed]
         explanation += "".join(dict.fromkeys(risk.get("_competition", "") for risk, _ in active))
         extra = next((risk["_sandbox_reminder"] for risk, _ in active if risk.get("_sandbox_reminder")), "")
