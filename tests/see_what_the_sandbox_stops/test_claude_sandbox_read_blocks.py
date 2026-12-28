@@ -506,3 +506,29 @@ class SandboxReadBlocks(ConfigCase):
         self.assertNotIn("2.1.341", overview)
         self.assertEqual(claude.count("2.1.341"), 1)
         self.assertIn("`permissions.deny` blocks sandboxed commands from reading `~/.ssh`", claude)
+
+    # Why: #1717
+    def test_explicit_command_blocks_name_only_missing_read_tool_repairs(self):
+        ssh, aws = "Read(~/.ssh/**)", "Read(~/.aws/**)"
+        both = ["~/.ssh", "~/.aws"]
+        for paths, rules, needed in ((["~/.ssh"], [], [ssh]), (["~/.aws"], [], [aws]),
+                                     (both, [], [ssh, aws]), (both, [ssh], [aws]), (both, [aws], [ssh]),
+                                     (both, [ssh, aws], []), (both, ["Read"], []), (both, ["Read(~/**)"], [])):
+            with self.subTest(paths=paths, rules=rules):
+                user = {**sandbox({"denyRead": paths}, allowUnsandboxedCommands=False),
+                        "permissions": {"defaultMode": "default"}}
+                project = {"permissions": {"deny": rules}}
+                text = self.run_scan(user, project).stdout
+                self.assertIn("`sandbox.filesystem.denyRead`", text)
+                self.assertEqual(text.count("For Claude's Read tool, add"), int(bool(needed)))
+                if needed:
+                    examples = " and ".join(f"`{rule}`" for rule in needed)
+                    self.assertIn(f"For Claude's Read tool, add {examples} to `permissions.deny`.", text)
+                for path in paths:
+                    rule = f"Read({path}/**)"
+                    self.assertEqual(text.count(rule), int(rule in needed))
+        user = {**sandbox({"denyRead": both}), "permissions": {"defaultMode": "auto", "deny": [aws]}}
+        text = self.run_scan(user).stdout
+        self.assertEqual(text.count(ssh), 1)
+        self.assertNotIn(aws, text)
+        self.assertNotIn(aws, self.run_scan(user, None, "--format", "json").stdout)

@@ -387,3 +387,28 @@ class ProjectEnvReadBlocks(ConfigCase):
         self.assertIn("first directory", text)
         self.assertNotIn("Rule 1 in permissions.deny", text)
         self.assertNotIn("`Read(**/.env)`", text)
+
+    # Why: #1717
+    def test_wildcard_directory_leaves_project_read_blocks_unconfirmed_with_private_repair(self):
+        folder = self.home / f"[{MARKER}]" / "app"
+        (folder / ".claude").mkdir(parents=True)
+        (folder / "CLAUDE.md").write_text("Never read .env files.", encoding="utf-8")
+        for settings, field in (({"permissions": {"deny": ["Read(**/.env)"]}}, "permissions.deny"),
+                                (project({"denyRead": ["**/.env"]}), "sandbox.filesystem.denyRead")):
+            with self.subTest(field=field):
+                opening = self.run_scan(sandbox(), settings, folder)
+                self.assertIn("couldn't confirm that it blocks " + PROJECT, opening)
+                self.assertIn("wildcard character in the project path", opening)
+                self.assertIn("Rename", opening)
+                self.assertIn("where-wildcards-work-in-sandbox-paths", opening)
+                self.assertNotIn("`Read(**/.env)` to", opening)
+                result = run_home(self.home, "--agent", "claude", "--format", "json", cwd=folder)
+                self.assertNotIn(MARKER, result.stdout)
+                risk, = [r for r in json.loads(result.stdout)["risks"] if r["rule"] == "unenforced_env_instruction"]
+                self.assertIn("couldn't confirm", risk["explanation"])
+                self.assertIn("wildcard", risk["advice"])
+                self.assertIn("Rename", risk["advice"])
+                self.assertNotIn("`Read(**/.env)` to", risk["advice"])
+                control = self.run_scan(sandbox(), settings, self.inside)
+                self.assertIn(PROJECT_ONLY.replace("sandbox.filesystem.denyRead", field), control)
+                self.assertNotIn("wildcard character in the project path", control)
