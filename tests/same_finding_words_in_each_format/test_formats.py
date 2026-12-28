@@ -3,8 +3,8 @@ import re
 import shutil
 
 from scripts.report_size import FIXTURES, findings, sentences, without_link_targets
-from tests.paste_support import paste_settings
 from tests.support import ROOT, ConfigCase, run_home, without_rule_links
+from tests.paste_support import paste_settings
 
 
 TITLE = "Claude can stop your programs or end your desktop session."

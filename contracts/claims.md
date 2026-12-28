@@ -384,7 +384,8 @@ Tests: [tests/group_claude_report_changes/](../tests/group_claude_report_changes
 - When my project needs a .env deny, I see its exact pattern and the cost to test commands. `test_paste.py::test_project_rule_and_exception`
 - When my sandbox already blocks project `.env` reads, merging the project block clears my partly enforced instruction finding on rescan. `test_paste.py::test_project_instruction_uses_its_grouped_deny_before_unrelated_read_advice`
 - When I select two files, the first block asks for the missing GitHub actions in that snapshot. `test_paste.py::test_selected_snapshots_and_conflicts`
-- When I use a custom configuration directory, the backup uses its variable while managed-only permission rules suppress the local block. `test_paste.py::test_custom_directory_and_managed_rules`
+- When I use a custom configuration directory, the backup uses its variable. `test_paste.py::test_custom_directory_and_managed_rules`
+- With managed-only permission rules, I see the administrator step without a local Read block. `test_paste.py::test_custom_directory_and_managed_rules`
 - I see the same proposed settings in Markdown, terminal output, saved HTML and grouped JSON. `test_paste.py::test_formats_agree`
 - In a POSIX shell I can restore my second backup and still have the first copy. `test_paste.py::test_backup_restore_and_quiet_failure`
 - When I scan the auto-mode fixture, the Markdown summary links the sandbox and permission edits in finding order, gives the peer-message setting to change and closes with a separate link to the fix in the saved approval finding. `test_grouped_changes.py::test_markdown_groups_fixes_in_finding_order_and_links_the_rest`

@@ -156,6 +156,8 @@ class Paste(ConfigCase):
             report = inspect([path], discovered=True, scopes=["user"], discovered_files={"settings-1": "~/.claude/settings.json"})
         self.assertNotIn("```json", render(report))
         self.assertIn("administrator", render(report))
+        self.assertNotIn("add `Read(~/.ssh/**)`", render(report))
+        self.assertIn("managed", render(report))
 
     # Why: #1718
     def test_formats_agree(self):

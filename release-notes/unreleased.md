@@ -1,8 +1,8 @@
 # Unreleased
 
-- Claude Code reports show one settings block you can merge by hand, what it can interrupt and how to back up and restore the file.
-
 - Claude Code reports now count supported SSH, AWS and project `.env` Read denies as configured sandbox blocks and show which settings supply each block.
+
+- Claude Code reports show one settings block you can merge by hand, what it can interrupt and how to back up and restore the file.
 
 - Claude Code push advice now links to a GitHub check for your default branch. With a complete feature push recipe, look in Setup if there’s no push or pull request warning.
 

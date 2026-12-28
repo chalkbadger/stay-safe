@@ -386,7 +386,9 @@ def read_block_sentence(subject, facts, place, proposal, sources):
         rules = missing + tools + ([claude.ENV_READ] if project else [])
         shown = proposal.reads(sources, eligible_reads(facts, place, rules))
         if rules and proposal.locked:
-            text += " Ask your administrator to change managed permission rules. Local rules do not apply."
+            examples = series([f"`{rule}`" for rule in rules], " and ")
+            text += f" Ask your administrator about {examples} in managed permissions. Local rules do not apply."
+            missing, tools, project = [], [], False
         additions = []
         remaining = [f"`{rule}`" for rule in missing if rule not in shown]
         if remaining:
@@ -398,7 +400,7 @@ def read_block_sentence(subject, facts, place, proposal, sources):
             additions.append(f"`Read(**/.env)` to {target} in the project's `.claude/settings.json`")
         if additions:
             every = all(status[kind][0] == "missing" for kind, _, _ in kinds)
-            action = "Also add" if shown else "To block them, add" if every else "To block them too, add"
+            action = "Also add" if shown or proposal.locked else "To block them, add" if every else "To block them too, add"
             text += f" {action} {', and '.join(additions)}."
         if pick("exception"):
             text += " " + READ_EXCEPTION_ADVICE
