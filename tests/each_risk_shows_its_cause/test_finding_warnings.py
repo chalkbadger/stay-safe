@@ -3,6 +3,7 @@ import json
 
 from scripts.report_size import findings
 from tests.chalkbadger_signature_support import signed_data
+from scripts.report_data import without_finding_warnings
 from tests.support import ROOT, ConfigCase, copy_checkout, run_checkout, run_home
 
 DATA = ROOT / "stay_safe" / "stay-safe-v1.json"
@@ -27,7 +28,7 @@ class FindingWarningTests(ConfigCase):
         data = self.write_data(warning_id, rule, existing)
         data.write_bytes(signed_data(data.read_bytes()))
         baseline_data = self.root / DATA.name
-        baseline_data.write_bytes(signed_data(DATA.read_bytes()))
+        baseline_data.write_bytes(signed_data(without_finding_warnings()))
         expected = f"chalkbadger warning [{warning_id}]({WARNING_URL}{warning_id}). Incident [I72]({INCIDENT_URL}i72)."
         results = {}
         for fmt in ("markdown", "json", "sarif"):
@@ -105,8 +106,8 @@ class FindingWarningTests(ConfigCase):
         warnings = [item["id"] for item in data.get("finding_warnings", [])
                     if "saved_approval" in item["rule_ids"]]
         rules = self.config('prefix_rule(pattern=["git", "status"], decision="allow")\n', "selected.rules")
-        run = run_home(self.root, "--agent", "codex", "--rules", str(rules), "--format", "markdown",
-                       STAY_SAFE_TEST_NO_NETWORK="1")
+        run = run_checkout(copy_checkout(self.root / "shipped"), "--agent", "codex", "--rules", str(rules),
+                           "--format", "markdown", cwd=self.root, env={"STAY_SAFE_TEST_NO_NETWORK": "1"})
         self.assertEqual((run.returncode, run.stderr), (0, ""))
         blocks, = [blocks for (rule, _), blocks in findings(run.stdout).items() if rule == "saved_approval"]
         (_, block), = blocks

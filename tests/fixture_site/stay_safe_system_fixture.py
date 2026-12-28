@@ -13,6 +13,12 @@ def no_system_policy(event, arguments):
 sys.addaudithook(no_system_policy)
 
 
+if os.environ.get("STAY_SAFE_TEST_BUNDLE"):
+    from stay_safe import chalkbadger_data
+
+    chalkbadger_data.FILENAME = os.environ["STAY_SAFE_TEST_BUNDLE"]
+
+
 if os.environ.get("STAY_SAFE_TEST_SIGNED_CATALOG") == "1":
     from tests.chalkbadger_signature_support import use_fixture_public_key
 
