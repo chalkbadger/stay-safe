@@ -1,5 +1,7 @@
 # Unreleased
 
+- Claude Code auto-mode reports now show which rules are missing if you want to allow feature pushes while limiting force flags, explicit pushes to main or master, and pull request merges. Setup describes complete recipes and their limits.
+
 - Claude Code reports lead with broad approvals that could let web content prompt Claude to share project files. The finding lists the rules and how to restrict them.
 
 - Claude Code reports group saved Bash approvals by file and list broad program rules first. Possible credentials still get separate warnings. JSON and SARIF keep individual approvals.

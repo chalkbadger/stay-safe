@@ -251,7 +251,7 @@ class Pushes(ConfigCase):
             self.assertIn(words, block)
         self.assertIn("Bash rules match the command as written.", section(run.stdout, "What to change"))
 
-    # Why: #678, #1345
+    # Why: #678, #1345, #1716
     def test_built_in_auto_mode_warns(self):
         home = agent_home(self.root, claude=json.dumps({}))
         run = run_home(home, "--agent", "claude", "--format", "json", cwd=self.root)
@@ -279,7 +279,11 @@ class Pushes(ConfigCase):
             "Claude Code asks before each push, each new pull request, each pull request merge and each release. Bash rules match the command "
             "as written, so a push written another way, such as `git -C <folder> push`, or run from a script or a git "
             "alias, or opening pull requests, merging pull requests or publishing releases another way, "
-            "such as with `gh api` or from a script, won't trigger the prompt.")
+            "such as with `gh api` or from a script, won't trigger the prompt. "
+            "Or let Claude push feature branches (see the recipe in the rule link). "
+            "Deny `git push *--force*`, `git push -f*`, `git push * -f*` and both destination patterns for main or master. "
+            "Ask before or deny `gh pr merge`. A plain push can use the current branch or configured destination. "
+            "A leading `+` in a refspec can force an update. Other pushes may run via other spellings, scripts or `gh api`.")
         protected = {"sandbox": {"enabled": True, "allowUnsandboxedCommands": False, "failIfUnavailable": True},
                      "disableAutoMode": "disable"}
         for snapshots, source in ((({}, protected), "settings-1"), ((protected, {}), "settings-2")):
@@ -476,7 +480,7 @@ class Pushes(ConfigCase):
                         choice = risk["advice"].split("let Claude push feature branches", 1)[-1]
                         self.assertIn("let Claude push feature branches", risk["advice"])
                         for part in recipe:
-                            self.assertEqual(part[5:-1] in choice, part == missing)
+                            self.assertEqual(part[5:-1].removesuffix(" *") in choice, part == missing)
         report = self.selected({"permissions": {"deny": FORCE + [MAIN[0], MASTER[1], MERGE_ASK,
                                                                  "Bash(git push private-x*)", "Read(private-y)",
                                                                  "Bash(private-z"]}})
@@ -485,7 +489,7 @@ class Pushes(ConfigCase):
         self.assertIn("git push * master", risk["advice"])
         gaps = " ".join(report["inspection_gaps"])
         self.assertIn("Rules 7 and 8 in permissions.deny", gaps)
-        self.assertIn("9", gaps)
+        self.assertIn("Rule 9 in permissions.deny", gaps)
         for fmt in ("markdown", "plain", "html", "json", "sarif"):
             self.assertNotIn("private-", render(report, fmt))
 
@@ -517,7 +521,10 @@ class Pushes(ConfigCase):
                     if fmt == "json":
                         data = json.loads(text)
                         text = self.feature_notes(data)[0] if complete else self.pushes(data)[0]["advice"]
-                    for words in ("plain push", "current branch", "configured destination", "+", "force",
+                    if fmt in ("markdown", "plain", "html"):
+                        self.assertEqual(text.count("Feature pushes remain possible"), int(complete))
+                        self.assertIn(RELEASE_ASK, text)
+                    for words in ("plain push", "current branch", "configured destination", "+", "force an update",
                                   "other spellings", "scripts", "gh api",
                                   "Feature pushes" if complete else "git push *:main"):
                         self.assertIn(words, text)
@@ -553,7 +560,13 @@ class Pushes(ConfigCase):
         self.assertEqual(len(self.pushes(selected)), 2)
         local = self.config(json.dumps({"permissions": {"deny": FORCE + MAIN + [MERGE_ASK, RELEASE_ASK]}}),
                             ".claude/settings.local.json")
-        self.config('import sys\ndef trap(event, args):\n    if event == "open" and str(args[0]).endswith("settings.local.json"):\n        raise SystemExit(77)\nsys.addaudithook(trap)\nimport stay_safe_system_fixture\n', "sitecustomize.py")
+        self.config("""import sys
+def trap(event, args):
+    if event == "open" and str(args[0]).endswith("settings.local.json"):
+        raise SystemExit(77)
+sys.addaudithook(trap)
+import stay_safe_system_fixture
+""", "sitecustomize.py")
         run = run_home(home, *args, cwd=self.root, PYTHONPATH=str(self.root) + os.pathsep + fixture_pythonpath(), **env)
         self.assertEqual(run.returncode, 2, run.stderr)
         data = json.loads(run.stdout)
