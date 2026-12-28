@@ -1,5 +1,3 @@
-from fnmatch import fnmatchcase
-
 from . import claude
 from .claude_report_context import series
 from .claude_report_finding_text import WHAT
@@ -201,6 +199,20 @@ GITHUB_WRITES = ("merge_pull_request", "push_files", "create_or_update_file", "d
 UNCERTAIN = "Check whether MCP allows sharing."
 
 
+def tool_pattern_matches(target, pattern):
+    first, *middle, last = pattern.split("*")
+    end = len(target) - len(last)
+    if len(first) > end or not target.startswith(first) or not target.endswith(last):
+        return False
+    start = len(first)
+    for part in middle:
+        index = target.find(part, start, end)
+        if index < 0:
+            return False
+        start = index + len(part)
+    return True
+
+
 def github_steps(candidates, blocks, servers):
     blocked = [parts for block in blocks if (parts := claude.mcp_rule(block))]
     patterns = [block for block in blocks if "*" in block and not any(c in block for c in "()?[")]
@@ -220,7 +232,7 @@ def github_steps(candidates, blocks, servers):
         remaining = []
         for name in GITHUB_WRITES:
             target = f"mcp__{server}__{name}"
-            if tool not in (None, name) or any(fnmatchcase(target, pattern) for pattern in patterns):
+            if tool not in (None, name) or any(tool_pattern_matches(target, pattern) for pattern in patterns):
                 continue
             if not any(claude.mcp_reach(block, (server, name)) == "all" for block in blocked):
                 remaining.append(target)
