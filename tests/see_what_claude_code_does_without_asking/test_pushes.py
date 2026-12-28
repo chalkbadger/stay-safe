@@ -8,11 +8,14 @@ from stay_safe import claude
 
 from stay_safe.claude_report import inspect
 from stay_safe.report import render
-from tests.support import ConfigCase, agent_home, fixture_pythonpath, full_scope, run_home, section, without_rule_links
+from tests.nothing_in_my_setup_changes.process_support import trapped_run
+from tests.support import ROOT, ConfigCase, agent_home, fixture_pythonpath, full_scope, run_home, section, without_rule_links
 
 PROMPTED_BY = "https://github.com/anthropics/claude-code/issues/117131"
 OUR_REPLY = "https://github.com/anthropics/claude-code/issues/117131#issuecomment-7751988145"
 RULE = "auto_mode_pushes"
+BRANCH_CHECK = "Check GitHub’s rules for your default branch"
+BRANCH_PATH = "docs/rules.md#check-github-branch-rules"
 AUTO = {"permissions": {"defaultMode": "auto"}}
 ASK = "`Bash(git push *)`"
 PR_ASK = "`Bash(gh pr create *)`"
@@ -635,3 +638,51 @@ import stay_safe_system_fixture
                     if locked:
                         self.assertNotIn("permissions.ask", view)
                         self.assertNotIn("Claude Code asks before", view)
+
+    # Why: #1719
+    def test_github_branch_check_prefers_push_advice_then_setup_once_in_each_format(self):
+        complete = {"permissions": {"deny": FORCE + MAIN + [MERGE_ASK]}}
+        release = {"permissions": {"ask": [PUSH_COVERING[0], PR_COVERING[0], MERGE_ASK]}}
+        merge = {"permissions": {"ask": [PUSH_COVERING[0], PR_COVERING[0], RELEASE_ASK]}}
+        for settings, location in (((AUTO,), "advice"), ((merge,), "advice"), ((AUTO, AUTO), "advice"),
+                                   ((complete, AUTO), "advice"), ((AUTO, complete), "advice"),
+                                   ((complete,), "setup"), ((complete, complete), "setup"),
+                                   ((release, complete), "setup"), ((release,), None),
+                                   (({"permissions": {"defaultMode": "plan"}},), None)):
+            report = self.selected(*settings)
+            revision = report["provenance"]["source_revision"] or "main"
+            url = f"https://github.com/chalkbadger/stay-safe/blob/{revision}/{BRANCH_PATH}"
+            for fmt in ("markdown", "plain", "html", "json", "sarif"):
+                with self.subTest(settings=settings, fmt=fmt):
+                    text = render(report, fmt)
+                    self.assertEqual(text.count(BRANCH_PATH), int(bool(location)))
+                    self.assertEqual(text.count(BRANCH_CHECK), int(bool(location)))
+                    if not location:
+                        continue
+                    if fmt == "json":
+                        data = json.loads(text)
+                        views = (self.feature_notes(data) if location == "setup" else
+                                 [risk["advice"] for risk in self.pushes(data) if risk["incidents"]])
+                    elif fmt == "sarif":
+                        run, = json.loads(text)["runs"]
+                        rows = (run["invocations"][0]["toolExecutionNotifications"] if location == "setup" else
+                                [row for row in run["results"] if row["ruleId"] == RULE])
+                        views = [row["message"]["text"] for row in rows]
+                    else:
+                        marker = "Feature pushes remain possible" if location == "setup" else "What to do:"
+                        views = [line for line in text.splitlines() if marker in line]
+                    view, = [line for line in views if BRANCH_CHECK in line]
+                    self.assertIn(url, view)
+                    if fmt == "html":
+                        self.assertIn(f'href="{url}"', view)
+                    if fmt == "markdown":
+                        self.assertIn(f"[{BRANCH_CHECK}]({url})", view)
+
+    # Why: #1719
+    def test_github_branch_check_is_text_without_process_or_network_access(self):
+        home = agent_home(self.root, codex="", claude=json.dumps(AUTO))
+        run, record = trapped_run(ROOT, home, self.root, self.root / "record.json",
+                                  "--format", "markdown", forbid_network=True)
+        self.assertEqual(record, {"started": [], "status": 2}, run.stderr)
+        self.assertEqual(run.stdout.count(BRANCH_PATH), 1)
+        self.assertIn(BRANCH_CHECK, section(run.stdout, "Claude Code findings"))

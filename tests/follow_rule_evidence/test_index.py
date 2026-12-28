@@ -13,6 +13,14 @@ REPO = 'https://github.com/chalkbadger/stay-safe'
 REVISION = '1234567890abcdef1234567890abcdef12345678'
 CODEX = '/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/'
 GEMINI = '/google-gemini/gemini-cli/blob/v0.74.1/'
+REPOSITORIES = 'https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/'
+BRANCH_GUIDES = [
+    'https://cli.github.com/manual/gh_api',
+    'https://docs.github.com/en/rest/repos/rules#get-rules-for-a-branch',
+    REPOSITORIES + 'managing-rulesets/available-rules-for-rulesets',
+    REPOSITORIES + 'managing-rulesets/creating-rulesets-for-a-repository',
+    REPOSITORIES + 'managing-protected-branches/about-protected-branches',
+]
 NOTES = {
     'project_checks_off_launch': {'rules': [], 'incidents': [], 'external': [
         (GEMINI + 'docs/reference/configuration.md', 'L52-L61'),
@@ -163,10 +171,11 @@ class RuleIndexTests(ConfigCase):
                 self.assertEqual(len(links), section.count(']('), 'Malformed link in ' + rule.id)
                 self.assertTrue(any(link.startswith(('../harnesses/codex.md', '../harnesses/claude-code.md'))
                                     for link in links))
+                guides = BRANCH_GUIDES if rule.id == 'auto_mode_pushes' else []
                 external, vendor_docs = [], []
                 for link in links:
                     target = urlsplit(link)
-                    if link in note_docs:
+                    if link in note_docs or link in guides:
                         vendor_docs.append(link)
                         continue
                     if target.scheme:
@@ -190,7 +199,7 @@ class RuleIndexTests(ConfigCase):
                     ('/chalkbadger/stay-safe/issues/new', {
                         'template': ['challenge.yml'], 'finding': ['Rule ' + rule.id]}),
                 ] + note_sources)
-                self.assertCountEqual(vendor_docs, note_docs)
+                self.assertCountEqual(vendor_docs, note_docs + guides)
 
     # Why: #1333
     def test_index_lists_each_rules_incidents_in_rule_order_and_links_their_own_entries(self):
