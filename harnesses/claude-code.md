@@ -103,9 +103,13 @@ Claude Code combines rules across its settings files and can apply session overr
 
 ## Approvals that work together
 
-[Report evidence](../contracts/claims.md#claude-code-approvals-that-work-together). The scan relates the [broad web approvals](#broad-web-approvals) below or unrestricted package installs to script runners, package installs or tool-wide file edits and to direct push, merge or package publishing commands. [Rule order], [Bash patterns] and [Colon wildcard] distinguish a matching exact command from coverage of a command and its arguments. A prompt covers the recognized spelling. [Sandbox credentials](https://code.claude.com/docs/en/sandbox-reference.md#credentials-hidden-by-default) explains why GitHub and npm logins need separate protection.
+[Report evidence](../contracts/claims.md#claude-code-approvals-that-work-together). [Rule order], [Tool-wide rules], [Bash patterns] and [Colon wildcard] explain why a matching ask or deny takes priority and why a rule for one command can leave other arguments open. [Sandbox credentials] explains why npm and GitHub logins need separate protection.
 
-The install check includes unrestricted [npm install](https://docs.npmjs.com/cli/v11/commands/npm-install) and excludes [npm ci](https://docs.npmjs.com/cli/v11/commands/npm-ci). Publishing includes [npm](https://docs.npmjs.com/cli/v11/commands/npm-publish), [pnpm](https://pnpm.io/cli/publish), [Yarn](https://classic.yarnpkg.com/en/docs/cli/publish/) and [Twine](https://twine.readthedocs.io/en/stable/#twine-upload). These checks describe configured approvals. They do not establish network reachability, account access, branch protections or the effects of running a command.
+Stay Safe checks these configured approvals together in one settings context.
+
+- A way in can be a [broad web approval](#broad-web-approvals) or unrestricted package installation. The install check recognizes `npm install`, `npm i`, `pip install`, `pip3 install`, `yarn add` and `pnpm add`. It excludes `npm ci`.
+- A way to act can be such an install, a tool-wide Edit or Write approval or unrestricted use of `python`, `python3`, `node`, `bash` or `sh`.
+- Direct sharing covers `git push`, `gh pr merge`, `npm publish`, `pnpm publish`, `yarn publish` and `twine upload`. The proposed prompts cover these spellings. Stay Safe cannot establish account access, branch protections or what ran.
 
 ## Broad web approvals
 
