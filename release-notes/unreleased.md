@@ -1,5 +1,7 @@
 # Unreleased
 
+- The Claude Code backup command now asks for the file path when needed.
+
 - Claude Code edit warnings now name files and paths in lists and show which deny settings are missing.
 
 - The Claude Code paste block explains sandbox startup requirements, replaces bypass mode in the target file and flags saved approvals to remove. Undo checks the backup path and confirms the restore.
