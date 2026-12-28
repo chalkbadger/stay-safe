@@ -61,7 +61,7 @@ from .claude_report_permissions import (
     FeaturePushes, auto_mode_risks, bash_allowance_reminder, confirmation_mode, database_instruction_risks, env_instruction_risks,
     env_messages, ENV_OBSERVED, fallback_risks, flag_bypass_setting, instruction_risks, layered_instruction_risks,
     UNREAD_LAUNCHES,
-    LAYERED_KINDS, mode_omission, NO_ENV_OBSERVED, NO_PUSH_INSTRUCTION, peer_setup, project_reliance,
+    edit_subject, LAYERED_KINDS, mode_omission, NO_ENV_OBSERVED, NO_PUSH_INSTRUCTION, peer_setup, project_reliance,
     saved_approval_title, selected_default_risks, SERVERS_BYPASS, SERVERS_UNASKED, SERVERS_UNREAD, subagent_workflow_advice,
 )
 from .claude_report_sandbox import (
@@ -428,6 +428,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                                          "no instruction restricting direct database changes recognized"],
                         "facts": {"instruction": kinds["database"]}})
         for key, (subject, _) in LAYERED_KINDS.items():
+            if key == "edit" and kinds[key]:
+                subject = edit_subject(kinds[key])
             entries.append({"id": f"{source}:{key}", "source": source, "name": key, "kind": "instruction file",
                             "observations": [f"asks Claude not to {subject}" if kinds[key] else
                                              f"no instruction not to {subject} recognized"],

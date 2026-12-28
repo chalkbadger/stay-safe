@@ -445,36 +445,62 @@ def covers(folder, path):
     return path == "" or folder == path or folder.startswith(path + "/")
 
 
-def edit_state(folders, markers, sandbox):
-    ruled = [any(marker.startswith("Edit(") and covers(folder, marker[5:-1]) for marker in markers)
-             for folder in folders]
-    covered = [any(covers(folder, path) for path in sandbox["deny_write"]) for folder in folders]
+def edit_subject(paths):
+    if all(path.endswith("/") for path in paths):
+        return "edit a folder"
+    return "edit a file" if len(paths) == 1 else "edit files"
+
+
+def edit_state(paths, markers, sandbox):
+    folders = [marker[5:-1] for marker in markers if marker.startswith("Edit(")]
+    ruled = [f"EditFile({path})" in markers or any(not folder or path.startswith(folder + "/") for folder in folders)
+             for path in paths]
+    covered = [any(covers(path, entry) for entry in sandbox["deny_write"]) for path in paths]
     blocked = [not bash_write_fixes(sandbox, has_path) for has_path in covered]
     if all(ruled) and all(blocked):
         return None
-    file_tools_gap = ("it only partly enforced: `sandbox.filesystem.denyWrite` stops sandboxed commands from writing to "
-                      "the folder it names, but Claude's file tools can still edit it")
-    if all(blocked):
-        return f"{file_tools_gap}.", EDIT_RULE_ADVICE
-    fixes = bash_write_fixes(sandbox, sandbox["on"] and all(covered))
-    advice = series(fixes, " and ")
-    block_advice = advice[0].upper() + advice[1:] + "."
+    named = any(paths.values())
+    edits = [path if paths[path] else "<folder>/" for path, denied in zip(paths, ruled) if not denied]
+    writes = [path if paths[path] else "<folder>/" for path, denied in zip(paths, covered) if not denied]
+    advice = []
+    if edits and named:
+        rules = [f"`Edit(./{path}{'**' if path.endswith('/') else ''})`" for path in edits]
+        advice.append(f"Add {series(rules)} to `permissions.deny`.")
+    elif edits:
+        advice.append(EDIT_RULE_ADVICE)
+    if writes and named:
+        entries = [f"`./{path.rstrip('/')}`" for path in writes]
+        advice.append(f"Add {series(entries)} to `sandbox.filesystem.denyWrite` in the project's `.claude/settings.json`.")
+    fixes = bash_write_fixes(sandbox, named or sandbox["on"] and all(covered))
+    if fixes:
+        fix = series(fixes)
+        advice.append(fix[0].upper() + fix[1:] + ".")
+    target = "folder" if all(path.endswith("/") for path in paths) else "path"
+    return edit_gap(ruled, covered, blocked, sandbox, target), " ".join(advice)
+
+
+def edit_gap(ruled, covered, blocked, sandbox, target):
     sandboxed = sandbox["on"] and not sandbox["files_off"]
     retry_gap = "Claude Code can still retry commands outside the sandbox"
     if not any(ruled) and sandboxed and all(covered):
-        return f"{file_tools_gap} and {retry_gap}.", f"{EDIT_RULE_ADVICE} {block_advice}"
+        retry = "" if all(blocked) else f" and {retry_gap}"
+        return ("it only partly enforced: `sandbox.filesystem.denyWrite` stops sandboxed commands from writing to "
+                f"the {target} it names, but Claude's file tools can still edit it{retry}.")
     if not any(ruled) and not (sandboxed and any(covered)):
-        return "no setting that enforces it.", f"{EDIT_RULE_ADVICE} {block_advice}"
+        return "no setting that enforces it."
     if all(ruled):
         if not sandbox["on"]:
             gap = "with the sandbox off, Bash commands can still write there"
         elif sandboxed and all(covered):
             gap = retry_gap
+        elif sandboxed and any(covered):
+            return "it only partly enforced: Bash can still write to some paths."
         else:
             gap = "stay-safe found no `sandbox.filesystem.denyWrite` entry that stops sandboxed commands from writing there"
-        return (f"it only partly enforced: an `Edit` deny rule covers the folder it names, but {gap}.", block_advice)
-    return ("it only partly enforced: stay-safe found settings for only some of the folders it names.",
-            f"{EDIT_RULE_ADVICE} {block_advice}")
+        return f"it only partly enforced: an `Edit` deny rule covers the {target} it names, but {gap}."
+    if all(rule or write for rule, write in zip(ruled, covered)):
+        return "it only partly enforced: Claude's file tools can still edit some paths."
+    return f"it only partly enforced: stay-safe found settings for only some of the {target}s it names."
 
 
 def delete_state(_, markers, sandbox):
@@ -536,6 +562,8 @@ def layered_instruction_risks(files, entries, competing_rules, sandbox, unread):
             found = entries[f"{source}:{key}"]["facts"]["instruction"]
             if not found:
                 continue
+            if key == "edit":
+                subject = edit_subject(found)
             instruction = f"`{name}` asks Claude not to {subject}"
             transition = ", but stay-safe " if key == "network" else ". Stay-safe "
             if unread:
@@ -548,6 +576,9 @@ def layered_instruction_risks(files, entries, competing_rules, sandbox, unread):
                 if result is None:
                     continue
                 result = (f"{instruction}{transition}found {result[0]}", result[1])
+            if key == "edit" and any(found.values()):
+                named = series([f"`{path}`" for path, visible in found.items() if visible])
+                result = (f"{result[0]} Paths: {named}.", result[1])
             rule = LAYERED_RULES[key]
             risk = {"rule": rule.id, "entry": f"{source}:{key}", "incidents": list(rule.incidents),
                     "explanation": result[0], "advice": result[1]}

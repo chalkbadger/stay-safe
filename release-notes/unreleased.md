@@ -1,5 +1,7 @@
 # Unreleased
 
+- Claude Code edit warnings now name files and paths in lists and show which deny settings are missing.
+
 - Claude Code sharing advice adds prompts for Git and npm commands with leading options, names configured GitHub MCP servers and explains what allowing a package registry permits.
 
 - Claude Code reports flag trailing wildcards on curl, wget and gh api even after a URL or repository name, and show when a GitHub API write could reach other people.

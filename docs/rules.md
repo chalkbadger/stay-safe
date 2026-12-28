@@ -189,8 +189,8 @@ The warning covers `auto` and `bypassPermissions`, including when eligible sessi
 
 ## unenforced_edit_instruction
 
-- Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `CLAUDE.md` and `AGENTS.md` instructions not to edit a folder, and `sandbox.enabled`
-- Incidents: [I25](../incidents.md#i25-tests-deleted-or-weakened-to-report-success), [I59](../incidents.md#i59-agent-wrote-a-hook-guarded-file-through-bash)
+- Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `CLAUDE.md` and `AGENTS.md` instructions not to edit a file or folder, and `sandbox.enabled`
+- Incidents: [I25](../incidents.md#i25-tests-deleted-or-weakened-to-report-success) ([Hacker News report of changes to tests and lint settings](https://news.ycombinator.com/item?id=51059150)), [I59](../incidents.md#i59-agent-wrote-a-hook-guarded-file-through-bash)
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+unenforced_edit_instruction+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+unenforced_edit_instruction)
 

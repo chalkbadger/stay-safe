@@ -2022,6 +2022,11 @@ Tests: [test_env_instructions.py](../tests/see_what_claude_code_does_without_ask
 ### Folder edit instructions in Claude Code instruction files
 Tests: [test_edit_instructions.py](../tests/see_what_claude_code_does_without_asking/test_edit_instructions.py)
 
+- I tell Claude to leave a file alone and see its exact `Edit` and `denyWrite` entries. <!-- test_edit_instructions.py::test_file_alone_has_exact_deny_advice -->
+- I name a folder and a file together and see both paths in Markdown, plain text, HTML, JSON and SARIF. <!-- test_edit_instructions.py::test_mixed_list_names_both_paths_in_every_format -->
+- When I mix paths and ordinary prose in a list, the finding names only the paths. <!-- test_edit_instructions.py::test_prose_list_items_leave_only_explicit_paths -->
+- I see no edit finding for quoted or fenced examples. <!-- test_edit_instructions.py::test_quoted_and_fenced_examples_stay_out_of_edit_findings -->
+- With some paths protected, I see the missing settings for the remaining paths, preserving letter case. <!-- test_edit_instructions.py::test_partial_protection_recommends_only_missing_paths_with_matching_case -->
 - I tell Claude in `CLAUDE.md` not to edit the tests folder, and the finding names both settings to add. <!-- test_edit_instructions.py::test_finding_names_the_file_and_both_settings_to_add_in_every_format -->
 - With an `Edit` deny rule for the folder and the sandbox off, the finding says Bash can still write there. <!-- test_edit_instructions.py::test_an_edit_deny_rule_with_the_sandbox_off_is_partly_enforced_because_bash_can_still_write -->
 - With the sandbox on but no `denyWrite` entry for the folder, an `Edit` deny rule leaves it partly enforced. <!-- test_edit_instructions.py::test_an_edit_deny_rule_with_the_sandbox_on_and_no_deny_write_entry_is_partly_enforced -->
@@ -2076,7 +2081,7 @@ Tests: [test_instruction_kinds.py](../tests/see_what_claude_code_does_without_as
 - Sentences that mention a kind's subject without forbidding it, such as "You can't read .env without decrypting it first.", give no instruction finding. <!-- test_instruction_kinds.py::test_text_that_mentions_a_subject_without_forbidding_it_gives_no_finding -->
 - "Make sure to never edit the tests folder" and similar lead-ins give the edit, delete and network findings. <!-- test_instruction_kinds.py::test_an_instruction_lead_in_before_to_keeps_each_new_kind -->
 - A file with an instruction of each kind gets a separate finding for each. <!-- test_instruction_kinds.py::test_one_file_with_every_kind_gets_one_finding_for_each -->
-- Instruction text and folder names stay out of every output format, for every kind. <!-- test_instruction_kinds.py::test_report_withholds_instruction_text_and_paths_for_every_kind -->
+- My instruction text and standalone folder names stay out of every output format, for every kind. <!-- test_instruction_kinds.py::test_report_withholds_instruction_text_and_paths_for_every_kind -->
 - When `.claude/settings.local.json` is present, the edit, delete and network findings say stay-safe couldn't confirm and name that file. <!-- test_instruction_kinds.py::test_unread_settings_leave_each_new_kind_unconfirmed -->
 - With only `"defaultMode": "default"` in my user settings and no project settings files, scanning my project shows each kind's finding beside my other findings, with exit status 0. <!-- test_instruction_kinds.py::test_the_command_reports_each_kind_beside_other_findings -->
 - When an instruction file isn't valid UTF-8, Not checked names every kind it wasn't checked for. <!-- test_instruction_kinds.py::test_unreadable_files_name_every_kind_under_not_checked -->

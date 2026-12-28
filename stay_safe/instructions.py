@@ -84,11 +84,14 @@ SEGMENT = r"(?!\.\.?(?![\w-]))[\w.-]+"
 NOT_NAMES = ("the|a|an|this|that|these|those|any|every|each|your|my|our|its|their|project|current|root|working|home|"
              "parent|other|another|same|whole|entire|new|some|which|whose")
 FOLDER_WORD = r"(?:folder|directory|dir)\b"
-ONE_FOLDER = (rf"(?:\./)?({{}}(?!(?:{NOT_NAMES})(?:\s|/|$)){SEGMENT}(?:/{SEGMENT})*)"
-              rf"(?:/(?:\s+{FOLDER_WORD}|(?=\s|$|[,;:)]))|\s+{FOLDER_WORD})")
-FOLDER_ITEM = ONE_FOLDER.format("")
-MORE_FOLDERS = rf"(?:(?:\s*,\s*(?:(?:or|and)\s+)?|\s+(?:or|and)\s+)(?:the\s+)?{FOLDER_ITEM})*"
-FOLDER = ONE_FOLDER.format("?P<folder>") + rf"(?P<more>{MORE_FOLDERS})"
+EDIT_LIST = re.compile(r"\s*,\s*(?:(?:or|and)\s+)?|\s+(?:or|and)\s+", re.I)
+EDIT_ITEM = re.compile(
+    rf"(?:{EDIT_FILLER}\s+)*(?:\./)?(?P<path>{SEGMENT}(?:/{SEGMENT})*)"
+    rf"(?P<folder>/(?:\s+{FOLDER_WORD})?|\s+{FOLDER_WORD})?(?=\s|$|[,;:)])", re.I)
+EDIT_EXAMPLE = re.compile(
+    r'"[^"]*"|“[^”]*”|‘[^’]*’|(?<!\w)\'(?:[^\']|(?<=\w)\'(?=\w))*\'(?!\w)|'
+    r"(`+)([^`]*)\1", re.I)
+
 
 DELETE_VERB = r"(?:delete|deleting|remove|removing|rm(?:\s+-\w+)?|erase|erasing|wipe|wiping)"
 DELETE_FILLER = r"(?:any|anything|files?|folders?|directories|data|things|stuff|the|of|or)"
@@ -126,16 +129,19 @@ class Wording:
             yield match
 
 
+def plain_text(text):
+    return re.sub(r"(?<!\w)_+|_+(?!\w)", " ", text.replace("`", " ").replace("*", " "))
+
+
 class Kind:
 
-    def __init__(self, *wordings, prepare=None, result=bool):
+    def __init__(self, *wordings, prepare=plain_text, result=bool):
         self.wordings = wordings
         self.prepare = prepare
         self.result = result
 
     def recognize(self, text):
-        if self.prepare:
-            text = self.prepare(text)
+        text = self.prepare(text).replace("’", "'")
         matches = [match for sentence in sentences(text) for wording in self.wordings
                    for match in wording.found(sentence)]
         return self.result(matches)
@@ -148,16 +154,42 @@ def push_result(matches):
     return "force-push" if all(re.fullmatch(FORCE_PUSH, push, re.I) for push in found) else "push"
 
 
-def folders(matches):
-    found = set()
+def edit_prose(text):
+    def inline_path(match):
+        return match[2] if match[2] and EDIT_ITEM.fullmatch(match[2]) else " "
+
+    prose = "\n\n".join(re.sub(r"(?m)^ {0,3}>.*$", "\n", block) for _, block in prose_blocks(text))
+    prose = EDIT_EXAMPLE.sub(inline_path, prose)
+    return re.sub(r"(?<!\S)(\*{1,2}|_{1,2})([^\n]+?)\1(?=\s|$|[.,])", r"\2", prose)
+
+
+def edit_paths(matches):
+    paths = {}
     for match in matches:
-        found.add(match["folder"])
-        found.update(re.findall(FOLDER_ITEM, match["more"], re.I))
-    return tuple(sorted(found))
+        items = EDIT_LIST.split(match.string[match.end():])
+        targets = []
+        for item in items:
+            target = EDIT_ITEM.match(item)
+            if CONDITIONAL.search(item) or target and CONDITIONAL.search(item[target.end():]):
+                targets = []
+                break
+            if not target:
+                continue
+            path = target["path"]
+            if target["folder"]:
+                if re.fullmatch(NOT_NAMES, path.partition("/")[0], re.I):
+                    continue
+                path += "/"
+            elif not re.search(r"\.\w[\w-]*$", path):
+                continue
+            targets.append(path)
+        for path in targets:
+            paths[path] = paths.get(path, False) or len(items) > 1 or not path.endswith("/")
+    return paths
 
 
 def env_text(text):
-    return OTHER_ENV.sub("other-env", text.replace("**/", ""))
+    return plain_text(OTHER_ENV.sub("other-env", text.replace("**/", "")))
 
 
 KEEP_TO_PROJECT = (CONDITIONAL, ELSEWHERE)
@@ -191,9 +223,9 @@ KINDS = {
                 rf"\s+{ENV_FILE}", not_after=KEEP_TO_PROJECT, described=False),
         prepare=env_text),
     "edit": Kind(
-        Wording(rf"\b{NEGATION}(?:\s+ever)?\s+{EDIT_VERB}(?:\s+(?:or|and)\s+{EDIT_OTHER})?(?:\s+{EDIT_FILLER})*"
-                rf"\s+{FOLDER}", not_after=KEEP_TO_PROJECT),
-        result=folders),
+        Wording(rf"\b{NEGATION}(?:\s+ever)?\s+{EDIT_VERB}(?:\s+(?:or|and)\s+{EDIT_OTHER})?\s+",
+                not_after=KEEP_TO_PROJECT),
+        prepare=edit_prose, result=edit_paths),
     "delete": Kind(
         Wording(rf"\b{NEGATION}(?:\s+ever)?\s+{DELETE_VERB}(?:\s+{DELETE_FILLER})*\s+outside\s+(?:of\s+)?{PROJECT}",
                 not_after=(CONDITIONAL,)),
@@ -234,7 +266,6 @@ SKIP_REVIEW = re.compile(
 
 
 def sentences(text):
-    text = re.sub(r"(?<!\w)_+|_+(?!\w)", " ", text.replace("’", "'").replace("`", " ").replace("*", " "))
     return [re.sub(r"\s+", " ", sentence).strip(" .!?;") for sentence in BREAK.split(text)]
 
 
