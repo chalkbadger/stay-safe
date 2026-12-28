@@ -244,7 +244,7 @@ def paste_lines(changes, files, revision):
     path = {"~/.claude/settings.json": '"$HOME/.claude/settings.json"',
             "$CLAUDE_CONFIG_DIR/settings.json": '"$CLAUDE_CONFIG_DIR/settings.json"',
             ".claude/settings.json": '"$PWD/.claude/settings.json"'}.get(files.get(source))
-    assign = f"f={path}" if path else "IFS= read -r f"
+    assign = f"f={path}" if path else "printf 'File path: ' >&2 && IFS= read -r f"
     prompt = "" if path else " Enter file path."
     if files.get(source) == ".claude/settings.json":
         prompt = " Run in the project."

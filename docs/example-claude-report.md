@@ -18,7 +18,7 @@ Back up `<settings-1>` (sh). Enter file path. Save output.
 Keep this private backup out of Git and delete it once changes work.
 
 ```sh
-IFS= read -r f && case $f in /*) ;; *) f=$PWD/$f;; esac && b=$(mktemp "$f.stay-safe-backup.XXXXXX") && cp -- "$f" "$b" && printf '%s\n' "$b" || (echo Failed >&2; false)
+printf 'File path: ' >&2 && IFS= read -r f && case $f in /*) ;; *) f=$PWD/$f;; esac && b=$(mktemp "$f.stay-safe-backup.XXXXXX") && cp -- "$f" "$b" && printf '%s\n' "$b" || (echo Failed >&2; false)
 ```
 
 Merge into `<settings-1>`. Merge objects, replace shown values, append missing entries and keep the rest. Do other steps manually.
