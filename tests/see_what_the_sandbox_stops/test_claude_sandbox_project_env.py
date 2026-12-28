@@ -1,4 +1,8 @@
 import json
+import os
+
+from stay_safe.claude_report import inspect
+from stay_safe.report import render
 import re
 
 from tests.managed_settings import ManagedSettingsCase
@@ -60,7 +64,7 @@ def follow_read_block_advice(case, scan, home, folder, *, managed=False):
     after = scan()
     case.assertIn(after.returncode, (0, 2), after.stderr)
     case.assertIn(prefix + " turn the Bash sandbox on, and `permissions.deny` blocks sandboxed commands from "
-                  "reading `~/.ssh` and `~/.aws`", after.stdout)
+                  "reading `~/.ssh`, `~/.aws` and `.env` files in this project", after.stdout)
     case.assertIn("`sandbox.filesystem.denyRead` blocks `.env` files in your home folder", after.stdout)
     case.assertIn(PROJECT, after.stdout)
     case.assertNotIn("but not `.env`", after.stdout)
@@ -80,6 +84,14 @@ class ManagedProjectEnvReadBlocks(ManagedSettingsCase):
         gaps = json.loads(self.scan().stdout)["inspection_gaps"]
         self.assertEqual([g for g in gaps if "permissions.deny" in g],
                          ["managed-policy-1: Rule 2 in permissions.deny was not checked."])
+
+    # Why: #1717
+    def test_managed_only_permission_rules_exclude_my_user_read_deny(self):
+        self.write_managed({**sandbox(), "allowManagedPermissionRulesOnly": True,
+                            "permissions": {"deny": ["Read(~/.aws/**)"]}})
+        self.write_settings({"permissions": {"deny": ["Read(~/.ssh/**)"]}}, "user")
+        text = self.scan("markdown").stdout
+        self.assertIn("`permissions.deny` blocks sandboxed commands from reading `~/.aws`, but not `~/.ssh`", text)
 
     # Why: #1533
     def test_following_the_rendered_deny_read_advice_when_managed_policy_enables_the_sandbox(self):
@@ -221,7 +233,7 @@ class ProjectEnvReadBlocks(ConfigCase):
         self.assertRegex(opening, REOPENED)
         opening = self.run_scan(None, sandbox({"denyRead": ["~/**/.env"]}), None, HOME="")
         self.assertNotIn(PROJECT, blocked(opening))
-        self.assertIn("`**/.env` to it in the project's `.claude/settings.json`", opening)
+        self.assertIn("`Read(**/.env)` to it in the project's `.claude/settings.json`", opening)
 
     # Why: #633
     def test_an_allow_entry_that_could_reach_the_project_keeps_its_env_files_uncounted(self):
@@ -324,3 +336,15 @@ class ProjectEnvReadBlocks(ConfigCase):
                 opening = self.run_scan({**sandbox(), "permissions": {"deny": user}}, {"permissions": {"deny": rules}})
                 self.assertEqual(PROJECT_ONLY.replace("sandbox.filesystem.denyRead", "permissions.deny") in opening,
                                  covered)
+
+    # Why: #1717
+    def test_project_at_filesystem_root_does_not_get_a_first_component_wildcard_block(self):
+        settings = self.config(json.dumps({**sandbox(), "permissions": {"deny": ["Read(**/.env)"]}}), "root.json")
+        files = {"settings-1": ".claude/settings.json"}
+        os.chdir(self.root.anchor)
+        report = inspect([settings], discovered=True, scopes=["project"], discovered_files=files, cloud=True)
+        text = render(report, "markdown", files)
+        self.assertNotIn("`permissions.deny` blocks sandboxed commands", text)
+        self.assertIn("first directory", text)
+        self.assertIn("Rule 1 in permissions.deny", text)
+        self.assertNotIn("add `Read(**/.env)`", text)

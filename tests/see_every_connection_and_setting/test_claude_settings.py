@@ -687,7 +687,8 @@ class ClaudeSettingsTests(ConfigCase):
                     "Monitor",
                     *(["Read(**/.env)", "Edit(./src/**)"] if kind == "deny" else ["Agent"]),
                 ]}})
+                positions = "2, 3 and 6" if kind == "deny" else "2 and 3"
                 self.assertEqual(gaps, [
-                    f"settings-1: Rules 2 and 3 in permissions.{kind} were not checked.",
+                    f"settings-1: Rules {positions} in permissions.{kind} were not checked.",
                 ])
                 self.assertNotIn("seed-private-rule", json.dumps([entries, gaps]))

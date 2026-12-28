@@ -25,9 +25,8 @@ MODE_ENTRY = "settings-1:permissions.defaultMode"
 SANDBOX_ENTRY = "settings-1:sandbox.enabled"
 AUTO = {"permissions": {"defaultMode": "auto", "deny": ["Read(**/.env)", "Read(~/.ssh/**)"]}}
 FULL = {"enabled": True, "allowUnsandboxedCommands": False, "failIfUnavailable": True}
-SHELL_PATHS = ("`Read` deny rules cover file paths Claude Code can work out from a command's text. A path the shell "
-               "builds, such as the glob in `cat .en?`, can get past them, and so can a program that opens files "
-               "itself, such as a local web server. The sandbox applies these rules to the files commands open.")
+SHELL_PATHS = ("`Read` denies can miss paths a shell expands, like `cat .en?`, or files a local web server "
+                "opens itself. Sandbox file isolation applies supported denies when commands open files.")
 RETRIED_WRITES = ("A command retried outside the sandbox can also delete or change any file your account can, "
                   "including your home directory.")
 INCIDENTS = ["I34", "I35", "I55", "I57", "I59"]
