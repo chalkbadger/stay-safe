@@ -562,6 +562,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     if not discovered:
         built_in_auto = tuple(source for source in mode_omissions if f"{source}: {DISABLE_AUTO_GAP}" not in gaps)
         risks += selected_default_risks(by_id, gaps, competing_rules, built_in_auto, feature_pushes)
+    feature_pushes.add_branch_check(revision)
     entries.extend(feature_pushes.notes)
     explicit_auto = any(
         entry["name"] == "permissions.defaultMode" and entry["observations"] == ["auto"]

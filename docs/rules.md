@@ -85,7 +85,27 @@ To leave ordinary pushes open, add these five rules to `permissions.deny`. Keep 
 
 Add `Bash(gh pr merge *)` to `permissions.ask` to review merges or to `permissions.deny` to block that command. The equivalent `Bash(gh pr merge:*)` also works. To review pull request creation separately, add `Bash(gh pr create *)` to `permissions.ask`. Review release publishing separately too.
 
-These patterns match command text. A wildcard can match more than a flag, including part of a branch name. A plain `git push` can use your current branch or a configured destination. A leading `+` in a refspec can request a forced update, as in `git push origin +HEAD:topic`. The destination patterns look for a final literal name, so check quoted names, `refs/heads/main`, and destinations followed by another argument or refspec. Bundled options such as `-vf`, `--all`, `--mirror`, `git -C folder push`, aliases, scripts and `gh api` can also bypass these patterns. Check the repository's branch protections separately.
+These patterns match command text. A wildcard can match more than a flag, including part of a branch name. A plain `git push` can use your current branch or a configured destination. A leading `+` in a refspec can request a forced update, as in `git push origin +HEAD:topic`. The destination patterns look for a final literal name, so check quoted names, `refs/heads/main`, and destinations followed by another argument or refspec. Bundled options such as `-vf`, `--all`, `--mirror`, `git -C folder push`, aliases, scripts and `gh api` can also bypass these patterns.
+
+### Check GitHub branch rules
+
+In the repository you want to check, run this read-only command in your terminal. Replace `main` with your default branch name, such as `master`. [GitHub CLI](https://cli.github.com/manual/gh_api) fills in `{owner}` and `{repo}` from the current repository unless you set `GH_REPO` to select another one.
+
+```sh
+gh api 'repos/{owner}/{repo}/rules/branches/main' --jq '.[].type'
+```
+
+[GitHub lists active rules](https://docs.github.com/en/rest/repos/rules#get-rules-for-a-branch) for that branch, including inherited rules. It leaves out disabled rulesets and those in evaluate mode. Look for these [rule types](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets).
+
+| Type | What GitHub requires |
+| --- | --- |
+| `pull_request` | Changes must go through a pull request. |
+| `non_fast_forward` | GitHub blocks force pushes. |
+| `required_status_checks` | The required checks must pass before merging. |
+
+If an expected type is missing, check which [rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/creating-rulesets-for-a-repository) are active and target the branch. To see which ruleset each rule comes from, run the command without `--jq '.[].type'` and look for `ruleset_id`.
+
+Check each ruleset’s bypass list and [classic branch protection](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches) separately. The list of types shows neither. An agent with merge permission can still merge a pull request that meets the rules.
 
 The Claude Code meanings row links the upstream report (anthropics/claude-code#117131, reported, not verified) that prompted this rule and our reply.
 
