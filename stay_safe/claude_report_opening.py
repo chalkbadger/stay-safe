@@ -212,17 +212,17 @@ def paste_lines(changes, files, revision):
             "$CLAUDE_CONFIG_DIR/settings.json": '"$CLAUDE_CONFIG_DIR/settings.json"',
             ".claude/settings.json": '"$PWD/.claude/settings.json"'}.get(files.get(source))
     assign = f"f={path}" if path else "IFS= read -r f"
-    destination = path or '"PASTE_SETTINGS_PATH"'
-    prompt = "" if path else " Enter absolute path."
+    prompt = "" if path else " Enter file path."
     if files.get(source) == ".claude/settings.json":
         prompt = " Run in the project."
     lines.extend(f"- {cost}" for cost in costs)
     lines += ["", f"Back up {location} (sh).{prompt} Save its output.", "",
-              "```sh", f'{assign} && b=$(mktemp "$f.XXXXXX") && cp -- "$f" "$b" && printf \'%s\\n\' "$b" || (echo Failed >&2; false)', "```", "",
+              "```sh", f'{assign} && case $f in /*) ;; *) f=$PWD/$f;; esac && '
+              'b=$(mktemp "$f.XXXXXX") && cp -- "$f" "$b" && printf \'%s\\n\' "$b" || (echo Failed >&2; false)', "```", "",
               f"Merge into {location}. Merge objects, replace shown booleans, append missing items, keep the rest. Do other steps manually.", "",
               "```json", json.dumps(settings, indent=1, separators=(",", ":")), "```", "",
-              "Rescan with the same options. To restore, replace the placeholders.", "",
-              "```sh", f'cp -- "PASTE_BACKUP_PATH" {destination}', "```", ""]
+              r"Rescan with the same options. To restore, enter `'\''` for each apostrophe.", "",
+              "```sh", 'b=\'PASTE_BACKUP_PATH\' && [ "$b" != "${b%.*}" ] && cp -- "$b" "${b%.*}"', "```", ""]
     return lines
 
 

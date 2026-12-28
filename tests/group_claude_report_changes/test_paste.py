@@ -334,7 +334,7 @@ class Paste(ConfigCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         copy = Path(result.stdout.rstrip("\n"))
         self.assertTrue(copy.is_absolute())
-        self.assertEqual(copy.parent, folder)
+        self.assertTrue(copy.parent.samefile(folder))
         path.write_text("edited", encoding="utf-8")
         filled = self.restore_line(text).replace("PASTE_BACKUP_PATH", str(copy).replace("'", r"'\''"))
         result = subprocess.run(["sh", "-c", filled], cwd=home, stdin=subprocess.DEVNULL,
