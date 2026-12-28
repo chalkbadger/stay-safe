@@ -152,3 +152,31 @@ class SharingPath(OverviewCase):
         after = render(self.scan(data))
         self.assertNotIn(SHARE, after)
         self.assertIn(NEAR, after)
+
+    # Why: #1726
+    def test_mixed_web_rules_pair_each_safe_label_with_its_slot_and_share_removal_advice(self):
+        data = settings("Bash(curl *)", SCRIPT, PUSH, "Bash(curl -s http://localhost/*)",
+                        "Bash(wget https://example.invalid/*)", "Bash(gh api repos/demo/notes/issues*)")
+        report = self.scan(data)
+        self.assertEqual([risk["title"] for risk in report["risks"]], [SHARE])
+        for fmt in ("markdown", "plain", "html", "json", "sarif"):
+            text = render(report, fmt)
+            if fmt == "html":
+                text = unescape(re.sub("<[^>]+>", "", text))
+            if fmt == "json":
+                text = str(json.loads(text)["risks"][0])
+            if fmt == "sarif":
+                text = json.loads(text)["runs"][0]["results"][0]["message"]["text"]
+            text = text.replace("`", "")
+            for slot, label in enumerate(("Bash(curl *)", SCRIPT, PUSH, "curl wildcard (arguments withheld)",
+                                          "wget wildcard (arguments withheld)", "gh api wildcard (arguments withheld)"), 1):
+                self.assertEqual(text.count(f"{label} at settings-1:permissions.allow.{slot}"), 1, (fmt, label))
+            self.assertEqual(text.count("Check each listed rule in permissions.allow"), 1)
+            self.assertIn("remove any you no longer need", text)
+            self.assertEqual(text.count("Your other rules can still allow matching commands."), 1)
+        data["permissions"].update(paste_settings(render(report))["permissions"])
+        first = self.scan(data)["risks"][0]
+        self.assertIn("GitHub write", first["explanation"])
+        self.assertNotIn("git push", first["explanation"])
+        data["permissions"]["ask"].append(data["permissions"]["allow"].pop())
+        self.assertIn(NEAR, render(self.scan(data)))
