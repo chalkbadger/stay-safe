@@ -300,7 +300,7 @@ def sharing(candidates, active, blocks, wildcard, servers):
     else:
         advice += "Narrow file edits. "
     advice += "Stay Safe can't see GitHub protections such as required reviews."
-    return members, direct, api, text, advice, covered, blanket, prompts, uncertain
+    return members, direct, api, text, advice, covered, blanket, prompts, uncertain, open_steps
 
 
 def context(readers, scopes, resolution, hosted, source=None):
@@ -365,6 +365,15 @@ def managed_path_rules(readers, scopes, resolution, hosted):
     return supplemental
 
 
+def remaining_approvals(rules, open_steps):
+    labels = ["WebFetch"] if any(rule in FETCH for rule in rules) else []
+    labels.extend(f"`{rule}`" for rule in rules if SHELL.get(rule) == "*")
+    for kinds, label in ((RUN, "script"), (INSTALL, "install"), (EDIT, "edit")):
+        if open_steps.intersection(kinds):
+            labels.append(label)
+    return series(labels, " and ")
+
+
 def promote(risks, readers, scopes, resolution, discovered, hosted, servers):
     locked = resolution and resolution.lock_source("allowManagedPermissionRulesOnly")
     sandbox_sources = {None if discovered else risk["entry"].partition(":")[0] for risk in risks
@@ -403,7 +412,7 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers):
         else:
             title, explanation, action, setup, advice = NEAR, "", "", "", ""
         if path:
-            members, direct, api, text, fix, consumed, blanket, prompts, uncertain = path
+            members, direct, api, text, fix, consumed, blanket, prompts, uncertain, open_steps = path
             prompted.update(claude.mcp_rule(rule)[0] for _, rule in members if rule.startswith("mcp__"))
             if (direct or prompts) and blanket:
                 text += " " + SHARE
@@ -434,6 +443,7 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers):
                     if match and match[1] == "Bash":
                         covered.update(claude.covered_commands(match[2]))
                 asks = [f"Bash({name} *)" for name in direct] + claude.option_asks(direct, covered)
+                anchor["_remaining_approvals"] = remaining_approvals(rules, open_steps)
                 anchor["_permission_change"] = ("source", "permissions.ask", asks + prompts)
             if not rules:
                 action = "Narrow the approvals in this finding."

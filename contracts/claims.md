@@ -416,6 +416,10 @@ Tests: [tests/group_claude_report_changes/](../tests/group_claude_report_changes
 - After I add direct sharing prompts to a blanket Bash approval, the report still shows how outside text could trigger a script. `test_sharing_changes.py::test_blanket_bash_rescan_keeps_web_and_script_risk_after_direct_asks`
 - Before enabling failure on sandbox unavailability I see what Claude Code needs to start. `test_paste.py::test_startup_and_merge_instructions_before_paste`
 - I see how to merge the settings and keep my private backup out of Git. `test_paste.py::test_startup_and_merge_instructions_before_paste`
+- I can distinguish the findings cleared by direct prompts from the one that still needs work. `test_paste.py::test_direct_asks_leave_saved_approvals_to_remove`
+- I see what can prompt me when the block switches off bypass. `test_paste.py::test_whole_paste_replaces_bypass_only_in_target`
+- Entering the settings path with a six-character extension leaves its sibling intact. `test_paste.py::test_six_character_settings_extension_is_not_a_backup`
+- I can restore from a different directory using the printed absolute path, while the relative path fails. `test_paste.py::test_six_character_settings_extension_is_not_a_backup`
 - I see which saved approvals still need removal after adding direct prompts. `test_paste.py::test_direct_asks_leave_saved_approvals_to_remove`
 - I get a default mode replacement when the block targets my selected bypass file. `test_paste.py::test_whole_paste_replaces_bypass_only_in_target`
 - When my user file selects bypass, its block includes the switch to default mode. `test_grouped_changes.py::test_discovered_bypass_step_links_the_mode_findings_and_preserves_the_edit_step`

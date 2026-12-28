@@ -230,6 +230,8 @@ def paste_lines(changes, files, revision):
         costs.append(f"Blocked {series(credentials, ' or ')} files can break tools.")
     if claude.ENV_READ in denies or "filesystem" in sandbox:
         costs.append("Sandboxed test or dev runs loading `.env` fail. `.env.example` stays readable. Add `.env.local` by name.")
+    if "defaultMode" in permissions:
+        costs.append("Leaving bypass can prompt for commands and edits.")
     if asks:
         names = [GITHUB_ACTIONS[rule].replace("pull requests", "PRs") for rule in asks if rule in GITHUB_ACTIONS]
         if any(rule.startswith("Bash(git -") for rule in asks) and "pushing" not in names:
@@ -247,22 +249,22 @@ def paste_lines(changes, files, revision):
     if files.get(source) == ".claude/settings.json":
         prompt = " Run in the project."
     lines.extend(f"- {cost}" for cost in costs)
-    lines += ["", f"Back up {location} (sh).{prompt} Save the printed path.",
-              "Keep this private backup out of Git and delete it once the change works.", "",
+    lines += ["", f"Back up {location} (sh).{prompt} Save output.",
+              "Keep this private backup out of Git and delete it once changes work.", "",
               "```sh", f'{assign} && case $f in /*) ;; *) f=$PWD/$f;; esac && '
-              'b=$(mktemp "$f.XXXXXX") && cp -- "$f" "$b" && printf \'%s\\n\' "$b" || (echo Failed >&2; false)', "```", "",
+              'b=$(mktemp "$f.stay-safe-backup.XXXXXX") && cp -- "$f" "$b" && printf \'%s\\n\' "$b" || (echo Failed >&2; false)', "```", "",
               f"Merge into {location}. Merge objects, replace shown values, append missing entries and keep the rest. "
               "Do other steps manually.", ""]
     if sandbox.get("failIfUnavailable"):
-        lines += ["Claude Code won't start if the sandbox is unavailable. Linux and WSL2 need bubblewrap and socat. "
-                  "Ubuntu may need AppArmor setup. [Sandbox guide](https://code.claude.com/docs/en/sandboxing). "
+        lines += ["Without the sandbox, Claude Code won't start. [Linux and WSL2](https://code.claude.com/docs/en/sandbox-setup) need bubblewrap and socat. "
+                  "Ubuntu may need AppArmor setup. "
                   "On native Windows, omit the sandbox section.", ""]
     suffix = "[a-zA-Z0-9]" * 6
     lines += ["```json", json.dumps(settings, indent=1, separators=(",", ":")), "```", "",
-              r"Rescan with the same options. To restore, replace `PASTE_BACKUP_PATH` with the printed path. Use `'\''` for each apostrophe.", "",
-              "```sh", 'b=\'PASTE_BACKUP_PATH\' && case "$b" in /*.' + suffix + ') '
-              '[ -f "${b%.*}" ] && cp -- "$b" "${b%.*}" && echo Restored.;; '
-              '*) false;; esac || (echo "Restore failed." >&2; false)', "```", ""]
+              r"Rescan with the same options. To undo, replace `PASTE_BACKUP_PATH` with the printed path. Use `'\''` per apostrophe.", "",
+              "```sh", 'b=\'PASTE_BACKUP_PATH\'; m=.stay-safe-backup.; case "$b" in /*$m' + suffix + ') '
+              'f=${b%$m??????}; [ -f "$f" ] && cp -- "$b" "$f" && echo Restored.;; '
+              '*) false;; esac || (echo Failed >&2; false)', "```", ""]
     return lines
 
 
@@ -270,7 +272,9 @@ def finding_target(number):
     return heading_id(f"{HARNESS} finding {number}")
 
 
-def finding_links(numbers, single="finding"):
+def finding_links(numbers, single="finding", *, compact=False):
+    if compact:
+        return series([f"[{number}](#{finding_target(number)})" for number in numbers], " and ")
     if len(numbers) == 1:
         return f"[{single} {numbers[0]}](#{finding_target(numbers[0])})"
     return "findings " + series([f"[{number}](#{finding_target(number)})" for number in numbers], " and ")
@@ -316,7 +320,6 @@ def changes_markdown(report, risks, files, conditions, compact_launches, shared_
     steps = []
     bypass_findings = dict(conditions.for_placement("bypassPermissions"))
     web = {n: risk for n, risk in enumerate(risks, 1) if "_web_group" in risk}
-    sharing_note = bool(paste)
     for edit in changes["edits"]:
         source, setting = edit["file"], edit["setting"]
         location = change_location(source, files)
@@ -349,14 +352,16 @@ def changes_markdown(report, risks, files, conditions, compact_launches, shared_
                     step = f"{risk['_web_action']} {step}"
                     numbers.insert(0, n)
                     del web[n]
-        if any(risks[n - 1].get("_sharing") for n in numbers):
-            step += f" See {finding_links(numbers)}."
-            if setting == "permissions.ask" and sharing_note:
-                step += (" Matching calls prompt you. Scripts can still push. Remove broad WebFetch, script and "
-                         "install approvals where listed.")
-                sharing_note = False
-        elif numbers:
-            step += f" Covers {finding_links(numbers)}."
+        sharing = [n for n in numbers if risks[n - 1].get("_sharing")]
+        covered = [n for n in numbers if n not in sharing]
+        compact = bool(covered and sharing and not included)
+        if covered:
+            step += f" Covers {finding_links(covered, compact=compact)}."
+        if sharing:
+            step += f" See {finding_links(sharing, compact=compact)}."
+            if setting == "permissions.ask" and included:
+                approvals = risks[sharing[0] - 1]["_remaining_approvals"]
+                step += f" Matching calls prompt you. Remove broad {approvals} grants."
         if edit.get("note"):
             step = edit["note"] + " " + step if source in bypass_findings else step + " " + edit["note"]
         if any(rule == "Bash" or rule.startswith("Bash(") for rule in edit.get("rules", ())):

@@ -302,7 +302,7 @@ class Paste(ConfigCase):
         backup, restore = re.findall(r"```sh\n(.*?)\n```", section(text, "What to change"), re.S)
         self.assertEqual(restore.count("PASTE_"), 1)
         self.assertIn("b='PASTE_BACKUP_PATH'", restore)
-        self.assertIn('cp -- "$b" "${b%.*}"', restore)
+        self.assertIn('cp -- "$b" "$f"', restore)
         self.assertIn(r"'\''", text)
         self.assertNotIn("read ", restore)
         self.assertNotIn("\n", restore)
