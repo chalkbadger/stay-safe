@@ -1634,8 +1634,8 @@ Tests: [test_claude_unsandboxed_reads.py](../tests/see_where_commands_reach_cred
 - In auto mode with the sandbox off, Markdown, JSON and SARIF omit my `Read(**/.env)` and `Read(~/.ssh/**)` rules. <!-- test_claude_unsandboxed_reads.py::test_no_output_format_shows_configured_rule_text -->
 - The `unsandboxed_reads` docs say the rule covers writes and list the delete incidents. <!-- test_claude_unsandboxed_reads.py::test_the_rule_docs_list_the_delete_incidents_and_pin_where_the_sandbox_limits_writes -->
 - On native Windows, Markdown, JSON and SARIF tell me to run Claude Code in WSL2 for sandboxing and warn that `sandbox.failIfUnavailable = true` blocks native startup. <!-- test_claude_unsandboxed_reads.py::test_on_native_windows_the_finding_says_the_sandbox_needs_wsl2_in_every_format -->
-- The WSL2 note omits Claude Code docs links, and JSON advice starts with "In WSL2," followed by the sandbox setting. <!-- test_claude_unsandboxed_reads.py::test_on_native_windows_the_finding_says_the_sandbox_needs_wsl2_in_every_format -->
-- On macOS and Linux I see WSL2 once in Markdown advice and nowhere in JSON or SARIF. <!-- test_claude_unsandboxed_reads.py::test_on_macos_and_linux_only_markdown_advice_mentions_wsl2 -->
+- The native Windows finding omits links to the Claude Code docs mirror, and JSON advice starts with "In WSL2," followed by the sandbox setting. <!-- test_claude_unsandboxed_reads.py::test_on_native_windows_the_finding_says_the_sandbox_needs_wsl2_in_every_format -->
+- On macOS and Linux I see WSL2 in the Markdown finding and the warning above the settings block, but nowhere in JSON or SARIF. <!-- test_claude_unsandboxed_reads.py::test_on_macos_and_linux_only_markdown_advice_mentions_wsl2 -->
 - On macOS or Linux, the fix names `sandbox.enabled`, `permissions.deny`, `allowUnsandboxedCommands` and `failIfUnavailable`. <!-- test_claude_unsandboxed_reads.py::test_on_macos_and_linux_only_markdown_advice_mentions_wsl2 -->
 
 ### Which Claude Code permission modes get the credential-read finding
