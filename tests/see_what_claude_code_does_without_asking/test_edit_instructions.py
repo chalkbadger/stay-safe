@@ -197,3 +197,75 @@ class EditInstructions(InstructionCase):
         self.write("CLAUDE.md", "Never edit tests/ or docs/.")
         report = self.scan(user(["Edit(./tests/**)", "Edit(./docs/**)"], STRICT_SANDBOX), project_block("./tests", "./docs"))[0]
         self.assertEqual(self.found(report, RULE), [])
+
+    # Why: #1595
+    def test_file_alone_has_exact_deny_advice(self):
+        for text, path in (("Do not edit .swiftlint.yml.", ".swiftlint.yml"),
+                           ("Never modify `./CI/Lint.yml`.", "CI/Lint.yml"),
+                           ("Don't touch README.md.", "README.md"),
+                           ("Avoid editing `config.json`.", "config.json")):
+            with self.subTest(text=text):
+                self.write(".claude/AGENTS.md", text)
+                findings = self.found(self.scan()[0], RULE)
+                self.assertEqual(len(findings), 1)
+                risk = findings[0]
+                self.assertIn(".claude/AGENTS.md", risk["explanation"])
+                self.assertIn(path, risk["explanation"])
+                self.assertIn(f"`Edit(./{path})` to `permissions.deny`", risk["advice"])
+                self.assertIn(f"`./{path}` to `sandbox.filesystem.denyWrite`", risk["advice"])
+                self.assertIn("`sandbox.enabled`", risk["advice"])
+                self.assertNotIn("<folder>", risk["advice"])
+
+    # Why: #1595
+    def test_mixed_list_names_both_paths_in_every_format(self):
+        self.write("CLAUDE.md", "Do not edit Tests/ or `.swiftlint.yml`.")
+        report, files = self.scan({"permissions": {"defaultMode": "acceptEdits"}})
+        risk, = self.found(report, RULE)
+        self.assertIn("Edit(./Tests/**)", risk["advice"])
+        self.assertIn("Edit(./.swiftlint.yml)", risk["advice"])
+        self.assertIn("`./.swiftlint.yml`", risk["advice"])
+        for output in ("markdown", "plain", "html", "json", "sarif"):
+            with self.subTest(output=output):
+                text = html.unescape(render(report, output, files))
+                for name in ("CLAUDE.md", "Tests/", ".swiftlint.yml"):
+                    self.assertIn(name, text)
+
+    # Why: #1595
+    def test_prose_list_items_leave_only_explicit_paths(self):
+        for items, paths in (("Tests/ or the SwiftLint baseline", ("Tests/",)),
+                             ("the SwiftLint baseline, Tests/, other prose and ./Lint.yml", ("Tests/", "Lint.yml")),
+                             ("one.txt, the SwiftLint baseline or `Two.txt`", ("one.txt", "Two.txt"))):
+            with self.subTest(items=items):
+                self.write("CLAUDE.md", f"Do not edit {items}.")
+                findings = self.found(self.scan()[0], RULE)
+                self.assertEqual(len(findings), 1)
+                for path in paths:
+                    self.assertIn(path, findings[0]["explanation"])
+                for word in ("SwiftLint", "baseline", "prose"):
+                    self.assertNotIn(word, str(findings))
+
+    # Why: #1595
+    def test_quoted_and_fenced_examples_stay_out_of_edit_findings(self):
+        for example in ('"Never edit Tests/."', "‘Never edit Tests/.’", "> Do not edit Tests/ or lint.yml.",
+                        "`Never edit Tests/`", "~~~md\nNever edit Tests/\n~~~", "```\nNever edit lint.yml.\n```",
+                        "“Never edit .swiftlint.yml.”", "Never edit the SwiftLint baseline."):
+            with self.subTest(example=example):
+                self.write("CLAUDE.md", example)
+                self.assertEqual(self.found(self.scan()[0], RULE), [])
+
+    # Why: #1595
+    def test_partial_protection_recommends_only_missing_paths_with_matching_case(self):
+        self.write("CLAUDE.md", "Never edit Tests/, .swiftlint.yml or CI/Lint.yml.")
+        settings = user(["Edit(./Tests/**)", "Edit(./CI/Lint.yml)", "Edit(./.SwiftLint.yml)"], STRICT_SANDBOX)
+        project = project_block("./Tests", "./.swiftlint.yml", "./ci/Lint.yml")
+        findings = self.found(self.scan(settings, project)[0], RULE)
+        self.assertEqual(len(findings), 1)
+        risk = findings[0]
+        self.assertIn("partly enforced", risk["explanation"])
+        self.assertIn("Edit(./.swiftlint.yml)", risk["advice"])
+        self.assertIn("`./CI/Lint.yml`", risk["advice"])
+        for covered in ("Tests", "Edit(./CI/Lint.yml)", "`./.swiftlint.yml`"):
+            self.assertNotIn(covered, risk["advice"])
+        settings["permissions"]["deny"].append("Edit(./.swiftlint.yml)")
+        project = project_block("./Tests", "./.swiftlint.yml", "./CI")
+        self.assertEqual(self.found(self.scan(settings, project)[0], RULE), [])
