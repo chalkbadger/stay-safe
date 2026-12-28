@@ -1748,7 +1748,7 @@ Tests: [test_pushes.py](../tests/see_what_claude_code_does_without_asking/test_p
 - My user-level release ask rule leaves no gap or cloud push note. The JSON scope and full scope guide include releases among the supported permission checks. <!-- test_pushes.py::test_release_rule_is_recognized_without_a_cloud_push_note -->
 
 ### Whether Claude Code in auto mode could merge pull requests or change shared records through MCP
-Tests: [test_shared_writes.py](../tests/see_what_claude_code_does_without_asking/test_shared_writes.py)
+Tests: [test_shared_writes.py](../tests/see_what_claude_code_does_without_asking/test_shared_writes.py), [test_pushes.py](../tests/see_what_claude_code_does_without_asking/test_pushes.py)
 
 - With a complete feature push recipe, I see the named branches and merge decision in Setup. <!-- test_pushes.py::test_feature_pushes_name_the_branch_and_merge_decision -->
 - When I both ask and deny for merges, Setup shows the deny decision. <!-- test_pushes.py::test_feature_pushes_show_deny_before_ask_and_keep_creation_separate -->
