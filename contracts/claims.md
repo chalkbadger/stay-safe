@@ -406,6 +406,8 @@ Tests: [tests/group_claude_report_changes/](../tests/group_claude_report_changes
 - The sandbox cost explains that a registry allowed for installs is reachable for publishing. `test_sharing_changes.py::test_auto_without_publish_grant_prompts_for_option_forms_and_explains_costs`
 - My block omits Git and npm prompts already covered by a matching ask or deny. `test_sharing_changes.py::test_existing_rules_cover_only_matching_prompts`
 - Adding the suggested GitHub MCP prompts closes the remaining direct writes on rescan. `test_sharing_changes.py::test_github_mcp_block_prompts_for_remaining_writes`
+- Sandbox advice for a sharing path tells me once that npm and GitHub logins stay readable unless blocked. `test_sharing_changes.py::test_sandbox_advice_names_readable_logins_once_for_install_and_curl`
+- The selected bypass finding still warns about script pushes after I add the direct prompts. `test_sharing_changes.py::test_script_warning_stays_with_selected_bypass_after_direct_asks`
 - A selected bypass mode offers matching interactive sharing prompts where my rules leave them uncovered. `test_sharing_changes.py::test_bypass_offers_matching_interactive_prompts_and_rescans`
 - When a block enables the sandbox I see what can interrupt npm caching and Git staging. `test_sharing_changes.py::test_enabling_sandbox_names_cache_and_staging_costs`
 - For a configured GitHub MCP server I see how to ask for a write tool by name without assuming a live tool list. `test_sharing_changes.py::test_only_configured_github_server_supplies_a_write_tool_template`

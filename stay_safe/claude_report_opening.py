@@ -109,8 +109,7 @@ def grouped_changes(risks, source_scopes, sandbox_edit_source, remaining_asks, o
             notes.append(claude.PUBLISH_NOTE)
         if any(risk["rule"] == "commands_without_prompts" and risk["entry"] == f"{source}:permissions.defaultMode"
                for risk in risks):
-            notes = ["Leave bypass mode. These rules prompt for matching calls even in interactive bypass mode. "
-                     "While bypass is on, scripts could still push if network access permits."]
+            notes = ["Leave bypass mode. These rules prompt for matching calls even in interactive bypass mode."]
         edit["note"] = " ".join(notes)
     for edit in edits.values():
         edit["findings"].sort()

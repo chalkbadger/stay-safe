@@ -206,3 +206,27 @@ class SharingPath(SharingCase):
         self.assertIn("On Linux with Claude Code 2.1.358", text)
         for phrase in ("writable cache", "git add -A", "by name"):
             self.assertIn(phrase, text)
+
+    # Why: #1706
+    def test_sandbox_advice_names_readable_logins_once_for_install_and_curl(self):
+        note = "In the sandbox, npm and GitHub logins stay readable unless you block them."
+        for first in ("Bash(npm install:*)", "Bash(curl *)"):
+            with self.subTest(first=first):
+                data = {"permissions": {"allow": [first, SCRIPT, "Bash(git push:*)"]}}
+                text = render(self.scan(data))
+                self.assertIn(SHARE, text)
+                self.assertIn("Use the sandbox settings below", text)
+                self.assertEqual(text.count(note), 1)
+
+    # Why: #1706
+    def test_script_warning_stays_with_selected_bypass_after_direct_asks(self):
+        note = "While bypass is on, scripts could still push if network access permits."
+        data = settings(defaultMode="bypassPermissions")
+        before = self.scan(data)
+        merge(data, paste_settings(render(before)))
+        for report in (before, self.scan(data)):
+            text = render(report)
+            self.assertEqual(text.count(note), 1)
+            finding, = [risk for risk in report["risks"] if risk["rule"] == "commands_without_prompts"]
+            self.assertIn(note, finding["explanation"])
+        self.assertNotIn(note, render(self.scan(settings(defaultMode="auto"))))

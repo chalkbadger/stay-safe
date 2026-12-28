@@ -1,6 +1,6 @@
 from . import claude
 from .claude_report_context import series
-from .claude_report_finding_text import WHAT
+from .claude_report_finding_text import READS, WHAT
 
 
 TITLE = "A web page could get Claude to share your project files."
@@ -336,6 +336,9 @@ def managed_path_rules(readers, scopes, resolution, hosted):
 
 def promote(risks, readers, scopes, resolution, discovered, hosted, servers):
     locked = resolution and resolution.lock_source("allowManagedPermissionRulesOnly")
+    sandbox_sources = {None if discovered else risk["entry"].partition(":")[0] for risk in risks
+                       if risk["rule"] == READS and not risk.get("_managed_advice")}
+    login_note = " In the sandbox, npm and GitHub logins stay readable unless you block them."
     prompted = set()
     by_entry = {risk["entry"]: risk for risk in risks}
     groups = {}
@@ -375,8 +378,9 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers):
             elif not rules:
                 title = UNCERTAIN if uncertain else NEAR
                 text = text.removesuffix(" " + title)
-            if shell:
-                fix += " In the sandbox, npm and GitHub logins stay readable unless you block them."
+            if shell or source in sandbox_sources:
+                fix += login_note
+                login_note = ""
             explanation += text
             explanation += next((risk["_npm_note"] for risk, _ in members if "_npm_note" in risk), "")
             advice = " ".join(filter(None, (fix, action, setup.strip(), advice)))
