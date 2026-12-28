@@ -61,6 +61,8 @@ def sandbox_off_sources(snapshots, discovered, entries, gaps, sources_read):
 READ_KINDS = (("ssh", "`~/.ssh`", "~/.ssh"), ("aws", "`~/.aws`", "~/.aws"),
               ("env", "`.env` files in your home folder", "~/**/.env"),
               ("project", "`.env` files in this project", "**/.env"))
+READ_EXCEPTION_ADVICE = ("Remove or narrow the later `Read(!…)` exception in your project's `permissions.deny` "
+                         "if it allows reads of `.env` files.")
 OUTSIDE_READS = ("stay-safe doesn't count `permissions.blockReadsOutsideWorkingDirectories` as blocking these reads: "
                  "a user reported that on macOS it didn't stop a sandboxed program from reading outside the project.")
 
@@ -293,13 +295,15 @@ def read_block_sentence(subject, facts, place=None):
             if (result[0] == "missing"
                     and read_status(kind, (), place, unchecked, (), ())[0] == "blocked"):
                 status[kind] = "credential_unchecked", False, False
+        if place and status["project"][0] == "missing" and any(fact["read_exception"] for fact in facts):
+            status["project"] = "exception", False, False
         if invalid_allow:
             status = {kind: ("invalid_allow", False, False) if result[0] == "blocked" else result
                       for kind, result in status.items()}
         pick = lambda *wanted: [label for kind, label, _ in kinds if status[kind][0] in wanted]
         blocked, open_kinds = pick("blocked"), pick("missing", "reopened")
         by_field = deny_status_by_field(facts, place, kinds, placed, unplaced)
-        unsure = pick("allow", "allow_case", "bare", "invalid_allow", "credential_unchecked")
+        unsure = pick("allow", "allow_case", "bare", "invalid_allow", "credential_unchecked", "exception")
         reopened = pick("reopened")
         missing = [f"`Read({entry}/**)`" for kind, _, entry in kinds
                    if status[kind][0] == "missing" and kind in ("ssh", "aws")]
@@ -319,7 +323,7 @@ def read_block_sentence(subject, facts, place=None):
         elif open_kinds:
             text = (start + "but `sandbox.filesystem.denyRead` doesn't block sandboxed commands from reading "
                     f"{series(open_kinds, ' or ')}.")
-        elif pick("credential_unchecked"):
+        elif pick("credential_unchecked", "exception"):
             text = start + f"but stay-safe couldn't confirm that it blocks {series(unsure, ' or ')}."
         else:
             fields = status_fields(by_field, status, lambda result: result[0] != "missing")
@@ -357,6 +361,8 @@ def read_block_sentence(subject, facts, place=None):
         if additions:
             every = all(status[kind][0] == "missing" for kind, _, _ in kinds)
             text += f" To block them{'' if every else ' too'}, add {', and '.join(additions)}."
+        if pick("exception"):
+            text += " " + READ_EXCEPTION_ADVICE
         slashed = {kind: label for kind, label, _ in kinds if status[kind][:2] == ("blocked", True)}
         if slashed:
             fields = status_fields(by_field, slashed, lambda result: result[:2] == ("blocked", True))

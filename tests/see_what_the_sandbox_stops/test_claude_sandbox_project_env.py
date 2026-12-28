@@ -368,6 +368,7 @@ class ProjectEnvReadBlocks(ConfigCase):
                         self.assertNotIn("Read(!", opening)
                     else:
                         risk, = risks
+                        self.assertIn("couldn't confirm that it blocks " + PROJECT, opening)
                         self.assertIn("couldn't confirm", risk["explanation"])
                         for text in (opening, risk["advice"]):
                             self.assertIn("Read(!", text)

@@ -461,6 +461,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                     entry["state_note"] = " ".join(filter(None, (note, entry.get("state_note"))))
                 if entry["kind"] == "sandbox reads" and source_scopes.get(entry["source"]) in ("user", "project"):
                     entry["facts"]["read_deny"] = []
+                    entry["facts"]["read_exception"] = False
             for scope_name, _, commands, _ in competing_rules.values():
                 if scope_name in ("user", "project"):
                     commands.discard(claude.ENV_READ)

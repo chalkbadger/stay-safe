@@ -1809,6 +1809,7 @@ class SettingsReader(Reader):
         self.checked_rules = set()
         self.read_denies = []
         self.read_wildcard = False
+        self.project_read_exception = False
         mcp_positions = set()
         global_instruction_rules = ("Edit",) if os.environ.get("CLAUDE_CONFIG_DIR") else GLOBAL_INSTRUCTION_RULES
         rule_gaps = []
@@ -1841,6 +1842,7 @@ class SettingsReader(Reader):
                 tool, specifier = found.groups()
                 read_deny = key == "deny" and tool == "Read"
                 if read_deny and position < exception and specifier in (".env", "./.env", *PROJECT_ENV):
+                    self.project_read_exception |= self.scope == "project" and specifier in PROJECT_ENV
                     unchecked.append(position)
                     continue
                 if tool in ("Read", "Edit", "Write"):
@@ -1860,7 +1862,8 @@ class SettingsReader(Reader):
                 if read_deny:
                     if specifier in ENV_READ_DENIES:
                         self.covered_commands.add(ENV_READ)
-                    recognized = self.read_block(specifier) or specifier in (None, ".env", "//**/.env")
+                    self.read_block(specifier)
+                    recognized = specifier in ENV_READ_DENIES or specifier in HOME_READS
                 if key == "deny" and (marker := instruction_marker(tool, specifier, self.scope)):
                     self.covered_commands.add(marker)
                     recognized = True
@@ -2468,6 +2471,7 @@ class SettingsReader(Reader):
                  "project": self.scope == "project",
                  "read_deny": self.read_denies,
                  "wildcard": self.read_wildcard,
+                 "read_exception": self.project_read_exception and ("project", False) not in self.read_denies,
                  "block_reads": permissions.get(MEMORY_READ_BLOCK, False) is not False,
                  "deny_write": [path for item in read_list(deny_write)
                                 if self.scope == "project" and (path := project_path(item)) is not None],
@@ -2479,7 +2483,7 @@ class SettingsReader(Reader):
         if MEMORY_READ_BLOCK in permissions:
             facts["memory_read_block"] = permissions[MEMORY_READ_BLOCK] is True
         if ("filesystem" in table or MEMORY_READ_BLOCK in permissions
-                or any(facts[key] for key in ("credential_deny", "credential_unchecked", "read_deny", "wildcard",
+                or any(facts[key] for key in ("credential_deny", "credential_unchecked", "read_deny", "wildcard", "read_exception",
                                             "block_reads", "domains"))):
             self.add(["sandbox_reads"], "sandbox reads", [], facts)
 

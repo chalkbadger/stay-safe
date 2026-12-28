@@ -25,8 +25,8 @@ from .claude_report_finding_text import (
     scope, SCOPED_DENY, SELECTED_READ_CHECK, WHY,
 )
 from .claude_report_sandbox import (
-    bash_write_fixes, FILES_ON, known_sandbox_snapshots, sandbox_setting, sandbox_switch_edit, TURN_ON, unsandboxed,
-    whole_bash_deny,
+    bash_write_fixes, FILES_ON, known_sandbox_snapshots, READ_EXCEPTION_ADVICE, sandbox_setting, sandbox_switch_edit,
+    TURN_ON, unsandboxed, whole_bash_deny,
 )
 
 
@@ -278,9 +278,11 @@ ENV_RULE_ADVICE = (f"Add `{ENV_READ}` to `permissions.deny` in the project's `.c
                    "to block Claude's file tools and sandboxed commands.")
 
 
-def env_sandbox_advice(sandbox_on, status, denied):
+def env_sandbox_advice(sandbox_on, status, denied, exception):
     steps = []
-    if not denied or status in ("open", "disabled_open"):
+    if exception:
+        steps.append(READ_EXCEPTION_ADVICE)
+    elif not denied or status in ("open", "disabled_open"):
         if claude.project_wildcards_work():
             steps.append(ENV_RULE_ADVICE)
         else:
@@ -305,12 +307,13 @@ def env_instruction_risks(files, entries, competing_rules, sandbox_on, status, u
     blocked = status == "blocked"
     if denied and blocked and not unread:
         return []
+    exception = any(entry["facts"].get("read_exception") for entry in entries.values())
     risks = []
     for source, name in files.items():
         if not entries[f"{source}:env"]["facts"]["env_instruction"]:
             continue
         lead = f"`{name}` {ENV_INSTRUCTION}. Stay-safe found"
-        advice = env_sandbox_advice(sandbox_on, status, denied)
+        advice = env_sandbox_advice(sandbox_on, status, denied, exception)
         if unread:
             files_named = series([f"`{file}`" for file in unread], " and ")
             because = f"because it didn't read {files_named}"
@@ -320,6 +323,9 @@ def env_instruction_risks(files, entries, competing_rules, sandbox_on, status, u
                            f"`{name}` {ENV_INSTRUCTION}. Stay-safe {ENV_UNSURE} whether a setting enforces it, "
                            f"{because}.")
             advice = f"Check `permissions.deny` and `sandbox` in {files_named} yourself."
+        elif exception:
+            explanation = (f"`{name}` {ENV_INSTRUCTION}. A later exception means stay-safe couldn't confirm "
+                           "that the project `Read` deny covers those files.")
         elif denied and status == "invalid_allow":
             explanation = (f"`{name}` {ENV_INSTRUCTION}. A `Read` deny rule covers `.env` files in this project, "
                            "but stay-safe couldn't confirm that the sandbox blocks sandboxed commands from reading "
@@ -340,7 +346,7 @@ def env_instruction_risks(files, entries, competing_rules, sandbox_on, status, u
                 "incidents": list(INSTRUCTED_ENV_READS.incidents),
                 "title": "Claude may still read `.env` files despite your instruction.",
                 "explanation": explanation, "advice": advice}
-        if not unread and not denied and blocked:
+        if not unread and not denied and blocked and not exception:
             risk["_permission_change"] = ("project", "permissions.deny", [ENV_READ])
         risks.append(risk)
     return risks
