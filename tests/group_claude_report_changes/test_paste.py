@@ -73,11 +73,51 @@ class Paste(ConfigCase):
         self.assertIn(EDIT, render(after))
 
     # Why: #1718
+    def test_merge_auto_with_sandbox_already_on_and_rescan(self):
+        data = json.loads((ROOT / "tests/report_size_fixtures/cc-auto.json").read_text(encoding="utf-8"))
+        data["sandbox"] = SANDBOX.copy()
+        path = self.config(json.dumps(data), "already-on.json")
+        before = render(inspect([path]))
+        edits = self.block(before)
+        self.assertEqual(edits["sandbox"], {"filesystem": HOME_ENV})
+        self.assertEqual(edits["permissions"], {"ask": GITHUB + ["Bash(rm *)"], "deny": [SSH, AWS]})
+        for text in (before, render(inspect([path]), "plain")):
+            self.assertIn(".env.example", text)
+            self.assertNotIn("Sandboxing can stop tools or connections", text)
+            self.assertEqual(text.count("~/**/.env"), 1)
+        merge(data, edits)
+        self.assertEqual(data["sandbox"], ENABLED)
+        self.assertEqual(data["permissions"]["allow"], ["Bash(npm test:*)"])
+        path.write_text(json.dumps(data), encoding="utf-8")
+        report = inspect([path])
+        after = render(report)
+        self.assertNotIn("```json", after)
+        self.assertFalse([e for e in report["grouped_changes"]["edits"] if e["file"] == "settings-1"])
+        self.assertNotIn("~/**/.env", section(after, "What to change"))
+        self.assertIn("blocks `.env` files in your home folder", after)
+        self.assertIn("required hosts", section(after, "What to change"))
+
+    # Why: #1718
+    def test_already_on_home_rule_stays_with_its_snapshot(self):
+        second = self.config(json.dumps({**AUTO, "sandbox": SANDBOX}), "second.json")
+        for filesystem in (HOME_ENV, {"allowRead": ["~/.aws/key"]}, {"denyRead": "bad"}):
+            data = {**AUTO, "sandbox": {**SANDBOX, "filesystem": filesystem}}
+            first = self.config(json.dumps(data), "first.json")
+            text = render(inspect([first, second]))
+            self.assertNotIn("filesystem", self.block(text).get("sandbox", {}))
+            self.assertNotIn(".env.example", section(text, "What to change"))
+            self.assertIn("Merge into `<settings-1>`", text)
+            self.assertRegex(text, r"`settings-2` turns .*~\/\*\*/\.env` to `sandbox.filesystem.denyRead`")
+            if filesystem.get("denyRead") == "bad":
+                self.assertIn("Correct `sandbox.filesystem.denyRead` manually in `<settings-1>`", text)
+
+    # Why: #1718
     def test_discovered_asks_and_costs(self):
         home = agent_home(self.root, claude=json.dumps(AUTO))
         text = run_home(home, "--agent", "claude", cwd=self.root).stdout
         area = section(text, "What to change")
         self.assertEqual(self.block(text)["permissions"]["ask"], [EDIT] + GITHUB + OTHER)
+        self.assertIn('cp -- "PASTE_BACKUP_PATH" "$HOME/.claude/settings.json"', area.splitlines())
         for rule in [EDIT] + GITHUB + OTHER:
             self.assertEqual(area.count(rule), 1)
         costs = ["tools or connections", "SSH", "test or dev", "pause unattended"]
@@ -113,6 +153,7 @@ class Paste(ConfigCase):
         self.assertEqual(self.block(run.stdout), {"sandbox": ENABLED, "permissions": {"deny": [SSH, AWS, ENV]}})
         area = section(run.stdout, "What to change")
         self.assertIn("Merge into `.claude/settings.json`", area)
+        self.assertIn('cp -- "PASTE_BACKUP_PATH" "$PWD/.claude/settings.json"', area.splitlines())
         self.assertIn("`~/.claude/settings.json`", area)
         self.assertIn("Bash(git push *)", area)
         self.assertIn("replace", area)
@@ -191,6 +232,7 @@ class Paste(ConfigCase):
         self.assertEqual(self.block(text), {"permissions": {"deny": [SSH, AWS]}})
         self.assertIn('"$CLAUDE_CONFIG_DIR/settings.json"', text)
         self.assertNotIn("private-config", text)
+        self.assertIn('cp -- "PASTE_BACKUP_PATH" "$CLAUDE_CONFIG_DIR/settings.json"', text.splitlines())
         policy = claude.ManagedDocument("file", self.root / "managed-settings.json",
                                         {"allowManagedPermissionRulesOnly": True})
         with patch.object(claude, "windows_managed_paths", return_value=None), patch.dict(
@@ -235,6 +277,7 @@ class Paste(ConfigCase):
         commands = re.findall(r"```sh\n(.*?)\n```", section(text, "What to change"), re.S)
         self.assertEqual(len(commands), 2)
         backup, restore = commands
+        self.assertEqual(restore, 'cp -- "PASTE_BACKUP_PATH" "PASTE_SETTINGS_PATH"')
         for command in commands:
             self.assertEqual(len(command.splitlines()), 1)
         if sys.platform == "win32":
@@ -242,6 +285,8 @@ class Paste(ConfigCase):
         def shell(script, *paths):
             return subprocess.run(["sh", "-c", script], input="".join(f"{p}\n" for p in paths),
                                   capture_output=True, text=True, timeout=10)
+        def restore_command(copy):
+            return restore.replace("PASTE_BACKUP_PATH", str(copy)).replace("PASTE_SETTINGS_PATH", str(path))
         self.assertNotEqual(shell(restore).returncode, 0)
         copies = []
         for contents in (json.dumps(AUTO), "second"):
@@ -256,9 +301,9 @@ class Paste(ConfigCase):
         self.assertNotEqual(*copies)
         self.assertEqual(copies[0].read_text(encoding="utf-8"), json.dumps(AUTO))
         path.write_text("third", encoding="utf-8")
-        self.assertEqual(shell(restore, copies[1], path).returncode, 0)
+        self.assertEqual(shell(restore_command(copies[1])).returncode, 0)
         self.assertEqual(path.read_text(encoding="utf-8"), "second")
-        for script, args in ((backup, [self.root / "missing/private"]), (restore, [self.root / "missing", path])):
+        for script, args in ((backup, [self.root / "missing/private"]), (restore_command(self.root / "missing"), [])):
             result = shell(script, *args)
             self.assertNotEqual(result.returncode, 0)
             self.assertTrue(result.stderr.strip())
