@@ -684,6 +684,12 @@ import stay_safe_system_fixture
 
     # Why: #1719
     def test_github_branch_check_reaches_the_read_only_command(self):
+        with patch("stay_safe.provenance.source_revision", return_value=(None, None)):
+            report = self.selected(AUTO)
+        self.assertIsNone(report["provenance"]["source_revision"])
+        url = "https://github.com/chalkbadger/stay-safe/blob/main/docs/rules.md#check-github-branch-rules"
+        self.assertIn(f"[{BRANCH_CHECK}]({url})", section(render(report, "markdown"), "Claude Code findings"))
+
         reference = (ROOT / "docs/rules.md").read_text(encoding="utf-8")
         push = reference.split("\n## auto_mode_pushes\n")[1].split("\n## ")[0]
         heading = "### Check GitHub branch rules\n"
