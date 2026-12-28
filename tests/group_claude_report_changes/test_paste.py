@@ -390,6 +390,10 @@ class Paste(ConfigCase):
         def restore_command(copy):
             return restore.replace("PASTE_BACKUP_PATH", str(copy).replace("'", r"'\''"))
         self.assertNotEqual(shell(restore).returncode, 0)
+        empty = shell(backup)
+        self.assertNotEqual(empty.returncode, 0)
+        self.assertEqual(empty.stderr, "File path: Failed\n")
+        self.assertEqual(empty.stdout, "")
         copies = []
         for contents in (json.dumps(AUTO), "second"):
             path.write_text(contents, encoding="utf-8")
