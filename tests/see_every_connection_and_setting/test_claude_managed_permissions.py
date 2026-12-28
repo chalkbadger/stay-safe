@@ -107,7 +107,10 @@ class ManagedPermissionTests(ManagedSettingsCase):
                     self.write_profile({**profile, "managedSourcesBehavior": "merge"})
                 run, markdown = self.scan(), self.scan("markdown")
                 for result in (run, markdown):
-                    self.assertEqual((result.returncode, result.stderr), (0, ""))
+                    self.assertEqual(result.returncode, 2, result.stderr)
+                    self.assertNotIn("private-read", result.stdout)
+                self.assertEqual(json.loads(run.stdout)["inspection_gaps"],
+                                 ["managed-policy-1: Rule 1 in permissions.deny was not checked."])
                 self.assertEqual(json.loads(run.stdout)["managed_policy"].get("permission_rules"), expected)
                 managed = section(markdown.stdout, "Claude Code setup").partition("### Local managed policy")[2]
                 self.assertIn("- `plist` ask rule 1: `Edit`", managed)

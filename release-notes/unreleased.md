@@ -2,6 +2,8 @@
 
 - The December 26 chalkbadger data adds warning links beside saved approvals and known worm hooks. Claude Code reports show each linked warning once per group of approvals, before the edits.
 
+- Claude Code reports now count supported SSH, AWS and project `.env` Read denies as configured sandbox blocks and show which settings supply each block.
+
 - Claude Code push advice now links to a GitHub check for your default branch. With a complete feature push recipe, look in Setup if there’s no push or pull request warning.
 
 - Claude Code auto-mode reports now show which rules are missing if you want to allow feature pushes while limiting force flags, explicit pushes to main or master, and pull request merges. Setup describes complete recipes and their limits.
