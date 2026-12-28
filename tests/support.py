@@ -12,6 +12,7 @@ import unittest
 from unittest.mock import patch
 
 from tests.fixture_site import stay_safe_system_fixture
+from scripts.report_data import report_bundle
 
 FEEDBACK = "Report a problem or suggest an idea: https://github.com/chalkbadger/stay-safe/issues/new/choose\n"
 
@@ -25,6 +26,8 @@ TABLES_GAP = ("Legacy profile tables do not select a profile. If this is the bas
 ROOT = Path(__file__).resolve().parents[1]
 _TEST_HOME = tempfile.TemporaryDirectory()
 os.environ["HOME"] = _TEST_HOME.name
+_REPORT_DATA = tempfile.TemporaryDirectory()
+REPORT_BUNDLE = report_bundle(_REPORT_DATA.name)
 REPORT = "stay-safe-report.html"
 COPY_REVISION = "0123456789abcdef0123456789abcdef01234567"
 HARD_WORDS = ['sk-private-secret', 'ghp_private-secret', 'github_pat_private-secret', 'alice@example.com',
@@ -201,6 +204,9 @@ class ConfigCase(unittest.TestCase):
         self.root = Path(self.directory.name)
         self.addCleanup(os.chdir, Path.cwd())
         os.chdir(self.root)
+        bundle = patch("stay_safe.chalkbadger_data.FILENAME", REPORT_BUNDLE)
+        bundle.start()
+        self.addCleanup(bundle.stop)
         system = patch('stay_safe.cli.SYSTEM', self.root / 'no-system-folder')
         system.start()
         self.addCleanup(system.stop)
@@ -300,6 +306,8 @@ def scan_can_fork(cwd, overrides):
 def run_checkout(checkout, *args, cwd, env=None, user=None):
     overrides = env or {}
     environment = {"HOME": _TEST_HOME.name, **overrides, "PYTHONPATH": fixture_pythonpath(checkout)}
+    if checkout == ROOT:
+        environment["STAY_SAFE_TEST_BUNDLE"] = REPORT_BUNDLE
     python = [sys.executable, "-B"]
     if checkout == ROOT and user is None and scan_can_fork(cwd, overrides):
         from tests.scan_worker import scan
@@ -477,7 +485,8 @@ def plugin_home(root, settings, hooks, plugin="convex@seed-market"):
 def run_home(home, *args, cwd=None, **env):
     cwd = cwd or home
     command = [sys.executable, "-B", "-m", "stay_safe", *args]
-    environment = {"HOME": str(home), "PYTHONPATH": fixture_pythonpath(), **env}
+    environment = {"HOME": str(home), "PYTHONPATH": fixture_pythonpath(),
+                   "STAY_SAFE_TEST_BUNDLE": REPORT_BUNDLE, **env}
     if scan_can_fork(cwd, env):
         from tests.scan_worker import scan
         return scan(command, cwd, environment, hang_guard())

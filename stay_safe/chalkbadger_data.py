@@ -221,11 +221,14 @@ def match_findings(report, by_rule):
     return matched
 
 
-def finding_warning_lines(risk, *, markdown=True):
+def finding_warning_lines(risk, *, markdown=True, group=None):
     def link(label, url):
         return f"[{label}]({url})" if markdown else f"{label} ({url})"
 
-    if not (warnings := risk.get("_finding_warnings")):
+    warnings = risk.get("_finding_warnings")
+    if group:
+        warnings = dict.fromkeys(warning for member in group for warning in member.get("_finding_warnings", ()))
+    if not warnings:
         return []
     cited = set(risk["incidents"])
     lines = []

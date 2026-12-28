@@ -1,5 +1,7 @@
 # Unreleased
 
+- The December 26 chalkbadger data adds warning links beside saved approvals and known worm hooks. Claude Code reports show each linked warning once per group of approvals, before the edits.
+
 - Claude Code reports now count supported SSH, AWS and project `.env` Read denies as configured sandbox blocks and show which settings supply each block.
 
 - Claude Code reports show one settings block you can merge by hand, what it can interrupt and how to back up and restore the file.
