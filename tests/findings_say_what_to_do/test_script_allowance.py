@@ -69,7 +69,7 @@ class ScriptAllowanceTests(ConfigCase):
                 self.assertEqual("A deny rule blocks" in run.stdout, bool(deny))
                 self.assertEqual(run.stdout.count("· setting `settings-2:permissions.allow."), len(allow))
                 if not deny:
-                    self.assertEqual(run.stdout.count("Remove it to withdraw this allowance."), len(allow))
+                    self.assertEqual(run.stdout.count("Remove it to withdraw this allowance."), 1 if allow else 0)
                     for index in range(1, len(allow) + 1):
                         self.assertIn(f"*Change it:* rule {index} of `permissions.allow` in `.claude/settings.json`",
                                       run.stdout)

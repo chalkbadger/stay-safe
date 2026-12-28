@@ -59,7 +59,7 @@ def shared_repeats(missing, visible, shared):
 
 class FormatTests(ConfigCase):
     def assert_finding_opening(self, title, block, exported, sarif):
-        opening = re.split(r"(?m)^\*(?:How it has gone wrong|Evidence|What to do|Rule)", block, 1)[0]
+        opening = re.split(r"(?m)^\*(?:How it has gone wrong|Evidence|What to do|Change it|Rule)", block, 1)[0]
         for sentence in filter(None, sentences(f"{title}\n{opening}".replace("**", ""))):
             self.assertIn(sentence.replace("`", ""), exported.replace("`", ""))
             self.assertIn(sentence.replace("`", ""), sarif.replace("`", ""))
@@ -244,6 +244,13 @@ class FormatTests(ConfigCase):
                         self.assertIn(request, set(finding_sentences(export)))
                     shared_edits.add(request)
                 if name == "cc-multi-warning" and key == ("saved_approval", "settings-1:permissions.allow.2"):
+                    scope = ("An allow rule can cover more than the command you remember. A rule for a program you use to "
+                             "download a file can cover uploads too. Sandbox restrictions still apply when the command runs sandboxed.")
+                    self.assertEqual(numbered["3"].count(scope), 1)
+                    self.assertNotIn(scope, block)
+                    for export in (json_risks[key], sarif_risks[key]):
+                        self.assertIn(scope, export)
+                    visible.update(finding_sentences(scope))
                     visible.update({"Claude Code may not load this settings file."}.intersection(finding_sentences(numbered["3"])))
                 bypass_control = ('An administrator can set permissions.disableBypassPermissionsMode to "disable" in '
                                   "managed settings to turn off Claude Code's bypass mode.")
