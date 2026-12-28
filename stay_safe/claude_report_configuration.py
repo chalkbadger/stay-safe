@@ -675,10 +675,11 @@ MANAGED_BASH_AUTO_APPROVAL = "autoAllowBashIfSandboxed"
 MANAGED_SANDBOX_SWITCHES = ("enabled", "failIfUnavailable", "allowUnsandboxedCommands", MANAGED_BASH_AUTO_APPROVAL)
 
 
-def managed_settings_readers(resolution):
-    from .claude_web import approvals
+def managed_settings_readers(resolution, readers_by_source, scopes, hosted):
+    from .claude_web import approvals, FETCH, managed_path_rules, web_command
     if resolution.uncertain:
         return {}, None
+    supplemental = managed_path_rules(readers_by_source, scopes, resolution, hosted)
     readers = {}
     claimed = set()
     managed_approval_path = None
@@ -693,7 +694,8 @@ def managed_settings_readers(resolution):
             reader.web_settings = document.data
             reader.permissions({})
             for position, rule in approvals(document.data):
-                reader.allow(position, rule)
+                if web_command(rule) or rule in FETCH or (rule in supplemental and rule.startswith("Bash(")):
+                    reader.allow(position, rule)
             raw_sandbox = document.data.get("sandbox", {})
             sandbox = reader.table(raw_sandbox, "sandbox")
             if not isinstance(raw_sandbox, dict):
@@ -733,7 +735,7 @@ def managed_settings_readers(resolution):
                     reader.add(["permissions", claude.BYPASS_DISABLE], "setting", [claude.BYPASS_DISABLED])
                 else:
                     reader.gap(claude.BYPASS_DISABLE_INVALID)
-            if reader.entries or reader.gaps:
+            if reader.entries or reader.gaps or any(rule in supplemental for _, rule in approvals(document.data)):
                 for entry in reader.entries:
                     entry["configured_in"] = path
                 readers[path] = reader

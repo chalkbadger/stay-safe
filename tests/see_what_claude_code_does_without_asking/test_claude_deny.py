@@ -7,6 +7,10 @@ BROAD = "Any Bash command can run without asking when allow rule 1 applies."
 WEB = "A web page could get Claude to share your project files."
 ALLOW_REASON = ("With `Bash(*)`, your settings allow commands. Blanket rules make every Bash command "
                 "eligible to run without asking outside auto mode.")
+BLANKET_PATH = (" Together, your settings allow installing arbitrary packages, running scripts and sharing via "
+                "`git push`, `gh pr merge`, `npm publish`, `pnpm publish`, `yarn publish`, `twine upload` without asking "
+                "outside auto mode. Outside text could get Claude to run code. "
+                "A hijacked agent could reach other people through your account.")
 BLOCK_REASON = ("Claude Code checks deny rules before allow rules, so this allow rule has no effect while "
                 "rule 1 of `permissions.deny` in this file stays.")
 BYPASS_CONDITION = " This file selects bypassPermissions."
@@ -91,7 +95,7 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
                 expected_gap = (DENY_GAP if len(deny) == 1 else
                                 "settings-1: Rules 2 and 3 in permissions.deny were not checked.")
                 self.assertEqual(report["inspection_gaps"], [expected_gap])
-                self.assertEqual(leads, [f"{ALLOW_REASON} {note}"])
+                self.assertEqual(leads, [f"{ALLOW_REASON}{BLANKET_PATH} {note}"])
                 self.assertIn(f"1. [{WEB}](#claude-code-finding-1)", md)
                 self.assertIn(f"### Claude Code finding 1\n\n**{WEB}**", md)
                 self.assertIn(note, section(md, "Claude Code findings"))
@@ -124,16 +128,16 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
     # Why: #387, #1345
     def test_a_deny_rule_for_another_tool_leaves_the_bash_allowance_unchanged(self):
         report, leads, md = self.scan({"allow": ["Bash(*)"], "deny": ["WebFetch"]})
-        self.assertEqual((report["inspection_gaps"], leads), ([], [ALLOW_REASON]))
+        self.assertEqual((report["inspection_gaps"], leads), ([], [ALLOW_REASON + BLANKET_PATH]))
         self.assertIn("\n- Deny rule 1: `WebFetch`, blocks Claude Code from using WebFetch\n"
                       "- Allow rule 1: `Bash`, every command\n", md)
 
         report, leads, _ = self.scan({"allow": ["Bash(*)"], "deny": [f"Read({PRIVATE})"]}, code=2)
-        self.assertEqual((report["inspection_gaps"], leads), ([DENY_GAP], [ALLOW_REASON]))
+        self.assertEqual((report["inspection_gaps"], leads), ([DENY_GAP], [ALLOW_REASON + BLANKET_PATH]))
 
         report, leads, md = self.scan({"allow": ["Bash(*)", "WebFetch"], "deny": ["WebFetch"]})
         self.assertEqual((report["inspection_gaps"], leads),
-                         ([], [ALLOW_REASON, "This file blocks Claude Code from using WebFetch. Claude Code checks deny "
+                         ([], [ALLOW_REASON + BLANKET_PATH, "This file blocks Claude Code from using WebFetch. Claude Code checks deny "
                                             "rules before allow rules, so this allow rule cannot permit WebFetch calls "
                                             "while rule 1 of `permissions.deny` stays."]))
         self.assertIn("*What to do:* Leave `WebFetch` in `permissions.deny` to keep it blocked. You can remove "

@@ -88,6 +88,8 @@ def grouped_changes(risks, source_scopes, sandbox_edit_source):
             target, setting, _ = permission
             key = (targets.get(target, source), setting)
             extra = {"rules": []}
+            if risk.get("_managed_path"):
+                extra["managed"] = True
         else:
             individual.append(number)
             continue

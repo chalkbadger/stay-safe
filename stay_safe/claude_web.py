@@ -1,5 +1,6 @@
 from . import claude
 from .claude_report_context import series
+from .claude_report_finding_text import WHAT
 
 
 TITLE = "A web page could get Claude to share your project files."
@@ -173,7 +174,7 @@ def steps(rule, blocks):
     return commands
 
 
-def sharing(candidates, active, blocks):
+def path_steps(candidates, active, blocks):
     blanket = any(SHELL.get(rule) == "*" for _, rule in active)
     entries = []
     covered = set()
@@ -191,6 +192,15 @@ def sharing(candidates, active, blocks):
     installs = open_steps.intersection(INSTALL)
     if not (active or installs) or not open_steps.intersection((*RUN, *INSTALL, *EDIT)):
         return None
+    return entries, open_steps, covered, blanket
+
+
+def sharing(candidates, active, blocks):
+    path = path_steps(candidates, active, blocks)
+    if not path:
+        return None
+    entries, open_steps, covered, blanket = path
+    installs = open_steps.intersection(INSTALL)
     direct = [name for name in SHARED if name in open_steps]
     api = any(web_command(rule) == "gh api" for _, rule in active)
     members = list(active)
@@ -234,11 +244,39 @@ def sharing(candidates, active, blocks):
     return members, direct, api, text, advice, covered, blanket
 
 
-def promote(risks, readers, scopes, resolution, discovered, hosted):
-    managed = []
+def context(readers, scopes, resolution, hosted, source=None):
+    layers = [(scopes.get(key), reader.web_settings) for key, reader in readers.items()
+              if (not source or source == key) and scopes.get(key) != "managed"]
+    layers.sort(key=lambda item: item[0] == "project")
     if resolution and not resolution.uncertain:
-        managed = [("managed", document.data) for source in reversed(resolution.chosen)
-                   for document in source.documents if not document.gap]
+        layers.extend(("managed", document.data) for policy in reversed(resolution.chosen)
+                      for document in policy.documents if not document.gap)
+    locked = resolution and resolution.lock_source("allowManagedPermissionRulesOnly")
+    permissions = [data for scope, data in layers if not locked or scope == "managed"]
+    blocks = [rule for data in permissions for key in ("ask", "deny")
+              for rule in strings(table(data.get("permissions")).get(key))]
+    commands = {rule: command for data in permissions for _, rule in approvals(data) if (command := web_command(rule))}
+    shell, condition, enabled = shell_openings(layers, hosted, commands)
+    web = {rule for rule in (*FETCH, *shell) if not any(covers(block, rule) for block in blocks)}
+    return layers, permissions, blocks, web, condition, enabled
+
+
+def managed_path_rules(readers, scopes, resolution, hosted):
+    layers, permissions, blocks, web, _, _ = context(readers, scopes, resolution, hosted)
+    extra = {rule for scope, data in layers if scope == "managed" for _, rule in approvals(data)
+             if not web_command(rule) and rule not in FETCH and steps(rule, ())}
+    if not extra:
+        return set()
+    rules = {rule for data in permissions for _, rule in approvals(data)
+             if not (rule.startswith("Bash(") and claude.approval_credential(rule[5:-1]))}
+    active = [(None, rule) for rule in rules & web]
+    path = path_steps([(None, rule) for rule in rules], active, blocks)
+    if not path:
+        return set()
+    return extra.intersection(rule for _, rule, _ in path[0])
+
+
+def promote(risks, readers, scopes, resolution, discovered, hosted):
     locked = resolution and resolution.lock_source("allowManagedPermissionRulesOnly")
     by_entry = {risk["entry"]: risk for risk in risks}
     groups = {}
@@ -251,25 +289,18 @@ def promote(risks, readers, scopes, resolution, discovered, hosted):
                     claude.CREDENTIAL_NOTE not in risk["configured_evidence"]) or rule in EDIT_RULES:
                 groups.setdefault(None if discovered else source, []).append((risk, rule))
     for source, candidates in groups.items():
-        layers = [(scopes.get(key), reader.web_settings) for key, reader in readers.items()
-                  if (not source or source == key) and scopes.get(key) != "managed"]
-        layers.sort(key=lambda item: item[0] == "project")
-        layers += managed
-        blocks = [rule for scope, data in layers if not locked or scope == "managed"
-                  for key in ("ask", "deny") for rule in strings(table(data.get("permissions")).get(key))]
-        commands = {rule: command for _, rule in candidates if (command := web_command(rule))}
-        shell, condition, enabled = shell_openings(layers, hosted, commands)
-        active = [(risk, rule) for risk, rule in candidates if (rule in FETCH or rule in shell)
-                  and not any(covers(block, rule) for block in blocks)]
+        layers, _, blocks, web, condition, enabled = context(readers, scopes, resolution, hosted, source)
+        active = [(risk, rule) for risk, rule in candidates if rule in web]
         path = sharing(candidates, active, blocks)
         if not active and not path:
             continue
         rules = list(dict.fromkeys(rule for _, rule in active))
+        shell = any(rule not in FETCH for rule in rules)
         hooks = any(table(data.get("hooks")).get("PreToolUse") for _, data in layers)
         classify = any(table(data.get("autoMode")).get("classifyAllShell") is True
                        for scope, data in layers if scope != "project")
         if active:
-            title, explanation, action, setup, advice = message(active, commands, hooks, classify, condition, enabled)
+            title, explanation, action, setup, advice = message(active, path, hooks, classify, condition, enabled)
         else:
             title, explanation, action, setup, advice = NEAR, "", "", "", ""
         if path:
@@ -282,9 +313,10 @@ def promote(risks, readers, scopes, resolution, discovered, hosted):
                 title = SHARE
             elif not rules:
                 text = text.removesuffix(" " + NEAR)
-            if any(item in shell for item in rules):
+            if shell:
                 fix += " In the sandbox, npm and GitHub logins stay readable unless you block them."
             explanation += text
+            explanation += next((risk["_npm_note"] for risk, _ in members if "_npm_note" in risk), "")
             advice = " ".join(filter(None, (fix, action, setup.strip(), advice)))
             if blanket:
                 from .report import ordered
@@ -295,14 +327,18 @@ def promote(risks, readers, scopes, resolution, discovered, hosted):
             if direct:
                 anchor["_permission_change"] = ("source", "permissions.ask", [f"Bash({name} *)" for name in direct])
             if not rules:
-                anchor["_sharing"] = True
+                action = "Narrow the approvals in this finding."
+            if scopes.get(anchor["entry"].partition(":")[0]) == "managed":
+                anchor["_managed_path"] = True
+                advice = "Ask your administrator to narrow the managed approvals. " + advice
+            elif not rules:
+                advice += " " + anchor.get("advice", WHAT["saved_approval", None])
             consumed.update(id(risk) for risk, _ in members[len(active):])
             risks[:] = [risk for risk in risks if id(risk) not in consumed]
-            action, setup = "Narrow the approvals in this finding.", ""
         explanation += "".join(dict.fromkeys(risk.get("_competition", "") for risk, _ in active))
         extra = next((risk["_sandbox_reminder"] for risk, _ in active if risk.get("_sandbox_reminder")), "")
         if any(any(table(table(data.get("sandbox")).get("network")).get(key)
-                   for key in ("httpProxyPort", "socksProxyPort")) for _, data in layers) and any(rule in shell for rule in rules):
+                   for key in ("httpProxyPort", "socksProxyPort")) for _, data in layers) and shell:
             advice += " Remove custom sandbox proxy ports or restrict hosts at the proxy."
         advice += extra
         for risk, _ in active:
@@ -310,7 +346,7 @@ def promote(risks, readers, scopes, resolution, discovered, hosted):
                 risk.pop(key, None)
             risk.update(title=title, explanation=explanation, advice=advice if path else f"{action}{setup} {advice}",
                         _web_group=source or "discovery", _web_action=action, _web_setup=setup, _web_detail=advice,
-                        _web_shell=any(item in shell for item in rules))
+                        _web_shell=shell)
     web_sources = {risk["entry"].partition(":")[0] for risk in risks
                    if "_web_group" in risk and risk["rule"] == "saved_approval"}
     for risk in risks:
@@ -319,12 +355,15 @@ def promote(risks, readers, scopes, resolution, discovered, hosted):
     risks.sort(key=lambda risk: "_web_group" not in risk)
 
 
-def message(active, shell_commands, hooks, classify, condition, enabled):
+def message(active, path, hooks, classify, condition, enabled):
     rules = [rule for _, rule in active]
-    commands = [shell_commands.get(rule) for rule in rules]
-    labels = [rule if rule in SHELL or rule in FETCH else f"{shell_commands[rule]} wildcard (arguments withheld)"
-              for rule in rules]
-    names = ", ".join(f"`{label}` at `{risk['entry']}`" for label, (risk, _) in zip(labels, active))
+    commands = [web_command(rule) for rule in rules]
+    labels = []
+    for (risk, rule), command in zip(active, commands):
+        label = rule if rule in SHELL or rule in FETCH else f"{command} wildcard (arguments withheld)"
+        location = f" at `{risk['entry']}`" if path and "*" not in commands else ""
+        labels.append(f"`{label}`{location}")
+    names = ", ".join(dict.fromkeys(labels))
     shell = any(commands)
     fetch = any(rule in FETCH for rule in rules)
     github = any(command in ("gh", "gh api") for command in commands)

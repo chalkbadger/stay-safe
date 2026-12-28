@@ -67,8 +67,10 @@ class ClaudeAdviceTests(ConfigCase):
                       "`sandbox.network.strictAllowlist` to `true`. Limit `sandbox.network.allowedDomains`. Clear `sandbox.excludedCommands`. "
                       "Use the sandbox settings below in `~/.claude/settings.json`.", changes)
         self.assertEqual(check_sandbox(self, changes)["permissions"]["deny"], ["Read(~/.ssh/**)", "Read(~/.aws/**)"])
-        self.assertEqual(check_sandbox(self, changes)["permissions"]["ask"], ["Edit(~/.claude/CLAUDE.md)"])
-        self.assertIn("3. Add the ask rules below to `permissions.ask` in `~/.claude/settings.json`.", changes)
+        self.assertCountEqual(check_sandbox(self, changes)["permissions"]["ask"], [
+            "Edit(~/.claude/CLAUDE.md)", "Bash(git push *)", "Bash(gh pr merge *)", "Bash(npm publish *)",
+            "Bash(pnpm publish *)", "Bash(yarn publish *)", "Bash(twine upload *)"])
+        self.assertIn("2. Add the ask rules below to `permissions.ask` in `~/.claude/settings.json`.", changes)
         steps = [[p for p in item.split("\n\n")
                   if p.startswith(("*What to do:*", "*Change it:*", "*Check:*", "[What to change step "))]
                  for block in found for item in approval_details(block)]
@@ -93,7 +95,7 @@ class ClaudeAdviceTests(ConfigCase):
              "*Change it:* Use [What to change step 1](#what-to-change) in `~/.claude/settings.json`.",
              "*Check:* Look for `enabled` and `allowUnsandboxedCommands` under `sandbox` in `~/.claude/settings.json`. "
              "`.claude/settings.local.json`, `--settings` and managed settings can change them."],
-            ["*What to do:* Use [What to change step 3](#what-to-change) to ask before Claude edits this file. "
+            ["*What to do:* Use [What to change step 2](#what-to-change) to ask before Claude edits this file. "
              "Bash commands that run outside the sandbox can still change the file."],
             ["*What to do:* Keep this shortcut for commands you want Claude Code to run without asking. Remove it to "
              "withdraw this allowance. Your other rules can still allow matching commands.",
