@@ -391,6 +391,8 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
                 how = ""
             elif risk["incidents"] == ["I64"]:
                 how = f"A user reported that {AUTO_MODE_DEPLOY}"
+        if risk.get("_managed_advice"):
+            return title, lead, how, f"*What to do:* {what}"
         if change_reference and rule != PROCESSES.id:
             what = f"Follow {change_reference}. {risk['_change_outcome']}"
             change, check = None, None

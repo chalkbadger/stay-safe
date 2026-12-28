@@ -1717,6 +1717,13 @@ Tests: [test_claude_deny.py](../tests/see_what_claude_code_does_without_asking/t
 ### Whether Claude Code in auto mode could push or open pull requests
 Tests: [test_pushes.py](../tests/see_what_claude_code_does_without_asking/test_pushes.py)
 
+- When I leave out a feature push rule, I see the missing part in the push advice. <!-- test_pushes.py::test_feature_pushes_list_only_missing_parts -->
+- I see the limits of the feature push rules in the warning or Setup in all five formats. <!-- test_pushes.py::test_feature_pushes_keep_release_and_web_findings_in_each_format -->
+- With the feature push recipe complete, I still see a release warning without the push incidents. <!-- test_pushes.py::test_feature_pushes_keep_release_and_web_findings_in_each_format -->
+- I can complete the recipe across discovered user and project settings while separately selected files keep their own warnings. <!-- test_pushes.py::test_feature_pushes_combine_discovery_but_keep_selected_files_independent -->
+- When I leave a private local file in place, discovery reports it unread. <!-- test_pushes.py::test_feature_pushes_combine_discovery_but_keep_selected_files_independent -->
+- With managed-only permission rules, I see administrator advice in place of local edits for the push finding. <!-- test_pushes.py::test_managed_push_advice_replaces_local_edits_in_opening_and_exports -->
+- With managed-only permission rules, I see a policy caution instead of credit for the local recipe. <!-- test_pushes.py::test_feature_pushes_respect_mode_whole_push_and_managed_only_policy -->
 - With no push rules, all five formats warn Claude can push to the default branch. <!-- test_pushes.py::test_selected_auto_mode_warns_in_all_five_formats -->
 - In discovered auto mode, I see the push warning with I67 and I64 beside my other findings. <!-- test_pushes.py::test_discovered_auto_mode_shows_the_push_finding -->
 - Built-in auto mode gets the same push warning. <!-- test_pushes.py::test_built_in_auto_mode_warns -->
@@ -1742,8 +1749,10 @@ Tests: [test_pushes.py](../tests/see_what_claude_code_does_without_asking/test_p
 - My user-level release ask rule leaves no gap or cloud push note. The JSON scope and full scope guide include releases among the supported permission checks. <!-- test_pushes.py::test_release_rule_is_recognized_without_a_cloud_push_note -->
 
 ### Whether Claude Code in auto mode could merge pull requests or change shared records through MCP
-Tests: [test_shared_writes.py](../tests/see_what_claude_code_does_without_asking/test_shared_writes.py)
+Tests: [test_shared_writes.py](../tests/see_what_claude_code_does_without_asking/test_shared_writes.py), [test_pushes.py](../tests/see_what_claude_code_does_without_asking/test_pushes.py)
 
+- With a complete feature push recipe, I see the named branches and merge decision in Setup. <!-- test_pushes.py::test_feature_pushes_name_the_branch_and_merge_decision -->
+- When I both ask and deny for merges, Setup shows the deny decision. <!-- test_pushes.py::test_feature_pushes_show_deny_before_ask_and_keep_creation_separate -->
 - With auto mode and no covering merge rule, I see that the classifier can approve a merge without asking, with advice to add `Bash(gh pr merge *)`. <!-- test_shared_writes.py::test_uncovered_merge_names_the_classifier_and_the_ask_rule -->
 - When merging is the only uncovered push or pull request action, I see I64 as the incident cited in the finding. <!-- test_shared_writes.py::test_merge_as_the_only_uncovered_push_or_pr_command_cites_the_deploy_incident -->
 - When an ask or deny rule covers `gh pr merge`, I see that the push advice leaves out the merge rule. <!-- test_shared_writes.py::test_recognized_ask_or_deny_removes_merge_advice -->

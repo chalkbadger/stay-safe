@@ -58,7 +58,7 @@ from .claude_report_opening import (
     individual_change, NOTE, SharedConditions,
 )
 from .claude_report_permissions import (
-    auto_mode_risks, bash_allowance_reminder, confirmation_mode, database_instruction_risks, env_instruction_risks,
+    FeaturePushes, auto_mode_risks, bash_allowance_reminder, confirmation_mode, database_instruction_risks, env_instruction_risks,
     env_messages, ENV_OBSERVED, fallback_risks, flag_bypass_setting, instruction_risks, layered_instruction_risks,
     UNREAD_LAUNCHES,
     LAYERED_KINDS, mode_omission, NO_ENV_OBSERVED, NO_PUSH_INSTRUCTION, peer_setup, project_reliance,
@@ -342,6 +342,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     release = claude_launcher.release_key(version) if version else None
     if discovered:
         claude.file_grants(permission_readers.values(), release)
+    push_denies = {source: reader.push_denies for source, reader in permission_readers.items()}
     for source, reader in permission_readers.items():
         if not discovered:
             claude.file_grants([reader])
@@ -551,9 +552,10 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                                                managed_approval_path=managed_approval_path)
     user_settings_location = next((f"`{path}`" for source, path in (discovered_files or {}).items()
                                    if source_scopes.get(source) == "user"), DEFAULT_USER_SETTINGS_LOCATION)
+    feature_pushes = FeaturePushes(push_denies, resolution and resolution.lock_source(claude.MANAGED_PERMISSION_RULES))
     mode_risks, discovered_auto, auto_sources, auto_surface, startup = auto_mode_risks(
         by_id, gaps, discovered_files, sources_read, source_scopes, project_unread, competing_rules,
-        mode_omissions, user_settings_location, release)
+        mode_omissions, user_settings_location, release, feature_pushes)
     risks += mode_risks
     if recognized_files:
         mode_note = confirmation_mode(by_id, source_scopes, gaps, discovered_auto, auto_surface, release)
@@ -564,7 +566,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     built_in_auto = set(source_scopes) if discovered_auto else set()
     if not discovered:
         built_in_auto = tuple(source for source in mode_omissions if f"{source}: {DISABLE_AUTO_GAP}" not in gaps)
-        risks += selected_default_risks(by_id, gaps, competing_rules, built_in_auto)
+        risks += selected_default_risks(by_id, gaps, competing_rules, built_in_auto, feature_pushes)
+    entries.extend(feature_pushes.notes)
     explicit_auto = any(
         entry["name"] == "permissions.defaultMode" and entry["observations"] == ["auto"]
         and source_scopes.get(entry["source"]) != "project"

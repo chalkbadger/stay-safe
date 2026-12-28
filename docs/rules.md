@@ -67,6 +67,26 @@ The [Balistid credential-read incident](../incidents/credentials-59c7a2.md) reco
 
 ## auto_mode_pushes
 
+### Ask each time
+
+Add the Bash rules in the finding to `permissions.ask` for the commands you want to review.
+
+### Let Claude push feature branches
+
+To leave ordinary pushes open, add these five rules to `permissions.deny`. Keep your existing rules. Replace `main` with `master` in **both** destination rules for that branch, or include both pairs.
+
+| Deny rule | Example command text it matches |
+| --- | --- |
+| `Bash(git push *--force*)` | `git push --force`, `git push origin --force-with-lease`, `git push --force-with-lease=main:base origin` |
+| `Bash(git push -f*)` | `git push -f`, `git push -f origin topic` |
+| `Bash(git push * -f*)` | `git push origin -f` |
+| `Bash(git push * main)` | `git push origin main` |
+| `Bash(git push *:main)` | `git push origin HEAD:main` |
+
+Add `Bash(gh pr merge *)` to `permissions.ask` to review merges or to `permissions.deny` to block that command. The equivalent `Bash(gh pr merge:*)` also works. To review pull request creation separately, add `Bash(gh pr create *)` to `permissions.ask`. Review release publishing separately too.
+
+These patterns match command text. A wildcard can match more than a flag, including part of a branch name. A plain `git push` can use your current branch or a configured destination. A leading `+` in a refspec can request a forced update, as in `git push origin +HEAD:topic`. The destination patterns look for a final literal name, so check quoted names, `refs/heads/main`, and destinations followed by another argument or refspec. Bundled options such as `-vf`, `--all`, `--mirror`, `git -C folder push`, aliases, scripts and `gh api` can also bypass these patterns. Check the repository's branch protections separately.
+
 The Claude Code meanings row links the upstream report (anthropics/claude-code#117131, reported, not verified) that prompted this rule and our reply.
 
 - Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `permissions.defaultMode`, `disableAutoMode`, and `permissions.ask` and `permissions.deny` for `git push`, `gh pr create`, `gh pr merge` and `gh release create`

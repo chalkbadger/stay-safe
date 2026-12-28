@@ -1214,6 +1214,9 @@ POWERSHELL_READ = "permissions.allow contains PowerShell rules; they were read o
 UNCERTAIN_POWERSHELL = "PowerShell pattern scope unchecked"
 PROCESS_COMMANDS = ("pkill", "killall")
 PUSH_COMMAND = "git push"
+FORCE_PUSH_RULES = ("git push *--force*", "git push -f*", "git push * -f*")
+BRANCH_PUSH_RULES = {branch: (f"git push * {branch}", f"git push *:{branch}") for branch in ("main", "master")}
+FEATURE_PUSH_RULES = set(FORCE_PUSH_RULES).union(*BRANCH_PUSH_RULES.values())
 PUSH_PREFIX = "prefix: git push"
 NARROW_GIT = "narrower Git pattern"
 PR_COMMAND = "gh pr create"
@@ -1801,6 +1804,7 @@ class SettingsReader(Reader):
         self.competing_kinds = []
         self.has_unrecognized_rules = False
         self.covered_commands = set()
+        self.push_denies = set()
         self.whole_denies, self.scoped_denies = {}, {}
         self.uncertain_bash_deny = False
         self.file_allows = []
@@ -1851,6 +1855,13 @@ class SettingsReader(Reader):
                 commands = covered_commands(specifier) if tool == "Bash" else set()
                 self.covered_commands.update(commands)
                 recognized = bool(commands)
+                if key == "deny" and tool == "Bash":
+                    if MERGE_COMMAND in commands:
+                        self.push_denies.add(MERGE_COMMAND)
+                    if specifier in FEATURE_PUSH_RULES:
+                        self.push_denies.add(specifier)
+                        self.checked_rules.add((key, position))
+                        push_or_pr = True
                 if tool in ("Bash", "Monitor") and specifier in (None, "*"):
                     self.monitor_blocked = recognized = True
                 if specifier in (None, "*") and tool in ("Bash", "Edit"):
