@@ -114,7 +114,7 @@ def incident_links():
 
 
 class RuleIndexTests(ConfigCase):
-    # Why: #144, #953
+    # Why: #144, #953, #1719
     def test_index_matches_rules_incidents_and_resolvable_links(self):
         index = ROOT / 'docs/rules.md'
         self.assertTrue(index.is_file(), 'The rule index is missing')

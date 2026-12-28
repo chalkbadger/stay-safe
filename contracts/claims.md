@@ -1717,6 +1717,10 @@ Tests: [test_claude_deny.py](../tests/see_what_claude_code_does_without_asking/t
 ### Whether Claude Code in auto mode could push or open pull requests
 Tests: [test_pushes.py](../tests/see_what_claude_code_does_without_asking/test_pushes.py)
 
+- In all five formats I see one GitHub branch check in push or pull request advice, even across snapshots. <!-- test_pushes.py::test_github_branch_check_prefers_push_advice_then_setup_once_in_each_format -->
+- With a complete feature push recipe and no push or pull request warning, I see the GitHub check once in Setup in all five formats. <!-- test_pushes.py::test_github_branch_check_prefers_push_advice_then_setup_once_in_each_format -->
+- The GitHub link takes me to the read-only command in the push rule reference. <!-- test_pushes.py::test_github_branch_check_reaches_the_read_only_command -->
+- My scan shows the GitHub link without starting a process or contacting the network. <!-- test_pushes.py::test_github_branch_check_is_text_without_process_or_network_access -->
 - When I leave out a feature push rule, I see the missing part in the push advice. <!-- test_pushes.py::test_feature_pushes_list_only_missing_parts -->
 - I see the limits of the feature push rules in the warning or Setup in all five formats. <!-- test_pushes.py::test_feature_pushes_keep_release_and_web_findings_in_each_format -->
 - With the feature push recipe complete, I still see a release warning without the push incidents. <!-- test_pushes.py::test_feature_pushes_keep_release_and_web_findings_in_each_format -->

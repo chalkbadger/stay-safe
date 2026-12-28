@@ -2,6 +2,7 @@ import os
 import re
 
 from . import claude
+from .provenance import REPOSITORY, source_link
 from .claude import (
     PROJECT_BYPASS_END, DOTTED, ALLOW_WRITE, BYPASS_DISABLE_INVALID, COLON_TEXT, DISABLE_AUTO_GAP, ENV_READ, ENV_SCRUB, MISSING_FILE_MODE,
     PR_COMMAND, PROCESS_COMMANDS, PUSH_COMMAND, SCRUB_KEEPS, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, UNCERTAIN_POWERSHELL,
@@ -79,6 +80,18 @@ class FeaturePushes:
         self.push_denies = push_denies
         self.managed_only = managed_only
         self.notes = []
+        self.push_finding = None
+
+    def add_branch_check(self, revision):
+        path = "docs/rules.md#check-github-branch-rules"
+        url = source_link(revision, path) or f"{REPOSITORY}/blob/main/{path}"
+        link = f" [Check GitHub’s rules for your default branch]({url})."
+        if self.push_finding:
+            self.push_finding["advice"] += link
+            if "_change_outcome" in self.push_finding:
+                self.push_finding["_change_outcome"] += link
+        elif self.notes:
+            self.notes[0]["observations"][0] += link
 
     def check(self, entry, sources, covered):
         if PUSH_COMMAND in covered or self.managed_only:
@@ -186,6 +199,8 @@ def auto_mode_command_risks(entry, sources, competing_rules, feature_pushes, *, 
         risks.append({"rule": rule.id, "entry": entry, "incidents": incidents,
                       "title": title, "explanation": explanation, "advice": advice, "_mode": "auto",
                       "_conditions": conditions, **change})
+        if rule == PUSHES and push_commands and feature_pushes.push_finding is None:
+            feature_pushes.push_finding = risks[-1]
     return risks
 
 
