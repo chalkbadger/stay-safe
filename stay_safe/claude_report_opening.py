@@ -199,7 +199,8 @@ def paste_lines(changes, files, revision):
     costs = []
     sandbox = settings.get("sandbox", {})
     if any(key != "filesystem" for key in sandbox):
-        costs.append("Sandboxing can stop tools or connections.")
+        costs.append("Sandboxing can stop tools or connections. Pushing and installing need allowed sites. "
+                     "Allowing a registry also lets Bash reach it for publishing, subject to other checks.")
     denies = permissions.get("deny", [])
     credentials = [name for name, rule in (("SSH", "Read(~/.ssh/**)"), ("AWS", "Read(~/.aws/**)")) if rule in denies]
     if credentials:
@@ -208,7 +209,10 @@ def paste_lines(changes, files, revision):
         costs.append("Sandboxed test or dev runs loading `.env` fail. `.env.example` stays readable. Add `.env.local` by name.")
     if asks:
         names = [GITHUB_ACTIONS[rule].replace("pull requests", "PRs") for rule in asks if rule in GITHUB_ACTIONS]
-        if any(rule == f"Bash({command} *)" for command in claude.PUBLISH_COMMANDS for rule in asks):
+        if any(rule.startswith("Bash(git -") for rule in asks) and "pushing" not in names:
+            names.append("pushing")
+        if any(rule == f"Bash({command} *)" or rule.startswith("Bash(npm -")
+               for command in claude.PUBLISH_COMMANDS for rule in asks):
             names.append("publishing packages")
         actions = series(names, " or ") if names else "these actions"
         costs.append(f"Prompts for {actions} can pause unattended work.")

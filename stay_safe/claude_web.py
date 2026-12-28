@@ -234,6 +234,8 @@ def sharing(candidates, active, blocks):
     advice = ""
     if direct:
         advice = "Ask before " + ", ".join(f"`{name}`" for name in direct) + " as written. Other spellings and aliases can still work. "
+        if claude.PUSH_COMMAND in direct:
+            advice += claude.PUSH_OPTIONS_NOTE + " "
     if api:
         advice += "Move the matching API rule from `permissions.allow` to `permissions.ask`. "
     if installs or open_steps.intersection(RUN):
@@ -325,7 +327,13 @@ def promote(risks, readers, scopes, resolution, discovered, hosted):
                 active = members[:1]
                 anchor = active[0][0]
             if direct:
-                anchor["_permission_change"] = ("source", "permissions.ask", [f"Bash({name} *)" for name in direct])
+                covered = set()
+                for block in blocks:
+                    match = claude.RULE.fullmatch(block)
+                    if match and match[1] == "Bash":
+                        covered.update(claude.covered_commands(match[2]))
+                asks = [f"Bash({name} *)" for name in direct] + claude.option_asks(direct, covered)
+                anchor["_permission_change"] = ("source", "permissions.ask", asks)
             if not rules:
                 action = "Narrow the approvals in this finding."
             if scopes.get(anchor["entry"].partition(":")[0]) == "managed":

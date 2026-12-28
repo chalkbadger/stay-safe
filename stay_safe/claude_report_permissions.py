@@ -143,6 +143,8 @@ def auto_mode_command_risks(entry, sources, competing_rules, feature_pushes, *, 
         asks = series([commands[command][1] for command in missing], " and ")
         alternatives = [limit.removesuffix(",") for command in missing if (limit := commands[command][2])]
         if rule == PUSHES:
+            if PUSH_COMMAND in missing:
+                alternatives[0] = "a push written another way, including from a script or a git alias"
             github_actions = [commands[command][0] for command in missing if command != PUSH_COMMAND]
             if github_actions:
                 alternatives.append(f"{series(github_actions, ' or ')} another way, such as with `gh api` or from a script")
@@ -151,6 +153,21 @@ def auto_mode_command_risks(entry, sources, competing_rules, feature_pushes, *, 
         if rule == PUSHES and choice:
             outcome += " " + choice
         advice = f"Add {rules} to `permissions.ask` so {outcome}"
+        if rule == PUSHES:
+            extra = claude.option_asks([PUSH_COMMAND], covered) if choice is not None else []
+            if "npm publish" not in covered:
+                extra.append("Bash(npm publish *)")
+            extra.extend(claude.option_asks(["npm publish"], covered))
+            edits.extend(extra)
+            note = ""
+            if any(item.startswith("Bash(git ") for item in extra):
+                note += " " + claude.PUSH_OPTIONS_NOTE
+            if any(item.startswith("Bash(npm ") for item in extra):
+                note += " Auto mode can approve `npm publish` without asking. Include matching npm prompts for leading options."
+            if extra:
+                advice += " Also add " + series([f"`{item}`" for item in extra], " and ") + " to `permissions.ask`."
+            outcome += note
+            advice += note
         title, _, explanation = rule.explanation.partition(". ")
         title = title.rstrip(".") + "."
         incidents = list(rule.incidents)

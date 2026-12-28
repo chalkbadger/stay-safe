@@ -1,5 +1,7 @@
 # Unreleased
 
+- Claude Code sharing advice adds prompts for Git and npm commands with leading options, names configured GitHub MCP servers and explains what allowing a package registry permits.
+
 - Claude Code reports flag trailing wildcards on curl, wget and gh api even after a URL or repository name, and show when a GitHub API write could reach other people.
 
 - Claude Code reports now show when saved approvals together could let a hijacked agent push, merge or publish through your account, and which scripts could still push after you add prompts.

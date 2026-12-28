@@ -1305,17 +1305,31 @@ AUTO_MODE_COMMAND_PREFIXES = tuple(command for commands in AUTO_MODE_COMMANDS.va
 COMMIT_COMMAND = "git commit"
 PR_REVIEW_COMMAND = "gh pr review"
 PUBLISH_COMMANDS = ("npm publish", "pnpm publish", "yarn publish", "twine upload")
-CHECKED_COMMANDS = (*PUBLISH_COMMANDS, *PROCESS_COMMANDS, *AUTO_MODE_COMMAND_PREFIXES, PLUGIN_COMMAND_ALIAS, *DATABASE_CLIENTS,
+OPTION_FORMS = {PUSH_COMMAND: ("git -* push", "git -* push *"),
+                "npm publish": ("npm -* publish", "npm -* publish *")}
+OPTION_PATTERNS = tuple(pattern for forms in OPTION_FORMS.values() for pattern in forms)
+PUSH_OPTIONS_NOTE = ("The option rules match `git -C <folder> push` and can also match another Git command "
+                     "with a `push` argument.")
+CHECKED_COMMANDS = (*OPTION_PATTERNS, *PUBLISH_COMMANDS, *PROCESS_COMMANDS, *AUTO_MODE_COMMAND_PREFIXES, PLUGIN_COMMAND_ALIAS, *DATABASE_CLIENTS,
                     COMMIT_COMMAND, PR_REVIEW_COMMAND)
 
 
 def covered_commands(specifier, commands=CHECKED_COMMANDS):
     def prefixes(command):
         words = command.split()
+        if command in OPTION_PATTERNS:
+            return {words[0]}
         return {" ".join(words[:n]) for n in range(1, len(words) + 1)}
     return {command for command in commands
-            if specifier in (None, "*") or any(specifier in (f"{p} *", f"{p}:*") for p in prefixes(command))
+            if specifier in (None, "*")
+            or command in OPTION_PATTERNS and specifier in (command, command.replace("-*", "*"))
+            or any(specifier in (f"{p} *", f"{p}:*") for p in prefixes(command))
             or specifier.endswith("*") and command.startswith(specifier[:-1])}
+
+
+def option_asks(commands, covered):
+    return [f"Bash({pattern})" for command in commands for pattern in OPTION_FORMS.get(command, ())
+            if pattern not in covered]
 
 
 MCP_FLAG_GAP = "enableAllProjectMcpServers should be true or false; stay-safe skipped it."

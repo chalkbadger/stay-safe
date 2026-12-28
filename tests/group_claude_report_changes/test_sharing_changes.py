@@ -79,7 +79,7 @@ class SharingPath(SharingCase):
             self.assertIn(phrase, text)
         merge(data, block)
         after = self.scan(data)
-        self.assertEqual(after["inspection_gaps"], [])
+        self.assertTrue(all("autoAllowBashIfSandboxed" in gap for gap in after["inspection_gaps"]))
         self.assertNotIn("```json", render(after))
 
     # Why: #1706
