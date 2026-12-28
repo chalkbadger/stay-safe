@@ -584,7 +584,19 @@ class UnsandboxedReads(ConfigCase):
             label, = [line.split("]: ", 1)[0] + "]" for line in links.splitlines() if line.endswith(DOCS + page)]
             self.assertIn(label, row)
 
-    # Why: #1345
+    def without_paste_warning(self, output, text):
+        if output != "markdown":
+            return text
+        before, fence, after = text.partition("```json")
+        self.assertTrue(fence)
+        warning = before.rstrip().split("\n\n")[-1]
+        self.assertIn("Linux and WSL2", warning)
+        self.assertIn("native Windows, omit the sandbox section", warning)
+        self.assertEqual(warning.count("WSL2"), 1)
+        self.assertEqual(warning.count("native Windows"), 1)
+        return before.rstrip().removesuffix(warning) + fence + after
+
+    # Why: #1345, #1718
     def test_on_native_windows_the_finding_says_the_sandbox_needs_wsl2_in_every_format(self):
         for case in ("auto", "selected"):
             with self.subTest(case=case):
@@ -604,7 +616,7 @@ class UnsandboxedReads(ConfigCase):
                 self.assertIn(f"{SHELL_PATHS} {WINDOWS}", result["message"]["text"])
                 expected = {"markdown": 4, "json": 3, "sarif": 2}
                 for output, run in runs.items():
-                    self.assertEqual(run.stdout.count("WSL2"), expected[output], output)
+                    self.assertEqual(self.without_paste_warning(output, run.stdout).count("WSL2"), expected[output], output)
                     self.assertNotIn("claude-code-docs", run.stdout, output)
         rules = (ROOT / "docs/rules.md").read_text(encoding="utf-8").split(f"## {RULE}\n", 1)[1].split("\n## ", 1)[0]
         self.assertNotIn("issue 729", rules)
@@ -614,7 +626,7 @@ class UnsandboxedReads(ConfigCase):
             label, = [line.split("]: ", 1)[0] + "]" for line in links.splitlines() if line.endswith(DOCS + page)]
             self.assertIn(label, row)
 
-    # Why: #1540, #1604
+    # Why: #1540, #1604, #1718
     def test_on_macos_and_linux_only_markdown_advice_mentions_wsl2(self):
         for case in ("auto", "selected"):
             mac, linux = self.outputs(case, "darwin"), self.outputs(case, "linux")
@@ -623,11 +635,12 @@ class UnsandboxedReads(ConfigCase):
                     self.assertEqual(mac[output].returncode, 2 if case == "auto" else 0, mac[output].stderr)
                     self.assertEqual(mac[output].stdout, linux[output].stdout)
                     self.assertIn(SHELL_PATHS, mac[output].stdout)
-                    self.assertEqual(mac[output].stdout.count("WSL2"), int(output == "markdown"))
+                    remaining = self.without_paste_warning(output, mac[output].stdout)
+                    self.assertEqual(remaining.count("WSL2"), int(output == "markdown"))
                     if output == "json":
                         self.assertIn(WHAT, mac[output].stdout)
                     if output == "markdown":
                         block = self.finding(mac[output])
                         self.sandbox_step(mac[output], block, ssh_denied=case == "auto")
                         self.assertIn("(Windows: WSL2 only)", block.split("*What to do:* ", 1)[1])
-                    self.assertNotIn("native Windows", mac[output].stdout)
+                    self.assertNotIn("native Windows", remaining)

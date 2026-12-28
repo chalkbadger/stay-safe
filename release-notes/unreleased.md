@@ -2,6 +2,8 @@
 
 - Claude Code edit warnings now name files and paths in lists and show which deny settings are missing.
 
+- The Claude Code paste block explains sandbox startup requirements, replaces bypass mode in the target file and flags saved approvals to remove. Undo checks the backup path and confirms the restore.
+
 - Claude Code reports explain the shared scope and advice for saved Bash approvals once and keep the edit for each rule.
 
 - Claude Code reports connect saved GitHub MCP writes to sharing paths, suggest sharing prompts for selected bypass settings and flag npm cache and Git staging limits when enabling the sandbox.

@@ -1172,6 +1172,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     sandbox_reads = sandbox_read_blocks(summary_snapshots, discovered, by_id, gaps, proposal,
                                         "project" in source_scopes.values() and project_place(),
                                         settings_that_may_not_load=settings_that_may_not_load)
+    proposal.replace_bypass()
     shared_project_approval = sum(from_mcp_file(risk["entry"]) and MCP_AFTER_TRUST in risk["explanation"]
                                   for risk in risks) > 1
     for risk in risks:
