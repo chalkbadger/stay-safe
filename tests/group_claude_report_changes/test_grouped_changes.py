@@ -181,7 +181,8 @@ class GroupedChangesTests(ConfigCase):
         heading = '<h2 id="what-to-change">What to change</h2>'
         self.assertEqual(page.count(heading), 1)
         summary = page.split(heading, 1)[1].split("<h2", 1)[0]
-        instruction = "<li>Add <code>Edit(~/.claude/CLAUDE.md)</code>"
+        instruction = "<li>Add the ask rules below"
+        self.assertIn('"Edit(~/.claude/CLAUDE.md)"', summary)
         self.assertIn(instruction, summary)
         before, _, step = summary.partition(instruction)
         self.assertEqual(before.count("<li>"), 2)
@@ -204,7 +205,8 @@ class GroupedChangesTests(ConfigCase):
         self.assertEqual(steps[0], "1. Set `permissions.defaultMode` to `default` in `~/.claude/settings.json`. "
                          f"Covers findings [{bypass}](#claude-code-finding-{bypass}) and "
                          f"[{edit}](#claude-code-finding-{edit}).")
-        self.assertIn("3. Add `Edit(~/.claude/CLAUDE.md)`", steps[2])
+        self.assertIn("3. Add the ask rules below", steps[2])
+        self.assertEqual(check_sandbox(self, run.stdout)["permissions"]["ask"], ["Edit(~/.claude/CLAUDE.md)"])
         self.assertTrue(steps[2].endswith(f"Covers [finding {edit}](#claude-code-finding-{edit})."), steps[2])
         detail = run.stdout.split(f"### Claude Code finding {edit}\n", 1)[1].split("\n### ", 1)[0]
         self.assertIn("[What to change step 3](#what-to-change)", detail)
@@ -240,7 +242,7 @@ class GroupedChangesTests(ConfigCase):
                 subject_steps.append((instruction, subject_links, note))
         self.assertEqual(subject_steps, [
             ("Use the sandbox settings below in `<settings-1>`.", [(reads, reads), (processes, processes)], ""),
-            ("Add the ask rules below, `Bash(rm *)` and `Bash(claude plugin*)` "
+            ("Add the ask rules below "
              "to `permissions.ask` in `<settings-1>`.", [(push, push), (delete, delete), (plugins, plugins)], f" {BASH_NOTE}."),
             ("Add `Edit(~/.claude/CLAUDE.md)` to `permissions.ask` in your user settings.", [(edit, edit)], ""),
             ('Set `autoMode.classifyAllShell` to `true` in your user settings, or set `crossSessionInbound` to `"refuse"` there.',
@@ -249,8 +251,9 @@ class GroupedChangesTests(ConfigCase):
         approval_link = f"]({link}{approval})"
         self.assertEqual(summary.count(approval_link), 1)
         settings = check_sandbox(self, summary)
-        self.assertEqual(settings["permissions"], {"deny": ["Read(~/.aws/**)"], "ask": [
-            "Bash(git push *)", "Bash(gh pr create *)", "Bash(gh pr merge *)", "Bash(gh release create *)"]})
+        self.assertEqual(settings["permissions"], {"deny": ["Read(~/.ssh/**)", "Read(~/.aws/**)"], "ask": [
+            "Bash(git push *)", "Bash(gh pr create *)", "Bash(gh pr merge *)", "Bash(gh release create *)",
+            "Bash(rm *)", "Bash(claude plugin*)"]})
         self.assertEqual(remaining.split("\n\n")[0], f"See [the fix in finding {approval}]({link}{approval}).")
 
     # Why: #1249, #1266, #1273, #1367
@@ -315,7 +318,7 @@ class GroupedChangesTests(ConfigCase):
                     summary = self.change_summary(run.stdout)
                     self.assertIn(f"sandbox settings below in `{path}`.", summary)
                     opening = run.stdout.split("\n## Claude Code findings\n", 1)[0]
-                    self.assertEqual(opening.count('"enabled": true'), 1, opening)
+                    self.assertEqual(opening.count('"enabled":true'), 1, opening)
                     number = self.finding_number(run.stdout, "unsandboxed_reads", "settings-1:permissions.defaultMode")
                     detail = run.stdout.split(f"### Claude Code finding {number}\n", 1)[1].split("\n### ", 1)[0]
                     step, = [line for line in summary.splitlines() if "sandbox settings below" in line]
@@ -429,7 +432,8 @@ class GroupedChangesTests(ConfigCase):
                          f"Covers findings [{bypass}](#claude-code-finding-{bypass}) and "
                          f"[{edit}](#claude-code-finding-{edit}).")
         self.assertRegex(summary[1], r"^2\. (?:Use|In WSL2, use) the sandbox settings below")
-        self.assertTrue(summary[2].startswith("3. Add `Edit(~/.claude/CLAUDE.md)`"), summary[2])
+        self.assertTrue(summary[2].startswith("3. Add the ask rules below"), summary[2])
+        self.assertEqual(check_sandbox(self, markdown)["permissions"]["ask"], ["Edit(~/.claude/CLAUDE.md)"])
         snapshot = self.scan(config).stdout
         number = self.finding_number(snapshot, "commands_without_prompts", entry)
         self.assertTrue(self.change_summary(snapshot).split("\n\n")[1].endswith(f"See [the fix in finding {number}](#claude-code-finding-{number})."))

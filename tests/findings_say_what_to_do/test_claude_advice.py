@@ -66,8 +66,9 @@ class ClaudeAdviceTests(ConfigCase):
         self.assertIn("1. Turn on the sandbox and list only the sites commands need. In user settings set "
                       "`sandbox.network.strictAllowlist` to `true`. Limit `sandbox.network.allowedDomains`. Clear `sandbox.excludedCommands`. "
                       "Use the sandbox settings below in `~/.claude/settings.json`.", changes)
-        self.assertEqual(check_sandbox(self, changes)["permissions"]["deny"], ["Read(~/.aws/**)"])
-        self.assertIn("3. Add `Edit(~/.claude/CLAUDE.md)` to `permissions.ask` in `~/.claude/settings.json`.", changes)
+        self.assertEqual(check_sandbox(self, changes)["permissions"]["deny"], ["Read(~/.ssh/**)", "Read(~/.aws/**)"])
+        self.assertEqual(check_sandbox(self, changes)["permissions"]["ask"], ["Edit(~/.claude/CLAUDE.md)"])
+        self.assertIn("3. Add the ask rules below to `permissions.ask` in `~/.claude/settings.json`.", changes)
         steps = [[p for p in item.split("\n\n")
                   if p.startswith(("*What to do:*", "*Change it:*", "*Check:*", "[What to change step "))]
                  for block in found for item in approval_details(block)]

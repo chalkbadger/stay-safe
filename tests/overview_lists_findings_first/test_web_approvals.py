@@ -271,7 +271,7 @@ class WebApprovals(OverviewCase):
         step = repair.splitlines()[0]
         for phrase in ("1. ", "only the sites", "WebFetch", "gh", "#claude-code-finding-1)", "the sandbox settings below"):
             self.assertIn(phrase, step)
-        self.assertEqual(check_sandbox(self, repair)["permissions"]["deny"], ["Read(~/.aws/**)"])
+        self.assertEqual(check_sandbox(self, repair)["permissions"]["deny"], ["Read(~/.ssh/**)", "Read(~/.aws/**)"])
         self.assertEqual(repair.count("#claude-code-finding-1)"), 1)
         self.assertNotIn("`", first["advice"].split(".")[0])
         detail = render(result).split("*What to do:* ", 1)[1]

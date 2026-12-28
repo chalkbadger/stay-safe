@@ -5,7 +5,7 @@ import sys
 from . import claude
 from .provenance import REPOSITORY, source_link
 from .claude import decides
-from .rules import AUTO_BASH_APPROVAL, PEERS, PROCESSES
+from .rules import AUTO_BASH_APPROVAL, HOSTS, PEERS, PROCESSES
 from .claude_report_context import HARNESS, series
 from .claude_report_finding_text import (blocked_allowance, blocked_elsewhere, heading_id, NO_UNSANDBOXED, READ_MODES,
                                          READ_SANDBOX_CHECK, READS)
@@ -110,10 +110,14 @@ class SettingsProposal:
         self.scopes = scopes
         self.files = {source: reader.web_settings for source, reader in readers.items()
                       if source.startswith("settings-") and source not in uncertain and not policy_unknown}
-        self.examples = {}
+        self.enabling = {}
         for edit in changes["edits"]:
             source = edit["file"]
+            if locked and edit["setting"].startswith("permissions."):
+                edit["managed"] = True
             if source not in self.files:
+                if locked and edit["setting"] == "sandbox":
+                    edit["add_examples"] = {}
                 continue
             if edit["setting"] == "sandbox":
                 sandbox = self.files[source].get("sandbox", {})
@@ -124,13 +128,21 @@ class SettingsProposal:
                     elif sandbox.get(name) != value:
                         self.include(source, "sandbox", name, value)
                 if edit["add_examples"]:
-                    self.examples[source] = edit
-            elif (edit["setting"] == "permissions.deny" and claude.ENV_READ in edit["rules"]
-                  and scopes.get(source) == "project" and not claude.project_wildcard_limit()):
-                self.permissions(source, "deny", [claude.ENV_READ])
-            elif edit["setting"] == "permissions.ask":
-                asks = [rule for rule in edit["rules"] if rule in GITHUB_ACTIONS]
-                self.permissions(source, "ask", asks)
+                    self.enabling[source] = edit
+                    edit["add_examples"] = {}
+            elif edit["setting"] in ("permissions.ask", "permissions.deny"):
+                rules = [rule for rule in edit["rules"] if rule != claude.ENV_READ or
+                         (scopes.get(source) == "project" and not claude.project_wildcard_limit())]
+                self.permissions(source, edit["setting"].split(".")[1], rules)
+
+    def home_env(self, source):
+        sandbox = self.files[source].get("sandbox", {})
+        filesystem = sandbox.get("filesystem", {}) if isinstance(sandbox, dict) else None
+        current = filesystem.get("denyRead", []) if isinstance(filesystem, dict) else None
+        if not isinstance(current, list) or not all(isinstance(item, str) for item in current):
+            self.conflict(source, "sandbox.filesystem.denyRead", "a list of paths")
+            return False
+        return self.include(source, "sandbox", "filesystem", {"denyRead": ["~/**/.env"]})
 
     def include(self, source, table, key, value):
         paste = self.changes.setdefault("paste", {"file": source, "settings": {}})
@@ -150,6 +162,10 @@ class SettingsProposal:
         if not isinstance(current, list) or not all(isinstance(item, str) for item in current):
             self.conflict(source, f"permissions.{key}", "a list of rules")
             return False
+        paste = self.changes.get("paste", {})
+        if paste.get("file") == source:
+            existing = paste["settings"].get("permissions", {}).get(key, [])
+            rules = list(dict.fromkeys(existing + rules))
         return self.include(source, "permissions", key, rules)
 
     def reads(self, sources, rules):
@@ -171,7 +187,7 @@ def paste_lines(changes, files, revision):
     if any("Bash(git push *)" in edit.get("rules", []) for edit in changes["edits"]):
         path = "docs/rules.md#let-claude-push-feature-branches"
         link = source_link(revision, path) or f"{REPOSITORY}/blob/main/{path}"
-        lines += [f"Ask each time as shown, or [let Claude push feature branches]({link}).", ""]
+        lines += [f"Ask each time or [allow feature pushes]({link}).", ""]
     if not (paste := changes.get("paste")):
         return lines
     source, settings = paste["file"], paste["settings"]
@@ -179,32 +195,32 @@ def paste_lines(changes, files, revision):
     permissions = settings.get("permissions", {})
     asks = permissions.get("ask", [])
     costs = []
-    if "sandbox" in settings:
+    sandbox = settings.get("sandbox", {})
+    if any(key != "filesystem" for key in sandbox):
         costs.append("Sandboxing can stop tools or connections.")
     denies = permissions.get("deny", [])
     credentials = [name for name, rule in (("SSH", "Read(~/.ssh/**)"), ("AWS", "Read(~/.aws/**)")) if rule in denies]
     if credentials:
-        costs.append(f"Tools needing {series(credentials, ' or ')} credentials can fail.")
-    if claude.ENV_READ in denies:
-        costs.append("Sandboxed test or dev commands loading `.env` can fail. This rule spares `.env.example`. Add `.env.local` by name.")
+        costs.append(f"Blocked {series(credentials, ' or ')} files can break tools.")
+    if claude.ENV_READ in denies or "filesystem" in sandbox:
+        costs.append("Sandboxed test or dev runs loading `.env` fail. `.env.example` stays readable. Add `.env.local` by name.")
     if asks:
-        actions = series([GITHUB_ACTIONS[rule] for rule in asks], " or ")
+        names = [GITHUB_ACTIONS[rule].replace("pull requests", "PRs") for rule in asks if rule in GITHUB_ACTIONS]
+        actions = series(names, " or ") if names else "these actions"
         costs.append(f"Prompts for {actions} can pause unattended work.")
     path = {"~/.claude/settings.json": 'f="$HOME/.claude/settings.json"',
             "$CLAUDE_CONFIG_DIR/settings.json": 'f="$CLAUDE_CONFIG_DIR/settings.json"',
             ".claude/settings.json": 'f="$PWD/.claude/settings.json"'}.get(files.get(source))
-    prompt = "" if path else " Enter the original absolute path when it waits."
+    prompt = "" if path else " Enter absolute path."
     if files.get(source) == ".claude/settings.json":
-        prompt = " Run this in the scanned project."
-    lines += [" ".join(costs), "", f"Back up {location} first (sh).{prompt} Stop on failure. Keep backups private.", "",
-              "```sh", 'ss_backup=', f'{path or "IFS= read -r f"} &&',
-              'case "$f" in', '  /*) [ -f "$f" ] && t=$(mktemp "$f.XXXXXX") &&',
-              '      cp "$f" "$t" && ss_backup=$t;;', '  *) false;;', 'esac 2>/dev/null',
-              "```", "", f"Merge into {location}. Merge objects, replace differing booleans as shown, append missing entries and keep other settings. Finish other steps manually.", "",
-              "```json", json.dumps(settings, indent=2), "```", "",
-              "Scan again with the same options. To restore in the same shell:", "",
-              "```sh", '[ -n "${ss_backup-}" ] && [ "${ss_backup%.*}" = "$f" ] &&',
-              '  cp "$ss_backup" "$f" 2>/dev/null', "```", ""]
+        prompt = " Run in the project."
+    lines.extend(f"- {cost}" for cost in costs)
+    lines += ["", f"Back up {location} (sh).{prompt} Save its output.", "",
+              "```sh", f'{path or "IFS= read -r f"} && b=$(mktemp "$f.XXXXXX") && cp -- "$f" "$b" && printf \'%s\\n\' "$b" || (echo Failed >&2; false)', "```", "",
+              f"Merge into {location}. Merge objects, replace shown booleans, append missing items, keep the rest. Do other steps manually.", "",
+              "```json", json.dumps(settings, indent=1, separators=(",", ":")), "```", "",
+              "Rescan with the same options. Restore (backup path, then settings path)", "",
+              "```sh", 'IFS= read -r b && IFS= read -r f && [ "${b%.*}" = "$f" ] && cp -- "$b" "$f" || (echo Failed >&2; false)', "```", ""]
     return lines
 
 
@@ -266,8 +282,10 @@ def changes_markdown(report, risks, files, conditions, compact_launches, shared_
                     f"{NO_UNSANDBOXED} in {location}")
             if "sandbox" in included:
                 step = f"Use the sandbox settings below in {location}"
-            if edit["add_examples"] and not included.get("permissions", {}).get("deny"):
-                step += ", and use rules such as `Read(~/.aws/**)` in `permissions.deny`"
+            for field, examples in edit["add_examples"].items():
+                if field == "permissions.deny" and included.get("permissions", {}).get("deny"):
+                    continue
+                step += f", and add {series([f'`{rule}`' for rule in examples], ' and ')} to `{field}`"
             step += "."
             if sys.platform == "win32":
                 step = f"In WSL2, {step[0].lower()}{step[1:]}"
@@ -276,7 +294,10 @@ def changes_markdown(report, risks, files, conditions, compact_launches, shared_
             rules = [f"`{rule}`" for rule in edit["rules"] if rule not in shown]
             if any(rule in shown for rule in edit["rules"]):
                 rules.insert(0, "the ask rules below" if setting == "permissions.ask" else "the deny rule below")
-            step = f"Add {series(rules, ' and ')} to `{setting}` in {location}."
+            if edit.get("managed"):
+                step = f"Ask your administrator to add {series(rules, ' and ')} to managed `{setting}`."
+            else:
+                step = f"Add {series(rules, ' and ')} to `{setting}` in {location}."
         numbers = sorted(links[position] for position in edit["findings"])
         if setting == "sandbox":
             for n, risk in list(web.items()):
@@ -339,6 +360,10 @@ def changes_markdown(report, risks, files, conditions, compact_launches, shared_
         lines.append("")
     if remaining:
         lines += [f"See {finding_links(remaining, 'the fix in finding')}.", ""]
+    if any(risk["rule"] == HOSTS.id for risk in risks):
+        lines += ["Choose required hosts before restricting the sandbox allowlist.", ""]
+    elif paste.get("settings", {}).get("sandbox", {}).get("enabled") and any(risk.get("_mode") == "auto" for risk in risks):
+        lines += ["Rescan for hosts outside the sandbox allowlist.", ""]
     return lines, references
 
 

@@ -111,7 +111,7 @@ class SandboxSummary(ConfigCase):
                               "in `~/.claude/settings.json`", section(run.stdout, "What to change"))
                 check_sandbox(self, opening)
                 self.assertEqual(opening.count(SANDBOX_STEP), 1)
-                self.assertEqual(opening.count('"enabled": true'), 1)
+                self.assertEqual(opening.count('"enabled":true'), 1)
                 self.assertNotIn("leave " + SANDBOX_PARAGRAPH, opening)
 
     # Why: #1282, #1317
@@ -122,7 +122,7 @@ class SandboxSummary(ConfigCase):
         self.assertIn(f"{SANDBOX_STEP} "
                       "in `.claude/settings.json`", section(run.stdout, "What to change"))
         check_sandbox(self, run.stdout)
-        self.assertEqual(self.opening(run).count('"enabled": true'), 1)
+        self.assertEqual(self.opening(run).count('"enabled":true'), 1)
 
     # Why: #1328
     def test_explicit_sandbox_off_keeps_the_short_sentence_with_a_sandbox_step(self):
@@ -214,7 +214,7 @@ class SandboxSummary(ConfigCase):
                 omitted = self.config(json.dumps({"permissions": permissions}), "third.json")
                 run = self.run_scan(None, None, "--config", str(on), "--config", str(off), "--config", str(omitted))
                 opening = self.opening(run)
-                self.assertEqual("in `<settings-2>`, and use rules" in opening, has_step)
+                self.assertEqual("in `<settings-2>`, and add `Read(~/.ssh/**)` and `Read(~/.aws/**)`" in opening, has_step)
                 self.assertEqual("`settings-2` leaves " + SANDBOX_PARAGRAPH in opening, not has_step)
                 self.assertNotIn("`settings-1` leaves", opening)
                 self.assertNotIn("`settings-3` leaves", opening)

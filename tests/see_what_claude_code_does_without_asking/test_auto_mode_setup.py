@@ -62,7 +62,9 @@ class AutoModeSetup(ConfigCase):
         self.assertNotIn("entry 3", environment)
         findings = section(without_rule_links(markdown), "Claude Code findings")
         step, = [line for line in section(markdown, "What to change").splitlines() if "the ask rules below" in line]
-        self.assertEqual(paste_settings(markdown)["permissions"]["ask"], FIXED["permissions"]["ask"])
+        prefix = ["Edit(~/.claude/CLAUDE.md)"] if opening.startswith("In your") else []
+        self.assertEqual(paste_settings(markdown)["permissions"]["ask"],
+                         prefix + FIXED["permissions"]["ask"] + ["Bash(rm *)", "Bash(claude plugin*)"])
         for words in (f"Rule `{PUSHES}`", f"[What to change step {step.split('.')[0]}](#what-to-change)", "I64"):
             self.assertIn(words, findings)
         self.assertNotIn("autoMode entries", section(markdown, "Claude Code not checked"))

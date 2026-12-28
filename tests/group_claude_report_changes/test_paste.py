@@ -217,7 +217,7 @@ class Paste(ConfigCase):
         page = render(report, "html")
         code, = re.findall(r"<pre><code>(\{.*?)</code></pre>", page, re.S)
         self.assertEqual(json.loads(unescape(code)), edits)
-        self.assertIn(json.dumps(edits, indent=2), render(report, "plain"))
+        self.assertIn(json.dumps(edits, indent=1, separators=(",", ":")), render(report, "plain"))
         exported = json.loads(render(report, "json"))["grouped_changes"]["paste"]
         self.assertEqual(exported, {"file": "settings-1", "settings": edits})
         for fmt in ("json", "sarif"):

@@ -208,10 +208,9 @@ class FormatTests(ConfigCase):
                     asks = paste_settings(overview)["permissions"]["ask"]
                     self.assertIn("the ask rules below", change_line)
                     for command in commands:
-                        expected = int(key[0] != "auto_mode_pushes")
-                        self.assertEqual(change_line.count(f"`{command}`"), expected)
-                        self.assertEqual(change.count(command), expected)
-                        self.assertEqual(asks.count(command), 1 - expected)
+                        self.assertEqual(change_line.count(f"`{command}`"), 0)
+                        self.assertEqual(change.count(command), 0)
+                        self.assertEqual(asks.count(command), 1)
                         self.assertNotIn(command, block.replace("`", ""))
                     rules = " and ".join([", ".join(commands[:-1]), commands[-1]]) if len(commands) > 1 else commands[0]
                     outcome, = [sentence for sentence in visible if sentence.startswith("Claude Code asks before ")]

@@ -9,5 +9,6 @@ def paste_settings(text):
 def check_sandbox(case, text):
     settings = paste_settings(text)
     case.assertEqual(settings["sandbox"], {"enabled": True, "failIfUnavailable": True,
-                                           "allowUnsandboxedCommands": False})
+                                           "allowUnsandboxedCommands": False,
+                                           "filesystem": {"denyRead": ["~/**/.env"]}})
     return settings
