@@ -3249,6 +3249,9 @@ def page(report, files=None, text=None, title=None):
             body.append(f'<h2 id="{escape(anchor(block[3:]), quote=True)}">{inline(block[3:])}</h2>')
         elif block.startswith("### "):
             body.append(f'<h3 id="{escape(anchor(block[4:]), quote=True)}">{inline(block[4:])}</h3>')
+        elif block.startswith(("```json\n", "```sh\n")) and block.endswith("\n```"):
+            code = block.partition("\n")[2][:-4]
+            body.append(f"<pre><code>{escape(code, quote=False)}</code></pre>")
         elif block == "---":
             body.append("<hr>")
         else:
@@ -3293,7 +3296,14 @@ def plain_markdown(markdown_text):
         return "".join(pieces)
 
     lines = []
+    fenced = False
     for line in markdown_text.splitlines():
+        if line in ("```json", "```sh", "```"):
+            fenced = not fenced
+            continue
+        if fenced:
+            lines.append(line)
+            continue
         if line == "---":
             continue
         line = line.removeprefix("### ").removeprefix("## ").removeprefix("# ")

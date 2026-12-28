@@ -1,12 +1,13 @@
 import json
 
+from tests.paste_support import paste_settings
 from tests.support import ConfigCase, run_home
 
 ALL = ("These settings turn the Bash sandbox on, and `sandbox.filesystem.denyRead` blocks sandboxed commands from "
        "reading `~/.ssh`, `~/.aws` and `.env` files in your home folder.")
 NONE = ("These settings turn the Bash sandbox on, but `sandbox.filesystem.denyRead` doesn't block sandboxed commands "
         "from reading `~/.ssh`, `~/.aws` or `.env` files in your home folder.")
-ADD_ALL = "To block them, add `Read(~/.ssh/**)` and `Read(~/.aws/**)` to `permissions.deny`, and `~/**/.env` to `sandbox.filesystem.denyRead`."
+ADD_ALL = "Also add `~/**/.env` to `sandbox.filesystem.denyRead`."
 DISABLED = ("These settings turn the Bash sandbox on, but `sandbox.filesystem.disabled` turns off its read blocks, so "
             "sandboxed commands can read `~/.ssh`, `~/.aws` and `.env` files in your home folder.")
 NOT_COUNTED = ("stay-safe doesn't count `permissions.blockReadsOutsideWorkingDirectories` as blocking these reads: "
@@ -65,7 +66,8 @@ class SandboxReadBlocks(ConfigCase):
         run = self.run_scan(sandbox({"denyRead": ["~/.ssh/", MARKER]}))
         opening = self.opening(run)
         self.assertIn(partial("`~/.ssh`", "`~/.aws` or `.env` files in your home folder"), opening)
-        self.assertIn("To block them too, add `Read(~/.aws/**)` to `permissions.deny`, and `~/**/.env` to `sandbox.filesystem.denyRead`.", opening)
+        self.assertIn(ADD_ALL, opening)
+        self.assertEqual(paste_settings(opening)["permissions"]["deny"], ["Read(~/.ssh/**)", "Read(~/.aws/**)"])
         self.assertNotIn(MARKER, run.stdout)
         json_run = self.run_scan(sandbox({"denyRead": ["~/.ssh/", MARKER]}), None, "--format", "json")
         self.assertNotIn(MARKER, json_run.stdout)
@@ -90,6 +92,7 @@ class SandboxReadBlocks(ConfigCase):
                 opening = self.opening(run)
                 self.assertIn(NONE, opening)
                 self.assertIn(ADD_ALL, opening)
+                self.assertEqual(paste_settings(opening)["permissions"]["deny"], ["Read(~/.ssh/**)", "Read(~/.aws/**)"])
                 self.assertNotIn(MARKER, run.stdout)
 
     # Why: #792
@@ -121,7 +124,7 @@ class SandboxReadBlocks(ConfigCase):
                               opening)
         opening = self.opening(self.run_scan(sandbox({"denyRead": ["~/.ssh", "~/.aws", "**/.env"]})))
         self.assertIn(partial("`~/.ssh` and `~/.aws`", "`.env` files in your home folder"), opening)
-        self.assertIn("To block them too, add `~/**/.env` to `sandbox.filesystem.denyRead`.", opening)
+        self.assertIn(ADD_ALL, opening)
 
     # Why: #798
     def test_unusual_allow_paths_leave_covered_locations_unconfirmed_without_showing_paths(self):
@@ -315,8 +318,8 @@ class SandboxReadBlocks(ConfigCase):
         self.assertIn("`sandbox.credentials.files` blocks sandboxed commands from reading `~/.ssh`, but not `~/.aws` "
                       "or `.env` files in this project.", opening)
         self.assertIn("stay-safe couldn't confirm that it blocks `.env` files in your home folder.", opening)
-        self.assertIn("add `Read(~/.aws/**)` to `permissions.deny`, and `Read(**/.env)` to it in the project's "
-                      "`.claude/settings.json`.", opening)
+        self.assertEqual(paste_settings(opening)["permissions"]["deny"], ["Read(~/.ssh/**)", "Read(~/.aws/**)"])
+        self.assertIn(ADD_PROJECT_ENV, opening)
 
     # Why: #1306
     def test_a_project_mask_leaves_project_env_reads_open_in_the_line_and_finding(self):
@@ -520,10 +523,9 @@ class SandboxReadBlocks(ConfigCase):
                 project = {"permissions": {"deny": rules}}
                 text = self.run_scan(user, project).stdout
                 self.assertIn("`sandbox.filesystem.denyRead`", text)
-                self.assertEqual(text.count("For Claude's Read tool, add"), int(bool(needed)))
+                self.assertNotIn("For Claude's Read tool, add", text)
                 if needed:
-                    examples = " and ".join(f"`{rule}`" for rule in needed)
-                    self.assertIn(f"For Claude's Read tool, add {examples} to `permissions.deny`.", text)
+                    self.assertEqual(paste_settings(text)["permissions"]["deny"], [rule for rule in (ssh, aws) if rule not in rules])
                 for path in paths:
                     rule = f"Read({path}/**)"
                     self.assertEqual(text.count(rule), int(rule in needed))

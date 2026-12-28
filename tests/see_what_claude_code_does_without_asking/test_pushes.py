@@ -8,6 +8,7 @@ from stay_safe import claude
 
 from stay_safe.claude_report import inspect
 from stay_safe.report import render
+from tests.paste_support import paste_settings
 from tests.nothing_in_my_setup_changes.process_support import trapped_run
 from tests.support import ROOT, ConfigCase, agent_home, fixture_pythonpath, full_scope, run_home, section, without_rule_links
 
@@ -248,9 +249,11 @@ class Pushes(ConfigCase):
         title = re.search(rf"(?m)^{number}\. \[(.*)\]\(#claude-code-finding-{number}\)", run.stdout)[1]
         self.assertEqual(title, "Git and GitHub commands")
         self.assertIn("any branch (including the default branch)", block)
-        step, = [line for line in section(run.stdout, "What to change").splitlines() if "Bash(git push *)" in line]
+        step, = [line for line in section(run.stdout, "What to change").splitlines() if "the ask rules below" in line]
         self.assertIn(f"#claude-code-finding-{number})", step)
-        self.assertIn("Bash(gh pr create *)", step)
+        asks = paste_settings(run.stdout)["permissions"]["ask"]
+        self.assertIn("Bash(git push *)", asks)
+        self.assertIn("Bash(gh pr create *)", asks)
         self.assertIn("permissions.ask", step)
         self.assertIn(f"[What to change step {step.split('.')[0]}](#what-to-change)", block)
         for words in ("without asking",

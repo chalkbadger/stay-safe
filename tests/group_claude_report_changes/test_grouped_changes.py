@@ -1,6 +1,7 @@
 import json
 import re
 
+from tests.paste_support import check_sandbox
 from tests.support import REPORT, ConfigCase, agent_home, copy_checkout, plugin_home, run_checkout, run_home, section
 
 BASH_NOTE = "Bash rules match the command as written"
@@ -238,10 +239,8 @@ class GroupedChangesTests(ConfigCase):
                                  rf"findings {numbered_link}(?:, {numbered_link})* and {numbered_link})$")
                 subject_steps.append((instruction, subject_links, note))
         self.assertEqual(subject_steps, [
-            ("Set `sandbox.enabled` and `sandbox.failIfUnavailable` to `true` and "
-             "`sandbox.allowUnsandboxedCommands` to `false` in `<settings-1>`, and use rules such as "
-             "`Read(~/.aws/**)` in `permissions.deny`.", [(reads, reads), (processes, processes)], ""),
-            ("Add `Bash(git push *)`, `Bash(gh pr create *)`, `Bash(gh pr merge *)`, `Bash(gh release create *)`, `Bash(rm *)` and `Bash(claude plugin*)` "
+            ("Use the sandbox settings below in `<settings-1>`.", [(reads, reads), (processes, processes)], ""),
+            ("Add the ask rules below, `Bash(rm *)` and `Bash(claude plugin*)` "
              "to `permissions.ask` in `<settings-1>`.", [(push, push), (delete, delete), (plugins, plugins)], f" {BASH_NOTE}."),
             ("Add `Edit(~/.claude/CLAUDE.md)` to `permissions.ask` in your user settings.", [(edit, edit)], ""),
             ('Set `autoMode.classifyAllShell` to `true` in your user settings, or set `crossSessionInbound` to `"refuse"` there.',
@@ -249,7 +248,10 @@ class GroupedChangesTests(ConfigCase):
         ])
         approval_link = f"]({link}{approval})"
         self.assertEqual(summary.count(approval_link), 1)
-        self.assertEqual(remaining, f"See [the fix in finding {approval}]({link}{approval}).")
+        settings = check_sandbox(self, summary)
+        self.assertEqual(settings["permissions"], {"deny": ["Read(~/.aws/**)"], "ask": [
+            "Bash(git push *)", "Bash(gh pr create *)", "Bash(gh pr merge *)", "Bash(gh release create *)"]})
+        self.assertEqual(remaining.split("\n\n")[0], f"See [the fix in finding {approval}]({link}{approval}).")
 
     # Why: #1249, #1266, #1273, #1367
     def test_json_keeps_independent_snapshots_and_deduplicates_user_rules(self):
@@ -311,13 +313,13 @@ class GroupedChangesTests(ConfigCase):
                     run = run_home(self.home, "--agent", "claude", "--format", "markdown", cwd=self.root)
                     self.assertEqual(run.returncode, status, run.stderr)
                     summary = self.change_summary(run.stdout)
-                    self.assertIn(f"`sandbox.allowUnsandboxedCommands` to `false` in `{path}`,", summary)
+                    self.assertIn(f"sandbox settings below in `{path}`.", summary)
                     opening = run.stdout.split("\n## Claude Code findings\n", 1)[0]
-                    self.assertEqual(opening.count("`sandbox.enabled`"), 1, opening)
+                    self.assertEqual(opening.count('"enabled": true'), 1, opening)
                     number = self.finding_number(run.stdout, "unsandboxed_reads", "settings-1:permissions.defaultMode")
                     detail = run.stdout.split(f"### Claude Code finding {number}\n", 1)[1].split("\n### ", 1)[0]
-                    step, = [line for line in summary.splitlines() if "`sandbox.enabled`" in line]
-                    self.assertIn("`sandbox.enabled` and `sandbox.failIfUnavailable` to `true`", step)
+                    step, = [line for line in summary.splitlines() if "sandbox settings below" in line]
+                    check_sandbox(self, summary)
                     self.assertIn(f"#claude-code-finding-{number})", step)
                     self.assertIn(f"*Change it:* Use [What to change step {step.split('.')[0]}](#what-to-change) in `{path}`.", detail)
                     self.assertIn(f"*Check:* Look for `enabled` and `allowUnsandboxedCommands` under `sandbox` in `{path}`.",
@@ -406,7 +408,7 @@ class GroupedChangesTests(ConfigCase):
         summary = self.change_summary(result.stdout)
         self.assertIn("this matcher includes `Bash` and omits `Monitor`", section(result.stdout, "Claude Code findings"))
         self.assertNotIn("Include `Monitor`", summary)
-        closing = summary.split("\n\n", 1)[1]
+        closing = summary.split("\n\n")[1]
         approval = self.finding_number(result.stdout, "saved_approval", "settings-1:permissions.allow.1")
         first, second = sorted((approval, number))
         self.assertEqual(closing, f"See findings [{first}](#claude-code-finding-{first}) "
@@ -426,9 +428,9 @@ class GroupedChangesTests(ConfigCase):
         self.assertEqual(summary[0], "1. Set `permissions.defaultMode` to `default` in `~/.claude/settings.json`. "
                          f"Covers findings [{bypass}](#claude-code-finding-{bypass}) and "
                          f"[{edit}](#claude-code-finding-{edit}).")
-        self.assertRegex(summary[1], r"^2\. (?:Set|In WSL2, set) `sandbox\.enabled`")
+        self.assertRegex(summary[1], r"^2\. (?:Use|In WSL2, use) the sandbox settings below")
         self.assertTrue(summary[2].startswith("3. Add `Edit(~/.claude/CLAUDE.md)`"), summary[2])
         snapshot = self.scan(config).stdout
         number = self.finding_number(snapshot, "commands_without_prompts", entry)
-        self.assertTrue(self.change_summary(snapshot).endswith(f"See [the fix in finding {number}](#claude-code-finding-{number})."))
+        self.assertTrue(self.change_summary(snapshot).split("\n\n")[1].endswith(f"See [the fix in finding {number}](#claude-code-finding-{number})."))
         self.assertNotIn("Set `permissions.defaultMode`", self.change_summary(snapshot))

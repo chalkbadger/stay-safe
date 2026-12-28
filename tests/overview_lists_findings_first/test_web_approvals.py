@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 from stay_safe import claude, claude_report
 from stay_safe.report import render, render_all
+from tests.paste_support import check_sandbox, paste_settings
 from tests.overview_lists_findings_first.test_overview import QUIET
 from tests.report_support import OverviewCase
 from tests.support import agent_home, run_home, section
@@ -268,10 +269,9 @@ class WebApprovals(OverviewCase):
         self.assertEqual(first["title"], TITLE)
         repair = section(render(result), "What to change")
         step = repair.splitlines()[0]
-        for phrase in ("1. ", "only the sites", "WebFetch", "gh", "#claude-code-finding-1)", "sandbox.enabled",
-                       "permissions.deny"):
+        for phrase in ("1. ", "only the sites", "WebFetch", "gh", "#claude-code-finding-1)", "the sandbox settings below"):
             self.assertIn(phrase, step)
-        self.assertEqual(repair.count("sandbox.enabled"), 1)
+        self.assertEqual(check_sandbox(self, repair)["permissions"]["deny"], ["Read(~/.aws/**)"])
         self.assertEqual(repair.count("#claude-code-finding-1)"), 1)
         self.assertNotIn("`", first["advice"].split(".")[0])
         detail = render(result).split("*What to do:* ", 1)[1]
@@ -298,7 +298,7 @@ class WebApprovals(OverviewCase):
                     self.assertIn("only the sites", step)
                     self.assertIn("Clear `sandbox.excludedCommands`", step)
                     data["sandbox"]["excludedCommands"] = []
-                    applied = {}
+                    applied = paste_settings(before)["sandbox"] if "sandbox settings below" in step else {}
                     for keys, value in re.findall(r"(`sandbox\.[\w.]+`(?: and `sandbox\.[\w.]+`)*) to `(true|false)`", step):
                         for key in re.findall(r"`sandbox\.([\w.]+)`", keys):
                             applied[key] = value == "true"

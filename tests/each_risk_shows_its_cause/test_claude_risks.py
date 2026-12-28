@@ -2,6 +2,7 @@ import json
 
 import re
 
+from tests.paste_support import check_sandbox
 from tests.support import approval_details, check_title_link, without_bold
 from tests.support import with_claude_finding_titles
 from tests.support import closing_line, ConfigCase, ReportRuns, agent_home, items, run_home, section, without_rule_links
@@ -97,8 +98,8 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
         ])
         self.assertIn("From v2.1.257, project and project-local settings cannot enable bypassPermissions.", found[1])
         changes = section(text, "What to change")
-        self.assertIn("`sandbox.enabled` and `sandbox.failIfUnavailable` to `true` and "
-                      "`sandbox.allowUnsandboxedCommands` to `false` in `<settings-1>`", changes)
+        self.assertIn("the sandbox settings below in `<settings-1>`", changes)
+        check_sandbox(self, changes)
         self.assertNotIn("`settings-1` leaves the Bash sandbox off.", changes)
         for rule, setting in (("commands_without_prompts", "settings-1:permissions.defaultMode"),
                               ("global_instructions_writable", "settings-1:permissions.defaultMode"),
