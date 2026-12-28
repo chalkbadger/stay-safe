@@ -239,14 +239,21 @@ and plugin skills are outside this check. Scans with `--config` omit skill disco
 
 ## Skill commands
 
-[Claude Code skills](https://code.claude.com/docs/en/skills.md#inject-dynamic-context)
-can run inline shell commands when a skill loads. A [user report](https://github.com/anthropics/claude-code/issues/120594)
+Claude Code can run [inline commands](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/skills.md#L745-L758)
+when a skill loads. A [user report](https://github.com/anthropics/claude-code/issues/120594)
 includes examples in code spans, fenced blocks, blockquotes and HTML comments.
-In the [same skill files](#skill-frontmatter), discovery looks for an exclamation mark
-followed by a command between backticks on one line. It compares the literal command
-with discovered Bash approvals using exact text, command prefixes and [wildcard patterns](https://code.claude.com/docs/en/permissions.md#wildcard-patterns).
-A matching ask or deny takes precedence ([Rule order]). The scan shows the first
-matching location and counts other matching lines. It doesn't interpret shell syntax.
+In the [same skill files](#skill-frontmatter), discovery checks an exclamation mark
+at the start of a line or immediately after whitespace followed by a command
+between backticks on that line. When [`disableSkillShellExecution`](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings-reference.md#L3829-L3846)
+is true, Claude Code replaces the commands with placeholders. Among the
+[settings checked](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings.md#L222-L235),
+managed settings take precedence over project settings, then user settings.
+
+The scan compares literal commands with discovered Bash approvals using exact text,
+command prefixes and [wildcard patterns](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/permissions.md#L165-L203).
+A [matching ask or deny](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/permissions.md#L56-L58)
+takes precedence. The scan shows the first matching location and counts other
+matching lines. It doesn't interpret shell syntax.
 
 ## What changed
 

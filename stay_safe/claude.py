@@ -1044,6 +1044,7 @@ COMMAND_TYPE = '{}.type must be "command".'
 COMMAND_MISSING = "{}.command is missing."
 COMMAND_NON_TEXT = "{}.command must be text."
 COMMAND_BLANK = "{}.command is blank."
+DISABLE_SKILL_SHELL = "disableSkillShellExecution"
 COMMAND_DISABLE_SOURCE = "disableAllHooks is true in "
 COMMAND_SUPPRESSED = ("The settings checked set disableAllHooks to true. The {} command can still run if a "
                       "higher-priority setting changes disableAllHooks to false. Check .claude/settings.local.json, "
@@ -1695,6 +1696,8 @@ class SettingsReader(Reader):
                   - ({"env"} if env_read else set())
                   - ({AUTO_CONTINUE} if isinstance(data.get(AUTO_CONTINUE), bool) else set())
                   - ({BYPASS_ACCEPTANCE} if skip_read else set()))
+        if self.scope in ("user", "project") and isinstance(data.get(DISABLE_SKILL_SHELL), bool):
+            others.discard(DISABLE_SKILL_SHELL)
         if remote_control_overrides is not None and REMOTE_CONTROL in others:
             value = data[REMOTE_CONTROL]
             if not (self.scope == "user" and value is True):

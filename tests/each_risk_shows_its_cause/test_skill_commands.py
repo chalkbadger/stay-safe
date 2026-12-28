@@ -82,3 +82,46 @@ class SkillCommands(SkillCase):
                     claude.MANAGED_SETTINGS_DIRS, {sys.platform: self.root}), patch.object(
                     claude, "read_managed_documents", return_value=[document]):
                 self.assertNotIn("skill-656c8c", self.reports()[1, "json"])
+
+    # Why: #1592
+    def test_skill_shell_switch_follows_settings_precedence(self):
+        self.skill.write_text("!`printf fixture`", encoding="utf-8")
+        key = "disableSkillShellExecution"
+        for user, project, managed, warns in (
+                ({}, {}, {}, True),
+                ({key: True}, {}, {}, False),
+                ({key: False}, {key: True}, {}, False),
+                ({key: True}, {key: False}, {}, True),
+                ({key: False}, {key: False}, {key: True}, False),
+                ({}, {key: True}, {key: False}, True)):
+            self.settings.write_text(json.dumps({"permissions": {"allow": ["Bash(printf *)"]}, **user}), encoding="utf-8")
+            (self.project / ".claude" / "settings.json").write_text(json.dumps(project), encoding="utf-8")
+            document = claude.ManagedDocument("file", self.root / "managed-settings.json", managed)
+            with patch.object(claude, "windows_managed_paths", return_value=None), patch.dict(
+                    claude.MANAGED_SETTINGS_DIRS, {sys.platform: self.root}), patch.object(
+                    claude, "read_managed_documents", return_value=[document]):
+                for fmt, output in self.reports().items():
+                    with self.subTest(user=user, project=project, managed=managed, report=fmt):
+                        self.assertEqual("skill-656c8c" in output, warns)
+                        self.assertEqual("SKILL.md:1" in output, warns)
+
+    # Why: #1592
+    def test_attached_marker_stays_literal(self):
+        self.configure(allow=["Bash(printf *)"])
+        for prefix in ("", "KEY=\t", "KEY=", "word"):
+            self.skill.write_text(prefix + "!`printf fixture`", encoding="utf-8")
+            for fmt, output in self.reports().items():
+                with self.subTest(prefix=prefix, report=fmt):
+                    self.assertEqual("skill-656c8c" in output, prefix in ("", "KEY=\t"))
+
+    # Why: #1592
+    def test_two_commands_on_one_line_count_once_per_skill(self):
+        self.configure(allow=["Bash(printf *)"])
+        other = self.skill.parent.with_name("other") / "SKILL.md"
+        other.parent.mkdir()
+        for skill in (self.skill, other):
+            skill.write_text("!`printf a` !`printf b`", encoding="utf-8")
+        for fmt, output in self.reports().items():
+            with self.subTest(report=fmt):
+                self.assertIn("demo/SKILL.md:1", output)
+                self.assertIn("1 more line matches.", output)

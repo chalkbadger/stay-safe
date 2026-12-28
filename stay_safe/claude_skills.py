@@ -235,7 +235,7 @@ def launch_skills(base, parts, prefix, scope, references, entries, gaps, *, cond
 
 def inline_commands(content):
     for number, line in enumerate(content.split("\n"), 1):
-        for match in re.finditer(r"!`([^`\r]+)`", line):
+        for match in re.finditer(r"(?<!\S)!`([^`\r]+)`", line):
             if command := match[1].strip():
                 yield number, command
 
@@ -247,7 +247,15 @@ def incident_link(links):
 def command_warning(commands, readers, scopes, resolution, risks, files):
     if not commands:
         return
-    _, permissions, blocks = permission_layers(readers, scopes, resolution)
+    layers, permissions, blocks = permission_layers(readers, scopes, resolution)
+    for scope, data in reversed(layers):
+        disabled = data.get(claude.DISABLE_SKILL_SHELL)
+        if scope == "managed":
+            disabled = claude.managed_boolean(disabled)
+        if disabled is True:
+            return
+        if disabled is False:
+            break
     by_entry = {risk["entry"]: risk for risk in risks if risk["rule"] == "saved_approval"}
     allows = []
     for source, reader in readers.items():

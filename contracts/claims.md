@@ -699,6 +699,11 @@ Tests: [tests/each_risk_shows_its_cause/](../tests/each_risk_shows_its_cause/)
 Tests: [test_skill_commands.py](../tests/each_risk_shows_its_cause/test_skill_commands.py)
 
 - When a quoted command matches a Bash approval, I see its skill line and rule with a count of further matching lines. <!-- test_skill_commands.py::test_quoted_command_names_the_skill_line_and_approval_once -->
+- When the command has no matching approval, my report gains no text. <!-- test_skill_commands.py::test_quoted_command_names_the_skill_line_and_approval_once -->
+- With 30 matching lines, my Claude Code and combined reports grow by at most 700 characters. <!-- test_skill_commands.py::test_quoted_command_names_the_skill_line_and_approval_once -->
+- Two commands on line 1 of each of two skills give me one further matching line. <!-- test_skill_commands.py::test_two_commands_on_one_line_count_once_per_skill -->
+- I see no warning for a marker attached to the preceding word or punctuation. <!-- test_skill_commands.py::test_attached_marker_stays_literal -->
+- I see no skill warning when the highest-priority setting checked disables shell execution. <!-- test_skill_commands.py::test_skill_shell_switch_follows_settings_precedence -->
 - I can find the example that matches a project Bash rule in a skill under my configured Claude Code home. <!-- test_skill_commands.py::test_examples_and_bash_patterns_in_a_personal_skill -->
 - A matching ask or deny rule in my project keeps a user approval from triggering a skill warning. <!-- test_skill_commands.py::test_competing_rules_and_selected_settings -->
 - When managed policy limits permission rules to managed settings, my user approval gives no skill warning. <!-- test_skill_commands.py::test_managed_rules_and_unchecked_local_settings -->
