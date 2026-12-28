@@ -103,7 +103,7 @@ def sandbox_read_blocks(snapshots, discovered, entries, gaps, proposal, place=No
         dependencies = {origin, *(source for source in sources if f"{source}:sandbox_reads" in entries)}
         wildcard |= any(fact["wildcard"] or ("project_pattern", False) in fact["deny"] + fact["credential_deny"]
                         for fact in facts)
-        sentence = read_block_sentence(subject, facts, place or None, proposal, sources)
+        sentence = read_block_sentence(subject, facts, place or None, proposal, sources, origin)
         if (dependencies.intersection(settings_that_may_not_load)
                 or any(source and source.startswith(claude.MANAGED_POLICY_SOURCE) for source in dependencies)):
             sentence = f"As configured, {sentence[0].lower()}{sentence[1:]}"
@@ -134,7 +134,7 @@ def enabling_advice(proposal, source, edit, facts, place):
             edit["add_examples"]["permissions.deny"] = rules
             proposal.permissions(source, "deny", rules)
     _, placed, unplaced, invalid = read_lists(facts)
-    if status["env"][0] == "missing" and not invalid and read_kind("env", [("~/**/.env", False)], placed, unplaced)[0] == "blocked":
+    if recommend_home_env(status, placed, unplaced, invalid):
         if not proposal.home_env(source):
             edit["add_examples"]["sandbox.filesystem.denyRead"] = ["~/**/.env"]
     if any(fact["read_exception"] for fact in facts):
@@ -142,6 +142,11 @@ def enabling_advice(proposal, source, edit, facts, place):
     if invalid or placed or unplaced:
         notes.append("Check `sandbox.filesystem.allowRead` manually for exceptions.")
     return notes
+
+
+def recommend_home_env(status, placed, unplaced, invalid):
+    return (status["env"][0] == "missing" and not invalid
+            and read_kind("env", [("~/**/.env", False)], placed, unplaced)[0] == "blocked")
 
 
 def managed_read_advice(rules):
@@ -354,7 +359,7 @@ def read_recommendations(facts, place, kinds):
     return status, missing, tools, project
 
 
-def read_block_sentence(subject, facts, place, proposal, sources):
+def read_block_sentence(subject, facts, place, proposal, sources, origin):
     kinds = READ_KINDS if place else READ_KINDS[:3]
     denies, placed, unplaced, invalid_allow = read_lists(facts)
     disabled = [fact["disabled"] for fact in facts if fact["disabled"] is not False and not fact["project"]]
@@ -426,7 +431,10 @@ def read_block_sentence(subject, facts, place, proposal, sources):
         remaining = [f"`{rule}`" for rule in missing if rule not in shown]
         if remaining:
             additions.append(f"{series(remaining, ' and ')} to `permissions.deny`")
-        if status["env"][0] == "missing":
+        home_in_block = (proposal.changes.get("paste", {}).get("file") == origin
+                         and recommend_home_env(status, placed, unplaced, invalid_allow)
+                         and proposal.home_env(origin))
+        if status["env"][0] == "missing" and not home_in_block:
             additions.append("`~/**/.env` to `sandbox.filesystem.denyRead`")
         if project and claude.ENV_READ not in shown:
             target = "it" if remaining and len(additions) == 1 else "`permissions.deny`"

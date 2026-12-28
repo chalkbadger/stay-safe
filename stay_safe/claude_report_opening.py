@@ -208,19 +208,21 @@ def paste_lines(changes, files, revision):
         names = [GITHUB_ACTIONS[rule].replace("pull requests", "PRs") for rule in asks if rule in GITHUB_ACTIONS]
         actions = series(names, " or ") if names else "these actions"
         costs.append(f"Prompts for {actions} can pause unattended work.")
-    path = {"~/.claude/settings.json": 'f="$HOME/.claude/settings.json"',
-            "$CLAUDE_CONFIG_DIR/settings.json": 'f="$CLAUDE_CONFIG_DIR/settings.json"',
-            ".claude/settings.json": 'f="$PWD/.claude/settings.json"'}.get(files.get(source))
+    path = {"~/.claude/settings.json": '"$HOME/.claude/settings.json"',
+            "$CLAUDE_CONFIG_DIR/settings.json": '"$CLAUDE_CONFIG_DIR/settings.json"',
+            ".claude/settings.json": '"$PWD/.claude/settings.json"'}.get(files.get(source))
+    assign = f"f={path}" if path else "IFS= read -r f"
+    destination = path or '"PASTE_SETTINGS_PATH"'
     prompt = "" if path else " Enter absolute path."
     if files.get(source) == ".claude/settings.json":
         prompt = " Run in the project."
     lines.extend(f"- {cost}" for cost in costs)
     lines += ["", f"Back up {location} (sh).{prompt} Save its output.", "",
-              "```sh", f'{path or "IFS= read -r f"} && b=$(mktemp "$f.XXXXXX") && cp -- "$f" "$b" && printf \'%s\\n\' "$b" || (echo Failed >&2; false)', "```", "",
+              "```sh", f'{assign} && b=$(mktemp "$f.XXXXXX") && cp -- "$f" "$b" && printf \'%s\\n\' "$b" || (echo Failed >&2; false)', "```", "",
               f"Merge into {location}. Merge objects, replace shown booleans, append missing items, keep the rest. Do other steps manually.", "",
               "```json", json.dumps(settings, indent=1, separators=(",", ":")), "```", "",
-              "Rescan with the same options. Restore (backup path, then settings path)", "",
-              "```sh", 'IFS= read -r b && IFS= read -r f && [ "${b%.*}" = "$f" ] && cp -- "$b" "$f" || (echo Failed >&2; false)', "```", ""]
+              "Rescan with the same options. To restore, replace the placeholders.", "",
+              "```sh", f'cp -- "PASTE_BACKUP_PATH" {destination}', "```", ""]
     return lines
 
 

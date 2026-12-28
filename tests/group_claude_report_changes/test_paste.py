@@ -229,7 +229,7 @@ class Paste(ConfigCase):
         folder.mkdir()
         path = self.config(json.dumps({"sandbox": SANDBOX, "permissions": {"defaultMode": "default"}}), "private-config/settings.json")
         text = run_home(home, "--agent", "claude", cwd=self.root, CLAUDE_CONFIG_DIR=str(folder)).stdout
-        self.assertEqual(self.block(text), {"permissions": {"deny": [SSH, AWS]}})
+        self.assertEqual(self.block(text), {"permissions": {"deny": [SSH, AWS]}, "sandbox": {"filesystem": HOME_ENV}})
         self.assertIn('"$CLAUDE_CONFIG_DIR/settings.json"', text)
         self.assertNotIn("private-config", text)
         self.assertIn('cp -- "PASTE_BACKUP_PATH" "$CLAUDE_CONFIG_DIR/settings.json"', text.splitlines())
