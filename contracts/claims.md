@@ -1464,7 +1464,8 @@ Tests: [test_keychain.py](../tests/see_where_commands_reach_credentials/test_key
 
 - I see the Keychain warning at the Bash approval that covers a read. <!-- test_keychain.py::test_direct_reads_and_wider_approvals_warn_at_their_positions -->
 - When an ask or deny rule covers the approved reads, I see no Keychain warning for that approval. <!-- test_keychain.py::test_ask_and_deny_leave_only_uncovered_reads -->
-- I see discovered permissions checked together under managed policy and selected files checked separately. <!-- test_keychain.py::test_discovery_combines_rules_and_managed_policy_but_selected_files_stand_alone -->
+- When a project ask rule covers my user approval, I see its Keychain warning when I select the files separately and no warning for it in discovery. <!-- test_keychain.py::test_discovery_combines_rules_and_managed_policy_but_selected_files_stand_alone -->
+- For a managed Keychain approval, I see a request to have my administrator change the rule without an offer to edit it through Claude Code. <!-- test_keychain.py::test_managed_keychain_changes_go_to_the_administrator -->
 
 ### Credential files readable in legacy Codex sandbox modes
 Tests: [test_codex_legacy_reads.py](../tests/see_where_commands_reach_credentials/test_codex_legacy_reads.py)

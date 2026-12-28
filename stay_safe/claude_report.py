@@ -1403,6 +1403,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
     session = []
     explanations = set()
     first_keychain = None
+    keychain_fixes = set()
     approval_rows = []
     rows = ((number, risk, member) for number, risk in enumerate(risks + flags, 1)
             for member in approvals.get(id(risk), (risk,)))
@@ -1498,26 +1499,27 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
             else:
                 change, check = approval_edit(position, path)
                 footer = f"{change}\n\n{check}\n\n{footer}"
-        if risk.get("_keychain"):
-            from .claude_web import KEYCHAIN, KEYCHAIN_FIX, KEYCHAIN_NOTE
+        if fix := risk.get("_keychain"):
+            from .claude_web import ITEM_PROMPTS, KEYCHAIN, KEYCHAIN_NOTE
             note = KEYCHAIN_NOTE
+            advice = fix + ITEM_PROMPTS
             if first_keychain is None:
                 first_keychain = number
                 if (risk is not representative or KEYCHAIN not in evidence) and KEYCHAIN in report["incident_links"]:
                     note = note.replace(KEYCHAIN, f"[{KEYCHAIN}]({report['incident_links'][KEYCHAIN]})")
-                if "_web_group" in risk:
-                    if risk is representative:
-                        step += " " + KEYCHAIN_FIX
-                    else:
-                        note += " " + KEYCHAIN_FIX
             else:
-                note = ("Same Keychain risk and fix." if first_keychain == number else
-                        f"See [finding {first_keychain}](#{finding_target(first_keychain)}) for the Keychain risk and fix.")
-                step = step.replace(f"*What to do:* {KEYCHAIN_FIX}", "").strip()
+                note = ("Same Keychain risk." if first_keychain == number else
+                        f"See [finding {first_keychain}](#{finding_target(first_keychain)}) for the Keychain risk.")
+                advice = "" if fix in keychain_fixes else fix
+                step = step.replace(f"*What to do:* {fix}{ITEM_PROMPTS}",
+                                    f"*What to do:* {advice}" if advice else "").strip()
+            keychain_fixes.add(fix)
             if "_web_group" in risk and risk is not representative:
-                footer = f"{note}\n\n{footer}"
+                footer = f"{note} {advice}".rstrip() + "\n\n" + footer
             else:
                 lead = lead.replace(KEYCHAIN_NOTE, note)
+                if "_web_group" in risk:
+                    step += " " + advice
         if number > len(risks):
             option, _, explanation = lead.partition(". ")
             if explanation in explanations:

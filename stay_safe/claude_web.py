@@ -268,8 +268,9 @@ KEYCHAIN = "credentials-bf682e"
 KEYCHAIN_NOTE = ("When this approval applies, Claude Code may skip its prompt for a Keychain read with "
                  "`security`. macOS controls access to the item. Stay Safe didn't check its prompts. "
                  f"See the reported incident {KEYCHAIN}.")
-KEYCHAIN_FIX = ("Remove this rule or move it to `permissions.ask`. Deny unexpected macOS prompts "
-                "and avoid Always Allow.")
+KEYCHAIN_FIX = "Remove this rule or move it to `permissions.ask`."
+MANAGED_KEYCHAIN_FIX = "Ask your administrator to remove the approval or move it to `permissions.ask`."
+ITEM_PROMPTS = " Deny unexpected macOS prompts and avoid Always Allow."
 
 
 def keychain_read(rule, blocks):
@@ -283,8 +284,6 @@ def keychain_read(rule, blocks):
     for block in blocks:
         other = claude.RULE.fullmatch(block)
         if other and other[1] == "Bash":
-            if block == rule:
-                return False
             reads -= claude.covered_commands(other[2], reads)
             if spec and "*" not in spec:
                 reads.discard(other[2])
@@ -325,6 +324,8 @@ def promote(risks, readers, scopes, resolution, discovered, hosted):
         for risk, rule in candidates:
             if risk and keychain_read(rule, blocks):
                 cite(risk, KEYCHAIN)
+                managed = scopes.get(risk["entry"].partition(":")[0]) == "managed"
+                risk["_keychain"] = MANAGED_KEYCHAIN_FIX if managed else KEYCHAIN_FIX
         active = [(risk, rule) for risk, rule in candidates if rule in web]
         wildcard = any(rule not in SHELL and rule not in FETCH for _, rule in active)
         path = sharing(candidates, active, blocks, wildcard)
@@ -391,19 +392,16 @@ def promote(risks, readers, scopes, resolution, discovered, hosted):
                         _web_group=source or "discovery", _web_action=action, _web_setup=setup, _web_detail=advice,
                         _web_shell=shell)
     for risk in risks:
-        if risk["rule"] != "saved_approval" or KEYCHAIN not in risk["incidents"]:
+        if not risk.get("_keychain"):
             continue
-        risk["_keychain"] = True
+        fix = risk["_keychain"] + ITEM_PROMPTS
         if "_web_group" in risk:
             competition = risk.get("_competition", "")
             risk["explanation"] = risk["explanation"].removesuffix(competition) + " " + KEYCHAIN_NOTE + competition
-            risk["advice"] += " " + KEYCHAIN_FIX
+            risk["advice"] += " " + fix
         else:
             risk["explanation"] = risk["explanation"].replace(WHY["saved_approval"], KEYCHAIN_NOTE)
-            managed = scopes.get(risk["entry"].partition(":")[0]) == "managed"
-            risk["advice"] = ("Ask your administrator to remove the approval or move it to `permissions.ask`. "
-                              "Deny unexpected macOS prompts and avoid Always Allow." if managed else
-                              KEYCHAIN_FIX + risk.get("_sandbox_reminder", ""))
+            risk["advice"] = fix + risk.get("_sandbox_reminder", "")
     web_sources = {risk["entry"].partition(":")[0] for risk in risks
                    if "_web_group" in risk and risk["rule"] == "saved_approval"}
     for risk in risks:
@@ -465,7 +463,7 @@ def message(active, path, wildcard, hooks, classify, condition, enabled):
         if wildcard:
             advice.append("Use `WebFetch(domain:example.com)` to read one site. Require the host-limited sandbox for downloads. "
                           "Remove the wildcard and approve each local request or command to view a GitHub issue.")
-        if blanket:
+        if blanket and not any(risk.get("_keychain") == MANAGED_KEYCHAIN_FIX for risk, _ in active):
             advice.append("Remove this rule and allow only the commands you run often, for example `Bash(npm run test *)`.")
     if fetch:
         actions.append("Remove all-site WebFetch grants.")
