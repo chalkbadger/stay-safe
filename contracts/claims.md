@@ -2498,7 +2498,7 @@ Tests: [test_claude_sandbox_exceptions.py](../tests/see_what_the_sandbox_stops/t
 
 - With the sandbox on, a configured command exclusion warns that matching commands can run outside it and tells me what to change. <!-- test_claude_sandbox_exceptions.py::test_excluded_patterns_warn_once_even_with_retry_off_and_empty_list_clears_it -->
 - A write list that covers my home directory gives a warning that identifies the setting. <!-- test_claude_sandbox_exceptions.py::test_root_home_and_home_ancestors_warn_from_either_write_list -->
-- The broad-write warning advises me to keep an external sandbox’s `~/.claude.json` separate from the copy used by unsandboxed sessions. <!-- test_claude_sandbox_exceptions.py::test_broad_write_advice_separates_external_sandbox_config_from_unsandboxed_sessions -->
+- The broad-write warning advises me to keep an external sandbox's `~/.claude.json` separate from the copy used by unsandboxed sessions. <!-- test_claude_sandbox_exceptions.py::test_broad_write_advice_separates_external_sandbox_config_from_unsandboxed_sessions -->
 - A home directory written with the sandbox's absolute path prefix still gives a broad-write warning. <!-- test_claude_sandbox_exceptions.py::test_selected_allow_write_accepts_the_sandbox_absolute_path_prefix -->
 - A filesystem root in a write list still gives a warning when it differs from the root of my home directory. <!-- test_claude_sandbox_exceptions.py::test_a_filesystem_root_still_warns_when_it_differs_from_the_home_root -->
 - Narrow write paths and patterns stay outside the broad-write warning. <!-- test_claude_sandbox_exceptions.py::test_narrow_paths_and_uninterpreted_patterns_do_not_give_a_broad_write_warning -->
