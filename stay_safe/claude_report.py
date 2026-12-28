@@ -870,7 +870,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                                                              managed_approval_path=managed_approval_path)
                                        + " " + WHY[risk["rule"]]).strip()
                 if not discovered and not bypass_turned_off(by_id, (source,)):
-                    risk["explanation"] += " While bypass is on, scripts could still push if network access permits."
+                    risk["explanation"] = ("While bypass is on, scripts could still push if network access permits. "
+                                           + risk["explanation"])
                 reliance = (discovered and not cloud and source_scopes.get(source) == "user"
                             and project_reliance(by_id, gaps, source_scopes, competing_rules, bool(mcp_files),
                                                  project_unread))
