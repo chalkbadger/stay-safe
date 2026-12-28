@@ -1426,6 +1426,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
     explanations = set()
     first_keychain = None
     keychain_fixes = set()
+    approval_scope_shown = shortcut_shown = False
     approval_rows = []
     rows = ((number, risk, member) for number, risk in enumerate(risks + flags, 1)
             for member in approvals.get(id(risk), (risk,)))
@@ -1463,8 +1464,6 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
                 target = finding_target(bypass_version_finding)
                 lead = lead.replace(PROJECT_BYPASS_VERSION,
                                     f"See [finding {bypass_version_finding}](#{target}) for the version limit.", 1)
-        if risk.get("_web_evidence") and "_web_group" not in risk:
-            lead = lead.replace(WHY["saved_approval"], "Check its scope.")
         if share_script_allowance and risk["rule"] == "saved_approval" and SCRIPT_ALLOWANCE in lead:
             if script_allowance_shown:
                 lead = lead.replace(SCRIPT_ALLOWANCE + " ", "", 1)
@@ -1551,6 +1550,16 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
             if risk is flags[-1]:
                 session += [evidence, ""]
             continue
+        if risk is representative or "_web_group" not in risk:
+            if WHY["saved_approval"] in lead:
+                if approval_scope_shown:
+                    lead = lead.replace(WHY["saved_approval"], "").strip()
+                approval_scope_shown = True
+            shortcut = WHAT["saved_approval", None]
+            if shortcut in step:
+                if shortcut_shown:
+                    step = step.removeprefix(f"*What to do:* {shortcut}\n\n").replace(" " + shortcut, "")
+                shortcut_shown = True
         lead = titled_lead(title, lead)
         if risk is not representative:
             approval_rows.extend([footer] if "_web_group" in risk else filter(None, (lead, step, footer)))

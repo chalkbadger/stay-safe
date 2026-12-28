@@ -28,9 +28,11 @@ class SavedApprovals(OverviewCase):
                 with self.subTest(count=count, output=output):
                     raw = render(report, output)
                     text = unescape(re.sub("<[^>]+>", "", raw)) if output == "html" else raw.replace("`", "")
-                    self.assertEqual(re.findall(r"Matching Bash commands can skip prompts when allow rule (\d+) applies\.", text), positions)
+                    self.assertEqual(re.findall(r"Matching Bash commands can skip prompts when allow rule (\d+) applies\.",
+                                                text), positions)
                     self.assertEqual(re.findall(r"settings-1:permissions.allow\.(\d+)", text), positions)
-                    self.assertEqual(re.findall(r"Show me rule (\d+) of permissions\.allow in <settings-1> and remove it", text), positions)
+                    self.assertEqual(re.findall(r"Show me rule (\d+) of permissions\.allow in <settings-1> and remove it",
+                                                text), positions)
                     self.assertEqual((text.count(scope), text.count(advice)), (1, 1))
 
     # Why: #1704
@@ -133,4 +135,4 @@ class SavedApprovals(OverviewCase):
         details = section(markdown, "Claude Code findings")
         self.assertEqual(re.findall(r"setting `settings-1:permissions.allow\.(\d+)`", details),
                          [str(number) for number in range(1, 94)])
-        self.assertEqual(details.count("*What to do:*"), 93)
+        self.assertEqual(details.count("*What to do:*"), 1)
