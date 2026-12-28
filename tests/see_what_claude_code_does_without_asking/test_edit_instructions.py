@@ -271,3 +271,46 @@ class EditInstructions(InstructionCase):
         settings["permissions"]["deny"].append("Edit(./.swiftlint.yml)")
         project = project_block("./Tests", "./.swiftlint.yml", "./CI")
         self.assertEqual(self.found(self.scan(settings, project)[0], RULE), [])
+
+    # Why: #1595
+    def test_leading_underscores_survive_advice_and_matching(self):
+        for text, path, other in (("Do not edit __init__.py.", "__init__.py", "init.py"),
+                                  ("Do not edit `__main__.py` or setup.py.", "__main__.py", "main.py"),
+                                  ("Never edit ./_Lint.yml.", "_Lint.yml", "Lint.yml")):
+            with self.subTest(text=text):
+                self.write("CLAUDE.md", text)
+                settings = user([f"Edit(./{other})", "Edit(./setup.py)"], STRICT_SANDBOX)
+                project = project_block(f"./{other}", "./setup.py")
+                findings = self.found(self.scan(settings, project)[0], RULE)
+                self.assertEqual(len(findings), 1)
+                self.assertIn(f"`{path}`", findings[0]["explanation"])
+                self.assertIn(f"`Edit(./{path})`", findings[0]["advice"])
+                self.assertIn(f"`./{path}`", findings[0]["advice"])
+                settings["permissions"]["deny"].append(f"Edit(./{path})")
+                project = project_block(f"./{path}", "./setup.py")
+                self.assertEqual(self.found(self.scan(settings, project)[0], RULE), [])
+
+    # Why: #1595
+    def test_quotes_in_other_paragraphs_leave_a_folder_instruction_visible(self):
+        for before, after in (('Reply “done" when finished.', 'Wrap UI strings in “quotes”.'),
+                              ('Use 27" monitors.', 'Say "hi".'),
+                              ('Reply "done" when finished.', 'Wrap UI strings in “quotes”.')):
+            with self.subTest(before=before):
+                self.write("CLAUDE.md", f"{before}\n\nNever edit Tests/.\n\n{after}")
+                findings = self.found(self.scan()[0], RULE)
+                self.assertEqual(len(findings), 1)
+                self.assertIn(EDIT_RULE, findings[0]["advice"])
+                self.assertIn(DENY_WRITE, findings[0]["advice"])
+
+    # Why: #1595
+    def test_abbreviations_and_versions_are_not_deny_targets(self):
+        for text, path, prose in (("Never change version.txt, e.g. for releases.", "version.txt", "e.g"),
+                                  ("Never edit files in src/ or v1.2.", "src/", "v1.2"),
+                                  ("Never change version.txt, for example for releases.", "version.txt", "example"),
+                                  ("Never edit .swiftlint.yml, i.e. the baseline.", ".swiftlint.yml", "i.e")):
+            with self.subTest(text=text):
+                self.write("CLAUDE.md", text)
+                risk, = self.found(self.scan()[0], RULE)
+                self.assertIn(f"`{path}`", risk["explanation"])
+                self.assertNotIn(prose, risk["explanation"])
+                self.assertNotIn(prose, risk["advice"])
