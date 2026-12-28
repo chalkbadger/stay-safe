@@ -1506,12 +1506,15 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
                 if (risk is not representative or KEYCHAIN not in evidence) and KEYCHAIN in report["incident_links"]:
                     note = note.replace(KEYCHAIN, f"[{KEYCHAIN}]({report['incident_links'][KEYCHAIN]})")
                 if "_web_group" in risk:
-                    note += " " + KEYCHAIN_FIX
+                    if risk is representative:
+                        step += " " + KEYCHAIN_FIX
+                    else:
+                        note += " " + KEYCHAIN_FIX
             else:
                 note = ("Same Keychain risk and fix." if first_keychain == number else
                         f"See [finding {first_keychain}](#{finding_target(first_keychain)}) for the Keychain risk and fix.")
                 step = step.replace(f"*What to do:* {KEYCHAIN_FIX}", "").strip()
-            if "_web_group" in risk:
+            if "_web_group" in risk and risk is not representative:
                 footer = f"{note}\n\n{footer}"
             else:
                 lead = lead.replace(KEYCHAIN_NOTE, note)

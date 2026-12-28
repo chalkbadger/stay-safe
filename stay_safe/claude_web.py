@@ -268,7 +268,7 @@ KEYCHAIN = "credentials-bf682e"
 KEYCHAIN_NOTE = ("When this approval applies, Claude Code may skip its prompt for a Keychain read with "
                  "`security`. macOS controls access to the item. Stay Safe didn't check its prompts. "
                  f"See the reported incident {KEYCHAIN}.")
-KEYCHAIN_FIX = ("Remove the approval or move it to `permissions.ask`. Deny unexpected macOS prompts "
+KEYCHAIN_FIX = ("Remove this rule or move it to `permissions.ask`. Deny unexpected macOS prompts "
                 "and avoid Always Allow.")
 
 
@@ -294,7 +294,7 @@ def keychain_read(rule, blocks):
 def managed_path_rules(readers, scopes, resolution, hosted):
     layers, permissions, blocks, web, _, _ = context(readers, scopes, resolution, hosted)
     supplemental = {rule for scope, data in layers if scope == "managed" for _, rule in approvals(data)
-                if keychain_read(rule, blocks)}
+                    if keychain_read(rule, blocks)}
     extra = {rule for scope, data in layers if scope == "managed" for _, rule in approvals(data)
              if not web_command(rule) and rule not in FETCH and steps(rule, ())}
     if not extra:
@@ -395,8 +395,8 @@ def promote(risks, readers, scopes, resolution, discovered, hosted):
             continue
         risk["_keychain"] = True
         if "_web_group" in risk:
-            risk["_opening"] = risk["explanation"]
-            risk["explanation"] += " " + KEYCHAIN_NOTE
+            competition = risk.get("_competition", "")
+            risk["explanation"] = risk["explanation"].removesuffix(competition) + " " + KEYCHAIN_NOTE + competition
             risk["advice"] += " " + KEYCHAIN_FIX
         else:
             risk["explanation"] = risk["explanation"].replace(WHY["saved_approval"], KEYCHAIN_NOTE)
