@@ -117,7 +117,7 @@ class Paste(ConfigCase):
         text = run_home(home, "--agent", "claude", cwd=self.root).stdout
         area = section(text, "What to change")
         self.assertEqual(self.block(text)["permissions"]["ask"], [EDIT] + GITHUB + OTHER)
-        self.assertIn('cp -- "PASTE_BACKUP_PATH" "$HOME/.claude/settings.json"', area.splitlines())
+        self.restore_line(text)
         for rule in [EDIT] + GITHUB + OTHER:
             self.assertEqual(area.count(rule), 1)
         costs = ["tools or connections", "SSH", "test or dev", "pause unattended"]
@@ -153,7 +153,7 @@ class Paste(ConfigCase):
         self.assertEqual(self.block(run.stdout), {"sandbox": ENABLED, "permissions": {"deny": [SSH, AWS, ENV]}})
         area = section(run.stdout, "What to change")
         self.assertIn("Merge into `.claude/settings.json`", area)
-        self.assertIn('cp -- "PASTE_BACKUP_PATH" "$PWD/.claude/settings.json"', area.splitlines())
+        self.restore_line(run.stdout)
         self.assertIn("`~/.claude/settings.json`", area)
         self.assertIn("Bash(git push *)", area)
         self.assertIn("replace", area)
@@ -232,7 +232,7 @@ class Paste(ConfigCase):
         self.assertEqual(self.block(text), {"permissions": {"deny": [SSH, AWS]}, "sandbox": {"filesystem": HOME_ENV}})
         self.assertIn('"$CLAUDE_CONFIG_DIR/settings.json"', text)
         self.assertNotIn("private-config", text)
-        self.assertIn('cp -- "PASTE_BACKUP_PATH" "$CLAUDE_CONFIG_DIR/settings.json"', text.splitlines())
+        self.restore_line(text)
         policy = claude.ManagedDocument("file", self.root / "managed-settings.json",
                                         {"allowManagedPermissionRulesOnly": True})
         with patch.object(claude, "windows_managed_paths", return_value=None), patch.dict(
@@ -269,6 +269,79 @@ class Paste(ConfigCase):
         self.assertEqual(self.block(both), {**edits, "permissions": {**edits["permissions"], "ask": [EDIT] + GITHUB + OTHER}})
         self.assertNotIn("mktemp", both.split("# Claude Code configuration diagnostic")[0])
 
+    def restore_line(self, text):
+        backup, restore = re.findall(r"```sh\n(.*?)\n```", section(text, "What to change"), re.S)
+        self.assertEqual(restore.count("PASTE_"), 1)
+        self.assertIn("b='PASTE_BACKUP_PATH'", restore)
+        self.assertIn('cp -- "$b" "${b%.*}"', restore)
+        self.assertIn(r"'\''", text)
+        self.assertNotIn("read ", restore)
+        self.assertNotIn("\n", restore)
+        return restore
+
+    # Why: #1718
+    def test_restore_from_another_project_uses_only_the_printed_backup_path(self):
+        home = agent_home(self.root, claude=json.dumps(AUTO))
+        first, other = self.root / "project A.folder", self.root / "project B"
+        relative = ".claude/settings.json"
+        for folder in (first, other):
+            (folder / ".claude").mkdir(parents=True)
+        original = '{"sandbox":{"enabled":false}}'
+        (first / relative).write_text(original, encoding="utf-8")
+        (other / relative).write_text("{}", encoding="utf-8")
+        text = run_home(home, "--agent", "claude", cwd=first).stdout
+        backup, restore = re.findall(r"```sh\n(.*?)\n```", section(text, "What to change"), re.S)
+        if sys.platform == "win32":
+            self.restore_line(text)
+            return
+        def execute(script, folder, **variables):
+            return subprocess.run(["sh", "-c", script], cwd=folder, env={"HOME": str(home), **variables},
+                                  capture_output=True, stdin=subprocess.DEVNULL, text=True, timeout=10)
+        result = execute(backup, first)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        copy = Path(result.stdout.rstrip("\n"))
+        self.assertTrue(copy.is_absolute())
+        self.assertEqual(copy.read_text(encoding="utf-8"), original)
+        (first / relative).write_text("edited", encoding="utf-8")
+        (other / "PASTE_BACKUP_PATH").write_text("trap", encoding="utf-8")
+        inventory = {p: p.read_bytes() for p in self.root.rglob("*") if p.is_file()}
+        with self.subTest(unedited=True):
+            self.assertNotEqual(execute(restore, other).returncode, 0)
+            self.assertEqual({p: p.read_bytes() for p in self.root.rglob("*") if p.is_file()}, inventory)
+        filled = restore.replace("PASTE_BACKUP_PATH", str(copy).replace("'", r"'\''"))
+        result = execute(filled, other)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((first / relative).read_text(encoding="utf-8"), original)
+        self.assertEqual((other / relative).read_text(encoding="utf-8"), "{}")
+        self.assertEqual(copy.read_text(encoding="utf-8"), original)
+        self.restore_line(text)
+
+    # Why: #1718
+    def test_relative_config_dir_backup_is_absolute_and_restores_literal_characters(self):
+        if sys.platform == "win32":
+            self.restore_line(render(inspect([self.config(json.dumps(AUTO))])))
+            return
+        home = agent_home(self.root)
+        name = "Custom $HOME `echo` \"quoted\" \\ Sam's.dir"
+        folder = self.root / name
+        folder.mkdir()
+        path = folder / "settings.json"
+        path.write_text(json.dumps(AUTO), encoding="utf-8")
+        text = run_home(home, "--agent", "claude", cwd=self.root, CLAUDE_CONFIG_DIR=name).stdout
+        backup, restore = re.findall(r"```sh\n(.*?)\n```", section(text, "What to change"), re.S)
+        result = subprocess.run(["sh", "-c", backup], cwd=self.root, env={"CLAUDE_CONFIG_DIR": name},
+                                stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        copy = Path(result.stdout.rstrip("\n"))
+        self.assertTrue(copy.is_absolute())
+        self.assertEqual(copy.parent, folder)
+        path.write_text("edited", encoding="utf-8")
+        filled = self.restore_line(text).replace("PASTE_BACKUP_PATH", str(copy).replace("'", r"'\''"))
+        result = subprocess.run(["sh", "-c", filled], cwd=home, stdin=subprocess.DEVNULL,
+                                capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(path.read_text(encoding="utf-8")), AUTO)
+
     # Why: #1718
     def test_backup_restore_in_new_shell_and_visible_failure(self):
         path = self.config(json.dumps(AUTO), "Sam's private file.json")
@@ -277,7 +350,7 @@ class Paste(ConfigCase):
         commands = re.findall(r"```sh\n(.*?)\n```", section(text, "What to change"), re.S)
         self.assertEqual(len(commands), 2)
         backup, restore = commands
-        self.assertEqual(restore, 'cp -- "PASTE_BACKUP_PATH" "PASTE_SETTINGS_PATH"')
+        self.restore_line(text)
         for command in commands:
             self.assertEqual(len(command.splitlines()), 1)
         if sys.platform == "win32":
@@ -286,7 +359,7 @@ class Paste(ConfigCase):
             return subprocess.run(["sh", "-c", script], input="".join(f"{p}\n" for p in paths),
                                   capture_output=True, text=True, timeout=10)
         def restore_command(copy):
-            return restore.replace("PASTE_BACKUP_PATH", str(copy)).replace("PASTE_SETTINGS_PATH", str(path))
+            return restore.replace("PASTE_BACKUP_PATH", str(copy).replace("'", r"'\''"))
         self.assertNotEqual(shell(restore).returncode, 0)
         copies = []
         for contents in (json.dumps(AUTO), "second"):
@@ -303,7 +376,7 @@ class Paste(ConfigCase):
         path.write_text("third", encoding="utf-8")
         self.assertEqual(shell(restore_command(copies[1])).returncode, 0)
         self.assertEqual(path.read_text(encoding="utf-8"), "second")
-        for script, args in ((backup, [self.root / "missing/private"]), (restore_command(self.root / "missing"), [])):
+        for script, args in ((backup, [self.root / "missing/private"]), (restore_command(self.root / "missing.abcdef"), [])):
             result = shell(script, *args)
             self.assertNotEqual(result.returncode, 0)
             self.assertTrue(result.stderr.strip())
