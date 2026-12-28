@@ -2,7 +2,8 @@
 
 The default terminal view uses plain text.
 Use `--format markdown` for Markdown or `--save` for a formatted HTML page.
-See the [full example report](example-report.md).
+See the [Codex report](example-report.md) or the [Claude Code report](example-claude-report.md)
+generated from [synthetic settings](../tests/runs_without_a_coding_agent/settings.json).
 
 ## The parts of a report
 

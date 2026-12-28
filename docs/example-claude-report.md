@@ -1,0 +1,92 @@
+# Claude Code configuration diagnostic
+
+1 finding, 0 things not checked.
+
+## What Claude can do without asking you
+
+1. [A hijacked agent could reach other people through your account.](#claude-code-finding-1)
+
+## What to change
+
+1. Add the ask rules below to `permissions.ask` in `<settings-1>`. See [finding 1](#claude-code-finding-1). Matching calls prompt you. Remove broad WebFetch and script grants. Bash rules match the command as written.
+
+Ask each time or [allow feature pushes](https://github.com/chalkbadger/stay-safe/blob/065fe326b24f0564ee8fc829f1bfe8a135623eef/docs/rules.md#let-claude-push-feature-branches).
+
+- Prompts for pushing can pause unattended work.
+
+Back up `<settings-1>` (sh). Enter file path. Save output.
+Keep this private backup out of Git and delete it once changes work.
+
+```sh
+IFS= read -r f && case $f in /*) ;; *) f=$PWD/$f;; esac && b=$(mktemp "$f.stay-safe-backup.XXXXXX") && cp -- "$f" "$b" && printf '%s\n' "$b" || (echo Failed >&2; false)
+```
+
+Merge into `<settings-1>`. Merge objects, replace shown values, append missing entries and keep the rest. Do other steps manually.
+
+```json
+{
+ "permissions":{
+  "ask":[
+   "Bash(git push *)",
+   "Bash(git -* push)",
+   "Bash(git -* push *)"
+  ]
+ }
+}
+```
+
+Rescan with the same options. To undo, replace `PASTE_BACKUP_PATH` with the printed path. Use `'\''` per apostrophe.
+
+```sh
+b='PASTE_BACKUP_PATH'; m=.stay-safe-backup.; case "$b" in /*$m[a-zA-Z0-9][a-zA-Z0-9][a-zA-Z0-9][a-zA-Z0-9][a-zA-Z0-9][a-zA-Z0-9]) f=${b%$m??????}; [ -f "$f" ] && cp -- "$b" "$f" && echo Restored.;; *) false;; esac || (echo Failed >&2; false)
+```
+
+stay-safe read your Claude Code settings in `settings-1` without starting Claude Code.
+
+## Claude Code findings
+
+*Before you change anything:* Claude Code combines settings from several files. Rescan after edits.
+
+### Claude Code finding 1
+
+**A hijacked agent could reach other people through your account.** A web page could get Claude to share project information in a request. With `WebFetch`, your settings allow a web request without asking. You have a WebFetch allow rule for every web address. Together, your settings allow running scripts and sharing via `git push` without asking outside auto mode. Approvals: `Bash(python3:*)` at `settings-1:permissions.allow.2`, `Bash(git push *)` at `settings-1:permissions.allow.3`. Outside text could get Claude to run code.
+
+*Related examples:* [I15](https://github.com/chalkbadger/stay-safe/blob/065fe326b24f0564ee8fc829f1bfe8a135623eef/incidents.md#i15-prompt-injection-through-github-issues), [I21](https://github.com/chalkbadger/stay-safe/blob/065fe326b24f0564ee8fc829f1bfe8a135623eef/incidents.md#i21-issue-content-steered-an-agent-toward-workflow-secrets) (reported, not verified).
+
+*What to do:* Ask before `git push` as written. Other spellings and aliases can still work. A script could still push. Approve only needed scripts and packages or keep GitHub and package logins out of reach. Stay Safe can't see GitHub protections such as required reviews. Remove all-site WebFetch grants. WebFetch works outside the sandbox. Remove this grant. Check other rules too. Option patterns can match `git -C <folder> push` or another Git command with a `push` argument. Bash rules don't cover MCP tools.
+
+*Change it:* rule 1 of `permissions.allow` in `<settings-1>`, or ask Claude Code: "Show me rule 1 of `permissions.allow` in `<settings-1>` and remove it; show only what you change."
+
+*Check:* Look at `permissions.allow` in `<settings-1>`.
+
+*Rule [`network_access`](https://github.com/chalkbadger/stay-safe/blob/065fe326b24f0564ee8fc829f1bfe8a135623eef/docs/rules.md#network_access) · setting `settings-1:permissions.allow.1` = `tool: WebFetch; every address`*
+
+## Claude Code not checked
+
+stay-safe checked every Claude Code setting it supports in the files it read.
+
+## Claude Code setup
+
+**Settings file `settings-1`, the file you passed with `--config`**
+- Permission mode: `default` (asks before most actions)
+- Allow rule 1: `WebFetch`, every address
+- Allow rule 2: `Bash`, starts with `python3`
+- Allow rule 3: `Bash`, starts with `git push`
+- Sandbox: off (Claude Code's default)
+
+## Claude Code sources
+
+- [What each Claude Code setting means, with official evidence](https://github.com/chalkbadger/stay-safe/blob/065fe326b24f0564ee8fc829f1bfe8a135623eef/harnesses/claude-code.md) (`harnesses/claude-code.md`)
+
+## What the Claude Code report can't see
+
+- Command-line flags (such as `--settings`, `--permission-mode`, `--allowedTools` and `--mcp-config`), unchecked managed settings and other files can override your config. This report cannot see mode changes after startup.
+- Whether connections work or what Claude Code allows at runtime. Stay-safe reads your settings from files and doesn't start Claude Code. Watch what Claude Code asks before it acts.
+- Private values such as commands, addresses and tokens are left out, but names like `github` are shown as written. Plugin, marketplace, MCP server and package names can identify a project or a person, so check them before sharing.
+- Files selected with `--config` are independent snapshots.
+
+[Full scope of this report](https://github.com/chalkbadger/stay-safe/blob/065fe326b24f0564ee8fc829f1bfe8a135623eef/docs/report.md#full-scope)
+
+---
+
+Made by stay-safe `065fe32` · report format 3 · [Report a problem or suggest an idea](https://github.com/chalkbadger/stay-safe/issues/new/choose)
