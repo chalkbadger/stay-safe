@@ -58,7 +58,7 @@ from .claude_report_opening import (
     individual_change, NOTE, SharedConditions,
 )
 from .claude_report_permissions import (
-    auto_mode_risks, bash_allowance_reminder, confirmation_mode, database_instruction_risks, env_instruction_risks,
+    FeaturePushes, auto_mode_risks, bash_allowance_reminder, confirmation_mode, database_instruction_risks, env_instruction_risks,
     env_messages, ENV_OBSERVED, fallback_risks, flag_bypass_setting, instruction_risks, layered_instruction_risks,
     UNREAD_LAUNCHES,
     LAYERED_KINDS, mode_omission, NO_ENV_OBSERVED, NO_PUSH_INSTRUCTION, peer_setup, project_reliance,
@@ -75,7 +75,7 @@ from .claude_report_configuration import (
     MANAGED_HELPER_LIMIT, managed_policy_markdown, managed_policy_report, managed_settings_readers, MANAGED_POLICY_SCOPE,
     MCP_HIGHER_PARENTS_UNCHECKED, MCP_PARENT_GAP, MCP_PARENT_UNCHECKED, MCP_PARENTS_UNKNOWN,
     memory_destination, named_gap, NO_SETTINGS_READ, NOT_CHECKED, parent_note, PEER_DELIVERY,
-    PEER_HOLD_ADVICE, PROJECT_BYPASS, PROJECT_BYPASS_VERSION, project_memory_finding, PROJECT_SETTINGS_NOTE, sandbox_mcp_scope,
+    PEER_HOLD_ADVICE, PROJECT_BYPASS, PROJECT_BYPASS_VERSION, project_memory_finding, PROJECT_SETTINGS_NOTE, resolved_memory_path, sandbox_mcp_scope,
     SCOPE, setup_line, startup_connection, UNLOADED_SETTINGS_NOTE, windows_managed_policy_risks,
     WINDOWS_MANAGED_POLICY_SCOPE, WINDOWS_MANAGED_RULES,
 )
@@ -208,7 +208,8 @@ def local_copy_opening(gaps, command):
         launcher = f"& {powershell_path(sys.executable)} -I -B {target}"
     else:
         home = os.environ.get("HOME", "").rstrip("/")
-        quoted = '"$HOME"/' + quote_path(path[len(home) + 1:]) if home and path.startswith(home + "/") else quote_path(path)
+        quoted = next(('"$HOME"/' + quote_path(path[len(folder) + 1:]) for folder in (home, str(resolved_memory_path(Path(home))))
+                       if home and path.startswith(folder + "/")), quote_path(path))
         launcher = f"{quoted} -I -B -m stay_safe" if INSTALLED else f"python3 -I -B {quoted}"
     action = "Run this in each folder" if len(places) > 1 else "Run this in that folder"
     return f"{notice} {action}:\n\n`{launcher} {command}`\n\n"
@@ -342,6 +343,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     release = claude_launcher.release_key(version) if version else None
     if discovered:
         claude.file_grants(permission_readers.values(), release)
+    push_denies = {source: reader.push_denies for source, reader in permission_readers.items()}
     for source, reader in permission_readers.items():
         if not discovered:
             claude.file_grants([reader])
@@ -545,9 +547,10 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                                                managed_approval_path=managed_approval_path)
     user_settings_location = next((f"`{path}`" for source, path in (discovered_files or {}).items()
                                    if source_scopes.get(source) == "user"), DEFAULT_USER_SETTINGS_LOCATION)
+    feature_pushes = FeaturePushes(push_denies, resolution and resolution.lock_source(claude.MANAGED_PERMISSION_RULES))
     mode_risks, discovered_auto, auto_sources, auto_surface, startup = auto_mode_risks(
         by_id, gaps, discovered_files, sources_read, source_scopes, project_unread, competing_rules,
-        mode_omissions, user_settings_location, release)
+        mode_omissions, user_settings_location, release, feature_pushes)
     risks += mode_risks
     if recognized_files:
         mode_note = confirmation_mode(by_id, source_scopes, gaps, discovered_auto, auto_surface, release)
@@ -558,7 +561,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     built_in_auto = set(source_scopes) if discovered_auto else set()
     if not discovered:
         built_in_auto = tuple(source for source in mode_omissions if f"{source}: {DISABLE_AUTO_GAP}" not in gaps)
-        risks += selected_default_risks(by_id, gaps, competing_rules, built_in_auto)
+        risks += selected_default_risks(by_id, gaps, competing_rules, built_in_auto, feature_pushes)
+    entries.extend(feature_pushes.notes)
     explicit_auto = any(
         entry["name"] == "permissions.defaultMode" and entry["observations"] == ["auto"]
         and source_scopes.get(entry["source"]) != "project"

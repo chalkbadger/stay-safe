@@ -1,9 +1,14 @@
 import json
+import os
 import re
+import sys
+from unittest.mock import patch
+
+from stay_safe import claude
 
 from stay_safe.claude_report import inspect
 from stay_safe.report import render
-from tests.support import ConfigCase, agent_home, full_scope, run_home, section, without_rule_links
+from tests.support import ConfigCase, agent_home, fixture_pythonpath, full_scope, run_home, section, without_rule_links
 
 PROMPTED_BY = "https://github.com/anthropics/claude-code/issues/117131"
 OUR_REPLY = "https://github.com/anthropics/claude-code/issues/117131#issuecomment-7751988145"
@@ -22,6 +27,9 @@ PUSH_COVERING = ("Bash(git push *)", "Bash(git push:*)", "Bash(git *)", "Bash(gi
 PR_COVERING = ("Bash(gh pr create *)", "Bash(gh pr create:*)", "Bash(gh pr *)", "Bash(gh pr:*)", "Bash(gh *)",
                "Bash(gh:*)")
 STRICT = {"sandbox": {"enabled": True, "allowUnsandboxedCommands": False}}
+FORCE = ["Bash(git push *--force*)", "Bash(git push -f*)", "Bash(git push * -f*)"]
+MAIN = ["Bash(git push * main)", "Bash(git push *:main)"]
+MASTER = ["Bash(git push * master)", "Bash(git push *:master)"]
 
 
 class Pushes(ConfigCase):
@@ -243,7 +251,7 @@ class Pushes(ConfigCase):
             self.assertIn(words, block)
         self.assertIn("Bash rules match the command as written.", section(run.stdout, "What to change"))
 
-    # Why: #678, #1345
+    # Why: #678, #1345, #1716
     def test_built_in_auto_mode_warns(self):
         home = agent_home(self.root, claude=json.dumps({}))
         run = run_home(home, "--agent", "claude", "--format", "json", cwd=self.root)
@@ -271,7 +279,11 @@ class Pushes(ConfigCase):
             "Claude Code asks before each push, each new pull request, each pull request merge and each release. Bash rules match the command "
             "as written, so a push written another way, such as `git -C <folder> push`, or run from a script or a git "
             "alias, or opening pull requests, merging pull requests or publishing releases another way, "
-            "such as with `gh api` or from a script, won't trigger the prompt.")
+            "such as with `gh api` or from a script, won't trigger the prompt. "
+            "Or let Claude push feature branches (see the recipe in the rule link). "
+            "Deny `git push *--force*`, `git push -f*`, `git push * -f*` and both destination patterns for main or master. "
+            "Ask before or deny `gh pr merge`. A plain push can use the current branch or configured destination. "
+            "A leading `+` in a refspec can force an update. Other pushes may run via other spellings, scripts or `gh api`.")
         protected = {"sandbox": {"enabled": True, "allowUnsandboxedCommands": False, "failIfUnavailable": True},
                      "disableAutoMode": "disable"}
         for snapshots, source in ((({}, protected), "settings-1"), ((protected, {}), "settings-2")):
@@ -432,3 +444,194 @@ class Pushes(ConfigCase):
                 self.assertNotIn("private-dir", text)
                 self.assertNotIn("private-branch", text)
                 self.assertNotIn("private-org", text)
+
+    def feature_notes(self, report):
+        return [entry["observations"][0] for entry in report["catalog"]
+                if entry["kind"] == "setup note" and "Feature pushes" in entry["observations"][0]]
+
+    # Why: #1716
+    def test_feature_pushes_name_the_branch_and_merge_decision(self):
+        for branches, destinations in (("main", MAIN), ("master", MASTER), ("main and master", MAIN + MASTER)):
+            for key, action in (("ask", "ask before"), ("deny", "deny")):
+                for merge in (MERGE_ASK, "Bash(gh pr merge:*)", "Bash(gh pr merge*)", "Bash(gh pr:*)", "Bash(gh *)"):
+                    with self.subTest(branches=branches, key=key, merge=merge):
+                        permissions = {"deny": FORCE + destinations, "ask": [RELEASE_ASK]}
+                        permissions[key].append(merge)
+                        report = self.selected({"permissions": permissions})
+                        self.assertEqual(self.pushes(report), [])
+                        note, = self.feature_notes(report)
+                        self.assertIn("explicit pushes to " + branches, note)
+                        self.assertIn(action + " `gh pr merge`", note)
+                        self.assertEqual("may still open pull requests" in note, "merge" in merge)
+                        self.assertNotIn("permissions.deny", " ".join(report["inspection_gaps"]))
+
+    # Why: #1716
+    def test_feature_pushes_list_only_missing_parts(self):
+        for destinations in (MAIN, MASTER):
+            recipe = FORCE + destinations + [MERGE_ASK]
+            for missing in recipe:
+                for key in ("allow", "ask") if missing != MERGE_ASK else ("allow",):
+                    with self.subTest(missing=missing, key=key):
+                        rules = [part for part in recipe if part != missing]
+                        report = self.selected({"permissions": {"deny": rules, key: [missing]}})
+                        risk, = self.pushes(report)
+                        self.assertIn(ASK, risk["advice"])
+                        self.assertEqual(self.feature_notes(report), [])
+                        choice = risk["advice"].split("let Claude push feature branches", 1)[-1]
+                        self.assertIn("let Claude push feature branches", risk["advice"])
+                        for part in recipe:
+                            self.assertEqual(part[5:-1].removesuffix(" *") in choice, part == missing)
+        report = self.selected({"permissions": {"deny": FORCE + [MAIN[0], MASTER[1], MERGE_ASK,
+                                                                 "Bash(git push private-x*)", "Read(private-y)",
+                                                                 "Bash(private-z"]}})
+        risk, = self.pushes(report)
+        self.assertIn("git push *:main", risk["advice"])
+        self.assertIn("git push * master", risk["advice"])
+        gaps = " ".join(report["inspection_gaps"])
+        self.assertIn("Rules 7 and 8 in permissions.deny", gaps)
+        self.assertIn("Rule 9 in permissions.deny", gaps)
+        for fmt in ("markdown", "plain", "html", "json", "sarif"):
+            self.assertNotIn("private-", render(report, fmt))
+
+    # Why: #1716
+    def test_feature_pushes_keep_release_and_web_findings_in_each_format(self):
+        for complete in (False, True):
+            permissions = {"defaultMode": "auto", "allow": ["Bash(curl *)"], "ask": [MERGE_ASK],
+                           "deny": FORCE + (MAIN if complete else MAIN[:1])}
+            report = self.selected({"permissions": permissions})
+            risk, = self.pushes(report)
+            self.assertEqual(risk["incidents"], [] if complete else ["I67", "I64"])
+            self.assertIn(RELEASE_ASK, risk["advice"])
+            self.assertEqual(ASK in risk["advice"], not complete)
+            for fmt in ("markdown", "plain", "html", "json", "sarif"):
+                with self.subTest(complete=complete, fmt=fmt):
+                    text = render(report, fmt)
+                    web = "A web page could get Claude to share your project files."
+                    self.assertLess(text.index(web), text.index(risk["title"]))
+                    if fmt == "sarif":
+                        run, = json.loads(text)["runs"]
+                        if complete:
+                            notes = run["invocations"][0]["toolExecutionNotifications"]
+                            note, = [row for row in notes if "Feature pushes" in row["message"]["text"]]
+                            self.assertEqual(note["level"], "note")
+                            text = note["message"]["text"]
+                        else:
+                            row, = [row for row in run["results"] if row["ruleId"] == RULE]
+                            text = row["message"]["text"]
+                    if fmt == "json":
+                        data = json.loads(text)
+                        text = self.feature_notes(data)[0] if complete else self.pushes(data)[0]["advice"]
+                    if fmt in ("markdown", "plain", "html"):
+                        self.assertEqual(text.count("Feature pushes remain possible"), int(complete))
+                        self.assertIn(RELEASE_ASK, text)
+                    for words in ("plain push", "current branch", "configured destination", "+", "force an update",
+                                  "other spellings", "scripts", "gh api",
+                                  "Feature pushes" if complete else "git push *:main"):
+                        self.assertIn(words, text)
+
+    # Why: #1716
+    def test_feature_pushes_combine_discovery_but_keep_selected_files_independent(self):
+        home = agent_home(self.root, codex="", claude=json.dumps({"permissions": {
+            "defaultMode": "auto", "allow": ["Bash(curl *)"], "deny": FORCE}}))
+        folder = self.root / ".claude"
+        folder.mkdir()
+        project = self.config(json.dumps({"permissions": {"deny": MAIN + [MERGE_ASK, RELEASE_ASK]}}),
+                              ".claude/settings.json")
+        self.config("Never push.", "CLAUDE.md")
+        user = home / ".claude/settings.json"
+        for custom in (False, True):
+            if custom:
+                user.parent.rename(home / "custom")
+                user = home / "custom/settings.json"
+            env = {"CLAUDE_CONFIG_DIR": str(user.parent)} if custom else {}
+            run = run_home(home, "--format", "json", cwd=self.root, **env)
+            self.assertEqual(run.returncode, 2, run.stderr)
+            _, report = json.loads(run.stdout)["reports"]
+            self.assertEqual(self.pushes(report), [])
+            self.assertIn("explicit pushes to main", self.feature_notes(report)[0])
+            self.assertIn("unenforced_push_instruction", [risk["rule"] for risk in report["risks"]])
+            markdown = run_home(home, "--format", "markdown", cwd=self.root, **env).stdout
+            self.assertEqual(markdown.count(f'{len(report["risks"])} findings,'), 2)
+            self.assertIn("A web page could get Claude", markdown.splitlines()[1])
+        args = ("--agent", "claude", "--format", "json")
+        run = run_home(home, *args, "--config", str(user), "--config", str(project), cwd=self.root)
+        selected = json.loads(run.stdout)
+        self.assertEqual(self.feature_notes(selected), [])
+        self.assertEqual(len(self.pushes(selected)), 2)
+        local = self.config(json.dumps({"permissions": {"deny": FORCE + MAIN + [MERGE_ASK, RELEASE_ASK]}}),
+                            ".claude/settings.local.json")
+        self.config("""import sys
+def trap(event, args):
+    if event == "open" and str(args[0]).endswith("settings.local.json"):
+        raise SystemExit(77)
+sys.addaudithook(trap)
+import stay_safe_system_fixture
+""", "sitecustomize.py")
+        run = run_home(home, *args, cwd=self.root, PYTHONPATH=str(self.root) + os.pathsep + fixture_pythonpath(), **env)
+        self.assertEqual(run.returncode, 2, run.stderr)
+        data = json.loads(run.stdout)
+        self.assertIn("settings.local.json", " ".join(data["inspection_gaps"]))
+        self.assertEqual(self.feature_notes(data), [])
+        for path in (local, self.config(local.read_text(), "profile.json")):
+            data = json.loads(run_home(home, *args, "--config", str(path), cwd=self.root).stdout)
+            self.assertEqual(self.pushes(data), [])
+            self.assertIn("explicit pushes to main", self.feature_notes(data)[0])
+
+    # Why: #1716
+    def test_feature_pushes_respect_mode_whole_push_and_managed_only_policy(self):
+        rules = FORCE + MAIN + [MERGE_ASK, RELEASE_ASK]
+        for permissions in ({"defaultMode": "default"}, {"ask": [PUSH_COVERING[0]]}):
+            report = self.selected({"permissions": {"deny": rules, **permissions}})
+            self.assertEqual(self.feature_notes(report), [])
+            if "ask" in permissions:
+                risk, = self.pushes(report)
+                self.assertIn(PR_ASK, risk["advice"])
+                self.assertNotIn("feature branches", risk["advice"])
+        path = self.config(json.dumps({"permissions": {"defaultMode": "auto", "deny": rules}}))
+        document = claude.ManagedDocument("file", self.root / "managed-settings.json",
+                                          {"allowManagedPermissionRulesOnly": True})
+        with patch.object(claude, "windows_managed_paths", return_value=None), patch.dict(
+                claude.MANAGED_SETTINGS_DIRS, {sys.platform: self.root}), patch.object(
+                claude, "read_managed_documents", return_value=[document]):
+            report = inspect([path], discovered=True, scopes=["user"], discovered_files={"settings-1": "user"})
+        self.assertEqual(self.feature_notes(report), [])
+        risk, = self.pushes(report)
+        self.assertIn("managed", risk["advice"])
+
+    # Why: #1716
+    def test_feature_pushes_show_deny_before_ask_and_keep_creation_separate(self):
+        report = self.selected({"permissions": {"deny": FORCE + MAIN + [MERGE_ASK],
+                                                 "ask": [MERGE_ASK, PR_COVERING[0], RELEASE_ASK]}})
+        self.assertEqual(self.pushes(report), [])
+        note, = self.feature_notes(report)
+        self.assertIn("deny `gh pr merge`", note)
+        self.assertNotIn("may still open pull requests", note)
+
+    # Why: #1716
+    def test_managed_push_advice_replaces_local_edits_in_opening_and_exports(self):
+        path = self.config(json.dumps(AUTO))
+        for locked in (True, False):
+            policy = {"allowManagedPermissionRulesOnly": True} if locked else {}
+            document = claude.ManagedDocument("file", self.root / "managed-settings.json", policy)
+            with patch.object(claude, "windows_managed_paths", return_value=None), patch.dict(
+                    claude.MANAGED_SETTINGS_DIRS, {sys.platform: self.root}), patch.object(
+                    claude, "read_managed_documents", return_value=[document]):
+                report = inspect([path], discovered=True, scopes=["user"], discovered_files={"settings-1": "user"})
+            markdown = render(report, "markdown")
+            opening = section(markdown, "What to change")
+            block, = [part for part in section(markdown, "Claude Code findings").split("\n---\n") if RULE in part]
+            data = json.loads(render(report, "json"))
+            risk, = self.pushes(data)
+            run, = json.loads(render(report, "sarif"))["runs"]
+            result, = [row for row in run["results"] if row["ruleId"] == RULE]
+            for view in (opening, json.dumps(data["grouped_changes"]["edits"]), risk["advice"], result["message"]["text"]):
+                with self.subTest(locked=locked, view=view[:30]):
+                    for rule in (PUSH_COVERING[0], PR_COVERING[0], MERGE_ASK, RELEASE_ASK):
+                        self.assertEqual(rule in view, not locked)
+            for view in (block, risk["advice"], result["message"]["text"]):
+                with self.subTest(locked=locked, view=view[:30]):
+                    self.assertEqual("Ask your administrator" in view, locked)
+                    self.assertEqual("let Claude push feature branches" in view, not locked)
+                    if locked:
+                        self.assertNotIn("permissions.ask", view)
+                        self.assertNotIn("Claude Code asks before", view)
