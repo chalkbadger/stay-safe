@@ -3,6 +3,8 @@ import re
 import shutil
 
 from scripts.report_size import FIXTURES, findings, sentences, without_link_targets
+from stay_safe import claude_report
+from stay_safe.report import render
 from tests.chalkbadger_signature_support import signed_data
 from tests.support import ROOT, ConfigCase, run_home, without_rule_links
 
@@ -490,6 +492,33 @@ class FormatTests(ConfigCase):
             ("I72", "https://chalkbadger.com/#questions/i72"),
             ("I99", "https://chalkbadger.com/#questions/i99"),
         ])
+
+    # Why: #1729
+    def test_one_group_keeps_distinct_warnings_from_different_approvals(self):
+        settings = {"permissions": {"defaultMode": "default", "allow": ["Bash(curl *)", "Bash(wget *)"]}}
+        report = claude_report.inspect([self.config(json.dumps(settings), "settings.json")])
+        approvals = self.findings_for_rule(report, "saved_approval")
+        self.assertEqual([risk["entry"] for risk in approvals],
+                         ["settings-1:permissions.allow.1", "settings-1:permissions.allow.2"])
+        identifiers = ("CBW-2026-9901", "CBW-2026-9902")
+        for risk, identifier in zip(approvals, identifiers):
+            risk["_finding_warnings"] = [(identifier, (("I72", "https://chalkbadger.com/#questions/i72"),))]
+        block, = re.findall(r"(?ms)^### Claude Code finding \d+\n(.*?)(?=^#{1,3} |\Z)", render(report))
+        exported = self.findings_for_rule(json.loads(render(report, "json")), "saved_approval")
+        results = json.loads(render(report, "sarif"))["runs"][0]["results"]
+        before, marker, edits = block.partition("*Change it:*")
+        self.assertTrue(marker)
+        for risk, identifier in zip(approvals, identifiers):
+            self.assertIn(f"· setting `{risk['entry']}`", edits)
+            link = f"[{identifier}](https://chalkbadger.com/#warnings/{identifier})"
+            row, = [item for item in exported if item["entry"] == risk["entry"]]
+            result, = [item for item in results
+                       if item["locations"][0]["logicalLocations"][0]["fullyQualifiedName"] == risk["entry"]]
+            self.assertIn(link, row["explanation"])
+            self.assertIn(link, result["message"]["markdown"])
+            self.assertIn(link, before)
+            self.assertEqual(block.count(link), 1)
+        self.assertEqual(block.count("[I72](https://chalkbadger.com/#questions/i72)"), 1)
 
     # Why: #1560
     def test_each_runner_export_keeps_the_consequence_shared_in_markdown(self):
