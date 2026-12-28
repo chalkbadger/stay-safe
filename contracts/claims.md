@@ -405,6 +405,11 @@ Tests: [tests/group_claude_report_changes/](../tests/group_claude_report_changes
 - A middle wildcard or leading-option prefix can cover option forms while leaving plain push and publish prompts in my block. `test_sharing_changes.py::test_middle_wildcards_and_option_prefixes_cover_only_option_forms`
 - The sandbox cost explains that a registry allowed for installs is reachable for publishing. `test_sharing_changes.py::test_auto_without_publish_grant_prompts_for_option_forms_and_explains_costs`
 - My block omits Git and npm prompts already covered by a matching ask or deny. `test_sharing_changes.py::test_existing_rules_cover_only_matching_prompts`
+- Adding the suggested GitHub MCP prompts closes the remaining direct writes on rescan. `test_sharing_changes.py::test_github_mcp_block_prompts_for_remaining_writes`
+- Sandbox advice for a sharing path tells me once that npm and GitHub logins stay readable unless blocked. `test_sharing_changes.py::test_sandbox_advice_names_readable_logins_once_for_install_and_curl`
+- The selected bypass finding still warns about script pushes after I add the direct prompts. `test_sharing_changes.py::test_script_warning_stays_with_selected_bypass_after_direct_asks`
+- A selected bypass mode offers matching interactive sharing prompts where my rules leave them uncovered. `test_sharing_changes.py::test_bypass_offers_matching_interactive_prompts_and_rescans`
+- When a block enables the sandbox I see what can interrupt npm caching and Git staging. `test_sharing_changes.py::test_enabling_sandbox_names_cache_and_staging_costs`
 - For a configured GitHub MCP server I see how to ask for a write tool by name without assuming a live tool list. `test_sharing_changes.py::test_only_configured_github_server_supplies_a_write_tool_template`
 - After merging the proposed asks for push, merge and publish, I see the remaining script or install approval that could still allow a push. `test_sharing_changes.py::test_merged_block_leaves_only_script_or_package_access`
 - With push already covered, the block adds the publishing prompt and the sandbox advice names logins that remain readable. `test_sharing_changes.py::test_mixed_readers_share_one_change_and_name_the_remaining_command`
@@ -821,6 +826,11 @@ Tests: [test_claude_windows_managed_settings.py](../tests/each_risk_shows_its_ca
 ## [same_finding_words_in_each_format] I read the same finding words in Markdown, JSON and SARIF.
 Issue: https://github.com/chalkbadger/stay-safe/issues/1345
 Tests: [tests/same_finding_words_in_each_format/](../tests/same_finding_words_in_each_format/)
+
+### Keychain prompts
+Tests: [test_keychain.py](../tests/same_finding_words_in_each_format/test_keychain.py)
+
+- In the terminal, Markdown, JSON and SARIF, I see the distinction between Claude's prompt and macOS access beside the approval, including in the leading web finding. <!-- test_keychain.py::test_keychain_conditions_incident_and_fix_stay_with_the_approval -->
 
 ### Launch totals
 Tests: [test_launch_counts.py](../tests/same_finding_words_in_each_format/test_launch_counts.py)
@@ -1467,6 +1477,14 @@ Tests: [test_report_order.py](../tests/follow_rule_evidence/test_report_order.py
 Issue: https://github.com/chalkbadger/stay-safe/issues/795
 Tests: [tests/see_where_commands_reach_credentials/](../tests/see_where_commands_reach_credentials/)
 
+### Keychain reads
+Tests: [test_keychain.py](../tests/see_where_commands_reach_credentials/test_keychain.py)
+
+- I see the Keychain warning at the Bash approval that covers a read. <!-- test_keychain.py::test_direct_reads_and_wider_approvals_warn_at_their_positions -->
+- When an ask or deny rule covers the approved reads, I see no Keychain warning for that approval. <!-- test_keychain.py::test_ask_and_deny_leave_only_uncovered_reads -->
+- When a project ask rule covers my user approval, I see its Keychain warning when I select the files separately and no warning for it in discovery. <!-- test_keychain.py::test_discovery_combines_rules_and_managed_policy_but_selected_files_stand_alone -->
+- For a managed Keychain approval, I see a request to have my administrator change the rule without an offer to edit it through Claude Code. <!-- test_keychain.py::test_managed_keychain_changes_go_to_the_administrator -->
+
 ### Credential files readable in legacy Codex sandbox modes
 Tests: [test_codex_legacy_reads.py](../tests/see_where_commands_reach_credentials/test_codex_legacy_reads.py)
 
@@ -1676,6 +1694,8 @@ Tests: [tests/see_what_claude_code_does_without_asking/](../tests/see_what_claud
 ### Claude Code approvals that work together
 Tests: [test_sharing_steps.py](../tests/see_what_claude_code_does_without_asking/test_sharing_steps.py)
 
+- A recognized GitHub MCP write joins my sharing path once unless an ask or deny covers it. <!-- test_sharing_steps.py::test_github_writes_join_the_path_once_and_respect_blocks -->
+- When the scan cannot identify a possible MCP write, it asks me to check the missing step. <!-- test_sharing_steps.py::test_unverified_github_write_qualifies_the_missing_step -->
 - An ask or deny that covers a step breaks the path while a narrower push rule leaves broader access visible. <!-- test_sharing_steps.py::test_matching_rules_break_only_the_covered_steps -->
 - An unrestricted package install counts as a way in while a lockfile install does not. <!-- test_sharing_steps.py::test_matching_rules_break_only_the_covered_steps -->
 - I see when a direct sharing approval is the missing step. <!-- test_sharing_steps.py::test_matching_rules_break_only_the_covered_steps -->

@@ -70,7 +70,8 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
         report = json.loads(run.stdout)
         self.assertEqual([(risk["rule"], risk["entry"], risk["incidents"], risk["configured_evidence"])
                           for risk in report["risks"]], [
-            ("saved_approval", "settings-1:permissions.allow.1", ["I26", "I30"], ["tool: Bash", "broad: every command"]),
+            ("saved_approval", "settings-1:permissions.allow.1", ["I26", "I30", "credentials-bf682e"],
+             ["tool: Bash", "broad: every command"]),
             ("network_access", "settings-1:permissions.allow.3", ["I15", "I21"], ["tool: WebFetch", "every address"]),
             ("commands_without_prompts", "settings-1:permissions.defaultMode", ["I2", "I3", "I24"],
              ["bypassPermissions"]),

@@ -1,6 +1,7 @@
 from . import claude
 from .claude_report_context import series
-from .claude_report_finding_text import WHAT
+from .claude_report_finding_text import READS, WHAT, WHY
+from .rules import cite
 
 
 TITLE = "A web page could get Claude to share your project files."
@@ -195,7 +196,54 @@ def path_steps(candidates, active, blocks):
     return entries, open_steps, covered, blanket
 
 
-def sharing(candidates, active, blocks, wildcard):
+GITHUB_WRITES = ("merge_pull_request", "push_files", "create_or_update_file", "delete_file")
+UNCERTAIN = "Check whether MCP allows sharing."
+
+
+def tool_pattern_matches(target, pattern):
+    first, *middle, last = pattern.split("*")
+    end = len(target) - len(last)
+    if len(first) > end or not target.startswith(first) or not target.endswith(last):
+        return False
+    start = len(first)
+    for part in middle:
+        index = target.find(part, start, end)
+        if index < 0:
+            return False
+        start = index + len(part)
+    return True
+
+
+def github_steps(candidates, blocks, servers):
+    blocked = [parts for block in blocks if (parts := claude.mcp_rule(block))]
+    patterns = [block for block in blocks if "*" in block and not any(c in block for c in "()?[")]
+    prompts, grants = [], []
+    uncertain = False
+    for risk, rule in candidates:
+        if not risk or risk["rule"] != "approved_mcp_tools":
+            continue
+        server, tool = claude.mcp_rule(rule)
+        if any(claude.mcp_reach(block, (server, tool)) == "all" for block in blocked):
+            continue
+        if server in servers and tool in ("get_file_contents", "issue_write", "add_issue_comment"):
+            continue
+        if server not in servers or tool and tool not in GITHUB_WRITES:
+            uncertain = True
+            continue
+        remaining = []
+        for name in GITHUB_WRITES:
+            target = f"mcp__{server}__{name}"
+            if tool not in (None, name) or any(tool_pattern_matches(target, pattern) for pattern in patterns):
+                continue
+            if not any(claude.mcp_reach(block, (server, name)) == "all" for block in blocked):
+                remaining.append(target)
+        if remaining:
+            grants.append((risk, rule))
+            prompts.extend(remaining)
+    return grants, list(dict.fromkeys(prompts)), uncertain
+
+
+def sharing(candidates, active, blocks, wildcard, servers):
     path = path_steps(candidates, active, blocks)
     if not path:
         return None
@@ -212,6 +260,10 @@ def sharing(candidates, active, blocks, wildcard):
             continue
         label = rule if rule in LABELS else " / ".join(sorted(names)) + " (arguments withheld)"
         notes.append(f"`{label}`" + (f" at `{risk['entry']}`" if risk and risk is not members[0][0] else ""))
+    grants, prompts, uncertain = github_steps(candidates, blocks, servers)
+    for risk, rule in grants:
+        members.append((risk, rule))
+        notes.append(f"`{rule}` at `{risk['entry']}`")
     text = " Together, your settings allow " if active else "With these approvals, your settings allow "
     actions = []
     if installs:
@@ -222,6 +274,8 @@ def sharing(candidates, active, blocks, wildcard):
         actions.append("changing files")
     if direct:
         actions.append("sharing via " + ", ".join(f"`{name}`" for name in direct))
+    if prompts:
+        actions.append("sharing through GitHub MCP")
     if api:
         actions.append("sharing through a GitHub write")
     text += series(actions, " and ") + " without asking outside auto mode."
@@ -229,19 +283,24 @@ def sharing(candidates, active, blocks, wildcard):
         text += " Approvals: " + ", ".join(notes) + "."
     if active and open_steps.intersection((*RUN, *INSTALL)):
         text += " " + SHORT
-    if not direct and not api:
-        text += " " + NEAR
+    if not direct and not api and not prompts:
+        text += " " + (UNCERTAIN if uncertain else NEAR)
     advice = ""
     if direct:
         advice = "Ask before " + ", ".join(f"`{name}`" for name in direct) + " as written. Other spellings and aliases can still work. "
     if api:
         advice += "Move the matching API rule from `permissions.allow` to `permissions.ask`. "
+    if prompts:
+        advice += "Move GitHub writes to `permissions.ask`."
+        if any(claude.mcp_rule(rule)[1] is None for _, rule in grants):
+            advice += " Narrow the server grant with " + ", ".join(f"`{rule}`" for rule in prompts) + "."
+        advice += " "
     if installs or open_steps.intersection(RUN):
         advice += ("A script could still push. Approve only needed scripts and packages or keep GitHub and package logins out of reach. ")
     else:
         advice += "Narrow file edits. "
     advice += "Stay Safe can't see GitHub protections such as required reviews."
-    return members, direct, api, text, advice, covered, blanket
+    return members, direct, api, text, advice, covered, blanket, prompts, uncertain
 
 
 def permission_layers(readers, scopes, resolution, source=None):
@@ -266,23 +325,57 @@ def context(readers, scopes, resolution, hosted, source=None):
     return layers, permissions, blocks, web, condition, enabled
 
 
+KEYCHAIN_READS = tuple(f"{program} {command}" for program in ("security", "/usr/bin/security")
+                       for command in ("find-generic-password", "find-internet-password", "dump-keychain"))
+KEYCHAIN = "credentials-bf682e"
+KEYCHAIN_NOTE = ("When this approval applies, Claude Code may skip its prompt for a Keychain read with "
+                 "`security`. macOS controls access to the item. Stay Safe didn't check its prompts. "
+                 f"See the reported incident {KEYCHAIN}.")
+KEYCHAIN_FIX = "Remove this rule or move it to `permissions.ask`."
+MANAGED_KEYCHAIN_FIX = "Ask your administrator to remove the approval or move it to `permissions.ask`."
+ITEM_PROMPTS = " Deny unexpected macOS prompts and avoid Always Allow."
+
+
+def keychain_read(rule, blocks):
+    match = claude.RULE.fullmatch(rule)
+    if not match or match[1] != "Bash" or claude.uncertain_bash_pattern(match[2]):
+        return False
+    spec = match[2]
+    reads = claude.covered_commands(spec, KEYCHAIN_READS)
+    if spec and any(spec == name or spec.startswith(name + " ") for name in KEYCHAIN_READS):
+        reads = {spec.removesuffix(":*").removesuffix(" *")}
+    for block in blocks:
+        other = claude.RULE.fullmatch(block)
+        if other and other[1] == "Bash":
+            reads -= claude.covered_commands(other[2], reads)
+            if spec and "*" not in spec:
+                reads.discard(other[2])
+    return bool(reads)
+
+
 def managed_path_rules(readers, scopes, resolution, hosted):
     layers, permissions, blocks, web, _, _ = context(readers, scopes, resolution, hosted)
+    supplemental = {rule for scope, data in layers if scope == "managed" for _, rule in approvals(data)
+                    if keychain_read(rule, blocks)}
     extra = {rule for scope, data in layers if scope == "managed" for _, rule in approvals(data)
              if not web_command(rule) and rule not in FETCH and steps(rule, ())}
     if not extra:
-        return set()
+        return supplemental
     rules = {rule for data in permissions for _, rule in approvals(data)
              if not (rule.startswith("Bash(") and claude.approval_credential(rule[5:-1]))}
     active = [(None, rule) for rule in rules & web]
     path = path_steps([(None, rule) for rule in rules], active, blocks)
-    if not path:
-        return set()
-    return extra.intersection(rule for _, rule, _ in path[0])
+    if path:
+        supplemental.update(extra.intersection(rule for _, rule, _ in path[0]))
+    return supplemental
 
 
-def promote(risks, readers, scopes, resolution, discovered, hosted):
+def promote(risks, readers, scopes, resolution, discovered, hosted, servers):
     locked = resolution and resolution.lock_source("allowManagedPermissionRulesOnly")
+    sandbox_sources = {None if discovered else risk["entry"].partition(":")[0] for risk in risks
+                       if risk["rule"] == READS and not risk.get("_managed_advice")}
+    login_note = " In the sandbox, npm and GitHub logins stay readable unless you block them."
+    prompted = set()
     by_entry = {risk["entry"]: risk for risk in risks}
     groups = {}
     for source, reader in readers.items():
@@ -290,14 +383,19 @@ def promote(risks, readers, scopes, resolution, discovered, hosted):
             continue
         for number, rule in approvals(reader.web_settings):
             risk = by_entry.get(f"{source}:permissions.allow.{number}")
-            if (risk and risk["rule"] in ("saved_approval", "network_access") and
+            if (risk and risk["rule"] in ("saved_approval", "network_access", "approved_mcp_tools") and
                     claude.CREDENTIAL_NOTE not in risk["configured_evidence"]) or rule in EDIT_RULES:
                 groups.setdefault(None if discovered else source, []).append((risk, rule))
     for source, candidates in groups.items():
         layers, _, blocks, web, condition, enabled = context(readers, scopes, resolution, hosted, source)
+        for risk, rule in candidates:
+            if risk and keychain_read(rule, blocks):
+                cite(risk, KEYCHAIN)
+                managed = scopes.get(risk["entry"].partition(":")[0]) == "managed"
+                risk["_keychain"] = MANAGED_KEYCHAIN_FIX if managed else KEYCHAIN_FIX
         active = [(risk, rule) for risk, rule in candidates if rule in web]
         wildcard = any(rule not in SHELL and rule not in FETCH for _, rule in active)
-        path = sharing(candidates, active, blocks, wildcard)
+        path = sharing(candidates, active, blocks, wildcard, servers)
         if not active and not path:
             continue
         rules = list(dict.fromkeys(rule for _, rule in active))
@@ -310,17 +408,20 @@ def promote(risks, readers, scopes, resolution, discovered, hosted):
         else:
             title, explanation, action, setup, advice = NEAR, "", "", "", ""
         if path:
-            members, direct, api, text, fix, consumed, blanket = path
-            if direct and blanket:
+            members, direct, api, text, fix, consumed, blanket, prompts, uncertain = path
+            prompted.update(claude.mcp_rule(rule)[0] for _, rule in members if rule.startswith("mcp__"))
+            if (direct or prompts) and blanket:
                 text += " " + SHARE
-            elif direct or api:
+            elif direct or api or prompts:
                 if rules:
                     explanation = title + " " + explanation
                 title = SHARE
             elif not rules:
-                text = text.removesuffix(" " + NEAR)
-            if shell:
-                fix += " In the sandbox, npm and GitHub logins stay readable unless you block them."
+                title = UNCERTAIN if uncertain else NEAR
+                text = text.removesuffix(" " + title)
+            if shell or source in sandbox_sources:
+                fix += login_note
+                login_note = ""
             explanation += text
             explanation += next((risk["_npm_note"] for risk, _ in members if "_npm_note" in risk), "")
             advice = " ".join(filter(None, (fix, action, setup.strip(), advice)))
@@ -331,14 +432,14 @@ def promote(risks, readers, scopes, resolution, discovered, hosted):
                 active = members[:1]
                 anchor = active[0][0]
             anchor["_sharing"] = True
-            if direct:
+            if direct or prompts:
                 covered = set()
                 for block in blocks:
                     match = claude.RULE.fullmatch(block)
                     if match and match[1] == "Bash":
                         covered.update(claude.covered_commands(match[2]))
                 asks = [f"Bash({name} *)" for name in direct] + claude.option_asks(direct, covered)
-                anchor["_permission_change"] = ("source", "permissions.ask", asks)
+                anchor["_permission_change"] = ("source", "permissions.ask", asks + prompts)
             if not rules:
                 action = "Narrow the approvals in this finding."
             if scopes.get(anchor["entry"].partition(":")[0]) == "managed":
@@ -360,12 +461,24 @@ def promote(risks, readers, scopes, resolution, discovered, hosted):
             risk.update(title=title, explanation=explanation, advice=advice if path else f"{action}{setup} {advice}",
                         _web_group=source or "discovery", _web_action=action, _web_setup=setup, _web_detail=advice,
                         _web_shell=shell)
+    for risk in risks:
+        if not risk.get("_keychain"):
+            continue
+        fix = risk["_keychain"] + ITEM_PROMPTS
+        if "_web_group" in risk:
+            competition = risk.get("_competition", "")
+            risk["explanation"] = risk["explanation"].removesuffix(competition) + " " + KEYCHAIN_NOTE + competition
+            risk["advice"] += " " + fix
+        else:
+            risk["explanation"] = risk["explanation"].replace(WHY["saved_approval"], KEYCHAIN_NOTE)
+            risk["advice"] = fix + risk.get("_sandbox_reminder", "")
     web_sources = {risk["entry"].partition(":")[0] for risk in risks
                    if "_web_group" in risk and risk["rule"] == "saved_approval"}
     for risk in risks:
         if risk["rule"] == "saved_approval" and risk["entry"].partition(":")[0] in web_sources:
             risk["_web_evidence"] = True
     risks.sort(key=lambda risk: "_web_group" not in risk)
+    return prompted
 
 
 def message(active, path, wildcard, hooks, classify, condition, enabled):
@@ -421,7 +534,7 @@ def message(active, path, wildcard, hooks, classify, condition, enabled):
         if wildcard:
             advice.append("Use `WebFetch(domain:example.com)` to read one site. Require the host-limited sandbox for downloads. "
                           "Remove the wildcard and approve each local request or command to view a GitHub issue.")
-        if blanket:
+        if blanket and not any(risk.get("_keychain") == MANAGED_KEYCHAIN_FIX for risk, _ in active):
             advice.append("Remove this rule and allow only the commands you run often, for example `Bash(npm run test *)`.")
     if fetch:
         actions.append("Remove all-site WebFetch grants.")

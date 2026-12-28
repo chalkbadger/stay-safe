@@ -122,28 +122,34 @@ class FeaturePushes:
         return None
 
 
-def auto_mode_command_risks(entry, sources, competing_rules, feature_pushes, *, can_run_unsandboxed):
+def sharing_commands(entry, sources, competing_rules, feature_pushes):
     covered = set()
     for source in sources:
         covered.update(competing_rules.get(source, ((), (), ()))[2])
     choice = feature_pushes.check(entry, sources, covered)
+    commands = claude.AUTO_MODE_COMMANDS[PUSHES]
+    if choice is None:
+        commands = {claude.RELEASE_COMMAND: commands[claude.RELEASE_COMMAND]}
+    missing = tuple(command for command in commands if command not in covered)
+    extra = claude.option_asks([PUSH_COMMAND], covered) if choice is not None else []
+    if "npm publish" not in covered:
+        extra.append("Bash(npm publish *)")
+    extra.extend(claude.option_asks(["npm publish"], covered))
+    return covered, choice, missing, extra
+
+
+def auto_mode_command_risks(entry, sources, competing_rules, feature_pushes, *, can_run_unsandboxed):
+    covered, choice, sharing, extra = sharing_commands(entry, sources, competing_rules, feature_pushes)
     risks = []
     for rule, commands in claude.AUTO_MODE_COMMANDS.items():
-        if rule == PUSHES and choice is None:
-            commands = {claude.RELEASE_COMMAND: commands[claude.RELEASE_COMMAND]}
         if rule == PLUGIN_INSTALLS and not can_run_unsandboxed:
             continue
-        missing = tuple(command for command in commands if command not in covered)
+        missing = sharing if rule == PUSHES else tuple(command for command in commands if command not in covered)
         if rule == PLUGIN_INSTALLS and claude.PLUGIN_COMMAND_ALIAS not in covered:
             missing = tuple(commands)
-        if rule == PUSHES:
-            extra = claude.option_asks([PUSH_COMMAND], covered) if choice is not None else []
-            if "npm publish" not in covered:
-                extra.append("Bash(npm publish *)")
-            extra.extend(claude.option_asks(["npm publish"], covered))
-            if not missing and extra and not feature_pushes.managed_only:
-                feature_pushes.remaining_asks[entry.partition(":")[0]] = extra
         if not missing:
+            if rule == PUSHES and extra and not feature_pushes.managed_only:
+                feature_pushes.remaining_asks[entry.partition(":")[0]] = extra
             continue
         wildcard = "*" if rule == PLUGIN_INSTALLS else " *"
         edits = [f"Bash({command}{wildcard})" for command in missing]
@@ -887,6 +893,10 @@ def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, proje
             mode_risks = (auto_mode_command_risks(mode_anchor, sources, competing_rules, feature_pushes, can_run_unsandboxed=bool(state))
                           + peer_risks(mode_anchor, sources, entries, scopes, discovered_files)
                           + host_risks(mode_anchor, sources, entries, gaps, scopes, user_settings_location))
+        elif not discovered_files and not feature_pushes.managed_only and not bypass_turned_off(entries, sources):
+            _, _, missing, extra = sharing_commands(mode_anchor, sources, competing_rules, feature_pushes)
+            if missing or extra:
+                feature_pushes.remaining_asks[entry["source"]] = [f"Bash({name} *)" for name in missing] + extra
         explicit = global_modes.get(entry["source"])
         if explicit:
             global_mode = explicit["observations"][0]
