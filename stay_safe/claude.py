@@ -1408,7 +1408,7 @@ HOME_READS = ("~/.ssh/**", "~/.aws/**")
 
 def project_wildcards_work():
     try:
-        folder = Path.cwd()
+        folder = Path().absolute()
     except OSError:
         return False
     return folder != folder.parent and not any(char in str(folder) for char in "*?[")
