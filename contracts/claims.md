@@ -315,6 +315,7 @@ Tests: [test_saved_approvals.py](../tests/overview_lists_findings_first/test_sav
 
 - In the terminal, Markdown and saved page, I see broad program approvals before the narrower count in each selected file's summary. <!-- test_saved_approvals.py::test_each_file_links_to_one_group_with_all_rule_positions_and_separate_credentials -->
 - With many approvals, I see names only for recognized broad programs in the opening. <!-- test_saved_approvals.py::test_many_rules_add_counts_but_only_known_broad_program_names_to_the_opening -->
+- With 40 or 120 Bash approvals, the terminal, Markdown and saved page show the shared scope and advice once beside the individual edits. <!-- test_saved_approvals.py::test_many_bash_approvals_share_scope_and_advice_but_keep_their_edits -->
 - I see unclassified Bash patterns counted as unclear in the opening. <!-- test_saved_approvals.py::test_unclassified_patterns_do_not_count_as_narrower_commands -->
 - From the abilities and changes in Markdown and the saved page, I can reach every Bash approval's position in its file. <!-- test_saved_approvals.py::test_each_file_links_to_one_group_with_all_rule_positions_and_separate_credentials -->
 - I see each possible credential in a separate numbered finding. <!-- test_saved_approvals.py::test_each_file_links_to_one_group_with_all_rule_positions_and_separate_credentials -->

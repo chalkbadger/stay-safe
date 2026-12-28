@@ -14,6 +14,25 @@ def settings(*rules):
 
 
 class SavedApprovals(OverviewCase):
+    # Why: #1706
+    def test_many_bash_approvals_share_scope_and_advice_but_keep_their_edits(self):
+        scope = ("An allow rule can cover more than the command you remember. A rule for a program you use to "
+                 "download a file can cover uploads too. Sandbox restrictions still apply when the command runs sandboxed.")
+        advice = ("Keep this shortcut for commands you want Claude Code to run without asking. Remove it to withdraw "
+                  "this allowance. Your other rules can still allow matching commands.")
+        for count in (1, 40, 120):
+            positions = [str(i) for i in range(1, count + 1)]
+            path = self.config(settings(*(f"Bash(tool{i} run *)" for i in positions)), "settings.json")
+            report = claude_report.inspect([path])
+            for output in ("markdown", "plain", "html"):
+                with self.subTest(count=count, output=output):
+                    raw = render(report, output)
+                    text = unescape(re.sub("<[^>]+>", "", raw)) if output == "html" else raw.replace("`", "")
+                    self.assertEqual(re.findall(r"Matching Bash commands can skip prompts when allow rule (\d+) applies\.", text), positions)
+                    self.assertEqual(re.findall(r"settings-1:permissions.allow\.(\d+)", text), positions)
+                    self.assertEqual(re.findall(r"Show me rule (\d+) of permissions\.allow in <settings-1> and remove it", text), positions)
+                    self.assertEqual((text.count(scope), text.count(advice)), (1, 1))
+
     # Why: #1704
     def test_each_file_links_to_one_group_with_all_rule_positions_and_separate_credentials(self):
         first = self.config(settings("Bash(git status)", "Bash(curl:*)", "Bash(mysql -pprivatevalue)",
