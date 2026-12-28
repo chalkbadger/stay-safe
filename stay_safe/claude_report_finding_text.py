@@ -83,10 +83,10 @@ ENV_INSTRUCTION_WHY = ("Claude Code treats instruction files as context, not enf
                        "`Read(//**/.env)` in the settings it read. This applies when Claude Code loads this file.")
 EDIT_INSTRUCTION_WHY = (
     "Claude Code treats instruction files as context, not enforced rules. An `Edit` deny rule stops Claude's file "
-    "tools from editing the path. With the sandbox on, `sandbox.filesystem.denyWrite` stops sandboxed commands from "
-    "writing there. stay-safe counts `Edit`, `Edit(./file)`, `Edit(<folder>/**)`, `Edit(./<folder>/**)`, "
+    "tools from editing the folder. With the sandbox on, `sandbox.filesystem.denyWrite` stops sandboxed commands from "
+    "writing there. stay-safe counts only the deny rules `Edit`, `Edit(<folder>/**)`, `Edit(./<folder>/**)`, "
     "`Edit(**/<folder>/**)` and, in project settings, `Edit(/<folder>/**)`, and only `denyWrite` entries in the "
-    "project's `.claude/settings.json` that name the path or a folder that holds it, such as `./<folder>`. "
+    "project's `.claude/settings.json` that name the folder or a folder that holds it, such as `./<folder>`. "
     "Claude Code also adds `Edit` deny rule paths to `denyWrite`, but the docs don't say how a rule's pattern becomes "
     "a sandbox path, so stay-safe doesn't count that. This applies when Claude Code loads this file.")
 DELETE_INSTRUCTION_WHY = (

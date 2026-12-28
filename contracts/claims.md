@@ -2022,6 +2022,8 @@ Tests: [test_env_instructions.py](../tests/see_what_claude_code_does_without_ask
 ### Folder edit instructions in Claude Code instruction files
 Tests: [test_edit_instructions.py](../tests/see_what_claude_code_does_without_asking/test_edit_instructions.py)
 
+- My Markdown report adds at most 700 characters for the lint file alone or alongside the tests folder, with exact deny entries. <!-- test_edit_instructions.py::test_file_edit_markdown_fits_the_budget_and_keeps_exact_advice -->
+- For a long list or path I see a short JSON pointer in the readable reports and the paths in JSON and SARIF. <!-- test_edit_instructions.py::test_long_edit_lists_point_to_complete_json_and_keep_sarif_paths -->
 - I tell Claude to leave a file alone and see its exact `Edit` and `denyWrite` entries. <!-- test_edit_instructions.py::test_file_alone_has_exact_deny_advice -->
 - I name a folder and a file together and see both paths in Markdown, plain text, HTML, JSON and SARIF. <!-- test_edit_instructions.py::test_mixed_list_names_both_paths_in_every_format -->
 - I see the listed paths without the words `SwiftLint baseline` or `prose`. <!-- test_edit_instructions.py::test_prose_list_items_leave_only_explicit_paths -->

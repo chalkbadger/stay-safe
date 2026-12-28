@@ -576,12 +576,15 @@ def layered_instruction_risks(files, entries, competing_rules, sandbox, unread):
                 if result is None:
                     continue
                 result = (f"{instruction}{transition}found {result[0]}", result[1])
-            if key == "edit" and any(found.values()):
-                named = series([f"`{path}`" for path, visible in found.items() if visible])
-                result = (f"{result[0]} Paths: {named}.", result[1])
             rule = LAYERED_RULES[key]
             risk = {"rule": rule.id, "entry": f"{source}:{key}", "incidents": list(rule.incidents),
                     "explanation": result[0], "advice": result[1]}
+            if key == "edit" and any(found.values()):
+                risk["_edit_source"] = name
+                paths = [path for path, visible in found.items() if visible]
+                risk["_edit_paths"] = paths
+                risk["_edit_unread"] = bool(unread)
+                risk["explanation"] += " Paths: " + series([f"`{path}`" for path in paths]) + "."
             if key != "network":
                 risk["title"] = f"Claude may still {subject} despite your instruction."
             if key == "network" and not unread and sandbox["on"] and not sandbox["domains"]:
