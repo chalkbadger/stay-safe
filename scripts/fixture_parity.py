@@ -29,7 +29,7 @@ def section(text, heading):
 def markdown_report(text, windows):
     overview = section(text, "## What to change")
     finding = section(text, "### Claude Code finding 2")
-    setting = WINDOWS_SETTING if windows else SETTING
+    setting = ("In WSL2, use" if windows else "Use") + " the sandbox settings below in `~/.claude/settings.json`"
     detail = "*What to do:* " + DETAIL
     steps = [line for line in overview.splitlines() if line.startswith("2. ")]
     if (len(steps) != 1 or not steps[0].startswith("2. " + setting)
@@ -40,7 +40,7 @@ def markdown_report(text, windows):
             or finding.count(WINDOWS_SANDBOX) != int(windows)):
         raise FixtureMismatch("sandbox guidance differs")
     if windows:
-        text = text.replace(steps[0], steps[0].replace(WINDOWS_SETTING, SETTING, 1), 1)
+        text = text.replace(steps[0], steps[0].replace("In WSL2, use", "Use", 1), 1)
         text = text.replace(" " + WINDOWS_SANDBOX, "", 1)
     else:
         launcher_line = f"- {LAUNCHER_NOTE}\n"

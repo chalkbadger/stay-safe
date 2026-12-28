@@ -2,6 +2,7 @@ import json
 import subprocess
 import sys
 
+from tests.paste_support import check_sandbox
 from tests.support import ConfigCase, run_home, fixture_pythonpath, section, hang_guard
 
 WINDOWS = ("Claude Code's sandbox runs on macOS, Linux and WSL2, not on native Windows, where "
@@ -9,7 +10,7 @@ WINDOWS = ("Claude Code's sandbox runs on macOS, Linux and WSL2, not on native W
            "Claude Code in WSL2.")
 AS_PLATFORM = "import sys; import stay_safe.cli as cli; sys.platform = sys.argv.pop(1); sys.exit(cli.main())"
 OFF = {"sandbox": {"enabled": False}, "permissions": {"defaultMode": "default"}}
-SANDBOX_STEP = "`sandbox.enabled` and `sandbox.failIfUnavailable` to `true`"
+SANDBOX_STEP = "the sandbox settings below"
 SANDBOX_PARAGRAPH = ("the Bash sandbox off. If a command runs, this sandbox won't limit which files it can change. "
                      "To enable the Bash sandbox, set `sandbox.enabled` to `true`.")
 
@@ -106,10 +107,11 @@ class SandboxSummary(ConfigCase):
                 run = self.run_scan(json.dumps({"permissions": {"defaultMode": mode}}), None, "--format", "markdown")
                 self.assertEqual(run.returncode, status, run.stderr)
                 opening = self.opening(run)
-                self.assertIn(f"{SANDBOX_STEP} and `sandbox.allowUnsandboxedCommands` to `false` "
+                self.assertIn(f"{SANDBOX_STEP} "
                               "in `~/.claude/settings.json`", section(run.stdout, "What to change"))
+                check_sandbox(self, opening)
                 self.assertEqual(opening.count(SANDBOX_STEP), 1)
-                self.assertEqual(opening.count("`sandbox.enabled`"), 1)
+                self.assertEqual(opening.count('"enabled":true'), 1)
                 self.assertNotIn("leave " + SANDBOX_PARAGRAPH, opening)
 
     # Why: #1282, #1317
@@ -117,9 +119,10 @@ class SandboxSummary(ConfigCase):
         run = self.run_scan('{"permissions":{"defaultMode":"auto"},"sandbox":{"enabled":true}}',
                             '{"sandbox":{"enabled":false}}',
                             "--format", "markdown")
-        self.assertIn(f"{SANDBOX_STEP} and `sandbox.allowUnsandboxedCommands` to `false` "
+        self.assertIn(f"{SANDBOX_STEP} "
                       "in `.claude/settings.json`", section(run.stdout, "What to change"))
-        self.assertEqual(self.opening(run).count("`sandbox.enabled`"), 1)
+        check_sandbox(self, run.stdout)
+        self.assertEqual(self.opening(run).count('"enabled":true'), 1)
 
     # Why: #1328
     def test_explicit_sandbox_off_keeps_the_short_sentence_with_a_sandbox_step(self):
@@ -162,8 +165,9 @@ class SandboxSummary(ConfigCase):
                 context = section(run.stdout, "What Claude can do without asking you").split("\n\n", 1)[0]
                 changes = section(run.stdout, "What to change")
                 sandbox_steps = [line for line in changes.splitlines() if SANDBOX_STEP in line]
+                check_sandbox(self, changes)
                 self.assertEqual(len(sandbox_steps), 1, changes)
-                self.assertIn("`sandbox.allowUnsandboxedCommands` to `false` in `.claude/settings.json`,", sandbox_steps[0])
+                self.assertIn("in `.claude/settings.json`.", sandbox_steps[0])
                 self.assertIn("The Bash sandbox is off in `~/.claude/settings.json` and `.claude/settings.json`.", context)
                 self.assertEqual(context.count("The Bash sandbox is off"), 1, context)
 
@@ -174,7 +178,7 @@ class SandboxSummary(ConfigCase):
         run = self.run_scan(None, None, "--config", str(auto), "--config", str(quiet), "--format", "markdown")
         opening = self.opening(run)
         changes = section(run.stdout, "What to change")
-        self.assertRegex(changes, r"`sandbox\.enabled` and [^\n]+ in `<settings-1>`")
+        self.assertRegex(changes, r"the sandbox settings below in `<settings-1>`")
         self.assertNotIn("in `<settings-2>`", changes.split("\n\n", 1)[0])
         self.assertNotIn("`settings-1` leaves " + SANDBOX_PARAGRAPH, opening)
         self.assertIn("`settings-2` leaves " + SANDBOX_PARAGRAPH, opening)
@@ -182,8 +186,9 @@ class SandboxSummary(ConfigCase):
     # Why: #792, #1317
     def test_project_sandbox_reports_off_without_user_settings(self):
         run = self.run_scan(None, '{"sandbox":{"enabled":false}}')
-        self.assertIn(f"{SANDBOX_STEP} and `sandbox.allowUnsandboxedCommands` to `false` "
+        self.assertIn(f"{SANDBOX_STEP} "
                       "in `.claude/settings.json`", self.opening(run))
+        check_sandbox(self, run.stdout)
         self.assertNotIn(SANDBOX_PARAGRAPH, self.opening(run))
 
     # Why: #588
@@ -209,7 +214,7 @@ class SandboxSummary(ConfigCase):
                 omitted = self.config(json.dumps({"permissions": permissions}), "third.json")
                 run = self.run_scan(None, None, "--config", str(on), "--config", str(off), "--config", str(omitted))
                 opening = self.opening(run)
-                self.assertEqual("in `<settings-2>`, and use rules" in opening, has_step)
+                self.assertEqual("in `<settings-2>`, and add `Read(~/.ssh/**)` and `Read(~/.aws/**)`" in opening, has_step)
                 self.assertEqual("`settings-2` leaves " + SANDBOX_PARAGRAPH in opening, not has_step)
                 self.assertNotIn("`settings-1` leaves", opening)
                 self.assertNotIn("`settings-3` leaves", opening)
@@ -230,7 +235,7 @@ class SandboxSummary(ConfigCase):
         run = self.on("win32", {"sandbox": {"enabled": False}})
         self.assertIn("`unsandboxed_reads`", run.stdout)
         opening = self.opening(run)
-        self.assertIn("In WSL2, set " + SANDBOX_STEP, opening)
+        self.assertIn("In WSL2, use " + SANDBOX_STEP, opening)
         self.assertNotIn("leaves " + SANDBOX_PARAGRAPH, opening)
         self.assertNotIn(WINDOWS, opening)
         self.assertEqual(run.stdout.count(WINDOWS), 1, run.stdout)

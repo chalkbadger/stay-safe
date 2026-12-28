@@ -147,7 +147,7 @@ with patch.object(sys.stdout, "isatty", return_value=True):
         self.git(self.repo, "init", "-q")
         local = self.repo / ".claude" / "settings.local.json"
         git_marker = self.repo / ".git"
-        sandbox = "`sandbox.enabled` and `sandbox.failIfUnavailable` to `true`"
+        sandbox = "the sandbox settings below"
         mode = "If you want to choose a mode in this file, set `permissions.defaultMode`"
         for case, gap in (
             ("working repo without a local copy", ""),

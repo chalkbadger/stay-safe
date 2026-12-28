@@ -1,6 +1,7 @@
 import json
 import re
 
+from tests.paste_support import check_sandbox
 from tests.overview_lists_findings_first.test_overview import Targets
 from tests.support import (REPORT, ROOT, ConfigCase, auto_mode_scope, closing_line, copy_checkout, run_checkout, run_home,
                            section, without_rule_links)
@@ -206,7 +207,8 @@ class ClaudeOpeningTests(ConfigCase):
         self.assertIn("`~/.claude/settings.json` selects auto mode", opening)
         self.assertNotIn("leave the Bash sandbox off", opening)
         self.assertNotIn(SANDBOX, opening)
-        self.assertIn("`sandbox.enabled` and `sandbox.failIfUnavailable` to `true`", opening)
+        self.assertIn("the sandbox settings below", opening)
+        check_sandbox(self, opening)
         self.assertNotIn("To enable the Bash sandbox, set `sandbox.enabled` to `true`.", opening)
 
     # Why: #1249, #1287

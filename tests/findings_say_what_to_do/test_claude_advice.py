@@ -3,6 +3,7 @@ import re
 import subprocess
 import sys
 
+from tests.paste_support import check_sandbox
 from tests.support import approval_details, fixture_pythonpath, without_bold, hang_guard
 from tests.support import ConfigCase, agent_home, items, run_home, section, with_claude_finding_titles
 from tests.split_parts_support import CLAUDE_ADVICE_SETTINGS as SETTINGS
@@ -64,10 +65,10 @@ class ClaudeAdviceTests(ConfigCase):
         changes = section(run.stdout, "What to change")
         self.assertIn("1. Turn on the sandbox and list only the sites commands need. In user settings set "
                       "`sandbox.network.strictAllowlist` to `true`. Limit `sandbox.network.allowedDomains`. Clear `sandbox.excludedCommands`. "
-                      "Set `sandbox.enabled` and `sandbox.failIfUnavailable` to `true` and "
-                      "`sandbox.allowUnsandboxedCommands` to `false` in `~/.claude/settings.json`, and use "
-                      "rules such as `Read(~/.aws/**)` in `permissions.deny`.", changes)
-        self.assertIn("3. Add `Edit(~/.claude/CLAUDE.md)` to `permissions.ask` in `~/.claude/settings.json`.", changes)
+                      "Use the sandbox settings below in `~/.claude/settings.json`.", changes)
+        self.assertEqual(check_sandbox(self, changes)["permissions"]["deny"], ["Read(~/.ssh/**)", "Read(~/.aws/**)"])
+        self.assertEqual(check_sandbox(self, changes)["permissions"]["ask"], ["Edit(~/.claude/CLAUDE.md)"])
+        self.assertIn("3. Add the ask rules below to `permissions.ask` in `~/.claude/settings.json`.", changes)
         steps = [[p for p in item.split("\n\n")
                   if p.startswith(("*What to do:*", "*Change it:*", "*Check:*", "[What to change step "))]
                  for block in found for item in approval_details(block)]

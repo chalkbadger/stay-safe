@@ -55,7 +55,7 @@ from .claude_report_hooks import (
 )
 from .claude_report_opening import (
     approval_summary, change_location, changes_markdown, finding_target, group_approvals, GROUP_LABELS, grouped_changes,
-    individual_change, NOTE, SharedConditions,
+    individual_change, NOTE, paste_lines, SettingsProposal, SharedConditions,
 )
 from .claude_report_permissions import (
     FeaturePushes, auto_mode_risks, bash_allowance_reminder, confirmation_mode, database_instruction_risks, env_instruction_risks,
@@ -946,9 +946,6 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     summary_snapshots = known_sandbox_snapshots(discovered_files, sources_read, by_id, gaps, project_unread=False)
     sandbox_off = sandbox_off_sources(summary_snapshots, bool(discovered_files), by_id, gaps, sources_read)
     sandbox_off = [item for item in sandbox_off if item[1] not in settings_that_may_not_load]
-    sandbox_reads = sandbox_read_blocks(summary_snapshots, bool(discovered_files), by_id, gaps,
-                                        "project" in source_scopes.values() and project_place(),
-                                        settings_that_may_not_load=settings_that_may_not_load)
     if mcp_files:
         discovered_files.update(mcp_labels)
         sources_read.extend(mcp_read)
@@ -1104,6 +1101,11 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     from .claude_web import promote
     promote(risks, permission_readers, source_scopes, resolution, discovered, hosted or cloud)
     changes = grouped_changes(risks, source_scopes, sandbox_edit_source)
+    proposal = SettingsProposal(changes, permission_readers, source_scopes, settings_that_may_not_load,
+                                feature_pushes.managed_only, resolution and resolution.uncertain)
+    sandbox_reads = sandbox_read_blocks(summary_snapshots, discovered, by_id, gaps, proposal,
+                                        "project" in source_scopes.values() and project_place(),
+                                        settings_that_may_not_load=settings_that_may_not_load)
     shared_project_approval = sum(from_mcp_file(risk["entry"]) and MCP_AFTER_TRUST in risk["explanation"]
                                   for risk in risks) > 1
     for risk in risks:
@@ -1306,6 +1308,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
                   f"To enable the Bash sandbox, set `sandbox.enabled` to `true`.{note}", ""]
     for sentence in report.get("_sandbox_reads", []):
         lines += [sentence, ""]
+    lines.extend(paste_lines(report["grouped_changes"], files, report["provenance"]["source_revision"]))
     if sources:
         names = series(list(dict.fromkeys(f"`{files.get(s) or s}`" for s in sources)), " and ")
         lines += [f"stay-safe read your Claude Code settings in {names} without starting Claude Code.", ""]
@@ -1341,9 +1344,10 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
                        if shared_guidance and risk["rule"] == PROJECT_LAUNCH.id and not risk.get("_scheduled_launch")}
     shared = shared_guidance and shares_numbered_launch_guidance(risks)
     shared_fixes = shared_launches if len(shared_launches) > 1 else set()
+    proposal_lines = "paste" in report["grouped_changes"] or "manual" in report["grouped_changes"]
     change_lines, change_references = (
         changes_markdown(report, risks, files, conditions, compact_launches, shared_fixes, separate)
-        if risks else ([], {}))
+        if risks or proposal_lines else ([], {}))
     sandbox_edit_source = report.get("_sandbox_edit_source")
     sandbox_edit_path = change_location(sandbox_edit_source, files) if sandbox_edit_source else None
     claude_launches = [number for number, risk in enumerate(risks, 1)
@@ -1519,7 +1523,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
         overview.append(f"{number}. [{labels[number - 1]}](#{finding_target(number)}){label}{status}{suffix}")
     if risks:
         overview.append("")
-        if separate and all(risk["rule"] == PROJECT_LAUNCH.id for risk in risks):
+        if separate and not proposal_lines and all(risk["rule"] == PROJECT_LAUNCH.id for risk in risks):
             if shared_fixes:
                 overview[0] = "**Launches**"
             else:
@@ -1535,6 +1539,8 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
                                                                 uncertain_sandbox_findings=uncertain_sandbox_findings),
                                             *overview,
                                             *change_lines]
+    elif change_lines:
+        lines[after_counts:after_counts] = change_lines
     if flags:
         lines[after_counts:after_counts] = [f"## This session's start-up flags ({len(flags)})", "", *session]
     if not_checked:
