@@ -15,6 +15,24 @@ def settings(*rules):
 
 class SavedApprovals(OverviewCase):
     # Why: #1706
+    def test_one_shortcut_after_a_bash_web_finding_keeps_its_short_scope(self):
+        for web in (["Bash(curl *)"], ["Bash(wget *)"], ["Bash(curl *)", "Bash(wget *)"]):
+            for count in (1, 2, 40, 120):
+                rules = [f"Bash(tool{i} run *)" for i in range(1, count + 1)]
+                path = self.config(settings(*web, *rules), "settings.json")
+                report = claude_report.inspect([path])
+                for output in ("markdown", "plain", "html"):
+                    with self.subTest(web=web, count=count, output=output):
+                        raw = render(report, output)
+                        text = unescape(re.sub("<[^>]+>", "", raw)) if output == "html" else raw.replace("**", "")
+                        first = f"Matching Bash commands can skip prompts when allow rule {len(web) + 1} applies."
+                        scope = "Check its scope." if count == 1 else "An allow rule can cover more than the command you remember."
+                        self.assertIn(f"{first} {scope}", text)
+                        self.assertEqual(text.count("Check its scope."), int(count == 1))
+                        self.assertEqual(text.count("An allow rule can cover more"), int(count > 1))
+                        self.assertEqual(text.count("Keep this shortcut for commands"), 1)
+
+    # Why: #1706
     def test_many_bash_approvals_share_scope_and_advice_but_keep_their_edits(self):
         scope = ("An allow rule can cover more than the command you remember. A rule for a program you use to "
                  "download a file can cover uploads too. Sandbox restrictions still apply when the command runs sandboxed.")
