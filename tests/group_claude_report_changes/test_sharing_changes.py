@@ -194,7 +194,7 @@ class SharingPath(SharingCase):
         self.assertNotIn("Bash(gh pr merge *)", discovered)
         block = paste_settings(before)
         self.assertCountEqual(block["permissions"]["ask"], GITHUB[2:])
-        merge(data, block)
+        merge(data, {"permissions": {"ask": block["permissions"]["ask"]}})
         self.assertNotIn("Bash(gh pr merge *)", render(self.scan(data)).split("## Configuration")[0])
         self.assertIn("Claude can skip permission prompts.", render(self.scan(data)))
         disabled = settings(defaultMode=mode, disableBypassPermissionsMode="disable")
@@ -223,7 +223,7 @@ class SharingPath(SharingCase):
         note = "While bypass is on, scripts could still push if network access permits."
         data = settings(defaultMode="bypassPermissions")
         before = self.scan(data)
-        merge(data, paste_settings(render(before)))
+        merge(data, {"permissions": {"ask": paste_settings(render(before))["permissions"]["ask"]}})
         for report in (before, self.scan(data)):
             text = render(report)
             self.assertEqual(text.count(note), 1)

@@ -403,7 +403,9 @@ class Paste(ConfigCase):
         self.assertNotEqual(*copies)
         self.assertEqual(copies[0].read_text(encoding="utf-8"), json.dumps(AUTO))
         path.write_text("third", encoding="utf-8")
-        self.assertEqual(shell(restore_command(copies[1])).returncode, 0)
+        restored = shell(restore_command(copies[1]))
+        self.assertEqual(restored.returncode, 0, restored.stderr)
+        self.assertEqual(restored.stdout, "Restored.\n")
         self.assertEqual(path.read_text(encoding="utf-8"), "second")
         for script, args in ((backup, [self.root / "missing/private"]), (restore_command(self.root / "missing.abcdef"), [])):
             result = shell(script, *args)
@@ -420,3 +422,117 @@ class Paste(ConfigCase):
         self.assertIn(command, plain_markdown(text).splitlines())
         self.assertNotIn("`sh", plain_markdown(text))
         self.assertIn(f"<pre><code>{command}</code></pre>", page(None, text=text))
+
+    # Why: #1718
+    def test_startup_and_merge_instructions_before_paste(self):
+        report = inspect([self.config(json.dumps(AUTO))])
+        for text in (render(report), render(report, "plain"), unescape(render(report, "html"))):
+            prefix = text.split('"failIfUnavailable":true')[0]
+            for term in ("Claude Code won't start", "Linux", "WSL2", "bubblewrap", "socat", "Ubuntu", "AppArmor",
+                         "native Windows", "omit", "code.claude.com/docs/en/sandboxing"):
+                self.assertIn(term, prefix[-550:])
+            for term in ("Merge objects", "append missing", "replace shown values", "keep the rest",
+                         "other steps manually", "out of Git", "delete", "replace", "printed path"):
+                self.assertIn(term, text)
+        self.assertNotIn("bubblewrap", render(inspect([self.config(json.dumps({**AUTO, "sandbox": SANDBOX}))])))
+
+    # Why: #1718
+    def test_direct_asks_leave_saved_approvals_to_remove(self):
+        for grant in ("WebFetch", "Bash(*)"):
+            with self.subTest(grant=grant):
+                data = {"permissions": {"allow": [grant, "Bash(npm install *)", "Bash(python3 *)", GITHUB[0]]}}
+                path = self.config(json.dumps(data))
+                before = render(inspect([path]))
+                step = next(line for line in section(before, "What to change").splitlines() if "ask rules below" in line)
+                self.assertIn("#claude-code-finding-1", step)
+                self.assertNotIn("Covers", step)
+                self.assertIn("prompt", step)
+                self.assertIn("Remove", step)
+                if grant == "WebFetch":
+                    self.assertIn("WebFetch", step)
+                edits = self.block(before)
+                self.assertIn(GITHUB[0], edits["permissions"]["ask"])
+                merge(data, edits)
+                path.write_text(json.dumps(data), encoding="utf-8")
+                after = render(inspect([path]))
+                self.assertIn("could still push", after)
+                self.assertNotIn("auto_mode_pushes", after)
+
+    # Why: #1718
+    def test_whole_paste_replaces_bypass_only_in_target(self):
+        bypass = {"permissions": {"defaultMode": "bypassPermissions"}}
+        path = self.config(json.dumps(bypass), "private.json")
+        first = self.config(json.dumps(AUTO), "other.json")
+        mixed = render(inspect([first, path]))
+        self.assertIn("Merge into `<settings-1>`", mixed)
+        self.assertNotIn("defaultMode", self.block(mixed)["permissions"])
+        self.assertIn("Leave bypass mode", mixed)
+        report = inspect([path])
+        edits = self.block(render(report))
+        self.assertEqual(edits["permissions"].get("defaultMode"), "default")
+        self.assertEqual(json.loads(render(report, "json"))["grouped_changes"]["paste"]["settings"], edits)
+        merge(bypass, edits)
+        path.write_text(json.dumps(bypass), encoding="utf-8")
+        self.assertNotIn("commands_without_prompts", render(inspect([path])))
+
+    # Why: #1718
+    def test_restore_rejects_non_backup_and_missing_destination(self):
+        path = self.config(json.dumps(AUTO), "Sam's file.json")
+        restore = self.restore_line(render(inspect([path])))
+        if sys.platform == "win32":
+            return
+        protected = self.config("protected", "Sam's file")
+        for name in ("PASTE_BACKUP_PATH", str(path), str(path) + ".12345", str(path) + ".1234567",
+                     str(path) + ".a-b123", str(self.root / "absent.json.abc123")):
+            with self.subTest(name=name):
+                candidate = self.root / name
+                if candidate != path:
+                    candidate.write_text("trap", encoding="utf-8")
+                def inventory():
+                    return {p: (p.read_bytes(), p.stat().st_mtime_ns) for p in self.root.rglob("*") if p.is_file()}
+                before = inventory()
+                command = restore.replace("PASTE_BACKUP_PATH", name.replace("'", r"'\''"))
+                result = subprocess.run(["sh", "-c", command], cwd=self.root, stdin=subprocess.DEVNULL,
+                                        capture_output=True, text=True, timeout=10)
+                self.assertEqual(inventory(), before)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertTrue(result.stderr.strip())
+                self.assertFalse(result.stdout)
+        self.assertEqual(protected.read_text(encoding="utf-8"), "protected")
+
+    # Why: #1718
+    def test_backup_merge_rescan_and_undo_selected_settings(self):
+        for permissions, cleared in (({"defaultMode": "auto"}, "auto_mode_pushes"),
+                                     ({"defaultMode": "bypassPermissions"}, "commands_without_prompts"),
+                                     ({"allow": ["WebFetch", "Bash(npm install *)", "Bash(python3 *)", GITHUB[0]]},
+                                      "auto_mode_pushes")):
+            with self.subTest(rule=cleared):
+                data = {"permissions": permissions, "language": "English"}
+                original = json.dumps(data)
+                path = self.config(original, "Sam's private settings.json")
+                text = render(inspect([path]))
+                self.assertEqual(path.read_text(encoding="utf-8"), original)
+                self.assertNotIn(path.name, text)
+                self.assertIn(cleared, text)
+                backup, restore = re.findall(r"```sh\n(.*?)\n```", section(text, "What to change"), re.S)
+                if sys.platform != "win32":
+                    result = subprocess.run(["sh", "-c", backup], input=f"{path}\n", capture_output=True,
+                                            text=True, timeout=10)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    copy = Path(result.stdout.rstrip("\n"))
+                    self.assertTrue(copy.is_absolute())
+                    self.assertEqual(copy.read_text(encoding="utf-8"), original)
+                merge(data, self.block(text))
+                self.assertEqual(data["language"], "English")
+                path.write_text(json.dumps(data), encoding="utf-8")
+                after = render(inspect([path]))
+                self.assertNotIn(cleared, after)
+                if "allow" in permissions:
+                    self.assertIn("Remove all-site WebFetch grants", after)
+                if sys.platform != "win32":
+                    command = restore.replace("PASTE_BACKUP_PATH", str(copy).replace("'", r"'\''"))
+                    result = subprocess.run(["sh", "-c", command], cwd=self.root, stdin=subprocess.DEVNULL,
+                                            capture_output=True, text=True, timeout=10)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(path.read_text(encoding="utf-8"), original)
+                    self.assertIn(cleared, render(inspect([path])))
