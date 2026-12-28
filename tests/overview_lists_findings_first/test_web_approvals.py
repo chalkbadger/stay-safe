@@ -337,7 +337,8 @@ class WebApprovals(OverviewCase):
                     text = render(report, fmt)
                     self.assertNotIn("hiddenhost", text)
                     for part in (title, "additional arguments", "WebFetch(domain:example.com)",
-                                 "local request", "view a GitHub issue", "allowedDomains"):
+                                 "local request", "view a GitHub issue", "allowedDomains",
+                                 "Require the host-limited sandbox for downloads."):
                         self.assertIn(part, text)
                 self.assertIn(title, render_all([(self.report(QUIET), {}), (report, {})]).split("# Codex configuration")[0])
         for spec in ("curl -s http://localhost/health", "gh api repos/demo/issues", "curlish*", "gh apis*"):
@@ -359,3 +360,14 @@ class WebApprovals(OverviewCase):
         for exclusion, open_path in (("curl -s *", True), ("curl*", True), ("curl -v *", False)):
             sandbox = dict(LOCK, excludedCommands=[exclusion])
             self.assertEqual(TITLE in render(self.scan(dict(user, sandbox=sandbox))), open_path)
+        narrower = dict(LOCK, excludedCommands=["curl -s *"])
+        self.assertIn(TITLE, render(self.scan(dict(settings("Bash(curl*)"), sandbox=narrower))))
+
+    # Why: #1726
+    def test_existing_broad_rules_keep_their_advice_and_api_sharing(self):
+        for spec in ("curl *", "wget:*", "gh *", "gh api:*"):
+            text = render(self.scan(settings(f"Bash({spec})", "Bash(python3:*)")))
+            self.assertNotIn("additional arguments", text)
+            self.assertNotIn("Require the host-limited sandbox for downloads.", text)
+            self.assertNotIn("Check each listed rule", text)
+            self.assertEqual("sharing through a GitHub write" in text, spec == "gh api:*")
