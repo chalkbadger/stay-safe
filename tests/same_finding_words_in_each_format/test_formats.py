@@ -220,6 +220,13 @@ class FormatTests(ConfigCase):
                     sentence = f"Add {rules} to permissions.ask so {outcome}"
                     self.assertIn(sentence, set(finding_sentences(sarif_risks[key])))
                     shared_edits.add(sentence)
+                    if key[0] == "auto_mode_pushes":
+                        extra = ["Bash(git -* push)", "Bash(git -* push *)", "Bash(npm publish *)",
+                                 "Bash(npm -* publish)", "Bash(npm -* publish *)"]
+                        for ask in extra:
+                            self.assertEqual(asks.count(ask), 1)
+                            self.assertNotIn(ask, block.replace("`", ""))
+                        shared_edits.add("Also add " + ", ".join(extra[:-1]) + " and " + extra[-1] + " to permissions.ask.")
                 if key[0] == "project_checks_off_launch":
                     location = {"project-package.json:launch-1": "Script 1 in `package.json`",
                                 "project-package.json:launch-3": "Script 2 in `package.json`"}[key[1]]

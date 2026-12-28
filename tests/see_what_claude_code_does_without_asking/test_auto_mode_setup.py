@@ -4,6 +4,7 @@ import shutil
 from stay_safe.claude_report import inspect
 from stay_safe.report import render
 from tests.paste_support import paste_settings
+from tests.sharing_support import GIT_OPTIONS, PUBLISH
 from tests.support import ConfigCase, agent_home, run_home, section, without_rule_links
 
 DRAFT = {"autoMode": {
@@ -15,7 +16,8 @@ DRAFT = {"autoMode": {
     "allow": ["Running secret-allow-command is allowed"],
 }}
 FIXED = {
-    "permissions": {"ask": ["Bash(git push *)", "Bash(gh pr create *)", "Bash(gh pr merge *)", "Bash(gh release create *)"]},
+    "permissions": {"ask": ["Bash(git push *)", "Bash(gh pr create *)", "Bash(gh pr merge *)", "Bash(gh release create *)",
+                            *GIT_OPTIONS, *PUBLISH]},
     "autoMode": {
         "environment": ["$defaults", "Key internal services: secret-ci.example.com"],
         "allow": ["$defaults", "Running secret-allow-command is allowed"],

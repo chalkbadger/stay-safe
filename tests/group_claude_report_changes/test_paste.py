@@ -9,11 +9,12 @@ from unittest.mock import patch
 from stay_safe import claude
 from stay_safe.claude_report import inspect
 from stay_safe.report import render, plain_markdown, page
+from tests.sharing_support import GIT_OPTIONS, PUBLISH
 from tests.support import ConfigCase, ROOT, agent_home, run_home, section
 
 AUTO = {"permissions": {"defaultMode": "auto"}}
 SANDBOX = {"enabled": True, "failIfUnavailable": True, "allowUnsandboxedCommands": False}
-GITHUB = ["Bash(git push *)", "Bash(gh pr create *)", "Bash(gh pr merge *)", "Bash(gh release create *)"]
+GITHUB = ["Bash(git push *)", "Bash(gh pr create *)", "Bash(gh pr merge *)", "Bash(gh release create *)", *GIT_OPTIONS, *PUBLISH]
 OTHER = ["Bash(rm *)", "Bash(claude plugin*)"]
 EDIT = "Edit(~/.claude/CLAUDE.md)"
 HOME_ENV = {"denyRead": ["~/**/.env"]}
@@ -234,7 +235,7 @@ class Paste(ConfigCase):
         path = self.config(json.dumps(data), "private-one.json")
         text = render(inspect([path, self.config(json.dumps(AUTO))]))
         edits = self.block(text)
-        self.assertEqual(edits["permissions"], {"ask": [GITHUB[1], GITHUB[3]] + OTHER, "deny": [SSH]})
+        self.assertEqual(edits["permissions"], {"ask": [GITHUB[1], GITHUB[3], *PUBLISH] + OTHER, "deny": [SSH]})
         self.assertNotIn("failIfUnavailable", edits.get("sandbox", {}))
         area = section(text, "What to change")
         self.assertIn("Merge into `<settings-1>`", area)
@@ -243,7 +244,7 @@ class Paste(ConfigCase):
         self.assertIn("open", area)
         self.assertIn("publish", area)
         merge(data, edits)
-        self.assertEqual(data["permissions"]["ask"], ["Bash(git:*)", "Bash(gh pr merge:*)", GITHUB[1], GITHUB[3]] + OTHER)
+        self.assertEqual(data["permissions"]["ask"], ["Bash(git:*)", "Bash(gh pr merge:*)", GITHUB[1], GITHUB[3], *PUBLISH] + OTHER)
         conflict = {"permissions": {"defaultMode": "auto", "ask": {}, "deny": 1}, "sandbox": []}
         manual = render(inspect([self.config(json.dumps(conflict))]))
         self.assertNotIn("```json", manual)

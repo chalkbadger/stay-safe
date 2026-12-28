@@ -325,8 +325,15 @@ def promote(risks, readers, scopes, resolution, discovered, hosted):
             else:
                 active = members[:1]
                 anchor = active[0][0]
+            anchor["_sharing"] = True
             if direct:
-                anchor["_permission_change"] = ("source", "permissions.ask", [f"Bash({name} *)" for name in direct])
+                covered = set()
+                for block in blocks:
+                    match = claude.RULE.fullmatch(block)
+                    if match and match[1] == "Bash":
+                        covered.update(claude.covered_commands(match[2]))
+                asks = [f"Bash({name} *)" for name in direct] + claude.option_asks(direct, covered)
+                anchor["_permission_change"] = ("source", "permissions.ask", asks)
             if not rules:
                 action = "Narrow the approvals in this finding."
             if scopes.get(anchor["entry"].partition(":")[0]) == "managed":

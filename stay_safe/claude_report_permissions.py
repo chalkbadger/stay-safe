@@ -82,6 +82,7 @@ class FeaturePushes:
         self.managed_only = managed_only
         self.notes = []
         self.push_finding = None
+        self.remaining_asks = {}
 
     def add_branch_check(self, revision):
         path = "docs/rules.md#check-github-branch-rules"
@@ -135,6 +136,13 @@ def auto_mode_command_risks(entry, sources, competing_rules, feature_pushes, *, 
         missing = tuple(command for command in commands if command not in covered)
         if rule == PLUGIN_INSTALLS and claude.PLUGIN_COMMAND_ALIAS not in covered:
             missing = tuple(commands)
+        if rule == PUSHES:
+            extra = claude.option_asks([PUSH_COMMAND], covered) if choice is not None else []
+            if "npm publish" not in covered:
+                extra.append("Bash(npm publish *)")
+            extra.extend(claude.option_asks(["npm publish"], covered))
+            if not missing and extra and not feature_pushes.managed_only:
+                feature_pushes.remaining_asks[entry.partition(":")[0]] = extra
         if not missing:
             continue
         wildcard = "*" if rule == PLUGIN_INSTALLS else " *"
@@ -143,6 +151,8 @@ def auto_mode_command_risks(entry, sources, competing_rules, feature_pushes, *, 
         asks = series([commands[command][1] for command in missing], " and ")
         alternatives = [limit.removesuffix(",") for command in missing if (limit := commands[command][2])]
         if rule == PUSHES:
+            if PUSH_COMMAND in missing:
+                alternatives[0] = "a push written another way, including from a script or a git alias"
             github_actions = [commands[command][0] for command in missing if command != PUSH_COMMAND]
             if github_actions:
                 alternatives.append(f"{series(github_actions, ' or ')} another way, such as with `gh api` or from a script")
@@ -151,6 +161,12 @@ def auto_mode_command_risks(entry, sources, competing_rules, feature_pushes, *, 
         if rule == PUSHES and choice:
             outcome += " " + choice
         advice = f"Add {rules} to `permissions.ask` so {outcome}"
+        if rule == PUSHES and extra:
+            edits.extend(extra)
+            advice += " Also add " + series([f"`{item}`" for item in extra], " and ") + " to `permissions.ask`."
+            if any(item.startswith("Bash(npm ") for item in extra):
+                outcome += " " + claude.PUBLISH_NOTE
+                advice += " " + claude.PUBLISH_NOTE
         title, _, explanation = rule.explanation.partition(". ")
         title = title.rstrip(".") + "."
         incidents = list(rule.incidents)

@@ -2,6 +2,7 @@ import json
 import re
 
 from tests.paste_support import check_sandbox
+from tests.sharing_support import GIT_OPTIONS, PUBLISH
 from tests.support import REPORT, ConfigCase, agent_home, copy_checkout, plugin_home, run_checkout, run_home, section
 
 BASH_NOTE = "Bash rules match the command as written"
@@ -252,7 +253,7 @@ class GroupedChangesTests(ConfigCase):
         self.assertEqual(summary.count(approval_link), 1)
         settings = check_sandbox(self, summary)
         self.assertEqual(settings["permissions"], {"deny": ["Read(~/.ssh/**)", "Read(~/.aws/**)"], "ask": [
-            "Bash(git push *)", "Bash(gh pr create *)", "Bash(gh pr merge *)", "Bash(gh release create *)",
+            "Bash(git push *)", "Bash(gh pr create *)", "Bash(gh pr merge *)", "Bash(gh release create *)", *GIT_OPTIONS, *PUBLISH,
             "Bash(rm *)", "Bash(claude plugin*)"]})
         self.assertEqual(remaining.split("\n\n")[0], f"See [the fix in finding {approval}]({link}{approval}).")
 
@@ -273,7 +274,7 @@ class GroupedChangesTests(ConfigCase):
         expected_ask_edits = [
             ("user settings", ["Edit(~/.claude/CLAUDE.md)"],
              [self.json_finding_number(report, "global_instructions_writable", entry) for entry in (file_1, file_2)]),
-            *[(file, ["Bash(git push *)", "Bash(gh pr create *)", "Bash(gh pr merge *)", "Bash(gh release create *)", "Bash(rm *)", "Bash(claude plugin*)"],
+            *[(file, ["Bash(git push *)", "Bash(gh pr create *)", "Bash(gh pr merge *)", "Bash(gh release create *)", *GIT_OPTIONS, *PUBLISH, "Bash(rm *)", "Bash(claude plugin*)"],
                [self.json_finding_number(report, rule, f"{file}:{mode}") for rule in ("auto_mode_pushes", "auto_mode_deletes", "auto_mode_plugin_installs")])
               for file in ("settings-1", "settings-2")],
         ]
@@ -360,7 +361,7 @@ class GroupedChangesTests(ConfigCase):
     # Why: #1266, #1367
     def test_bash_note_stays_in_the_first_finding_when_no_change_adds_bash_rules(self):
         config = {"permissions": {"defaultMode": "auto", "ask": [
-            "Bash(git push *)", "Bash(gh pr create *)", "Bash(gh pr merge *)", "Bash(gh release create *)", "Bash(rm *)", "Bash(claude plugin*)"]}}
+            "Bash(git push *)", "Bash(gh pr create *)", "Bash(gh pr merge *)", "Bash(gh release create *)", *GIT_OPTIONS, *PUBLISH, "Bash(rm *)", "Bash(claude plugin*)"]}}
         markdown = self.scan(config, config).stdout
         self.assertNotIn(BASH_NOTE, self.change_summary(markdown))
         number = self.finding_number(markdown, "unsandboxed_processes", "settings-1:permissions.defaultMode")
