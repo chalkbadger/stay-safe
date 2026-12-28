@@ -94,7 +94,7 @@ class SharingPath(SharingCase):
             rule = server + "__" + name
             data = settings("WebFetch", "Bash(python3 *)", rule)
             report = self.github(data, "team.git")
-            self.assertEqual([risk["title"] for risk in report["risks"]], [SHARE])
+            self.assertEqual([risk.get("title") for risk in report["risks"]], [SHARE])
             self.assertIn(rule, report["risks"][0]["explanation"])
             for fmt in ("markdown", "plain", "html", "json", "sarif"):
                 text = render(report, fmt)
