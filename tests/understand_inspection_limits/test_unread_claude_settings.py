@@ -184,6 +184,10 @@ with patch.object(sys.stdout, "isatty", return_value=True):
                 self.assertIn(shown, opening)
                 self.assertNotIn("real home", opening)
                 self.assertNotIn("linked home", opening)
+        loop = self.root / "loop"
+        loop.symlink_to(loop)
+        with patch.dict(os.environ, HOME=str(loop)), patch.object(claude_report, "INSTALLED", True):
+            self.assertIn("--agent claude", claude_report.local_copy_opening([claude_report.PROJECT_LOCAL_GAP], "--agent claude"))
 
     # Why: #1703
     def test_powershell_launches_the_quoted_interpreter_and_source_directory(self):
