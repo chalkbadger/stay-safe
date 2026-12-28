@@ -25,3 +25,5 @@
 - Codex reports now flag requests to forward the OpenAI credential to a gateway in a separate header and explain conflicting settings in the same file. Combined reports link to repeated launch guidance.
 
 - Codex reports now flag invalid MCP header helper variable requests and explain how to remove the helper and its variable list together.
+
+- The command for checking saved approvals keeps your home folder path out of the report when `HOME` is a symbolic link.

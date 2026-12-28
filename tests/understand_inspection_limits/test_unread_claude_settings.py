@@ -170,6 +170,21 @@ with patch.object(sys.stdout, "isatty", return_value=True):
                 self.assertIn("`Bash(curl:*)`", result.stdout)
                 self.assertNotIn("saved approvals", result.stdout)
 
+    # Why: #1724
+    @unittest.skipIf(os.name == "nt", "POSIX home folder")
+    def test_a_linked_home_folder_stays_out_of_the_command(self):
+        real, link = self.root / "real home", self.root / "linked home"
+        real.mkdir()
+        link.symlink_to(real, target_is_directory=True)
+        for folder, shown in ((real, '"$HOME"/'), (link, '"$HOME"/'), (self.root / "elsewhere", "elsewhere")):
+            with self.subTest(folder=folder.name), patch.dict(os.environ, HOME=str(link)), \
+                    patch.object(claude_report, "INSTALLED", True), \
+                    patch.object(sys, "executable", str(folder.resolve() if folder == real else folder) + "/bin/python"):
+                opening = claude_report.local_copy_opening([claude_report.PROJECT_LOCAL_GAP], "--agent claude")
+                self.assertIn(shown, opening)
+                self.assertNotIn("real home", opening)
+                self.assertNotIn("linked home", opening)
+
     # Why: #1703
     def test_powershell_launches_the_quoted_interpreter_and_source_directory(self):
         flags = "--agent claude --config .claude/settings.local.json"
