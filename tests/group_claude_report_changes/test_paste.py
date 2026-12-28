@@ -2,17 +2,22 @@ import json
 import re
 import subprocess
 import sys
+from pathlib import Path
 from html import unescape
 from unittest.mock import patch
 
 from stay_safe import claude
 from stay_safe.claude_report import inspect
-from stay_safe.report import render
+from stay_safe.report import render, plain_markdown, page
 from tests.support import ConfigCase, ROOT, agent_home, run_home, section
 
 AUTO = {"permissions": {"defaultMode": "auto"}}
 SANDBOX = {"enabled": True, "failIfUnavailable": True, "allowUnsandboxedCommands": False}
 GITHUB = ["Bash(git push *)", "Bash(gh pr create *)", "Bash(gh pr merge *)", "Bash(gh release create *)"]
+OTHER = ["Bash(rm *)", "Bash(claude plugin*)"]
+EDIT = "Edit(~/.claude/CLAUDE.md)"
+HOME_ENV = {"denyRead": ["~/**/.env"]}
+ENABLED = {**SANDBOX, "filesystem": HOME_ENV}
 AWS = "Read(~/.aws/**)"
 SSH = "Read(~/.ssh/**)"
 ENV = "Read(**/.env)"
@@ -43,13 +48,14 @@ class Paste(ConfigCase):
         before = inspect([path])
         text = render(before)
         edits = self.block(text)
-        self.assertEqual(edits, {"sandbox": SANDBOX, "permissions": {"deny": [AWS], "ask": GITHUB}})
+        self.assertEqual(edits, {"sandbox": ENABLED, "permissions": {"deny": [SSH, AWS], "ask": GITHUB + OTHER}})
         for word in ("append", "keep", "same options", "pause unattended", "tools or connections",
                      "#let-claude-push-feature-branches", "Ask each time", "manually"):
             self.assertIn(word, section(text, "What to change"))
         self.assertEqual(text.count("#check-github-branch-rules"), 1)
         self.assertNotIn("private-name", text)
-        self.assertNotIn(".env.example", text)
+        self.assertIn(".env.example", text)
+        self.assertNotIn(".env.*", text)
         self.assertEqual(json.loads(path.read_text(encoding="utf-8")), data)
         merge(data, edits)
         self.assertEqual(data["permissions"]["allow"], ["Bash(npm test:*)"])
@@ -57,8 +63,45 @@ class Paste(ConfigCase):
         after = inspect([path])
         rules = {risk["rule"] for risk in after["risks"]}
         self.assertTrue(rules.isdisjoint({"auto_mode_pushes", "unsandboxed_reads", "unsandboxed_processes"}))
-        self.assertIn("auto_mode_deletes", rules)
-        self.assertIn("Bash(rm *)", render(after))
+        self.assertTrue(rules.isdisjoint({"auto_mode_deletes", "auto_mode_plugin_installs"}))
+        self.assertNotIn("```json", render(after))
+        self.assertNotRegex(section(render(after), "What to change"), r"(?m)^.*Add .*<settings-1>")
+        self.assertEqual(rules - {risk["rule"] for risk in before["risks"]}, {"auto_mode_sandbox_hosts"})
+        self.assertIn("strictAllowlist", render(after))
+        self.assertIn("required hosts", section(render(after), "What to change"))
+        self.assertIn("crossSessionInbound", render(after))
+        self.assertIn(EDIT, render(after))
+
+    # Why: #1718
+    def test_discovered_asks_and_costs(self):
+        home = agent_home(self.root, claude=json.dumps(AUTO))
+        text = run_home(home, "--agent", "claude", cwd=self.root).stdout
+        area = section(text, "What to change")
+        self.assertEqual(self.block(text)["permissions"]["ask"], [EDIT] + GITHUB + OTHER)
+        for rule in [EDIT] + GITHUB + OTHER:
+            self.assertEqual(area.count(rule), 1)
+        costs = ["tools or connections", "SSH", "test or dev", "pause unattended"]
+        lines = [line for line in area.splitlines() if any(word in line for word in costs)]
+        self.assertEqual(len(lines), 4, lines)
+        for word in costs:
+            self.assertEqual(sum(word in line for line in lines), 1)
+        self.assertIn(".env.example", area)
+        self.assertIn("outside the sandbox allowlist", area)
+
+    # Why: #1718
+    def test_sandbox_on_coverage_before_enabling(self):
+        for filesystem, expected in (({"denyRead": ["~/**/.env"]}, [AWS]),
+                                     ({"allowRead": ["~/.aws/key"]}, []),
+                                     ({"denyRead": "bad"}, [AWS])):
+            data = {"permissions": {"defaultMode": "auto", "deny": [SSH]}, "sandbox": {"filesystem": filesystem}}
+            text = render(inspect([self.config(json.dumps(data))]))
+            block = self.block(text)
+            self.assertEqual(block["permissions"].get("deny", []), expected)
+            self.assertNotIn("filesystem", block["sandbox"])
+            self.assertNotIn(".env.example", section(text, "What to change"))
+            if filesystem.get("denyRead") == "bad":
+                self.assertIn("sandbox.filesystem.denyRead", section(text, "What to change"))
+                self.assertIn("manually", section(text, "What to change"))
 
     # Why: #1718
     def test_mixed_project_keeps_user_asks_manual(self):
@@ -67,7 +110,7 @@ class Paste(ConfigCase):
         self.config('{"sandbox":{"enabled":false}}', ".claude/settings.json")
         run = run_home(home, "--agent", "claude", cwd=self.root)
         self.assertIn(run.returncode, (0, 2), run.stderr)
-        self.assertEqual(self.block(run.stdout), {"sandbox": SANDBOX, "permissions": {"deny": [AWS]}})
+        self.assertEqual(self.block(run.stdout), {"sandbox": ENABLED, "permissions": {"deny": [SSH, AWS, ENV]}})
         area = section(run.stdout, "What to change")
         self.assertIn("Merge into `.claude/settings.json`", area)
         self.assertIn("`~/.claude/settings.json`", area)
@@ -122,7 +165,7 @@ class Paste(ConfigCase):
         path = self.config(json.dumps(data), "private-one.json")
         text = render(inspect([path, self.config(json.dumps(AUTO))]))
         edits = self.block(text)
-        self.assertEqual(edits["permissions"], {"ask": [GITHUB[1], GITHUB[3]]})
+        self.assertEqual(edits["permissions"], {"ask": [GITHUB[1], GITHUB[3]] + OTHER, "deny": [SSH]})
         self.assertNotIn("failIfUnavailable", edits.get("sandbox", {}))
         area = section(text, "What to change")
         self.assertIn("Merge into `<settings-1>`", area)
@@ -131,7 +174,7 @@ class Paste(ConfigCase):
         self.assertIn("open", area)
         self.assertIn("publish", area)
         merge(data, edits)
-        self.assertEqual(data["permissions"]["ask"], ["Bash(git:*)", "Bash(gh pr merge:*)", GITHUB[1], GITHUB[3]])
+        self.assertEqual(data["permissions"]["ask"], ["Bash(git:*)", "Bash(gh pr merge:*)", GITHUB[1], GITHUB[3]] + OTHER)
         conflict = {"permissions": {"defaultMode": "auto", "ask": {}, "deny": 1}, "sandbox": []}
         manual = render(inspect([self.config(json.dumps(conflict))]))
         self.assertNotIn("```json", manual)
@@ -154,6 +197,13 @@ class Paste(ConfigCase):
                 claude.MANAGED_SETTINGS_DIRS, {sys.platform: self.root}), patch.object(
                 claude, "read_managed_documents", return_value=[policy]):
             report = inspect([path], discovered=True, scopes=["user"], discovered_files={"settings-1": "~/.claude/settings.json"})
+            path.write_text(json.dumps(AUTO), encoding="utf-8")
+            off = inspect([path], discovered=True, scopes=["user"], discovered_files={"settings-1": "~/.claude/settings.json"})
+        for snapshot in (report, off):
+            area = render(snapshot).split("stay-safe read", 1)[0]
+            self.assertRegex(area, r"Ask your administrator[^\n]*Read\(~/.ssh/\*\*\)[^\n]*Read\(~/.aws/\*\*\)")
+            self.assertNotIn("use rules such as", area)
+            self.assertNotIn("permissions", snapshot["grouped_changes"].get("paste", {}).get("settings", {}))
         self.assertNotIn("```json", render(report))
         self.assertIn("administrator", render(report))
         self.assertNotIn("add `Read(~/.ssh/**)`", render(report))
@@ -174,27 +224,52 @@ class Paste(ConfigCase):
             self.assertNotIn("mktemp", render(report, fmt))
         home = agent_home(self.root, codex="", claude=json.dumps(AUTO))
         both = run_home(home, cwd=self.root).stdout
-        self.assertEqual(self.block(both), edits)
+        self.assertEqual(self.block(both), {**edits, "permissions": {**edits["permissions"], "ask": [EDIT] + GITHUB + OTHER}})
         self.assertNotIn("mktemp", both.split("# Claude Code configuration diagnostic")[0])
 
     # Why: #1718
-    def test_backup_restore_and_quiet_failure(self):
+    def test_backup_restore_in_new_shell_and_visible_failure(self):
         path = self.config(json.dumps(AUTO), "Sam's private file.json")
         text = render(inspect([path]))
         self.assertNotIn(path.name, text)
         commands = re.findall(r"```sh\n(.*?)\n```", section(text, "What to change"), re.S)
         self.assertEqual(len(commands), 2)
         backup, restore = commands
+        for command in commands:
+            self.assertEqual(len(command.splitlines()), 1)
         if sys.platform == "win32":
             return
         def shell(script, *paths):
-            result = subprocess.run(["sh", "-c", script], input="".join(f"{p}\n" for p in paths),
-                                    capture_output=True, text=True, timeout=10)
-            self.assertEqual((result.stdout, result.stderr), ("", ""))
-            return result.returncode
-        self.assertNotEqual(shell(restore), 0)
-        self.assertEqual(shell(f'{backup} && echo second > "$f" && {backup} && echo third > "$f" && {restore}',
-                               path, path), 0)
-        self.assertEqual(path.read_text(), "second\n")
-        self.assertCountEqual([p.read_text() for p in path.parent.glob(path.name + ".*")], [json.dumps(AUTO), "second\n"])
-        self.assertNotEqual(shell(f'{backup}; {backup}; {restore}', path, self.root / "missing/private"), 0)
+            return subprocess.run(["sh", "-c", script], input="".join(f"{p}\n" for p in paths),
+                                  capture_output=True, text=True, timeout=10)
+        self.assertNotEqual(shell(restore).returncode, 0)
+        copies = []
+        for contents in (json.dumps(AUTO), "second"):
+            path.write_text(contents, encoding="utf-8")
+            result = shell(backup, path)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            copy = Path(result.stdout.rstrip("\n"))
+            self.assertEqual(copy.parent, path.parent)
+            self.assertNotEqual(copy, path)
+            self.assertEqual(copy.read_text(encoding="utf-8"), contents)
+            copies.append(copy)
+        self.assertNotEqual(*copies)
+        self.assertEqual(copies[0].read_text(encoding="utf-8"), json.dumps(AUTO))
+        path.write_text("third", encoding="utf-8")
+        self.assertEqual(shell(restore, copies[1], path).returncode, 0)
+        self.assertEqual(path.read_text(encoding="utf-8"), "second")
+        for script, args in ((backup, [self.root / "missing/private"]), (restore, [self.root / "missing", path])):
+            result = shell(script, *args)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertTrue(result.stderr.strip())
+            self.assertFalse(result.stdout)
+            self.assertEqual(path.read_text(encoding="utf-8"), "second")
+
+    # Why: #1718
+    def test_missing_settings_command_in_terminal_and_html(self):
+        home = agent_home(self.root)
+        text = run_home(home, "--agent", "claude", cwd=self.root).stdout
+        command = "python3 -m stay_safe --agent claude --config ./settings.json"
+        self.assertIn(command, plain_markdown(text).splitlines())
+        self.assertNotIn("`sh", plain_markdown(text))
+        self.assertIn(f"<pre><code>{command}</code></pre>", page(None, text=text))

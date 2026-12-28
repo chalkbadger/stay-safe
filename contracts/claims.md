@@ -379,6 +379,12 @@ Tests: [test_claude_sandbox_summary.py](../tests/overview_lists_findings_first/t
 Issue: https://github.com/chalkbadger/stay-safe/issues/1249
 Tests: [tests/group_claude_report_changes/](../tests/group_claude_report_changes/)
 
+- After merging the auto-mode block I see no further block on rescan. `test_paste.py::test_merge_auto_and_rescan`
+- I see the user file’s grouped asks together in the block. `test_paste.py::test_discovered_asks_and_costs`
+- I see a separate line for each cost in the auto-mode user report. `test_paste.py::test_discovered_asks_and_costs`
+- When I turn on the sandbox, my block omits secret rules that existing blocks or exceptions make unnecessary or ineffective. `test_paste.py::test_sandbox_on_coverage_before_enabling`
+- I see the missing-settings command as code in the saved page. `test_paste.py::test_missing_settings_command_in_terminal_and_html`
+- I see the new backup path on success and an error when the copy fails. `test_paste.py::test_backup_restore_in_new_shell_and_visible_failure`
 - After I merge the auto-mode block and rescan, the push finding clears while the deletion advice remains. `test_paste.py::test_merge_auto_and_rescan`
 - When my project disables the sandbox and my user file selects auto mode, I get a project block with the user asks left in the steps. `test_paste.py::test_mixed_project_keeps_user_asks_manual`
 - When my project needs a .env deny, I see its exact pattern and the cost to test commands. `test_paste.py::test_project_rule_and_exception`
@@ -387,7 +393,7 @@ Tests: [tests/group_claude_report_changes/](../tests/group_claude_report_changes
 - When I use a custom configuration directory, the backup uses its variable. `test_paste.py::test_custom_directory_and_managed_rules`
 - With managed-only permission rules, I see the administrator step without a local Read block. `test_paste.py::test_custom_directory_and_managed_rules`
 - I see the same proposed settings in Markdown, terminal output, saved HTML and grouped JSON. `test_paste.py::test_formats_agree`
-- In a POSIX shell I can restore my second backup and still have the first copy. `test_paste.py::test_backup_restore_and_quiet_failure`
+- I can restore my second backup in a new POSIX shell and still have the first copy. `test_paste.py::test_backup_restore_in_new_shell_and_visible_failure`
 - When I scan the auto-mode fixture, the Markdown summary links the sandbox and permission edits in finding order, gives the peer-message setting to change and closes with a separate link to the fix in the saved approval finding. `test_grouped_changes.py::test_markdown_groups_fixes_in_finding_order_and_links_the_rest`
 - When I scan the auto-mode test settings by discovery or by selecting the file, the findings for rewriting global instructions, pushing, deleting and installing plugins link to their numbered step in place of Change it and Check. `test_grouped_changes.py::test_auto_findings_point_to_their_steps_in_selected_and_discovered_reports`
 - When the sandbox step covers the finding for stopping programs, the finding keeps its instructions for where to edit and check the deny rules. `test_grouped_changes.py::test_auto_findings_point_to_their_steps_in_selected_and_discovered_reports`
