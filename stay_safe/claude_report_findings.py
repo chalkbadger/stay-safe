@@ -422,6 +422,8 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
             change = "*Change it:* If another setting or startup flag selects bypass, change that source."
         check = (f"*Check:* Look for `defaultMode` under `permissions` in {path}. A `--permission-mode` flag or "
                  "managed settings can still choose another mode.")
+    elif source_scope == "managed" and risk.get("_keychain"):
+        return title, lead, how, f"*What to do:* {what} Review rule {number} in `permissions.allow` in {path}."
     elif CREDENTIAL_NOTE in risk["configured_evidence"]:
         what = (f"Review rule {number} in `permissions.allow` in {path} locally. If it contains a credential, "
                 "remove that rule before sharing the file. Removing it withdraws this shortcut. "

@@ -809,6 +809,11 @@ Tests: [test_claude_windows_managed_settings.py](../tests/each_risk_shows_its_ca
 Issue: https://github.com/chalkbadger/stay-safe/issues/1345
 Tests: [tests/same_finding_words_in_each_format/](../tests/same_finding_words_in_each_format/)
 
+### Keychain prompts
+Tests: [test_keychain.py](../tests/same_finding_words_in_each_format/test_keychain.py)
+
+- In the terminal, Markdown, JSON and SARIF, I see the distinction between Claude’s prompt and macOS access beside the approval, including in the leading web finding. <!-- test_keychain.py::test_keychain_conditions_incident_and_fix_stay_with_the_approval -->
+
 ### Launch totals
 Tests: [test_launch_counts.py](../tests/same_finding_words_in_each_format/test_launch_counts.py)
 
@@ -1453,6 +1458,13 @@ Tests: [test_report_order.py](../tests/follow_rule_evidence/test_report_order.py
 ## [see_where_commands_reach_credentials] I see where commands can reach my credentials, without the report showing them.
 Issue: https://github.com/chalkbadger/stay-safe/issues/795
 Tests: [tests/see_where_commands_reach_credentials/](../tests/see_where_commands_reach_credentials/)
+
+### Keychain reads
+Tests: [test_keychain.py](../tests/see_where_commands_reach_credentials/test_keychain.py)
+
+- I see the Keychain warning at the Bash approval that covers a read. <!-- test_keychain.py::test_direct_reads_and_wider_approvals_warn_at_their_positions -->
+- When an ask or deny rule covers the approved reads, I see no Keychain warning for that approval. <!-- test_keychain.py::test_ask_and_deny_leave_only_uncovered_reads -->
+- I see discovered permissions checked together under managed policy and selected files checked separately. <!-- test_keychain.py::test_discovery_combines_rules_and_managed_policy_but_selected_files_stand_alone -->
 
 ### Credential files readable in legacy Codex sandbox modes
 Tests: [test_codex_legacy_reads.py](../tests/see_where_commands_reach_credentials/test_codex_legacy_reads.py)

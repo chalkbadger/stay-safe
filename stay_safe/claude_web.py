@@ -1,6 +1,7 @@
 from . import claude
 from .claude_report_context import series
-from .claude_report_finding_text import WHAT
+from .claude_report_finding_text import WHAT, WHY
+from .rules import cite
 
 
 TITLE = "A web page could get Claude to share your project files."
@@ -261,19 +262,50 @@ def context(readers, scopes, resolution, hosted, source=None):
     return layers, permissions, blocks, web, condition, enabled
 
 
+KEYCHAIN_READS = tuple(f"{program} {command}" for program in ("security", "/usr/bin/security")
+                       for command in ("find-generic-password", "find-internet-password", "dump-keychain"))
+KEYCHAIN = "credentials-bf682e"
+KEYCHAIN_NOTE = ("When this approval applies, Claude Code may skip its prompt for a Keychain read with "
+                 "`security`. macOS controls access to the item. Stay Safe didn't check its prompts. "
+                 f"See the reported incident {KEYCHAIN}.")
+KEYCHAIN_FIX = ("Remove the approval or move it to `permissions.ask`. Deny unexpected macOS prompts "
+                "and avoid Always Allow.")
+
+
+def keychain_read(rule, blocks):
+    match = claude.RULE.fullmatch(rule)
+    if not match or match[1] != "Bash" or claude.uncertain_bash_pattern(match[2]):
+        return False
+    spec = match[2]
+    reads = claude.covered_commands(spec, KEYCHAIN_READS)
+    if spec and any(spec == name or spec.startswith(name + " ") for name in KEYCHAIN_READS):
+        reads = {spec.removesuffix(":*").removesuffix(" *")}
+    for block in blocks:
+        other = claude.RULE.fullmatch(block)
+        if other and other[1] == "Bash":
+            if block == rule:
+                return False
+            reads -= claude.covered_commands(other[2], reads)
+            if spec and "*" not in spec:
+                reads.discard(other[2])
+    return bool(reads)
+
+
 def managed_path_rules(readers, scopes, resolution, hosted):
     layers, permissions, blocks, web, _, _ = context(readers, scopes, resolution, hosted)
+    supplemental = {rule for scope, data in layers if scope == "managed" for _, rule in approvals(data)
+                if keychain_read(rule, blocks)}
     extra = {rule for scope, data in layers if scope == "managed" for _, rule in approvals(data)
              if not web_command(rule) and rule not in FETCH and steps(rule, ())}
     if not extra:
-        return set()
+        return supplemental
     rules = {rule for data in permissions for _, rule in approvals(data)
              if not (rule.startswith("Bash(") and claude.approval_credential(rule[5:-1]))}
     active = [(None, rule) for rule in rules & web]
     path = path_steps([(None, rule) for rule in rules], active, blocks)
-    if not path:
-        return set()
-    return extra.intersection(rule for _, rule, _ in path[0])
+    if path:
+        supplemental.update(extra.intersection(rule for _, rule, _ in path[0]))
+    return supplemental
 
 
 def promote(risks, readers, scopes, resolution, discovered, hosted):
@@ -290,6 +322,9 @@ def promote(risks, readers, scopes, resolution, discovered, hosted):
                 groups.setdefault(None if discovered else source, []).append((risk, rule))
     for source, candidates in groups.items():
         layers, _, blocks, web, condition, enabled = context(readers, scopes, resolution, hosted, source)
+        for risk, rule in candidates:
+            if risk and keychain_read(rule, blocks):
+                cite(risk, KEYCHAIN)
         active = [(risk, rule) for risk, rule in candidates if rule in web]
         wildcard = any(rule not in SHELL and rule not in FETCH for _, rule in active)
         path = sharing(candidates, active, blocks, wildcard)
@@ -355,6 +390,20 @@ def promote(risks, readers, scopes, resolution, discovered, hosted):
             risk.update(title=title, explanation=explanation, advice=advice if path else f"{action}{setup} {advice}",
                         _web_group=source or "discovery", _web_action=action, _web_setup=setup, _web_detail=advice,
                         _web_shell=shell)
+    for risk in risks:
+        if risk["rule"] != "saved_approval" or KEYCHAIN not in risk["incidents"]:
+            continue
+        risk["_keychain"] = True
+        if "_web_group" in risk:
+            risk["_opening"] = risk["explanation"]
+            risk["explanation"] += " " + KEYCHAIN_NOTE
+            risk["advice"] += " " + KEYCHAIN_FIX
+        else:
+            risk["explanation"] = risk["explanation"].replace(WHY["saved_approval"], KEYCHAIN_NOTE)
+            managed = scopes.get(risk["entry"].partition(":")[0]) == "managed"
+            risk["advice"] = ("Ask your administrator to remove the approval or move it to `permissions.ask`. "
+                              "Deny unexpected macOS prompts and avoid Always Allow." if managed else
+                              KEYCHAIN_FIX + risk.get("_sandbox_reminder", ""))
     web_sources = {risk["entry"].partition(":")[0] for risk in risks
                    if "_web_group" in risk and risk["rule"] == "saved_approval"}
     for risk in risks:
