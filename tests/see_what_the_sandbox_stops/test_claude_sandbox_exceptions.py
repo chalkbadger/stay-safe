@@ -57,6 +57,21 @@ class ClaudeSandboxExceptions(ConfigCase):
                     self.assertIn("home directory", risk["title"])
                     self.assertIn(field, risk["advice"])
 
+    # Why: #1593
+    def test_broad_write_advice_separates_external_sandbox_config_from_unsandboxed_sessions(self):
+        advice = ("When you run Claude Code in an external sandbox, keep its `~/.claude.json` separate "
+                  "from the copy used by unsandboxed sessions.")
+        report = self.selected(settings(writes=["~"]))
+        risk, = exceptions(report)
+        self.assertEqual(risk["rule"], WRITE_RULE)
+        self.assertIn(advice, risk["advice"])
+        self.assertIn(advice, render(report, "markdown"))
+        for path in ("~/.claude.json", "~/project"):
+            with self.subTest(path=path):
+                narrow = self.selected(settings(writes=[path]))
+                self.assertEqual(exceptions(narrow), [])
+                self.assertNotIn(advice, render(narrow, "markdown"))
+
     # Why: #730
     def test_selected_allow_write_accepts_the_sandbox_absolute_path_prefix(self):
         home = self.root / "personal-home"
