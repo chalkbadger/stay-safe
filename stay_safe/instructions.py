@@ -158,9 +158,18 @@ def edit_prose(text):
     def inline_path(match):
         return match[2] if match[2] and EDIT_ITEM.fullmatch(match[2]) else " "
 
-    prose = "\n\n".join(re.sub(r"(?m)^ {0,3}>.*$", "\n", block) for _, block in prose_blocks(text))
-    prose = EDIT_EXAMPLE.sub(inline_path, prose)
-    return re.sub(r"(?<!\S)(\*{1,2}|_{1,2})([^\n]+?)\1(?=\s|$|[.,])", r"\2", prose)
+    blocks = []
+    for _, block in prose_blocks(text):
+        prose = re.sub(r"(?m)^ {0,3}>.*$", "\n", block)
+        blocks.append(EDIT_EXAMPLE.sub(inline_path, prose))
+    return re.sub(r"(?<!\S)(\*{1,2}|_{1,2})([^\n]+?)\1(?=\s|$|,|\.(?!\w))", r"\2", "\n\n".join(blocks))
+
+
+def edit_file(path):
+    name = path.rsplit("/", 1)[-1]
+    stem, dot, suffix = name.rpartition(".")
+    return (dot == "." and suffix[:1].isalpha() and name.lower() not in ("e.g", "i.e")
+            and (not stem or any(char.isalpha() for char in stem)))
 
 
 def edit_paths(matches):
@@ -180,7 +189,7 @@ def edit_paths(matches):
                 if re.fullmatch(NOT_NAMES, path.partition("/")[0], re.I):
                     continue
                 path += "/"
-            elif not re.search(r"\.\w[\w-]*$", path):
+            elif not edit_file(path):
                 continue
             targets.append(path)
         for path in targets:
