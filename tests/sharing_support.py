@@ -13,3 +13,6 @@ INSTALL = "Bash(npm install *)"
 class SharingCase(OverviewCase):
     scan = web.WebApprovals.scan
     discovery = web.WebApprovals.discovery
+GIT_OPTIONS = ["Bash(git -* push)", "Bash(git -* push *)"]
+NPM_OPTIONS = ["Bash(npm -* publish)", "Bash(npm -* publish *)"]
+PUBLISH = ["Bash(npm publish *)", *NPM_OPTIONS]

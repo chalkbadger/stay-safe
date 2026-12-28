@@ -8,7 +8,7 @@ from tests.overview_lists_findings_first import test_web_approvals as web
 from tests.overview_lists_findings_first.test_overview import QUIET
 from tests.overview_lists_findings_first.test_web_approvals import settings
 from tests.paste_support import paste_settings
-from tests.sharing_support import NEAR, PUSH, SCRIPT, SHARE, SHORT, SharingCase
+from tests.sharing_support import GIT_OPTIONS, NEAR, PUSH, SCRIPT, SHARE, SHORT, SharingCase
 
 
 class SharingPath(SharingCase):
@@ -75,7 +75,7 @@ class SharingPath(SharingCase):
         text = render(self.scan(data))
         self.assertIn(SHARE, text)
         ask = paste_settings(text)["permissions"]["ask"]
-        self.assertEqual(ask, [PUSH])
+        self.assertEqual(ask, [PUSH, *GIT_OPTIONS])
         data["permissions"]["ask"] = ask
         after = render(self.scan(data))
         self.assertNotIn(SHARE, after)

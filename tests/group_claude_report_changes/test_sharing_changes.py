@@ -1,14 +1,19 @@
+import json
+from fnmatch import fnmatchcase
+
+from stay_safe import claude_report
+from tests.group_claude_report_changes.test_paste import merge
 from stay_safe.report import render
 from tests.overview_lists_findings_first.test_web_approvals import settings
 from tests.paste_support import paste_settings
-from tests.sharing_support import INSTALL, NEAR, PUSH, SCRIPT, SHARE, SHORT, SharingCase
+from tests.sharing_support import GIT_OPTIONS, NPM_OPTIONS, PUBLISH, INSTALL, NEAR, PUSH, SCRIPT, SHARE, SHORT, SharingCase
 
 
 class SharingPath(SharingCase):
     # Why: #1706
     def test_merged_block_leaves_only_script_or_package_access(self):
         for rules, remaining in (([INSTALL], INSTALL), (["WebFetch", SCRIPT], SCRIPT)):
-            commands = [PUSH, "Bash(gh pr merge *)", "Bash(npm publish *)"]
+            commands = [PUSH, "Bash(gh pr merge *)", *PUBLISH, *GIT_OPTIONS]
             data = settings(*rules, PUSH, "Bash(gh pr merge:*)", "Bash(npm publish)")
             before = render(self.scan(data))
             self.assertIn(SHARE, before)
@@ -28,7 +33,7 @@ class SharingPath(SharingCase):
         data = settings("WebFetch", "Bash(curl *)", SCRIPT, PUSH, "Bash(npm publish:*)", ask=["Bash(git *)"])
         report = self.scan(data)
         text = render(report)
-        self.assertEqual(paste_settings(text)["permissions"]["ask"], ["Bash(npm publish *)"])
+        self.assertEqual(paste_settings(text)["permissions"]["ask"], PUBLISH)
         self.assertIn("npm and GitHub logins stay readable unless you block them", text)
         self.assertIn("as written", text)
         self.assertIn("aliases", text)
@@ -43,7 +48,7 @@ class SharingPath(SharingCase):
         self.assertIn(SHARE, before)
         block = paste_settings(before)
         self.assertCountEqual(block["permissions"]["ask"], [
-            PUSH, "Bash(gh pr merge *)", "Bash(npm publish *)", "Bash(pnpm publish *)",
+            PUSH, "Bash(gh pr merge *)", *PUBLISH, *GIT_OPTIONS, "Bash(pnpm publish *)",
             "Bash(yarn publish *)", "Bash(twine upload *)"])
         data["permissions"].update(block.pop("permissions"))
         data.update(block)
@@ -54,3 +59,51 @@ class SharingPath(SharingCase):
         for phrase in (NEAR, SHORT, "Bash(*)", "could still push", "outside auto mode"):
             self.assertIn(phrase, after)
         self.assertNotIn("Bash(git push *)", after.split("## Claude Code findings")[0])
+
+    # Why: #1706
+    def test_auto_without_publish_grant_prompts_for_option_forms_and_explains_costs(self):
+        data = settings(defaultMode="auto")
+        text = render(self.scan(data))
+        block = paste_settings(text)
+        asks = block["permissions"]["ask"]
+        for rule in [PUSH, *GIT_OPTIONS, *PUBLISH]:
+            self.assertEqual(asks.count(rule), 1)
+        for command in ("git -C . push", "git --no-pager push", "npm --workspace demo publish",
+                        "npm --silent publish"):
+            for suffix in ("", " example"):
+                self.assertTrue(any(fnmatchcase(command + suffix, rule[5:-1]) for rule in asks))
+        for command in ("git stash push", "npm run publish", "git -C . pushx", "npm --silent publishx"):
+            self.assertFalse(any(fnmatchcase(command, rule[5:-1]) for rule in asks))
+        for phrase in ("allowed sites", "registry", "for publishing", "other checks", "push` argument",
+                       "MCP", "npm publish", "git -C"):
+            self.assertIn(phrase, text)
+        merge(data, block)
+        after = self.scan(data)
+        self.assertEqual(after["inspection_gaps"], [])
+        self.assertNotIn("```json", render(after))
+
+    # Why: #1706
+    def test_existing_rules_cover_only_matching_prompts(self):
+        for kind in ("ask", "deny"):
+            data = settings(defaultMode="auto", **{kind: [GIT_OPTIONS[0], NPM_OPTIONS[1], "Bash(npm publish *)"]})
+            asks = paste_settings(render(self.scan(data)))["permissions"]["ask"]
+            self.assertEqual([rule for rule in asks if rule in GIT_OPTIONS + PUBLISH],
+                             [GIT_OPTIONS[1], NPM_OPTIONS[0]])
+            data = settings(defaultMode="auto", **{kind: ["Bash(npm:*)", "Bash(git *)"]})
+            asks = paste_settings(render(self.scan(data)))["permissions"]["ask"]
+            self.assertTrue(set(asks).isdisjoint(GIT_OPTIONS + PUBLISH + [PUSH]))
+
+    # Why: #1706
+    def test_only_configured_github_server_supplies_a_write_tool_template(self):
+        path = self.config(json.dumps(settings(INSTALL, PUSH)))
+        servers = {"team.git": {"type": "http", "url": "https://api.githubcopilot.com/mcp/?private-example"},
+                   "tracker": {"type": "http", "url": "https://tracker.invalid/mcp"}}
+        mcp = self.config(json.dumps({"mcpServers": servers}), ".mcp.json")
+        report = claude_report.inspect([path], discovered=True, scopes=["user"],
+                                       discovered_files={"settings-1": "user"}, mcp_files=[(".mcp.json", mcp)])
+        text = render(report)
+        for phrase in ("team.git", "mcp__team_git__<tool>", "permissions.ask", "write tool", "tool list"):
+            self.assertIn(phrase, text)
+        for phrase in ("mcp__tracker__", "private-example"):
+            self.assertNotIn(phrase, text)
+        self.assertNotIn("team_git", render(self.scan(settings(INSTALL, PUSH))))

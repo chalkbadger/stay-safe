@@ -4,7 +4,7 @@ from stay_safe import claude_report
 from stay_safe.report import render
 from tests.overview_lists_findings_first.test_web_approvals import settings
 from tests.paste_support import paste_settings
-from tests.sharing_support import INSTALL, NEAR, PUSH, SCRIPT, SHARE, SharingCase
+from tests.sharing_support import NPM_OPTIONS, INSTALL, NEAR, PUSH, SCRIPT, SHARE, SharingCase
 
 
 class SharingPath(SharingCase):
@@ -82,7 +82,7 @@ class SharingPath(SharingCase):
                     rule = f"Bash({command}{suffix})"
                     text = render(self.scan(settings("WebFetch", SCRIPT, rule)))
                     self.assertIn(SHARE, text)
-                    self.assertEqual(paste_settings(text)["permissions"]["ask"], [f"Bash({command} *)"])
+                    self.assertEqual(paste_settings(text)["permissions"]["ask"], [f"Bash({command} *)"] + (NPM_OPTIONS if command == "npm publish" else []))
                     for kind in ("ask", "deny"):
                         blocked = settings("WebFetch", SCRIPT, rule, **{kind: [rule]})
                         self.assertNotIn(SHARE, render(self.scan(blocked)))
