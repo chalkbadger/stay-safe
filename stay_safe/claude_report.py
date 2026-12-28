@@ -342,6 +342,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     release = claude_launcher.release_key(version) if version else None
     if discovered:
         claude.file_grants(permission_readers.values(), release)
+    push_denies = {source: reader.push_denies for source, reader in permission_readers.items()}
     for source, reader in permission_readers.items():
         if not discovered:
             claude.file_grants([reader])
@@ -545,7 +546,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                                                managed_approval_path=managed_approval_path)
     user_settings_location = next((f"`{path}`" for source, path in (discovered_files or {}).items()
                                    if source_scopes.get(source) == "user"), DEFAULT_USER_SETTINGS_LOCATION)
-    feature_pushes = FeaturePushes(permission_readers, resolution and resolution.lock_source(claude.MANAGED_PERMISSION_RULES))
+    feature_pushes = FeaturePushes(push_denies, resolution and resolution.lock_source(claude.MANAGED_PERMISSION_RULES))
     mode_risks, discovered_auto, auto_sources, auto_surface, startup = auto_mode_risks(
         by_id, gaps, discovered_files, sources_read, source_scopes, project_unread, competing_rules,
         mode_omissions, user_settings_location, release, feature_pushes)

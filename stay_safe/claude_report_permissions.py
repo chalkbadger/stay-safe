@@ -75,8 +75,8 @@ PUSH_LIMIT = ("A plain push can use the current branch or configured destination
 
 
 class FeaturePushes:
-    def __init__(self, readers, managed_only):
-        self.readers = readers
+    def __init__(self, push_denies, managed_only):
+        self.push_denies = push_denies
         self.managed_only = managed_only
         self.notes = []
 
@@ -85,7 +85,7 @@ class FeaturePushes:
             return ""
         if self.managed_only:
             return "Ask your administrator about push rules. When managed-only policy applies, local rules are ignored."
-        denied = set().union(*(self.readers[source].push_denies for source in sources if source in self.readers))
+        denied = set().union(*(self.push_denies.get(source, ()) for source in sources))
         branches = [name for name, rules in claude.BRANCH_PUSH_RULES.items() if denied.issuperset(rules)]
         missing = [f"`{rule}`" for rule in claude.FORCE_PUSH_RULES if rule not in denied]
         if not branches:
