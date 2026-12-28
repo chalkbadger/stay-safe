@@ -1,5 +1,7 @@
 # Unreleased
 
+- Reports use updated Assay results for Prismor, Codex and Claude Code, and clearer descriptions of the Composio Sessions and Supabase MCP checks.
+
 - The Claude Code backup command now asks for the file path when needed.
 
 - Claude Code edit warnings now name files and paths in lists and show which deny settings are missing.
