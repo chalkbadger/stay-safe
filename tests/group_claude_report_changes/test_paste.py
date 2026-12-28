@@ -98,6 +98,34 @@ class Paste(ConfigCase):
         self.assertIn("required hosts", section(after, "What to change"))
 
     # Why: #1718
+    def test_broad_read_rules_keep_missing_sandbox_denies_in_the_block(self):
+        for broad in ("Read(~/**)", "Read"):
+            for enabled in (True, False):
+                with self.subTest(rule=broad, enabled=enabled):
+                    data = json.loads((ROOT / "tests/report_size_fixtures/cc-auto.json").read_text(encoding="utf-8"))
+                    data["permissions"]["deny"] = [broad]
+                    if enabled:
+                        data["sandbox"] = SANDBOX.copy()
+                    path = self.config(json.dumps(data), "broad.json")
+                    before = render(inspect([path]))
+                    edits = self.block(before)
+                    self.assertEqual(edits["permissions"].get("deny"), [SSH, AWS])
+                    self.assertNotIn(ENV, edits["permissions"]["deny"])
+                    self.assertNotIn("`permissions.deny` blocks sandboxed commands", before)
+                    if enabled:
+                        self.assertIn("doesn't block sandboxed commands from reading `~/.ssh`, `~/.aws`", before)
+                    for rule in (SSH, AWS):
+                        self.assertEqual(section(before, "What to change").count(rule), 1)
+                    merge(data, edits)
+                    self.assertEqual(data["permissions"]["deny"], [broad, SSH, AWS])
+                    path.write_text(json.dumps(data), encoding="utf-8")
+                    after = render(inspect([path]))
+                    self.assertIn("`permissions.deny` blocks sandboxed commands from reading `~/.ssh` and `~/.aws`", after)
+                    self.assertNotIn("```json", after)
+                    for rule in (SSH, AWS):
+                        self.assertNotIn(rule, section(after, "What to change"))
+
+    # Why: #1718
     def test_already_on_home_rule_stays_with_its_snapshot(self):
         second = self.config(json.dumps({**AUTO, "sandbox": SANDBOX}), "second.json")
         for filesystem in (HOME_ENV, {"allowRead": ["~/.aws/key"]}, {"denyRead": "bad"}):

@@ -379,6 +379,7 @@ Tests: [test_claude_sandbox_summary.py](../tests/overview_lists_findings_first/t
 Issue: https://github.com/chalkbadger/stay-safe/issues/1249
 Tests: [tests/group_claude_report_changes/](../tests/group_claude_report_changes/)
 
+- With `Read(~/**)` or `Read` already denied, I merge the proposed SSH and AWS denies and see both sandbox blocks confirmed on rescan. `test_paste.py::test_broad_read_rules_keep_missing_sandbox_denies_in_the_block`
 - From a different project I can restore the original settings without changing the current project. `test_paste.py::test_restore_from_another_project_uses_only_the_printed_backup_path`
 - Leaving the backup placeholder unchanged fails without changing my files. `test_paste.py::test_restore_from_another_project_uses_only_the_printed_backup_path`
 - With a relative configuration directory I get an absolute backup path that restores settings even with shell metacharacters in the path. `test_paste.py::test_relative_config_dir_backup_is_absolute_and_restores_literal_characters`
