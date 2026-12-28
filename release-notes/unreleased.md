@@ -26,4 +26,4 @@
 
 - Codex reports now flag invalid MCP header helper variable requests and explain how to remove the helper and its variable list together.
 
-- The command for checking saved approvals keeps your home folder path out of the report when `HOME` is a symbolic link.
+- The command for checking saved approvals leaves out your home folder path when `HOME` is a link to it.
