@@ -483,7 +483,7 @@ class SandboxReadBlocks(ConfigCase):
         self.assertIn(NONE.replace("These settings turn", "`settings-2` turns"), run.stdout)
         self.assertEqual(run.stdout.count("2.1.341"), 1)
         self.assertNotIn("`.env` files in this project", self.opening(run))
-        self.assertIn("Rule 2 in permissions.deny", self.run_scan(None, None, *args, "--format", "json").stdout)
+        self.assertNotIn("Rule 2 in permissions.deny", self.run_scan(None, None, *args, "--format", "json").stdout)
 
     # Why: #1717
     def test_read_rules_respect_allow_read_and_filesystem_isolation(self):

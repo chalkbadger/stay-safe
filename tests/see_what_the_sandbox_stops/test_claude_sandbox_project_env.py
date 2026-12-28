@@ -1,9 +1,9 @@
 import json
 import os
+import re
 
 from stay_safe.claude_report import inspect
 from stay_safe.report import render
-import re
 
 from tests.managed_settings import ManagedSettingsCase
 from tests.support import ConfigCase, run_home
@@ -328,14 +328,52 @@ class ProjectEnvReadBlocks(ConfigCase):
         self.assertIn(NONE, self.run_scan({**sandbox(), "permissions": {"deny": ["Read(**/.env)"]}}, {}))
 
     # Why: #1717
+    def test_relative_env_rules_stay_checked_without_sandbox_credit_in_user_and_selected_files(self):
+        (self.inside / "CLAUDE.md").write_text("Never read .env files.", encoding="utf-8")
+        for rule in ("Read(.env)", "Read(**/.env)", "Read(./**/.env)"):
+            settings = {**sandbox(), "permissions": {"defaultMode": "default", "deny": [rule]}}
+            opening = self.run_scan(settings, {})
+            self.assertIn(NONE, opening)
+            path = self.config(json.dumps(settings), "selected.json")
+            for args in ((), ("--config", str(path))):
+                with self.subTest(rule=rule, selected=bool(args)):
+                    result = run_home(self.home, "--agent", "claude", *args, "--format", "json", cwd=self.inside)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    report = json.loads(result.stdout)
+                    self.assertEqual(report["inspection_gaps"], [])
+                    if args:
+                        selected = run_home(self.home, "--agent", "claude", *args, cwd=self.inside)
+                        self.assertNotIn("blocks sandboxed commands from reading", selected.stdout)
+                    else:
+                        risk, = [r for r in report["risks"] if r["rule"] == "unenforced_env_instruction"]
+                        self.assertIn("a `Read` deny rule covers `.env` files in this project", risk["explanation"])
+
+    # Why: #1717
     def test_later_read_exception_only_affects_the_same_source(self):
-        deny, exception = "Read(**/.env)", "Read(!nested/.env)"
-        for user, rules, covered in (([], [deny, exception], False), ([], [exception, deny], True),
-                                     ([exception], [deny], True)):
-            with self.subTest(user=user, rules=rules):
-                opening = self.run_scan({**sandbox(), "permissions": {"deny": user}}, {"permissions": {"deny": rules}})
-                self.assertEqual(PROJECT_ONLY.replace("sandbox.filesystem.denyRead", "permissions.deny") in opening,
-                                 covered)
+        (self.inside / "CLAUDE.md").write_text("Never read .env files.", encoding="utf-8")
+        exception = f"Read(!{MARKER}/.env)"
+        for deny in ("Read(**/.env)", "Read(./**/.env)"):
+            for user, rules, covered in (([], [deny, exception], False), ([], [deny], True),
+                                         ([], [exception, deny], True), ([exception], [deny], True)):
+                with self.subTest(user=user, rules=rules):
+                    opening = self.run_scan({**sandbox(), "permissions": {"deny": user}}, {"permissions": {"deny": rules}})
+                    self.assertEqual(PROJECT_ONLY.replace("sandbox.filesystem.denyRead", "permissions.deny") in opening,
+                                     covered)
+                    result = run_home(self.home, "--agent", "claude", "--format", "json", cwd=self.inside)
+                    self.assertNotIn(MARKER, result.stdout)
+                    report = json.loads(result.stdout)
+                    risks = [r for r in report["risks"] if r["rule"] == "unenforced_env_instruction"]
+                    if covered:
+                        self.assertEqual(risks, [])
+                        self.assertNotIn("Read(!", opening)
+                    else:
+                        risk, = risks
+                        self.assertIn("couldn't confirm", risk["explanation"])
+                        for text in (opening, risk["advice"]):
+                            self.assertIn("Read(!", text)
+                            self.assertIn("Remove or narrow", text)
+                            self.assertNotIn("`Read(**/.env)` to", text)
+                        self.assertIn("Rules 1 and 2 in permissions.deny", result.stdout)
 
     # Why: #1717
     def test_project_at_filesystem_root_does_not_get_a_first_component_wildcard_block(self):
@@ -346,5 +384,5 @@ class ProjectEnvReadBlocks(ConfigCase):
         text = render(report, "markdown", files)
         self.assertNotIn("`permissions.deny` blocks sandboxed commands", text)
         self.assertIn("first directory", text)
-        self.assertIn("Rule 1 in permissions.deny", text)
+        self.assertNotIn("Rule 1 in permissions.deny", text)
         self.assertNotIn("`Read(**/.env)`", text)
