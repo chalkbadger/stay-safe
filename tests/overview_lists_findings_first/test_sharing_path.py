@@ -96,3 +96,16 @@ class SharingPath(OverviewCase):
         private.parent.mkdir(exist_ok=True)
         private.write_text(json.dumps(settings(INSTALL, PUSH)), encoding="utf-8")
         self.assertIn(SHARE, render(claude_report.inspect([private])))
+
+    # Why: #1706
+    def test_mixed_readers_share_one_change_and_name_the_remaining_command(self):
+        data = settings("WebFetch", "Bash(curl *)", SCRIPT, PUSH, "Bash(npm publish:*)", ask=["Bash(git *)"])
+        report = self.scan(data)
+        text = render(report)
+        self.assertEqual(paste_settings(text)["permissions"]["ask"], ["Bash(npm publish *)"])
+        self.assertIn("npm and GitHub logins stay readable unless you block them", text)
+        self.assertIn("as written", text)
+        self.assertIn("aliases", text)
+        self.assertEqual(sum(SHARE in str(risk) for risk in report["risks"]), 1)
+        self.assertNotIn("git push", report["risks"][0]["explanation"])
+        self.assertIn("npm publish", report["risks"][0]["explanation"])

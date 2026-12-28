@@ -257,6 +257,21 @@ Tests: [test_overview.py](../tests/overview_lists_findings_first/test_overview.p
 - In a saved two-agent report, each overview link takes me to the right agent's finding. <!-- test_overview.py::test_saved_overview_links_reach_each_agents_own_finding_details -->
 - When I compare Claude Code auto and bypass snapshots, each repeated title links to the numbered finding for the file named after the link. <!-- test_claude_snapshot_labels.py::test_repeated_titles_label_each_link_to_its_own_snapshot -->
 
+### Claude Code approvals that work together
+Tests: [test_sharing_path.py](../tests/overview_lists_findings_first/test_sharing_path.py)
+
+- I see how outside text could lead to code execution alongside the warning about reaching other people in Markdown, terminal, saved HTML, JSON and SARIF. <!-- test_sharing_path.py::test_overlapping_paths_lead_once_and_withhold_arguments_in_each_format -->
+- The combined report leads its Claude Code summary with the shared risk. <!-- test_sharing_path.py::test_overlapping_paths_lead_once_and_withhold_arguments_in_each_format -->
+- The warning withholds my push destination. <!-- test_sharing_path.py::test_overlapping_paths_lead_once_and_withhold_arguments_in_each_format -->
+- My warning qualifies the approvals outside auto mode and points out GitHub reviews the scan cannot see. <!-- test_sharing_path.py::test_overlapping_paths_lead_once_and_withhold_arguments_in_each_format -->
+- An ask or deny that covers a step breaks the path while a narrower push rule leaves broader access visible. <!-- test_sharing_path.py::test_matching_rules_break_only_the_covered_steps -->
+- An unrestricted package install counts as a way in while a lockfile install does not. <!-- test_sharing_path.py::test_matching_rules_break_only_the_covered_steps -->
+- I see when a direct sharing approval is the missing step. <!-- test_sharing_path.py::test_matching_rules_break_only_the_covered_steps -->
+- Discovery combines user and project approvals subject to managed restrictions. <!-- test_sharing_path.py::test_discovery_managed_policy_and_selected_snapshots -->
+- Selected files stay independent and a private file can show its own path. <!-- test_sharing_path.py::test_discovery_managed_policy_and_selected_snapshots -->
+- After merging the proposed asks for push, merge and publish, I see the remaining script or install approval that could still allow a push. <!-- test_sharing_path.py::test_merged_block_leaves_only_script_or_package_access -->
+- With push already covered, the block adds the publishing prompt and the sandbox advice names logins that remain readable. <!-- test_sharing_path.py::test_mixed_readers_share_one_change_and_name_the_remaining_command -->
+
 ### Claude Code web approvals
 Tests: [test_web_approvals.py](../tests/overview_lists_findings_first/test_web_approvals.py)
 

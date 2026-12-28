@@ -1446,7 +1446,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
         target = f"{HARNESS} finding {number}"
         evidence, footer = finding_evidence(report, risk, kind, how, stories, target,
                                            number in compact_launches, separate and risk["rule"] == PROJECT_LAUNCH.id, observation)
-        if "_web_group" in risk:
+        if "_web_group" in risk and not risk.get("_sharing"):
             position = name.rsplit(".", 1)[-1]
             if report.get("_source_scopes", {}).get(source) == "managed":
                 location = next(row["configured_in"] for row in report["catalog"] if row["id"] == risk["entry"])
