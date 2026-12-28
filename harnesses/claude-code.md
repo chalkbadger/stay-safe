@@ -249,6 +249,10 @@ is true, Claude Code replaces the commands with placeholders. Among the
 [settings checked](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings.md#L222-L235),
 managed settings take precedence over project settings, then user settings.
 
+The scan checks simple commands in the [Markdown body](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/skills.md#L400)
+with the [default shell or an explicit Bash selection](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/skills.md#L780-L784).
+A command can include a plain output redirect. Claude Code checks the
+[redirect target](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/permissions.md#L322-L326) separately.
 The scan compares literal commands with discovered Bash approvals using exact text,
 command prefixes and [wildcard patterns](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/permissions.md#L165-L203).
 A [matching ask or deny](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/permissions.md#L56-L58)

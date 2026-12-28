@@ -194,10 +194,15 @@ def skill_documents(base, parts, scope, gaps, *, limit=None, root_scope=None, so
             close_folder(directory)
 
 
-def skill_body(text):
+def skill_body(text, *, bash=False):
     lines = text.splitlines(keepends=True)
     if lines and lines[0].strip() == "---":
         end = next((index for index, line in enumerate(lines[1:], 1) if line.rstrip() == "---"), len(lines) - 1)
+        if bash:
+            for line in lines[1:end]:
+                key, _, value = line.partition(":")
+                if key.strip() in ("shell", "'shell'", '"shell"') and literal(value.strip()) not in ("bash", "'bash'", '"bash"'):
+                    return ""
         return "\n" * (end + 1) + "".join(lines[end + 1:])
     return text
 
@@ -234,9 +239,10 @@ def launch_skills(base, parts, prefix, scope, references, entries, gaps, *, cond
 
 
 def inline_commands(content):
-    for number, line in enumerate(content.split("\n"), 1):
+    for number, line in enumerate(skill_body(content, bash=True).splitlines(), 1):
         for match in re.finditer(r"(?<!\S)!`([^`\r]+)`", line):
-            if command := match[1].strip():
+            command = match[1].strip()
+            if re.fullmatch(r"""[\w./+-][\w ./+:,@%='"\t-]*(?:>>?[ \t]*[\w./-]+)?""", command):
                 yield number, command
 
 
@@ -272,7 +278,9 @@ def command_warning(commands, readers, scopes, resolution, risks, files):
     for path, lines in commands:
         previous = None
         for line, command in lines:
-            if line == previous or any(claude.bash_matches(pattern, command) for pattern in stops):
+            base, redirect, _ = command.partition(">")
+            forms = (command, base.rstrip()) if redirect else (command,)
+            if line == previous or any(claude.bash_matches(pattern, form) for pattern in stops for form in forms):
                 continue
             for pattern, risk, number, source in allows:
                 if claude.bash_matches(pattern, command):
@@ -285,8 +293,8 @@ def command_warning(commands, readers, scopes, resolution, risks, files):
     if count:
         cite(anchor, SKILL_INCIDENT)
         extra = " 1 more line matches." if count == 2 else f" {count - 1} more lines match." if count > 2 else ""
-        anchor["_skill_warning"] = (f"{location} Claude Code could run it without asking "
-                                    f"when the skill loads. Remove or reword the line.{extra}")
+        anchor["_skill_warning"] = (f"{location} If Claude Code uses Bash and other checks pass, it could run "
+                                    f"the command without asking when the skill loads. Remove or reword the line.{extra}")
 
 
 def inspect(roots, *, launch_document=None, sources=None, commands=None):
