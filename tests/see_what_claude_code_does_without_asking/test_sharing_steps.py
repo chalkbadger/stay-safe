@@ -86,3 +86,42 @@ class SharingPath(SharingCase):
                     for kind in ("ask", "deny"):
                         blocked = settings("WebFetch", SCRIPT, rule, **{kind: [rule]})
                         self.assertNotIn(SHARE, render(self.scan(blocked)))
+
+    # Why: #1706
+    def test_github_writes_join_the_path_once_and_respect_blocks(self):
+        server = "mcp__team_git"
+        for name in ("merge_pull_request", "push_files", "create_or_update_file", "delete_file"):
+            rule = server + "__" + name
+            data = settings("WebFetch", "Bash(python3 *)", rule)
+            report = self.github(data, "team.git")
+            self.assertEqual([risk.get("title") for risk in report["risks"]], [SHARE])
+            self.assertIn(rule, report["risks"][0]["explanation"])
+            for fmt in ("markdown", "plain", "html", "json", "sarif"):
+                text = render(report, fmt)
+                self.assertIn(SHARE, text)
+                self.assertNotIn(NEAR, text)
+                self.assertNotIn("approved_mcp_tools", text)
+            for kind in ("ask", "deny"):
+                for block in (rule, server, server + "__*", "mcp__*", server + "__" + name[:3] + "*",
+                              "mcp__*__" + name[:3] + "*" + name[-1]):
+                    blocked = settings("WebFetch", SCRIPT, rule, **{kind: [block]})
+                    self.assertNotIn(SHARE, render(self.github(blocked, "team.git")))
+
+    # Why: #1706
+    def test_unverified_github_write_qualifies_the_missing_step(self):
+        write = "mcp__github__push_files"
+        data = settings("WebFetch", SCRIPT, write)
+        for report in (self.github(data, url="https://other.invalid/mcp"), self.scan(data),
+                       self.github(data, url="https://api.githubcopilot.com/mcp/readonly"),
+                       self.github(dict(data, disabledMcpjsonServers=["github"])),
+                       self.github(settings("WebFetch", SCRIPT, "mcp__team_git__push_files"), "team.git", alias="team_git"),
+                       self.github(settings("WebFetch", SCRIPT, "mcp__github__unknown_write"))):
+            text = render(report)
+            self.assertNotIn(SHARE, text)
+            self.assertNotIn(NEAR, text)
+            self.assertIn("Check whether MCP allows sharing", text)
+        for name in ("get_file_contents", "issue_write", "add_issue_comment"):
+            report = self.github(settings("WebFetch", SCRIPT, "mcp__github__" + name))
+            self.assertNotIn(SHARE, render(report))
+            self.assertIn(NEAR, render(report))
+        self.assertIn(NEAR, render(self.scan(settings("WebFetch", SCRIPT), settings(write))))
