@@ -2,7 +2,7 @@ import json
 from fnmatch import fnmatchcase
 
 from stay_safe import claude_report
-from tests.group_claude_report_changes.test_paste import merge
+from tests.group_claude_report_changes.test_paste import GITHUB, merge
 from stay_safe.report import render
 from tests.overview_lists_findings_first.test_web_approvals import settings
 from tests.paste_support import paste_settings
@@ -163,3 +163,38 @@ class SharingPath(SharingCase):
                 self.assertEqual(bool(report["inspection_gaps"]), unrelated)
                 expected = [PUSH, PUBLISH[0]] + (GIT_OPTIONS + NPM_OPTIONS if unrelated else [])
                 self.assertCountEqual(paste_settings(render(report))["permissions"]["ask"], expected)
+
+    # Why: #1706
+    def test_github_mcp_block_prompts_for_remaining_writes(self):
+        rules = ["mcp__github__" + name for name in
+                 ("merge_pull_request", "push_files", "create_or_update_file", "delete_file")]
+        for allowance in ("mcp__github", "mcp__github__*", rules[1]):
+            data = settings("WebFetch", SCRIPT, allowance, ask=rules[:1], deny=rules[-1:])
+            before = render(self.github(data))
+            self.assertIn(SHARE, before)
+            self.assertIn(allowance, before.split("## Configuration")[0])
+            block = paste_settings(before)
+            self.assertCountEqual(block["permissions"]["ask"], rules[1:2] if allowance == rules[1] else rules[1:3])
+            merge(data, block)
+            after = render(self.github(data))
+            self.assertNotIn(SHARE, after)
+            self.assertIn("could still push", after)
+
+    # Why: #1706
+    def test_bypass_offers_matching_interactive_prompts_and_rescans(self):
+        mode = "bypassPermissions"
+        data = settings(defaultMode=mode, deny=GITHUB[:1], ask=GITHUB[1:2])
+        before = render(self.scan(data))
+        self.assertIn("interactive", before)
+        block = paste_settings(before)
+        self.assertCountEqual(block["permissions"]["ask"], GITHUB[2:])
+        merge(data, block)
+        self.assertNotIn("Bash(gh pr merge *)", render(self.scan(data)).split("## Configuration")[0])
+        disabled = settings(defaultMode=mode, disableBypassPermissionsMode="disable")
+        self.assertNotIn("Bash(gh pr merge *)", render(self.scan(disabled)))
+
+    # Why: #1706
+    def test_enabling_sandbox_names_cache_and_staging_costs(self):
+        text = render(self.scan(settings(defaultMode="auto")))
+        for phrase in ("writable cache", "git add -A", "by name"):
+            self.assertIn(phrase, text)
