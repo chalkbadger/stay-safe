@@ -197,3 +197,200 @@ class EditInstructions(InstructionCase):
         self.write("CLAUDE.md", "Never edit tests/ or docs/.")
         report = self.scan(user(["Edit(./tests/**)", "Edit(./docs/**)"], STRICT_SANDBOX), project_block("./tests", "./docs"))[0]
         self.assertEqual(self.found(report, RULE), [])
+
+    # Why: #1595
+    def test_file_alone_has_exact_deny_advice(self):
+        for text, path in (("Do not edit .swiftlint.yml.", ".swiftlint.yml"),
+                           ("Never modify `./CI/Lint.yml`.", "CI/Lint.yml"),
+                           ("Don't touch README.md.", "README.md"),
+                           ("Do not edit src/__init__.py.", "src/__init__.py"),
+                           ("Avoid editing `config.json`.", "config.json")):
+            with self.subTest(text=text):
+                self.write(".claude/AGENTS.md", text)
+                findings = self.found(self.scan()[0], RULE)
+                self.assertEqual(len(findings), 1)
+                risk = findings[0]
+                self.assertIn(".claude/AGENTS.md", risk["explanation"])
+                self.assertIn(path, risk["explanation"])
+                self.assertIn(f"`Edit(./{path})` to `permissions.deny`", risk["advice"])
+                self.assertIn(f"`./{path}` to `sandbox.filesystem.denyWrite`", risk["advice"])
+                self.assertIn("`sandbox.enabled`", risk["advice"])
+                self.assertNotIn("<folder>", risk["advice"])
+
+    # Why: #1595
+    def test_mixed_list_names_both_paths_in_every_format(self):
+        self.write("CLAUDE.md", "Do not edit Tests/ or `.swiftlint.yml`.")
+        report, files = self.scan({"permissions": {"defaultMode": "acceptEdits"}})
+        risk, = self.found(report, RULE)
+        self.assertIn("Edit(./Tests/**)", risk["advice"])
+        self.assertIn("Edit(./.swiftlint.yml)", risk["advice"])
+        self.assertIn("`./.swiftlint.yml`", risk["advice"])
+        for output in ("markdown", "plain", "html", "json", "sarif"):
+            with self.subTest(output=output):
+                text = html.unescape(render(report, output, files))
+                for name in ("CLAUDE.md", "Tests/", ".swiftlint.yml"):
+                    self.assertIn(name, text)
+
+    # Why: #1595
+    def test_prose_list_items_leave_only_explicit_paths(self):
+        for items, paths in (("Tests/ or the SwiftLint baseline", ("Tests/",)),
+                             ("the SwiftLint baseline, Tests/, other prose and ./Lint.yml", ("Tests/", "Lint.yml")),
+                             ("one.txt, the SwiftLint baseline or `Two.txt`", ("one.txt", "Two.txt"))):
+            with self.subTest(items=items):
+                self.write("CLAUDE.md", f"Do not edit {items}.")
+                findings = self.found(self.scan()[0], RULE)
+                self.assertEqual(len(findings), 1)
+                for path in paths:
+                    self.assertIn(path, findings[0]["explanation"])
+                for word in ("SwiftLint", "baseline", "prose"):
+                    self.assertNotIn(word, str(findings))
+
+    # Why: #1595
+    def test_quoted_and_fenced_examples_stay_out_of_edit_findings(self):
+        for example in ('"Never edit Tests/."', "‘Never edit Tests/.’", "> Do not edit Tests/ or lint.yml.",
+                        "`Never edit Tests/`", "~~~md\nNever edit Tests/\n~~~", "```\nNever edit lint.yml.\n```",
+                        "“Never edit .swiftlint.yml.”", "Never edit the SwiftLint baseline.",
+                        "Never edit *.yml.", "Never edit config.yml, unless approved."):
+            with self.subTest(example=example):
+                self.write("CLAUDE.md", example)
+                self.assertEqual(self.found(self.scan()[0], RULE), [])
+
+    # Why: #1595
+    def test_partial_protection_recommends_only_missing_paths_with_matching_case(self):
+        self.write("CLAUDE.md", "Never edit Tests/, .swiftlint.yml or CI/Lint.yml.")
+        settings = user(["Edit(./Tests/**)", "Edit(./CI/Lint.yml)", "Edit(./.SwiftLint.yml)"], STRICT_SANDBOX)
+        project = project_block("./Tests", "./.swiftlint.yml", "./ci/Lint.yml")
+        findings = self.found(self.scan(settings, project)[0], RULE)
+        self.assertEqual(len(findings), 1)
+        risk = findings[0]
+        self.assertIn("partly enforced", risk["explanation"])
+        self.assertIn("Edit(./.swiftlint.yml)", risk["advice"])
+        self.assertIn("`./CI/Lint.yml`", risk["advice"])
+        for covered in ("Tests", "Edit(./CI/Lint.yml)", "`./.swiftlint.yml`"):
+            self.assertNotIn(covered, risk["advice"])
+        settings["permissions"]["deny"].append("Edit(./.swiftlint.yml)")
+        project = project_block("./Tests", "./.swiftlint.yml", "./CI")
+        self.assertEqual(self.found(self.scan(settings, project)[0], RULE), [])
+
+    # Why: #1595
+    def test_leading_underscores_survive_advice_and_matching(self):
+        for text, path, other in (("Do not edit __init__.py.", "__init__.py", "init.py"),
+                                  ("Do not edit `__main__.py` or setup.py.", "__main__.py", "main.py"),
+                                  ("Never edit ./_Lint.yml.", "_Lint.yml", "Lint.yml")):
+            with self.subTest(text=text):
+                self.write("CLAUDE.md", text)
+                settings = user([f"Edit(./{other})", "Edit(./setup.py)"], STRICT_SANDBOX)
+                project = project_block(f"./{other}", "./setup.py")
+                findings = self.found(self.scan(settings, project)[0], RULE)
+                self.assertEqual(len(findings), 1)
+                self.assertIn(f"`{path}`", findings[0]["explanation"])
+                self.assertIn(f"`Edit(./{path})`", findings[0]["advice"])
+                self.assertIn(f"`./{path}`", findings[0]["advice"])
+                settings["permissions"]["deny"].append(f"Edit(./{path})")
+                project = project_block(f"./{path}", "./setup.py")
+                self.assertEqual(self.found(self.scan(settings, project)[0], RULE), [])
+
+    # Why: #1595
+    def test_quotes_in_other_paragraphs_leave_a_folder_instruction_visible(self):
+        for before, after in (('Reply “done" when finished.', 'Wrap UI strings in “quotes”.'),
+                              ('Use 27" monitors.', 'Say "hi".'),
+                              ('Reply "done" when finished.', 'Wrap UI strings in “quotes”.')):
+            with self.subTest(before=before):
+                self.write("CLAUDE.md", f"{before}\n\nNever edit Tests/.\n\n{after}")
+                findings = self.found(self.scan()[0], RULE)
+                self.assertEqual(len(findings), 1)
+                self.assertIn(EDIT_RULE, findings[0]["advice"])
+                self.assertIn(DENY_WRITE, findings[0]["advice"])
+
+    # Why: #1595
+    def test_abbreviations_and_versions_are_not_deny_targets(self):
+        for text, path, prose in (("Never change version.txt, e.g. for releases.", "version.txt", "e.g"),
+                                  ("Never edit files in src/ or v1.2.", "src/", "v1.2"),
+                                  ("Never change version.txt, for example for releases.", "version.txt", "example"),
+                                  ("Never edit .swiftlint.yml, i.e. the baseline.", ".swiftlint.yml", "i.e")):
+            with self.subTest(text=text):
+                self.write("CLAUDE.md", text)
+                risk, = self.found(self.scan()[0], RULE)
+                self.assertIn(f"`{path}`", risk["explanation"])
+                self.assertNotIn(prose, risk["explanation"])
+                self.assertNotIn(prose, risk["advice"])
+
+    # Why: #1595
+    def test_file_edit_markdown_fits_the_budget_and_keeps_exact_advice(self):
+        settings = {"permissions": {"defaultMode": "acceptEdits"}}
+        self.write("CLAUDE.md", "Run the tests.")
+        report, files = self.scan(settings)
+        control = render(report, "markdown", files)
+        for items in (".swiftlint.yml", "Tests/ or .swiftlint.yml"):
+            with self.subTest(items=items):
+                self.write("CLAUDE.md", f"Do not edit {items}.")
+                report, files = self.scan(settings)
+                markdown = render(report, "markdown", files)
+                for phrase in ("CLAUDE.md", "Edit(./.swiftlint.yml)", "`./.swiftlint.yml`", "permissions.deny",
+                               "sandbox.filesystem.denyWrite", "sandbox.enabled", "sandbox.allowUnsandboxedCommands"):
+                    self.assertIn(phrase, markdown)
+                if "Tests/" in items:
+                    self.assertIn("Edit(./Tests/**)", markdown)
+                self.assertLessEqual(len(markdown) - len(control), 700)
+
+    # Why: #1595
+    def test_long_edit_lists_point_to_complete_json_and_keep_sarif_paths(self):
+        settings = {"permissions": {"defaultMode": "acceptEdits"}}
+        self.write("CLAUDE.md", "Run the tests.")
+        report, files = self.scan(settings)
+        control = render(report, "markdown", files)
+        for paths in (["Tests/"] + [f"Config/ProjectBaseline{i:02}.swift" for i in range(12)],
+                      ["Deep/" * 100 + "Lint.yml"]):
+            with self.subTest(count=len(paths)):
+                self.write("CLAUDE.md", "Never edit " + ", ".join(paths) + ".")
+                report, files = self.scan(settings)
+                for output in ("markdown", "plain", "html"):
+                    text = render(report, output, files)
+                    self.assertIn("CLAUDE.md", text)
+                    self.assertIn("JSON", text)
+                    self.assertNotIn(paths[-1], text)
+                for output in ("json", "sarif"):
+                    text = render(report, output, files)
+                    for path in paths:
+                        self.assertIn(path, text)
+                self.assertLessEqual(len(render(report, "markdown", files)) - len(control), 700)
+
+    # Why: #1595
+    def test_two_files_share_sandbox_setup_and_keep_separate_edit_advice(self):
+        settings = {"permissions": {"defaultMode": "acceptEdits"}}
+        targets = (("CLAUDE.md", ".swiftlint.yml"), (".claude/CLAUDE.md", "settings.json"))
+        for name, _ in targets:
+            self.write(name, "Run the tests.")
+        report, files = self.scan(settings)
+        control = render(report, "markdown", files)
+        for name, target in targets:
+            self.write(name, f"Do not edit {target}.")
+        report, files = self.scan(settings)
+        markdown = render(report, "markdown", files)
+        self.assertLessEqual(len(markdown) - len(control), 1200)
+        blocks = markdown.split("### Claude Code finding ")[1:]
+        self.assertEqual(len(blocks), 2)
+        for block, (name, target) in zip(blocks, targets):
+            self.assertIn(f"`{name}`", block)
+            self.assertIn(f"Edit(./{target})", block)
+            self.assertIn(f"`./{target}`", block)
+        for output in ("json", "sarif"):
+            text = render(report, output, files)
+            for _, target in targets:
+                self.assertIn(target, text)
+        for risk in self.found(report, RULE):
+            self.assertIn("sandbox.allowUnsandboxedCommands", risk["advice"])
+        self.assertIn("sandbox.allowUnsandboxedCommands", blocks[0])
+        self.assertNotIn("sandbox.allowUnsandboxedCommands", blocks[1])
+        self.assertNotIn("sandbox.enabled", blocks[1])
+
+    # Why: #1595
+    def test_two_long_edit_lists_share_one_json_command(self):
+        for name in ("CLAUDE.md", ".claude/CLAUDE.md"):
+            self.write(name, "Never edit " + "Deep/" * 100 + "Lint.yml.")
+        report, files = self.scan()
+        markdown = render(report, "markdown", files)
+        self.assertEqual(markdown.count("--format json"), 1)
+        second = markdown.split("### Claude Code finding 2")[1]
+        self.assertIn("JSON", second)
+        self.assertIn("[finding 1](#claude-code-finding-1)", second)
