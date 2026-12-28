@@ -812,7 +812,7 @@ Tests: [tests/same_finding_words_in_each_format/](../tests/same_finding_words_in
 ### Keychain prompts
 Tests: [test_keychain.py](../tests/same_finding_words_in_each_format/test_keychain.py)
 
-- In the terminal, Markdown, JSON and SARIF, I see the distinction between Claude’s prompt and macOS access beside the approval, including in the leading web finding. <!-- test_keychain.py::test_keychain_conditions_incident_and_fix_stay_with_the_approval -->
+- In the terminal, Markdown, JSON and SARIF, I see the distinction between Claude's prompt and macOS access beside the approval, including in the leading web finding. <!-- test_keychain.py::test_keychain_conditions_incident_and_fix_stay_with_the_approval -->
 
 ### Launch totals
 Tests: [test_launch_counts.py](../tests/same_finding_words_in_each_format/test_launch_counts.py)
