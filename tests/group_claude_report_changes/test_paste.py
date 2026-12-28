@@ -77,7 +77,7 @@ class Paste(ConfigCase):
 
     # Why: #1718
     def test_project_rule_and_exception(self):
-        home = agent_home(self.root, claude=json.dumps({"sandbox": SANDBOX, "permissions": {"deny": [SSH, AWS]}}))
+        home = agent_home(self.root, claude=json.dumps({"sandbox": SANDBOX, "permissions": {"defaultMode": "default", "deny": [SSH, AWS]}}))
         (self.root / ".claude").mkdir()
         for rules in ([], ["Read(./**/.env)"], [ENV, "Read(!public/.env)"]):
             path = self.config(json.dumps({"permissions": {"deny": rules}}), ".claude/settings.json")
@@ -99,12 +99,12 @@ class Paste(ConfigCase):
     # Why: #1718
     def test_selected_snapshots_and_conflicts(self):
         data = {"permissions": {"defaultMode": "auto", "ask": ["Bash(git:*)", "Bash(gh pr merge:*)"],
-                                "deny": [AWS]}, "sandbox": {"enabled": "bad"}}
+                                "deny": [AWS]}, "sandbox": {"failIfUnavailable": "bad"}}
         path = self.config(json.dumps(data), "private-one.json")
         text = render(inspect([path, self.config(json.dumps(AUTO))]))
         edits = self.block(text)
         self.assertEqual(edits["permissions"], {"ask": [GITHUB[1], GITHUB[3]]})
-        self.assertNotIn("enabled", edits.get("sandbox", {}))
+        self.assertNotIn("failIfUnavailable", edits.get("sandbox", {}))
         area = section(text, "What to change")
         self.assertIn("Merge into `<settings-1>`", area)
         self.assertIn("`<settings-2>`", area)
@@ -124,7 +124,7 @@ class Paste(ConfigCase):
         home = agent_home(self.root)
         folder = self.root / "private-config"
         folder.mkdir()
-        path = self.config(json.dumps({"sandbox": SANDBOX}), "private-config/settings.json")
+        path = self.config(json.dumps({"sandbox": SANDBOX, "permissions": {"defaultMode": "default"}}), "private-config/settings.json")
         text = run_home(home, "--agent", "claude", cwd=self.root, CLAUDE_CONFIG_DIR=str(folder)).stdout
         self.assertEqual(self.block(text), {"permissions": {"deny": [SSH, AWS]}})
         self.assertIn('"$CLAUDE_CONFIG_DIR/settings.json"', text)
