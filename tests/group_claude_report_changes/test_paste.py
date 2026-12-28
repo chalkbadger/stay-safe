@@ -371,7 +371,7 @@ class Paste(ConfigCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(path.read_text(encoding="utf-8")), AUTO)
 
-    # Why: #1718
+    # Why: #1718, #1749
     def test_backup_restore_in_new_shell_and_visible_failure(self):
         path = self.config(json.dumps(AUTO), "Sam's private file.json")
         text = render(inspect([path]))
@@ -395,7 +395,9 @@ class Paste(ConfigCase):
             path.write_text(contents, encoding="utf-8")
             result = shell(backup, path)
             self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stderr, "File path: ")
             copy = Path(result.stdout.rstrip("\n"))
+            self.assertEqual(result.stdout, f"{copy}\n")
             self.assertEqual(copy.parent, path.parent)
             self.assertNotEqual(copy, path)
             self.assertEqual(copy.read_text(encoding="utf-8"), contents)
@@ -411,6 +413,8 @@ class Paste(ConfigCase):
             result = shell(script, *args)
             self.assertNotEqual(result.returncode, 0)
             self.assertTrue(result.stderr.strip())
+            if script == backup:
+                self.assertIn("Failed", result.stderr)
             self.assertFalse(result.stdout)
             self.assertEqual(path.read_text(encoding="utf-8"), "second")
 
