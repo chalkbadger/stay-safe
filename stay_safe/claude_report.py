@@ -87,18 +87,36 @@ AUTO_MCP_ADVICE = ("In auto mode, the classifier can approve MCP write tools wit
 SETTINGS_MAY_NOT_LOAD = claude.NULL_PROXY_PORT_GAP
 
 
-def github_write_advice(entries):
+def github_servers(entries):
     servers = {}
+    eligible = set()
+    seen = set()
     for entry in entries:
-        if entry["kind"] != "MCP server" or not entry["facts"]["mcp_named"]:
+        if entry["kind"] != "MCP server":
+            continue
+        server = claude.mcp_tool_name(entry["facts"]["mcp_toggle_name"])
+        unique = server not in seen
+        seen.add(server)
+        if not unique:
+            eligible.discard(server)
+        if not entry["facts"]["mcp_named"]:
             continue
         tool = entry.get("tool", {})
         if (tool.get("id") == "remote:api.githubcopilot.com" or
                 (tool.get("ecosystem"), tool.get("package")) in (
                     ("docker", "ghcr.io/github/github-mcp-server"), ("npm", "@modelcontextprotocol/server-github"))):
             name = entry["facts"]["mcp_label"]
-            server = claude.mcp_tool_name(entry["facts"]["mcp_toggle_name"])
-            servers.setdefault(f"`{name}` (`mcp__{server}__<tool>`)", entry["source"])
+            if (unique and not entry.get("state_note") and
+                    entry.get("read_only", {}).get("status") in (None, "not_turned_on")):
+                eligible.add(server)
+            servers.setdefault(f"`{name}` (`mcp__{server}__<tool>`)", (server, entry["source"]))
+    return servers, eligible
+
+
+def github_write_advice(templates, prompted):
+    servers = {label: source for label, (server, source) in templates.items() if server not in prompted}
+    if prompted and not servers:
+        return None, "Stay Safe sees server settings, not the tool list."
     if not servers:
         return None, ""
     advice = ("For GitHub MCP " + ", ".join(servers) +
@@ -853,6 +871,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                                                              managed_read=managed_read,
                                                              managed_approval_path=managed_approval_path)
                                        + " " + WHY[risk["rule"]]).strip()
+                if not discovered and not bypass_turned_off(by_id, (source,)):
+                    risk["explanation"] = ("While bypass is on, scripts could still push if network access permits. "
+                                           + risk["explanation"])
                 reliance = (discovered and not cloud and source_scopes.get(source) == "user"
                             and project_reliance(by_id, gaps, source_scopes, competing_rules, bool(mcp_files),
                                                  project_unread))
@@ -1110,7 +1131,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             qualify_settings_load(risk, entry, settings_that_may_not_load)
     citations = [*risks, *(entry for entry in entries if "incidents" in entry)]
     from .claude_web import promote
-    promote(risks, permission_readers, source_scopes, resolution, discovered, hosted or cloud)
+    templates, eligible = github_servers(entries if discovered else ())
+    prompted = promote(risks, permission_readers, source_scopes, resolution, discovered, hosted or cloud, eligible)
     links = cited_links(citations, revision, gaps, catalog,
                         additional=(INHERITED_CREDENTIALS_INCIDENT,) if settings_read else ())
     if settings_read:
@@ -1125,7 +1147,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         gaps.append(GAP)
     gap_advice = {gap: SELECTED_WORM_STEP for gap in gaps if SELECTED_WORM_GAP.search(gap)}
     unloaded_note = UNLOADED_SETTINGS_NOTE.format(", ".join(f"`{path}`" for path in unloaded_settings))
-    server_source, github = github_write_advice(entries if discovered else ())
+    server_source, github = github_write_advice(templates, prompted)
     sharing = [risk for risk in risks if risk["rule"] == claude.PUSHES.id or risk.get("_sharing")]
     if github and not sharing:
         entries.append({"id": f"{server_source}:github-mcp-ask", "source": server_source, "name": "github-mcp-ask",
