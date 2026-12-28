@@ -109,7 +109,8 @@ def grouped_changes(risks, source_scopes, sandbox_edit_source, remaining_asks, o
             notes.append(claude.PUBLISH_NOTE)
         if any(risk["rule"] == "commands_without_prompts" and risk["entry"] == f"{source}:permissions.defaultMode"
                for risk in risks):
-            notes = ["Leave bypass mode first. These rules prompt for matching commands in interactive sessions."]
+            notes = ["Leave bypass mode. These rules prompt for matching calls even in interactive bypass mode. "
+                     "While bypass is on, scripts could still push if network access permits."]
         edit["note"] = " ".join(notes)
     for edit in edits.values():
         edit["findings"].sort()
@@ -215,7 +216,7 @@ def paste_lines(changes, files, revision):
     if any(key != "filesystem" for key in sandbox):
         costs.append("Sandboxing can stop tools or connections. Pushing and installing need allowed sites. "
                      "Allowing a registry also lets Bash reach it for publishing, subject to other checks. "
-                     "Even with registry access, npm may need a writable cache. "
+                     "On Linux with Claude Code 2.1.358, npm may need a writable cache even with registry access. "
                      "`git add -A` can fail when adding files by name works.")
     denies = permissions.get("deny", [])
     credentials = [name for name, rule in (("SSH", "Read(~/.ssh/**)"), ("AWS", "Read(~/.aws/**)")) if rule in denies]
@@ -298,6 +299,7 @@ def changes_markdown(report, risks, files, conditions, compact_launches, shared_
     links = {position: markdown_numbers[id(risk)] for position, risk in enumerate(report["risks"], 1)
              if id(risk) in markdown_numbers}
     steps = []
+    bypass_findings = dict(conditions.for_placement("bypassPermissions"))
     web = {n: risk for n, risk in enumerate(risks, 1) if "_web_group" in risk}
     for edit in changes["edits"]:
         source, setting = edit["file"], edit["setting"]
@@ -334,13 +336,12 @@ def changes_markdown(report, risks, files, conditions, compact_launches, shared_
         if numbers:
             step += f" Covers {finding_links(numbers)}."
         if edit.get("note"):
-            step += " " + edit["note"]
+            step = edit["note"] + " " + step if source in bypass_findings else step + " " + edit["note"]
         if any(rule == "Bash" or rule.startswith("Bash(") for rule in edit.get("rules", ())):
             step += conditions.first(claude.BASH_RULE_LIMIT, numbers[0] if numbers else 0, suffix=".")
         steps.append((step, numbers))
     remaining = []
     hook_failures, hook_findings = {}, []
-    bypass_findings = dict(conditions.for_placement("bypassPermissions"))
     for finding_number in sorted(links[position] for position in changes["individual_findings"] if position in links):
         risk = risks[finding_number - 1]
         if "_web_group" in risk:

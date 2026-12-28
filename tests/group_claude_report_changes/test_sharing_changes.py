@@ -173,6 +173,7 @@ class SharingPath(SharingCase):
             before = render(self.github(data))
             self.assertIn(SHARE, before)
             self.assertIn(allowance, before.split("## Configuration")[0])
+            self.assertNotIn("mcp__github__<tool>", before)
             block = paste_settings(before)
             self.assertCountEqual(block["permissions"]["ask"], rules[1:2] if allowance == rules[1] else rules[1:3])
             merge(data, block)
@@ -186,15 +187,22 @@ class SharingPath(SharingCase):
         data = settings(defaultMode=mode, deny=GITHUB[:1], ask=GITHUB[1:2])
         before = render(self.scan(data))
         self.assertIn("interactive", before)
+        self.assertIn("1. Leave bypass mode. These rules prompt for matching calls even in interactive bypass mode.", before)
+        self.assertIn("While bypass is on, scripts could still push if network access permits.", before)
+        self.assertNotIn("Without these rules, auto mode may approve publication.", before)
+        discovered = render(self.discovery(settings(defaultMode=mode), {}, {}))
+        self.assertNotIn("Bash(gh pr merge *)", discovered)
         block = paste_settings(before)
         self.assertCountEqual(block["permissions"]["ask"], GITHUB[2:])
         merge(data, block)
         self.assertNotIn("Bash(gh pr merge *)", render(self.scan(data)).split("## Configuration")[0])
+        self.assertIn("Claude can skip permission prompts.", render(self.scan(data)))
         disabled = settings(defaultMode=mode, disableBypassPermissionsMode="disable")
         self.assertNotIn("Bash(gh pr merge *)", render(self.scan(disabled)))
 
     # Why: #1706
     def test_enabling_sandbox_names_cache_and_staging_costs(self):
         text = render(self.scan(settings(defaultMode="auto")))
+        self.assertIn("On Linux with Claude Code 2.1.358", text)
         for phrase in ("writable cache", "git add -A", "by name"):
             self.assertIn(phrase, text)

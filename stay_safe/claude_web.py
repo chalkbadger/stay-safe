@@ -226,7 +226,7 @@ def github_steps(candidates, blocks, servers):
             continue
         if server in servers and tool in ("get_file_contents", "issue_write", "add_issue_comment"):
             continue
-        if server not in servers or risk.get("state_note") or tool and tool not in GITHUB_WRITES:
+        if server not in servers or tool and tool not in GITHUB_WRITES:
             uncertain = True
             continue
         remaining = []

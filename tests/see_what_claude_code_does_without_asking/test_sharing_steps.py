@@ -112,6 +112,9 @@ class SharingPath(SharingCase):
         write = "mcp__github__push_files"
         data = settings("WebFetch", SCRIPT, write)
         for report in (self.github(data, url="https://other.invalid/mcp"), self.scan(data),
+                       self.github(data, url="https://api.githubcopilot.com/mcp/readonly"),
+                       self.github(dict(data, disabledMcpjsonServers=["github"])),
+                       self.github(settings("WebFetch", SCRIPT, "mcp__team_git__push_files"), "team.git", alias="team_git"),
                        self.github(settings("WebFetch", SCRIPT, "mcp__github__unknown_write"))):
             text = render(report)
             self.assertNotIn(SHARE, text)

@@ -17,9 +17,11 @@ class SharingCase(OverviewCase):
     scan = web.WebApprovals.scan
     discovery = web.WebApprovals.discovery
 
-    def github(self, data, name="github", url="https://api.githubcopilot.com/mcp/"):
+    def github(self, data, name="github", url="https://api.githubcopilot.com/mcp/", *, alias=None):
         path = self.config(json.dumps(data))
         servers = {name: {"type": "http", "url": url}}
+        if alias:
+            servers[alias] = servers[name]
         mcp = self.config(json.dumps({"mcpServers": servers}), ".mcp.json")
         return claude_report.inspect([path], discovered=True, scopes=["user"], plugin_home=(self.root, "~/.claude"),
                                      discovered_files={"settings-1": "~/.claude/settings.json"},
