@@ -10,7 +10,10 @@ ALLOW_REASON = ("With `Bash(*)`, your settings allow commands. Blanket rules mak
 BLANKET_PATH = (" Together, your settings allow installing arbitrary packages, running scripts and sharing via "
                 "`git push`, `gh pr merge`, `npm publish`, `pnpm publish`, `yarn publish`, `twine upload` without asking "
                 "outside auto mode. Outside text could get Claude to run code. "
-                "A hijacked agent could reach other people through your account.")
+                "A hijacked agent could reach other people through your account. "
+                "When this approval applies, Claude Code may skip its prompt for a Keychain read with "
+                "`security`. macOS controls access to the item. Stay Safe didn't check its prompts. "
+                "See the reported incident credentials-bf682e.")
 BLOCK_REASON = ("Claude Code checks deny rules before allow rules, so this allow rule has no effect while "
                 "rule 1 of `permissions.deny` in this file stays.")
 BYPASS_CONDITION = " This file selects bypassPermissions."
