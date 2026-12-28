@@ -1462,19 +1462,19 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
             continue
         lead = titled_lead(title, lead)
         if risk is not representative:
-            approval_rows.extend([*chalkbadger_data.finding_warning_lines(risk), footer]
-                                 if "_web_group" in risk else filter(None, (lead, step, footer)))
+            approval_rows.extend([footer] if "_web_group" in risk else filter(None, (lead, step, footer)))
             if risk is approvals[id(representative)][-1]:
                 blocks[-1] += "\n\n" + "\n\n".join(approval_rows)
                 approval_rows.clear()
             continue
-        if "_web_group" not in risk and (group := approvals.get(id(risk))):
+        group = approvals.get(id(risk))
+        if "_web_group" not in risk and group:
             location = f" in `{files.get(source, source)}`" if multiple_settings else ""
             title = approval_summary(group, location)
         titles.append(title)
         blocks.append("\n\n".join([
             f"### {target}", *filter(None, (lead, evidence)),
-            *chalkbadger_data.finding_warning_lines(risk), *details, *filter(None, (step, footer))]))
+            *chalkbadger_data.finding_warning_lines(risk, group=group), *details, *filter(None, (step, footer))]))
     if summary is not None:
         heading = lines[0][2:]
         if assessed:

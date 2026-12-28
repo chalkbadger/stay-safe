@@ -6,6 +6,7 @@ from pathlib import Path
 import fastjsonschema
 from fastjsonschema.draft06 import CodeGeneratorDraft06
 
+from scripts.report_data import report_bundle
 from tests.support import (COPY_REVISION, closing_line, SEEDED, SEEDS, ConfigCase, copy_checkout,
                            run_checkout, hang_guard)
 
@@ -34,6 +35,7 @@ class SarifTests(ConfigCase):
     def setUp(self):
         super().setUp()
         self.checkout = copy_checkout(self.root / "checkout")
+        report_bundle(self.checkout / "stay_safe")
 
     def export(self, *args, status, env=None, cwd=None):
         result = run_checkout(self.checkout, "--format", "sarif", *args, cwd=cwd or self.root, env=env)

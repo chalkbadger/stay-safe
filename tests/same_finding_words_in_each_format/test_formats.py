@@ -3,6 +3,9 @@ import re
 import shutil
 
 from scripts.report_size import FIXTURES, findings, sentences, without_link_targets
+from stay_safe import claude_report
+from stay_safe.report import render
+from tests.chalkbadger_signature_support import signed_data
 from tests.support import ROOT, ConfigCase, run_home, without_rule_links
 
 
@@ -417,7 +420,105 @@ class FormatTests(ConfigCase):
         self.assertEqual(markdown.keys() | grouped, json_risks.keys(), name)
         self.assertEqual(markdown.keys() | grouped, sarif_risks.keys(), name)
         overview = outputs["markdown"].split("\n### ", 1)[0]
+        entries = [entry for rule, entry in json_risks if rule == "saved_approval"]
+        if entries and agent == "claude":
+            data = json.loads((ROOT / "stay_safe" / "stay-safe-v1.json").read_bytes())
+            warnings = [row for row in data.get("finding_warnings", []) if "saved_approval" in row["rule_ids"]]
+            links = {(row["id"], "https://chalkbadger.com/#warnings/" + row["id"]) for row in warnings}
+            cited = set.intersection(*(set(risk["incidents"]) for risk in json_findings
+                                        if risk["rule"] == "saved_approval"))
+            links.update((key, data["incidents"][key]["url"]) for row in warnings for key in row["incidents"]
+                         if key not in cited)
+            for fmt in ("markdown", "json", "sarif"):
+                run = run_home(self.root, *args, "--format", fmt, cwd=cwd,
+                               STAY_SAFE_TEST_NO_NETWORK="1", STAY_SAFE_TEST_BUNDLE="")
+                self.assertEqual(run.returncode, status, (name, fmt, run.stderr))
+                outputs[fmt] = run.stdout
+            self.assert_approval_links(outputs, entries, links)
         return markdown, json_risks, sarif_risks, (overview, numbered)
+
+    def assert_approval_links(self, outputs, entries, expected):
+        blocks = re.findall(r"(?ms)^### Claude Code finding \d+\n(.*?)(?=^#{1,3} |\Z)", outputs["markdown"])
+        risks = self.findings_for_rule(json.loads(outputs["json"]), "saved_approval")
+        results = [row for row in json.loads(outputs["sarif"])["runs"][0]["results"]
+                   if row["ruleId"] == "saved_approval"]
+        self.assertCountEqual([risk["entry"] for risk in risks], entries)
+        messages = {row["locations"][0]["logicalLocations"][0]["fullyQualifiedName"]: row["message"]
+                    for row in results}
+        self.assertEqual(len(results), len(entries))
+        self.assertEqual(set(messages), set(entries))
+        for risk in risks:
+            entry = risk["entry"]
+            block, = [block for block in blocks if f"· setting `{entry}`" in block]
+            message = messages[entry]
+            for text in (risk["explanation"], message.get("markdown", ""), block):
+                links = re.findall(r"\[([^\]]+)\]\((https://chalkbadger\.com/#(?:warnings|questions)/[^)]+)\)", text)
+                self.assertCountEqual(links, expected, entry)
+            for label, url in expected:
+                with self.subTest(entry=entry, label=label):
+                    link = f"[{label}]({url})"
+                    self.assertEqual(risk["explanation"].count(link), 1)
+                    self.assertEqual(message["markdown"].count(link), 1)
+                    self.assertEqual(message["text"].count(f"{label} ({url})"), 1)
+                    self.assertEqual(block.count(link), 1)
+                    self.assertIn(link, block.split("*Change it:*", 1)[0])
+
+    # Why: #1729
+    def test_each_group_shows_each_exported_warning_and_incident_once_before_approval_rows(self):
+        rules = ["Bash(curl *)", "Bash(gh api *)", "Bash(wget *)", "Bash(make *)", "Bash(git status)"]
+        config = self.config(json.dumps({"permissions": {"defaultMode": "default", "allow": rules}}),
+                             "settings.json")
+        data = json.loads((ROOT / "stay_safe" / "stay-safe-v1.json").read_bytes())
+        data["incidents"]["I99"] = {"title": "Example", "url": "https://chalkbadger.com/#questions/i99"}
+        data["finding_warnings"] = [
+            {"id": "CBW-2026-9901", "rule_ids": ["saved_approval"], "incidents": ["I72"]},
+            {"id": "CBW-2026-9902", "rule_ids": ["saved_approval"], "incidents": ["I72", "I99"]},
+        ]
+        path = self.root / "warnings.json"
+        path.write_bytes(signed_data(json.dumps(data).encode()))
+        outputs = {}
+        for fmt in ("markdown", "json", "sarif"):
+            run = run_home(self.root, "--agent", "claude", "--config", str(config), "--format", fmt,
+                           "--data", str(path), STAY_SAFE_TEST_SIGNED_CATALOG="1", STAY_SAFE_TEST_NO_NETWORK="1")
+            self.assertEqual((run.returncode, run.stderr), (0, ""))
+            outputs[fmt] = run.stdout
+        entries = [f"settings-1:permissions.allow.{i}" for i in range(1, 6)]
+        first, second = re.split(r"(?m)^### Claude Code finding \d+\n", outputs["markdown"])[1:]
+        for block, group in ((first, entries[:3]), (second, entries[3:])):
+            self.assertEqual(re.findall(r"· setting `([^`]+)`", block), group)
+        self.assert_approval_links(outputs, entries, [
+            ("CBW-2026-9901", "https://chalkbadger.com/#warnings/CBW-2026-9901"),
+            ("CBW-2026-9902", "https://chalkbadger.com/#warnings/CBW-2026-9902"),
+            ("I72", "https://chalkbadger.com/#questions/i72"),
+            ("I99", "https://chalkbadger.com/#questions/i99"),
+        ])
+
+    # Why: #1729
+    def test_one_group_keeps_distinct_warnings_from_different_approvals(self):
+        settings = {"permissions": {"defaultMode": "default", "allow": ["Bash(curl *)", "Bash(wget *)"]}}
+        report = claude_report.inspect([self.config(json.dumps(settings), "settings.json")])
+        approvals = self.findings_for_rule(report, "saved_approval")
+        self.assertEqual([risk["entry"] for risk in approvals],
+                         ["settings-1:permissions.allow.1", "settings-1:permissions.allow.2"])
+        identifiers = ("CBW-2026-9901", "CBW-2026-9902")
+        for risk, identifier in zip(approvals, identifiers):
+            risk["_finding_warnings"] = [(identifier, (("I72", "https://chalkbadger.com/#questions/i72"),))]
+        block, = re.findall(r"(?ms)^### Claude Code finding \d+\n(.*?)(?=^#{1,3} |\Z)", render(report))
+        exported = self.findings_for_rule(json.loads(render(report, "json")), "saved_approval")
+        results = json.loads(render(report, "sarif"))["runs"][0]["results"]
+        before, marker, edits = block.partition("*Change it:*")
+        self.assertTrue(marker)
+        for risk, identifier in zip(approvals, identifiers):
+            self.assertIn(f"· setting `{risk['entry']}`", edits)
+            link = f"[{identifier}](https://chalkbadger.com/#warnings/{identifier})"
+            row, = [item for item in exported if item["entry"] == risk["entry"]]
+            result, = [item for item in results
+                       if item["locations"][0]["logicalLocations"][0]["fullyQualifiedName"] == risk["entry"]]
+            self.assertIn(link, row["explanation"])
+            self.assertIn(link, result["message"]["markdown"])
+            self.assertIn(link, before)
+            self.assertEqual(block.count(link), 1)
+        self.assertEqual(block.count("[I72](https://chalkbadger.com/#questions/i72)"), 1)
 
     # Why: #1560
     def test_each_runner_export_keeps_the_consequence_shared_in_markdown(self):

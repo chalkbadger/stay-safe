@@ -9,7 +9,7 @@ from stay_safe import chalkbadger_data
 
 from tests.chalkbadger_signature_support import signed_data
 from tests.nothing_in_my_setup_changes.test_chalkbadger_data_access import FETCH_TRAP, FILE
-from tests.support import ROOT, ConfigCase, agent_home, fixture_pythonpath, hang_guard
+from tests.support import REPORT_BUNDLE, ROOT, ConfigCase, agent_home, fixture_pythonpath, hang_guard
 
 DATE = "2099-01-01"
 REVISION = "sha256:" + "b" * 64
@@ -97,7 +97,7 @@ args = ["-y", "fixture-server@1.2.3"]
             [sys.executable, "-B", "-c", TEST_KEY_TRAP if fixture_key else FETCH_TRAP,
              str(self.file), "200", "--agent", agent, "--format", fmt, *options],
             cwd=self.root, env={"HOME": str(self.home), "USERPROFILE": str(self.home),
-                                "PYTHONPATH": fixture_pythonpath()},
+                                "PYTHONPATH": fixture_pythonpath(), "STAY_SAFE_TEST_BUNDLE": REPORT_BUNDLE},
             capture_output=True, text=True, timeout=hang_guard(),
         )
 
