@@ -274,6 +274,8 @@ Tests: [test_sharing_path.py](../tests/overview_lists_findings_first/test_sharin
 - I see one API wildcard supply both file access and a possible GitHub write alongside script execution, with its arguments withheld. <!-- test_sharing_path.py::test_api_prefix_supplies_both_steps_once_and_keeps_arguments_private -->
 - I see the API path across discovered settings and in a selected local file, while separate snapshots stay independent. <!-- test_sharing_path.py::test_api_prefix_supplies_both_steps_once_and_keeps_arguments_private -->
 - After I add the proposed push prompt, the curl wildcard and script still appear without the direct sharing warning. <!-- test_sharing_path.py::test_wildcard_reader_keeps_the_push_prompt_scoped -->
+- I see the six approvals in my mixed project beside their settings positions, with shared removal advice and a warning about overlapping rules. <!-- test_sharing_path.py::test_mixed_web_rules_pair_each_safe_label_with_its_slot_and_share_removal_advice -->
+- I still see a possible GitHub write after adding the push prompt, until I move the API approval to ask. <!-- test_sharing_path.py::test_mixed_web_rules_pair_each_safe_label_with_its_slot_and_share_removal_advice -->
 
 ### Claude Code web approvals
 Tests: [test_web_approvals.py](../tests/overview_lists_findings_first/test_web_approvals.py)

@@ -194,7 +194,7 @@ def sharing(candidates, active, blocks):
     direct = [name for name in SHARED if name in open_steps]
     api = any(web_command(rule) == "gh api" for _, rule in active)
     members = list(active)
-    notes = [] if blanket else [f"`{risk['entry']}`" for risk, _ in active[1:]]
+    notes = []
     for risk, rule, names in entries:
         if risk and (risk, rule) not in members:
             members.append((risk, rule))
@@ -269,7 +269,7 @@ def promote(risks, readers, scopes, resolution, discovered, hosted):
         classify = any(table(data.get("autoMode")).get("classifyAllShell") is True
                        for scope, data in layers if scope != "project")
         if active:
-            title, explanation, action, setup, advice = message(rules, commands, hooks, classify, condition, enabled)
+            title, explanation, action, setup, advice = message(active, commands, hooks, classify, condition, enabled)
         else:
             title, explanation, action, setup, advice = NEAR, "", "", "", ""
         if path:
@@ -319,11 +319,12 @@ def promote(risks, readers, scopes, resolution, discovered, hosted):
     risks.sort(key=lambda risk: "_web_group" not in risk)
 
 
-def message(rules, shell_commands, hooks, classify, condition, enabled):
+def message(active, shell_commands, hooks, classify, condition, enabled):
+    rules = [rule for _, rule in active]
     commands = [shell_commands.get(rule) for rule in rules]
     labels = [rule if rule in SHELL or rule in FETCH else f"{shell_commands[rule]} wildcard (arguments withheld)"
               for rule in rules]
-    names = ", ".join(f"`{label}`" for label in dict.fromkeys(labels))
+    names = ", ".join(f"`{label}` at `{risk['entry']}`" for label, (risk, _) in zip(labels, active))
     shell = any(commands)
     fetch = any(rule in FETCH for rule in rules)
     github = any(command in ("gh", "gh api") for command in commands)
@@ -373,5 +374,11 @@ def message(rules, shell_commands, hooks, classify, condition, enabled):
     if fetch:
         actions.append("Remove all-site WebFetch grants.")
         advice.append("WebFetch works outside the sandbox. Remove this grant.")
-    advice.append("Check your other rules for overlapping allowances." if blanket else "Check other rules too.")
+    if blanket:
+        advice.append("Check your other rules for overlapping allowances.")
+    elif wildcard:
+        advice.append("Check each listed rule in `permissions.allow` and remove any you no longer need. "
+                      "Your other rules can still allow matching commands.")
+    else:
+        advice.append("Check other rules too.")
     return title, text, " ".join(actions), setup, " ".join(advice)
