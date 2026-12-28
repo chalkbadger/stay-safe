@@ -1106,7 +1106,10 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         entry = by_id.get(risk["entry"])
         if entry is not None:
             qualify_settings_load(risk, entry, settings_that_may_not_load)
-    links = cited_links([*risks, *(entry for entry in entries if "incidents" in entry)], revision, gaps, catalog,
+    citations = [*risks, *(entry for entry in entries if "incidents" in entry)]
+    from .claude_web import promote
+    promote(risks, permission_readers, source_scopes, resolution, discovered, hosted or cloud)
+    links = cited_links(citations, revision, gaps, catalog,
                         additional=(INHERITED_CREDENTIALS_INCIDENT,) if settings_read else ())
     if settings_read:
         incident = INHERITED_CREDENTIALS_INCIDENT
@@ -1120,8 +1123,6 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         gaps.append(GAP)
     gap_advice = {gap: SELECTED_WORM_STEP for gap in gaps if SELECTED_WORM_GAP.search(gap)}
     unloaded_note = UNLOADED_SETTINGS_NOTE.format(", ".join(f"`{path}`" for path in unloaded_settings))
-    from .claude_web import promote
-    promote(risks, permission_readers, source_scopes, resolution, discovered, hosted or cloud)
     server_source, github = github_write_advice(entries if discovered else ())
     sharing = [risk for risk in risks if risk["rule"] == claude.PUSHES.id or risk.get("_sharing")]
     if github and not sharing:
@@ -1401,6 +1402,8 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
     launch_links = launch_source_links(risks, finding_target, grouped_launches, approvals=report["risks"])
     session = []
     explanations = set()
+    first_keychain = None
+    keychain_fixes = set()
     approval_rows = []
     rows = ((number, risk, member) for number, risk in enumerate(risks + flags, 1)
             for member in approvals.get(id(risk), (risk,)))
@@ -1496,6 +1499,27 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
             else:
                 change, check = approval_edit(position, path)
                 footer = f"{change}\n\n{check}\n\n{footer}"
+        if fix := risk.get("_keychain"):
+            from .claude_web import ITEM_PROMPTS, KEYCHAIN, KEYCHAIN_NOTE
+            note = KEYCHAIN_NOTE
+            advice = fix + ITEM_PROMPTS
+            if first_keychain is None:
+                first_keychain = number
+                if (risk is not representative or KEYCHAIN not in evidence) and KEYCHAIN in report["incident_links"]:
+                    note = note.replace(KEYCHAIN, f"[{KEYCHAIN}]({report['incident_links'][KEYCHAIN]})")
+            else:
+                note = ("Same Keychain risk." if first_keychain == number else
+                        f"See [finding {first_keychain}](#{finding_target(first_keychain)}) for the Keychain risk.")
+                advice = "" if fix in keychain_fixes else fix
+                step = step.replace(f"*What to do:* {fix}{ITEM_PROMPTS}",
+                                    f"*What to do:* {advice}" if advice else "").strip()
+            keychain_fixes.add(fix)
+            if "_web_group" in risk and risk is not representative:
+                footer = f"{note} {advice}".rstrip() + "\n\n" + footer
+            else:
+                lead = lead.replace(KEYCHAIN_NOTE, note)
+                if "_web_group" in risk:
+                    step += " " + advice
         if number > len(risks):
             option, _, explanation = lead.partition(". ")
             if explanation in explanations:

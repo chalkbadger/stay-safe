@@ -1,5 +1,7 @@
 # Unreleased
 
+- Claude Code reports now flag Bash approvals that could skip Claude’s prompt for a macOS Keychain read and explain how to restore the prompt.
+
 - The broad-write warning now advises Claude Code users to keep an external sandbox’s `~/.claude.json` separate from the copy used by unsandboxed sessions.
 
 - Claude Code sharing advice adds prompts for Git and npm commands with leading options, names configured GitHub MCP servers and explains what allowing a package registry permits.
