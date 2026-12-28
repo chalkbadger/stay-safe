@@ -169,8 +169,7 @@ WINDOWS_SANDBOX = ("Claude Code's sandbox runs on macOS, Linux and WSL2, not on 
                    "`sandbox.failIfUnavailable` set to `true` stops Claude Code from starting. To get the sandbox, "
                    "run Claude Code in WSL2.")
 NO_UNSANDBOXED = "`sandbox.allowUnsandboxedCommands` to `false`"
-READ_WHAT = ("Set `sandbox.enabled` to `true`, and use rules such as `Read(~/.aws/**)` in `permissions.deny`. "
-             f"Set {NO_UNSANDBOXED} so Claude "
+READ_WHAT = (f"Set {NO_UNSANDBOXED} so Claude "
              "can't retry a command outside the sandbox, and `sandbox.failIfUnavailable` to `true` so Claude Code stops "
              "instead of running commands unsandboxed when the sandbox can't start.")
 
@@ -179,8 +178,10 @@ def read_why():
     return f"{READ_WHY} {WINDOWS_SANDBOX}" if sys.platform == "win32" else READ_WHY
 
 
-def read_what():
-    return f"In WSL2, s{READ_WHAT[1:]}" if sys.platform == "win32" else READ_WHAT
+def read_what(state):
+    example = ", and use rules such as `Read(~/.aws/**)` in `permissions.deny`" if state == "off" else ""
+    start = "In WSL2, set" if sys.platform == "win32" else "Set"
+    return f"{start} `sandbox.enabled` to `true`{example}. {READ_WHAT}"
 
 
 SENTENCE_END = re.compile(r"`[^`]*`|[.!?](?=\s)")

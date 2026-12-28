@@ -1409,12 +1409,14 @@ ENV_READ_DENIES = (None, ".env", "**/.env", "./**/.env", "//**/.env")
 HOME_READS = ("~/.ssh/**", "~/.aws/**")
 
 
-def project_wildcards_work():
+def project_wildcard_limit():
     try:
         folder = Path().absolute()
     except OSError:
-        return False
-    return folder != folder.parent and not any(char in str(folder) for char in "*?[")
+        return "unknown"
+    if folder == folder.parent:
+        return "root"
+    return "pattern" if any(char in str(folder) for char in "*?[") else None
 
 
 def last_read_exception(rules):
@@ -1812,6 +1814,7 @@ class SettingsReader(Reader):
         self.mcp_competing = []
         self.checked_rules = set()
         self.read_denies = []
+        self.home_read_rule = False
         self.read_wildcard = False
         self.project_read_exception = False
         mcp_positions = set()
@@ -2428,6 +2431,7 @@ class SettingsReader(Reader):
         return opened
 
     def read_block(self, path):
+        self.home_read_rule |= path in (None, "~/**")
         self.read_wildcard |= path in (*PROJECT_ENV, "//**/.env")
         if path not in HOME_READS and not (path in PROJECT_ENV and self.scope == "project"):
             return False
@@ -2481,6 +2485,7 @@ class SettingsReader(Reader):
                  "disabled": filesystem.get("disabled", False),
                  "project": self.scope == "project",
                  "read_deny": self.read_denies,
+                 "home_read_rule": self.home_read_rule,
                  "wildcard": self.read_wildcard,
                  "read_exception": self.project_read_exception and ("project", False) not in self.read_denies,
                  "block_reads": permissions.get(MEMORY_READ_BLOCK, False) is not False,
@@ -2494,7 +2499,8 @@ class SettingsReader(Reader):
         if MEMORY_READ_BLOCK in permissions:
             facts["memory_read_block"] = permissions[MEMORY_READ_BLOCK] is True
         if ("filesystem" in table or MEMORY_READ_BLOCK in permissions
-                or any(facts[key] for key in ("credential_deny", "credential_unchecked", "read_deny", "wildcard", "read_exception",
+                or any(facts[key] for key in ("credential_deny", "credential_unchecked", "read_deny", "wildcard",
+                                            "home_read_rule", "read_exception",
                                             "block_reads", "domains"))):
             self.add(["sandbox_reads"], "sandbox reads", [], facts)
 
@@ -2539,8 +2545,12 @@ def read_list(value):
 
 
 def read_deny_path(item, scope):
-    if scope == "project" and isinstance(item, str) and item in PROJECT_ENV and project_wildcards_work():
-        return "project", False
+    if scope == "project" and isinstance(item, str) and item in PROJECT_ENV:
+        limit = project_wildcard_limit()
+        if limit == "pattern":
+            return "project_pattern", False
+        if not limit:
+            return "project", False
     return read_path(item, scope)
 
 

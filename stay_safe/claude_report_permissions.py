@@ -25,7 +25,8 @@ from .claude_report_finding_text import (
     scope, SCOPED_DENY, SELECTED_READ_CHECK, WHY,
 )
 from .claude_report_sandbox import (
-    bash_write_fixes, FILES_ON, known_sandbox_snapshots, READ_EXCEPTION_ADVICE, sandbox_setting, sandbox_switch_edit,
+    bash_write_fixes, FILES_ON, known_sandbox_snapshots, READ_EXCEPTION_ADVICE,
+    sandbox_setting, sandbox_switch_edit,
     TURN_ON, unsandboxed, whole_bash_deny,
 )
 
@@ -330,8 +331,10 @@ def env_sandbox_advice(sandbox_on, status, denied, exception):
     steps = []
     if exception:
         steps.append(READ_EXCEPTION_ADVICE)
+    elif status == "project_pattern":
+        steps.append("Rename the folder containing a wildcard, then rescan to check the project block.")
     elif not denied or status in ("open", "disabled_open"):
-        if claude.project_wildcards_work():
+        if not claude.project_wildcard_limit():
             steps.append(ENV_RULE_ADVICE)
         else:
             steps.append("Use a project folder with a fixed path below the filesystem root before adding "
@@ -374,6 +377,9 @@ def env_instruction_risks(files, entries, competing_rules, sandbox_on, status, u
         elif exception:
             explanation = (f"`{name}` {ENV_INSTRUCTION}. A later exception means stay-safe couldn't confirm "
                            "that the project `Read` deny covers those files.")
+        elif status == "project_pattern":
+            explanation = (f"`{name}` {ENV_INSTRUCTION}. Stay-safe couldn't confirm that the sandbox blocks "
+                           "reads of project `.env` files.")
         elif denied and status == "invalid_allow":
             explanation = (f"`{name}` {ENV_INSTRUCTION}. A `Read` deny rule covers `.env` files in this project, "
                            "but stay-safe couldn't confirm that the sandbox blocks sandboxed commands from reading "
@@ -695,7 +701,7 @@ def read_risk(entry, state, mode, check, sandbox_dependencies, mode_dependencies
     sandbox = READ_SANDBOX_CHECK[state] if mode or state == "off" else ""
     return {"rule": READS, "entry": entry, "incidents": list(READ_INCIDENTS), "title": title,
             "explanation": f"{opening} {read_why()}", "_export_notes": tuple(filter(None, (mode or AUTO_CONDITION, sandbox, writes))),
-            "_conditions": context, "advice": read_what(),
+            "_conditions": context, "advice": read_what(state), "_read_example": state == "off",
             "_sandbox_dependencies": sandbox_dependencies,
             "_settings_dependencies": [*sandbox_dependencies, *mode_dependencies],
             **({"check": check} if check else {})}

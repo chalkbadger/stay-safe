@@ -399,6 +399,9 @@ class ProjectEnvReadBlocks(ConfigCase):
                 opening = self.run_scan(sandbox(), settings, folder)
                 self.assertIn("couldn't confirm that it blocks " + PROJECT, opening)
                 self.assertIn("wildcard character in the project path", opening)
+                markdown = run_home(self.home, "--agent", "claude", cwd=folder).stdout
+                self.assertEqual(markdown.count("wildcard character in the project path"), 1)
+                self.assertNotIn(MARKER, markdown)
                 self.assertIn("Rename", opening)
                 self.assertIn("where-wildcards-work-in-sandbox-paths", opening)
                 self.assertNotIn("`Read(**/.env)` to", opening)

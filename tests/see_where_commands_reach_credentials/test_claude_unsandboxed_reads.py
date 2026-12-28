@@ -85,14 +85,14 @@ class UnsandboxedReads(ConfigCase):
         self.assertEqual(len(found), 1, text)
         return found[0]
 
-    def sandbox_step(self, run, block):
+    def sandbox_step(self, run, block, *, on=False):
         step = re.search(r"\[What to change step (\d+)\]\(#what-to-change\)", block)[1]
         number = re.search(r"### Claude Code finding (\d+)", block)[1]
         change, = [line for line in section(run.stdout, "What to change").splitlines() if line.startswith(f"{step}. ")]
         self.assertIn(f"#claude-code-finding-{number})", change)
         self.assertIn("`sandbox.enabled` and `sandbox.failIfUnavailable` to `true` and "
                       "`sandbox.allowUnsandboxedCommands` to `false`", change)
-        self.assertIn("use rules such as `Read(~/.aws/**)` in `permissions.deny`", change)
+        self.assertEqual("use rules such as `Read(~/.aws/**)` in `permissions.deny`" in change, not on)
         self.assertIn("With this fix, the sandbox applies `Read` deny rules to commands", block)
         self.assertIn("and Claude Code can't retry outside it or start without it.", block)
         return change
@@ -157,7 +157,7 @@ class UnsandboxedReads(ConfigCase):
         on = {**AUTO, "sandbox": {"enabled": True}}
         run = self.scan(on)
         block = self.finding(run)
-        self.sandbox_step(run, block)
+        self.sandbox_step(run, block, on=True)
         self.assertNotIn("sandbox is off", block)
         self.assert_sandbox_condition(run, SANDBOX_RETRY)
         for user, project in (({**AUTO, "sandbox": FULL}, None),
@@ -307,7 +307,7 @@ class UnsandboxedReads(ConfigCase):
                 block = self.finding(run)
                 self.assertIn(READ_TITLE, block)
                 self.assert_sandbox_condition(run, condition)
-                self.sandbox_step(run, block)
+                self.sandbox_step(run, block, on="sandbox" in settings)
                 check = block.split("*Check:*", 1)[1]
                 self.assertIn("Auto is the built-in mode for eligible interactive terminal and VS Code sessions "
                               "from Claude Code 2.1.283.", check)

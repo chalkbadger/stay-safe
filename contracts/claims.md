@@ -2512,6 +2512,7 @@ Tests: [test_claude_sandbox_read_blocks.py](../tests/see_what_the_sandbox_stops/
 - When I configure overlapping read blocks, I see which settings supply each block without a duplicate repair. <!-- test_claude_sandbox_read_blocks.py::test_read_denies_identify_overlapping_sources_without_duplicate_repairs -->
 - I see my supported user and project denies counted together, with the private unsupported rule listed only by position. <!-- test_claude_sandbox_read_blocks.py::test_read_denies_clear_only_checked_positions_and_keep_private_paths_out -->
 - In a combined scan I see the read summary in the Claude Code section, with the version note appearing once. <!-- test_claude_sandbox_read_blocks.py::test_combined_opening_keeps_the_read_summary_in_the_claude_section -->
+- When sandbox rules block SSH or AWS, I see which denies I still need for Claude's Read tool. <!-- test_claude_sandbox_read_blocks.py::test_explicit_command_blocks_name_only_missing_read_tool_repairs -->
 - I see the version and exceptions for default SSH and AWS protection alongside my configured blocks. <!-- test_claude_sandbox_read_blocks.py::test_read_denies_clear_only_checked_positions_and_keep_private_paths_out -->
 - When I select separate files, each snapshot credits only its own home denies and gives no project-wide sandbox credit for relative rules. <!-- test_claude_sandbox_read_blocks.py::test_selected_read_rules_do_not_cross_snapshots_or_assume_a_project -->
 - My `Read` denies give no sandbox block for a reopened folder or when isolation is off. <!-- test_claude_sandbox_read_blocks.py::test_read_rules_respect_allow_read_and_filesystem_isolation -->
@@ -2535,6 +2536,7 @@ Tests: [test_claude_sandbox_project_env.py](../tests/see_what_the_sandbox_stops/
 
 - A `**/.env` deny in my project's `.claude/settings.json` blocks this project's `.env` files. <!-- test_claude_sandbox_project_env.py::test_a_project_env_deny_counts_this_projects_env_files -->
 - With managed-only permissions, I see the managed AWS block without my user SSH deny. <!-- test_claude_sandbox_project_env.py::test_managed_only_permission_rules_exclude_my_user_read_deny -->
+- A wildcard character in my project folder leaves the configured `.env` block unconfirmed, with a repair that keeps the path private. <!-- test_claude_sandbox_project_env.py::test_wildcard_directory_leaves_project_read_blocks_unconfirmed_with_private_repair -->
 - At the filesystem root, I see the wildcard limit instead of credit for a project-wide `.env` read block. <!-- test_claude_sandbox_project_env.py::test_project_at_filesystem_root_does_not_get_a_first_component_wildcard_block -->
 - I see my managed SSH rule counted alongside my user AWS rule, with the remaining unchecked position in managed policy. <!-- test_claude_sandbox_project_env.py::test_managed_read_positions_are_checked_in_their_source -->
 - I see project-wide coverage for nested `.env` files from the two supported relative project patterns, with the Linux and WSL2 limit for a root wildcard. <!-- test_claude_sandbox_project_env.py::test_only_portable_project_read_patterns_cover_nested_env_files -->
