@@ -439,6 +439,7 @@ Tests: [tests/group_claude_report_changes/](../tests/group_claude_report_changes
 - I see a separate line for each cost in the auto-mode user report. `test_paste.py::test_discovered_asks_and_costs`
 - When I turn on the sandbox, my block omits secret rules that existing blocks or exceptions make unnecessary or ineffective. `test_paste.py::test_sandbox_on_coverage_before_enabling`
 - I see the missing-settings command as code in the saved page. `test_paste.py::test_missing_settings_command_in_terminal_and_html`
+- When I select a settings file, the backup command prompts for its path on stderr so I can capture the backup path from stdout. `test_paste.py::test_backup_restore_in_new_shell_and_visible_failure`
 - I see the new backup path on success and an error when the copy fails. `test_paste.py::test_backup_restore_in_new_shell_and_visible_failure`
 - After I merge the auto-mode block and rescan, the push and deletion findings clear. `test_paste.py::test_merge_auto_and_rescan`
 - When my project disables the sandbox and my user file selects auto mode, I get a project block with the user asks left in the steps. `test_paste.py::test_mixed_project_keeps_user_asks_manual`
