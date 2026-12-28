@@ -75,7 +75,7 @@ from .claude_report_configuration import (
     MANAGED_HELPER_LIMIT, managed_policy_markdown, managed_policy_report, managed_settings_readers, MANAGED_POLICY_SCOPE,
     MCP_HIGHER_PARENTS_UNCHECKED, MCP_PARENT_GAP, MCP_PARENT_UNCHECKED, MCP_PARENTS_UNKNOWN,
     memory_destination, named_gap, NO_SETTINGS_READ, NOT_CHECKED, parent_note, PEER_DELIVERY,
-    PEER_HOLD_ADVICE, PROJECT_BYPASS, PROJECT_BYPASS_VERSION, project_memory_finding, PROJECT_SETTINGS_NOTE, sandbox_mcp_scope,
+    PEER_HOLD_ADVICE, PROJECT_BYPASS, PROJECT_BYPASS_VERSION, project_memory_finding, PROJECT_SETTINGS_NOTE, resolved_memory_path, sandbox_mcp_scope,
     SCOPE, setup_line, startup_connection, UNLOADED_SETTINGS_NOTE, windows_managed_policy_risks,
     WINDOWS_MANAGED_POLICY_SCOPE, WINDOWS_MANAGED_RULES,
 )
@@ -208,7 +208,8 @@ def local_copy_opening(gaps, command):
         launcher = f"& {powershell_path(sys.executable)} -I -B {target}"
     else:
         home = os.environ.get("HOME", "").rstrip("/")
-        quoted = '"$HOME"/' + quote_path(path[len(home) + 1:]) if home and path.startswith(home + "/") else quote_path(path)
+        quoted = next(('"$HOME"/' + quote_path(path[len(folder) + 1:]) for folder in (home, str(resolved_memory_path(Path(home))))
+                       if home and path.startswith(folder + "/")), quote_path(path))
         launcher = f"{quoted} -I -B -m stay_safe" if INSTALLED else f"python3 -I -B {quoted}"
     action = "Run this in each folder" if len(places) > 1 else "Run this in that folder"
     return f"{notice} {action}:\n\n`{launcher} {command}`\n\n"
