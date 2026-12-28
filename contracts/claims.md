@@ -271,6 +271,9 @@ Tests: [test_sharing_path.py](../tests/overview_lists_findings_first/test_sharin
 - Selected files stay independent and a private file can show its own path. <!-- test_sharing_path.py::test_discovery_managed_policy_and_selected_snapshots -->
 - After merging the proposed asks for push, merge and publish, I see the remaining script or install approval that could still allow a push. <!-- test_sharing_path.py::test_merged_block_leaves_only_script_or_package_access -->
 - With push already covered, the block adds the publishing prompt and the sandbox advice names logins that remain readable. <!-- test_sharing_path.py::test_mixed_readers_share_one_change_and_name_the_remaining_command -->
+- I see one API wildcard supply both file access and a possible GitHub write alongside script execution, with its arguments withheld. <!-- test_sharing_path.py::test_api_prefix_supplies_both_steps_once_and_keeps_arguments_private -->
+- I see the API path across discovered settings and in a selected local file, while separate snapshots stay independent. <!-- test_sharing_path.py::test_api_prefix_supplies_both_steps_once_and_keeps_arguments_private -->
+- After I add the proposed push prompt, the curl wildcard and script still appear without the direct sharing warning. <!-- test_sharing_path.py::test_wildcard_reader_keeps_the_push_prompt_scoped -->
 
 ### Claude Code web approvals
 Tests: [test_web_approvals.py](../tests/overview_lists_findings_first/test_web_approvals.py)
@@ -279,6 +282,10 @@ Tests: [test_web_approvals.py](../tests/overview_lists_findings_first/test_web_a
 - I see its title on the combined report's Claude Code line. <!-- test_web_approvals.py::test_broad_approvals_lead_in_each_format_and_name_the_rule -->
 - I find the covered rule's position in the web warning, outside the remaining saved approvals. <!-- test_web_approvals.py::test_broad_approvals_lead_in_each_format_and_name_the_rule -->
 - I see that blanket Bash approvals apply outside auto mode. <!-- test_web_approvals.py::test_broad_approvals_lead_in_each_format_and_name_the_rule -->
+- I see why trailing wildcards on curl, wget and gh api leave additional arguments open, including `curl*` and `gh api read *`. <!-- test_web_approvals.py::test_trailing_wildcards_lead_and_offer_scoped_choices -->
+- I see choices for reading a site, downloading files and approving individual commands. <!-- test_web_approvals.py::test_trailing_wildcards_lead_and_offer_scoped_choices -->
+- I see a matching project or managed restriction clear the wildcard warning during discovery while separate scans keep their own warnings. <!-- test_web_approvals.py::test_wildcard_scope_and_sandbox_leave_only_open_prefixes -->
+- With a required strict sandbox, I see the warning return for an overlapping command exclusion. <!-- test_web_approvals.py::test_wildcard_scope_and_sandbox_leave_only_open_prefixes -->
 - I get no web warning for a fixed address or a matching ask or deny rule. <!-- test_web_approvals.py::test_bounded_and_overridden_rules_stay_out -->
 - I see the shell warning clear after requiring a working sandbox with strict, empty network permissions and no retries or exclusions. <!-- test_web_approvals.py::test_shell_repair_closes_only_restricted_commands_and_names_remaining_approvals -->
 - I see the other broad approvals that could still work with allowed sites or outside the sandbox. <!-- test_web_approvals.py::test_shell_repair_closes_only_restricted_commands_and_names_remaining_approvals -->
