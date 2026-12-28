@@ -81,10 +81,8 @@ class FeaturePushes:
         self.notes = []
 
     def check(self, entry, sources, covered):
-        if PUSH_COMMAND in covered:
+        if PUSH_COMMAND in covered or self.managed_only:
             return ""
-        if self.managed_only:
-            return "Ask your administrator about push rules. When managed-only policy applies, local rules are ignored."
         denied = set().union(*(self.push_denies.get(source, ()) for source in sources))
         branches = [name for name, rules in claude.BRANCH_PUSH_RULES.items() if denied.issuperset(rules)]
         missing = [f"`{rule}`" for rule in claude.FORCE_PUSH_RULES if rule not in denied]
@@ -178,10 +176,16 @@ def auto_mode_command_risks(entry, sources, competing_rules, feature_pushes, *, 
             title = "Bash can delete files in your working folder even with the sandbox on."
             explanation = WHY[rule.id]
             conditions = (AUTO_CONDITION,)
+        if rule == PUSHES and feature_pushes.managed_only:
+            commands_to_review = series([f"`{command}`" for command in missing], " and ")
+            advice = (f"Ask your administrator to set managed permission rules for {commands_to_review}. "
+                      "The managed policy excludes local permission rules.")
+            change = {"_managed_advice": True}
+        else:
+            change = {"_change_outcome": outcome, "_permission_change": ("source", "permissions.ask", edits)}
         risks.append({"rule": rule.id, "entry": entry, "incidents": incidents,
                       "title": title, "explanation": explanation, "advice": advice, "_mode": "auto",
-                      "_conditions": conditions, "_change_outcome": outcome,
-                      "_permission_change": ("source", "permissions.ask", edits)})
+                      "_conditions": conditions, **change})
     return risks
 
 

@@ -1722,6 +1722,7 @@ Tests: [test_pushes.py](../tests/see_what_claude_code_does_without_asking/test_p
 - With the feature push recipe complete, I still see a release warning without the push incidents. <!-- test_pushes.py::test_feature_pushes_keep_release_and_web_findings_in_each_format -->
 - I can complete the recipe across discovered user and project settings while separately selected files keep their own warnings. <!-- test_pushes.py::test_feature_pushes_combine_discovery_but_keep_selected_files_independent -->
 - When I leave a private local file in place, discovery reports it unread. <!-- test_pushes.py::test_feature_pushes_combine_discovery_but_keep_selected_files_independent -->
+- With managed-only permission rules, I see administrator advice in place of local edits for the push finding. <!-- test_pushes.py::test_managed_push_advice_replaces_local_edits_in_opening_and_exports -->
 - With managed-only permission rules, I see a policy caution instead of credit for the local recipe. <!-- test_pushes.py::test_feature_pushes_respect_mode_whole_push_and_managed_only_policy -->
 - With no push rules, all five formats warn Claude can push to the default branch. <!-- test_pushes.py::test_selected_auto_mode_warns_in_all_five_formats -->
 - In discovered auto mode, I see the push warning with I67 and I64 beside my other findings. <!-- test_pushes.py::test_discovered_auto_mode_shows_the_push_finding -->

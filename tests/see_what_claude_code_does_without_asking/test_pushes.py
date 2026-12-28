@@ -606,3 +606,32 @@ import stay_safe_system_fixture
         note, = self.feature_notes(report)
         self.assertIn("deny `gh pr merge`", note)
         self.assertNotIn("may still open pull requests", note)
+
+    # Why: #1716
+    def test_managed_push_advice_replaces_local_edits_in_opening_and_exports(self):
+        path = self.config(json.dumps(AUTO))
+        for locked in (True, False):
+            policy = {"allowManagedPermissionRulesOnly": True} if locked else {}
+            document = claude.ManagedDocument("file", self.root / "managed-settings.json", policy)
+            with patch.object(claude, "windows_managed_paths", return_value=None), patch.dict(
+                    claude.MANAGED_SETTINGS_DIRS, {sys.platform: self.root}), patch.object(
+                    claude, "read_managed_documents", return_value=[document]):
+                report = inspect([path], discovered=True, scopes=["user"], discovered_files={"settings-1": "user"})
+            markdown = render(report, "markdown")
+            opening = section(markdown, "What to change")
+            block, = [part for part in section(markdown, "Claude Code findings").split("\n---\n") if RULE in part]
+            data = json.loads(render(report, "json"))
+            risk, = self.pushes(data)
+            run, = json.loads(render(report, "sarif"))["runs"]
+            result, = [row for row in run["results"] if row["ruleId"] == RULE]
+            for view in (opening, json.dumps(data["grouped_changes"]["edits"]), risk["advice"], result["message"]["text"]):
+                with self.subTest(locked=locked, view=view[:30]):
+                    for rule in (PUSH_COVERING[0], PR_COVERING[0], MERGE_ASK, RELEASE_ASK):
+                        self.assertEqual(rule in view, not locked)
+            for view in (block, risk["advice"], result["message"]["text"]):
+                with self.subTest(locked=locked, view=view[:30]):
+                    self.assertEqual("Ask your administrator" in view, locked)
+                    self.assertEqual("let Claude push feature branches" in view, not locked)
+                    if locked:
+                        self.assertNotIn("permissions.ask", view)
+                        self.assertNotIn("Claude Code asks before", view)
