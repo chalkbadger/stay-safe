@@ -66,15 +66,24 @@ class ChalkbadgerDataTests(ConfigCase):
             self.assertIn(expected, block)
         self.assertIn("bundled with this release", result.stdout)
 
+    def partial_mysql_list(self):
+        data = json.loads((ROOT / "stay_safe" / "stay-safe-v1.json").read_bytes())
+        warning = next(row for row in data["warnings"] if row["id"] == "CBW-2026-0009")
+        warning.pop("affected", None)
+        path = self.root / "partial.json"
+        path.write_bytes(signed_data(json.dumps(data).encode()))
+        return "--data", str(path)
+
     # Why: #1104
     def test_pin_outside_partial_list_stays_unknown_in_both_formats(self):
-        result = self.scan("json")
+        options = self.partial_mysql_list()
+        result = self.scan("json", *options)
         self.assertEqual(result.returncode, 0, result.stderr)
         entries = {entry["name"]: entry for entry in json.loads(result.stdout)["catalog"]}
         for server, state in (("older_mysql", "unknown"), ("badged", "not affected")):
             warning, = entries[f"mcpServers.{server}"]["chalkbadger"]["warnings"]
             self.assertEqual((warning["id"], warning["state"], warning["fixed"]), ("CBW-2026-0009", state, "1.1.8"))
-        result = self.scan("markdown")
+        result = self.scan("markdown", *options)
         self.assertEqual(result.returncode, 0, result.stderr)
         block = result.stdout.split("- MCP server `older_mysql`:", 1)[1].split("\n- ", 1)[0]
         self.assertIn("CBW-2026-0009", block)
@@ -86,8 +95,9 @@ class ChalkbadgerDataTests(ConfigCase):
             name: {"command": "uvx", "args": [f"awslabs.mysql-mcp-server=={version}"]}
             for name, version in (("fixed", "1.1.8"), ("later", "1.1.9"))
         }}), encoding="utf-8")
+        options = self.partial_mysql_list()
         for fmt in ("json", "markdown"):
-            result = self.scan(fmt)
+            result = self.scan(fmt, *options)
             self.assertEqual(result.returncode, 0, result.stderr)
             for name in ("fixed", "later"):
                 with self.subTest(format=fmt, server=name):

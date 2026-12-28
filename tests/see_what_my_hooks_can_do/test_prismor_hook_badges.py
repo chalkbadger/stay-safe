@@ -27,6 +27,7 @@ class PrismorHookBadgeTests(ConfigCase):
         self.messages = dict(zip(ASSAYS, ("Selected enforce badge", "Selected masking badge")))
         for badge in self.data["assays"]:
             if badge["id"] in self.messages:
+                badge["tested"] = TESTED
                 badge["message"] = self.messages[badge["id"]]
         self.selected_data = self.root / "selected-data.json"
         self.selected_data.write_bytes(signed_data(json.dumps(self.data).encode()))
