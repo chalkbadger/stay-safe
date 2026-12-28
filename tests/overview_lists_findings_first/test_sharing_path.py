@@ -1,0 +1,98 @@
+import json
+import re
+from html import unescape
+
+from stay_safe import claude_report
+from stay_safe.report import render, render_all
+from tests.overview_lists_findings_first.test_overview import QUIET
+from tests.overview_lists_findings_first import test_web_approvals as web
+from tests.overview_lists_findings_first.test_web_approvals import settings
+from tests.paste_support import paste_settings
+from tests.report_support import OverviewCase
+
+
+SHARE = "A hijacked agent could reach other people through your account."
+SHORT = "Outside text could get Claude to run code."
+NEAR = "One approval away: pushing or publishing."
+SCRIPT = "Bash(python3:*)"
+PUSH = "Bash(git push *)"
+INSTALL = "Bash(npm install *)"
+
+
+class SharingPath(OverviewCase):
+    scan = web.WebApprovals.scan
+    discovery = web.WebApprovals.discovery
+
+    # Why: #1706
+    def test_overlapping_paths_lead_once_and_withhold_arguments_in_each_format(self):
+        report = self.scan(settings("WebFetch", SCRIPT, "Bash(git push private-target)"))
+        for fmt in ("markdown", "plain", "html", "json", "sarif"):
+            raw = render(report, fmt)
+            self.assertNotIn("private-target", raw)
+            if fmt == "html":
+                raw = unescape(re.sub("<[^>]+>", "", raw))
+            if fmt == "json":
+                rows = json.loads(raw)["risks"]
+                raw = str(rows[0])
+            if fmt == "sarif":
+                rows = json.loads(raw)["runs"][0]["results"]
+                raw = rows[0]["message"]["text"]
+            if fmt in ("json", "sarif"):
+                self.assertEqual(sum(SHARE in str(row) for row in rows), 1)
+                self.assertNotRegex(str(rows[1:]), r"settings-1:permissions.allow.[123]\b")
+            else:
+                first, _, rest = raw.partition("Claude Code finding 2")
+                self.assertIn(SHARE, first)
+                self.assertNotRegex(rest.split("Configuration")[0], r"Rule .*settings-1:permissions.allow.[123]\b")
+            for phrase in (SHARE, SHORT, "your settings allow", "required reviews", "WebFetch", SCRIPT,
+                           "git push", "outside auto mode", "could still push", "project information"):
+                self.assertIn(phrase, raw)
+        self.assertIn(SHARE, render_all([(self.report(QUIET), {}), (report, {})]).split("# Codex configuration")[0])
+
+    # Why: #1706
+    def test_matching_rules_break_only_the_covered_steps(self):
+        for kind in ("ask", "deny"):
+            for block in ("WebFetch", "Bash(python3 *)", "Bash(git:*)", "Bash(git push *)", "Bash(git pu*)"):
+                text = render(self.scan(settings("WebFetch", SCRIPT, PUSH, **{kind: [block]})))
+                self.assertNotIn(SHARE, text)
+                self.assertEqual(NEAR in text, "git" in block)
+            for block in ("Bash(git push)", "Bash(git push other)"):
+                self.assertIn(SHARE, render(self.scan(settings("WebFetch", SCRIPT, PUSH, **{kind: [block]}))))
+            exact = "Bash(git push private-target)"
+            self.assertNotIn(SHARE, render(self.scan(settings("WebFetch", SCRIPT, exact, **{kind: [exact]}))))
+        for rules in ((PUSH, SCRIPT), ("WebFetch", PUSH), ("Bash(npm ci)", PUSH)):
+            text = render(self.scan(settings(*rules)))
+            self.assertNotIn(SHARE, text)
+            self.assertNotIn(NEAR, text)
+        self.assertIn(NEAR, render(self.scan(settings(INSTALL))))
+        self.assertIn(SHARE, render(self.scan(settings("WebFetch", "Edit", PUSH))))
+
+    # Why: #1706
+    def test_merged_block_leaves_only_script_or_package_access(self):
+        for rules, remaining in (([INSTALL], INSTALL), (["WebFetch", SCRIPT], SCRIPT)):
+            commands = [PUSH, "Bash(gh pr merge *)", "Bash(npm publish *)"]
+            data = settings(*rules, PUSH, "Bash(gh pr merge:*)", "Bash(npm publish)")
+            before = render(self.scan(data))
+            self.assertIn(SHARE, before)
+            block = paste_settings(before)
+            self.assertCountEqual(block["permissions"]["ask"], commands)
+            data["permissions"].update(block.pop("permissions"))
+            data.update(block)
+            after = render(self.scan(data))
+            self.assertNotIn(SHARE, after)
+            self.assertIn(NEAR, after)
+            self.assertIn(remaining, after)
+            self.assertIn("could still push", after)
+            self.assertNotIn("permissions.allow.3`", after.split("## Configuration")[0])
+
+    # Why: #1706
+    def test_discovery_managed_policy_and_selected_snapshots(self):
+        user, project = settings("Bash(gh api *)", SCRIPT), settings(PUSH)
+        self.assertIn(SHARE, render(self.discovery(user, project, {})))
+        for managed in ({"allowManagedPermissionRulesOnly": True}, {"permissions": {"ask": [PUSH]}}):
+            self.assertNotIn(SHARE, render(self.discovery(user, project, managed)))
+        self.assertNotIn(SHARE, render(self.scan(user, project)))
+        private = self.root / ".claude" / "settings.local.json"
+        private.parent.mkdir(exist_ok=True)
+        private.write_text(json.dumps(settings(INSTALL, PUSH)), encoding="utf-8")
+        self.assertIn(SHARE, render(claude_report.inspect([private])))
