@@ -271,7 +271,6 @@ Tests: [test_sharing_path.py](../tests/overview_lists_findings_first/test_sharin
 - I still see a possible GitHub write after adding the push prompt, until I move the API approval to ask. <!-- test_sharing_path.py::test_mixed_web_rules_pair_each_safe_label_with_its_slot_and_share_removal_advice -->
 - I see the managed API path and administrator guidance without a user-level permission edit under enforced policy. <!-- test_sharing_path.py::test_managed_api_wildcard_and_script_respect_policy -->
 
-
 ### Claude Code web approvals
 Tests: [test_web_approvals.py](../tests/overview_lists_findings_first/test_web_approvals.py)
 
@@ -280,6 +279,7 @@ Tests: [test_web_approvals.py](../tests/overview_lists_findings_first/test_web_a
 - I find the covered rule's position in the web warning, outside the remaining saved approvals. <!-- test_web_approvals.py::test_broad_approvals_lead_in_each_format_and_name_the_rule -->
 - I see that blanket Bash approvals apply outside auto mode. <!-- test_web_approvals.py::test_broad_approvals_lead_in_each_format_and_name_the_rule -->
 - I see why trailing wildcards on curl, wget and gh api leave additional arguments open, including `curl*` and `gh api read *`. <!-- test_web_approvals.py::test_trailing_wildcards_lead_and_offer_scoped_choices -->
+- My existing broad approvals keep their shorter advice while a broad API approval can still complete the sharing path. <!-- test_web_approvals.py::test_existing_broad_rules_keep_their_advice_and_api_sharing -->
 - I see choices for reading a site, downloading files and approving individual commands. <!-- test_web_approvals.py::test_trailing_wildcards_lead_and_offer_scoped_choices -->
 - I see a matching project or managed restriction clear the wildcard warning during discovery while separate scans keep their own warnings. <!-- test_web_approvals.py::test_wildcard_scope_and_sandbox_leave_only_open_prefixes -->
 - With a required strict sandbox, I see the warning return for an overlapping command exclusion. <!-- test_web_approvals.py::test_wildcard_scope_and_sandbox_leave_only_open_prefixes -->
