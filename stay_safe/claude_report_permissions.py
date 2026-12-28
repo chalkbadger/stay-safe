@@ -70,12 +70,52 @@ def push_title(commands):
     return f"Claude can {series(actions, ' and ')}."
 
 
-def auto_mode_command_risks(entry, sources, competing_rules, *, can_run_unsandboxed):
+PUSH_LIMIT = ("A plain push can use the current branch or configured destination. A leading `+` in a refspec can force an update. "
+              "Other pushes may run via other spellings, scripts or `gh api`.")
+
+
+class FeaturePushes:
+    def __init__(self, push_denies, managed_only):
+        self.push_denies = push_denies
+        self.managed_only = managed_only
+        self.notes = []
+
+    def check(self, entry, sources, covered):
+        if PUSH_COMMAND in covered or self.managed_only:
+            return ""
+        denied = set().union(*(self.push_denies.get(source, ()) for source in sources))
+        branches = [name for name, rules in claude.BRANCH_PUSH_RULES.items() if denied.issuperset(rules)]
+        missing = [f"`{rule}`" for rule in claude.FORCE_PUSH_RULES if rule not in denied]
+        if not branches:
+            pairs = [rules for rules in claude.BRANCH_PUSH_RULES.values() if denied.intersection(rules)]
+            if pairs:
+                missing.append(" or ".join(f"`{rule}`" for rules in pairs for rule in rules if rule not in denied))
+            else:
+                missing.append("both destination patterns for main or master")
+        steps = [f"Deny {series(missing, ' and ')}."] if missing else []
+        if claude.MERGE_COMMAND not in covered:
+            steps.append("Ask before or deny `gh pr merge`.")
+        if steps:
+            return f"Or let Claude push feature branches (see the recipe in the rule link). {' '.join(steps)} {PUSH_LIMIT}"
+        merge = "deny" if claude.MERGE_COMMAND in denied else "ask before"
+        creation = "" if PR_COMMAND in covered else " Claude may still open pull requests."
+        note = (f"Feature pushes remain possible. When these settings apply, the rules deny matching force flags and explicit "
+                f"pushes to {series(branches, ' and ')} and {merge} `gh pr merge` as written.{creation} {PUSH_LIMIT}")
+        source = entry.partition(":")[0]
+        self.notes.append({"id": f"{source}:feature-pushes", "source": source, "name": "feature-pushes",
+                           "kind": "setup note", "observations": [note], "facts": {}})
+        return None
+
+
+def auto_mode_command_risks(entry, sources, competing_rules, feature_pushes, *, can_run_unsandboxed):
     covered = set()
     for source in sources:
         covered.update(competing_rules.get(source, ((), (), ()))[2])
+    choice = feature_pushes.check(entry, sources, covered)
     risks = []
     for rule, commands in claude.AUTO_MODE_COMMANDS.items():
+        if rule == PUSHES and choice is None:
+            commands = {claude.RELEASE_COMMAND: commands[claude.RELEASE_COMMAND]}
         if rule == PLUGIN_INSTALLS and not can_run_unsandboxed:
             continue
         missing = tuple(command for command in commands if command not in covered)
@@ -94,6 +134,8 @@ def auto_mode_command_risks(entry, sources, competing_rules, *, can_run_unsandbo
                 alternatives.append(f"{series(github_actions, ' or ')} another way, such as with `gh api` or from a script")
         limits = series(alternatives, ", or ")
         outcome = f"Claude Code asks before {asks}. {claude.BASH_COMMAND_SPELLING} {limits}, won't trigger the prompt."
+        if rule == PUSHES and choice:
+            outcome += " " + choice
         advice = f"Add {rules} to `permissions.ask` so {outcome}"
         title, _, explanation = rule.explanation.partition(". ")
         title = title.rstrip(".") + "."
@@ -134,10 +176,16 @@ def auto_mode_command_risks(entry, sources, competing_rules, *, can_run_unsandbo
             title = "Bash can delete files in your working folder even with the sandbox on."
             explanation = WHY[rule.id]
             conditions = (AUTO_CONDITION,)
+        if rule == PUSHES and feature_pushes.managed_only:
+            commands_to_review = series([f"`{command}`" for command in missing], " and ")
+            advice = (f"Ask your administrator to set managed permission rules for {commands_to_review}. "
+                      "The managed policy excludes local permission rules.")
+            change = {"_managed_advice": True}
+        else:
+            change = {"_change_outcome": outcome, "_permission_change": ("source", "permissions.ask", edits)}
         risks.append({"rule": rule.id, "entry": entry, "incidents": incidents,
                       "title": title, "explanation": explanation, "advice": advice, "_mode": "auto",
-                      "_conditions": conditions, "_change_outcome": outcome,
-                      "_permission_change": ("source", "permissions.ask", edits)})
+                      "_conditions": conditions, **change})
     return risks
 
 
@@ -645,13 +693,13 @@ def read_risk(entry, state, mode, check, sandbox_dependencies, mode_dependencies
             **({"check": check} if check else {})}
 
 
-def selected_default_risks(entries, gaps, competing_rules, built_in_auto):
+def selected_default_risks(entries, gaps, competing_rules, built_in_auto, feature_pushes):
     risks = []
     for source in built_in_auto:
         entry = f"{source}:sandbox.enabled"
         anchor = f"{source}:permissions.defaultMode"
         state = unsandboxed((source,), entries, gaps)
-        mode_risks = (auto_mode_command_risks(anchor, (source,), competing_rules, can_run_unsandboxed=bool(state))
+        mode_risks = (auto_mode_command_risks(anchor, (source,), competing_rules, feature_pushes, can_run_unsandboxed=bool(state))
                       + peer_risks(anchor, (source,), entries, {}, None)
                       + host_risks(anchor, (source,), entries, gaps, {})
                       + global_instruction_risks(anchor, (source,), competing_rules, version_reported=bool(state)))
@@ -715,7 +763,7 @@ def startup_default(release, project):
 
 
 def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, project_unread, competing_rules,
-                    mode_omissions, user_settings_location, release):
+                    mode_omissions, user_settings_location, release, feature_pushes):
     user = next((source for source in discovered_files or () if scopes.get(source) == "user"), None)
     fresh = entries.get(f"{user}:settings", {}).get("observations") == ["absent"]
     if discovered_files and (project_unread or any(gap in LOCAL_GAPS for gap in gaps) or any(
@@ -791,7 +839,7 @@ def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, proje
         mode_risks = []
         if mode != "bypassPermissions":
             auto_sources.append(entry["source"])
-            mode_risks = (auto_mode_command_risks(mode_anchor, sources, competing_rules, can_run_unsandboxed=bool(state))
+            mode_risks = (auto_mode_command_risks(mode_anchor, sources, competing_rules, feature_pushes, can_run_unsandboxed=bool(state))
                           + peer_risks(mode_anchor, sources, entries, scopes, discovered_files)
                           + host_risks(mode_anchor, sources, entries, gaps, scopes, user_settings_location))
         explicit = global_modes.get(entry["source"])
