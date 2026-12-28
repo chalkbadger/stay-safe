@@ -4,6 +4,7 @@ import subprocess
 import sys
 
 from tests.paste_support import check_sandbox
+from tests.sharing_support import GIT_OPTIONS, PUBLISH
 from tests.support import approval_details, fixture_pythonpath, without_bold, hang_guard
 from tests.support import ConfigCase, agent_home, items, run_home, section, with_claude_finding_titles
 from tests.split_parts_support import CLAUDE_ADVICE_SETTINGS as SETTINGS
@@ -68,7 +69,7 @@ class ClaudeAdviceTests(ConfigCase):
                       "Use the sandbox settings below in `~/.claude/settings.json`.", changes)
         self.assertEqual(check_sandbox(self, changes)["permissions"]["deny"], ["Read(~/.ssh/**)", "Read(~/.aws/**)"])
         self.assertCountEqual(check_sandbox(self, changes)["permissions"]["ask"], [
-            "Edit(~/.claude/CLAUDE.md)", "Bash(git push *)", "Bash(gh pr merge *)", "Bash(npm publish *)",
+            "Edit(~/.claude/CLAUDE.md)", "Bash(git push *)", "Bash(gh pr merge *)", *GIT_OPTIONS, *PUBLISH,
             "Bash(pnpm publish *)", "Bash(yarn publish *)", "Bash(twine upload *)"])
         self.assertIn("2. Add the ask rules below to `permissions.ask` in `~/.claude/settings.json`.", changes)
         steps = [[p for p in item.split("\n\n")
