@@ -354,3 +354,41 @@ class EditInstructions(InstructionCase):
                     for path in paths:
                         self.assertIn(path, text)
                 self.assertLessEqual(len(render(report, "markdown", files)) - len(control), 700)
+
+    # Why: #1595
+    def test_two_files_share_sandbox_setup_and_keep_separate_edit_advice(self):
+        settings = {"permissions": {"defaultMode": "acceptEdits"}}
+        targets = (("CLAUDE.md", ".swiftlint.yml"), (".claude/CLAUDE.md", "settings.json"))
+        for name, _ in targets:
+            self.write(name, "Run the tests.")
+        report, files = self.scan(settings)
+        control = render(report, "markdown", files)
+        for name, target in targets:
+            self.write(name, f"Do not edit {target}.")
+        report, files = self.scan(settings)
+        markdown = render(report, "markdown", files)
+        self.assertLessEqual(len(markdown) - len(control), 1200)
+        blocks = markdown.split("### Claude Code finding ")[1:]
+        self.assertEqual(len(blocks), 2)
+        for block, (name, target) in zip(blocks, targets):
+            self.assertIn(f"`{name}`", block)
+            self.assertIn(f"Edit(./{target})", block)
+            self.assertIn(f"`./{target}`", block)
+        for output in ("json", "sarif"):
+            text = render(report, output, files)
+            for _, target in targets:
+                self.assertIn(target, text)
+        for risk in self.found(report, RULE):
+            self.assertIn("sandbox.allowUnsandboxedCommands", risk["advice"])
+        self.assertIn("sandbox.allowUnsandboxedCommands", blocks[0])
+        self.assertNotIn("sandbox.allowUnsandboxedCommands", blocks[1])
+        self.assertNotIn("sandbox.enabled", blocks[1])
+
+    # Why: #1595
+    def test_two_long_edit_lists_share_one_json_command(self):
+        for name in ("CLAUDE.md", ".claude/CLAUDE.md"):
+            self.write(name, "Never edit " + "Deep/" * 100 + "Lint.yml.")
+        report, files = self.scan()
+        markdown = render(report, "markdown", files)
+        self.assertEqual(markdown.count("--format json"), 1)
+        self.assertIn("JSON", markdown.split("### Claude Code finding 2")[1])
