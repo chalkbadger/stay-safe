@@ -66,6 +66,11 @@ class ClaudeSandboxExceptions(ConfigCase):
         self.assertEqual(risk["rule"], WRITE_RULE)
         self.assertIn(advice, risk["advice"])
         self.assertIn(advice, render(report, "markdown"))
+        excluded = self.selected(settings(excluded=["docker *"]))
+        command, = exceptions(excluded)
+        self.assertEqual(command["rule"], COMMAND_RULE)
+        self.assertNotIn(advice, command["advice"])
+        self.assertNotIn(advice, render(excluded, "markdown"))
         for path in ("~/.claude.json", "~/project"):
             with self.subTest(path=path):
                 narrow = self.selected(settings(writes=[path]))
