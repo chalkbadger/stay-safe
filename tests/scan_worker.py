@@ -108,6 +108,9 @@ def run_scan(args, cwd, environment, stdout, stderr):
     os.environ.update(environment)
     os.chdir(cwd)
     sys.path[0] = os.getcwd()
+    from stay_safe import chalkbadger_data
+
+    chalkbadger_data.FILENAME = environment["STAY_SAFE_TEST_BUNDLE"]
     sys.argv = ["stay_safe", *args]
     try:
         runpy.run_module("stay_safe", run_name="__main__", alter_sys=True)

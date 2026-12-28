@@ -209,7 +209,7 @@ class SandboxSummary(ConfigCase):
                 omitted = self.config(json.dumps({"permissions": permissions}), "third.json")
                 run = self.run_scan(None, None, "--config", str(on), "--config", str(off), "--config", str(omitted))
                 opening = self.opening(run)
-                self.assertEqual("in `<settings-2>`, and list credential paths" in opening, has_step)
+                self.assertEqual("in `<settings-2>`, and use rules" in opening, has_step)
                 self.assertEqual("`settings-2` leaves " + SANDBOX_PARAGRAPH in opening, not has_step)
                 self.assertNotIn("`settings-1` leaves", opening)
                 self.assertNotIn("`settings-3` leaves", opening)

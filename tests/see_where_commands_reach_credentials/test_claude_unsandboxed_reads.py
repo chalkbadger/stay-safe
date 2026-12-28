@@ -25,9 +25,8 @@ MODE_ENTRY = "settings-1:permissions.defaultMode"
 SANDBOX_ENTRY = "settings-1:sandbox.enabled"
 AUTO = {"permissions": {"defaultMode": "auto", "deny": ["Read(**/.env)", "Read(~/.ssh/**)"]}}
 FULL = {"enabled": True, "allowUnsandboxedCommands": False, "failIfUnavailable": True}
-SHELL_PATHS = ("`Read` deny rules cover file paths Claude Code can work out from a command's text. A path the shell "
-               "builds, such as the glob in `cat .en?`, can get past them, and so can a program that opens files "
-               "itself, such as a local web server. The sandbox applies these rules to the files commands open.")
+SHELL_PATHS = ("`Read` denies can miss paths a shell expands, like `cat .en?`, or files a local web server "
+                "opens itself. Sandbox file isolation applies supported denies when commands open files.")
 RETRIED_WRITES = ("A command retried outside the sandbox can also delete or change any file your account can, "
                   "including your home directory.")
 INCIDENTS = ["I34", "I35", "I55", "I57", "I59"]
@@ -35,8 +34,7 @@ DOCS = "https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef541687
 WINDOWS = ("Claude Code's sandbox runs on macOS, Linux and WSL2, not on native Windows, where "
            "`sandbox.failIfUnavailable` set to `true` stops Claude Code from starting. To get the sandbox, run "
            "Claude Code in WSL2.")
-WHAT = ("Set `sandbox.enabled` to `true`, which also applies your `Read` deny rules to sandboxed commands. List "
-        "credential paths, such as `~/.ssh`, in `sandbox.filesystem.denyRead`. Set "
+WHAT = ("Set `sandbox.enabled` to `true`, and use rules such as `Read(~/.aws/**)` in `permissions.deny`. Set "
         "`sandbox.allowUnsandboxedCommands` to `false` so Claude can't retry a command outside the sandbox, and "
         "`sandbox.failIfUnavailable` to `true` so Claude Code stops instead of running commands unsandboxed when the "
         "sandbox can't start.")
@@ -87,14 +85,14 @@ class UnsandboxedReads(ConfigCase):
         self.assertEqual(len(found), 1, text)
         return found[0]
 
-    def sandbox_step(self, run, block):
+    def sandbox_step(self, run, block, *, on=False):
         step = re.search(r"\[What to change step (\d+)\]\(#what-to-change\)", block)[1]
         number = re.search(r"### Claude Code finding (\d+)", block)[1]
         change, = [line for line in section(run.stdout, "What to change").splitlines() if line.startswith(f"{step}. ")]
         self.assertIn(f"#claude-code-finding-{number})", change)
         self.assertIn("`sandbox.enabled` and `sandbox.failIfUnavailable` to `true` and "
                       "`sandbox.allowUnsandboxedCommands` to `false`", change)
-        self.assertIn("list credential paths such as `~/.ssh` in `sandbox.filesystem.denyRead`", change)
+        self.assertEqual("use rules such as `Read(~/.aws/**)` in `permissions.deny`" in change, not on)
         self.assertIn("With this fix, the sandbox applies `Read` deny rules to commands", block)
         self.assertIn("and Claude Code can't retry outside it or start without it.", block)
         return change
@@ -159,7 +157,7 @@ class UnsandboxedReads(ConfigCase):
         on = {**AUTO, "sandbox": {"enabled": True}}
         run = self.scan(on)
         block = self.finding(run)
-        self.sandbox_step(run, block)
+        self.sandbox_step(run, block, on=True)
         self.assertNotIn("sandbox is off", block)
         self.assert_sandbox_condition(run, SANDBOX_RETRY)
         for user, project in (({**AUTO, "sandbox": FULL}, None),
@@ -309,7 +307,7 @@ class UnsandboxedReads(ConfigCase):
                 block = self.finding(run)
                 self.assertIn(READ_TITLE, block)
                 self.assert_sandbox_condition(run, condition)
-                self.sandbox_step(run, block)
+                self.sandbox_step(run, block, on="sandbox" in settings)
                 check = block.split("*Check:*", 1)[1]
                 self.assertIn("Auto is the built-in mode for eligible interactive terminal and VS Code sessions "
                               "from Claude Code 2.1.283.", check)

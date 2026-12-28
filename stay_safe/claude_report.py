@@ -461,6 +461,13 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                 if (source_scopes.get(entry["source"]) in ("user", "project")
                         and entry["kind"] in ("allow rule", "ask rule", "deny rule")):
                     entry["state_note"] = " ".join(filter(None, (note, entry.get("state_note"))))
+                if entry["kind"] == "sandbox reads" and source_scopes.get(entry["source"]) in ("user", "project"):
+                    entry["facts"]["read_deny"] = []
+                    entry["facts"]["home_read_rule"] = False
+                    entry["facts"]["read_exception"] = False
+            for scope_name, _, commands, _ in competing_rules.values():
+                if scope_name in ("user", "project"):
+                    commands.discard(claude.ENV_READ)
             monitor_permissions.clear()
     project = None
     if memory_project is not None:
@@ -562,6 +569,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     if not discovered:
         built_in_auto = tuple(source for source in mode_omissions if f"{source}: {DISABLE_AUTO_GAP}" not in gaps)
         risks += selected_default_risks(by_id, gaps, competing_rules, built_in_auto, feature_pushes)
+    feature_pushes.add_branch_check(revision)
     entries.extend(feature_pushes.notes)
     explicit_auto = any(
         entry["name"] == "permissions.defaultMode" and entry["observations"] == ["auto"]
@@ -1454,19 +1462,19 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
             continue
         lead = titled_lead(title, lead)
         if risk is not representative:
-            approval_rows.extend([*chalkbadger_data.finding_warning_lines(risk), footer]
-                                 if "_web_group" in risk else filter(None, (lead, step, footer)))
+            approval_rows.extend([footer] if "_web_group" in risk else filter(None, (lead, step, footer)))
             if risk is approvals[id(representative)][-1]:
                 blocks[-1] += "\n\n" + "\n\n".join(approval_rows)
                 approval_rows.clear()
             continue
-        if "_web_group" not in risk and (group := approvals.get(id(risk))):
+        group = approvals.get(id(risk))
+        if "_web_group" not in risk and group:
             location = f" in `{files.get(source, source)}`" if multiple_settings else ""
             title = approval_summary(group, location)
         titles.append(title)
         blocks.append("\n\n".join([
             f"### {target}", *filter(None, (lead, evidence)),
-            *chalkbadger_data.finding_warning_lines(risk), *details, *filter(None, (step, footer))]))
+            *chalkbadger_data.finding_warning_lines(risk, group=group), *details, *filter(None, (step, footer))]))
     if summary is not None:
         heading = lines[0][2:]
         if assessed:
