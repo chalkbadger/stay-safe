@@ -398,6 +398,10 @@ Tests: [test_claude_sandbox_summary.py](../tests/overview_lists_findings_first/t
 Issue: https://github.com/chalkbadger/stay-safe/issues/1249
 Tests: [tests/group_claude_report_changes/](../tests/group_claude_report_changes/)
 
+- In auto mode I get Git push and npm publish prompts for leading options with or without arguments, even without a saved publishing approval. `test_sharing_changes.py::test_auto_without_publish_grant_prompts_for_option_forms_and_explains_costs`
+- The sandbox cost explains that a registry allowed for installs is reachable for publishing. `test_sharing_changes.py::test_auto_without_publish_grant_prompts_for_option_forms_and_explains_costs`
+- My block omits Git and npm prompts already covered by a matching ask or deny. `test_sharing_changes.py::test_existing_rules_cover_only_matching_prompts`
+- For a configured GitHub MCP server I see how to ask for a write tool by name without assuming a live tool list. `test_sharing_changes.py::test_only_configured_github_server_supplies_a_write_tool_template`
 - After merging the proposed asks for push, merge and publish, I see the remaining script or install approval that could still allow a push. `test_sharing_changes.py::test_merged_block_leaves_only_script_or_package_access`
 - With push already covered, the block adds the publishing prompt and the sandbox advice names logins that remain readable. `test_sharing_changes.py::test_mixed_readers_share_one_change_and_name_the_remaining_command`
 - After I add direct sharing prompts to a blanket Bash approval, the report still shows how outside text could trigger a script. `test_sharing_changes.py::test_blanket_bash_rescan_keeps_web_and_script_risk_after_direct_asks`
@@ -1808,7 +1812,7 @@ Tests: [test_pushes.py](../tests/see_what_claude_code_does_without_asking/test_p
 - The Markdown Git and GitHub link leads to push or pull-request consequences and, with merges and releases uncovered, explains that a classifier can approve `gh pr merge` or `gh release create` without asking. <!-- test_pushes.py::test_push_and_release_title_and_body_in_markdown -->
 - When my auto-mode ask rules cover merging and leave release creation and either pushes or pull-request creation uncovered, the combined finding explains that a classifier decides whether Claude can publish a release. <!-- test_pushes.py::test_merge_ask_rule_keeps_the_release_decision_in_the_combined_finding -->
 - I see one Bash-rule caveat naming the uncovered GitHub actions. <!-- test_pushes.py::test_github_ask_limit_names_only_uncovered_actions_once -->
-- When my rules cover pushes and pull requests, the explanation and ask advice name only releases. <!-- test_pushes.py::test_push_and_pull_request_rules_leave_only_release_explanation_and_advice -->
+- When my rules cover plain pushes and pull requests, the release warning leaves out the covered commands. <!-- test_pushes.py::test_push_and_pull_request_rules_leave_only_release_explanation_and_advice -->
 - When an ask or deny rule covers `gh release create`, I no longer see the release warning. <!-- test_pushes.py::test_covering_ask_or_deny_rules_clear_the_release_warning -->
 - With a narrower rule or an allow rule for release creation, I still see the release warning. <!-- test_pushes.py::test_narrow_or_unrelated_rules_leave_the_release_warning -->
 - My user-level release ask rule leaves no gap or cloud push note. The JSON scope and full scope guide include releases among the supported permission checks. <!-- test_pushes.py::test_release_rule_is_recognized_without_a_cloud_push_note -->

@@ -163,7 +163,7 @@ def auto_mode_command_risks(entry, sources, competing_rules, feature_pushes, *, 
             if any(item.startswith("Bash(git ") for item in extra):
                 note += " " + claude.PUSH_OPTIONS_NOTE
             if any(item.startswith("Bash(npm ") for item in extra):
-                note += " Auto mode can approve `npm publish` without asking. Include matching npm prompts for leading options."
+                note += " Auto mode may approve matching `npm publish` forms without asking."
             if extra:
                 advice += " Also add " + series([f"`{item}`" for item in extra], " and ") + " to `permissions.ask`."
             outcome += note

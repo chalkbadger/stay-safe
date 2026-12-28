@@ -211,8 +211,8 @@ def paste_lines(changes, files, revision):
         names = [GITHUB_ACTIONS[rule].replace("pull requests", "PRs") for rule in asks if rule in GITHUB_ACTIONS]
         if any(rule.startswith("Bash(git -") for rule in asks) and "pushing" not in names:
             names.append("pushing")
-        if any(rule == f"Bash({command} *)" or rule.startswith("Bash(npm -")
-               for command in claude.PUBLISH_COMMANDS for rule in asks):
+        if any(f"Bash({command} *)" in asks for command in claude.PUBLISH_COMMANDS) or any(
+                rule.startswith("Bash(npm -") for rule in asks):
             names.append("publishing packages")
         actions = series(names, " or ") if names else "these actions"
         costs.append(f"Prompts for {actions} can pause unattended work.")

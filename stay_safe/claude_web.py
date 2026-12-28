@@ -327,6 +327,7 @@ def promote(risks, readers, scopes, resolution, discovered, hosted):
             else:
                 active = members[:1]
                 anchor = active[0][0]
+            anchor["_sharing"] = True
             if direct:
                 covered = set()
                 for block in blocks:

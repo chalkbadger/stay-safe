@@ -88,7 +88,7 @@ SETTINGS_MAY_NOT_LOAD = claude.NULL_PROXY_PORT_GAP
 
 
 def github_write_advice(entries):
-    servers = []
+    servers = {}
     for entry in entries:
         if entry["kind"] != "MCP server" or not entry["facts"]["mcp_named"]:
             continue
@@ -98,12 +98,13 @@ def github_write_advice(entries):
                     ("docker", "ghcr.io/github/github-mcp-server"), ("npm", "@modelcontextprotocol/server-github"))):
             name = entry["facts"]["mcp_label"]
             server = claude.mcp_tool_name(entry["facts"]["mcp_toggle_name"])
-            servers.append(f"`{name}` (`mcp__{server}__<tool>`)")
+            servers.setdefault(f"`{name}` (`mcp__{server}__<tool>`)", entry["source"])
     if not servers:
-        return " Bash rules don't cover MCP tools."
-    return (" For configured GitHub MCP servers " + ", ".join(dict.fromkeys(servers)) +
-            ", add each write tool's full name from Claude Code to `permissions.ask`. "
-            "Replace `<tool>` with the tool name. Stay Safe doesn't fetch the tool list.")
+        return None, ""
+    advice = ("For GitHub MCP " + ", ".join(servers) +
+              ", add each write tool to `permissions.ask`, replacing `<tool>` with its name from Claude Code. "
+              "Stay Safe sees server settings, not the tool list.")
+    return next(iter(servers.values())), advice
 
 
 def hook_in_project(candidate, project):
@@ -1121,15 +1122,15 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     unloaded_note = UNLOADED_SETTINGS_NOTE.format(", ".join(f"`{path}`" for path in unloaded_settings))
     from .claude_web import promote
     promote(risks, permission_readers, source_scopes, resolution, discovered, hosted or cloud)
-    for risk in risks:
-        if risk["rule"] == claude.PUSHES.id or "_web_group" in risk and "_permission_change" in risk:
-            note = github_write_advice(entries if discovered else ())
-            risk["advice"] += note
-            for field in ("_change_outcome", "_web_detail"):
-                if field in risk:
-                    risk[field] += note
-            if discovered:
-                break
+    server_source, github = github_write_advice(entries if discovered else ())
+    sharing = [risk for risk in risks if risk["rule"] == claude.PUSHES.id or risk.get("_sharing")]
+    if github and not sharing:
+        entries.append({"id": f"{server_source}:github-mcp-ask", "source": server_source, "name": "github-mcp-ask",
+                        "kind": "setup note", "observations": [github], "facts": {}})
+    for risk in sharing[:1] if discovered else sharing:
+        for field in ("advice", "_change_outcome", "_web_detail"):
+            if field in risk:
+                risk[field] += " " + (github or "Bash rules don't cover MCP tools.")
     changes = grouped_changes(risks, source_scopes, sandbox_edit_source)
     proposal = SettingsProposal(changes, permission_readers, source_scopes, settings_that_may_not_load,
                                 feature_pushes.managed_only, resolution and resolution.uncertain)

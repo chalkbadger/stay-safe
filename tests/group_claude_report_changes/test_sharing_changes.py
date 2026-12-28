@@ -74,12 +74,14 @@ class SharingPath(SharingCase):
                 self.assertTrue(any(fnmatchcase(command + suffix, rule[5:-1]) for rule in asks))
         for command in ("git stash push", "npm run publish", "git -C . pushx", "npm --silent publishx"):
             self.assertFalse(any(fnmatchcase(command, rule[5:-1]) for rule in asks))
-        for phrase in ("allowed sites", "registry", "for publishing", "other checks", "push` argument",
-                       "MCP", "npm publish", "git -C"):
+        cost, = [line for line in text.splitlines() if "Sandboxing can stop tools or connections" in line]
+        for phrase in ("Pushing and installing need allowed sites", "registry", "Bash", "for publishing", "other checks"):
+            self.assertIn(phrase, cost)
+        for phrase in ("push` argument", "Bash rules don't cover MCP tools", "npm publish", "git -C"):
             self.assertIn(phrase, text)
         merge(data, block)
         after = self.scan(data)
-        self.assertTrue(all("autoAllowBashIfSandboxed" in gap for gap in after["inspection_gaps"]))
+        self.assertFalse([gap for gap in after["inspection_gaps"] if "permissions.ask" in gap and "defaultMode" not in gap])
         self.assertNotIn("```json", render(after))
 
     # Why: #1706
@@ -97,13 +99,19 @@ class SharingPath(SharingCase):
     def test_only_configured_github_server_supplies_a_write_tool_template(self):
         path = self.config(json.dumps(settings(INSTALL, PUSH)))
         servers = {"team.git": {"type": "http", "url": "https://api.githubcopilot.com/mcp/?private-example"},
+                   "local": {"command": "docker", "args": ["run", "ghcr.io/github/github-mcp-server"]},
+                   "hidden name": {"type": "http", "url": "https://api.githubcopilot.com/mcp/"},
                    "tracker": {"type": "http", "url": "https://tracker.invalid/mcp"}}
         mcp = self.config(json.dumps({"mcpServers": servers}), ".mcp.json")
-        report = claude_report.inspect([path], discovered=True, scopes=["user"],
+        report = claude_report.inspect([path], discovered=True, scopes=["user"], plugin_home=(self.root, "~/.claude"),
                                        discovered_files={"settings-1": "user"}, mcp_files=[(".mcp.json", mcp)])
         text = render(report)
-        for phrase in ("team.git", "mcp__team_git__<tool>", "permissions.ask", "write tool", "tool list"):
+        for phrase in ("team.git", "mcp__team_git__<tool>", "mcp__local__<tool>", "permissions.ask", "write tool", "tool list"):
             self.assertIn(phrase, text)
-        for phrase in ("mcp__tracker__", "private-example"):
+        for phrase in ("mcp__tracker__", "mcp__hidden_name__", "private-example"):
             self.assertNotIn(phrase, text)
         self.assertNotIn("team_git", render(self.scan(settings(INSTALL, PUSH))))
+        path.write_text(json.dumps(settings()), encoding="utf-8")
+        quiet = claude_report.inspect([path], discovered=True, scopes=["user"], plugin_home=(self.root, "~/.claude"),
+                                      discovered_files={"settings-1": "user"}, mcp_files=[(".mcp.json", mcp)])
+        self.assertIn("mcp__team_git__<tool>", render(quiet))
