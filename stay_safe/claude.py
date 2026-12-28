@@ -1314,17 +1314,43 @@ CHECKED_COMMANDS = (*OPTION_PATTERNS, *PUBLISH_COMMANDS, *PROCESS_COMMANDS, *AUT
                     COMMIT_COMMAND, PR_REVIEW_COMMAND)
 
 
-def covered_commands(specifier, commands=CHECKED_COMMANDS):
-    def prefixes(command):
+def prefix_covers(pattern, command):
+    if pattern in (None, "*"):
+        return True
+    if pattern.endswith((" *", ":*")):
+        prefix = pattern[:-2]
         words = command.split()
-        if command in OPTION_PATTERNS:
-            return {words[0]}
-        return {" ".join(words[:n]) for n in range(1, len(words) + 1)}
+        normalized = words[0] if command in OPTION_PATTERNS else " ".join(words)
+        if prefix and (normalized == prefix or normalized.startswith(prefix + " ")):
+            return True
+    return pattern.endswith("*") and command.startswith(pattern[:-1])
+
+
+def covered_commands(specifier, commands=CHECKED_COMMANDS):
     return {command for command in commands
-            if specifier in (None, "*")
-            or command in OPTION_PATTERNS and specifier in (command, command.replace("-*", "*"))
-            or any(specifier in (f"{p} *", f"{p}:*") for p in prefixes(command))
-            or specifier.endswith("*") and command.startswith(specifier[:-1])}
+            if command in OPTION_PATTERNS and specifier in (command, command.replace("-*", "*"))
+            or prefix_covers(specifier, command)}
+
+
+def bash_matches(pattern, command):
+    if uncertain_bash_pattern(pattern):
+        return False
+    if pattern is None or pattern == command:
+        return True
+    if "*" not in pattern:
+        return False
+    if pattern.count("*") == 1 and pattern.endswith("*"):
+        return prefix_covers(pattern, command)
+    first, *middle, last = pattern.split("*")
+    if not command.startswith(first) or not command.endswith(last):
+        return False
+    start, end = len(first), len(command) - len(last)
+    for piece in middle:
+        index = command.find(piece, start, end)
+        if index < 0:
+            return False
+        start = index + len(piece)
+    return start <= end
 
 
 def option_asks(commands, covered):

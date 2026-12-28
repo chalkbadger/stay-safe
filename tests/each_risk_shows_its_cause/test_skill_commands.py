@@ -1,4 +1,8 @@
 import json
+import sys
+from unittest.mock import patch
+
+from stay_safe import claude
 
 from tests.skill_command_support import SkillCase
 from tests.support import run_home
@@ -23,8 +27,13 @@ class SkillCommands(SkillCase):
                                "29 more", "without asking", "when the skill loads", "Remove or reword", "skill-656c8c"):
                     self.assertIn(phrase, output)
                 self.assertEqual(output.count("Remove or reword"), 1)
-                if key[1] != "sarif":
-                    self.assertIn("incidents/skill-656c8c.md", output)
+                self.assertEqual(output.count("incidents/skill-656c8c.md"), 1)
+                if key[1] == "json":
+                    data = json.loads(output)
+                    report = data["reports"][-1] if key[0] == 2 else data
+                    finding, = [risk for risk in report["risks"] if "skill-656c8c" in risk["incidents"]]
+                    self.assertEqual(finding["entry"], "settings-1:permissions.allow.2")
+                    self.assertIn("SKILL.md:4", finding["explanation"])
 
     # Why: #1592
     def test_examples_and_bash_patterns_in_a_personal_skill(self):
@@ -58,3 +67,18 @@ class SkillCommands(SkillCase):
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertIn("permissions.allow", run.stdout)
         self.assertNotIn("skill-656c8c", run.stdout)
+
+    # Why: #1592
+    def test_managed_rules_and_unchecked_local_settings(self):
+        self.skill.write_text("!`printf fixture`", encoding="utf-8")
+        local = self.project / ".claude" / "settings.local.json"
+        local.write_text(json.dumps({"permissions": {"allow": ["Bash"]}}), encoding="utf-8")
+        self.assertNotIn("skill-656c8c", self.reports()[1, "json"])
+        self.configure(allow=["Bash(printf *)"])
+        self.assertIn("skill-656c8c", self.reports()[1, "json"])
+        for policy in ({"allowManagedPermissionRulesOnly": True}, {"permissions": {"deny": ["Bash"]}}):
+            document = claude.ManagedDocument("file", self.root / "managed-settings.json", policy)
+            with patch.object(claude, "windows_managed_paths", return_value=None), patch.dict(
+                    claude.MANAGED_SETTINGS_DIRS, {sys.platform: self.root}), patch.object(
+                    claude, "read_managed_documents", return_value=[document]):
+                self.assertNotIn("skill-656c8c", self.reports()[1, "json"])

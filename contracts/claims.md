@@ -695,6 +695,14 @@ Tests: [test_claude_auto_memory.py](../tests/see_every_connection_and_setting/te
 Issue: https://github.com/chalkbadger/stay-safe/issues/13
 Tests: [tests/each_risk_shows_its_cause/](../tests/each_risk_shows_its_cause/)
 
+### Commands in Claude Code skills
+Tests: [test_skill_commands.py](../tests/each_risk_shows_its_cause/test_skill_commands.py)
+
+- When a quoted command matches a Bash approval, I see its skill line and rule with a count of further matching lines. <!-- test_skill_commands.py::test_quoted_command_names_the_skill_line_and_approval_once -->
+- I can find the example that matches a project Bash rule in a skill under my configured Claude Code home. <!-- test_skill_commands.py::test_examples_and_bash_patterns_in_a_personal_skill -->
+- A matching ask or deny rule in my project keeps a user approval from triggering a skill warning. <!-- test_skill_commands.py::test_competing_rules_and_selected_settings -->
+- When managed policy limits permission rules to managed settings, my user approval gives no skill warning. <!-- test_skill_commands.py::test_managed_rules_and_unchecked_local_settings -->
+
 ### Repeated incident stories
 Tests: [test_incident_stories.py](../tests/each_risk_shows_its_cause/test_incident_stories.py)
 
@@ -3854,6 +3862,11 @@ Tests: [test_parent_settings.py](../tests/see_when_claude_code_skips_my_settings
 ## [share_without_exposing_secrets] My report withholds commands, addresses, tokens and environment values; names need checking before sharing.
 Issue: https://github.com/chalkbadger/stay-safe/issues/1
 Tests: [tests/share_without_exposing_secrets/](../tests/share_without_exposing_secrets/)
+
+### Private skill commands
+Tests: [test_skill_command_privacy.py](../tests/share_without_exposing_secrets/test_skill_command_privacy.py)
+
+- My skill warning shows the line while withholding the private skill name and command argument. <!-- test_skill_command_privacy.py::test_skill_warning_withholds_command_and_private_name -->
 
 ### Hosted MCP server addresses
 Tests: [test_remote_mcp_privacy.py](../tests/share_without_exposing_secrets/test_remote_mcp_privacy.py)

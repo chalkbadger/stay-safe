@@ -244,7 +244,7 @@ def sharing(candidates, active, blocks, wildcard):
     return members, direct, api, text, advice, covered, blanket
 
 
-def context(readers, scopes, resolution, hosted, source=None):
+def permission_layers(readers, scopes, resolution, source=None):
     layers = [(scopes.get(key), reader.web_settings) for key, reader in readers.items()
               if (not source or source == key) and scopes.get(key) != "managed"]
     layers.sort(key=lambda item: item[0] == "project")
@@ -255,6 +255,11 @@ def context(readers, scopes, resolution, hosted, source=None):
     permissions = [data for scope, data in layers if not locked or scope == "managed"]
     blocks = [rule for data in permissions for key in ("ask", "deny")
               for rule in strings(table(data.get("permissions")).get(key))]
+    return layers, permissions, blocks
+
+
+def context(readers, scopes, resolution, hosted, source=None):
+    layers, permissions, blocks = permission_layers(readers, scopes, resolution, source)
     commands = {rule: command for data in permissions for _, rule in approvals(data) if (command := web_command(rule))}
     shell, condition, enabled = shell_openings(layers, hosted, commands)
     web = {rule for rule in (*FETCH, *shell) if not any(covers(block, rule) for block in blocks)}

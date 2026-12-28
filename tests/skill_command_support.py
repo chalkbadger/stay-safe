@@ -21,7 +21,8 @@ class SkillCase(ConfigCase):
 
     def reports(self, **overrides):
         with patch.dict(os.environ, {"HOME": str(self.home), **overrides}, clear=True):
-            runs = discover_runs(SimpleNamespace(workspace=None, config=None, rules=None, check_header_credentials=False), ["codex", "claude"], check_launcher=False)
+            args = SimpleNamespace(workspace=None, config=None, rules=None, check_header_credentials=False)
+            runs = discover_runs(args, ["codex", "claude"], check_launcher=False)
         return {(len(selected), fmt): render_all(selected, fmt) for selected in (runs[-1:], runs)
                 for fmt in ("markdown", "plain", "html", "json", "sarif")}
 

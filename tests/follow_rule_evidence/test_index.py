@@ -49,7 +49,9 @@ NOTES = {
     'claude_background_bypass': {'rules': [], 'incidents': ['background-8c0d44'], 'external': [
         ('/anthropics/claude-code/issues/120369', '')], 'docs': [
         'https://code.claude.com/docs/en/permission-modes#bypass-permissions-acceptance']},
-    'saved_approval': {'rules': [], 'incidents': [], 'external': [('/chalkbadger/stay-safe/issues/690', '')]},
+    'saved_approval': {'rules': [], 'incidents': [], 'external': [
+        ('/chalkbadger/stay-safe/issues/690', ''),
+        ('/anthropics/claude-code/issues/120594', '')]},
     'unrestricted_filesystem': {'rules': [], 'incidents': [], 'external': [
         (CODEX + 'protocol/src/models.rs', 'L415-L422'),
         (CODEX + 'core/src/config/permissions.rs', 'L94-L121'),

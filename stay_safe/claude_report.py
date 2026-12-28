@@ -237,7 +237,7 @@ def local_copy_opening(gaps, command):
 
 def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=None, cloud=False,
             plugin_home=None, mcp_files=(), hosted=False, instructions=(), account_file=None,
-            has_local=False, memory_project=None, unloaded_settings=(), skill_entries=(), project_entries=(),
+            has_local=False, memory_project=None, unloaded_settings=(), skill_entries=(), skill_commands=(), project_entries=(),
             check_launcher=False, advisories=None, launch_references=None, sources=None, private_starts=None):
     inputs = sources or Inventory()
     entries, gaps, sources_read = [*project_entries, *skill_entries], list(gaps), []
@@ -1106,6 +1106,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         entry = by_id.get(risk["entry"])
         if entry is not None:
             qualify_settings_load(risk, entry, settings_that_may_not_load)
+    claude_skills.command_warning(skill_commands, permission_readers, source_scopes, resolution, risks,
+                                  discovered_files)
     links = cited_links([*risks, *(entry for entry in entries if "incidents" in entry)], revision, gaps, catalog,
                         additional=(INHERITED_CREDENTIALS_INCIDENT,) if settings_read else ())
     if settings_read:
@@ -1505,6 +1507,11 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
             if risk is flags[-1]:
                 session += [evidence, ""]
             continue
+        if warning := risk.get("_skill_warning"):
+            link = claude_skills.incident_link(report["incident_links"])
+            if risk is not representative or link not in evidence:
+                warning += f" See {link}."
+            footer = f"{warning}\n\n{footer}"
         lead = titled_lead(title, lead)
         if risk is not representative:
             approval_rows.extend([footer] if "_web_group" in risk else filter(None, (lead, step, footer)))

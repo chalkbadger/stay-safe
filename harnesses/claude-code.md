@@ -237,6 +237,17 @@ Unsupported frontmatter, unreadable files, and skipped linked skills give inspec
 Skills below the starting folder, skills in a linked worktree's main checkout,
 and plugin skills are outside this check. Scans with `--config` omit skill discovery.
 
+## Skill commands
+
+[Claude Code skills](https://code.claude.com/docs/en/skills.md#inject-dynamic-context)
+can run inline shell commands when a skill loads. A [user report](https://github.com/anthropics/claude-code/issues/120594)
+includes examples in code spans, fenced blocks, blockquotes and HTML comments.
+In the [same skill files](#skill-frontmatter), discovery looks for an exclamation mark
+followed by a command between backticks on one line. It compares the literal command
+with discovered Bash approvals using exact text, command prefixes and [wildcard patterns](https://code.claude.com/docs/en/permissions.md#wildcard-patterns).
+A matching ask or deny takes precedence ([Rule order]). The scan shows the first
+matching location and counts other matching lines. It doesn't interpret shell syntax.
+
 ## What changed
 
 This comparison covers the Claude Code docs update from `161fdcb` to `cd01e4e`.

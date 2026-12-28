@@ -39,7 +39,7 @@ from .project_launches import (
 )
 from .rules import (BACKGROUND_BYPASS, BRANCH_INCIDENT, CLAUDE_RELEASE_ADVISORY, CLAUDE_STARTUP,
                     CODEX_AI_APPROVAL_REVIEWER, CONFIRMATION_INSTRUCTION_RULES, DELETES,
-                    DOCKER_SOCKET_INCIDENT, FORKED_SKILL_HOOKS,
+                    DOCKER_SOCKET_INCIDENT, FORKED_SKILL_HOOKS, SKILL_INCIDENT,
                     HIDDEN_INSTRUCTION, INSTRUCTED_NETWORK, KUBERNETES_MCP, LEGACY_CREDENTIAL_READS,
                     MANAGED_SETTINGS_MODE, MCP_PACKAGE_ADVISORY, MCP_READ_ONLY_WARNING, MODEL_GATEWAY, MODEL_SHELL,
                     PLUGIN_INSTALLS, PROFILE_CREDENTIAL_READS, PROJECT_LAUNCH, PUSHES, SANDBOX_OFF_EXPLANATION, SOCKETS,
@@ -3340,6 +3340,8 @@ def sarif_run(report):
                                            *(risk[key] for key in fields if key in risk))))
         if "_block" in risk:
             message += " " + risk["_block"]
+        if "_skill_warning" in risk and (url := report["incident_links"].get(SKILL_INCIDENT)):
+            message += f" See {url}."
         messages = {"text": message}
         if warning_lines := chalkbadger_data.finding_warning_lines(risk):
             literal_message = re.sub(r"[^\w\s]", lambda match: f"&#{ord(match[0])};", message)
@@ -3388,7 +3390,8 @@ def sarif(reports):
 
 
 def export_notes(risk):
-    return risk.get("_export_notes", risk.get("_conditions", ()))
+    notes = risk.get("_export_notes", risk.get("_conditions", ()))
+    return [*notes, risk["_skill_warning"]] if "_skill_warning" in risk else notes
 
 def public(report):
     result = {key: value for key, value in report.items() if not key.startswith("_")}
