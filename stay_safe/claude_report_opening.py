@@ -151,6 +151,13 @@ class SettingsProposal:
                          (scopes.get(source) == "project" and not claude.project_wildcard_limit())]
                 self.permissions(source, edit["setting"].split(".")[1], rules)
 
+    def replace_bypass(self):
+        if not self.locked and (paste := self.changes.get("paste")):
+            source = paste["file"]
+            permissions = self.files[source].get("permissions")
+            if isinstance(permissions, dict) and permissions.get("defaultMode") == "bypassPermissions":
+                self.include(source, "permissions", "defaultMode", "default")
+
     def home_env(self, source):
         sandbox = self.files[source].get("sandbox", {})
         filesystem = sandbox.get("filesystem", {}) if isinstance(sandbox, dict) else None
@@ -240,13 +247,22 @@ def paste_lines(changes, files, revision):
     if files.get(source) == ".claude/settings.json":
         prompt = " Run in the project."
     lines.extend(f"- {cost}" for cost in costs)
-    lines += ["", f"Back up {location} (sh).{prompt} Save its output.", "",
+    lines += ["", f"Back up {location} (sh).{prompt} Save the printed path.",
+              "Keep this private backup out of Git and delete it once the change works.", "",
               "```sh", f'{assign} && case $f in /*) ;; *) f=$PWD/$f;; esac && '
               'b=$(mktemp "$f.XXXXXX") && cp -- "$f" "$b" && printf \'%s\\n\' "$b" || (echo Failed >&2; false)', "```", "",
-              f"Merge into {location}. Merge objects, replace shown booleans, append missing items, keep the rest. Do other steps manually.", "",
-              "```json", json.dumps(settings, indent=1, separators=(",", ":")), "```", "",
-              r"Rescan with the same options. To restore, enter `'\''` for each apostrophe.", "",
-              "```sh", 'b=\'PASTE_BACKUP_PATH\' && [ "$b" != "${b%.*}" ] && cp -- "$b" "${b%.*}"', "```", ""]
+              f"Merge into {location}. Merge objects, replace shown values, append missing entries and keep the rest. "
+              "Do other steps manually.", ""]
+    if sandbox.get("failIfUnavailable"):
+        lines += ["Claude Code won't start if the sandbox is unavailable. Linux and WSL2 need bubblewrap and socat. "
+                  "Ubuntu may need AppArmor setup. [Sandbox guide](https://code.claude.com/docs/en/sandboxing). "
+                  "On native Windows, omit the sandbox section.", ""]
+    suffix = "[a-zA-Z0-9]" * 6
+    lines += ["```json", json.dumps(settings, indent=1, separators=(",", ":")), "```", "",
+              r"Rescan with the same options. To restore, replace `PASTE_BACKUP_PATH` with the printed path. Use `'\''` for each apostrophe.", "",
+              "```sh", 'b=\'PASTE_BACKUP_PATH\' && case "$b" in /*.' + suffix + ') '
+              '[ -f "${b%.*}" ] && cp -- "$b" "${b%.*}" && echo Restored.;; '
+              '*) false;; esac || (echo "Restore failed." >&2; false)', "```", ""]
     return lines
 
 
@@ -300,6 +316,7 @@ def changes_markdown(report, risks, files, conditions, compact_launches, shared_
     steps = []
     bypass_findings = dict(conditions.for_placement("bypassPermissions"))
     web = {n: risk for n, risk in enumerate(risks, 1) if "_web_group" in risk}
+    sharing_note = bool(paste)
     for edit in changes["edits"]:
         source, setting = edit["file"], edit["setting"]
         location = change_location(source, files)
@@ -332,7 +349,13 @@ def changes_markdown(report, risks, files, conditions, compact_launches, shared_
                     step = f"{risk['_web_action']} {step}"
                     numbers.insert(0, n)
                     del web[n]
-        if numbers:
+        if any(risks[n - 1].get("_sharing") for n in numbers):
+            step += f" See {finding_links(numbers)}."
+            if setting == "permissions.ask" and sharing_note:
+                step += (" Matching calls prompt you. Scripts can still push. Remove broad WebFetch, script and "
+                         "install approvals where listed.")
+                sharing_note = False
+        elif numbers:
             step += f" Covers {finding_links(numbers)}."
         if edit.get("note"):
             step = edit["note"] + " " + step if source in bypass_findings else step + " " + edit["note"]

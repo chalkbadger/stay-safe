@@ -414,6 +414,14 @@ Tests: [tests/group_claude_report_changes/](../tests/group_claude_report_changes
 - After merging the proposed asks for push, merge and publish, I see the remaining script or install approval that could still allow a push. `test_sharing_changes.py::test_merged_block_leaves_only_script_or_package_access`
 - With push already covered, the block adds the publishing prompt and the sandbox advice names logins that remain readable. `test_sharing_changes.py::test_mixed_readers_share_one_change_and_name_the_remaining_command`
 - After I add direct sharing prompts to a blanket Bash approval, the report still shows how outside text could trigger a script. `test_sharing_changes.py::test_blanket_bash_rescan_keeps_web_and_script_risk_after_direct_asks`
+- Before enabling failure on sandbox unavailability I see what Claude Code needs to start. `test_paste.py::test_startup_and_merge_instructions_before_paste`
+- I see how to merge the settings and keep my private backup out of Git. `test_paste.py::test_startup_and_merge_instructions_before_paste`
+- I see which saved approvals still need removal after adding direct prompts. `test_paste.py::test_direct_asks_leave_saved_approvals_to_remove`
+- I get a default mode replacement when the block targets my selected bypass file. `test_paste.py::test_whole_paste_replaces_bypass_only_in_target`
+- When my user file selects bypass, its block includes the switch to default mode. `test_grouped_changes.py::test_discovered_bypass_step_links_the_mode_findings_and_preserves_the_edit_step`
+- After merging the block clears my bypass warning, restoring the backup brings it back. `test_paste.py::test_backup_merge_rescan_and_undo_selected_settings`
+- A malformed backup path or missing destination gives me an error without changing my files. `test_paste.py::test_restore_rejects_non_backup_and_missing_destination`
+- I see confirmation when my settings are restored. `test_paste.py::test_backup_restore_in_new_shell_and_visible_failure`
 - With `Read(~/**)` or `Read` already denied, I merge the proposed SSH and AWS denies and see both sandbox blocks confirmed on rescan. `test_paste.py::test_broad_read_rules_keep_missing_sandbox_denies_in_the_block`
 - From a different project I can restore the original settings without changing the current project. `test_paste.py::test_restore_from_another_project_uses_only_the_printed_backup_path`
 - Leaving the backup placeholder unchanged fails without changing my files. `test_paste.py::test_restore_from_another_project_uses_only_the_printed_backup_path`
@@ -426,7 +434,7 @@ Tests: [tests/group_claude_report_changes/](../tests/group_claude_report_changes
 - When I turn on the sandbox, my block omits secret rules that existing blocks or exceptions make unnecessary or ineffective. `test_paste.py::test_sandbox_on_coverage_before_enabling`
 - I see the missing-settings command as code in the saved page. `test_paste.py::test_missing_settings_command_in_terminal_and_html`
 - I see the new backup path on success and an error when the copy fails. `test_paste.py::test_backup_restore_in_new_shell_and_visible_failure`
-- After I merge the auto-mode block and rescan, the push finding clears while the deletion advice remains. `test_paste.py::test_merge_auto_and_rescan`
+- After I merge the auto-mode block and rescan, the push and deletion findings clear. `test_paste.py::test_merge_auto_and_rescan`
 - When my project disables the sandbox and my user file selects auto mode, I get a project block with the user asks left in the steps. `test_paste.py::test_mixed_project_keeps_user_asks_manual`
 - When my project needs a .env deny, I see its exact pattern and the cost to test commands. `test_paste.py::test_project_rule_and_exception`
 - When my sandbox already blocks project `.env` reads, merging the project block clears my partly enforced instruction finding on rescan. `test_paste.py::test_project_instruction_uses_its_grouped_deny_before_unrelated_read_advice`
