@@ -2024,8 +2024,8 @@ Tests: [test_edit_instructions.py](../tests/see_what_claude_code_does_without_as
 
 - I tell Claude to leave a file alone and see its exact `Edit` and `denyWrite` entries. <!-- test_edit_instructions.py::test_file_alone_has_exact_deny_advice -->
 - I name a folder and a file together and see both paths in Markdown, plain text, HTML, JSON and SARIF. <!-- test_edit_instructions.py::test_mixed_list_names_both_paths_in_every_format -->
-- I see the listed paths without the words “SwiftLint baseline” or “prose”. <!-- test_edit_instructions.py::test_prose_list_items_leave_only_explicit_paths -->
-- I see the leading underscores in my file’s deny entries and settings for the shorter name leave the warning in place. <!-- test_edit_instructions.py::test_leading_underscores_survive_advice_and_matching -->
+- I see the listed paths without the words `SwiftLint baseline` or `prose`. <!-- test_edit_instructions.py::test_prose_list_items_leave_only_explicit_paths -->
+- I see the leading underscores in my file's deny entries and settings for the shorter name leave the warning in place. <!-- test_edit_instructions.py::test_leading_underscores_survive_advice_and_matching -->
 - I still see the folder warning between paragraphs with mismatched quotes. <!-- test_edit_instructions.py::test_quotes_in_other_paragraphs_leave_a_folder_instruction_visible -->
 - I see no deny targets for `e.g.`, `i.e.` or `v1.2` alongside a file or folder. <!-- test_edit_instructions.py::test_abbreviations_and_versions_are_not_deny_targets -->
 - I see no edit finding for quoted or fenced examples. <!-- test_edit_instructions.py::test_quoted_and_fenced_examples_stay_out_of_edit_findings -->
