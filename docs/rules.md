@@ -352,6 +352,7 @@ Claude Code's docs, linked from the meanings row, warn that allowing the Docker 
 
 - Settings: [Claude Code meanings](../harnesses/claude-code.md) `sandbox.filesystem.allowWrite` and `permissions.additionalDirectories`
 - Incidents: [I1](../incidents.md#i1-home-directory-deleted-by-rm--rf)
+- Citations support: The advice to keep separate copies of `~/.claude.json` comes from [sandbox-cf676f](../incidents/sandbox-cf676f.md), a [demonstration with an external sandbox](https://github.com/anthropics/claude-code/issues/120649).
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+sandbox_broad_writes+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+sandbox_broad_writes)
 

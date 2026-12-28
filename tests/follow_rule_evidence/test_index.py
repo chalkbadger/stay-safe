@@ -83,6 +83,9 @@ NOTES = {
         ('/anthropics/claude-code/issues/119949', '')]},
     'global_instructions_writable': {'rules': [], 'incidents': [], 'external': [
         ('/anthropics/claude-code/issues/118336', '')]},
+    'sandbox_broad_writes': {'rules': [], 'incidents': [], 'external': [
+        ('/anthropics/claude-code/issues/120649', '')], 'related_incidents': {
+        'sandbox-cf676f': '../incidents/sandbox-cf676f.md'}},
     'environment_credentials': {'rules': [], 'incidents': [], 'external': [
         ('/anthropics/claude-code/issues/120385', '')], 'related_incidents': {
         'I30': '../incidents.md#i30-railway-credentials-printed-in-a-claude-code-transcript'}},
@@ -116,7 +119,7 @@ def incident_links():
 
 
 class RuleIndexTests(ConfigCase):
-    # Why: #144, #953, #1719
+    # Why: #144, #953, #1719, #1593
     def test_index_matches_rules_incidents_and_resolvable_links(self):
         index = ROOT / 'docs/rules.md'
         self.assertTrue(index.is_file(), 'The rule index is missing')
