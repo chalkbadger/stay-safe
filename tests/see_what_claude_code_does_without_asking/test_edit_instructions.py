@@ -314,3 +314,43 @@ class EditInstructions(InstructionCase):
                 self.assertIn(f"`{path}`", risk["explanation"])
                 self.assertNotIn(prose, risk["explanation"])
                 self.assertNotIn(prose, risk["advice"])
+
+    # Why: #1595
+    def test_file_edit_markdown_fits_the_budget_and_keeps_exact_advice(self):
+        settings = {"permissions": {"defaultMode": "acceptEdits"}}
+        self.write("CLAUDE.md", "Run the tests.")
+        report, files = self.scan(settings)
+        control = render(report, "markdown", files)
+        for items in (".swiftlint.yml", "Tests/ or .swiftlint.yml"):
+            with self.subTest(items=items):
+                self.write("CLAUDE.md", f"Do not edit {items}.")
+                report, files = self.scan(settings)
+                markdown = render(report, "markdown", files)
+                for phrase in ("CLAUDE.md", "Edit(./.swiftlint.yml)", "`./.swiftlint.yml`", "permissions.deny",
+                               "sandbox.filesystem.denyWrite", "sandbox.enabled", "sandbox.allowUnsandboxedCommands"):
+                    self.assertIn(phrase, markdown)
+                if "Tests/" in items:
+                    self.assertIn("Edit(./Tests/**)", markdown)
+                self.assertLessEqual(len(markdown) - len(control), 700)
+
+    # Why: #1595
+    def test_long_edit_lists_point_to_complete_json_and_keep_sarif_paths(self):
+        settings = {"permissions": {"defaultMode": "acceptEdits"}}
+        self.write("CLAUDE.md", "Run the tests.")
+        report, files = self.scan(settings)
+        control = render(report, "markdown", files)
+        for paths in (["Tests/"] + [f"Config/ProjectBaseline{i:02}.swift" for i in range(12)],
+                      ["Deep/" * 100 + "Lint.yml"]):
+            with self.subTest(count=len(paths)):
+                self.write("CLAUDE.md", "Never edit " + ", ".join(paths) + ".")
+                report, files = self.scan(settings)
+                for output in ("markdown", "plain", "html"):
+                    text = render(report, output, files)
+                    self.assertIn("CLAUDE.md", text)
+                    self.assertIn("JSON", text)
+                    self.assertNotIn(paths[-1], text)
+                for output in ("json", "sarif"):
+                    text = render(report, output, files)
+                    for path in paths:
+                        self.assertIn(path, text)
+                self.assertLessEqual(len(render(report, "markdown", files)) - len(control), 700)
