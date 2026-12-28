@@ -78,7 +78,7 @@ DATABASE_INSTRUCTION_WHY = ("Claude Code uses instruction files as context. Perm
                             "command or tool. This finding applies when Claude Code loads this file.")
 ENV_INSTRUCTION_WHY = ("Claude Code treats instruction files as context, not enforced rules. A `Read` deny rule "
                        "stops Claude's file tools and the commands Claude Code recognizes as reading a file. With the "
-                       "sandbox on, `sandbox.filesystem.denyRead` stops sandboxed commands from reading it. stay-safe "
+                       "sandbox on, project `Read(**/.env)` also blocks sandboxed reads with file isolation. stay-safe "
                        "counts only the deny rules `Read`, `Read(.env)`, `Read(**/.env)`, `Read(./**/.env)` and "
                        "`Read(//**/.env)` in the settings it read. This applies when Claude Code loads this file.")
 EDIT_INSTRUCTION_WHY = (
@@ -163,15 +163,14 @@ AUTO_START_CHECK = ("Auto is the built-in mode for eligible interactive terminal
                     f"from Claude Code {DOTTED % AUTO_DEFAULT}. Other settings and startup options can select a mode. "
                     f"`claude -p` and the Agent SDK start in `default` when no mode is selected. {AUTO_START_EXCEPTIONS}")
 SELECTED_READ_CHECK = f"Check which permission mode your session starts in and which sandbox settings apply. {AUTO_START_CHECK}"
-READ_WHY = ("`Read` deny rules cover file paths Claude Code can work out from a command's text. A path the shell "
-            "builds, such as the glob in `cat .en?`, can get past them, and so can a program that opens files itself, "
-            "such as a local web server. The sandbox applies these rules to the files commands open.")
+READ_WHY = ("`Read` denies can miss paths a shell expands, like `cat .en?`, or files a local web server "
+                "opens itself. Sandbox file isolation applies supported denies when commands open files.")
 WINDOWS_SANDBOX = ("Claude Code's sandbox runs on macOS, Linux and WSL2, not on native Windows, where "
                    "`sandbox.failIfUnavailable` set to `true` stops Claude Code from starting. To get the sandbox, "
                    "run Claude Code in WSL2.")
 NO_UNSANDBOXED = "`sandbox.allowUnsandboxedCommands` to `false`"
-READ_WHAT = ("Set `sandbox.enabled` to `true`, which also applies your `Read` deny rules to sandboxed commands. List credential paths, such as "
-             f"`~/.ssh`, in `sandbox.filesystem.denyRead`. Set {NO_UNSANDBOXED} so Claude "
+READ_WHAT = ("Set `sandbox.enabled` to `true`, and use rules such as `Read(~/.aws/**)` in `permissions.deny`. "
+             f"Set {NO_UNSANDBOXED} so Claude "
              "can't retry a command outside the sandbox, and `sandbox.failIfUnavailable` to `true` so Claude Code stops "
              "instead of running commands unsandboxed when the sandbox can't start.")
 

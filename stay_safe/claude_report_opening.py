@@ -78,7 +78,7 @@ def grouped_changes(risks, source_scopes, sandbox_edit_source):
             key = sandbox_key
             extra = {"set": {"sandbox.enabled": True, "sandbox.failIfUnavailable": True,
                              "sandbox.allowUnsandboxedCommands": False},
-                     "add_examples": {"sandbox.filesystem.denyRead": ["~/.ssh"]}}
+                     "add_examples": {"permissions.deny": ["Read(~/.aws/**)"]}}
         elif rule == PROCESSES.id and sandbox_key in edits:
             edits[sandbox_key]["findings"].append(number)
             continue
@@ -151,8 +151,8 @@ def changes_markdown(report, risks, files, conditions, compact_launches, shared_
         location = change_location(source, files)
         if setting == "sandbox":
             step = (f"Set `sandbox.enabled` and `sandbox.failIfUnavailable` to `true` and "
-                    f"{NO_UNSANDBOXED} in {location}, and list credential paths such as `~/.ssh` in "
-                    "`sandbox.filesystem.denyRead`.")
+                    f"{NO_UNSANDBOXED} in {location}, and use rules such as `Read(~/.aws/**)` in "
+                    "`permissions.deny`.")
             if sys.platform == "win32":
                 step = f"In WSL2, s{step[1:]}"
         else:

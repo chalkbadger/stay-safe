@@ -1403,7 +1403,22 @@ AUTO_APPROVAL_UNSET = f"{AUTO_APPROVAL_CHANGE} Check your Claude Code version to
 PROJECT_ENV = ("**/.env", "./**/.env")
 ENV_READ = "Read(**/.env)"
 ENV_READ_DENIES = (None, ".env", "**/.env", "./**/.env", "//**/.env")
-READ_RULE = re.compile(r"\s*Read(\(|\s*$)")
+HOME_READS = ("~/.ssh/**", "~/.aws/**")
+
+
+def project_wildcards_work():
+    try:
+        folder = Path.cwd()
+    except OSError:
+        return False
+    return folder != folder.parent and not any(char in str(folder) for char in "*?[")
+
+
+def last_read_exception(rules):
+    return max((i for i, rule in enumerate(rules, 1) if isinstance(rule, str)
+                and rule.startswith("Read(!") and rule.endswith(")")), default=0)
+
+
 RULE_GAP = re.compile(r"([^:]+): Rule ([0-9]+) in (permissions\.(?:allow|ask|deny)) (.+)")
 
 
@@ -1792,6 +1807,8 @@ class SettingsReader(Reader):
         self.file_blocks = []
         self.mcp_competing = []
         self.checked_rules = set()
+        self.read_denies = []
+        self.read_wildcard = False
         mcp_positions = set()
         global_instruction_rules = ("Edit",) if os.environ.get("CLAUDE_CONFIG_DIR") else GLOBAL_INSTRUCTION_RULES
         rule_gaps = []
@@ -1803,6 +1820,7 @@ class SettingsReader(Reader):
             if not isinstance(value, list):
                 rule_gaps.append((f"permissions.{key} must be a list of rule strings. Its rules were not evaluated.", False))
                 continue
+            exception = last_read_exception(value) if key == "deny" else 0
             has_rule = False
             unchecked = []
             git_example = None
@@ -1821,6 +1839,10 @@ class SettingsReader(Reader):
                     continue
                 has_rule = self.has_permission_rules = True
                 tool, specifier = found.groups()
+                read_deny = key == "deny" and tool == "Read"
+                if read_deny and position < exception and specifier in (".env", "./.env", *PROJECT_ENV):
+                    unchecked.append(position)
+                    continue
                 if tool in ("Read", "Edit", "Write"):
                     for path in credential_paths(tool, specifier, self.scope):
                         self.file_blocks.append((key, position, tool, path))
@@ -1835,9 +1857,10 @@ class SettingsReader(Reader):
                 if item in global_instruction_rules:
                     self.covered_commands.add(item)
                     recognized = True
-                if key == "deny" and tool == "Read" and specifier in ENV_READ_DENIES:
-                    self.covered_commands.add(ENV_READ)
-                    recognized = True
+                if read_deny:
+                    if specifier in ENV_READ_DENIES:
+                        self.covered_commands.add(ENV_READ)
+                    recognized = self.read_block(specifier) or specifier in (None, ".env", "//**/.env")
                 if key == "deny" and (marker := instruction_marker(tool, specifier, self.scope)):
                     self.covered_commands.add(marker)
                     recognized = True
@@ -2390,6 +2413,16 @@ class SettingsReader(Reader):
                     opened.append("allowAllUnixSockets")
         return opened
 
+    def read_block(self, path):
+        self.read_wildcard |= path in (*PROJECT_ENV, "//**/.env")
+        if path not in HOME_READS and not (path in PROJECT_ENV and self.scope == "project"):
+            return False
+        deny = read_deny_path(path, self.scope)
+        if deny[0].startswith("?"):
+            return False
+        self.read_denies.append(deny)
+        return True
+
     def sandbox_reads(self, data):
         table = data.get("sandbox")
         table = table if isinstance(table, dict) else {}
@@ -2397,7 +2430,6 @@ class SettingsReader(Reader):
         filesystem = filesystem if isinstance(filesystem, dict) else {}
         permissions = data.get("permissions")
         permissions = permissions if isinstance(permissions, dict) else {}
-        deny = permissions.get("deny")
         invalid_lists = {field for field in FILESYSTEM_LIST_GAPS
                          if field in filesystem and not isinstance(filesystem[field], list)}
         for field in invalid_lists:
@@ -2434,8 +2466,8 @@ class SettingsReader(Reader):
                  "invalid_allow": "allowRead" in invalid_lists,
                  "disabled": filesystem.get("disabled", False),
                  "project": self.scope == "project",
-                 "read_deny": isinstance(deny, list) and any(isinstance(rule, str) and READ_RULE.match(rule)
-                                                              for rule in deny),
+                 "read_deny": self.read_denies,
+                 "wildcard": self.read_wildcard,
                  "block_reads": permissions.get(MEMORY_READ_BLOCK, False) is not False,
                  "deny_write": [path for item in read_list(deny_write)
                                 if self.scope == "project" and (path := project_path(item)) is not None],
@@ -2447,7 +2479,7 @@ class SettingsReader(Reader):
         if MEMORY_READ_BLOCK in permissions:
             facts["memory_read_block"] = permissions[MEMORY_READ_BLOCK] is True
         if ("filesystem" in table or MEMORY_READ_BLOCK in permissions
-                or any(facts[key] for key in ("credential_deny", "credential_unchecked", "read_deny",
+                or any(facts[key] for key in ("credential_deny", "credential_unchecked", "read_deny", "wildcard",
                                             "block_reads", "domains"))):
             self.add(["sandbox_reads"], "sandbox reads", [], facts)
 
@@ -2492,7 +2524,7 @@ def read_list(value):
 
 
 def read_deny_path(item, scope):
-    if scope == "project" and isinstance(item, str) and item in PROJECT_ENV:
+    if scope == "project" and isinstance(item, str) and item in PROJECT_ENV and project_wildcards_work():
         return "project", False
     return read_path(item, scope)
 

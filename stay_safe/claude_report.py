@@ -459,6 +459,11 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                 if (source_scopes.get(entry["source"]) in ("user", "project")
                         and entry["kind"] in ("allow rule", "ask rule", "deny rule")):
                     entry["state_note"] = " ".join(filter(None, (note, entry.get("state_note"))))
+                if entry["kind"] == "sandbox reads" and source_scopes.get(entry["source"]) in ("user", "project"):
+                    entry["facts"]["read_deny"] = []
+            for scope_name, _, commands, _ in competing_rules.values():
+                if scope_name in ("user", "project"):
+                    commands.discard(claude.ENV_READ)
             monitor_permissions.clear()
     project = None
     if memory_project is not None:

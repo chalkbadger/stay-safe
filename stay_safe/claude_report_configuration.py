@@ -691,10 +691,9 @@ def managed_settings_readers(resolution):
             path = managed_path_label(document.path)
             reader = claude.SettingsReader(f"{claude.MANAGED_POLICY_SOURCE}{len(readers) + 1}")
             reader.web_settings = document.data
-            if any(approvals(document.data)):
-                reader.permissions({})
-                for position, rule in approvals(document.data):
-                    reader.allow(position, rule)
+            reader.permissions({})
+            for position, rule in approvals(document.data):
+                reader.allow(position, rule)
             raw_sandbox = document.data.get("sandbox", {})
             sandbox = reader.table(raw_sandbox, "sandbox")
             if not isinstance(raw_sandbox, dict):
@@ -713,11 +712,19 @@ def managed_settings_readers(resolution):
             credentials = reader.table(sandbox.get("credentials", {}), "sandbox.credentials")
             if credentials.keys() - {"files"}:
                 reader.gap("sandbox.credentials contains fields outside reader coverage; their values were withheld.")
+            reader.scope = "managed"
+            permissions = document.data.get("permissions")
+            if isinstance(permissions, dict):
+                for number, rule in enumerate(claude.read_list(permissions.get("deny")), 1):
+                    if (isinstance(rule, str) and (match := claude.RULE.fullmatch(rule))
+                            and match[1] == "Read" and not reader.read_block(match[2])):
+                        reader.gap(f"Rule {number} in permissions.deny was not checked.")
+            filesystem = reader.table(sandbox.get("filesystem", {}), "sandbox.filesystem")
+            reads = {key: filesystem[key] for key in ("allowRead", "denyRead", "disabled") if key in filesystem}
+            reader.sandbox_reads({"sandbox": {"credentials": credentials, **({"filesystem": reads} if reads else {})}})
             if "files" in credentials:
-                reader.sandbox_reads({"sandbox": {"credentials": {"files": credentials["files"]}}})
                 if isinstance(files := credentials["files"], list):
                     reader.add(["sandbox", "credentials", "files"], "setting", ["entries withheld" if files else "empty"])
-            permissions = document.data.get("permissions")
             if (not bypass_locked and not checked_bypass and isinstance(permissions, dict)
                     and claude.BYPASS_DISABLE in permissions):
                 checked_bypass = True

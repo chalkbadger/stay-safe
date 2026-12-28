@@ -347,4 +347,4 @@ class ProjectEnvReadBlocks(ConfigCase):
         self.assertNotIn("`permissions.deny` blocks sandboxed commands", text)
         self.assertIn("first directory", text)
         self.assertIn("Rule 1 in permissions.deny", text)
-        self.assertNotIn("add `Read(**/.env)`", text)
+        self.assertNotIn("`Read(**/.env)`", text)

@@ -1550,12 +1550,12 @@ Tests: [test_claude_unsandboxed_reads.py](../tests/see_where_commands_reach_cred
 - User mode `default`, a project's `bypassPermissions`, or denying all `Bash` gives no credential-read finding. <!-- test_claude_unsandboxed_reads.py::test_a_user_mode_a_project_bypass_or_a_whole_bash_deny_gives_no_finding -->
 - Turning the sandbox on with `sandbox.allowUnsandboxedCommands` set to `false` clears the credential-read finding. <!-- test_claude_unsandboxed_reads.py::test_only_a_sandbox_that_is_on_with_the_retry_off_clears_the_finding -->
 - If the project sets `sandbox.allowUnsandboxedCommands` to `true` against my `false`, I still get the finding, with a note that my setting wins from 2.1.285. <!-- test_claude_unsandboxed_reads.py::test_a_project_retry_that_older_versions_let_win_keeps_the_finding_for_those_versions -->
-- My user settings' `Read` deny rules never appear in Markdown, JSON or SARIF. <!-- test_claude_unsandboxed_reads.py::test_no_output_format_shows_configured_rule_text -->
+- My configured SSH and project file patterns stay private in the sandbox-off example. <!-- test_claude_unsandboxed_reads.py::test_no_output_format_shows_configured_rule_text -->
 - The `unsandboxed_reads` docs say the rule covers writes and list the delete incidents. <!-- test_claude_unsandboxed_reads.py::test_the_rule_docs_list_the_delete_incidents_and_pin_where_the_sandbox_limits_writes -->
 - On native Windows, Markdown, JSON and SARIF tell me to run Claude Code in WSL2 for sandboxing and warn that `sandbox.failIfUnavailable = true` blocks native startup. <!-- test_claude_unsandboxed_reads.py::test_on_native_windows_the_finding_says_the_sandbox_needs_wsl2_in_every_format -->
 - The WSL2 note omits Claude Code docs links, and JSON advice starts with "In WSL2," followed by the sandbox setting. <!-- test_claude_unsandboxed_reads.py::test_on_native_windows_the_finding_says_the_sandbox_needs_wsl2_in_every_format -->
 - On macOS and Linux I see WSL2 once in Markdown advice and nowhere in JSON or SARIF. <!-- test_claude_unsandboxed_reads.py::test_on_macos_and_linux_only_markdown_advice_mentions_wsl2 -->
-- On macOS or Linux, the fix names `sandbox.enabled`, `denyRead`, `allowUnsandboxedCommands` and `failIfUnavailable`. <!-- test_claude_unsandboxed_reads.py::test_on_macos_and_linux_only_markdown_advice_mentions_wsl2 -->
+- On macOS or Linux, the fix names `sandbox.enabled`, `permissions.deny`, `allowUnsandboxedCommands` and `failIfUnavailable`. <!-- test_claude_unsandboxed_reads.py::test_on_macos_and_linux_only_markdown_advice_mentions_wsl2 -->
 
 ### Which Claude Code permission modes get the credential-read finding
 Tests: [test_claude_unsandboxed_reads.py](../tests/see_where_commands_reach_credentials/test_claude_unsandboxed_reads.py)
@@ -1915,11 +1915,12 @@ Tests: [test_confirmation_instructions.py](../tests/see_what_claude_code_does_wi
 ### `.env` instructions in Claude Code instruction files
 Tests: [test_env_instructions.py](../tests/see_what_claude_code_does_without_asking/test_env_instructions.py)
 
-- With my settings fully read and neither block in place, a `CLAUDE.md` ban on reading `.env` gets advice to add a `Read` deny rule and sandbox block. <!-- test_env_instructions.py::test_finding_names_the_file_and_both_settings_to_add_in_every_format -->
-- With settings fully read, a covering `Read` deny rule alone gives partial enforcement. <!-- test_env_instructions.py::test_a_covering_read_deny_rule_without_a_sandbox_block_is_partly_enforced -->
+- My project `Read(**/.env)` clears the instruction warning in the five reports only while sandbox isolation enforces the deny. <!-- test_env_instructions.py::test_project_read_rule_clears_only_the_enforced_instruction_in_each_format -->
+- With my settings fully read and neither block in place, a `CLAUDE.md` ban on reading `.env` gets advice to add one project `Read` deny and turn on the sandbox. <!-- test_env_instructions.py::test_finding_names_the_file_and_both_settings_to_add_in_every_format -->
+- With settings fully read, a file-tool deny without a sandbox block gives partial enforcement. <!-- test_env_instructions.py::test_a_covering_read_deny_rule_without_a_sandbox_block_is_partly_enforced -->
 - With settings fully read, a covering `Read` deny rule plus a sandbox block on this project's `.env` files clears the finding. <!-- test_env_instructions.py::test_a_covering_read_deny_rule_and_a_sandbox_block_clear_the_finding -->
 - With the sandbox block and no `Read` deny rule, the finding says Claude's file tools can still read them. <!-- test_env_instructions.py::test_a_sandbox_block_without_a_read_deny_rule_is_partly_enforced -->
-- With settings fully read and a covering `Read` deny rule, enforcement stays partial if the sandbox is off or `denyRead` misses this project's `.env` files. <!-- test_env_instructions.py::test_a_sandbox_without_a_working_project_block_does_not_count -->
+- With settings fully read and a covering `Read` deny rule, enforcement stays partial if the sandbox is off or the configured sandbox blocks miss this project's `.env` files. <!-- test_env_instructions.py::test_a_sandbox_without_a_working_project_block_does_not_count -->
 - Without a sandbox block, a narrower `Read` deny rule, or an ask or allow rule, leaves the finding saying stay-safe found no setting that enforces it. <!-- test_env_instructions.py::test_narrow_ask_and_allow_read_rules_leave_it_unenforced -->
 - When `.claude/settings.local.json` is present or a settings file can't be read, the finding says stay-safe couldn't confirm and names that file. <!-- test_env_instructions.py::test_settings_stay_safe_did_not_read_give_a_finding_that_names_them -->
 - Each of `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and `.claude/AGENTS.md` gets the finding. <!-- test_env_instructions.py::test_each_project_instruction_file_is_read -->
@@ -2482,7 +2483,7 @@ Tests: [test_claude_network_scope.py](../tests/see_what_the_sandbox_stops/test_c
 ### Credential locations in my home folder that the Claude Code sandbox blocks
 Tests: [test_claude_sandbox_read_blocks.py](../tests/see_what_the_sandbox_stops/test_claude_sandbox_read_blocks.py)
 
-- Denying only `~/.ssh` reports `~/.ssh` blocked and tells me to add `~/.aws` and `~/**/.env`. <!-- test_claude_sandbox_read_blocks.py::test_a_deny_for_ssh_alone_is_partial_names_the_rest_and_hides_the_paths -->
+- Denying only `~/.ssh` reports `~/.ssh` blocked and tells me to add `Read(~/.aws/**)` and `~/**/.env`. <!-- test_claude_sandbox_read_blocks.py::test_a_deny_for_ssh_alone_is_partial_names_the_rest_and_hides_the_paths -->
 - Denying `~/`, or `~/.ssh`, `~/.aws` and `~/**/.env` bare, with `/` or with `/**`, blocks all three. <!-- test_claude_sandbox_read_blocks.py::test_home_or_each_location_counts_as_covering_all_three -->
 - Denying `~/.ssh/` or `~/` notes that a trailing `/` works only from Claude Code v2.1.224. <!-- test_claude_sandbox_read_blocks.py::test_entries_ending_in_a_slash_name_the_version_that_honors_them -->
 - Locations denied in my user and project files are counted together. <!-- test_claude_sandbox_read_blocks.py::test_lists_merge_across_the_user_and_project_files -->
@@ -2499,7 +2500,12 @@ Tests: [test_claude_sandbox_read_blocks.py](../tests/see_what_the_sandbox_stops/
 - Setting `sandbox.filesystem.disabled` in my user settings leaves nothing blocked. <!-- test_claude_sandbox_read_blocks.py::test_with_filesystem_isolation_disabled_nothing_is_covered -->
 - `sandbox.filesystem.disabled` in my project settings has no effect, and the blocks still count. <!-- test_claude_sandbox_read_blocks.py::test_a_project_filesystem_disabled_has_no_effect -->
 - `permissions.blockReadsOutsideWorkingDirectories` never counts as a block, and the report says why. <!-- test_claude_sandbox_read_blocks.py::test_the_outside_reads_block_is_never_counted_and_says_so -->
-- With `Read` deny rules set, I see that stay-safe didn't check them when reads remain open. <!-- test_claude_sandbox_read_blocks.py::test_read_deny_rules_are_named_as_unchecked_when_reads_remain_open -->
+- When I configure overlapping read blocks, I see which settings supply each block without a duplicate repair. <!-- test_claude_sandbox_read_blocks.py::test_read_denies_identify_overlapping_sources_without_duplicate_repairs -->
+- I see my supported user and project denies counted together, with the private unsupported rule listed only by position. <!-- test_claude_sandbox_read_blocks.py::test_read_denies_clear_only_checked_positions_and_keep_private_paths_out -->
+- In a combined scan I see the read summary in the Claude Code section, with the version note appearing once. <!-- test_claude_sandbox_read_blocks.py::test_combined_opening_keeps_the_read_summary_in_the_claude_section -->
+- I see the version and exceptions for default SSH and AWS protection alongside my configured blocks. <!-- test_claude_sandbox_read_blocks.py::test_read_denies_clear_only_checked_positions_and_keep_private_paths_out -->
+- When I select separate files, each snapshot credits only its own home denies and leaves relative project coverage unchecked. <!-- test_claude_sandbox_read_blocks.py::test_selected_read_rules_do_not_cross_snapshots_or_assume_a_project -->
+- My `Read` denies give no sandbox block for a reopened folder or when isolation is off. <!-- test_claude_sandbox_read_blocks.py::test_read_rules_respect_allow_read_and_filesystem_isolation -->
 - With the Balistid credential-file deny list for `./.env`, I see which credential locations remain open to sandboxed reads without an inspection gap for that list. <!-- test_claude_sandbox_read_blocks.py::test_credentials_59c7a2_leaves_home_and_project_reads_open_without_a_credentials_gap -->
 - When I deny credential paths, the report names the settings that supply the reported read blocks. <!-- test_claude_sandbox_read_blocks.py::test_credentials_denies_count_and_the_report_names_which_settings_supply_the_blocks -->
 - When my user credential-file list contains an entry other than a deny object, the scan exits 2 and Not checked names the setting without showing its paths. <!-- test_claude_sandbox_read_blocks.py::test_mask_and_other_entries_do_not_count_as_read_blocks -->
@@ -2519,10 +2525,15 @@ Tests: [test_claude_sandbox_read_blocks.py](../tests/see_what_the_sandbox_stops/
 Tests: [test_claude_sandbox_project_env.py](../tests/see_what_the_sandbox_stops/test_claude_sandbox_project_env.py), [test_claude_sandbox_read_blocks.py](../tests/see_what_the_sandbox_stops/test_claude_sandbox_read_blocks.py)
 
 - A `**/.env` deny in my project's `.claude/settings.json` blocks this project's `.env` files. <!-- test_claude_sandbox_project_env.py::test_a_project_env_deny_counts_this_projects_env_files -->
-- After adding the recommended `denyRead` paths to my user and project settings, I see the configured blocks without open-read advice or a "Not checked: other `sandbox` settings" item for the lists. <!-- test_claude_sandbox_project_env.py::test_following_the_rendered_deny_read_advice -->
+- With managed-only permissions, I see the managed AWS block without my user SSH deny. <!-- test_claude_sandbox_project_env.py::test_managed_only_permission_rules_exclude_my_user_read_deny -->
+- At the filesystem root, I see the wildcard limit instead of credit for a project-wide `.env` read block. <!-- test_claude_sandbox_project_env.py::test_project_at_filesystem_root_does_not_get_a_first_component_wildcard_block -->
+- I see my managed SSH rule counted alongside my user AWS rule, with the remaining unchecked position in managed policy. <!-- test_claude_sandbox_project_env.py::test_managed_read_positions_are_checked_in_their_source -->
+- I see project-wide coverage for nested `.env` files from the two supported relative project patterns, with the Linux and WSL2 limit for a root wildcard. <!-- test_claude_sandbox_project_env.py::test_only_portable_project_read_patterns_cover_nested_env_files -->
+- A later exception in the same file leaves my project block unconfirmed. <!-- test_claude_sandbox_project_env.py::test_later_read_exception_only_affects_the_same_source -->
+- After adding the recommended `Read` rules and home-wide `denyRead` path to my user and project settings, I see the configured blocks without open-read advice or a "Not checked: other `sandbox` settings" item for the lists. <!-- test_claude_sandbox_project_env.py::test_following_the_rendered_deny_read_advice -->
 - When managed policy enables my sandbox, following the rendered advice gives the same results for the read blocks, open-read advice and inspection gap. <!-- test_claude_sandbox_project_env.py::test_following_the_rendered_deny_read_advice_when_managed_policy_enables_the_sandbox -->
 - When I deny `**/.env` in my project's credential-file rules, I see this project's `.env` files blocked. <!-- test_claude_sandbox_read_blocks.py::test_credential_denies_share_the_project_path_and_allow_read_rules -->
-- When I mask `**/.env` in project credential-file rules, the read-block line shows open project `.env` reads and what to add to `denyRead`, and a no-read instruction gets a finding that no setting enforces it. <!-- test_claude_sandbox_read_blocks.py::test_a_project_mask_leaves_project_env_reads_open_in_the_line_and_finding -->
+- When I mask `**/.env` in project credential-file rules, the read-block line shows open project `.env` reads and which `Read` rule to add, and a no-read instruction gets a finding that no setting enforces it. <!-- test_claude_sandbox_read_blocks.py::test_a_project_mask_leaves_project_env_reads_open_in_the_line_and_finding -->
 - When my user credential-file mask names the project's `.env` path, the read-block line still shows open project `.env` reads and a no-read instruction gets a finding that no setting enforces it. <!-- test_claude_sandbox_read_blocks.py::test_a_user_mask_of_the_project_env_leaves_reads_open_in_the_line_and_finding -->
 - I see the project's `.env` block when I replace a space-padded `denyRead` entry with its plain spelling. <!-- test_claude_sandbox_project_env.py::test_only_the_unpadded_project_deny_counts_as_a_block -->
 - An `allowRead` entry that could reach the project stops its `.env` files from counting. <!-- test_claude_sandbox_project_env.py::test_an_allow_entry_that_could_reach_the_project_keeps_its_env_files_uncounted -->
