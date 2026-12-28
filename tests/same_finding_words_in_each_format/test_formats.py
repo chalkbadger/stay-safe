@@ -423,8 +423,10 @@ class FormatTests(ConfigCase):
             data = json.loads((ROOT / "stay_safe" / "stay-safe-v1.json").read_bytes())
             warnings = [row for row in data.get("finding_warnings", []) if "saved_approval" in row["rule_ids"]]
             links = {(row["id"], "https://chalkbadger.com/#warnings/" + row["id"]) for row in warnings}
+            cited = set.intersection(*(set(risk["incidents"]) for risk in json_findings
+                                        if risk["rule"] == "saved_approval"))
             links.update((key, data["incidents"][key]["url"]) for row in warnings for key in row["incidents"]
-                         if key not in {"I26", "I30"})
+                         if key not in cited)
             for fmt in ("markdown", "json", "sarif"):
                 run = run_home(self.root, *args, "--format", fmt, cwd=cwd,
                                STAY_SAFE_TEST_NO_NETWORK="1", STAY_SAFE_TEST_BUNDLE="")
@@ -447,6 +449,9 @@ class FormatTests(ConfigCase):
             entry = risk["entry"]
             block, = [block for block in blocks if f"· setting `{entry}`" in block]
             message = messages[entry]
+            for text in (risk["explanation"], message.get("markdown", ""), block):
+                links = re.findall(r"\[([^\]]+)\]\((https://chalkbadger\.com/#(?:warnings|questions)/[^)]+)\)", text)
+                self.assertCountEqual(links, expected, entry)
             for label, url in expected:
                 with self.subTest(entry=entry, label=label):
                     link = f"[{label}]({url})"
