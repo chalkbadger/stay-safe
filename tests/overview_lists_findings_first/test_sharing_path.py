@@ -2,10 +2,13 @@ import json
 import re
 from html import unescape
 
+from stay_safe import claude_report
 from stay_safe.report import render, render_all
+from tests.overview_lists_findings_first import test_web_approvals as web
 from tests.overview_lists_findings_first.test_overview import QUIET
 from tests.overview_lists_findings_first.test_web_approvals import settings
-from tests.sharing_support import SCRIPT, SHARE, SHORT, SharingCase
+from tests.paste_support import paste_settings
+from tests.sharing_support import NEAR, PUSH, SCRIPT, SHARE, SHORT, SharingCase
 
 
 class SharingPath(SharingCase):
@@ -34,3 +37,90 @@ class SharingPath(SharingCase):
                            "git push", "outside auto mode", "could still push", "project information"):
                 self.assertIn(phrase, raw)
         self.assertIn(SHARE, render_all([(self.report(QUIET), {}), (report, {})]).split("# Codex configuration")[0])
+
+    # Why: #1726
+    def test_api_prefix_supplies_both_steps_once_and_keeps_arguments_private(self):
+        api = "Bash(gh api repos/hiddenrepo/issues*)"
+        data = settings(api, SCRIPT)
+        report = self.scan(data)
+        first = report["risks"][0]
+        self.assertEqual(first["title"], SHARE)
+        self.assertEqual(first["explanation"].count("gh api"), 1)
+        for fmt in ("markdown", "plain", "html", "json", "sarif"):
+            text = render(report, fmt)
+            for phrase in (SHARE, SHORT, "send files", "GitHub write"):
+                self.assertIn(phrase, text)
+            self.assertNotIn("hiddenrepo", text)
+            self.assertNotIn("Bash(gh api *)", text)
+        self.assertIn(SHARE, render_all([(self.report(QUIET), {}), (report, {})]).split("# Codex configuration")[0])
+        self.assertNotIn(SHARE, render(self.scan(settings(api))))
+        self.assertNotIn(SHARE, render(self.scan(dict(data, sandbox=web.LOCK))))
+        self.assertIn(SHARE, render(self.discovery(settings(api), settings(SCRIPT), {})))
+        self.assertNotIn(SHARE, render(self.scan(settings(api), settings(SCRIPT))))
+        private = self.root / ".claude" / "settings.local.json"
+        private.parent.mkdir(exist_ok=True)
+        private.write_text(json.dumps(data), encoding="utf-8")
+        self.assertIn(SHARE, render(claude_report.inspect([private])))
+        for key in ("ask", "deny"):
+            for block in (api, "Bash(gh api repos/*)", "Bash(gh api:*)", "Bash(gh *)"):
+                mixed = settings(api, SCRIPT, "Bash(wget*)", **{key: [block]})
+                text = render(self.scan(mixed))
+                self.assertNotIn(SHARE, text)
+                self.assertIn(NEAR, text)
+                self.assertIn(web.TITLE, text)
+
+    # Why: #1726
+    def test_wildcard_reader_keeps_the_push_prompt_scoped(self):
+        data = settings("Bash(curl*)", SCRIPT, PUSH)
+        text = render(self.scan(data))
+        self.assertIn(SHARE, text)
+        ask = paste_settings(text)["permissions"]["ask"]
+        self.assertEqual(ask, [PUSH])
+        data["permissions"]["ask"] = ask
+        after = render(self.scan(data))
+        self.assertNotIn(SHARE, after)
+        self.assertIn(NEAR, after)
+
+    # Why: #1726
+    def test_mixed_web_rules_pair_each_safe_label_with_its_slot_and_share_removal_advice(self):
+        data = settings("Bash(curl *)", SCRIPT, PUSH, "Bash(curl -s http://localhost/*)",
+                        "Bash(wget https://example.invalid/*)", "Bash(gh api repos/demo/notes/issues*)")
+        report = self.scan(data)
+        self.assertEqual([risk["title"] for risk in report["risks"]], [SHARE])
+        for fmt in ("markdown", "plain", "html", "json", "sarif"):
+            text = render(report, fmt)
+            if fmt == "html":
+                text = unescape(re.sub("<[^>]+>", "", text))
+            if fmt == "json":
+                text = str(json.loads(text)["risks"][0])
+            if fmt == "sarif":
+                text = json.loads(text)["runs"][0]["results"][0]["message"]["text"]
+            text = text.replace("`", "")
+            for slot, label in enumerate(("Bash(curl *)", SCRIPT, PUSH, "curl wildcard (arguments withheld)",
+                                          "wget wildcard (arguments withheld)", "gh api wildcard (arguments withheld)"), 1):
+                self.assertEqual(text.count(f"{label} at settings-1:permissions.allow.{slot}"), 1, (fmt, label))
+            self.assertEqual(text.count("Check each listed rule in permissions.allow"), 1)
+            self.assertIn("remove any you no longer need", text)
+            self.assertEqual(text.count("Your other rules can still allow matching commands."), 1)
+        data["permissions"].update(paste_settings(render(report))["permissions"])
+        first = self.scan(data)["risks"][0]
+        self.assertIn("GitHub write", first["explanation"])
+        self.assertNotIn("git push", first["explanation"])
+        data["permissions"]["ask"].append(data["permissions"]["allow"].pop())
+        self.assertIn(NEAR, render(self.scan(data)))
+
+    # Why: #1726
+    def test_managed_api_wildcard_and_script_respect_policy(self):
+        api = "Bash(gh api repos/hiddenrepo/issues*)"
+        policy = dict(settings(api, SCRIPT, PUSH), allowManagedPermissionRulesOnly=True)
+        report = self.discovery(settings(ask=["Bash"]), settings(), policy)
+        self.assertIn(SHARE, render(report))
+        self.assertIn("GitHub write", report["risks"][0]["explanation"])
+        self.assertIn("administrator", render(report))
+        self.assertNotIn("hiddenrepo", render(report))
+        self.assertNotIn("permissions", report["grouped_changes"].get("paste", {}).get("settings", {}))
+        policy["permissions"]["deny"] = ["Bash(gh api *)"]
+        self.assertNotIn(SHARE, render(self.discovery(settings(), settings(), policy)))
+        mixed = self.discovery(settings(api), settings(), settings(SCRIPT))
+        self.assertIn(SHARE, render(mixed))
+        self.assertIn(SCRIPT, mixed["risks"][0]["explanation"])

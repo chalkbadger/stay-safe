@@ -1,5 +1,7 @@
 # Unreleased
 
+- Claude Code reports flag trailing wildcards on curl, wget and gh api even after a URL or repository name, and show when a GitHub API write could reach other people.
+
 - Claude Code reports now show when saved approvals together could let a hijacked agent push, merge or publish through your account, and which scripts could still push after you add prompts.
 
 - Claude Code reports show one settings block you can merge by hand, what it can interrupt and how to back up and restore the file.

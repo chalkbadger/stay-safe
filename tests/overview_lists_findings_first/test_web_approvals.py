@@ -67,8 +67,8 @@ class WebApprovals(OverviewCase):
 
     # Why: #1700
     def test_bounded_and_overridden_rules_stay_out(self):
-        for rule in ("Bash(curl https://example.invalid)", "Bash(/bin/wget *)", "Bash(gh api read *)",
-                     "Bash(curl*)", "Bash(fetch *)", "WebFetch(domain:example.invalid)"):
+        for rule in ("Bash(curl https://example.invalid)", "Bash(/bin/wget *)",
+                     "Bash(fetch *)", "WebFetch(domain:example.invalid)"):
             for title in (TITLE, GITHUB, FETCH):
                 self.assertNotIn(title, render(self.scan(settings(rule))))
         for key in ("deny", "ask"):
@@ -324,3 +324,50 @@ class WebApprovals(OverviewCase):
                 text = render(report, fmt)
                 self.assertIn(TITLE, text)
                 self.assertNotIn("Sandbox limits apply.", text)
+
+    # Why: #1726
+    def test_trailing_wildcards_lead_and_offer_scoped_choices(self):
+        for spec in ("curl*", "wget*", "gh api*", "gh api read *", "curl -s https://hiddenhost.invalid/*",
+                     "wget https://hiddenhost.invalid:*", "gh api repos/hiddenhost/issues*"):
+            with self.subTest(spec=spec):
+                title = GITHUB if spec.startswith("gh") else TITLE
+                report = self.scan(settings("Bash(make *)", f"Bash({spec})"))
+                self.assertEqual(report["risks"][0]["title"], title)
+                for fmt in ("markdown", "plain", "html", "json", "sarif"):
+                    text = render(report, fmt)
+                    self.assertNotIn("hiddenhost", text)
+                    for part in (title, "additional arguments", "WebFetch(domain:example.com)",
+                                 "local request", "view a GitHub issue", "allowedDomains",
+                                 "Require the host-limited sandbox for downloads."):
+                        self.assertIn(part, text)
+                self.assertIn(title, render_all([(self.report(QUIET), {}), (report, {})]).split("# Codex configuration")[0])
+        for spec in ("curl -s http://localhost/health", "gh api repos/demo/issues", "curlish*", "gh apis*"):
+            self.assertNotIn("could get Claude to share", render(self.scan(settings(f"Bash({spec})"))))
+
+    # Why: #1726
+    def test_wildcard_scope_and_sandbox_leave_only_open_prefixes(self):
+        rule = "Bash(curl -s http://localhost/*)"
+        user = settings(rule)
+        for key in ("ask", "deny"):
+            for block in (rule, "Bash(curl -s *)", "Bash(curl:*)", "Bash(curl*)", "Bash"):
+                other = settings(**{key: [block]})
+                self.assertNotIn(TITLE, render(self.discovery(user, other, {})))
+                self.assertNotIn(TITLE, render(self.discovery(user, {}, other)))
+                self.assertIn(TITLE, render(self.scan(user, other)))
+            self.assertIn(TITLE, render(self.scan(settings(rule, **{key: ["Bash(curl -s http://localhost/health)"]}))))
+        self.assertIn(TITLE, render(self.discovery({}, {}, user)))
+        self.assertNotIn(TITLE, render(self.discovery({}, user, {"allowManagedPermissionRulesOnly": True})))
+        for exclusion, open_path in (("curl -s *", True), ("curl*", True), ("curl -v *", False)):
+            sandbox = dict(LOCK, excludedCommands=[exclusion])
+            self.assertEqual(TITLE in render(self.scan(dict(user, sandbox=sandbox))), open_path)
+        narrower = dict(LOCK, excludedCommands=["curl -s *"])
+        self.assertIn(TITLE, render(self.scan(dict(settings("Bash(curl*)"), sandbox=narrower))))
+
+    # Why: #1726
+    def test_existing_broad_rules_keep_their_advice_and_api_sharing(self):
+        for spec in ("curl *", "wget:*", "gh *", "gh api:*"):
+            text = render(self.scan(settings(f"Bash({spec})", "Bash(python3:*)")))
+            self.assertNotIn("additional arguments", text)
+            self.assertNotIn("Require the host-limited sandbox for downloads.", text)
+            self.assertNotIn("Check each listed rule", text)
+            self.assertEqual("sharing through a GitHub write" in text, spec == "gh api:*")

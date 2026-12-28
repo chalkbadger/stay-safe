@@ -676,7 +676,7 @@ MANAGED_SANDBOX_SWITCHES = ("enabled", "failIfUnavailable", "allowUnsandboxedCom
 
 
 def managed_settings_readers(resolution, readers_by_source, scopes, hosted):
-    from .claude_web import approvals, FETCH, managed_path_rules, SHELL
+    from .claude_web import approvals, FETCH, managed_path_rules, web_command
     if resolution.uncertain:
         return {}, None
     supplemental = managed_path_rules(readers_by_source, scopes, resolution, hosted)
@@ -694,7 +694,7 @@ def managed_settings_readers(resolution, readers_by_source, scopes, hosted):
             reader.web_settings = document.data
             reader.permissions({})
             for position, rule in approvals(document.data):
-                if rule in SHELL or rule in FETCH or (rule in supplemental and rule.startswith("Bash(")):
+                if web_command(rule) or rule in FETCH or (rule in supplemental and rule.startswith("Bash(")):
                     reader.allow(position, rule)
             raw_sandbox = document.data.get("sandbox", {})
             sandbox = reader.table(raw_sandbox, "sandbox")
