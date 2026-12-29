@@ -51,14 +51,14 @@ In ChatGPT, choose **Code → New chat**. No project is needed for Codex user se
 ```text
 Run Stay Safe for my agent on the computer your shell is on, and say which computer that is.
 Read and follow these instructions; if you cannot read them, stop and tell me:
-https://github.com/chalkbadger/stay-safe/blob/9f296c559f8e73f46982d3848ffcd49faa11fa02/docs/local-scan-prompt.txt
+https://github.com/chalkbadger/stay-safe/blob/43a9b965e5fd8c639c7b7755c9600b0b371b9b07/docs/local-scan-prompt.txt
 ```
 
-[Read the full instructions](https://github.com/chalkbadger/stay-safe/blob/9f296c559f8e73f46982d3848ffcd49faa11fa02/docs/local-scan-prompt.txt).
+[Read the full instructions](https://github.com/chalkbadger/stay-safe/blob/43a9b965e5fd8c639c7b7755c9600b0b371b9b07/docs/local-scan-prompt.txt).
 
 <a name="get-the-scanner-through-a-github-connection"></a>
 
-**Download blocked?** [Get the ZIP in your browser](https://github.com/chalkbadger/stay-safe/archive/refs/tags/v0.3.9.zip) and reply in the same chat with its full path. [GitHub connection help](docs/usage.md#local-scan-recovery) · [Claude Code Cloud](docs/usage.md#claude-code-cloud)
+**Download blocked?** [Get the ZIP in your browser](https://github.com/chalkbadger/stay-safe/archive/refs/tags/v0.3.10.zip) and reply in the same chat with its full path. [GitHub connection help](docs/usage.md#local-scan-recovery) · [Claude Code Cloud](docs/usage.md#claude-code-cloud)
 
 Exit `0` means the scan ran and read every setting it supports in your files. Exit `2` means the scan ran and the report lists what it couldn’t check. Exit `1` means no report was printed; read the error. See [exit status](docs/usage.md#exit-status).
 
@@ -67,11 +67,11 @@ Exit `0` means the scan ran and read every setting it supports in your files. Ex
 On macOS or Linux with Python 3.9+, install it with pipx, then run `stay-safe` in the project you want to check:
 
 ```sh
-pipx install stay-safe==0.3.9
+pipx install stay-safe==0.3.10
 stay-safe
 ```
 
-With uv, run `uvx --python 3.11 stay-safe@0.3.9` instead. Without pipx or uv, or if `pip install` stops with `externally-managed-environment`, see [From PyPI](docs/usage.md#from-pypi).
+With uv, run `uvx --python 3.11 stay-safe@0.3.10` instead. Without pipx or uv, or if `pip install` stops with `externally-managed-environment`, see [From PyPI](docs/usage.md#from-pypi).
 
 <a name="run-it-yourself"></a>
 
@@ -80,7 +80,7 @@ With uv, run `uvx --python 3.11 stay-safe@0.3.9` instead. Without pipx or uv, or
 On macOS or Linux with Python 3.9+, extract the ZIP in Downloads. In the project you want to check, run:
 
 ```sh
-python3 -I -B "$HOME/Downloads/stay-safe-0.3.9/stay_safe"
+python3 -I -B "$HOME/Downloads/stay-safe-0.3.10/stay_safe"
 ```
 
 [Other ways to run, including PyPI, Git and uv](docs/usage.md#other-ways-to-run)
@@ -90,7 +90,7 @@ python3 -I -B "$HOME/Downloads/stay-safe-0.3.9/stay_safe"
 An opt-in plugin shows a short Stay Safe notice when you start Claude Code and asks you to confirm before Claude removes a Git worktree with Bash. You need Claude Code 2.1.295 or later. First install the scanner, as above:
 
 ```sh
-pipx install stay-safe==0.3.9
+pipx install stay-safe==0.3.10
 ```
 
 Then install the plugin:
@@ -106,10 +106,10 @@ Each new session tries one download of chalkbadger's public data, which carries 
 
 ## Use it inside Codex
 
-An opt-in plugin shows a short Stay Safe notice when you start Codex. You need Codex CLI 0.179.0 or later and the scanner, installed as above with `pipx install stay-safe==0.3.9`. Then install the plugin:
+An opt-in plugin shows a short Stay Safe notice when you start Codex. You need Codex CLI 0.179.0 or later and the scanner, installed as above with `pipx install stay-safe==0.3.10`. Then install the plugin:
 
 ```sh
-codex plugin marketplace add chalkbadger/stay-safe --ref v0.3.9
+codex plugin marketplace add chalkbadger/stay-safe --ref v0.3.10
 codex plugin add stay-safe@chalkbadger
 ```
 
