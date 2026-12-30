@@ -124,6 +124,8 @@ class ReadToolEnv(ConfigCase):
     # Why: #1810
     def test_project_sandbox_switch_overrides_user_in_both_directions(self):
         off = {"sandbox": {"enabled": False}}
+        self.assertEqual(findings(self.scan({}, {}, managed={})), [])
+        self.assertEqual(findings(self.scan(ON, {"sandbox": {"enabled": "invalid"}}, managed={})), [])
         self.assertEqual(findings(self.scan(ON, off, managed={})), [])
         risk, = findings(self.scan(off, ON, managed={}))
         self.assertEqual(risk["entry"], "settings-2:sandbox.enabled")
