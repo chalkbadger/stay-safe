@@ -326,7 +326,7 @@ def sharing(candidates, active, blocks, wildcard, servers, layers):
             advice += " Narrow the server grant with " + ", ".join(f"`{rule}`" for rule in prompts) + "."
         advice += " "
     if direct:
-        advice += "Aliases and other spellings may work. "
+        advice += "Other spellings and aliases may work. "
     if installs or open_steps.intersection(RUN):
         advice += "A script could still push. Approve only needed scripts"
         if installs:
