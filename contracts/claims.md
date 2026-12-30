@@ -1199,9 +1199,10 @@ Tests: [test_approvals.py](../tests/see_where_commands_reach_credentials/test_ap
 ### Claude Code's Read tool with Bash sandboxed
 Tests: [test_read_tool_env.py](../tests/see_where_commands_reach_credentials/test_read_tool_env.py)
 
-- With Bash sandboxed, I see that Claude's Read tool can open `.env` without asking despite `.gitignore`. <!-- test_read_tool_env.py::test_bash_blocks_leave_read_open_in_each_format -->
+- Only with the Bash sandbox on do I see the warning that Claude's Read tool can open project `.env` files without asking. <!-- test_read_tool_env.py::test_bash_blocks_leave_read_open_in_each_format, test_read_tool_env.py::test_project_sandbox_switch_overrides_user_in_both_directions -->
 - I see which Read denies to add for a session started in my home folder. <!-- test_read_tool_env.py::test_only_missing_home_denies_are_suggested -->
-- A covering Read ask or deny clears the warning where the rule applies. <!-- test_read_tool_env.py::test_covering_asks_or_denies_clear_only_their_selected_file, test_read_tool_env.py::test_applicable_rules_across_files_and_managed_only_fix -->
+- A Read ask or deny that covers project `.env` files clears my warning unless a later exception reopens them. <!-- test_read_tool_env.py::test_covering_asks_or_denies_clear_only_their_selected_file, test_read_tool_env.py::test_applicable_rules_across_files_and_managed_only_fix, test_read_tool_env.py::test_later_exception_reopens_env_until_a_covering_rule_follows -->
+- When stay-safe can't match a Read ask or deny mentioning `.env`, I see that it couldn't confirm coverage. <!-- test_read_tool_env.py::test_unrecognized_env_rules_qualify_only_their_snapshot -->
 - When stay-safe can't read project settings, I see which file it missed in a single `.env` warning. <!-- test_read_tool_env.py::test_unread_settings_qualify_the_finding_and_instructions_take_priority -->
 
 ### Claude Code commands that can read or change files outside the sandbox

@@ -434,14 +434,19 @@ def read_tool_risks(files, sources_read, entries, gaps, readers, scopes, resolut
             permissions = table(data.get("permissions"))
             for key, paths in (("deny", denies), ("ask", asks)):
                 rules = strings(permissions.get(key))
-                exception = claude.last_read_exception(rules) if key == "deny" else 0
+                exception = claude.last_read_exception(rules)
                 for position, rule in enumerate(rules, 1):
                     if (match := claude.RULE.fullmatch(rule)) and match[1] == "Read":
                         if not claude.superseded_read(match[2], position, exception):
                             paths.add(match[2])
-        if (denies | asks).intersection(claude.ENV_READ_DENIES):
+        read_paths = denies | asks
+        if read_paths.intersection(claude.ENV_READ_DENIES):
             continue
+        title = "Claude's Read tool can open `.env` without asking."
         explanation = READ_TOOL_ENV.explanation
+        if any(".env" in path and not path.startswith("!") for path in read_paths):
+            title = f"Stay-safe {ENV_UNSURE} whether a `Read` rule covers `.env` files."
+            explanation = "The Bash sandbox and `.gitignore` don't limit Claude's Read tool."
         unread = unread_settings(files or {}, gaps, sources_read)
         if resolution and resolution.uncertain:
             unread.append("managed settings")
@@ -451,7 +456,7 @@ def read_tool_risks(files, sources_read, entries, gaps, readers, scopes, resolut
         advice += f" `{ENV_READ}` to `permissions.deny`."
         missing = [f"Read({path})" for path in claude.HOME_READS if path not in denies and "~/**" not in denies]
         yield {"rule": READ_TOOL_ENV.id, "entry": f"{source}:sandbox.enabled", "incidents": list(READ_TOOL_ENV.incidents),
-               "_home_denies": missing, "title": "Claude's Read tool can open `.env` without asking.",
+               "_home_denies": missing, "title": title,
                "explanation": explanation, "advice": advice}
 
 
