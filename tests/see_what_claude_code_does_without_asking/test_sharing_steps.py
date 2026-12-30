@@ -1,7 +1,7 @@
 import json
 
 from stay_safe import claude_report
-from stay_safe.claude_report_context import PROJECT_LOCAL_GAP
+from stay_safe.claude_report_context import PROJECT_FOLDER_GAP, PROJECT_LOCAL_GAP
 from stay_safe.report import render
 from tests.overview_lists_findings_first.test_web_approvals import settings
 from tests.paste_support import paste_settings
@@ -163,7 +163,10 @@ class SharingPath(SharingCase):
             path = self.config(json.dumps(data))
             local = claude_report.inspect([path], discovered=True, scopes=["user"], gaps=[PROJECT_LOCAL_GAP],
                                           discovered_files={"settings-1": "~/.claude/settings.json"})
+            folder = claude_report.inspect([path], discovered=True, scopes=["user"], gaps=[PROJECT_FOLDER_GAP],
+                                           discovered_files={"settings-1": "~/.claude/settings.json"})
             for report, label in ((local, ".claude/settings.local.json"),
+                                  (folder, ".claude/settings.json"),
                                   (self.discovery(data, settings(None), {}), "permissions.allow"),
                                   (self.discovery(data, None, {}), "project")):
                 self.assertTrue(report["inspection_gaps"])
@@ -189,3 +192,12 @@ class SharingPath(SharingCase):
         self.assertIn("permissions.allow", first["title"])
         self.assertEqual(second["title"], hurt)
         self.assertNotIn(SHARE, render(report))
+
+        broken = self.config("{", "broken.json")
+        readable = self.config(json.dumps(settings(INSTALL)), "install.json")
+        for paths, source in (((broken, readable), "settings-2"), ((readable, broken), "settings-1")):
+            selected = claude_report.inspect(paths)
+            self.assertTrue(selected["inspection_gaps"])
+            first = selected["risks"][0]
+            self.assertEqual(first["entry"], f"{source}:permissions.allow.1")
+            self.assertEqual(first["title"], hurt)

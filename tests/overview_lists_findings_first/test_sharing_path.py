@@ -163,3 +163,31 @@ class SharingPath(SharingCase):
                         self.assertIn("No push, merge or publish approval found in the settings read.", detail)
                         self.assertIn("installing arbitrary packages" if install in rules else SHORT, detail)
                         self.assertIn(NEAR, detail)
+
+    # Why: #1829
+    def test_bypass_request_keeps_sharing_uncertain_in_its_snapshot(self):
+        install = "Bash(npm install *)"
+        mode = "bypassPermissions"
+        gap = "A bypass request leaves sharing uncertain."
+        hurt = "A hijacked agent could hurt you."
+        for rules in ((install,), ("WebFetch", PREFIX), (install, PUSH)):
+            bypass = settings(*rules, defaultMode=mode)
+            for report in (self.scan(bypass), self.discovery(settings(defaultMode=mode), {"permissions": {"allow": list(rules)}}, {})):
+                for fmt in ("markdown", "plain", "json", "sarif"):
+                    with self.subTest(rules=rules, fmt=fmt):
+                        raw = render(report, fmt)
+                        self.assertNotIn(hurt, raw)
+                        self.assertNotIn(NEAR, raw)
+                        self.assertNotIn("No push, merge or publish approval", raw)
+                        title = SHARE if PUSH in rules else gap
+                        if fmt == "json":
+                            self.assertEqual(json.loads(raw)["risks"][0]["title"], title)
+                        elif fmt == "sarif":
+                            message = json.loads(raw)["runs"][0]["results"][0]["message"]["text"]
+                            self.assertTrue(message.startswith(title), message)
+                        else:
+                            self.assertIn(title, raw.split("What to change")[0])
+        selected = self.scan(settings(install, defaultMode=mode), settings(install))
+        self.assertEqual([risk["title"] for risk in selected["risks"][:2]], [gap, hurt])
+        disabled = settings(install, defaultMode=mode, disableBypassPermissionsMode="disable")
+        self.assertEqual(self.scan(disabled)["risks"][0]["title"], hurt)
