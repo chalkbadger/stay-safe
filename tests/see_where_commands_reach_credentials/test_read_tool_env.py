@@ -280,7 +280,7 @@ class ProjectEnv(ConfigCase):
 
     # Why: #1832
     def test_no_file_keeps_general_sandbox_warning_unless_rules_cover_the_project(self):
-        self.files(".git/.env", "node_modules/pkg/.env", ".env.local")
+        self.files(".git/.env", "node_modules/pkg/.env", ".env.sample")
         (self.project / ".env").mkdir()
         self.assertFalse(findings(self.scan()))
         for pattern in ("~/**", "~/work/**", "*.env", "**", ".env*"):
@@ -289,6 +289,17 @@ class ProjectEnv(ConfigCase):
         for pattern in ("~/other/**", "./.env"):
             risk, = findings(self.scan(ON, self.rules(pattern)))
             self.assertEqual(risk["title"], "Claude's Read tool can open `.env` without asking.")
+
+    # Why: #1842
+    def test_local_replaces_general_warning_and_needs_a_matching_rule(self):
+        self.files(".git/.env", "node_modules/pkg/.env", ".env.local")
+        (self.project / ".env").mkdir()
+        self.expect(self.scan(), "open")
+        for pattern in ("~/**", "~/work/**", "**", ".env*"):
+            self.expect(self.scan(ON, self.rules(pattern)), "covered")
+        for patterns in (("*.env",), ("*.env", "!sample.env"), ("~/other/**",), ("./.env",)):
+            risk, = findings(self.scan(ON, self.rules(*patterns)))
+            self.assertEqual(risk["title"], "Claude can read this project's `.env.local` without asking.")
 
     # Why: #1832
     def test_local_unread_and_instruction_priority(self):

@@ -583,7 +583,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         env_risks = list(read_tool_risks(discovered_files, sources_read, by_id, gaps, permission_readers,
                                          source_scopes, resolution, env_check))
         if env_risks and env_check and env_check.count:
-            entry = {"id": "project:env", "source": "project", "name": ".env", "kind": "project files",
+            entry = {"id": "project:env", "source": "project", "name": env_check.label().replace("`", ""),
+                     "kind": "project files",
                      "observations": [str(env_check.count)], "facts": {}}
             entries.append(entry)
             by_id[entry["id"]] = entry
@@ -1518,7 +1519,9 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
                   f"To enable the Bash sandbox, set `sandbox.enabled` to `true`.{note}", ""]
     for sentence in report.get("_sandbox_reads", []):
         lines += [sentence, ""]
-    lines.extend(paste_lines(report["grouped_changes"], files, report["provenance"]["source_revision"], multiple_settings))
+    variants = any(risk.get("_env_label", "`.env`") != "`.env`" for risk in report["risks"])
+    lines.extend(paste_lines(report["grouped_changes"], files, report["provenance"]["source_revision"],
+                             multiple_settings, variants))
     if sources:
         names = series(list(dict.fromkeys(f"`{files.get(s) or s}`" for s in sources)), " and ")
         lines += [f"stay-safe read your Claude Code settings in {names} without starting Claude Code.", ""]
