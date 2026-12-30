@@ -1,7 +1,7 @@
 from . import claude
 from .claude_report_context import series
 from .claude_report_finding_text import READS, WHAT, WHY
-from .rules import cite
+from .rules import SKILL_INCIDENT, cite
 
 
 TITLE = "A web page could get Claude to share your project files."
@@ -303,7 +303,7 @@ def sharing(candidates, active, blocks, wildcard, servers):
     return members, direct, api, text, advice, covered, blanket, prompts, uncertain, open_steps
 
 
-def context(readers, scopes, resolution, hosted, source=None):
+def permission_layers(readers, scopes, resolution, source=None):
     layers = [(scopes.get(key), reader.web_settings) for key, reader in readers.items()
               if (not source or source == key) and scopes.get(key) != "managed"]
     layers.sort(key=lambda item: item[0] == "project")
@@ -314,6 +314,11 @@ def context(readers, scopes, resolution, hosted, source=None):
     permissions = [data for scope, data in layers if not locked or scope == "managed"]
     blocks = [rule for data in permissions for key in ("ask", "deny")
               for rule in strings(table(data.get("permissions")).get(key))]
+    return layers, permissions, blocks
+
+
+def context(readers, scopes, resolution, hosted, source=None):
+    layers, permissions, blocks = permission_layers(readers, scopes, resolution, source)
     commands = {rule: command for data in permissions for _, rule in approvals(data) if (command := web_command(rule))}
     shell, condition, enabled = shell_openings(layers, hosted, commands)
     web = {rule for rule in (*FETCH, *shell) if not any(covers(block, rule) for block in blocks)}
@@ -453,6 +458,13 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers):
             elif not rules:
                 advice += " " + anchor.get("advice", WHAT["saved_approval", None])
             consumed.update(id(risk) for risk, _ in members[len(active):])
+            for risk in risks:
+                if id(risk) in consumed and "_skill_warning" in risk:
+                    anchor["_skill_source"] = risk["_skill_source"]
+                    anchor["_skill_warning"] = risk["_skill_warning"]
+                    if anchor["entry"].partition(":")[0] != risk["entry"].partition(":")[0]:
+                        anchor["_skill_warning"] = f'{risk["_skill_source"]} {risk["_skill_warning"]}'
+                    cite(anchor, SKILL_INCIDENT)
             risks[:] = [risk for risk in risks if id(risk) not in consumed]
         explanation += "".join(dict.fromkeys(risk.get("_competition", "") for risk, _ in active))
         extra = next((risk["_sandbox_reminder"] for risk, _ in active if risk.get("_sandbox_reminder")), "")

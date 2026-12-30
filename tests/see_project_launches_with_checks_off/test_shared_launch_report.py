@@ -1,8 +1,14 @@
+from contextlib import redirect_stdout
+from io import StringIO
 import json
+import os
 import re
+from unittest.mock import patch
+
+from stay_safe.cli import main
 
 from tests.project_launch_support import CLAUDE_OPTION, DirectLaunchCase, RULE, SOURCE_MARKER, formatted_scan
-from tests.support import copy_checkout, fixture_pythonpath, run_home
+from tests.support import chdir, copy_checkout, fixture_pythonpath, run_home
 
 
 CODEX_OPTION = "--dangerously-bypass-approvals-and-sandbox"
@@ -205,6 +211,44 @@ class SharedLaunchReportTests(DirectLaunchCase):
         self.assertEqual(markdown.count("### Claude Code finding "), 4)
         self.assertIn("2 saved approvals.", markdown)
         self.check_credentials_link(markdown, claude=True)
+
+    # Why: #1713
+    def test_launch_credentials_link_skips_separate_startup_flags_in_markdown_and_saved_html(self):
+        settings = {"permissions": {"defaultMode": "default",
+                                    "allow": ["Bash(git status)", "Bash(curl:*)", "Bash(make lint)"]},
+                    "env": {"GH_TOKEN": "fixture-synthetic-value"}}
+        (self.home / ".claude/settings.json").write_text(json.dumps(settings), encoding="utf-8")
+        codex = 'approval_policy = "on-request"\nsandbox_mode = "danger-full-access"\n'
+        (self.home / ".codex/config.toml").write_text(codex + '[shell_environment_policy]\ninherit = "none"\n', encoding="utf-8")
+        (self.project / "Makefile").write_text(f"check:\n\tclaude {CLAUDE_OPTION} -p hello\n", encoding="utf-8")
+        flags = [CLAUDE_OPTION.encode(), b"--allow-dangerously-skip-permissions"]
+        for count, live in ((0, None), (1, None), (2, None), (2, "bypassPermissions")):
+            for agents in (["--agent", "claude"], []):
+                with self.subTest(count=count, live=live, agents=agents), chdir(self.project), \
+                        patch.dict(os.environ, {"HOME": str(self.home), "CLAUDECODE": "1"}, clear=True), \
+                        patch("stay_safe.claude_startup.running_options", return_value=flags[:count]), \
+                        patch("stay_safe.claude_startup.live_mode", return_value=live), \
+                        patch("stay_safe.save.ROOT", self.root), redirect_stdout(StringIO()) as output:
+                    self.assertEqual(main([*agents, "--format", "markdown", "--save"]), 0)
+                    markdown = output.getvalue()
+                    page = (self.root / "stay-safe-report.html").read_text(encoding="utf-8")
+                    self.assertEqual("## Your setup" in markdown, not agents)
+                    self.assertIn("2 saved approvals.", markdown)
+                    self.assertEqual(markdown.count("## This session's start-up flags"), int(bool(count)))
+                    if count:
+                        self.assertIn(f"## This session's start-up flags ({count})", markdown)
+                    number = 5 if live else 4
+                    anchor = f"claude-code-finding-{number}"
+                    with self.subTest(format="markdown"):
+                        line, = [line for line in markdown.splitlines() if CONTEXT in line]
+                        self.assertIn(f"[credentials](#{anchor})", line)
+                        block = markdown.split(f"### Claude Code finding {number}\n")[1].split("\n##", 1)[0]
+                        self.assertIn("`environment_credentials`", block)
+                    with self.subTest(format="html"):
+                        line, = [line for line in page.splitlines() if CONTEXT in line]
+                        self.assertIn(f'<a href="#{anchor}">credentials</a>', line)
+                        block = page.split(f'<h3 id="{anchor}">')[1].split("<h", 1)[0]
+                        self.assertIn("<code>environment_credentials</code>", block)
 
     def check_credentials_link(self, markdown, *, claude=False):
         access_line, = [line for line in markdown.splitlines() if CONTEXT in line]

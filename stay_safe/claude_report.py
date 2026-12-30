@@ -54,7 +54,7 @@ from .claude_report_hooks import (
     warn_about_hook_ask, worm_headline, worm_run,
 )
 from .claude_report_opening import (
-    approval_summary, change_location, changes_markdown, finding_target, group_approvals, GROUP_LABELS, grouped_changes,
+    approval_summary, change_location, changes_markdown, finding_target, group_claude_findings, GROUP_LABELS, grouped_changes,
     individual_change, NOTE, paste_lines, SettingsProposal, SharedConditions,
 )
 from .claude_report_permissions import (
@@ -255,7 +255,7 @@ def local_copy_opening(gaps, command):
 
 def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=None, cloud=False,
             plugin_home=None, mcp_files=(), hosted=False, instructions=(), account_file=None,
-            has_local=False, memory_project=None, unloaded_settings=(), skill_entries=(), project_entries=(),
+            has_local=False, memory_project=None, unloaded_settings=(), skill_entries=(), skill_commands=(), project_entries=(),
             check_launcher=False, advisories=None, launch_references=None, sources=None, private_starts=None):
     inputs = sources or Inventory()
     entries, gaps, sources_read = [*project_entries, *skill_entries], list(gaps), []
@@ -1129,6 +1129,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         entry = by_id.get(risk["entry"])
         if entry is not None:
             qualify_settings_load(risk, entry, settings_that_may_not_load)
+    claude_skills.command_warning(skill_commands, permission_readers, source_scopes, resolution, risks,
+                                  discovered_files)
     citations = [*risks, *(entry for entry in entries if "incidents" in entry)]
     from .claude_web import promote
     templates, eligible = github_servers(entries if discovered else ())
@@ -1360,13 +1362,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
     stories = {} if stories is None else stories
     files = {source: path for source, path in (files or {}).items() if path is not None}
     grouped, mcp_warnings = group_mcp_warnings(ordered(report["risks"]))
-    flags, risks = [], []
-    for risk in grouped:
-        if claude_startup.is_startup_flag(risk):
-            flags.append(risk)
-        else:
-            risks.append(risk)
-    risks, approvals = group_approvals(risks)
+    flags, risks, approvals = group_claude_findings(grouped)
     finding_count = len(report["risks"]) - len(flags) - sum(len(group) - 1 for group in approvals.values())
     risks, grouped_launches = group_markdown_launches(risks)
     gaps = report["inspection_gaps"]
@@ -1600,6 +1596,12 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
             if risk is flags[-1]:
                 session += [evidence, ""]
             continue
+        if warning := risk.get("_skill_warning"):
+            warning = warning.replace(" run unprompted ", " run without asking ")
+            link = claude_skills.incident_link(report["incident_links"])
+            if risk is not representative or link not in evidence:
+                warning += f" See {link}."
+            footer = f"{footer}\n\n{warning}" if "_web_group" in risk else f"{warning}\n\n{footer}"
         if WHY["saved_approval"] in lead:
             if approval_scope_shown:
                 lead = lead.replace(WHY["saved_approval"], "").strip()

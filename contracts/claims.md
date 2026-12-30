@@ -716,6 +716,24 @@ Tests: [test_claude_auto_memory.py](../tests/see_every_connection_and_setting/te
 Issue: https://github.com/chalkbadger/stay-safe/issues/13
 Tests: [tests/each_risk_shows_its_cause/](../tests/each_risk_shows_its_cause/)
 
+### Commands in Claude Code skills
+Tests: [test_skill_commands.py](../tests/each_risk_shows_its_cause/test_skill_commands.py)
+
+- When a quoted command matches a Bash approval, I see its skill line and rule with a count of further matching lines. <!-- test_skill_commands.py::test_quoted_command_names_the_skill_line_and_approval_once -->
+- When the command has no matching approval, my report gains no text. <!-- test_skill_commands.py::test_quoted_command_names_the_skill_line_and_approval_once -->
+- With 30 matching lines, my Claude Code and combined reports grow by at most 300 characters. <!-- test_skill_commands.py::test_quoted_command_names_the_skill_line_and_approval_once -->
+- My grouped approval warning stays within 300 extra characters in Claude Code and combined reports. <!-- test_skill_commands.py::test_skill_on_a_grouped_approval_stays_within_the_report_budget -->
+- With other approval advice, my skill warning adds at most 300 characters. <!-- test_skill_commands.py::test_skill_warning_keeps_the_budget_with_other_approval_advice -->
+- Two commands on line 1 of each of two skills give me one further matching line. <!-- test_skill_commands.py::test_two_commands_on_one_line_count_once_per_skill -->
+- I see no warning for a marker attached to the preceding word or punctuation. <!-- test_skill_commands.py::test_attached_marker_stays_literal -->
+- I see no skill warning when the highest-priority setting checked disables shell execution. <!-- test_skill_commands.py::test_skill_shell_switch_follows_settings_precedence -->
+- I can find the example that matches a project Bash rule in a skill under my configured Claude Code home. <!-- test_skill_commands.py::test_examples_and_bash_patterns_in_a_personal_skill -->
+- A matching ask or deny rule in my project keeps a user approval from triggering a skill warning. <!-- test_skill_commands.py::test_competing_rules_and_selected_settings -->
+- When managed policy limits permission rules to managed settings, my user approval gives no skill warning. <!-- test_skill_commands.py::test_managed_rules_and_unchecked_local_settings -->
+- For a simple output redirect, the command before the redirect determines whether a Bash rule matches. <!-- test_skill_commands.py::test_redirect_compares_the_command_for_allow_ask_and_deny -->
+- I see a matching command under `shell: sh` or `shell: bash` but not an explicit PowerShell selection. <!-- test_skill_commands.py::test_skill_shell_checks_bash_fallback_except_explicit_powershell -->
+- My skill warning keeps the approval explanation and edit guidance. <!-- test_skill_commands.py::test_skill_keeps_the_approval_explanation_and_edit -->
+
 ### Repeated incident stories
 Tests: [test_incident_stories.py](../tests/each_risk_shows_its_cause/test_incident_stories.py)
 
@@ -2472,6 +2490,7 @@ Tests: [test_project_scripts.py](../tests/see_project_launches_with_checks_off/t
 - With either print spelling or quote lead a single quoted handoff adds at most 1,500 Markdown characters to my clean report. <!-- test_launch_forms.py::test_single_print_request_fits_the_clean_report_budget -->
 - In Codex's What to change I can follow each edit to its launch location and option in the finding. <!-- test_codex_changes.py::test_each_codex_launch_change_links_its_location_and_option_to_its_finding -->
 - After grouped Bash approvals, the credentials link in the launch explanation takes me to the environment credentials finding. <!-- test_shared_launch_report.py::test_launch_credentials_link_reaches_the_finding_after_grouped_bash_approvals -->
+- With start-up flags listed separately, I can follow the launch credentials link to the Claude Code environment credentials finding in Markdown and saved HTML, including in a combined report. <!-- test_shared_launch_report.py::test_launch_credentials_link_skips_separate_startup_flags_in_markdown_and_saved_html -->
 - I see one finding with both fixes for two checks-off options at one location. <!-- test_shared_launch_report.py::test_two_options_on_one_line_share_a_location_with_both_repairs -->
 - For multiple launches I see one heading and removal sentence per launch in Markdown and the combined fix in JSON and SARIF. <!-- test_shared_launch_report.py::test_markdown_lists_each_launch_heading_once_and_groups_repairs -->
 - I see agent reach explained once across package, recipe, referenced script and instruction launches until removing the last flag clears that sentence and the final finding. <!-- test_shared_launch_report.py::test_shared_launch_context_and_each_location_clear_as_options_are_removed -->
@@ -3925,6 +3944,11 @@ Tests: [tests/share_without_exposing_secrets/](../tests/share_without_exposing_s
 Tests: [test_codex_project_mcp.py](../tests/share_without_exposing_secrets/test_codex_project_mcp.py)
 
 - Project MCP commands, arguments, addresses and inline credentials stay withheld in Markdown, JSON, SARIF and saved HTML. <!-- test_codex_project_mcp.py::test_project_mcp_setup_withholds_commands_arguments_addresses_and_credentials -->
+
+### Private skill commands
+Tests: [test_skill_command_privacy.py](../tests/share_without_exposing_secrets/test_skill_command_privacy.py)
+
+- My skill warning shows the line while withholding the private skill name and command argument. <!-- test_skill_command_privacy.py::test_skill_warning_withholds_command_and_private_name -->
 
 ### Hosted MCP server addresses
 Tests: [test_remote_mcp_privacy.py](../tests/share_without_exposing_secrets/test_remote_mcp_privacy.py)
