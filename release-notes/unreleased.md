@@ -1,5 +1,6 @@
 # Unreleased
 
+- Claude Code reports identify selected files before edits, explain project skill coverage and show how to check and undo separate changes to saved approvals and user settings.
 - Claude Code scans now check whether Read rules cover the project’s `.env` files even with the Bash sandbox off. The scan checks names without opening the files.
 - When Claude Code can install arbitrary npm packages without asking, the report now shows how to set and check a seven-day wait in npm 11.10.0 or newer.
 - Claude Code reports now keep the warning that an edit hook misses files written by Bash commands when `sandbox.filesystem.denyWrite` names a folder, and ask you to check that it covers what the hook guards.
