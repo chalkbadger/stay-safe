@@ -626,6 +626,10 @@ DENY_WRITE_ADVICE = "Add `./<folder>` to `sandbox.filesystem.denyWrite` in the p
 
 def protection_notes(snapshots, readers, entries, gaps):
     notes = []
+    enabled = any(sandbox_setting("enabled", sources, entries, gaps)[0] == "true" for sources in snapshots)
+    if enabled:
+        notes.append("Sandboxed commands can change writable package scripts you later run outside the sandbox. "
+                     "Protect them with `sandbox.filesystem.denyWrite` and isolate untrusted code.")
     if any(reader.drive_path for reader in readers.values()):
         notes.append("For Windows drive paths use a lowercase drive as in `//c/**/.env`.")
     for sources in snapshots:
