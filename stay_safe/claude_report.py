@@ -257,6 +257,24 @@ def local_copy_opening(gaps, command):
     return f"{notice} {action}:\n\n`{launcher} {command}`\n\n"
 
 
+def gateway_route(facts):
+    endpoints = facts["endpoints"]
+    proxy = facts["proxy_settings"]
+    route = ""
+    if endpoints:
+        names = series([f"`{name}`" for name in endpoints])
+        verb = "sets" if len(endpoints) == 1 else "set"
+        route = f"{names} {verb} where Claude Code sends model requests. "
+    if proxy:
+        names = series([f"`{name}`" for name in proxy])
+        route += f"With {names}, a project proxy could intercept model requests. A gateway or proxy can"
+    elif len(endpoints) > 1:
+        route += "A gateway or proxy at one of those addresses can"
+    else:
+        route += "When that address is a gateway or proxy, it can"
+    return route
+
+
 def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=None, cloud=False,
             plugin_home=None, mcp_files=(), hosted=False, instructions=(), account_file=None,
             has_local=False, memory_project=None, unloaded_settings=(), skill_entries=(), skill_commands=(), project_entries=(),
@@ -740,21 +758,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             risk["explanation"], risk["advice"] = env_messages(
                 entry["facts"], entry["source"] in settings_that_may_not_load)
         if risk["rule"] == MODEL_GATEWAY.id:
-            endpoints = entry["facts"]["endpoints"]
-            proxy = entry["facts"]["proxy_settings"]
-            route = ""
-            if endpoints:
-                names = series([f"`{name}`" for name in endpoints])
-                verb = "sets" if len(endpoints) == 1 else "set"
-                route = f"{names} {verb} where Claude Code sends model requests. "
-            if proxy:
+            route = gateway_route(entry["facts"])
+            if entry["facts"]["proxy_settings"]:
                 risk["_project_proxy"] = True
-                names = series([f"`{name}`" for name in proxy])
-                route += f"With {names}, a project proxy could intercept model requests. A gateway or proxy can"
-            elif len(endpoints) > 1:
-                route += "A gateway or proxy at one of those addresses can"
-            else:
-                route += "When that address is a gateway or proxy, it can"
             risk["explanation"] = (risk["explanation"].format(route=route, tool="Claude Code") +
                                    " When the Bash sandbox is on, it limits what those commands can access, "
                                    "and narrow allow rules limit what runs without asking.")
