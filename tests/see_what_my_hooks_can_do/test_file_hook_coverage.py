@@ -97,6 +97,9 @@ class FileHookCoverage(PluginHookCase):
                 self.assertIn(MARKER, " ".join(finding["configured_evidence"]))
                 markdown = section(self.selected("Edit", fmt="markdown", sandbox=sandbox), "Claude Code findings")
                 self.assertEqual(markdown.count(LIMIT), 1, markdown)
+                item, = (item for item in self.selected("Edit", fmt="sarif", sandbox=sandbox)["runs"][0]["results"]
+                         if item["ruleId"] == "configured_program")
+                self.assertEqual(item["message"]["text"].count(LIMIT), 1, item)
                 self.assertEqual(f"Check that {CHECK}" in markdown, has_path, markdown)
                 self.assertEqual("Add `./<folder>`" in markdown, not has_path, markdown)
         for sandbox, advice in (
