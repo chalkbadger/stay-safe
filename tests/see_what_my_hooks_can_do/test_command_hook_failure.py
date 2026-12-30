@@ -53,7 +53,7 @@ class CommandHookFailure(ConfigCase):
                     self.assertNotIn("normal permission checks", entry)
                     self.assertIn('`"onFailure": "block"`', entry)
 
-    # Why: #1790, #1788
+    # Why: #1795, #1790, #1788
     def test_project_startup_restores_normal_hook_checks_until_i_remove_the_mode(self):
         from stay_safe.report import plain_markdown
 
@@ -70,7 +70,7 @@ class CommandHookFailure(ConfigCase):
         elsewhere = "Under bypass, hooks that load but fail can let calls run unprompted."
         reason = "when bypass mode lets a command run without asking"
         for mode, selected in (("plan", False), ("default", False), ("acceptEdits", False),
-                               ("dontAsk", False), (None, False), ("default", True)):
+                               ("dontAsk", False), ("manual", False), (None, False), ("default", True), ("manual", True)):
             with self.subTest(mode=mode, selected=selected):
                 shared.write_text(json.dumps({"permissions": {"defaultMode": mode} if mode else {}}))
                 args = ("--config", str(home / ".claude/settings.json"), "--config", str(shared)) if selected else ()

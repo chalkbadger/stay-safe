@@ -708,7 +708,7 @@ class ClaudeSettingsTests(ConfigCase):
         self.assertEqual((data.returncode, markdown.returncode), (status, status), data.stderr)
         return json.loads(data.stdout), markdown.stdout
 
-    # Why: #280
+    # Why: #1795, #280
     def test_project_plan_scopes_user_bypass_until_the_project_mode_is_removed(self):
         user = {"permissions": {"defaultMode": "bypassPermissions"}}
         plan = {"permissions": {"defaultMode": "plan"}}
@@ -722,8 +722,11 @@ class ClaudeSettingsTests(ConfigCase):
         project_mode, = [e for e in data["catalog"] if e["id"] == "settings-2:permissions.defaultMode"]
         self.assertEqual(project_mode["state_note"], note)
         self.assertNotIn("defaultMode", data["grouped_changes"]["paste"]["settings"]["permissions"])
-        self.assertIn(note, section(md, "Claude Code setup"))
-        self.assertIn(scope, section(md, "What Claude can do without asking you"))
+        self.assertIn("Permission mode: `plan`", section(md, "Claude Code setup"))
+        self.assertNotIn(note, section(md, "Claude Code setup"))
+        opening = section(md, "What Claude can do without asking you")
+        self.assertIn("Among files checked, `.claude/settings.json` selects Plan for terminal startup", opening)
+        self.assertIn(scope, opening)
         self.assertIn(scope, section(md, "What to change"))
         self.assertEqual({r["rule"] for r in data["risks"]},
                          {"commands_without_prompts", "global_instructions_writable", "unsandboxed_reads"})
@@ -748,7 +751,44 @@ class ClaudeSettingsTests(ConfigCase):
         _, md = self.paired_reports(user, plan, 2, local=True)
         self.assertIn("settings.local.json", md)
 
-    # Why: #1790, #1788
+    # Why: #1795
+    def test_project_manual_names_the_terminal_source_and_limits_user_bypass(self):
+        from stay_safe.report import plain_markdown
+
+        home = agent_home(self.root, codex='sandbox_mode="workspace-write"\n')
+        user = home / "custom"
+        user.mkdir()
+        (user / "settings.json").write_text('{"permissions":{"defaultMode":"bypassPermissions"}}')
+        project = self.root / "project"
+        shared = project / ".claude/settings.json"
+        shared.parent.mkdir(parents=True)
+        shared.write_text('{"permissions":{"defaultMode":"manual"}}')
+        scope = "VS Code or other projects"
+        for fmt in ("markdown", "json", "sarif"):
+            with self.subTest(fmt=fmt):
+                run = run_home(home, "--format", fmt, cwd=project, CLAUDE_CONFIG_DIR=str(user))
+                self.assertEqual(run.returncode, 2, run.stderr)
+                if fmt == "markdown":
+                    for text in (run.stdout, plain_markdown(run.stdout)):
+                        self.assertIn(f"Claude can skip prompts in {scope}.", text.splitlines()[1])
+                        self.assertEqual(text.count("for terminal startup"), 1)
+                        self.assertIn(".claude/settings.json selects Manual for terminal startup", text.replace("`", ""))
+                        self.assertIn("Permission mode: manual", text.replace("`", ""))
+                        self.assertIn(f"To stop requesting bypass in {scope}", text)
+                        self.assertNotIn("Claude can skip permission prompts.", text)
+                elif fmt == "json":
+                    data = json.loads(run.stdout)["reports"][1]
+                    entry, = [e for e in data["catalog"] if e["id"] == "settings-2:permissions.defaultMode"]
+                    self.assertEqual(entry["observations"], ["manual"])
+                    self.assertIn("this project supplies `manual` for terminal startup", entry.get("state_note", ""))
+                    risk, = [r for r in data["risks"] if r["rule"] == "commands_without_prompts"]
+                    self.assertIn(scope, risk["explanation"])
+                else:
+                    results = json.loads(run.stdout)["runs"][1]["results"]
+                    result, = [r for r in results if r["ruleId"] == "commands_without_prompts"]
+                    self.assertIn(scope, result["message"]["text"])
+
+    # Why: #1795, #1790, #1788
     def test_project_startup_scopes_user_bypass_in_the_summary_findings_and_edit(self):
         from stay_safe.report import plain_markdown
 
@@ -772,8 +812,9 @@ class ClaudeSettingsTests(ConfigCase):
                 shared.write_text(json.dumps({"permissions": {"defaultMode": mode}}))
                 md = scan("markdown")
                 for text in (md, plain_markdown(md)):
-                    self.assertIn(scope, text.splitlines()[1])
-                    self.assertIn(f"selects {label} for terminal startup", text)
+                    self.assertIn(f"Claude can skip prompts in {scope}.", text.splitlines()[1])
+                    self.assertIn(f".claude/settings.json selects {label} for terminal startup", text.replace("`", ""))
+                    self.assertEqual(text.count("for terminal startup"), 1)
                     self.assertIn(f"To stop requesting bypass in {scope}", text)
                     self.assertNotIn("Claude can skip permission prompts.", text)
                 data = json.loads(scan("json"))["reports"][1]
@@ -781,7 +822,8 @@ class ClaudeSettingsTests(ConfigCase):
                 self.assertEqual(user_mode["observations"], ["bypassPermissions"])
                 self.assertEqual(project_mode["observations"], [mode])
                 self.assertIn(f"this project supplies `{mode}` for terminal startup", project_mode["state_note"])
-                self.assertEqual(md.count(project_mode["state_note"]), 1)
+                self.assertNotIn(project_mode["state_note"], md)
+                self.assertIn(f"Permission mode: `{mode}`", section(md, "Claude Code setup"))
                 results = json.loads(scan("sarif"))["runs"][1]["results"]
                 for rule in ("commands_without_prompts", "unsandboxed_reads", "global_instructions_writable"):
                     risk, = [r for r in data["risks"] if r["rule"] == rule]

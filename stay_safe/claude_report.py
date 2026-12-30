@@ -81,7 +81,8 @@ from .claude_report_configuration import (
 )
 
 
-TERMINAL_MODES = {"plan": "Plan", "default": "Default", "acceptEdits": "Accept Edits", "dontAsk": "Don't Ask"}
+TERMINAL_MODES = {"plan": "Plan", "default": "Default", "manual": "Manual",
+                  "acceptEdits": "Accept Edits", "dontAsk": "Don't Ask"}
 BYPASS_ELSEWHERE = "User bypass can apply in VS Code or other projects."
 AUTO_MCP_ADVICE = ("In auto mode, the classifier can approve MCP write tools without asking. "
                    "Add `mcp__<server>__<tool>` to `permissions.ask` for a tool that changes shared records, "
@@ -1865,6 +1866,9 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
             group.append("- On macOS, sandboxed commands may still be able to script other apps through Apple Events, "
                          "even with `sandbox.allowAppleEvents` set to `false`.")
         state_note = entry.get("state_note")
+        if (conditions.project_mode_shown and entry["name"] == "permissions.defaultMode"
+                and report["_source_scopes"].get(entry["source"]) == "project"):
+            state_note = None
         mixed_http = entry["name"] == "hooks.http" and "\n  - " in line
         if state_note == SETTINGS_MAY_NOT_LOAD:
             if number := load_notes.get(entry["source"]):

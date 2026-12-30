@@ -465,6 +465,7 @@ def mode_dependencies(numbers):
 class SharedConditions:
     def __init__(self):
         self.placements = {}
+        self.project_mode_shown = False
 
     def add(self, placement, condition, finding):
         uses = self.placements.setdefault(placement, {}).setdefault(condition, [])
@@ -532,7 +533,8 @@ class SharedConditions:
                 if multiple_settings:
                     note = label_condition(note, [f"`{files.get(source, source)}`"])
                 if mode == "bypassPermissions" and source in scoped_bypass:
-                    note = (f"Among files checked, `.claude/settings.json` selects {scoped_bypass[source]} for terminal startup here. "
+                    self.project_mode_shown = True
+                    note = (f"Among files checked, `.claude/settings.json` selects {scoped_bypass[source]} for terminal startup. "
                             f"Bypass from `{files[source]}` can apply in VS Code or other projects.")
                 if mode_may_not_load(mode, (source,)):
                     note = conditional_settings(note)
