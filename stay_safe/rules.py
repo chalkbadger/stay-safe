@@ -61,7 +61,7 @@ PROCESSES = Rule("unsandboxed_processes",
 READS = Rule("unsandboxed_reads",
              "Commands can run without asking you outside the Bash sandbox, where they can read, change or delete "
              "any file your account can.",
-             ("I34", "I35", "I55", "I57", "I59"))
+             ("I34", "I35", "I55", "I57", "I59", "deletion-bbde1a"))
 
 
 PUSHES = Rule("auto_mode_pushes",
