@@ -1129,9 +1129,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     hook_auto_sources = auto_sources if discovered else list(dict.fromkeys([*auto_sources, *built_in_auto]))
     guards = list(pretool_guards(ordered(risks), by_id))
     if guards:
-        explain_guard_limits(guards)
         if hook_auto_sources:
             warn_about_hook_ask(guards, hook_auto_sources, discovered_files)
+        explain_guard_limits(guards)
     for risk in risks:
         entry = by_id.get(risk["entry"])
         if entry is not None:

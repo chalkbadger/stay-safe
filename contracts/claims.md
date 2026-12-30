@@ -3021,6 +3021,8 @@ Tests: [test_claude_program_risks.py](../tests/see_what_my_hooks_can_do/test_cla
 
 - In Markdown, terminal text, JSON and SARIF, I see once that my hook depends on the client loading it, with advice to verify it there and enforce shared rules outside Claude Code. <!-- test_pretool_guard.py::test_one_guard_note_follows_the_deciding_hook_that_receives_bash_input -->
 - When my hook can decide a Bash call, the finding explains once that checking command text before execution cannot enforce file write limits and points to `sandbox.filesystem.denyWrite` for sandboxed commands. <!-- test_pretool_guard.py::test_one_guard_note_follows_the_deciding_hook_that_receives_bash_input -->
+- I see the missing sandbox write-block steps once in the hook findings, even when my file hook and Bash hook need the same changes. <!-- test_pretool_guard.py::test_sandbox_steps_follow_the_bash_snapshot_and_share_matching_file_advice -->
+- In auto mode the reported skipped prompt stays in the paragraph before the guard guidance. <!-- test_pretool_guard.py::test_auto_mode_ask_warning_stays_before_the_guard_paragraph -->
 - For my Edit and Write guard I see the client condition and existing warning about Bash writes without a Bash input warning. <!-- test_pretool_guard.py::test_file_guards_keep_the_write_warning_and_only_get_the_client_condition -->
 - Without a pre-tool decision I see neither guard limit. <!-- test_pretool_guard.py::test_no_guard_advice_without_a_pretool_decision -->
 - I see both limits for Bash guards in user and project settings, cached plugin hooks and explicitly selected local and managed files. <!-- test_pretool_guard.py::test_user_project_selected_local_managed_and_plugin_guards_share_the_limits -->

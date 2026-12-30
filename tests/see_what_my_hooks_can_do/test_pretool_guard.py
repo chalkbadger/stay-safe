@@ -68,6 +68,9 @@ class PreToolGuard(PluginHookCase):
         self.check_reports(mixed, True, True, shared=True)
         for fmt in ("markdown", "plain", "json", "sarif"):
             text = render(mixed, fmt).replace("`", "")
+            if fmt in ("markdown", "plain"):
+                opening, _, text = text.partition("Claude Code findings\n")
+                self.assertEqual(opening.count("To enable the Bash sandbox, set sandbox.enabled to true."), 1)
             for step in ("sandbox.filesystem.denyWrite", "set sandbox.enabled to true",
                          "set sandbox.allowUnsandboxedCommands to false"):
                 self.assertEqual(text.count(step), 1, (fmt, step))
@@ -80,6 +83,11 @@ class PreToolGuard(PluginHookCase):
             self.assertNotIn("set sandbox.enabled", detail)
             self.assertNotIn("set sandbox.allowUnsandboxedCommands", detail)
             self.assertEqual("Remove sandbox.filesystem.disabled" in detail, "disabled" in sandbox["filesystem"])
+        off["sandbox"] = {**strict, "enabled": False}
+        for fmt in ("markdown", "plain", "json", "sarif"):
+            text = render(self.selected(off), fmt).replace("`", "")
+            self.assertEqual(text.count(CHECK), 1)
+            self.assertEqual(text.count("Set sandbox.enabled to true."), 1)
 
     # Why: #1746, #1679
     def test_auto_mode_ask_warning_stays_before_the_guard_paragraph(self):
