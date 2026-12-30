@@ -461,7 +461,7 @@ def read_tool_risks(files, sources_read, entries, gaps, readers, scopes, resolut
         if check and (covered is None or unread):
             title = f"Stay-safe {ENV_UNSURE} whether a `Read` rule covers `.env` files."
             if covered is None:
-                explanation += " A `Read` pattern is unsupported."
+                explanation += " A `Read` pattern or exception is unclear."
         if check and check.partial:
             explanation += " " + check.partial
         if unread:

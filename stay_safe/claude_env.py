@@ -1,10 +1,12 @@
 from dataclasses import dataclass
 import os
 from pathlib import Path
+import re
 import stat
 
 from . import claude
 from .scheduled_launches import directory_names
+from .claude_web import permission_layers, table
 
 
 def children(folder):
@@ -69,14 +71,12 @@ def search():
 
 
 def parts(path):
-    if not path or not path.is_absolute():
+    if not path.is_absolute():
         return None
-    if os.name == "nt":
-        drive = path.anchor[:2]
-        if not drive.endswith(":"):
-            return None
-        return (drive[0].lower(), *path.parts[1:])
-    return path.parts[1:]
+    if os.name != "nt":
+        return path.parts[1:]
+    drive = path.anchor[:2]
+    return (drive[0].lower(), *path.parts[1:]) if drive.endswith(":") else None
 
 
 def segment(pattern, name):
@@ -84,144 +84,142 @@ def segment(pattern, name):
     if not rest:
         return first == name
     last = rest.pop()
-    if not name.startswith(first) or not name.endswith(last):
-        return False
     start = len(first)
     for piece in rest:
-        index = name.find(piece, start)
-        if index < 0:
+        start = name.find(piece, start)
+        if start < 0:
             return False
-        start = index + len(piece)
-    return start + len(last) <= len(name)
+        start += len(piece)
+    return name.startswith(first) and name.endswith(last) and start + len(last) <= len(name)
 
 
-def parse(rule, scope, cwd, home):
-    if rule == "Read":
-        return False, True, (), ("**",)
-    if not rule.startswith("Read(") or not rule.endswith(")"):
-        return None
-    raw = rule[5:-1]
-    exception = raw.startswith("!")
-    path = raw[1:] if exception else raw
-    anchored = not exception and path.startswith(("/", "~/"))
-    prefix = ()
-    if exception:
-        path = path.removeprefix("./").lstrip("/")
-    elif path.startswith("//"):
-        if cwd is None:
+def anchors():
+    try:
+        cwd = parts(Path(".").absolute())
+    except OSError:
+        cwd = None
+    home = claude.user_home()
+    try:
+        homes = {parts(home), parts(home.resolve())} if home else set()
+    except (OSError, RuntimeError):
+        homes = set()
+    return cwd, homes
+
+
+def parse(raw, scope, cwd, homes):
+    if raw is None:
+        return True, [()], ["**"], False
+    body = raw.removeprefix("!")
+    fixed = raw.startswith(("/", "~/"))
+    prefixes, unsure = [()], False
+    path = body.removeprefix("./").lstrip("/")
+    if fixed and body.startswith("//"):
+        prefixes, path = [cwd], body[2:]
+    elif fixed and (body.startswith("~/") or scope == "user"):
+        if not homes or None in homes or cwd is None:
             return None
-        prefix, path = cwd, path[2:]
-    elif path.startswith(("~/", "/")):
-        if path.startswith("~/") or scope == "user":
-            if home is None or cwd is None:
-                return None
-            base = home
-            if not path.startswith("~/"):
-                override = os.environ.get("CLAUDE_CONFIG_DIR")
-                base = parts(Path(override).absolute()) if override else (*home, ".claude")
-                if base is None:
-                    return None
-            prefix = cwd[len(base):] if cwd[:len(base)] == base else None
-        elif scope != "project":
+        if body.startswith("~/"):
+            path = body[2:]
+        elif os.environ.get("CLAUDE_CONFIG_DIR"):
             return None
-        path = path.split("/", 1)[1]
-    else:
-        path = path.removeprefix("./")
-    patterns = tuple(path.split("/"))
-    if (raw != raw.strip() or any(c in path for c in "[]\\?{}\n\r\t") or
-            any(p in ("", ".", "..") or p.strip() != p or "**" in p and p != "**" for p in patterns)):
+        else:
+            homes = {(*h, ".claude") for h in homes}
+        prefixes = [cwd[len(h):] for h in homes if cwd[:len(h)] == h]
+        unsure = len(homes) > 1
+    elif fixed and scope != "project":
         return None
-    if not anchored and patterns[0] != "**" and not raw.removeprefix("!").startswith(("./", "/")) and (
-            len(patterns) == 1 or len(patterns) == 2 and patterns[-1] == "**"):
-        patterns = ("**", *patterns)
-    return exception, anchored, prefix, patterns
+    if None in prefixes or re.search(r"[\n\r\t]", path):
+        return None
+    patterns = []
+    for piece in path.split("/"):
+        if piece.strip() != piece or piece in ("", ".", "..") or "**" in piece and piece != "**":
+            return None
+        wide = re.sub(r"\[[^][]*\]|\{[^{}]*\}|\\.|[?]", "*", piece)
+        if any(c in wide for c in "[]{}\\"):
+            return None
+        unsure |= wide != piece
+        patterns.append("*" if wide == "**" and piece != wide else wide)
+    if body == path and patterns[0] != "**" and patterns[1:] in ([], ["**"]):
+        patterns.insert(0, "**")
+    return fixed, prefixes, patterns, unsure
 
 
-def matches(patterns, path, general):
+def matches(patterns, path, possible):
     states = {0}
     for index, name in enumerate(path):
         following = set()
         for pos in states:
             while pos < len(patterns) and patterns[pos] == "**":
                 following.add(pos)
+                if pos + 1 == len(patterns):
+                    following.add(pos + 1)
                 pos += 1
-            if pos < len(patterns) and segment(patterns[pos], name):
+            if pos < len(patterns) and (patterns[pos] == "*" if name is None else segment(patterns[pos], name)):
                 following.add(pos + 1)
-        if index < len(path) - 1:
-            if len(patterns) in following or patterns[-1] == "**" and len(patterns) - 1 in following:
-                return "directory"
-        elif patterns[-1] == "**" and len(patterns) - 1 in states:
-            return "file"
-        elif len(patterns) in following:
-            if not general or len(patterns) >= 2 and patterns[-2] == "**" and len(patterns) - 2 in following:
-                return "file"
+        if len(patterns) in following:
+            return "file" if index + 1 == len(path) else "folder"
+        if name is None:
+            if possible and states:
+                return "file" if min(states) + 1 < len(patterns) and segment(patterns[-1], ".env") else "folder"
+            following = {p for p in following if patterns[p] == "**"}
         states = following
-    return None
 
 
-def coverage(rules, file):
-    protected = False
-    general = not file
-    for parsed in rules:
+def coverage(group, file):
+    protected, uncertain = False, False
+    for exception, parsed in group:
+        if exception and not protected:
+            continue
         if parsed is None:
-            protected = None
-            continue
-        exception, anchored, prefix, patterns = parsed
-        if prefix is None:
-            continue
-        match = matches(patterns, prefix + (file or (".env",)), general and not exception)
-        if exception:
-            if match:
+            uncertain = True
+            if exception:
                 protected = False
-            elif general and protected and (patterns[-1] == "**" or segment(patterns[-1], ".env")):
+            continue
+        fixed, prefixes, patterns, unsure = parsed
+        for prefix in prefixes:
+            match = matches(patterns, prefix + file, exception)
+            if not match:
+                continue
+            if exception:
+                uncertain |= unsure or protected != "file" or match != "file"
                 protected = False
-        elif match:
-            if anchored or match == "directory":
+            elif unsure:
+                uncertain = True
+            elif fixed:
                 return True
-            protected = True
-    return protected
+            elif protected != "folder":
+                protected = match
+    return True if protected else None if uncertain else False
 
 
 def evaluate(layers, found, managed_only, readers, managed_checked):
-    from .claude_web import table
-
-    try:
-        cwd = parts(Path(".").absolute())
-    except OSError:
-        cwd = None
-    home = parts(claude.user_home())
-    groups = []
+    roots, groups = anchors(), []
     for scope, data in layers:
         if managed_only and scope != "managed":
             continue
+        reader = next((r for r in readers.values() if r.web_settings is data), None)
         for key in ("deny", "ask"):
-            values = table(data.get("permissions")).get(key, [])
-            if not isinstance(values, list):
-                continue
             group = []
-            for position, rule in enumerate(values, 1):
-                if not isinstance(rule, str):
+            for position, rule in enumerate(claude.read_list(table(data.get("permissions")).get(key)), 1):
+                if not isinstance(rule, str) or not re.match(r"\s*Read(?:\s|\(|$)", rule):
                     continue
-                if rule.strip() != "Read" and not rule.strip().startswith(("Read(", "Read ", "Read\t")):
-                    continue
-                parsed = parse(rule, scope, cwd, home)
-                if parsed is not None:
-                    if scope == "managed":
+                match = claude.RULE.fullmatch(rule)
+                parsed = parse(match[2], scope, *roots) if match else None
+                if parsed and not parsed[-1]:
+                    if reader:
+                        reader.checked_rules.add((key, position))
+                    else:
                         managed_checked.add(rule)
-                    for reader in readers.values():
-                        if reader.web_settings is data:
-                            reader.checked_rules.add((key, position))
-                group.append(parsed)
-            if group:
-                groups.append(group)
-    uncertain = False
-    for file in found or [()]:
-        results = [coverage(group, file) for group in groups]
-        if True not in results:
-            if None not in results:
+                group.append((bool(re.match(r"\s*Read\s*\(\s*!", rule)), parsed))
+            groups.append(group)
+    result = True
+    for file in found or [(".env",), (None, ".env")]:
+        states = {coverage(group, file) for group in groups}
+        if True not in states:
+            if None not in states:
                 return False
-            uncertain = True
-    return None if uncertain else True
+            result = None
+    return result
 
 
 @dataclass
@@ -234,8 +232,6 @@ class EnvCheck:
 
 
 def check(readers, scopes, resolution):
-    from .claude_web import permission_layers, table
-
     found, partial = search()
     layers, _, _ = permission_layers(readers, scopes, resolution)
     locked = resolution and resolution.lock_source(claude.MANAGED_PERMISSION_RULES)

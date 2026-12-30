@@ -285,7 +285,7 @@ class ProjectEnv(ConfigCase):
         self.assertFalse(findings(self.scan()))
         for pattern in ("~/**", "~/work/**", "*.env", "**", ".env*"):
             self.assertFalse(findings(self.scan(ON, self.rules(pattern))))
-        self.assertFalse(findings(self.scan(ON, self.rules("*.env", "!sample.env"))))
+        self.expect(self.scan(ON, self.rules("*.env", "!sample.env")), "unknown")
         for pattern in ("~/other/**", "./.env"):
             risk, = findings(self.scan(ON, self.rules(pattern)))
             self.assertEqual(risk["title"], "Claude's Read tool can open `.env` without asking.")
@@ -392,6 +392,11 @@ class ProjectEnv(ConfigCase):
             (self.project / name / ".env").unlink()
         self.files("secrets/public/.env")
         self.expect(self.scan(ON, self.rules("secrets/**", "!secrets/public/**")), "unknown")
+        self.project = self.home / "notes/public"
+        (self.project / ".claude").mkdir(parents=True)
+        os.chdir(self.project)
+        self.files(".env")
+        self.expect(self.scan(ON, self.rules("~/notes/**", "!~/notes/public/**")), "covered")
 
     # Why: #1832
     def test_only_relevant_unsupported_patterns_leave_coverage_unconfirmed(self):
@@ -401,8 +406,9 @@ class ProjectEnv(ConfigCase):
             for bad in ("./certs/*.[pk]em", "./certs/*.?em", "./certs/*.{pem,key}", r"./certs/\*.pem"):
                 with self.subTest(name=name, bad=bad):
                     self.expect(self.scan(ON, self.rules(bad)), "open")
-                    for rules in ((".env", bad), (bad, ".env"), (".env", "!" + bad)):
+                    for rules in ((".env", bad), (bad, ".env")):
                         self.expect(self.scan(ON, self.rules(*rules)), "covered")
+                    self.expect(self.scan(ON, self.rules(".env", "!" + bad)), "covered" if name else "unknown")
             for bad in ("[.]env", "?env", r"\.env", "{.,x}env", " .env"):
                 with self.subTest(name=name, bad=bad):
                     self.expect(self.scan(ON, self.rules(bad)), "unknown")
