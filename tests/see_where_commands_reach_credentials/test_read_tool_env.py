@@ -163,7 +163,7 @@ class ReadToolEnv(ConfigCase):
 class ProjectEnv(ConfigCase):
     def setUp(self):
         super().setUp()
-        self.home = self.root / "home"
+        self.home = self.root.resolve() / "home"
         self.project = self.home / "work" / "checkout"
         for path in (self.home, self.project):
             (path / ".claude").mkdir(parents=True)
