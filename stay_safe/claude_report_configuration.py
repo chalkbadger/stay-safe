@@ -470,7 +470,33 @@ STARTUP_LOCAL_UNREAD = " Your unread local settings can turn it off for this pro
 STARTUP_HOW = "The Claude Code settings reference describes this startup behavior."
 
 
-def startup_connection(key, file, local_unread):
+def remote_control_choice(entries, scopes):
+    choices = [entry for entry in entries if entry["facts"].get("remote_choice")]
+    fallback = f"{claude.GLOBAL_CONFIG_SOURCE}:{REMOTE_CONTROL}"
+    if not choices:
+        return any(entry["id"] == fallback for entry in entries)
+    entries[:] = [entry for entry in entries if entry["id"] != fallback]
+    if any(entry["name"] == claude.DISABLE_REMOTE or scopes.get(entry["source"]) in ("project", "local")
+           for entry in choices):
+        return True
+    chosen = next((entry for entry in choices if scopes.get(entry["source"]) == "managed"), choices[0])
+    if chosen["observations"] == ["true"]:
+        chosen["facts"]["startup_connection"] = True
+    return True
+
+
+def startup_connection(key, file, local_unread, scope=None):
+    if scope in ("user", "managed"):
+        managed = scope == "managed"
+        condition = ("even over a user opt-out, unless the project or local settings turn it off"
+                     if managed else "unless a higher-priority setting turns it off")
+        explanation = (f"The {scope} setting `{key}` in `{file}` requests Remote Control at startup "
+                       f"{condition}. If it connects, you can access the session from your other devices.")
+        if local_unread:
+            explanation += STARTUP_LOCAL_UNREAD
+        action = "Ask your administrator to set" if managed else "Set"
+        return explanation, f'{action} `"{key}": false` in `{file}` to turn off auto-connect.'
+
     title, reach, one_session = STARTUP_CONNECTIONS[key]
     explanation = f"`{file}` records `{key}` as `true`: {title}. {reach}"
     if key == REMOTE_CONTROL and local_unread:
@@ -725,7 +751,7 @@ def managed_settings_readers(resolution, readers_by_source, scopes, hosted):
             if credentials.keys() - {"files"}:
                 reader.gap("sandbox.credentials contains fields outside reader coverage; their values were withheld.")
             reader.scope = "managed"
-            reader.remote_settings(document.data)
+            reader.remote_settings(document.data, claimed)
             permissions = document.data.get("permissions")
             if isinstance(permissions, dict):
                 for number, rule in enumerate(claude.read_list(permissions.get("deny")), 1):
@@ -1024,7 +1050,11 @@ def gap_blocks(gaps, files, entries, notes, *, mode_edits=None, first_unread=Non
 
 def setup_line(entry, files, cloud=False, report=None):
     if entry["name"] in claude.REMOTE_SETTINGS and entry["source"].startswith("settings-"):
-        return f"- `{entry['name']}`: {entry['observations'][0]} (configured)"
+        value = entry["observations"][0]
+        scope = (report or {}).get("_source_scopes", {}).get(entry["source"])
+        ignored = entry["name"] == REMOTE_CONTROL and value == "true" and scope in ("project", "local")
+        note = ", ignored in terminal sessions" if ignored else ""
+        return f"- `{entry['name']}`: {value} (configured{note})"
     if entry["name"] == claude.MEMORY_DIRECTORY:
         place = memory_destination(entry["observations"][0])
         return f"- Auto memory directory (`{claude.MEMORY_DIRECTORY}`): points to {place}."

@@ -1671,16 +1671,19 @@ class SettingsReader(Reader):
 
     web_settings = {}
 
-    def remote_settings(self, data):
+    def remote_settings(self, data, claimed=None):
         for key in REMOTE_SETTINGS:
             if key not in data:
                 continue
+            available = claimed is None or key not in claimed
+            if claimed is not None:
+                claimed.add(key)
             value = data[key]
             if not isinstance(value, bool):
                 self.gap(STARTUP_INVALID.format(key))
                 continue
             decided = value if key == DISABLE_REMOTE else not value or self.scope in ("user", "managed")
-            self.add([key], "setting", [str(value).lower()], {"remote_choice": decided})
+            self.add([key], "setting", [str(value).lower()], {"remote_choice": available and decided})
 
     def read(self, data):
         self.web_settings = data

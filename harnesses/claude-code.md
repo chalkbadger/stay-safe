@@ -390,13 +390,15 @@ connect an interactive session to another surface at startup. `$CLAUDE_CONFIG_DI
 changes where Claude Code keeps that file. Claude Code ignores the Chrome and IDE
 keys in settings files. Stay Safe lists Boolean Remote Control settings by file. A user
 or locally managed startup choice, a project `false` or a request to disable
-Remote Control supersedes the older fallback in setup. Discovery leaves private
-local settings unread and qualifies the fallback warning when present. Selected
+Remote Control supersedes the older fallback in setup. The startup warning
+names the applicable managed or user request once, unless a scanned setting
+blocks it. Discovery leaves private local settings unread and qualifies the
+startup warning when a local file is present. Selected
 snapshots do not establish the file’s scope or load the fallback.
 
 [Terminal auto-connect](https://github.com/pleaseai/claude-code-docs/blob/3590e617aa30b6a7b0764423a99df5caa5d1a6cd/docs/remote-control.md#L225-L241)
 follows the organization or Claude Code default when you leave the choice unset.
-[Since 2.1.339](https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md#21339),
+[Since 2.1.339](https://github.com/anthropics/claude-code/blob/0ae17467611f47c342d6b7f49519380d2320a726/CHANGELOG.md#L1174-L1175),
 the terminal asks before turning it on by default. For `remoteControlAtStartup`:
 
 - User `true` requests auto-connect unless a higher source turns it off.

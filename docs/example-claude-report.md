@@ -80,9 +80,9 @@ stay-safe checked every Claude Code setting it supports in the files it read.
 
 ## What the Claude Code report can't see
 
-- Command-line flags (such as `--settings`, `--permission-mode`, `--allowedTools` and `--mcp-config`), unchecked managed settings and other files can override your config. This report cannot see mode changes after startup.
-- Live connections and permissions. Stay-safe doesn't start Claude Code.
-- Private values such as commands, addresses and tokens are left out, but names like `github` are shown as written. Plugin, marketplace, MCP server and package names can identify a project or a person, so check them before sharing.
+- Flags (`--settings`, `--permission-mode`, `--allowedTools` and `--mcp-config`), unchecked managed settings and other files can override your config. This report cannot see mode changes after startup.
+- Live connections and permissions. Stay-safe reads files without starting Claude Code. Watch what Claude Code asks before it acts.
+- We hide commands, addresses and tokens but show names like `github` as written. Plugin, marketplace, MCP server and package names can identify a project or a person, so check them before sharing.
 - The scan misses claude.ai connector tools and instructions plus the Remote Control auto-connect default. Stop terminal connector fetches with `disableClaudeAiConnectors: true`.
 - Files selected with `--config` are independent snapshots.
 
