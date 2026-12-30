@@ -1847,6 +1847,10 @@ class SettingsReader(Reader):
         return {"user": "user settings directory", "project": "primary working directory"}.get(
             self.scope, "anchor unknown")
 
+    def unchecked_writes(self):
+        if self.write_paths:
+            self.gap("Path matching unchecked in permissions.deny: " + ", ".join(self.write_paths) + ".")
+
     def permissions(self, value):
         table = self.table(value, "permissions")
         self.has_permission_rules = False
@@ -1880,6 +1884,7 @@ class SettingsReader(Reader):
         self.has_unrecognized_rules = False
         self.covered_commands = set()
         self.push_denies = set()
+        self.write_paths = []
         self.drive_path = False
         self.has_deny = self.bash_denied = self.write_deny = False
         self.whole_denies, self.scoped_denies = {}, {}
@@ -1987,7 +1992,7 @@ class SettingsReader(Reader):
                 if key == "deny" and tool in ("Bash", "WebFetch"):
                     self.scoped_denies.setdefault(tool, []).append(position)
                 if anchor and (not recognized or specifier.startswith("/") and not specifier.startswith("//")):
-                    rule_gaps.append((f"{label}: {tool} ({anchor}), path matching unchecked.", False))
+                    self.write_paths.append(f"{position} {tool} ({anchor})")
                 elif not recognized:
                     unchecked.append(position)
                     if git_example is None and tool == "Bash" and (destructive := DESTRUCTIVE_GIT_RULE.match(specifier or "")):
@@ -2003,6 +2008,7 @@ class SettingsReader(Reader):
         for number, rule in enumerate(rules, 1):
             self.allow(number, rule)
 
+        self.unchecked_writes()
         self.permission_gaps = unchecked_rules, rule_gaps, project_rules, push_or_pr, mcp_positions
         self.cloud_note_index = len(self.entries)
         if not self.defer_permission_gaps:

@@ -725,10 +725,11 @@ def managed_settings_readers(resolution, readers_by_source, scopes, hosted):
                         tool, path = match.groups()
                         anchor = reader.rule_scope(key, tool, path)
                         if anchor:
-                            reader.gap(f"Rule {number} in permissions.{key}: {tool} ({anchor}), path matching unchecked.")
+                            reader.write_paths.append(f"{number} {tool} ({anchor})")
                         elif (key == "deny" and tool == "Read" and not reader.read_block(path)
                               or tool in ("Read", "Edit", "Write") and claude.DRIVE_PATH.match(path or "")):
                             reader.gap(f"Rule {number} in permissions.{key} was not checked.")
+            reader.unchecked_writes()
             filesystem = reader.table(sandbox.get("filesystem", {}), "sandbox.filesystem")
             reads = {key: filesystem[key] for key in ("allowRead", "denyRead", "disabled") if key in filesystem}
             reader.sandbox_reads({"sandbox": {"credentials": credentials, **({"filesystem": reads} if reads else {})}})

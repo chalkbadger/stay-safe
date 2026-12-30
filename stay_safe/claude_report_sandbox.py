@@ -593,13 +593,14 @@ def configured_sandbox_exceptions(discovered_files, sources_read, entries, gaps,
             explanation = ("Claude Code still applies its normal permission rules." if rule == EXCLUDED_COMMANDS else
                            "Sandbox deny rules and protected paths can still limit writes.")
             broad = any(entries[f"{name}:{key}"]["facts"].get("broad_launcher") for name, key in matches)
+            why = WHY[rule.id]
             if broad:
-                explanation += " When excluded, Git or SSH can start other programs outside the sandbox."
+                why = "When excluded, Git or SSH can start other programs outside the sandbox."
                 advice = f"Remove broad Git or SSH patterns from {settings}."
             risks.append({"rule": rule.id, "entry": f"{source}:{field}", "incidents": list(rule.incidents),
                           "_broad_launcher": broad,
                           "_settings_dependencies": [origin, *(setting_source for setting_source, _ in matches)],
-                          "title": title, "explanation": f"{explanation} {WHY[rule.id]}", "advice": advice,
+                          "title": title, "explanation": f"{explanation} {why}", "advice": advice,
                           "exception_locations": locations})
         if opened:
             state = entries[f"{origin}:sandbox.enabled"]["observations"]
@@ -632,7 +633,7 @@ def protection_notes(snapshots, readers, entries, gaps):
                      "Protect them with `sandbox.filesystem.denyWrite` and isolate untrusted code.")
     if enabled or any(reader.has_deny for reader in readers.values()):
         notes.append("The Desktop Code tab uses its own build. Verify protections there. Enforcement is unchecked "
-                     "([reported on macOS 2.1.352](https://github.com/anthropics/claude-code/issues/118466)).")
+                     "([reported gap on macOS with Claude Code 2.1.352](https://github.com/anthropics/claude-code/issues/118466)).")
     if any(reader.drive_path for reader in readers.values()):
         notes.append("For Windows drive paths use a lowercase drive as in `//c/**/.env`.")
     for sources in snapshots:
@@ -643,7 +644,7 @@ def protection_notes(snapshots, readers, entries, gaps):
                 or any(f"{source}:{EXCLUDED_COMMANDS_FIELD}" in entries for source in sources)
                 or any(entries.get(f"{source}:sandbox_reads", {}).get("facts", {}).get("disabled")
                        for source in sources)):
-            notes.append("Bash may miss writes covered by Edit or Write denies. Use `sandbox.filesystem.denyWrite` "
+            notes.append("Claude's check for Bash may miss writes covered by Edit or Write denies. Use `sandbox.filesystem.denyWrite` "
                          "for OS limits on sandboxed commands.")
             break
     return notes
