@@ -107,7 +107,7 @@ class EditInstructions(InstructionCase):
                 markdown = section(render(report, "markdown", files), "Claude Code findings")
                 findings = self.found(report, RULE)
                 if retry_setting.get("allowUnsandboxedCommands") is False:
-                    self.assertNotIn(hook_warning, markdown)
+                    self.assertIn(f"{hook_warning} Check that `sandbox.filesystem.denyWrite` covers", markdown)
                     self.assertEqual(findings, [])
                 else:
                     self.assertIn(f"{hook_warning} Set {retry_advice}.", markdown)
