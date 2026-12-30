@@ -1018,6 +1018,12 @@ Tests: [test_managed_bypass_step.py](../tests/understand_inspection_limits/test_
 
 - I get one administrator step for the managed background bypass gap in text reports and retain the gap in JSON and SARIF. <!-- test_managed_bypass_step.py::test_read_and_unavailable_policy_leave_one_administrator_step_and_the_exported_gap -->
 
+### Unread Codex project configuration
+Tests: [test_codex_project_mcp.py](../tests/understand_inspection_limits/test_codex_project_mcp.py)
+
+- A malformed, oversized or non-regular project configuration leaves a relative file gap in Markdown, JSON and SARIF. <!-- test_codex_project_mcp.py::test_unread_project_config_has_a_relative_gap_and_missing_files_are_silent -->
+- When the project files are absent, neither Markdown nor JSON adds a project source, trust condition or project MCP gap. <!-- test_codex_project_mcp.py::test_unread_project_config_has_a_relative_gap_and_missing_files_are_silent -->
+
 ### JSON source inventory
 Tests: [test_source_inventory.py](../tests/understand_inspection_limits/test_source_inventory.py)
 
@@ -2830,7 +2836,7 @@ Tests: [test_workspace.py](../tests/see_what_the_sandbox_stops/test_workspace.py
 - Removing the `.codex` entry clears the finding. <!-- test_workspace.py::test_removing_direct_grant_leaves_parent_sibling_lookalike_and_narrower_roots_without_a_warning -->
 - Empty, inactive or invalid `writable_roots`, or a permission profile, gives no finding. <!-- test_workspace.py::test_inactive_empty_invalid_and_profile_cases -->
 - Not checked says extra writable folders may reach outside the workspace, without their paths. <!-- test_workspace.py::test_extra_folder_gap_explains_outside_access_and_withheld_paths -->
-- With `--workspace` and discovered settings, I get the finding without stay-safe opening the project. <!-- test_workspace.py::test_workspace_compares_discovered_settings_without_opening_project_contents -->
+- With `--workspace`, I get the finding without opening project files except that discovery checks `.codex/config.toml` in the scanned folder and, in Git, its ancestors through the checkout root. <!-- test_workspace.py::test_workspace_comparison_allows_only_project_config_in_discovery -->
 - A `~` or `..` entry gives a finding only when it names the project's `.codex`. <!-- test_workspace.py::test_equivalent_home_and_parent_spellings_identify_only_direct_grants -->
 - When `HOME` isn't absolute, a `~/` entry is listed under Not checked. <!-- test_workspace.py::test_home_relative_root_with_unknown_home_keeps_independent_direct_grants -->
 
@@ -3348,6 +3354,7 @@ Tests: [test_mcp_published_tests.py](../tests/see_what_plugins_and_mcp_servers_a
 - When my Codex or Claude Code setup lists MCP servers, I see one notice after the list in Markdown and JSON pointing to Chalkbadger's tool list and explaining the scope of a published result. <!-- test_mcp_published_tests.py::test_both_report_formats_show_one_notice_after_the_server_list -->
 - When my Codex or Claude Code setup lists no MCP server, I see no notice in Markdown or JSON. <!-- test_mcp_published_tests.py::test_a_report_with_no_listed_server_omits_the_notice -->
 - When I change the server name and package in my Codex or Claude Code setup, I see the same link in Markdown and JSON. <!-- test_mcp_published_tests.py::test_different_server_names_and_packages_have_the_same_link -->
+- With project declarations I see the full published-test notice once in standalone and combined Markdown and in each applicable JSON report. <!-- test_mcp_published_tests.py::test_project_servers_keep_the_full_notice_once_in_standalone_and_combined_text -->
 
 ### Finding the known-server list when an image or host is withheld
 Tests: [test_known_server_notice.py](../tests/see_what_plugins_and_mcp_servers_add/test_known_server_notice.py)
@@ -3635,6 +3642,14 @@ Tests: [test_kubernetes_mcp.py](../tests/see_what_plugins_and_mcp_servers_add/te
 - When my Claude Code settings deny `configuration_view` directly or deny its server's tools without a matching allowance, Markdown and JSON acknowledge the deny and link the upstream report, and Not checked lists the rule by number. <!-- test_kubernetes_mcp.py::test_deny_for_the_tool_or_its_server_is_reported_in_both_formats -->
 - When I configure an HTTP URL, a different npm package, or a rejected Kubernetes command server, Markdown and JSON list the server without a kubeconfig finding. <!-- test_kubernetes_mcp.py::test_server_without_an_applicable_kubeconfig_warning_is_still_listed -->
 - When a Kubernetes server's name contains `__` or ends in `_`, Markdown and JSON suggest a server-wide deny and acknowledge it once I configure it. <!-- test_kubernetes_mcp.py::test_finding_acknowledges_wildcard_denies_for_servers_with_double_or_trailing_underscores -->
+
+### Codex project MCP declarations
+Tests: [test_codex_project_mcp.py](../tests/see_what_plugins_and_mcp_servers_add/test_codex_project_mcp.py)
+
+- In Markdown setup and JSON, I can distinguish same-named user and project MCP declarations by source and see when project trust matters. <!-- test_codex_project_mcp.py::test_discovery_lists_same_named_declarations_by_folder_with_one_trust_condition -->
+- In a linked worktree I see the server declared at its own checkout root. <!-- test_codex_project_mcp.py::test_linked_worktree_stops_at_its_own_root -->
+- Outside Git, combined discovery shows the scanned folder's MCP declaration without including its parent's. <!-- test_codex_project_mcp.py::test_outside_git_only_the_scanned_folder_contributes_even_without_user_config -->
+- Selected files and an alias of Codex home do not introduce a separate project declaration. <!-- test_codex_project_mcp.py::test_selected_files_and_codex_home_alias_do_not_add_a_project_layer -->
 
 ### Packages and read-only settings for Codex MCP servers
 Tests: [test_codex_mcp_packages.py](../tests/see_what_plugins_and_mcp_servers_add/test_codex_mcp_packages.py)
@@ -3924,6 +3939,11 @@ Tests: [test_parent_settings.py](../tests/see_when_claude_code_skips_my_settings
 ## [share_without_exposing_secrets] My report withholds commands, addresses, tokens and environment values; names need checking before sharing.
 Issue: https://github.com/chalkbadger/stay-safe/issues/1
 Tests: [tests/share_without_exposing_secrets/](../tests/share_without_exposing_secrets/)
+
+### Private values in Codex project MCP declarations
+Tests: [test_codex_project_mcp.py](../tests/share_without_exposing_secrets/test_codex_project_mcp.py)
+
+- Project MCP commands, arguments, addresses and inline credentials stay withheld in Markdown, JSON, SARIF and saved HTML. <!-- test_codex_project_mcp.py::test_project_mcp_setup_withholds_commands_arguments_addresses_and_credentials -->
 
 ### Private skill commands
 Tests: [test_skill_command_privacy.py](../tests/share_without_exposing_secrets/test_skill_command_privacy.py)

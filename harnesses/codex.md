@@ -3,8 +3,11 @@
 The table gives upstream meanings for settings the Codex reader sees in a file
 snapshot. See [settings listed per file](../contracts/claims.md#codex-settings-listed-from-each-config-file) and [defaults when configuration is absent](../contracts/claims.md#codex-with-no-config-file-or-approval-left-unset). The interpretations do not
 establish a session's effective policy, live access, or whether an incident will occur. CLI overrides,
-selected profiles, trusted project layers, managed policies and runtime state are
-uninspected. Missing approval or sandbox selectors are gaps; their defaults are not
+selected profiles, project trust and precedence, managed policies and runtime state are
+uninspected. Discovery reads project configuration only for [MCP declarations](#project-mcp-declarations).
+Explicit file selections stay separate snapshots. The [scope text](../docs/report.md#full-scope)
+depends on whether the scan lists project declarations and checks system requirements.
+Missing approval or sandbox selectors are gaps; their defaults are not
 inferred. The [tool-approval] and [shell-environment-input] sources define the
 defaults below. The rules follow the selected file's policy,
 not uninspected runtime layers or actual tool annotations. An open tool catalog can
@@ -197,6 +200,12 @@ and [findings](../contracts/claims.md#command-environment-findings-for-selected-
 In [`goals.max_goal_token_budget`](https://github.com/openai/codex/blob/157d33b49848f1155997c27723e67b6671f7bbb8/codex-rs/config/src/config_toml.rs#L845-L850),
 Codex specifies a positive integer. Stay-safe reads TOML integers from 1 through 9,223,372,036,854,775,807
 for this setting. It gives the maximum token budget for a Goal and the default budget for new Goals. See [what the report can establish](../docs/report.md#full-scope).
+
+## Project MCP declarations
+
+The [project loader][project-layer] distinguishes Codex home and gates project configuration on folder trust.
+Stay Safe lists `mcp_servers` declarations in `.codex/config.toml` from the scanned folder through the nearest Git root, or just the scanned folder outside Git.
+It does not resolve custom root markers, trust, layer precedence or runtime state.
 
 ## MCP package findings
 
