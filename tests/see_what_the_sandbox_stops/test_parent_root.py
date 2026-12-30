@@ -55,3 +55,12 @@ class ParentRootTests(ConfigCase, ReportRuns):
         for mode in ('sandbox_mode="read-only"\n', MODE + 'profile="unknown"\n', 'default_permissions=":workspace"\n'):
             paths = [self.settings(self.parent, mode=mode), self.config(MODE, "second.toml")]
             self.assertNotIn(NOTE, render(inspect(paths, workspace=str(self.workspace))))
+
+    # Why: #1009
+    def test_known_parent_keeps_the_gap_for_an_independent_unresolved_home_root(self):
+        with patch.dict(os.environ, {"HOME": "relative-home"}):
+            report = inspect([self.settings("~/unknown", self.parent)], workspace=self.workspace)
+            gaps = report["inspection_gaps"]
+            self.assertEqual(sum(NOTE in gap for gap in gaps), 1)
+            self.assertTrue(any("HOME is missing or is not absolute" in gap for gap in gaps))
+            self.assertNotIn("private-parent", render(report))
