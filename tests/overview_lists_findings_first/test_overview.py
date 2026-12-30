@@ -156,17 +156,23 @@ class OverviewTests(OverviewCase):
                 ])
                 self.assertNotIn("private-", run.stdout)
 
-    # Why: #163
+    # Why: #163, #1704
     def test_claude_finding_groups_keep_numbered_lists_in_markdown_and_html(self):
         path = self.config(json.dumps({"permissions": {"defaultMode": "default",
-                                                      "allow": ["Bash", "Bash(git status)", "WebFetch"]}}))
+                                                      "allow": ["Bash(make *)", "Bash(git status)", "WebFetch(domain:example.invalid)"]}}))
         checkout = copy_checkout(self.root / "checkout")
         run = run_checkout(checkout, "--agent", "claude", "--config", str(path), "--format", "markdown",
                            "--save", cwd=checkout)
         self.assertEqual(run.returncode, 0)
-        self.assertRegex(run.stdout, r"(?m)^2\. .*\n\n\*\*Network access\*\*\n\n3\. ")
+        self.assertRegex(run.stdout, r"(?m)^1\. \[2 saved approvals\..*\]\(#claude-code-finding-1\)\n\n"
+                         r"\*\*Network access\*\*\n\n2\. \[Fetch matching addresses under rule 3\]\(#claude-code-finding-2\)")
         page = (checkout / REPORT).read_text()
-        self.assertEqual(re.findall(r'<ol start="(\d+)">', page), ["1", "3"])
+        self.assertEqual(re.findall(r'<ol start="(\d+)">', page), ["1", "2"])
+        group = page.split('id="claude-code-finding-1"')[1].split('id="claude-code-finding-2"')[0]
+        self.assertIn("settings-1:permissions.allow.1", group)
+        self.assertIn("settings-1:permissions.allow.2", group)
+        self.assertNotIn("settings-1:permissions.allow.3", group)
+        self.assertIn("settings-1:permissions.allow.3", page.split('id="claude-code-finding-2"')[1])
 
     def test_every_finding_appears_once_in_policy_order_with_matching_details(self):
         report = self.report(EVERY_GROUP, CHANNELS, CHANNELS, rules=APPROVALS)
@@ -261,7 +267,7 @@ class OverviewTests(OverviewCase):
         expected = {
             "Codex": {"Unrestricted file access": (SANDBOX_OFF, "config-1:sandbox_mode"),
                       "Skip permission prompts": (MOST_COMMANDS, "config-1:approval_policy")},
-            "Claude Code": {"Any Bash command under allow rule 1": ("Any Bash command can run without asking when allow rule 1 applies.",
+            "Claude Code": {"A web page could get Claude to share your project files.": ("A web page could get Claude to share your project files.",
                                               "settings-1:permissions.allow.1")},
         }
         for agent, settings in expected.items():
@@ -306,6 +312,19 @@ class OverviewTests(OverviewCase):
                         self.assertIn(heading, text)
                         self.assertIn(f"{count_phrase} {topic}.", text)
 
+    # Why: #1547
+    def test_codex_opening_counts_launches_as_findings_and_limits_the_file_list(self):
+        self.require_no_system_folder()
+        home = agent_home(self.root, codex=QUIET)
+        (self.root / "Makefile").write_text("check:\n\tcodex --yolo\n", encoding="utf-8")
+        result = run_home(home, "--agent", "codex", "--format", "markdown", cwd=self.root)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Line 2 of `Makefile`", result.stdout)
+        self.assertIn("stay-safe found 2 findings.", result.stdout)
+        self.assertIn("stay-safe read one file: your Codex settings (`~/.codex/config.toml`).", result.stdout)
+        self.assertNotIn("This report describes what that file says", result.stdout)
+        self.assertIn("without running any tests in Codex", result.stdout)
+
     def test_representative_introduction_explains_results_and_limits(self):
         self.require_no_system_folder()
         home = self.root / "home"
@@ -324,7 +343,7 @@ class OverviewTests(OverviewCase):
         self.assertEqual([counts, *intro[:5]], [
             "4 findings, 2 things not checked.",
             "stay-safe read two files: your Codex settings (`~/.codex/config.toml`) and your saved approvals "
-            "(`~/.codex/rules/default.rules`). This report describes what those files say, without running any tests "
+            "(`~/.codex/rules/default.rules`). It checked them without running any tests "
             "in Codex.",
             "`~/.codex/config.toml` has 8 top-level settings: stay-safe interpreted 6, lists 1 under Not checked "
             "and doesn't recognize 1.",

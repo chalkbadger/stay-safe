@@ -8,7 +8,7 @@ and get a confirmation prompt before removing a Git worktree with Bash.
 Use Claude Code 2.1.295 or later. Install the scanner first, with Python 3.9 or later:
 
 ```sh
-pipx install stay-safe==0.3.8
+pipx install stay-safe==0.3.10
 ```
 
 Then add the chalkbadger marketplace and install the plugin:
@@ -66,6 +66,36 @@ In an
 unattended `claude -p` run with nobody to answer permission prompts, Claude Code
 denies the call and provides the reason in the tool result.
 [Claude Code hook and permission behavior](https://code.claude.com/docs/en/hooks.md#pretooluse-decision-control)
+
+## Block a warned server
+
+When a warning applies, use `/stay-safe:block` for instructions. Run
+`stay-safe-block` in a **separate private terminal** in the same project with
+the same `CLAUDE_CONFIG_DIR`. The command comes with the scanner. It checks
+the signed data again. Use `stay-safe-block --offline` to check the bundled
+snapshot instead.
+
+The preview can contain sensitive arguments. Keep it out of chat. Type
+`yes` for each entry you want to add to `deniedMcpServers` in your user
+`settings.json`. Press Enter to skip. A block applies across projects starting
+next session. It leaves running servers alone and cannot undo code that ran.
+Changing an argument or the command bypasses the block.
+
+Keep the undo instructions in your private terminal. If the list already
+existed, remove the displayed object and its separating comma, if present.
+If the command created the list, remove the whole setting and its separating
+comma unless you have added other entries since. Remove a newly created file
+only if it still contains just this change. Keep later edits.
+
+On POSIX, the replacement file is private to protect arguments copied from
+another file. If permissions change, the preview shows the old and new modes.
+After removing the entry, use the printed `chmod` command to restore the old
+mode if the remaining settings are safe to share with the previous readers.
+
+The plugin needs an unambiguous literal command and a matching open package
+warning. It cannot infer what version runs behind a URL. A block leaves the
+package installed, so the scanner can still report it. Follow the warning's
+remediation steps before re-enabling it.
 
 ## Remove
 

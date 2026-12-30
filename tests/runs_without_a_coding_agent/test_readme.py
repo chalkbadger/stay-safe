@@ -11,6 +11,7 @@ import venv
 import zipfile
 from shutil import copyfile
 
+from tests.paste_support import paste_settings
 from tests.support import closing_line, ROOT, finding_items, hang_guard
 
 SAMPLE = ROOT / "tests" / "runs_without_a_coding_agent" / "sample.toml"
@@ -236,6 +237,20 @@ class ReadmeTests(unittest.TestCase):
         self.assertIn("To also limit reads of credential files", what)
         self.assertTrue(change.startswith("*Change it:* if you also want to restrict credential reads,"))
         self.assertTrue(check.startswith("*Check:* If you switched to a profile to restrict credential reads,"))
+        self.assertMultiLineEqual(
+            FOOTER_REVISION.sub("Made by stay-safe", COMMIT_LINK.sub("<commit>/", saved)),
+            FOOTER_REVISION.sub("Made by stay-safe", COMMIT_LINK.sub("<commit>/", run.stdout)),
+        )
+
+    # Why: #1749
+    def test_claude_example_matches_the_scan_with_sharing_warning_and_push_prompts(self):
+        run = subprocess.run([sys.executable, "-B", "-m", "stay_safe", "--agent", "claude", "--config",
+                              str(SAMPLE.with_name("settings.json")), "--format", "markdown"],
+                             cwd=ROOT, env={}, text=True, capture_output=True, timeout=hang_guard())
+        self.assertEqual((run.returncode, run.stderr), (0, ""))
+        saved = (ROOT / "docs" / "example-claude-report.md").read_text(encoding="utf-8")
+        self.assertIn("**A hijacked agent could reach other people through your account.**", saved)
+        self.assertIn("Bash(git push *)", paste_settings(saved)["permissions"]["ask"])
         self.assertMultiLineEqual(
             FOOTER_REVISION.sub("Made by stay-safe", COMMIT_LINK.sub("<commit>/", saved)),
             FOOTER_REVISION.sub("Made by stay-safe", COMMIT_LINK.sub("<commit>/", run.stdout)),

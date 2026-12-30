@@ -1,5 +1,7 @@
 import importlib.util
 import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -34,6 +36,26 @@ class VersionPinTests(unittest.TestCase):
                 changed = (copy / name).read_text(encoding="utf-8")
                 self.assertEqual(changed.replace("9.8.7", current), text, name)
                 self.assertEqual(changed.count("9.8.7"), set_version.EXPECTED[name], name)
+
+    # Why: #1749
+    def test_check_and_set_target_the_editable_stay_safe_lock_pin(self):
+        with tempfile.TemporaryDirectory() as folder:
+            copy = Path(folder)
+            for name in (*set_version.FILES, "scripts/set_version.py"):
+                (copy / name).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ROOT / name, copy / name)
+            lock = copy / "uv.lock"
+            other = '[[package]]\nname = "other"\nversion = "0.0.1"\nsource = { editable = "other" }\n'
+            package = '[[package]]\nname = "stay-safe"\nversion = "0.0.1"\nsource = { editable = "." }\n'
+            lock.write_text(other + package, encoding="utf-8")
+            current = self.project_version()
+            command = [sys.executable, "scripts/set_version.py", current]
+            check = subprocess.run([*command, "--check"], cwd=copy, capture_output=True, text=True, timeout=10)
+            self.assertEqual(check.returncode, 1)
+            self.assertEqual(check.stderr.strip(), f"uv.lock:7: 0.0.1, expected {current}")
+            self.assertEqual(lock.read_text(encoding="utf-8"), other + package)
+            subprocess.run(command, cwd=copy, check=True, timeout=10)
+            self.assertEqual(lock.read_text(encoding="utf-8"), other + package.replace("0.0.1", current))
 
     def test_a_stale_pin_is_reported_with_its_file_and_line(self):
         with tempfile.TemporaryDirectory() as folder:

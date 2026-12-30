@@ -26,10 +26,11 @@ def fixture(windows):
         claude.append({"source": "Claude Code launcher version", "status": "skipped",
                        "reason": "Could not identify a native launcher version."})
     setting = ("In WSL2, set" if windows else "Set") + " `sandbox.enabled`"
+    step = ("In WSL2, use" if windows else "Use") + " the sandbox settings below in `~/.claude/settings.json`"
     explanation = "The sandbox applies these rules to the files commands open."
     if windows:
         explanation += " " + WINDOWS_SANDBOX
-    markdown = (f"## What to change\n\n1. First\n2. {setting}. Covers [finding 2](#claude-code-finding-2).\n"
+    markdown = (f"## What to change\n\n1. First\n2. {step}. Covers [finding 2](#claude-code-finding-2).\n"
                 f"\n## Claude Code findings\n\n### Claude Code finding 2\n\n{explanation}\n\n"
                 f"*What to do:* {DETAIL}\n\n### Claude Code finding 3\n\nOther text\n")
     report = {"scope": [], "sources": claude, "risks": [
@@ -73,7 +74,7 @@ class FixtureParityTests(unittest.TestCase):
             ("missing", markdown.replace(" (Windows: WSL2 only)", "")),
             ("changed", markdown.replace("WSL2 only", "WSL1 only")),
             ("misplaced", markdown.replace(line, "") + line + "\n"),
-            ("overview", markdown.replace("In WSL2, set", "Set")),
+            ("overview", markdown.replace("In WSL2, use", "Use")),
             ("advice", markdown.replace(DETAIL, "private-canary")),
             ("unrelated", markdown + "private-canary"),
         ):

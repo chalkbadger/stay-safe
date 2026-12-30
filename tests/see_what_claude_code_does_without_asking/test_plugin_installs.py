@@ -51,7 +51,8 @@ class PluginInstalls(ConfigCase):
                     self.assertIn(ENTRY, detail)
                     self.assertEqual(shown.count(BASH_NOTE), 1)
                     change, = [line for line in opening.splitlines() if BASH_NOTE in line]
-                    self.assertIn(ASK, change)
+                    self.assertIn("the ask rules below", change)
+                    self.assertEqual(opening.count(ASK), 1)
                     if output == "markdown":
                         overview = section(opening, "What Claude can do without asking you")
                         self.assertIn(f"[Install plugins](#claude-code-finding-{number})", overview)

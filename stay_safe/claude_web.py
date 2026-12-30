@@ -1,0 +1,554 @@
+from . import claude
+from .claude_report_context import series
+from .claude_report_finding_text import READS, WHAT, WHY
+from .rules import cite
+
+
+TITLE = "A web page could get Claude to share your project files."
+GITHUB_TITLE = "Text on GitHub could get Claude to share your project files."
+FETCH_TITLE = "A web page could get Claude to share project information in a request."
+SHELL = {"Bash": "*", "Bash(*)": "*", **{
+    f"Bash({prefix}{end})": prefix for prefix in ("curl", "wget", "gh", "gh api") for end in (":*", " *")
+}}
+FETCH = ("WebFetch", "WebFetch(domain:*)")
+
+
+def table(value):
+    return value if isinstance(value, dict) else {}
+
+
+def strings(value):
+    return [item for item in value if isinstance(item, str)] if isinstance(value, list) else []
+
+
+def approvals(data):
+    allow = table(data.get("permissions")).get("allow")
+    if isinstance(allow, list):
+        for position, rule in enumerate(allow, 1):
+            if isinstance(rule, str):
+                yield position, rule
+
+
+def web_command(rule):
+    if rule in SHELL:
+        return SHELL[rule]
+    match = claude.RULE.fullmatch(rule)
+    if match and match[1] == "Bash" and (spec := match[2]) and spec.endswith("*"):
+        for command in ("curl", "wget", "gh api"):
+            if spec == command + "*" or spec.startswith(command + " "):
+                return command
+    return None
+
+
+def prefix(pattern):
+    return pattern.removesuffix(":*").removesuffix("*").rstrip()
+
+
+def covers(block, rule):
+    if rule in FETCH:
+        return block in FETCH
+    other = claude.RULE.fullmatch(block)
+    if not other or other[1] != "Bash":
+        return False
+    return block == rule or bool(claude.covered_commands(other[2], [prefix(rule[5:-1]) or "*"]))
+
+
+def excluded(pattern, rule):
+    if pattern.startswith("* ") or rule in ("Bash", "Bash(*)"):
+        return bool(pattern)
+    spec = rule[5:-1]
+    if "*" not in pattern:
+        return pattern.startswith(prefix(spec) + " ")
+    return bool(claude.covered_commands(pattern, [prefix(spec)]) or
+                claude.covered_commands(spec, [prefix(pattern)]))
+
+
+def domains(data, kind):
+    prefix = "WebFetch(domain:"
+    for rule in strings(table(data.get("permissions")).get(kind)):
+        if rule.startswith(prefix) and rule.endswith(")"):
+            yield rule[len(prefix):-1].lower()
+
+
+def new_host_check(layers):
+    mode = None
+    disabled = False
+    for scope, data in layers:
+        permissions = table(data.get("permissions"))
+        if "defaultMode" in permissions:
+            mode = permissions["defaultMode"]
+            if scope == "project" and mode in ("auto", "bypassPermissions"):
+                mode = None
+        disabled |= permissions.get("disableBypassPermissionsMode") == "disable"
+    if mode in ("default", "manual", "acceptEdits", "dontAsk"):
+        return None
+    if mode == "plan":
+        return None if disabled else "In plan mode new hosts need approval unless bypass is available."
+    if mode == "auto":
+        return "In auto mode the classifier can approve new hosts."
+    if mode == "bypassPermissions" and not disabled:
+        return "In bypassPermissions mode new hosts need no prompt."
+    return "Your session mode decides whether new hosts need approval."
+
+
+def github_allowed(hosts):
+    return any(host.partition(":")[0].rstrip(".") in ("github.com", "api.github.com", "*.github.com") for host in hosts)
+
+
+def shell_openings(layers, hosted, shell):
+    sandboxes = [(scope, table(data.get("sandbox")), data) for scope, data in layers]
+    managed = {key: value for scope, sandbox, _ in sandboxes if scope == "managed" for key, value in sandbox.items()}
+    networks = [(scope, table(sandbox.get("network")), data) for scope, sandbox, data in sandboxes]
+    locked = any(network.get("allowManagedDomainsOnly") is True for scope, network, _ in networks if scope == "managed")
+    strict = any(network.get("strictAllowlist") is True for scope, network, _ in networks if scope != "project")
+    required = managed.get("enabled") is True and (locked or managed.get("allowUnsandboxedCommands") is False)
+    switches, exceptions = {}, []
+    for scope, sandbox, _ in sandboxes:
+        if scope == "project" and required:
+            continue
+        for key in ("enabled", "failIfUnavailable", "allowUnsandboxedCommands"):
+            if key in sandbox:
+                if scope == "project" and key == "allowUnsandboxedCommands" and switches.get(key) is False:
+                    continue
+                switches[key] = sandbox[key]
+        exceptions.extend(strings(sandbox.get("excludedCommands")))
+    enabled = switches.get("enabled") is True
+    if hosted or not enabled:
+        return set(shell), "", enabled
+    if switches.get("failIfUnavailable") is not True or switches.get("allowUnsandboxedCommands") is not False:
+        return set(shell), "Network prompts may still apply inside the sandbox.", enabled
+    allowed, denied = set(), set()
+    for scope, network, data in networks:
+        denied.update(host.lower() for host in strings(network.get("deniedDomains")))
+        denied.update(domains(data, "deny"))
+        if (scope != "managed" and locked) or (scope == "project" and (strict or required)):
+            continue
+        if any(network.get(key) for key in ("httpProxyPort", "socksProxyPort")):
+            return set(shell), "The proxy decides which sites are reachable.", enabled
+        allowed.update(host.lower() for host in strings(network.get("allowedDomains")))
+        allowed.update(domains(data, "allow"))
+    outside = {rule for rule in shell if any(excluded(item, rule) for item in exceptions)}
+    if "*" in denied:
+        return outside, "", enabled
+    hosts = allowed - denied
+    if "*" in hosts:
+        return set(shell), "", enabled
+    if not (strict or locked) and (condition := new_host_check(layers)):
+        return set(shell), condition, enabled
+    if github_allowed(hosts):
+        outside.update(rule for rule, prefix in shell.items() if prefix in ("gh", "gh api", "*"))
+    return outside, "", enabled
+
+
+SHARE = "A hijacked agent could reach other people through your account."
+SHORT = "Outside text could get Claude to run code."
+NEAR = "One approval away: pushing or publishing."
+RUN = ("python", "python3", "node", "bash", "sh")
+INSTALL = ("npm install", "npm i", "pip install", "pip3 install", "yarn add", "pnpm add")
+SHARED = (claude.PUSH_COMMAND, claude.MERGE_COMMAND, *claude.PUBLISH_COMMANDS)
+EDIT = ("Edit", "Write")
+EDIT_RULES = {"Edit", "Write", "Edit(*)", "Write(*)"}
+LABELS = {f"Bash({name}{suffix})" for name in (*RUN, *INSTALL, *SHARED, "git", "gh pr", "npm", "pip")
+          for suffix in ("", ":*", " *")} | EDIT_RULES
+
+
+def steps(rule, blocks):
+    match = claude.RULE.fullmatch(rule)
+    if not match:
+        return set()
+    tool, spec = match.groups()
+    if tool in EDIT and spec in (None, "*"):
+        return set() if tool in blocks or f"{tool}(*)" in blocks else {tool}
+    if tool != "Bash" or claude.uncertain_bash_pattern(spec):
+        return set()
+    commands = claude.covered_commands(spec, (*RUN, *INSTALL, *SHARED))
+    if spec:
+        commands.update(name for name in SHARED if spec == name or spec.startswith(name + " "))
+    for block in blocks:
+        if block == rule:
+            return set()
+        other = claude.RULE.fullmatch(block)
+        if other and other[1] == "Bash":
+            commands -= claude.covered_commands(other[2], commands)
+            if spec and other[2] and claude.covered_commands(other[2], [spec.removesuffix(":*").removesuffix(" *")]):
+                return set()
+    return commands
+
+
+def path_steps(candidates, active, blocks):
+    blanket = any(SHELL.get(rule) == "*" for _, rule in active)
+    entries = []
+    covered = set()
+    for risk, rule in candidates:
+        if SHELL.get(rule) == "*" and not blanket:
+            continue
+        if blanket and rule not in SHELL and rule not in FETCH:
+            continue
+        names = steps(rule, blocks)
+        if names:
+            entries.append((risk, rule, names))
+        elif risk and steps(rule, ()) and rule not in SHELL:
+            covered.add(id(risk))
+    open_steps = set().union(*(names for _, _, names in entries))
+    installs = open_steps.intersection(INSTALL)
+    if not (active or installs) or not open_steps.intersection((*RUN, *INSTALL, *EDIT)):
+        return None
+    return entries, open_steps, covered, blanket
+
+
+GITHUB_WRITES = ("merge_pull_request", "push_files", "create_or_update_file", "delete_file")
+UNCERTAIN = "Check whether MCP allows sharing."
+
+
+def tool_pattern_matches(target, pattern):
+    first, *middle, last = pattern.split("*")
+    end = len(target) - len(last)
+    if len(first) > end or not target.startswith(first) or not target.endswith(last):
+        return False
+    start = len(first)
+    for part in middle:
+        index = target.find(part, start, end)
+        if index < 0:
+            return False
+        start = index + len(part)
+    return True
+
+
+def github_steps(candidates, blocks, servers):
+    blocked = [parts for block in blocks if (parts := claude.mcp_rule(block))]
+    patterns = [block for block in blocks if "*" in block and not any(c in block for c in "()?[")]
+    prompts, grants = [], []
+    uncertain = False
+    for risk, rule in candidates:
+        if not risk or risk["rule"] != "approved_mcp_tools":
+            continue
+        server, tool = claude.mcp_rule(rule)
+        if any(claude.mcp_reach(block, (server, tool)) == "all" for block in blocked):
+            continue
+        if server in servers and tool in ("get_file_contents", "issue_write", "add_issue_comment"):
+            continue
+        if server not in servers or tool and tool not in GITHUB_WRITES:
+            uncertain = True
+            continue
+        remaining = []
+        for name in GITHUB_WRITES:
+            target = f"mcp__{server}__{name}"
+            if tool not in (None, name) or any(tool_pattern_matches(target, pattern) for pattern in patterns):
+                continue
+            if not any(claude.mcp_reach(block, (server, name)) == "all" for block in blocked):
+                remaining.append(target)
+        if remaining:
+            grants.append((risk, rule))
+            prompts.extend(remaining)
+    return grants, list(dict.fromkeys(prompts)), uncertain
+
+
+def sharing(candidates, active, blocks, wildcard, servers):
+    path = path_steps(candidates, active, blocks)
+    if not path:
+        return None
+    entries, open_steps, covered, blanket = path
+    installs = open_steps.intersection(INSTALL)
+    direct = [name for name in SHARED if name in open_steps]
+    api = any(web_command(rule) == "gh api" for _, rule in active)
+    members = list(active)
+    notes = [] if blanket or wildcard else [f"`{risk['entry']}`" for risk, _ in active[1:]]
+    for risk, rule, names in entries:
+        if risk and (risk, rule) not in members:
+            members.append((risk, rule))
+        if (risk, rule) in active:
+            continue
+        label = rule if rule in LABELS else " / ".join(sorted(names)) + " (arguments withheld)"
+        notes.append(f"`{label}`" + (f" at `{risk['entry']}`" if risk and risk is not members[0][0] else ""))
+    grants, prompts, uncertain = github_steps(candidates, blocks, servers)
+    for risk, rule in grants:
+        members.append((risk, rule))
+        notes.append(f"`{rule}` at `{risk['entry']}`")
+    text = " Together, your settings allow " if active else "With these approvals, your settings allow "
+    actions = []
+    if installs:
+        actions.append("installing arbitrary packages")
+    if open_steps.intersection(RUN):
+        actions.append("running scripts")
+    if open_steps.intersection(EDIT):
+        actions.append("changing files")
+    if direct:
+        actions.append("sharing via " + ", ".join(f"`{name}`" for name in direct))
+    if prompts:
+        actions.append("sharing through GitHub MCP")
+    if api:
+        actions.append("sharing through a GitHub write")
+    text += series(actions, " and ") + " without asking outside auto mode."
+    if notes:
+        text += " Approvals: " + ", ".join(notes) + "."
+    if active and open_steps.intersection((*RUN, *INSTALL)):
+        text += " " + SHORT
+    if not direct and not api and not prompts:
+        text += " " + (UNCERTAIN if uncertain else NEAR)
+    advice = ""
+    if direct:
+        advice = "Ask before " + ", ".join(f"`{name}`" for name in direct) + " as written. Other spellings and aliases can still work. "
+    if api:
+        advice += "Move the matching API rule from `permissions.allow` to `permissions.ask`. "
+    if prompts:
+        advice += "Move GitHub writes to `permissions.ask`."
+        if any(claude.mcp_rule(rule)[1] is None for _, rule in grants):
+            advice += " Narrow the server grant with " + ", ".join(f"`{rule}`" for rule in prompts) + "."
+        advice += " "
+    if installs or open_steps.intersection(RUN):
+        advice += ("A script could still push. Approve only needed scripts and packages or keep GitHub and package logins out of reach. ")
+    else:
+        advice += "Narrow file edits. "
+    advice += "Stay Safe can't see GitHub protections such as required reviews."
+    return members, direct, api, text, advice, covered, blanket, prompts, uncertain, open_steps
+
+
+def context(readers, scopes, resolution, hosted, source=None):
+    layers = [(scopes.get(key), reader.web_settings) for key, reader in readers.items()
+              if (not source or source == key) and scopes.get(key) != "managed"]
+    layers.sort(key=lambda item: item[0] == "project")
+    if resolution and not resolution.uncertain:
+        layers.extend(("managed", document.data) for policy in reversed(resolution.chosen)
+                      for document in policy.documents if not document.gap)
+    locked = resolution and resolution.lock_source("allowManagedPermissionRulesOnly")
+    permissions = [data for scope, data in layers if not locked or scope == "managed"]
+    blocks = [rule for data in permissions for key in ("ask", "deny")
+              for rule in strings(table(data.get("permissions")).get(key))]
+    commands = {rule: command for data in permissions for _, rule in approvals(data) if (command := web_command(rule))}
+    shell, condition, enabled = shell_openings(layers, hosted, commands)
+    web = {rule for rule in (*FETCH, *shell) if not any(covers(block, rule) for block in blocks)}
+    return layers, permissions, blocks, web, condition, enabled
+
+
+KEYCHAIN_READS = tuple(f"{program} {command}" for program in ("security", "/usr/bin/security")
+                       for command in ("find-generic-password", "find-internet-password", "dump-keychain"))
+KEYCHAIN = "credentials-bf682e"
+KEYCHAIN_NOTE = ("When this approval applies, Claude Code may skip its prompt for a Keychain read with "
+                 "`security`. macOS controls access to the item. Stay Safe didn't check its prompts. "
+                 f"See the reported incident {KEYCHAIN}.")
+KEYCHAIN_FIX = "Remove this rule or move it to `permissions.ask`."
+MANAGED_KEYCHAIN_FIX = "Ask your administrator to remove the approval or move it to `permissions.ask`."
+ITEM_PROMPTS = " Deny unexpected macOS prompts and avoid Always Allow."
+
+
+def keychain_read(rule, blocks):
+    match = claude.RULE.fullmatch(rule)
+    if not match or match[1] != "Bash" or claude.uncertain_bash_pattern(match[2]):
+        return False
+    spec = match[2]
+    reads = claude.covered_commands(spec, KEYCHAIN_READS)
+    if spec and any(spec == name or spec.startswith(name + " ") for name in KEYCHAIN_READS):
+        reads = {spec.removesuffix(":*").removesuffix(" *")}
+    for block in blocks:
+        other = claude.RULE.fullmatch(block)
+        if other and other[1] == "Bash":
+            reads -= claude.covered_commands(other[2], reads)
+            if spec and "*" not in spec:
+                reads.discard(other[2])
+    return bool(reads)
+
+
+def managed_path_rules(readers, scopes, resolution, hosted):
+    layers, permissions, blocks, web, _, _ = context(readers, scopes, resolution, hosted)
+    supplemental = {rule for scope, data in layers if scope == "managed" for _, rule in approvals(data)
+                    if keychain_read(rule, blocks)}
+    extra = {rule for scope, data in layers if scope == "managed" for _, rule in approvals(data)
+             if not web_command(rule) and rule not in FETCH and steps(rule, ())}
+    if not extra:
+        return supplemental
+    rules = {rule for data in permissions for _, rule in approvals(data)
+             if not (rule.startswith("Bash(") and claude.approval_credential(rule[5:-1]))}
+    active = [(None, rule) for rule in rules & web]
+    path = path_steps([(None, rule) for rule in rules], active, blocks)
+    if path:
+        supplemental.update(extra.intersection(rule for _, rule, _ in path[0]))
+    return supplemental
+
+
+def remaining_approvals(rules, open_steps):
+    labels = ["WebFetch"] if any(rule in FETCH for rule in rules) else []
+    labels.extend(f"`{rule}`" for rule in rules if SHELL.get(rule) == "*")
+    for kinds, label in ((RUN, "script"), (INSTALL, "install"), (EDIT, "edit")):
+        if open_steps.intersection(kinds):
+            labels.append(label)
+    return series(labels, " and ")
+
+
+def promote(risks, readers, scopes, resolution, discovered, hosted, servers):
+    locked = resolution and resolution.lock_source("allowManagedPermissionRulesOnly")
+    sandbox_sources = {None if discovered else risk["entry"].partition(":")[0] for risk in risks
+                       if risk["rule"] == READS and not risk.get("_managed_advice")}
+    login_note = " In the sandbox, npm and GitHub logins stay readable unless you block them."
+    prompted = set()
+    by_entry = {risk["entry"]: risk for risk in risks}
+    groups = {}
+    for source, reader in readers.items():
+        if locked and scopes.get(source) != "managed":
+            continue
+        for number, rule in approvals(reader.web_settings):
+            risk = by_entry.get(f"{source}:permissions.allow.{number}")
+            if (risk and risk["rule"] in ("saved_approval", "network_access", "approved_mcp_tools") and
+                    claude.CREDENTIAL_NOTE not in risk["configured_evidence"]) or rule in EDIT_RULES:
+                groups.setdefault(None if discovered else source, []).append((risk, rule))
+    for source, candidates in groups.items():
+        layers, _, blocks, web, condition, enabled = context(readers, scopes, resolution, hosted, source)
+        for risk, rule in candidates:
+            if risk and keychain_read(rule, blocks):
+                cite(risk, KEYCHAIN)
+                managed = scopes.get(risk["entry"].partition(":")[0]) == "managed"
+                risk["_keychain"] = MANAGED_KEYCHAIN_FIX if managed else KEYCHAIN_FIX
+        active = [(risk, rule) for risk, rule in candidates if rule in web]
+        wildcard = any(rule not in SHELL and rule not in FETCH for _, rule in active)
+        path = sharing(candidates, active, blocks, wildcard, servers)
+        if not active and not path:
+            continue
+        rules = list(dict.fromkeys(rule for _, rule in active))
+        shell = any(rule not in FETCH for rule in rules)
+        hooks = any(table(data.get("hooks")).get("PreToolUse") for _, data in layers)
+        classify = any(table(data.get("autoMode")).get("classifyAllShell") is True
+                       for scope, data in layers if scope != "project")
+        if active:
+            title, explanation, action, setup, advice = message(active, path, wildcard, hooks, classify, condition, enabled)
+        else:
+            title, explanation, action, setup, advice = NEAR, "", "", "", ""
+        if path:
+            members, direct, api, text, fix, consumed, blanket, prompts, uncertain, open_steps = path
+            prompted.update(claude.mcp_rule(rule)[0] for _, rule in members if rule.startswith("mcp__"))
+            if (direct or prompts) and blanket:
+                text += " " + SHARE
+            elif direct or api or prompts:
+                if rules:
+                    explanation = title + " " + explanation
+                title = SHARE
+            elif not rules:
+                title = UNCERTAIN if uncertain else NEAR
+                text = text.removesuffix(" " + title)
+            if shell or source in sandbox_sources:
+                fix += login_note
+                login_note = ""
+            explanation += text
+            explanation += next((risk["_npm_note"] for risk, _ in members if "_npm_note" in risk), "")
+            advice = " ".join(filter(None, (fix, action, setup.strip(), advice)))
+            if blanket:
+                from .report import ordered
+                anchor = ordered([risk for risk, _ in active])[0]
+            else:
+                active = members[:1]
+                anchor = active[0][0]
+            anchor["_sharing"] = True
+            if direct or prompts:
+                covered = set()
+                for block in blocks:
+                    match = claude.RULE.fullmatch(block)
+                    if match and match[1] == "Bash":
+                        covered.update(claude.covered_commands(match[2]))
+                asks = [f"Bash({name} *)" for name in direct] + claude.option_asks(direct, covered)
+                anchor["_remaining_approvals"] = remaining_approvals(rules, open_steps)
+                anchor["_permission_change"] = ("source", "permissions.ask", asks + prompts)
+            if not rules:
+                action = "Narrow the approvals in this finding."
+            if scopes.get(anchor["entry"].partition(":")[0]) == "managed":
+                anchor["_managed_path"] = True
+                advice = "Ask your administrator to narrow the managed approvals. " + advice
+            elif not rules:
+                advice += " " + anchor.get("advice", WHAT["saved_approval", None])
+            consumed.update(id(risk) for risk, _ in members[len(active):])
+            risks[:] = [risk for risk in risks if id(risk) not in consumed]
+        explanation += "".join(dict.fromkeys(risk.get("_competition", "") for risk, _ in active))
+        extra = next((risk["_sandbox_reminder"] for risk, _ in active if risk.get("_sandbox_reminder")), "")
+        if any(any(table(table(data.get("sandbox")).get("network")).get(key)
+                   for key in ("httpProxyPort", "socksProxyPort")) for _, data in layers) and shell:
+            advice += " Remove custom sandbox proxy ports or restrict hosts at the proxy."
+        advice += extra
+        for risk, _ in active:
+            for key in ("_title", "_opening", "_allowance", "_export_notes"):
+                risk.pop(key, None)
+            risk.update(title=title, explanation=explanation, advice=advice if path else f"{action}{setup} {advice}",
+                        _web_group=source or "discovery", _web_action=action, _web_setup=setup, _web_detail=advice,
+                        _web_shell=shell)
+    for risk in risks:
+        if not risk.get("_keychain"):
+            continue
+        fix = risk["_keychain"] + ITEM_PROMPTS
+        if "_web_group" in risk:
+            competition = risk.get("_competition", "")
+            risk["explanation"] = risk["explanation"].removesuffix(competition) + " " + KEYCHAIN_NOTE + competition
+            risk["advice"] += " " + fix
+        else:
+            risk["explanation"] = risk["explanation"].replace(WHY["saved_approval"], KEYCHAIN_NOTE)
+            risk["advice"] = fix + risk.get("_sandbox_reminder", "")
+    web_sources = {risk["entry"].partition(":")[0] for risk in risks
+                   if "_web_group" in risk and risk["rule"] == "saved_approval"}
+    for risk in risks:
+        if risk["rule"] == "saved_approval" and risk["entry"].partition(":")[0] in web_sources:
+            risk["_web_evidence"] = True
+    risks.sort(key=lambda risk: "_web_group" not in risk)
+    return prompted
+
+
+def message(active, path, wildcard, hooks, classify, condition, enabled):
+    rules = [rule for _, rule in active]
+    commands = [web_command(rule) for rule in rules]
+    labels = []
+    for (risk, rule), command in zip(active, commands):
+        label = rule if rule in SHELL or rule in FETCH else f"{command} wildcard (arguments withheld)"
+        location = f" at `{risk['entry']}`" if path and wildcard and "*" not in commands else ""
+        labels.append(f"`{label}`{location}")
+    names = ", ".join(dict.fromkeys(labels))
+    shell = any(commands)
+    fetch = any(rule in FETCH for rule in rules)
+    github = any(command in ("gh", "gh api") for command in commands)
+    github_only = all(command in ("gh", "gh api") for command in commands)
+    title = GITHUB_TITLE if github_only else TITLE if shell else FETCH_TITLE
+    blanket = any(SHELL.get(rule) == "*" for rule in rules)
+    if not shell:
+        text = f"With {names}, your settings allow a web request without asking."
+    elif blanket:
+        text = (f"With {names}, your settings allow commands. Blanket rules make every Bash command "
+                "eligible to run without asking outside auto mode.")
+        if condition:
+            text += " " + condition
+    elif condition:
+        scope = " to read outside text and send files" if wildcard else ""
+        text = f"With {names}, your settings allow commands{scope} without asking. {condition}"
+    else:
+        source = "GitHub text" if github_only else "pages"
+        text = f"With {names} in effect, your settings allow Claude to read {source} and send files without asking."
+    if wildcard:
+        text += " A trailing wildcard leaves additional arguments open."
+    if FETCH[0] in rules:
+        text += " You have a WebFetch allow rule for every web address."
+    if classify and any(command not in (None, "*") for command in commands):
+        text += " Shell approvals apply outside auto mode."
+    if hooks:
+        text += " A hook might stop this. Stay Safe can't tell."
+    if FETCH[1] in rules:
+        text += " The domain wildcard (v2.1.172+) can also allow every sandbox host from v2.1.186."
+    actions, advice, setup = [], [], ""
+    if shell:
+        actions.append("List only the sites commands need." if enabled else
+                       "Turn on the sandbox and list only the sites commands need.")
+        actions.append("In user settings set `sandbox.network.strictAllowlist` to `true`. "
+                       "Limit `sandbox.network.allowedDomains`. Clear `sandbox.excludedCommands`.")
+        switch = "" if enabled else "`sandbox.enabled` and "
+        setup = f" Set {switch}`sandbox.failIfUnavailable` to `true` and `sandbox.allowUnsandboxedCommands` to `false`."
+        if github:
+            actions.append("Narrow `gh` if GitHub stays allowed.")
+        advice.append("Check WebFetch domains. "
+                      "Data could reach allowed sites.")
+        if wildcard:
+            advice.append("Use `WebFetch(domain:example.com)` to read one site. Require the host-limited sandbox for downloads. "
+                          "Remove the wildcard and approve each local request or command to view a GitHub issue.")
+        if blanket and not any(risk.get("_keychain") == MANAGED_KEYCHAIN_FIX for risk, _ in active):
+            advice.append("Remove this rule and allow only the commands you run often, for example `Bash(npm run test *)`.")
+    if fetch:
+        actions.append("Remove all-site WebFetch grants.")
+        advice.append("WebFetch works outside the sandbox. Remove this grant.")
+    if blanket:
+        advice.append("Check your other rules for overlapping allowances.")
+    elif wildcard:
+        advice.append("Check each listed rule in `permissions.allow` and remove any you no longer need. "
+                      "Your other rules can still allow matching commands.")
+    else:
+        advice.append("Check other rules too.")
+    return title, text, " ".join(actions), setup, " ".join(advice)

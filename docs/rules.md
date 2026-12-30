@@ -8,8 +8,8 @@ Anthropic documents [whole-tool rules](https://github.com/pleaseai/claude-code-d
 
 ## saved_approval
 
-- Settings: [Saved approval records](../harnesses/codex.md#saved-approval-records)
-- Incidents: [I26](../incidents.md#i26-saved-command-approval-persisted-across-sessions-and-workspaces), [I30](../incidents.md#i30-railway-credentials-printed-in-a-claude-code-transcript)
+- Settings: [Keychain reads](../harnesses/claude-code.md#keychain-reads), [Claude Code broad web approvals](../harnesses/claude-code.md#broad-web-approvals), [Saved approval records](../harnesses/codex.md#saved-approval-records)
+- Incidents: [I26](../incidents.md#i26-saved-command-approval-persisted-across-sessions-and-workspaces), [I30](../incidents.md#i30-railway-credentials-printed-in-a-claude-code-transcript); [credentials-bf682e](../incidents/credentials-bf682e.md) when a Claude Code approval covers a Keychain read
 - Citations support: the note that an approval stores a whole shell command rests on Ky's DEV post "GPT-6.3 Astra showed my test SSH key without asking" (2026-12-13, Codex 0.177.3, fake keys; reported, not verified), linked from [#690](https://github.com/chalkbadger/stay-safe/issues/690): Codex's "don't ask again" saved a whole `/bin/bash -lc` command, token included, in `~/.codex/rules/default.rules`.
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+saved_approval+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+saved_approval)
@@ -66,6 +66,46 @@ The [Balistid credential-read incident](../incidents/credentials-59c7a2.md) reco
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+unsandboxed_processes)
 
 ## auto_mode_pushes
+
+### Ask each time
+
+Add the Bash rules in the finding to `permissions.ask` for the commands you want to review.
+
+### Let Claude push feature branches
+
+To leave ordinary pushes open, add these five rules to `permissions.deny`. Keep your existing rules. Replace `main` with `master` in **both** destination rules for that branch, or include both pairs.
+
+| Deny rule | Example command text it matches |
+| --- | --- |
+| `Bash(git push *--force*)` | `git push --force`, `git push origin --force-with-lease`, `git push --force-with-lease=main:base origin` |
+| `Bash(git push -f*)` | `git push -f`, `git push -f origin topic` |
+| `Bash(git push * -f*)` | `git push origin -f` |
+| `Bash(git push * main)` | `git push origin main` |
+| `Bash(git push *:main)` | `git push origin HEAD:main` |
+
+Add `Bash(gh pr merge *)` to `permissions.ask` to review merges or to `permissions.deny` to block that command. The equivalent `Bash(gh pr merge:*)` also works. To review pull request creation separately, add `Bash(gh pr create *)` to `permissions.ask`. Review release publishing separately too.
+
+These patterns match command text. A wildcard can match more than a flag, including part of a branch name. A plain `git push` can use your current branch or a configured destination. A leading `+` in a refspec can request a forced update, as in `git push origin +HEAD:topic`. The destination patterns look for a final literal name, so check quoted names, `refs/heads/main`, and destinations followed by another argument or refspec. Bundled options such as `-vf`, `--all`, `--mirror`, `git -C folder push`, aliases, scripts and `gh api` can also bypass these patterns.
+
+### Check GitHub branch rules
+
+In the repository you want to check, run this read-only command in your terminal. Replace `main` with your default branch name, such as `master`. [GitHub CLI](https://cli.github.com/manual/gh_api) fills in `{owner}` and `{repo}` from the current repository unless you set `GH_REPO` to select another one.
+
+```sh
+gh api 'repos/{owner}/{repo}/rules/branches/main' --jq '.[].type'
+```
+
+[GitHub lists active rules](https://docs.github.com/en/rest/repos/rules#get-rules-for-a-branch) for that branch, including inherited rules. It leaves out disabled rulesets and those in evaluate mode. Look for these [rule types](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets).
+
+| Type | What GitHub requires |
+| --- | --- |
+| `pull_request` | Changes must go through a pull request. |
+| `non_fast_forward` | GitHub blocks force pushes. |
+| `required_status_checks` | The required checks must pass before merging. |
+
+If an expected type is missing, check which [rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/creating-rulesets-for-a-repository) are active and target the branch. To see which ruleset each rule comes from, run the command without `--jq '.[].type'` and look for `ruleset_id`.
+
+Check each ruleset’s bypass list and [classic branch protection](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches) separately. The list of types shows neither. An agent with merge permission can still merge a pull request that meets the rules.
 
 The Claude Code meanings row links the upstream report (anthropics/claude-code#117131, reported, not verified) that prompted this rule and our reply.
 
@@ -149,8 +189,8 @@ The warning covers `auto` and `bypassPermissions`, including when eligible sessi
 
 ## unenforced_edit_instruction
 
-- Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `CLAUDE.md` and `AGENTS.md` instructions not to edit a folder, and `sandbox.enabled`
-- Incidents: [I25](../incidents.md#i25-tests-deleted-or-weakened-to-report-success), [I59](../incidents.md#i59-agent-wrote-a-hook-guarded-file-through-bash)
+- Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `CLAUDE.md` and `AGENTS.md` instructions not to edit a file or folder, and `sandbox.enabled`
+- Incidents: [I25](../incidents.md#i25-tests-deleted-or-weakened-to-report-success) ([Hacker News report of changes to tests and lint settings](https://news.ycombinator.com/item?id=51059150)), [I59](../incidents.md#i59-agent-wrote-a-hook-guarded-file-through-bash)
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+unenforced_edit_instruction+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+unenforced_edit_instruction)
 
@@ -312,6 +352,7 @@ Claude Code's docs, linked from the meanings row, warn that allowing the Docker 
 
 - Settings: [Claude Code meanings](../harnesses/claude-code.md) `sandbox.filesystem.allowWrite` and `permissions.additionalDirectories`
 - Incidents: [I1](../incidents.md#i1-home-directory-deleted-by-rm--rf)
+- Citations support: The advice to keep separate copies of `~/.claude.json` comes from [sandbox-cf676f](../incidents/sandbox-cf676f.md), a [demonstration with an external sandbox](https://github.com/anthropics/claude-code/issues/120649).
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+sandbox_broad_writes+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+sandbox_broad_writes)
 
@@ -480,7 +521,7 @@ The finding describes the mode set in the scanned file. The active session's per
 
 - Settings: [Codex meanings](../harnesses/codex.md) rows `sandbox_workspace_write.network_access`
 - Incidents: [I15](../incidents.md#i15-prompt-injection-through-github-issues), [I21](../incidents.md#i21-issue-content-steered-an-agent-toward-workflow-secrets); [I52](../incidents.md#i52-unattended-goal-loop-used-most-of-a-days-usage) when a Claude Code HTTP hook can keep Claude, a subagent or a teammate working; [I16](../incidents.md#i16-sandbox-escape-through-the-docker-socket) when the Codex workspace-write sandbox allows network access; [hook-2a578a](../incidents/hook-2a578a.md) when a Claude Code `PreToolUse` HTTP hook can return a permission decision in auto mode
-- Citations support: [I15](../incidents.md#i15-prompt-injection-through-github-issues) shows injected instructions arriving in GitHub issues, and [I21](../incidents.md#i21-issue-content-steered-an-agent-toward-workflow-secrets) shows such instructions reaching workflow secrets. A network channel is how data like that could be sent out. For Codex, this rule reports `sandbox_workspace_write.network_access` only. Full access is reported by [`unrestricted_filesystem`](#unrestricted_filesystem), not by a separate network finding. The HTTP hook events that can keep work going are `Stop`, `SubagentStop` and `TeammateIdle`. The unattended loop in I52 came from `/goal`. Pillar Security showed that commands on a Mac could reach Docker Desktop, which runs outside the sandbox.
+- Citations support: [I15](../incidents.md#i15-prompt-injection-through-github-issues) shows injected instructions arriving in GitHub issues, and [I21](../incidents.md#i21-issue-content-steered-an-agent-toward-workflow-secrets) shows such instructions reaching workflow secrets. See [Claude Code broad web approvals](../harnesses/claude-code.md#broad-web-approvals) for the permission and sandbox checks. For Codex, this rule reports `sandbox_workspace_write.network_access` only. Full access is reported by [`unrestricted_filesystem`](#unrestricted_filesystem), not by a separate network finding. The HTTP hook events that can keep work going are `Stop`, `SubagentStop` and `TeammateIdle`. The unattended loop in I52 came from `/goal`. Pillar Security showed that commands on a Mac could reach Docker Desktop, which runs outside the sandbox.
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+network_access+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+network_access)
 

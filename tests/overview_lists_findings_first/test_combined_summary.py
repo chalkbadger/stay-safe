@@ -12,7 +12,7 @@ from tests.support import ROOT, agent_home, run_home
 
 
 class CombinedSummaryTests(OverviewCase):
-    # Why: #1510, #1620
+    # Why: #1510, #1620, #1703
     def test_mixed_project_opens_with_counts_and_top_risks_linked_to_complete_reports(self):
         self.require_no_system_folder()
         home = agent_home(self.root, codex=SANDBOX_ONLY + 'profile = "work"\n',
@@ -31,6 +31,13 @@ class CombinedSummaryTests(OverviewCase):
         self.assertIn(story, run.stdout.split("### Finding 2\n")[1].split("# Claude Code configuration diagnostic")[0])
         self.assertIn(reference, run.stdout.split("### Claude Code finding 1\n")[1])
         resolved = run.stdout.replace(reference, story, 1)
+        notice, summary, _ = resolved.partition("- [Codex](#codex-configuration-diagnostic)")
+        self.assertTrue(summary)
+        self.assertIn("saved approvals", notice)
+        self.assertEqual(notice.count("--agent claude --config .claude/settings.local.json"), 1)
+        self.assertEqual(bodies.count(notice), 1)
+        bodies = bodies.replace(notice, "", 1)
+        resolved = resolved.removeprefix(notice)
         self.assertTrue(resolved.endswith(bodies))
         opening = resolved.removesuffix(bodies)
         self.assertLessEqual(len(opening), 350)
@@ -71,7 +78,7 @@ class CombinedSummaryTests(OverviewCase):
                 session = ", 2 start-up flags" if options else ""
                 self.assertEqual(opening.strip().splitlines(), [
                     "• Codex — 0 findings, 1 thing not checked.",
-                    f"• Claude Code — 1 finding{session}. Any Bash command can run without asking when allow rule 1 applies.",
+                    f"• Claude Code — 1 finding{session}. A web page could get Claude to share your project files.",
                 ])
 
     # Why: #1510

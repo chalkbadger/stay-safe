@@ -61,6 +61,10 @@ def sandbox_off_sources(snapshots, discovered, entries, gaps, sources_read):
 READ_KINDS = (("ssh", "`~/.ssh`", "~/.ssh"), ("aws", "`~/.aws`", "~/.aws"),
               ("env", "`.env` files in your home folder", "~/**/.env"),
               ("project", "`.env` files in this project", "**/.env"))
+PROJECT_PATTERN_ADVICE = ("A wildcard character in the project path can change what the sandbox matches. "
+                          "Rename the affected folder or move the project to a path without wildcards, then rescan.")
+READ_EXCEPTION_ADVICE = ("Remove or narrow the later `Read(!…)` exception in your project's `permissions.deny` "
+                         "if it allows reads of `.env` files.")
 OUTSIDE_READS = ("stay-safe doesn't count `permissions.blockReadsOutsideWorkingDirectories` as blocking these reads: "
                  "a user reported that on macOS it didn't stop a sandboxed program from reading outside the project.")
 
@@ -77,27 +81,92 @@ def project_place():
     return "~/" + "/".join(folder.relative_to(home).parts)
 
 
-def sandbox_read_blocks(snapshots, discovered, entries, gaps, place=None, *, settings_that_may_not_load=()):
+def sandbox_read_blocks(snapshots, discovered, entries, gaps, proposal, place=None, *, settings_that_may_not_load=()):
     if not discovered:
         place = None
     sentences = []
+    wildcard = False
+    advice = []
     for sources in snapshots:
         enabled, origin = sandbox_setting("enabled", sources, entries, gaps)
+        facts = [entries[f"{source}:sandbox_reads"]["facts"] for source in sources
+                 if f"{source}:sandbox_reads" in entries]
         if enabled != "true":
+            for source in sources:
+                if edit := proposal.enabling.get(source):
+                    advice.extend(enabling_advice(proposal, source, edit, facts, place))
             continue
         subject = "These settings turn" if discovered else f"`{sources[0]}` turns"
         if origin.startswith(claude.MANAGED_POLICY_SOURCE) and any(
                 entries.get(f"{source}:sandbox.enabled", {}).get("observations") == ["false"] for source in sources):
             subject = "Managed policy turns"
-        facts = [entries[f"{source}:sandbox_reads"]["facts"] for source in sources
-                 if f"{source}:sandbox_reads" in entries]
         dependencies = {origin, *(source for source in sources if f"{source}:sandbox_reads" in entries)}
-        sentence = read_block_sentence(subject, facts, place or None)
+        wildcard |= any(fact["wildcard"] or ("project_pattern", False) in fact["deny"] + fact["credential_deny"]
+                        for fact in facts)
+        sentence = read_block_sentence(subject, facts, place or None, proposal, sources, origin)
         if (dependencies.intersection(settings_that_may_not_load)
                 or any(source and source.startswith(claude.MANAGED_POLICY_SOURCE) for source in dependencies)):
             sentence = f"As configured, {sentence[0].lower()}{sentence[1:]}"
         sentences.append(sentence)
-    return sentences
+    if sentences:
+        sentences[-1] += (" Claude Code v2.1.341+ hides SSH and AWS credentials from sandboxed commands by default "
+                          "[with exceptions](https://code.claude.com/docs/en/sandbox-reference.md#credentials-hidden-by-default).")
+        if wildcard:
+            sentences[-1] += (" On [Linux and WSL2](https://code.claude.com/docs/en/settings-reference.md"
+                              "#where-wildcards-work-in-sandbox-paths), wildcards except a trailing `/**` must "
+                              "follow the first directory of the full path.")
+    return sentences + advice
+
+
+def enabling_advice(proposal, source, edit, facts, place):
+    if any(fact["disabled"] is not False and not fact["project"] for fact in facts):
+        return ["Check `sandbox.filesystem.disabled` manually before relying on sandbox file limits."]
+    status, missing, tools, project = read_recommendations(facts, place, READ_KINDS if place else READ_KINDS[:3])
+    rules = eligible_reads(facts, place, missing + tools + ([claude.ENV_READ] if project else []))
+    notes = []
+    if proposal.locked and rules:
+        notes.append(managed_read_advice(rules))
+    elif rules:
+        if claude.ENV_READ in rules and proposal.scopes.get(source) != "project":
+            rules.remove(claude.ENV_READ)
+            notes.append("Add `Read(**/.env)` to `permissions.deny` in the project's `.claude/settings.json`.")
+        if rules:
+            edit["add_examples"]["permissions.deny"] = rules
+            proposal.permissions(source, "deny", rules)
+    _, placed, unplaced, invalid = read_lists(facts)
+    if recommend_home_env(status, placed, unplaced, invalid):
+        if not proposal.home_env(source):
+            edit["add_examples"]["sandbox.filesystem.denyRead"] = ["~/**/.env"]
+    if any(fact["read_exception"] for fact in facts):
+        notes.append(READ_EXCEPTION_ADVICE)
+    if invalid or placed or unplaced:
+        notes.append("Check `sandbox.filesystem.allowRead` manually for exceptions.")
+    return notes
+
+
+def recommend_home_env(status, placed, unplaced, invalid):
+    return (status["env"][0] == "missing" and not invalid
+            and read_kind("env", [("~/**/.env", False)], placed, unplaced)[0] == "blocked")
+
+
+def managed_read_advice(rules):
+    examples = series([f"`{rule}`" for rule in rules], " and ")
+    return f"Ask your administrator about {examples} in managed permissions. Local rules do not apply."
+
+
+def eligible_reads(facts, place, rules):
+    _, placed, unplaced, invalid = read_lists(facts)
+    if invalid or any(fact["disabled"] is not False and not fact["project"] for fact in facts):
+        return []
+    result = []
+    for kind, _, path in READ_KINDS:
+        rule = f"Read({path}/**)" if kind in ("ssh", "aws") else claude.ENV_READ
+        if kind == "env" or rule not in rules:
+            continue
+        deny = "project" if kind == "project" else path
+        if read_status(kind, facts, place, [(deny, False)], placed, unplaced)[0] == "blocked":
+            result.append(rule)
+    return result
 
 
 def read_depth(path):
@@ -147,6 +216,8 @@ def project_kind(facts, place, denies, placed, unplaced):
     covering = [(deny, slash) for deny, slash in denies
                 if deny in ("/", "project") or (deny in ("~", "~/**/.env") and place not in ("outside", "?"))]
     if not covering:
+        if ("project_pattern", False) in denies:
+            return "project_pattern", False, False
         return "bare" if "?a bare `~`" in [deny for deny, _ in denies] else "missing", False, False
     inside = any(fact["project"] and "?a relative path" in fact["allow"] for fact in facts)
     kept = [(slash, extent in ("project", "~/**/.env") and any(covers_project(allow, place) for allow in placed))
@@ -184,7 +255,8 @@ def read_kind(kind, denies, placed, unplaced):
     return "blocked", all(slash for slash, _ in kept), all(wider for _, wider in kept)
 
 
-DENY_FIELDS = {"deny": "sandbox.filesystem.denyRead", "credential_deny": claude.CREDENTIAL_FILES}
+DENY_FIELDS = {"deny": "sandbox.filesystem.denyRead", "credential_deny": claude.CREDENTIAL_FILES,
+               "read_deny": "permissions.deny"}
 
 
 def read_lists(facts):
@@ -207,16 +279,16 @@ def sandbox_project_env(discovered_files, entries, gaps, sources_read):
     if not discovered_files:
         return "open"
     sources = [source for source in discovered_files if source in sources_read]
-    if sandbox_setting("enabled", sources, entries, gaps)[0] != "true":
-        return "open"
     facts = [entries[f"{source}:sandbox_reads"]["facts"] for source in sources if f"{source}:sandbox_reads" in entries]
-    if any(fact["disabled"] is not False and not fact["project"] for fact in facts):
-        return "open"
     denies, placed, unplaced, invalid_allow = read_lists(facts)
     status = project_kind(facts, project_place(), denies, placed, unplaced)[0]
+    if any(fact["disabled"] is not False and not fact["project"] for fact in facts):
+        return "disabled" if status == "blocked" else "disabled_open"
+    if sandbox_setting("enabled", sources, entries, gaps)[0] != "true" and status == "blocked":
+        return "off"
     if invalid_allow and status in ("blocked", "allow"):
         return "invalid_allow"
-    return status if status in ("blocked", "reopened", "allow") else "open"
+    return status if status in ("blocked", "reopened", "allow", "project_pattern") else "open"
 
 
 def instruction_sandbox(discovered_files, entries, gaps, sources_read):
@@ -263,7 +335,29 @@ def deny_entry_fields(facts, matches, *, short=False):
     return setting_names(fields, short=short)
 
 
-def read_block_sentence(subject, facts, place=None):
+def read_recommendations(facts, place, kinds):
+    denies, placed, unplaced, invalid_allow = read_lists(facts)
+    status = {kind: read_status(kind, facts, place, denies, placed, unplaced) for kind, _, _ in kinds}
+    unchecked = [path for fact in facts for path in fact["credential_unchecked"]]
+    for kind, result in status.items():
+        if (result[0] == "missing"
+                and read_status(kind, (), place, unchecked, (), ())[0] == "blocked"):
+            status[kind] = "credential_unchecked", False, False
+    if place and status["project"][0] == "missing" and any(fact["read_exception"] for fact in facts):
+        status["project"] = "exception", False, False
+    if invalid_allow:
+        status = {kind: ("invalid_allow", False, False) if result[0] == "blocked" else result
+                  for kind, result in status.items()}
+    missing = [f"Read({entry}/**)" for kind, _, entry in kinds
+               if status[kind][0] == "missing" and kind in ("ssh", "aws")]
+    tools = [f"Read({path}/**)" for kind, _, path in kinds if kind in ("ssh", "aws")
+             and status[kind][0] == "blocked" and not any(fact["home_read_rule"] or
+             (path, False) in fact["read_deny"] for fact in facts)]
+    project = place and status["project"][0] == "missing" and not claude.project_wildcard_limit()
+    return status, missing, tools, project
+
+
+def read_block_sentence(subject, facts, place, proposal, sources, origin):
     kinds = READ_KINDS if place else READ_KINDS[:3]
     denies, placed, unplaced, invalid_allow = read_lists(facts)
     disabled = [fact["disabled"] for fact in facts if fact["disabled"] is not False and not fact["project"]]
@@ -277,33 +371,29 @@ def read_block_sentence(subject, facts, place=None):
             text = (start + "but `sandbox.filesystem.disabled` isn't `false`, so stay-safe counts none of "
                     f"{series(names, ' and ')} as blocked for sandboxed commands.")
     else:
-        status = {kind: read_status(kind, facts, place, denies, placed, unplaced) for kind, _, _ in kinds}
-        unchecked = [path for fact in facts for path in fact["credential_unchecked"]]
-        for kind, result in status.items():
-            if (result[0] == "missing"
-                    and read_status(kind, (), place, unchecked, (), ())[0] == "blocked"):
-                status[kind] = "credential_unchecked", False, False
-        if invalid_allow:
-            status = {kind: ("invalid_allow", False, False) if result[0] == "blocked" else result
-                      for kind, result in status.items()}
+        status, missing, tools, project = read_recommendations(facts, place, kinds)
         pick = lambda *wanted: [label for kind, label, _ in kinds if status[kind][0] in wanted]
         blocked, open_kinds = pick("blocked"), pick("missing", "reopened")
         by_field = deny_status_by_field(facts, place, kinds, placed, unplaced)
-        unsure = pick("allow", "allow_case", "bare", "invalid_allow", "credential_unchecked")
+        unsure = pick("allow", "allow_case", "bare", "invalid_allow", "credential_unchecked", "exception", "project_pattern")
         reopened = pick("reopened")
-        missing = [entry for kind, _, entry in kinds if status[kind][0] == "missing" and kind != "project"]
         if blocked:
-            blocked_kinds = [kind for kind, result in status.items() if result[0] == "blocked"]
-            fields = status_fields(by_field, blocked_kinds, lambda result: result[0] == "blocked")
-            source = setting_names(fields)
-            verb = "block" if len(fields) > 1 else "blocks"
+            groups = {}
+            for kind, label, _ in kinds:
+                if status[kind][0] == "blocked":
+                    fields = status_fields(by_field, [kind], lambda result: result[0] == "blocked")
+                    groups.setdefault(tuple(fields), []).append(label)
+            clauses = []
+            for fields, labels in groups.items():
+                verb = "block" if len(fields) > 1 else "blocks"
+                action = "" if clauses else " sandboxed commands from reading"
+                clauses.append(f"{setting_names(fields)} {verb}{action} {series(labels, ' and ')}")
             remaining = f", but not {series(open_kinds, ' or ')}" if open_kinds else ""
-            text = (start + f"and {source} {verb} sandboxed commands from reading "
-                    f"{series(blocked, ' and ')}{remaining}.")
+            text = start + "and " + series(clauses, ", and ") + remaining + "."
         elif open_kinds:
             text = (start + "but `sandbox.filesystem.denyRead` doesn't block sandboxed commands from reading "
                     f"{series(open_kinds, ' or ')}.")
-        elif pick("credential_unchecked"):
+        elif pick("credential_unchecked", "exception", "project_pattern"):
             text = start + f"but stay-safe couldn't confirm that it blocks {series(unsure, ' or ')}."
         else:
             fields = status_fields(by_field, status, lambda result: result[0] != "missing")
@@ -330,15 +420,34 @@ def read_block_sentence(subject, facts, place=None):
         if reopened:
             text += f" `sandbox.filesystem.allowRead` can re-open part of {series(reopened, ' and ')}."
             text += f" Check its entries for paths inside {them(reopened)}."
+        rules = missing + tools + ([claude.ENV_READ] if project else [])
+        shown = proposal.reads(sources, eligible_reads(facts, place, rules))
+        if rules and proposal.locked:
+            text += " " + managed_read_advice(rules)
+            missing, tools, project = [], [], False
         additions = []
-        if missing:
-            additions.append(f"{series([f'`{entry}`' for entry in missing], ' and ')} to `sandbox.filesystem.denyRead`")
-        if place and status["project"][0] == "missing":
-            additions.append(f"`**/.env` to {'it' if missing else '`sandbox.filesystem.denyRead`'} in the project's "
-                             "`.claude/settings.json`")
+        remaining = [f"`{rule}`" for rule in missing if rule not in shown]
+        if remaining:
+            additions.append(f"{series(remaining, ' and ')} to `permissions.deny`")
+        home_in_block = (proposal.changes.get("paste", {}).get("file") == origin
+                         and recommend_home_env(status, placed, unplaced, invalid_allow)
+                         and proposal.home_env(origin))
+        if status["env"][0] == "missing" and not home_in_block:
+            additions.append("`~/**/.env` to `sandbox.filesystem.denyRead`")
+        if project and claude.ENV_READ not in shown:
+            target = "it" if remaining and len(additions) == 1 else "`permissions.deny`"
+            additions.append(f"`Read(**/.env)` to {target} in the project's `.claude/settings.json`")
         if additions:
             every = all(status[kind][0] == "missing" for kind, _, _ in kinds)
-            text += f" To block them{'' if every else ' too'}, add {', and '.join(additions)}."
+            action = "Also add" if shown or proposal.locked else "To block them, add" if every else "To block them too, add"
+            text += f" {action} {', and '.join(additions)}."
+        if pick("exception"):
+            text += " " + READ_EXCEPTION_ADVICE
+        if pick("project_pattern"):
+            text += " " + PROJECT_PATTERN_ADVICE
+        remaining = [f"`{rule}`" for rule in tools if rule not in shown]
+        if remaining:
+            text += f" For Claude's Read tool, add {series(remaining, ' and ')} to `permissions.deny`."
         slashed = {kind: label for kind, label, _ in kinds if status[kind][:2] == ("blocked", True)}
         if slashed:
             fields = status_fields(by_field, slashed, lambda result: result[:2] == ("blocked", True))
@@ -353,8 +462,6 @@ def read_block_sentence(subject, facts, place=None):
             text += (" On macOS before Claude Code v2.1.236, a wider `allowRead` entry re-opened what a wildcard "
                      f"{entry} matched, so on those versions sandboxed commands can still read "
                      f"{series(list(widened.values()), ' and ')}.")
-        if (open_kinds or unsure) and any(fact["read_deny"] for fact in facts):
-            text += " stay-safe didn't check whether your `Read` deny rules block them too."
     if any(fact["project"] and fact["disabled"] is not False for fact in facts):
         text += " `sandbox.filesystem.disabled` has no effect in project settings, so stay-safe ignored it there."
     if any(fact["block_reads"] for fact in facts):
@@ -476,7 +583,9 @@ def configured_sandbox_exceptions(discovered_files, sources_read, entries, gaps,
             settings = series([f"`{field}`" for field in names], " and ")
             locations = series([f"`{field}` in `{source}`" for source, field in matches], " and ")
             advice = (f"Remove patterns you don't need from {settings}." if rule == EXCLUDED_COMMANDS else
-                      f"Replace broad entries in {settings} with the specific directories the command needs.")
+                      f"Replace broad entries in {settings} with the specific directories the command needs. "
+                      "When you run Claude Code in an external sandbox, keep its `~/.claude.json` separate "
+                      "from the copy used by unsandboxed sessions.")
             source, field = matches[0]
             title = ("Commands matching `sandbox.excludedCommands` can run unsandboxed with your account's access."
                      if rule == EXCLUDED_COMMANDS else

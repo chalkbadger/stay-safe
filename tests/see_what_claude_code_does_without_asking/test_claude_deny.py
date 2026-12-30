@@ -4,8 +4,16 @@ from tests.support import without_bold
 from tests.support import ConfigCase, ReportRuns, agent_home, items, run_home, section, with_claude_finding_titles
 
 BROAD = "Any Bash command can run without asking when allow rule 1 applies."
-ALLOW_REASON = ("An allow rule can cover more than the command you remember. A rule for a program you use to "
-                "download a file can cover uploads too. Sandbox restrictions still apply when the command runs sandboxed.")
+WEB = "A web page could get Claude to share your project files."
+ALLOW_REASON = ("With `Bash(*)`, your settings allow commands. Blanket rules make every Bash command "
+                "eligible to run without asking outside auto mode.")
+BLANKET_PATH = (" Together, your settings allow installing arbitrary packages, running scripts and sharing via "
+                "`git push`, `gh pr merge`, `npm publish`, `pnpm publish`, `yarn publish`, `twine upload` without asking "
+                "outside auto mode. Outside text could get Claude to run code. "
+                "A hijacked agent could reach other people through your account. "
+                "When this approval applies, Claude Code may skip its prompt for a Keychain read with "
+                "`security`. macOS controls access to the item. Stay Safe didn't check its prompts. "
+                "See the reported incident credentials-bf682e.")
 BLOCK_REASON = ("Claude Code checks deny rules before allow rules, so this allow rule has no effect while "
                 "rule 1 of `permissions.deny` in this file stays.")
 BYPASS_CONDITION = " This file selects bypassPermissions."
@@ -90,11 +98,12 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
                 expected_gap = (DENY_GAP if len(deny) == 1 else
                                 "settings-1: Rules 2 and 3 in permissions.deny were not checked.")
                 self.assertEqual(report["inspection_gaps"], [expected_gap])
-                self.assertEqual(leads, [f"{note} {ALLOW_REASON} This file has an allow rule for every Bash command."])
-                self.assertIn("1. [Commands covered by allow rule 1](#claude-code-finding-1)", md)
-                self.assertIn("### Claude Code finding 1\n\n**Bash can skip prompts under allow rule 1 for commands "
-                              "your deny rules leave uncovered.**", md)
+                self.assertEqual(leads, [f"{ALLOW_REASON}{BLANKET_PATH} {note}"])
+                self.assertIn(f"1. [{WEB}](#claude-code-finding-1)", md)
+                self.assertIn(f"### Claude Code finding 1\n\n**{WEB}**", md)
                 self.assertIn(note, section(md, "Claude Code findings"))
+                self.assertIn("every Bash command eligible to run without asking outside auto mode", md)
+                self.assertIn("allow only the commands you run often", md)
 
     # Why: #387, #1345, #1506
     def test_scoped_rules_do_not_promise_that_other_calls_are_allowed(self):
@@ -122,16 +131,16 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
     # Why: #387, #1345
     def test_a_deny_rule_for_another_tool_leaves_the_bash_allowance_unchanged(self):
         report, leads, md = self.scan({"allow": ["Bash(*)"], "deny": ["WebFetch"]})
-        self.assertEqual((report["inspection_gaps"], leads), ([], [ALLOW_REASON]))
+        self.assertEqual((report["inspection_gaps"], leads), ([], [ALLOW_REASON + BLANKET_PATH]))
         self.assertIn("\n- Deny rule 1: `WebFetch`, blocks Claude Code from using WebFetch\n"
                       "- Allow rule 1: `Bash`, every command\n", md)
 
         report, leads, _ = self.scan({"allow": ["Bash(*)"], "deny": [f"Read({PRIVATE})"]}, code=2)
-        self.assertEqual((report["inspection_gaps"], leads), ([DENY_GAP], [ALLOW_REASON]))
+        self.assertEqual((report["inspection_gaps"], leads), ([DENY_GAP], [ALLOW_REASON + BLANKET_PATH]))
 
         report, leads, md = self.scan({"allow": ["Bash(*)", "WebFetch"], "deny": ["WebFetch"]})
         self.assertEqual((report["inspection_gaps"], leads),
-                         ([], [ALLOW_REASON, "This file blocks Claude Code from using WebFetch. Claude Code checks deny "
+                         ([], [ALLOW_REASON + BLANKET_PATH, "This file blocks Claude Code from using WebFetch. Claude Code checks deny "
                                             "rules before allow rules, so this allow rule cannot permit WebFetch calls "
                                             "while rule 1 of `permissions.deny` stays."]))
         self.assertIn("*What to do:* Leave `WebFetch` in `permissions.deny` to keep it blocked. You can remove "
@@ -209,11 +218,8 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
                         self.assertIn("rule 1 of permissions.allow", gaps)
                         self.assertNotIn("for every Bash command", lead)
                     title = ("Bash allow rule 1 can skip prompts, but stay-safe couldn't determine its scope." if allow == rule else
-                             "Bash can skip prompts under allow rule 1 for commands your deny rules leave uncovered.")
-                    scope_note = " This file has an allow rule for every Bash command."
-                    if allow != rule:
-                        self.assertTrue(lead.endswith(scope_note), lead)
-                    self.assertIn(title + " " + lead.removesuffix(scope_note),
+                             WEB)
+                    self.assertIn(title + " " + lead,
                                   without_bold(section(with_claude_finding_titles(md), "Claude Code findings")))
                     if extra:
                         self.assertIn("Rule 2 in permissions.deny blocks matching Bash commands", lead)
@@ -357,9 +363,8 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
         for name, user, project in (("user-deny", deny, wildcard), ("project-deny", wildcard, deny)):
             with self.subTest(name=name):
                 report, risks, md = self.discover(name, user, project)
-                self.assertTrue(risks["network_access"]["explanation"].startswith(
-                    "This wildcard covers every WebFetch domain from Claude Code v2.1.172. From v2.1.186 it also "
-                    "adds every host to the sandbox network allowlist."))
+                self.assertIn("The domain wildcard (v2.1.172+) can also allow every sandbox host from v2.1.186.",
+                              risks["network_access"]["explanation"])
                 for output in (section(md, "Claude Code findings"), json.dumps(report["risks"])):
                     self.assertNotIn("blocks Claude Code from using Bash", output)
                     self.assertNotIn("without lifting", output)

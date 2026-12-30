@@ -194,13 +194,30 @@ class SharedLaunchReportTests(DirectLaunchCase):
             self.assertIn(f"{label} {number}\n\n{plain_title}", plain)
             self.assertEqual(plain.count(plain_title), 1)
 
-    def check_credentials_link(self, markdown):
+    # Why: #1704
+    def test_launch_credentials_link_reaches_the_finding_after_grouped_bash_approvals(self):
+        settings = {"permissions": {"defaultMode": "default",
+                                    "allow": ["Bash(git status)", "Bash(curl:*)", "Bash(make lint)"]},
+                    "env": {"GH_TOKEN": "fixture-synthetic-value"}}
+        (self.home / ".claude/settings.json").write_text(json.dumps(settings), encoding="utf-8")
+        (self.project / "Makefile").write_text(f"check:\n\tclaude {CLAUDE_OPTION} -p hello\n", encoding="utf-8")
+        markdown = self.scan_project("claude", "markdown")
+        self.assertEqual(markdown.count("### Claude Code finding "), 4)
+        self.assertIn("2 saved approvals.", markdown)
+        self.check_credentials_link(markdown, claude=True)
+
+    def check_credentials_link(self, markdown, *, claude=False):
         access_line, = [line for line in markdown.splitlines() if CONTEXT in line]
-        target = re.search(r"\[credentials\]\(#finding-(\d+)\)", access_line)
+        anchor = "claude-code-finding" if claude else "finding"
+        target = re.search(rf"\[credentials\]\(#{anchor}-(\d+)\)", access_line)
         self.assertIsNotNone(target, access_line)
-        _, heading, body = markdown.partition(f"\n### Finding {target[1]}\n")
+        label = "Claude Code finding" if claude else "Finding"
+        _, heading, body = markdown.partition(f"\n### {label} {target[1]}\n")
         self.assertTrue(heading, access_line)
         block = body.split("\n### ", 1)[0].split("\n## ", 1)[0]
+        if claude:
+            self.assertEqual(target[1], "4")
+            self.assertIn("`environment_credentials`", block)
         self.assertRegex(block, r"\*Rule (?:\[)?`(?:" + "|".join(CREDENTIAL_RULES) + r")`")
 
     # Why: #1463

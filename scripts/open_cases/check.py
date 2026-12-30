@@ -6,6 +6,8 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
+from scripts.report_data import report_bundle
+
 from .cases import CASES
 from .inputs import INPUTS, InvalidInput, check_input
 
@@ -21,6 +23,10 @@ def forbid(event, args):
         os._exit(125)
 sys.addaudithook(forbid)
 sys.path.insert(0, sys.argv.pop(1))
+bundle = sys.argv.pop(1)
+if bundle:
+    from stay_safe import chalkbadger_data
+    chalkbadger_data.FILENAME = bundle
 runpy.run_module('stay_safe', run_name='__main__', alter_sys=True)
 """
 OLD_JSON = 'A saved rule declares matching commands allowed outside the sandbox without prompting.'
@@ -136,7 +142,8 @@ def scan(pair, side, fmt, root=ROOT):
         args = ['--agent', 'codex', pair.option, pair.filename, '--format', fmt]
         check_input(pair.issue, side, fmt, args, fixture.read_text(encoding='utf-8'))
         env = {'HOME': str(home), 'PATH': '', 'LC_ALL': 'C'}
-        return subprocess.run([sys.executable, '-I', '-B', '-S', '-X', 'utf8', '-c', LAUNCH, str(root), *args],
+        bundle = report_bundle(temp) if root == ROOT else ""
+        return subprocess.run([sys.executable, '-I', '-B', '-S', '-X', 'utf8', '-c', LAUNCH, str(root), bundle, *args],
                               cwd=project, env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=15)
 
 

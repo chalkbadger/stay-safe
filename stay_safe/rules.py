@@ -182,7 +182,7 @@ INSTRUCTED_ENV_READS = Rule("unenforced_env_instruction",
 
 
 INSTRUCTED_EDITS = Rule("unenforced_edit_instruction",
-                        "An instruction file asks Claude not to edit a folder, but stay-safe recognized no `Edit` deny "
+                        "An instruction file asks Claude not to edit a file or folder, but stay-safe recognized no `Edit` deny "
                         "rule and sandbox write block that together cover it; Claude Code treats instructions as "
                         "context, not enforced rules.",
                         ("I25", "I59"))
@@ -424,6 +424,7 @@ HOOK_ASK_INCIDENT = "hook-2a578a"
 RELIANCE_INCIDENTS = ("I13", "I14", "I18", "I33")
 SANDBOX_REQUIREMENTS_INCIDENT = "sandbox-faadcd"
 CONDITIONAL_INCIDENTS = {
+    "saved_approval": ("credentials-bf682e",),
     "commands_without_prompts": (*RELIANCE_INCIDENTS, SANDBOX_REQUIREMENTS_INCIDENT),
     "unrestricted_filesystem": (SANDBOX_REQUIREMENTS_INCIDENT,),
     "network_access": (GOAL_INCIDENT, DOCKER_SOCKET_INCIDENT, HOOK_ASK_INCIDENT),

@@ -23,7 +23,7 @@ from .instructions import (
     IMPORT_UNREAD, INSTRUCTION_UNREAD, outside_place, RECOGNIZED, UTF16_INSTRUCTION_ADVICE,
     within as path_within,
 )
-from .project_launches import PROJECT_UNREAD
+from .project_launches import PROJECT_UNREAD_PREFIX
 from .rules import (
     BACKGROUND_BYPASS, BROAD_WRITES, LEGACY_MANAGED_SETTINGS, MANAGED_SETTINGS_MODE, PROJECT_MEMORY, TRUST_INCIDENT,
     USER_MANAGED_SETTINGS,
@@ -675,9 +675,11 @@ MANAGED_BASH_AUTO_APPROVAL = "autoAllowBashIfSandboxed"
 MANAGED_SANDBOX_SWITCHES = ("enabled", "failIfUnavailable", "allowUnsandboxedCommands", MANAGED_BASH_AUTO_APPROVAL)
 
 
-def managed_settings_readers(resolution):
+def managed_settings_readers(resolution, readers_by_source, scopes, hosted):
+    from .claude_web import approvals, FETCH, managed_path_rules, web_command
     if resolution.uncertain:
         return {}, None
+    supplemental = managed_path_rules(readers_by_source, scopes, resolution, hosted)
     readers = {}
     claimed = set()
     managed_approval_path = None
@@ -689,6 +691,11 @@ def managed_settings_readers(resolution):
                 continue
             path = managed_path_label(document.path)
             reader = claude.SettingsReader(f"{claude.MANAGED_POLICY_SOURCE}{len(readers) + 1}")
+            reader.web_settings = document.data
+            reader.permissions({})
+            for position, rule in approvals(document.data):
+                if web_command(rule) or rule in FETCH or (rule in supplemental and rule.startswith("Bash(")):
+                    reader.allow(position, rule)
             raw_sandbox = document.data.get("sandbox", {})
             sandbox = reader.table(raw_sandbox, "sandbox")
             if not isinstance(raw_sandbox, dict):
@@ -707,11 +714,19 @@ def managed_settings_readers(resolution):
             credentials = reader.table(sandbox.get("credentials", {}), "sandbox.credentials")
             if credentials.keys() - {"files"}:
                 reader.gap("sandbox.credentials contains fields outside reader coverage; their values were withheld.")
+            reader.scope = "managed"
+            permissions = document.data.get("permissions")
+            if isinstance(permissions, dict):
+                for number, rule in enumerate(claude.read_list(permissions.get("deny")), 1):
+                    if (isinstance(rule, str) and (match := claude.RULE.fullmatch(rule))
+                            and match[1] == "Read" and not reader.read_block(match[2])):
+                        reader.gap(f"Rule {number} in permissions.deny was not checked.")
+            filesystem = reader.table(sandbox.get("filesystem", {}), "sandbox.filesystem")
+            reads = {key: filesystem[key] for key in ("allowRead", "denyRead", "disabled") if key in filesystem}
+            reader.sandbox_reads({"sandbox": {"credentials": credentials, **({"filesystem": reads} if reads else {})}})
             if "files" in credentials:
-                reader.sandbox_reads({"sandbox": {"credentials": {"files": credentials["files"]}}})
                 if isinstance(files := credentials["files"], list):
                     reader.add(["sandbox", "credentials", "files"], "setting", ["entries withheld" if files else "empty"])
-            permissions = document.data.get("permissions")
             if (not bypass_locked and not checked_bypass and isinstance(permissions, dict)
                     and claude.BYPASS_DISABLE in permissions):
                 checked_bypass = True
@@ -720,7 +735,7 @@ def managed_settings_readers(resolution):
                     reader.add(["permissions", claude.BYPASS_DISABLE], "setting", [claude.BYPASS_DISABLED])
                 else:
                     reader.gap(claude.BYPASS_DISABLE_INVALID)
-            if reader.entries or reader.gaps:
+            if reader.entries or reader.gaps or any(rule in supplemental for _, rule in approvals(document.data)):
                 for entry in reader.entries:
                     entry["configured_in"] = path
                 readers[path] = reader
@@ -793,7 +808,7 @@ ALL_HTTP_BLOCKED, SOME_HTTP_BLOCKED = (template.partition("{}")[0] for template 
 def gap(text, files, entries, gaps, mode_edits=None, *, first_unread=None, share_encoding_advice=False, load_notes=None):
     if text == MANAGED_BACKGROUND_BYPASS_GAP:
         return f"**Not checked:** {text}"
-    if text.startswith(PROJECT_UNREAD.partition("{}")[0]):
+    if text.startswith(PROJECT_UNREAD_PREFIX):
         return f"**Not checked: {text}**"
     if text.startswith(chalkbadger_data.GAP_PREFIX):
         return f"**Not checked:** {chalkbadger_data.markdown_text(text)}"
@@ -1044,6 +1059,8 @@ def setup_line(entry, files, cloud=False, report=None):
         label = {"edit": "Folder edit", "delete": "Delete", "network": "Network",
                  "database": "Database", "commit": "Commit", "pr-approval": "Pull request approval",
                  "confirmation": "Confirmation"}.get(entry["name"], "Push")
+        if entry["name"] == "edit" and entry["observations"][0].endswith(("a file", "files")):
+            label = "Edit"
         return f"- {label} instruction: {entry['observations'][0]}"
     if entry["kind"] == "monitor":
         first, *rest = entry["observations"]

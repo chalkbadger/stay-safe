@@ -173,10 +173,14 @@ def findings(markdown):
         r"^### (?:Claude Code finding|Finding) (\d+)\n(.*?)(?=^#{1,3} |\Z)",
         markdown, re.MULTILINE | re.DOTALL,
     ):
-        rule_line = re.search(r"^\*Rule (?:\[)?`([^`]+)`(?:\]\([^\n]*?\))? · [^`\n]+`([^`]+)`[^\n]*$",
-                              block, re.MULTILINE)
-        if rule_line:
-            results.setdefault(rule_line.groups(), Counter())[(titles.get(number), block[:rule_line.end()].strip())] += 1
+        start = 0
+        for rule_line in re.finditer(r"^\*Rule (?:\[)?`([^`]+)`(?:\]\([^\n]*?\))? · [^`\n]+`([^`]+)`[^\n]*$",
+                                     block, re.MULTILINE):
+            body = block[start:rule_line.end()].strip()
+            results.setdefault(rule_line.groups(), Counter())[(titles.get(number), body)] += 1
+            if rule_line[1] != "saved_approval":
+                break
+            start = rule_line.end()
     return results
 
 

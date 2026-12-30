@@ -3,7 +3,9 @@ import re
 import subprocess
 import sys
 
-from tests.support import fixture_pythonpath, without_bold, hang_guard
+from tests.paste_support import check_sandbox
+from tests.sharing_support import GIT_OPTIONS, PUBLISH
+from tests.support import approval_details, fixture_pythonpath, without_bold, hang_guard
 from tests.support import ConfigCase, agent_home, items, run_home, section, with_claude_finding_titles
 from tests.split_parts_support import CLAUDE_ADVICE_SETTINGS as SETTINGS
 
@@ -52,24 +54,38 @@ class ClaudeAdviceTests(ConfigCase):
                         self.assertIn(f"To stop using {command}, remove `{name}` from `{path}`.", block)
                 self.assertNotIn("private-", run.stdout)
 
-    # Why: #163, #1287, #1346, #1384
+    # Why: #163, #1287, #1346, #1384, #1700
     def test_bypass_off_sandbox_and_bash_webfetch_allow_rules_show_changes_locations_and_checks(self):
         home = agent_home(self.root, claude=SETTINGS)
         run = run_home(home, "--agent", "claude")
         self.assertEqual(run.returncode, 0, run.stderr)
         found = items(section(with_claude_finding_titles(run.stdout), "Claude Code findings").split("\n\n", 1)[1])
         opening = section(run.stdout, "What Claude can do without asking you")
-        self.assertIn("[Skip permission prompts](#claude-code-finding-1)", opening)
-        self.assertIn("**Claude can skip permission prompts.**", found[0])
+        self.assertIn("[Skip permission prompts](#claude-code-finding-2)", opening)
+        self.assertIn("**Claude can skip permission prompts.**", found[1])
         changes = section(run.stdout, "What to change")
-        self.assertIn("2. Set `sandbox.enabled` and `sandbox.failIfUnavailable` to `true` and "
-                      "`sandbox.allowUnsandboxedCommands` to `false` in `~/.claude/settings.json`, and list "
-                      "credential paths such as `~/.ssh` in `sandbox.filesystem.denyRead`.", changes)
-        self.assertIn("3. Add `Edit(~/.claude/CLAUDE.md)` to `permissions.ask` in `~/.claude/settings.json`.", changes)
+        self.assertIn("1. Turn on the sandbox and list only the sites commands need. In user settings set "
+                      "`sandbox.network.strictAllowlist` to `true`. Limit `sandbox.network.allowedDomains`. Clear `sandbox.excludedCommands`. "
+                      "Use the sandbox settings below in `~/.claude/settings.json`.", changes)
+        self.assertEqual(check_sandbox(self, changes)["permissions"]["deny"], ["Read(~/.ssh/**)", "Read(~/.aws/**)"])
+        self.assertCountEqual(check_sandbox(self, changes)["permissions"]["ask"], [
+            "Edit(~/.claude/CLAUDE.md)", "Bash(git push *)", "Bash(gh pr merge *)", *GIT_OPTIONS, *PUBLISH,
+            "Bash(pnpm publish *)", "Bash(yarn publish *)", "Bash(twine upload *)"])
+        self.assertIn("2. Add the ask rules below to `permissions.ask` in `~/.claude/settings.json`.", changes)
         steps = [[p for p in item.split("\n\n")
                   if p.startswith(("*What to do:*", "*Change it:*", "*Check:*", "[What to change step "))]
-                 for item in found]
-        self.assertEqual(steps, [
+                 for block in found for item in approval_details(block)]
+        self.assertEqual(len(found), 6)
+        self.assertIn("sandbox.network.strictAllowlist", changes.splitlines()[0])
+        self.assertIn("rule 1 of `permissions.allow` in `~/.claude/settings.json`", steps[0][1])
+        self.assertIn("every Bash command", found[0])
+        self.assertIn("Remove this rule and allow only the commands you run often", steps[0][0])
+        self.assertIn("Check your other rules for overlapping allowances.", steps[0][0])
+        self.assertEqual(steps[0][1:], [
+            '*Change it:* rule 1 of `permissions.allow` in `~/.claude/settings.json`, or ask Claude Code: "Show me '
+            'rule 1 of `permissions.allow` in `~/.claude/settings.json` and remove it; show only what you change."',
+            "*Check:* Look at `permissions.allow` in `~/.claude/settings.json`."])
+        self.assertEqual(steps[1:], [
             ["*What to do:* Set `permissions.defaultMode` to `default` to stop requesting bypass in this file. "
              "Review any separate allow rules for actions you want to approve yourself.",
              "*Change it:* `permissions.defaultMode` in `~/.claude/settings.json`, or ask Claude Code: \"Edit "
@@ -77,17 +93,11 @@ class ClaudeAdviceTests(ConfigCase):
              "*Check:* Look for `defaultMode` under `permissions` in `~/.claude/settings.json`. A `--permission-mode` "
              "flag or managed settings can still choose another mode."],
             [READ_ADVICE,
-             "*Change it:* Use [What to change step 2](#what-to-change) in `~/.claude/settings.json`.",
+             "*Change it:* Use [What to change step 1](#what-to-change) in `~/.claude/settings.json`.",
              "*Check:* Look for `enabled` and `allowUnsandboxedCommands` under `sandbox` in `~/.claude/settings.json`. "
              "`.claude/settings.local.json`, `--settings` and managed settings can change them."],
-            ["*What to do:* Use [What to change step 3](#what-to-change) to ask before Claude edits this file. "
+            ["*What to do:* Use [What to change step 2](#what-to-change) to ask before Claude edits this file. "
              "Bash commands that run outside the sandbox can still change the file."],
-            ["*What to do:* Keep this rule only if you want every Bash command eligible to run without asking. Remove "
-             "this rule and allow only the commands you run often, for example `Bash(npm run test *)`. Check your "
-             "other rules for overlapping allowances.",
-             "*Change it:* rule 1 of `permissions.allow` in `~/.claude/settings.json`, or ask Claude Code: \"Show me "
-             "rule 1 of `permissions.allow` in `~/.claude/settings.json` and remove it; show only what you change.\"",
-             "*Check:* Look at `permissions.allow` in `~/.claude/settings.json`."],
             ["*What to do:* Keep this shortcut for commands you want Claude Code to run without asking. Remove it to "
              "withdraw this allowance. Your other rules can still allow matching commands.",
              "*Change it:* rule 2 of `permissions.allow` in `~/.claude/settings.json`, or ask Claude Code: \"Show me "
@@ -153,13 +163,17 @@ class ClaudeAdviceTests(ConfigCase):
         run = run_home(home, *args)
         self.assertEqual((run.returncode, run.stderr), (0, ""))
         found = items(section(with_claude_finding_titles(run.stdout), "Claude Code findings").split("\n\n", 1)[1])
-        advice = [next(p for p in item.split("\n\n") if p.startswith("*What to do:*")) for item in found]
+        self.assertEqual(len(found), 1)
+        found = approval_details(found[0])
+        advice = [[p for p in item.split("\n\n") if p.startswith("*What to do:*")] for item in found]
         fix = ("*What to do:* If you meant a wildcard, replace that `:*` with a space and `*`, for example "
                "`Bash(git push *)`. Remove the rule if you don't need it. Your other rules can still allow matching "
                "commands.")
         shortcut = ("*What to do:* Keep this shortcut for commands you want Claude Code to run without asking. Remove "
                     "it to withdraw this allowance. Your other rules can still allow matching commands.")
-        self.assertEqual(advice, [fix, shortcut, shortcut, fix])
+        self.assertEqual(advice, [[fix], [shortcut], [], [fix]])
+        self.assertEqual(run.stdout.count(plain), 1)
+        self.assertIn(colon.removesuffix(" " + plain), without_bold(found[3]))
         self.assertIn("Matching Bash commands can skip prompts when allow rule 1 applies.", found[0])
         self.assertIn(colon.removeprefix(plain + " "), without_bold(found[0]))
         setup = [line for line in run.stdout.splitlines() if line.startswith("- Allow rule")]

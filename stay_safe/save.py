@@ -7,6 +7,10 @@ from .provenance import ROOT, INSTALLED
 NAME = "stay-safe-report.html"
 
 
+def quote_path(path):
+    return "'" + str(path).replace("'", "'\"'\"'") + "'"
+
+
 def save(text, root=None):
     try:
         root = root if root is not None else Path(".").resolve() if INSTALLED else ROOT

@@ -1,19 +1,3 @@
 # Unreleased
 
 - Codex setup now lists project MCP declarations by folder through the Git root, explains when trust matters and flags unread project files.
-
-- On Linux and macOS, local Codex scans now warn when ownership or permissions could let ordinary users edit a readable, valid `/etc/codex/managed_config.toml`.
-
-- Project scans now point to shell calls that take model responses in supported Python and Node scripts named by Make or npm.
-
-- Claude Code reports distinguish the sandbox switch in a file from managed policy, identify unchecked settings and give one administrator step for managed background bypass.
-
-- Codex reports now point you to `usage_url` on the custom provider selected in the same file so you can check the usage destination privately.
-
-- Codex reports show which hooks request workspace roots in their event input and how to turn that request off. Malformed `includeWorkspaceRoots` values appear under Not checked.
-
-- Markdown finding totals now include warnings shown inside MCP server details.
-
-- Codex reports now flag requests to forward the OpenAI credential to a gateway in a separate header and explain conflicting settings in the same file. Combined reports link to repeated launch guidance.
-
-- Codex reports now flag invalid MCP header helper variable requests and explain how to remove the helper and its variable list together.

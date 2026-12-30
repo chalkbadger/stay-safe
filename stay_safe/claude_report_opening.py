@@ -1,11 +1,14 @@
+import json
 import re
 import sys
 
 from . import claude
+from .provenance import REPOSITORY, source_link
 from .claude import decides
-from .rules import AUTO_BASH_APPROVAL, PEERS, PROCESSES
+from .rules import AUTO_BASH_APPROVAL, HOSTS, PEERS, PROCESSES
 from .claude_report_context import HARNESS, series
-from .claude_report_finding_text import heading_id, NO_UNSANDBOXED, READ_MODES, READ_SANDBOX_CHECK, READS
+from .claude_report_finding_text import (blocked_allowance, blocked_elsewhere, heading_id, NO_UNSANDBOXED, READ_MODES,
+                                         READ_SANDBOX_CHECK, READS)
 
 
 GROUP_LABELS = ("Known worm commands", "Shell commands and permission mode", "Network access", "Programs Claude Code starts",
@@ -13,7 +16,55 @@ GROUP_LABELS = ("Known worm commands", "Shell commands and permission mode", "Ne
 NOTE = "*Before you change anything:* Claude Code combines settings from several files. Rescan after edits."
 
 
-def grouped_changes(risks, source_scopes, sandbox_edit_source):
+def group_approvals(risks):
+    visible, sources = [], {}
+    for risk in risks:
+        if "_web_group" in risk or (risk["rule"] == "saved_approval" and claude.CREDENTIAL_NOTE not in risk["configured_evidence"]):
+            source = ("web", risk["_web_group"]) if "_web_group" in risk else risk["entry"].partition(":")[0]
+            group = sources.setdefault(source, [])
+            group.append(risk)
+            if len(group) > 1:
+                continue
+        visible.append(risk)
+    return visible, {id(group[0]): group for group in sources.values() if len(group) > 1}
+
+
+def approval_summary(group, location):
+    programs = []
+    broad = all_commands = narrower = unclear = 0
+    for risk in group:
+        notes = risk["configured_evidence"]
+        program = next((note.removeprefix("program: ") for note in notes if note.startswith("program: ")), None)
+        if "broad: every command" in notes:
+            all_commands += 1
+        elif risk.get("_whole_program"):
+            broad += 1
+            if program:
+                programs.append(f"`{program}`")
+        elif program:
+            narrower += 1
+        else:
+            unclear += 1
+    lines = [f"{len(group)} saved approvals{location}."]
+    if broad:
+        verb = "covers" if broad == 1 else "cover"
+        qualifier = "including " if broad > len(programs) else ""
+        names = f" ({qualifier}{series(list(dict.fromkeys(programs)))})" if programs else ""
+        lines.append(f"{broad} {verb} every use of a program{names}.")
+    if all_commands:
+        verb = "covers" if all_commands == 1 else "cover"
+        lines.append(f"{all_commands} {verb} every Bash command.")
+    if narrower:
+        noun = "rule" if narrower == 1 else "rules"
+        lines.append(f"{narrower} narrower {noun}.")
+    if unclear:
+        lines.append(f"{unclear} unclear scope.")
+    if blocked_allowance(group[0]) or blocked_elsewhere(group[0]):
+        lines.insert(1, "A deny rule blocks these commands.")
+    return " ".join(lines)
+
+
+def grouped_changes(risks, source_scopes, sandbox_edit_source, remaining_asks, option_note):
     from .report import fix_priority, ordered
     edits, individual = {}, []
     targets = {"user": "user settings", "project": ".claude/settings.json"}
@@ -29,7 +80,7 @@ def grouped_changes(risks, source_scopes, sandbox_edit_source):
             key = sandbox_key
             extra = {"set": {"sandbox.enabled": True, "sandbox.failIfUnavailable": True,
                              "sandbox.allowUnsandboxedCommands": False},
-                     "add_examples": {"sandbox.filesystem.denyRead": ["~/.ssh"]}}
+                     "add_examples": {"permissions.deny": ["Read(~/.aws/**)"]} if risk["_read_example"] else {}}
         elif rule == PROCESSES.id and sandbox_key in edits:
             edits[sandbox_key]["findings"].append(number)
             continue
@@ -37,6 +88,8 @@ def grouped_changes(risks, source_scopes, sandbox_edit_source):
             target, setting, _ = permission
             key = (targets.get(target, source), setting)
             extra = {"rules": []}
+            if risk.get("_managed_path"):
+                extra["managed"] = True
         else:
             individual.append(number)
             continue
@@ -44,16 +97,184 @@ def grouped_changes(risks, source_scopes, sandbox_edit_source):
         if permission:
             edit["rules"] = list(dict.fromkeys([*edit["rules"], *permission[2]]))
         edit["findings"].append(number)
+    for source, rules in remaining_asks.items():
+        edit = edits.setdefault((source, "permissions.ask"), {"file": source, "setting": "permissions.ask",
+                                                             "rules": [], "findings": []})
+        edit["rules"] = list(dict.fromkeys(rules + edit["rules"]))
+        notes = []
+        if option_note and any(rule.startswith("Bash(git -") for rule in rules):
+            notes.append(option_note)
+            option_note = ""
+        if any(rule.startswith("Bash(npm ") for rule in rules):
+            notes.append(claude.PUBLISH_NOTE)
+        if any(risk["rule"] == "commands_without_prompts" and risk["entry"] == f"{source}:permissions.defaultMode"
+               for risk in risks):
+            notes = ["Leave bypass mode. These rules prompt for matching calls even in interactive bypass mode."]
+        edit["note"] = " ".join(notes)
     for edit in edits.values():
         edit["findings"].sort()
     return {"edits": list(edits.values()), "individual_findings": sorted(individual)}
+
+
+GITHUB_ACTIONS = {f"Bash({command} *)": details[0] for command, details in claude.AUTO_MODE_COMMANDS[claude.PUSHES].items()}
+
+
+class SettingsProposal:
+    def __init__(self, changes, readers, scopes, uncertain, locked, policy_unknown):
+        self.changes = changes
+        self.locked = locked
+        self.scopes = scopes
+        self.files = {source: reader.web_settings for source, reader in readers.items()
+                      if source.startswith("settings-") and source not in uncertain and not policy_unknown}
+        self.enabling = {}
+        for edit in changes["edits"]:
+            source = edit["file"]
+            if locked and edit["setting"].startswith("permissions."):
+                edit["managed"] = True
+            if source not in self.files:
+                if locked and edit["setting"] == "sandbox":
+                    edit["add_examples"] = {}
+                continue
+            if edit["setting"] == "sandbox":
+                sandbox = self.files[source].get("sandbox", {})
+                for field, value in edit["set"].items():
+                    name = field.split(".")[1]
+                    if not isinstance(sandbox, dict) or not isinstance(sandbox.get(name, value), bool):
+                        self.conflict(source, field, str(value).lower())
+                    elif sandbox.get(name) != value:
+                        self.include(source, "sandbox", name, value)
+                if edit["add_examples"]:
+                    self.enabling[source] = edit
+                    edit["add_examples"] = {}
+            elif edit["setting"] in ("permissions.ask", "permissions.deny"):
+                rules = [rule for rule in edit["rules"] if rule != claude.ENV_READ or
+                         (scopes.get(source) == "project" and not claude.project_wildcard_limit())]
+                self.permissions(source, edit["setting"].split(".")[1], rules)
+
+    def replace_bypass(self):
+        if not self.locked and (paste := self.changes.get("paste")):
+            source = paste["file"]
+            permissions = self.files[source].get("permissions")
+            if isinstance(permissions, dict) and permissions.get("defaultMode") == "bypassPermissions":
+                self.include(source, "permissions", "defaultMode", "default")
+
+    def home_env(self, source):
+        sandbox = self.files[source].get("sandbox", {})
+        filesystem = sandbox.get("filesystem", {}) if isinstance(sandbox, dict) else None
+        current = filesystem.get("denyRead", []) if isinstance(filesystem, dict) else None
+        if not isinstance(current, list) or not all(isinstance(item, str) for item in current):
+            self.conflict(source, "sandbox.filesystem.denyRead", "a list of paths")
+            return False
+        return self.include(source, "sandbox", "filesystem", {"denyRead": ["~/**/.env"]})
+
+    def include(self, source, table, key, value):
+        paste = self.changes.setdefault("paste", {"file": source, "settings": {}})
+        if paste["file"] == source:
+            paste["settings"].setdefault(table, {})[key] = value
+            return True
+        return False
+
+    def conflict(self, source, field, value):
+        self.changes.setdefault("manual", []).append({"file": source, "setting": field, "use": value})
+
+    def permissions(self, source, key, rules):
+        if not rules or self.locked:
+            return False
+        table = self.files[source].get("permissions", {})
+        current = table.get(key, []) if isinstance(table, dict) else None
+        if not isinstance(current, list) or not all(isinstance(item, str) for item in current):
+            self.conflict(source, f"permissions.{key}", "a list of rules")
+            return False
+        paste = self.changes.get("paste", {})
+        if paste.get("file") == source:
+            existing = paste["settings"].get("permissions", {}).get(key, [])
+            rules = list(dict.fromkeys(existing + rules))
+        return self.include(source, "permissions", key, rules)
+
+    def reads(self, sources, rules):
+        included = []
+        for source in sources:
+            if source not in self.files:
+                continue
+            project = self.scopes.get(source) == "project"
+            additions = [rule for rule in rules if (rule == claude.ENV_READ) == project]
+            if self.permissions(source, "deny", additions):
+                included = additions
+        return included
+
+
+def paste_lines(changes, files, revision):
+    lines = []
+    for item in changes.get("manual", []):
+        lines += [f"Correct `{item['setting']}` manually in {change_location(item['file'], files)}. Use {item['use']}.", ""]
+    if any("Bash(git push *)" in edit.get("rules", []) for edit in changes["edits"]):
+        path = "docs/rules.md#let-claude-push-feature-branches"
+        link = source_link(revision, path) or f"{REPOSITORY}/blob/main/{path}"
+        lines += [f"Ask each time or [allow feature pushes]({link}).", ""]
+    if not (paste := changes.get("paste")):
+        return lines
+    source, settings = paste["file"], paste["settings"]
+    location = change_location(source, files)
+    permissions = settings.get("permissions", {})
+    asks = permissions.get("ask", [])
+    costs = []
+    sandbox = settings.get("sandbox", {})
+    if any(key != "filesystem" for key in sandbox):
+        costs.append("Sandboxing can stop tools or connections. Pushing and installing need allowed sites. "
+                     "Allowing a registry also lets Bash reach it for publishing, subject to other checks. "
+                     "On Linux with Claude Code 2.1.358, npm may need a writable cache even with registry access. "
+                     "`git add -A` can fail when adding files by name works.")
+    denies = permissions.get("deny", [])
+    credentials = [name for name, rule in (("SSH", "Read(~/.ssh/**)"), ("AWS", "Read(~/.aws/**)")) if rule in denies]
+    if credentials:
+        costs.append(f"Blocked {series(credentials, ' or ')} files can break tools.")
+    if claude.ENV_READ in denies or "filesystem" in sandbox:
+        costs.append("Sandboxed test or dev runs loading `.env` fail. `.env.example` stays readable. Add `.env.local` by name.")
+    if "defaultMode" in permissions:
+        costs.append("Leaving bypass can prompt for commands and edits.")
+    if asks:
+        names = [GITHUB_ACTIONS[rule].replace("pull requests", "PRs") for rule in asks if rule in GITHUB_ACTIONS]
+        if any(rule.startswith("Bash(git -") for rule in asks) and "pushing" not in names:
+            names.append("pushing")
+        if any(f"Bash({command} *)" in asks for command in claude.PUBLISH_COMMANDS) or any(
+                rule.startswith("Bash(npm -") for rule in asks):
+            names.append("publishing packages")
+        actions = series(names, " or ") if names else "these actions"
+        costs.append(f"Prompts for {actions} can pause unattended work.")
+    path = {"~/.claude/settings.json": '"$HOME/.claude/settings.json"',
+            "$CLAUDE_CONFIG_DIR/settings.json": '"$CLAUDE_CONFIG_DIR/settings.json"',
+            ".claude/settings.json": '"$PWD/.claude/settings.json"'}.get(files.get(source))
+    assign = f"f={path}" if path else "printf 'File path: ' >&2 && IFS= read -r f"
+    prompt = "" if path else " Enter file path."
+    if files.get(source) == ".claude/settings.json":
+        prompt = " Run in the project."
+    lines.extend(f"- {cost}" for cost in costs)
+    lines += ["", f"Back up {location} (sh).{prompt} Save output.",
+              "Keep this private backup out of Git and delete it once changes work.", "",
+              "```sh", f'{assign} && case $f in /*) ;; *) f=$PWD/$f;; esac && '
+              'b=$(mktemp "$f.stay-safe-backup.XXXXXX") && cp -- "$f" "$b" && printf \'%s\\n\' "$b" || (echo Failed >&2; false)', "```", "",
+              f"Merge into {location}. Merge objects, replace shown values, append missing entries and keep the rest. "
+              "Do other steps manually.", ""]
+    if sandbox.get("failIfUnavailable"):
+        lines += ["Without the sandbox, Claude Code won't start. [Linux and WSL2](https://code.claude.com/docs/en/sandbox-setup) need bubblewrap and socat. "
+                  "Ubuntu may need AppArmor setup. "
+                  "On native Windows, omit the sandbox section.", ""]
+    suffix = "[a-zA-Z0-9]" * 6
+    lines += ["```json", json.dumps(settings, indent=1, separators=(",", ":")), "```", "",
+              r"Rescan with the same options. To undo, replace `PASTE_BACKUP_PATH` with the printed path. Use `'\''` per apostrophe.", "",
+              "```sh", 'b=\'PASTE_BACKUP_PATH\'; m=.stay-safe-backup.; case "$b" in /*$m' + suffix + ') '
+              'f=${b%$m??????}; [ -f "$f" ] && cp -- "$b" "$f" && echo Restored.;; '
+              '*) false;; esac || (echo Failed >&2; false)', "```", ""]
+    return lines
 
 
 def finding_target(number):
     return heading_id(f"{HARNESS} finding {number}")
 
 
-def finding_links(numbers, single="finding"):
+def finding_links(numbers, single="finding", *, compact=False):
+    if compact:
+        return series([f"[{number}](#{finding_target(number)})" for number in numbers], " and ")
     if len(numbers) == 1:
         return f"[{single} {numbers[0]}](#{finding_target(numbers[0])})"
     return "findings " + series([f"[{number}](#{finding_target(number)})" for number in numbers], " and ")
@@ -92,32 +313,68 @@ def individual_change(risk, report, files):
 
 def changes_markdown(report, risks, files, conditions, compact_launches, shared_fixes, separate):
     changes = report["grouped_changes"]
+    paste = changes.get("paste", {})
     markdown_numbers = {id(risk): number for number, risk in enumerate(risks, 1)}
     links = {position: markdown_numbers[id(risk)] for position, risk in enumerate(report["risks"], 1)
              if id(risk) in markdown_numbers}
     steps = []
+    bypass_findings = dict(conditions.for_placement("bypassPermissions"))
+    web = {n: risk for n, risk in enumerate(risks, 1) if "_web_group" in risk}
     for edit in changes["edits"]:
         source, setting = edit["file"], edit["setting"]
         location = change_location(source, files)
+        included = paste["settings"] if paste.get("file") == source else {}
         if setting == "sandbox":
             step = (f"Set `sandbox.enabled` and `sandbox.failIfUnavailable` to `true` and "
-                    f"{NO_UNSANDBOXED} in {location}, and list credential paths such as `~/.ssh` in "
-                    "`sandbox.filesystem.denyRead`.")
+                    f"{NO_UNSANDBOXED} in {location}")
+            if "sandbox" in included:
+                step = f"Use the sandbox settings below in {location}"
+            for field, examples in edit["add_examples"].items():
+                if field == "permissions.deny" and included.get("permissions", {}).get("deny"):
+                    continue
+                step += f", and add {series([f'`{rule}`' for rule in examples], ' and ')} to `{field}`"
+            step += "."
             if sys.platform == "win32":
-                step = f"In WSL2, s{step[1:]}"
+                step = f"In WSL2, {step[0].lower()}{step[1:]}"
         else:
-            rules = series([f"`{rule}`" for rule in edit["rules"]], " and ")
-            step = f"Add {rules} to `{setting}` in {location}."
+            shown = included.get("permissions", {}).get(setting.split(".")[1], [])
+            rules = [f"`{rule}`" for rule in edit["rules"] if rule not in shown]
+            if any(rule in shown for rule in edit["rules"]):
+                rules.insert(0, "the ask rules below" if setting == "permissions.ask" else "the deny rule below")
+            if edit.get("managed"):
+                step = f"Ask your administrator to add {series(rules, ' and ')} to managed `{setting}`."
+            else:
+                step = f"Add {series(rules, ' and ')} to `{setting}` in {location}."
         numbers = sorted(links[position] for position in edit["findings"])
-        step += f" Covers {finding_links(numbers)}."
+        if setting == "sandbox":
+            for n, risk in list(web.items()):
+                if risk["_web_shell"] and risk["_web_group"] in ("discovery", source):
+                    step = f"{risk['_web_action']} {step}"
+                    numbers.insert(0, n)
+                    del web[n]
+        sharing = [n for n in numbers if risks[n - 1].get("_sharing")]
+        covered = [n for n in numbers if n not in sharing]
+        compact = bool(covered and sharing and not included)
+        if covered:
+            step += f" Covers {finding_links(covered, compact=compact)}."
+        if sharing:
+            step += f" See {finding_links(sharing, compact=compact)}."
+            if setting == "permissions.ask" and included:
+                approvals = risks[sharing[0] - 1]["_remaining_approvals"]
+                step += f" Matching calls prompt you. Remove broad {approvals} grants."
+        if edit.get("note"):
+            step = edit["note"] + " " + step if source in bypass_findings else step + " " + edit["note"]
         if any(rule == "Bash" or rule.startswith("Bash(") for rule in edit.get("rules", ())):
-            step += conditions.first(claude.BASH_RULE_LIMIT, numbers[0], suffix=".")
+            step += conditions.first(claude.BASH_RULE_LIMIT, numbers[0] if numbers else 0, suffix=".")
         steps.append((step, numbers))
     remaining = []
     hook_failures, hook_findings = {}, []
-    bypass_findings = dict(conditions.for_placement("bypassPermissions"))
     for finding_number in sorted(links[position] for position in changes["individual_findings"] if position in links):
         risk = risks[finding_number - 1]
+        if "_web_group" in risk:
+            if finding_number in web:
+                steps.append((f"{risk['_web_action']}{risk['_web_setup']} See {finding_links([finding_number])}.", [finding_number]))
+            continue
         details = report.get("_hooks", {}).get(risk["entry"], {})
         failing = ([record for record in details.get("handlers", ()) if record.get("bypass_on_failure")]
                    if "from_plugin" not in details else [])
@@ -152,7 +409,7 @@ def changes_markdown(report, risks, files, conditions, compact_launches, shared_
     heading = "What to change"
     lines = [f"## {heading}", ""]
     references = {}
-    for number, (step, covered) in enumerate(sorted(steps, key=lambda item: item[1][0]), 1):
+    for number, (step, covered) in enumerate(sorted(steps, key=lambda item: item[1][0] if item[1] else 0), 1):
         lines.append(f"{number}. {step}")
         for finding_number in covered:
             references[finding_number] = f"[{heading} step {number}](#{heading_id(heading)})"
@@ -160,6 +417,10 @@ def changes_markdown(report, risks, files, conditions, compact_launches, shared_
         lines.append("")
     if remaining:
         lines += [f"See {finding_links(remaining, 'the fix in finding')}.", ""]
+    if any(risk["rule"] == HOSTS.id for risk in risks):
+        lines += ["Choose required hosts before restricting the sandbox allowlist.", ""]
+    elif paste.get("settings", {}).get("sandbox", {}).get("enabled") and any(risk.get("_mode") == "auto" for risk in risks):
+        lines += ["Rescan for hosts outside the sandbox allowlist.", ""]
     return lines, references
 
 

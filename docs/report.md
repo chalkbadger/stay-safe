@@ -2,7 +2,8 @@
 
 The default terminal view uses plain text.
 Use `--format markdown` for Markdown or `--save` for a formatted HTML page.
-See the [full example report](example-report.md).
+See the [Codex report](example-report.md) or the [Claude Code report](example-claude-report.md)
+generated from [synthetic settings](../tests/runs_without_a_coding_agent/settings.json).
 
 ## The parts of a report
 
@@ -20,6 +21,7 @@ JSON and SARIF list those findings separately.
 Codex lists changes below the counts. Different repairs for the same setting have separate entries. When findings share a repair for the same target, their numbers appear together. Follow the links for the exact edit. The same setting in another file has a separate entry.
 
 Claude Code shows **What Claude can do without asking you** before **What to change**. The mode and sandbox context precede the numbered findings. A mode reported by Claude Code refers to the moment before the scan. In a cloud checkout, the command links name project settings whose use by the runtime is unchecked. Changes to the same permission list in the same file share a step. Findings with individual fixes have separate links. The sandbox step names the applicable file in discovery.
+A [broad web approval](../harnesses/claude-code.md#broad-web-approvals) can put project files at risk. When the checked settings show one, Claude Code findings start there. The terminal, Markdown and saved page group these approvals together for the scan or selected snapshot. Other saved Bash approvals count as one finding per settings file. Follow the summary to see each rule by position. An approval that may contain a credential gets its own finding. JSON and SARIF keep one entry per approval.
 When Claude Code has start-up flag findings, the terminal, Markdown and the saved page show them once under **This session's start-up flags**, with a separate count.
 In Claude Code JSON, the finding numbers in `grouped_changes` are 1-based positions in `risks` for both grouped edits and individual fixes.
 

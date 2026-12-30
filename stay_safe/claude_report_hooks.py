@@ -683,10 +683,14 @@ def worm_finding(risk, path, details, cloud):
 def startup_advice(records):
     choices = []
     for record in records:
+        if record.get("recognized_launch"):
+            continue
         choice = STARTUP_CHOICES.get(record.get("startup_command"))
         effect = choice[1] if choice else ("This command's purpose is unknown. Keep it if you trust the command it "
                                           "runs. Stricter: remove it to stop this entry from starting it.")
         choices.append(f"For {where(record)}: {effect}")
+    if not choices:
+        return "Review the linked launch details before keeping this automation."
     what = choices[0] if len(choices) == 1 else "Choose which startup action to keep.\n\n- " + "\n- ".join(choices)
     if any(record.get("startup_command") for record in records):
         what += (" On Windows without Git Bash, Claude Code runs the command in PowerShell, "

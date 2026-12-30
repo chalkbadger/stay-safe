@@ -63,7 +63,8 @@ HANDOFF_EXCLUSION = re.compile(r"(?:" + EXCLUSION + r"|under\s+no\s+circumstance
 TARGET = re.compile(r"^[^\s#=:]+(?: +[^\s#=:]+)*\s*:(?![:=])")
 RECIPE_CONTINUATION = re.compile(r"'[^']*'|\\[^\n]|\\\n")
 RECIPE_PREFIX = re.compile(r"^\s*\.RECIPEPREFIX\s*[:+?]?=")
-PROJECT_UNREAD = "Project launch check for `{}`: {}"
+PROJECT_UNREAD_PREFIX = "Project launch check for "
+PROJECT_UNREAD = PROJECT_UNREAD_PREFIX + "`{}`: {}"
 UNREAD_FILE = "It should be a regular UTF-8 file of at most 1 MiB, without a symbolic link."
 AUTO_SCRIPT_SCOPE = "Stay-safe doesn't check what a script started in auto mode goes on to run."
 SCRIPT_ALLOWANCE = "A matched command can run other programs without a new Claude Code prompt, even agents without permission prompts."
@@ -550,10 +551,15 @@ def reference_origins(triggers):
     return origins
 
 
+def script_gap(label, reason):
+    return PROJECT_UNREAD.format(label, reason) if label is not None else f"{PROJECT_UNREAD_PREFIX}a hook script: {reason}"
+
+
 class ScriptReferences:
     def __init__(self, read):
         self.read = read
         self.locations = {}
+        self.hook_handlers = {}
         self.runner_origins = {}
         self.rejected = {}
         self.gemini = set()
@@ -563,7 +569,7 @@ class ScriptReferences:
         parts = reference.split("/")
         if reference.startswith("/") or ":" in reference or any(part.rstrip(" \t") == ".." for part in parts):
             reason = "Use a project-relative path without parent traversal."
-            label = "hook script" if hook_source else parts[-1] if scoped else reference
+            label = None if hook_source else parts[-1] if scoped else reference
         elif root is None:
             reason = "The instruction does not establish the script's folder."
             label = reference.removeprefix("./")
@@ -578,7 +584,7 @@ class ScriptReferences:
         self.rejected.setdefault((label, reason), None)
 
     def scan(self, entries, gaps):
-        gaps.extend(PROJECT_UNREAD.format(label, reason) for label, reason in self.rejected)
+        gaps.extend(script_gap(label, reason) for label, reason in self.rejected)
         for physical, (root, name, path, triggers, scoped) in self.locations.items():
             gemini = physical in self.gemini
             condition = " " + GEMINI_HOOK_CONDITION if gemini else ""
@@ -589,11 +595,15 @@ class ScriptReferences:
                 found, npm_origins = self.npm.pop(path)
                 origins = dict.fromkeys([*origins, *npm_origins])
             else:
-                label = "hook script" if all(source for source, _ in triggers.values()) else path
-                found = referenced_launches(self.read, name, root, path, gaps, gemini=gemini, label=label,
+                hook_only = all(source for source, _ in triggers.values())
+                found = referenced_launches(self.read, name, root, path, gaps, gemini=gemini, hook_only=hook_only,
                                             scoped_triggers=triggers if scoped else None)
                 if found is None:
                     continue
+            if found:
+                for source, context in triggers.values():
+                    if context and (source, context[0]) in self.hook_handlers:
+                        self.hook_handlers[source, context[0]]["recognized_launch"] = True
             entries.extend(launch_entries(f"project-{path}", path, found, triggers=origins,
                                           npm=npm and not hook_sources, hook_sources=hook_sources,
                                           kind="shell script" if scoped else None, trigger_condition=condition))
@@ -602,7 +612,7 @@ class ScriptReferences:
             entries.extend(launch_entries(f"project-{path}", path, found, triggers=triggers, npm=True))
 
 
-def referenced_launches(read, name, root, path, gaps, *, npm_prefix=None, gemini=False, label=None, scoped_triggers=None):
+def referenced_launches(read, name, root, path, gaps, *, npm_prefix=None, gemini=False, hook_only=False, scoped_triggers=None):
     text = read(name, root)
     if npm_prefix is not None and isinstance(text, NpmInputLimit):
         gaps.append(PROJECT_UNREAD.format(path, str(text)))
@@ -611,7 +621,7 @@ def referenced_launches(read, name, root, path, gaps, *, npm_prefix=None, gemini
         reason = "The referenced file is missing." if isinstance(text, FileNotFoundError) else UNREAD_FILE
         if scoped_triggers:
             reason += f" Referenced from {', '.join(scoped_triggers)}."
-        gaps.append(PROJECT_UNREAD.format(label or path, reason))
+        gaps.append(script_gap(None if hook_only else path, reason))
         return None
     found, script_gaps = [], []
     for number, command in script_lines(text, script_gaps):

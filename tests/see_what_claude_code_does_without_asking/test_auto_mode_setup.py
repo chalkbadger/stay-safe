@@ -3,6 +3,8 @@ import shutil
 
 from stay_safe.claude_report import inspect
 from stay_safe.report import render
+from tests.paste_support import paste_settings
+from tests.sharing_support import GIT_OPTIONS, PUBLISH
 from tests.support import ConfigCase, agent_home, run_home, section, without_rule_links
 
 DRAFT = {"autoMode": {
@@ -14,7 +16,8 @@ DRAFT = {"autoMode": {
     "allow": ["Running secret-allow-command is allowed"],
 }}
 FIXED = {
-    "permissions": {"ask": ["Bash(git push *)", "Bash(gh pr create *)", "Bash(gh pr merge *)", "Bash(gh release create *)"]},
+    "permissions": {"ask": ["Bash(git push *)", "Bash(gh pr create *)", "Bash(gh pr merge *)", "Bash(gh release create *)",
+                            *GIT_OPTIONS, *PUBLISH]},
     "autoMode": {
         "environment": ["$defaults", "Key internal services: secret-ci.example.com"],
         "allow": ["$defaults", "Running secret-allow-command is allowed"],
@@ -60,8 +63,10 @@ class AutoModeSetup(ConfigCase):
             self.assertIn(words, environment)
         self.assertNotIn("entry 3", environment)
         findings = section(without_rule_links(markdown), "Claude Code findings")
-        step, = [line for line in section(markdown, "What to change").splitlines() if "Bash(git push *)" in line]
-        self.assertIn("Bash(gh pr create *)", step)
+        step, = [line for line in section(markdown, "What to change").splitlines() if "the ask rules below" in line]
+        prefix = ["Edit(~/.claude/CLAUDE.md)"] if opening.startswith("In your") else []
+        self.assertEqual(paste_settings(markdown)["permissions"]["ask"],
+                         prefix + FIXED["permissions"]["ask"] + ["Bash(rm *)", "Bash(claude plugin*)"])
         for words in (f"Rule `{PUSHES}`", f"[What to change step {step.split('.')[0]}](#what-to-change)", "I64"):
             self.assertIn(words, findings)
         self.assertNotIn("autoMode entries", section(markdown, "Claude Code not checked"))

@@ -7,7 +7,7 @@ from tests.support import ConfigCase, agent_home, hang_guard, run_home
 
 
 class McpCounts(ConfigCase):
-    # Why: #1672
+    # Why: #1672, #1704
     def test_both_openings_count_nested_server_warnings_across_formats(self):
         home = agent_home(self.root, codex=(FIXTURES / "codex-default.toml").read_text(encoding="utf-8"))
         project = home / "project"
@@ -56,6 +56,13 @@ class McpCounts(ConfigCase):
                     self.assertCountEqual([risk["rule"] for risk in risks], [item["ruleId"] for item in results])
                     self.assertCountEqual(warnings, [item["locations"][0]["logicalLocations"][0]["fullyQualifiedName"]
                                                      for item in results if item["ruleId"] == "mcp_read_only_warning"])
-                    total = f"{len(risks)} findings,"
+                    count = len(risks)
+                    if label == "Claude Code":
+                        self.assertEqual([risk["entry"] for risk in risks if risk["rule"] == "saved_approval"],
+                                         ["settings-1:permissions.allow.1", "settings-1:permissions.allow.2"])
+                        self.assertIn("2 saved approvals. 2 narrower rules.", markdown)
+                        self.assertIn("rule 2 of `permissions.allow` in `.claude/settings.json`", markdown)
+                        count -= 1
+                    total = f"{count} findings,"
                     self.assertIn(f"# {label} configuration diagnostic\n\n{total}", markdown)
                     self.assertRegex(markdown.split("\n\n")[0], rf"\[{label}\]\([^)]+\) — {total}")

@@ -136,6 +136,13 @@ def helper_words(name, source_scope):
     return title.format(subject), command, trigger
 
 
+def approval_edit(number, path):
+    change = (f"*Change it:* rule {number} of `permissions.allow` in {path}, or ask Claude Code: \"Show me rule "
+              f"{number} of `permissions.allow` in {path} and remove it; show only what you change.\"")
+    check = f"*Check:* Look at `permissions.allow` in {path}."
+    return change, check
+
+
 def finding(risk, path, number, details=None, source_scope=None, cloud=False, hosted=False, *, conditions,
             finding_number,
             user_settings_location=DEFAULT_USER_SETTINGS_LOCATION, sandbox_edit_path=None, change_reference=None):
@@ -143,6 +150,9 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
     rule = risk["rule"]
     title = risk.get("_title") or risk["title"]
     lead = risk.get("_opening", risk["explanation"])
+    if "_web_group" in risk:
+        advice = risk["_web_detail"]
+        return title, lead, FINDINGS[rule]["how"], f"*What to do:* {advice}"
     if rule == "file_grant":
         return title, lead, "", f"*What to do:* {risk['advice']}"
     if rule == CLAUDE_RELEASE_ADVISORY.id:
@@ -337,7 +347,9 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
         check = ("*Check:* Review `permissions.deny` and `sandbox` in your settings files, then scan again. "
                  "`.claude/settings.local.json`, `--settings` and managed settings can also hold settings stay-safe "
                  "doesn't read.")
-        if ENV_UNSURE in risk["explanation"]:
+        if "`sandbox.filesystem.disabled`" in risk["advice"] or "`sandbox.filesystem.allowRead`" in risk["advice"]:
+            change = "*Change it:* Check the file that sets the sandbox exception, including managed policy."
+        elif ENV_UNSURE in risk["explanation"]:
             change = "*Change it:* Edit a settings file only when your check finds a setting missing."
     elif rule in (INSTRUCTED_EDITS.id, INSTRUCTED_DELETES.id, INSTRUCTED_NETWORK.id):
         change = ("*Change it:* Make the change in `.claude/settings.json` to cover everyone who uses this project, or "
@@ -379,6 +391,8 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
                 how = ""
             elif risk["incidents"] == ["I64"]:
                 how = f"A user reported that {AUTO_MODE_DEPLOY}"
+        if risk.get("_managed_advice"):
+            return title, lead, how, f"*What to do:* {what}"
         if change_reference and rule != PROCESSES.id:
             what = f"Follow {change_reference}. {risk['_change_outcome']}"
             change, check = None, None
@@ -408,15 +422,15 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
             change = "*Change it:* If another setting or startup flag selects bypass, change that source."
         check = (f"*Check:* Look for `defaultMode` under `permissions` in {path}. A `--permission-mode` flag or "
                  "managed settings can still choose another mode.")
+    elif source_scope == "managed" and risk.get("_keychain"):
+        return title, lead, how, f"*What to do:* {what} Review rule {number} in `permissions.allow` in {path}."
     elif CREDENTIAL_NOTE in risk["configured_evidence"]:
         what = (f"Review rule {number} in `permissions.allow` in {path} locally. If it contains a credential, "
                 "remove that rule before sharing the file. Removing it withdraws this shortcut. "
                 "If the file was already shared, replace the credential as well.")
         return title, lead, FINDINGS[rule]["how"], f"*What to do:* {what}"
     else:
-        change = (f"*Change it:* rule {number} of `permissions.allow` in {path}, or ask Claude Code: \"Show me rule "
-                  f"{number} of `permissions.allow` in {path} and remove it; show only what you change.\"")
-        check = f"*Check:* Look at `permissions.allow` in {path}."
+        change, check = approval_edit(number, path)
     if reliance:
         lead += f" {reliance}"
         how += f" {RELIANCE_HOW}"

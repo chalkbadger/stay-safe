@@ -3,6 +3,7 @@ from html import unescape
 
 from stay_safe.claude_report import inspect
 from stay_safe.report import render
+from tests.paste_support import paste_settings
 from tests.support import ConfigCase, agent_home, full_scope, run_home, section, with_claude_finding_titles
 
 RULE = "auto_mode_deletes"
@@ -51,7 +52,8 @@ class Deletes(ConfigCase):
                             step = 1 if enabled else 2
                             self.assertIn(f"[What to change step {step}](#what-to-change)", warning)
                             self.assertRegex(section(shown, "What to change"),
-                                             rf"(?m)^{step}\. Add .*`Bash\(rm \*\)`.* to `permissions\.ask` in `<settings-1>`\.")
+                                             rf"(?m)^{step}\. Add the ask rules below to `permissions\.ask` in `<settings-1>`\.")
+                            self.assertIn("Bash(rm *)", paste_settings(shown)["permissions"]["ask"])
                             self.assertIn(
                                 "**Bash can delete files in your working folder even with the sandbox on.**", warning)
                             self.assertIn("removing a worktree deleted model checkpoints.", warning)

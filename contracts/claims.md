@@ -31,6 +31,7 @@
 - [Find model responses passed to a shell](#see_model_shell_calls-i-see-where-project-scripts-pass-model-responses-to-a-shell)
 - [Find project scripts that request agent launches with checks off](#see_project_launches_with_checks_off-i-see-where-project-scripts-request-agent-launches-with-checks-off)
 - [See what your sandbox actually stops](#see_what_the_sandbox_stops-i-see-what-my-sandbox-actually-stops)
+- [Block a warned MCP server in Claude Code](#block_warned_servers-i-can-confirm-a-block-for-a-claude-code-server-that-matches-an-open-warning)
 - [Confirm tested Bash worktree removals](#receive_claude_code_worktree_warning-i-can-confirm-tested-bash-worktree-removals-with-the-plugin-active)
 - [See when a Codex patch targets an extra writable folder](#receive_codex_writable_root_warning-with-the-codex-plugin-active-i-see-a-warning-when-a-patch-targets-an-extra-writable-folder-outside-my-project)
 - [See what your hooks can do](#see_what_my_hooks_can_do-i-see-what-my-hooks-can-do)
@@ -147,6 +148,8 @@ Tests: [test_codex_home_selection.py](../tests/check_every_installed_agent/test_
 Tests: [test_local_settings.py](../tests/check_every_installed_agent/test_local_settings.py)
 
 - Copies in my Git subfolder and at the repository root are both listed as unread. <!-- test_local_settings.py::test_subfolder_discovery_names_both_root_and_starting_copies -->
+- From a subfolder, I see the repository root named before the command to inspect its local settings. <!-- test_local_settings.py::test_subfolder_discovery_names_both_root_and_starting_copies -->
+- From a linked worktree, I see the main checkout named before the command to inspect its local settings. <!-- test_local_settings.py::test_worktree_discovery_reports_the_unread_main_checkout_file_privately -->
 - A repository-root copy is enough for discovery to select Claude Code. <!-- test_local_settings.py::test_subfolder_discovery_names_both_root_and_starting_copies -->
 - When the repository root holds the only unread copy, my report links to the manual Git checks. <!-- test_local_settings.py::test_subfolder_discovery_names_both_root_and_starting_copies -->
 - My Markdown and SARIF reports link to the manual Git checks once when they name two unread copies. <!-- test_local_settings.py::test_subfolder_discovery_names_both_root_and_starting_copies -->
@@ -242,6 +245,7 @@ Tests: [test_terminal.py](../tests/overview_lists_findings_first/test_terminal.p
 
 - By default, I see plain text and full source URLs in the terminal. <!-- test_terminal.py::test_terminal_default_is_plain_with_links_and_private_values_withheld -->
 - In Markdown, I see each finding once in fixed group order, linked to numbered details for its setting and file. <!-- test_overview.py::test_every_finding_appears_once_in_policy_order_with_matching_details -->
+- The Codex opening identifies the files read and counts project launches as findings. <!-- test_overview.py::test_codex_opening_counts_launches_as_findings_and_limits_the_file_list -->
 - I see a count for the network access, credentials and connected tools group. <!-- test_overview.py::test_network_credentials_and_tools_group_uses_topic_and_count -->
 - With a system policy access warning, the Markdown overview describes the access check and counts it as a finding. <!-- test_overview.py::test_system_policy_access_overview_counts_findings_and_names_access_check -->
 - With no findings, I still see a reminder that scans can miss risks and the reason for a skipped setting under "Not checked". <!-- test_overview.py::test_no_findings_does_not_imply_safety_or_hide_incomplete_checks -->
@@ -252,6 +256,72 @@ Tests: [test_overview.py](../tests/overview_lists_findings_first/test_overview.p
 - When two files share a title, I see file labels beside the Markdown links and can follow each sandbox-off link in HTML to its own file's details. <!-- test_overview.py::test_two_files_with_the_same_title_keep_their_labels_and_each_link_reaches_its_own_finding -->
 - In a saved two-agent report, each overview link takes me to the right agent's finding. <!-- test_overview.py::test_saved_overview_links_reach_each_agents_own_finding_details -->
 - When I compare Claude Code auto and bypass snapshots, each repeated title links to the numbered finding for the file named after the link. <!-- test_claude_snapshot_labels.py::test_repeated_titles_label_each_link_to_its_own_snapshot -->
+
+### Sharing paths in the opening
+Tests: [test_sharing_path.py](../tests/overview_lists_findings_first/test_sharing_path.py)
+
+- I see how outside text could lead to code execution alongside the warning about reaching other people in Markdown, terminal, saved HTML, JSON and SARIF. <!-- test_sharing_path.py::test_overlapping_paths_lead_once_and_withhold_arguments_in_each_format -->
+- The combined report leads its Claude Code summary with the shared risk. <!-- test_sharing_path.py::test_overlapping_paths_lead_once_and_withhold_arguments_in_each_format -->
+- The warning withholds my push destination. <!-- test_sharing_path.py::test_overlapping_paths_lead_once_and_withhold_arguments_in_each_format -->
+- My warning qualifies the approvals outside auto mode and points out GitHub reviews the scan cannot see. <!-- test_sharing_path.py::test_overlapping_paths_lead_once_and_withhold_arguments_in_each_format -->
+- I see one API wildcard supply both file access and a possible GitHub write alongside script execution, with its arguments withheld. <!-- test_sharing_path.py::test_api_prefix_supplies_both_steps_once_and_keeps_arguments_private -->
+- I see the API path across discovered settings and in a selected local file, while separate snapshots stay independent. <!-- test_sharing_path.py::test_api_prefix_supplies_both_steps_once_and_keeps_arguments_private -->
+- After I add the proposed push prompt, the curl wildcard and script still appear without the direct sharing warning. <!-- test_sharing_path.py::test_wildcard_reader_keeps_the_push_prompt_scoped -->
+- I see the six approvals in my mixed project beside their settings positions, with shared removal advice and a warning about overlapping rules. <!-- test_sharing_path.py::test_mixed_web_rules_pair_each_safe_label_with_its_slot_and_share_removal_advice -->
+- I still see a possible GitHub write after adding the push prompt, until I move the API approval to ask. <!-- test_sharing_path.py::test_mixed_web_rules_pair_each_safe_label_with_its_slot_and_share_removal_advice -->
+- I see the managed API path and administrator guidance without a user-level permission edit under enforced policy. <!-- test_sharing_path.py::test_managed_api_wildcard_and_script_respect_policy -->
+
+### Claude Code web approvals
+Tests: [test_web_approvals.py](../tests/overview_lists_findings_first/test_web_approvals.py)
+
+- I see the broad web approval first in Markdown, terminal, saved HTML, JSON and SARIF. <!-- test_web_approvals.py::test_broad_approvals_lead_in_each_format_and_name_the_rule -->
+- I see its title on the combined report's Claude Code line. <!-- test_web_approvals.py::test_broad_approvals_lead_in_each_format_and_name_the_rule -->
+- I find the covered rule's position in the web warning, outside the remaining saved approvals. <!-- test_web_approvals.py::test_broad_approvals_lead_in_each_format_and_name_the_rule -->
+- I see that blanket Bash approvals apply outside auto mode. <!-- test_web_approvals.py::test_broad_approvals_lead_in_each_format_and_name_the_rule -->
+- I see why trailing wildcards on curl, wget and gh api leave additional arguments open, including `curl*` and `gh api read *`. <!-- test_web_approvals.py::test_trailing_wildcards_lead_and_offer_scoped_choices -->
+- My existing broad approvals keep their shorter advice while a broad API approval can still complete the sharing path. <!-- test_web_approvals.py::test_existing_broad_rules_keep_their_advice_and_api_sharing -->
+- I see choices for reading a site, downloading files and approving individual commands. <!-- test_web_approvals.py::test_trailing_wildcards_lead_and_offer_scoped_choices -->
+- I see a matching project or managed restriction clear the wildcard warning during discovery while separate scans keep their own warnings. <!-- test_web_approvals.py::test_wildcard_scope_and_sandbox_leave_only_open_prefixes -->
+- With a required strict sandbox, I see the warning return for an overlapping command exclusion. <!-- test_web_approvals.py::test_wildcard_scope_and_sandbox_leave_only_open_prefixes -->
+- I get no web warning for a fixed address or a matching ask or deny rule. <!-- test_web_approvals.py::test_bounded_and_overridden_rules_stay_out -->
+- I see the shell warning clear after requiring a working sandbox with strict, empty network permissions and no retries or exclusions. <!-- test_web_approvals.py::test_shell_repair_closes_only_restricted_commands_and_names_remaining_approvals -->
+- I see the other broad approvals that could still work with allowed sites or outside the sandbox. <!-- test_web_approvals.py::test_shell_repair_closes_only_restricted_commands_and_names_remaining_approvals -->
+- With strict network limits I see the shell approval return for the WebFetch domain wildcard but stay out for bare WebFetch. <!-- test_web_approvals.py::test_domain_wildcard_also_opens_shell_access_and_hooks_may_intervene -->
+- With a command hook I see that it might intervene and Stay Safe can't tell. <!-- test_web_approvals.py::test_domain_wildcard_also_opens_shell_access_and_hooks_may_intervene -->
+- I see a project ask rule stop the warning during discovery while separate snapshots keep their own results. <!-- test_web_approvals.py::test_discovery_respects_scope_and_managed_rules_but_selections_are_independent -->
+- I see the selected managed policy restrict or supply the approval. <!-- test_web_approvals.py::test_discovery_respects_scope_and_managed_rules_but_selections_are_independent -->
+- I see unread local approvals before the count and the local rule when I select its file. <!-- test_web_approvals.py::test_unread_local_notice_precedes_count_and_explicit_local_scan_leads_with_web_finding -->
+- I see the sandbox respect which sources can add hosts and exclusions under user and managed restrictions. <!-- test_web_approvals.py::test_managed_and_user_network_limits_filter_project_exceptions_and_hosts -->
+- I see a domain grant affect shell access even with WebFetch blocked. <!-- test_web_approvals.py::test_shell_uses_domain_grants_even_with_fetch_blocked_and_checks_proxy_and_denied_hosts -->
+- With a custom network proxy I still see the warning despite a sandbox domain denial. <!-- test_web_approvals.py::test_shell_uses_domain_grants_even_with_fetch_blocked_and_checks_proxy_and_denied_hosts -->
+- With shell classification enabled I see the remaining shell approval qualified for auto mode. <!-- test_web_approvals.py::test_shell_classifier_qualification_and_mixed_blocked_rules -->
+- With the same required sandbox, I see the shell warning in hosted and cloud scans but not locally. <!-- test_web_approvals.py::test_only_local_scan_trusts_the_required_shell_sandbox -->
+- I can check the approval and ask Claude Code to remove it from the first finding. <!-- test_web_approvals.py::test_first_finding_keeps_the_approval_edit_check_and_blanket_scope -->
+- With a blanket approval I see which Bash commands qualify and how to narrow the rule. <!-- test_web_approvals.py::test_first_finding_keeps_the_approval_edit_check_and_blanket_scope -->
+- After limiting sandboxed commands to named sites, I see the unrestricted curl and wget warning clear. <!-- test_web_approvals.py::test_strict_named_sites_close_open_web_access_but_github_and_fetch_can_remain -->
+- When GitHub stays allowed, I see the broad GitHub CLI approval in the warning. <!-- test_web_approvals.py::test_strict_named_sites_close_open_web_access_but_github_and_fetch_can_remain -->
+- With GitHub CLI approvals alone I see GitHub text named in the title. <!-- test_web_approvals.py::test_broad_approvals_lead_in_each_format_and_name_the_rule -->
+- With WebFetch alone I see how a web request could share information. <!-- test_web_approvals.py::test_first_repair_merges_shared_sandbox_step_and_names_remaining_edits -->
+- For sandboxed commands without an allowed host I see the warning depend on the configured permission mode. <!-- test_web_approvals.py::test_new_host_decisions_depend_on_mode_unless_commands_can_run_outside -->
+- I see the web repair first with the shared sandbox step and the remaining GitHub and WebFetch changes. <!-- test_web_approvals.py::test_first_repair_merges_shared_sandbox_step_and_names_remaining_edits -->
+- I read a plain sentence before the settings in the web repair. <!-- test_web_approvals.py::test_first_repair_merges_shared_sandbox_step_and_names_remaining_edits -->
+- I can clear the curl warning by applying the first step in user settings with a named site. <!-- test_web_approvals.py::test_applying_first_step_in_user_settings_clears_the_web_warning -->
+- When the sandbox is on, the first step skips the instruction to turn it on. <!-- test_web_approvals.py::test_applying_first_step_in_user_settings_clears_the_web_warning -->
+- I see the allowed-site caution after the action in the first finding. <!-- test_web_approvals.py::test_applying_first_step_in_user_settings_clears_the_web_warning -->
+- With sandboxing off I see the curl warning without a statement that sandbox limits apply. <!-- test_web_approvals.py::test_disabled_sandbox_does_not_claim_limits_apply -->
+
+### Claude Code saved approvals
+Tests: [test_saved_approvals.py](../tests/overview_lists_findings_first/test_saved_approvals.py)
+
+- In the terminal, Markdown and saved page, I see broad program approvals before the narrower count in each selected file's summary. <!-- test_saved_approvals.py::test_each_file_links_to_one_group_with_all_rule_positions_and_separate_credentials -->
+- With many approvals, I see names only for recognized broad programs in the opening. <!-- test_saved_approvals.py::test_many_rules_add_counts_but_only_known_broad_program_names_to_the_opening -->
+- After a curl or wget web finding, a single remaining Bash shortcut still says "Check its scope." <!-- test_saved_approvals.py::test_one_shortcut_after_a_bash_web_finding_keeps_its_short_scope -->
+- With 40 or 120 Bash approvals, the terminal, Markdown and saved page show the shared scope and advice once beside the individual edits. <!-- test_saved_approvals.py::test_many_bash_approvals_share_scope_and_advice_but_keep_their_edits -->
+- I see unclassified Bash patterns counted as unclear in the opening. <!-- test_saved_approvals.py::test_unclassified_patterns_do_not_count_as_narrower_commands -->
+- From the abilities and changes in Markdown and the saved page, I can reach every Bash approval's position in its file. <!-- test_saved_approvals.py::test_each_file_links_to_one_group_with_all_rule_positions_and_separate_credentials -->
+- I see each possible credential in a separate numbered finding. <!-- test_saved_approvals.py::test_each_file_links_to_one_group_with_all_rule_positions_and_separate_credentials -->
+- In a combined scan, I see the unread local approvals notice before the count of user and project findings. <!-- test_saved_approvals.py::test_combined_discovery_warns_before_the_group_count_and_keeps_project_rules_separate -->
+- When the combined report groups saved approvals, I still get one entry per approval in JSON and SARIF. <!-- test_saved_approvals.py::test_exports_keep_the_entry_for_each_approval_after_rendering_a_group -->
 
 ### Codex changes in finding order
 Tests: [test_fix_first.py](../tests/overview_lists_findings_first/test_fix_first.py)
@@ -298,7 +368,7 @@ Tests: [test_overview.py](../tests/overview_lists_findings_first/test_overview.p
 - In the cloud overview, I can tell the three project commands apart by setting name. <!-- test_overview.py::test_claude_command_titles_name_the_source_and_trigger -->
 - I see the command source in credential helper, file suggestion and status line titles. <!-- test_overview.py::test_claude_command_titles_name_the_source_and_trigger -->
 - The hook title counts only hooks that can change or approve a matching tool call. <!-- test_terminal.py::test_command_hook_overviews_count_only_hooks_that_can_decide -->
-- For Bash allow rules, I see the program in the opening or the rule number if the program is withheld. <!-- test_claude_opening.py::test_bash_allow_lines_use_reported_programs_or_the_withheld_rule_number -->
+- In grouped Bash details, I see recognized program names and the position of the rule whose program was withheld. <!-- test_claude_opening.py::test_grouped_bash_details_keep_programs_and_withheld_rule_numbers -->
 - Comparing two WebFetch snapshots, I see each link identify its snapshot. <!-- test_claude_snapshot_labels.py::test_this_file_titles_name_their_snapshots_even_when_distinct -->
 - When discovery reads user and project settings, I see the project path after the WebFetch link. <!-- test_claude_snapshot_labels.py::test_discovery_uses_the_project_path_and_leaves_out_the_setup_pointer -->
 - When two selected snapshots have MCP findings, I see the file label before the server state note. <!-- test_claude_snapshot_labels.py::test_mcp_labels_precede_the_state_note -->
@@ -330,6 +400,56 @@ Tests: [test_claude_sandbox_summary.py](../tests/overview_lists_findings_first/t
 Issue: https://github.com/chalkbadger/stay-safe/issues/1249
 Tests: [tests/group_claude_report_changes/](../tests/group_claude_report_changes/)
 
+- In auto mode I get Git push and npm publish prompts for leading options with or without arguments, even without a saved publishing approval. `test_sharing_changes.py::test_auto_without_publish_grant_prompts_for_option_forms_and_explains_costs`
+- The report distinguishes what auto mode can approve before the change from what prompts after it. `test_sharing_changes.py::test_auto_mode_explains_what_matching_publish_asks_change`
+- With Git and GitHub already covered, I can add npm prompts and rescan while script or package access stays visible. `test_sharing_changes.py::test_publish_prompts_remain_after_git_and_github_are_covered`
+- Overlapping sharing and built-in auto-mode advice explains the Git option cost once. `test_sharing_changes.py::test_overlapping_implicit_auto_and_sharing_show_option_cost_once`
+- A middle wildcard or leading-option prefix can cover option forms while leaving plain push and publish prompts in my block. `test_sharing_changes.py::test_middle_wildcards_and_option_prefixes_cover_only_option_forms`
+- The sandbox cost explains that a registry allowed for installs is reachable for publishing. `test_sharing_changes.py::test_auto_without_publish_grant_prompts_for_option_forms_and_explains_costs`
+- My block omits Git and npm prompts already covered by a matching ask or deny. `test_sharing_changes.py::test_existing_rules_cover_only_matching_prompts`
+- Adding the suggested GitHub MCP prompts closes the remaining direct writes on rescan. `test_sharing_changes.py::test_github_mcp_block_prompts_for_remaining_writes`
+- Sandbox advice for a sharing path tells me once that npm and GitHub logins stay readable unless blocked. `test_sharing_changes.py::test_sandbox_advice_names_readable_logins_once_for_install_and_curl`
+- The selected bypass finding still warns about script pushes after I add the direct prompts. `test_sharing_changes.py::test_script_warning_stays_with_selected_bypass_after_direct_asks`
+- A selected bypass mode offers matching interactive sharing prompts where my rules leave them uncovered. `test_sharing_changes.py::test_bypass_offers_matching_interactive_prompts_and_rescans`
+- When a block enables the sandbox I see what can interrupt npm caching and Git staging. `test_sharing_changes.py::test_enabling_sandbox_names_cache_and_staging_costs`
+- For a configured GitHub MCP server I see how to ask for a write tool by name without assuming a live tool list. `test_sharing_changes.py::test_only_configured_github_server_supplies_a_write_tool_template`
+- After merging the proposed asks for push, merge and publish, I see the remaining script or install approval that could still allow a push. `test_sharing_changes.py::test_merged_block_leaves_only_script_or_package_access`
+- With push already covered, the block adds the publishing prompt and the sandbox advice names logins that remain readable. `test_sharing_changes.py::test_mixed_readers_share_one_change_and_name_the_remaining_command`
+- After I add direct sharing prompts to a blanket Bash approval, the report still shows how outside text could trigger a script. `test_sharing_changes.py::test_blanket_bash_rescan_keeps_web_and_script_risk_after_direct_asks`
+- Before enabling failure on sandbox unavailability I see what Claude Code needs to start. `test_paste.py::test_startup_and_merge_instructions_before_paste`
+- I see how to merge the settings and keep my private backup out of Git. `test_paste.py::test_startup_and_merge_instructions_before_paste`
+- I can distinguish the findings cleared by direct prompts from the one that still needs work. `test_paste.py::test_direct_asks_leave_saved_approvals_to_remove`
+- I see what can prompt me when the block switches off bypass. `test_paste.py::test_whole_paste_replaces_bypass_only_in_target`
+- Entering the settings path with a six-character extension leaves its sibling intact. `test_paste.py::test_six_character_settings_extension_is_not_a_backup`
+- I can restore from a different directory using the printed absolute path, while the relative path fails. `test_paste.py::test_six_character_settings_extension_is_not_a_backup`
+- I see which saved approvals still need removal after adding direct prompts. `test_paste.py::test_direct_asks_leave_saved_approvals_to_remove`
+- I get a default mode replacement when the block targets my selected bypass file. `test_paste.py::test_whole_paste_replaces_bypass_only_in_target`
+- When my user file selects bypass, its block includes the switch to default mode. `test_grouped_changes.py::test_discovered_bypass_step_links_the_mode_findings_and_preserves_the_edit_step`
+- After merging the block clears my bypass warning, restoring the backup brings it back. `test_paste.py::test_backup_merge_rescan_and_undo_selected_settings`
+- A malformed backup path or missing destination gives me an error without changing my files. `test_paste.py::test_restore_rejects_non_backup_and_missing_destination`
+- I see confirmation when my settings are restored. `test_paste.py::test_backup_restore_in_new_shell_and_visible_failure`
+- With `Read(~/**)` or `Read` already denied, I merge the proposed SSH and AWS denies and see both sandbox blocks confirmed on rescan. `test_paste.py::test_broad_read_rules_keep_missing_sandbox_denies_in_the_block`
+- From a different project I can restore the original settings without changing the current project. `test_paste.py::test_restore_from_another_project_uses_only_the_printed_backup_path`
+- Leaving the backup placeholder unchanged fails without changing my files. `test_paste.py::test_restore_from_another_project_uses_only_the_printed_backup_path`
+- With a relative configuration directory I get an absolute backup path that restores settings even with shell metacharacters in the path. `test_paste.py::test_relative_config_dir_backup_is_absolute_and_restores_literal_characters`
+- With the sandbox already on, I merge the auto-mode block and see the home .env block confirmed on rescan without another addition for that file. `test_paste.py::test_merge_auto_with_sandbox_already_on_and_rescan`
+- When my first selected snapshot cannot use another home .env deny, I still see the other snapshot's addition in its own advice. `test_paste.py::test_already_on_home_rule_stays_with_its_snapshot`
+- After merging the auto-mode block I see no further block on rescan. `test_paste.py::test_merge_auto_and_rescan`
+- I see the user file's grouped asks together in the block. `test_paste.py::test_discovered_asks_and_costs`
+- I see a separate line for each cost in the auto-mode user report. `test_paste.py::test_discovered_asks_and_costs`
+- When I turn on the sandbox, my block omits secret rules that existing blocks or exceptions make unnecessary or ineffective. `test_paste.py::test_sandbox_on_coverage_before_enabling`
+- I see the missing-settings command as code in the saved page. `test_paste.py::test_missing_settings_command_in_terminal_and_html`
+- When I select a settings file, the backup command prompts for its path on stderr so I can capture the backup path from stdout. `test_paste.py::test_backup_restore_in_new_shell_and_visible_failure`
+- I see the new backup path on success and an error when the copy fails. `test_paste.py::test_backup_restore_in_new_shell_and_visible_failure`
+- After I merge the auto-mode block and rescan, the push and deletion findings clear. `test_paste.py::test_merge_auto_and_rescan`
+- When my project disables the sandbox and my user file selects auto mode, I get a project block with the user asks left in the steps. `test_paste.py::test_mixed_project_keeps_user_asks_manual`
+- When my project needs a .env deny, I see its exact pattern and the cost to test commands. `test_paste.py::test_project_rule_and_exception`
+- When my sandbox already blocks project `.env` reads, merging the project block clears my partly enforced instruction finding on rescan. `test_paste.py::test_project_instruction_uses_its_grouped_deny_before_unrelated_read_advice`
+- When I select two files, the first block asks for the missing GitHub actions in that snapshot. `test_paste.py::test_selected_snapshots_and_conflicts`
+- When I use a custom configuration directory, the backup uses its variable. `test_paste.py::test_custom_directory_and_managed_rules`
+- With managed-only permission rules, I see the administrator step without a local Read block. `test_paste.py::test_custom_directory_and_managed_rules`
+- I see the same proposed settings in Markdown, terminal output, saved HTML and grouped JSON. `test_paste.py::test_formats_agree`
+- I can restore my second backup in a new POSIX shell and still have the first copy. `test_paste.py::test_backup_restore_in_new_shell_and_visible_failure`
 - When I scan the auto-mode fixture, the Markdown summary links the sandbox and permission edits in finding order, gives the peer-message setting to change and closes with a separate link to the fix in the saved approval finding. `test_grouped_changes.py::test_markdown_groups_fixes_in_finding_order_and_links_the_rest`
 - When I scan the auto-mode test settings by discovery or by selecting the file, the findings for rewriting global instructions, pushing, deleting and installing plugins link to their numbered step in place of Change it and Check. `test_grouped_changes.py::test_auto_findings_point_to_their_steps_in_selected_and_discovered_reports`
 - When the sandbox step covers the finding for stopping programs, the finding keeps its instructions for where to edit and check the deny rules. `test_grouped_changes.py::test_auto_findings_point_to_their_steps_in_selected_and_discovered_reports`
@@ -502,7 +622,7 @@ Tests: [test_claude_settings.py](../tests/see_every_connection_and_setting/test_
 Tests: [test_claude_settings.py](../tests/see_every_connection_and_setting/test_claude_settings.py)
 
 - I see the Git command scope beside the Bash allow rule number in setup. <!-- test_claude_settings.py::test_numbered_bash_setup_distinguishes_git_prefixes_from_narrower_patterns -->
-- Each Bash or WebFetch allow rule appears by number with its tool, without its text. <!-- test_claude_settings.py::test_allow_rules_for_shell_commands_and_web_fetches -->
+- In setup I see each Bash or WebFetch allow rule by number and tool, with private arguments withheld. <!-- test_claude_settings.py::test_allow_rules_for_shell_commands_and_web_fetches -->
 - I see `git` named for `Bash(git push *)` and `Bash(git:*)`, while `Bash(git:* push)` names no program and treats the colon in `:*` as text. <!-- test_claude_settings.py::test_a_bash_rule_names_its_program_only_when_the_rule_can_match_that_program -->
 - Turning the sandbox off shows `sandbox.enabled` as `false`. <!-- test_claude_settings.py::test_allow_rules_for_shell_commands_and_web_fetches -->
 - Unrecognized ask and deny rules and unread settings are listed as not checked, without their values. <!-- test_claude_settings.py::test_unrecognized_ask_and_deny_rules_and_uncovered_settings_are_gaps -->
@@ -608,6 +728,7 @@ Tests: [test_finding_warnings.py](../tests/each_risk_shows_its_cause/test_findin
 - With selected chalkbadger data, I see a linked warning and a new incident beside my Claude Code startup-hook finding, with its existing citations intact in Markdown, JSON and SARIF. <!-- test_finding_warnings.py::test_claude_hook_keeps_its_existing_citations_and_links_the_matching_warning -->
 - With selected chalkbadger data, I see a linked warning and a new incident beside my Codex saved-approval finding, with its existing citations intact in Markdown, JSON and SARIF. <!-- test_finding_warnings.py::test_codex_saved_approval_keeps_its_existing_citations_and_links_the_matching_warning -->
 - When the bundled data names my saved-approval finding in a settings-only scan, Markdown links the warning beside the finding and names the bundled source. <!-- test_finding_warnings.py::test_bundled_data_links_the_warning_in_a_settings_only_scan -->
+- In a settings-only Codex scan, Markdown links each saved-approval warning in the shipped file once beside the finding. <!-- test_finding_warnings.py::test_settings_only_scan_links_the_saved_approval_warnings_in_the_shipped_file -->
 - When the selected warning names a longer rule ID than the one on my finding, my report matches the report from data without the warning field. <!-- test_finding_warnings.py::test_unmatched_rule_leaves_reports_unchanged_from_version_one_without_the_field -->
 - When the selected warning ID contains an external link, I see an invalid-data gap and still get my saved-approval finding. <!-- test_finding_warnings.py::test_selected_data_rejects_warning_links_outside_the_fixed_site -->
 
@@ -708,6 +829,11 @@ Tests: [test_claude_windows_managed_settings.py](../tests/each_risk_shows_its_ca
 Issue: https://github.com/chalkbadger/stay-safe/issues/1345
 Tests: [tests/same_finding_words_in_each_format/](../tests/same_finding_words_in_each_format/)
 
+### Keychain prompts
+Tests: [test_keychain.py](../tests/same_finding_words_in_each_format/test_keychain.py)
+
+- In the terminal, Markdown, JSON and SARIF, I see the distinction between Claude's prompt and macOS access beside the approval, including in the leading web finding. <!-- test_keychain.py::test_keychain_conditions_incident_and_fix_stay_with_the_approval -->
+
 ### Launch totals
 Tests: [test_launch_counts.py](../tests/same_finding_words_in_each_format/test_launch_counts.py)
 
@@ -725,6 +851,8 @@ Tests: [test_formats.py](../tests/same_finding_words_in_each_format/test_formats
 - When Codex inherits my environment by default, I read the same finding title and opening in Markdown, JSON and SARIF. <!-- test_formats.py::test_codex_inherited_environment_has_the_same_title_and_opening_in_each_format -->
 - When two Claude Code hooks can decide a tool call, I read the same finding title and opening in Markdown, JSON and SARIF. <!-- test_formats.py::test_two_pretool_hooks_keep_their_title_opening_and_positions_in_exports -->
 - With `npm test`, `make verify` and `npm install` approved, I read "A matched command can run other programs without a new Claude Code prompt, even agents without permission prompts" once in Markdown and in each saved approval in JSON and SARIF. <!-- test_formats.py::test_each_runner_export_keeps_the_consequence_shared_in_markdown -->
+- In a Claude Code finding that groups saved approvals, I see each warning and incident linked from the exported approvals once before the edits. <!-- test_formats.py::test_each_group_shows_each_exported_warning_and_incident_once_before_approval_rows -->
+- When two web approvals carry different warnings, I see both links before the edits in their shared Markdown finding. <!-- test_formats.py::test_one_group_keeps_distinct_warnings_from_different_approvals -->
 - When I scan the report fixtures, I see the Markdown titles and openings in JSON and SARIF, with grouped launches listed by location and loading links shown as warnings. <!-- test_formats.py::test_all_fixture_opening_sentences_appear_in_json_and_sarif -->
 - When I scan the fixtures, I see each exported finding sentence in the Markdown details apart from conditions stated once, shared permission edits and launch descriptions split across titles, locations and repairs. <!-- test_formats.py::test_all_exported_fixture_finding_sentences_appear_in_markdown -->
 - I can follow the push, delete and plugin findings to the complete shared `permissions.ask` edit and back to their numbered details. <!-- test_formats.py::test_all_exported_fixture_finding_sentences_appear_in_markdown -->
@@ -737,6 +865,11 @@ Tests: [test_formats.py](../tests/same_finding_words_in_each_format/test_formats
 ## [findings_say_what_to_do] Each finding explains what is wrong and what I can do.
 Issue: https://github.com/chalkbadger/stay-safe/issues/12
 Tests: [tests/findings_say_what_to_do/](../tests/findings_say_what_to_do/)
+
+### Blocking an affected Claude Code MCP server
+Tests: [test_block_template.py](../tests/findings_say_what_to_do/test_block_template.py)
+
+- Beside the open Zotero warning I see a `deniedMcpServers` template that tells me to copy `command` and `args` without printing my private argument. <!-- test_block_template.py::test_open_warning_gives_a_private_fill_in_template -->
 
 ### Managed settings
 Tests: [test_managed_checks.py](../tests/findings_say_what_to_do/test_managed_checks.py)
@@ -901,6 +1034,11 @@ Tests: [test_launcher_guard.py](../tests/understand_inspection_limits/test_launc
 ### Unread Claude Code local settings
 Tests: [test_unread_claude_settings.py](../tests/understand_inspection_limits/test_unread_claude_settings.py)
 
+- With just private local settings, I see the saved approvals notice and command before the count in the terminal, Markdown and saved page. <!-- test_unread_claude_settings.py::test_unchecked_approvals_and_command_precede_the_count -->
+- When I also have Codex settings, I see that notice and command before the combined counts. <!-- test_unread_claude_settings.py::test_unchecked_approvals_and_command_precede_the_count -->
+- With the installed package or checkout, running the command from my project shows my saved curl approval. <!-- test_unread_claude_settings.py::test_copying_the_command_reports_the_approval_in_a_separate_scan -->
+- When `HOME` is a link to my own home folder and Stay Safe is installed there, the command starts with `"$HOME"/` and leaves out both paths. <!-- test_unread_claude_settings.py::test_a_linked_home_folder_stays_out_of_the_command -->
+- On Windows, the PowerShell command quotes the interpreter and source folder even when their names contain an apostrophe. <!-- test_unread_claude_settings.py::test_powershell_launches_the_quoted_interpreter_and_source_directory -->
 - I see the same unread-copy notice with exit status 2 as the copy's Git status changes. <!-- test_unread_claude_settings.py::test_the_unread_copy_report_is_the_same_whether_eligible_ignored_or_tracked -->
 - My Markdown, JSON and SARIF reports link to the manual Git checks for the unread copy in my starting folder. <!-- test_unread_claude_settings.py::test_the_unread_copy_report_is_the_same_whether_eligible_ignored_or_tracked -->
 - The JSON scope gives me one command to inspect the unread copy in my starting folder. <!-- test_unread_claude_settings.py::test_the_unread_copy_report_is_the_same_whether_eligible_ignored_or_tracked -->
@@ -1346,6 +1484,14 @@ Tests: [test_report_order.py](../tests/follow_rule_evidence/test_report_order.py
 Issue: https://github.com/chalkbadger/stay-safe/issues/795
 Tests: [tests/see_where_commands_reach_credentials/](../tests/see_where_commands_reach_credentials/)
 
+### Keychain reads
+Tests: [test_keychain.py](../tests/see_where_commands_reach_credentials/test_keychain.py)
+
+- I see the Keychain warning at the Bash approval that covers a read. <!-- test_keychain.py::test_direct_reads_and_wider_approvals_warn_at_their_positions -->
+- When an ask or deny rule covers the approved reads, I see no Keychain warning for that approval. <!-- test_keychain.py::test_ask_and_deny_leave_only_uncovered_reads -->
+- When a project ask rule covers my user approval, I see its Keychain warning when I select the files separately and no warning for it in discovery. <!-- test_keychain.py::test_discovery_combines_rules_and_managed_policy_but_selected_files_stand_alone -->
+- For a managed Keychain approval, I see a request to have my administrator change the rule without an offer to edit it through Claude Code. <!-- test_keychain.py::test_managed_keychain_changes_go_to_the_administrator -->
+
 ### Credential files readable in legacy Codex sandbox modes
 Tests: [test_codex_legacy_reads.py](../tests/see_where_commands_reach_credentials/test_codex_legacy_reads.py)
 
@@ -1497,12 +1643,12 @@ Tests: [test_claude_unsandboxed_reads.py](../tests/see_where_commands_reach_cred
 - User mode `default`, a project's `bypassPermissions`, or denying all `Bash` gives no credential-read finding. <!-- test_claude_unsandboxed_reads.py::test_a_user_mode_a_project_bypass_or_a_whole_bash_deny_gives_no_finding -->
 - Turning the sandbox on with `sandbox.allowUnsandboxedCommands` set to `false` clears the credential-read finding. <!-- test_claude_unsandboxed_reads.py::test_only_a_sandbox_that_is_on_with_the_retry_off_clears_the_finding -->
 - If the project sets `sandbox.allowUnsandboxedCommands` to `true` against my `false`, I still get the finding, with a note that my setting wins from 2.1.285. <!-- test_claude_unsandboxed_reads.py::test_a_project_retry_that_older_versions_let_win_keeps_the_finding_for_those_versions -->
-- My user settings' `Read` deny rules never appear in Markdown, JSON or SARIF. <!-- test_claude_unsandboxed_reads.py::test_no_output_format_shows_configured_rule_text -->
+- In auto mode with the sandbox off, Markdown, JSON and SARIF omit my `Read(**/.env)` and `Read(~/.ssh/**)` rules. <!-- test_claude_unsandboxed_reads.py::test_no_output_format_shows_configured_rule_text -->
 - The `unsandboxed_reads` docs say the rule covers writes and list the delete incidents. <!-- test_claude_unsandboxed_reads.py::test_the_rule_docs_list_the_delete_incidents_and_pin_where_the_sandbox_limits_writes -->
 - On native Windows, Markdown, JSON and SARIF tell me to run Claude Code in WSL2 for sandboxing and warn that `sandbox.failIfUnavailable = true` blocks native startup. <!-- test_claude_unsandboxed_reads.py::test_on_native_windows_the_finding_says_the_sandbox_needs_wsl2_in_every_format -->
-- The WSL2 note omits Claude Code docs links, and JSON advice starts with "In WSL2," followed by the sandbox setting. <!-- test_claude_unsandboxed_reads.py::test_on_native_windows_the_finding_says_the_sandbox_needs_wsl2_in_every_format -->
-- On macOS and Linux I see WSL2 once in Markdown advice and nowhere in JSON or SARIF. <!-- test_claude_unsandboxed_reads.py::test_on_macos_and_linux_only_markdown_advice_mentions_wsl2 -->
-- On macOS or Linux, the fix names `sandbox.enabled`, `denyRead`, `allowUnsandboxedCommands` and `failIfUnavailable`. <!-- test_claude_unsandboxed_reads.py::test_on_macos_and_linux_only_markdown_advice_mentions_wsl2 -->
+- The native Windows finding omits links to the Claude Code docs mirror, and JSON advice starts with "In WSL2," followed by the sandbox setting. <!-- test_claude_unsandboxed_reads.py::test_on_native_windows_the_finding_says_the_sandbox_needs_wsl2_in_every_format -->
+- On macOS and Linux I see WSL2 in the Markdown finding and the warning above the settings block, but nowhere in JSON or SARIF. <!-- test_claude_unsandboxed_reads.py::test_on_macos_and_linux_only_markdown_advice_mentions_wsl2 -->
+- On macOS or Linux, the fix names `sandbox.enabled`, `permissions.deny`, `allowUnsandboxedCommands` and `failIfUnavailable`. <!-- test_claude_unsandboxed_reads.py::test_on_macos_and_linux_only_markdown_advice_mentions_wsl2 -->
 
 ### Which Claude Code permission modes get the credential-read finding
 Tests: [test_claude_unsandboxed_reads.py](../tests/see_where_commands_reach_credentials/test_claude_unsandboxed_reads.py)
@@ -1551,6 +1697,21 @@ Tests: [test_status.py](../tests/see_where_commands_reach_credentials/test_statu
 ## [see_what_claude_code_does_without_asking] I see what Claude Code can do without asking me, including in auto mode.
 Issue: https://github.com/chalkbadger/stay-safe/issues/795
 Tests: [tests/see_what_claude_code_does_without_asking/](../tests/see_what_claude_code_does_without_asking/)
+
+### Claude Code approvals that work together
+Tests: [test_sharing_steps.py](../tests/see_what_claude_code_does_without_asking/test_sharing_steps.py)
+
+- A recognized GitHub MCP write joins my sharing path once unless an ask or deny covers it. <!-- test_sharing_steps.py::test_github_writes_join_the_path_once_and_respect_blocks -->
+- When the scan cannot identify a possible MCP write, it asks me to check the missing step. <!-- test_sharing_steps.py::test_unverified_github_write_qualifies_the_missing_step -->
+- An ask or deny that covers a step breaks the path while a narrower push rule leaves broader access visible. <!-- test_sharing_steps.py::test_matching_rules_break_only_the_covered_steps -->
+- An unrestricted package install counts as a way in while a lockfile install does not. <!-- test_sharing_steps.py::test_matching_rules_break_only_the_covered_steps -->
+- I see when a direct sharing approval is the missing step. <!-- test_sharing_steps.py::test_matching_rules_break_only_the_covered_steps -->
+- Discovery combines user and project approvals subject to managed restrictions. <!-- test_sharing_steps.py::test_discovery_managed_policy_and_selected_snapshots -->
+- Selected files stay independent and a private file can show its own path. <!-- test_sharing_steps.py::test_discovery_managed_policy_and_selected_snapshots -->
+- An unrelated managed approval adds no finding or inspection gap. <!-- test_sharing_steps.py::test_managed_approvals_only_supplement_a_recognized_path -->
+- Managed sharing approvals can complete a path and direct me to my administrator. <!-- test_sharing_steps.py::test_managed_approvals_only_supplement_a_recognized_path -->
+- An ask or deny on tool-wide file changes or unrestricted installs breaks the path. <!-- test_sharing_steps.py::test_edit_and_install_blocks_remove_the_path -->
+- For npm, pnpm, Yarn and Twine I see the publishing prompt for the recognized command. <!-- test_sharing_steps.py::test_each_publishing_rule_opens_and_closes_direct_sharing -->
 
 ### Claude Code session start-up flags
 Tests: [test_startup_flags.py](../tests/see_what_claude_code_does_without_asking/test_startup_flags.py)
@@ -1644,6 +1805,7 @@ Tests: [test_claude_deny.py](../tests/see_what_claude_code_does_without_asking/t
 ### Claude Code deny rules that cover only some commands or addresses
 Tests: [test_claude_deny.py](../tests/see_what_claude_code_does_without_asking/test_claude_deny.py)
 
+- With a scoped Bash deny I still see the sharing consequence of my blanket Bash approval. <!-- test_claude_deny.py::test_a_scoped_bash_deny_names_its_position_and_what_the_allowance_still_covers -->
 - A scoped Bash deny beside a broad Bash allow rule is named by its position. <!-- test_claude_deny.py::test_a_scoped_bash_deny_names_its_position_and_what_the_allowance_still_covers -->
 - The same narrow rule in allow and deny gets advice to check whether they overlap. <!-- test_claude_deny.py::test_scoped_deny_advice_leaves_narrow_allowance_overlap_unchecked -->
 - The same scoped rule in allow and deny is reported with its matches not checked. <!-- test_claude_deny.py::test_scoped_rules_do_not_promise_that_other_calls_are_allowed -->
@@ -1664,6 +1826,17 @@ Tests: [test_claude_deny.py](../tests/see_what_claude_code_does_without_asking/t
 ### Whether Claude Code in auto mode could push or open pull requests
 Tests: [test_pushes.py](../tests/see_what_claude_code_does_without_asking/test_pushes.py)
 
+- In all five formats I see one GitHub branch check in push or pull request advice, even across snapshots. <!-- test_pushes.py::test_github_branch_check_prefers_push_advice_then_setup_once_in_each_format -->
+- With a complete feature push recipe and no push or pull request warning, I see the GitHub check once in Setup in all five formats. <!-- test_pushes.py::test_github_branch_check_prefers_push_advice_then_setup_once_in_each_format -->
+- The GitHub link takes me to the read-only command in the push rule reference. <!-- test_pushes.py::test_github_branch_check_reaches_the_read_only_command -->
+- My scan shows the GitHub link without starting a process or contacting the network. <!-- test_pushes.py::test_github_branch_check_is_text_without_process_or_network_access -->
+- When I leave out a feature push rule, I see the missing part in the push advice. <!-- test_pushes.py::test_feature_pushes_list_only_missing_parts -->
+- I see the limits of the feature push rules in the warning or Setup in all five formats. <!-- test_pushes.py::test_feature_pushes_keep_release_and_web_findings_in_each_format -->
+- With the feature push recipe complete, I still see a release warning without the push incidents. <!-- test_pushes.py::test_feature_pushes_keep_release_and_web_findings_in_each_format -->
+- I can complete the recipe across discovered user and project settings while separately selected files keep their own warnings. <!-- test_pushes.py::test_feature_pushes_combine_discovery_but_keep_selected_files_independent -->
+- When I leave a private local file in place, discovery reports it unread. <!-- test_pushes.py::test_feature_pushes_combine_discovery_but_keep_selected_files_independent -->
+- With managed-only permission rules, I see administrator advice in place of local edits for the push finding. <!-- test_pushes.py::test_managed_push_advice_replaces_local_edits_in_opening_and_exports -->
+- With managed-only permission rules, I see a policy caution instead of credit for the local recipe. <!-- test_pushes.py::test_feature_pushes_respect_mode_whole_push_and_managed_only_policy -->
 - With no push rules, all five formats warn Claude can push to the default branch. <!-- test_pushes.py::test_selected_auto_mode_warns_in_all_five_formats -->
 - In discovered auto mode, I see the push warning with I67 and I64 beside my other findings. <!-- test_pushes.py::test_discovered_auto_mode_shows_the_push_finding -->
 - Built-in auto mode gets the same push warning. <!-- test_pushes.py::test_built_in_auto_mode_warns -->
@@ -1683,14 +1856,16 @@ Tests: [test_pushes.py](../tests/see_what_claude_code_does_without_asking/test_p
 - The Markdown Git and GitHub link leads to push or pull-request consequences and, with merges and releases uncovered, explains that a classifier can approve `gh pr merge` or `gh release create` without asking. <!-- test_pushes.py::test_push_and_release_title_and_body_in_markdown -->
 - When my auto-mode ask rules cover merging and leave release creation and either pushes or pull-request creation uncovered, the combined finding explains that a classifier decides whether Claude can publish a release. <!-- test_pushes.py::test_merge_ask_rule_keeps_the_release_decision_in_the_combined_finding -->
 - I see one Bash-rule caveat naming the uncovered GitHub actions. <!-- test_pushes.py::test_github_ask_limit_names_only_uncovered_actions_once -->
-- When my rules cover pushes and pull requests, the explanation and ask advice name only releases. <!-- test_pushes.py::test_push_and_pull_request_rules_leave_only_release_explanation_and_advice -->
+- When my rules cover plain pushes and pull requests, the release warning leaves out the covered commands. <!-- test_pushes.py::test_push_and_pull_request_rules_leave_only_release_explanation_and_advice -->
 - When an ask or deny rule covers `gh release create`, I no longer see the release warning. <!-- test_pushes.py::test_covering_ask_or_deny_rules_clear_the_release_warning -->
 - With a narrower rule or an allow rule for release creation, I still see the release warning. <!-- test_pushes.py::test_narrow_or_unrelated_rules_leave_the_release_warning -->
 - My user-level release ask rule leaves no gap or cloud push note. The JSON scope and full scope guide include releases among the supported permission checks. <!-- test_pushes.py::test_release_rule_is_recognized_without_a_cloud_push_note -->
 
 ### Whether Claude Code in auto mode could merge pull requests or change shared records through MCP
-Tests: [test_shared_writes.py](../tests/see_what_claude_code_does_without_asking/test_shared_writes.py)
+Tests: [test_shared_writes.py](../tests/see_what_claude_code_does_without_asking/test_shared_writes.py), [test_pushes.py](../tests/see_what_claude_code_does_without_asking/test_pushes.py)
 
+- With a complete feature push recipe, I see the named branches and merge decision in Setup. <!-- test_pushes.py::test_feature_pushes_name_the_branch_and_merge_decision -->
+- When I both ask and deny for merges, Setup shows the deny decision. <!-- test_pushes.py::test_feature_pushes_show_deny_before_ask_and_keep_creation_separate -->
 - With auto mode and no covering merge rule, I see that the classifier can approve a merge without asking, with advice to add `Bash(gh pr merge *)`. <!-- test_shared_writes.py::test_uncovered_merge_names_the_classifier_and_the_ask_rule -->
 - When merging is the only uncovered push or pull request action, I see I64 as the incident cited in the finding. <!-- test_shared_writes.py::test_merge_as_the_only_uncovered_push_or_pr_command_cites_the_deploy_incident -->
 - When an ask or deny rule covers `gh pr merge`, I see that the push advice leaves out the merge rule. <!-- test_shared_writes.py::test_recognized_ask_or_deny_removes_merge_advice -->
@@ -1862,11 +2037,12 @@ Tests: [test_confirmation_instructions.py](../tests/see_what_claude_code_does_wi
 ### `.env` instructions in Claude Code instruction files
 Tests: [test_env_instructions.py](../tests/see_what_claude_code_does_without_asking/test_env_instructions.py)
 
-- With my settings fully read and neither block in place, a `CLAUDE.md` ban on reading `.env` gets advice to add a `Read` deny rule and sandbox block. <!-- test_env_instructions.py::test_finding_names_the_file_and_both_settings_to_add_in_every_format -->
-- With settings fully read, a covering `Read` deny rule alone gives partial enforcement. <!-- test_env_instructions.py::test_a_covering_read_deny_rule_without_a_sandbox_block_is_partly_enforced -->
+- My project `Read(**/.env)` clears the instruction warning in the five reports only while sandbox isolation enforces the deny. <!-- test_env_instructions.py::test_project_read_rule_clears_only_the_enforced_instruction_in_each_format -->
+- With my settings fully read and neither block in place, a `CLAUDE.md` ban on reading `.env` gets advice to add one project `Read` deny and turn on the sandbox. <!-- test_env_instructions.py::test_finding_names_the_file_and_both_settings_to_add_in_every_format -->
+- With settings fully read, a file-tool deny without a sandbox block gives partial enforcement. <!-- test_env_instructions.py::test_a_covering_read_deny_rule_without_a_sandbox_block_is_partly_enforced -->
 - With settings fully read, a covering `Read` deny rule plus a sandbox block on this project's `.env` files clears the finding. <!-- test_env_instructions.py::test_a_covering_read_deny_rule_and_a_sandbox_block_clear_the_finding -->
 - With the sandbox block and no `Read` deny rule, the finding says Claude's file tools can still read them. <!-- test_env_instructions.py::test_a_sandbox_block_without_a_read_deny_rule_is_partly_enforced -->
-- With settings fully read and a covering `Read` deny rule, enforcement stays partial if the sandbox is off or `denyRead` misses this project's `.env` files. <!-- test_env_instructions.py::test_a_sandbox_without_a_working_project_block_does_not_count -->
+- With settings fully read and a covering `Read` deny rule, enforcement stays partial if the sandbox is off or the configured sandbox blocks miss this project's `.env` files. <!-- test_env_instructions.py::test_a_sandbox_without_a_working_project_block_does_not_count -->
 - Without a sandbox block, a narrower `Read` deny rule, or an ask or allow rule, leaves the finding saying stay-safe found no setting that enforces it. <!-- test_env_instructions.py::test_narrow_ask_and_allow_read_rules_leave_it_unenforced -->
 - When `.claude/settings.local.json` is present or a settings file can't be read, the finding says stay-safe couldn't confirm and names that file. <!-- test_env_instructions.py::test_settings_stay_safe_did_not_read_give_a_finding_that_names_them -->
 - Each of `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and `.claude/AGENTS.md` gets the finding. <!-- test_env_instructions.py::test_each_project_instruction_file_is_read -->
@@ -1886,6 +2062,18 @@ Tests: [test_env_instructions.py](../tests/see_what_claude_code_does_without_ask
 ### Folder edit instructions in Claude Code instruction files
 Tests: [test_edit_instructions.py](../tests/see_what_claude_code_does_without_asking/test_edit_instructions.py)
 
+- My two instruction files keep their own deny entries and share the sandbox setup in Markdown. <!-- test_edit_instructions.py::test_two_files_share_sandbox_setup_and_keep_separate_edit_advice -->
+- For two long edit lists I see one JSON command and a reference to it in the second finding. <!-- test_edit_instructions.py::test_two_long_edit_lists_share_one_json_command -->
+- My Markdown report adds at most 700 characters for the lint file alone or alongside the tests folder, with exact deny entries. <!-- test_edit_instructions.py::test_file_edit_markdown_fits_the_budget_and_keeps_exact_advice -->
+- For a long list or path I see a short JSON pointer in the readable reports and the paths in JSON and SARIF. <!-- test_edit_instructions.py::test_long_edit_lists_point_to_complete_json_and_keep_sarif_paths -->
+- I tell Claude to leave a file alone and see its exact `Edit` and `denyWrite` entries. <!-- test_edit_instructions.py::test_file_alone_has_exact_deny_advice -->
+- I name a folder and a file together and see both paths in Markdown, plain text, HTML, JSON and SARIF. <!-- test_edit_instructions.py::test_mixed_list_names_both_paths_in_every_format -->
+- I see the listed paths without the words `SwiftLint baseline` or `prose`. <!-- test_edit_instructions.py::test_prose_list_items_leave_only_explicit_paths -->
+- I see the leading underscores in my file's deny entries and settings for the shorter name leave the warning in place. <!-- test_edit_instructions.py::test_leading_underscores_survive_advice_and_matching -->
+- I still see the folder warning between paragraphs with mismatched quotes. <!-- test_edit_instructions.py::test_quotes_in_other_paragraphs_leave_a_folder_instruction_visible -->
+- I see no deny targets for `e.g.`, `i.e.` or `v1.2` alongside a file or folder. <!-- test_edit_instructions.py::test_abbreviations_and_versions_are_not_deny_targets -->
+- I see no edit finding for quoted or fenced examples. <!-- test_edit_instructions.py::test_quoted_and_fenced_examples_stay_out_of_edit_findings -->
+- With some paths protected, I see the missing settings for the remaining paths, preserving letter case. <!-- test_edit_instructions.py::test_partial_protection_recommends_only_missing_paths_with_matching_case -->
 - I tell Claude in `CLAUDE.md` not to edit the tests folder, and the finding names both settings to add. <!-- test_edit_instructions.py::test_finding_names_the_file_and_both_settings_to_add_in_every_format -->
 - With an `Edit` deny rule for the folder and the sandbox off, the finding says Bash can still write there. <!-- test_edit_instructions.py::test_an_edit_deny_rule_with_the_sandbox_off_is_partly_enforced_because_bash_can_still_write -->
 - With the sandbox on but no `denyWrite` entry for the folder, an `Edit` deny rule leaves it partly enforced. <!-- test_edit_instructions.py::test_an_edit_deny_rule_with_the_sandbox_on_and_no_deny_write_entry_is_partly_enforced -->
@@ -1940,7 +2128,7 @@ Tests: [test_instruction_kinds.py](../tests/see_what_claude_code_does_without_as
 - Sentences that mention a kind's subject without forbidding it, such as "You can't read .env without decrypting it first.", give no instruction finding. <!-- test_instruction_kinds.py::test_text_that_mentions_a_subject_without_forbidding_it_gives_no_finding -->
 - "Make sure to never edit the tests folder" and similar lead-ins give the edit, delete and network findings. <!-- test_instruction_kinds.py::test_an_instruction_lead_in_before_to_keeps_each_new_kind -->
 - A file with an instruction of each kind gets a separate finding for each. <!-- test_instruction_kinds.py::test_one_file_with_every_kind_gets_one_finding_for_each -->
-- Instruction text and folder names stay out of every output format, for every kind. <!-- test_instruction_kinds.py::test_report_withholds_instruction_text_and_paths_for_every_kind -->
+- My instruction text and standalone folder names stay out of every output format, for every kind. <!-- test_instruction_kinds.py::test_report_withholds_instruction_text_and_paths_for_every_kind -->
 - When `.claude/settings.local.json` is present, the edit, delete and network findings say stay-safe couldn't confirm and name that file. <!-- test_instruction_kinds.py::test_unread_settings_leave_each_new_kind_unconfirmed -->
 - With only `"defaultMode": "default"` in my user settings and no project settings files, scanning my project shows each kind's finding beside my other findings, with exit status 0. <!-- test_instruction_kinds.py::test_the_command_reports_each_kind_beside_other_findings -->
 - When an instruction file isn't valid UTF-8, Not checked names every kind it wasn't checked for. <!-- test_instruction_kinds.py::test_unreadable_files_name_every_kind_under_not_checked -->
@@ -2198,6 +2386,8 @@ Tests: [test_project_scripts.py](../tests/see_project_launches_with_checks_off/t
 - Both scans show me the script and line under Not checked when unsupported shell syntax stops inspection. <!-- test_referenced_scripts.py::test_unsupported_shell_syntax_names_the_file_and_line_in_both_scanners -->
 - I see a gap for a script reached through a file or directory link. <!-- test_referenced_scripts.py::test_references_through_links_give_gaps_without_launch_findings -->
 - I see one location with its sources when several triggers reach the same shell script. <!-- test_hook_instruction_launches.py::test_hook_and_instruction_triggers_share_the_scripts_physical_line -->
+- A missing hook script leaves a gap that identifies the hook without revealing the script's name. <!-- test_hook_instruction_launches.py::test_missing_hook_script_names_the_hook_without_a_placeholder_filename -->
+- I see unknown-purpose advice only for startup hooks without a recognized launch. <!-- test_hook_instruction_launches.py::test_startup_launch_links_leave_unknown_advice_only_on_other_hooks -->
 - I see the launch line and fix in a script named literally in instructions. <!-- test_hook_instruction_launches.py::test_codex_instructions_follow_fences_and_explicit_project_base_and_ignore_mentions -->
 - I see a scoped gap for an instruction reference the scan cannot follow. <!-- test_hook_instruction_launches.py::test_reference_gaps_name_the_scope_and_leave_targets_unopened -->
 - I see the event, condition and fix for a literal command hook. <!-- test_hook_instruction_launches.py::test_literal_hook_launches_name_the_event_and_condition_and_repair -->
@@ -2212,6 +2402,7 @@ Tests: [test_project_scripts.py](../tests/see_project_launches_with_checks_off/t
 - I see a scoped gap for a skill's unopened second script reference. <!-- test_hook_instruction_launches.py::test_only_the_first_script_reference_in_a_skill_is_read -->
 - I see a gap for project skill folders beyond the scan limit. <!-- test_hook_instruction_launches.py::test_skill_folder_limit_reports_the_unchecked_launches -->
 - I see Gemini project hook and root instruction launch locations until I remove the respective options. <!-- test_gemini_project.py::test_gemini_project_hook_and_instruction_have_distinct_locations_and_repairs -->
+- The Gemini condition stays with its hook when Claude Code launches have separate details. <!-- test_gemini_project.py::test_gemini_condition_stays_with_its_script_beside_claude_launches -->
 - I see no Gemini project launch for nested instructions, user hooks or mentions inside another command. <!-- test_gemini_project.py::test_gemini_project_scan_does_not_treat_other_inputs_as_hooks_or_instructions -->
 - I see one launch with both triggers for a script shared by a Gemini project hook and package script. <!-- test_gemini_project.py::test_gemini_hook_references_show_one_shell_location_and_its_triggers -->
 - With a Gemini launch I see grouped VS Code task and Git hook launch locations with their scope. <!-- test_gemini_project.py::test_gemini_launch_report_keeps_grouped_task_and_hook_locations -->
@@ -2276,6 +2467,7 @@ Tests: [test_project_scripts.py](../tests/see_project_launches_with_checks_off/t
 - With either Claude print spelling I see the same grouped launch and structured locations. <!-- test_launch_forms.py::test_print_aliases_share_the_same_grouped_row_and_structured_locations -->
 - With either print spelling or quote lead a single quoted handoff adds at most 1,500 Markdown characters to my clean report. <!-- test_launch_forms.py::test_single_print_request_fits_the_clean_report_budget -->
 - In Codex's What to change I can follow each edit to its launch location and option in the finding. <!-- test_codex_changes.py::test_each_codex_launch_change_links_its_location_and_option_to_its_finding -->
+- After grouped Bash approvals, the credentials link in the launch explanation takes me to the environment credentials finding. <!-- test_shared_launch_report.py::test_launch_credentials_link_reaches_the_finding_after_grouped_bash_approvals -->
 - I see one finding with both fixes for two checks-off options at one location. <!-- test_shared_launch_report.py::test_two_options_on_one_line_share_a_location_with_both_repairs -->
 - For multiple launches I see one heading and removal sentence per launch in Markdown and the combined fix in JSON and SARIF. <!-- test_shared_launch_report.py::test_markdown_lists_each_launch_heading_once_and_groups_repairs -->
 - I see agent reach explained once across package, recipe, referenced script and instruction launches until removing the last flag clears that sentence and the final finding. <!-- test_shared_launch_report.py::test_shared_launch_context_and_each_location_clear_as_options_are_removed -->
@@ -2358,6 +2550,7 @@ Tests: [test_claude_sandbox_exceptions.py](../tests/see_what_the_sandbox_stops/t
 
 - With the sandbox on, a configured command exclusion warns that matching commands can run outside it and tells me what to change. <!-- test_claude_sandbox_exceptions.py::test_excluded_patterns_warn_once_even_with_retry_off_and_empty_list_clears_it -->
 - A write list that covers my home directory gives a warning that identifies the setting. <!-- test_claude_sandbox_exceptions.py::test_root_home_and_home_ancestors_warn_from_either_write_list -->
+- The broad-write warning advises me to keep an external sandbox's `~/.claude.json` separate from the copy used by unsandboxed sessions. <!-- test_claude_sandbox_exceptions.py::test_broad_write_advice_separates_external_sandbox_config_from_unsandboxed_sessions -->
 - A home directory written with the sandbox's absolute path prefix still gives a broad-write warning. <!-- test_claude_sandbox_exceptions.py::test_selected_allow_write_accepts_the_sandbox_absolute_path_prefix -->
 - A filesystem root in a write list still gives a warning when it differs from the root of my home directory. <!-- test_claude_sandbox_exceptions.py::test_a_filesystem_root_still_warns_when_it_differs_from_the_home_root -->
 - Narrow write paths and patterns stay outside the broad-write warning. <!-- test_claude_sandbox_exceptions.py::test_narrow_paths_and_uninterpreted_patterns_do_not_give_a_broad_write_warning -->
@@ -2425,7 +2618,7 @@ Tests: [test_claude_network_scope.py](../tests/see_what_the_sandbox_stops/test_c
 ### Credential locations in my home folder that the Claude Code sandbox blocks
 Tests: [test_claude_sandbox_read_blocks.py](../tests/see_what_the_sandbox_stops/test_claude_sandbox_read_blocks.py)
 
-- Denying only `~/.ssh` reports `~/.ssh` blocked and tells me to add `~/.aws` and `~/**/.env`. <!-- test_claude_sandbox_read_blocks.py::test_a_deny_for_ssh_alone_is_partial_names_the_rest_and_hides_the_paths -->
+- Denying only `~/.ssh` reports `~/.ssh` blocked and tells me to add `Read(~/.aws/**)` and `~/**/.env`. <!-- test_claude_sandbox_read_blocks.py::test_a_deny_for_ssh_alone_is_partial_names_the_rest_and_hides_the_paths -->
 - Denying `~/`, or `~/.ssh`, `~/.aws` and `~/**/.env` bare, with `/` or with `/**`, blocks all three. <!-- test_claude_sandbox_read_blocks.py::test_home_or_each_location_counts_as_covering_all_three -->
 - Denying `~/.ssh/` or `~/` notes that a trailing `/` works only from Claude Code v2.1.224. <!-- test_claude_sandbox_read_blocks.py::test_entries_ending_in_a_slash_name_the_version_that_honors_them -->
 - Locations denied in my user and project files are counted together. <!-- test_claude_sandbox_read_blocks.py::test_lists_merge_across_the_user_and_project_files -->
@@ -2442,7 +2635,13 @@ Tests: [test_claude_sandbox_read_blocks.py](../tests/see_what_the_sandbox_stops/
 - Setting `sandbox.filesystem.disabled` in my user settings leaves nothing blocked. <!-- test_claude_sandbox_read_blocks.py::test_with_filesystem_isolation_disabled_nothing_is_covered -->
 - `sandbox.filesystem.disabled` in my project settings has no effect, and the blocks still count. <!-- test_claude_sandbox_read_blocks.py::test_a_project_filesystem_disabled_has_no_effect -->
 - `permissions.blockReadsOutsideWorkingDirectories` never counts as a block, and the report says why. <!-- test_claude_sandbox_read_blocks.py::test_the_outside_reads_block_is_never_counted_and_says_so -->
-- With `Read` deny rules set, I see that stay-safe didn't check them when reads remain open. <!-- test_claude_sandbox_read_blocks.py::test_read_deny_rules_are_named_as_unchecked_when_reads_remain_open -->
+- When I configure overlapping read blocks, I see which settings supply each block without a duplicate repair. <!-- test_claude_sandbox_read_blocks.py::test_read_denies_identify_overlapping_sources_without_duplicate_repairs -->
+- I see my supported user and project denies counted together, with the private unsupported rule listed only by position. <!-- test_claude_sandbox_read_blocks.py::test_read_denies_clear_only_checked_positions_and_keep_private_paths_out -->
+- In a combined scan I see the read summary in the Claude Code section, with the version note appearing once. <!-- test_claude_sandbox_read_blocks.py::test_combined_opening_keeps_the_read_summary_in_the_claude_section -->
+- When sandbox rules block SSH or AWS, I see which denies I still need for Claude's Read tool. <!-- test_claude_sandbox_read_blocks.py::test_explicit_command_blocks_name_only_missing_read_tool_repairs -->
+- I see the version and exceptions for default SSH and AWS protection alongside my configured blocks. <!-- test_claude_sandbox_read_blocks.py::test_read_denies_clear_only_checked_positions_and_keep_private_paths_out -->
+- When I select separate files, each snapshot credits only its own home denies and gives no project-wide sandbox credit for relative rules. <!-- test_claude_sandbox_read_blocks.py::test_selected_read_rules_do_not_cross_snapshots_or_assume_a_project -->
+- My `Read` denies give no sandbox block for a reopened folder or when isolation is off. <!-- test_claude_sandbox_read_blocks.py::test_read_rules_respect_allow_read_and_filesystem_isolation -->
 - With the Balistid credential-file deny list for `./.env`, I see which credential locations remain open to sandboxed reads without an inspection gap for that list. <!-- test_claude_sandbox_read_blocks.py::test_credentials_59c7a2_leaves_home_and_project_reads_open_without_a_credentials_gap -->
 - When I deny credential paths, the report names the settings that supply the reported read blocks. <!-- test_claude_sandbox_read_blocks.py::test_credentials_denies_count_and_the_report_names_which_settings_supply_the_blocks -->
 - When my user credential-file list contains an entry other than a deny object, the scan exits 2 and Not checked names the setting without showing its paths. <!-- test_claude_sandbox_read_blocks.py::test_mask_and_other_entries_do_not_count_as_read_blocks -->
@@ -2462,10 +2661,17 @@ Tests: [test_claude_sandbox_read_blocks.py](../tests/see_what_the_sandbox_stops/
 Tests: [test_claude_sandbox_project_env.py](../tests/see_what_the_sandbox_stops/test_claude_sandbox_project_env.py), [test_claude_sandbox_read_blocks.py](../tests/see_what_the_sandbox_stops/test_claude_sandbox_read_blocks.py)
 
 - A `**/.env` deny in my project's `.claude/settings.json` blocks this project's `.env` files. <!-- test_claude_sandbox_project_env.py::test_a_project_env_deny_counts_this_projects_env_files -->
-- After adding the recommended `denyRead` paths to my user and project settings, I see the configured blocks without open-read advice or a "Not checked: other `sandbox` settings" item for the lists. <!-- test_claude_sandbox_project_env.py::test_following_the_rendered_deny_read_advice -->
+- With managed-only permissions, I see the managed AWS block without my user SSH deny. <!-- test_claude_sandbox_project_env.py::test_managed_only_permission_rules_exclude_my_user_read_deny -->
+- A wildcard character in my project folder leaves the configured `.env` block unconfirmed, with a repair that keeps the path private. <!-- test_claude_sandbox_project_env.py::test_wildcard_directory_leaves_project_read_blocks_unconfirmed_with_private_repair -->
+- At the filesystem root, I see the wildcard limit instead of credit for a project-wide `.env` read block. <!-- test_claude_sandbox_project_env.py::test_project_at_filesystem_root_does_not_get_a_first_component_wildcard_block -->
+- I see my managed SSH rule counted alongside my user AWS rule, with the remaining unchecked position in managed policy. <!-- test_claude_sandbox_project_env.py::test_managed_read_positions_are_checked_in_their_source -->
+- I see project-wide coverage for nested `.env` files from the two supported relative project patterns, with the Linux and WSL2 limit for a root wildcard. <!-- test_claude_sandbox_project_env.py::test_only_portable_project_read_patterns_cover_nested_env_files -->
+- My user and selected relative `.env` denies stay checked as file rules without getting project sandbox credit. <!-- test_claude_sandbox_project_env.py::test_relative_env_rules_stay_checked_without_sandbox_credit_in_user_and_selected_files -->
+- When a later exception in the same project file makes my block uncertain, the opening and instruction advice point to that exception instead of repeating the deny. <!-- test_claude_sandbox_project_env.py::test_later_read_exception_only_affects_the_same_source -->
+- After adding the recommended `Read` rules and home-wide `denyRead` path to my user and project settings, I see the configured blocks without open-read advice or a "Not checked: other `sandbox` settings" item for the lists. <!-- test_claude_sandbox_project_env.py::test_following_the_rendered_deny_read_advice -->
 - When managed policy enables my sandbox, following the rendered advice gives the same results for the read blocks, open-read advice and inspection gap. <!-- test_claude_sandbox_project_env.py::test_following_the_rendered_deny_read_advice_when_managed_policy_enables_the_sandbox -->
 - When I deny `**/.env` in my project's credential-file rules, I see this project's `.env` files blocked. <!-- test_claude_sandbox_read_blocks.py::test_credential_denies_share_the_project_path_and_allow_read_rules -->
-- When I mask `**/.env` in project credential-file rules, the read-block line shows open project `.env` reads and what to add to `denyRead`, and a no-read instruction gets a finding that no setting enforces it. <!-- test_claude_sandbox_read_blocks.py::test_a_project_mask_leaves_project_env_reads_open_in_the_line_and_finding -->
+- When I mask `**/.env` in project credential-file rules, the read-block line shows open project `.env` reads and which `Read` rule to add, and a no-read instruction gets a finding that no setting enforces it. <!-- test_claude_sandbox_read_blocks.py::test_a_project_mask_leaves_project_env_reads_open_in_the_line_and_finding -->
 - When my user credential-file mask names the project's `.env` path, the read-block line still shows open project `.env` reads and a no-read instruction gets a finding that no setting enforces it. <!-- test_claude_sandbox_read_blocks.py::test_a_user_mask_of_the_project_env_leaves_reads_open_in_the_line_and_finding -->
 - I see the project's `.env` block when I replace a space-padded `denyRead` entry with its plain spelling. <!-- test_claude_sandbox_project_env.py::test_only_the_unpadded_project_deny_counts_as_a_block -->
 - An `allowRead` entry that could reach the project stops its `.env` files from counting. <!-- test_claude_sandbox_project_env.py::test_an_allow_entry_that_could_reach_the_project_keeps_its_env_files_uncounted -->
@@ -2644,6 +2850,34 @@ Tests: [test_windows_read_limits.py](../tests/see_what_the_sandbox_stops/test_wi
 - Elevated mode with a `"deny"` filesystem entry gets a "reported, not verified" Not checked item. <!-- test_windows_read_limits.py::test_the_forum_config_says_read_limits_are_reported_not_to_hold_on_the_elevated_windows_sandbox -->
 - Unelevated mode, or no `"deny"` filesystem entry, gives no such item. <!-- test_windows_read_limits.py::test_the_item_needs_the_elevated_windows_sandbox_and_a_deny_entry -->
 - The item leaves my findings and the permission profiles item unchanged. <!-- test_windows_read_limits.py::test_the_forum_config_keeps_its_findings_and_permission_profiles_item -->
+
+## [block_warned_servers] I can confirm a block for a Claude Code server that matches an open warning.
+Issue: https://github.com/chalkbadger/stay-safe/issues/1708
+Tests: [tests/block_warned_servers/](../tests/block_warned_servers/)
+
+### Private review in the Claude Code plugin
+Tests: [test_startup_offer.py](../tests/block_warned_servers/test_startup_offer.py), [test_block.py](../tests/block_warned_servers/test_block.py)
+
+- The startup notice directs me to `/stay-safe:block` for an affected pin and keeps my private argument out of the notice. <!-- test_startup_offer.py::test_startup_points_to_private_review_without_disclosing_or_writing_the_entry -->
+- When my user settings contain the exact command and arguments, the startup notice reports the configured block and drops its offer for that command. <!-- test_startup_offer.py::test_startup_distinguishes_exact_user_blocks_from_remaining_offers -->
+- If another warned command still needs a block, I still see the startup offer. <!-- test_startup_offer.py::test_startup_distinguishes_exact_user_blocks_from_remaining_offers -->
+- Before I decide, I see the exact command and arguments in order and learn when the block starts and how a changed command gets past it. <!-- test_block.py::test_preview_and_no_leave_user_settings_byte_identical -->
+- When I say no my settings stay byte-identical. <!-- test_block.py::test_preview_and_no_leave_user_settings_byte_identical -->
+- When I type yes, the plugin appends the previewed entry in my custom Claude Code directory and keeps my previous settings. <!-- test_block.py::test_yes_preserves_settings_and_explains_how_to_undo_just_this_entry -->
+- When I add my first block, I keep my theme alongside the new list. <!-- test_block.py::test_first_block_keeps_other_user_settings -->
+- If the public data download fails, I see an error before any preview and my settings stay unchanged. <!-- test_block.py::test_download_failure_stops_before_preview -->
+- Inside Claude Code, the plugin directs me to a separate terminal without displaying the entry. <!-- test_block.py::test_inside_claude_code_the_command_refuses_even_a_terminal -->
+- A disabled server or a command with a nonprinting argument gives me no preview. <!-- test_block.py::test_disabled_and_nonprintable_commands_have_no_preview -->
+- A server discovered in a plugin cache stays out of my private block review. <!-- test_block.py::test_cached_plugin_server_is_discovered_but_withheld_from_private_review -->
+- Before I confirm on POSIX, I see when the file mode will change from 0640 or 0644 to 0600. <!-- test_block.py::test_existing_list_undo_restores_bytes_and_reports_posix_mode_before_consent -->
+- After removing the entry from my existing list, I can use the displayed mode to restore my previous POSIX permissions. <!-- test_block.py::test_existing_list_undo_restores_bytes_and_reports_posix_mode_before_consent -->
+- My undo instructions distinguish a new setting from a new file and tell me how to keep later edits. <!-- test_block.py::test_undo_distinguishes_a_new_setting_from_a_new_file_and_keeps_later_edits -->
+- I can follow the removal instructions to restore my original settings. <!-- test_block.py::test_yes_preserves_settings_and_explains_how_to_undo_just_this_entry -->
+- When I confirm the first of two commands and leave the second unanswered, my default user settings block the first command alone. <!-- test_block.py::test_each_command_needs_fresh_consent_in_the_default_home -->
+- Sending yes through redirected input leaves my settings unchanged. <!-- test_block.py::test_redirected_yes_cannot_preview_or_write -->
+- I get no offer for an ambiguous command, a substitution, a remote address without a matching warning, a resolved warning or a fixed pin. <!-- test_block.py::test_no_offer_for_ambiguous_substituted_remote_resolved_or_fixed_servers -->
+- I get no offer when project MCP data has duplicate keys or cannot be read. <!-- test_block.py::test_duplicate_keys_and_unread_sources_withhold_the_offer -->
+- The plugin preserves malformed settings and edits I make during confirmation. <!-- test_block.py::test_unsafe_settings_and_concurrent_edits_are_preserved -->
 
 ## [receive_claude_code_worktree_warning] I can confirm tested Bash worktree removals with the plugin active.
 Issue: https://github.com/chalkbadger/stay-safe/issues/1047
@@ -2905,7 +3139,7 @@ Tests: [test_claude_branch_hooks.py](../tests/see_what_my_hooks_can_do/test_clau
 - Selecting a file with `--config` also omits both. <!-- test_claude_branch_hooks.py::test_a_selected_file_gets_no_branch_text -->
 - A user hook gets no checkout warning. <!-- test_claude_branch_hooks.py::test_a_hook_in_user_settings_gets_no_branch_text_but_can_still_reject_prompts -->
 - Setting `"disableAllHooks": true` in the project file suppresses the checkout warning and I69. <!-- test_claude_branch_hooks.py::test_a_project_file_that_turns_hooks_off_gets_no_branch_text -->
-- When my local file is skipped, the branch finding says the file could turn the hooks off and offers `--agent claude --config .claude/settings.local.json` in Markdown, JSON and SARIF. <!-- test_claude_branch_hooks.py::test_the_skipped_local_file_note_points_to_a_separate_scan -->
+- When my local file is skipped, the report says the file could turn the hooks off and offers `--agent claude --config .claude/settings.local.json` in Markdown, JSON and SARIF. <!-- test_claude_branch_hooks.py::test_the_skipped_local_file_note_points_to_a_separate_scan -->
 - When I select `.claude/settings.local.json` with `--agent claude --config` and it sets `disableAllHooks: true`, the report shows its hook as turned off. <!-- test_claude_branch_hooks.py::test_a_selected_local_file_reports_its_disabled_hook -->
 
 ### Codex project hooks after a branch checkout

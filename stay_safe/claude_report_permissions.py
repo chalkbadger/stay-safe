@@ -2,6 +2,7 @@ import os
 import re
 
 from . import claude
+from .provenance import REPOSITORY, source_link
 from .claude import (
     PROJECT_BYPASS_END, DOTTED, ALLOW_WRITE, BYPASS_DISABLE_INVALID, COLON_TEXT, DISABLE_AUTO_GAP, ENV_READ, ENV_SCRUB, MISSING_FILE_MODE,
     PR_COMMAND, PROCESS_COMMANDS, PUSH_COMMAND, SCRUB_KEEPS, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, UNCERTAIN_POWERSHELL,
@@ -22,11 +23,12 @@ from .claude_report_context import (
 from .claude_report_finding_text import (
     AUTO_START_CHECK, blocked_allowance, blocked_elsewhere, READ_CHECKS, READ_INCIDENTS,
     INSTRUCTION_WHY, READ_MODES, READ_SANDBOX_CHECK, read_what, read_why, READS, RETRIED_WRITES,
-    scope, SCOPED_DENY, SELECTED_READ_CHECK, WHAT, WHY,
+    scope, SCOPED_DENY, SELECTED_READ_CHECK, WHY,
 )
 from .claude_report_sandbox import (
-    bash_write_fixes, FILES_ON, known_sandbox_snapshots, sandbox_setting, sandbox_switch_edit, TURN_ON, unsandboxed,
-    whole_bash_deny,
+    bash_write_fixes, FILES_ON, known_sandbox_snapshots, READ_EXCEPTION_ADVICE,
+    sandbox_setting, sandbox_switch_edit,
+    TURN_ON, unsandboxed, whole_bash_deny,
 )
 
 
@@ -70,18 +72,84 @@ def push_title(commands):
     return f"Claude can {series(actions, ' and ')}."
 
 
-def auto_mode_command_risks(entry, sources, competing_rules, *, can_run_unsandboxed):
+PUSH_LIMIT = ("A plain push can use the current branch or configured destination. A leading `+` in a refspec can force an update. "
+              "Other pushes may run via other spellings, scripts or `gh api`.")
+
+
+class FeaturePushes:
+    def __init__(self, push_denies, managed_only):
+        self.push_denies = push_denies
+        self.managed_only = managed_only
+        self.notes = []
+        self.push_finding = None
+        self.remaining_asks = {}
+
+    def add_branch_check(self, revision):
+        path = "docs/rules.md#check-github-branch-rules"
+        url = source_link(revision, path) or f"{REPOSITORY}/blob/main/{path}"
+        link = f" [Check GitHub’s rules for your default branch]({url})."
+        if self.push_finding:
+            self.push_finding["advice"] += link
+            if "_change_outcome" in self.push_finding:
+                self.push_finding["_change_outcome"] += link
+        elif self.notes:
+            self.notes[0]["observations"][0] += link
+
+    def check(self, entry, sources, covered):
+        if PUSH_COMMAND in covered or self.managed_only:
+            return ""
+        denied = set().union(*(self.push_denies.get(source, ()) for source in sources))
+        branches = [name for name, rules in claude.BRANCH_PUSH_RULES.items() if denied.issuperset(rules)]
+        missing = [f"`{rule}`" for rule in claude.FORCE_PUSH_RULES if rule not in denied]
+        if not branches:
+            pairs = [rules for rules in claude.BRANCH_PUSH_RULES.values() if denied.intersection(rules)]
+            if pairs:
+                missing.append(" or ".join(f"`{rule}`" for rules in pairs for rule in rules if rule not in denied))
+            else:
+                missing.append("both destination patterns for main or master")
+        steps = [f"Deny {series(missing, ' and ')}."] if missing else []
+        if claude.MERGE_COMMAND not in covered:
+            steps.append("Ask before or deny `gh pr merge`.")
+        if steps:
+            return f"Or let Claude push feature branches (see the recipe in the rule link). {' '.join(steps)} {PUSH_LIMIT}"
+        merge = "deny" if claude.MERGE_COMMAND in denied else "ask before"
+        creation = "" if PR_COMMAND in covered else " Claude may still open pull requests."
+        note = (f"Feature pushes remain possible. When these settings apply, the rules deny matching force flags and explicit "
+                f"pushes to {series(branches, ' and ')} and {merge} `gh pr merge` as written.{creation} {PUSH_LIMIT}")
+        source = entry.partition(":")[0]
+        self.notes.append({"id": f"{source}:feature-pushes", "source": source, "name": "feature-pushes",
+                           "kind": "setup note", "observations": [note], "facts": {}})
+        return None
+
+
+def sharing_commands(entry, sources, competing_rules, feature_pushes):
     covered = set()
     for source in sources:
         covered.update(competing_rules.get(source, ((), (), ()))[2])
+    choice = feature_pushes.check(entry, sources, covered)
+    commands = claude.AUTO_MODE_COMMANDS[PUSHES]
+    if choice is None:
+        commands = {claude.RELEASE_COMMAND: commands[claude.RELEASE_COMMAND]}
+    missing = tuple(command for command in commands if command not in covered)
+    extra = claude.option_asks([PUSH_COMMAND], covered) if choice is not None else []
+    if "npm publish" not in covered:
+        extra.append("Bash(npm publish *)")
+    extra.extend(claude.option_asks(["npm publish"], covered))
+    return covered, choice, missing, extra
+
+
+def auto_mode_command_risks(entry, sources, competing_rules, feature_pushes, *, can_run_unsandboxed):
+    covered, choice, sharing, extra = sharing_commands(entry, sources, competing_rules, feature_pushes)
     risks = []
     for rule, commands in claude.AUTO_MODE_COMMANDS.items():
         if rule == PLUGIN_INSTALLS and not can_run_unsandboxed:
             continue
-        missing = tuple(command for command in commands if command not in covered)
+        missing = sharing if rule == PUSHES else tuple(command for command in commands if command not in covered)
         if rule == PLUGIN_INSTALLS and claude.PLUGIN_COMMAND_ALIAS not in covered:
             missing = tuple(commands)
         if not missing:
+            if rule == PUSHES and extra and not feature_pushes.managed_only:
+                feature_pushes.remaining_asks[entry.partition(":")[0]] = extra
             continue
         wildcard = "*" if rule == PLUGIN_INSTALLS else " *"
         edits = [f"Bash({command}{wildcard})" for command in missing]
@@ -89,12 +157,22 @@ def auto_mode_command_risks(entry, sources, competing_rules, *, can_run_unsandbo
         asks = series([commands[command][1] for command in missing], " and ")
         alternatives = [limit.removesuffix(",") for command in missing if (limit := commands[command][2])]
         if rule == PUSHES:
+            if PUSH_COMMAND in missing:
+                alternatives[0] = "a push written another way, including from a script or a git alias"
             github_actions = [commands[command][0] for command in missing if command != PUSH_COMMAND]
             if github_actions:
                 alternatives.append(f"{series(github_actions, ' or ')} another way, such as with `gh api` or from a script")
         limits = series(alternatives, ", or ")
         outcome = f"Claude Code asks before {asks}. {claude.BASH_COMMAND_SPELLING} {limits}, won't trigger the prompt."
+        if rule == PUSHES and choice:
+            outcome += " " + choice
         advice = f"Add {rules} to `permissions.ask` so {outcome}"
+        if rule == PUSHES and extra:
+            edits.extend(extra)
+            advice += " Also add " + series([f"`{item}`" for item in extra], " and ") + " to `permissions.ask`."
+            if any(item.startswith("Bash(npm ") for item in extra):
+                outcome += " " + claude.PUBLISH_NOTE
+                advice += " " + claude.PUBLISH_NOTE
         title, _, explanation = rule.explanation.partition(". ")
         title = title.rstrip(".") + "."
         incidents = list(rule.incidents)
@@ -134,10 +212,18 @@ def auto_mode_command_risks(entry, sources, competing_rules, *, can_run_unsandbo
             title = "Bash can delete files in your working folder even with the sandbox on."
             explanation = WHY[rule.id]
             conditions = (AUTO_CONDITION,)
+        if rule == PUSHES and feature_pushes.managed_only:
+            commands_to_review = series([f"`{command}`" for command in missing], " and ")
+            advice = (f"Ask your administrator to set managed permission rules for {commands_to_review}. "
+                      "The managed policy excludes local permission rules.")
+            change = {"_managed_advice": True}
+        else:
+            change = {"_change_outcome": outcome, "_permission_change": ("source", "permissions.ask", edits)}
         risks.append({"rule": rule.id, "entry": entry, "incidents": incidents,
                       "title": title, "explanation": explanation, "advice": advice, "_mode": "auto",
-                      "_conditions": conditions, "_change_outcome": outcome,
-                      "_permission_change": ("source", "permissions.ask", edits)})
+                      "_conditions": conditions, **change})
+        if rule == PUSHES and push_commands and feature_pushes.push_finding is None:
+            feature_pushes.push_finding = risks[-1]
     return risks
 
 
@@ -274,24 +360,34 @@ ENV_UNSURE = "couldn't confirm"
 ENV_OBSERVED = "asks Claude not to read .env files"
 NO_ENV_OBSERVED = "no instruction not to read .env files recognized"
 ENV_LINES = {ENV_OBSERVED: ENV_INSTRUCTION, NO_ENV_OBSERVED: "no instruction not to read `.env` files recognized"}
-ENV_RULE_ADVICE = (f"Add `{ENV_READ}` to `permissions.deny`, which stops Claude's file tools and the commands Claude "
-                   "Code recognizes as reading a file.")
+ENV_RULE_ADVICE = (f"Add `{ENV_READ}` to `permissions.deny` in the project's `.claude/settings.json` "
+                   "to block Claude's file tools and sandboxed commands.")
 
 
-def env_sandbox_advice(sandbox_on, status="open"):
+def env_sandbox_advice(sandbox_on, status, denied, exception):
+    steps = []
+    if exception:
+        steps.append(READ_EXCEPTION_ADVICE)
+    elif status == "project_pattern":
+        steps.append("Rename the folder containing a wildcard, then rescan to check the project block.")
+    elif not denied or status in ("open", "disabled_open"):
+        if not claude.project_wildcard_limit():
+            steps.append(ENV_RULE_ADVICE)
+        else:
+            steps.append("Use a project folder with a fixed path below the filesystem root before adding "
+                         "a wildcard read block.")
+    if not sandbox_on:
+        steps.append("Set `sandbox.enabled` to `true`.")
+    if status in ("disabled", "disabled_open"):
+        steps.append("Remove `sandbox.filesystem.disabled` to restore file limits.")
     if status == "invalid_allow":
-        return ALLOW_READ_REPAIR
+        steps.append(ALLOW_READ_REPAIR)
     if status == "reopened":
-        return ("An entry in `sandbox.filesystem.allowRead` re-opens the `.env` files that "
-                "`sandbox.filesystem.denyRead` blocks in this project. Remove or narrow that `allowRead` entry, so the "
-                "sandbox stops sandboxed commands from reading them.")
+        steps.append("Remove or narrow the `sandbox.filesystem.allowRead` entry that re-opens project `.env` files.")
     if status == "allow":
-        return ("`sandbox.filesystem.allowRead` has an entry stay-safe can't place, which may re-open the `.env` files "
-                "that `sandbox.filesystem.denyRead` blocks in this project. Check it, and remove or narrow it if it "
-                "does, so the sandbox stops sandboxed commands from reading them.")
-    turn_on = "" if sandbox_on else ", and set `sandbox.enabled` to `true`"
-    return (f"Add `**/.env` to `sandbox.filesystem.denyRead` in the project's `.claude/settings.json`{turn_on}, so the "
-            "sandbox stops sandboxed commands from reading `.env` files in this project.")
+        steps.append("`sandbox.filesystem.allowRead` has an entry stay-safe can't place. Remove or narrow it "
+                     "if it re-opens project `.env` files.")
+    return " ".join(steps)
 
 
 def env_instruction_risks(files, entries, competing_rules, sandbox_on, status, unread):
@@ -299,11 +395,13 @@ def env_instruction_risks(files, entries, competing_rules, sandbox_on, status, u
     blocked = status == "blocked"
     if denied and blocked and not unread:
         return []
+    exception = any(entry["facts"].get("read_exception") for entry in entries.values())
     risks = []
     for source, name in files.items():
         if not entries[f"{source}:env"]["facts"]["env_instruction"]:
             continue
         lead = f"`{name}` {ENV_INSTRUCTION}. Stay-safe found"
+        advice = env_sandbox_advice(sandbox_on, status, denied, exception)
         if unread:
             files_named = series([f"`{file}`" for file in unread], " and ")
             because = f"because it didn't read {files_named}"
@@ -313,32 +411,33 @@ def env_instruction_risks(files, entries, competing_rules, sandbox_on, status, u
                            f"`{name}` {ENV_INSTRUCTION}. Stay-safe {ENV_UNSURE} whether a setting enforces it, "
                            f"{because}.")
             advice = f"Check `permissions.deny` and `sandbox` in {files_named} yourself."
+        elif exception:
+            explanation = (f"`{name}` {ENV_INSTRUCTION}. A later exception means stay-safe couldn't confirm "
+                           "that the project `Read` deny covers those files.")
+        elif status == "project_pattern":
+            explanation = (f"`{name}` {ENV_INSTRUCTION}. Stay-safe couldn't confirm that the sandbox blocks "
+                           "reads of project `.env` files.")
         elif denied and status == "invalid_allow":
             explanation = (f"`{name}` {ENV_INSTRUCTION}. A `Read` deny rule covers `.env` files in this project, "
                            "but stay-safe couldn't confirm that the sandbox blocks sandboxed commands from reading "
                            "them.")
-            advice = env_sandbox_advice(sandbox_on, status)
         elif denied:
             explanation = (f"{lead} it only partly enforced: a `Read` deny rule covers `.env` files in this project, "
                            "but a command Claude Code doesn't recognize as reading `.env` can still read it.")
-            advice = env_sandbox_advice(sandbox_on, status)
         elif blocked:
             explanation = (f"{lead} it only partly enforced: the sandbox blocks sandboxed commands from reading `.env` "
                            "files in this project, but Claude's file tools can still read them.")
-            advice = ENV_RULE_ADVICE
         elif status in ("allow", "invalid_allow"):
             explanation = (f"`{name}` {ENV_INSTRUCTION}. The project has a `sandbox.filesystem.denyRead` rule for "
                            "`.env` files, but stay-safe couldn't confirm that the sandbox blocks sandboxed commands "
                            "from reading them.")
-            advice = f"{ENV_RULE_ADVICE} {env_sandbox_advice(sandbox_on, status)}"
         else:
             explanation = f"{lead} no setting that enforces it."
-            advice = f"{ENV_RULE_ADVICE} {env_sandbox_advice(sandbox_on, status)}"
         risk = {"rule": INSTRUCTED_ENV_READS.id, "entry": f"{source}:env",
                 "incidents": list(INSTRUCTED_ENV_READS.incidents),
                 "title": "Claude may still read `.env` files despite your instruction.",
                 "explanation": explanation, "advice": advice}
-        if not unread and not denied and blocked:
+        if not unread and not denied and blocked and not exception:
             risk["_permission_change"] = ("project", "permissions.deny", [ENV_READ])
         risks.append(risk)
     return risks
@@ -352,36 +451,68 @@ def covers(folder, path):
     return path == "" or folder == path or folder.startswith(path + "/")
 
 
-def edit_state(folders, markers, sandbox):
-    ruled = [any(marker.startswith("Edit(") and covers(folder, marker[5:-1]) for marker in markers)
-             for folder in folders]
-    covered = [any(covers(folder, path) for path in sandbox["deny_write"]) for folder in folders]
+def edit_subject(paths):
+    if all(path.endswith("/") for path in paths):
+        return "edit a folder"
+    return "edit a file" if len(paths) == 1 else "edit files"
+
+
+def edit_setup(sandbox, has_path):
+    fixes = bash_write_fixes(sandbox, has_path)
+    if not fixes:
+        return ""
+    fix = series(fixes)
+    return fix[0].upper() + fix[1:] + "."
+
+
+def edit_state(paths, markers, sandbox):
+    folders = [marker[5:-1] for marker in markers if marker.startswith("Edit(")]
+    ruled = [f"EditFile({path})" in markers or any(not folder or path.startswith(folder + "/") for folder in folders)
+             for path in paths]
+    covered = [any(covers(path, entry) for entry in sandbox["deny_write"]) for path in paths]
     blocked = [not bash_write_fixes(sandbox, has_path) for has_path in covered]
     if all(ruled) and all(blocked):
         return None
-    file_tools_gap = ("it only partly enforced: `sandbox.filesystem.denyWrite` stops sandboxed commands from writing to "
-                      "the folder it names, but Claude's file tools can still edit it")
-    if all(blocked):
-        return f"{file_tools_gap}.", EDIT_RULE_ADVICE
-    fixes = bash_write_fixes(sandbox, sandbox["on"] and all(covered))
-    advice = series(fixes, " and ")
-    block_advice = advice[0].upper() + advice[1:] + "."
+    named = any(paths.values())
+    edits = [path if paths[path] else "<folder>/" for path, denied in zip(paths, ruled) if not denied]
+    writes = [path if paths[path] else "<folder>/" for path, denied in zip(paths, covered) if not denied]
+    advice = []
+    if edits and named:
+        rules = [f"`Edit(./{path}{'**' if path.endswith('/') else ''})`" for path in edits]
+        advice.append(f"Add {series(rules)} to `permissions.deny`.")
+    elif edits:
+        advice.append(EDIT_RULE_ADVICE)
+    if writes and named:
+        entries = [f"`./{path.rstrip('/')}`" for path in writes]
+        advice.append(f"Add {series(entries)} to `sandbox.filesystem.denyWrite` in the project's `.claude/settings.json`.")
+    if setup := edit_setup(sandbox, named or sandbox["on"] and all(covered)):
+        advice.append(setup)
+    target = "folder" if all(path.endswith("/") for path in paths) else "path"
+    return edit_gap(ruled, covered, blocked, sandbox, target), " ".join(advice)
+
+
+def edit_gap(ruled, covered, blocked, sandbox, target):
     sandboxed = sandbox["on"] and not sandbox["files_off"]
     retry_gap = "Claude Code can still retry commands outside the sandbox"
     if not any(ruled) and sandboxed and all(covered):
-        return f"{file_tools_gap} and {retry_gap}.", f"{EDIT_RULE_ADVICE} {block_advice}"
+        retry = "" if all(blocked) else f" and {retry_gap}"
+        return ("it only partly enforced: `sandbox.filesystem.denyWrite` stops sandboxed commands from writing to "
+                f"the {target} it names, but Claude's file tools can still edit it{retry}.")
     if not any(ruled) and not (sandboxed and any(covered)):
-        return "no setting that enforces it.", f"{EDIT_RULE_ADVICE} {block_advice}"
+        return "no setting that enforces it."
     if all(ruled):
         if not sandbox["on"]:
             gap = "with the sandbox off, Bash commands can still write there"
         elif sandboxed and all(covered):
             gap = retry_gap
+        elif sandboxed and any(covered):
+            return "it only partly enforced: Bash can still write to some paths."
         else:
             gap = "stay-safe found no `sandbox.filesystem.denyWrite` entry that stops sandboxed commands from writing there"
-        return (f"it only partly enforced: an `Edit` deny rule covers the folder it names, but {gap}.", block_advice)
-    return ("it only partly enforced: stay-safe found settings for only some of the folders it names.",
-            f"{EDIT_RULE_ADVICE} {block_advice}")
+        return f"it only partly enforced: an `Edit` deny rule covers the {target} it names, but {gap}."
+    if all(rule or write for rule, write in zip(ruled, covered)):
+        return "it only partly enforced: Claude's file tools can still edit some paths."
+    return f"it only partly enforced: stay-safe found settings for only some of the {target}s it names."
 
 
 def delete_state(_, markers, sandbox):
@@ -443,6 +574,8 @@ def layered_instruction_risks(files, entries, competing_rules, sandbox, unread):
             found = entries[f"{source}:{key}"]["facts"]["instruction"]
             if not found:
                 continue
+            if key == "edit":
+                subject = edit_subject(found)
             instruction = f"`{name}` asks Claude not to {subject}"
             transition = ", but stay-safe " if key == "network" else ". Stay-safe "
             if unread:
@@ -458,6 +591,13 @@ def layered_instruction_risks(files, entries, competing_rules, sandbox, unread):
             rule = LAYERED_RULES[key]
             risk = {"rule": rule.id, "entry": f"{source}:{key}", "incidents": list(rule.incidents),
                     "explanation": result[0], "advice": result[1]}
+            if key == "edit" and any(found.values()):
+                risk["_edit_source"] = name
+                paths = [path for path, visible in found.items() if visible]
+                risk["_edit_paths"] = paths
+                risk["_edit_unread"] = bool(unread)
+                risk["_edit_shared"] = risk["advice"] if unread else edit_setup(sandbox, True)
+                risk["explanation"] += " Paths: " + series([f"`{path}`" for path in paths]) + "."
             if key != "network":
                 risk["title"] = f"Claude may still {subject} despite your instruction."
             if key == "network" and not unread and sandbox["on"] and not sandbox["domains"]:
@@ -639,19 +779,19 @@ def read_risk(entry, state, mode, check, sandbox_dependencies, mode_dependencies
     sandbox = READ_SANDBOX_CHECK[state] if mode or state == "off" else ""
     return {"rule": READS, "entry": entry, "incidents": list(READ_INCIDENTS), "title": title,
             "explanation": f"{opening} {read_why()}", "_export_notes": tuple(filter(None, (mode or AUTO_CONDITION, sandbox, writes))),
-            "_conditions": context, "advice": read_what(),
+            "_conditions": context, "advice": read_what(state), "_read_example": state == "off",
             "_sandbox_dependencies": sandbox_dependencies,
             "_settings_dependencies": [*sandbox_dependencies, *mode_dependencies],
             **({"check": check} if check else {})}
 
 
-def selected_default_risks(entries, gaps, competing_rules, built_in_auto):
+def selected_default_risks(entries, gaps, competing_rules, built_in_auto, feature_pushes):
     risks = []
     for source in built_in_auto:
         entry = f"{source}:sandbox.enabled"
         anchor = f"{source}:permissions.defaultMode"
         state = unsandboxed((source,), entries, gaps)
-        mode_risks = (auto_mode_command_risks(anchor, (source,), competing_rules, can_run_unsandboxed=bool(state))
+        mode_risks = (auto_mode_command_risks(anchor, (source,), competing_rules, feature_pushes, can_run_unsandboxed=bool(state))
                       + peer_risks(anchor, (source,), entries, {}, None)
                       + host_risks(anchor, (source,), entries, gaps, {})
                       + global_instruction_risks(anchor, (source,), competing_rules, version_reported=bool(state)))
@@ -715,7 +855,7 @@ def startup_default(release, project):
 
 
 def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, project_unread, competing_rules,
-                    mode_omissions, user_settings_location, release):
+                    mode_omissions, user_settings_location, release, feature_pushes):
     user = next((source for source in discovered_files or () if scopes.get(source) == "user"), None)
     fresh = entries.get(f"{user}:settings", {}).get("observations") == ["absent"]
     if discovered_files and (project_unread or any(gap in LOCAL_GAPS for gap in gaps) or any(
@@ -791,9 +931,13 @@ def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, proje
         mode_risks = []
         if mode != "bypassPermissions":
             auto_sources.append(entry["source"])
-            mode_risks = (auto_mode_command_risks(mode_anchor, sources, competing_rules, can_run_unsandboxed=bool(state))
+            mode_risks = (auto_mode_command_risks(mode_anchor, sources, competing_rules, feature_pushes, can_run_unsandboxed=bool(state))
                           + peer_risks(mode_anchor, sources, entries, scopes, discovered_files)
                           + host_risks(mode_anchor, sources, entries, gaps, scopes, user_settings_location))
+        elif not discovered_files and not feature_pushes.managed_only and not bypass_turned_off(entries, sources):
+            _, _, missing, extra = sharing_commands(mode_anchor, sources, competing_rules, feature_pushes)
+            if missing or extra:
+                feature_pushes.remaining_asks[entry["source"]] = [f"Bash({name} *)" for name in missing] + extra
         explicit = global_modes.get(entry["source"])
         if explicit:
             global_mode = explicit["observations"][0]
@@ -841,15 +985,14 @@ def subagent_workflow_advice(sources, entries, usage_asks):
     return " " + " ".join(advice)
 
 
-def bash_allowance_advice(source, entries, gaps, discovered_files, project_unread):
+def bash_allowance_reminder(source, entries, gaps, discovered_files, project_unread):
     sources = discovered_files or (source,)
     enabled, _ = sandbox_setting("enabled", sources, entries, gaps)
     auto, origin = sandbox_setting("autoAllowBashIfSandboxed", sources, entries, gaps)
-    advice = WHAT["saved_approval", "broad: every command"]
     if project_unread or enabled != "true" or auto != "true":
-        return advice
+        return ""
     location = discovered_files[origin] if discovered_files else f"<{origin}>"
-    return (advice + " If these settings apply, eligible sandboxed Bash "
+    return (" If these settings apply, eligible sandboxed Bash "
             "commands can still run without asking. To use regular permission checks, keep the sandbox enabled and "
             f"set `sandbox.autoAllowBashIfSandboxed` to `false` in `{location}`.")
 
