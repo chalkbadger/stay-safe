@@ -645,14 +645,30 @@ class Paste(ConfigCase):
 
     # Why: #1748
     def test_managed_kill_ask_leaves_only_the_process_denies(self):
-        path = self.config(json.dumps(AUTO))
-        policy = claude.ManagedDocument("file", self.root / "managed-settings.json",
-                                        {"permissions": {"ask": ["Bash(kill:*)"]}})
-        with patch.object(claude, "windows_managed_paths", return_value=None), patch.dict(
-                claude.MANAGED_SETTINGS_DIRS, {sys.platform: self.root}), patch.object(
-                claude, "read_managed_documents", return_value=[policy]):
-            report = inspect([path], discovered=True, scopes=["user"], discovered_files={"settings-1": "user"})
-        process, = self.findings_for_rule(report, "unsandboxed_processes")
-        for deny in ("Bash(pkill *)", "Bash(killall *)"):
-            self.assertIn(deny, process["advice"])
-        self.assertNotIn("Bash(kill *)", process["advice"])
+        for managed, sandbox_off in ((True, False), (True, True), (False, True)):
+            with self.subTest(managed=managed, sandbox_off=sandbox_off):
+                data = {"sandbox": {"enabled": False}} if sandbox_off else {}
+                user = {"defaultMode": "auto"}
+                if managed:
+                    data["permissions"] = {"ask": ["Bash(kill:*)"]}
+                else:
+                    user["ask"] = ["Bash(kill *)"]
+                path = self.config(json.dumps({"permissions": user}))
+                policy = claude.ManagedDocument("file", self.root / "managed-settings.json", data)
+                with patch.object(claude, "windows_managed_paths", return_value=None), patch.dict(
+                        claude.MANAGED_SETTINGS_DIRS, {sys.platform: self.root}), patch.object(
+                        claude, "read_managed_documents", return_value=[policy]):
+                    report = inspect([path], discovered=True, scopes=["user"], discovered_files={"settings-1": "user"})
+                process, = self.findings_for_rule(report, "unsandboxed_processes")
+                for deny in ("Bash(pkill *)", "Bash(killall *)"):
+                    self.assertIn(deny, process["advice"])
+                self.assertNotIn("Bash(kill *)", process["advice"])
+                if not sandbox_off:
+                    continue
+                changes = json.loads(render(report, "json"))["grouped_changes"]
+                edits = {item["setting"].split(".")[-1]: item["rules"] for item in changes["edits"]
+                         if item["file"] == "settings-1" and "rules" in item}
+                for rules in (edits, changes["paste"]["settings"]["permissions"], self.block(render(report))["permissions"]):
+                    self.assertNotIn("Bash(kill *)", rules["ask"])
+                    self.assertIn("Bash(pkill *)", rules["deny"])
+                    self.assertIn("Bash(killall *)", rules["deny"])

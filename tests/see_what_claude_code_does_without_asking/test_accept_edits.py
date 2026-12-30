@@ -46,3 +46,19 @@ class AcceptEdits(ConfigCase):
         self.assertIn("administrator", finding["advice"])
         self.assertEqual(finding["configured_evidence"], ["acceptEdits"])
         self.assertIn("managed-settings.json", render(report))
+
+    # Why: #1675
+    def test_cloud_keeps_configured_accept_edits_without_the_desktop_fix(self):
+        path = self.config('{"permissions":{"defaultMode":"acceptEdits"}}')
+        project = {"discovered": True, "scopes": ["project"], "discovered_files": {"settings-1": ".claude/settings.json"}}
+        for options in ({**project, "cloud": True}, {"hosted": True}, project):
+            with self.subTest(options=options):
+                report = inspect([path], **options)
+                desktop = options is project
+                self.assertEqual(len(self.findings_for_rule(report, "accept_edits")), int(desktop))
+                for output in ("markdown", "plain", "json", "sarif"):
+                    text = render(report, output)
+                    self.assertEqual("Yes, manually approve edits" in text, desktop)
+                    self.assertEqual("Choose Manual" in text, desktop)
+                    if output != "sarif":
+                        self.assertIn("acceptEdits", text)
