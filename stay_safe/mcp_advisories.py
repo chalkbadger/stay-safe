@@ -9,7 +9,7 @@ from .mcp_read_only_warnings import applies, compare_with_release, configured_lo
 from .mcp_warning_versions import parse_boundary
 from .rules import MCP_PACKAGE_ADVISORY
 
-REQUIRED_FIELDS = {"id", "affected", "fixed", "summary", "source", "checked"}
+REQUIRED_FIELDS = {"id", "summary", "source", "checked"}
 OPTIONAL_SOURCES = {"version_source", "fix_source", "release_source"}
 IDENTIFIER = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 HOST_LABEL = r"[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?"
@@ -28,16 +28,21 @@ def unique_object(pairs):
 
 def valid_warning(row, ecosystem):
     if not (
-        isinstance(row, dict) and REQUIRED_FIELDS <= row.keys() <= REQUIRED_FIELDS | OPTIONAL_SOURCES
+        isinstance(row, dict) and REQUIRED_FIELDS <= row.keys()
         and all(chalkbadger_data.text(value) for value in row.values())
         and IDENTIFIER.fullmatch(row["id"])
-        and (affected := parse_boundary(row["affected"], affected=True))
-        and parse_boundary(row["fixed"])
-        and (ecosystem != "npm" or NPM_EXACT.fullmatch(row["fixed"]))
         and SOURCE.fullmatch(row["source"])
         and all(SOURCE.fullmatch(row[key]) for key in OPTIONAL_SOURCES & row.keys())
         and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", row["checked"])
     ):
+        return False
+    fields = row.keys() - REQUIRED_FIELDS - OPTIONAL_SOURCES
+    if fields == {"mitigation"}:
+        return True
+    if not (fields == {"affected", "fixed"}
+            and (affected := parse_boundary(row["affected"], affected=True))
+            and parse_boundary(row["fixed"])
+            and (ecosystem != "npm" or NPM_EXACT.fullmatch(row["fixed"]))):
         return False
     operator, boundary = affected.groups()
     order = compare_with_release(ecosystem, row["fixed"], boundary)
@@ -86,7 +91,7 @@ def load(selected, sources=None):
         return {}, (f"Local MCP advisories: {error}. The local advisory check was incomplete.",)
 
 
-def literal_summary(summary):
+def literal_text(summary):
     return re.sub(r"(?<![0-9])\.(?=\S)|\.(?=[^0-9\s])|[^\w\s.,!?'-]|_", lambda match: f"&#{ord(match[0])};", summary)
 
 
@@ -98,7 +103,7 @@ def findings(entries, advisories):
         key = catalog_key(tool["ecosystem"], tool["package"])
         bound = configured_lower_bound(tool)
         for row in advisories.get(key, ()):
-            if applies(tool, row, bound):
+            if "mitigation" in row or applies(tool, row, bound):
                 risks.append(finding(entry, tool, row))
     return risks
 
@@ -106,15 +111,20 @@ def findings(entries, advisories):
 def finding(entry, tool, row):
     subject = f"The `{entry['facts']['mcp_label']}` MCP server"
     package = f"`{tool['package']}`"
-    if tool["pin"] == "exact":
-        title = f"{subject} pins {package} `{tool['version']}`, which is affected."
-        selection = ""
+    exact = tool["pin"] == "exact"
+    selection = "" if exact else " The running version is unknown."
+    if "mitigation" in row:
+        title = f"No fixed release for {package} on `{entry['facts']['mcp_label']}`."
+        advice = literal_text(row["mitigation"])
     else:
-        title = f"{subject} can select an affected release of {package}."
-        selection = f" The running version is unknown. The advisory covers `{row['affected']}`."
+        if exact:
+            title = f"{subject} pins {package} `{tool['version']}`, which is affected."
+        else:
+            title = f"{subject} can select an affected release of {package}."
+            selection += f" The advisory covers `{row['affected']}`."
+        pin = tool["package"] + ("@" if tool["ecosystem"] == "npm" else "==") + row["fixed"]
+        advice = f"Pin `{pin}` in the server's configuration."
     evidence = f"[{row['id']}]({row['source']}) (checked `{row['checked']}`)"
-    explanation = f"{evidence}. {literal_summary(row['summary'])}{selection}"
-    pin = tool["package"] + ("@" if tool["ecosystem"] == "npm" else "==") + row["fixed"]
-    advice = f"Pin `{pin}` in the server's configuration."
+    explanation = f"{evidence}. {literal_text(row['summary'])}{selection}"
     return {"rule": MCP_PACKAGE_ADVISORY.id, "entry": entry["id"], "title": title, "incidents": [],
             "advice": advice, "explanation": explanation}

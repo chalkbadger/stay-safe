@@ -199,7 +199,7 @@ Use public summaries and source links you are comfortable sharing in reports.
 
 Use the [bundled catalog's package keys and warning fields](../stay_safe/mcp_read_only.json).
 Each package entry contains a `warnings` array. Every local record needs the
-advisory `id` and a supported numeric `fixed` release. You can keep the optional
+advisory `id`, `summary`, `source` and `checked` date. You can keep the optional
 `version_source`, `fix_source` and `release_source` links when copying a record.
 The report cites the record's `source` link. Here is a fictional example.
 
@@ -219,11 +219,36 @@ The report cites the record's `source` link. Here is a fictional example.
 ```
 
 Use `npm:` or `pypi:` before the package name and keep the version out of the key.
-Use `==`, `<`, or `<=` before the numeric affected release and give a numeric
-fixed release with no operator. For npm, give all three version components in
-`fixed`. For `<`, give a fixed release at or above the boundary. For `<=` or
+For a published fix, use `==`, `<`, or `<=` before the numeric affected release
+and give a numeric fixed release with no operator. For npm, give all three
+version components in `fixed`. For `<`, give a fixed release at or above the boundary. For `<=` or
 `==`, give one above the boundary. Use a direct public HTTPS link without
 credentials or a query string.
+
+When no fixed release has shipped, replace both `affected` and `fixed` with
+a one-line `mitigation`. This matches any version of the configured package.
+The warning alone doesn't establish that the server uses HTTP.
+
+For example, [Pluto Security](https://pluto.security/blog/cvss-10-in-bytedance/)
+reported a source-only fix for two ByteDance servers in HTTP mode
+([Hacker News discussion](https://news.ycombinator.com/item?id=51100638)).
+Save this JSON as `local.json` and run `python3 -m stay_safe --mcp-advisories local.json`.
+For the filesystem server, use `npm:@agent-infra/mcp-server-filesystem`
+as the key and describe file access in the summary.
+
+```json
+{
+  "npm:@agent-infra/mcp-server-commands": {
+    "warnings": [{
+      "id": "network-5cc55a",
+      "summary": "In HTTP mode the server can accept commands without authentication.",
+      "mitigation": "Remove --port and its value to use stdio, or remove the server.",
+      "source": "https://pluto.security/blog/cvss-10-in-bytedance/",
+      "checked": "2026-12-30"
+    }]
+  }
+}
+```
 
 See [local advisory evidence](../contracts/claims.md#local-mcp-package-advisories)
 for matching, pin advice and inspection gaps.
