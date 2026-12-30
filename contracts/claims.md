@@ -729,6 +729,9 @@ Tests: [test_skill_commands.py](../tests/each_risk_shows_its_cause/test_skill_co
 - I can find the example that matches a project Bash rule in a skill under my configured Claude Code home. <!-- test_skill_commands.py::test_examples_and_bash_patterns_in_a_personal_skill -->
 - A matching ask or deny rule in my project keeps a user approval from triggering a skill warning. <!-- test_skill_commands.py::test_competing_rules_and_selected_settings -->
 - When managed policy limits permission rules to managed settings, my user approval gives no skill warning. <!-- test_skill_commands.py::test_managed_rules_and_unchecked_local_settings -->
+- For a simple output redirect, the command before the redirect determines whether a Bash rule matches. <!-- test_skill_commands.py::test_redirect_compares_the_command_for_allow_ask_and_deny -->
+- I see a matching command under `shell: sh` or `shell: bash` but not an explicit PowerShell selection. <!-- test_skill_commands.py::test_skill_shell_checks_bash_fallback_except_explicit_powershell -->
+- My skill warning keeps the approval explanation and edit guidance. <!-- test_skill_commands.py::test_skill_keeps_the_approval_explanation_and_edit -->
 
 ### Repeated incident stories
 Tests: [test_incident_stories.py](../tests/each_risk_shows_its_cause/test_incident_stories.py)

@@ -201,7 +201,8 @@ def skill_body(text, *, bash=False):
         if bash:
             for line in lines[1:end]:
                 key, _, value = line.partition(":")
-                if key.strip() in ("shell", "'shell'", '"shell"') and literal(value.strip()) not in ("bash", "'bash'", '"bash"'):
+                if (key.strip() in ("shell", "'shell'", '"shell"')
+                        and literal(value.strip()) in ("powershell", "'powershell'", '"powershell"')):
                     return ""
         return "\n" * (end + 1) + "".join(lines[end + 1:])
     return text
@@ -278,24 +279,24 @@ def command_warning(commands, readers, scopes, resolution, risks, files):
     for path, lines in commands:
         previous = None
         for line, command in lines:
-            base, redirect, _ = command.partition(">")
-            forms = (command, base.rstrip()) if redirect else (command,)
-            if line == previous or any(claude.bash_matches(pattern, form) for pattern in stops for form in forms):
+            command = command.partition(">")[0].rstrip()
+            if line == previous or any(claude.bash_matches(pattern, command) for pattern in stops):
                 continue
             for pattern, risk, number, source in allows:
                 if claude.bash_matches(pattern, command):
                     if not count:
                         anchor = risk
-                        location = f"Bash allow rule {number} in `{source}`"
-                        target = f"`{path}:{line}`"
+                        location = f"{path}:{line}"
+                        rule = f"Bash allow rule {number}"
+                        anchor["_skill_source"] = source
                     count += 1
                     previous = line
                     break
     if count:
         cite(anchor, SKILL_INCIDENT)
-        extra = " 1 more line matches." if count == 2 else f" {count - 1} more lines match." if count > 2 else ""
-        anchor["_skill_warning"] = (f"{location} may let Claude run the command at {target} without asking "
-                                    f"when the skill loads. Remove or reword that line.{extra}")
+        extra = " 1 more line matches." if count == 2 else f" {count - 1} more lines." if count > 2 else ""
+        anchor["_skill_warning"] = (f"{rule}: {location} may run unprompted when the skill loads. "
+                                    f"Remove or reword.{extra}")
 
 
 def inspect(roots, *, launch_document=None, sources=None, commands=None):

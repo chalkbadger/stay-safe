@@ -432,10 +432,7 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers):
                 fix += login_note
                 login_note = ""
             explanation += text
-            npm = next((risk["_npm_note"] for risk, _ in members if "_npm_note" in risk), "")
-            if npm and not shell and any("_skill_warning" in risk for risk, _ in members):
-                npm = " The project controls approved npm scripts."
-            explanation += npm
+            explanation += next((risk["_npm_note"] for risk, _ in members if "_npm_note" in risk), "")
             advice = " ".join(filter(None, (fix, action, setup.strip(), advice)))
             if blanket:
                 from .report import ordered
@@ -463,7 +460,10 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers):
             consumed.update(id(risk) for risk, _ in members[len(active):])
             for risk in risks:
                 if id(risk) in consumed and "_skill_warning" in risk:
+                    anchor["_skill_source"] = risk["_skill_source"]
                     anchor["_skill_warning"] = risk["_skill_warning"]
+                    if anchor["entry"].partition(":")[0] != risk["entry"].partition(":")[0]:
+                        anchor["_skill_warning"] = f'{risk["_skill_source"]} {risk["_skill_warning"]}'
                     cite(anchor, SKILL_INCIDENT)
             risks[:] = [risk for risk in risks if id(risk) not in consumed]
         explanation += "".join(dict.fromkeys(risk.get("_competition", "") for risk, _ in active))
@@ -478,12 +478,6 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers):
             risk.update(title=title, explanation=explanation, advice=advice if path else f"{action}{setup} {advice}",
                         _web_group=source or "discovery", _web_action=action, _web_setup=setup, _web_detail=advice,
                         _web_shell=shell)
-            if shell and "_skill_warning" in risk:
-                long_action, long_setup = sandbox_steps(enabled)
-                compact = ("In user settings under `sandbox`, enable `network.strictAllowlist`, limit `network.allowedDomains`, "
-                           "clear `excludedCommands`, set `enabled` and `failIfUnavailable` true and "
-                           "`allowUnsandboxedCommands` false.")
-                risk["advice"] = risk["advice"].replace(long_action, compact).replace(long_setup, "")
     for risk in risks:
         if not risk.get("_keychain"):
             continue
@@ -498,24 +492,10 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers):
     web_sources = {risk["entry"].partition(":")[0] for risk in risks
                    if "_web_group" in risk and risk["rule"] == "saved_approval"}
     for risk in risks:
-        if "_skill_warning" in risk:
-            risk["_opening"] = risk["explanation"]
-            risk["explanation"] = risk["explanation"].replace(
-                WHY["saved_approval"], "Download rules can allow uploads. Sandbox limits apply when sandboxed.").replace(
-                KEYCHAIN_NOTE, f"Claude may skip prompts for Keychain reads via `security`. "
-                f"Stay Safe didn't check macOS prompts. See {KEYCHAIN}.")
         if risk["rule"] == "saved_approval" and risk["entry"].partition(":")[0] in web_sources:
             risk["_web_evidence"] = True
     risks.sort(key=lambda risk: "_web_group" not in risk)
     return prompted
-
-
-def sandbox_steps(enabled):
-    start = "List only the sites commands need." if enabled else "Turn on the sandbox and list only the sites commands need."
-    action = (f"{start} In user settings set `sandbox.network.strictAllowlist` to `true`. "
-              "Limit `sandbox.network.allowedDomains`. Clear `sandbox.excludedCommands`.")
-    switch = "" if enabled else "`sandbox.enabled` and "
-    return action, f" Set {switch}`sandbox.failIfUnavailable` to `true` and `sandbox.allowUnsandboxedCommands` to `false`."
 
 
 def message(active, path, wildcard, hooks, classify, condition, enabled):
@@ -558,8 +538,12 @@ def message(active, path, wildcard, hooks, classify, condition, enabled):
         text += " The domain wildcard (v2.1.172+) can also allow every sandbox host from v2.1.186."
     actions, advice, setup = [], [], ""
     if shell:
-        action, setup = sandbox_steps(enabled)
-        actions.append(action)
+        actions.append("List only the sites commands need." if enabled else
+                       "Turn on the sandbox and list only the sites commands need.")
+        actions.append("In user settings set `sandbox.network.strictAllowlist` to `true`. "
+                       "Limit `sandbox.network.allowedDomains`. Clear `sandbox.excludedCommands`.")
+        switch = "" if enabled else "`sandbox.enabled` and "
+        setup = f" Set {switch}`sandbox.failIfUnavailable` to `true` and `sandbox.allowUnsandboxedCommands` to `false`."
         if github:
             actions.append("Narrow `gh` if GitHub stays allowed.")
         advice.append("Check WebFetch domains. "

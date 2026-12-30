@@ -3340,8 +3340,13 @@ def sarif_run(report):
                                            *(risk[key] for key in fields if key in risk))))
         if "_block" in risk:
             message += " " + risk["_block"]
-        if "_skill_warning" in risk and (url := report["incident_links"].get(SKILL_INCIDENT)):
-            message += f" See {url}."
+        if warning := risk.get("_skill_warning"):
+            source = risk["_skill_source"]
+            if source not in warning:
+                warning = f"{source} {warning}"
+            message += f" {warning}"
+            if url := report["incident_links"].get(SKILL_INCIDENT):
+                message += f" {url}"
         messages = {"text": message}
         if warning_lines := chalkbadger_data.finding_warning_lines(risk):
             literal_message = re.sub(r"[^\w\s]", lambda match: f"&#{ord(match[0])};", message)
@@ -3390,15 +3395,14 @@ def sarif(reports):
 
 
 def export_notes(risk):
-    notes = risk.get("_export_notes", risk.get("_conditions", ()))
-    return [*notes, risk["_skill_warning"]] if "_skill_warning" in risk else notes
+    return risk.get("_export_notes", risk.get("_conditions", ()))
 
 def public(report):
     result = {key: value for key, value in report.items() if not key.startswith("_")}
     result["risks"] = [
         {**{key: value for key, value in risk.items() if not key.startswith("_")},
          "explanation": "\n\n".join([
-             " ".join(filter(None, (risk["explanation"], *export_notes(risk)))),
+             " ".join(filter(None, (risk["explanation"], *export_notes(risk), risk.get("_skill_warning")))),
              *chalkbadger_data.finding_warning_lines(risk),
          ])}
         for risk in report["risks"]
