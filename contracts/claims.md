@@ -7,6 +7,7 @@
 - [Run without an agent and find a compatible Python](#runs_without_a_coding_agent-i-can-run-stay-safe-without-an-agent-and-get-guidance-if-my-python-is-too-old)
 - [Scan Codex and Claude Code together or choose one with `--agent`](#check_every_installed_agent-i-can-check-my-codex-and-claude-code-settings-in-one-run-or-choose-one-agent-with---agent)
 - [See what changes when you scan or save a report](#nothing_in_my_setup_changes-stay-safe-leaves-my-settings-unchanged-it-writes-the-report-to-a-file-only-when-i-use---save)
+- [Read local Claude Code activity](#read_claude_activity-i-can-see-recorded-claude-code-agents-and-their-starters-for-my-project-and-dates)
 
 ### Read the report
 
@@ -162,6 +163,24 @@ Tests: [test_local_settings.py](../tests/check_every_installed_agent/test_local_
 - Outside Git, a copy only in a parent folder produces no finding or inspection gap. <!-- test_local_settings.py::test_outside_git_and_home_root_ignore_a_parent_copy -->
 - When my home folder is the Git root, a copy there gets no warning. <!-- test_local_settings.py::test_outside_git_and_home_root_ignore_a_parent_copy -->
 - When I scan from a Git subfolder with empty user settings and the root copy is unread or its location is unknown, I see neither the Bash sandbox-off summary nor the advice to set `permissions.defaultMode`. <!-- test_local_settings.py::test_unread_root_or_unknown_location_withholds_sandbox_and_mode_messages -->
+
+## [read_claude_activity] I can see recorded Claude Code agents and their starters for my project and dates.
+Issue: https://github.com/chalkbadger/stay-safe/issues/1760
+Tests: [tests/read_claude_activity/](../tests/read_claude_activity/)
+
+- I see a main session and three helpers on their first matching UTC days when I select the project by relative or absolute path. <!-- test_activity.py::test_starters_and_scope -->
+- I see another agent for a helper with the spawning tool ID. <!-- test_activity.py::test_starters_and_scope -->
+- I see a script for a workflow worker. <!-- test_activity.py::test_starters_and_scope -->
+- I see “starter not recorded” for the scripted main session and helper without launch metadata. <!-- test_activity.py::test_starters_and_scope -->
+- My made-up login stays out of the activity output and errors. <!-- test_activity.py::test_starters_and_scope -->
+- I see why a missing record cannot rule out activity and who can change these files. <!-- test_activity.py::test_starters_and_scope -->
+- I get usage guidance for missing arguments or invalid dates. <!-- test_activity.py::test_arguments -->
+- With supported activity outside my dates I see no matches. <!-- test_activity.py::test_valid_history_outside_window -->
+- I see “Not checked” for missing history or a damaged session. <!-- test_activity.py::test_incomplete -->
+- I still see the readable session alongside a warning about unsupported records. <!-- test_activity.py::test_damaged_lines_keep_neighbor_and_flag_gaps -->
+- I still see a helper when its parent session is missing and its starter metadata is malformed. <!-- test_activity.py::test_preserves_helper -->
+- I get a partial report with links and a pipe present, with file writes and socket use trapped. <!-- test_activity.py::test_only_selected_regular_files -->
+- I get my usual Claude Code scan with conversation access trapped. <!-- test_activity.py::test_plain_scan -->
 
 ## [nothing_in_my_setup_changes] stay-safe leaves my settings unchanged. It writes the report to a file only when I use `--save`.
 Issue: https://github.com/chalkbadger/stay-safe/issues/1

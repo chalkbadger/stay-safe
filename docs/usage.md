@@ -9,6 +9,53 @@ startup notice and asks for confirmation before direct Bash worktree removal.
 When you load the plugin, each new session uses one fixed HTTPS GET for the
 public chalkbadger data. The scan and package matching run locally.
 
+## Read local Claude Code activity
+
+From this checkout on Linux or macOS, choose the folder where you started
+Claude Code and two inclusive UTC dates. Use the physical path or a relative
+path such as `.` from that folder.
+
+```bash
+python3 -m stay_safe activity . 2026-01-01 2026-01-07
+```
+
+This separate command reads conversation files locally. It prints one row per
+matching transcript, dated by the first user or assistant entry in the window.
+Session and helper numbers group related rows within this report. A helper
+can appear even if its parent had no messages during those dates. Exit 2 means
+“Not checked” for gaps, including absent history. Exit 1 means invalid arguments.
+Exit 0 describes the records checked. Deleted or disabled history can hide activity.
+
+### Supported records
+
+The [Claude directory](https://code.claude.com/docs/en/claude-directory) and
+[subagent documentation](https://code.claude.com/docs/en/sub-agents) describe
+`~/.claude/projects/<project>/<session>.jsonl` and
+`<session>/subagents/agent-<id>.jsonl` under the same project.
+An absolute `CLAUDE_CONFIG_DIR` replaces `~/.claude`. The
+[Agent SDK reader](https://github.com/anthropics/claude-agent-sdk-python/blob/6194733ee06e0a032d1c34afaafe0363d23aeb1e/src/claude_agent_sdk/_internal/sessions.py#L103-L118)
+replaces each character outside ASCII letters and digits with a dash in the project key.
+Use paths up to 200 characters. The reader here also requires an exact `cwd`
+because two folders can share a key. Files in that bucket may contain other
+dates or folders. Stay Safe reads them to filter entries.
+
+The tested subset uses a UUID session filename, matching `sessionId`, a
+`message` object, a UTC `timestamp` ending in Z (seconds or milliseconds),
+and `isSidechain` false for main entries or true with matching `agentId`
+for helpers. IDs for helpers and workflow runs use ASCII letters, digits,
+underscores or dashes up to 128 characters. Synthetic examples exercise these
+assumptions. Claude Code can change its format. Unsupported entries, other
+layouts or lines larger than 4 MiB can leave the report incomplete.
+
+- “another agent” uses the [SDK's spawning tool or parent agent ID](https://github.com/anthropics/claude-agent-sdk-python/blob/6194733ee06e0a032d1c34afaafe0363d23aeb1e/src/claude_agent_sdk/_internal/sessions.py#L1595-L1604)
+  in the helper's adjacent `agent-<id>.meta.json`.
+- “a script” identifies a [workflow worker](https://code.claude.com/docs/en/workflows)
+  in the [SDK's workflow directory](https://github.com/anthropics/claude-agent-sdk-python/blob/6194733ee06e0a032d1c34afaafe0363d23aeb1e/src/claude_agent_sdk/_internal/sessions.py#L1475-L1479)
+  (`subagents/workflows/<run>/`) without a recorded spawning agent.
+- “starter not recorded” includes main sessions. A person and a shell script
+  can both supply a user message. These fields cannot tell who launched the
+  CLI or requested a workflow.
+
 ## Choose what to scan
 
 From the project where you use your agent, run the quickstart with no flags to check the agents stay-safe finds. Codex discovery looks in its user folder. Claude Code discovery looks for `settings.json` under `$CLAUDE_CONFIG_DIR` or `~/.claude`, and for `.claude/settings.json` and `.mcp.json` in the current directory. It also looks for `.mcp.json` in each folder above the current one and lists those servers, naming each file by its relative path, such as `../.mcp.json`. A project settings file or a `.mcp.json` in the current directory alone is enough for a Claude Code report; one in a folder above it isn't.

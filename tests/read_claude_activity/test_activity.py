@@ -151,3 +151,21 @@ class Activity(unittest.TestCase):
         self.assertIn(result.returncode, (0, 2), result)
         self.assertIn('Claude Code', result.stdout)
         self.assertNotIn('Claude Code activity', result.stdout)
+
+    # Why: #1760
+    def test_valid_history_outside_window(self):
+        self.write(self.main, self.record(timestamp='2025-12-31T12:00:00Z'))
+        output = self.check()
+        self.assertIn('No matching activity', output)
+        self.assertNotIn('Session 1', output)
+
+    # Why: #1760
+    def test_damaged_lines_keep_neighbor_and_flag_gaps(self):
+        self.write(self.main, self.record(), self.record(type='unsupported', content=LOGIN))
+        with self.main.open('ab') as stream:
+            stream.write(b'\xff\n')
+            stream.write(b'{"type":"user","type":"user"}\n')
+        self.assertIn('Session 1  starter not recorded', self.check(2))
+        self.write(self.main, self.record())
+        self.write(self.store / 'old-layout.jsonl', self.record())
+        self.assertIn('Session 1  starter not recorded', self.check(2))
