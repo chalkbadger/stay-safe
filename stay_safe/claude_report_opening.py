@@ -225,17 +225,18 @@ def paste_lines(report, files, multiple_settings, approvals, approval_steps):
     source = paste.get("file")
     settings = paste.get("settings", {})
     locations = [source] if source else []
-    scopes = report["_source_scopes"]
+    scopes = report.get("_source_scopes", {})
     user = next((name for name, scope in scopes.items() if scope == "user"), "user settings")
+    web = any(risk.get("_web_shell") for risk in report["risks"])
     separate_user = user != source and (
         any(edit["file"] == user and not edit.get("managed") for edit in changes["edits"])
-        or any(risk["rule"] == PEERS.id for risk in report["risks"]))
+        or web or any(risk["rule"] == PEERS.id for risk in report["risks"]))
     locations.extend(name for name in dict.fromkeys(approvals.values())
                      if name != source and not (separate_user and name == user))
     lines = []
     if separate_user:
-        path = '"$CLAUDE_CONFIG_DIR/settings.json"' if report["_custom_home"] else USER_SETTINGS
-        check = "A selected scan skips other files. " if not report["_discovered"] else ""
+        path = '"$CLAUDE_CONFIG_DIR/settings.json"' if report.get("_custom_home") else USER_SETTINGS
+        check = "A selected scan skips other files. " if report.get("_discovered") is False else ""
         lines += [f"User file: copy it first. If absent, start with `{{}}`. Undo: restore the copy or delete only if new. "
                   f"{check}To check it separately, rerun with just `--config {path}`.", ""]
     for item in changes.get("manual", []):
@@ -282,7 +283,8 @@ def paste_lines(report, files, multiple_settings, approvals, approval_steps):
         manual = "Do other steps manually."
         if approvals:
             steps = series(approval_steps, " and ")
-            manual = f"Handle saved approvals ({steps}) and other steps manually."
+            topic = "web access and approvals" if web else "saved approvals"
+            manual = f"Handle {topic} ({steps}) and other steps manually."
         lines += [f"Merge into {location}. Merge objects, replace shown values, append missing items, keep the rest. {manual}", ""]
     if sandbox.get("failIfUnavailable"):
         lines += ["Without the sandbox, Claude Code won't start. [Linux and WSL2](https://code.claude.com/docs/en/sandbox-setup) need bubblewrap and socat. "
@@ -290,7 +292,7 @@ def paste_lines(report, files, multiple_settings, approvals, approval_steps):
                   "On native Windows, omit the sandbox section.", ""]
     if paste:
         lines += ["```json", json.dumps(settings, indent=1, separators=(",", ":")), "```", ""]
-    scan = "Rescan" if report["_discovered"] else "Rescan each file separately" if multiple_settings else "Rescan with the same options"
+    scan = "Rescan" if report.get("_discovered") else "Rescan each file separately" if multiple_settings else "Rescan with the same options"
     lines += [f"{scan}. To undo, copy your backup over {location}.", ""]
     if len(locations) > 1:
         lines += ["Restore each other file from its own copy.", ""]
@@ -468,7 +470,7 @@ def changes_markdown(report, risks, files, conditions, compact_launches, shared_
         lines += ["Choose required hosts before restricting the sandbox allowlist.", ""]
     elif paste.get("settings", {}).get("sandbox", {}).get("enabled") and any(risk.get("_mode") == "auto" for risk in risks):
         lines += ["Rescan for hosts outside the sandbox allowlist.", ""]
-    if not report["_discovered"] and (paste or approvals or changes["edits"] or changes.get("manual")):
+    if report.get("_discovered") is False and (paste or approvals or changes["edits"] or changes.get("manual")):
         order = " (numbered in argument order)" if report["_selection_count"] > 1 else ""
         lines[:0] = [f"`<settings-1>` is the first `--config` file{order}.", ""]
     approval_steps.extend(f"finding {n}" for n in approvals if n not in references)
