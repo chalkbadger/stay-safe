@@ -28,6 +28,7 @@ def audit(event, args):
         sys.exit(84)
 sys.addaudithook(audit)
 sys.exit(cli.main())
+"""
 
 
 class Activity(unittest.TestCase):
