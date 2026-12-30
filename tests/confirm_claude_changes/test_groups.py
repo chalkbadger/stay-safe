@@ -112,3 +112,14 @@ class RiskGroups(FixCase):
                 self.assertEqual(code, 1, text)
                 self.assertEqual(self.settings.read_bytes(), bad)
                 self.assertEqual(self.settings.stat().st_mode & 0o777, mode)
+
+    # Why: #1839
+    def test_one_declined_group_can_split_into_two_remaining_action_names(self):
+        self.sample()
+        _, text = self.command("yes\n", "no\n", "yes\n")
+        self.assertIn("Now:    1 of those 3", text)
+        after = text.split("Now:")[-1]
+        self.assertIn("Publish code", after)
+        self.assertIn("Merge code", after)
+        self.assertIn("fetch any web page", after)
+        self.assertEqual(self.scans, 2)

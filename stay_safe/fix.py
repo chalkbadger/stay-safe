@@ -1,16 +1,18 @@
-import json
 import sys
 import termios
 
 from . import chalkbadger_data, cli, fix_files, mcp_advisories
+from .claude_report_context import HARNESS, series
+from .claude_report_finding_text import blocked_allowance
 from .fix_json import asks, check_home, parse
 from .provenance import Inventory
-from .short_report import command_without_options, fix_rules, short_lines
+from .report import count
+from .short_report import action_list, command_without_options, fix_groups, short_lines
 
 
 def confirm():
     termios.tcflush(sys.stdin, termios.TCIFLUSH)
-    print("Type yes to confirm, or press Enter to skip: ", end="", flush=True)
+    print("Make this change? Type yes, or press Enter to skip: ", end="", flush=True)
     return sys.stdin.readline()
 
 
@@ -34,44 +36,91 @@ def current(home):
         return fix_files.snapshot(fd)
 
 
-def review(args, home):
+def question(number, total, title, rules, target):
+    commands = [rule[5:-1].removesuffix(":*").removesuffix("*").rstrip() for rule in rules]
+    print(f"\n{number} of {total}. Your agent can {title.lower()} without asking you.")
+    print(f"Change: ask me before {series(commands, ' and ')} commands")
+    print(f"        adds {series(rules, ' and ')} to permissions.ask in {target}")
+
+
+def outcome(groups, after):
+    remaining = {}
+    manual = {}
+    unread = False
+    for report, files in after:
+        claude = report["harness"] == HARNESS
+        if claude:
+            unread = any(item["status"] == "skipped" and item["source"].endswith(("settings.json", "settings.local.json"))
+                         for item in report["sources"])
+            if any(risk["rule"] == "network_access" and not blocked_allowance(risk)
+                   and risk.get("configured_evidence", [])[:2] == ["tool: WebFetch", "every address"] for risk in report["risks"]):
+                manual["Fetch web pages"] = "fetch any web page (you approved it)"
+        for (_, title), item in action_list([(report, files)])[0]:
+            if claude:
+                matched = [key for key, rules in groups.items() if key == title or set(rules).intersection(item.get("fix", ()))]
+                if matched:
+                    for key in matched:
+                        remaining.setdefault(key, []).append(title)
+                    continue
+            label = title if claude else "Codex: " + title
+            manual.setdefault(label, label + (f" ({item['reason']})" if item["reason"] else ""))
+    if groups:
+        print(f"\nBefore: {count(len(groups), 'risky thing', 'risky things')} without asking")
+        if unread:
+            print("Now:    Couldn't check all the original risks.")
+        else:
+            print(f"Now:    {len(remaining)} of those {len(groups)}")
+        for title in dict.fromkeys(title for titles in remaining.values() for title in titles):
+            print(f"        {title}")
+    if manual:
+        print("Still open, change by hand: " + "\n                            ".join(manual.values()))
+    for line in short_lines(after)[0]:
+        if line.startswith(("Not checked:", "Startup flags:", "We can't tell", "Couldn't read")) or "can't tell how risky" in line:
+            print(line)
+    if not groups or manual.keys() - {"Fetch web pages"}:
+        print(f"To change this by hand, see {command_without_options()} --full.")
+
+
+def review(args, home, label):
     original = current(home)
     existing = asks(parse(original[0])[1]) if original else []
-    runs = scan(args)
-    rules = [rule for rule in fix_rules(runs) if rule not in existing]
+    groups = fix_groups(scan(args), existing)
+    target = f"{label}/{fix_files.TARGET}"
     approved = []
-    if rules:
+    if groups:
+        print("These changes apply in all your projects.")
         if original and original[2] & 0o777 != 0o600:
-            print("Saving changes sets user settings permissions to 0600.")
-        print("User rules apply across projects that load them. A saved rule cannot guarantee a live prompt.")
-    for number, rule in enumerate(rules, 1):
+            print("Only you will be able to read the settings file afterward.")
+    for number, (title, rules) in enumerate(groups.items(), 1):
         if current(home) != original:
             raise ValueError
-        print(f"{number} of {len(rules)}: Add {json.dumps(rule)} to permissions.ask in {home / fix_files.TARGET}?")
+        question(number, len(groups), title, rules, target)
         reply = confirm()
         if not reply:
             break
         if reply == "yes\n":
-            approved.append(rule)
+            approved.append(rules)
     if approved:
-        fix_files.save(home, original, approved)
-        print(f"Saved {json.dumps(approved)} in {home / fix_files.TARGET}. Undo: {command_without_options()} fix --undo")
+        fix_files.save(home, original, [rule for rules in approved for rule in rules])
+        print(f"Saved in {target}.")
+        backup = "Backed up your settings." if original else "Recorded that you had no settings file."
+        print(f"{backup} Made {count(len(approved), 'change', 'changes')}. Checking again...")
     else:
         print("No changes.")
     after = scan(args)
-    print("\n".join(short_lines(after)[0]))
-    if any(report["risks"] or report["inspection_gaps"] for report, _ in after):
-        print(f"For remaining findings, change this by hand. See {command_without_options()} --full.")
+    outcome(groups, after)
+    if approved:
+        print(f"\nUndo:   {command_without_options()} fix --undo")
     return 2 if any(report["inspection_gaps"] for report, _ in after) else 0
 
 
 def run(args, undo):
     try:
-        home, _, status = cli.claude_home()
+        home, label, status = cli.claude_home()
         if home is None or status not in ("missing", "directory"):
             raise ValueError
         check_home(home)
-        return fix_files.undo(home, confirm) if undo else review(args, home)
+        return fix_files.undo(home, label, confirm) if undo else review(args, home, label)
     except (OSError, ValueError, RuntimeError, KeyboardInterrupt, KeyError, AttributeError):
         print("Stopped. Check user settings and any private backup before retrying.")
         return 1

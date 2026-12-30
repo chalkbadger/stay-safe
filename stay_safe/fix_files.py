@@ -6,7 +6,8 @@ import sys
 import time
 from contextlib import contextmanager
 
-from .codex import MAX_BYTES, bounded_descriptor, open_input
+from .claude_report_opening import BACKUP
+from .codex import MAX_BYTES, bounded_descriptor, open_input, user_home
 from .fix_json import asks, check_home, edit, parse
 
 
@@ -51,6 +52,8 @@ def snapshot(fd):
         current = read(fd, TARGET)
     except FileNotFoundError:
         return None
+    if not current[2] & 0o200:
+        raise ValueError
     parse(current[0])
     return current
 
@@ -105,25 +108,52 @@ def install(home, folder, backup, original, updated, plan=None):
     os.fsync(folder)
 
 
+@contextmanager
+def recovery_folder(home):
+    account = user_home()
+    if (account is None or not account.is_absolute() or account.resolve() != account
+            or account == home or home in account.parents):
+        raise ValueError
+    with directory(None, account) as fd:
+        info = os.fstat(fd)
+        if info.st_uid != os.getuid() or info.st_mode & 0o022:
+            raise ValueError
+        yield fd
+
+
+def backup_name(original, suffix=""):
+    stem = BACKUP.removeprefix("~/").removesuffix(".json")
+    return stem + suffix + (".json" if original else ".absent")
+
+
 def save(home, original, rules):
     updated = edit(original[0] if original else None, rules)
     if not home.is_dir() and not original:
         os.mkdir(home, 0o700)
-    with directory(None, home) as folder:
+    with directory(None, home) as folder, recovery_folder(home) as account:
         check_folder(home, folder)
         if snapshot(folder) != original:
             raise ValueError
-        name = PREFIX + str(time.time_ns())
-        os.mkdir(name, 0o700, dir_fd=folder)
-        with directory(folder, name, private=True) as backup:
-            print(f"Private backup: {home / name}", flush=True)
-            create(backup, "original" if original else "absent", original[0] if original else b"")
-            plan = json.dumps({"rules": rules, "before": original[1] if original else None}).encode()
+        stamp = str(time.time_ns())
+        name = PREFIX + stamp
+        os.mkdir(name, 0o700, dir_fd=account)
+        with directory(account, name, private=True) as backup:
+            raw = original[0] if original else b""
+            filename = backup_name(original)
+            try:
+                create(account, filename, raw)
+            except FileExistsError:
+                filename = backup_name(original, "-" + stamp)
+                create(account, filename, raw)
+            os.fsync(account)
+            print(f"Private backup: ~/{filename}", flush=True)
+            plan = json.dumps({"rules": rules, "before": original[1] if original else None,
+                               "target": str(home), "backup": filename}).encode()
             create(backup, "plan", plan)
             install(home, folder, backup, original, updated, plan)
 
 
-def pending(backup, original):
+def pending(account, home, backup, original, stamp):
     names = os.listdir(backup)
     if "closed" in names or "ready" not in names:
         return []
@@ -137,15 +167,20 @@ def pending(backup, original):
     if hashlib.sha256(raw).hexdigest() != ready["plan"]:
         raise ValueError
     plan = parse(raw)[1]
+    if plan["target"] != str(home):
+        return []
+    filename = plan["backup"]
+    if filename not in (backup_name(plan["before"]), backup_name(plan["before"], "-" + stamp)):
+        raise ValueError
+    before = read(account, filename, private=True)[0]
     rules = plan["rules"]
     if not isinstance(rules, list) or not rules or not all(isinstance(rule, str) and rule.startswith("Bash(")
                                                           and rule.isprintable() for rule in rules):
         raise ValueError
     if plan["before"] is None:
-        if read(backup, "absent", private=True)[0] or "replacement" in names:
+        if before or "replacement" in names:
             return []
     else:
-        before = read(backup, "original", private=True)[0]
         if "replacement" not in names:
             return []
         displaced = read(backup, "replacement")
@@ -153,25 +188,25 @@ def pending(backup, original):
             return []
         if set(asks(parse(before)[1])).intersection(rules):
             raise ValueError
+    print(f"Private backup: ~/{filename}")
     if original and list(original[1]) != ready["installed"]:
         print("Settings were replaced. Ownership is ambiguous. Check the backup before removing rules.")
         raise ValueError
     return rules
 
 
-def undo(home, confirm):
-    with directory(None, home) as folder:
+def undo(home, label, confirm):
+    with directory(None, home) as folder, recovery_folder(home) as account:
         check_folder(home, folder)
         original = snapshot(folder)
         current = asks(parse(original[0])[1]) if original else []
-        for name in sorted(os.listdir(folder), reverse=True):
+        for name in sorted(os.listdir(account), reverse=True):
             if not name.startswith(PREFIX) or not name[len(PREFIX):].isdecimal():
                 continue
-            with directory(folder, name, private=True) as backup:
-                rules = pending(backup, original)
+            with directory(account, name, private=True) as backup:
+                rules = pending(account, home, backup, original, name[len(PREFIX):])
                 if not rules:
                     continue
-                print(f"Private backup: {home / name}")
                 remove = []
                 for rule in rules:
                     if current.count(rule) != 1:
@@ -182,12 +217,12 @@ def undo(home, confirm):
                 if not remove:
                     create(backup, "closed", b"")
                     return 0
-                print(f"Remove {json.dumps(remove)} from permissions.ask in {home / TARGET}?")
+                print(f"Remove {json.dumps(remove)} from permissions.ask in {label}/{TARGET}?")
                 if confirm() != "yes\n":
                     return 0
                 updated = edit(original[0], remove, undo=True)
                 install(home, folder, backup, original, updated)
-                print(f"Removed from {home / TARGET}.")
+                print(f"Removed from {label}/{TARGET}.")
                 return 0
     print("No identifiable changes to undo.")
     return 0

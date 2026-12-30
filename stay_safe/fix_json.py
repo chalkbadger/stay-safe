@@ -108,7 +108,7 @@ def safe_target(home):
         except FileNotFoundError:
             return True
         raw, info, reason = bounded_descriptor(fd, MAX_BYTES, single_link=True, check_size=True)
-        if reason or not info.st_mode & stat.S_IRUSR:
+        if reason or not info.st_mode & stat.S_IRUSR or not info.st_mode & stat.S_IWUSR:
             return False
         parse(raw)
         return True

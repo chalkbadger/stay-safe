@@ -185,6 +185,9 @@ def action_list(runs):
                 key = (rank, label)
                 item = actions.setdefault(key, {"reason": reason, "ids": set(), "targets": {}})
                 item["ids"].add(total)
+                if claude and asks:
+                    eligible = asks if risk.get("_mode") == "auto" else risk.get("_fix_rules", ())
+                    item.setdefault("fix", []).extend(rule for rule in asks if rule in eligible)
                 if asks and (target := target_file(report, source, files)):
                     item["targets"].setdefault(target, []).extend(asks)
     return sorted(actions.items(), key=lambda pair: pair[0][0]), total, flags, gaps, local, unrated
@@ -284,28 +287,29 @@ def edit(target, asks, rescan):
     return lines
 
 
-def fix_rules(runs):
+def fix_groups(runs, existing=()):
     for report, files in runs:
         if report["harness"] != HARNESS or not report["_discovered"]:
             continue
         user = next((name for name, path in files.items() if path in (USER_SETTINGS, "$CLAUDE_CONFIG_DIR/settings.json")), None)
         if not report["_new_user_asks"] and (not report["_ask_targets"] or user and user not in report["_ask_targets"]):
             continue
-        rules = []
-        for risk in report["risks"]:
-            rules.extend(risk.get("_fix_rules", ()))
-            if risk.get("_mode") == "auto":
-                for _, _, _, asks in claude_actions(risk, {}, report["_implicit_auto"]):
-                    rules.extend(asks)
-        return list(dict.fromkeys(rules))
-    return []
+        groups = {}
+        seen = set(existing)
+        for (_, title), action in action_list([(report, files)])[0]:
+            rules = [rule for rule in dict.fromkeys(action.get("fix", ())) if rule not in seen]
+            if rules:
+                groups[title] = rules
+                seen.update(rules)
+        return groups
+    return {}
 
 
 def offer_fix(runs, args):
     from .cli import claude_home
     from .fix_json import safe_target
     return (sys.stdout.isatty() and sys.platform in ("linux", "darwin") and not args.config
-            and not os.environ.get("CLAUDECODE") and fix_rules(runs) and safe_target(claude_home()[0]))
+            and not os.environ.get("CLAUDECODE") and fix_groups(runs) and safe_target(claude_home()[0]))
 
 
 def short_report(runs, args):
