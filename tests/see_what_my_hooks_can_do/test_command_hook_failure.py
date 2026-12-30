@@ -53,6 +53,44 @@ class CommandHookFailure(ConfigCase):
                     self.assertNotIn("normal permission checks", entry)
                     self.assertIn('`"onFailure": "block"`', entry)
 
+    # Why: #1790, #1788
+    def test_project_startup_restores_normal_hook_checks_until_i_remove_the_mode(self):
+        from stay_safe.report import plain_markdown
+
+        hooks = [{"type": "command", "command": "demo-guard"},
+                 {"type": "http", "url": "https://example.invalid/check"}]
+        home = agent_home(self.root, claude=json.dumps({
+            "permissions": {"defaultMode": "bypassPermissions"},
+            "hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": hooks}]},
+        }))
+        project = self.root / "project"
+        shared = project / ".claude/settings.json"
+        shared.parent.mkdir(parents=True)
+        reason = "when bypass mode lets a command run without asking"
+        for mode, selected in (("plan", False), ("default", False), ("acceptEdits", False),
+                               ("dontAsk", False), (None, False), ("default", True)):
+            with self.subTest(mode=mode, selected=selected):
+                shared.write_text(json.dumps({"permissions": {"defaultMode": mode} if mode else {}}))
+                args = ("--config", str(home / ".claude/settings.json"), "--config", str(shared)) if selected else ()
+                bypass = selected or not mode
+                for fmt in ("markdown", "json", "sarif"):
+                    run = run_home(home, "--agent", "claude", *args, "--format", fmt, cwd=project,
+                                   STAY_SAFE_TEST_NO_NETWORK="1")
+                    self.assertEqual(run.returncode, 0, run.stderr)
+                    if fmt == "markdown":
+                        for text in (run.stdout, plain_markdown(run.stdout)):
+                            self.assertEqual(text.count(BYPASS_FAILURE), 2 if bypass else 0)
+                            self.assertEqual(COMMAND_DEFAULT_FAILURE in text, not bypass)
+                            self.assertEqual("the call goes ahead to your normal permission checks" in text, not bypass)
+                            self.assertEqual(reason in text, bypass)
+                            self.assertEqual("Monitor" in section(run.stdout, "What to change"), bypass)
+                    else:
+                        data = json.loads(run.stdout)
+                        messages = ({r["rule"]: r["explanation"] for r in data["risks"]} if fmt == "json" else
+                                    {r["ruleId"]: r["message"]["text"] for r in data["runs"][0]["results"]})
+                        for rule in ("configured_program", "network_access"):
+                            self.assertEqual(reason in messages[rule], bypass)
+
     # Why: #1478
     def test_a_cached_plugin_hook_explains_bypass_failure_and_keeps_its_plugin_advice(self):
         settings = {"permissions": {"defaultMode": "bypassPermissions"}, "skipDangerousModePermissionPrompt": True}
