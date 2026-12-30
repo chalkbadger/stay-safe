@@ -8,7 +8,7 @@ from tests.overview_lists_findings_first import test_web_approvals as web
 from tests.overview_lists_findings_first.test_overview import QUIET
 from tests.overview_lists_findings_first.test_web_approvals import settings
 from tests.paste_support import paste_settings
-from tests.sharing_support import GIT_OPTIONS, NEAR, PUSH, SCRIPT, SHARE, SHORT, SharingCase
+from tests.sharing_support import GIT_OPTIONS, NEAR, PUSH, PREFIX, SCRIPT, SHARE, SHORT, SharingCase
 
 
 class SharingPath(SharingCase):
@@ -41,7 +41,7 @@ class SharingPath(SharingCase):
     # Why: #1726
     def test_api_prefix_supplies_both_steps_once_and_keeps_arguments_private(self):
         api = "Bash(gh api repos/hiddenrepo/issues*)"
-        data = settings(api, SCRIPT)
+        data = settings(api, PREFIX)
         report = self.scan(data)
         first = report["risks"][0]
         self.assertEqual(first["title"], SHARE)
@@ -55,15 +55,15 @@ class SharingPath(SharingCase):
         self.assertIn(SHARE, render_all([(self.report(QUIET), {}), (report, {})]).split("# Codex configuration")[0])
         self.assertNotIn(SHARE, render(self.scan(settings(api))))
         self.assertNotIn(SHARE, render(self.scan(dict(data, sandbox=web.LOCK))))
-        self.assertIn(SHARE, render(self.discovery(settings(api), settings(SCRIPT), {})))
-        self.assertNotIn(SHARE, render(self.scan(settings(api), settings(SCRIPT))))
+        self.assertIn(SHARE, render(self.discovery(settings(api), settings(PREFIX), {})))
+        self.assertNotIn(SHARE, render(self.scan(settings(api), settings(PREFIX))))
         private = self.root / ".claude" / "settings.local.json"
         private.parent.mkdir(exist_ok=True)
         private.write_text(json.dumps(data), encoding="utf-8")
         self.assertIn(SHARE, render(claude_report.inspect([private])))
         for key in ("ask", "deny"):
             for block in (api, "Bash(gh api repos/*)", "Bash(gh api:*)", "Bash(gh *)"):
-                mixed = settings(api, SCRIPT, "Bash(wget*)", **{key: [block]})
+                mixed = settings(api, PREFIX, "Bash(wget*)", **{key: [block]})
                 text = render(self.scan(mixed))
                 self.assertNotIn(SHARE, text)
                 self.assertIn(NEAR, text)
@@ -71,7 +71,7 @@ class SharingPath(SharingCase):
 
     # Why: #1726
     def test_wildcard_reader_keeps_the_push_prompt_scoped(self):
-        data = settings("Bash(curl*)", SCRIPT, PUSH)
+        data = settings("Bash(curl*)", PREFIX, PUSH)
         text = render(self.scan(data))
         self.assertIn(SHARE, text)
         ask = paste_settings(text)["permissions"]["ask"]
@@ -107,12 +107,18 @@ class SharingPath(SharingCase):
         self.assertIn("GitHub write", first["explanation"])
         self.assertNotIn("git push", first["explanation"])
         data["permissions"]["ask"].append(data["permissions"]["allow"].pop())
+        remaining = self.scan(data)["risks"][0]
+        self.assertEqual(remaining["title"], SHARE)
+        self.assertIn(SCRIPT, remaining["explanation"])
+        self.assertNotIn("GitHub write", remaining["explanation"])
+        self.assertNotIn("git push", remaining["explanation"])
+        data["permissions"]["allow"][1] = PREFIX
         self.assertIn(NEAR, render(self.scan(data)))
 
     # Why: #1726
     def test_managed_api_wildcard_and_script_respect_policy(self):
         api = "Bash(gh api repos/hiddenrepo/issues*)"
-        policy = dict(settings(api, SCRIPT, PUSH), allowManagedPermissionRulesOnly=True)
+        policy = dict(settings(api, PREFIX, PUSH), allowManagedPermissionRulesOnly=True)
         report = self.discovery(settings(ask=["Bash"]), settings(), policy)
         self.assertIn(SHARE, render(report))
         self.assertIn("GitHub write", report["risks"][0]["explanation"])

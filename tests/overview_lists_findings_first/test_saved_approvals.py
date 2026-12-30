@@ -94,7 +94,7 @@ class SavedApprovals(OverviewCase):
         project = home / "project"
         folder = project / ".claude"
         folder.mkdir(parents=True)
-        (folder / "settings.json").write_text(settings("Bash(python:*)", "Bash(make test)"))
+        (folder / "settings.json").write_text(settings("Bash(cargo:*)", "Bash(make test)"))
         (folder / "settings.local.json").write_text("{}")
         run = run_home(home, cwd=project)
         self.assertEqual(run.returncode, 2, run.stderr)
@@ -106,7 +106,7 @@ class SavedApprovals(OverviewCase):
         abilities = section(run.stdout, "What Claude can do without asking you")
         self.assertRegex(abilities, r"2 saved approvals in `[^\n]+`.*`make`.*\(#claude-code-finding-1\)")
         self.assertIn("2 saved approvals in `.claude/settings.json`", abilities)
-        self.assertRegex(abilities, r"`python`.*\(#claude-code-finding-2\)")
+        self.assertRegex(abilities, r"`cargo`.*\(#claude-code-finding-2\)")
 
     # Why: #1704
     def test_exports_keep_the_entry_for_each_approval_after_rendering_a_group(self):
@@ -140,14 +140,14 @@ class SavedApprovals(OverviewCase):
 
     # Why: #1704
     def test_many_rules_add_counts_but_only_known_broad_program_names_to_the_opening(self):
-        rules = ["Bash(make:*)", "Bash(make *)", "Bash(python *)"]
+        rules = ["Bash(make:*)", "Bash(make *)", "Bash(cargo *)"]
         for index in range(30):
             rules.extend([f"Bash(private-{index} *)", f"Bash(git status {index})", f"Bash(make build-{index})"])
         path = self.config(settings(*rules), "settings.json")
         markdown = render(claude_report.inspect([path]))
         opening = section(markdown, "What Claude can do without asking you")
         self.assertEqual([line for line in opening.splitlines() if line.startswith("1. ")], [
-            "1. [93 saved approvals. 33 cover every use of a program (including `make` and `python`). "
+            "1. [93 saved approvals. 33 cover every use of a program (including `make` and `cargo`). "
             "60 narrower rules.](#claude-code-finding-1)"])
         self.assertNotIn("private-", markdown)
         details = section(markdown, "Claude Code findings")

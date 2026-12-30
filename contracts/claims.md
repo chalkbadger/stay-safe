@@ -951,6 +951,7 @@ Tests: [test_npm_allowance.py](../tests/findings_say_what_to_do/test_npm_allowan
 Tests: [test_script_allowance.py](../tests/findings_say_what_to_do/test_script_allowance.py)
 
 - When I allow `npm test`, `npm run`, `make`, `python`, `python3`, `node`, `sh` or `bash` with a Bash rule, I see that Claude Code need not ask again when the matched command starts an agent without permission prompts. <!-- test_script_allowance.py::test_literal_runner_rules_explain_what_the_allowed_command_can_start -->
+- When interpreter approvals share a finding, I see the warning about starting another agent once alongside the rule locations. <!-- test_script_allowance.py::test_grouped_interpreters_keep_the_script_warning_and_each_location -->
 - Even with `git status` approved first, I see "A matched command can run other programs without a new Claude Code prompt, even agents without permission prompts" once per scan while an unblocked `npm test`, `make verify` or `npm install` approval remains. <!-- test_script_allowance.py::test_project_runner_consequence_follows_remaining_unblocked_approvals -->
 - When I remove the npm install allow rule as advised, its warning about starting an agent without a separate prompt clears on rescan. <!-- test_script_allowance.py::test_npm_install_consequence_and_rule_repair_without_a_launch -->
 

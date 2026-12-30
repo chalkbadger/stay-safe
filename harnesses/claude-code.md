@@ -111,7 +111,8 @@ Claude Code combines rules across its settings files and can apply session overr
 Stay Safe checks these configured approvals together in one settings context.
 
 - A way in can be a [broad web approval](#broad-web-approvals) or unrestricted package installation. The install check recognizes `npm install`, `npm i`, `pip install`, `pip3 install`, `yarn add` and `pnpm add`. It excludes `npm ci`.
-- A way to act can be such an install, a tool-wide Edit or Write approval or unrestricted use of `python`, `python3`, `node`, `bash` or `sh`.
+- A way to act can be such an install, a tool-wide Edit or Write approval or an unrestricted interpreter.
+- Outside [auto mode][Rules auto mode drops], a space-star or colon-star approval for `python`, `python3`, `node`, `ruby`, `perl`, `bash`, `sh` or `zsh` can supply the whole path. A script can read outside text and share through an account even without a separate approval for a publish command.
 - Direct sharing covers `git push`, `gh pr merge`, `npm publish`, `pnpm publish`, `yarn publish` and `twine upload`. The proposed prompts cover these spellings. Stay Safe cannot establish account access, branch protections or what ran.
 
 The [Bash patterns] and [current wildcard rules](https://code.claude.com/docs/en/permissions.md#wildcard-patterns) distinguish a single trailing space-star, which includes the bare command, from multiple wildcards. For Git push and npm publish the block supplements the plain command with two patterns, for example `git -* push` and `git -* push *`. The dash limits these to leading options, but the wildcard spans spaces and can include other subcommands. These are spelling checks, not shell parsing. The [classifier defaults][Release classifier defaults] can leave publication to the classifier. [Matching ask rules][Auto mode and ask rules] prompt even in auto mode. The settings block keeps missing npm prompts when Git and GitHub are already covered.

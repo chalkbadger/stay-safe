@@ -16,7 +16,7 @@ class InterpreterSharing(SharingCase):
         for command in ("python", "python3", "node", "ruby", "perl", "bash", "sh", "zsh"):
             for suffix in (" *", ":*"):
                 rule = f"Bash({command}{suffix})"
-                for mode in ("default", "acceptEdits", "auto"):
+                for mode in ("default", "manual", "acceptEdits", "auto"):
                     with self.subTest(rule=rule, mode=mode):
                         report = self.scan(settings(rule, defaultMode=mode))
                         self.assertEqual(SHARE in render(report), mode != "auto")
@@ -69,6 +69,7 @@ class InterpreterSharing(SharingCase):
         user = settings(ask=["Bash(python3 *)"])
         self.assertNotIn(SHARE, render(self.discovery(user, project, {})))
         self.assertNotIn(SHARE, render(self.discovery(settings(defaultMode="auto"), project, {})))
+        self.assertNotIn(SHARE, render(self.discovery(settings(defaultMode="auto"), settings(rule), {})))
         self.assertIn(SHARE, render(self.discovery(settings(), project, {})))
         policy = {"allowManagedPermissionRulesOnly": True}
         self.assertNotIn(SHARE, render(self.discovery(settings(), project, policy)))
@@ -84,5 +85,7 @@ class InterpreterSharing(SharingCase):
         self.assertIn(SHARE, render(selected))
         self.assertIn("settings-2:permissions.allow.1", render(selected))
         run = run_home(home, "--agent", "claude", cwd=folder)
+        self.assertEqual(run.returncode, 2, run.stderr)
+        self.assertIn("settings.local.json", run.stdout)
         self.assertIn("Claude Code configuration diagnostic", run.stdout)
         self.assertNotIn(SHARE, run.stdout)
