@@ -67,3 +67,27 @@ class ProjectReadTests(RequirementsCase):
         self.assertIn("stay-safe read two files: your Codex settings (`config-1` and `config-2`).", text)
         self.assertIn("These files are read as separate snapshots", text)
         self.assertNotIn("mcp_servers.demo", text)
+
+    # Why: #1772
+    def test_project_approval_policy_does_not_supply_a_missing_user_setting(self):
+        self.settings.write_text('sandbox_mode = "workspace-write"', encoding="utf-8")
+        self.config_path.write_text('approval_policy = "never"\n[mcp_servers.demo]\ncommand = "demo"', encoding="utf-8")
+        result = run_home(self.root, "--agent", "codex", "--format", "markdown", cwd=self.project)
+        self.assertEqual(result.returncode, 2)
+        opening = result.stdout.split("## Findings")[0]
+        self.assertIn("stay-safe read two files", opening)
+        self.assertIn("missing from your Codex settings or outside what stay-safe covers", opening)
+        self.assertNotIn("missing from those files", opening)
+
+    # Why: #1772
+    def test_unreadable_user_config_keeps_the_project_count_and_user_gap(self):
+        self.settings.write_text("sandbox_mode = ", encoding="utf-8")
+        result = run_home(self.root, "--agent", "codex", "--format", "markdown", cwd=self.project)
+        self.assertEqual(result.returncode, 2)
+        opening, gaps = result.stdout.split("## Not checked (1)")
+        self.assertIn("stay-safe read one file: project settings checked only for MCP declarations "
+                      "(`.codex/config.toml`).", opening)
+        self.assertIn("stay-safe could not read your Codex user settings.", opening)
+        self.assertNotIn("could not read any configuration files", opening)
+        self.assertIn("**Not checked: your config file.**", gaps)
+        self.assertIn("*File `~/.codex/config.toml`*", gaps)
