@@ -368,9 +368,10 @@ Tests: [test_paste.py](../tests/group_claude_report_changes/test_paste.py)
 Tests: [test_paste.py](../tests/group_claude_report_changes/test_paste.py)
 
 - Before the first step, I can match a selected settings label to its position on the command line. <!-- test_paste.py::test_selection_order_precedes_the_first_step_without_paths -->
+- When I select several files, I see which ones to copy and restore for the suggested edits. <!-- test_paste.py::test_recovery_names_only_selected_files_with_edits_in_argument_order -->
 - I see how to back up and undo a saved approval edit even without a block. <!-- test_paste.py::test_approval_only_has_backup_and_undo_without_paste -->
 - Before I paste, I see which saved approvals need manual attention. <!-- test_paste.py::test_paste_points_to_manual_approval_and_separate_user_recovery -->
-- I can check and undo a separate user edit even when I create the file. <!-- test_paste.py::test_paste_points_to_manual_approval_and_separate_user_recovery, test_paste.py::test_private_rescan_keeps_user_edit_separate_and_approval_until_removed -->
+- I can check and undo a separate user edit even when I create the file. <!-- test_paste.py::test_paste_points_to_manual_approval_and_separate_user_recovery, test_paste.py::test_private_rescan_keeps_user_edit_separate_and_approval_until_removed, test_paste.py::test_web_approval_alone_gets_user_recovery_without_selected_scope_in_discovery -->
 - The saved approval stays flagged after the merge until I remove it separately. <!-- test_paste.py::test_private_rescan_keeps_user_edit_separate_and_approval_until_removed -->
 - I see how to merge the block while keeping the rest of my settings. <!-- test_paste.py::test_startup_and_merge_instructions_before_paste -->
 - After I merge the auto-mode block and rescan, the push and deletion findings clear and no new block is offered. <!-- test_paste.py::test_merge_auto_and_rescan -->

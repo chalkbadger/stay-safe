@@ -13,7 +13,7 @@ from .claude_report_finding_text import (blocked_allowance, blocked_elsewhere, h
 
 GROUP_LABELS = ("Known worm commands", "Shell commands and permission mode", "Network access", "Programs Claude Code starts",
                 "Claude Code release advisory")
-NOTE = "Claude Code combines files."
+NOTE = "Claude Code combines settings from multiple files."
 USER_SETTINGS = "~/.claude/settings.json"
 BACKUP = "~/claude-settings-backup.json"
 
@@ -224,6 +224,7 @@ def paste_lines(report, files, multiple_settings, approvals, approval_steps):
     paste = changes.get("paste", {})
     source = paste.get("file")
     settings = paste.get("settings", {})
+    selected = report.get("_discovered") is False
     locations = [source] if source else []
     scopes = report.get("_source_scopes", {})
     user = next((name for name, scope in scopes.items() if scope == "user"), "user settings")
@@ -233,12 +234,22 @@ def paste_lines(report, files, multiple_settings, approvals, approval_steps):
         or web or any(risk["rule"] == PEERS.id for risk in report["risks"]))
     locations.extend(name for name in dict.fromkeys(approvals.values())
                      if name != source and not (separate_user and name == user))
+    if selected and report["_selection_count"] > 1:
+        edited = {edit["file"] for edit in changes["edits"] if not edit.get("managed")}
+        edited.update(item["file"] for item in changes.get("manual", []))
+        for number in changes["individual_findings"]:
+            risk = report["risks"][number - 1]
+            if risk["rule"] != PEERS.id:
+                edited.add(risk["entry"].partition(":")[0])
+        edited.update(locations)
+        locations = [name for name in report["sources_read"] if name.startswith("settings-") and name in edited]
     lines = []
     if separate_user:
         path = '"$CLAUDE_CONFIG_DIR/settings.json"' if report.get("_custom_home") else USER_SETTINGS
-        check = "A selected scan skips other files. " if report.get("_discovered") is False else ""
-        lines += [f"User file: copy it first. If absent, start with `{{}}`. Undo: restore the copy or delete only if new. "
-                  f"{check}To check it separately, rerun with just `--config {path}`.", ""]
+        check = "A selected scan skips other files. " if selected else ""
+        backup = "copy it first if not already copied" if selected and multiple_settings else "copy it first"
+        lines += [f"User file: {backup}. If absent, start with `{{}}`. Undo: restore the copy or delete only if new. "
+                  f"{check}To check it separately, use `--config {path}`.", ""]
     for item in changes.get("manual", []):
         lines += [f"Correct `{item['setting']}` manually in {change_location(item['file'], files)}. Use {item['use']}.", ""]
     if any("Bash(git push *)" in edit.get("rules", []) for edit in changes["edits"]):
@@ -246,6 +257,8 @@ def paste_lines(report, files, multiple_settings, approvals, approval_steps):
         link = source_link(report["provenance"]["source_revision"], path) or f"{REPOSITORY}/blob/main/{path}"
         lines += [f"Ask each time or [allow feature pushes]({link}).", ""]
     if not locations:
+        if not separate_user and report["risks"]:
+            lines += ["Rescan with the same options." if selected else "Rescan after edits.", ""]
         return lines
     location = change_location(locations[0], files)
     permissions = settings.get("permissions", {})
@@ -275,7 +288,10 @@ def paste_lines(report, files, multiple_settings, approvals, approval_steps):
         lines.append("")
     targets = series([change_location(name, files) for name in locations], " and ")
     command = files.get(locations[0]) == USER_SETTINGS
-    caution = "Keep this private settings copy out of Git and delete it when done." if paste else "Keep copies private."
+    caution = "Keep copies private."
+    if paste:
+        caution = ("Keep private settings copies out of Git. Delete them when done." if len(locations) > 1 else
+                   "Keep this private settings copy out of Git and delete it when done.")
     lines += [f"Before you edit, copy {targets}. {caution}", ""]
     if command:
         lines += ["```sh", f"cp -i {USER_SETTINGS} {BACKUP}", "```", ""]
@@ -285,17 +301,19 @@ def paste_lines(report, files, multiple_settings, approvals, approval_steps):
             steps = series(approval_steps, " and ")
             topic = "web access and approvals" if web else "saved approvals"
             manual = f"Handle {topic} ({steps}) and other steps manually."
-        lines += [f"Merge into {location}. Merge objects, replace shown values, append missing items, keep the rest. {manual}", ""]
+        lines += [f"Merge into {change_location(source, files)}. Merge objects, replace shown values, append missing items, keep the rest. {manual}", ""]
     if sandbox.get("failIfUnavailable"):
         lines += ["Without the sandbox, Claude Code won't start. [Linux and WSL2](https://code.claude.com/docs/en/sandbox-setup) need bubblewrap and socat. "
                   "Ubuntu may need AppArmor setup. "
                   "On native Windows, omit the sandbox section.", ""]
     if paste:
-        lines += ["```json", json.dumps(settings, indent=1, separators=(",", ":")), "```", ""]
+        lines += ["```json", json.dumps(settings, indent=0 if selected and multiple_settings else 1, separators=(",", ":")), "```", ""]
     scan = "Rescan" if report.get("_discovered") else "Rescan each file separately" if multiple_settings else "Rescan with the same options"
     lines += [f"{scan}. To undo, copy your backup over {location}.", ""]
     if len(locations) > 1:
-        lines += ["Restore each other file from its own copy.", ""]
+        others = series([change_location(name, files) for name in locations[1:]], " and ")
+        lines += [f"Restore {others} from its own copy." if len(locations) == 2 else
+                  f"Restore {others} from their respective copies.", ""]
     if command:
         lines += ["```sh", f"cp {BACKUP} {USER_SETTINGS}", "```", ""]
     return lines
@@ -469,10 +487,10 @@ def changes_markdown(report, risks, files, conditions, compact_launches, shared_
     if any(risk["rule"] == HOSTS.id for risk in risks):
         lines += ["Choose required hosts before restricting the sandbox allowlist.", ""]
     elif paste.get("settings", {}).get("sandbox", {}).get("enabled") and any(risk.get("_mode") == "auto" for risk in risks):
-        lines += ["Rescan for hosts outside the sandbox allowlist.", ""]
-    if report.get("_discovered") is False and (paste or approvals or changes["edits"] or changes.get("manual")):
-        order = " (numbered in argument order)" if report["_selection_count"] > 1 else ""
-        lines[:0] = [f"`<settings-1>` is the first `--config` file{order}.", ""]
+        lines += ["Check hosts outside the sandbox allowlist.", ""]
+    if report.get("_discovered") is False and (paste or approvals or changes["edits"] or changes.get("manual") or multiple_settings):
+        order = " (in argument order)" if report["_selection_count"] > 1 else ""
+        lines[:0] = [f"`<settings-1>` = first `--config` file{order}.", ""]
     approval_steps.extend(f"finding {n}" for n in approvals if n not in references)
     lines.extend(paste_lines(report, files, multiple_settings, approvals, approval_steps))
     return lines, references
