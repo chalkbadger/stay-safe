@@ -83,11 +83,12 @@ class Activity(unittest.TestCase):
                    self.record(agentId='a33', isSidechain=True, timestamp='2026-01-03T23:59:59.999Z'))
         output = self.check()
         self.assertEqual(output, self.check(project=str(self.project)))
-        self.assertEqual([line for line in output.splitlines() if line.startswith('2026-')], [
-            '2026-01-02  Session 1  starter not recorded',
-            '2026-01-02  Session 1 / helper 1  another agent',
-            '2026-01-02  Session 1 / helper 2  starter not recorded',
-            '2026-01-03  Session 1 / helper 3  a script'])
+        self.assertEqual(output.splitlines()[:-1], [
+            'Claude Code activity: 1 session (1 starter not recorded), 3 helpers',
+            '2026-01-02  Session 1  starter not recorded  3 helpers',
+            '  1 helper from another agent',
+            '  1 helper from a script',
+            '  1 helper with starter not recorded'])
         self.assertIn('No record does not mean nothing ran', output)
         self.assertIn('An agent running as you can change these records', output)
         for value in (SESSION, 'toolu_demo', 'a11', 'sample.project'):
@@ -111,7 +112,10 @@ class Activity(unittest.TestCase):
     def test_preserves_helper(self):
         self.write(self.helpers / 'agent-a11.jsonl', self.record(isSidechain=True, agentId='a11'))
         self.write(self.helpers / 'agent-a11.meta.json', {'toolUseId': [LOGIN]})
-        self.assertIn('helper 1  starter not recorded', self.check(2))
+        output = self.check(2)
+        self.assertIn('0 sessions, 1 helper', output)
+        self.assertIn('2026-01-02  No matching main session  1 helper with starter not recorded', output)
+        self.assertIn('Not checked: missing main transcripts (1), invalid helper metadata files (1)', output)
 
     # Why: #1760
     def test_only_selected_regular_files(self):
@@ -126,6 +130,8 @@ class Activity(unittest.TestCase):
         output = self.check(2)
         self.assertIn('Session 1  starter not recorded', output)
         self.assertNotIn('Session 2', output)
+        self.assertIn('Not checked: inaccessible folders (1), unsafe or unreadable transcripts (2), '
+                      'unsupported directory entries (1)', output)
         self.assertEqual(self.main.read_bytes(), before)
         self.store.rename(self.home / 'forbidden-folder')
         self.store.symlink_to(self.home / 'forbidden-folder')
@@ -196,7 +202,9 @@ class Activity(unittest.TestCase):
     def test_first_prompt_metadata(self):
         self.write(self.main, {'type': 'mode'}, self.prompt('sdk'), self.prompt('typed'))
         self.assertIn('Session 1  a program (claude -p or the SDK)', self.check())
-        for first in (self.record(), self.prompt('typed', version='2.1.1'),
+        self.write(self.main, self.prompt('typed', version='2.1.1'), self.prompt('sdk'))
+        self.assertIn('Session 1  you  0 helpers', self.check())
+        for first in (self.record(), self.prompt('sdk', turnOrigin='human'),
                       self.prompt('sdk', entrypoint='cli'), self.prompt('typed', parentUuid=OTHER),
                       self.record(content=self.marker(), starter='you'),
                       self.prompt('typed', turnOrigin=LOGIN), self.record(type='assistant')):
@@ -228,6 +236,7 @@ class Activity(unittest.TestCase):
         self.assertIn('Session 1  starter not recorded', output)
         self.assertIn('Session 2  starter not recorded', output)
         self.assertNotIn('started from', output)
+        self.assertIn('Not checked: parent cycles (1)', output)
 
     # Why: #1760
     def test_other_row_types_preserve_starters(self):
@@ -259,19 +268,19 @@ class Activity(unittest.TestCase):
         self.write(self.main, self.record())
         self.write(self.helpers / 'agent-a11.jsonl', self.record(isSidechain=True, agentId='a11'))
         self.write(self.helpers / 'agent-a11.meta.json', {'parentAgentId': 'a99'})
-        self.assertIn('helper 1  another agent', self.check())
+        self.assertIn('Session 1  starter not recorded  1 helper from another agent', self.check())
 
     # Why: #1760
     def test_typed_version_boundary(self):
         self.write(self.main, self.prompt('typed', version='2.1.357'))
-        self.assertIn('Session 1  starter not recorded', self.check())
+        self.assertIn('Session 1  you  0 helpers', self.check())
 
     # Why: #1760
     def test_program_version_boundary(self):
         self.write(self.main, self.prompt('sdk', version='2.1.357'))
         self.assertIn('Session 1  a program (claude -p or the SDK)', self.check())
         self.write(self.main, self.prompt('sdk', version='2.1.1'))
-        self.assertIn('Session 1  starter not recorded', self.check())
+        self.assertIn('Session 1  a program (claude -p or the SDK)', self.check())
 
     # Why: #1760
     def test_missing_parent_uuid(self):
@@ -287,3 +296,45 @@ class Activity(unittest.TestCase):
         self.assertIn('Session 1  you', self.check())
         os.link(self.main, self.project / 'copy.jsonl')
         self.assertNotIn('Session 1', self.check(2))
+
+    # Why: #1760
+    def test_older_prompt_labels(self):
+        desktop = self.prompt('sdk', turnOrigin='human', entrypoint='claude-desktop')
+        for version in ('2.1.311', '2.1.347', None):
+            for prompt, expected in ((self.prompt('typed'), 'you'), (desktop, 'you, in the desktop app'),
+                                     (self.prompt('sdk'), 'a program (claude -p or the SDK)')):
+                with self.subTest(version=version, starter=expected):
+                    first = dict(prompt, version=version)
+                    if version is None:
+                        del first['version']
+                    self.write(self.main, first, self.prompt('typed'))
+                    self.assertEqual(self.check().splitlines()[1], f'2026-01-02  Session 1  {expected}  0 helpers')
+        for field in ('promptSource', 'turnOrigin', 'entrypoint'):
+            first = desktop.copy()
+            del first[field]
+            for row in (first, dict(desktop, **{field: LOGIN})):
+                self.write(self.main, row, desktop)
+                self.assertIn('Session 1  starter not recorded', self.check())
+
+    # Why: #1760
+    def test_order_and_grouping(self):
+        self.write(self.main, self.prompt('typed', timestamp='2026-01-03T12:00:00Z'))
+        self.write(self.store / (OTHER + '.jsonl'), self.marker(), self.prompt('sdk', sessionId=OTHER))
+        for agent in ('a11', 'a22'):
+            self.write(self.helpers / f'agent-{agent}.jsonl', self.record(agentId=agent, isSidechain=True))
+            self.write(self.helpers / f'agent-{agent}.meta.json', {'toolUseId': 'toolu_demo'})
+        self.assertEqual(self.check().splitlines()[:-1], [
+            'Claude Code activity: 2 sessions (1 you, 1 from another session), 2 helpers',
+            '2026-01-02  Session 1  started from Session 2  0 helpers',
+            '2026-01-03  Session 2  you  2 helpers from another agent'])
+
+    # Why: #1760
+    def test_gap_counts(self):
+        self.write(self.main, self.prompt('typed'), {}, [], self.record(timestamp=LOGIN))
+        self.write(self.store / (OTHER + '.jsonl'), self.marker(v=2), self.record(sessionId=OTHER))
+        self.write(self.store / (LOGIN + '.jsonl'), self.record())
+        output = self.check(2)
+        self.assertEqual(output.splitlines()[-2], 'Not checked: invalid parent markers (1), '
+                         'invalid record lines (3), unsupported directory entries (1)')
+        for value in (SESSION, OTHER, 'sample.project'):
+            self.assertNotIn(value, output)
