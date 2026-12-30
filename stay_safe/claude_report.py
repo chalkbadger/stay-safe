@@ -1861,6 +1861,8 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
     groups = {}
     mcp_scope = sandbox_mcp_scope(report["catalog"])
     for entry in report["catalog"]:
+        if entry["id"] == "project:env":
+            continue
         if entry["name"] in ("agent launch", "shell call") or entry["source"] == LOCAL_SETUP:
             continue
         if entry["source"] == "environment" and entry["name"] == claude.MEMORY_DISABLE_ENV:

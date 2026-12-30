@@ -449,7 +449,9 @@ def read_tool_risks(files, sources_read, entries, gaps, readers, scopes, resolut
         if not check and any(".env" in path or not path.strip("./*~") for path in read_paths if not path.startswith("!")):
             title = f"Stay-safe {ENV_UNSURE} whether a `Read` rule covers `.env` files."
             explanation = "The Bash sandbox and `.gitignore` don't limit Claude's Read tool."
-        unread = unread_settings(files or {}, gaps, sources_read)
+        present = {key: name for key, name in (files or {}).items()
+                   if entries.get(f"{key}:settings", {}).get("observations") != ["absent"]}
+        unread = unread_settings(present, gaps, sources_read)
         if check and PROJECT_FOLDER_GAP in gaps and ".claude/settings.json" not in unread:
             unread.append(".claude/settings.json")
         if resolution and resolution.uncertain:
