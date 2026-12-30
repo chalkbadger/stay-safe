@@ -56,7 +56,7 @@ from .claude_report_hooks import (
 )
 from .claude_report_opening import (
     approval_summary, change_location, changes_markdown, finding_target, group_claude_findings, GROUP_LABELS, grouped_changes,
-    individual_change, NOTE, paste_lines, SettingsProposal, SharedConditions,
+    individual_change, NOTE, SettingsProposal, SharedConditions,
 )
 from .claude_report_permissions import (
     FeaturePushes, auto_mode_risks, bash_ask_notes, bash_allowance_reminder, confirmation_mode, database_instruction_risks, env_instruction_risks,
@@ -1313,6 +1313,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             "_protection_notes": protections,
             "sources": inputs.entries,
             "_discovered": discovered,
+            "_selection_count": 0 if discovered else len(paths),
+            "_custom_home": bool(os.environ.get("CLAUDE_CONFIG_DIR")),
             "_managed_bypass_path": managed_bypass_path,
             "_scoped_bypass": scoped_bypass,
             **launcher_scope,
@@ -1523,7 +1525,6 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
                   f"To enable the Bash sandbox, set `sandbox.enabled` to `true`.{note}", ""]
     for sentence in report.get("_sandbox_reads", []):
         lines += [sentence, ""]
-    lines.extend(paste_lines(report["grouped_changes"], files, report["provenance"]["source_revision"], multiple_settings))
     if sources:
         names = series(list(dict.fromkeys(f"`{files.get(s) or s}`" for s in sources)), " and ")
         lines += [f"stay-safe read your Claude Code settings in {names} without starting Claude Code.", ""]
@@ -1561,7 +1562,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
     shared_fixes = shared_launches if len(shared_launches) > 1 else set()
     proposal_lines = "paste" in report["grouped_changes"] or "manual" in report["grouped_changes"]
     change_lines, change_references = (
-        changes_markdown(report, risks, files, conditions, compact_launches, shared_fixes, separate)
+        changes_markdown(report, risks, files, conditions, compact_launches, shared_fixes, separate, multiple_settings)
         if proposal_lines or any(risk["rule"] != READ_TOOL_ENV.id for risk in risks) else ([], {}))
     sandbox_edit_source = report.get("_sandbox_edit_source")
     sandbox_edit_path = change_location(sandbox_edit_source, files) if sandbox_edit_source else None
@@ -1946,7 +1947,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
     revision = report["provenance"]["source_revision"]
     meanings = source_link(revision, "harnesses/claude-code.md")
     lines += [f"## {HARNESS} sources", "",
-              f"- [What each Claude Code setting means, with official evidence]({meanings}) (`harnesses/claude-code.md`)"
+              f"- [Setting definitions]({meanings})"
               if meanings else "Source links are left out because stay-safe couldn't tell which commit it's running from.",
               "", f"## What the {HARNESS} report can't see", ""]
     startup_scope = report.get("_startup_scope", ())
@@ -1954,8 +1955,8 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
     lines += [
         "- Flags (`--settings`, `--permission-mode`, `--allowedTools` "
         f"and `--mcp-config`), unchecked managed settings and other files can override your config.{mode_limit}",
-        "- Live connections and permissions. Stay-safe reads files without starting Claude Code. Watch what Claude Code asks before it acts.",
-        "- We hide commands, addresses and tokens but show names like `github` as written. "
+        "- Live access. Stay-safe reads files. Watch what Claude Code asks before it acts.",
+        "- We hide sensitive data. "
         "Plugin, marketplace, MCP server and package names can identify a project or a person, so check them before sharing.",
     ]
     if account := account_scope(report):
@@ -1966,8 +1967,9 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
         lines.append(f"- {CLOUD_SCOPE[1]}")
     elif report.get("_discovered"):
         lines.append("- Discovery checks user and project settings together.")
+        lines.append("- Project skills get checks for hooks, launches and approved inline commands, not a safety review.")
     else:
-        lines.append("- Files selected with `--config` are independent snapshots.")
+        lines.append("- Files selected with `--config` are independent snapshots. This scan excludes project skills.")
     if report.get("_discovered"):
         lines.extend(f"- {line}" for line in startup_scope if line not in claude_startup.LIMIT)
     if launcher_note := report.get("launcher_version_note"):

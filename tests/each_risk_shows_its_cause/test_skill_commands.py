@@ -268,3 +268,24 @@ class SkillCommands(SkillCase):
             for text in self.reports().values():
                 self.assertIn("Bash allow rule 2", text)
                 self.assertNotIn("private_module", text)
+
+    # Why: #1798
+    def test_plain_project_skill_scope_in_discovery_and_selected_file(self):
+        self.skill.write_text("Ordinary text.", encoding="utf-8")
+        self.configure(allow=["Bash(python3 *)"])
+        self.settings.rename(self.skill.parents[2] / "settings.json")
+        local = self.skill.parents[2] / "settings.local.json"
+        local.write_text('{"permissions":{"allow":["Bash(python3 *)"]}}', encoding="utf-8")
+        discovery = run_home(self.home, cwd=self.project)
+        self.assertEqual(discovery.returncode, 2)
+        args = ("--agent", "claude", "--config", ".claude/settings.local.json")
+        self.assertIn(" ".join(args), discovery.stdout)
+        selected = run_home(self.home, *args, cwd=self.project)
+        self.assertEqual(selected.returncode, 0)
+        self.assertIn("Project skills", discovery.stdout)
+        self.assertIn("inline commands", discovery.stdout)
+        self.assertIn("hooks", discovery.stdout)
+        self.assertIn("not a safety review", discovery.stdout)
+        self.assertIn("excludes project skills", selected.stdout)
+        for output in (discovery.stdout, selected.stdout):
+            self.assertNotIn("skill-656c8c", output)
