@@ -643,6 +643,7 @@ class Paste(ConfigCase):
         number = report["risks"].index(process) + 1
         edit, = [item for item in changes["edits"] if number in item["findings"]]
         self.assertEqual(edit["setting"], "permissions.ask")
+        self.assertEqual(edit["findings"].count(number), 1)
         for rules in (edit["rules"], changes["paste"]["settings"]["permissions"]["ask"],
                       self.block(render(report))["permissions"]["ask"]):
             self.assertEqual(rules.count("Bash(kill *)"), 1)
