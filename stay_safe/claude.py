@@ -1296,7 +1296,7 @@ AUTO_MODE_COMMANDS = {
                "a delete written another way, such as `git worktree remove` or `find -delete`, or run from a script,"),
     },
     PLUGIN_INSTALLS: {
-        "claude plugin": ("installing plugins and adding plugin marketplaces", "each `claude plugin` command",
+        "claude plugin": ("installing plugins and adding plugin marketplaces", "installing plugins or adding marketplaces via `claude plugin`",
                           "a plugin change made another way, such as by editing `~/.claude/settings.json` "
                           "or plugin files or by running the install from a script,"),
     },
@@ -1312,8 +1312,8 @@ OPTION_FORMS = {PUSH_COMMAND: ("git -* push", "git -* push *"),
                 "npm publish": ("npm -* publish", "npm -* publish *")}
 OPTION_PATTERNS = tuple(pattern for forms in OPTION_FORMS.values() for pattern in forms)
 PUSH_OPTIONS_NOTE = "Option patterns can match `git -C <folder> push` or another Git command with a `push` argument."
-PUBLISH_NOTE = "Without these rules, auto mode may approve publication. Matching `npm publish` commands prompt."
-CHECKED_COMMANDS = (*OPTION_PATTERNS, *PUBLISH_COMMANDS, *PROCESS_COMMANDS, *AUTO_MODE_COMMAND_PREFIXES, PLUGIN_COMMAND_ALIAS, *DATABASE_CLIENTS,
+PUBLISH_NOTE = "Without these rules, auto mode may approve publication. Matching `npm publish` commands normally prompt."
+CHECKED_COMMANDS = (*OPTION_PATTERNS, *PUBLISH_COMMANDS, *PROCESS_COMMANDS, "kill", *AUTO_MODE_COMMAND_PREFIXES, PLUGIN_COMMAND_ALIAS, *DATABASE_CLIENTS,
                     COMMIT_COMMAND, PR_REVIEW_COMMAND)
 
 
@@ -1628,6 +1628,10 @@ CLEANUP_PERIOD_GAP = ("Claude Code can skip this configuration file, including i
                       "because cleanupPeriodDays must be a number.")
 NULL_PROXY_PORT_GAP = "Claude Code may not load this settings file."
 DISABLE_WORKFLOWS = "disableWorkflows"
+WORKFLOW_ENV = "CLAUDE_CODE_DISABLE_WORKFLOWS"
+SUBAGENT_MODEL = "CLAUDE_CODE_SUBAGENT_MODEL"
+MODEL_FORCE = "CLAUDE_CODE_SUBAGENT_MODEL_FORCE"
+USAGE_ENV = (WORKFLOW_ENV, SUBAGENT_MODEL, MODEL_FORCE)
 USAGE_ASK_TOOLS = ("Agent", "Workflow")
 AUTO_CONTINUE_PROJECT = ("Claude Code reads this key from user settings, `--settings` and managed settings. When none of "
                          "those sets it, a project file that sets it turns automatic continue off.")
@@ -1726,13 +1730,30 @@ class SettingsReader(Reader):
                 and isinstance(data["sshConfigs"], list)):
             others.remove("sshConfigs")
             self.gap(SSH_CONFIG_SCOPE)
+        self.other_settings = others
+        if not self.defer_permission_gaps:
+            self.finish_usage_coverage(False)
+        return self.entries, sorted(self.gaps, key=gap_order)
+
+    def finish_usage_coverage(self, auto):
+        others = self.other_settings
+        if auto and "enableWorkflows" in others:
+            self.boolean(self.web_settings, "enableWorkflows", None, "enableWorkflows")
+            others.discard("enableWorkflows")
         if others:
             names = sorted(others & NAMED)
             if others - NAMED:
                 names.append("other fields whose names were withheld")
             listed = series(names)
             self.gap(f"Settings outside reader coverage were not evaluated: {listed}.")
-        return self.entries, sorted(self.gaps, key=gap_order)
+        table = self.web_settings.get("env")
+        if isinstance(table, dict):
+            known = {ENV_SCRUB, MEMORY_DISABLE_ENV, ENV_SHELL_PREFIX, *GATEWAY_ENDPOINTS}
+            if auto:
+                known.update(USAGE_ENV)
+            if any(name not in known and name.upper() not in ENV_CREDENTIALS for name in table):
+                checked = known - {ENV_SCRUB, MEMORY_DISABLE_ENV}
+                self.gap(ENV_UNCHECKED_NAMES if checked.intersection(table) else ENV_OTHER_NAMES)
 
     def auto_continue(self, data):
         value = data.get(AUTO_CONTINUE)
@@ -1771,9 +1792,6 @@ class SettingsReader(Reader):
         if names:
             self.add(["env"], "setting", [f"names: {', '.join(names)}", *([f"{ENV_SCRUB}: 1"] if scrub else [])],
                      {CREDENTIALS.id: True, "names": names, "scrub": scrub})
-        if any(name not in (ENV_SCRUB, MEMORY_DISABLE_ENV, ENV_SHELL_PREFIX)
-               and name not in endpoints and name.upper() not in ENV_CREDENTIALS for name in table):
-            self.gap(ENV_UNCHECKED_NAMES if has_prefix or endpoints else ENV_OTHER_NAMES)
         return True
 
     def auto_memory_environment(self, value, prefix=()):
@@ -1866,6 +1884,7 @@ class SettingsReader(Reader):
         self.competing_kinds = []
         self.has_unrecognized_rules = False
         self.covered_commands = set()
+        self.bash_asks = set()
         self.push_denies = set()
         self.whole_denies, self.scoped_denies = {}, {}
         self.uncertain_bash_deny = False
@@ -1917,6 +1936,8 @@ class SettingsReader(Reader):
                         self.file_blocks.append((key, position, tool, path))
                 commands = covered_commands(specifier) if tool == "Bash" else set()
                 self.covered_commands.update(commands)
+                if key == "ask":
+                    self.bash_asks.update(commands)
                 recognized = bool(commands)
                 if key == "deny" and tool == "Bash":
                     if MERGE_COMMAND in commands:

@@ -37,7 +37,7 @@ from .project_launches import (
     CLAUDE_BYPASS_CONTROL, GEMINI_HOOK_CONDITION, GEMINI_SIGNATURE_HISTORY, LAUNCH_ACCESS, PROJECT_UNREAD_PREFIX,
     ScriptReferences, describe_gemini_signature, describe_launch, hook_launches,
 )
-from .rules import (BACKGROUND_BYPASS, BRANCH_INCIDENT, CLAUDE_RELEASE_ADVISORY, CLAUDE_STARTUP,
+from .rules import (ACCEPT_EDITS, BACKGROUND_BYPASS, BRANCH_INCIDENT, CLAUDE_RELEASE_ADVISORY, CLAUDE_STARTUP,
                     CODEX_AI_APPROVAL_REVIEWER, CONFIRMATION_INSTRUCTION_RULES, DELETES,
                     DOCKER_SOCKET_INCIDENT, FORKED_SKILL_HOOKS, SKILL_INCIDENT,
                     HIDDEN_INSTRUCTION, INSTRUCTED_NETWORK, KUBERNETES_MCP, LEGACY_CREDENTIAL_READS,
@@ -2122,7 +2122,7 @@ GROUPS = (
      ("is about command approvals or file access", "are about command approvals or file access"),
      ("unrestricted_filesystem", LEGACY_CREDENTIAL_READS.id, PROFILE_CREDENTIAL_READS.id, WORKSPACE_WRITES.id, "commands_without_prompts",
       CODEX_AI_APPROVAL_REVIEWER.id, CLAUDE_STARTUP.id,
-      BACKGROUND_BYPASS.id,
+      BACKGROUND_BYPASS.id, ACCEPT_EDITS.id,
       "unsandboxed_reads", "unsandboxed_processes", "auto_mode_pushes", DELETES.id, PLUGIN_INSTALLS.id,
       "global_instructions_writable", "unenforced_push_instruction", *CONFIRMATION_INSTRUCTION_RULES, "unenforced_database_instruction",
       "unenforced_env_instruction", "unenforced_edit_instruction", "unenforced_delete_instruction",
@@ -2245,6 +2245,7 @@ OVERVIEW_LABELS = {
     "environment_inheritance": "Inherited environment variables",
     CLAUDE_STARTUP.id: "Bypass mode reported before the scan",
     CLAUDE_RELEASE_ADVISORY.id: "Launcher points to an affected release",
+    ACCEPT_EDITS.id: "Accept edits",
     BACKGROUND_BYPASS.id: "Background sessions can request bypass",
     SOCKETS.id: "Reach the Docker socket",
     "sandbox_unix_socket": "Reach Unix sockets on macOS",
@@ -3359,7 +3360,7 @@ def sarif_run(report):
         location = {"logicalLocations": [{"fullyQualifiedName": entry}
                                          for entry in (risk["entry"], *risk.get("related_entries", ()))]}
         fields = ("state_note",)
-        if rule in (CLAUDE_RELEASE_ADVISORY.id, CLAUDE_STARTUP.id, CODEX_AI_APPROVAL_REVIEWER.id,
+        if rule in (ACCEPT_EDITS.id, CLAUDE_RELEASE_ADVISORY.id, CLAUDE_STARTUP.id, CODEX_AI_APPROVAL_REVIEWER.id,
                     DELETES.id, FORKED_SKILL_HOOKS.id, MCP_PACKAGE_ADVISORY.id, MCP_READ_ONLY_WARNING.id,
                     PLUGIN_INSTALLS.id, PROJECT_LAUNCH.id, MODEL_SHELL.id, PUSHES.id, *CONFIRMATION_INSTRUCTION_RULES):
             fields += ("advice",)
@@ -3395,7 +3396,11 @@ def sarif_run(report):
         notifications.append({"level": "note", "message": {"text": advice["text"]}})
     if note := report.get("project_settings_note"):
         notifications.append({"level": "note", "message": {"text": note["message"]}})
+    bash_asks = {}
     for entry in report["catalog"]:
+        if entry["kind"] == "setup note" and entry.get("name") == "bash-ask":
+            bash_asks[entry["source"]] = entry["observations"][0]
+            continue
         if request := entry.get("workspace_root_request"):
             notifications.append({"level": "note", "message": {"text": f"{entry['id']}: {request}"}})
         if entry["kind"] == "setup note":
@@ -3415,6 +3420,8 @@ def sarif_run(report):
         properties["launcherVersionNote"] = note
     if launcher_notes := report.get("_launcher_notes"):
         properties["launcherNotes"] = launcher_notes
+    if bash_asks:
+        properties["autoModeBashAsks"] = bash_asks
     if script_scope := report.get("auto_mode_script_scope"):
         properties["autoModeScriptScope"] = script_scope
     return {

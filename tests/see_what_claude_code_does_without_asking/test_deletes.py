@@ -88,7 +88,7 @@ class Deletes(ConfigCase):
         title = "Bash can delete files in your working folder even with the sandbox on."
         delete = "A mistaken delete can remove work that exists only on this computer."
         mode = "In auto mode, a classifier, not you, approves Bash commands."
-        delete_advice = ("Add `Bash(rm *)` to `permissions.ask` so Claude Code asks before each `rm` command. Bash rules "
+        delete_advice = ("Add `Bash(rm *)` to `permissions.ask` so Claude Code normally asks before each `rm` command. Bash rules "
                          "match the command as written, so a delete written another way, such as `git worktree remove` "
                          "or `find -delete`, or run from a script, won't trigger the prompt.")
         protected = {"sandbox": {"enabled": True, "allowUnsandboxedCommands": False, "failIfUnavailable": True},
