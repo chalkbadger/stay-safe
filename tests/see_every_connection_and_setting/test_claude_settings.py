@@ -719,8 +719,9 @@ class ClaudeSettingsTests(ConfigCase):
                  if entry["name"] == "permissions.defaultMode"]
         self.assertEqual(modes, [("settings-1", ["bypassPermissions"]), ("settings-2", ["plan"])])
         self.assertEqual(data["inspection_gaps"], [])
-        self.assertIn(note, data["catalog"][next(i for i, e in enumerate(data["catalog"])
-                                                if e["id"] == "settings-2:permissions.defaultMode")]["state_note"])
+        project_mode, = [e for e in data["catalog"] if e["id"] == "settings-2:permissions.defaultMode"]
+        self.assertEqual(project_mode["state_note"], note)
+        self.assertNotIn("defaultMode", data["grouped_changes"]["paste"]["settings"]["permissions"])
         self.assertIn(note, section(md, "Claude Code setup"))
         self.assertIn(scope, section(md, "What Claude can do without asking you"))
         self.assertIn(scope, section(md, "What to change"))
@@ -728,6 +729,9 @@ class ClaudeSettingsTests(ConfigCase):
                          {"commands_without_prompts", "global_instructions_writable", "unsandboxed_reads"})
         for risk in data["risks"]:
             self.assertIn(scope, risk["explanation"])
+        broad = {"permissions": {**user["permissions"], "allow": ["Bash"]}}
+        approvals, _ = self.paired_reports(broad, plan)
+        self.assertIn("saved_approval", [r["rule"] for r in approvals["risks"]])
         changed, md = self.paired_reports({"permissions": {"defaultMode": "default"}}, plan)
         self.assertIn(note, md)
         self.assertFalse(changed["risks"])

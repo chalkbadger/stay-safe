@@ -611,6 +611,7 @@ Tests: [test_claude_project_settings_note.py](../tests/see_every_connection_and_
 Tests: [test_claude_settings.py](../tests/see_every_connection_and_setting/test_claude_settings.py)
 
 - I see each supported mode I set, with a note for `auto` that classifier decisions weren't assessed. <!-- test_claude_settings.py::test_each_permission_mode_is_listed_and_only_bypass_runs_without_asking -->
+- When the shared project sets `plan` over user bypass, I see which file supplies the terminal mode and where bypass can still apply. <!-- test_claude_settings.py::test_project_plan_scopes_user_bypass_until_the_project_mode_is_removed -->
 - When I set `plan`, Markdown setup says file edits wait until I approve the plan and shell commands can still change files, with `doesn't edit files` absent from Markdown, JSON and SARIF. <!-- test_claude_settings.py::test_plan_mode_setup_distinguishes_file_edits_from_shell_commands -->
 - When the shared project requests `auto` over my user `plan` or `default`, the gap points to the project key to remove. <!-- test_claude_settings.py::test_project_auto_gap_points_to_the_project_key_even_without_a_read_finding -->
 - When my selected file omits the mode, setup explains why my starting mode is uncertain and how I can set a mode in that file. <!-- test_claude_settings.py::test_missing_mode_advice_offers_an_edit_when_no_mode_is_set -->

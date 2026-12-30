@@ -313,6 +313,8 @@ def individual_change(risk, report, files):
         return ('Set `autoMode.classifyAllShell` to `true` in your user settings, '
                 'or set `crossSessionInbound` to `"refuse"` there.')
     if rule == "commands_without_prompts" and report.get("_source_scopes", {}).get(source) not in (None, "project"):
+        if source == report.get("_scoped_bypass"):
+            return f"To stop requesting bypass in VS Code or other projects, set `permissions.defaultMode` to `default` in {location}."
         return default_mode_edit(location)
     details = report.get("_hooks", {}).get(risk["entry"])
     if details and "from_plugin" not in details and any(
@@ -494,7 +496,7 @@ class SharedConditions:
                       lambda match: match[1].upper(), text)
 
     def opening(self, files, settings, sandbox_paragraphs, catalog, sandbox_edit_source, *, selected,
-                sandbox_on_source, uncertain_sources, uncertain_project_auto, uncertain_sandbox_findings):
+                sandbox_on_source, uncertain_sources, uncertain_project_auto, uncertain_sandbox_findings, scoped_bypass):
         multiple_settings = len(settings) > 1
         off = READ_SANDBOX_CHECK["off"]
         reads = self.for_placement("read")
@@ -518,6 +520,9 @@ class SharedConditions:
                 placed.add((mode, source))
                 if multiple_settings:
                     note = label_condition(note, [f"`{files.get(source, source)}`"])
+                if mode == "bypassPermissions" and source == scoped_bypass:
+                    note = (f"Among files checked, `.claude/settings.json` selects Plan for terminal startup here. "
+                            f"Bypass from `{files[source]}` can apply in VS Code or other projects.")
                 if mode_may_not_load(mode, (source,)):
                     note = conditional_settings(note)
                 sentences.append(f"{note} {mode_dependencies(numbers)}")
