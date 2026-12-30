@@ -711,7 +711,7 @@ MANAGED_BASH_AUTO_APPROVAL = "autoAllowBashIfSandboxed"
 MANAGED_SANDBOX_SWITCHES = ("enabled", "failIfUnavailable", "allowUnsandboxedCommands", MANAGED_BASH_AUTO_APPROVAL)
 
 
-def managed_settings_readers(resolution, readers_by_source, scopes, hosted):
+def managed_settings_readers(resolution, readers_by_source, scopes, hosted, checked_reads):
     from .claude_web import approvals, FETCH, managed_path_rules, web_command
     if resolution.uncertain:
         return {}, None
@@ -777,7 +777,8 @@ def managed_settings_readers(resolution, readers_by_source, scopes, hosted):
                             reader.write_paths.append(f"{number} {tool} ({anchor})")
                         elif (key == "deny" and tool == "Read" and not reader.read_block(specifier)
                               or tool in ("Read", "Edit", "Write") and claude.DRIVE_PATH.match(specifier or "")):
-                            reader.gap(f"Rule {number} in permissions.{key} was not checked.")
+                            if key == "allow" or rule not in checked_reads:
+                                reader.gap(f"Rule {number} in permissions.{key} was not checked.")
             reader.unchecked_writes()
             filesystem = reader.table(sandbox.get("filesystem", {}), "sandbox.filesystem")
             reads = {key: filesystem[key] for key in ("allowRead", "denyRead", "disabled") if key in filesystem}
