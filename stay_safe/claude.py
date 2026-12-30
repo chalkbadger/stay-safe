@@ -1044,6 +1044,7 @@ COMMAND_TYPE = '{}.type must be "command".'
 COMMAND_MISSING = "{}.command is missing."
 COMMAND_NON_TEXT = "{}.command must be text."
 COMMAND_BLANK = "{}.command is blank."
+DISABLE_SKILL_SHELL = "disableSkillShellExecution"
 COMMAND_DISABLE_SOURCE = "disableAllHooks is true in "
 COMMAND_SUPPRESSED = ("The settings checked set disableAllHooks to true. The {} command can still run if a "
                       "higher-priority setting changes disableAllHooks to false. Check .claude/settings.local.json, "
@@ -1314,17 +1315,43 @@ CHECKED_COMMANDS = (*OPTION_PATTERNS, *PUBLISH_COMMANDS, *PROCESS_COMMANDS, *AUT
                     COMMIT_COMMAND, PR_REVIEW_COMMAND)
 
 
-def covered_commands(specifier, commands=CHECKED_COMMANDS):
-    def prefixes(command):
+def prefix_covers(pattern, command):
+    if pattern in (None, "*"):
+        return True
+    if pattern.endswith((" *", ":*")):
+        prefix = pattern[:-2]
         words = command.split()
-        if command in OPTION_PATTERNS:
-            return {words[0]}
-        return {" ".join(words[:n]) for n in range(1, len(words) + 1)}
+        normalized = words[0] if command in OPTION_PATTERNS else " ".join(words)
+        if prefix and (normalized == prefix or normalized.startswith(prefix + " ")):
+            return True
+    return pattern.endswith("*") and command.startswith(pattern[:-1])
+
+
+def covered_commands(specifier, commands=CHECKED_COMMANDS):
     return {command for command in commands
-            if specifier in (None, "*")
-            or command in OPTION_PATTERNS and specifier in (command, command.replace("-*", "*"))
-            or any(specifier in (f"{p} *", f"{p}:*") for p in prefixes(command))
-            or specifier.endswith("*") and command.startswith(specifier[:-1])}
+            if command in OPTION_PATTERNS and specifier in (command, command.replace("-*", "*"))
+            or prefix_covers(specifier, command)}
+
+
+def bash_matches(pattern, command):
+    if uncertain_bash_pattern(pattern):
+        return False
+    if pattern is None or pattern == command:
+        return True
+    if "*" not in pattern:
+        return False
+    if pattern.count("*") == 1 and pattern.endswith("*"):
+        return prefix_covers(pattern, command)
+    first, *middle, last = pattern.split("*")
+    if not command.startswith(first) or not command.endswith(last):
+        return False
+    start, end = len(first), len(command) - len(last)
+    for piece in middle:
+        index = command.find(piece, start, end)
+        if index < 0:
+            return False
+        start = index + len(piece)
+    return start <= end
 
 
 def option_asks(commands, covered):
@@ -1669,6 +1696,8 @@ class SettingsReader(Reader):
                   - ({"env"} if env_read else set())
                   - ({AUTO_CONTINUE} if isinstance(data.get(AUTO_CONTINUE), bool) else set())
                   - ({BYPASS_ACCEPTANCE} if skip_read else set()))
+        if self.scope in ("user", "project") and isinstance(data.get(DISABLE_SKILL_SHELL), bool):
+            others.discard(DISABLE_SKILL_SHELL)
         if remote_control_overrides is not None and REMOTE_CONTROL in others:
             value = data[REMOTE_CONTROL]
             if not (self.scope == "user" and value is True):

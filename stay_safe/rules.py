@@ -423,11 +423,12 @@ GOAL_INCIDENT = "I52"
 HOOK_ASK_INCIDENT = "hook-2a578a"
 RELIANCE_INCIDENTS = ("I13", "I14", "I18", "I33")
 SANDBOX_REQUIREMENTS_INCIDENT = "sandbox-faadcd"
+SKILL_INCIDENT = "skill-656c8c"
 CONDITIONAL_INCIDENTS = {
-    "saved_approval": ("credentials-bf682e",),
+    "saved_approval": ("credentials-bf682e", SKILL_INCIDENT),
     "commands_without_prompts": (*RELIANCE_INCIDENTS, SANDBOX_REQUIREMENTS_INCIDENT),
     "unrestricted_filesystem": (SANDBOX_REQUIREMENTS_INCIDENT,),
-    "network_access": (GOAL_INCIDENT, DOCKER_SOCKET_INCIDENT, HOOK_ASK_INCIDENT),
+    "network_access": (GOAL_INCIDENT, DOCKER_SOCKET_INCIDENT, HOOK_ASK_INCIDENT, SKILL_INCIDENT),
     "configured_program": (BRANCH_INCIDENT, GOAL_INCIDENT, HOOK_ASK_INCIDENT),
 }
 

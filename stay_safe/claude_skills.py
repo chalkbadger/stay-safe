@@ -7,7 +7,9 @@ from .claude import close_folder, folder_entry_metadata, open_folder
 from .codex import MAX_BYTES, bounded_descriptor, open_input, public_name
 from .instructions import FENCE, LIST_ITEM
 from .project_launches import PROJECT_UNREAD, instruction_launches, launch_entries, launch_location
-from .rules import FORKED_SKILL_HOOKS
+from .rules import FORKED_SKILL_HOOKS, SKILL_INCIDENT, cite
+from . import claude
+from .claude_web import approvals, permission_layers
 
 
 UPSTREAM = "https://github.com/anthropics/claude-code/issues/120102"
@@ -192,18 +194,28 @@ def skill_documents(base, parts, scope, gaps, *, limit=None, root_scope=None, so
             close_folder(directory)
 
 
-def skill_body(text):
+def skill_body(text, *, bash=False):
     lines = text.splitlines(keepends=True)
     if lines and lines[0].strip() == "---":
         end = next((index for index, line in enumerate(lines[1:], 1) if line.rstrip() == "---"), len(lines) - 1)
+        if bash:
+            for line in lines[1:end]:
+                key, _, value = line.partition(":")
+                if (key.strip() in ("shell", "'shell'", '"shell"')
+                        and literal(value.strip()) in ("powershell", "'powershell'", '"powershell"')):
+                    return ""
         return "\n" * (end + 1) + "".join(lines[end + 1:])
     return text
 
 
+def skill_folder(parts, position, name):
+    label = name if public_name(name) else f"skill {position} (name withheld)"
+    return "/".join((*parts, label)) + "/"
+
+
 def launch_skill(base, parts, prefix, position, name, content, references, entries, gaps, *, condition=None,
                  project=None):
-    label = name if public_name(name) else f"skill {position} (name withheld)"
-    prefix += "/".join((*parts, label)) + "/"
+    prefix += skill_folder(parts, position, name)
     path = prefix + "SKILL.md"
     scripts = []
     found = list(instruction_launches(skill_body(content), FENCE, LIST_ITEM, references=scripts))
@@ -227,11 +239,80 @@ def launch_skills(base, parts, prefix, scope, references, entries, gaps, *, cond
                      condition=condition, project=project)
 
 
-def inspect(roots, *, launch_document=None, sources=None):
+def inline_commands(content):
+    for number, line in enumerate(skill_body(content, bash=True).splitlines(), 1):
+        for match in re.finditer(r"(?<!\S)!`([^`\r]+)`", line):
+            command = match[1].strip()
+            if re.fullmatch(r"""[\w./+-][\w ./+:,@%='"\t-]*(?:>>?[ \t]*[\w./-]+)?""", command):
+                yield number, command
+
+
+def incident_link(links):
+    return f"[{SKILL_INCIDENT}]({links[SKILL_INCIDENT]})" if SKILL_INCIDENT in links else SKILL_INCIDENT
+
+
+def command_warning(commands, readers, scopes, resolution, risks, files):
+    if not commands:
+        return
+    layers, permissions, blocks = permission_layers(readers, scopes, resolution)
+    for scope, data in reversed(layers):
+        disabled = data.get(claude.DISABLE_SKILL_SHELL)
+        if scope == "managed":
+            disabled = claude.managed_boolean(disabled)
+        if disabled is True:
+            return
+        if disabled is False:
+            break
+    by_entry = {risk["entry"]: risk for risk in risks if risk["rule"] == "saved_approval"}
+    allows = []
+    for source, reader in readers.items():
+        if not any(reader.web_settings is data for data in permissions):
+            continue
+        for number, rule in approvals(reader.web_settings):
+            risk = by_entry.get(f"{source}:permissions.allow.{number}")
+            if risk and (match := claude.RULE.fullmatch(rule)) and match[1] == "Bash":
+                allows.append((match[2], risk, number, files[source]))
+    if not allows:
+        return
+    stops = [match[2] for rule in blocks if (match := claude.RULE.fullmatch(rule)) and match[1] == "Bash"]
+    count = 0
+    for path, lines in commands:
+        previous = None
+        for line, command in lines:
+            command = command.partition(">")[0].rstrip()
+            if line == previous or any(claude.bash_matches(pattern, command) for pattern in stops):
+                continue
+            for pattern, risk, number, source in allows:
+                if claude.bash_matches(pattern, command):
+                    if not count:
+                        anchor = risk
+                        location = f"{path}:{line}"
+                        rule = f"Bash allow rule {number}"
+                        anchor["_skill_source"] = source
+                    count += 1
+                    previous = line
+                    break
+    if count:
+        cite(anchor, SKILL_INCIDENT)
+        extra = " 1 more line matches." if count == 2 else f" {count - 1} more lines." if count > 2 else ""
+        anchor["_skill_warning"] = (f"{rule}: {location} may run unprompted when the skill loads. "
+                                    f"Remove or reword.{extra}")
+
+
+def inspect(roots, *, launch_document=None, sources=None, commands=None):
     matches, gaps = [], []
+    start = None
     for base, parts, scope in roots:
+        if scope == "project":
+            start = start or base
+            depth = len(start.relative_to(base).parts)
+            prefix = "../" * depth if depth <= 32 else f"({depth} folders up)/"
+        else:
+            prefix = "$CLAUDE_CONFIG_DIR/" if os.environ.get("CLAUDE_CONFIG_DIR") else "~/.claude/"
         limit_reported = False
         for position, name, skill, content in skill_documents(base, parts, scope, gaps, sources=sources):
+            if commands is not None and "!`" in content and (lines := list(inline_commands(content))):
+                commands.append((prefix + skill_folder(parts, position, name) + "SKILL.md", lines))
             if scope == "project" and launch_document is not None:
                 if position <= 128:
                     launch_document(base, parts, position, name, content, gaps)
