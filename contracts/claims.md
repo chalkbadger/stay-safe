@@ -1703,6 +1703,7 @@ Tests: [test_sharing_steps.py](../tests/see_what_claude_code_does_without_asking
 - I see the sharing warning for an unrestricted interpreter even with the sandbox on, unless an ask or deny covers it. <!-- test_interpreter_sharing.py::test_only_unblocked_unrestricted_approvals_count_even_in_the_sandbox -->
 - I can check a local interpreter approval separately from the restrictions in my discovered settings. <!-- test_interpreter_sharing.py::test_discovery_applies_policy_and_selected_files_stay_independent -->
 - I see when auto mode drops my interpreter approval and when Claude Code restores it. <!-- test_interpreter_sharing.py::test_auto_drops_and_restores_the_interpreter_in_combined_reports -->
+- I can tell which interpreter approval auto mode drops even when it shares a finding with other rules. <!-- test_interpreter_sharing.py::test_auto_drops_interpreters_in_grouped_and_sharing_summaries -->
 - I see the mode that applies to the interpreter approval in each settings snapshot. <!-- test_interpreter_sharing.py::test_interpreter_wording_follows_discovery_and_selected_modes -->
 - A recognized GitHub MCP write joins my sharing path once unless an ask or deny covers it. <!-- test_sharing_steps.py::test_github_writes_join_the_path_once_and_respect_blocks -->
 - When the scan cannot identify a possible MCP write, it asks me to check the missing step. <!-- test_sharing_steps.py::test_unverified_github_write_qualifies_the_missing_step -->

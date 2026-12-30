@@ -656,6 +656,7 @@ def peer_risks(entry, sources, entries, scopes, files):
         if classify and scopes.get(source) != "project" and classify["observations"][0] == "true":
             return []
     positions = {}
+    dropped = False
     tools = []
     for other in entries.values():
         notes = other["observations"]
@@ -663,6 +664,7 @@ def peer_risks(entry, sources, entries, scopes, files):
         if (other["kind"] == "allow rule" and other["source"] in sources
                 and (tool == "PowerShell" or (tool == "Bash" and not bash_blocked))
                 and not {"broad: every command", UNCERTAIN_BASH, UNCERTAIN_POWERSHELL} & set(notes)):
+            dropped |= other["facts"].get("wildcard_interpreter", False)
             positions.setdefault(other["source"], []).append(other["name"].rsplit(".", 1)[1])
             tools += [tool] if tool not in tools else []
     if not positions:
@@ -675,17 +677,23 @@ def peer_risks(entry, sources, entries, scopes, files):
     user = next((source for source in sources if scopes.get(source) == "user"), None)
     location = (f"`{files[user]}`" if files and user else
                 "your user settings (usually `~/.claude/settings.json`)")
-    advice = (f"These allow rules can let matching commands skip the classifier: {series(named, ' and ')}. To send every "
+    intro = "Check which rules stay active in auto mode" if dropped else "These allow rules can let matching commands skip the classifier"
+    advice = (f"{intro}: {series(named, ' and ')}. To send every "
               f"shell command through the classifier, set `autoMode.classifyAllShell` to `true` in {location}; "
               "Claude Code doesn't read it from project settings. To stop messages from your other sessions instead, "
               "set `crossSessionInbound` to `\"refuse\"`. This applies to Claude Code v2.1.224 or later (v2.1.234 on "
               "native Windows), which delivers messages between your sessions.")
     shells = " and ".join(sorted(tools))
+    title = f"Your other Claude sessions can trigger commands matching your {shells} allow rules without classifier checks."
+    scope = f"matching your {shells} allow rules"
+    if dropped:
+        title = f"Messages from other Claude sessions can start {shells} commands."
+        scope = "without classifier checks under allow rules that remain active in auto mode"
     return [{"rule": PEERS.id, "entry": entry, "incidents": list(PEERS.incidents),
              "_settings_dependencies": [*positions, *(item["source"] for item in peer_inbound(sources, entries))],
-             "title": f"Your other Claude sessions can trigger commands matching your {shells} allow rules without classifier checks.",
+             "title": title,
              "explanation": ("A message from another of your Claude Code sessions can start a turn here that runs commands "
-                             f"matching your {shells} allow rules. {WHY[PEERS.id]}"),
+                             f"{scope}. {WHY[PEERS.id]}"),
              "_mode": "auto", "_conditions": (AUTO_CONDITION,),
              "advice": advice}]
 

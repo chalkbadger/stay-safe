@@ -125,3 +125,17 @@ class InterpreterSharing(SharingCase):
         self.assertIn("Claude Code drops allow rule 1 in `settings-1`", text)
         self.assertIn("Bash can skip prompts when a command starts with `python3` and allow rule 1 in `settings-2` applies.", text)
         self.assertNotIn(dropped, render(self.scan(settings("Bash(python3 check.py)", defaultMode="auto"))))
+
+    # Why: #1762
+    def test_auto_drops_interpreters_in_grouped_and_sharing_summaries(self):
+        for other in ("Bash(git status)", "Bash(npm *)"):
+            report = self.scan(settings("Bash(python3 *)", other, defaultMode="auto"))
+            text = render(report)
+            if other == "Bash(git status)":
+                opening = text.split("Claude Code findings")[0]
+                self.assertIn("Auto mode drops rule 1", opening)
+                self.assertNotIn("covers every use of a program (`python3`)", opening)
+            else:
+                self.assertIn(SHARE, text)
+                self.assertIn("Claude Code drops", report["risks"][0]["explanation"])
+                self.assertIn("when you leave", report["risks"][0]["explanation"])

@@ -31,11 +31,14 @@ def group_approvals(risks):
 
 def approval_summary(group, location):
     programs = []
+    dropped = []
     broad = all_commands = narrower = unclear = 0
     for risk in group:
         notes = risk["configured_evidence"]
         program = next((note.removeprefix("program: ") for note in notes if note.startswith("program: ")), None)
-        if "broad: every command" in notes:
+        if risk.get("_auto_interpreter"):
+            dropped.append(risk["entry"].rsplit(".", 1)[1])
+        elif "broad: every command" in notes:
             all_commands += 1
         elif risk.get("_whole_program"):
             broad += 1
@@ -46,6 +49,9 @@ def approval_summary(group, location):
         else:
             unclear += 1
     lines = [f"{len(group)} saved approvals{location}."]
+    if dropped:
+        noun = "rule" if len(dropped) == 1 else "rules"
+        lines.append(f"Auto mode drops {noun} {series(dropped, ' and ')}.")
     if broad:
         verb = "covers" if broad == 1 else "cover"
         qualifier = "including " if broad > len(programs) else ""

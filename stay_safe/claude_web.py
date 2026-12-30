@@ -1,6 +1,8 @@
+import re
+
 from . import claude
 from .claude_report_context import series
-from .claude_report_finding_text import READS, WHAT, WHY
+from .claude_report_finding_text import READS, WHAT, WHY, blocked_allowance, blocked_elsewhere
 from .project_launches import SCRIPT_ALLOWANCE
 from .rules import cite
 
@@ -144,8 +146,7 @@ def shell_openings(layers, hosted, shell):
 SHARE = "A hijacked agent could reach other people through your account."
 SHORT = "Outside text could get Claude to run code."
 NEAR = "One approval away: pushing or publishing."
-RUN = ("python", "python3", "node", "ruby", "perl", "bash", "sh", "zsh")
-INTERPRETERS = {f"Bash({name}{suffix})" for name in RUN for suffix in (":*", " *")}
+RUN = claude.INTERPRETERS
 INSTALL = ("npm install", "npm i", "pip install", "pip3 install", "yarn add", "pnpm add")
 SHARED = (claude.PUSH_COMMAND, claude.MERGE_COMMAND, *claude.PUBLISH_COMMANDS)
 EDIT = ("Edit", "Write")
@@ -177,6 +178,11 @@ def steps(rule, blocks):
     return commands
 
 
+def auto_mode(layers):
+    return any(scope != "project" and table(data.get("permissions")).get("defaultMode") == "auto"
+               for scope, data in layers)
+
+
 def path_steps(candidates, active, blocks, layers):
     blanket = any(SHELL.get(rule) == "*" for _, rule in active)
     entries = []
@@ -193,9 +199,7 @@ def path_steps(candidates, active, blocks, layers):
             covered.add(id(risk))
     open_steps = set().union(*(names for _, _, names in entries))
     installs = open_steps.intersection(INSTALL)
-    auto = any(scope != "project" and table(data.get("permissions")).get("defaultMode") == "auto"
-               for scope, data in layers)
-    interpreter = not auto and any(rule in INTERPRETERS for _, rule, _ in entries)
+    interpreter = not auto_mode(layers) and any(rule in claude.INTERPRETER_RULES for _, rule, _ in entries)
     if not (active or installs or interpreter) or not open_steps.intersection((*RUN, *INSTALL, *EDIT)):
         return None
     return entries, open_steps, covered, blanket, interpreter
@@ -288,6 +292,9 @@ def sharing(candidates, active, blocks, wildcard, servers, layers):
         text += " Approvals: " + ", ".join(notes) + "."
     if active and open_steps.intersection((*RUN, *INSTALL)):
         text += " " + SHORT
+    dropped = [f"`{rule}`" for risk, rule in members if risk.get("_auto_interpreter")]
+    if dropped:
+        text += f" Claude Code drops {series(dropped, ' and ')} in auto mode and restores the saved rules when you leave."
     if interpreter and not active and not installs:
         text += " " + SCRIPT_ALLOWANCE
     if not direct and not api and not prompts and not interpreter:
@@ -399,7 +406,14 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers):
                 groups.setdefault(None if discovered else source, []).append((risk, rule))
     for source, candidates in groups.items():
         layers, _, blocks, web, condition, enabled = context(readers, scopes, resolution, hosted, source)
+        auto = auto_mode(layers)
         for risk, rule in candidates:
+            if auto and risk and rule in claude.INTERPRETER_RULES and not (blocked_allowance(risk) or blocked_elsewhere(risk)):
+                program = claude.INTERPRETER_RULES[rule]
+                risk["_auto_interpreter"] = program
+                risk["_title_template"] = (f"Claude Code drops {{allowance}} for `{program}` in auto mode "
+                                           "and restores it when you leave.")
+                risk["title"] = risk["_title_template"].format(allowance=risk["_allowance"])
             if risk and keychain_read(rule, blocks):
                 cite(risk, KEYCHAIN)
                 managed = scopes.get(risk["entry"].partition(":")[0]) == "managed"
@@ -493,6 +507,11 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers):
     return prompted
 
 
+LOCAL_CURL = re.compile(
+    r"Bash\(curl\s+(?:-[^\s]+\s+)*(?:https?://)?(?:localhost|127\.0\.0\.1|\[::1\])"
+    r"(?::[0-9]*)?(?:[/?#\s]|\*\)$)", re.IGNORECASE)
+
+
 def message(active, path, wildcard, hooks, classify, condition, enabled):
     rules = [rule for _, rule in active]
     commands = [web_command(rule) for rule in rules]
@@ -522,7 +541,10 @@ def message(active, path, wildcard, hooks, classify, condition, enabled):
         source = "GitHub text" if github_only else "pages"
         text = f"With {names} in effect, your settings allow Claude to read {source} and send files without asking."
     if wildcard:
-        text += " A trailing wildcard leaves additional arguments open."
+        if any(LOCAL_CURL.match(rule) for rule in rules):
+            text += " A curl rule starts with a local address, but its trailing wildcard allows other addresses."
+        else:
+            text += " A trailing wildcard leaves additional arguments open."
     if FETCH[0] in rules:
         text += " You have a WebFetch allow rule for every web address."
     if classify and any(command not in (None, "*") for command in commands):

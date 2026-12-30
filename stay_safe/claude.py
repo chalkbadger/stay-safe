@@ -1213,6 +1213,8 @@ UNCERTAIN_BASH_DENY = "scope of a Bash deny rule was not checked"
 POWERSHELL_READ = "permissions.allow contains PowerShell rules; they were read only for the peer-message warning."
 UNCERTAIN_POWERSHELL = "PowerShell pattern scope unchecked"
 PROCESS_COMMANDS = ("pkill", "killall")
+INTERPRETERS = ("python", "python3", "node", "ruby", "perl", "bash", "sh", "zsh")
+INTERPRETER_RULES = {f"Bash({name}{suffix})": name for name in INTERPRETERS for suffix in (":*", " *")}
 PUSH_COMMAND = "git push"
 FORCE_PUSH_RULES = ("git push *--force*", "git push -f*", "git push * -f*")
 BRANCH_PUSH_RULES = {branch: (f"git push * {branch}", f"git push *:{branch}") for branch in ("main", "master")}
@@ -2062,6 +2064,8 @@ class SettingsReader(Reader):
             script_runner = (first in ("python", "python3", "node", "sh", "bash", "make")
                              or words[:2] in (["npm", "test"], ["npm", "run"], ["npm", "install"]))
             facts = {"saved_approval": True, "script_runner": script_runner}
+            if rule in INTERPRETER_RULES:
+                facts["wildcard_interpreter"] = True
             if spec in (first + ":*", first + " *") and first and not any(c in first for c in "*?\\"):
                 facts["whole_program"] = True
             if re.fullmatch(r"npm test|(?:npm run|make) [a-zA-Z0-9_./][a-zA-Z0-9_./:-]*", spec):
