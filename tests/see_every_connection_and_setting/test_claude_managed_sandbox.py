@@ -136,3 +136,33 @@ class ManagedSandboxTests(ManagedSettingsCase):
                 self.assertFalse(self.findings_for_rule(after, SHELL_READS))
                 self.assertNotIn(summary, after_md)
                 self.assertNotIn(f"Ask your administrator to set `{ENABLED}`", after_md)
+
+    # Why: #290
+    def test_managed_switch_takes_precedence_over_conflicting_user_and_project_values(self):
+        self.write_settings({"sandbox": {"enabled": True, "autoAllowBashIfSandboxed": False}}, "user")
+        self.write_settings({"sandbox": {"enabled": False}}, "project")
+        self.write_managed({"sandbox": LOCK})
+        data = json.loads(self.scan().stdout)
+        md = self.scan("markdown").stdout
+        self.assert_setting(data, md, ENABLED, "true", self.system_path(self.managed))
+        self.assertNotIn("This file supplies `sandbox.enabled`", md)
+        self.assertNotIn("leaves the Bash sandbox off", md)
+
+    # Why: #280
+    def test_a_managed_mode_prevents_the_project_plan_conclusion(self):
+        self.write_settings({"permissions": {"defaultMode": "bypassPermissions"}}, "user")
+        self.write_settings({"permissions": {"defaultMode": "plan"}}, "project")
+        self.write_managed({"permissions": {"defaultMode": "default"}})
+        data = json.loads(self.scan().stdout)
+        self.assertTrue(data["managed_policy"]["chosen_sources"])
+        self.assertNotIn("this project supplies `plan`", json.dumps(data))
+
+    # Why: #1487
+    def test_a_managed_bypass_lock_keeps_the_user_only_note_out(self):
+        lock = {"permissions": {"disableBypassPermissionsMode": "disable"}}
+        self.write_settings(lock, "user")
+        self.write_settings({"permissions": {"defaultMode": "bypassPermissions"}}, "project")
+        self.write_managed(lock)
+        data = json.loads(self.scan().stdout)
+        self.assertTrue(self.findings_for_rule(data, "commands_without_prompts"))
+        self.assertNotIn("only when Claude Code loads your user settings", json.dumps(data))
