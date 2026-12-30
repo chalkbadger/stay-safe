@@ -32,7 +32,7 @@ class FixCase(ConfigCase):
         path.write_text(json.dumps({"permissions": {**mode, "allow": list(rules), "ask": list(ask)}}))
 
     def backups(self):
-        return sorted(self.settings.parent.glob(".stay-safe-fix-*"))
+        return sorted(self.home.glob(".stay-safe-fix-*"))
 
     def command(self, *answers, undo=False, name="__main__.py", args=None):
         output = io.StringIO()
@@ -41,7 +41,7 @@ class FixCase(ConfigCase):
         replies = iter(answers)
         self.questions = []
         def answer():
-            self.questions.append(output.getvalue().split("Type yes")[-2].splitlines()[-2:])
+            self.questions.append(output.getvalue().split("Type yes")[-2].splitlines())
             reply = next(replies, "")
             return reply() if callable(reply) else reply
         terminal.readline = answer

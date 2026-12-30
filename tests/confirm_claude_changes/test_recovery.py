@@ -16,7 +16,7 @@ class Recovery(FixCase):
         os_open = os.open
         reads = []
         def track(path, flags, *args, **kwargs):
-            if str(path) in ("original", "absent") and not flags & os.O_CREAT:
+            if str(path).startswith("claude-settings-backup") and not flags & os.O_CREAT:
                 reads.append((str(path), self.settings.read_bytes() if self.settings.exists() else None))
             return os_open(path, flags, *args, **kwargs)
         with patch("os.open", track):
@@ -29,19 +29,19 @@ class Recovery(FixCase):
                 self.assertIn("Saved", text)
                 self.assertIn(code, (0, 2))
                 folder, = set(self.backups()) - set(previous)
-                label = "original" if before else "absent"
+                label = "claude-settings-backup.json" if before else "claude-settings-backup.absent"
                 self.assertIn((label, before), reads)
-                self.assertEqual((folder / label).read_bytes(), before or b"")
+                self.assertEqual((self.home / label).read_bytes(), before or b"")
                 self.assertEqual(folder.stat().st_mode & 0o777, 0o700)
-                self.assertEqual((folder / label).stat().st_mode & 0o777, 0o600)
-                self.assertIn(folder.name, text)
-        self.assertEqual((previous[0] / "original").read_bytes(), original)
+                self.assertEqual((self.home / label).stat().st_mode & 0o777, 0o600)
+                self.assertIn("~/" + label, text)
+        self.assertEqual((self.home / "claude-settings-backup.json").read_bytes(), original)
 
     # Why: #1839
     def test_failed_backup_readback_and_full_disk_stop_before_install(self):
         original = self.settings.read_bytes()
         os_open = os.open
-        for fail in ("original", "replacement"):
+        for fail in ("claude-settings-backup.json", "replacement"):
             attempts = []
             def fault(path, flags, *args, **kwargs):
                 if str(path) == fail and not flags & os.O_CREAT:
@@ -69,7 +69,7 @@ class Recovery(FixCase):
         self.assertIn(b"1.23456789123456789123", self.settings.read_bytes())
         self.assertEqual(json.loads(self.settings.read_bytes()), {**json.loads(before), "later": True,
                          "permissions": {"defaultMode": "default", "ask": ["Write", "Read"], "allow": ["Bash(rm -rf *)"]}})
-        self.assertEqual((self.backups()[0] / "original").read_bytes(), before)
+        self.assertEqual((self.home / "claude-settings-backup.json").read_bytes(), before)
         self.settings.write_bytes(edited)
         self.command("yes\n", undo=True)
         self.assertEqual(self.settings.read_bytes(), edited)

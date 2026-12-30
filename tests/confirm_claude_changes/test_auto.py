@@ -31,11 +31,13 @@ class AutoMode(FixCase):
                 else:
                     self.settings.write_text(json.dumps(settings))
                 self.assertIn("stay_safe fix", self.command(args=[])[1])
-                _, text = self.command(*["yes\n"] * 6)
+                _, text = self.command(*["yes\n"] * 3)
                 self.assertEqual(self.scans, 2)
-                self.assertEqual(len(self.questions), 6, text)
+                self.assertEqual(len(self.questions), 3, text)
                 for number, question in enumerate(self.questions, 1):
-                    self.assertIn(f"{number} of 6", " ".join(question))
+                    title = ("share code", "delete files", "install plugins")[number - 1]
+                    self.assertIn(f"{number} of 3. Your agent can {title}", " ".join(question))
+                    self.assertEqual(" ".join(question).count("Bash("), 4 if number == 1 else 1)
                 actual = json.loads(self.settings.read_bytes())
                 added = actual["permissions"].pop("ask")
                 self.assertCountEqual(added, expected)
@@ -59,7 +61,8 @@ class AutoMode(FixCase):
         self.assertFalse(self.backups())
         self.settings.write_text('{"permissions":{"defaultMode":"auto","ask":["Bash(git *)"],"deny":["Bash(rm *)"]}}')
         text = self.command(*["no\n"] * 4)[1]
-        self.assertIn("4 of 4", text)
+        self.assertIn("2 of 2", text)
+        self.assertEqual(text.count("Bash("), 4)
         self.assertNotIn("Bash(git push *)", text)
         self.assertNotIn("Bash(rm *)", text)
         self.assertFalse(self.backups())

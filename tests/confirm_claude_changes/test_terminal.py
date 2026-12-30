@@ -41,7 +41,8 @@ class Terminal(FixCase):
         for index, lines in enumerate(self.questions, 1):
             question = " ".join(lines)
             self.assertIn(f"{index} of 4", question)
-            self.assertIn(str(self.settings), question)
+            self.assertIn("~/.claude/settings.json", question)
+            self.assertNotIn(str(self.home), text)
             self.assertIn("permissions.ask", question)
             shown, = [rule for rule in rules if rule in question]
             rules.remove(shown)
@@ -145,4 +146,7 @@ class Terminal(FixCase):
             self.assertNotIn(action, after)
         status, separate = self.command(args=[])
         self.assertEqual(status, 2)
-        self.assertIn(separate.split("See it all:")[0].strip(), after)
+        gap, = (line for line in separate.splitlines() if line.startswith("Not checked:"))
+        self.assertIn(gap, after)
+        self.assertIn("Now:    0 of those 2", after)
+        self.assertNotIn("Also found", after)
