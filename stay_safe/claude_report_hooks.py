@@ -11,7 +11,7 @@ from .claude_report_context import (
 )
 from .claude_report_finding_text import finding_sentences, HTTP_HOOK_ACTION, WHAT, WHY
 from .claude_report_opening import change_location, default_mode_edit
-from .claude_report_sandbox import bash_write_fixes, instruction_sandbox
+from .claude_report_sandbox import bash_write_fixes, DENY_WRITE_ADVICE, instruction_sandbox
 
 
 TRUST = (" Claude Code runs {} from a project's settings in a `claude -p` run, or when you trusted a parent folder "
@@ -36,19 +36,44 @@ HOOK_ASK_WARNING = ("A Claude Desktop Code tab user reported that in auto mode a
                     "after a `PreToolUse` hook returned `ask`.")
 
 
-def warn_about_hook_ask(risks, entries, auto_sources, discovered_files):
-    affected = []
+def pretool_guards(risks, entries):
     for risk in risks:
         entry = entries.get(risk["entry"])
         if not entry or entry["kind"] != "hook" or risk["rule"] not in ("configured_program", "network_access"):
             continue
-        if not discovered_files and entry["source"] not in auto_sources:
-            continue
         facts = entry["facts"]
         if facts["turned_off"] or facts.get("managed_hook_block"):
             continue
-        if any(record["event"] == "PreToolUse" and decides(record) for record in facts["handlers"]):
-            affected.append((entry["source"], risk))
+        guards = [record for record in facts["handlers"] if record["event"] == "PreToolUse" and decides(record)]
+        if guards:
+            yield entry["source"], risk, guards
+
+
+def explain_guard_limits(guards):
+    risk, fixes = next(((risk, record["guard_fixes"]) for _, risk, records in guards for record in records
+                        if "guard_fixes" in record), (guards[0][1], None))
+    limit = "A pre-tool hook guards matching calls only in clients that load it."
+    advice = ("Check that it fires in each client you use. For protection across clients, enforce the rule "
+              "outside Claude Code, such as a repository ruleset for merges.")
+    steps = shared_steps = ""
+    if fixes is not None:
+        limit += " A Bash hook sees command text before execution. Checking that text cannot enforce file write limits."
+        if DENY_WRITE_ADVICE in fixes:
+            action = series(fixes, " and ")
+            steps = f" For sandboxed commands, {action[0].lower()}{action[1:]}."
+            shared_steps = " For sandboxed commands, follow the write-block steps for the file hook."
+        else:
+            advice += " For sandboxed commands, check that `sandbox.filesystem.denyWrite` covers the protected path."
+            if fixes:
+                steps = write_steps(fixes)
+    risk["explanation"] += f" {limit} {advice}{steps}"
+    if steps and any(record.get("bash_write_fixes") == fixes for _, _, records in guards for record in records):
+        steps = shared_steps
+    risk["_opening"] += f"\n\n{limit} {advice}{steps}"
+
+
+def warn_about_hook_ask(guards, auto_sources, discovered_files):
+    affected = [(source, risk) for source, risk, _ in guards if discovered_files or source in auto_sources]
     if not affected:
         return
     eligible = {source for source, _ in affected}
@@ -184,6 +209,8 @@ def hook_coverage(by_id, permissions, gaps, scopes, discovered, cloud, built_in_
                     and record.get("monitor_rewrite") in ("matcher", "if")):
                 record["monitor_permission"] = reason
                 entry["observations"][index] += "; Monitor changes and approvals ignored"
+            if record.get("matches_bash"):
+                record["guard_fixes"] = fixes
             if record.get("misses_bash_writes") and fixes:
                 record["bash_write_fixes"] = fixes
                 entry["observations"][index] += "; Bash writes outside hook coverage"
@@ -284,12 +311,16 @@ def hook_coverage_limit(record):
     return BASH_WRITE_LIMIT if record.get("bash_write_fixes") else monitor_limit(record)
 
 
+def write_steps(fixes):
+    advice = series(fixes, " and ")
+    return f" {advice[0].upper()}{advice[1:]}."
+
+
 def hook_coverage_advice(record):
     if not (limit := hook_coverage_limit(record)):
         return ""
     if fixes := record.get("bash_write_fixes"):
-        advice = series(fixes, " and ")
-        return f" {limit} {advice[0].upper()}{advice[1:]}."
+        return f" {limit}" + write_steps(fixes)
     handler = "a second handler with a `Monitor(...)` `if` rule beside the existing Bash handler"
     fix = "Include `Monitor` in the matcher (such as `Bash|Monitor`)"
     if record["monitor_rewrite"] == "if":

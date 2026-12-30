@@ -51,7 +51,7 @@ from .claude_report_hooks import (
     effect_entries, from_branch, goal_loop_hooks, hook_coverage, hook_conditions, hook_finding_text,
     HOOK_FAILURE_RELEASE, keeps_working, LOCAL_FAILURE_CONTEXT, recommends_failure_block, SELECTED_WORM_GAP,
     SELECTED_WORM_STEP,
-    warn_about_hook_ask, worm_headline, worm_run,
+    explain_guard_limits, pretool_guards, warn_about_hook_ask, worm_headline, worm_run,
 )
 from .claude_report_opening import (
     approval_summary, change_location, changes_markdown, finding_target, group_claude_findings, GROUP_LABELS, grouped_changes,
@@ -1178,8 +1178,11 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     settings_read = any(source.startswith("settings-") or source == claude.MANAGED_SETTINGS_SOURCE
                         for source in sources_read)
     hook_auto_sources = auto_sources if discovered else list(dict.fromkeys([*auto_sources, *built_in_auto]))
-    if hook_auto_sources:
-        warn_about_hook_ask(ordered(risks), by_id, hook_auto_sources, discovered_files)
+    guards = list(pretool_guards(ordered(risks), by_id))
+    if guards:
+        if hook_auto_sources:
+            warn_about_hook_ask(guards, hook_auto_sources, discovered_files)
+        explain_guard_limits(guards)
     for risk in risks:
         entry = by_id.get(risk["entry"])
         if entry is not None:
