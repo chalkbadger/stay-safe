@@ -696,6 +696,12 @@ Tests: [test_claude_startup_config.py](../tests/see_every_connection_and_setting
 - I see the startup settings recorded in my global config, with warnings for the ones set to true. <!-- test_claude_startup_config.py::test_global_startup_values_are_listed_and_only_true_warns -->
 - I turn on Chrome and IDE in user and project settings, and those files give me no startup warnings. <!-- test_claude_startup_config.py::test_chrome_and_ide_are_global_only -->
 - I see the older Remote Control warning only when scanned settings leave the fallback applicable, alongside the other connections. <!-- test_claude_startup_config.py::test_remote_control_fallback_respects_scanned_settings_and_keeps_other_findings -->
+- I see a conditional warning for my user auto-connect request unless a scanned setting turns Remote Control off. <!-- test_claude_startup_config.py::test_user_auto_connect_warning_is_conditional_and_honors_opt_outs -->
+- I see a single warning for the applicable managed auto-connect request unless the project opts out. <!-- test_claude_startup_config.py::test_one_managed_warning_respects_project_and_policy_choices -->
+- I see that terminal sessions ignore a project request to turn on auto-connect. <!-- test_claude_startup_config.py::test_project_true_is_marked_ignored_only_in_known_project_scope -->
+- I see the disable switch in each file and lose the older startup warning when either file requests disabling Remote Control. <!-- test_claude_startup_config.py::test_disable_remote_control_is_listed_per_file_and_true_supersedes_the_fallback -->
+- I select two snapshots and see their separate Remote Control choices. <!-- test_claude_startup_config.py::test_selected_files_show_independent_remote_control_values -->
+- I see the managed file that supplied a Remote Control choice in place of the older fallback. <!-- test_claude_startup_config.py::test_managed_remote_control_values_keep_the_policy_source -->
 - I select a settings file and the scan leaves global startup settings out of that snapshot. <!-- test_claude_startup_config.py::test_selected_settings_do_not_load_global_startup_values -->
 
 ### Claude Code auto memory settings
@@ -1140,6 +1146,7 @@ Tests: [test_claude_null_proxy_ports.py](../tests/understand_inspection_limits/t
 ### What a report says it covers
 Tests: [test_scope.py](../tests/understand_inspection_limits/test_scope.py)
 
+- I see the account connector limit and terminal control once in Claude Code reports and only there. <!-- test_scope.py::test_account_connector_limit_appears_once_in_claude_reports_only -->
 - An empty `--rules` file is named in the introduction as having no saved approvals. <!-- test_scope.py::test_selected_rules_file_is_named_when_it_has_no_saved_approvals -->
 - A Codex report links to a full scope that holds every scope line of that report. <!-- test_scope.py::test_the_full_scope_holds_every_scope_line -->
 - For the fixed Claude Code settings examples, the report summarizes the limits in at most 1,024 characters, links to the full scope, and leaves out discovery-only details. <!-- test_scope.py::test_claude_selected_fixture_scope_is_short_and_links_to_the_full_scope -->
@@ -1215,7 +1222,9 @@ Tests: [test_claude_windows_managed_settings.py](../tests/understand_inspection_
 Tests: [test_claude_startup_config.py](../tests/understand_inspection_limits/test_claude_startup_config.py)
 
 - I enter non-Boolean startup values and see the keys under Not checked without their values or a startup warning. <!-- test_claude_startup_config.py::test_non_boolean_startup_values_give_named_gaps_without_findings -->
-- I turn on Remote Control at startup in user settings and still see the unchecked-setting gap, without a superseded value in setup. <!-- test_claude_startup_config.py::test_user_remote_control_true_keeps_the_gap_and_hides_the_superseded_copy -->
+- I turn on Remote Control at startup in user settings and see that choice in place of the older copy without an inspection gap. <!-- test_claude_startup_config.py::test_user_remote_control_true_is_listed_and_hides_the_superseded_copy -->
+- I see the Remote Control auto-connect default beside the connector limit when the files leave it open. <!-- test_claude_startup_config.py::test_unknown_remote_control_default_shares_the_connector_limit -->
+- I see invalid Remote Control settings named as gaps with their values withheld. <!-- test_claude_startup_config.py::test_invalid_remote_control_settings_are_named_gaps -->
 - I have a private local settings file and see that it was left unread and could turn off the reported Remote Control fallback. <!-- test_claude_startup_config.py::test_unread_local_true_and_false_leave_the_remote_control_fallback_conditional -->
 - When my global config is the sole readable file, an unread project-local file still qualifies the Remote Control fallback. <!-- test_claude_startup_config.py::test_unread_local_settings_qualify_the_fallback_when_global_config_is_the_only_source -->
 
