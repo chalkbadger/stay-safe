@@ -448,7 +448,7 @@ def sharing_gaps(readers, scopes, source, layers, locked, resolution, unread, ma
     return list(dict.fromkeys(checks))
 
 
-def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unread, may_not_load):
+def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unread, may_not_load, bypass_requests):
     locked = resolution and resolution.lock_source("allowManagedPermissionRulesOnly")
     sandbox_sources = {None if discovered else risk["entry"].partition(":")[0] for risk in risks
                        if risk["rule"] == READS and not risk.get("_managed_advice")}
@@ -505,12 +505,14 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
             checks = sharing_gaps(readers, scopes, source, layers, locked, resolution, unread, may_not_load)
             outgoing = direct or api or prompts or interpreter
             inbound = open_steps.intersection((*RUN, *INSTALL))
-            if outgoing or uncertain or checks or inbound:
+            if outgoing or uncertain or checks or inbound or source in bypass_requests:
                 if rules:
                     explanation = title + " " + explanation
                 gap = "Stay Safe couldn't fully check " + series(checks) + " for sharing." if checks else ""
                 if uncertain:
                     gap = " ".join(filter(None, (UNCERTAIN, gap)))
+                if source in bypass_requests and not outgoing:
+                    gap = " ".join(filter(None, ("A bypass request leaves sharing uncertain.", gap)))
                 if outgoing:
                     title = SHARE
                     if gap:
