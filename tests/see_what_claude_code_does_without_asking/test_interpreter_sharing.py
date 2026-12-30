@@ -151,3 +151,18 @@ class InterpreterSharing(SharingCase):
                 self.assertIn(SHARE, text)
                 self.assertIn("Claude Code drops", report["risks"][0]["explanation"])
                 self.assertIn("when you leave", report["risks"][0]["explanation"])
+
+    # Why: #1771
+    def test_auto_sharing_path_excludes_the_dropped_script_step(self):
+        for rule in ("Bash(python3 *)", "Bash(python3:*)"):
+            web = self.scan(settings("Bash(curl *)", rule, defaultMode="auto"))
+            self.assertNotIn(NEAR, render(web))
+            self.assertIn("restores it when you leave", render(web))
+            mixed = self.scan(settings(rule, "Bash(curl http://localhost:*)", "Bash(npm *)", defaultMode="auto"))
+            for fmt in ("markdown", "plain", "html", "json", "sarif"):
+                with self.subTest(rule=rule, fmt=fmt):
+                    text = render_all([(self.report(QUIET), {}), (mixed, {})], fmt)
+                    self.assertIn(SHARE, text)
+                    self.assertIn("installing arbitrary packages", text)
+                    self.assertNotIn("running scripts", text)
+                    self.assertIn("restores the saved rules when you leave", text)

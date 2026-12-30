@@ -176,3 +176,19 @@ class PeerMessages(ConfigCase):
             self.assertIn("rules that remain active", risk["explanation"])
             self.assertIn("permissions.allow", risk["advice"])
             self.assertIn("autoMode.classifyAllShell", risk["advice"])
+
+    # Why: #1771
+    def test_peer_warning_counts_only_eligible_rules_even_for_conditional_auto(self):
+        for mode in ({}, {"defaultMode": "auto"}):
+            for wildcard in ("Bash(python3 *)", "Bash(python3:*)"):
+                alone = {"permissions": {"allow": [wildcard], **mode}}
+                mixed = {"permissions": {"allow": [wildcard, "Bash(git status)"], **mode}}
+                report = self.selected(alone, mixed)
+                with self.subTest(mode=mode, wildcard=wildcard):
+                    self.assertEqual([risk["entry"] for risk in self.peers(report)],
+                                     ["settings-2:permissions.defaultMode"])
+                    risk, = self.peers(report)
+                    self.assertIn("rule 2 of `permissions.allow`", risk["advice"])
+                    self.assertNotIn("rule 1", risk["advice"])
+                    for fmt in ("markdown", "plain", "html", "json", "sarif"):
+                        self.assertNotIn("another of your Claude Code sessions", render(self.selected(alone), fmt))

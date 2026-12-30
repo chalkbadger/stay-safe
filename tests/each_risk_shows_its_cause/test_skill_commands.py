@@ -218,3 +218,23 @@ class SkillCommands(SkillCase):
                         for line in clean[key].splitlines():
                             if "Show me rule" in line or "Look at" in line:
                                 self.assertIn(line, output)
+
+    # Why: #1771, #1773
+    def test_auto_skill_skips_dropped_match_and_keeps_narrow_match(self):
+        self.skill.write_text("---\nname: demo\n---\n\n!`python3 private-demo.py`", encoding="utf-8")
+        for wildcard in ("Bash(python3 *)", "Bash(python3:*)"):
+            self.configure(defaultMode="auto", allow=[wildcard])
+            dropped = self.reports()
+            self.configure(defaultMode="auto", allow=[wildcard, "Bash(python3 private-demo.py)"])
+            mixed = self.reports()
+            self.configure(defaultMode="default", allow=[wildcard])
+            outside = self.reports()
+            for key, text in dropped.items():
+                with self.subTest(wildcard=wildcard, report=key):
+                    self.assertNotIn("skill-656c8c", text)
+                    self.assertNotIn("SKILL.md:5", text)
+                    for output, number in ((mixed[key], 2), (outside[key], 1)):
+                        self.assertIn(f"Bash allow rule {number}: .claude/skills/demo/SKILL.md:5", output)
+                        self.assertIn("may run without asking when the skill loads", output)
+                    for output in (text, mixed[key], outside[key]):
+                        self.assertNotIn("private-demo.py", output)
