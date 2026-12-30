@@ -14,6 +14,8 @@ from .claude_report_finding_text import (blocked_allowance, blocked_elsewhere, h
 GROUP_LABELS = ("Known worm commands", "Shell commands and permission mode", "Network access", "Programs Claude Code starts",
                 "Claude Code release advisory")
 NOTE = "*Before you change anything:* Claude Code combines settings from several files. Rescan after edits."
+USER_SETTINGS = "~/.claude/settings.json"
+BACKUP = "~/claude-settings-backup.json"
 
 
 def group_claude_findings(risks):
@@ -260,33 +262,23 @@ def paste_lines(changes, files, revision, multiple_settings):
             names.append("publishing packages")
         actions = series(names, " or ") if names else "these actions"
         costs.append(f"Prompts for {actions} can pause unattended work.")
-    path = {"~/.claude/settings.json": '"$HOME/.claude/settings.json"',
-            "$CLAUDE_CONFIG_DIR/settings.json": '"$CLAUDE_CONFIG_DIR/settings.json"',
-            ".claude/settings.json": '"$PWD/.claude/settings.json"'}.get(files.get(source))
-    assign = f"f={path}" if path else "printf 'File path: ' >&2&&IFS= read -r f"
-    prompt = " Run in project." if files.get(source) == ".claude/settings.json" else ""
+    path = files.get(source)
     lines.extend(f"- {cost}" for cost in costs)
-    failure = "||(echo Failed >&2;false)"
-    lines += ["", f"Back up {location} (sh).{prompt} Save path. Keep out of Git, then delete copy and .to link.", "",
-              "```sh", f'{assign}&&(d=${{HOME:?}}/.stay-safe;mkdir -pm700 "$d"&&'
-              '[ "$(find "$d" -prune -type d -perm 700 -user $(id -u))" ]&&! git -C "$d" rev-parse 2>/dev/null&&'
-              '[ -f "$f" ]&&[ ! -L "$f" ]&&b=$(mktemp "$d/XXXXXX")&&'
-              'ln -s "$(realpath -- "$f")" "$b.to"&&cp -- "$f" "$b"&&printf \'%s\\n\' "$b")' + failure, "```", "",
-              f"Merge into {location}. Merge objects, replace shown values, append missing items, keep the rest. "
+    lines += ["", f"Before you edit, copy {location}. The copy can hold private settings, so keep it out of Git "
+              f"and delete it when you're done.", ""]
+    if path == USER_SETTINGS:
+        lines += ["```sh", f"cp -i {USER_SETTINGS} {BACKUP}", "```", ""]
+    lines += [f"Merge into {location}. Merge objects, replace shown values, append missing items, keep the rest. "
               "Do other steps manually.", ""]
     if sandbox.get("failIfUnavailable"):
         lines += ["Without the sandbox, Claude Code won't start. [Linux and WSL2](https://code.claude.com/docs/en/sandbox-setup) need bubblewrap and socat. "
                   "Ubuntu may need AppArmor setup. "
                   "On native Windows, omit the sandbox section.", ""]
-    scope = f"Rescan (same options) and undo cover only {location}."
-    if path or multiple_settings:
-        scan = "Rescan" if path else "Rescan each file separately"
-        scope = f"{scan}. Undo only {location}."
+    scan = "Rescan" if path else "Rescan each file separately" if multiple_settings else "Rescan with the same options"
     lines += ["```json", json.dumps(settings, indent=1, separators=(",", ":")), "```", "",
-              scope + r" Copy old sibling backups back. Undo: paste printed path (`'\''` for `'`).", "",
-              "```sh", 'b=\'PASTE_BACKUP_PATH\';[ "${b%/*}" = ~/.stay-safe ]&&[ ! -L "${b%/*}" ]&&'
-              '[ -f "$b" ]&&[ ! -L "$b" ]&&f=$(readlink "$b.to")&&[ "$f" = "$(realpath "$f")" ]&&'
-              '[ "$(find "$f" -prune -type f -links 1)" ]&&cp -- "$b" "$f"&&printf \'Restored %s\\n\' "$f"' + failure, "```", ""]
+              f"{scan}. To undo, copy your backup over {location}.", ""]
+    if path == USER_SETTINGS:
+        lines += ["```sh", f"cp {BACKUP} {USER_SETTINGS}", "```", ""]
     return lines
 
 

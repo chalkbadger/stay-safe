@@ -888,10 +888,8 @@ def startup_default(release, project):
         return f"{prefix} The built-in mode is Manual unless settings or startup options select another mode.".strip()
     sessions = "VS Code" if project not in (None, "auto") else "interactive terminal and VS Code"
     plans = " only if they fetch feature flags on Pro, Max, Ultra or Team" if release < claude.AUTO_DEFAULT else ""
-    hipaa = (" or the session qualifies for your organization's HIPAA configuration"
-             if claude.HIPAA_START <= release <= claude.HIPAA_END else "")
     return (f"{prefix} With no mode set by settings or flags, eligible {sessions} sessions start in auto mode{plans}. "
-            f"Sessions that don't qualify or where auto mode is unavailable{hipaa} start in `default`. "
+            f"Sessions that don't qualify or where auto mode is unavailable start in `default`. "
             "`claude -p` and the Agent SDK start in `default`.").strip()
 
 

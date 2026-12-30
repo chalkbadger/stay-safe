@@ -1,7 +1,7 @@
 import re
 import sys
 
-from .claude import AUTO_DEFAULT, HIPAA_START, PROJECT_BYPASS_END, DOTTED, COLON_TEXT, HTTP, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY
+from .claude import AUTO_DEFAULT, SANDBOX_PRECEDENCE_START, PROJECT_BYPASS_END, DOTTED, COLON_TEXT, HTTP, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY
 from .rules import (
     AUTO_BASH_APPROVAL, BROAD_WRITES, DELETES, EXCLUDED_COMMANDS, FALLBACK, HOSTS,
     INSTRUCTED_DATABASE, INSTRUCTED_DELETES, INSTRUCTED_EDITS, INSTRUCTED_ENV_READS, INSTRUCTED_NETWORK,
@@ -154,7 +154,7 @@ READ_SANDBOX_CHECK = {
     "older retry": "The Bash sandbox is on, but `.claude/settings.json` turns retries outside the sandbox back on.",
 }
 READ_CHECKS = {
-    "older retry": f"From Claude Code {DOTTED % HIPAA_START}, your `false` holds over the project's `true`.",
+    "older retry": f"From Claude Code {DOTTED % SANDBOX_PRECEDENCE_START}, your `false` holds over the project's `true`.",
     "auto": "Claude Code ignores `auto` in `.claude/settings.json` and may use built-in mode.",
     "project": "Terminal sessions start in the project's `{}` mode.",
     "version": f"Claude Code starts sessions in auto mode by default from version {DOTTED % AUTO_DEFAULT}. {AUTO_START_EXCEPTIONS}",
