@@ -54,7 +54,7 @@ from .claude_report_hooks import (
     warn_about_hook_ask, worm_headline, worm_run,
 )
 from .claude_report_opening import (
-    approval_summary, change_location, changes_markdown, finding_target, group_approvals, GROUP_LABELS, grouped_changes,
+    approval_summary, change_location, changes_markdown, finding_target, group_claude_findings, GROUP_LABELS, grouped_changes,
     individual_change, NOTE, paste_lines, SettingsProposal, SharedConditions,
 )
 from .claude_report_permissions import (
@@ -1360,13 +1360,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
     stories = {} if stories is None else stories
     files = {source: path for source, path in (files or {}).items() if path is not None}
     grouped, mcp_warnings = group_mcp_warnings(ordered(report["risks"]))
-    flags, risks = [], []
-    for risk in grouped:
-        if claude_startup.is_startup_flag(risk):
-            flags.append(risk)
-        else:
-            risks.append(risk)
-    risks, approvals = group_approvals(risks)
+    flags, risks, approvals = group_claude_findings(grouped)
     finding_count = len(report["risks"]) - len(flags) - sum(len(group) - 1 for group in approvals.values())
     risks, grouped_launches = group_markdown_launches(risks)
     gaps = report["inspection_gaps"]
