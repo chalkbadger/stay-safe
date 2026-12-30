@@ -162,3 +162,59 @@ class SkillCommands(SkillCase):
                     self.assertIn("1 more line matches.", output)
                     self.assertIn("skill-656c8c", output)
                     self.assertLessEqual(len(output) - len(clean[key]), 300)
+
+    # Why: #1592
+    def test_redirect_compares_the_command_for_allow_ask_and_deny(self):
+        project = self.project / ".claude/settings.json"
+        for redirect in (">", ">>"):
+            self.skill.write_text(f"`` !`printf fixture {redirect} inert.txt` ``", encoding="utf-8")
+            for allow, block, warns in (("printf fixture", None, True), ("printf *", None, True),
+                                        ("printf *", "ask", False), ("printf *", "deny", False)):
+                self.configure(allow=[f"Bash({allow})"])
+                rules = {block: ["Bash(printf fixture)"]} if block else {}
+                project.write_text(json.dumps({"permissions": rules}), encoding="utf-8")
+                for key, output in self.reports().items():
+                    with self.subTest(report=key, allow=allow, block=block, redirect=redirect):
+                        self.assertEqual("skill-656c8c" in output, warns)
+                        self.assertEqual("demo/SKILL.md:1" in output, warns)
+                        self.assertNotIn("inert.txt", output)
+
+    # Why: #1592
+    def test_skill_shell_checks_bash_fallback_except_explicit_powershell(self):
+        self.configure(allow=["Bash(printf *)"])
+        for shell, warns in (("sh", True), ("bash", True), ("powershell", False), ("'powershell' # note", False)):
+            self.skill.write_text(f"---\nshell: {shell}\n---\n!`printf fixture`", encoding="utf-8")
+            for key, output in self.reports().items():
+                with self.subTest(report=key, shell=shell):
+                    self.assertEqual("skill-656c8c" in output, warns)
+                    self.assertEqual("demo/SKILL.md:4" in output, warns)
+
+    # Why: #1592
+    def test_skill_keeps_the_approval_explanation_and_edit(self):
+        for rules, command in ((["Bash(security *)"], "security fixture"), (["Bash(printf *)"], "printf fixture"),
+                               (["Bash(python3 *)", "Bash(curl http://localhost:*)", "Bash(npm *)"], "python3 fixture")):
+            self.configure(allow=rules)
+            self.skill.write_text("Ordinary text.", encoding="utf-8")
+            clean = self.reports()
+            self.skill.write_text(f"!`{command}`", encoding="utf-8")
+            for key, output in self.reports().items():
+                with self.subTest(report=key, rules=rules):
+                    self.assertIn("skill-656c8c", output)
+                    if key[1] == "json":
+                        before, after = json.loads(clean[key]), json.loads(output)
+                        if key[0] == 2:
+                            before, after = before["reports"][-1], after["reports"][-1]
+                        self.assertEqual(len(before["risks"]), len(after["risks"]))
+                        for old, new in zip(before["risks"], after["risks"]):
+                            self.assertEqual(old.get("advice"), new.get("advice"))
+                            self.assertIn(old["explanation"], new["explanation"])
+                    elif key[1] == "sarif":
+                        old = json.loads(clean[key])["runs"][-1]["results"]
+                        new = json.loads(output)["runs"][-1]["results"]
+                        self.assertEqual(len(old), len(new))
+                        for a, b in zip(old, new):
+                            self.assertIn(a["message"]["text"], b["message"]["text"])
+                    else:
+                        for line in clean[key].splitlines():
+                            if "Show me rule" in line or "Look at" in line:
+                                self.assertIn(line, output)
