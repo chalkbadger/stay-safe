@@ -66,8 +66,14 @@ Otherwise the helper needs its own exact initial match.
 
 A session folder can be empty. The reader skips the documented
 [`tool-results` and `mcp-tasks` entries](https://code.claude.com/docs/en/claude-directory)
-by exact name without opening them. Other entries beside `subagents`
-produce a gap. [Package evidence and synthetic cases](https://github.com/chalkbadger/stay-safe/pull/1768#issuecomment-8220948336)
+by exact name without opening them. It also skips the session title
+(`custom-title.json`) at that level. Directly under `subagents` it skips
+`model-calls` and a valid `agent-<id>.prefix.json` paired with the matching
+`agent-<id>.jsonl`. Titles, model logs and prompt prefixes supply no
+independent session or starter evidence. The reader never opens them.
+A lone prefix may mean the transcript is missing, so it produces a gap.
+Lookalikes and these names in unsupported locations also produce gaps.
+[Artifact cases](https://github.com/chalkbadger/stay-safe/pull/1768#issuecomment-8221157665) and [package evidence](https://github.com/chalkbadger/stay-safe/pull/1768#issuecomment-8220948336)
 describe the limits of this check.
 
 Stay Safe checks the structure of each JSON object and requires a nonempty
@@ -98,9 +104,11 @@ layouts or lines larger than 4 MiB can leave the report incomplete.
 - A later v1 `compact` link names the same session. An initial v1 `clear`
   link names a different session. Both use `claude_code_session` without
   `started` and leave the prompt attribution in place.
-- A leading v1 `launch` link of type `unknown` with an external ID and the
-  current session in `started` leaves the launch origin unresolved. It
-  produces a gap, as does an unknown link method. Neither supplies a
+- A leading v1 `launch` link of type `unknown` must include `id` (null or
+  a different UUID) and the current session in `started`. A missing or
+  malformed ID makes the marker invalid. A valid launch link still leaves
+  the launch origin unresolved. It produces a gap, as does an unknown
+  link method. Neither supplies a
   launching parent. Conflicting origins leave the starter unknown.
 - Without a launching parent, the first conversation entry must be a user prompt
   with an explicit null `parentUuid`. The reader checks `promptSource`,
@@ -119,10 +127,18 @@ the parent remains unknown. Stay Safe never matches sessions by timing.
 It can still show a recorded input channel. With neither signal it prints
 “starter not recorded.”
 
-The [synthetic tests](../tests/read_claude_activity/test_activity.py) check
-the supplied 2.1.357–358 v1 shape. A Linux 2.1.358 loopback trial confirmed
-the terminal and program labels. Synthetic cases also model
-records from older Claude Code versions and the desktop app. The parent's Bash tool ran a shell script that
+The [recorded observations](https://github.com/chalkbadger/stay-safe/pull/1768#issuecomment-8221134211)
+include terminal and desktop labels and missing fields in records from older
+Claude Code versions and the desktop app (2.1.311–2.1.347). Restricting the
+reader to the original version sample hid recognized starters, so it uses
+the labels themselves. The [Linux 2.1.358 loopback trial](https://github.com/chalkbadger/stay-safe/pull/1768#issuecomment-8207604593)
+confirmed the terminal and print-mode labels. Other version and label
+combinations remain unverified as Claude Code behavior. The
+[synthetic tests](../tests/read_claude_activity/test_activity.py) check how
+Stay Safe reads them, including entries without a version, and exercise
+the supplied 2.1.357–358 v1 subprocess shape.
+
+In the Linux loopback trial, the parent's Bash tool ran a shell script that
 launched `claude -p` with the inherited environment. Neither transcript
 contained a `derived-from` row or a `dataFlowOn` field. A direct child
 also lacked the link. This trial did not verify production of the v1 marker.

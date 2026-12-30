@@ -54,13 +54,18 @@ def link_kind(item, session):
     link = links[0]
     parent = link.get('id')
     via = link.get('via')
-    if not isinstance(via, str) or not via or not isinstance(parent, str) or not ID.fullmatch(parent):
+    if not isinstance(via, str) or not via:
         raise ValueError
     if via == 'launch':
         if (set(link) != {'type', 'id', 'via', 'started'} or link['type'] != 'unknown'
-                or link['started'] != session or parent.lower() == session.lower()):
+                or link['started'] != session):
+            raise ValueError
+        if parent is not None and (not isinstance(parent, str) or not SESSION.fullmatch(parent)
+                                   or parent.lower() == session.lower()):
             raise ValueError
         return via, None
+    if not isinstance(parent, str) or not ID.fullmatch(parent):
+        raise ValueError
     if via not in ('compact', 'clear', 'subprocess'):
         return 'unsupported', None
     if link.get('type') != 'claude_code_session' or not SESSION.fullmatch(parent):
@@ -292,15 +297,21 @@ class History:
                     if name + '.jsonl' not in names:
                         increment(self.gaps, 'missing main transcript')
                     child, owner = 'session', name
-                elif level == 'session' and name in ('tool-results', 'mcp-tasks'):
+                elif level == 'session' and name in ('tool-results', 'mcp-tasks', 'custom-title.json'):
                     continue
                 elif level == 'session' and name == 'subagents':
                     child, owner = 'helpers', session
+                elif level == 'helpers' and name == 'model-calls':
+                    continue
                 elif level == 'helpers' and name == 'workflows':
                     child, owner = 'runs', session
                 elif level == 'runs' and ID.fullmatch(name):
                     child, owner = 'workflow', session
                 elif level in ('helpers', 'workflow') and name.startswith('agent-'):
+                    if level == 'helpers' and name.endswith('.prefix.json'):
+                        stem = name[:-len('.prefix.json')]
+                        if ID.fullmatch(stem[6:]) and stem + '.jsonl' in names:
+                            continue
                     if name.endswith('.meta.json') and name[:-10] + '.jsonl' in names:
                         continue
                     if not name.endswith('.jsonl') or not ID.fullmatch(name[6:-6]):

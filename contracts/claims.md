@@ -195,6 +195,13 @@ Tests: [test_activity.py](../tests/read_claude_activity/test_activity.py)
 - I see a bare helper count when the metadata gives a parent agent ID without a tool ID. <!-- test_activity.py::test_parent_agent_without_tool_id -->
 - I see the recorded terminal, desktop or program starter on older prompts and prompts without a version. <!-- test_activity.py::test_older_prompt_labels -->
 - I see an unknown starter when a desktop label is missing or unrecognized. <!-- test_activity.py::test_older_prompt_labels -->
+- I see the terminal, desktop or program starter in the first line for a matching prompt. <!-- test_activity.py::test_older_prompt_labels -->
+- I see a session counted as started from another session when its parent falls outside my dates. <!-- test_activity.py::test_recorded_parent_after_selection -->
+- I see the desktop starter alongside an unknown launch origin for a null or external UUID launch ID. <!-- test_activity.py::test_launch_id -->
+- I see an invalid marker gap for a missing or malformed launch ID. <!-- test_activity.py::test_launch_id -->
+- I see the helper without a gap when access to the title, paired prefix and model logs is trapped. <!-- test_activity.py::test_title_prefix_and_model_logs -->
+- I see an unsupported entry for a lone prefix, a lookalike or a misplaced artifact. <!-- test_activity.py::test_artifact_limits -->
+- I see one stopped file and no later session row after an oversized line. <!-- test_activity.py::test_oversized_line -->
 - I see a first line summarizing sessions by starter and the helper total. <!-- test_activity.py::test_order_and_grouping -->
 - I see the correct parent number after sorting sessions by day. <!-- test_activity.py::test_order_and_grouping -->
 - I see two helpers started by another agent on the main session line. <!-- test_activity.py::test_order_and_grouping -->
