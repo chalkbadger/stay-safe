@@ -2563,7 +2563,7 @@ Tests: [tests/see_what_the_sandbox_stops/](../tests/see_what_the_sandbox_stops/)
 ### Extra write roots above my Codex workspace
 Tests: [test_parent_root.py](../tests/see_what_the_sandbox_stops/test_parent_root.py)
 
-- When a configured write root includes my workspace’s parent, I see that it can cover neighboring folders. <!-- test_parent_root.py::test_existing_ancestor_adds_one_boundary_sentence_without_needing_project_files -->
+- When a configured write root includes my workspace's parent, I see that it can cover neighboring folders. <!-- test_parent_root.py::test_existing_ancestor_adds_one_boundary_sentence_without_needing_project_files -->
 - I still see the unresolved home path limit beside a known parent grant. <!-- test_parent_root.py::test_known_parent_keeps_the_gap_for_an_independent_unresolved_home_root -->
 - I see no parent warning for an ambiguous, inactive or unrelated root. <!-- test_parent_root.py::test_ambiguous_inactive_and_nonancestor_roots_keep_the_generic_limit -->
 
