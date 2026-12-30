@@ -11,7 +11,7 @@ from tests.support import closing_line, ROOT, ConfigCase, run_home, section, wit
 
 RULE = "unsandboxed_reads"
 WRITE_KEY = "blockWritesOutsideWorkingDirectories"
-WRITE_LIMIT = "permissions.blockWritesOutsideWorkingDirectories limits file tools. Bash needs the sandbox to limit writes."
+WRITE_LIMIT = "permissions.blockWritesOutsideWorkingDirectories limits file tools. Bash needs sandbox.enabled set to true to limit writes."
 READ_TITLE = "**Unsandboxed Bash commands can read your credentials and change or delete your files.**"
 READ_REACH = ("Unsandboxed Bash and programs it starts can reach any file your account can, "
               "including home files and credentials in `~/.ssh`, `~/.aws` and `.env` files.")
@@ -696,14 +696,24 @@ class UnsandboxedReads(ConfigCase):
                     text = render(report, fmt).replace("`", "")
                     self.assertEqual(text.count(WRITE_LIMIT), 1)
                     self.assertIn("sandbox.enabled", text)
-                    if fmt == "json":
+                    if mode == "default":
+                        if fmt == "json":
+                            result = json.loads(text)
+                            self.assertFalse(result["risks"])
+                            self.assertIn(WRITE_LIMIT, [item["observations"][0] for item in result["catalog"]
+                                                       if item["kind"] == "setup note" and item["source"] == "settings-1"])
+                        elif fmt == "sarif":
+                            result = json.loads(text)["runs"][0]
+                            self.assertFalse(result["results"])
+                            notes = result["invocations"][0]["toolExecutionNotifications"]
+                            self.assertIn("settings-1: " + WRITE_LIMIT, [item["message"]["text"] for item in notes])
+                        else:
+                            self.assertIn(WRITE_LIMIT, text.split("Claude Code setup\n")[1])
+                    elif fmt == "json":
                         risk, = [r for r in json.loads(text)["risks"] if r["rule"] == RULE]
                         self.assertIn(WRITE_LIMIT, risk["explanation"])
                         self.assertIn("sandbox.enabled", risk["advice"])
-                        if mode == "default":
-                            self.assertNotIn("auto mode", risk["explanation"])
-                        else:
-                            self.assertEqual(risk["title"], READ_TITLE.strip("*"))
+                        self.assertEqual(risk["title"], READ_TITLE.strip("*"))
                     elif fmt == "sarif":
                         result, = [r for r in json.loads(text)["runs"][0]["results"] if r["ruleId"] == RULE]
                         self.assertIn(WRITE_LIMIT, result["message"]["text"])
@@ -721,5 +731,7 @@ class UnsandboxedReads(ConfigCase):
                 self.assertEqual(run.stdout.replace("`", "").count(WRITE_LIMIT), count)
         run = self.selected(off, user, {**on, **sandbox}, {}, {"permissions": {WRITE_KEY: "true"}}, output="json")
         self.assertEqual(run.returncode, 2, run.stderr)
-        self.assertEqual([r["entry"].split(":")[0] for r in json.loads(run.stdout)["risks"]
-                          if WRITE_LIMIT in r["explanation"].replace("`", "")], ["settings-2"])
+        report = json.loads(run.stdout)
+        self.assertEqual(run.stdout.replace("`", "").count(WRITE_LIMIT), 1)
+        self.assertEqual([item["source"] for item in report["catalog"] if item["kind"] == "setup note"
+                          and WRITE_LIMIT == item["observations"][0].replace("`", "")], ["settings-2"])

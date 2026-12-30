@@ -57,7 +57,7 @@ def explain_guard_limits(guards):
               "outside Claude Code, such as a repository ruleset for merges.")
     steps = shared_steps = ""
     if fixes is not None:
-        limit += " A Bash hook sees command text before execution. Checking that text cannot enforce file write limits."
+        limit += " Bash hooks see command text, miss commands inside scripts and can't enforce file write limits."
         if DENY_WRITE_ADVICE in fixes:
             action = series(fixes, " and ")
             steps = f" For sandboxed commands, {action[0].lower()}{action[1:]}."
