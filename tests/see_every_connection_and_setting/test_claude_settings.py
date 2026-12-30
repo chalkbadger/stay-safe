@@ -760,3 +760,30 @@ class ClaudeSettingsTests(ConfigCase):
         self.assertNotIn(note, md)
         _, md = self.paired_reports(user, shared, 2, local=True)
         self.assertIn("settings.local.json", md)
+
+    # Why: #285
+    def test_project_auto_gap_points_to_the_project_key_even_without_a_read_finding(self):
+        shared = {"permissions": {"defaultMode": "auto"}}
+        edit = "Remove `permissions.defaultMode` from `.claude/settings.json`"
+        for mode in ("plan", "default"):
+            user = {"permissions": {"defaultMode": mode}}
+            data, md = self.paired_reports(user, shared, 2)
+            gap, = data["inspection_gaps"]
+            self.assertIn(edit, gap)
+            self.assertIn(edit, section(md, "Claude Code not checked"))
+            self.assertNotIn("If this is your user settings file", md)
+            self.assertIn("unsandboxed_reads", [r["rule"] for r in data["risks"]])
+            data, md = self.paired_reports(user, {})
+            self.assertFalse(data["inspection_gaps"])
+            self.assertIn(f"Permission mode: `{mode}`", md)
+            self.assertNotIn(edit, md)
+        data, md = self.paired_reports(user, shared, 2, snapshots=True)
+        self.assertNotIn(edit, md)
+        data, md = self.paired_reports(user, {**shared, "sandbox": {"enabled": None}}, 2)
+        self.assertEqual(len(data["inspection_gaps"]), 2)
+        self.assertIn("sandbox.enabled", " ".join(data["inspection_gaps"]))
+        self.assertIn(edit, md)
+        user["permissions"]["deny"] = ["Bash"]
+        data, md = self.paired_reports(user, shared, 2)
+        self.assertNotIn("unsandboxed_reads", [r["rule"] for r in data["risks"]])
+        self.assertIn(edit, md)
