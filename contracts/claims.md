@@ -2297,9 +2297,9 @@ Tests: [test_monitor_hook_coverage.py](../tests/see_what_my_hooks_can_do/test_mo
 ### Claude Code pre-tool hooks that miss Bash writes
 Tests: [test_file_hook_coverage.py](../tests/see_what_my_hooks_can_do/test_file_hook_coverage.py)
 
-- When a pre-tool hook reaches file-editing tools but not Bash, I see that it misses files written by Bash commands and how to add a sandbox write block. <!-- test_file_hook_coverage.py::test_hook_279b84_warning_and_sandbox_advice_appear_on_the_hook_in_every_report, test_file_hook_coverage.py::test_warning_tracks_which_calls_reach_each_deciding_pre_tool_hook -->
+- When a pre-tool hook reaches file-editing tools but not Bash, I see that it misses files written by Bash commands. Without a `denyWrite` entry, I see how to add a sandbox write block. <!-- test_file_hook_coverage.py::test_hook_279b84_warning_and_sandbox_advice_appear_on_the_hook_in_every_report, test_file_hook_coverage.py::test_warning_tracks_which_calls_reach_each_deciding_pre_tool_hook -->
 - Adding a second hook that sees Bash leaves the warning in place. <!-- test_file_hook_coverage.py::test_another_bash_hook_does_not_clear_the_file_hooks_warning -->
-- It clears when the sandbox and its file limits are on, `sandbox.allowUnsandboxedCommands` is `false` and `denyWrite` names a path, counted across files in a normal scan. The scan doesn't check that the path covers what the hook guards. <!-- test_file_hook_coverage.py::test_only_a_configured_deny_write_with_the_sandbox_enforced_clears_the_warning, test_file_hook_coverage.py::test_discovery_combines_sandbox_settings_while_selected_files_keep_separate_snapshots -->
+- A `denyWrite` entry doesn't clear it, because stay-safe can't tell which folder the hook guards. In the readable reports, I'm told to check that the entry covers it. <!-- test_file_hook_coverage.py::test_a_configured_deny_write_keeps_the_warning_and_asks_me_to_check_its_folder, test_file_hook_coverage.py::test_discovery_combines_sandbox_settings_while_selected_files_keep_separate_snapshots -->
 
 ### Invalid settings on a Claude Code hook
 Tests: [test_claude_hook_fields.py](../tests/see_what_my_hooks_can_do/test_claude_hook_fields.py), [test_skipped_hook_fields.py](../tests/see_what_my_hooks_can_do/test_skipped_hook_fields.py)

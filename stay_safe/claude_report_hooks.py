@@ -217,7 +217,7 @@ def hook_coverage(by_id, permissions, gaps, scopes, discovered, cloud, built_in_
                 entry["observations"][index] += "; Monitor changes and approvals ignored"
             if record.get("matches_bash"):
                 record["guard_fixes"] = fixes
-            if record.get("misses_bash_writes") and fixes:
+            if record.get("misses_bash_writes"):
                 record["bash_write_fixes"] = fixes
                 entry["observations"][index] += "; Bash writes outside hook coverage"
 
@@ -312,10 +312,11 @@ def monitor_limit(record):
 
 
 BASH_WRITE_LIMIT = "This hook doesn't see files written by Bash commands."
+CHECK_DENY_WRITE = " Check that `sandbox.filesystem.denyWrite` covers the folder this hook guards."
 
 
 def hook_coverage_limit(record):
-    return BASH_WRITE_LIMIT if record.get("bash_write_fixes") else monitor_limit(record)
+    return BASH_WRITE_LIMIT if "bash_write_fixes" in record else monitor_limit(record)
 
 
 def write_steps(fixes):
@@ -326,8 +327,10 @@ def write_steps(fixes):
 def hook_coverage_advice(record):
     if not (limit := hook_coverage_limit(record)):
         return ""
-    if fixes := record.get("bash_write_fixes"):
-        return f" {limit}" + write_steps(fixes)
+    if "bash_write_fixes" in record:
+        fixes = record["bash_write_fixes"]
+        check = "" if DENY_WRITE_ADVICE in fixes else CHECK_DENY_WRITE
+        return f" {limit}" + (write_steps(fixes) if fixes else "") + check
     handler = "a second handler with a `Monitor(...)` `if` rule beside the existing Bash handler"
     fix = "Include `Monitor` in the matcher (such as `Bash|Monitor`)"
     if record["monitor_rewrite"] == "if":
