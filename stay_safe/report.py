@@ -3393,7 +3393,11 @@ def sarif_run(report):
         notifications.append({"level": "note", "message": {"text": advice["text"]}})
     if note := report.get("project_settings_note"):
         notifications.append({"level": "note", "message": {"text": note["message"]}})
+    bash_asks = {}
     for entry in report["catalog"]:
+        if entry["kind"] == "setup note" and entry.get("name") == "bash-ask":
+            bash_asks[entry["source"]] = entry["observations"][0]
+            continue
         if request := entry.get("workspace_root_request"):
             notifications.append({"level": "note", "message": {"text": f"{entry['id']}: {request}"}})
         if entry["kind"] == "setup note":
@@ -3411,6 +3415,8 @@ def sarif_run(report):
         properties["launcherVersionNote"] = note
     if launcher_notes := report.get("_launcher_notes"):
         properties["launcherNotes"] = launcher_notes
+    if bash_asks:
+        properties["autoModeBashAsks"] = bash_asks
     if script_scope := report.get("auto_mode_script_scope"):
         properties["autoModeScriptScope"] = script_scope
     return {

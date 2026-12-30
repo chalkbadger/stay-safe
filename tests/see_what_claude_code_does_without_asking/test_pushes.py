@@ -737,7 +737,11 @@ import stay_safe_system_fixture
         manual = {"permissions": {"defaultMode": "default", "ask": ["Bash"]}}
         for output in ("markdown", "plain", "json", "sarif"):
             self.assertNotIn("background subagent", render(self.selected(denied, manual), output))
-            self.assertEqual(render(self.selected(AUTO, manual, AUTO), output).count("background subagent"), 2)
+            text = render(self.selected(AUTO, manual, AUTO), output)
+            self.assertEqual(text.count("background subagent"), 2)
+            if output == "sarif":
+                notes = json.loads(text)["runs"][0]["properties"]["autoModeBashAsks"]
+                self.assertEqual(set(notes), {"settings-1", "settings-3"})
 
     # Why: #992
     def test_discovered_auto_grouped_bash_advice_qualifies_prompts(self):

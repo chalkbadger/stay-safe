@@ -1296,7 +1296,7 @@ AUTO_MODE_COMMANDS = {
                "a delete written another way, such as `git worktree remove` or `find -delete`, or run from a script,"),
     },
     PLUGIN_INSTALLS: {
-        "claude plugin": ("installing plugins and adding plugin marketplaces", "running `claude plugin` commands",
+        "claude plugin": ("installing plugins and adding plugin marketplaces", "installing plugins or adding marketplaces via `claude plugin`",
                           "a plugin change made another way, such as by editing `~/.claude/settings.json` "
                           "or plugin files or by running the install from a script,"),
     },
