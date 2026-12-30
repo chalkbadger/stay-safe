@@ -2337,6 +2337,8 @@ Tests: [tests/see_external_claude_instruction_imports/](../tests/see_external_cl
 ### External imports
 Tests: [test_imports.py](../tests/see_external_claude_instruction_imports/test_imports.py)
 
+- I see a possible external import for a space after a path in list code while the target stays unopened. <!-- test_imports.py::test_list_code_reports_a_possible_import_without_opening_it -->
+- In a combined scan I see the reported exception beside an ordinary import in one finding for the file. <!-- test_imports.py::test_combined_scan_distinguishes_list_code_from_an_ordinary_import -->
 - When I remove `@~/h.md` and leave `"@~/h.md"` and `'@~/h.md'`, I see no external warning or inspection gap. <!-- test_imports.py::test_external_warning_clears_when_only_quoted_examples_remain -->
 - I still see the external warning when the quotes around an import do not match. <!-- test_imports.py::test_unmatched_and_mismatched_quotes_keep_the_external_warning -->
 - Each importing instruction file has one finding with its external places and the approval behavior in every report format, with private paths withheld. The JSON scope and full scope guide explain that stay-safe checks instruction files and their imports for hidden text. <!-- test_imports.py::test_each_importing_instruction_file_names_its_external_places -->
