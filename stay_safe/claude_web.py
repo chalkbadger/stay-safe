@@ -149,7 +149,7 @@ NEAR = "One approval away: pushing or publishing."
 RUN = ("Bash", *claude.CODE_PREFIXES)
 NPM_INSTALL = ("npm install", "npm i")
 NPM_WAIT = (" In npm 11.10.0 or newer, set a seven-day wait with `npm config set min-release-age 7`. "
-            "Check with `npm config get min-release-age`. One install can override the wait.")
+            "Check with `npm config get min-release-age`. A project's `.npmrc` or one install can override the wait.")
 INSTALL = (*NPM_INSTALL, "pip install", "pip3 install", "yarn add", "pnpm add")
 SHARED = (claude.PUSH_COMMAND, claude.MERGE_COMMAND, *claude.PUBLISH_COMMANDS)
 EDIT = ("Edit", "Write")

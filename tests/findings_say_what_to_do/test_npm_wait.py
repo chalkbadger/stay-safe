@@ -40,7 +40,7 @@ def check_wait(case, run, expected=True, gaps=0):
                  " ".join(html.unescape(message.get("markdown", message["text"])) for message in messages)]
     for view in views:
         for phrase in ("npm config set min-release-age 7", "npm config get min-release-age",
-                       "npm 11.10.0 or newer", "seven-day wait", "One install can override the wait"):
+                       "npm 11.10.0 or newer", "seven-day wait", "A project's `.npmrc` or one install can override the wait."):
             case.assertEqual(view.count(phrase), 1, phrase)
         case.assertLess(view.index("Approve only needed scripts and packages"), view.index("min-release-age"))
 
