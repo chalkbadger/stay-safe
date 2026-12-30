@@ -56,7 +56,7 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 - Harness: Claude Code
 - What happened: in a test, `.claudeignore` did not stop the agent reading `.env`.
 - Enabling condition: an ignore file treated as access control.
-- Source: [AI Incident Database report 6847](https://incidentdatabase.ai/reports/6847)
+- Sources: [AI Incident Database report 6847](https://incidentdatabase.ai/reports/6847) · [Hands-on test of Claude Code 2.1.70](https://gist.github.com/vseplet/f82928d6bcca631ddfe76744d9137a9e)
 
 ## I10. Sensitive file read with a reported deny configuration
 - Harness: Claude Code
