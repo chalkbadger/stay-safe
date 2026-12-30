@@ -499,3 +499,113 @@ class ProjectEnv(ConfigCase):
                     self.assertIn("couldn't confirm", risk["title"])
                     missed = "~/.claude/settings.json" if reason == "invalid" else ".claude/settings.local.json"
                     self.assertIn("didn't read " + missed, risk["explanation"])
+
+    def rescan(self, settings, advice, expected):
+        rules = re.findall(r"Read\([^)]+\)", advice)
+        self.assertCountEqual(rules, expected)
+        self.assertIn("permissions.deny", advice)
+        settings.setdefault("permissions", {}).setdefault("deny", []).extend(rules)
+        self.expect(self.scan(project=settings), "covered")
+
+    # Why: #1842
+    def test_local_in_each_mode_with_and_without_sandbox(self):
+        self.files(".env.local")
+        for mode in ("default", "manual", "acceptEdits", "plan", "auto", "dontAsk", "bypassPermissions"):
+            for enabled in (True, False):
+                with self.subTest(mode=mode, enabled=enabled):
+                    report = self.scan({"permissions": {"defaultMode": mode}, "sandbox": {"enabled": enabled}})
+                    risk, = findings(report)
+                    self.assertEqual(risk["title"], "Claude can read this project's `.env.local` without asking.")
+                    self.assertIn("1 `.env.local` file", risk["explanation"])
+                    self.assertIn("Read(**/.env.local)", risk["advice"])
+
+    # Why: #1842
+    def test_only_open_names_in_overview_finding_count_and_fix(self):
+        self.files(".env", ".env.local")
+        for settings in ({}, self.rules("**/.env"), self.rules(".env*", "!.env.local")):
+            with self.subTest(settings=settings):
+                both = not settings
+                report = self.scan(project=settings)
+                risk, = findings(report)
+                label = "`.env` files" if both else "`.env.local`"
+                self.assertEqual(risk["title"], f"Claude can read this project's {label} without asking.")
+                self.assertEqual(risk["configured_evidence"], ["2" if both else "1"])
+                entry, = [row for row in report["catalog"] if row["id"] == "project:env"]
+                self.assertEqual(entry["name"], label.replace("`", ""))
+                for output in ("markdown", "plain", "html", "json", "sarif"):
+                    text = render(report, output)
+                    if output == "html":
+                        text = html.unescape(re.sub("<[^>]*>", "", text))
+                    text = " ".join(text.replace("`", "").split())
+                    self.assertIn(risk["title"].replace("`", ""), text)
+                    if output in ("markdown", "plain", "html"):
+                        self.assertIn("Read " + label.replace("`", ""), text)
+                    if not both:
+                        self.assertNotIn("this project's .env without asking", text)
+                        self.assertNotRegex(text, r"Read \.env(?![.\w])")
+                self.rescan(settings, risk["advice"], ["Read(**/.env.local)"] + ([ENV] if both else []))
+
+    # Why: #1842
+    def test_shared_names_alone_and_with_local(self):
+        self.files(".env.example", ".env.sample", ".env.template", ".env.dist", ".envrc")
+        self.expect(self.scan(), "covered")
+        self.files(".env.local")
+        risk, = findings(self.scan())
+        self.assertEqual(risk["configured_evidence"], ["1"])
+        self.rescan({}, risk["advice"], ["Read(**/.env.local)"])
+
+    # Why: #1842
+    def test_private_variants_counted_without_opening_or_disclosure_in_each_format(self):
+        self.files("private-folder/.env.acme-merger", ".env.Example", ".env.production.local")
+        opened = []
+        active = [True]
+
+        def trap(event, args):
+            if active[0] and event == "open" and isinstance(args[0], (bytes, str)):
+                if os.path.basename(os.fsdecode(args[0])).startswith(".env."):
+                    opened.append(event)
+                    raise AssertionError("opened a variant")
+
+        sys.addaudithook(trap)
+        try:
+            report = self.scan()
+            risk, = findings(report)
+            self.assertEqual(risk["configured_evidence"], ["3"])
+            for output in ("markdown", "plain", "html", "json", "sarif"):
+                text = render(report, output)
+                self.assertNotIn("acme-merger", text)
+                self.assertNotIn("private-folder", text)
+                self.assertNotIn(".env.Example", text)
+                text = re.sub("<[^>]*>", "", text).replace("`", "")
+                self.assertIn("2 other .env.* files", text)
+                self.assertIn("subfolder", text)
+                self.assertIn("also blocks .env.example", text)
+                self.assertNotIn(".env.example stays readable", text)
+            self.rescan({}, risk["advice"], ["Read(**/.env.production.local)", "Read(**/.env.*)"])
+            self.assertFalse(opened)
+        finally:
+            active[0] = False
+
+    # Why: #1842
+    def test_variant_asks_and_denies_at_root_and_in_subfolders(self):
+        for name in (".env.local", "src/app/.env.local"):
+            self.files(name)
+            for key in ("ask", "deny"):
+                for pattern in ("./.env.*", ".env*", "**/.env.*", "~/**", name, ".env.local"):
+                    with self.subTest(name=name, key=key, pattern=pattern):
+                        outcome = "open" if pattern == "./.env.*" and name.startswith("src") else "covered"
+                        self.expect(self.scan(ON, self.rules(pattern, key=key)), outcome)
+            (self.project / name).unlink()
+
+    # Why: #1842
+    def test_open_variant_distinguished_from_unconfirmed_coverage(self):
+        self.files(".env.production")
+        settings = self.rules("[.]env.production")
+        self.expect(self.scan(project=settings), "unknown")
+        self.files(".env.local")
+        risk, = findings(self.scan(project=settings))
+        self.assertEqual(risk["title"], "Claude can read this project's `.env.local` without asking.")
+        self.assertIn("couldn't confirm", risk["explanation"])
+        self.assertIn(".env.production", risk["explanation"])
+        self.assertNotIn("Read(**/.env.production)", risk["advice"])
+        self.expect(self.scan(settings, self.rules("**/.env.local")), "unknown")
