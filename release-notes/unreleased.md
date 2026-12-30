@@ -1,6 +1,6 @@
 # Unreleased
 
-- Reports no longer interpret some rarely used settings. When `allowedHttpHookUrls` applies to an HTTP hook in the files scanned together, its finding says that the match wasn't checked. Codex reports no longer flag an unknown `onFailure` on a background hook or `includeWorkspaceRoots`, and no longer name the MCP server with a malformed tool list. A scan whose only gap was one of these can now exit 0.
+- Reports no longer interpret some rarely used settings. When `allowedHttpHookUrls` applies to an HTTP hook in the files scanned together, its finding says that the match wasn't checked. Codex reports no longer mention `includeWorkspaceRoots`, use the general message for an unknown `onFailure` on a background hook, and no longer name the MCP server with a malformed tool list. A scan whose only gap was one of these can now exit 0.
 
 - Reports now match your MCP servers against the chalkbadger data published December 29, which adds test results for Langfuse, Bifrost, Postgres MCP Pro and the Filesystem and GitHub MCP servers.
 

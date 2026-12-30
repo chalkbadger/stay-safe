@@ -397,7 +397,7 @@ def hook_entry(record, label, short, path, plugin, failure_context, grouped_miss
         elif record["if_state"] == "filters":
             text = f"**{label} runs{on} only for tool calls that match its `if` rule.**"
         elif kind == "http":
-            text = f"**{label} sends event data to a web address{on}.**"
+            text = f"**{label} is set to send event data to a web address{on}.**"
         else:
             trigger = " when a session starts" if event == "SessionStart" else on
             text = f"**{label} runs a command{trigger}.**"
@@ -792,7 +792,7 @@ def hook_advice(rule, details, path):
             "Keep a hook if you rely on the automation it provides when this event occurs. "
             "Remove the hook to stop this entry from calling the program. Other hooks can still run the same command.")
     if rule == "network_access":
-        check = (f"*Check:* In {path}, {owner} `url` is the address it sends to. Find out who controls it before you "
+        check = (f"*Check:* In {path}, {owner} `url` is its configured address. Find out who controls it before you "
                  "trust it.")
         if details["allowlist"]:
             what = HTTP_HOOK_ACTION + ", or check that `allowedHttpHookUrls` lists only addresses you trust."

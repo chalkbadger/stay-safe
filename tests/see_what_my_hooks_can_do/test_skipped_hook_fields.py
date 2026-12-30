@@ -142,7 +142,7 @@ class SkippedHookFields(ConfigCase):
                 self.assertIn("matcher group 1, hook 1", report)
                 self.assertIn("configured", report.lower())
                 self.assertIn("server" if kind == "mcp_tool" else "`url`", report)
-                for phrase in ("sends each matching event", "the address it sends to", "They call a tool",
+                for phrase in ("sends each matching event", "its configured address", "They call a tool",
                                "which call a tool", "Claude Code runs it from a project"):
                     self.assertNotIn(phrase.lower(), report.lower())
 

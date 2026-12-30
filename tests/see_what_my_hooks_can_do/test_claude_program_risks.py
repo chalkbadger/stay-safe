@@ -137,7 +137,7 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
         self.assertEqual(destination.removesuffix(" you"), "to that address without asking")
         self.assertIn("*What to do:* Keep the hook if its recipient needs those event details. Remove it to stop this handoff, or set "
                       "`allowedHttpHookUrls` to the addresses you trust.", markdown)
-        self.assertIn("*Check:* In `.claude/settings.json`, this hook's `url` is the address it sends to.", markdown)
+        self.assertIn("*Check:* In `.claude/settings.json`, this hook's `url` is its configured address.", markdown)
         self.assertNotIn("seed", (run.stdout + markdown).lower())
 
     # Why: #163

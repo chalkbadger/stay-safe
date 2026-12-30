@@ -156,6 +156,9 @@ class CodexHookFailureTests(ConfigCase, ReportRuns):
         cases = [(name, hooks(COMMAND + f"\nonFailure = {value}"))
                  for name, value in (("other word", '"deny"'), ("other case", '"Block"'), ("not a string", "true"))]
         cases.append(("beside a hook with block", hooks(COMMAND + '\nonFailure = "deny"', MCP + '\nonFailure = "block"')))
+        cases.append(("background command", hooks(COMMAND + '\nasync = true\nonFailure = "bogus"')))
+        cases.append(("background command beside a hook with block",
+                      hooks(COMMAND + '\nasync = true\nonFailure = "bogus"', MCP + '\nonFailure = "block"')))
         for name, text in cases:
             with self.subTest(name):
                 markdown, report = self.scan(text)

@@ -1024,8 +1024,9 @@ class Reader:
                         synchronous_command = synchronous_command or any(can_stop_call(h) for h in commands)
                         for handler in handlers:
                             if runs_command(handler) or can_stop_call(handler):
-                                background = handler.get("async") is True and runs_command(handler)
-                                policies.add("background" if background else failure_policy(handler))
+                                policy = failure_policy(handler)
+                                background = policy is not None and handler.get("async") is True and runs_command(handler)
+                                policies.add("background" if background else policy)
                 observations = ["contents withheld"]
                 if None in policies:
                     self.gap(UNKNOWN_ON_FAILURE)
