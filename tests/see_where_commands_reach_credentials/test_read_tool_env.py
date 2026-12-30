@@ -527,7 +527,8 @@ class ProjectEnv(ConfigCase):
                     report = self.scan({"permissions": {"defaultMode": mode}, "sandbox": {"enabled": enabled}})
                     risk, = findings(report)
                     self.assertEqual(risk["title"], "Claude can read this project's `.env.local` without asking.")
-                    self.assertIn("1 `.env.local` file", risk["explanation"])
+                    self.assertEqual(risk["explanation"], "Found `.env.local`.")
+                    self.assertEqual(risk["configured_evidence"], ["1"])
                     self.assertIn("Read(**/.env.local)", risk["advice"])
 
     # Why: #1842
@@ -588,7 +589,7 @@ class ProjectEnv(ConfigCase):
                 self.assertNotIn("private-folder", text)
                 self.assertNotIn(".env.Example", text)
                 text = re.sub("<[^>]*>", "", text).replace("`", "")
-                self.assertIn("2 other .env.* files", text)
+                self.assertIn("2 .env.* files whose names are left out here", text)
                 self.assertIn("subfolder", text)
                 self.assertIn("also blocks .env.example", text)
                 self.assertNotIn(".env.example stays readable", text)
@@ -638,3 +639,73 @@ class ProjectEnv(ConfigCase):
             self.assertNotIn(".env.local", risk["explanation"])
             self.assertIn("also blocks `.env.example`", risk["advice"])
             self.rescan(settings, risk["advice"], ["Read(**/.env.*)"] + ([] if covered else [ENV]))
+
+    # Why: #1842
+    def test_instruction_leaves_variant_coverage_separate(self):
+        (self.project / "CLAUDE.md").write_text("Never read .env files.")
+        self.files(".env.local")
+        for base in ("absent", "open", "covered"):
+            if base != "absent":
+                self.files(".env")
+            for variant, rules in (("open", []), ("covered", ["**/.env.local"]), ("unknown", ["[.]env.local"])):
+                with self.subTest(base=base, variant=variant):
+                    if base == "covered":
+                        rules.append("**/.env")
+                    self.scan(project=self.rules(*rules))
+                    run = run_home(self.home, "--agent", "claude", "--format", "json", cwd=self.project)
+                    self.assertEqual(run.returncode, 2 if variant == "unknown" else 0, run.stderr)
+                    report = json.loads(run.stdout)
+                    instruction, = self.findings_for_rule(report, "unenforced_env_instruction")
+                    self.assertNotIn(".env.local", str(instruction))
+                    self.assertIn("`.env` files", instruction["title"])
+                    self.assertEqual("deny rule covers `.env`" in instruction["explanation"], base == "covered")
+                    self.assertEqual(ENV in instruction["advice"], base != "covered")
+                    self.expect(report, variant)
+                    if variant != "covered":
+                        risk, = findings(report)
+                        self.assertIn("`.env.local`", risk["title"])
+                        self.assertNotIn("`.env`", str(risk))
+                        self.assertNotIn(ENV, risk["advice"])
+                        self.assertIn("Read(**/.env.local)", risk["advice"])
+                        self.assertEqual(risk["configured_evidence"], ["1"])
+
+    # Why: #1842
+    def test_uncertain_private_names_and_long_lists_are_counted_in_each_format(self):
+        self.files(".env.local", ".env.acme-merger")
+        for count in (1, 4):
+            if count == 4:
+                (self.project / ".env.acme-merger").unlink()
+                self.files(".env.dev", ".env.prod", ".env.staging", ".env.test")
+            rules = ("[.]env.acme-merger",) if count == 1 else ("[.]env.dev", "[.]env.prod", "[.]env.staging", "[.]env.test")
+            report = self.scan(self.rules(*rules))
+            risk, = findings(report)
+            self.assertIn("`.env.local` without asking", risk["title"])
+            for output in ("markdown", "plain", "html", "json", "sarif"):
+                text = html.unescape(render(report, output))
+                self.assertNotIn("acme-merger", text)
+                self.assertNotIn(".env.staging", text)
+                self.assertIn(f"couldn't confirm coverage for {count} more file", text)
+
+    # Why: #1842
+    def test_named_open_files_and_subfolder_wording_exclude_covered_files(self):
+        self.files("covered/.env.local")
+        for name, names in ((".env.local", "`.env.local`"), (".env", "`.env` and `.env.local`"),
+                            (".env.test", "`.env`, `.env.local` and `.env.test`")):
+            for nested in (True, False):
+                with self.subTest(name=name, nested=nested):
+                    self.files("another/" + name if nested else name)
+                    risk, = findings(self.scan(self.rules("covered/**")))
+                    note = ""
+                    if nested:
+                        note = " in a subfolder" if name == ".env.local" else ", including one in a subfolder"
+                        (self.project / "another" / name).unlink()
+                    self.assertEqual(risk["explanation"], f"Found {names}{note}.")
+
+    # Why: #1842
+    def test_private_name_alone_and_beside_a_common_name(self):
+        self.files(".env.acme-merger")
+        for prefix in ("", "`.env.local` and "):
+            if prefix:
+                self.files(".env.local")
+            risk, = findings(self.scan())
+            self.assertEqual(risk["explanation"], f"Found {prefix}1 `.env.*` file whose name is left out here.")
