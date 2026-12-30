@@ -2489,7 +2489,9 @@ class SettingsReader(Reader):
                 note = "has command patterns (withheld)"
             else:
                 note = "has a broad directory (withheld)"
-            self.add(field.split("."), "setting", [note])
+            broad = field == EXCLUDED_COMMANDS_FIELD and any(
+                item in ("git *", "git:*", "ssh *", "ssh:*") for item in value)
+            self.add(field.split("."), "setting", [note], {"broad_launcher": broad})
 
     def sockets(self, network):
         opened = []

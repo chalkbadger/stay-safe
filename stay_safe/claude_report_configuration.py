@@ -700,6 +700,7 @@ def managed_settings_readers(resolution, readers_by_source, scopes, hosted):
             sandbox = reader.table(raw_sandbox, "sandbox")
             if not isinstance(raw_sandbox, dict):
                 claimed.update(MANAGED_SANDBOX_SWITCHES)
+            reader.sandbox_exception_list(sandbox, claude.EXCLUDED_COMMANDS_FIELD, bool)
             for key in MANAGED_SANDBOX_SWITCHES:
                 if key in sandbox and key not in claimed:
                     claimed.add(key)

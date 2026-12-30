@@ -592,7 +592,12 @@ def configured_sandbox_exceptions(discovered_files, sources_read, entries, gaps,
                      f"{settings} can let sandboxed commands write across your home directory.")
             explanation = ("Claude Code still applies its normal permission rules." if rule == EXCLUDED_COMMANDS else
                            "Sandbox deny rules and protected paths can still limit writes.")
+            broad = any(entries[f"{name}:{key}"]["facts"].get("broad_launcher") for name, key in matches)
+            if broad:
+                explanation += " When excluded, Git or SSH can start other programs outside the sandbox."
+                advice = f"Remove broad Git or SSH patterns from {settings}."
             risks.append({"rule": rule.id, "entry": f"{source}:{field}", "incidents": list(rule.incidents),
+                          "_broad_launcher": broad,
                           "_settings_dependencies": [origin, *(setting_source for setting_source, _ in matches)],
                           "title": title, "explanation": f"{explanation} {WHY[rule.id]}", "advice": advice,
                           "exception_locations": locations})
