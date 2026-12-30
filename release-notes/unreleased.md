@@ -16,6 +16,8 @@
 
 - Claude Code reports now explain shell write limits, broad Git and SSH sandbox exclusions, and the risk of running writable scripts later. They now report managed command exclusions, suggest Windows path spelling and flag unchecked Desktop protections.
 
+- Claude Code reports now group unchecked rules under one manual review step and keep the sandbox version check separate.
+
 - The Codex report opening now counts and names the project files Stay Safe checked for MCP declarations, even when you have no user config.
 
 - Codex setup now lists project MCP declarations by folder through the Git root, explains when trust matters and flags unread project files.

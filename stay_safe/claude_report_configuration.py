@@ -254,8 +254,7 @@ GAPS = {
         "**Not checked: other `sandbox` settings.**",
         "Review the `sandbox` block yourself."),
     EXCLUDED_COMMAND_MATCHES: (
-        "**Not checked: command matching for `sandbox.excludedCommands`.** stay-safe found configured patterns. "
-        "Which commands match these patterns remains unchecked.",
+        "**Not checked:** Which commands match these patterns in `sandbox.excludedCommands`?",
         "Review the patterns in `sandbox.excludedCommands` in your settings file."),
     SANDBOX_FILESYSTEM_OBJECT: (
         "**Not checked: `sandbox.filesystem`.** It needs a JSON object.",
@@ -341,7 +340,6 @@ GAPS = {
         "may not have been inspected.",
         "Check that `.claude/settings.json` is readable, or pass it with `--agent claude --config`."),
 }
-UNKNOWN = ("**Not checked:** {}", "Review this part of your setup yourself.")
 MCP_SERVER_STEPS = {
     "object": "Open `.mcp.json` and check this server's entry yourself.",
     "type": "Set its `type` to `stdio`, `http`, `sse` or `ws`, or check the entry yourself.",
@@ -869,16 +867,16 @@ ALL_HTTP_BLOCKED, SOME_HTTP_BLOCKED = (template.partition("{}")[0] for template 
                                      (claude.UNREAD_HTTP_LIST, claude.PARTIAL_HTTP_LIST))
 
 
-def gap(text, files, entries, gaps, mode_edits=None, *, first_unread=None, share_encoding_advice=False, load_notes=None):
+def gap_parts(text, files, entries, gaps, mode_edits=None, *, first_unread=None, share_encoding_advice=False, load_notes=None):
     if text == MANAGED_BACKGROUND_BYPASS_GAP:
-        return f"**Not checked:** {text}"
+        return f"**Not checked:** {text}", "", ""
     if text.startswith(PROJECT_UNREAD_PREFIX):
-        return f"**Not checked: {text}**"
+        return f"**Not checked: {text}**", "", ""
     if text.startswith(chalkbadger_data.GAP_PREFIX):
-        return f"**Not checked:** {chalkbadger_data.markdown_text(text)}"
+        return f"**Not checked:** {chalkbadger_data.markdown_text(text)}", "", ""
     source, separator, message = text.partition(": ")
     if separator and source.startswith(claude.MANAGED_POLICY_SOURCE):
-        return f"**Not checked: `{files.get(source, source)}`.** {message}"
+        return f"**Not checked: `{files.get(source, source)}`.** {message}", "", ""
     if not (separator and (source.startswith(("settings-", "plugin-", USER_MCP_SOURCE, LOCAL_MCP_SOURCE, GLOBAL_CONFIG_SOURCE, TRUST_SOURCE)) or from_mcp_file(source))):
         source, message = None, text
     plugin = source is not None and source.startswith("plugin-")
@@ -1031,17 +1029,19 @@ def gap(text, files, entries, gaps, mode_edits=None, *, first_unread=None, share
         lead_step = tuple(text.replace("`.mcp.json`", f"`{label}`") for text in lead_step)
     if plugin and message.startswith(PLUGIN_OWN_GAPS):
         source = None
-    lead, step = lead_step or (UNKNOWN[0].format(message), UNKNOWN[1])
+    if not lead_step and claude.AUTO_APPROVAL_CHANGE in message:
+        lead_step = f"**Not checked:** {message}", ""
+    lead, step = lead_step or (f"**Not checked:** {message}", None)
     if claude.plugin_mcp_reference_number(source):
         footer = f"\n\n*{files[source]}*"
     else:
         footer = f"\n\n*File `{files.get(source, source)}`*" if source else ""
-    return f"{lead}\n\n*What to do:* {step}{footer}"
+    return lead, step, footer
 
 
 def gap_blocks(gaps, files, entries, notes, *, mode_edits=None, first_unread=None, load_notes=None):
     share_encoding_advice = sum(text.endswith(UTF16_INSTRUCTION_ADVICE) for text in gaps) > 1
-    blocks, encoding_blocks = [], []
+    blocks, encoding_blocks, manual = [], [], []
     rule_lists = {}
     for text in gaps:
         match = RULE_GAP.fullmatch(text)
@@ -1056,12 +1056,23 @@ def gap_blocks(gaps, files, entries, notes, *, mode_edits=None, first_unread=Non
                 groups.append((reason, []))
             groups[-1][1].append(number)
         else:
-            block = gap(text, files, entries, gaps, mode_edits, first_unread=first_unread,
-                        share_encoding_advice=share_encoding_advice, load_notes=load_notes)
+            lead, step, footer = gap_parts(text, files, entries, gaps, mode_edits, first_unread=first_unread,
+                                           share_encoding_advice=share_encoding_advice, load_notes=load_notes)
             if text in notes:
-                block += f"\n\n**{notes[text]}**"
+                footer += f"\n\n**{notes[text]}**"
+            if step is None:
+                manual.append((len(blocks), lead, footer))
+                continue
+            block = lead + (f"\n\n*What to do:* {step}" if step else "") + footer
             target = encoding_blocks if share_encoding_advice and text.endswith(UTF16_INSTRUCTION_ADVICE) else blocks
             target.append(block)
+    if len(manual) == 1:
+        index, lead, footer = manual[0]
+        blocks.insert(index, f"{lead}\n\n*What to do:* Review this part of your setup yourself.{footer}")
+    elif manual:
+        items = [lead + footer for _, lead, footer in manual]
+        items.append("*What to do:* Review these parts of your setup yourself.")
+        blocks.insert(manual[0][0], "\n\n".join(items))
     if encoding_blocks:
         repair = UTF16_INSTRUCTION_ADVICE.replace("this file", "these files")
         blocks.insert(0, "\n\n".join([repair, *encoding_blocks]))
