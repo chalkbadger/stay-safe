@@ -66,9 +66,12 @@ APPROVAL_CONDITION = (
     rf"(?:unless|until)\s+(?:{APPROVAL_SUBJECT}\s+(?:confirms?|approves?|says? yes)|"
     rf"you\s+(?:get|have|receive)\s+{APPROVAL_WORDS}))\b"
 )
+PUSH_CHECK = r"(?:(?:all|the|all the)\s+)?(?:tests?|checks?|lint|CI)"
 PUSH_PREREQUISITE = re.compile(
     rf"^(?:\s+(?!(?:and|or|but|without|unless|until)\b)[\w./-]+)*\s+"
-    rf"(?!{APPROVAL_CONDITION})(?:without|unless|until)\b", re.I)
+    rf"(?:without\s+(?:testing|(?:running|passing)\s+{PUSH_CHECK})|"
+    rf"(?:unless|until)\s+{PUSH_CHECK}\s+(?:pass(?:es)?|(?:is|are) green|(?:has|have) passed))"
+    rf"(?:\s+first)?$", re.I)
 NOT_AFTER_NEGATION = re.compile(rf"\b{NEGATION}\W*$", re.I)
 ANY_ACTION = r"(?:(?:running|doing|changing|run|do|change)\s+anything|acting|proceeding|act|proceed)\b"
 BETWEEN = r"(?:ever|run|use|commit|or|and|git)"
