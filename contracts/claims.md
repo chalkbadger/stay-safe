@@ -696,7 +696,7 @@ Tests: [test_claude_startup_config.py](../tests/see_every_connection_and_setting
 - I see the startup settings recorded in my global config, with warnings for the ones set to true. <!-- test_claude_startup_config.py::test_global_startup_values_are_listed_and_only_true_warns -->
 - I turn on Chrome and IDE in user and project settings, and those files give me no startup warnings. <!-- test_claude_startup_config.py::test_chrome_and_ide_are_global_only -->
 - I see the older Remote Control warning only when scanned settings leave the fallback applicable, alongside the other connections. <!-- test_claude_startup_config.py::test_remote_control_fallback_respects_scanned_settings_and_keeps_other_findings -->
-- I see each file’s disable switch and lose the older startup warning when either file requests disabling Remote Control. <!-- test_claude_startup_config.py::test_disable_remote_control_is_listed_per_file_and_true_supersedes_the_fallback -->
+- I see the disable switch in each file and lose the older startup warning when either file requests disabling Remote Control. <!-- test_claude_startup_config.py::test_disable_remote_control_is_listed_per_file_and_true_supersedes_the_fallback -->
 - I select two snapshots and see their separate Remote Control choices. <!-- test_claude_startup_config.py::test_selected_files_show_independent_remote_control_values -->
 - I see the managed file that supplied a Remote Control choice in place of the older fallback. <!-- test_claude_startup_config.py::test_managed_remote_control_values_keep_the_policy_source -->
 - I select a settings file and the scan leaves global startup settings out of that snapshot. <!-- test_claude_startup_config.py::test_selected_settings_do_not_load_global_startup_values -->
