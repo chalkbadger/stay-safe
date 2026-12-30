@@ -24,17 +24,25 @@ class LaunchGatewayTests(DirectLaunchCase):
                 with self.subTest(agent=agent, tool=tool):
                     package.write_text(json.dumps({"scripts": dict(enumerate(excluded))}), encoding="utf-8")
                     make.write_text("test:\n\t" + setting + "=$(HOST) " + executable + "\n", encoding="utf-8")
-                    risks = json.loads(self.scan_project(agent, "json"))["risks"]
+                    before = json.loads(self.scan_project(agent, "json"))
+                    risks = before["risks"]
                     self.assertFalse(any(r["rule"] == "model_gateway" for r in risks))
                     self.assertTrue(any(r["rule"] == RULE and flag in r["advice"] for r in risks))
-                    launch = f"true && X=y {setting}='https://hidden.invalid/private-route' {executable} {SOURCE_MARKER}"
+                    value = "https://hidden.invalid/private-route"
+                    if agent == "claude":
+                        value = f"'{value}'"
+                    launch = f"true && X=y {setting}={value} {executable} {SOURCE_MARKER}"
                     package.write_text(json.dumps({"scripts": {"test": launch}}), encoding="utf-8")
                     make.write_text(f'test:\n\t@{setting}="hidden.invalid" {executable} {flag}\n', encoding="utf-8")
                     data = self.scan_project(agent, "json")
-                    risks = json.loads(data)["risks"]
+                    after = json.loads(data)
+                    self.assertEqual(before["inspection_gaps"], after["inspection_gaps"])
+                    risks = after["risks"]
                     gateways = [r for r in risks if r["rule"] == "model_gateway"]
                     self.assertEqual(len(gateways), 2)
                     self.assertTrue(any(r["rule"] == RULE and flag in r["advice"] for r in risks))
+                    for location in ("Script 1 in `package.json`", "Line 2 of `Makefile`"):
+                        self.assertTrue(any(location in r["explanation"] for r in gateways))
                     for risk in gateways:
                         self.assertIn(setting, risk["explanation"])
                         self.assertIn(f"commands {tool} runs", risk["explanation"])
@@ -45,5 +53,6 @@ class LaunchGatewayTests(DirectLaunchCase):
                             self.assertIn(expected, text)
                         if executable == "codex":
                             self.assertIn("fallback", text)
+                        self.assertNotIn("Settings file `project-", text)
                         for private in ("hidden.invalid", "private-route", SOURCE_MARKER):
                             self.assertNotIn(private, text)

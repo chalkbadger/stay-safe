@@ -179,6 +179,8 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
         return (title, f"**{risk['_subject']} in {path}.** {lead}",
                 "A reported incident involved commands forwarded beyond a sandbox.", f"*What to do:* {risk['advice']}")
     if rule == MODEL_GATEWAY.id:
+        if "_launch_location" in risk:
+            return title, lead, FINDINGS[rule]["how"], f"*What to do:* {risk['advice']}"
         return title, lead, FINDINGS[rule]["how"], f"*What to do:* {risk['advice']}\n\n*Change it:* Edit `env` in {path}."
     if rule == ALLOWED_DOMAINS.id:
         return title, f"Configured in {path}. {lead}", FINDINGS[rule]["how"], f"*What to do:* {risk['advice']}"

@@ -445,6 +445,11 @@ the configured sandbox and leaves web search, MCP servers, apps and runtime over
 | --- | --- | --- |
 | Project `AGENTS.md` and `AGENTS.override.md` in the [project instruction search][project-instructions] | [Instructions to run a program while skipping review](../docs/rules.md#unreviewed_program_instruction) | [`danger-full-access` removes sandbox restrictions][unrestricted-policy]. [`--dangerously-bypass-approvals-and-sandbox` selects full access and turns off approval requests][cli-sandbox-bypass]. [A matching execution rule can require a prompt][rule-prompts]. |
 
+## Project launch addresses
+
+[`OPENAI_BASE_URL` is a fallback for the built-in OpenAI provider](https://github.com/openai/codex/pull/12031).
+The [model gateway check](../contracts/claims.md#model-gateways) reports the assignment without resolving the active provider.
+
 ## Codex projects marked untrusted
 
 - A file can mark a project `trust_level = "untrusted"` under `[projects."<path>"]`. A source-level report on codex-cli 0.167.0, [openai/codex#68473](https://github.com/openai/codex/issues/68473), says Codex then skips the project's `config.toml` and `AGENTS.md` but still loads its `.codex/skills` and `.agents/skills` into the developer instructions (reported, not verified).
