@@ -356,10 +356,12 @@ The report's "can't see" section summarizes these limits. In full
 
 ### Claude Code discovery and selected files
 
-- With the Bash sandbox enabled, stay-safe checks for a `Read` ask or deny covering project `.env` files.
-  It combines applicable user, project and managed rules in discovery and checks selected files separately.
-  An existing warning about an unenforced `.env` instruction takes precedence. This check doesn't look for
-  `.env` files or determine where Claude starts.
+- Claude Code discovery treats the starting folder as Claude's working folder and checks each `.env`
+  name against applicable user, project and managed `Read` asks and denies, even with the sandbox off.
+  It matches paths as written, without resolving links. A link named `.env` counts. A directory doesn't.
+  Unsupported patterns such as character classes or escapes can leave coverage unconfirmed.
+  With no file found or with separately selected settings, the general check requires the Bash sandbox.
+  A warning about an unenforced `.env` instruction takes precedence.
 - Discovery reads the user settings file, the top-level `mcpServers`, `claudeInChromeDefaultEnabled`,
   `autoConnectIde` and older `remoteControlAtStartup` in your `.claude.json` and this project's
   `mcpServers`, `enabledMcpServers` and `disabledMcpServers` there, and

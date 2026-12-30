@@ -227,9 +227,12 @@ class ProjectEnv(ConfigCase):
     # Why: #1832
     def test_documented_directory_depth_anchors_and_literal_names(self):
         self.files("vendor/pkg/src/.env")
+        absolute = self.project.as_posix()
+        if self.project.drive:
+            absolute = "/" + self.project.drive[0].lower() + absolute[2:]
         for key in ("ask", "deny"):
             for pattern in ("src/**", "**/src/**", "vendor/**/src/.env", "/vendor/**", "~/work/*/**",
-                            "/" + self.project.as_posix() + "/**"):
+                            "/" + absolute + "/**"):
                 with self.subTest(pattern=pattern):
                     self.assertFalse(findings(self.scan(project=self.rules(pattern, key=key))))
             for pattern in ("/src/**", "pkg/src/**", "./src/**", "vendor/*/.env", "SRC/**"):
@@ -239,8 +242,10 @@ class ProjectEnv(ConfigCase):
         self.assertFalse(findings(self.scan(self.rules("src/**", "./Finance (2024)/**", "a*/**"))))
         self.assertTrue(findings(self.scan(self.rules("src/**", "./Finance (2024)/**", "ab/**"))))
         outside = self.root / "outside"
+        os.chdir(self.root)
         self.project.rename(outside)
         self.project = outside
+        os.chdir(outside)
         self.assertIn("without asking", findings(self.scan(self.rules("~/**")))[0]["title"])
 
     # Why: #1832
@@ -262,7 +267,9 @@ class ProjectEnv(ConfigCase):
     def test_managed_rules_and_uncertain_patterns(self):
         self.files(".env")
         lock = {"allowManagedPermissionRulesOnly": True}
-        self.assertFalse(findings(self.scan(managed={**lock, **self.rules("*.env")})))
+        managed = self.scan(managed={**lock, **self.rules("*.env")})
+        self.assertFalse(findings(managed))
+        self.assertNotIn("Rule 1 in permissions.deny", str(managed["inspection_gaps"]))
         risk, = findings(self.scan(self.rules("*.env"), managed=lock))
         self.assertIn("administrator", risk["advice"])
         for patterns in (("[.]env",), ("\\.env",), (" .env",), (".env ",), (".env", "![.]env")):
@@ -278,6 +285,7 @@ class ProjectEnv(ConfigCase):
         self.assertFalse(findings(self.scan()))
         for pattern in ("~/**", "~/work/**", "*.env", "**", ".env*"):
             self.assertFalse(findings(self.scan(ON, self.rules(pattern))))
+        self.assertFalse(findings(self.scan(ON, self.rules("*.env", "!sample.env"))))
         for pattern in ("~/other/**", "./.env"):
             risk, = findings(self.scan(ON, self.rules(pattern)))
             self.assertEqual(risk["title"], "Claude's Read tool can open `.env` without asking.")
@@ -326,6 +334,7 @@ class ProjectEnv(ConfigCase):
                 self.assertNotIn("private-marker", text)
                 self.assertIn("subfolder", text)
             self.assertFalse(opened)
+            self.assertFalse(findings(self.scan(self.rules("./.env", "private-marker/**", "another/**"))))
         finally:
             active[0] = False
 

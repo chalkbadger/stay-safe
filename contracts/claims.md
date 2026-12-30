@@ -1196,14 +1196,19 @@ Tests: [test_approvals.py](../tests/see_where_commands_reach_credentials/test_ap
 - Replacing the value with a variable clears the warning and keeps the approval listed. <!-- test_approvals.py::test_each_literal_warns_and_its_variable_reference_leaves_the_approval_visible, test_approvals.py::test_similar_commands_without_a_stored_credential_keep_only_their_approval -->
 - A normal scan leaves the project's local settings file unread. Selecting it checks its approvals. <!-- test_approvals.py::test_discovery_warns_for_files_read_and_selecting_the_local_file_checks_its_approvals -->
 
-### Claude Code's Read tool with Bash sandboxed
+### Claude Code's Read tool and project `.env` files
 Tests: [test_read_tool_env.py](../tests/see_where_commands_reach_credentials/test_read_tool_env.py)
 
-- With the Bash sandbox on, I see a warning that Claude's Read tool can open project `.env` files without asking. With it off, the warning stays out. <!-- test_read_tool_env.py::test_bash_blocks_leave_read_open_in_each_format, test_read_tool_env.py::test_project_sandbox_switch_overrides_user_in_both_directions -->
+- With no `.env` found in a normal scan or with selected settings, I see the general Read warning for unprotected `.env` files when the Bash sandbox is on. <!-- test_read_tool_env.py::test_bash_blocks_leave_read_open_in_each_format, test_read_tool_env.py::test_project_sandbox_switch_overrides_user_in_both_directions, test_read_tool_env.py::test_no_file_keeps_general_sandbox_warning_unless_rules_cover_the_project -->
 - I see which Read denies to add for a session started in my home folder. <!-- test_read_tool_env.py::test_only_missing_home_denies_are_suggested -->
-- A Read ask or deny that covers project `.env` files clears my warning unless a later exception reopens them. <!-- test_read_tool_env.py::test_covering_asks_or_denies_clear_only_their_selected_file, test_read_tool_env.py::test_applicable_rules_across_files_and_managed_only_fix, test_read_tool_env.py::test_later_exception_reopens_env_until_a_covering_rule_follows -->
-- When stay-safe can't match a Read ask or deny mentioning `.env` or a broad rule such as `Read(~/**)`, I see that it couldn't confirm coverage. <!-- test_read_tool_env.py::test_unrecognized_env_rules_qualify_only_their_snapshot -->
+- A Read ask or deny that covers project `.env` files clears my warning unless a later exception reopens them. <!-- test_read_tool_env.py::test_covering_asks_or_denies_clear_only_their_selected_file, test_read_tool_env.py::test_applicable_rules_across_files_and_managed_only_fix, test_read_tool_env.py::test_later_exception_reopens_env_until_a_covering_rule_follows, test_read_tool_env.py::test_exceptions_respect_order_list_source_anchor_and_blocked_parent, test_read_tool_env.py::test_documented_directory_depth_anchors_and_literal_names -->
+- When I select settings and stay-safe can't match a Read ask or deny mentioning `.env` or a broad rule such as `Read(~/**)`, I see that it couldn't confirm coverage. <!-- test_read_tool_env.py::test_unrecognized_env_rules_qualify_only_their_snapshot -->
 - When stay-safe can't read project settings, I see which file it missed in a single `.env` warning. <!-- test_read_tool_env.py::test_unread_settings_qualify_the_finding_and_instructions_take_priority -->
+- In a normal scan, I see a warning for an uncovered project `.env` even with the Bash sandbox off. <!-- test_read_tool_env.py::test_uncovered_file_in_each_mode_with_and_without_sandbox -->
+- When my Read rule covers the root and nested `.env` files, I see neither a Read warning nor an unchecked rule for it. <!-- test_read_tool_env.py::test_root_and_nested_rules_and_checked_positions -->
+- When a pattern or unread local settings could change the result, I see why stay-safe couldn't confirm coverage. <!-- test_read_tool_env.py::test_managed_rules_and_uncertain_patterns, test_read_tool_env.py::test_local_unread_and_instruction_priority -->
+- When a normal scan warns about uncovered files, I see the `.env` count without the scan opening them, following linked folders or showing subfolder names. <!-- test_read_tool_env.py::test_names_only_no_link_traversal_or_disclosure_in_each_format -->
+- When the search stops at its limit or misses a folder, I see the reason in the warning or under Not checked. <!-- test_read_tool_env.py::test_partial_search_explained_once_with_or_without_finding -->
 
 ### Claude Code commands that can read or change files outside the sandbox
 Tests: [test_claude_unsandboxed_reads.py](../tests/see_where_commands_reach_credentials/test_claude_unsandboxed_reads.py)

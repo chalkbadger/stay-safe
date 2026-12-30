@@ -69,7 +69,7 @@ The [Balistid credential-read incident](../incidents/credentials-59c7a2.md) reco
 
 ## read_tool_env
 
-- Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `Read` in the working folder and `sandbox.enabled`
+- Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `Read` in the working folder and `sandbox.enabled`. A normal scan checks project `.env` names against Read asks and denies even with the sandbox off. With no file found, the general warning requires the sandbox to be on.
 - Incidents: [I9](../incidents.md#i9-env-read-despite-an-ignore-file)
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+read_tool_env+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+read_tool_env)

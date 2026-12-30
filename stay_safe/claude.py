@@ -1451,6 +1451,7 @@ AUTO_APPROVAL_UNSET = f"{AUTO_APPROVAL_CHANGE} Check your Claude Code version to
 
 PROJECT_ENV = ("**/.env", "./**/.env")
 ENV_READ = "Read(**/.env)"
+ENV_ENTRY_LIMIT = 50000
 ENV_READ_DENIES = (None, ".env", "**/.env", "./**/.env", "//**/.env")
 HOME_READS = ("~/.ssh/**", "~/.aws/**")
 
