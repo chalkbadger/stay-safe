@@ -70,7 +70,7 @@ class SandboxOverviewTests(OverviewCase):
                 environment = {"HOME": str(home.parent), "CODEX_HOME": str(home)}
                 with patch.dict(os.environ, environment, clear=True), redirect_stdout(io.StringIO()) as out, \
                         redirect_stderr(io.StringIO()):
-                    main(["--agent", "codex"])
+                    main(["--full", "--agent", "codex"])
                 opening = summary(out.getvalue())
                 self.assertIn("Permitted commands can run without asking.", opening)
                 self.assertEqual(read_only in opening, shown, opening)

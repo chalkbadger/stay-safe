@@ -43,7 +43,7 @@ notice. A matching public warning appears first. The notice gives the
 publication date when the scan used the data and flags incomplete checks.
 
 Find `check (stay-safe)` under `/skills` → **List skills**. Select the skill
-to insert `$stay-safe:check`, then send it to get the full report command. Run
+to insert `$stay-safe:check`, then send it to get the short and full report commands. Run
 the command in a separate local terminal.
 
 ## Check an edit outside the project

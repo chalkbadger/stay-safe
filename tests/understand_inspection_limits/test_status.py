@@ -219,7 +219,7 @@ class StatusTests(ConfigCase):
                         args.extend(["--format", fmt])
                     with self.subTest(format=fmt), patch("stay_safe.cli.discover_runs", return_value=[(report, {})]), \
                             patch("sys.stdout", io.StringIO()) as output, patch("sys.stderr", io.StringIO()) as errors:
-                        status = main(args)
+                        status = main(args if fmt else ["--full", *args])
                         self.assertEqual((status, errors.getvalue()), (expected, ""))
                         if fmt is None:
                             text = output.getvalue()

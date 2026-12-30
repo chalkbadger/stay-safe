@@ -65,11 +65,15 @@ class PackageTests(unittest.TestCase):
             (binaries / "python3").symlink_to(sys.executable)
             env = {"HOME": str(home), "PATH": f"{binaries}:/usr/bin:/bin", "TMPDIR": tmp,
                    "PIP_NO_INDEX": "1", "PIP_DISABLE_PIP_VERSION_CHECK": "1"}
-            result = subprocess.run(["/bin/sh", "-c", script], cwd=project, env=env,
+            result = subprocess.run(["/bin/sh", "-c", script.rstrip() + " --full"], cwd=project, env=env,
                                     capture_output=True, text=True, timeout=hang_guard(300))
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn("hook 1 of matcher group 1 under `hooks.SessionStart`", result.stdout)
             self.assertTrue((home / ".stay-safe/bin/stay-safe").is_file())
+            short = run(str(home / ".stay-safe/bin/stay-safe"), cwd=project, env=env)
+            self.assertEqual(short.returncode, result.returncode)
+            self.assertIn("See it all: stay-safe --full", short.stdout)
+            self.assertIn("hooks.SessionStart", short.stdout)
 
     # Why: #518
     def test_usage_guide_full_path_command_runs_the_user_install_not_project_code(self):
@@ -93,7 +97,7 @@ class PackageTests(unittest.TestCase):
             (project / "stay_safe/__init__.py").write_text("")
             for planted in ("stay_safe/__main__.py", "site.py"):
                 (project / planted).write_text('print("project code ran")\n')
-            result = run("/bin/sh", "-c", blocks[0], cwd=project, env=env)
+            result = run("/bin/sh", "-c", blocks[0].rstrip() + " --full", cwd=project, env=env)
             self.assertIn(result.returncode, (0, 2), result.stdout + result.stderr)
             self.assertIn("hook 1 of matcher group 1 under `hooks.SessionStart`", result.stdout)
             self.assertNotIn("project code ran", result.stdout + result.stderr)
@@ -143,8 +147,8 @@ class PackageTests(unittest.TestCase):
             target.write_text('untouched')
             saved = work / 'stay-safe-report.html'
             saved.symlink_to(target)
-            plain = run(sys.executable, *args, cwd=work, env=env)
-            clone_plain = run(sys.executable, *args, cwd=source)
+            plain = run(sys.executable, *args, '--full', cwd=work, env=env)
+            clone_plain = run(sys.executable, *args, '--full', cwd=source)
             self.assertEqual(plain.stdout, clone_plain.stdout)
             self.assertEqual(plain.returncode, clone_plain.returncode)
             missing_args = ('-S', '-m', 'stay_safe', '--config', str(work / 'missing-private.toml'))

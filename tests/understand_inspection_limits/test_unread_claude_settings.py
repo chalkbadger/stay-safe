@@ -112,7 +112,7 @@ with patch.object(sys.stdout, "isatty", return_value=True):
                 agent_home(self.root, claude='{"permissions":{"defaultMode":"default"}}')
             if case == "combined":
                 agent_home(self.root, codex="")
-            for args in ((), ("--format", "markdown"), ("--save",)):
+            for args in (("--full",), ("--format", "markdown"), ("--save",)):
                 with self.subTest(case=case, args=args):
                     run = subprocess.run([sys.executable, "-B", "-c", script, *args], cwd=project,
                                          env={"HOME": str(home), "PYTHONPATH": fixture_pythonpath(scanner)},
@@ -151,7 +151,7 @@ with patch.object(sys.stdout, "isatty", return_value=True):
             env["SystemRoot"] = os.environ["SystemRoot"]
             shell = [shutil.which("powershell"), "-NoProfile", "-Command"]
         (project / "stay_safe.py").write_text("raise AssertionError('project import')", encoding="utf-8")
-        installed = subprocess.run([str(python), "-I", "-B", "-m", "stay_safe"], cwd=project, env=env,
+        installed = subprocess.run([str(python), "-I", "-B", "-m", "stay_safe", "--full"], cwd=project, env=env,
                                    capture_output=True, text=True, timeout=hang_guard())
         self.assertEqual(installed.returncode, 2, installed.stderr)
         for kind, output in (("checkout", source), ("installed", installed.stdout)):
@@ -164,7 +164,7 @@ with patch.object(sys.stdout, "isatty", return_value=True):
                     self.assertIn(" -m stay_safe ", command)
                     if os.name != "nt":
                         self.assertIn('"$HOME"/', command)
-                result = subprocess.run([*shell, command], cwd=project, env=env,
+                result = subprocess.run([*shell, command + " --full"], cwd=project, env=env,
                                         capture_output=True, text=True, timeout=hang_guard())
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertIn("`Bash(curl:*)`", result.stdout)

@@ -55,7 +55,7 @@ class RiskOutputTests(ConfigCase):
             encoding="utf-8")
         path = self.config('approval_policy="never"\nsandbox_mode="read-only"\nshell_environment_policy={inherit="none"}')
         before = path.read_bytes()
-        run = subprocess.run([sys.executable, "-B", "-m", "stay_safe", "--config", str(path)],
+        run = subprocess.run([sys.executable, "-B", "-m", "stay_safe", "--full", "--config", str(path)],
                              cwd=checkout, text=True, capture_output=True, timeout=hang_guard())
         self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
         self.assertEqual(run.stdout.splitlines()[2], "2 findings, 1 thing not checked.")

@@ -1,6 +1,12 @@
 # Reading the report
 
-The default terminal view uses plain text.
+The default view lists up to three things your settings could allow and counts
+the remaining findings, including those that need more explanation. It counts
+individual findings before the full report groups related approvals. A zero
+count does not establish safety. Check **Not checked** for gaps.
+
+Use `--full` for the detailed report described below, in plain text in a
+terminal or Markdown when redirected.
 Use `--format markdown` for Markdown or `--save` for a formatted HTML page.
 See the [Codex report](example-report.md) or the [Claude Code report](example-claude-report.md)
 generated from [synthetic settings](../tests/runs_without_a_coding_agent/settings.json).

@@ -17,7 +17,7 @@ class ShortReport(ConfigCase):
     def scan(self, *args):
         return subprocess.run([sys.executable, "-B", "-m", "stay_safe", *args], cwd=self.project,
                               env={"HOME": str(self.home), "USERPROFILE": str(self.home),
-                                   "PYTHONPATH": fixture_pythonpath()},
+                                   "STAY_SAFE_TEST_NO_NETWORK": "1", "PYTHONPATH": fixture_pythonpath()},
                               capture_output=True, text=True, timeout=hang_guard())
 
     # Why: #1507

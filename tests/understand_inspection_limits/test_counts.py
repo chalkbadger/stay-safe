@@ -113,7 +113,7 @@ class TopLevelCountTests(ConfigCase, ReportRuns):
             for fmt in ("json", "markdown", "plain"):
                 with self.subTest(data=data, fmt=fmt):
                     out, err = io.StringIO(), io.StringIO()
-                    args = ["--config", str(path)]
+                    args = ["--config", str(path)] if fmt != "plain" else ["--full", "--config", str(path)]
                     if fmt != "plain":
                         args.extend(["--format", fmt])
                     with patch("sys.stdout", out), patch("sys.stderr", err), \
@@ -151,7 +151,7 @@ class TopLevelCountTests(ConfigCase, ReportRuns):
                     out = io.StringIO()
                     with patch.dict(os.environ, env, clear=True), patch("sys.stdout", out), \
                             patch("sys.stderr", io.StringIO()), patch.object(out, "isatty", return_value=fmt == "plain"):
-                        self.assertEqual(main([] if fmt == "plain" else ["--format", fmt]), status)
+                        self.assertEqual(main(["--full"] if fmt == "plain" else ["--format", fmt]), status)
                     if fmt == "json":
                         report = json.loads(out.getvalue())
                         settings = {"config-1": {"interpreted": 3, "not_checked": 0, "not_recognized": 0}}
@@ -194,7 +194,7 @@ class TopLevelCountTests(ConfigCase, ReportRuns):
                 out = io.StringIO()
                 with patch("sys.stdout", out), patch("sys.stderr", io.StringIO()), \
                         patch.object(out, "isatty", return_value=fmt == "plain"):
-                    self.assertEqual(main([*args, *([] if fmt == "plain" else ["--format", fmt])]), 2)
+                    self.assertEqual(main([*args, *(["--full"] if fmt == "plain" else ["--format", fmt])]), 2)
                 output = out.getvalue()
                 if fmt == "json":
                     report = json.loads(output)

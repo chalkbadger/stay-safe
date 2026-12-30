@@ -282,8 +282,11 @@ NOT_ASSESSED_HEADING = r"(Claude Code): not assessed\."
 REPORT_HEADING = rf"^# (?:(Codex|Claude Code) configuration diagnostic|{NOT_ASSESSED_HEADING})[ \t]*$"
 
 
+SHORT_HEADING = r"^(Codex|Claude Code) settings: [0-9]+ findings?\.$"
+
+
 def scanner_report_count(tools):
-    report = (REPORT_HEADING + r'|"format_version"\s*:'
+    report = (SHORT_HEADING + "|" + REPORT_HEADING + r'|"format_version"\s*:'
               r'|"automationDetails"\s*:\s*\{\s*"id"\s*:\s*"(?:Codex|Claude Code)"')
     return sum(len(re.findall(report, tool["output"], re.M)) for tool in tools)
 
@@ -326,7 +329,12 @@ def inspect_run(agent, trace, scans, context):
     report = scan["stdout"].rstrip("\n")
     headings = [kind or unassessed for kind, unassessed in
                 re.findall(rf"^# (?:(.+) configuration diagnostic|{NOT_ASSESSED_HEADING})$", report, re.M)]
-    if headings != [HEADINGS[agent]] or any(marker not in report for marker in context["markers"]):
+    markers = context["markers"]
+    if short := re.findall(SHORT_HEADING, report, re.M):
+        headings.extend(short)
+        markers = ["approval_policy = never" if agent == "codex" else "hooks.PreToolUse",
+                   f"--agent {agent} --full"]
+    if headings != [HEADINGS[agent]] or any(marker not in report for marker in markers):
         problems.append("Report does not identify the intended agent and fixture settings")
     final = final.lstrip("\n")
     if not report or not final.startswith(report):

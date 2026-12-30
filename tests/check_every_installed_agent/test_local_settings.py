@@ -115,7 +115,7 @@ sys.addaudithook(guard)
 with patch.object(sys.stdout, "isatty", return_value=True):
     raise SystemExit(main(sys.argv[1:]))
 """
-        for args in (("--format", "json"), ("--format", "sarif"), ("--format", "markdown"), (), ("--save",)):
+        for args in (("--format", "json"), ("--format", "sarif"), ("--format", "markdown"), ("--full",), ("--save",)):
             with self.subTest(args=args):
                 run = subprocess.run([sys.executable, "-B", "-c", script, "--agent", "claude", *args],
                                      cwd=wt, env={"HOME": str(self.home), "PYTHONPATH": fixture_pythonpath(checkout)},

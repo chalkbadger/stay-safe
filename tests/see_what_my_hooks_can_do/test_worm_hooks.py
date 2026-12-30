@@ -137,6 +137,8 @@ class WormHookTests(ConfigCase):
         return home, folder
 
     def scan(self, home, folder, *arguments, env=None):
+        if "--format" not in arguments:
+            arguments = ("--full", *arguments)
         record = self.root / f"record-{len(os.listdir(self.root))}.json"
         run = subprocess.run([sys.executable, "-B", "-c", SCRIPT, str(record), hashlib.sha256(LOADER).hexdigest(),
                               "--agent", "claude", *arguments], cwd=folder,
