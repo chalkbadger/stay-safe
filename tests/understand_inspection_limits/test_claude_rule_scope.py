@@ -57,11 +57,12 @@ class RuleScope(ScopeCase):
                         if "permissions" in project:
                             self.assertIn("For Windows drive paths use a lowercase drive", text)
                         if "sandbox" in project:
-                            self.assertIn("Check your Claude Code version to determine how sandboxed Bash approvals work.",
-                                          text)
-                            self.assertIn("Review the patterns in sandbox.excludedCommands in your settings file.", text)
-                            with self.subTest(exclusions=True):
-                                self.assertNotIn("stay-safe found configured patterns.", text)
+                            self.assertIn("What to do: Check your Claude Code version to determine how sandboxed "
+                                          "Bash approvals work.", text)
+                            source = files["settings-2"] if discovered else "settings-2"
+                            self.assertIn("Not checked: command matching for sandbox.excludedCommands.\n\n"
+                                          "What to do: Review the patterns in sandbox.excludedCommands in your "
+                                          f"settings file.\n\nFile {source}", text)
                         self.assertEqual(text.count("your setup yourself."), int(bool(expected)))
                         if expected:
                             parts = "these parts" if len(expected) > 1 else "this part"

@@ -32,7 +32,7 @@ class ClaudeSandboxGapTests(ConfigCase):
                 self.assertEqual(run.returncode, status, run.stdout + run.stderr)
                 self.assertNotIn("private-deny-read-value", run.stdout + run.stderr)
 
-    # Why: #935
+    # Why: #935, #1791
     def test_configured_exclusions_warn_and_leave_command_matching_unchecked(self):
         sandbox = {"enabled": True, "excludedCommands": ["docker *"],
                    "filesystem": {"allowWrite": ["~", "/private-sandbox-write"]},
@@ -48,11 +48,13 @@ class ClaudeSandboxGapTests(ConfigCase):
                 self.assertEqual([risk["entry"] for risk in report["risks"]
                                   if risk["rule"] == "sandbox_excluded_commands"],
                                  ["settings-1:sandbox.excludedCommands"] if commands else [])
-                self.assertEqual("Which commands match these patterns" in gaps, bool(commands))
+                exclusions = [block for block in gaps.split("\n\n---\n\n") if "sandbox.excludedCommands" in block]
+                expected = ("**Not checked: command matching for `sandbox.excludedCommands`.**\n\n"
+                            "*What to do:* Review the patterns in `sandbox.excludedCommands` in your settings file."
+                            "\n\n*File `settings-1`*")
+                self.assertEqual(exclusions, [expected] if commands else [])
                 self.assertEqual(any("Which commands match these patterns" in gap and "sandbox.excludedCommands" in gap
                                      for gap in report["inspection_gaps"]), bool(commands))
-                if commands:
-                    self.assertIn("Review the patterns in `sandbox.excludedCommands` in your settings file.", gaps)
                 self.assertIn("**Not checked: other `sandbox` settings.**", gaps)
                 self.assertIn("settings-1: sandbox contains fields outside reader coverage; their values were withheld.",
                               report["inspection_gaps"])
