@@ -1,6 +1,7 @@
 import json
 
 from stay_safe import claude_report
+from stay_safe.claude_report_context import PROJECT_LOCAL_GAP
 from stay_safe.report import render
 from tests.overview_lists_findings_first.test_web_approvals import settings
 from tests.paste_support import paste_settings
@@ -156,7 +157,6 @@ class SharingPath(SharingCase):
 
     # Why: #1829
     def test_unread_and_unclear_approvals_qualify_only_the_affected_snapshot(self):
-        from stay_safe.claude_report_context import PROJECT_LOCAL_GAP
         hurt = "A hijacked agent could hurt you."
         for rules in ((INSTALL,), (INSTALL, PUSH)):
             data = settings(*rules)
@@ -173,8 +173,17 @@ class SharingPath(SharingCase):
                         self.assertNotIn(hurt, raw)
                         self.assertEqual(SHARE in raw, PUSH in rules)
                         self.assertIn("Limit installs to named packages.", raw)
-                        self.assertIn(label, report["risks"][0]["title"] + report["risks"][0]["explanation"])
+                        if fmt == "json":
+                            first = json.loads(raw)["risks"][0]
+                            detail = first["title"] + first["explanation"]
+                        elif fmt == "sarif":
+                            detail = json.loads(raw)["runs"][0]["results"][0]["message"]["text"]
+                        else:
+                            detail = raw.split("Claude Code finding 1", 1)[1].split("What to do:")[0]
+                        self.assertIn(label, detail)
                         self.assertNotIn(NEAR, raw)
+        managed = self.discovery(settings(INSTALL), {}, settings(None))
+        self.assertIn("managed settings", managed["risks"][0]["title"])
         report = self.scan(settings(INSTALL, None), settings(INSTALL), settings(PUSH))
         first, second = report["risks"][:2]
         self.assertIn("permissions.allow", first["title"])

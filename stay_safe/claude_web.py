@@ -2,7 +2,7 @@ import re
 
 from . import claude
 from .claude_report_context import series
-from .claude_report_finding_text import READS, WHAT, WHY, blocked_allowance, blocked_elsewhere
+from .claude_report_finding_text import READS, WHY, blocked_allowance, blocked_elsewhere
 from .project_launches import RESTORED_SCRIPT_ALLOWANCE, SCRIPT_ALLOWANCE
 from .rules import SKILL_INCIDENT, cite
 
@@ -144,6 +144,7 @@ def shell_openings(layers, hosted, shell):
 
 
 SHARE = "A hijacked agent could reach other people through your account."
+HURT = "A hijacked agent could hurt you."
 SHORT = "Outside text could get Claude to run code."
 NEAR = "One approval away: pushing or publishing."
 RUN = ("Bash", *claude.CODE_PREFIXES)
@@ -286,7 +287,7 @@ def sharing(candidates, active, blocks, wildcard, servers, layers):
     for risk, rule in grants:
         members.append((risk, rule))
         notes.append(f"`{rule}` at `{risk['entry']}`")
-    text = " Together, your settings allow " if active else "With these approvals, your settings allow "
+    text = " Together, your settings allow " if active else "Here, your settings allow "
     actions = []
     if installs:
         actions.append("installing arbitrary packages")
@@ -312,11 +313,11 @@ def sharing(candidates, active, blocks, wildcard, servers, layers):
         text += f" Claude Code drops {series(dropped, ' and ')} in auto mode and restores the saved rules when you leave."
     if interpreter and not active and not installs:
         text += " " + SCRIPT_ALLOWANCE
-    if not direct and not api and not prompts and not interpreter:
-        text += " " + (UNCERTAIN if uncertain else NEAR)
-    advice = ""
+    advice = "Limit installs to named packages. " if installs else ""
+    if interpreter:
+        advice += "Remove unrestricted code approvals. "
     if direct:
-        advice = "Ask before " + ", ".join(f"`{name}`" for name in direct) + " as written. Other spellings and aliases can still work. "
+        advice += "Ask before " + ", ".join(f"`{name}`" for name in direct) + " as written. "
     if api:
         advice += "Move the matching API rule from `permissions.allow` to `permissions.ask`. "
     if prompts:
@@ -324,11 +325,16 @@ def sharing(candidates, active, blocks, wildcard, servers, layers):
         if any(claude.mcp_rule(rule)[1] is None for _, rule in grants):
             advice += " Narrow the server grant with " + ", ".join(f"`{rule}`" for rule in prompts) + "."
         advice += " "
+    if direct:
+        advice += "Aliases and other spellings may work. "
     if installs or open_steps.intersection(RUN):
-        advice += ("A script could still push. Approve only needed scripts and packages or keep GitHub and package logins out of reach. ")
+        advice += "A script could still push. Approve only needed scripts"
+        if installs:
+            advice += " and packages"
+        advice += " or isolate GitHub and package logins. "
     else:
         advice += "Narrow file edits. "
-    advice += "Stay Safe can't see GitHub protections such as required reviews."
+    advice += "Stay Safe can't see GitHub protections like required reviews."
     return members, direct, api, text, advice, covered, blanket, prompts, uncertain, open_steps, interpreter
 
 
@@ -408,7 +414,39 @@ def remaining_approvals(rules, open_steps):
     return series(labels, " and ")
 
 
-def promote(risks, readers, scopes, resolution, discovered, hosted, servers):
+def unclear_managed_rules(data):
+    permissions = data.get("permissions", {})
+    if not isinstance(permissions, dict):
+        return True
+    for field in ("allow", "ask", "deny"):
+        rules = permissions.get(field, [])
+        if not isinstance(rules, list) or len(claude.managed_rule_inventory(permissions, field)) != len(rules):
+            return True
+    return False
+
+
+def sharing_gaps(readers, scopes, source, layers, locked, resolution, unread, may_not_load):
+    checks = list(unread) if source is None and not locked else []
+    if (resolution and resolution.uncertain) or any(
+            scope == "managed" and unclear_managed_rules(data) for scope, data in layers):
+        checks.append("managed settings")
+    for key, reader in readers.items():
+        if (source and key != source) or (locked and scopes.get(key) != "managed"):
+            continue
+        if key in may_not_load:
+            checks.append(key)
+        for gap in sorted(reader.gaps):
+            message = gap.partition(": ")[2]
+            if message.startswith(("permissions must", "permissions.defaultMode is unsupported")):
+                checks.append(f"{key} permissions")
+            elif message.startswith(("Rule ", "Rules ", "Could not ", "permissions.")):
+                for field in ("permissions.allow", "permissions.ask", "permissions.deny"):
+                    if field in message.split(". ", 1)[0]:
+                        checks.append(f"{key} {field}")
+    return list(dict.fromkeys(checks))
+
+
+def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unread, may_not_load):
     locked = resolution and resolution.lock_source("allowManagedPermissionRulesOnly")
     sandbox_sources = {None if discovered else risk["entry"].partition(":")[0] for risk in risks
                        if risk["rule"] == READS and not risk.get("_managed_advice")}
@@ -462,13 +500,26 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers):
         if path:
             members, direct, api, text, fix, consumed, blanket, prompts, uncertain, open_steps, interpreter = path
             prompted.update(claude.mcp_rule(rule)[0] for _, rule in members if rule.startswith("mcp__"))
-            if direct or api or prompts or interpreter:
+            checks = sharing_gaps(readers, scopes, source, layers, locked, resolution, unread, may_not_load)
+            outgoing = direct or api or prompts or interpreter
+            inbound = open_steps.intersection((*RUN, *INSTALL))
+            if outgoing or uncertain or checks or inbound:
                 if rules:
                     explanation = title + " " + explanation
-                title = SHARE
-            elif not rules:
-                title = UNCERTAIN if uncertain else NEAR
-                text = text.removesuffix(" " + title)
+                gap = "Check sharing approvals in " + series(checks) + "." if checks else ""
+                if uncertain:
+                    gap = " ".join(filter(None, (UNCERTAIN, gap)))
+                if outgoing:
+                    title = SHARE
+                    if gap:
+                        text += " " + gap
+                elif gap:
+                    title = gap
+                else:
+                    title = HURT
+                    text += " No push, merge or publish approval found in the settings read. " + NEAR
+            else:
+                text += " " + NEAR
             if shell or source in sandbox_sources:
                 fix += login_note
                 login_note = ""
@@ -497,7 +548,7 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers):
                 anchor["_managed_path"] = True
                 advice = "Ask your administrator to narrow the managed approvals. " + advice
             elif not rules:
-                advice += " " + anchor.get("advice", WHAT["saved_approval", None])
+                advice += " " + anchor.get("advice", "Remove the rule. Other rules may still match.")
             consumed.update(id(risk) for risk, _ in members[len(active):])
             for risk in risks:
                 if id(risk) in consumed and "_skill_warning" in risk:
@@ -564,7 +615,8 @@ def message(active, path, wildcard, hooks, classify, condition, enabled):
     title = GITHUB_TITLE if github_only else TITLE if shell else FETCH_TITLE
     blanket = any(SHELL.get(rule) == "*" for rule in rules)
     if not shell:
-        text = f"With {names}, your settings allow a web request without asking."
+        text = (f"With {names}, your settings allow any URL without asking." if path else
+                f"With {names}, your settings allow a web request without asking.")
     elif blanket:
         text = (f"With {names}, your settings allow commands. Blanket rules make every Bash command "
                 "eligible to run without asking outside auto mode.")
@@ -581,7 +633,7 @@ def message(active, path, wildcard, hooks, classify, condition, enabled):
             text += " A curl rule starts with a local address, but its trailing wildcard allows other addresses."
         if any("*" in rule and rule not in FETCH and not LOCAL_CURL.match(rule) for rule in rules):
             text += " A trailing wildcard leaves additional arguments open."
-    if FETCH[0] in rules:
+    if FETCH[0] in rules and (shell or not path):
         text += " You have a WebFetch allow rule for every web address."
     if classify and any(command not in (None, "*") for command in commands):
         text += " Shell approvals apply outside auto mode."
@@ -608,7 +660,8 @@ def message(active, path, wildcard, hooks, classify, condition, enabled):
             advice.append("Remove this rule and allow only the commands you run often, for example `Bash(npm run test *)`.")
     if fetch:
         actions.append("Remove all-site WebFetch grants.")
-        advice.append("WebFetch works outside the sandbox. Remove this grant.")
+        advice.append("WebFetch works outside the sandbox." if path else
+                      "WebFetch works outside the sandbox. Remove this grant.")
     if blanket:
         advice.append("Check your other rules for overlapping allowances.")
     elif wildcard:

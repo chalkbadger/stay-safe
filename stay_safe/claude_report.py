@@ -1229,7 +1229,12 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     citations = [*risks, *(entry for entry in entries if "incidents" in entry)]
     from .claude_web import promote
     templates, eligible = github_servers(entries if discovered else ())
-    prompted = promote(risks, permission_readers, source_scopes, resolution, discovered, hosted or cloud, eligible)
+    files = discovered_files or {}
+    unread = unread_settings({key: files.get(key, key) for key in settings_results}, gaps, sources_read)
+    if PROJECT_FOLDER_GAP in gaps:
+        unread.append(".claude/settings.json")
+    prompted = promote(risks, permission_readers, source_scopes, resolution, discovered, hosted or cloud, eligible,
+                       unread, settings_that_may_not_load)
     links = cited_links(citations, revision, gaps, catalog,
                         additional=(INHERITED_CREDENTIALS_INCIDENT,) if settings_read else ())
     if settings_read:
