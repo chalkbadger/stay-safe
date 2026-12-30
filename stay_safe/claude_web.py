@@ -147,7 +147,10 @@ SHARE = "A hijacked agent could reach other people through your account."
 SHORT = "Outside text could get Claude to run code."
 NEAR = "One approval away: pushing or publishing."
 RUN = ("Bash", *claude.CODE_PREFIXES)
-INSTALL = ("npm install", "npm i", "pip install", "pip3 install", "yarn add", "pnpm add")
+NPM_INSTALL = ("npm install", "npm i")
+NPM_WAIT = (" In npm 11.10.0 or newer, set a seven-day wait with `npm config set min-release-age 7`. "
+            "Check with `npm config get min-release-age`. A project's `.npmrc` or one install can override the wait.")
+INSTALL = (*NPM_INSTALL, "pip install", "pip3 install", "yarn add", "pnpm add")
 SHARED = (claude.PUSH_COMMAND, claude.MERGE_COMMAND, *claude.PUBLISH_COMMANDS)
 EDIT = ("Edit", "Write")
 EDIT_RULES = {"Edit", "Write", "Edit(*)", "Write(*)"}
@@ -409,6 +412,7 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers):
     locked = resolution and resolution.lock_source("allowManagedPermissionRulesOnly")
     sandbox_sources = {None if discovered else risk["entry"].partition(":")[0] for risk in risks
                        if risk["rule"] == READS and not risk.get("_managed_advice")}
+    npm_wait = NPM_WAIT
     login_note = " In the sandbox, npm and GitHub logins stay readable unless you block them."
     prompted = set()
     by_entry = {risk["entry"]: risk for risk in risks}
@@ -515,6 +519,10 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers):
             risk.update(title=title, explanation=explanation, advice=advice if path else f"{action}{setup} {advice}",
                         _web_group=source or "discovery", _web_action=action, _web_setup=setup, _web_detail=advice,
                         _web_shell=shell)
+        if path and npm_wait and open_steps.intersection(NPM_INSTALL):
+            anchor["advice"] += npm_wait
+            anchor["_web_detail"] += npm_wait
+            npm_wait = ""
     for risk in risks:
         if not risk.get("_keychain"):
             continue
