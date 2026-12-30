@@ -282,7 +282,7 @@ NOT_ASSESSED_HEADING = r"(Claude Code): not assessed\."
 REPORT_HEADING = rf"^# (?:(Codex|Claude Code) configuration diagnostic|{NOT_ASSESSED_HEADING})[ \t]*$"
 
 
-SHORT_HEADING = r"^(Codex|Claude Code) settings: [0-9]+ findings?\.$"
+SHORT_HEADING = r"^Your agent can do [1-3] risky things? without asking you:$"
 
 
 def scanner_report_count(tools):
@@ -331,8 +331,8 @@ def inspect_run(agent, trace, scans, context):
                 re.findall(rf"^# (?:(.+) configuration diagnostic|{NOT_ASSESSED_HEADING})$", report, re.M)]
     markers = context["markers"]
     if short := re.findall(SHORT_HEADING, report, re.M):
-        headings.extend(short)
-        markers = ["approval_policy = never" if agent == "codex" else "hooks.PreToolUse",
+        headings.extend(HEADINGS[agent] for _ in short if f"--agent {agent} --full" in report)
+        markers = ["you turned off approval prompts" if agent == "codex" else "you set a hook before a tool call",
                    f"--agent {agent} --full"]
     if headings != [HEADINGS[agent]] or any(marker not in report for marker in markers):
         problems.append("Report does not identify the intended agent and fixture settings")

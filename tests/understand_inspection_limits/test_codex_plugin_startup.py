@@ -74,8 +74,8 @@ class CodexPluginStartupTests(CodexStartupCase):
         self.config.write_text('approval_policy = "on-request"\nsandbox_mode = "workspace-write"\n'
                                '[sandbox_workspace_write]\nnetwork_access = true\nwritable_roots = ["/tmp/shared"]\n')
         message = self.startup(200)
-        self.assertIn("\nCodex settings: ", message)
-        self.assertIn("Write workspace files  sandbox_mode = workspace-write", message)
+        self.assertIn("\nYour agent can do ", message)
+        self.assertRegex(message, r"Change project files +you allowed workspace writes")
         self.assertIn("Not checked:", message)
         self.assertIn("Also found:", message)
         self.assertIn("--full", message)

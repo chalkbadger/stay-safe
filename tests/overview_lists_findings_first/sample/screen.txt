@@ -1,0 +1,23 @@
+Your agent can do 3 risky things without asking you:
+
+1. Run any code            you approved every python3 command
+2. Publish and merge code  you approved git push and gh pr merge
+3. Delete files            you approved every rm command
+
+Also found: 2 more.
+Not checked: 1 private settings file.
+
+Back up once and keep the first backup out of Git:
+(umask 077 && cp -n ~/.claude/settings.json ~/claude-settings-backup.json)
+Edit ~/.claude/settings.json manually. Append missing rules and keep the rest.
+```json
+{"permissions":{"ask":[
+  "Bash(python3 *)", "Bash(npm *)", "Bash(git push *)",
+  "Bash(gh pr merge *)", "Bash(rm *)"
+]}}
+```
+Rescan: python3 -m stay_safe
+Undo: restore that file from its first backup:
+cp -i ~/claude-settings-backup.json ~/.claude/settings.json
+
+See it all: python3 -m stay_safe --full

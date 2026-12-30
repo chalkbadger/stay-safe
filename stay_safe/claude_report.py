@@ -1297,6 +1297,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     shared_project_approval = sum(from_mcp_file(risk["entry"]) and MCP_AFTER_TRUST in risk["explanation"]
                                   for risk in risks) > 1
     for risk in risks:
+        if risk.get("_mode") == "auto" and risk.get("_permission_change"):
+            risk["_short_asks"] = risk["_permission_change"][2]
         risk.pop("_permission_change", None)
         if missing := risk.pop("_home_denies", None):
             paste = changes.get("paste", {})
@@ -1330,6 +1332,10 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             "sources": inputs.entries,
             "_discovered": discovered,
             "_selection_count": 0 if discovered else len(paths),
+            "_ask_targets": [source for source, settings in proposal.files.items()
+                             if not proposal.locked and isinstance(settings.get("permissions", {}), dict)
+                             and isinstance(settings.get("permissions", {}).get("ask", []), list)
+                             and all(isinstance(rule, str) for rule in settings.get("permissions", {}).get("ask", []))],
             "_custom_home": bool(os.environ.get("CLAUDE_CONFIG_DIR")),
             "_managed_bypass_path": managed_bypass_path,
             "_scoped_bypass": scoped_bypass,

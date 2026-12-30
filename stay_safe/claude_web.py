@@ -451,6 +451,22 @@ def sharing_gaps(readers, scopes, source, layers, locked, resolution, unread, ma
     return list(dict.fromkeys(checks))
 
 
+SHORT_COMMANDS = ("python3", "python", "node", "ruby", "perl", "bash", "sh", "zsh", "npm", "git push", "gh pr merge", "rm")
+SHORT_RULES = {f"Bash({command}{suffix})": command for command in SHORT_COMMANDS for suffix in (" *", ":*")}
+
+
+def short_approval(rule, blocks):
+    command = SHORT_RULES.get(rule)
+    if not command:
+        return None
+    for block in blocks:
+        match = claude.RULE.fullmatch(block)
+        if match and match[1] == "Bash" and (claude.bash_matches(match[2], command) or
+                                            (match[2] or "").startswith(command + " ")):
+            return None
+    return command
+
+
 def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unread, may_not_load, bypass_requests):
     locked = resolution and resolution.lock_source("allowManagedPermissionRulesOnly")
     sandbox_sources = {None if discovered else risk["entry"].partition(":")[0] for risk in risks
@@ -479,6 +495,9 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
                 risk["_title_template"] = (f"Claude Code drops {{allowance}} for `{program}` in auto mode "
                                            "and restores it when you leave.")
                 risk["title"] = risk["_title_template"].format(allowance=risk["_allowance"])
+            if risk and not program and not (blocked_allowance(risk) or blocked_elsewhere(risk)):
+                if command := short_approval(rule, blocks):
+                    risk["_short_commands"] = [command]
             if risk and keychain_read(rule, blocks):
                 cite(risk, KEYCHAIN)
                 managed = scopes.get(risk["entry"].partition(":")[0]) == "managed"
@@ -565,6 +584,8 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
                     advice += " " + anchor.get("advice", "Remove it to withdraw this allowance. Other rules may match.")
             consumed.update(id(risk) for risk, _ in members[len(active):])
             for risk in risks:
+                if id(risk) in consumed and risk.get("_short_commands") and risk is not anchor:
+                    anchor.setdefault("_short_commands", []).extend(risk["_short_commands"])
                 if id(risk) in consumed and "_skill_warning" in risk:
                     anchor["_skill_source"] = risk["_skill_source"]
                     anchor["_skill_warning"] = risk["_skill_warning"]

@@ -222,6 +222,8 @@ Tests: [test_terminal.py](../tests/overview_lists_findings_first/test_terminal.p
 ### The default screen and the full report
 Tests: [test_short.py](../tests/overview_lists_findings_first/test_short.py)
 
+- The short report puts running code, sharing it and deleting files first, with the matching prompts for my user settings. <!-- test_short.py::test_agreed_screen_expands_combined_approvals_and_keeps_one_backup -->
+- Empty Claude settings give no automatic action, while unrestricted Codex with approvals off can run commands anywhere. <!-- test_short.py::test_empty_settings_and_full_access_have_distinct_outcomes -->
 - The typical Claude Code, Codex and combined scans fit 24 lines of 80 columns. <!-- test_short.py::test_typical_screens_count_the_json_findings_and_link_to_full_markdown -->
 - I see up to three findings and a count of the rest, with `--full` for the detailed Markdown when redirected. <!-- test_short.py::test_typical_screens_count_the_json_findings_and_link_to_full_markdown -->
 - Broad Python and rm approvals show what they allow without revealing my selected path. <!-- test_short.py::test_broad_approvals_show_actions_and_keep_the_selected_path_private -->

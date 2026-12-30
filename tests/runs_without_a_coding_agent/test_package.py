@@ -74,7 +74,7 @@ class PackageTests(unittest.TestCase):
             short = run(str(home / ".stay-safe/bin/stay-safe"), cwd=project, env=env)
             self.assertEqual(short.returncode, result.returncode)
             self.assertIn("See it all: stay-safe --full", short.stdout)
-            self.assertIn("hooks.SessionStart", short.stdout)
+            self.assertIn("you set a hook at startup", short.stdout)
             work = base / "rescan"
             work.mkdir()
             settings = home / ".claude/settings.json"

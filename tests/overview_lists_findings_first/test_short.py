@@ -1,4 +1,6 @@
 import json
+import os
+from pathlib import Path
 import re
 import subprocess
 import sys
@@ -19,6 +21,53 @@ class ShortReport(ConfigCase):
                               env={"HOME": str(self.home), "USERPROFILE": str(self.home),
                                    "STAY_SAFE_TEST_NO_NETWORK": "1", "PYTHONPATH": fixture_pythonpath()},
                               capture_output=True, text=True, timeout=hang_guard())
+
+    # Why: #1507
+    def test_agreed_screen_expands_combined_approvals_and_keeps_one_backup(self):
+        sample = Path(__file__).with_name("sample")
+        settings = self.home / ".claude/settings.json"
+        for name, target in (("user", settings), ("project", self.project / ".claude/settings.json"),
+                             ("local", self.project / ".claude/settings.local.json"), ("mcp", self.project / ".mcp.json")):
+            target.parent.mkdir(exist_ok=True)
+            target.write_bytes((sample / (name + ".json")).read_bytes())
+        first = self.scan()
+        self.assertEqual(first.returncode, 2)
+        self.assertEqual(first.stdout + first.stderr, (sample / "screen.txt").read_text())
+        before = settings.read_bytes()
+        if os.name == "posix":
+            backup, undo = [line for line in first.stdout.splitlines() if "cp -" in line]
+            def apply(command):
+                result = subprocess.run(["/bin/sh", "-ec", command], cwd=self.project, text=True, input="y\n",
+                                        env={"HOME": str(self.home), "PATH": os.defpath}, capture_output=True, timeout=hang_guard())
+                self.assertEqual(result.returncode, 0, result.stderr)
+            apply(backup)
+        data = json.loads(before)
+        merge(data, json.loads(first.stdout.split("```json\n")[1].split("\n```")[0]))
+        settings.write_text(json.dumps(data))
+        after = self.scan()
+        self.assertEqual(after.returncode, 2)
+        for action in ("Run any code", "Publish and merge code", "Delete files"):
+            self.assertNotIn(action, after.stdout)
+        self.assertIn("Not checked: 1 private settings file.", after.stdout)
+        if os.name == "posix":
+            apply(backup)
+            self.assertEqual((self.home / "claude-settings-backup.json").read_bytes(), before)
+            apply(undo)
+            self.assertEqual(settings.read_bytes(), before)
+
+    # Why: #1507
+    def test_empty_settings_and_full_access_have_distinct_outcomes(self):
+        path = self.config("{}", "settings.json")
+        empty = self.scan("--agent", "claude", "--config", str(path))
+        self.assertIn("No risky actions without approval found in the settings read.", empty.stdout)
+        self.assertIn("6 findings", empty.stdout)
+        self.assertNotIn("```json", empty.stdout)
+        self.assertNotIn("Read credentials", empty.stdout)
+        codex = self.config('approval_policy="never"\nsandbox_mode="danger-full-access"')
+        text = self.scan("--config", str(codex)).stdout
+        self.assertIn("Run any command anywhere on your computer", text)
+        self.assertIn("without asking you", text)
+        self.assertNotIn("approval_policy", text)
 
     # Why: #1507
     def test_typical_screens_count_the_json_findings_and_link_to_full_markdown(self):
@@ -52,7 +101,11 @@ class ShortReport(ConfigCase):
                 rows = re.findall(r"^\d+\. (.+)$", short.stdout, re.M)
                 self.assertTrue(0 < len(rows) <= 3)
                 if len(agents) == 1:
-                    self.assertIn("defaultMode" if agents == ("claude",) else "sandbox_mode", " ".join(rows))
+                    self.assertIn("auto mode" if agents == ("claude",) else "workspace writes", " ".join(rows))
+                else:
+                    self.assertTrue(all(row.startswith(("Claude:", "Codex:")) for row in rows))
+                    self.assertIn("Claude:", " ".join(rows))
+                    self.assertIn("Codex:", " ".join(rows))
                 total = sum(len(json.loads(self.scan("--agent", agent, "--format", "json").stdout)["risks"])
                             for agent in agents)
                 self.assertIn(f"Also found: {total - len(rows)} more.", short.stdout)
@@ -64,8 +117,8 @@ class ShortReport(ConfigCase):
         args = ["--agent", "claude", "--config", str(path), "--fail-on-findings"]
         short = self.scan(*args)
         self.assertEqual(short.returncode, 3)
-        self.assertIn("Run code  permissions.allow covers every python3 command", short.stdout)
-        self.assertIn("Delete files  permissions.allow covers every rm command", short.stdout)
+        self.assertRegex(short.stdout, r"Run any code +you approved every python3 command")
+        self.assertRegex(short.stdout, r"Delete files +you approved every rm command")
         self.assertIn("Also found: 1 more.", short.stdout)
         self.assertIn("python3 -m stay_safe --agent claude --config FILE --fail-on-findings --full", short.stdout)
         self.assertNotIn("private", short.stdout + short.stderr)
@@ -107,7 +160,9 @@ class ShortReport(ConfigCase):
             self.assertEqual(path.read_text(), original)
             backups.setdefault(path, path.read_bytes())
             data = json.loads(original)
-            self.assertTrue(block["sandbox"]["failIfUnavailable"])
+            full = json.loads(self.scan(*args, "--format", "json").stdout)
+            self.assertTrue(full["grouped_changes"]["paste"]["settings"]["sandbox"]["failIfUnavailable"])
+            self.assertNotIn("sandbox", block)
             self.assertIn("Bash(git push *)", block["permissions"]["ask"])
             merge(data, block)
             path.write_text(json.dumps(data), encoding="utf-8")

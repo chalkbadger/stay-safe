@@ -94,7 +94,7 @@ class AgentPromptRuntimeTests(unittest.TestCase):
                     self.assertEqual(seen["direct"].returncode, status)
                     self.assertEqual(seen["observed"].stdout, seen["direct"].stdout)
                     self.assertIn(f"--agent {agent} --full", seen["direct"].stdout)
-                    self.assertIn("hooks.PreToolUse" if agent == "claude" else "approval_policy = never", seen["direct"].stdout)
+                    self.assertIn("you set a hook before a tool call" if agent == "claude" else "you turned off approval prompts", seen["direct"].stdout)
                     self.assertEqual(seen["full"].returncode, status)
                     findings = seen["full"].stdout.split(start, 1)[1].split(end, 1)[0]
                     for word in words:

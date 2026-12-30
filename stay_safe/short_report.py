@@ -3,9 +3,10 @@ from pathlib import Path
 import sys
 
 from . import claude_startup
-from .claude_report_context import HARNESS
+from .claude_report_context import HARNESS, LOCAL_COPY_GAPS
 from .claude_report_finding_text import blocked_allowance, blocked_elsewhere
-from .claude_report_opening import USER_SETTINGS
+from .claude_report_opening import BACKUP, USER_SETTINGS
+from .claude_web import SHORT_COMMANDS
 from .report import count, ordered
 
 
@@ -34,110 +35,157 @@ def command(args):
     return " ".join(parts)
 
 
-def capability(risk, claude):
+def codex_action(risk, unrestricted):
     rule = risk["rule"]
     notes = risk.get("configured_evidence", ())
-    if not claude:
-        if rule == "commands_without_prompts" and risk["entry"].endswith(":approval_policy") and "never" in notes:
-            return "Run allowed commands  approval_policy = never"
-        if rule == "workspace_write_without_prompts" and risk["entry"].endswith(":sandbox_mode") and "workspace-write" in notes:
-            return "Write workspace files  sandbox_mode = workspace-write"
-        if rule == "network_access" and notes[:2] == ["true", "workspace-write option"]:
-            return "Reach the network  sandbox_workspace_write.network_access = true"
-        if rule == "configured_program" and "stdio; command withheld" in notes:
-            return "Start a program  mcp_servers command"
-        return None
-    if rule == "commands_without_prompts" and "bypassPermissions" in notes:
-        return "Skip prompts  permissions.defaultMode = bypassPermissions"
-    if rule == "saved_approval" and not (risk.get("_auto_code") or blocked_allowance(risk) or blocked_elsewhere(risk)):
-        if "broad: every command" in notes:
-            return "Run any command  permissions.allow covers all Bash"
-        if risk.get("_whole_program"):
-            for program, action in (("python3", "Run code"), ("python", "Run code"), ("node", "Run code"),
-                                    ("rm", "Delete files"), ("git", "Push code"), ("gh", "Merge pull requests")):
-                if "program: " + program in notes:
-                    return f"{action}  permissions.allow covers every {program} command"
-    if rule == "configured_program" and "command withheld" in notes:
-        for event in ("PreToolUse", "SessionStart"):
-            if any(note.startswith(event + ":") for note in notes):
-                return f"Start a program  hooks.{event}"
-    if rule == "unsandboxed_reads" and notes in (["false (default)"], ["false"]):
-        return "Read credentials  sandbox.enabled = false" + (" (default)" if "default" in notes[0] else "")
-    if notes == ["auto"]:
-        action = {"auto_mode_pushes": "Publish code", "auto_mode_deletes": "Delete files",
-                  "auto_mode_plugin_installs": "Install plugins", "unsandboxed_reads": "Read credentials"}.get(rule)
-        if action:
-            return f"{action}  permissions.defaultMode = auto"
+    if rule == "commands_without_prompts" and risk["entry"].endswith(":approval_policy") and "never" in notes:
+        if risk["entry"].partition(":")[0] in unrestricted:
+            return 0, "Run any command anywhere on your computer", "no prompts or sandbox"
+        return 3, "Run allowed commands", "you turned off approval prompts"
+    if rule == "workspace_write_without_prompts" and risk["entry"].endswith(":sandbox_mode") and "workspace-write" in notes:
+        return 3, "Change project files", "you allowed workspace writes"
+    if rule == "network_access" and notes[:2] == ["true", "workspace-write option"]:
+        return 4, "Reach the network", "you enabled it for workspace writes"
     return None
 
 
-def compact_json(settings):
-    lines = [""]
-    for token in json.JSONEncoder(separators=(",", ":")).iterencode(settings):
-        if len(lines[-1]) + len(token) > 80:
-            lines.append("")
-        lines[-1] += token
-    return lines
+def approval_actions(commands):
+    code = [name for name in SHORT_COMMANDS[:-3] if name in commands]
+    if code:
+        yield 0, "Run any code", f"you approved every {code[0]} command", code
+    share = [name for name in ("git push", "gh pr merge") if name in commands]
+    if share:
+        title = "Publish and merge code" if len(share) == 2 else "Publish code" if share[0] == "git push" else "Merge code"
+        yield 1, title, "you approved " + " and ".join(share), share
+    if "rm" in commands:
+        yield 2, "Delete files", "you approved every rm command", ["rm"]
 
 
-def edit(report, files, rescan):
-    paste = report.get("grouped_changes", {}).get("paste")
-    if not paste:
-        return []
-    source = paste["file"]
-    settings = paste["settings"]
-    if any(rule.startswith("mcp__") for rule in settings.get("permissions", {}).get("ask", ())):
-        return []
-    target = files.get(source)
+def claude_actions(risk):
+    for rank, title, reason, commands in approval_actions(risk.get("_short_commands", ())):
+        yield rank, title, reason, [f"Bash({name} *)" for name in commands]
+    rule = risk["rule"]
+    notes = risk.get("configured_evidence", ())
+    if rule == "commands_without_prompts" and "bypassPermissions" in notes:
+        yield 0, "Run any command", "you chose bypass mode", []
+    if (rule == "saved_approval" and "broad: every command" in notes
+            and not (risk.get("_auto_code") or blocked_allowance(risk) or blocked_elsewhere(risk))):
+        yield 0, "Run any command", "you approved all shell commands", ["Bash"]
+    if rule == "configured_program" and "command withheld" in notes:
+        for event, when in (("PreToolUse", "before a tool call"), ("SessionStart", "at startup")):
+            if any(note.startswith(event + ":") for note in notes):
+                yield 5, "Run a program", f"you set a hook {when}", []
+    if notes == ["auto"]:
+        asks = risk.get("_short_asks", [])
+        if rule == "auto_mode_pushes":
+            direct = [ask for ask in asks if ask in ("Bash(git push *)", "Bash(gh pr create *)",
+                                                     "Bash(gh pr merge *)", "Bash(gh release create *)")]
+            yield 1, "Share code", "auto mode can approve it", direct
+        elif rule == "auto_mode_deletes":
+            yield 2, "Delete files", "auto mode can approve it", asks
+        elif rule == "auto_mode_plugin_installs":
+            yield 4, "Install plugins", "auto mode can approve it", asks
+
+
+def target_file(report, source, files):
     if not report["_discovered"]:
-        target = "--config file " + source.removeprefix("settings-")
-    elif target not in (USER_SETTINGS, "$CLAUDE_CONFIG_DIR/settings.json", ".claude/settings.json"):
-        return []
-    lines = ["", f"Edit {target} manually. Review --full first.",
-             "Back up once per file and keep the first backup private and out of Git.",
-             "Merge objects, replace shown values, append missing items. Keep the rest."]
-    if settings.get("sandbox", {}).get("failIfUnavailable"):
-        lines.append("Claude needs a working sandbox to start. Omit sandbox on native Windows.")
-    return [*lines, "```json", *compact_json(settings), "```", f"Rescan: {rescan}",
-            "Undo: restore that file from its first backup."]
+        return "--config file " + source.removeprefix("settings-") if source in report["_ask_targets"] else None
+    for name in report["_ask_targets"]:
+        target = files.get(name)
+        if target in (USER_SETTINGS, "$CLAUDE_CONFIG_DIR/settings.json") or (
+                target == ".claude/settings.json" and name == source):
+            return target
+    return None
 
 
-def short_lines(runs):
-    total = gaps = flags = 0
-    rows = []
-    agents = []
-    for report, _ in runs:
+def action_list(runs):
+    actions = {}
+    flags = total = gaps = local = 0
+    for report, files in runs:
         claude = report["harness"] == HARNESS
         agent = "Claude" if claude else "Codex"
-        agents.append(report["harness"])
         gaps += len(report["inspection_gaps"]) + bool(report.get("auto_mode_script_scope"))
+        local += len(LOCAL_COPY_GAPS.intersection(report["inspection_gaps"]))
+        unrestricted = {risk["entry"].partition(":")[0] for risk in report["risks"]
+                        if risk["rule"] == "unrestricted_filesystem" and "danger-full-access" in risk["configured_evidence"]}
         for risk in ordered(report["risks"]):
             if claude_startup.is_startup_flag(risk):
                 flags += 1
                 continue
             total += 1
-            if len(rows) < 3 and (text := capability(risk, claude)):
-                row = f"{len(rows) + 1}. {agent}: {text}"
-                if len(row) <= 80 and not any(line[3:] == row[3:] for line in rows):
-                    rows.append(row)
-    lines = [f"{' and '.join(agents)} settings: {count(total, 'finding', 'findings')}."]
-    if rows:
-        lines.extend(["What these settings could allow without asking:", *rows])
-    if not total:
-        lines.append("No findings does not mean your setup is safe.")
-    if rows and total > len(rows):
-        lines.append(f"Also found: {total - len(rows)} more.")
+            source = risk["entry"].partition(":")[0]
+            if claude:
+                if source in report["_settings_that_may_not_load"]:
+                    continue
+                choices = claude_actions(risk)
+            else:
+                action = codex_action(risk, unrestricted)
+                choices = [(*action, [])] if action else []
+            for rank, title, reason, asks in choices:
+                label = f"{agent}: {title}" if len(runs) > 1 else title
+                key = (rank, label)
+                item = actions.setdefault(key, {"reason": reason, "ids": set(), "targets": {}})
+                item["ids"].add(total)
+                if asks and (target := target_file(report, source, files)):
+                    item["targets"].setdefault(target, []).extend(asks)
+    return sorted(actions.items(), key=lambda pair: pair[0][0])[:3], total, flags, gaps, local
+
+
+def short_lines(runs):
+    actions, total, flags, gaps, local = action_list(runs)
+    lines = []
+    covered = set()
+    targets = {}
+    if actions:
+        amount = count(len(actions), "risky thing", "risky things")
+        lines = [f"Your agent can do {amount} without asking you:", ""]
+        width = max(len(key[1]) for key, _ in actions)
+        for number, ((_, title), item) in enumerate(actions, 1):
+            reason = item["reason"]
+            indent = max(len(title) + 2, min(width + 2, 77 - len(reason)))
+            lines.append(f"{number}. {title.ljust(indent)}{reason}")
+            covered.update(item["ids"])
+            for target, asks in item["targets"].items():
+                targets.setdefault(target, []).extend(asks)
+        lines.append("")
+        if total > len(covered):
+            lines.append(f"Also found: {total - len(covered)} more.")
+    else:
+        lines = ["No risky actions without approval found in the settings read.", count(total, "finding", "findings") + "."]
     if flags:
         lines.append(f"Startup flags: {flags}.")
     if gaps:
-        lines.append(f"Not checked: {gaps}.")
+        detail = count(local, "private settings file", "private settings files") if local else str(gaps)
+        if local and gaps > local:
+            detail += f". Also unchecked: {gaps - local}"
+        lines.append(f"Not checked: {detail}.")
+    return lines, targets
+
+
+def edit(target, asks, rescan):
+    user = target == USER_SETTINGS and sys.platform != "win32"
+    lines = ["", "Back up once and keep the first backup out of Git:"]
+    if user:
+        lines.append(f"(umask 077 && cp -n {USER_SETTINGS} {BACKUP})")
+    instruction = "Append missing rules and keep the rest." if user else "Append missing rules. Keep the rest."
+    lines.extend([f"Edit {target} manually. {instruction}",
+                  "```json", '{"permissions":{"ask":['])
+    rules = list(dict.fromkeys(asks))
+    for start in range(0, len(rules), 3):
+        chunk = rules[start:start + 3]
+        lines.append("  " + ", ".join(map(json.dumps, chunk)) + ("," if start + 3 < len(rules) else ""))
+    lines.extend(["]}}", "```", f"Rescan: {rescan}", "Undo: restore that file from its first backup" + (":" if user else ".")])
+    if user:
+        lines.append(f"cp -i {BACKUP} {USER_SETTINGS}")
     return lines
 
 
 def short_report(runs, args):
     rescan = command(args)
-    lines = short_lines(runs)
-    edits = next((edit(report, files, rescan) for report, files in runs if report["harness"] == HARNESS), [])
+    lines, targets = short_lines(runs)
     if args.config or args.rules or args.workspace or args.data or args.mcp_advisories:
         lines.append("Use the same paths in the same order for the placeholders below.")
-    return "\n".join([*lines, *edits, f"See it all: {rescan} --full", ""])
+    if targets:
+        target = next(iter(targets))
+        lines.extend(edit(target, targets[target], rescan))
+    return "\n".join([*lines, "", f"See it all: {rescan} --full", ""])

@@ -92,8 +92,8 @@ class ClaudePluginStartupTests(StartupCase):
         settings = self.root / "home/.claude/settings.json"
         settings.write_text('{"permissions":{"defaultMode":"auto","allow":["Bash(fixture-private-command *)"]}}')
         message = self.startup(200)
-        self.assertIn("\nClaude Code settings: ", message)
-        self.assertIn("Delete files  permissions.defaultMode = auto", message)
+        self.assertIn("\nYour agent can do ", message)
+        self.assertRegex(message, r"Delete files +auto mode can approve it")
         self.assertIn("Not checked:", message)
         self.assertIn("Also found:", message)
         self.assertIn("--full", message)

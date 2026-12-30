@@ -768,7 +768,7 @@ def main(argv=None):
         status = 3
     if startup_summary:
         report, _ = runs[0]
-        notice = "\t".join([summary(report, agents[0]), *short_lines(runs)])
+        notice = "\t".join([summary(report, agents[0]), *short_lines(runs)[0]])
         sys.stdout.buffer.write((notice + "\n").encode("utf-8"))
         return status
     if not (args.full or args.format or args.save):
