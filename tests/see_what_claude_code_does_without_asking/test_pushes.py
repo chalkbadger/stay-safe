@@ -733,6 +733,7 @@ import stay_safe_system_fixture
                     self.assertNotIn("Claude Code asks before each push", text)
                     if not rules:
                         self.assertIn("normally asks before each push", text)
+                        self.assertIn("Matching npm publish commands normally prompt", text)
         denied = {"permissions": {"defaultMode": "auto", "deny": ["Bash"]}}
         manual = {"permissions": {"defaultMode": "default", "ask": ["Bash"]}}
         for output in ("markdown", "plain", "json", "sarif"):

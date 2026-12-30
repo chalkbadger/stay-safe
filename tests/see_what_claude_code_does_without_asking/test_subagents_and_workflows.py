@@ -168,3 +168,13 @@ class SubagentsAndWorkflowsTests(ConfigCase):
         note, = [gap for gap in report["inspection_gaps"] if "can use your allowance" in gap]
         self.assertIn("enableWorkflows: false", note)
         self.assertNotIn(DISABLE_ADVICE, note)
+
+    # Why: #1161
+    def test_manual_snapshot_does_not_lose_gaps_for_controls_outside_auto_guidance(self):
+        manual = {"permissions": {"defaultMode": "default"}, "enableWorkflows": False,
+                  "env": {"CLAUDE_CODE_SUBAGENT_MODEL": "private-example"}}
+        report = inspect([self.config(json.dumps(manual), "manual.json"),
+                          self.config(json.dumps(self.selected()), "auto.json")])
+        gaps = [gap for gap in report["inspection_gaps"] if gap.startswith("settings-1:")]
+        self.assertIn("settings-1: Settings outside reader coverage were not evaluated: other fields whose names were withheld.", gaps)
+        self.assertIn("settings-1: env was checked only for credential names stay-safe recognizes; its other names were withheld.", gaps)
