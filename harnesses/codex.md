@@ -289,6 +289,10 @@ separate rules file don't block statements.
   ([write][mcp-persist-approval]), which the rule then reports. `auto` and `writes`
   depend on server hints and get no statement.
 
+The [project layer filter](https://github.com/openai/codex/blob/cfbdbdcc4a6308425c91e70d30fca332f1bdd530/codex-rs/config/src/loader/mod.rs#L165-L178)
+drops top-level `notify`, `model_provider`, `model_providers` and `otel` before merging project settings.
+[Report coverage](../contracts/claims.md#user-settings-in-a-codex-project-file) requires an explicit project file distinct from Codex home.
+
 ## Saved approval records
 
 The [Codex writer][saved-writer] appends records such as

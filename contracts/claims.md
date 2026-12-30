@@ -3839,6 +3839,12 @@ Tests: [tests/ship_current_chalkbadger_data/](../tests/ship_current_chalkbadger_
 Issue: https://github.com/chalkbadger/stay-safe/issues/795
 Tests: [tests/see_when_codex_skips_my_settings/](../tests/see_when_codex_skips_my_settings/)
 
+### User settings in a Codex project file
+Tests: [test_project_keys.py](../tests/see_when_codex_skips_my_settings/test_project_keys.py)
+
+- When I select the project configuration with its workspace, I see the ignored user settings together without their values. <!-- test_project_keys.py::test_identified_project_names_ignored_keys_once_without_their_values_or_effects -->
+- When I also select my user configuration, only that snapshot reports its notification program, model gateway and helper gaps. <!-- test_project_keys.py::test_only_the_project_snapshot_loses_its_program_and_gateway -->
+
 ### Codex load errors in the report
 Tests: [test_load_errors.py](../tests/see_when_codex_skips_my_settings/test_load_errors.py)
 

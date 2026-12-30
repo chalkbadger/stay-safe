@@ -315,6 +315,7 @@ def unresolved_home_alias(target, home):
             unicodedata.normalize("NFD", target[1].casefold()) == unicodedata.normalize("NFD", home[1].casefold()))
 
 
+IGNORED_PROJECT_KEYS = "Codex ignores these project settings: "
 PROJECT_INHERIT_UNSET = "inherit: unset in this project file (effective value unknown)"
 ENV_GAP = ("stay-safe doesn't read the other fields under [shell_environment_policy], so it can't tell "
            "which variables commands receive.")
@@ -1105,6 +1106,11 @@ class Reader:
                     self.gap(PROVIDER_FIELDS_CONFLICT.format(label=label, field="auth", other=field))
 
     def read(self, data, *, plugins_pinned=False):
+        if self.project_only_config:
+            ignored = [key for key in ("notify", "model_provider", "model_providers", "otel") if key in data]
+            if ignored:
+                self.gap(IGNORED_PROJECT_KEYS + series(ignored) + ".", *ignored)
+                data = {key: value for key, value in data.items() if key not in ignored}
         for section in UNCHECKED_SECTIONS & data.keys():
             self.gap(f"Unchecked section {section}; its settings were not evaluated.", section)
         self.settings = ("projects",)
