@@ -1723,6 +1723,9 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
     if script_scope:
         lines += ["### Scripts started in auto mode", "", script_scope, ""]
     lines += [f"## {HARNESS} setup", "", *local_setup_lines(report)]
+    if protections := report.get("_protection_notes"):
+        lines.extend(f"- {line}" for line in protections)
+        lines.append("")
     if unloaded := report.get("unloaded_parent_settings"):
         lines += [unloaded, ""]
     if memory := report.get("auto_memory"):
@@ -1849,7 +1852,6 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
     if MANAGED_HELPER_LIMIT in report["scope"]:
         lines.append(f"- {MANAGED_HELPER_LIMIT}")
     lines.extend(f"- {line}" for line in report.get("_scope_file_notes", ()))
-    lines.extend(f"- {line}" for line in report.get("_protection_notes", ()))
     lines += conditions.limits()
     guide = source_link(revision, "docs/report.md")
     lines += ["", f"[Full scope of this report]({guide}#full-scope)" if guide
