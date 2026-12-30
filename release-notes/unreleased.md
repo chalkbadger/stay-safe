@@ -1,5 +1,7 @@
 # Unreleased
 
+- When a shared Claude Code project sets `manual` over user bypass, the report now shows normal terminal permission checks after pre-tool hook failures and explains where bypass can still apply.
+
 - Claude Code Auto reports still suggest reviewing plain `kill` when your rules already cover `pkill` and `killall`.
 
 - Codex reports now identify ignored project settings, flag write roots above your workspace, explain when to restart after rule edits and clarify the limits of read denies in ChatGPT Work mode.
