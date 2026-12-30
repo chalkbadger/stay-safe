@@ -1,0 +1,31 @@
+import json
+
+from stay_safe.claude_report import inspect
+from stay_safe.report import render
+from tests.support import ConfigCase, agent_home, run_home
+
+
+class AcceptEdits(ConfigCase):
+    # Why: #1675
+    def test_only_accept_edits_warns_about_edits_after_a_reply_and_names_manual_review(self):
+        paths = [self.config(json.dumps({"permissions": {"defaultMode": mode}}), f"{i}.json")
+                 for i, mode in enumerate(("default", "plan", "manual", "acceptEdits"))]
+        report = inspect(paths)
+        self.assertEqual([risk["entry"] for risk in report["risks"] if risk["rule"] == "accept_edits"],
+                         ["settings-4:permissions.defaultMode"])
+        for output in ("markdown", "plain", "json", "sarif"):
+            with self.subTest(output=output):
+                text = render(report, output).replace("`", "")
+                for part in ("If Accept Edits applies", "reply", "working directory", "without asking",
+                             "Manual", "permissions.defaultMode", "Yes, manually approve edits", "CLI"):
+                    self.assertIn(part, text)
+
+    # Why: #1675
+    def test_project_accept_edits_is_qualified_for_vs_code(self):
+        home = agent_home(self.root, claude='{"permissions":{"defaultMode":"default"}}')
+        (self.root / ".claude").mkdir()
+        self.config('{"permissions":{"defaultMode":"acceptEdits"}}', ".claude/settings.json")
+        result = run_home(home, "--agent", "claude", "--format", "json", cwd=self.root)
+        self.assertEqual(result.returncode, 2, result.stderr)
+        risk = self.assert_finding(json.loads(result.stdout), "accept_edits", "settings-2:permissions.defaultMode")
+        self.assertIn("VS Code", risk["explanation"])
