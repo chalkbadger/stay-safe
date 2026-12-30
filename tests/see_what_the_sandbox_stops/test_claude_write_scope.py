@@ -37,3 +37,17 @@ class WriteScope(ScopeCase):
         self.absent(self.discovered(data, managed={"permissions": {"deny": ["Bash"]}}), SHELL)
         self.check_scope(self.selected(data, STRICT), SHELL)
         self.check_scope(self.selected({**data, "sandbox": {"enabled": False}}), SHELL)
+
+    # Why: #993
+    def test_broad_git_and_ssh_exclusions_explain_child_programs(self):
+        for pattern in ("git *", "git:*", "ssh *", "ssh:*"):
+            data = {"sandbox": {"excludedCommands": [pattern, "private-marker *"]}}
+            for report in (self.selected({"sandbox": {"enabled": True, **data["sandbox"]}}),
+                           self.discovered(data, ON), self.discovered(ON, data), self.discovered(ON, managed=data)):
+                with self.subTest(pattern=pattern):
+                    self.check_scope(report, PREFIX, "normal permission rules", "Remove", "excludedCommands")
+                    self.assertTrue(any("Which commands match" in gap for gap in report["inspection_gaps"]))
+                    self.assertEqual(len(self.findings_for_rule(report, "sandbox_excluded_commands")), 1)
+        self.absent(self.selected(ON, data), PREFIX)
+        self.absent(self.selected({"sandbox": {"enabled": True, "excludedCommands": [
+            "git", "ssh", "git status *", "ssh host", "other *"]}}), PREFIX)
