@@ -655,12 +655,74 @@ class Paste(ConfigCase):
                 self.assertEqual(checked.returncode, 0)
                 self.assertNotIn("global_instructions_writable", checked.stdout)
                 self.assertEqual(run_home(home, *args, cwd=project).stdout, removed)
+                area = section(selected.stdout, "What to change")
+                self.assertIn("Before you edit, copy `<settings-1>`", area)
+                self.assertIn("To undo, copy your backup over `<settings-1>`.", area)
+                self.assertIn("--config ~/.claude/settings.json", area)
                 path.write_bytes(original)
                 self.assertEqual(path.read_bytes(), original)
+                self.assertEqual(run_home(home, *args, cwd=project).stdout, selected.stdout)
+                self.assertEqual(run_home(home, *separate, cwd=project).stdout, checked.stdout)
                 if existing:
+                    self.assertIn("restore the copy", area)
                     user.write_bytes(saved)
                     self.assertEqual(user.read_bytes(), saved)
                 else:
+                    self.assertIn("delete only if new", area)
                     user.unlink()
                     self.assertFalse(user.exists())
+                self.assertEqual(run_home(home, cwd=project).stdout, discovery.stdout)
                 self.assertIn("check it separately", section(selected.stdout, "What to change"))
+
+    # Why: #1774, #1798
+    def test_recovery_names_only_selected_files_with_edits_in_argument_order(self):
+        home = agent_home(self.root, claude="{}")
+        first = self.config('{"permissions":{"allow":["Bash(python3 *)"]}}', "private-a.json")
+        second = home / ".claude/settings.json"
+        accept = {"defaultMode": "acceptEdits"}
+        for data, expected in (
+            ({"permissions": accept}, "accept_edits"),
+            ({"theme": "dark", "sandbox": {**SANDBOX, "autoAllowBashIfSandboxed": False}}, "auto_mode_pushes"),
+            ({"permissions": {**accept, "allow": ["Bash(node *)"]}}, "saved_approval"),
+            ({"permissions": {"defaultMode": "default"}}, None),
+        ):
+            second.write_text(json.dumps(data), encoding="utf-8")
+            for fmt in ("markdown", "plain", "html"):
+                with self.subTest(expected=expected, fmt=fmt):
+                    report = inspect([first, second])
+                    rules = [risk["rule"] for risk in report["risks"] if risk["entry"].startswith("settings-2:")]
+                    if expected:
+                        self.assertIn(expected, rules)
+                    else:
+                        self.assertFalse(rules)
+                    text = unescape(re.sub(r"<[^>]+>", "", render(report, fmt)) if fmt == "html" else render(report, fmt))
+                    text = text.replace("`", "")
+                    self.assertNotIn("private-a", text)
+                    self.assertNotIn(str(home), text)
+                    backup = text.split("Before you edit, copy ")[1].split(".")[0]
+                    self.assertEqual(backup, "<settings-1> and <settings-2>" if expected else "<settings-1>")
+                    self.assertIn("Rescan each file separately. To undo, copy your backup over <settings-1>.", text)
+                    self.assertEqual("Restore <settings-2> from its own copy." in text, bool(expected))
+                    self.assertIn("Claude Code combines settings from multiple files.", text)
+        second.write_text(json.dumps({"permissions": accept}), encoding="utf-8")
+        reverse = render(inspect([second, first]))
+        self.assertIn("Before you edit, copy `<settings-1>` and `<settings-2>`", reverse)
+        self.assertIn("Merge into `<settings-2>`", reverse)
+        self.assertIn("Restore `<settings-2>` from its own copy.", reverse)
+
+    # Why: #1774, #1797
+    def test_web_approval_alone_gets_user_recovery_without_selected_scope_in_discovery(self):
+        home = agent_home(self.root, claude='{"permissions":{"defaultMode":"default"}}')
+        (self.root / ".claude").mkdir()
+        path = self.config('{"permissions":{"defaultMode":"default","allow":["Bash(curl:*)"]}}',
+                           ".claude/settings.json")
+        for args in ((), ("--config", str(path))):
+            with self.subTest(args=args):
+                text = run_home(home, "--agent", "claude", *args, cwd=self.root).stdout
+                area = section(text, "What to change")
+                self.assertIn("strictAllowlist", area)
+                self.assertIn("copy it first", area)
+                self.assertIn("restore", area)
+                self.assertIn("delete only", area)
+                self.assertIn("--config ~/.claude/settings.json", area)
+                self.assertEqual("selected scan" in area, bool(args))
