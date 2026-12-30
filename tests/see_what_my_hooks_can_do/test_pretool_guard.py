@@ -10,7 +10,10 @@ CLIENT = "A pre-tool hook guards matching calls only in clients that load it."
 VERIFY = "Check that it fires in each client you use."
 MERGE = "For protection across clients, enforce the rule outside Claude Code, such as a repository ruleset for merges."
 BASH = "A Bash hook sees command text before execution. Checking that text cannot enforce file write limits."
-BLOCK = "To block writes by sandboxed commands, add the protected path to sandbox.filesystem.denyWrite."
+BLOCK = ("For sandboxed commands, add ./<folder> to sandbox.filesystem.denyWrite in the project's "
+         ".claude/settings.json, set sandbox.enabled to true and set sandbox.allowUnsandboxedCommands to false.")
+SHARED = "For sandboxed commands, follow the write-block steps for the file hook."
+CHECK = "For sandboxed commands, check that sandbox.filesystem.denyWrite covers the protected path."
 
 
 def settings(matcher, handler=HOOK, event="PreToolUse", **extra):
@@ -21,7 +24,7 @@ class PreToolGuard(PluginHookCase):
     def selected(self, *snapshots):
         return inspect([self.config(json.dumps(data), f"snapshot-{i}.json") for i, data in enumerate(snapshots)])
 
-    def check_reports(self, report, guard, bash, rule="configured_program"):
+    def check_reports(self, report, guard, bash, rule="configured_program", *, shared=False):
         for fmt in ("markdown", "plain", "json", "sarif"):
             with self.subTest(fmt=fmt):
                 text = render(report, fmt).replace("`", "")
@@ -33,7 +36,9 @@ class PreToolGuard(PluginHookCase):
                                       if r["ruleId"] == rule)
                 else:
                     detail = text.partition("Claude Code findings\n")[2].partition("Claude Code setup\n")[0]
-                for phrase, expected in ((CLIENT, guard), (VERIFY, guard), (MERGE, guard), (BASH, bash), (BLOCK, bash)):
+                pointer = shared and fmt in ("markdown", "plain")
+                for phrase, expected in ((CLIENT, guard), (VERIFY, guard), (MERGE, guard), (BASH, bash),
+                                         (BLOCK, bash and not pointer), (SHARED, pointer)):
                     with self.subTest(phrase=phrase):
                         self.assertEqual(text.count(phrase), int(expected), phrase)
                         self.assertEqual(detail.count(phrase), int(expected), phrase)
@@ -45,7 +50,41 @@ class PreToolGuard(PluginHookCase):
                 self.check_reports(self.selected(settings(matcher)), True, True)
         self.check_reports(self.selected(settings("*", {**HOOK, "if": "Edit(specs/**)"})), True, False)
         self.check_reports(self.selected(settings("Edit|Write"), settings("*", {**HTTP_HOOK, "if": "Bash"}),
-                                         settings("Bash", {**HOOK, "async": True})), True, True, "network_access")
+                                         settings("Bash", {**HOOK, "async": True})), True, True, "network_access", shared=True)
+        for snapshots, source in (((settings("Edit|Write"), settings("Bash")), "settings-2"),
+                                  ((settings("Bash"), settings("Edit|Write")), "settings-1")):
+            report = self.selected(*snapshots)
+            self.check_reports(report, True, True, shared=True)
+            risk, = [item for item in report["risks"] if BASH in item["explanation"]]
+            self.assertEqual(risk["entry"], f"{source}:hooks")
+            self.assertIn(CLIENT, risk["explanation"])
+
+    # Why: #1746
+    def test_sandbox_steps_follow_the_bash_snapshot_and_share_matching_file_advice(self):
+        off = settings("Bash", sandbox={"enabled": False})
+        self.check_reports(self.selected(off), True, True)
+        off["hooks"]["PreToolUse"].extend(hooks("Edit|Write")["PreToolUse"])
+        mixed = self.selected(off)
+        self.check_reports(mixed, True, True, shared=True)
+        for fmt in ("markdown", "plain", "json", "sarif"):
+            text = render(mixed, fmt).replace("`", "")
+            for step in ("sandbox.filesystem.denyWrite", "set sandbox.enabled to true",
+                         "set sandbox.allowUnsandboxedCommands to false"):
+                self.assertEqual(text.count(step), 1, (fmt, step))
+        strict = {"enabled": True, "allowUnsandboxedCommands": False, "filesystem": {"denyWrite": ["./specs"]}}
+        for sandbox in (strict, {**strict, "filesystem": {**strict["filesystem"], "disabled": True}}):
+            report = self.selected(settings("Edit"), settings("Bash", sandbox=sandbox))
+            risk, = [item for item in report["risks"] if BASH in item["explanation"]]
+            detail = risk["explanation"].replace("`", "")
+            self.assertIn(CHECK, detail)
+            self.assertNotIn("set sandbox.enabled", detail)
+            self.assertNotIn("set sandbox.allowUnsandboxedCommands", detail)
+            self.assertEqual("Remove sandbox.filesystem.disabled" in detail, "disabled" in sandbox["filesystem"])
+
+    # Why: #1746, #1679
+    def test_auto_mode_ask_warning_stays_before_the_guard_paragraph(self):
+        report = self.selected(settings("Bash", permissions={"defaultMode": "auto"}))
+        self.assertIn("returned `ask`.\n\n" + CLIENT, render(report))
 
     # Why: #1679
     def test_file_guards_keep_the_write_warning_and_only_get_the_client_condition(self):
