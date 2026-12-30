@@ -1,6 +1,7 @@
 # Unreleased
 
 - Claude Code reports now lead with who a hijacked agent could hurt, flag unclear sharing approvals and put the relevant approval edits first.
+- Claude Code reports now explain that Bash hooks miss commands inside scripts and why Bash needs a sandbox even when `permissions.blockWritesOutsideWorkingDirectories` is on.
 - Claude Code reports identify selected files before edits, explain project skill coverage and show how to check and undo separate changes to saved approvals and user settings.
 - Claude Code scans now check whether Read rules cover the project’s `.env` files even with the Bash sandbox off. The scan checks names without opening the files.
 - When Claude Code can install arbitrary npm packages without asking, the report now shows how to set and check a seven-day wait in npm 11.10.0 or newer.

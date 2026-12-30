@@ -9,7 +9,10 @@ from tests.support import run_home
 CLIENT = "A pre-tool hook guards matching calls only in clients that load it."
 VERIFY = "Check that it fires in each client you use."
 MERGE = "For protection across clients, enforce the rule outside Claude Code, such as a repository ruleset for merges."
-BASH = "A Bash hook sees command text before execution. Checking that text cannot enforce file write limits."
+BASH_CLIENT = "This hook guards calls only in clients that load it."
+BASH_VERIFY = "Test it in each client."
+BASH_MERGE = "Enforce shared rules outside Claude Code, e.g. merge rulesets."
+BASH = "Bash hooks see command text but miss commands inside scripts and can't limit file writes."
 BLOCK = ("For sandboxed commands, add ./<folder> to sandbox.filesystem.denyWrite in the project's "
          ".claude/settings.json, set sandbox.enabled to true and set sandbox.allowUnsandboxedCommands to false.")
 SHARED = "For sandboxed commands, follow the write-block steps for the file hook."
@@ -37,13 +40,14 @@ class PreToolGuard(PluginHookCase):
                 else:
                     detail = text.partition("Claude Code findings\n")[2].partition("Claude Code setup\n")[0]
                 pointer = shared and fmt in ("markdown", "plain")
-                for phrase, expected in ((CLIENT, guard), (VERIFY, guard), (MERGE, guard), (BASH, bash),
+                client, verify, merge = (BASH_CLIENT, BASH_VERIFY, BASH_MERGE) if bash else (CLIENT, VERIFY, MERGE)
+                for phrase, expected in ((client, guard), (verify, guard), (merge, guard), (BASH, bash),
                                          (BLOCK, bash and not pointer), (SHARED, pointer)):
                     with self.subTest(phrase=phrase):
                         self.assertEqual(text.count(phrase), int(expected), phrase)
                         self.assertEqual(detail.count(phrase), int(expected), phrase)
 
-    # Why: #1746, #1679
+    # Why: #1746, #1679, #1808
     def test_one_guard_note_follows_the_deciding_hook_that_receives_bash_input(self):
         for matcher in ("Bash", "Write|Bash", "^(Bash|Read)$", "Ba.*", "*", None):
             with self.subTest(matcher=matcher):
@@ -57,7 +61,7 @@ class PreToolGuard(PluginHookCase):
             self.check_reports(report, True, True, shared=True)
             risk, = [item for item in report["risks"] if BASH in item["explanation"]]
             self.assertEqual(risk["entry"], f"{source}:hooks")
-            self.assertIn(CLIENT, risk["explanation"])
+            self.assertIn(BASH_CLIENT, risk["explanation"])
 
     # Why: #1746
     def test_sandbox_steps_follow_the_bash_snapshot_and_share_matching_file_advice(self):
@@ -89,10 +93,10 @@ class PreToolGuard(PluginHookCase):
             self.assertEqual(text.count(CHECK), 1)
             self.assertEqual(text.count("Set sandbox.enabled to true."), 1)
 
-    # Why: #1746, #1679
+    # Why: #1746, #1679, #1808
     def test_auto_mode_ask_warning_stays_before_the_guard_paragraph(self):
         report = self.selected(settings("Bash", permissions={"defaultMode": "auto"}))
-        self.assertIn("returned `ask`.\n\n" + CLIENT, render(report))
+        self.assertIn("returned `ask`.\n\n" + BASH_CLIENT, render(report))
 
     # Why: #1679
     def test_file_guards_keep_the_write_warning_and_only_get_the_client_condition(self):
@@ -100,7 +104,7 @@ class PreToolGuard(PluginHookCase):
         self.check_reports(report, True, False)
         self.assertIn("This hook doesn't see files written by Bash commands.", render(report))
 
-    # Why: #1746, #1679
+    # Why: #1746, #1679, #1808
     def test_no_guard_advice_without_a_pretool_decision(self):
         for data in (settings(None, event="Stop"), settings("Bash", event="PermissionRequest"),
                      settings("Bash", disableAllHooks=True), settings("Bash", {**HOOK, "async": True}),
@@ -108,7 +112,7 @@ class PreToolGuard(PluginHookCase):
             with self.subTest(data=data):
                 self.check_reports(self.selected(data), False, False)
 
-    # Why: #1746, #1679
+    # Why: #1746, #1679, #1808
     def test_user_project_selected_local_managed_and_plugin_guards_share_the_limits(self):
         data = settings("Bash")
         for scope in ("user", "project", "plugin", "settings.local.json", "managed-settings.json"):
@@ -126,5 +130,5 @@ class PreToolGuard(PluginHookCase):
                 run = run_home(home, "--agent", "claude", *args, "--format", "json", cwd=folder)
                 self.assertIn(run.returncode, (0, 2), run.stderr)
                 risk, = (r for r in json.loads(run.stdout)["risks"] if r["rule"] == "configured_program")
-                guidance = " ".join((CLIENT, BASH, VERIFY, MERGE, BLOCK))
+                guidance = " ".join((BASH_CLIENT, BASH, BASH_VERIFY, BASH_MERGE, BLOCK))
                 self.assertEqual(risk["explanation"].replace("`", "").count(guidance), 1)

@@ -7,7 +7,7 @@
 - [Run without an agent and find a compatible Python](#runs_without_a_coding_agent-i-can-run-stay-safe-without-an-agent-and-get-guidance-if-my-python-is-too-old)
 - [Scan Codex and Claude Code together or choose one with `--agent`](#check_every_installed_agent-i-can-check-my-codex-and-claude-code-settings-in-one-run-or-choose-one-agent-with---agent)
 - [Read local Claude Code activity](#read_claude_activity-i-can-see-recorded-claude-code-agents-and-their-starters-for-my-project-and-dates)
-- [See what changes when you scan or save a report](#nothing_in_my_setup_changes-stay-safe-leaves-my-settings-unchanged-it-writes-the-report-to-a-file-only-when-i-use---save)
+- [Scan without changing your settings](#nothing_in_my_setup_changes-i-can-scan-without-changing-my-settings)
 
 ### Read the report
 
@@ -31,7 +31,7 @@
 - [Find project instructions to run a program while skipping review](#see_project_instructions_to_run_without_review-i-see-where-a-project-instruction-asks-an-agent-to-run-a-program-while-skipping-review)
 - [Find model responses passed to a shell](#see_model_shell_calls-i-see-where-project-scripts-pass-model-responses-to-a-shell)
 - [Find project scripts that request agent launches with checks off](#see_project_launches_with_checks_off-i-see-where-project-scripts-request-agent-launches-with-checks-off)
-- [See what your sandbox actually stops](#see_what_the_sandbox_stops-i-see-what-my-sandbox-actually-stops)
+- [Find where your sandbox ends](#see_what_the_sandbox_stops-i-see-where-my-sandbox-ends)
 - [Block a warned MCP server in Claude Code](#block_warned_servers-i-can-confirm-a-block-for-a-claude-code-server-that-matches-an-open-warning)
 - [Confirm tested Bash worktree removals](#receive_claude_code_worktree_warning-i-can-confirm-tested-bash-worktree-removals-with-the-plugin-active)
 - [See when a Codex patch targets an extra writable folder](#receive_codex_writable_root_warning-with-the-codex-plugin-active-i-see-a-warning-when-a-patch-targets-an-extra-writable-folder-outside-my-project)
@@ -174,7 +174,7 @@ Tests: [test_activity.py](../tests/read_claude_activity/test_activity.py)
 
 - Missing arguments or invalid dates show me how to run the command. <!-- test_activity.py::test_arguments -->
 
-## [nothing_in_my_setup_changes] stay-safe leaves my settings unchanged. It writes the report to a file only when I use `--save`.
+## [nothing_in_my_setup_changes] I can scan without changing my settings.
 Issue: https://github.com/chalkbadger/stay-safe/issues/1
 Tests: [tests/nothing_in_my_setup_changes/](../tests/nothing_in_my_setup_changes/)
 
@@ -1225,6 +1225,7 @@ Tests: [test_claude_unsandboxed_reads.py](../tests/see_where_commands_reach_cred
 
 - In auto mode with the sandbox off, I see that Bash commands can read `~/.ssh`, `~/.aws` and `.env` files. <!-- test_claude_unsandboxed_reads.py::test_auto_mode_with_the_sandbox_off_says_commands_can_read_credentials_and_names_the_fix, test_claude_unsandboxed_reads.py::test_selected_reports_state_shared_mode_and_sandbox_conditions_once -->
 - I also see that they can delete or change files anywhere my account can. <!-- test_claude_unsandboxed_reads.py::test_commands_outside_the_sandbox_can_delete_or_change_files_anywhere_my_account_can, test_claude_unsandboxed_reads.py::test_the_rule_docs_list_the_delete_incidents_and_pin_where_the_sandbox_limits_writes -->
+- When `permissions.blockWritesOutsideWorkingDirectories` is `true` and the sandbox is off, I see that it limits file tools and Bash needs the sandbox to limit writes. <!-- test_claude_unsandboxed_reads.py::test_the_file_tool_write_limit_needs_the_bash_sandbox_in_each_mode, test_claude_unsandboxed_reads.py::test_project_write_limits_override_user_settings_but_selected_files_stay_separate -->
 - With the sandbox on, I get the same finding when commands can be retried outside it. <!-- test_claude_unsandboxed_reads.py::test_commands_outside_the_sandbox_can_delete_or_change_files_anywhere_my_account_can, test_claude_unsandboxed_reads.py::test_only_a_sandbox_that_is_on_with_the_retry_off_clears_the_finding -->
 - Turning the sandbox on with `sandbox.allowUnsandboxedCommands` set to `false` clears it. <!-- test_claude_unsandboxed_reads.py::test_only_a_sandbox_that_is_on_with_the_retry_off_clears_the_finding -->
 - I see that `Read` deny rules alone can miss a path the shell builds, such as `cat .en?`. <!-- test_claude_unsandboxed_reads.py::test_each_selected_file_supplies_its_own_credential_read_evidence, test_claude_unsandboxed_reads.py::test_auto_mode_with_the_sandbox_off_says_commands_can_read_credentials_and_names_the_fix -->
@@ -1793,7 +1794,7 @@ Tests: [test_gemini_project.py](../tests/see_project_launches_with_checks_off/te
 - The warning cites a reported, unverified assessment of agents running commands outside the parent agent's checks. <!-- test_shared_launch_report.py::test_gemini_alias_keeps_the_assessment_and_first_launch_action -->
 - A later launch by another tool links to the first finding's incident. <!-- test_editor_and_git_hooks.py::test_cross_tool_hook_links_to_an_incident_and_names_its_own_removal_once, test_shared_launch_report.py::test_a_claude_launch_after_codex_links_to_the_launch_incident -->
 
-## [see_what_the_sandbox_stops] I see what my sandbox actually stops.
+## [see_what_the_sandbox_stops] I see where my sandbox ends.
 Issue: https://github.com/chalkbadger/stay-safe/issues/795
 Tests: [tests/see_what_the_sandbox_stops/](../tests/see_what_the_sandbox_stops/)
 
@@ -2142,7 +2143,7 @@ Tests: [test_claude_program_risks.py](../tests/see_what_my_hooks_can_do/test_cla
 - A prompt or agent hook on `PreToolUse` or `PermissionRequest` is listed without a finding. <!-- test_claude_program_risks.py::test_prompt_and_agent_hooks_on_decision_events_state_their_effect -->
 - I see that Claude Code can run a project's hooks without asking me to trust the folder, such as in a `claude -p` run. <!-- test_claude_program_risks.py::test_project_only_hook_is_reported_from_the_project_file_with_its_command_withheld, test_pretool_command_permission.py::test_project_trust_names_the_hook_even_after_mentioning_its_program_and_rules, test_pretool_command_permission.py::test_project_trust_covers_every_hook_when_the_file_also_has_hooks_for_other_events -->
 - I see that a guard hook works in clients that load it. I'm told to check each client and enforce shared rules outside Claude Code. <!-- test_pretool_guard.py::test_one_guard_note_follows_the_deciding_hook_that_receives_bash_input, test_pretool_guard.py::test_file_guards_keep_the_write_warning_and_only_get_the_client_condition, test_pretool_guard.py::test_user_project_selected_local_managed_and_plugin_guards_share_the_limits -->
-- For a guard on Bash calls, I see that checking command text can't enforce file write limits, and how to add or check a sandbox write block. <!-- test_pretool_guard.py::test_one_guard_note_follows_the_deciding_hook_that_receives_bash_input, test_pretool_guard.py::test_sandbox_steps_follow_the_bash_snapshot_and_share_matching_file_advice, test_pretool_guard.py::test_user_project_selected_local_managed_and_plugin_guards_share_the_limits -->
+- For a guard on Bash calls, I see why checking command text misses commands inside scripts and cannot enforce file write limits, and how to add or check a sandbox write block. <!-- test_pretool_guard.py::test_one_guard_note_follows_the_deciding_hook_that_receives_bash_input, test_pretool_guard.py::test_sandbox_steps_follow_the_bash_snapshot_and_share_matching_file_advice, test_pretool_guard.py::test_user_project_selected_local_managed_and_plugin_guards_share_the_limits -->
 - Hooks that make no pre-tool decision, such as one on `Stop`, get neither note. <!-- test_pretool_guard.py::test_no_guard_advice_without_a_pretool_decision -->
 - In auto mode, a pre-tool hook that can decide calls comes with another user's report of a call that ran without a prompt after a hook returned `ask`. The advised mode change clears it. <!-- test_pretool_guard.py::test_auto_mode_ask_warning_stays_before_the_guard_paragraph, test_auto_mode_hook_ask.py::test_grouped_pretool_hooks_report_one_skipped_prompt_and_the_advised_edit_clears_it, test_auto_mode_hook_ask.py::test_auto_mode_hook_warning_and_source_are_in_json_and_sarif, test_auto_mode_hook_ask.py::test_project_hook_uses_the_applied_auto_mode_and_the_advised_edit_clears_it, test_auto_mode_hook_ask.py::test_hook_in_a_selected_file_with_built_in_auto_loses_the_warning_after_the_advised_edit -->
 - That warning stays out for a standalone ask rule, a prompt or permission-request hook, and a hook that is off, blocked, invalid or in the background. <!-- test_auto_mode_hook_ask.py::test_auto_mode_without_a_pretool_permission_decision_has_no_hook_ask_warning -->

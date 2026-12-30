@@ -59,6 +59,8 @@ I35 and I57 happened on Windows. When stay-safe runs on native Windows, the find
 
 The rule covers writes too: commands outside the sandbox can delete or change any file your account can, not only read it. It keeps its name so JSON and SARIF consumers keep working.
 
+A [user report](https://github.com/anthropics/claude-code/issues/121387) describes [a subagent editing through Bash after a blocked file edit](../incidents/shell-9853e1.md). See the `sandbox.enabled` row in [Claude Code meanings](../harnesses/claude-code.md) for the documented limit of `permissions.blockWritesOutsideWorkingDirectories`.
+
 The [Balistid credential-read incident](../incidents/credentials-59c7a2.md) records what happened when Claude Code looked for a missing token.
 
 - Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `permissions.defaultMode`, `sandbox.enabled`, `sandbox.allowUnsandboxedCommands`, `Read(…)` in `permissions.deny`
@@ -444,6 +446,8 @@ The finding describes the mode set in the scanned file. The active session's per
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+forked_skill_hooks)
 
 ## configured_program
+
+A [reported test script](../incidents/deletion-670bb5.md) ran a deletion command the Bash hook missed. See also [a user's command guard](https://news.ycombinator.com/item?id=51101999) and the guard input in [Claude Code meanings](../harnesses/claude-code.md).
 
 - Settings: [Codex meanings](../harnesses/codex.md) rows `mcp_servers.*.command`, `mcp_servers.*.http_headers_helper`, `notify`, `hooks.*`, `hooks.PreToolUse`, `hooks.state`
 - Incidents: [I13](../incidents.md#i13-repository-settings-run-commands-on-collaborators-machines), [I14](../incidents.md#i14-readme-injection-bypassed-a-command-allowlist), [I19](../incidents.md#i19-worm-persisted-through-agent-startup-hooks), [I33](../incidents.md#i33-intruders-changed-claude-code-project-settings-to-download-a-backdoor); [I69](../incidents.md#i69-worm-planted-agent-startup-hooks-in-owners-repositories) when discovery outside a hosted session finds a Claude Code command hook in a project's settings with hooks on, or when I select a Codex project's `.codex/config.toml` or `.codex/hooks.json` with a command hook with `--config` and name the project with `--workspace`, so the checked-out branch supplies it; [I52](../incidents.md#i52-unattended-goal-loop-used-most-of-a-days-usage) when a Claude Code command hook can keep Claude, a subagent or a teammate working; [hook-2a578a](../incidents/hook-2a578a.md) when a Claude Code `PreToolUse` command hook can return a permission decision in auto mode
