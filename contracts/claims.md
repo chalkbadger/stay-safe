@@ -7,6 +7,7 @@
 - [Run without an agent and find a compatible Python](#runs_without_a_coding_agent-i-can-run-stay-safe-without-an-agent-and-get-guidance-if-my-python-is-too-old)
 - [Scan Codex and Claude Code together or choose one with `--agent`](#check_every_installed_agent-i-can-check-my-codex-and-claude-code-settings-in-one-run-or-choose-one-agent-with---agent)
 - [Read local Claude Code activity](#read_claude_activity-i-can-see-recorded-claude-code-agents-and-their-starters-for-my-project-and-dates)
+- [Find and cancel old logins](#find_old_logins-i-can-find-files-that-may-hold-a-login-and-see-where-to-cancel-it)
 - [Scan without changing your settings](#nothing_in_my_setup_changes-i-can-scan-without-changing-my-settings)
 
 ### Read the report
@@ -173,6 +174,17 @@ Tests: [test_activity.py](../tests/read_claude_activity/test_activity.py)
 Tests: [test_activity.py](../tests/read_claude_activity/test_activity.py)
 
 - Missing arguments or invalid dates show me how to run the command. <!-- test_activity.py::test_arguments -->
+
+## [find_old_logins] I can find files that may hold a login and see where to cancel it.
+Issue: https://github.com/chalkbadger/stay-safe/issues/1831
+Tests: [tests/find_old_logins/](../tests/find_old_logins/)
+
+- When I run `stay-safe logins`, I see each familiar file once with the month the file changed. <!-- test_logins.py::test_file_months_without_opening_files_or_contacting_accounts -->
+- My files stay unopened and their contents stay private while the checklist runs offline without starting account tools. <!-- test_logins.py::test_file_months_without_opening_files_or_contacting_accounts -->
+- I see inaccessible locations and system credential stores under Not checked. <!-- test_logins.py::test_denied_and_non_file_locations, test_logins.py::test_empty_home_still_points_to_account_controls -->
+- Even when no familiar files turn up, I see where to review GitHub and npm access and how to sign out of GitHub CLI. <!-- test_logins.py::test_empty_home_still_points_to_account_controls -->
+- I see which logins to review first and why deleting a file leaves copies usable. <!-- test_logins.py::test_priorities_and_revocation_with_files_present -->
+- If I add scan options or a path, I see how to run the checklist on its own. <!-- test_logins.py::test_rejects_scan_options_and_paths -->
 
 ## [nothing_in_my_setup_changes] I can scan without changing my settings.
 Issue: https://github.com/chalkbadger/stay-safe/issues/1

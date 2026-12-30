@@ -704,6 +704,11 @@ def main(argv=None):
                         help=f"Also save the report as a formatted page, {NAME}, in {SAVE_FOLDER}, and end with a command "
                              "that opens it. Use --save with Markdown output only.")
     argv = sys.argv[1:] if argv is None else list(argv)
+    if argv[:1] == ["logins"]:
+        if len(argv) != 1:
+            parser.exit(1, "Run stay-safe logins on its own, without options or paths.\n")
+        from .logins import logins
+        return logins()
     if argv[:1] == ["activity"]:
         from .activity import activity
         return activity(argv[1:])
