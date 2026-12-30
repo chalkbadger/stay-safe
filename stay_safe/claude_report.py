@@ -1492,7 +1492,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
                   f"To enable the Bash sandbox, set `sandbox.enabled` to `true`.{note}", ""]
     for sentence in report.get("_sandbox_reads", []):
         lines += [sentence, ""]
-    lines.extend(paste_lines(report["grouped_changes"], files, report["provenance"]["source_revision"]))
+    lines.extend(paste_lines(report["grouped_changes"], files, report["provenance"]["source_revision"], multiple_settings))
     if sources:
         names = series(list(dict.fromkeys(f"`{files.get(s) or s}`" for s in sources)), " and ")
         lines += [f"stay-safe read your Claude Code settings in {names} without starting Claude Code.", ""]

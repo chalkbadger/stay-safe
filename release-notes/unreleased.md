@@ -1,5 +1,7 @@
 # Unreleased
 
+- Claude Code backup commands now save a private copy outside your project and tell you which settings file undo restores.
+
 - Claude Code Auto reports still suggest reviewing plain `kill` when your rules already cover `pkill` and `killall`.
 
 - Codex reports now identify ignored project settings, flag write roots above your workspace, explain when to restart after rule edits and clarify the limits of read denies in ChatGPT Work mode.

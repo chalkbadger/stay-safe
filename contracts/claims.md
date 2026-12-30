@@ -419,6 +419,13 @@ Tests: [tests/group_claude_report_changes/](../tests/group_claude_report_changes
 - After I add direct sharing prompts to a blanket Bash approval, the report still shows how outside text could trigger a script. `test_sharing_changes.py::test_blanket_bash_rescan_keeps_web_and_script_risk_after_direct_asks`
 - The custom directory paste block warns me that bare `Edit` asks before every file edit. `test_paste.py::test_bare_edit_cost_precedes_the_custom_directory_paste_block`
 - Before enabling failure on sandbox unavailability I see what Claude Code needs to start. `test_paste.py::test_startup_and_merge_instructions_before_paste`
+- My Git dry-run add leaves the private backup out whether Git ignores the source or lists it. `test_paste.py::test_private_backup_stays_out_of_git_and_undo_leaves_user_edits`
+- My backup and its folder restrict access to me. `test_paste.py::test_private_backup_stays_out_of_git_and_undo_leaves_user_edits`
+- My separate user edit leaves the selected scan unchanged. `test_paste.py::test_private_backup_stays_out_of_git_and_undo_leaves_user_edits`
+- Undo returns my selected file to its original bytes while keeping my separate user edit. `test_paste.py::test_private_backup_stays_out_of_git_and_undo_leaves_user_edits`
+- An unsafe backup folder or symbolic link gives me an error without overwriting my settings. `test_paste.py::test_unsafe_folder_or_link_fails_without_overwriting_settings`
+- In Markdown, terminal output and saved HTML I see which file the explicit rescan and undo cover. `test_paste.py::test_rescan_and_undo_scope_and_legacy_instructions_in_readable_formats`
+- I see how to restore my older sibling copy. `test_paste.py::test_rescan_and_undo_scope_and_legacy_instructions_in_readable_formats`
 - I see how to merge the settings and keep my private backup out of Git. `test_paste.py::test_startup_and_merge_instructions_before_paste`
 - I can distinguish the findings cleared by direct prompts from the one that still needs work. `test_paste.py::test_direct_asks_leave_saved_approvals_to_remove`
 - I see what can prompt me when the block switches off bypass. `test_paste.py::test_whole_paste_replaces_bypass_only_in_target`
@@ -440,6 +447,7 @@ Tests: [tests/group_claude_report_changes/](../tests/group_claude_report_changes
 - With the managed sandbox off and both process denies in place, my grouped edits and paste block add only the plain `kill` ask for that warning. `test_paste.py::test_only_plain_kill_remains_in_process_edits_and_paste`
 - With the managed sandbox off, the grouped edits and paste block put `kill` under ask and `pkill` and `killall` under deny. `test_paste.py::test_managed_sandbox_off_keeps_process_ask_and_denies_separate`
 - After merging the auto-mode block I see no further block on rescan. `test_paste.py::test_merge_auto_and_rescan`
+- I can restore my discovered user settings from the private folder. `test_paste.py::test_discovered_asks_and_costs`
 - I see the user file's grouped asks together in the block. `test_paste.py::test_discovered_asks_and_costs`
 - I see a separate line for each cost in the auto-mode user report. `test_paste.py::test_discovered_asks_and_costs`
 - When I turn on the sandbox, my block omits secret rules that existing blocks or exceptions make unnecessary or ineffective. `test_paste.py::test_sandbox_on_coverage_before_enabling`
