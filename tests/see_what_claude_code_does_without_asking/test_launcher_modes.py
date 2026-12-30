@@ -87,3 +87,5 @@ class LauncherModes(ConfigCase):
         for version in ("2.1.256", "2.1.257"):
             for text in self.reports(fixture, version):
                 self.assertEqual("only when Claude Code loads your user settings" in text, version == "2.1.256")
+                if version == "2.1.256":
+                    self.assertIn("v2.1.257", text)

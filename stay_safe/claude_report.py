@@ -884,6 +884,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                     limit = f"On this release, project and project-local settings {action} bypassPermissions."
                 risk["explanation"] = f"{PROJECT_BYPASS.format(limit)} {WHY[risk['rule']]}"
                 if user_bypass_disabled and not managed_bypass_path and (not release or release < claude.PROJECT_BYPASS_END):
+                    if release:
+                        risk["explanation"] += " " + PROJECT_BYPASS_VERSION
                     risk["explanation"] += (" Your bypass lock applies only when Claude Code loads your user settings. "
                                             "For protection across settings sources, put the lock and sandbox policy in managed settings.")
                 if not local_unread and not managed_mode and (not release or release >= claude.PROJECT_BYPASS_END):
