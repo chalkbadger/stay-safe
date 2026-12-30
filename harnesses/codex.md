@@ -4,7 +4,10 @@ The table gives upstream meanings for settings the Codex reader sees in a file
 snapshot. See [settings listed per file](../contracts/claims.md#codex-settings-listed-from-each-config-file) and [defaults when configuration is absent](../contracts/claims.md#codex-with-no-config-file-or-approval-left-unset). The interpretations do not
 establish a session's effective policy, live access, or whether an incident will occur. CLI overrides,
 selected profiles, project trust and precedence, managed policies and runtime state are
-uninspected. Discovery reads project configuration only for [MCP declarations](#project-mcp-declarations). Missing approval or sandbox selectors are gaps; their defaults are not
+uninspected. Discovery reads project configuration only for [MCP declarations](#project-mcp-declarations).
+Explicit file selections stay separate snapshots. The [scope text](../docs/report.md#full-scope)
+depends on whether the scan lists project declarations and checks system requirements.
+Missing approval or sandbox selectors are gaps; their defaults are not
 inferred. The [tool-approval] and [shell-environment-input] sources define the
 defaults below. The rules follow the selected file's policy,
 not uninspected runtime layers or actual tool annotations. An open tool catalog can
