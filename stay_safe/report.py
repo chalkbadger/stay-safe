@@ -3376,7 +3376,7 @@ def sarif_run(report):
         else:
             fields = ("workspace_trust", *fields)
         if ("_web_group" in risk or risk.get("_keychain") or rule == "file_grant" or risk.get("_gemini_hook_signature")
-                or risk.get("_include_mode_advice") or risk.get("_possible_import")):
+                or risk.get("_include_mode_advice") or risk.get("_possible_import") or risk.get("_broad_launcher")):
             fields += ("advice",)
         if risk["entry"] in report.get("_hooks", {}):
             fields += ("check", "_hook_ask_advice")
@@ -3427,6 +3427,8 @@ def sarif_run(report):
         properties["launcherVersionStatus"] = status
     if note := report.get("launcher_version_note"):
         properties["launcherVersionNote"] = note
+    if notes := report.get("_protection_notes"):
+        properties["protectionScope"] = notes
     if launcher_notes := report.get("_launcher_notes"):
         properties["launcherNotes"] = launcher_notes
     if bash_asks:

@@ -1204,6 +1204,7 @@ MCP_GAP = ("hooks contains MCP tool hooks, which call a tool on an MCP server wi
 MCP_INVALID_GAP = "hooks contains MCP tool hooks. The configured MCP server was not evaluated."
 UNKNOWN_EVENT = ("hooks contains an event Claude Code doesn't document; its name was withheld and its hooks were not "
                  "evaluated.")
+DRIVE_PATH = re.compile(r"[A-Za-z]:[/\\]")
 RULE = re.compile(r"([^\s()]+)(?:\((.*)\))?", re.DOTALL)
 GLOBAL_INSTRUCTION_PATH = "~/.claude/CLAUDE.md"
 GLOBAL_INSTRUCTION_RULES = ("Edit", f"Edit({GLOBAL_INSTRUCTION_PATH})", "Edit(~/.claude/**)")
@@ -1568,7 +1569,7 @@ def edit_marker(spec, scope):
 
 
 def instruction_marker(tool, spec, scope):
-    if tool == "Edit":
+    if tool == "Edit" and not DRIVE_PATH.match(spec or ""):
         return edit_marker(spec, scope)
     if tool in WEB_TOOLS and (spec is None or tool == "WebFetch" and spec == "domain:*"):
         return tool
@@ -1852,6 +1853,34 @@ class SettingsReader(Reader):
                 notes.append(TRUST_EVERYWHERE.format(subject, "they name" if many else "it names"))
         self.add(["autoMode", key], "setting", notes, {})
 
+    def rule_scope(self, key, tool, specifier):
+        if tool in ("Read", "Edit", "Write") and DRIVE_PATH.match(specifier or ""):
+            self.drive_path = True
+        if key != "deny":
+            return None
+        self.has_deny = True
+        if tool == "Bash" and specifier in (None, "*"):
+            self.bash_denied = True
+        if tool not in ("Edit", "Write"):
+            return None
+        self.write_deny = True
+        self.scoped_write |= tool == "Write" and specifier not in (None, "*", "")
+        if not specifier or not specifier.startswith(("/", "./", "~/")):
+            return None
+        if specifier.startswith("//"):
+            return "absolute path"
+        if specifier.startswith("./"):
+            return "current folder"
+        if specifier.startswith("~/"):
+            return "home directory"
+        return {"user": "user settings directory", "project": "primary working directory"}.get(
+            self.scope, "anchor unknown")
+
+    def unchecked_writes(self):
+        if self.write_paths:
+            self.has_unrecognized_rules = True
+            self.gap("Path matching unchecked in permissions.deny: " + ", ".join(self.write_paths) + ".")
+
     def permissions(self, value):
         table = self.table(value, "permissions")
         self.has_permission_rules = False
@@ -1886,6 +1915,9 @@ class SettingsReader(Reader):
         self.covered_commands = set()
         self.bash_asks = set()
         self.push_denies = set()
+        self.write_paths = []
+        self.drive_path = self.scoped_write = False
+        self.has_deny = self.bash_denied = self.write_deny = False
         self.whole_denies, self.scoped_denies = {}, {}
         self.uncertain_bash_deny = False
         self.file_allows = []
@@ -1926,6 +1958,7 @@ class SettingsReader(Reader):
                     continue
                 has_rule = self.has_permission_rules = True
                 tool, specifier = found.groups()
+                anchor = self.rule_scope(key, tool, specifier)
                 read_deny = key == "deny" and tool == "Read"
                 if read_deny and position < exception and specifier in (".env", "./.env", *PROJECT_ENV):
                     self.project_read_exception |= self.scope == "project" and specifier in PROJECT_ENV
@@ -1991,7 +2024,9 @@ class SettingsReader(Reader):
                 push_or_pr |= bool(commands.intersection((PUSH_COMMAND, PR_COMMAND)))
                 if key == "deny" and tool in ("Bash", "WebFetch"):
                     self.scoped_denies.setdefault(tool, []).append(position)
-                if not recognized:
+                if anchor and (not recognized or specifier.startswith("/") and not specifier.startswith("//")):
+                    self.write_paths.append(f"{position} {tool} ({anchor})")
+                elif not recognized:
                     unchecked.append(position)
                     if git_example is None and tool == "Bash" and (destructive := DESTRUCTIVE_GIT_RULE.match(specifier or "")):
                         git_example = " ".join(destructive[1].split())
@@ -2006,6 +2041,7 @@ class SettingsReader(Reader):
         for number, rule in enumerate(rules, 1):
             self.allow(number, rule)
 
+        self.unchecked_writes()
         self.permission_gaps = unchecked_rules, rule_gaps, project_rules, push_or_pr, mcp_positions
         self.cloud_note_index = len(self.entries)
         if not self.defer_permission_gaps:
@@ -2093,6 +2129,7 @@ class SettingsReader(Reader):
         self.has_permission_rules = True
         keys = ["permissions", "allow", str(number)]
         if found[1] in ("Read", "Edit", "Write"):
+            self.rule_scope("allow", *found.groups())
             paths = credential_paths(found[1], found[2], self.scope, allow=True)
             if paths:
                 self.file_allows.append((number, found[1], paths))
@@ -2491,7 +2528,9 @@ class SettingsReader(Reader):
                 note = "has command patterns (withheld)"
             else:
                 note = "has a broad directory (withheld)"
-            self.add(field.split("."), "setting", [note])
+            broad = field == EXCLUDED_COMMANDS_FIELD and any(
+                item in ("git *", "git:*", "git*", "ssh *", "ssh:*", "ssh*") for item in value)
+            self.add(field.split("."), "setting", [note], {"broad_launcher": broad})
 
     def sockets(self, network):
         opened = []

@@ -738,6 +738,7 @@ def managed_settings_readers(resolution, readers_by_source, scopes, hosted):
             sandbox = reader.table(raw_sandbox, "sandbox")
             if not isinstance(raw_sandbox, dict):
                 claimed.update(MANAGED_SANDBOX_SWITCHES)
+            reader.sandbox_exception_list(sandbox, claude.EXCLUDED_COMMANDS_FIELD, bool)
             for key in MANAGED_SANDBOX_SWITCHES:
                 if key in sandbox and key not in claimed:
                     claimed.add(key)
@@ -768,10 +769,18 @@ def managed_settings_readers(resolution, readers_by_source, scopes, hosted):
                                 reader.covered_commands.update(commands)
                                 if key == "ask":
                                     reader.bash_asks.update(commands)
-                for number, rule in enumerate(claude.read_list(permissions.get("deny")), 1):
-                    if (isinstance(rule, str) and (match := claude.RULE.fullmatch(rule))
-                            and match[1] == "Read" and not reader.read_block(match[2])):
-                        reader.gap(f"Rule {number} in permissions.deny was not checked.")
+                for key in ("deny", "ask", "allow"):
+                    for number, rule in enumerate(claude.read_list(permissions.get(key)), 1):
+                        if not isinstance(rule, str) or not (match := claude.RULE.fullmatch(rule)):
+                            continue
+                        tool, specifier = match.groups()
+                        anchor = reader.rule_scope(key, tool, specifier)
+                        if anchor:
+                            reader.write_paths.append(f"{number} {tool} ({anchor})")
+                        elif (key == "deny" and tool == "Read" and not reader.read_block(specifier)
+                              or tool in ("Read", "Edit", "Write") and claude.DRIVE_PATH.match(specifier or "")):
+                            reader.gap(f"Rule {number} in permissions.{key} was not checked.")
+            reader.unchecked_writes()
             filesystem = reader.table(sandbox.get("filesystem", {}), "sandbox.filesystem")
             reads = {key: filesystem[key] for key in ("allowRead", "denyRead", "disabled") if key in filesystem}
             reader.sandbox_reads({"sandbox": {"credentials": credentials, **({"filesystem": reads} if reads else {})}})
@@ -789,7 +798,7 @@ def managed_settings_readers(resolution, readers_by_source, scopes, hosted):
             env = document.data.get("env", {})
             usage = (claude.DISABLE_WORKFLOWS in document.data or "enableWorkflows" in document.data
                      or not isinstance(env, dict) or any(key in env for key in claude.USAGE_ENV))
-            if (reader.entries or reader.gaps or reader.covered_commands or usage
+            if (reader.has_deny or reader.entries or reader.gaps or reader.covered_commands or usage
                     or any(rule in supplemental for _, rule in approvals(document.data))):
                 for entry in reader.entries:
                     entry["configured_in"] = path

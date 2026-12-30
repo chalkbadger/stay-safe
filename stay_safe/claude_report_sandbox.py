@@ -592,9 +592,15 @@ def configured_sandbox_exceptions(discovered_files, sources_read, entries, gaps,
                      f"{settings} can let sandboxed commands write across your home directory.")
             explanation = ("Claude Code still applies its normal permission rules." if rule == EXCLUDED_COMMANDS else
                            "Sandbox deny rules and protected paths can still limit writes.")
+            broad = any(entries[f"{name}:{key}"]["facts"].get("broad_launcher") for name, key in matches)
+            why = WHY[rule.id]
+            if broad:
+                why = "When excluded, Git or SSH can start other programs outside the sandbox."
+                advice = f"Remove broad Git or SSH patterns from {settings}."
             risks.append({"rule": rule.id, "entry": f"{source}:{field}", "incidents": list(rule.incidents),
+                          "_broad_launcher": broad,
                           "_settings_dependencies": [origin, *(setting_source for setting_source, _ in matches)],
-                          "title": title, "explanation": f"{explanation} {WHY[rule.id]}", "advice": advice,
+                          "title": title, "explanation": f"{explanation} {why}", "advice": advice,
                           "exception_locations": locations})
         if opened:
             state = entries[f"{origin}:sandbox.enabled"]["observations"]
@@ -617,6 +623,33 @@ def socket_exception_fields(sources, entries, gaps):
 TURN_ON = "set `sandbox.enabled` to `true`"
 FILES_ON = "remove `sandbox.filesystem.disabled`, which turns off the sandbox's file limits"
 DENY_WRITE_ADVICE = "Add `./<folder>` to `sandbox.filesystem.denyWrite` in the project's `.claude/settings.json`"
+
+
+def protection_notes(snapshots, readers, entries, gaps):
+    notes = []
+    enabled = any(sandbox_setting("enabled", sources, entries, gaps)[0] == "true" for sources in snapshots)
+    if enabled:
+        notes.append("Sandboxed commands can change writable package scripts you later run outside the sandbox. "
+                     "Protect them with `sandbox.filesystem.denyWrite` and isolate untrusted code.")
+    if enabled or any(reader.has_deny for reader in readers.values()):
+        notes.append("Desktop Code tab uses its own build. Check enforcement there "
+                     "(unchecked here, [reported gap in 2.1.352 on macOS](https://github.com/anthropics/claude-code/issues/118466)).")
+    if any(reader.scoped_write for reader in readers.values()):
+        notes.append("Use `Edit(path)` for file edits. `Write(path)` does not match them.")
+    if any(reader.drive_path for reader in readers.values()):
+        notes.append("For Windows drive paths use a lowercase drive as in `//c/**/.env`.")
+    for sources in snapshots:
+        rules = [readers[source] for source in sources if source in readers]
+        if not any(reader.write_deny for reader in rules) or any(reader.bash_denied for reader in rules):
+            continue
+        if (unsandboxed(sources, entries, gaps)
+                or any(f"{source}:{EXCLUDED_COMMANDS_FIELD}" in entries for source in sources)
+                or any(entries.get(f"{source}:sandbox_reads", {}).get("facts", {}).get("disabled")
+                       for source in sources)):
+            notes.append("Claude's check for Bash may miss writes despite Edit or Write denies. Use `sandbox.filesystem.denyWrite` "
+                         "for OS limits on sandboxed commands.")
+            break
+    return notes
 
 
 def known_sandbox_snapshots(discovered_files, sources_read, entries, gaps, project_unread):
