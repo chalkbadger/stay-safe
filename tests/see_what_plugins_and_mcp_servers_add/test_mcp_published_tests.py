@@ -84,3 +84,24 @@ class McpPublishedTests(ConfigCase):
                             self.assertIn(f"[{LINK_TEXT}]({URL})", setup)
                         else:
                             self.assertEqual(json.loads(output).get("mcp_server_tests", {}).get("url"), URL)
+
+    # Why: #1576
+    def test_project_servers_keep_the_full_notice_once_in_standalone_and_combined_text(self):
+        home = agent_home(self.root, codex=BASE_CODEX + '[mcp_servers.user]\ncommand="demo"\n', claude=BASE_CLAUDE)
+        project = self.root / "project"
+        (project / ".codex").mkdir(parents=True)
+        (project / ".codex/config.toml").write_text('[mcp_servers.project]\ncommand="demo"\n', encoding="utf-8")
+        for shared in (False, True):
+            if shared:
+                (project / ".mcp.json").write_text('{"mcpServers":{"other":{"command":"demo"}}}', encoding="utf-8")
+            for args in (("--agent", "codex"), ()):
+                with self.subTest(shared=shared, args=args):
+                    text = run_home(home, *args, "--format", "markdown", cwd=project).stdout
+                    self.assertIn("MCP server `project`", text)
+                    self.assertEqual(text.count(LINE), 1)
+                    self.assertEqual(text.count(URL), 1)
+                    data = json.loads(run_home(home, *args, "--format", "json", cwd=project).stdout)
+                    reports = [data] if args else data["reports"]
+                    self.assertEqual(reports[0]["mcp_server_tests"], JSON_NOTICE)
+                    if shared and not args:
+                        self.assertEqual(reports[1]["mcp_server_tests"], JSON_NOTICE)

@@ -110,22 +110,20 @@ SCOPE = [
 ]
 
 
-def mcp_server_tests(entries, *, project=False):
+def mcp_server_tests(entries):
     if any(entry["kind"] in ("MCP server", BUILT_IN_MCP) and entry["name"] != "features.apps" for entry in entries):
         return {"mcp_server_tests": {
-            "question": "MCP tests?" if project else "Has anyone published tests of these MCP servers?",
+            "question": "Has anyone published tests of these MCP servers?",
             "link_text": "Chalkbadger's tool list",
             "url": "https://chalkbadger.com/#tools",
-            "note": ("Match release and setup." if project else
-                     "A published result covers the release and setup it names."),
+            "note": "A published result covers the release and setup it names.",
         }}
     return {}
 
 
 def mcp_server_tests_markdown(report):
     if notice := report.get("mcp_server_tests"):
-        intro = "" if codex_instructions.PROJECT_TRUST in report.get("scope", ()) else "Look them up on "
-        return [f"**{notice['question']}** {intro}[{notice['link_text']}]({notice['url']}). {notice['note']}", ""]
+        return [f"**{notice['question']}** Look them up on [{notice['link_text']}]({notice['url']}). {notice['note']}", ""]
     return []
 
 
@@ -412,7 +410,10 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
     unchecked = set(report_problems(gaps)[1])
     finding_entries = {risk["entry"] for risk in risks}
     scope = [*SCOPE, goal_budget_scope(goal_budgets)]
+    overrides = OVERRIDE_SCOPE
     if project_servers:
+        overrides = "CLI flags, profile selection, project trust and precedence"
+        scope.append("Discovery reads only MCP declarations from project config.")
         scope.append(codex_instructions.PROJECT_TRUST)
         entries.extend(project_servers)
     if instructions is not None:
@@ -420,8 +421,10 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
     if any(risk["rule"] == PROJECT_LAUNCH.id for risk in risks):
         scope.append(LAUNCH_ACCESS)
     if system_requirements is not None:
-        scope[scope.index(MANAGED_POLICY_SCOPE)] = OVERRIDE_SCOPE + RUNTIME_SCOPE
         scope.append(SYSTEM_REQUIREMENTS_SCOPE)
+    else:
+        overrides += ", managed policies"
+    scope[scope.index(MANAGED_POLICY_SCOPE)] = overrides + RUNTIME_SCOPE
     return {"format_version": 3, "harness": "Codex", "provenance": provenance,
             "scope": scope, "sources": sources.entries, **({"_layers": layers} if layers else {}),
             **({"system_requirements": system_requirements} if system_requirements else {}),
@@ -430,7 +433,7 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
             "top_level_settings": {source: top_level_counts(source, settings, unchecked, finding_entries)
                                    for source, settings in coverage.items()},
             "catalog": [{k: v for k, v in entry.items() if k != "facts"} for entry in entries],
-            **mcp_server_tests(entries, project=bool(project_servers)),
+            **mcp_server_tests(entries),
             **mcp_server_withholding(entries, provenance["source_revision"]),
             "risks": risks,
             "ruled_out": [{**item, "statement": plain_statement(item, entries)} for item in ruled_out(entries)],
@@ -2966,7 +2969,8 @@ def finding_evidence(report, risk, kind, how, stories, target, compact, launch, 
     return evidence, footer
 
 
-def markdown(report, files=None, *, launch_context=None, share_script_allowance=True, summary=None, stories=None):
+def markdown(report, files=None, *, launch_context=None, share_script_allowance=True, summary=None, stories=None,
+             share_mcp_notice=False):
     if report.get("harness") == "Claude Code":
         from .claude_report import markdown as claude_markdown
         return claude_markdown(report, files, launch_context=launch_context,
@@ -3156,7 +3160,8 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
     if requirements := report.get("system_requirements"):
         lines.extend(system_requirements_markdown(requirements))
     lines.extend(mcp_server_withholding_markdown(report))
-    lines.extend(mcp_server_tests_markdown(report))
+    if not share_mcp_notice:
+        lines.extend(mcp_server_tests_markdown(report))
     lines.pop()
     if instructions := report.get("project_instructions"):
         lines += ["", "## Codex instruction files", "", codex_instructions.SCOPE]
@@ -3185,7 +3190,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
               "shown as written: names can identify a project or a person, so check them before sharing."]
     if first_launch and launch_context != "":
         lines.append(f"- {launch_context or launch_access_markdown([report])}")
-    if MANAGED_POLICY_SCOPE in report["scope"]:
+    if SYSTEM_REQUIREMENTS_SCOPE not in report["scope"]:
         lines.append("- Managed policies are outside this scan.")
     lines.extend(f"- {line}" for line in report["scope"] if line.startswith(GOAL_BUDGET_SCOPE))
     unread = {text.partition(": ")[0] for text in report["inspection_gaps"]
@@ -3439,7 +3444,11 @@ def render_all(runs, format_name="markdown"):
         if include_launch_context and LAUNCH_ACCESS in report.get("scope", ()):
             context = launch_access_markdown([snapshot for snapshot, _ in runs])
             include_launch_context = False
+        share_notice = (any(entry["source"].endswith(codex_instructions.PROJECT_MCP) for entry in report["catalog"])
+                        and any(other is not report and other.get("mcp_server_tests") == report.get("mcp_server_tests")
+                                for other, _ in runs))
         sections.append(markdown(report, files, launch_context=context, summary=summary, stories=stories,
+                                 share_mcp_notice=share_notice,
                                  share_script_allowance=format_name == "markdown"))
     notice = "".join(advice["opening"] for report, _ in runs if (advice := report.get("_local_copy_advice")))
     text = notice + combined_opening(summary) + "\n".join(sections)

@@ -1003,6 +1003,7 @@ Tests: [test_managed_bypass_step.py](../tests/understand_inspection_limits/test_
 Tests: [test_codex_project_mcp.py](../tests/understand_inspection_limits/test_codex_project_mcp.py)
 
 - A malformed, oversized or non-regular project configuration leaves a relative file gap in Markdown, JSON and SARIF. <!-- test_codex_project_mcp.py::test_unread_project_config_has_a_relative_gap_and_missing_files_are_silent -->
+- When the project files are absent, neither Markdown nor JSON adds a project source, trust condition or project MCP gap. <!-- test_codex_project_mcp.py::test_unread_project_config_has_a_relative_gap_and_missing_files_are_silent -->
 
 ### JSON source inventory
 Tests: [test_source_inventory.py](../tests/understand_inspection_limits/test_source_inventory.py)
@@ -3331,6 +3332,7 @@ Tests: [test_mcp_published_tests.py](../tests/see_what_plugins_and_mcp_servers_a
 - When my Codex or Claude Code setup lists MCP servers, I see one notice after the list in Markdown and JSON pointing to Chalkbadger's tool list and explaining the scope of a published result. <!-- test_mcp_published_tests.py::test_both_report_formats_show_one_notice_after_the_server_list -->
 - When my Codex or Claude Code setup lists no MCP server, I see no notice in Markdown or JSON. <!-- test_mcp_published_tests.py::test_a_report_with_no_listed_server_omits_the_notice -->
 - When I change the server name and package in my Codex or Claude Code setup, I see the same link in Markdown and JSON. <!-- test_mcp_published_tests.py::test_different_server_names_and_packages_have_the_same_link -->
+- With project declarations I see the full published-test notice once in standalone and combined Markdown and in each applicable JSON report. <!-- test_mcp_published_tests.py::test_project_servers_keep_the_full_notice_once_in_standalone_and_combined_text -->
 
 ### Finding the known-server list when an image or host is withheld
 Tests: [test_known_server_notice.py](../tests/see_what_plugins_and_mcp_servers_add/test_known_server_notice.py)

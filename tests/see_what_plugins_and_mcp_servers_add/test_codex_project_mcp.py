@@ -31,6 +31,10 @@ class ProjectMcpTests(RequirementsCase):
                     return run_home(self.root, "--agent", "codex", *args, "--format", mode, cwd=cwd).stdout
 
                 report = json.loads(scan("json"))
+                scope = " ".join(report["scope"])
+                self.assertNotIn("trusted project layers", scope)
+                self.assertIn("only MCP declarations", scope)
+                self.assertIn("trust and precedence", scope)
                 servers = [(e["source"], e["name"], e["observations"][0]) for e in report["catalog"]
                            if e["kind"] == "MCP server" and e["name"].startswith("mcp_servers.")]
                 self.assertCountEqual(servers, [("config-1", "mcp_servers.demo", "configured enabled"),

@@ -426,6 +426,8 @@ class WorkspaceSettingsTests(ConfigCase):
     def test_workspace_comparison_allows_only_project_config_in_discovery(self):
         home = self.root.resolve() / "private-codex-home"
         home.mkdir()
+        neutral = self.root / "neutral"
+        neutral.mkdir()
         checkout = self.workspace
         child = checkout / "child"
         child.mkdir()
@@ -463,7 +465,7 @@ raise SystemExit(main(["--agent", "codex", "--workspace", str(workspace), "--for
                 (checkout / ".git").mkdir()
             for selected in ([], ["--config", str(home / "config.toml")]):
                 run = subprocess.run([sys.executable, "-B", "-c", script, str(child), *selected],
-                                     cwd=ROOT, env={**os.environ, "CODEX_HOME": str(home)},
+                                     cwd=neutral, env={**os.environ, "PYTHONPATH": str(ROOT), "CODEX_HOME": str(home)},
                                      capture_output=True, text=True, timeout=hang_guard())
                 self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
                 self.assertNotIn("private-", run.stdout)

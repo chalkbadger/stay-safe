@@ -33,6 +33,8 @@ class ProjectGapTests(RequirementsCase):
                             rows = [r["status"] for r in report["sources"] if r["source"] == source]
                             self.assertEqual(rows, ["skipped"] if cwd == project else [])
         path.rmdir()
-        report = run_home(self.root, "--agent", "codex", "--format", "json", cwd=child)
-        self.assertNotIn("../.codex/config.toml", report.stdout)
-        self.assertNotIn('".codex/config.toml"', report.stdout)
+        for mode in ("json", "markdown"):
+            output = run_home(self.root, "--agent", "codex", "--format", mode, cwd=child).stdout
+            self.assertNotIn(".codex/config.toml", output.replace("~/.codex/config.toml", ""))
+            self.assertNotIn("when you trust that folder", output)
+            self.assertNotIn("Could not inspect project MCP declarations", output)
