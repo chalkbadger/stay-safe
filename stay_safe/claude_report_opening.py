@@ -2,7 +2,7 @@ import json
 import re
 import sys
 
-from . import claude
+from . import claude, claude_startup
 from .provenance import REPOSITORY, source_link
 from .claude import decides
 from .rules import AUTO_BASH_APPROVAL, HOSTS, PEERS, PROCESSES
@@ -16,9 +16,12 @@ GROUP_LABELS = ("Known worm commands", "Shell commands and permission mode", "Ne
 NOTE = "*Before you change anything:* Claude Code combines settings from several files. Rescan after edits."
 
 
-def group_approvals(risks):
-    visible, sources = [], {}
+def group_claude_findings(risks):
+    flags, visible, sources = [], [], {}
     for risk in risks:
+        if claude_startup.is_startup_flag(risk):
+            flags.append(risk)
+            continue
         if "_web_group" in risk or (risk["rule"] == "saved_approval" and claude.CREDENTIAL_NOTE not in risk["configured_evidence"]):
             source = ("web", risk["_web_group"]) if "_web_group" in risk else risk["entry"].partition(":")[0]
             group = sources.setdefault(source, [])
@@ -26,7 +29,7 @@ def group_approvals(risks):
             if len(group) > 1:
                 continue
         visible.append(risk)
-    return visible, {id(group[0]): group for group in sources.values() if len(group) > 1}
+    return flags, visible, {id(group[0]): group for group in sources.values() if len(group) > 1}
 
 
 def approval_summary(group, location):
