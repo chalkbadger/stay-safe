@@ -630,6 +630,9 @@ def protection_notes(snapshots, readers, entries, gaps):
     if enabled:
         notes.append("Sandboxed commands can change writable package scripts you later run outside the sandbox. "
                      "Protect them with `sandbox.filesystem.denyWrite` and isolate untrusted code.")
+    if enabled or any(reader.has_deny for reader in readers.values()):
+        notes.append("The Desktop Code tab uses its own build. Verify protections there. Enforcement is unchecked "
+                     "([reported on macOS 2.1.352](https://github.com/anthropics/claude-code/issues/118466)).")
     if any(reader.drive_path for reader in readers.values()):
         notes.append("For Windows drive paths use a lowercase drive as in `//c/**/.env`.")
     for sources in snapshots:
