@@ -1715,15 +1715,10 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
         blocks.append("\n\n".join([
             f"### {target}", *filter(None, (lead, evidence)),
             *chalkbadger_data.finding_warning_lines(risk, group=group), *details, *filter(None, (step, footer))]))
-    scoped_bypass = report.get("_scoped_bypass", {})
-    project_manual = TERMINAL_MODES["manual"] in scoped_bypass.values()
     if summary is not None:
         heading = lines[0][2:]
         if assessed:
-            first = titles[0] if titles else ""
-            if project_manual and risks and risks[0]["rule"] == "commands_without_prompts":
-                first = BYPASS_ELSEWHERE
-            summary.append(summary_line(HARNESS, lines, first,
+            summary.append(summary_line(HARNESS, lines, titles[0] if titles else "",
                                         risks[0]["rule"] if risks else "", len(flags)))
         else:
             summary.append((f"- [{HARNESS}](#{heading_id(heading)}) — not assessed.", "", ""))
@@ -1774,7 +1769,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
                                             *conditions.opening(files, settings, sandbox_paragraphs,
                                                                 report["catalog"], sandbox_edit_source,
                                                                 selected=report.get("_discovered") is False,
-                                                                scoped_bypass=scoped_bypass,
+                                                                scoped_bypass=report.get("_scoped_bypass", {}),
                                                                 sandbox_on_source=report.get("_sandbox_on_source"),
                                                                 uncertain_sources=uncertain_sources,
                                                                 uncertain_project_auto=report.get("_uncertain_project_auto", False),
@@ -1871,7 +1866,8 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
             group.append("- On macOS, sandboxed commands may still be able to script other apps through Apple Events, "
                          "even with `sandbox.allowAppleEvents` set to `false`.")
         state_note = entry.get("state_note")
-        if project_manual and entry["name"] == "permissions.defaultMode" and entry["observations"] == ["manual"]:
+        if (conditions.project_mode_shown and entry["name"] == "permissions.defaultMode"
+                and report["_source_scopes"].get(entry["source"]) == "project"):
             state_note = None
         mixed_http = entry["name"] == "hooks.http" and "\n  - " in line
         if state_note == SETTINGS_MAY_NOT_LOAD:
