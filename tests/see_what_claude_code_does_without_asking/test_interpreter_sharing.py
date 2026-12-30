@@ -188,7 +188,7 @@ class InterpreterSharing(SharingCase):
         private.parent.mkdir(exist_ok=True)
         prefixes = ("python", "python3", "node", "ruby", "perl", "bash", "sh", "zsh",
                     "python3 -c", "python3 -m", "/usr/bin/python3", "python3.11",
-                    "npx", "uvx", "uv run", "deno", "bun")
+                    "npx", "uvx", "uv run", "deno", "bun", "node -e", "bunx", "pnpm dlx")
         for rule in ["Bash", "Bash(*)", *(f"Bash({name}{end})" for name in prefixes for end in (" *", ":*"))]:
             for mode in ("manual", "acceptEdits"):
                 data = settings(rule, defaultMode=mode)
@@ -214,9 +214,20 @@ class InterpreterSharing(SharingCase):
     def test_code_requires_open_arguments_and_respects_the_saved_prefix(self):
         for command in ("python3 -m unittest", "python3 -c pass", "npx example *", "uvx example *",
                         "uv run example.py *", "bun run example *", "deno run example.ts *",
+                        "node -e 1", "node -e 1 *", "node -e 1:*", "bunx example", "bunx example *",
+                        "bunx example:*", "pnpm dlx example", "pnpm dlx example *", "pnpm dlx example:*",
                         "make *", "docker *", "pip install *", ":*", "env python3 *"):
             self.assertNotIn(SHARE, render(self.scan(settings(f"Bash({command})"))))
         for kind in ("ask", "deny"):
+            for name, parent, narrower in (("node -e", "node", "node -e 1"),
+                                           ("bunx", "bunx", "bunx example"),
+                                           ("pnpm dlx", "pnpm", "pnpm dlx example")):
+                for suffix in (" *", ":*"):
+                    rule = f"Bash({name}{suffix})"
+                    for block in (f"Bash({parent} *)", f"Bash({name}:*)", "Bash(*)"):
+                        self.assertNotIn(SHARE, render(self.scan(settings(rule, **{kind: [block]}))))
+                    report = self.scan(settings(rule, **{kind: [f"Bash({narrower} *)"]}))
+                    self.assertEqual(report["risks"][0]["title"], SHARE)
             for rule, block in (("Bash", "Bash(*)"), ("Bash(*)", "Bash"), ("Bash(uv run *)", "Bash(uv:*)"),
                                 ("Bash(python3 -c *)", "Bash(* -c *)"),
                                 ("Bash(/usr/bin/python3 *)", "Bash(*/python3 *)"),
@@ -230,11 +241,14 @@ class InterpreterSharing(SharingCase):
 
     # Why: #1827
     def test_auto_keeps_code_warnings_unless_the_drop_is_documented(self):
-        for rule in ("Bash", "Bash(*)", "Bash(python3.11 *)", "Bash(uv run:*)"):
+        for rule in ("Bash", "Bash(*)", "Bash(python3.11 *)"):
             text = render(self.scan(settings(rule, defaultMode="auto")))
             self.assertNotIn(SHARE, text)
             self.assertIn("outside auto mode" if rule in ("Bash", "Bash(*)") else "restores", text)
-        for prefix in ("python3 -c", "python3 -m", "/usr/bin/python3", "npx", "uvx", "deno", "bun"):
-            report = self.scan(settings(f"Bash({prefix} *)", defaultMode="auto"))
-            self.assertEqual(report["risks"][0]["title"], SHARE)
-            self.assertNotIn("Claude Code drops", render(report))
+        for prefix in ("python3 -c", "python3 -m", "/usr/bin/python3", "npx", "uvx", "deno", "bun",
+                       "uv run", "node -e", "bunx", "pnpm dlx"):
+            for suffix in (" *", ":*"):
+                with self.subTest(prefix=prefix, suffix=suffix):
+                    report = self.scan(settings(f"Bash({prefix}{suffix})", defaultMode="auto"))
+                    self.assertEqual(report["risks"][0]["title"], SHARE)
+                    self.assertNotIn("Claude Code drops", render(report))
