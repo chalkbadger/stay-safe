@@ -75,6 +75,11 @@ class RiskGroups(FixCase):
         self.assertEqual(json.loads(self.settings.read_bytes())["permissions"]["ask"],
                          ["Bash(npm *)", "Bash(git push *)", "Bash(gh pr merge *)"])
 
+        self.assertIn("Removed", self.command("yes\n", undo=True)[1])
+        self.assertEqual(json.loads(self.settings.read_bytes()), data)
+        self.assertIn("No identifiable", self.command("yes\n", undo=True)[1])
+        self.assertEqual(json.loads(self.settings.read_bytes()), data)
+
     # Why: #1839
     def test_existing_backup_and_interruption_before_write_keep_both_files(self):
         self.sample()

@@ -133,7 +133,7 @@ class Recovery(FixCase):
             self.assertEqual(code, 1)
             self.assertIn("Stopped", text)
             self.assertEqual(json.loads(self.settings.read_bytes())["permissions"],
-                             {"defaultMode": "default", "allow": ["Bash(python3 *)"], "ask": [] if undo else ["Bash(python3 *)"]})
+                             {"defaultMode": "default", "allow": ["Bash(python3 *)"], **({} if undo else {"ask": ["Bash(python3 *)"]})})
         self.assertIn("No identifiable", self.command("yes\n", undo=True)[1])
 
     # Why: #1839
@@ -180,3 +180,85 @@ class Recovery(FixCase):
         for undo in (False, True):
             self.assertEqual(self.command("yes\n", undo=undo)[0], 1)
             self.assertEqual(target.read_bytes(), before)
+
+    # Why: #1839
+    def test_partial_backup_write_never_publishes_a_truncated_restore_file(self):
+        original = self.settings.read_bytes()
+        backup = self.home / "claude-settings-backup.json"
+        fdopen = os.fdopen
+        for earlier in (False, True):
+            if earlier:
+                backup.write_bytes(b"first backup")
+            for error in (OSError(errno.ENOSPC, "full"), KeyboardInterrupt()):
+                writes = []
+                def fault(fd, mode, **kwargs):
+                    stream = fdopen(fd, mode, **kwargs)
+                    if mode == "wb":
+                        def short(data):
+                            writes.append(os.write(fd, data[:7]))
+                            raise error
+                        stream.write = short
+                    return stream
+                with patch("os.fdopen", fault):
+                    code, text = self.command("yes\n")
+                self.assertEqual(writes, [7])
+                self.assertEqual(code, 1)
+                self.assertNotIn("Saved", text)
+                self.assertEqual(self.settings.read_bytes(), original)
+                self.assertEqual(list(self.home.glob("claude-settings-backup*.json")), [backup] if earlier else [])
+                if earlier:
+                    self.assertEqual(backup.read_bytes(), b"first backup")
+                self.assertFalse([file for folder in self.backups() for file in folder.iterdir()])
+
+    # Why: #1839
+    def test_refusals_name_the_problem_target_and_manual_path(self):
+        self.assertIn("Saved", self.command("yes\n")[1])
+        prior = self.settings.read_bytes()
+        for undo in (False, True):
+            for phrase in ("link", "invalid JSON", "read-only"):
+                self.settings.unlink()
+                if phrase == "link":
+                    other = self.root / "linked"
+                    other.write_bytes(prior)
+                    self.settings.symlink_to(other)
+                elif phrase == "invalid JSON":
+                    self.settings.write_text('{"x":1,"x":2}')
+                else:
+                    self.settings.write_bytes(prior)
+                    self.settings.chmod(0o444)
+                before = self.settings.read_bytes()
+                code, text = self.command("yes\n", undo=undo)
+                self.assertEqual(code, 1)
+                self.assertEqual(self.settings.read_bytes(), before)
+                for message in ("Nothing was changed", "~/.claude/settings.json", phrase, "by hand", "--full"):
+                    self.assertIn(message, text)
+                self.assertNotIn(str(self.home), text)
+
+    # Why: #1839
+    def test_changed_last_answer_invalidates_the_whole_batch(self):
+        self.write(self.settings, "Bash(python3 *)", "Bash(rm *)")
+        def change():
+            self.settings.write_text('{"theme":"dark"}')
+            return "yes\n"
+        code, text = self.command("yes\n", change)
+        self.assertEqual(code, 1)
+        self.assertIn("changed during", text)
+        self.assertIn("Nothing was changed", text)
+        self.assertIn("~/.claude/settings.json", text)
+        self.assertIn("--full", text)
+        self.assertNotIn("Saved", text)
+        self.assertEqual(self.settings.read_bytes(), b'{"theme":"dark"}')
+        self.assertFalse(self.backups())
+
+    # Why: #1839
+    def test_add_and_undo_preserve_layout_and_preexisting_empty_ask(self):
+        for ask in ({}, {"ask": []}, {"ask": ["Read", "Write"]}):
+            for indent in (2, 4):
+                data = {"permissions": {"allow": ["Bash(rm *)"], "defaultMode": "default", **ask}, "theme": "dark"}
+                before = (json.dumps(data, indent=indent) + "\n").encode()
+                self.settings.write_bytes(before)
+                self.assertIn("Saved", self.command("yes\n")[1])
+                data["permissions"]["ask"] = ask.get("ask", []) + ["Bash(rm *)"]
+                self.assertEqual(self.settings.read_bytes(), (json.dumps(data, indent=indent) + "\n").encode())
+                self.assertIn("Removed", self.command("yes\n", undo=True)[1])
+                self.assertEqual(self.settings.read_bytes(), before)

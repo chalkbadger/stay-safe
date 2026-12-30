@@ -19,9 +19,13 @@ class Terminal(FixCase):
             self.assertEqual(result.returncode, 1)
             self.assertIn("private terminal", result.stdout)
             if os.name == "posix":
-                os.environ["CLAUDECODE"] = "1"
-                self.assertIn("private terminal", self.command("yes\n", undo=bool(extra), name="stay-safe")[1])
-                del os.environ["CLAUDECODE"]
+                for key, value in (("CLAUDECODE", "1"), ("CLAUDE_CODE_REMOTE", "true")):
+                    os.environ[key] = value
+                    status, text = self.command("yes\n", undo=bool(extra), name="stay-safe")
+                    self.assertEqual(status, 1)
+                    self.assertIn("private terminal", text)
+                    self.assertNotIn("Type yes", text)
+                    del os.environ[key]
         self.assertEqual(self.settings.read_bytes(), before)
         self.assertFalse(self.backups())
 
