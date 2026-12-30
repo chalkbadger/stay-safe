@@ -270,7 +270,7 @@ def command_warning(commands, readers, scopes, resolution, risks, files):
         if not any(reader.web_settings is data for data in permissions):
             continue
         for number, rule in approvals(reader.web_settings):
-            if claude.dropped_interpreter(rule, auto):
+            if claude.dropped_code(rule, auto):
                 continue
             risk = by_entry.get(f"{source}:permissions.allow.{number}")
             if risk and (match := claude.RULE.fullmatch(rule)) and match[1] == "Bash":

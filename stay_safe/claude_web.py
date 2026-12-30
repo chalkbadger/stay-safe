@@ -146,13 +146,13 @@ def shell_openings(layers, hosted, shell):
 SHARE = "A hijacked agent could reach other people through your account."
 SHORT = "Outside text could get Claude to run code."
 NEAR = "One approval away: pushing or publishing."
-RUN = claude.INTERPRETERS
+RUN = ("Bash", *claude.CODE_PREFIXES)
 INSTALL = ("npm install", "npm i", "pip install", "pip3 install", "yarn add", "pnpm add")
 SHARED = (claude.PUSH_COMMAND, claude.MERGE_COMMAND, *claude.PUBLISH_COMMANDS)
 EDIT = ("Edit", "Write")
 EDIT_RULES = {"Edit", "Write", "Edit(*)", "Write(*)"}
 LABELS = {f"Bash({name}{suffix})" for name in (*RUN, *INSTALL, *SHARED, "git", "gh pr", "npm", "pip")
-          for suffix in ("", ":*", " *")} | EDIT_RULES
+          for suffix in ("", ":*", " *")} | EDIT_RULES | {"Bash", "Bash(*)"}
 
 
 def steps(rule, blocks):
@@ -164,7 +164,9 @@ def steps(rule, blocks):
         return set() if tool in blocks or f"{tool}(*)" in blocks else {tool}
     if tool != "Bash" or claude.uncertain_bash_pattern(spec):
         return set()
-    commands = claude.covered_commands(spec, (*RUN, *INSTALL, *SHARED))
+    commands = claude.covered_commands(spec, (*claude.INTERPRETERS, *INSTALL, *SHARED))
+    if code := claude.code_approval(rule):
+        commands.add(code)
     if spec:
         commands.update(name for name in SHARED if spec == name or spec.startswith(name + " "))
     for block in blocks:
@@ -185,24 +187,24 @@ def auto_mode(layers):
 
 def path_steps(candidates, active, blocks, layers):
     auto = auto_mode(layers)
-    blanket = any(SHELL.get(rule) == "*" for _, rule in active)
+    blanket = not auto and any(SHELL.get(rule) == "*" for _, rule in active)
     entries = []
     covered = set()
     for risk, rule in candidates:
-        if claude.dropped_interpreter(rule, auto):
-            continue
-        if SHELL.get(rule) == "*" and not blanket:
+        if claude.dropped_code(rule, auto):
             continue
         if blanket and rule not in SHELL and rule not in FETCH:
             continue
         names = steps(rule, blocks)
+        if SHELL.get(rule) == "*" and not blanket:
+            names &= {"Bash"}
         if names:
             entries.append((risk, rule, names))
         elif risk and steps(rule, ()) and rule not in SHELL:
             covered.add(id(risk))
     open_steps = set().union(*(names for _, _, names in entries))
     installs = open_steps.intersection(INSTALL)
-    interpreter = any(rule in claude.INTERPRETER_RULES for _, rule, _ in entries)
+    interpreter = any(claude.code_approval(rule) for _, rule, _ in entries)
     if not (active or installs or interpreter) or not open_steps.intersection((*RUN, *INSTALL, *EDIT)):
         return None
     return entries, open_steps, covered, blanket, interpreter
@@ -295,7 +297,7 @@ def sharing(candidates, active, blocks, wildcard, servers, layers):
         text += " Approvals: " + ", ".join(notes) + "."
     if active and open_steps.intersection((*RUN, *INSTALL)):
         text += " " + SHORT
-    restored = [(risk, rule) for risk, rule in candidates if risk and risk.get("_auto_interpreter")]
+    restored = [(risk, rule) for risk, rule in candidates if risk and risk.get("_auto_code")]
     members.extend(restored)
     dropped = [f"`{rule}`" for _, rule in restored]
     if dropped:
@@ -418,9 +420,9 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers):
         layers, _, blocks, web, condition, enabled = context(readers, scopes, resolution, hosted, source)
         auto = auto_mode(layers)
         for risk, rule in candidates:
-            program = claude.dropped_interpreter(rule, auto)
-            if program and risk and not (blocked_allowance(risk) or blocked_elsewhere(risk)):
-                risk["_auto_interpreter"] = program
+            program = claude.dropped_code(rule, auto)
+            if program and rule not in web and risk and not (blocked_allowance(risk) or blocked_elsewhere(risk)):
+                risk["_auto_code"] = program
                 risk["explanation"] = risk["explanation"].replace(SCRIPT_ALLOWANCE, RESTORED_SCRIPT_ALLOWANCE)
                 risk["_title_template"] = (f"Claude Code drops {{allowance}} for `{program}` in auto mode "
                                            "and restores it when you leave.")
@@ -436,7 +438,7 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers):
             continue
         if not path and auto:
             for risk, rule in candidates:
-                if risk and risk.get("_auto_interpreter") and steps(rule, blocks):
+                if risk and risk.get("_auto_code") and steps(rule, blocks):
                     risk["explanation"] += f" Outside auto mode, a script could still push. {NEAR}"
                     break
         rules = list(dict.fromkeys(rule for _, rule in active))
@@ -451,9 +453,7 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers):
         if path:
             members, direct, api, text, fix, consumed, blanket, prompts, uncertain, open_steps, interpreter = path
             prompted.update(claude.mcp_rule(rule)[0] for _, rule in members if rule.startswith("mcp__"))
-            if (direct or prompts) and blanket:
-                text += " " + SHARE
-            elif direct or api or prompts or interpreter:
+            if direct or api or prompts or interpreter:
                 if rules:
                     explanation = title + " " + explanation
                 title = SHARE

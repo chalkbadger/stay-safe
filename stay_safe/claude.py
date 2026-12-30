@@ -1216,7 +1216,7 @@ POWERSHELL_READ = "permissions.allow contains PowerShell rules; they were read o
 UNCERTAIN_POWERSHELL = "PowerShell pattern scope unchecked"
 PROCESS_COMMANDS = ("pkill", "killall")
 INTERPRETERS = ("python", "python3", "node", "ruby", "perl", "bash", "sh", "zsh")
-INTERPRETER_RULES = {f"Bash({name}{suffix})": name for name in INTERPRETERS for suffix in (":*", " *")}
+CODE_PREFIXES = INTERPRETERS
 PUSH_COMMAND = "git push"
 FORCE_PUSH_RULES = ("git push *--force*", "git push -f*", "git push * -f*")
 BRANCH_PUSH_RULES = {branch: (f"git push * {branch}", f"git push *:{branch}") for branch in ("main", "master")}
@@ -1579,8 +1579,19 @@ def instruction_marker(tool, spec, scope):
     return None
 
 
-def dropped_interpreter(rule, auto):
-    return INTERPRETER_RULES.get(rule) if auto else None
+def code_approval(rule):
+    if rule in ("Bash", "Bash(*)"):
+        return "Bash"
+    if rule.startswith("Bash(") and rule.endswith((" *)", ":*)")):
+        prefix = rule[5:-3]
+        if prefix in CODE_PREFIXES:
+            return prefix
+    return None
+
+
+def dropped_code(rule, auto):
+    prefix = code_approval(rule)
+    return prefix if auto and prefix in ("Bash", *INTERPRETERS) else None
 
 
 def uncertain_bash_pattern(spec):
@@ -2168,8 +2179,8 @@ class SettingsReader(Reader):
             script_runner = (first in ("python", "python3", "node", "sh", "bash", "make")
                              or words[:2] in (["npm", "test"], ["npm", "run"], ["npm", "install"]))
             facts = {"saved_approval": True, "script_runner": script_runner}
-            if dropped_interpreter(rule, auto=True):
-                facts["wildcard_interpreter"] = True
+            if dropped_code(rule, auto=True):
+                facts["auto_drops_code"] = True
             if spec in (first + ":*", first + " *") and first and not any(c in first for c in "*?\\"):
                 facts["whole_program"] = True
             if re.fullmatch(r"npm test|(?:npm run|make) [a-zA-Z0-9_./][a-zA-Z0-9_./:-]*", spec):
