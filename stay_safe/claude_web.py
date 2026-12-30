@@ -451,20 +451,41 @@ def sharing_gaps(readers, scopes, source, layers, locked, resolution, unread, ma
     return list(dict.fromkeys(checks))
 
 
-SHORT_COMMANDS = ("python3", "python", "node", "ruby", "perl", "bash", "sh", "zsh", "npm", "git push", "gh pr merge", "rm")
-SHORT_RULES = {f"Bash({command}{suffix})": command for command in SHORT_COMMANDS for suffix in (" *", ":*")}
-
-
-def short_approval(rule, blocks):
-    command = SHORT_RULES.get(rule)
-    if not command:
-        return None
-    for block in blocks:
-        match = claude.RULE.fullmatch(block)
-        if match and match[1] == "Bash" and (claude.bash_matches(match[2], command) or
-                                            (match[2] or "").startswith(command + " ")):
-            return None
-    return command
+def approval_effects(risk, rule, blocks):
+    if allowed := claude.mcp_rule(rule):
+        if any(claude.mcp_reach(other, allowed) == "all" for block in blocks if (other := claude.mcp_rule(block))):
+            return
+        risk["_mcp_grant"] = ("all" if allowed[1] is None else
+                              "pull" if allowed[1] == "create_pull_request" else "single")
+        return
+    match = claude.RULE.fullmatch(rule)
+    if not match or match[1] != "Bash":
+        return
+    names = steps(rule, blocks)
+    code = claude.code_approval(rule)
+    if code and code in names:
+        risk["_approved_commands"] = [code]
+        return
+    if code or not match[2]:
+        return
+    pattern = match[2].removesuffix(":*").removesuffix(" *")
+    if any(claude.bash_matches(other[2], pattern) for block in blocks
+           if (other := claude.RULE.fullmatch(block)) and other[1] == "Bash"):
+        return
+    if pattern == "npm" and names.intersection(NPM_INSTALL):
+        risk["_approved_commands"] = ["npm"]
+    elif names.intersection(INSTALL):
+        risk["_approval_effect"] = True
+    elif names.intersection(SHARED):
+        commands = [command for command in SHARED if command in names and claude.prefix_covers(match[2], command)]
+        if commands:
+            risk["_approved_commands"] = commands
+        else:
+            risk["_approval_effect"] = True
+    elif "program: rm" in risk["configured_evidence"]:
+        risk["_delete_grant"] = bool(risk.get("_whole_program"))
+    elif risk.get("_whole_program") and any(note.startswith("program: ") for note in risk["configured_evidence"]):
+        risk["_approval_effect"] = True
 
 
 def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unread, may_not_load, bypass_requests):
@@ -496,8 +517,7 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
                                            "and restores it when you leave.")
                 risk["title"] = risk["_title_template"].format(allowance=risk["_allowance"])
             if risk and not program and not (blocked_allowance(risk) or blocked_elsewhere(risk)):
-                if command := short_approval(rule, blocks):
-                    risk["_short_commands"] = [command]
+                approval_effects(risk, rule, blocks)
             if risk and keychain_read(rule, blocks):
                 cite(risk, KEYCHAIN)
                 managed = scopes.get(risk["entry"].partition(":")[0]) == "managed"
@@ -584,8 +604,8 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
                     advice += " " + anchor.get("advice", "Remove it to withdraw this allowance. Other rules may match.")
             consumed.update(id(risk) for risk, _ in members[len(active):])
             for risk in risks:
-                if id(risk) in consumed and risk.get("_short_commands") and risk is not anchor:
-                    anchor.setdefault("_short_commands", []).extend(risk["_short_commands"])
+                if id(risk) in consumed and risk.get("_approved_commands") and risk is not anchor:
+                    anchor.setdefault("_approved_commands", []).extend(risk["_approved_commands"])
                 if id(risk) in consumed and "_skill_warning" in risk:
                     anchor["_skill_source"] = risk["_skill_source"]
                     anchor["_skill_warning"] = risk["_skill_warning"]

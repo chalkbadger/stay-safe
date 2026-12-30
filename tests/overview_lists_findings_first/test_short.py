@@ -4,6 +4,12 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+from unittest import skipUnless
+from unittest.mock import patch
+
+from stay_safe import claude_report
+from stay_safe.short_report import short_lines
+from tests.claude_launcher_support import NATIVE_PLATFORM, NativeLauncherFixture
 
 from tests.group_claude_report_changes.test_paste import merge
 from tests.support import ConfigCase, ROOT, agent_home, fixture_pythonpath, hang_guard
@@ -19,6 +25,7 @@ class ShortReport(ConfigCase):
     def scan(self, *args):
         return subprocess.run([sys.executable, "-B", "-m", "stay_safe", *args], cwd=self.project,
                               env={"HOME": str(self.home), "USERPROFILE": str(self.home),
+                                   "PATH": str(self.home / ".local/bin") + os.pathsep + os.defpath,
                                    "STAY_SAFE_TEST_NO_NETWORK": "1", "PYTHONPATH": fixture_pythonpath()},
                               capture_output=True, text=True, timeout=hang_guard())
 
@@ -108,7 +115,11 @@ class ShortReport(ConfigCase):
                     self.assertIn("Codex:", " ".join(rows))
                 total = sum(len(json.loads(self.scan("--agent", agent, "--format", "json").stdout)["risks"])
                             for agent in agents)
-                self.assertIn(f"Also found: {total - len(rows)} more.", short.stdout)
+                hidden = re.search(r"^([0-9]+) more like these", short.stdout, re.M)
+                other = re.search(r"^Also found: ([0-9]+) more.", short.stdout, re.M)
+                self.assertIsNotNone(other)
+                self.assertEqual(int(other[1]) + (int(hidden[1]) if hidden else 0), total - len(rows))
+                self.assertIn(f"Not checked: {2 * ('claude' in agents) + ('codex' in agents)}.", short.stdout)
 
     # Why: #1507
     def test_broad_approvals_show_actions_and_keep_the_selected_path_private(self):
@@ -184,3 +195,152 @@ class ShortReport(ConfigCase):
                 self.assertRegex(skill, re.escape(base) + r"(?=`|\n)")
             for phrase in ("short report", "separate local terminal", "Do not run", "one HTTPS GET"):
                 self.assertIn(phrase, skill)
+
+    # Why: #1507
+    def test_runner_prefixes_and_controls_follow_the_full_approval_warning(self):
+        prefixes = ("python", "python3", "node", "ruby", "perl", "bash", "sh", "zsh", "python3 -c", "python3 -m",
+                    "/usr/bin/python3", "python3.11", "npx", "uvx", "uv run", "deno", "bun", "node -e", "bunx", "pnpm dlx")
+        for rule in ["Bash", "Bash(*)", *(f"Bash({name}{end})" for name in prefixes for end in (" *", ":*"))]:
+            for key in ("allow", "ask", "deny"):
+                with self.subTest(rule=rule, key=key):
+                    permissions = {"defaultMode": "default", "allow": [rule], key: [rule]}
+                    report = claude_report.inspect([self.config(json.dumps({"permissions": permissions}))])
+                    lines, targets = short_lines([(report, {})])
+                    warning = "A hijacked agent could reach other people through your account."
+                    self.assertEqual(any(item.get("title") == warning for item in report["risks"]), key == "allow")
+                    self.assertEqual("Run any code" in "\n".join(lines), key == "allow")
+                    self.assertEqual(bool(targets), key == "allow")
+        quiet = {"permissions": {"defaultMode": "default", "allow": ["Bash(git status)", "Bash(ls *)"]}}
+        self.assertIn("No risky actions", self.scan("--agent", "claude", "--config", str(self.config(json.dumps(quiet)))).stdout)
+
+    # Why: #1507
+    def test_approval_modes_mcp_and_unread_user_settings_never_get_a_false_clear(self):
+        path = self.home / ".claude/settings.json"
+        path.parent.mkdir()
+        for settings, phrase in (
+            ({"allow": ["Bash(npx *)", "Bash(node -e *)"]}, "Run any code"),
+            ({"allow": ["Bash(rm -rf *)"]}, "Delete files"),
+            ({"allow": ["Bash(git *)"]}, "Publish code"),
+            ({"allow": ["Bash(curl *)"]}, "A web page could get Claude to share your project files."),
+            ({"allow": ["Bash(npm install *)"]}, "A hijacked agent could hurt you."),
+            ({"allow": ["mcp__github__*"]}, "Use every tool"),
+            ({"allow": ["mcp__github__create_pull_request"]}, "Open pull requests"),
+            ({"defaultMode": "acceptEdits"}, "Edit files"),
+            ({"defaultMode": "bypassPermissions"}, "bypass mode"),
+            ({"defaultMode": "auto"}, "auto mode"),
+        ):
+            with self.subTest(settings=settings):
+                path.write_text(json.dumps({"permissions": {"defaultMode": "default", **settings}}))
+                output = self.scan().stdout
+                self.assertIn(phrase, output)
+                self.assertRegex(output, r"Your agent can do [1-9]")
+                self.assertNotIn("No risky actions", output)
+        path.write_text('{"permissions":{"allow":["Bash(python3 *)"]}')
+        bad = self.scan()
+        self.assertEqual(bad.returncode, 2)
+        self.assertTrue(bad.stdout.startswith("Couldn't read ~/.claude/settings.json"), bad.stdout)
+        self.assertIn("Not checked:", bad.stdout)
+        self.assertNotIn("No risky actions", bad.stdout)
+        self.assertNotIn("```json", bad.stdout)
+
+    # Why: #1507
+    def test_codex_mode_and_approval_pair_and_combined_heading(self):
+        for mode, approval, phrase in (
+            ("danger-full-access", "on-request", "Run commands with no sandbox"),
+            ("danger-full-access", "never", "Run any command anywhere on your computer"),
+            ("workspace-write", "never", "Run any command inside your project's sandbox"),
+            ("workspace-write", "on-request", "Also found:"),
+        ):
+            with self.subTest(mode=mode, approval=approval):
+                path = self.config(f'sandbox_mode="{mode}"\napproval_policy="{approval}"')
+                output = self.scan("--config", str(path)).stdout
+                self.assertIn(phrase, output)
+                self.assertNotIn("Change project files", output)
+                self.assertEqual("Your agent can do" in output, (mode, approval) != ("workspace-write", "on-request"))
+        sample = Path(__file__).with_name("sample")
+        agent_home(self.root, claude=(sample / "user.json").read_text(),
+                   codex='approval_policy="never"\nsandbox_mode="danger-full-access"')
+        (self.project / ".claude").mkdir()
+        (self.project / ".claude/settings.json").write_bytes((sample / "project.json").read_bytes())
+        (self.project / ".mcp.json").write_bytes((sample / "mcp.json").read_bytes())
+        output = self.scan().stdout
+        self.assertIn("Your agent can do 4 risky things without asking you:", output)
+        self.assertIn("1 more like these", output)
+        self.assertEqual(len(re.findall(r"^\d+\. (Claude|Codex):", output, re.M)), 3)
+        self.assertNotIn("Bash(rm *)", output)
+
+    # Why: #1507
+    @skipUnless(NATIVE_PLATFORM, "native Claude Code launcher")
+    def test_project_bypass_follows_the_launcher_version(self):
+        fixture = NativeLauncherFixture(self.root)
+        (fixture.home / ".claude/settings.json").write_text('{"permissions":{"defaultMode":"plan"}}')
+        (self.project / ".claude").mkdir()
+        (self.project / ".claude/settings.json").write_text('{"permissions":{"defaultMode":"bypassPermissions"}}')
+        for version, enabled in (("2.1.300", False), ("2.1.256", True)):
+            fixture.point_to(fixture.executable(fixture.versions / version))
+            with self.subTest(version=version):
+                short = self.scan("--agent", "claude")
+                full = self.scan("--agent", "claude", "--full")
+                self.assertEqual((short.returncode, full.returncode), (0, 0))
+                self.assertIn("can select" if enabled else "cannot enable", full.stdout)
+                self.assertEqual("bypass mode" in short.stdout, enabled)
+                if not enabled:
+                    self.assertIn("1 finding", short.stdout)
+
+    # Why: #1507
+    def test_startup_flags_and_unsupported_targets_stay_separate(self):
+        settings = self.config('{"permissions":{"defaultMode":"default"}}')
+        with patch.dict(os.environ, {"CLAUDECODE": "1"}), \
+                patch("stay_safe.claude_startup.running_options", return_value=[b"--dangerously-skip-permissions"]):
+            report = claude_report.inspect([settings], discovered=True)
+            lines, _ = short_lines([(report, {})])
+            self.assertIn("Startup flags: 1.", lines)
+            self.assertIn("0 findings", "\n".join(lines))
+        settings.write_text('{"permissions":{"defaultMode":"default","allow":["Bash(npx *)"]}}')
+        report = claude_report.inspect([settings], discovered=True, scopes=["user"])
+        self.assertTrue(short_lines([(report, {"settings-1": "~/.claude/settings.json"})])[1])
+        self.assertFalse(short_lines([(report, {"settings-1": "/private/unknown.json"})])[1])
+
+    # Why: #1507
+    def test_standard_fixtures_count_risky_actions_and_inspection_gaps(self):
+        expected = {
+            "cc-auto.json": (7, "auto mode"), "cc-bypass.json": (3, "bypass mode"),
+            "cc-default.json": (0, "6 findings"), "cc-hooks-mcp.json": (2, "Edit files"),
+            "cc-http-hook-allowlist.json": (2, "Send hook data"), "cc-pretool-hooks.json": (2, "Send hook data"),
+            "cc-discovery": (1, "before a tool call"), "cc-multi-warning": (1, "at startup"),
+            "codex-default.toml": (0, "1 finding"), "codex-profile.toml": (1, "Run any command"),
+            "codex-ww.toml": (1, "Reach the network"),
+        }
+        fixtures = ROOT / "tests/report_size_fixtures"
+        self.assertEqual(set(expected), {path.name for path in fixtures.iterdir()})
+        for name, (number, words) in expected.items():
+            with self.subTest(name=name):
+                path = fixtures / name
+                self.project = self.root / "project"
+                args = ["--agent", "claude" if name.startswith("cc") else "codex"]
+                if path.is_dir():
+                    self.project = path
+                else:
+                    args.extend(["--config", str(path)])
+                short = self.scan(*args)
+                full = self.scan(*args, "--format", "json")
+                self.assertEqual(short.returncode, full.returncode)
+                data = json.loads(full.stdout)
+                self.assertIn(words, short.stdout)
+                if number:
+                    self.assertIn(f"Your agent can do {number} risky thing", short.stdout)
+                    self.assertNotIn("No risky actions", short.stdout)
+                else:
+                    self.assertNotIn("Your agent can do", short.stdout)
+                if number > 3:
+                    self.assertIn(f"{number - 3} more like these", short.stdout)
+                gaps = len(data["inspection_gaps"]) + bool(data.get("auto_mode_script_scope"))
+                if gaps:
+                    self.assertIn(f"Not checked: {gaps}.", short.stdout)
+                if name == "cc-auto.json":
+                    self.assertLessEqual(len((short.stdout + short.stderr).splitlines()), 24)
+                    self.assertLessEqual(max(map(len, short.stdout.splitlines())), 80)
+        self.project = self.root / "project"
+        agent_home(self.root, claude='{"permissions":{"defaultMode":"default"}}',
+                   codex=(fixtures / "codex-ww.toml").read_text())
+        self.assertIn("Not checked: 1.", self.scan().stdout)

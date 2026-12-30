@@ -282,7 +282,7 @@ NOT_ASSESSED_HEADING = r"(Claude Code): not assessed\."
 REPORT_HEADING = rf"^# (?:(Codex|Claude Code) configuration diagnostic|{NOT_ASSESSED_HEADING})[ \t]*$"
 
 
-SHORT_HEADING = r"^Your agent can do [1-3] risky things? without asking you:$"
+SHORT_HEADING = r"^Your agent can do [1-9][0-9]* risky things? without asking you:$"
 
 
 def scanner_report_count(tools):

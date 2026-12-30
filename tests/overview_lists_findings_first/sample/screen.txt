@@ -1,6 +1,6 @@
 Your agent can do 3 risky things without asking you:
 
-1. Run any code            you approved every python3 command
+1. Run any code            you approved every python3 and npm command
 2. Publish and merge code  you approved git push and gh pr merge
 3. Delete files            you approved every rm command
 

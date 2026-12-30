@@ -944,6 +944,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             if (not project_request or not release or release < claude.PROJECT_BYPASS_END) and not bypass_turned_off(
                     by_id, source_scopes if discovered else (source,)):
                 bypass_requests.add(None if discovered else source)
+                risk["_bypass_enabled"] = True
             if project_request:
                 project_bypass = True
                 if not release:
