@@ -1570,7 +1570,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
                 footer = (f"*Change it:* Ask your administrator to remove rule {position} of `permissions.allow` "
                           f"in `{location}`.\n\n*Check:* Confirm the change with your administrator.\n\n{footer}")
             else:
-                change, check = approval_edit(position, path)
+                change, check = approval_edit(position, path, skill="_skill_warning" in risk)
                 footer = f"{change}\n\n{check}\n\n{footer}"
         if fix := risk.get("_keychain"):
             from .claude_web import ITEM_PROMPTS, KEYCHAIN, KEYCHAIN_NOTE
@@ -1606,7 +1606,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
             link = claude_skills.incident_link(report["incident_links"])
             if risk is not representative or link not in evidence:
                 warning += f" See {link}."
-            footer = f"{warning}\n\n{footer}"
+            footer = f"{footer}\n\n{warning}" if "_web_group" in risk else f"{warning}\n\n{footer}"
         if WHY["saved_approval"] in lead:
             if approval_scope_shown:
                 lead = lead.replace(WHY["saved_approval"], "").strip()

@@ -136,9 +136,12 @@ def helper_words(name, source_scope):
     return title.format(subject), command, trigger
 
 
-def approval_edit(number, path):
-    change = (f"*Change it:* rule {number} of `permissions.allow` in {path}, or ask Claude Code: \"Show me rule "
-              f"{number} of `permissions.allow` in {path} and remove it; show only what you change.\"")
+def approval_edit(number, path, *, skill=False):
+    prompt = (f'Claude Code: "Show me rule {number} of `permissions.allow` in {path} '
+              'and remove it; show only what you change."')
+    if skill:
+        return f"*Change it:* Ask {prompt}", "*Check:* Scan again."
+    change = f"*Change it:* rule {number} of `permissions.allow` in {path}, or ask {prompt}"
     check = f"*Check:* Look at `permissions.allow` in {path}."
     return change, check
 
@@ -430,7 +433,7 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
                 "If the file was already shared, replace the credential as well.")
         return title, lead, FINDINGS[rule]["how"], f"*What to do:* {what}"
     else:
-        change, check = approval_edit(number, path)
+        change, check = approval_edit(number, path, skill="_skill_warning" in risk)
     if reliance:
         lead += f" {reliance}"
         how += f" {RELIANCE_HOW}"

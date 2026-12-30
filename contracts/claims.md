@@ -720,7 +720,9 @@ Tests: [test_skill_commands.py](../tests/each_risk_shows_its_cause/test_skill_co
 
 - When a quoted command matches a Bash approval, I see its skill line and rule with a count of further matching lines. <!-- test_skill_commands.py::test_quoted_command_names_the_skill_line_and_approval_once -->
 - When the command has no matching approval, my report gains no text. <!-- test_skill_commands.py::test_quoted_command_names_the_skill_line_and_approval_once -->
-- With 30 matching lines, my Claude Code and combined reports grow by at most 700 characters. <!-- test_skill_commands.py::test_quoted_command_names_the_skill_line_and_approval_once -->
+- With 30 matching lines, my Claude Code and combined reports grow by at most 300 characters. <!-- test_skill_commands.py::test_quoted_command_names_the_skill_line_and_approval_once -->
+- My grouped approval warning stays within 300 extra characters in Claude Code and combined reports. <!-- test_skill_commands.py::test_skill_on_a_grouped_approval_stays_within_the_report_budget -->
+- With other approval advice, my skill warning adds at most 300 characters. <!-- test_skill_commands.py::test_skill_warning_keeps_the_budget_with_other_approval_advice -->
 - Two commands on line 1 of each of two skills give me one further matching line. <!-- test_skill_commands.py::test_two_commands_on_one_line_count_once_per_skill -->
 - I see no warning for a marker attached to the preceding word or punctuation. <!-- test_skill_commands.py::test_attached_marker_stays_literal -->
 - I see no skill warning when the highest-priority setting checked disables shell execution. <!-- test_skill_commands.py::test_skill_shell_switch_follows_settings_precedence -->

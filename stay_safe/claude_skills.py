@@ -286,15 +286,16 @@ def command_warning(commands, readers, scopes, resolution, risks, files):
                 if claude.bash_matches(pattern, command):
                     if not count:
                         anchor = risk
-                        location = f"The command at `{path}:{line}` matches Bash allow rule {number} in `{source}`."
+                        location = f"Bash allow rule {number} in `{source}`"
+                        target = f"`{path}:{line}`"
                     count += 1
                     previous = line
                     break
     if count:
         cite(anchor, SKILL_INCIDENT)
         extra = " 1 more line matches." if count == 2 else f" {count - 1} more lines match." if count > 2 else ""
-        anchor["_skill_warning"] = (f"{location} If Claude Code uses Bash and other checks pass, it could run "
-                                    f"the command without asking when the skill loads. Remove or reword the line.{extra}")
+        anchor["_skill_warning"] = (f"{location} may let Claude run the command at {target} without asking "
+                                    f"when the skill loads. Remove or reword that line.{extra}")
 
 
 def inspect(roots, *, launch_document=None, sources=None, commands=None):

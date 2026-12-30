@@ -148,3 +148,17 @@ class SkillCommands(SkillCase):
                     self.assertNotIn("--version", output)
                     self.assertEqual(output.count("Remove or reword"), 1)
                     self.assertEqual(output.count("1 more line matches."), count - 1)
+
+    # Why: #1592
+    def test_skill_warning_keeps_the_budget_with_other_approval_advice(self):
+        for rule, command in (("Bash(*)", "printf fixture"), ("Bash(curl *)", "curl fixture"),
+                              ("Bash(npm *)", "npm fixture"), ("Bash(security *)", "security fixture")):
+            self.configure(allow=[rule])
+            self.skill.write_text("Ordinary text.", encoding="utf-8")
+            clean = self.reports()
+            self.skill.write_text(f"!`{command}`\n" * 2, encoding="utf-8")
+            for key, output in self.reports().items():
+                with self.subTest(rule=rule, report=key):
+                    self.assertIn("1 more line matches.", output)
+                    self.assertIn("skill-656c8c", output)
+                    self.assertLessEqual(len(output) - len(clean[key]), 300)
