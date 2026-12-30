@@ -220,6 +220,7 @@ The warning covers `auto` and `bypassPermissions`, including when eligible sessi
 
 - Settings: [Claude Code import and hidden-text checks](../harnesses/claude-code.md#instruction-imports-and-hidden-text)
 - Incidents: [injection-72cc18](../incidents/injection-72cc18.md)
+- Citations support: [anthropics/claude-code#120684](https://github.com/anthropics/claude-code/issues/120684) reports a possible exception for inline code in list items. Approval and loading remain unverified.
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+external_instruction_import+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+external_instruction_import)
 

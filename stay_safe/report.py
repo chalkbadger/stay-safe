@@ -2264,6 +2264,8 @@ OVERVIEW_LABELS = {
 
 
 def overview_label(risk, title, *, cloud=False, separate=False):
+    if risk.get("_possible_import"):
+        return "Possible external import"
     if separate and (risk.get("_alias_repair") or risk.get("_compact_bypass")):
         return " and ".join(sorted(launch_tools(risk)))
     if title == risk.get("_launch_compact_heading"):

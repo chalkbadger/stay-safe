@@ -410,11 +410,15 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                                       "at_start": at_start, "read": kinds is not None}})
         if kinds is None:
             continue
-        if record.external_imports:
-            places = series(sorted(record.external_imports), " and ")
+        if record.external_imports or record.possible_imports:
+            places = series(sorted(record.external_imports), " and ") if record.external_imports else ""
+            possible = series(sorted(record.possible_imports), " and ") if record.possible_imports else ""
+            observations = ["imports from " + places.replace("`", "") + " outside the scanned folder"] if places else []
+            if possible:
+                observations.append("possible import from " + possible.replace("`", ""))
             entries.append({"id": f"{source}:imports", "source": source, "name": "imports", "kind": "instruction file",
-                            "observations": ["imports from " + places.replace("`", "") + " outside the scanned folder"],
-                            "facts": {EXTERNAL_IMPORT.id: True, "places": places}})
+                            "observations": observations,
+                            "facts": {EXTERNAL_IMPORT.id: True, "places": places, "possible": possible}})
         for index, label in enumerate(record.hidden, 1):
             entries.append({"id": f"{source}:hidden-{index}", "source": source, "name": "hidden text",
                             "kind": "instruction file", "observations": [label.replace("`", "") + " contains hidden text"],
@@ -701,11 +705,21 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             risk["advice"] = ("Move or delete the instruction file, or start Claude Code from outside that folder's "
                               "directory tree.")
         elif risk["rule"] == EXTERNAL_IMPORT.id:
+            name = instruction_files[entry["source"]]
+            places = entry["facts"]["places"]
+            possible = entry["facts"]["possible"]
             risk["title"] = "Claude can load instructions from outside the scanned folder after you approve the import."
-            risk["explanation"] = (f"Import in `{instruction_files[entry['source']]}`: {entry['facts']['places']} "
-                                   "outside the scanned folder. Claude Code asks once before loading external imports "
-                                   "and loads them in every session after you approve them, even after they change.")
+            risk["explanation"] = (f"Import in `{name}`: {places} outside the scanned folder. Claude Code asks once "
+                                   "before loading external imports and loads them in every session after you approve "
+                                   "them, even after they change.")
             risk["advice"] = "Review the imported files and remove references you don't want Claude Code to load."
+            if possible:
+                note = f"Reported exception in `{name}` for list items with paths from {possible} inside backticks, approval and loading unconfirmed."
+                if places:
+                    risk["explanation"] += " " + note
+                else:
+                    risk.update(title="Claude may load outside instructions.", explanation=note,
+                                advice="Remove unwanted references.", _possible_import=True)
         elif risk["rule"] == FORKED_SKILL_HOOKS.id:
             skill = entry["facts"]["skill"]
             risk["title"] = f"Claude Code may skip the hooks for the {skill}."
@@ -1495,6 +1509,8 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
                                          user_settings_location=user_settings_location,
                                          sandbox_edit_path=sandbox_edit_path,
                                          change_reference=change_references.get(number))
+        if risk.get("_possible_import"):
+            how = ""
         if advice := risk.get("_hook_ask_advice"):
             shared = next((reference for previous, reference in change_references.items()
                            if individual_change(risks[previous - 1], report, files) == advice), None)

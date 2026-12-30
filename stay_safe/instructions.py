@@ -351,7 +351,8 @@ def prose_blocks(text):
         yield line_number - len(block) + 1, "\n".join(block)
 
 
-def prose_imports(block):
+def prose_imports(block, breaks):
+    items = {i for i, line in enumerate(block.split("\n")) if LIST_ITEM.match(line)}
     runs = list(TICKS.finditer(block))
     next_run, closing = {}, {}
     for run in reversed(runs):
@@ -363,19 +364,27 @@ def prose_imports(block):
     for run in runs:
         if run.start() < offset or run.start() not in closing:
             continue
-        yield from IMPORT.finditer(block, offset, run.start())
-        offset = closing[run.start()].end()
-    yield from IMPORT.finditer(block, offset)
+        for match in IMPORT.finditer(block, offset, run.start()):
+            yield match, False
+        end = closing[run.start()]
+        row = bisect_right(breaks, run.start())
+        if row in items and bisect_right(breaks, end.start()) == row:
+            for match in IMPORT.finditer(block, run.end(), end.start()):
+                if block[match.end()].isspace():
+                    yield match, True
+        offset = end.end()
+    for match in IMPORT.finditer(block, offset):
+        yield match, False
 
 
 def imports(text):
     for line, block in prose_blocks(text.removeprefix("\ufeff")):
         breaks = [match.start() for match in re.finditer("\n", block)]
-        for match in prose_imports(block):
+        for match, possible in prose_imports(block, breaks):
             start, end = match.span()
             if start and block[start - 1] in ("'", '"') and block[end:end + 1] == block[start - 1]:
                 continue
-            yield line + bisect_right(breaks, match.start()), match[1].replace("\\ ", " ")
+            yield line + bisect_right(breaks, match.start()), match[1].replace("\\ ", " "), possible
 
 
 def same_program(run, inspection):
@@ -455,6 +464,7 @@ class Instruction:
         self.kinds = kinds
         self.place = place
         self.external_imports = set()
+        self.possible_imports = set()
         self.hidden = []
         self.unreviewed_programs = ()
         self.launches = ()
@@ -482,10 +492,12 @@ class ImportScan:
         self.follow_from(instruction, source, None, 0, {source: 0})
 
     def follow_from(self, instruction, path, origin_line, depth, expanded):
-        for line, name in self.document(path)[1]:
+        for line, name, possible in self.document(path)[1]:
             first_line = line if origin_line is None else origin_line
             if name.startswith("~/"):
                 if self.home is None:
+                    if possible:
+                        continue
                     self.gaps.append(IMPORT_HOME_UNKNOWN.format(first_line, instruction.name))
                     continue
                 target = self.home / name[2:].lstrip("/")
@@ -494,6 +506,10 @@ class ImportScan:
             if target.anchor == "//":
                 target = Path("/") / target.relative_to("//")
             normalized = Path(normpath(target))
+            if possible:
+                if not (within(normalized, self.start) or account_or_credential_file(normalized) or self.excluded(normalized)):
+                    instruction.possible_imports.add(import_place(normalized, self.project, self.start, self.home))
+                continue
             if (account_or_credential_file(normalized) or self.excluded(normalized)) and normalized not in self.exclusions:
                 self.exclusions.add(normalized)
                 self.sources.skipped(f"Excluded import {len(self.exclusions)} (path withheld)",
