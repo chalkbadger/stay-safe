@@ -70,7 +70,7 @@ class Terminal(FixCase):
     @skipUnless(sys.platform in ("linux", "darwin"), "atomic exchange")
     def test_user_and_project_rescan_show_remaining_delete_and_gap(self):
         for path in (self.settings, self.shared):
-            self.settings.write_text("{}")
+            self.settings.write_text('{"permissions":{"defaultMode":"default"}}')
             self.write(path, "Bash(python3 *)", "Bash(rm *)")
             code, text = self.command("yes\n", "no\n")
             self.assertIn("Saved", text)

@@ -8,6 +8,7 @@
 - [Scan Codex and Claude Code together or choose one with `--agent`](#check_every_installed_agent-i-can-check-my-codex-and-claude-code-settings-in-one-run-or-choose-one-agent-with---agent)
 - [Read local Claude Code activity](#read_claude_activity-i-can-see-recorded-claude-code-agents-and-their-starters-for-my-project-and-dates)
 - [Scan without changing your settings](#nothing_in_my_setup_changes-i-can-scan-without-changing-my-settings)
+- [Confirm and undo Claude Code changes](#confirm_claude_changes-i-can-confirm-and-undo-claude-code-shell-prompts-in-my-terminal)
 
 ### Read the report
 
@@ -185,8 +186,9 @@ Tests: [test_codex_plugin_data_access.py](../tests/nothing_in_my_setup_changes/t
 - At startup, each plugin makes one request for the public data file, sends none of my settings and leaves my files unchanged. <!-- test_codex_plugin_data_access.py::test_startup_fetches_only_the_public_file_and_leaves_setup_unchanged, test_claude_plugin_data_access.py::test_startup_fetches_public_data_without_writing_to_the_project_or_home -->
 
 ### What a scan leaves untouched
-Tests: [test_inspected_setup.py](../tests/nothing_in_my_setup_changes/test_inspected_setup.py), [test_unread_claude_settings.py](../tests/nothing_in_my_setup_changes/test_unread_claude_settings.py), [test_save.py](../tests/nothing_in_my_setup_changes/test_save.py)
+Tests: [test_read_only_source.py](../tests/nothing_in_my_setup_changes/test_read_only_source.py), [test_inspected_setup.py](../tests/nothing_in_my_setup_changes/test_inspected_setup.py), [test_unread_claude_settings.py](../tests/nothing_in_my_setup_changes/test_unread_claude_settings.py), [test_save.py](../tests/nothing_in_my_setup_changes/test_save.py)
 
+- The source check rejects the private settings writer’s file creation calls in the scan command. <!-- test_read_only_source.py::test_only_the_settings_writer_can_create_exclusive_private_files -->
 - Scanning my settings, rules files or repository leaves them unchanged. <!-- test_inspected_setup.py::test_inspection_leaves_inspected_files_unchanged_and_adds_no_files, test_unread_claude_settings.py::test_ordinary_reports_leave_settings_unopened_and_the_repository_unchanged -->
 - Running `python3 -B -m stay_safe` without `--save` writes nothing and leaves an earlier saved report as it was. <!-- test_save.py::test_without_save_nothing_is_written_and_with_save_only_the_report_is_added_or_replaced, test_save.py::test_plain_scan_preserves_an_existing_saved_report -->
 - An ordinary scan of my repository leaves my private local Claude Code settings and Git ignore files unopened. <!-- test_unread_claude_settings.py::test_ordinary_reports_leave_settings_unopened_and_the_repository_unchanged -->
@@ -207,6 +209,36 @@ Tests: [test_unread_claude_settings.py](../tests/nothing_in_my_setup_changes/tes
 - An ordinary scan stays off the network, including when it reports a known advisory or reads a data file I select. <!-- test_chalkbadger_data_access.py::test_bundled_and_selected_data_produce_the_same_matches_without_network, test_chalkbadger_data_access.py::test_signed_download_is_bounded_and_offline_modes_make_no_request_or_write, test_starts_no_program.py::test_scanning_an_unpinned_lookalike_package_starts_no_program_or_network_lookup, test_starts_no_program.py::test_catalog_read_only_check_starts_no_program_and_makes_no_network_lookup, test_starts_no_program.py::test_default_scan_reports_the_bundled_git_advisory_without_a_network_lookup, test_claude_version_offline.py::test_scanning_the_native_launcher_reports_the_advisory_without_running_programs_or_network, test_starts_no_program.py::test_default_scan_reports_git_docker_guidance_without_running_a_program_or_using_network, test_starts_no_program.py::test_selected_advisory_starts_no_program_and_uses_no_network -->
 - Without `--save`, a Claude Code scan with `--fetch-data` makes one request to chalkbadger.com, sends none of my setup and writes nothing. <!-- test_chalkbadger_data_access.py::test_opt_in_makes_one_fixed_get_without_setup_data_or_writes, test_chalkbadger_data_access.py::test_signed_download_is_bounded_and_offline_modes_make_no_request_or_write -->
 - A Windows network share I select for local advisories is refused before it is read. <!-- test_starts_no_program.py::test_selected_advisory_rejects_windows_shares_before_reading, test_starts_no_program.py::test_extended_windows_shares_and_non_drive_paths_stop_before_reading -->
+
+## [confirm_claude_changes] I can confirm and undo Claude Code shell prompts in my terminal.
+Issue: https://github.com/chalkbadger/stay-safe/issues/1839
+Tests: [tests/confirm_claude_changes/](../tests/confirm_claude_changes/)
+
+### Saving and recovering settings
+Tests: [test_recovery.py](../tests/confirm_claude_changes/test_recovery.py), [test_ownership.py](../tests/confirm_claude_changes/test_ownership.py)
+
+- Before my first change, I get a separate private, verified backup of my settings or a record that the file was absent. <!-- test_recovery.py::test_private_original_or_absence_is_read_back_before_install -->
+- If backup verification fails, my settings stay unchanged. <!-- test_recovery.py::test_failed_backup_readback_and_full_disk_stop_before_install -->
+- I can undo the added rules while keeping later edits and my original backup. <!-- test_recovery.py::test_undo_keeps_later_edits_and_unrelated_number_spelling -->
+- When an added rule is missing or duplicated, I see why undo left it alone. <!-- test_recovery.py::test_missing_and_duplicate_additions_are_left_alone -->
+- When the settings file was replaced or the record of my choices changed, undo leaves my settings alone. <!-- test_ownership.py::test_undo_refuses_replaced_target_and_changed_backup_plan -->
+- I can retry an undo that failed before replacing my settings. <!-- test_ownership.py::test_failed_undo_can_be_retried -->
+- Saving and undoing leave unsafe files and edits made while I answer unchanged. <!-- test_recovery.py::test_both_paths_reject_unsafe_files_and_changes_during_confirmation -->
+- I can use a custom Claude Code folder, but a linked parent stops the edit. <!-- test_recovery.py::test_custom_target_and_linked_ancestor_are_distinguished -->
+- When a write runs out of space or races another save, I keep the existing file or the concurrent edit. <!-- test_recovery.py::test_full_disk_and_concurrent_replacement_keep_the_other_writers_bytes -->
+- I can recover a completed change even when the command stops immediately after installing it. <!-- test_recovery.py::test_interruption_after_exchange_recovers_the_complete_change -->
+
+### Choosing changes and checking what remains
+Tests: [test_terminal.py](../tests/confirm_claude_changes/test_terminal.py), [test_entry_points.py](../tests/confirm_claude_changes/test_entry_points.py), [test_auto.py](../tests/confirm_claude_changes/test_auto.py)
+
+- In a private Linux or macOS terminal, the installed command and Python module require a fresh typed yes for each change. <!-- test_entry_points.py::test_wheel_command_and_module_require_a_fresh_yes_at_the_terminal -->
+- With redirected input or output or inside Claude Code, I get no edit or backup. <!-- test_terminal.py::test_non_terminal_and_agent_sessions_refuse_fix_and_undo, test_terminal.py::test_each_redirect_and_unsupported_options_refuse_without_a_backup -->
+- I see numbered questions beyond the short report and only my confirmed rules go into user settings. <!-- test_terminal.py::test_all_questions_and_mixed_answers_include_hidden_and_local_rules -->
+- When I decline everything or end input before approving, my files stay untouched. <!-- test_terminal.py::test_declines_eof_and_existing_coverage_create_nothing -->
+- When the scanner resolves auto mode by default, I get the same direct asks as for explicit auto mode. <!-- test_auto.py::test_explicit_and_resolved_auto_offer_the_same_six_direct_asks -->
+- I get no mode-based question for an unknown mode or a command already covered by an ask or deny rule. <!-- test_auto.py::test_unknown_mode_and_covered_auto_asks_are_not_inferred -->
+- When policy excludes user rules or the source is unreadable, I see the manual path. <!-- test_terminal.py::test_managed_only_and_unresolved_sources_keep_manual_guidance -->
+- After my answers, one rescan shows the remaining risks and inspection gaps. <!-- test_terminal.py::test_user_and_project_rescan_show_remaining_delete_and_gap, test_terminal.py::test_all_questions_and_mixed_answers_include_hidden_and_local_rules -->
 
 ## [overview_lists_findings_first] I can scan the report and reach each finding's details.
 Issue: https://github.com/chalkbadger/stay-safe/issues/82
@@ -336,6 +368,12 @@ Tests: [test_claude_sandbox_summary.py](../tests/overview_lists_findings_first/t
 ## [group_claude_report_changes] I can see which settings to change to address Claude Code findings.
 Issue: https://github.com/chalkbadger/stay-safe/issues/1249
 Tests: [tests/group_claude_report_changes/](../tests/group_claude_report_changes/)
+
+### Reviewing shell prompts in a terminal
+Tests: [test_fix_command.py](../tests/group_claude_report_changes/test_fix_command.py)
+
+- When a supported change is available, my short terminal report replaces the paste block with the command for my installation. <!-- test_fix_command.py::test_short_terminal_replaces_only_eligible_block_with_matching_command -->
+- An unsafe or ambiguous destination gets no fix command. <!-- test_fix_command.py::test_unsafe_target_gets_no_command -->
 
 ### Prompts before Claude pushes or publishes
 Tests: [test_sharing_changes.py](../tests/group_claude_report_changes/test_sharing_changes.py), [test_paste.py](../tests/group_claude_report_changes/test_paste.py), [test_grouped_changes.py](../tests/group_claude_report_changes/test_grouped_changes.py)

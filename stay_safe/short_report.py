@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 import sys
 
@@ -10,7 +11,7 @@ from .claude_web import SHARED
 from .report import OVERVIEW_LABELS, count, ordered
 
 
-def command(args):
+def command_without_options():
     name = Path(sys.argv[0]).name
     if name in ("stay-safe", "stay-safe.exe"):
         parts = ["stay-safe"]
@@ -18,6 +19,11 @@ def command(args):
         parts = ['python3 -I -B "/actual/path/to/stay_safe"']
     else:
         parts = ["python3 -I -B -m stay_safe" if sys.flags.isolated else "python3 -m stay_safe"]
+    return parts[0]
+
+
+def command(args):
+    parts = [command_without_options()]
     for agent in args.agent or ():
         parts.extend(["--agent", agent])
     for number in range(len(args.config or ())):
@@ -280,12 +286,41 @@ def edit(target, asks, rescan):
     return lines
 
 
+def fix_rules(runs):
+    for report, files in runs:
+        if report["harness"] != HARNESS or not report["_discovered"] or not report["_ask_targets"]:
+            continue
+        if any(name not in report["_ask_targets"] for name, path in files.items()
+               if path in (USER_SETTINGS, "$CLAUDE_CONFIG_DIR/settings.json")
+               and any(item["source"] == path for item in report["sources"])):
+            continue
+        rules = []
+        for risk in report["risks"]:
+            rules.extend(risk.get("_fix_rules", ()))
+            if risk.get("_mode") == "auto":
+                for _, _, _, asks in claude_actions(risk, {}, report["_implicit_auto"]):
+                    rules.extend(asks)
+        return list(dict.fromkeys(rules))
+    return []
+
+
+def offer_fix(runs, args):
+    from .cli import claude_home
+    from .fix_json import safe_target
+    return (sys.stdout.isatty() and sys.platform in ("linux", "darwin") and not args.config
+            and not os.environ.get("CLAUDECODE") and fix_rules(runs) and safe_target(claude_home()[0]))
+
+
 def short_report(runs, args):
     rescan = command(args)
     lines, targets = short_lines(runs)
     if args.config or args.rules or args.workspace or args.data or args.mcp_advisories:
         lines.append("Use the same paths in the same order for the placeholders below.")
-    if targets:
+    if offer_fix(runs, args):
+        base = command_without_options()
+        lines.extend(["", f"Review shell approvals in a private terminal: {base} fix",
+                      "Other findings: change this by hand with --full."])
+    elif targets:
         target = next(iter(targets))
         lines.extend(edit(target, targets[target], rescan))
     if lines[-1]:

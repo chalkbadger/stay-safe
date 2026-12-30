@@ -260,7 +260,7 @@ def local_copy_opening(gaps, command):
 def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=None, cloud=False,
             plugin_home=None, mcp_files=(), hosted=False, instructions=(), account_file=None,
             has_local=False, memory_project=None, unloaded_settings=(), skill_entries=(), skill_commands=(), project_entries=(),
-            check_launcher=False, advisories=None, launch_references=None, sources=None, private_starts=None):
+            check_launcher=False, advisories=None, launch_references=None, sources=None, private_starts=None, fixing=False):
     inputs = sources or Inventory()
     entries, gaps, sources_read = [*project_entries, *skill_entries], list(gaps), []
     references = launch_references if launch_references is not None else ScriptReferences(inputs.reader(read_instruction, "Referenced script"))
@@ -287,7 +287,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         source = f"settings-{index}"
         file_scope = scopes[index - 1]
         outcome = inputs.add((discovered_files or {}).get(source) or source)
-        found, missing = read_file(path, source, discovered=discovered,
+        found, missing = read_file(path, source, discovered=discovered, fixing=fixing,
                                    scope=file_scope, competing_rules=competing_rules, cloud=cloud,
                                    marketplaces=marketplaces,
                                    mode_omissions=mode_omissions, mcp_denies=mcp_denies,

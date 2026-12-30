@@ -109,6 +109,16 @@ Claude Code combines rules across its settings files and can apply session overr
 | File format | Settings files are JSON. `NaN`, `Infinity` and `-Infinity`, which Python's JSON reader accepts, are invalid values. | [JSON settings] |
 | Spend limits | The [settings index][Settings index] lists no key that caps spending, so the settings files stay-safe reads can't limit what Claude Code spends. Where a limit is set depends on how you pay: on a Pro, Max or Ultra plan, the monthly spend limit in claude.ai **Settings > Usage**; on a Team or Enterprise plan, spend limits in the organization's admin settings; with the Claude Console, workspace spend limits; on Amazon Bedrock, Google Cloud's Agent Platform or Microsoft Foundry, the cloud's own budget controls. `--max-budget-usd` and `--max-turns` apply only in print mode (`claude -p`), and stay-safe leaves those flags unchecked. Reports in [I51](../incidents.md#i51-agent-created-recurring-job-cost-about-630-overnight), [I52](../incidents.md#i52-unattended-goal-loop-used-most-of-a-days-usage), [I73](../incidents.md#i73-auto-continue-restarted-an-unapproved-six-agent-workflow) and [I36](../incidents.md#i36-paid-api-key-in-the-environment-used-without-asking) describe the loss. | [Subscription spend limit], [Spend caps by setup], [Console spend limits], [Cloud spend controls], [Print-mode spend flags] |
 
+## Saved shell prompts
+
+Claude Code [combines rules and checks deny, ask, then allow](https://github.com/pleaseai/claude-code-docs/blob/dcab26543cd3ba1249eba69f4257b3250be4968c/docs/permissions.md#manage-permissions).
+A matching user ask can take precedence over a project allow. [Managed-only policy](https://github.com/pleaseai/claude-code-docs/blob/dcab26543cd3ba1249eba69f4257b3250be4968c/docs/settings-reference.md#allowmanagedpermissionrulesonly)
+or omitting user settings at launch can keep it from loading.
+In [interactive modes](https://github.com/pleaseai/claude-code-docs/blob/dcab26543cd3ba1249eba69f4257b3250be4968c/docs/permission-modes.md#available-modes),
+including bypass, a matching content-scoped ask can prompt. `dontAsk` or a
+session set to deny instead of prompting can deny the call.
+[A PermissionRequest hook or mod can answer the prompt, and sandbox auto-allow can skip whole-tool Bash asks](https://github.com/pleaseai/claude-code-docs/blob/dcab26543cd3ba1249eba69f4257b3250be4968c/docs/settings-reference.md#permissionsask).
+
 ## Approvals that work together
 
 [Report evidence](../contracts/claims.md#claude-code-approvals-that-work-together). [Rule order], [Tool-wide rules], [Bash patterns] and [Colon wildcard] explain why a matching ask or deny takes priority and why a rule for one command can leave other arguments open. [Sandbox credentials] explains why npm and GitHub logins need separate protection.

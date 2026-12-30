@@ -38,6 +38,8 @@ CLAUDE_READER_IMPORTS = {**PLIST_IMPORTS, "grp": {"getgrnam"},
                          "winreg": {"HKEY_CURRENT_USER", "HKEY_LOCAL_MACHINE", "KEY_QUERY_VALUE",
                                     "OpenKey", "QueryValueEx", "REG_EXPAND_SZ", "REG_SZ"}}
 CLAUDE_METADATA_NAMES = {"stat", "stat_result", "readlink"}
+SETTINGS_WRITER = "stay_safe/fix_files.py"
+CREATE_FLAGS = "os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW"
 WRITER = "stay_safe/save.py"
 WRITER_MODULES = {"tempfile"}
 WRITER_OS_NAMES = {"replace", "unlink"}
@@ -88,6 +90,11 @@ def violations(source, filename):
     os_names = OS_NAMES | WRITER_OS_NAMES if writer else OS_NAMES
     if filename == CHALKBADGER_READER:
         os_names = os_names | {"O_BINARY"}
+    if filename == "stay_safe/fix.py":
+        modules = modules | {"termios"}
+    if filename == SETTINGS_WRITER:
+        modules = modules | {"ctypes", "time", "contextlib"}
+        os_names = os_names | {"O_WRONLY", "O_CREAT", "O_EXCL", "getuid", "fsync", "mkdir"}
     if filename == CLAUDE_READER:
         os_names = os_names | CLAUDE_METADATA_NAMES
     if windows:
@@ -172,6 +179,13 @@ def violations(source, filename):
             name = node.attr if isinstance(node, ast.Attribute) else node.name
             if name in PATHLIB_ARGPARSE and name not in used_names:
                 report(node, f"{name} is outside the allowed pathlib and argparse names")
+        if filename == SETTINGS_WRITER and isinstance(node, ast.Attribute):
+            value = ast.unparse(node.value)
+            if value == "ctypes" and node.attr != "CDLL":
+                report(node, "only CDLL is needed for atomic exchange")
+            if value.startswith("ctypes.CDLL(") and ast.unparse(node) not in {
+                    "ctypes.CDLL(None).renameat2", "ctypes.CDLL('/usr/lib/libSystem.B.dylib').renameatx_np"}:
+                report(node, "only atomic rename calls are allowed")
         if windows and isinstance(node, ast.Call):
             function = ast.unparse(node.func)
             if function == "ctypes.WinDLL":
@@ -196,6 +210,13 @@ def violations(source, filename):
                 report(node, "sysctl must use a null write buffer and zero write size")
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and is_os(node.func.value):
             read_flags = OS_READ_FLAGS | {"O_BINARY"} if filename == CHALKBADGER_READER else OS_READ_FLAGS
+            if filename == SETTINGS_WRITER and node.func.attr == "open" and len(node.args) == 3 and (
+                    ast.unparse(node.args[1]) == CREATE_FLAGS and ast.unparse(node.args[2]) == "384"
+                    and isinstance(argument(node, 3, "dir_fd"), ast.Name)):
+                continue
+            if filename == SETTINGS_WRITER and node.func.attr == "fdopen" and len(node.args) == 2 and (
+                    isinstance(node.args[1], ast.Constant) and node.args[1].value == "wb"):
+                continue
             if node.func.attr == "open" and not read_only_flags(argument(node, 1, "flags"), read_flags):
                 report(node, "os.open flags must be read-only")
             elif node.func.attr == "fdopen" and not writer:
@@ -222,6 +243,16 @@ class ReadOnlySourceTests(unittest.TestCase):
         found = [line for path in sources
                  for line in violations(path.read_text(encoding="utf-8"), path.relative_to(ROOT).as_posix())]
         self.assertEqual(found, [])
+
+    # Why: #1839
+    def test_only_the_settings_writer_can_create_exclusive_private_files(self):
+        create = f"os.open(name, {CREATE_FLAGS}, 0o600, dir_fd=fd)"
+        self.assertEqual(violations(create, SETTINGS_WRITER), [])
+        for path in ("stay_safe/cli.py", WRITER, "stay_safe/fix.py"):
+            self.assertTrue(violations(create, path))
+        for bad in (create.replace("0o600", "0o644"), create.replace(" | os.O_EXCL", ""),
+                    "os.replace(a, b)", "os.unlink(a)", "ctypes.CDLL(None).system(cmd)", "import subprocess"):
+            self.assertTrue(violations(bad, SETTINGS_WRITER))
 
     def test_each_planted_violation_is_reported_with_file_and_line(self):
         cases = {

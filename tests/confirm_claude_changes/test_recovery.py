@@ -58,7 +58,7 @@ class Recovery(FixCase):
 
     # Why: #1839
     def test_undo_keeps_later_edits_and_unrelated_number_spelling(self):
-        before = b'{"number":1.23456789123456789123,"permissions":{"ask":["Read"],"allow":["Bash(rm -rf *)"]}}'
+        before = b'{"number":1.23456789123456789123,"permissions":{"defaultMode":"default","ask":["Read"],"allow":["Bash(rm -rf *)"]}}'
         self.settings.write_bytes(before)
         self.assertIn("Saved", self.command("yes\n")[1])
         edited = self.settings.read_bytes().replace(b'"Read"', b'"Write", "Read"').replace(b'{', b'{"later":true,', 1)
@@ -68,7 +68,7 @@ class Recovery(FixCase):
         self.assertIn("Removed", text)
         self.assertIn(b"1.23456789123456789123", self.settings.read_bytes())
         self.assertEqual(json.loads(self.settings.read_bytes()), {**json.loads(before), "later": True,
-                         "permissions": {"ask": ["Write", "Read"], "allow": ["Bash(rm -rf *)"]}})
+                         "permissions": {"defaultMode": "default", "ask": ["Write", "Read"], "allow": ["Bash(rm -rf *)"]}})
         self.assertEqual((self.backups()[0] / "original").read_bytes(), before)
         self.settings.write_bytes(edited)
         self.command("yes\n", undo=True)
@@ -89,6 +89,8 @@ class Recovery(FixCase):
         self.assertIn("Saved", self.command("yes\n")[1])
         good = self.settings.read_bytes()
         self.write(self.shared, "Bash(rm *)")
+        owned = self.root / "owned"
+        self.settings.rename(owned)
         for undo in (False, True):
             for bad in (b'{"nested":{"a":1,"a":2}}', b'{', b'{"permissions":{"ask":{}}}', b'{"x":NaN}', b'[]', b'\xff'):
                 self.settings.write_bytes(bad)
@@ -110,6 +112,8 @@ class Recovery(FixCase):
                 if kind == "unreadable":
                     self.settings.chmod(0o600)
                 self.assertEqual(self.settings.read_bytes(), good)
+            if undo:
+                os.replace(owned, self.settings)
             def edit():
                 self.settings.write_bytes(b'{"later":1}')
                 return "yes\n"
@@ -129,7 +133,7 @@ class Recovery(FixCase):
             self.assertEqual(code, 1)
             self.assertIn("Stopped", text)
             self.assertEqual(json.loads(self.settings.read_bytes())["permissions"],
-                             {"allow": ["Bash(python3 *)"], "ask": [] if undo else ["Bash(python3 *)"]})
+                             {"defaultMode": "default", "allow": ["Bash(python3 *)"], "ask": [] if undo else ["Bash(python3 *)"]})
         self.assertIn("No identifiable", self.command("yes\n", undo=True)[1])
 
     # Why: #1839
@@ -143,16 +147,20 @@ class Recovery(FixCase):
                     self.assertIn("Saved", self.command("yes\n")[1])
                 before = self.settings.read_bytes()
                 later = b'{"concurrent":true}'
+                exchanged = []
                 def change(*args):
+                    if exchanged:
+                        return exchange(*args)
+                    exchanged.append(True)
                     if fault == "full":
                         raise OSError(errno.ENOSPC, "full")
                     replacement = self.root / "another"
                     replacement.write_bytes(later)
                     os.replace(replacement, self.settings)
                     exchange(*args)
-                with patch.object(fix_files, "exchange", change if fault == "full" else
-                                  unittest_mock_exchange(change, exchange)):
+                with patch.object(fix_files, "exchange", change):
                     code, text = self.command("yes\n", undo=undo)
+                self.assertTrue(exchanged)
                 self.assertEqual(code, 1, text)
                 self.assertIn("Stopped", text)
                 self.assertEqual(self.settings.read_bytes(), before if fault == "full" else later)
@@ -172,10 +180,3 @@ class Recovery(FixCase):
         for undo in (False, True):
             self.assertEqual(self.command("yes\n", undo=undo)[0], 1)
             self.assertEqual(target.read_bytes(), before)
-
-
-def unittest_mock_exchange(first, later):
-    calls = iter([first, later])
-    def exchange(*args):
-        next(calls)(*args)
-    return exchange

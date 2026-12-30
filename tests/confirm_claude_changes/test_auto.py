@@ -1,4 +1,5 @@
 import json
+import os
 import sys
 from unittest import skipUnless
 
@@ -9,6 +10,14 @@ from tests.fix_support import FixCase
 class AutoMode(FixCase):
     # Why: #1839
     def test_explicit_and_resolved_auto_offer_the_same_six_direct_asks(self):
+        binary = self.home / ".local/bin/claude"
+        binary.parent.mkdir(parents=True)
+        launcher = self.home / ".local/share/claude/versions/2.1.300"
+        launcher.parent.mkdir(parents=True)
+        launcher.touch()
+        launcher.chmod(0o700)
+        binary.symlink_to(launcher)
+        os.environ["PATH"] = str(binary.parent)
         expected = {"Bash(git push *)", "Bash(gh pr create *)", "Bash(gh pr merge *)",
                     "Bash(gh release create *)", "Bash(rm *)", "Bash(claude plugin*)"}
         for settings in ({"permissions": {"defaultMode": "auto"}}, {}, {"theme": "dark"}):

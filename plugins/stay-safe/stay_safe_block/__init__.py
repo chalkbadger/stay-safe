@@ -1,14 +1,13 @@
 import argparse
 import json
 import os
-import re
 import stat
 import sys
 import tempfile
 
 from stay_safe import chalkbadger_data, cli
-from stay_safe.codex import MAX_BYTES, bounded_descriptor, invalid_json_constant, open_input
-from stay_safe.mcp_advisories import unique_object
+from stay_safe.codex import MAX_BYTES, bounded_descriptor, open_input
+from stay_safe.fix_json import document, member
 
 
 KEY = "deniedMcpServers"
@@ -21,9 +20,8 @@ def settings(path):
         return None, {}, None
     if reason:
         raise ValueError
-    text = raw.decode("utf-8")
-    data = json.loads(text, parse_constant=invalid_json_constant, object_pairs_hook=unique_object)
-    if not isinstance(data, dict) or not isinstance(data.get(KEY, []), list):
+    text, data = document(raw)
+    if not isinstance(data.get(KEY, []), list):
         raise ValueError
     return text, data, stat.S_IMODE(info.st_mode) if os.name == "posix" else None
 
@@ -35,17 +33,8 @@ def append(text, data, entry):
         offset = text.rindex("}")
         addition = ("," if data else "") + json.dumps(KEY) + ": [" + value + "]"
     else:
-        decoder = json.JSONDecoder()
-        whitespace = re.compile(r"\s*")
-        offset = text.index("{") + 1
-        while True:
-            key, end = decoder.raw_decode(text, whitespace.match(text, offset).end())
-            start = text.index(":", end) + 1
-            _, end = decoder.raw_decode(text, whitespace.match(text, start).end())
-            if key == KEY:
-                offset = end - 1
-                break
-            offset = text.index(",", end) + 1
+        _, end = member(text, text.index("{"), KEY)
+        offset = end - 1
         addition = ("," if data[KEY] else "") + value
     result = (text[:offset] + addition + text[offset:]).encode("utf-8")
     if len(result) > MAX_BYTES:

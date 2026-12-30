@@ -13,7 +13,7 @@ class FixCase(ConfigCase):
     def setUp(self):
         super().setUp()
         self.root = self.root.resolve()
-        self.home = agent_home(self.root, claude='{"permissions":{"allow":["Bash(python3 *)"]}}')
+        self.home = agent_home(self.root, claude='{"permissions":{"defaultMode":"default","allow":["Bash(python3 *)"]}}')
         self.settings = self.home / ".claude/settings.json"
         self.project = self.root / "project"
         self.project.mkdir()
@@ -28,7 +28,8 @@ class FixCase(ConfigCase):
         self.addCleanup(env.stop)
 
     def write(self, path, *rules, ask=()):
-        path.write_text(json.dumps({"permissions": {"allow": list(rules), "ask": list(ask)}}))
+        mode = {"defaultMode": "default"} if path == self.settings else {}
+        path.write_text(json.dumps({"permissions": {**mode, "allow": list(rules), "ask": list(ask)}}))
 
     def backups(self):
         return sorted(self.settings.parent.glob(".stay-safe-fix-*"))

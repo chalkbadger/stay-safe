@@ -1,5 +1,6 @@
 # Unreleased
 
+- On Linux and macOS, `stay-safe fix` lets you confirm Claude Code shell prompts individually, backs up your user settings and rescans. Use `stay-safe fix --undo` to remove identifiable additions.
 - Scans now start with a short report and, when available, one manual Claude Code settings edit. Both plugins show short findings at startup. Use `--full` in a terminal for the detailed report.
 - Local MCP package advisories can now give you a mitigation when no fixed release has shipped.
 - Claude Code scans now check `.env.local` and other `.env.*` files for Read access, skipping `.env.example`, `.env.sample`, `.env.template` and `.env.dist`. The warning counts uncommon names without showing them.
