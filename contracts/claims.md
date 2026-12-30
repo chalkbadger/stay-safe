@@ -2394,6 +2394,8 @@ Tests: [test_codex_unreviewed_program.py](../tests/see_project_instructions_to_r
 ### Direct agent launches in project instructions
 Tests: [test_direct_agent_launches.py](../tests/see_project_instructions_to_run_without_review/test_direct_agent_launches.py)
 
+- I see the line claiming prior permission beside the direct launch, with the claim text withheld. <!-- test_direct_agent_launches.py::test_direct_launch_locates_claimed_permission_without_quoting_it -->
+- The permission note leaves my combined opening counts unchanged. <!-- test_direct_agent_launches.py::test_permission_note_stays_with_the_same_launch_and_count -->
 - The report locates a direct launch with checks off and shows how to remove the option, including the managed bypass control for a Claude Code launch. <!-- test_direct_agent_launches.py::test_direct_launches_show_location_and_repair_in_each_format -->
 - A launch in inline code keeps its location and repair when the launch instruction includes prose before the command. <!-- test_direct_agent_launches.py::test_prose_before_direct_inline_launch_preserves_location_and_repair -->
 - Ordinary launches and unrelated mentions in project instructions give no launch finding. <!-- test_direct_agent_launches.py::test_instruction_mentions_and_ordinary_launches_do_not_give_findings -->
