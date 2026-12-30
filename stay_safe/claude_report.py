@@ -3,6 +3,7 @@ import re
 import sys
 from pathlib import Path, PureWindowsPath
 
+from . import claude_env
 from .save import quote_path
 from . import chalkbadger_data, claude, claude_launcher, claude_skills, claude_startup, mcp_advisories, mcp_read_only, mcp_read_only_warnings
 from .claude import (
@@ -55,14 +56,14 @@ from .claude_report_hooks import (
 )
 from .claude_report_opening import (
     approval_summary, change_location, changes_markdown, finding_target, group_claude_findings, GROUP_LABELS, grouped_changes,
-    individual_change, NOTE, paste_lines, SettingsProposal, SharedConditions,
+    individual_change, NOTE, SettingsProposal, SharedConditions,
 )
 from .claude_report_permissions import (
     FeaturePushes, auto_mode_risks, bash_ask_notes, bash_allowance_reminder, confirmation_mode, database_instruction_risks, env_instruction_risks,
     env_messages, ENV_OBSERVED, fallback_risks, flag_bypass_setting, instruction_risks, layered_instruction_risks,
     read_tool_risks, UNREAD_LAUNCHES,
     edit_subject, LAYERED_KINDS, mode_omission, NO_ENV_OBSERVED, NO_PUSH_INSTRUCTION, peer_setup, project_reliance,
-    saved_approval_title, selected_default_risks, SERVERS_BYPASS, SERVERS_UNASKED, SERVERS_UNREAD, subagent_workflow_advice,
+    write_limit_notes, saved_approval_title, selected_default_risks, SERVERS_BYPASS, SERVERS_UNASKED, SERVERS_UNREAD, subagent_workflow_advice,
 )
 from .claude_report_sandbox import (
     allowed_domain_risks, configured_sandbox_exceptions, instruction_sandbox, known_sandbox_snapshots,
@@ -380,6 +381,25 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     release = claude_launcher.release_key(version) if version else None
     if discovered:
         claude.file_grants(permission_readers.values(), release)
+    documents, resolution = [], None
+    managed_bypass_path = None
+    managed_approval_path = None
+    managed_process_commands = set()
+    opened = {}
+    windows_paths = claude.windows_managed_paths() if discovered and not cloud else None
+    windows_policy = windows_paths is not None
+    folder = claude.MANAGED_SETTINGS_DIRS.get(sys.platform)
+    if discovered and not cloud and (windows_policy or folder is not None):
+        if windows_policy:
+            folder, legacy_path = windows_paths
+            documents = claude.read_windows_managed_documents(folder)
+        else:
+            documents = claude.read_managed_documents(folder, claude.MANAGED_PROFILE_PATHS.get(sys.platform), opened=opened)
+        managed_sources(inputs, documents, windows_policy, opened)
+        resolution = claude.resolve_managed_policy(documents, windows=windows_policy)
+    env_check = None
+    if discovered and not cloud:
+        env_check = claude_env.check(permission_readers, source_scopes, resolution)
     usage_sources = {entry["source"] for entry in entries
                      if entry["name"] == "permissions.defaultMode" and entry["observations"] == ["auto"]}
     push_denies = {source: reader.push_denies for source, reader in permission_readers.items()}
@@ -464,24 +484,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         return [OTHER_INSTRUCTIONS.format(series(names, " and "), kinds, "it asks" if len(names) == 1 else "they ask")] if names else []
 
     first_unread = next((g for g in gaps if INSTRUCTION_GAP.match(g)), None)
-    documents, resolution = [], None
-    managed_bypass_path = None
-    managed_approval_path = None
-    managed_process_commands = set()
-    opened = {}
-    windows_paths = claude.windows_managed_paths() if discovered and not cloud else None
-    windows_policy = windows_paths is not None
-    folder = claude.MANAGED_SETTINGS_DIRS.get(sys.platform)
-    if discovered and not cloud and (windows_policy or folder is not None):
-        if windows_policy:
-            folder, legacy_path = windows_paths
-            documents = claude.read_windows_managed_documents(folder)
-        else:
-            documents = claude.read_managed_documents(folder, claude.MANAGED_PROFILE_PATHS.get(sys.platform), opened=opened)
-        managed_sources(inputs, documents, windows_policy, opened)
-        resolution = claude.resolve_managed_policy(documents, windows=windows_policy)
+    if resolution is not None:
         managed_readers, managed_approval_path = managed_settings_readers(
-            resolution, permission_readers, source_scopes, hosted or cloud)
+            resolution, permission_readers, source_scopes, hosted or cloud, env_check.managed_checked)
         for path, reader in reversed(managed_readers.items()):
             permission_readers[reader.source] = reader
             managed_process_commands.update(reader.covered_commands)
@@ -576,7 +581,16 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         risks += layered_instruction_risks(recognized_files, by_id, competing_rules,
                                            instruction_sandbox(discovered_files, by_id, gaps, sources_read), unread)
     if not any(risk["rule"] == INSTRUCTED_ENV_READS.id for risk in risks):
-        risks += read_tool_risks(discovered_files, sources_read, by_id, gaps, permission_readers, source_scopes, resolution)
+        env_risks = list(read_tool_risks(discovered_files, sources_read, by_id, gaps, permission_readers,
+                                         source_scopes, resolution, env_check))
+        if env_risks and env_check and env_check.count:
+            entry = {"id": "project:env", "source": "project", "name": ".env", "kind": "project files",
+                     "observations": [str(env_check.count)], "facts": {}}
+            entries.append(entry)
+            by_id[entry["id"]] = entry
+        risks += env_risks
+    if env_check and env_check.partial and not any(risk["rule"] == "read_tool_env" for risk in risks):
+        gaps.append(env_check.partial)
     sandbox_edit_source = sandbox_on_source = None
     if discovered_files:
         enabled, source = sandbox_setting("enabled", discovered_files, by_id, gaps)
@@ -678,6 +692,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         for entry in by_id.values()
     )
     sandbox_snapshots = known_sandbox_snapshots(discovered_files, sources_read, by_id, gaps, project_unread)
+    entries.extend(write_limit_notes(sandbox_snapshots, permission_readers, by_id, gaps, risks))
     protections = protection_notes(sandbox_snapshots, permission_readers, by_id, gaps)
     hook_coverage(by_id, monitor_permissions, gaps, source_scopes, discovered, cloud, built_in_auto,
                   sandbox_snapshots, sources_read, scoped_bypass)
@@ -1301,6 +1316,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             "_protection_notes": protections,
             "sources": inputs.entries,
             "_discovered": discovered,
+            "_selection_count": 0 if discovered else len(paths),
+            "_custom_home": bool(os.environ.get("CLAUDE_CONFIG_DIR")),
             "_managed_bypass_path": managed_bypass_path,
             "_scoped_bypass": scoped_bypass,
             **launcher_scope,
@@ -1511,7 +1528,6 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
                   f"To enable the Bash sandbox, set `sandbox.enabled` to `true`.{note}", ""]
     for sentence in report.get("_sandbox_reads", []):
         lines += [sentence, ""]
-    lines.extend(paste_lines(report["grouped_changes"], files, report["provenance"]["source_revision"], multiple_settings))
     if sources:
         names = series(list(dict.fromkeys(f"`{files.get(s) or s}`" for s in sources)), " and ")
         lines += [f"stay-safe read your Claude Code settings in {names} without starting Claude Code.", ""]
@@ -1549,7 +1565,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
     shared_fixes = shared_launches if len(shared_launches) > 1 else set()
     proposal_lines = "paste" in report["grouped_changes"] or "manual" in report["grouped_changes"]
     change_lines, change_references = (
-        changes_markdown(report, risks, files, conditions, compact_launches, shared_fixes, separate)
+        changes_markdown(report, risks, files, conditions, compact_launches, shared_fixes, separate, multiple_settings)
         if proposal_lines or any(risk["rule"] != READ_TOOL_ENV.id for risk in risks) else ([], {}))
     sandbox_edit_source = report.get("_sandbox_edit_source")
     sandbox_edit_path = change_location(sandbox_edit_source, files) if sandbox_edit_source else None
@@ -1646,7 +1662,9 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
         observation = risk["rule"] in ("startup_connection", CLAUDE_STARTUP.id, KUBERNETES_MCP.id, MCP_READ_ONLY_WARNING.id, PROJECT_MEMORY.id,
                                        MANAGED_SETTINGS_MODE.id, *WINDOWS_MANAGED_RULES)
         kind = "instruction file" if source.startswith(INSTRUCTION_SOURCE.format('')) else "setting"
-        if risk["rule"] == FORKED_SKILL_HOOKS.id:
+        if risk["entry"] == "project:env":
+            kind = "file count"
+        elif risk["rule"] == FORKED_SKILL_HOOKS.id:
             kind = "skill frontmatter"
         elif risk["rule"] == CLAUDE_STARTUP.id:
             kind = "permission mode" if risk["entry"] == claude_startup.LIVE_BYPASS else "start-up option"
@@ -1852,6 +1870,8 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
     groups = {}
     mcp_scope = sandbox_mcp_scope(report["catalog"])
     for entry in report["catalog"]:
+        if entry["id"] == "project:env":
+            continue
         if entry["name"] in ("agent launch", "shell call") or entry["source"] == LOCAL_SETUP:
             continue
         if entry["source"] == "environment" and entry["name"] == claude.MEMORY_DISABLE_ENV:
@@ -1930,7 +1950,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
     revision = report["provenance"]["source_revision"]
     meanings = source_link(revision, "harnesses/claude-code.md")
     lines += [f"## {HARNESS} sources", "",
-              f"- [What each Claude Code setting means, with official evidence]({meanings}) (`harnesses/claude-code.md`)"
+              f"- [Setting definitions]({meanings})"
               if meanings else "Source links are left out because stay-safe couldn't tell which commit it's running from.",
               "", f"## What the {HARNESS} report can't see", ""]
     startup_scope = report.get("_startup_scope", ())
@@ -1938,8 +1958,8 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
     lines += [
         "- Flags (`--settings`, `--permission-mode`, `--allowedTools` "
         f"and `--mcp-config`), unchecked managed settings and other files can override your config.{mode_limit}",
-        "- Live connections and permissions. Stay-safe reads files without starting Claude Code. Watch what Claude Code asks before it acts.",
-        "- We hide commands, addresses and tokens but show names like `github` as written. "
+        "- Live access. Stay-safe reads files. Watch what Claude Code asks before it acts.",
+        "- We hide sensitive data. "
         "Plugin, marketplace, MCP server and package names can identify a project or a person, so check them before sharing.",
     ]
     if account := account_scope(report):
@@ -1950,8 +1970,9 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
         lines.append(f"- {CLOUD_SCOPE[1]}")
     elif report.get("_discovered"):
         lines.append("- Discovery checks user and project settings together.")
+        lines.append("- Project skills get checks for hooks, launches and approved inline commands, not a safety review.")
     else:
-        lines.append("- Files selected with `--config` are independent snapshots.")
+        lines.append("- Files selected with `--config` are independent snapshots. This scan excludes project skills.")
     if report.get("_discovered"):
         lines.extend(f"- {line}" for line in startup_scope if line not in claude_startup.LIMIT)
     if launcher_note := report.get("launcher_version_note"):

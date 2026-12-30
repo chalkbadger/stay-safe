@@ -307,7 +307,7 @@ Passing software tests does not prove your live setup safe. See [Full scope](#fu
 - [Running without a coding agent](../contracts/claims.md#runs_without_a_coding_agent-i-can-run-stay-safe-without-an-agent-and-get-guidance-if-my-python-is-too-old)
 - [Reading the report](../contracts/claims.md#overview_lists_findings_first-i-can-scan-the-report-and-reach-each-findings-details)
 - [Privacy when sharing](../contracts/claims.md#share_without_exposing_secrets-my-report-withholds-commands-addresses-tokens-and-environment-values-names-need-checking-before-sharing)
-- [Leaving your setup unchanged](../contracts/claims.md#nothing_in_my_setup_changes-stay-safe-leaves-my-settings-unchanged-it-writes-the-report-to-a-file-only-when-i-use---save)
+- [Leaving your setup unchanged](../contracts/claims.md#nothing_in_my_setup_changes-i-can-scan-without-changing-my-settings)
 - [Reproducing a report](../contracts/claims.md#anyone_can_recheck_a_report-i-can-identify-the-code-that-made-a-report-and-reproduce-it-from-the-same-files)
 - [Feedback and challenges](../contracts/claims.md#find_feedback-i-can-report-a-problem-suggest-an-idea-or-challenge-a-finding-without-sharing-private-files)
 
@@ -356,10 +356,13 @@ The report's "can't see" section summarizes these limits. In full
 
 ### Claude Code discovery and selected files
 
-- With the Bash sandbox enabled, stay-safe checks for a `Read` ask or deny covering project `.env` files.
-  It combines applicable user, project and managed rules in discovery and checks selected files separately.
-  An existing warning about an unenforced `.env` instruction takes precedence. This check doesn't look for
-  `.env` files or determine where Claude starts.
+- Claude Code discovery treats the starting folder as Claude's working folder and checks each `.env`
+  name against applicable user, project and managed `Read` asks and denies, even with the sandbox off.
+  It counts a link named `.env` without following it and excludes directories from the count.
+  A linked home folder, an unsupported pattern or an exception involving a parent folder can leave
+  coverage unconfirmed.
+  With no file found or with separately selected settings, the general check requires the Bash sandbox.
+  A warning about an unenforced `.env` instruction takes precedence.
 - Discovery reads the user settings file, the top-level `mcpServers`, `claudeInChromeDefaultEnabled`,
   `autoConnectIde` and older `remoteControlAtStartup` in your `.claude.json` and this project's
   `mcpServers`, `enabledMcpServers` and `disabledMcpServers` there, and

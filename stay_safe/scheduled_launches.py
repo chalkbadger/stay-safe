@@ -36,15 +36,20 @@ def read_source(directory, name):
     return content
 
 
+def directory_names(directory):
+    with os.scandir(directory) as records:
+        for record in records:
+            yield record.name
+
+
 def selected_names(directory, suffix, gaps, root):
     names = []
-    with os.scandir(directory) as records:
-        for index, record in enumerate(records, 1):
-            if index > DIRECTORY_LIMIT:
-                gaps.append(PROJECT_UNREAD.format(f"~/{root}", "The directory exceeds the 512-entry limit."))
-                return []
-            if record.name.endswith(suffix):
-                names.append(record.name)
+    for index, name in enumerate(directory_names(directory), 1):
+        if index > DIRECTORY_LIMIT:
+            gaps.append(PROJECT_UNREAD.format(f"~/{root}", "The directory exceeds the 512-entry limit."))
+            return []
+        if name.endswith(suffix):
+            names.append(name)
     if len(names) > SOURCE_LIMIT:
         gaps.append(PROJECT_UNREAD.format(f"~/{root}", "Only the first 64 matching files were checked."))
     return sorted(names)[:SOURCE_LIMIT]

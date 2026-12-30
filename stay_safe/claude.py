@@ -34,8 +34,8 @@ MEMORY_READ_BLOCK = "blockReadsOutsideWorkingDirectories"
 MEMORY_ENV_GAP = f"{MEMORY_DISABLE_ENV} has an unrecognized value. stay-safe withheld it."
 PERMISSIONS = {"allow", "ask", "deny", "defaultMode", "disableAutoMode", "disableBypassPermissionsMode",
                MEMORY_READ_BLOCK}
-OTHER_DOCUMENTED_PERMISSIONS = {"additionalDirectories", "blockWritesOutsideWorkingDirectories",
-                                "denyInsteadOfPrompting"}
+WRITE_BLOCK = "blockWritesOutsideWorkingDirectories"
+OTHER_DOCUMENTED_PERMISSIONS = {"additionalDirectories", WRITE_BLOCK, "denyInsteadOfPrompting"}
 PERMISSION_RULE_PLACEMENT = ("Claude Code ignores rules here, so they have no effect. Put rules in "
                              "`permissions.allow`, `permissions.ask` or `permissions.deny` as `Tool(pattern)`, "
                              "for example `Read(./.env.local)`.")
@@ -1452,6 +1452,7 @@ AUTO_APPROVAL_UNSET = f"{AUTO_APPROVAL_CHANGE} Check your Claude Code version to
 
 PROJECT_ENV = ("**/.env", "./**/.env")
 ENV_READ = "Read(**/.env)"
+ENV_ENTRY_LIMIT = 50000
 ENV_READ_DENIES = (None, ".env", "**/.env", "./**/.env", "//**/.env")
 HOME_READS = ("~/.ssh/**", "~/.aws/**")
 

@@ -7,7 +7,7 @@
 - [Run without an agent and find a compatible Python](#runs_without_a_coding_agent-i-can-run-stay-safe-without-an-agent-and-get-guidance-if-my-python-is-too-old)
 - [Scan Codex and Claude Code together or choose one with `--agent`](#check_every_installed_agent-i-can-check-my-codex-and-claude-code-settings-in-one-run-or-choose-one-agent-with---agent)
 - [Read local Claude Code activity](#read_claude_activity-i-can-see-recorded-claude-code-agents-and-their-starters-for-my-project-and-dates)
-- [See what changes when you scan or save a report](#nothing_in_my_setup_changes-stay-safe-leaves-my-settings-unchanged-it-writes-the-report-to-a-file-only-when-i-use---save)
+- [Scan without changing your settings](#nothing_in_my_setup_changes-i-can-scan-without-changing-my-settings)
 
 ### Read the report
 
@@ -31,7 +31,7 @@
 - [Find project instructions to run a program while skipping review](#see_project_instructions_to_run_without_review-i-see-where-a-project-instruction-asks-an-agent-to-run-a-program-while-skipping-review)
 - [Find model responses passed to a shell](#see_model_shell_calls-i-see-where-project-scripts-pass-model-responses-to-a-shell)
 - [Find project scripts that request agent launches with checks off](#see_project_launches_with_checks_off-i-see-where-project-scripts-request-agent-launches-with-checks-off)
-- [See what your sandbox actually stops](#see_what_the_sandbox_stops-i-see-what-my-sandbox-actually-stops)
+- [Find where your sandbox ends](#see_what_the_sandbox_stops-i-see-where-my-sandbox-ends)
 - [Block a warned MCP server in Claude Code](#block_warned_servers-i-can-confirm-a-block-for-a-claude-code-server-that-matches-an-open-warning)
 - [Confirm tested Bash worktree removals](#receive_claude_code_worktree_warning-i-can-confirm-tested-bash-worktree-removals-with-the-plugin-active)
 - [See when a Codex patch targets an extra writable folder](#receive_codex_writable_root_warning-with-the-codex-plugin-active-i-see-a-warning-when-a-patch-targets-an-extra-writable-folder-outside-my-project)
@@ -174,7 +174,7 @@ Tests: [test_activity.py](../tests/read_claude_activity/test_activity.py)
 
 - Missing arguments or invalid dates show me how to run the command. <!-- test_activity.py::test_arguments -->
 
-## [nothing_in_my_setup_changes] stay-safe leaves my settings unchanged. It writes the report to a file only when I use `--save`.
+## [nothing_in_my_setup_changes] I can scan without changing my settings.
 Issue: https://github.com/chalkbadger/stay-safe/issues/1
 Tests: [tests/nothing_in_my_setup_changes/](../tests/nothing_in_my_setup_changes/)
 
@@ -367,6 +367,12 @@ Tests: [test_paste.py](../tests/group_claude_report_changes/test_paste.py)
 ### Merging, rescanning and undoing
 Tests: [test_paste.py](../tests/group_claude_report_changes/test_paste.py)
 
+- Before the first step, I can match a selected settings label to its position on the command line. <!-- test_paste.py::test_selection_order_precedes_the_first_step_without_paths -->
+- When I select several files, I see which ones to copy and restore for the suggested edits. <!-- test_paste.py::test_recovery_names_only_selected_files_with_edits_in_argument_order -->
+- I see how to back up and undo a saved approval edit even without a block. <!-- test_paste.py::test_approval_only_has_backup_and_undo_without_paste -->
+- Before I paste, I see which saved approvals need manual attention. <!-- test_paste.py::test_paste_points_to_manual_approval_and_separate_user_recovery -->
+- I can check and undo a separate user edit even when I create the file. <!-- test_paste.py::test_paste_points_to_manual_approval_and_separate_user_recovery, test_paste.py::test_private_rescan_keeps_user_edit_separate_and_approval_until_removed, test_paste.py::test_web_approval_alone_gets_user_recovery_without_selected_scope_in_discovery -->
+- The saved approval stays flagged after the merge until I remove it separately. <!-- test_paste.py::test_private_rescan_keeps_user_edit_separate_and_approval_until_removed -->
 - I see how to merge the block while keeping the rest of my settings. <!-- test_paste.py::test_startup_and_merge_instructions_before_paste -->
 - After I merge the auto-mode block and rescan, the push and deletion findings clear and no new block is offered. <!-- test_paste.py::test_merge_auto_and_rescan -->
 - For `~/.claude/settings.json`, I get one command to back it up and one to restore it. A second backup asks before replacing the first. <!-- test_paste.py::test_plain_copy_backs_up_and_restores_user_settings -->
@@ -565,6 +571,7 @@ Tests: [tests/each_risk_shows_its_cause/](../tests/each_risk_shows_its_cause/)
 ### Commands in Claude Code skills
 Tests: [test_skill_commands.py](../tests/each_risk_shows_its_cause/test_skill_commands.py)
 
+- With a plain project skill, I can tell what discovery checks and that selecting a settings file leaves project skills out. <!-- test_skill_commands.py::test_plain_project_skill_scope_in_discovery_and_selected_file -->
 - When a skill holds a command that a Bash approval covers, I see the skill's line and the approval that can let it run without asking as the skill loads. <!-- test_skill_commands.py::test_quoted_command_names_the_skill_line_and_approval_once, test_skill_commands.py::test_skill_on_a_grouped_approval_stays_within_the_report_budget, test_skill_commands.py::test_skill_warning_keeps_the_budget_with_other_approval_advice, test_skill_commands.py::test_two_commands_on_one_line_count_once_per_skill, test_skill_commands.py::test_examples_and_bash_patterns_in_a_personal_skill, test_skill_commands.py::test_redirect_compares_the_command_for_allow_ask_and_deny, test_skill_commands.py::test_skill_shell_checks_bash_fallback_except_explicit_powershell, test_skill_commands.py::test_skill_keeps_the_approval_explanation_and_edit -->
 - An ask or deny rule that covers the command clears the warning. So does managed policy that ignores my approval, or turning off skill shell commands unless a higher-priority file turns them back on. <!-- test_skill_commands.py::test_skill_shell_switch_follows_settings_precedence, test_skill_commands.py::test_competing_rules_and_selected_settings, test_skill_commands.py::test_managed_rules_and_unchecked_local_settings, test_skill_commands.py::test_redirect_compares_the_command_for_allow_ask_and_deny -->
 - In Auto from my user or managed settings, a wildcard interpreter approval gives no skill warning, and a narrower matching one still does. Auto in project settings leaves the warning. <!-- test_skill_commands.py::test_auto_skill_skips_blanket_but_keeps_unconfirmed_drop, test_skill_commands.py::test_auto_skill_skips_dropped_match_and_keeps_narrow_match, test_skill_commands.py::test_skill_uses_user_and_managed_auto_but_not_project_auto -->
@@ -728,8 +735,10 @@ Tests: [test_claude_bypass_sandbox_default.py](../tests/findings_say_what_to_do/
 - A rule that denies all Bash keeps it blocked after the switch, if the settings checked apply. <!-- test_claude_bypass_sandbox_default.py::test_bypass_keeps_the_whole_bash_deny_advice_with_a_known_launcher -->
 
 ### Approvals that can run scripts
-Tests: [test_npm_allowance.py](../tests/findings_say_what_to_do/test_npm_allowance.py), [test_script_allowance.py](../tests/findings_say_what_to_do/test_script_allowance.py)
+Tests: [test_npm_allowance.py](../tests/findings_say_what_to_do/test_npm_allowance.py), [test_script_allowance.py](../tests/findings_say_what_to_do/test_script_allowance.py), [test_npm_wait.py](../tests/findings_say_what_to_do/test_npm_wait.py)
 
+- When Claude Code can install arbitrary npm packages without asking, I see how to set and check a one-week wait once, after the approval fix. <!-- test_npm_wait.py::test_broad_installs_show_one_week_wait_after_approval_repair, test_npm_wait.py::test_no_wait_without_unblocked_arbitrary_npm_arguments, test_npm_wait.py::test_project_and_selected_approvals_respect_each_snapshots_blocks, test_npm_wait.py::test_resolved_managed_install_shows_wait_and_administrator_repair -->
+- I get the advice without Stay Safe opening my `.npmrc` or showing its login. <!-- test_npm_wait.py::test_project_install_advice_leaves_npm_login_unread_and_unreported -->
 - An npm approval in my user settings warns that when it covers a project script, the project chooses the code that runs. I see how to remove it. <!-- test_npm_allowance.py::test_discovered_npm_user_allowance_explains_project_scripts_without_showing_arguments -->
 - That project-code warning is left out for project rules, files I select, and approvals a deny rule blocks. <!-- test_npm_allowance.py::test_npm_script_risk_is_absent_outside_discovered_unblocked_user_npm_rules -->
 - Approvals for script runners such as `npm test`, `make`, `python` or `bash` warn that the command can start other programs, even agents without permission prompts. <!-- test_script_allowance.py::test_literal_runner_rules_explain_what_the_allowed_command_can_start, test_script_allowance.py::test_grouped_interpreters_keep_the_script_warning_and_each_location -->
@@ -1196,20 +1205,26 @@ Tests: [test_approvals.py](../tests/see_where_commands_reach_credentials/test_ap
 - Replacing the value with a variable clears the warning and keeps the approval listed. <!-- test_approvals.py::test_each_literal_warns_and_its_variable_reference_leaves_the_approval_visible, test_approvals.py::test_similar_commands_without_a_stored_credential_keep_only_their_approval -->
 - A normal scan leaves the project's local settings file unread. Selecting it checks its approvals. <!-- test_approvals.py::test_discovery_warns_for_files_read_and_selecting_the_local_file_checks_its_approvals -->
 
-### Claude Code's Read tool with Bash sandboxed
+### Claude Code's Read tool and project `.env` files
 Tests: [test_read_tool_env.py](../tests/see_where_commands_reach_credentials/test_read_tool_env.py)
 
-- With the Bash sandbox on, I see a warning that Claude's Read tool can open project `.env` files without asking. With it off, the warning stays out. <!-- test_read_tool_env.py::test_bash_blocks_leave_read_open_in_each_format, test_read_tool_env.py::test_project_sandbox_switch_overrides_user_in_both_directions -->
+- With no `.env` found in a normal scan or with selected settings, I see the general Read warning for unprotected `.env` files when the Bash sandbox is on. <!-- test_read_tool_env.py::test_bash_blocks_leave_read_open_in_each_format, test_read_tool_env.py::test_project_sandbox_switch_overrides_user_in_both_directions, test_read_tool_env.py::test_no_file_keeps_general_sandbox_warning_unless_rules_cover_the_project, test_read_tool_env.py::test_general_check_needs_root_and_nested_coverage -->
 - I see which Read denies to add for a session started in my home folder. <!-- test_read_tool_env.py::test_only_missing_home_denies_are_suggested -->
-- A Read ask or deny that covers project `.env` files clears my warning unless a later exception reopens them. <!-- test_read_tool_env.py::test_covering_asks_or_denies_clear_only_their_selected_file, test_read_tool_env.py::test_applicable_rules_across_files_and_managed_only_fix, test_read_tool_env.py::test_later_exception_reopens_env_until_a_covering_rule_follows -->
-- When stay-safe can't match a Read ask or deny mentioning `.env` or a broad rule such as `Read(~/**)`, I see that it couldn't confirm coverage. <!-- test_read_tool_env.py::test_unrecognized_env_rules_qualify_only_their_snapshot -->
+- A covering Read ask or deny clears my warning unless a later exception reopens access or leaves coverage unconfirmed. <!-- test_read_tool_env.py::test_covering_asks_or_denies_clear_only_their_selected_file, test_read_tool_env.py::test_applicable_rules_across_files_and_managed_only_fix, test_read_tool_env.py::test_later_exception_reopens_env_until_a_covering_rule_follows, test_read_tool_env.py::test_exceptions_respect_order_list_source_anchor_and_blocked_parent, test_read_tool_env.py::test_documented_directory_depth_anchors_and_literal_names, test_read_tool_env.py::test_file_exceptions_reopen_but_parent_matches_leave_coverage_unconfirmed -->
+- When I select settings and stay-safe can't match a Read ask or deny mentioning `.env` or a broad rule such as `Read(~/**)`, I see that it couldn't confirm coverage. <!-- test_read_tool_env.py::test_unrecognized_env_rules_qualify_only_their_snapshot -->
 - When stay-safe can't read project settings, I see which file it missed in a single `.env` warning. <!-- test_read_tool_env.py::test_unread_settings_qualify_the_finding_and_instructions_take_priority -->
+- In a normal scan, I see a warning for an uncovered project `.env` even with the Bash sandbox off. <!-- test_read_tool_env.py::test_uncovered_file_in_each_mode_with_and_without_sandbox -->
+- When my Read rule covers the root and nested `.env` files, I see neither a Read warning nor an unchecked rule for it. <!-- test_read_tool_env.py::test_root_and_nested_rules_and_checked_positions -->
+- When a normal scan leaves coverage unconfirmed, I see whether a Read pattern or unread settings could change the result. <!-- test_read_tool_env.py::test_managed_rules_and_uncertain_patterns, test_read_tool_env.py::test_local_unread_and_instruction_priority, test_read_tool_env.py::test_absent_user_settings_leave_the_warning_definite_but_unread_settings_qualify_it, test_read_tool_env.py::test_only_relevant_unsupported_patterns_leave_coverage_unconfirmed, test_read_tool_env.py::test_managed_and_custom_user_single_slash_are_unconfirmed, test_read_tool_env.py::test_linked_home_only_qualifies_rules_that_could_cover_the_file -->
+- When a normal scan warns about uncovered files, I see the `.env` count without the scan opening them, following linked folders or showing subfolder names. <!-- test_read_tool_env.py::test_names_only_no_link_traversal_or_disclosure_in_each_format, test_read_tool_env.py::test_project_count_is_finding_evidence_without_a_selected_settings_heading -->
+- When the search stops at its limit or misses a folder, I see the reason in the warning or under Not checked. <!-- test_read_tool_env.py::test_partial_search_explained_once_with_or_without_finding -->
 
 ### Claude Code commands that can read or change files outside the sandbox
 Tests: [test_claude_unsandboxed_reads.py](../tests/see_where_commands_reach_credentials/test_claude_unsandboxed_reads.py)
 
 - In auto mode with the sandbox off, I see that Bash commands can read `~/.ssh`, `~/.aws` and `.env` files. <!-- test_claude_unsandboxed_reads.py::test_auto_mode_with_the_sandbox_off_says_commands_can_read_credentials_and_names_the_fix, test_claude_unsandboxed_reads.py::test_selected_reports_state_shared_mode_and_sandbox_conditions_once -->
 - I also see that they can delete or change files anywhere my account can. <!-- test_claude_unsandboxed_reads.py::test_commands_outside_the_sandbox_can_delete_or_change_files_anywhere_my_account_can, test_claude_unsandboxed_reads.py::test_the_rule_docs_list_the_delete_incidents_and_pin_where_the_sandbox_limits_writes -->
+- When `permissions.blockWritesOutsideWorkingDirectories` is `true` and the sandbox is off, I see that it limits file tools and Bash needs the sandbox to limit writes. <!-- test_claude_unsandboxed_reads.py::test_the_file_tool_write_limit_needs_the_bash_sandbox_in_each_mode, test_claude_unsandboxed_reads.py::test_project_write_limits_override_user_settings_but_selected_files_stay_separate -->
 - With the sandbox on, I get the same finding when commands can be retried outside it. <!-- test_claude_unsandboxed_reads.py::test_commands_outside_the_sandbox_can_delete_or_change_files_anywhere_my_account_can, test_claude_unsandboxed_reads.py::test_only_a_sandbox_that_is_on_with_the_retry_off_clears_the_finding -->
 - Turning the sandbox on with `sandbox.allowUnsandboxedCommands` set to `false` clears it. <!-- test_claude_unsandboxed_reads.py::test_only_a_sandbox_that_is_on_with_the_retry_off_clears_the_finding -->
 - I see that `Read` deny rules alone can miss a path the shell builds, such as `cat .en?`. <!-- test_claude_unsandboxed_reads.py::test_each_selected_file_supplies_its_own_credential_read_evidence, test_claude_unsandboxed_reads.py::test_auto_mode_with_the_sandbox_off_says_commands_can_read_credentials_and_names_the_fix -->
@@ -1776,7 +1791,7 @@ Tests: [test_gemini_project.py](../tests/see_project_launches_with_checks_off/te
 - The warning cites a reported, unverified assessment of agents running commands outside the parent agent's checks. <!-- test_shared_launch_report.py::test_gemini_alias_keeps_the_assessment_and_first_launch_action -->
 - A later launch by another tool links to the first finding's incident. <!-- test_editor_and_git_hooks.py::test_cross_tool_hook_links_to_an_incident_and_names_its_own_removal_once, test_shared_launch_report.py::test_a_claude_launch_after_codex_links_to_the_launch_incident -->
 
-## [see_what_the_sandbox_stops] I see what my sandbox actually stops.
+## [see_what_the_sandbox_stops] I see where my sandbox ends.
 Issue: https://github.com/chalkbadger/stay-safe/issues/795
 Tests: [tests/see_what_the_sandbox_stops/](../tests/see_what_the_sandbox_stops/)
 
@@ -2125,7 +2140,7 @@ Tests: [test_claude_program_risks.py](../tests/see_what_my_hooks_can_do/test_cla
 - A prompt or agent hook on `PreToolUse` or `PermissionRequest` is listed without a finding. <!-- test_claude_program_risks.py::test_prompt_and_agent_hooks_on_decision_events_state_their_effect -->
 - I see that Claude Code can run a project's hooks without asking me to trust the folder, such as in a `claude -p` run. <!-- test_claude_program_risks.py::test_project_only_hook_is_reported_from_the_project_file_with_its_command_withheld, test_pretool_command_permission.py::test_project_trust_names_the_hook_even_after_mentioning_its_program_and_rules, test_pretool_command_permission.py::test_project_trust_covers_every_hook_when_the_file_also_has_hooks_for_other_events -->
 - I see that a guard hook works in clients that load it. I'm told to check each client and enforce shared rules outside Claude Code. <!-- test_pretool_guard.py::test_one_guard_note_follows_the_deciding_hook_that_receives_bash_input, test_pretool_guard.py::test_file_guards_keep_the_write_warning_and_only_get_the_client_condition, test_pretool_guard.py::test_user_project_selected_local_managed_and_plugin_guards_share_the_limits -->
-- For a guard on Bash calls, I see that checking command text can't enforce file write limits, and how to add or check a sandbox write block. <!-- test_pretool_guard.py::test_one_guard_note_follows_the_deciding_hook_that_receives_bash_input, test_pretool_guard.py::test_sandbox_steps_follow_the_bash_snapshot_and_share_matching_file_advice, test_pretool_guard.py::test_user_project_selected_local_managed_and_plugin_guards_share_the_limits -->
+- For a guard on Bash calls, I see why checking command text misses commands inside scripts and cannot enforce file write limits, and how to add or check a sandbox write block. <!-- test_pretool_guard.py::test_one_guard_note_follows_the_deciding_hook_that_receives_bash_input, test_pretool_guard.py::test_sandbox_steps_follow_the_bash_snapshot_and_share_matching_file_advice, test_pretool_guard.py::test_user_project_selected_local_managed_and_plugin_guards_share_the_limits -->
 - Hooks that make no pre-tool decision, such as one on `Stop`, get neither note. <!-- test_pretool_guard.py::test_no_guard_advice_without_a_pretool_decision -->
 - In auto mode, a pre-tool hook that can decide calls comes with another user's report of a call that ran without a prompt after a hook returned `ask`. The advised mode change clears it. <!-- test_pretool_guard.py::test_auto_mode_ask_warning_stays_before_the_guard_paragraph, test_auto_mode_hook_ask.py::test_grouped_pretool_hooks_report_one_skipped_prompt_and_the_advised_edit_clears_it, test_auto_mode_hook_ask.py::test_auto_mode_hook_warning_and_source_are_in_json_and_sarif, test_auto_mode_hook_ask.py::test_project_hook_uses_the_applied_auto_mode_and_the_advised_edit_clears_it, test_auto_mode_hook_ask.py::test_hook_in_a_selected_file_with_built_in_auto_loses_the_warning_after_the_advised_edit -->
 - That warning stays out for a standalone ask rule, a prompt or permission-request hook, and a hook that is off, blocked, invalid or in the background. <!-- test_auto_mode_hook_ask.py::test_auto_mode_without_a_pretool_permission_decision_has_no_hook_ask_warning -->

@@ -86,7 +86,8 @@ def follow_read_block_advice(case, scan, home, folder, *, managed=False):
 class ManagedProjectEnvReadBlocks(ManagedSettingsCase):
     # Why: #1717
     def test_managed_read_positions_are_checked_in_their_source(self):
-        self.write_managed({**sandbox(), "permissions": {"deny": ["Read(~/.ssh/**)", f"Read({MARKER})"]}})
+        self.write_managed({**sandbox(), "permissions": {"deny": ["Read(~/.ssh/**)", f"Read({MARKER})",
+                                                                    f"Read({MARKER}/[ab])"]}})
         self.write_settings({"permissions": {"deny": ["Read(~/.aws/**)"]}}, "user")
         report = self.scan("markdown")
         self.assertIn("As configured, these settings turn the Bash sandbox on, and `permissions.deny` blocks "
@@ -94,7 +95,7 @@ class ManagedProjectEnvReadBlocks(ManagedSettingsCase):
         self.assertNotIn(MARKER, report.stdout)
         gaps = json.loads(self.scan().stdout)["inspection_gaps"]
         self.assertEqual([g for g in gaps if "permissions.deny" in g],
-                         ["managed-policy-1: Rule 2 in permissions.deny was not checked."])
+                         ["managed-policy-1: Rule 3 in permissions.deny was not checked."])
 
     # Why: #1717
     def test_managed_only_permission_rules_exclude_my_user_read_deny(self):
@@ -389,7 +390,7 @@ class ProjectEnvReadBlocks(ConfigCase):
                             self.assertIn("Read(!", text)
                             self.assertIn("Remove or narrow", text)
                             self.assertNotIn("`Read(**/.env)` to", text)
-                        self.assertIn("Rules 1 and 2 in permissions.deny", result.stdout)
+                        self.assertFalse([gap for gap in report["inspection_gaps"] if "permissions.deny" in gap])
 
     # Why: #1717
     def test_project_at_filesystem_root_does_not_get_a_first_component_wildcard_block(self):

@@ -18,7 +18,7 @@ from .claude_report_connections import bypass_turned_off, FLAG_BYPASS
 from .claude_report_context import (
     ALLOW_READ_REPAIR, ALLOW_WRITE_REPAIR, AUTO_START, BUILT_IN_MODE, CHECK_MODE, CHOOSE_MODE,
     DATABASE_COMMAND_SCOPE, DATABASE_MCP_SCOPE, DEFAULT_USER_SETTINGS_LOCATION, from_mcp_file, LOCAL_GAPS,
-    MISSING_FILE_AUTO, MODE_OMITTED, PEER_ACTIONS, SELECTED_START_LIMIT, series,
+    MISSING_FILE_AUTO, MODE_OMITTED, PEER_ACTIONS, PROJECT_FOLDER_GAP, SELECTED_START_LIMIT, series,
 )
 from .claude_report_finding_text import (
     AUTO_START_CHECK, blocked_allowance, blocked_elsewhere, READ_CHECKS, READ_INCIDENTS,
@@ -419,14 +419,16 @@ def env_sandbox_advice(sandbox_on, status, denied, exception):
     return " ".join(steps)
 
 
-def read_tool_risks(files, sources_read, entries, gaps, readers, scopes, resolution):
+def read_tool_risks(files, sources_read, entries, gaps, readers, scopes, resolution, check=None):
     from .claude_web import permission_layers, strings, table
 
     managed_only = resolution and resolution.lock_source(claude.MANAGED_PERMISSION_RULES)
-    snapshots = [list(files)] if files else [[source] for source in sources_read]
+    found = check and check.count
+    covered = check and check.covered
+    snapshots = [list(files or {})] if files or check else [[source] for source in sources_read]
     for sources in snapshots:
         enabled, source = sandbox_setting("enabled", sources, entries, gaps)
-        if enabled != "true":
+        if not found and enabled != "true":
             continue
         _, settings, _ = permission_layers(readers, scopes, resolution, None if files else source)
         denies, asks = set(), set()
@@ -440,23 +442,37 @@ def read_tool_risks(files, sources_read, entries, gaps, readers, scopes, resolut
                         if not claude.superseded_read(match[2], position, exception):
                             paths.add(match[2])
         read_paths = denies | asks
-        if read_paths.intersection(claude.ENV_READ_DENIES):
+        if covered or not check and read_paths.intersection(claude.ENV_READ_DENIES):
             continue
         title = "Claude's Read tool can open `.env` without asking."
         explanation = READ_TOOL_ENV.explanation
-        if any(".env" in path or not path.strip("./*~") for path in read_paths if not path.startswith("!")):
+        if not check and any(".env" in path or not path.strip("./*~") for path in read_paths if not path.startswith("!")):
             title = f"Stay-safe {ENV_UNSURE} whether a `Read` rule covers `.env` files."
             explanation = "The Bash sandbox and `.gitignore` don't limit Claude's Read tool."
-        unread = unread_settings(files or {}, gaps, sources_read)
+        present = {key: name for key, name in (files or {}).items()
+                   if entries.get(f"{key}:settings", {}).get("observations") != ["absent"]}
+        unread = unread_settings(present, gaps, sources_read)
+        if check and PROJECT_FOLDER_GAP in gaps and ".claude/settings.json" not in unread:
+            unread.append(".claude/settings.json")
         if resolution and resolution.uncertain:
             unread.append("managed settings")
+        if found:
+            title = "Claude can read this project's `.env` without asking."
+            nested = ", including one in a subfolder" if check.nested and found > 1 else " in a subfolder" if check.nested else ""
+            explanation = f"Found {found} `.env` file{'s' if found != 1 else ''}{nested}."
+        if check and (covered is None or unread):
+            title = f"Stay-safe {ENV_UNSURE} whether a `Read` rule covers `.env` files."
+            if covered is None:
+                explanation += " A `Read` pattern or exception is unclear."
+        if check and check.partial:
+            explanation += " " + check.partial
         if unread:
             explanation += " Stay-safe didn't read " + series(unread) + "."
         advice = "Ask your administrator to add" if managed_only else "In project settings, add"
         advice += f" `{ENV_READ}` to `permissions.deny`."
         missing = [f"Read({path})" for path in claude.HOME_READS if path not in denies and "~/**" not in denies]
-        yield {"rule": READ_TOOL_ENV.id, "entry": f"{source}:sandbox.enabled", "incidents": list(READ_TOOL_ENV.incidents),
-               "_home_denies": missing, "title": title,
+        yield {"rule": READ_TOOL_ENV.id, "entry": "project:env" if found else f"{source}:sandbox.enabled", "incidents": list(READ_TOOL_ENV.incidents),
+               "_home_denies": [] if found else missing, "title": title,
                "explanation": explanation, "advice": advice}
 
 
@@ -865,6 +881,27 @@ def read_risk(entry, state, mode, check, sandbox_dependencies, mode_dependencies
             "_sandbox_dependencies": sandbox_dependencies,
             "_settings_dependencies": [*sandbox_dependencies, *mode_dependencies],
             **({"check": check} if check else {})}
+
+
+def write_limit_notes(snapshots, readers, entries, gaps, risks):
+    from .claude_web import table
+
+    for sources in snapshots:
+        source = next((key for key in reversed(sources) if key in readers
+                       and claude.WRITE_BLOCK in table(readers[key].web_settings.get("permissions"))), None)
+        if source is None or readers[source].web_settings["permissions"][claude.WRITE_BLOCK] is not True:
+            continue
+        if sandbox_setting("enabled", sources, entries, gaps)[0] in ("true", "invalid"):
+            continue
+        limit = (f"`permissions.{claude.WRITE_BLOCK}` limits file tools. "
+                 "Bash write limits need `sandbox.enabled=true`.")
+        existing = next((risk for risk in risks if risk["rule"] == READS
+                         and risk["entry"].partition(":")[0] in sources), None)
+        if existing:
+            existing["explanation"] = f"{limit} {existing['explanation']}"
+        else:
+            yield {"id": f"{source}:write-limit", "source": source, "name": "write-limit",
+                   "kind": "setup note", "observations": [limit], "facts": {}}
 
 
 def selected_default_risks(entries, gaps, competing_rules, built_in_auto, feature_pushes):
