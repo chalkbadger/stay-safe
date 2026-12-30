@@ -1933,7 +1933,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
         "- Flags (`--settings`, `--permission-mode`, `--allowedTools` "
         f"and `--mcp-config`), unchecked managed settings and other files can override your config.{mode_limit}",
         "- Live access. Stay-safe reads files. Watch what Claude Code asks before it acts.",
-        "- We hide private values. "
+        "- We hide sensitive data. "
         "Plugin, marketplace, MCP server and package names can identify a project or a person, so check them before sharing.",
     ]
     if account := account_scope(report):
