@@ -66,7 +66,8 @@ class ShortReport(ConfigCase):
     def test_empty_settings_and_full_access_have_distinct_outcomes(self):
         path = self.config("{}", "settings.json")
         empty = self.scan("--agent", "claude", "--config", str(path))
-        self.assertIn("No risky actions without approval found in the settings read.", empty.stdout)
+        self.assertIn("can't tell which mode", empty.stdout)
+        self.assertNotIn("didn't find anything risky", empty.stdout)
         self.assertIn("6 findings", empty.stdout)
         self.assertNotIn("```json", empty.stdout)
         self.assertNotIn("Read credentials", empty.stdout)
@@ -117,8 +118,9 @@ class ShortReport(ConfigCase):
                             for agent in agents)
                 hidden = re.search(r"^([0-9]+) more like these", short.stdout, re.M)
                 other = re.search(r"^Also found: ([0-9]+) more.", short.stdout, re.M)
-                self.assertIsNotNone(other)
-                self.assertEqual(int(other[1]) + (int(hidden[1]) if hidden else 0), total - len(rows))
+                unrated = re.search(r"^([0-9]+) other approval", short.stdout, re.M)
+                self.assertEqual(int(unrated[1]) if unrated else 0, int("claude" in agents))
+                self.assertEqual(sum(int(item[1]) for item in (other, hidden, unrated) if item), total - len(rows))
                 self.assertIn(f"Not checked: {2 * ('claude' in agents) + ('codex' in agents)}.", short.stdout)
 
     # Why: #1507
@@ -130,7 +132,7 @@ class ShortReport(ConfigCase):
         self.assertEqual(short.returncode, 3)
         self.assertRegex(short.stdout, r"Run any code +you approved every python3 command")
         self.assertRegex(short.stdout, r"Delete files +you approved every rm command")
-        self.assertIn("Also found: 1 more.", short.stdout)
+        self.assertIn("1 other approval runs without asking.", short.stdout)
         self.assertIn("python3 -m stay_safe --agent claude --config FILE --fail-on-findings --full", short.stdout)
         self.assertNotIn("private", short.stdout + short.stderr)
         self.assertNotIn(str(self.root), short.stdout + short.stderr)
@@ -145,7 +147,9 @@ class ShortReport(ConfigCase):
     def test_unread_snapshot_keeps_gap_and_private_selection(self):
         short = self.scan("--agent", "claude", "--config", "private-$(oops).json")
         self.assertEqual(short.returncode, 2)
-        self.assertIn("0 findings", short.stdout)
+        self.assertNotIn("0 findings", short.stdout)
+        full = self.scan("--agent", "claude", "--config", "private-$(oops).json", "--format", "json")
+        self.assertEqual(json.loads(full.stdout)["risks"], [])
         self.assertIn("Not checked:", short.stdout)
         self.assertIn("--agent claude --config FILE --full", short.stdout)
         for hidden in ("private-", "oops", "```json", str(self.root)):
@@ -211,7 +215,7 @@ class ShortReport(ConfigCase):
                     self.assertEqual("Run any code" in "\n".join(lines), key == "allow")
                     self.assertEqual(bool(targets), key == "allow")
         quiet = {"permissions": {"defaultMode": "default", "allow": ["Bash(git status)", "Bash(ls *)"]}}
-        self.assertIn("No risky actions", self.scan("--agent", "claude", "--config", str(self.config(json.dumps(quiet)))).stdout)
+        self.assertIn("We didn't find anything risky", self.scan("--agent", "claude", "--config", str(self.config(json.dumps(quiet)))).stdout)
 
     # Why: #1507
     def test_approval_modes_mcp_and_unread_user_settings_never_get_a_false_clear(self):
@@ -221,8 +225,8 @@ class ShortReport(ConfigCase):
             ({"allow": ["Bash(npx *)", "Bash(node -e *)"]}, "Run any code"),
             ({"allow": ["Bash(rm -rf *)"]}, "Delete files"),
             ({"allow": ["Bash(git *)"]}, "Publish code"),
-            ({"allow": ["Bash(curl *)"]}, "A web page could get Claude to share your project files."),
-            ({"allow": ["Bash(npm install *)"]}, "A hijacked agent could hurt you."),
+            ({"allow": ["Bash(curl *)"]}, "Send your files out"),
+            ({"allow": ["Bash(npm install *)"]}, "Install packages"),
             ({"allow": ["mcp__github__*"]}, "Use every tool"),
             ({"allow": ["mcp__github__create_pull_request"]}, "Open pull requests"),
             ({"defaultMode": "acceptEdits"}, "Edit files"),
@@ -233,6 +237,10 @@ class ShortReport(ConfigCase):
                 path.write_text(json.dumps({"permissions": {"defaultMode": "default", **settings}}))
                 output = self.scan().stdout
                 self.assertIn(phrase, output)
+                if phrase in ("Send your files out", "Install packages"):
+                    full_title = ("A web page could get Claude to share your project files." if phrase == "Send your files out"
+                                  else "A hijacked agent could hurt you.")
+                    self.assertIn(full_title, self.scan("--full").stdout)
                 self.assertRegex(output, r"Your agent can do [1-9]")
                 self.assertNotIn("No risky actions", output)
         path.write_text('{"permissions":{"allow":["Bash(python3 *)"]}')
@@ -344,3 +352,142 @@ class ShortReport(ConfigCase):
         agent_home(self.root, claude='{"permissions":{"defaultMode":"default"}}',
                    codex=(fixtures / "codex-ww.toml").read_text())
         self.assertIn("Not checked: 1.", self.scan().stdout)
+
+    # Why: #1507
+    def test_unrated_approvals_alone_mixed_covered_and_read_only(self):
+        settings = self.home / ".claude/settings.json"
+        settings.parent.mkdir()
+        clear = "We didn't find anything risky that your agent can do without asking."
+        def report(allow, **extra):
+            settings.write_text(json.dumps({"permissions": {"defaultMode": "default", "allow": allow, **extra}}))
+            return self.scan().stdout
+        unknown = ["Bash(sudo *)", "Bash(docker run *)", "Bash(find *)", "Bash(xargs *)", "Bash(make *)"]
+        for rule in unknown:
+            with self.subTest(rule=rule):
+                text = report([rule])
+                self.assertTrue(text.startswith("1 approval runs without asking."), text)
+                self.assertIn("can't tell how risky", text)
+                self.assertNotIn(clear, text)
+                self.assertNotIn(rule, text)
+                for key in ("ask", "deny"):
+                    held = report([rule], **{key: [rule]})
+                    self.assertNotIn("runs without asking", held)
+                    self.assertNotIn("can do 1 risky thing", held)
+                    self.assertIn("Not checked: 1.", held)
+                    self.assertNotIn(clear, held)
+        self.assertIn("5 approvals run without asking.", report(unknown))
+        for controls in ([], ["Bash(git status)", "Bash(ls *)"]):
+            self.assertTrue(report(controls).startswith(clear))
+        mixed = report(["Bash(sudo *)", "Bash(xargs *)", "Bash(python3 *)", "Bash(git status)"])
+        self.assertIn("2 other approvals run without asking. We can't tell how risky they are.", mixed)
+        self.assertIn("Run any code", mixed)
+        self.assertNotIn(clear, mixed)
+        agent_home(self.root, codex='approval_policy="on-request"\nsandbox_mode="workspace-write"')
+        self.assertIn("1 approval runs without asking.", report(["Bash(docker run *)"]))
+        settings.write_text('{"permissions":{"allow":["Bash(sudo *)"]')
+        unread = self.scan().stdout
+        self.assertTrue(unread.startswith("Couldn't read"), unread)
+        self.assertNotIn("0 findings", unread)
+        self.assertNotIn(clear, unread)
+
+    # Why: #1507
+    def test_exact_approval_edits_rescan_and_restore_the_first_user_copy(self):
+        path = self.home / ".claude/settings.json"
+        path.parent.mkdir()
+        rules = ["Bash(env python3 *)", "Bash(rm -rf *)"]
+        original = json.dumps({"permissions": {"defaultMode": "default", "allow": rules}}).encode()
+        path.write_bytes(original)
+        before = self.scan()
+        self.assertEqual(before.returncode, 0)
+        self.assertIn("you approved every env python3 command", before.stdout)
+        self.assertIn("you approved rm -rf", before.stdout)
+        block = json.loads(before.stdout.split("```json\n")[1].split("\n```")[0])
+        self.assertEqual(block, {"permissions": {"ask": rules}})
+        self.assertEqual(path.read_bytes(), original)
+        if os.name == "posix":
+            backup, undo = [line for line in before.stdout.splitlines() if "cp -" in line]
+            self.assertEqual(backup, "(umask 077 && cp -n ~/.claude/settings.json ~/claude-settings-backup.json)")
+            self.assertEqual(undo, "cp -i ~/claude-settings-backup.json ~/.claude/settings.json")
+            def apply(command):
+                subprocess.run(["/bin/sh", "-ec", command], cwd=self.project, input=b"y\n", check=True,
+                               env={"HOME": str(self.home), "PATH": os.defpath}, capture_output=True, timeout=hang_guard())
+            apply(backup)
+        data = json.loads(original)
+        merge(data, block)
+        path.write_text(json.dumps(data))
+        after = self.scan()
+        self.assertEqual(after.returncode, 2)
+        self.assertIn("Not checked: 1.", after.stdout)
+        self.assertIn("Rules 1 and 2 in permissions.ask were not checked.", self.scan("--full").stdout)
+        self.assertNotIn("Run any code", after.stdout)
+        self.assertNotIn("Delete files", after.stdout)
+        self.assertNotIn("approval runs without asking", after.stdout)
+        self.assertNotIn("```json", after.stdout)
+        self.assertEqual(json.loads(path.read_bytes()), data)
+        if os.name == "posix":
+            apply(backup)
+            self.assertEqual((self.home / "claude-settings-backup.json").read_bytes(), original)
+            apply(undo)
+            self.assertEqual(path.read_bytes(), original)
+        for rule in ("Bash(rm private-name *)", "Bash(env python3 private-name *)", "Bash(git push private-name)"):
+            path.write_text(json.dumps({"permissions": {"defaultMode": "default", "allow": [rule]}}))
+            shown = self.scan().stdout
+            self.assertNotIn("private-name", shown)
+            self.assertNotIn("```json", shown)
+
+    # Why: #1507
+    def test_action_causes_and_narrow_git_prompt(self):
+        path = self.home / ".claude/settings.json"
+        path.parent.mkdir()
+        for rule, action, cause in (
+            ("Bash(git *)", "Publish code", "you approved every git command"),
+            ("Bash(curl *)", "Send your files out", "you approved curl"),
+            ("Read(~/.ssh/**)", "Read your SSH keys", "you approved it"),
+            ("Edit", "Edit files", "you approved Edit"),
+            ("Write", "Edit files", "you approved Write"),
+            ("WebFetch", "Fetch web pages", "you approved web requests"),
+        ):
+            with self.subTest(rule=rule):
+                path.write_text(json.dumps({"permissions": {"defaultMode": "default", "allow": [rule]}}))
+                shown = self.scan().stdout
+                self.assertRegex(shown, re.escape(action) + " +" + re.escape(cause))
+                if rule == "Bash(git *)":
+                    self.assertIn("Bash(git push *)", shown)
+                    self.assertNotIn("Bash(git *)", shown)
+        path.write_text('{"permissions":{"defaultMode":"bypassPermissions"}}')
+        bypass = self.scan().stdout
+        self.assertEqual(len(re.findall(r"^\d+\. .+  +you chose bypass mode$", bypass, re.M)), 3)
+        path.write_text("{}")
+        self.assertNotIn("didn't find anything risky", self.scan().stdout)
+
+    # Why: #1507
+    @skipUnless(NATIVE_PLATFORM, "native Claude Code launcher")
+    def test_implicit_auto_and_uncertain_mode_for_empty_missing_and_unrelated_files(self):
+        fixture = NativeLauncherFixture(self.root)
+        path = self.home / ".claude/settings.json"
+        for release in (None, "2.1.300", "2.1.256"):
+            if release:
+                fixture.point_to(fixture.executable(fixture.versions / release))
+            for settings in ("{}", None, '{"theme":"dark"}'):
+                with self.subTest(release=release, settings=settings):
+                    if settings:
+                        path.write_text(settings)
+                    else:
+                        path.unlink()
+                    short = self.scan("--agent", "claude")
+                    self.assertEqual(short.returncode, 0 if settings else 2)
+                    self.assertNotIn("didn't find anything risky", short.stdout)
+                    self.assertNotIn("No risky actions", short.stdout)
+                    if release == "2.1.256":
+                        self.assertIn("can't tell which mode", short.stdout)
+                        self.assertNotIn("starts in auto mode by default", short.stdout)
+                    else:
+                        self.assertIn("Claude Code starts in auto mode by default", short.stdout)
+                        for action in ("Share code", "Delete files", "Install plugins"):
+                            self.assertIn(action, short.stdout)
+                    if not settings:
+                        self.assertNotIn("```json", short.stdout)
+                        self.assertIn("Not checked: 2.", short.stdout)
+        fixture.point_to(fixture.executable(fixture.versions / "2.1.227"))
+        path.write_text("{}")
+        self.assertNotIn("starts in auto mode", self.scan().stdout)

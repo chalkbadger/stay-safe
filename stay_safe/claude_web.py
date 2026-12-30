@@ -459,33 +459,43 @@ def approval_effects(risk, rule, blocks):
                               "pull" if allowed[1] == "create_pull_request" else "single")
         return
     match = claude.RULE.fullmatch(rule)
-    if not match or match[1] != "Bash":
+    if not match or match[1] != "Bash" or any(covers(block, rule) for block in blocks):
         return
     names = steps(rule, blocks)
     code = claude.code_approval(rule)
-    if code and code in names:
-        risk["_approved_commands"] = [code]
+    if code:
+        if code in names:
+            risk["_approved_commands"] = {code: rule}
         return
-    if code or not match[2]:
+    if not match[2]:
         return
     pattern = match[2].removesuffix(":*").removesuffix(" *")
     if any(claude.bash_matches(other[2], pattern) for block in blocks
            if (other := claude.RULE.fullmatch(block)) and other[1] == "Bash"):
         return
-    if pattern == "npm" and names.intersection(NPM_INSTALL):
-        risk["_approved_commands"] = ["npm"]
+    if rule in ("Bash(git status)", "Bash(git diff)", "Bash(ls *)", "Bash(ls:*)", "Bash(ls)"):
+        return
+    if pattern.startswith("env ") and claude.code_approval(rule.replace("Bash(env ", "Bash(", 1)):
+        risk["_approved_commands"] = {pattern: rule}
+    elif pattern == "npm" and names.intersection(NPM_INSTALL):
+        risk["_approved_commands"] = {"npm": rule}
     elif names.intersection(INSTALL):
-        risk["_approval_effect"] = True
+        risk["_install_grant"] = True
     elif names.intersection(SHARED):
-        commands = [command for command in SHARED if command in names and claude.prefix_covers(match[2], command)]
-        if commands:
-            risk["_approved_commands"] = commands
+        commands = [name for name in SHARED if name in names and claude.prefix_covers(match[2], name)]
+        if pattern == "git" and claude.PUSH_COMMAND in commands:
+            risk["_broad_git"] = True
+            risk["_approved_commands"] = {claude.PUSH_COMMAND: "Bash(git push *)"}
+        elif pattern in commands:
+            risk["_approved_commands"] = {pattern: rule}
         else:
-            risk["_approval_effect"] = True
+            risk["_unrated"] = True
     elif "program: rm" in risk["configured_evidence"]:
-        risk["_delete_grant"] = bool(risk.get("_whole_program"))
-    elif risk.get("_whole_program") and any(note.startswith("program: ") for note in risk["configured_evidence"]):
-        risk["_approval_effect"] = True
+        risk["_delete_grant"] = rule if pattern in ("rm", "rm -rf") else None
+    elif web_command(rule) in ("curl", "wget", "gh api"):
+        risk["_web_command"] = web_command(rule)
+    else:
+        risk["_unrated"] = True
 
 
 def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unread, may_not_load, bypass_requests):
@@ -495,6 +505,7 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
     npm_wait = NPM_WAIT
     login_note = " In the sandbox, npm and GitHub logins stay readable unless you block them."
     prompted = set()
+    edit_tools = []
     by_entry = {risk["entry"]: risk for risk in risks}
     groups = {}
     for source, reader in readers.items():
@@ -509,6 +520,8 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
         layers, _, blocks, web, condition, enabled = context(readers, scopes, resolution, hosted, source)
         auto = auto_mode(layers)
         for risk, rule in candidates:
+            if rule in EDIT_RULES and steps(rule, blocks):
+                edit_tools.append(rule.partition("(")[0])
             program = claude.dropped_code(rule, auto)
             if program and rule not in web and risk and not (blocked_allowance(risk) or blocked_elsewhere(risk)):
                 risk["_auto_code"] = program
@@ -605,7 +618,9 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
             consumed.update(id(risk) for risk, _ in members[len(active):])
             for risk in risks:
                 if id(risk) in consumed and risk.get("_approved_commands") and risk is not anchor:
-                    anchor.setdefault("_approved_commands", []).extend(risk["_approved_commands"])
+                    anchor.setdefault("_approved_commands", {}).update(risk["_approved_commands"])
+                    if risk.get("_broad_git"):
+                        anchor["_broad_git"] = True
                 if id(risk) in consumed and "_skill_warning" in risk:
                     anchor["_skill_source"] = risk["_skill_source"]
                     anchor["_skill_warning"] = risk["_skill_warning"]
@@ -646,7 +661,7 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
         if risk["rule"] == "saved_approval" and risk["entry"].partition(":")[0] in web_sources:
             risk["_web_evidence"] = True
     risks.sort(key=lambda risk: "_web_group" not in risk)
-    return prompted
+    return prompted, list(dict.fromkeys(edit_tools))
 
 
 LOCAL_CURL = re.compile(

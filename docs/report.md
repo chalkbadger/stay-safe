@@ -1,9 +1,10 @@
 # Reading the report
 
 The default view lists up to three things your settings could allow and counts
-the remaining findings, including those that need more explanation. It counts
-individual findings before the full report groups related approvals. A zero
-count does not establish safety. Check **Not checked** for gaps.
+the remaining actions in the heading. One finding can explain several actions.
+The report counts other findings separately and flags approvals whose risk it
+cannot assess. Check **Not checked** for gaps. An uncertain startup mode or
+unread file can prevent the scan from determining what runs without asking.
 
 Use `--full` for the detailed report described below, in plain text in a
 terminal or Markdown when redirected.

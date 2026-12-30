@@ -64,32 +64,36 @@ def fallback_title(risk):
     return title
 
 
-def approval_actions(commands):
+def approval_actions(risk):
+    commands = risk.get("_approved_commands", {})
     if "Bash" in commands:
-        yield 0, "Run any code", "you approved all shell commands", ["Bash"]
+        yield 0, "Run any code", "you approved all shell commands", [commands["Bash"]]
         return
-    code = [name for name in (*claude.CODE_PREFIXES, "npm") if name in commands]
+    code = sorted((name for name in commands if name not in SHARED), key=lambda name: name == "npm")
     if code:
-        yield 0, "Run any code", "you approved every " + series(code, " and ") + " command", code
+        yield 0, "Run any code", "you approved every " + series(code, " and ") + " command", [commands[name] for name in code]
     share = [name for name in SHARED if name in commands]
     if share:
         title = "Publish and merge code" if len(share) == 2 and claude.MERGE_COMMAND in share else (
             "Merge code" if share == [claude.MERGE_COMMAND] else "Publish code")
-        yield 1, title, "you approved " + series(share, " and "), share
+        causes = ["every git command" if name == claude.PUSH_COMMAND and risk.get("_broad_git") else name for name in share]
+        yield 1, title, "you approved " + series(causes, " and "), [commands[name] for name in share]
 
 
-def claude_actions(risk, hooks):
-    for rank, title, reason, commands in approval_actions(risk.get("_approved_commands", ())):
-        yield rank, title, reason, ["Bash" if name == "Bash" else f"Bash({name} *)" for name in commands]
+def claude_actions(risk, hooks, implicit):
+    yield from approval_actions(risk)
     rule = risk["rule"]
     notes = risk.get("configured_evidence", ())
-    if risk.get("_approval_effect") and not risk.get("_approved_commands"):
-        yield 5, fallback_title(risk), "", []
+    if risk.get("_install_grant"):
+        yield 4, "Install packages", "you approved package installs", []
+    if risk.get("_web_command"):
+        yield 4, "Send your files out", "you approved " + risk["_web_command"], []
     if "_delete_grant" in risk:
-        if risk["_delete_grant"]:
-            yield 2, "Delete files", "you approved every rm command", ["Bash(rm *)"]
-        else:
-            yield 2, "Delete files", "you approved matching rm commands", []
+        approved = risk["_delete_grant"]
+        reason = "matching rm commands"
+        if approved:
+            reason = "rm -rf" if "-rf" in approved else "every rm command" if "*" in approved else "rm"
+        yield 2, "Delete files", "you approved " + reason, [approved] if approved else []
     grant = risk.get("_mcp_grant")
     if grant:
         title = {"all": "Use every tool on a server", "pull": "Open pull requests", "single": "Use a server tool"}[grant]
@@ -109,18 +113,26 @@ def claude_actions(risk, hooks):
         yield 5, "Send hook data", "you configured a web request", []
     if rule == "network_access" and "tool: WebFetch" in notes and not risk.get("_sharing") and not blocked_allowance(risk):
         yield 5, "Fetch web pages", "you approved web requests", []
-    if notes in (["auto"], ["bypassPermissions"]) and rule != "commands_without_prompts":
+    if rule == "file_grant":
+        if "tool: Read" in notes:
+            title = "Read your SSH keys" if "SSH" in notes else "Read credential files"
+            yield 3, title, "you approved it", []
+        else:
+            yield 3, "Edit files", "you approved " + ("Write" if "tool: Write" in notes else "Edit"), []
+    if (notes in (["auto"], ["bypassPermissions"]) or implicit and (risk.get("_mode") == "auto" or rule == "unsandboxed_reads")) and rule != "commands_without_prompts":
+        cause = ("Claude Code starts in auto mode by default" if implicit else
+                 "you chose bypass mode" if notes == ["bypassPermissions"] else "auto mode can approve it")
         asks = risk.get("_short_asks", [])
         if rule == "auto_mode_pushes":
             direct = [ask for ask in asks if ask in (f"Bash({name} *)" for name in claude.AUTO_MODE_COMMANDS[claude.PUSHES])]
-            yield 1, "Share code", "auto mode can approve it", direct
+            yield 1, "Share code", cause, direct
         elif rule == "auto_mode_deletes":
-            yield 2, "Delete files", "auto mode can approve it", asks
+            yield 2, "Delete files", cause, asks
         elif rule == "auto_mode_plugin_installs":
-            yield 4, "Install plugins", "auto mode can approve it", asks
+            yield 4, "Install plugins", cause, asks
         else:
-            yield 6, fallback_title(risk), "", []
-    elif rule in ("file_grant", "read_tool_env", "computer_use", "known_worm_hook"):
+            yield 6, OVERVIEW_LABELS.get(rule, fallback_title(risk)), cause, []
+    elif rule in ("read_tool_env", "computer_use", "known_worm_hook"):
         yield 6, fallback_title(risk), "", []
 
 
@@ -137,12 +149,15 @@ def target_file(report, source, files):
 
 def action_list(runs):
     actions = {}
-    flags = total = gaps = local = 0
+    flags = total = gaps = local = unrated = 0
     for report, files in runs:
         claude = report["harness"] == HARNESS
         agent = "Claude" if claude else "Codex"
         gaps += len(report["inspection_gaps"]) + bool(report.get("auto_mode_script_scope"))
         local += len(LOCAL_COPY_GAPS.intersection(report["inspection_gaps"]))
+        if claude and report.get("_edit_tools"):
+            title = "Claude: Edit files" if len(runs) > 1 else "Edit files"
+            actions[3, title] = {"reason": "you approved " + series(report["_edit_tools"]), "ids": set(), "targets": {}}
         modes = {risk["entry"].partition(":")[0]: risk["configured_evidence"][0].lstrip(":")
                  for risk in report["risks"] if risk["rule"] in ("unrestricted_filesystem", "workspace_write_without_prompts")
                  and risk["configured_evidence"]}
@@ -155,7 +170,9 @@ def action_list(runs):
             if claude:
                 if source in report["_settings_that_may_not_load"] and risk["rule"] != "configured_program":
                     continue
-                choices = claude_actions(risk, report["_hooks"].get(risk["entry"], {}))
+                if risk.get("_unrated"):
+                    unrated += 1
+                choices = claude_actions(risk, report["_hooks"].get(risk["entry"], {}), report["_implicit_auto"])
             else:
                 action = codex_action(risk, modes)
                 choices = [(*action, [])] if action else []
@@ -166,10 +183,14 @@ def action_list(runs):
                 item["ids"].add(total)
                 if asks and (target := target_file(report, source, files)):
                     item["targets"].setdefault(target, []).extend(asks)
-    return sorted(actions.items(), key=lambda pair: pair[0][0]), total, flags, gaps, local
+    return sorted(actions.items(), key=lambda pair: pair[0][0]), total, flags, gaps, local, unrated
 
 
 def read_failure(report):
+    if report.get("_selection_count") and any(
+        f"settings-{number}" not in report["sources_read"] for number in range(1, report["_selection_count"] + 1)
+    ):
+        return "a selected settings file"
     for entry in report["sources"]:
         if entry["status"] != "skipped":
             continue
@@ -182,12 +203,15 @@ def read_failure(report):
 
 
 def short_lines(runs):
-    actions, total, flags, gaps, local = action_list(runs)
+    actions, total, flags, gaps, local, unrated = action_list(runs)
     lines = []
     failure = next((name for report, _ in runs if (name := read_failure(report))), None)
     if failure:
         lines.extend([f"Couldn't read {failure},",
                       "so this can't tell what your agent can do without asking."])
+    uncertain = any(report.get("_uncertain_mode") for report, _ in runs)
+    if uncertain:
+        lines.append("We can't tell which mode Claude Code will use.")
     targets = {}
     covered = set()
     if actions:
@@ -207,18 +231,27 @@ def short_lines(runs):
             lines.append(line)
             for target, asks in item["targets"].items():
                 targets.setdefault(target, []).extend(asks)
-        lines.append("")
+        if not unrated:
+            lines.append("")
         if len(actions) > 3:
             lines.append(f"{len(actions) - 3} more like these.")
-        if total > len(covered):
-            lines.append(f"Also found: {total - len(covered)} more.")
+        if total > len(covered) + unrated:
+            lines.append(f"Also found: {total - len(covered) - unrated} more.")
     else:
-        if not failure and not gaps and not flags and all(report["harness"] == HARNESS and
-                all(risk["rule"] == "saved_approval" or risk.get("configured_evidence") in (["absent"], ["false (default)"])
-                    for risk in report["risks"]) for report, _ in runs):
-            lines.append("No risky actions without approval found in the settings read.")
+        if not lines and not unrated:
+            if gaps or flags:
+                lines.append("Some checks are incomplete." if gaps else "Check the startup flags below.")
+            else:
+                lines.append("We didn't find anything risky that your agent can do without asking.")
+    if unrated:
+        noun = "other " if actions else ""
+        if unrated == 1:
+            lines.append(f"1 {noun}approval runs without asking. We can't tell how risky it is.")
+        else:
+            lines.append(f"{unrated} {noun}approvals run without asking. We can't tell how risky they are.")
+    if not actions and (total > unrated or not (failure or unrated or gaps)):
         agents = " and ".join(report["harness"] for report, _ in runs)
-        lines.append(f"Also found: {count(total, 'finding', 'findings')} in {agents} settings.")
+        lines.append(f"Also found: {count(total - unrated, 'finding', 'findings')} in {agents} settings.")
     if flags:
         lines.append(f"Startup flags: {flags}.")
     if gaps:
@@ -255,4 +288,6 @@ def short_report(runs, args):
     if targets:
         target = next(iter(targets))
         lines.extend(edit(target, targets[target], rescan))
-    return "\n".join([*lines, "", f"See it all: {rescan} --full", ""])
+    if lines[-1]:
+        lines.append("")
+    return "\n".join([*lines, f"See it all: {rescan} --full", ""])

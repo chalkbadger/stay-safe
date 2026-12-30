@@ -222,6 +222,10 @@ Tests: [test_terminal.py](../tests/overview_lists_findings_first/test_terminal.p
 ### The default screen and the full report
 Tests: [test_short.py](../tests/overview_lists_findings_first/test_short.py)
 
+- Empty, absent and unrelated user settings distinguish automatic startup from an uncertain mode. <!-- test_short.py::test_implicit_auto_and_uncertain_mode_for_empty_missing_and_unrelated_files -->
+- When a saved approval can run and its risk is unclear, I see the count instead of an all-clear. <!-- test_short.py::test_unrated_approvals_alone_mixed_covered_and_read_only -->
+- For the env Python and recursive removal approvals the suggested prompts match the approved rules and I can restore the original. <!-- test_short.py::test_exact_approval_edits_rescan_and_restore_the_first_user_copy -->
+- The action lines identify the approval or mode, including a broad Git approval with a narrower push prompt. <!-- test_short.py::test_action_causes_and_narrow_git_prompt -->
 - Runner approvals follow the full sharing warning, including blocked controls. <!-- test_short.py::test_runner_prefixes_and_controls_follow_the_full_approval_warning -->
 - Claude Code approvals and modes show their actions. An unread user file leads with the inspection gap. <!-- test_short.py::test_approval_modes_mcp_and_unread_user_settings_never_get_a_false_clear -->
 - The combined heading includes actions beyond the three shown and distinguishes sandboxed Codex commands. <!-- test_short.py::test_codex_mode_and_approval_pair_and_combined_heading -->

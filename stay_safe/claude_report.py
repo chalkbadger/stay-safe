@@ -1250,7 +1250,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     unread = unread_settings({key: files.get(key, key) for key in settings_results}, gaps, sources_read)
     if PROJECT_FOLDER_GAP in gaps:
         unread.append(".claude/settings.json")
-    prompted = promote(risks, permission_readers, source_scopes, resolution, discovered, hosted or cloud, eligible,
+    prompted, edit_tools = promote(risks, permission_readers, source_scopes, resolution, discovered, hosted or cloud, eligible,
                        unread, settings_that_may_not_load, bypass_requests)
     links = cited_links(citations, revision, gaps, catalog,
                         additional=(INHERITED_CREDENTIALS_INCIDENT,) if settings_read else ())
@@ -1333,6 +1333,12 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             "sources": inputs.entries,
             "_discovered": discovered,
             "_selection_count": 0 if discovered else len(paths),
+            "_edit_tools": edit_tools,
+            "_implicit_auto": discovered_auto and not auto_surface and (not release or release >= claude.AUTO_DEFAULT),
+            "_uncertain_mode": bool((discovered_auto and (auto_surface or release and release < claude.AUTO_DEFAULT))
+                                    or (not discovered and mode_omissions)
+                                    or (startup and not discovered_auto and (not release or release >= claude.AUTO_ELIGIBLE))
+                                    or (mode_omissions and any(gap in LOCAL_GAPS for gap in gaps))),
             "_ask_targets": [source for source, settings in proposal.files.items()
                              if not proposal.locked and isinstance(settings.get("permissions", {}), dict)
                              and isinstance(settings.get("permissions", {}).get("ask", []), list)
