@@ -738,3 +738,25 @@ class ClaudeSettingsTests(ConfigCase):
             self.assertNotIn(scope, md)
         _, md = self.paired_reports(user, plan, 2, local=True)
         self.assertIn("settings.local.json", md)
+
+    # Why: #290
+    def test_discovery_marks_the_project_sandbox_switch_over_the_user_switch(self):
+        user = {"permissions": {"defaultMode": "default"},
+                "sandbox": {"enabled": True, "autoAllowBashIfSandboxed": False}}
+        shared = {"sandbox": {"enabled": False}}
+        note = "This file supplies `sandbox.enabled` among files checked."
+        data, md = self.paired_reports(user, shared)
+        switches = [(e["source"], e["observations"], e.get("state_note")) for e in data["catalog"]
+                    if e["name"] == "sandbox.enabled"]
+        self.assertEqual(switches, [("settings-1", ["true"], None), ("settings-2", ["false"], note)])
+        self.assertIn("Sandbox: on", md)
+        self.assertIn(note, md.split("Sandbox: off")[1])
+        self.assertFalse(data["risks"])
+        data, md = self.paired_reports(user, {})
+        self.assertIn("Sandbox: on", md)
+        self.assertNotIn("Sandbox: off", md)
+        self.assertIn("sandbox_fallback", [r["rule"] for r in data["risks"]])
+        _, md = self.paired_reports(user, shared, snapshots=True)
+        self.assertNotIn(note, md)
+        _, md = self.paired_reports(user, shared, 2, local=True)
+        self.assertIn("settings.local.json", md)
