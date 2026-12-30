@@ -1573,6 +1573,10 @@ def instruction_marker(tool, spec, scope):
     return None
 
 
+def dropped_interpreter(rule, auto):
+    return INTERPRETER_RULES.get(rule) if auto else None
+
+
 def uncertain_bash_pattern(spec):
     return spec is not None and spec != "*" and spec.strip() in ("", "*")
 
@@ -2093,7 +2097,7 @@ class SettingsReader(Reader):
             script_runner = (first in ("python", "python3", "node", "sh", "bash", "make")
                              or words[:2] in (["npm", "test"], ["npm", "run"], ["npm", "install"]))
             facts = {"saved_approval": True, "script_runner": script_runner}
-            if rule in INTERPRETER_RULES:
+            if dropped_interpreter(rule, auto=True):
                 facts["wildcard_interpreter"] = True
             if spec in (first + ":*", first + " *") and first and not any(c in first for c in "*?\\"):
                 facts["whole_program"] = True

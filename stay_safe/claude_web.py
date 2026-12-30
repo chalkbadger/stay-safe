@@ -184,10 +184,13 @@ def auto_mode(layers):
 
 
 def path_steps(candidates, active, blocks, layers):
+    auto = auto_mode(layers)
     blanket = any(SHELL.get(rule) == "*" for _, rule in active)
     entries = []
     covered = set()
     for risk, rule in candidates:
+        if claude.dropped_interpreter(rule, auto):
+            continue
         if SHELL.get(rule) == "*" and not blanket:
             continue
         if blanket and rule not in SHELL and rule not in FETCH:
@@ -199,7 +202,7 @@ def path_steps(candidates, active, blocks, layers):
             covered.add(id(risk))
     open_steps = set().union(*(names for _, _, names in entries))
     installs = open_steps.intersection(INSTALL)
-    interpreter = not auto_mode(layers) and any(rule in claude.INTERPRETER_RULES for _, rule, _ in entries)
+    interpreter = any(rule in claude.INTERPRETER_RULES for _, rule, _ in entries)
     if not (active or installs or interpreter) or not open_steps.intersection((*RUN, *INSTALL, *EDIT)):
         return None
     return entries, open_steps, covered, blanket, interpreter
@@ -292,7 +295,9 @@ def sharing(candidates, active, blocks, wildcard, servers, layers):
         text += " Approvals: " + ", ".join(notes) + "."
     if active and open_steps.intersection((*RUN, *INSTALL)):
         text += " " + SHORT
-    dropped = [f"`{rule}`" for risk, rule in members if risk.get("_auto_interpreter")]
+    restored = [(risk, rule) for risk, rule in candidates if risk and risk.get("_auto_interpreter")]
+    members.extend(restored)
+    dropped = [f"`{rule}`" for _, rule in restored]
     if dropped:
         text += f" Claude Code drops {series(dropped, ' and ')} in auto mode and restores the saved rules when you leave."
     if interpreter and not active and not installs:
@@ -413,8 +418,8 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers):
         layers, _, blocks, web, condition, enabled = context(readers, scopes, resolution, hosted, source)
         auto = auto_mode(layers)
         for risk, rule in candidates:
-            if auto and risk and rule in claude.INTERPRETER_RULES and not (blocked_allowance(risk) or blocked_elsewhere(risk)):
-                program = claude.INTERPRETER_RULES[rule]
+            program = claude.dropped_interpreter(rule, auto)
+            if program and risk and not (blocked_allowance(risk) or blocked_elsewhere(risk)):
                 risk["_auto_interpreter"] = program
                 risk["explanation"] = risk["explanation"].replace(SCRIPT_ALLOWANCE, RESTORED_SCRIPT_ALLOWANCE)
                 risk["_title_template"] = (f"Claude Code drops {{allowance}} for `{program}` in auto mode "

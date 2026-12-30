@@ -235,6 +235,24 @@ class SkillCommands(SkillCase):
                     self.assertNotIn("SKILL.md:5", text)
                     for output, number in ((mixed[key], 2), (outside[key], 1)):
                         self.assertIn(f"Bash allow rule {number}: .claude/skills/demo/SKILL.md:5", output)
-                        self.assertIn("may run without asking when the skill loads", output)
+                        phrase = "unprompted" if key[1] in ("json", "sarif") else "without asking"
+                        self.assertIn(f"may run {phrase} when the skill loads", output)
                     for output in (text, mixed[key], outside[key]):
                         self.assertNotIn("private-demo.py", output)
+
+    # Why: #1773
+    def test_skill_uses_user_and_managed_auto_but_not_project_auto(self):
+        self.skill.write_text("!`python3 private-demo.py`", encoding="utf-8")
+        project = self.project / ".claude/settings.json"
+        project.write_text(json.dumps({"permissions": {"defaultMode": "auto", "allow": ["Bash(python3 *)"]}}),
+                           encoding="utf-8")
+        self.assertIn("Bash allow rule 1: .claude/skills/demo/SKILL.md:1", self.reports()[1, "markdown"])
+        self.configure(defaultMode="auto")
+        self.assertNotIn("SKILL.md:1", self.reports()[1, "markdown"])
+        self.configure()
+        policy = {"permissions": {"defaultMode": "auto"}}
+        document = claude.ManagedDocument("file", self.root / "managed-settings.json", policy)
+        with patch.object(claude, "windows_managed_paths", return_value=None), patch.dict(
+                claude.MANAGED_SETTINGS_DIRS, {sys.platform: self.root}), patch.object(
+                claude, "read_managed_documents", return_value=[document]):
+            self.assertNotIn("SKILL.md:1", self.reports()[1, "markdown"])

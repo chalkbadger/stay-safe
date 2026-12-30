@@ -9,7 +9,7 @@ from .instructions import FENCE, LIST_ITEM
 from .project_launches import PROJECT_UNREAD, instruction_launches, launch_entries, launch_location
 from .rules import FORKED_SKILL_HOOKS, SKILL_INCIDENT, cite
 from . import claude
-from .claude_web import approvals, permission_layers
+from .claude_web import approvals, auto_mode, permission_layers
 
 
 UPSTREAM = "https://github.com/anthropics/claude-code/issues/120102"
@@ -264,11 +264,14 @@ def command_warning(commands, readers, scopes, resolution, risks, files):
         if disabled is False:
             break
     by_entry = {risk["entry"]: risk for risk in risks if risk["rule"] == "saved_approval"}
+    auto = auto_mode(layers)
     allows = []
     for source, reader in readers.items():
         if not any(reader.web_settings is data for data in permissions):
             continue
         for number, rule in approvals(reader.web_settings):
+            if claude.dropped_interpreter(rule, auto):
+                continue
             risk = by_entry.get(f"{source}:permissions.allow.{number}")
             if risk and (match := claude.RULE.fullmatch(rule)) and match[1] == "Bash":
                 allows.append((match[2], risk, number, files[source]))

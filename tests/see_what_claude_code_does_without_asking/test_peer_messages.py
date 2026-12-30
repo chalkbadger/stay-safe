@@ -166,10 +166,14 @@ class PeerMessages(ConfigCase):
                     self.assertNotIn("private value", text)
         self.assertTrue(any("autoMode" in gap for gap in report["inspection_gaps"]))
 
-    # Why: #1762
+    # Why: #1762, #1771
     def test_auto_peer_warning_distinguishes_dropped_interpreters(self):
         for rules in (["Bash(python3 *)"], ["Bash(python3:*)", "Bash(git status)"]):
             report = self.selected({"permissions": {"defaultMode": "auto", "allow": rules}})
+            if len(rules) == 1:
+                self.assertEqual(self.peers(report), [])
+                self.assertIn("Claude Code drops allow rule 1 for `python3` in auto mode and restores it when you leave", render(report))
+                continue
             risk, = self.peers(report)
             self.assertNotIn("without classifier checks", risk["title"])
             self.assertNotIn("These allow rules can let matching commands skip the classifier", risk["advice"])
