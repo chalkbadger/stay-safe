@@ -619,6 +619,22 @@ FILES_ON = "remove `sandbox.filesystem.disabled`, which turns off the sandbox's 
 DENY_WRITE_ADVICE = "Add `./<folder>` to `sandbox.filesystem.denyWrite` in the project's `.claude/settings.json`"
 
 
+def protection_notes(snapshots, readers, entries, gaps):
+    notes = []
+    for sources in snapshots:
+        rules = [readers[source] for source in sources if source in readers]
+        if not any(reader.write_deny for reader in rules) or any(reader.bash_denied for reader in rules):
+            continue
+        if (unsandboxed(sources, entries, gaps)
+                or any(f"{source}:{EXCLUDED_COMMANDS_FIELD}" in entries for source in sources)
+                or any(entries.get(f"{source}:sandbox_reads", {}).get("facts", {}).get("disabled")
+                       for source in sources)):
+            notes.append("Bash may miss writes covered by Edit or Write denies. Use `sandbox.filesystem.denyWrite` "
+                         "for OS limits on sandboxed commands.")
+            break
+    return notes
+
+
 def known_sandbox_snapshots(discovered_files, sources_read, entries, gaps, project_unread):
     if discovered_files:
         user = next(iter(discovered_files))

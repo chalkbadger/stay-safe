@@ -718,8 +718,12 @@ def managed_settings_readers(resolution, readers_by_source, scopes, hosted):
             permissions = document.data.get("permissions")
             if isinstance(permissions, dict):
                 for number, rule in enumerate(claude.read_list(permissions.get("deny")), 1):
-                    if (isinstance(rule, str) and (match := claude.RULE.fullmatch(rule))
-                            and match[1] == "Read" and not reader.read_block(match[2])):
+                    if not isinstance(rule, str) or not (match := claude.RULE.fullmatch(rule)):
+                        continue
+                    anchor = reader.rule_scope("deny", *match.groups())
+                    if anchor:
+                        reader.gap(f"Rule {number} in permissions.deny: {match[1]} ({anchor}), path matching unchecked.")
+                    if match[1] == "Read" and not reader.read_block(match[2]):
                         reader.gap(f"Rule {number} in permissions.deny was not checked.")
             filesystem = reader.table(sandbox.get("filesystem", {}), "sandbox.filesystem")
             reads = {key: filesystem[key] for key in ("allowRead", "denyRead", "disabled") if key in filesystem}
@@ -735,7 +739,7 @@ def managed_settings_readers(resolution, readers_by_source, scopes, hosted):
                     reader.add(["permissions", claude.BYPASS_DISABLE], "setting", [claude.BYPASS_DISABLED])
                 else:
                     reader.gap(claude.BYPASS_DISABLE_INVALID)
-            if reader.entries or reader.gaps or any(rule in supplemental for _, rule in approvals(document.data)):
+            if reader.has_deny or reader.entries or reader.gaps or any(rule in supplemental for _, rule in approvals(document.data)):
                 for entry in reader.entries:
                     entry["configured_in"] = path
                 readers[path] = reader

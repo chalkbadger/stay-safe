@@ -1824,6 +1824,26 @@ class SettingsReader(Reader):
                 notes.append(TRUST_EVERYWHERE.format(subject, "they name" if many else "it names"))
         self.add(["autoMode", key], "setting", notes, {})
 
+    def rule_scope(self, key, tool, specifier):
+        if key != "deny":
+            return None
+        self.has_deny = True
+        if tool == "Bash" and specifier in (None, "*"):
+            self.bash_denied = True
+        if tool not in ("Edit", "Write"):
+            return None
+        self.write_deny = True
+        if not specifier or not specifier.startswith(("/", "./", "~/")):
+            return None
+        if specifier.startswith("//"):
+            return "absolute path"
+        if specifier.startswith("./"):
+            return "current folder"
+        if specifier.startswith("~/"):
+            return "home directory"
+        return {"user": "user settings directory", "project": "primary working directory"}.get(
+            self.scope, "anchor unknown")
+
     def permissions(self, value):
         table = self.table(value, "permissions")
         self.has_permission_rules = False
@@ -1857,6 +1877,7 @@ class SettingsReader(Reader):
         self.has_unrecognized_rules = False
         self.covered_commands = set()
         self.push_denies = set()
+        self.has_deny = self.bash_denied = self.write_deny = False
         self.whole_denies, self.scoped_denies = {}, {}
         self.uncertain_bash_deny = False
         self.file_allows = []
@@ -1897,6 +1918,7 @@ class SettingsReader(Reader):
                     continue
                 has_rule = self.has_permission_rules = True
                 tool, specifier = found.groups()
+                anchor = self.rule_scope(key, tool, specifier)
                 read_deny = key == "deny" and tool == "Read"
                 if read_deny and position < exception and specifier in (".env", "./.env", *PROJECT_ENV):
                     self.project_read_exception |= self.scope == "project" and specifier in PROJECT_ENV
@@ -1960,7 +1982,9 @@ class SettingsReader(Reader):
                 push_or_pr |= bool(commands.intersection((PUSH_COMMAND, PR_COMMAND)))
                 if key == "deny" and tool in ("Bash", "WebFetch"):
                     self.scoped_denies.setdefault(tool, []).append(position)
-                if not recognized:
+                if anchor and (not recognized or specifier.startswith("/") and not specifier.startswith("//")):
+                    rule_gaps.append((f"{label}: {tool} ({anchor}), path matching unchecked.", False))
+                elif not recognized:
                     unchecked.append(position)
                     if git_example is None and tool == "Bash" and (destructive := DESTRUCTIVE_GIT_RULE.match(specifier or "")):
                         git_example = " ".join(destructive[1].split())

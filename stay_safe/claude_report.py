@@ -66,7 +66,7 @@ from .claude_report_permissions import (
 )
 from .claude_report_sandbox import (
     allowed_domain_risks, configured_sandbox_exceptions, instruction_sandbox, known_sandbox_snapshots,
-    project_place, sandbox_off_sources, sandbox_project_env, sandbox_read_blocks, sandbox_setting,
+    project_place, protection_notes, sandbox_off_sources, sandbox_project_env, sandbox_read_blocks, sandbox_setting,
     socket_risks, unread_settings, whole_bash_deny,
 )
 from .claude_report_configuration import (
@@ -620,6 +620,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         for entry in by_id.values()
     )
     sandbox_snapshots = known_sandbox_snapshots(discovered_files, sources_read, by_id, gaps, project_unread)
+    protections = protection_notes(sandbox_snapshots, permission_readers, by_id, gaps)
     hook_coverage(by_id, monitor_permissions, gaps, source_scopes, discovered, cloud, built_in_auto,
                   sandbox_snapshots, sources_read)
     risks += fallback_risks(by_id, gaps, discovered_files, sources_read, project_unread, paths)
@@ -1197,7 +1198,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     if any(risk["rule"] == PROJECT_LAUNCH.id for risk in risks):
         report_scope.append(LAUNCH_ACCESS)
     parent_mcp_note = parent_note(mcp_labels)
-    return {"format_version": 3, "harness": HARNESS, "provenance": provenance, "scope": report_scope + read_note() + parent_mcp_note,
+    return {"format_version": 3, "harness": HARNESS, "provenance": provenance, "scope": report_scope + read_note() + parent_mcp_note + protections,
+            "_protection_notes": protections,
             "sources": inputs.entries,
             "_discovered": discovered,
             "_managed_bypass_path": managed_bypass_path,
@@ -1847,6 +1849,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
     if MANAGED_HELPER_LIMIT in report["scope"]:
         lines.append(f"- {MANAGED_HELPER_LIMIT}")
     lines.extend(f"- {line}" for line in report.get("_scope_file_notes", ()))
+    lines.extend(f"- {line}" for line in report.get("_protection_notes", ()))
     lines += conditions.limits()
     guide = source_link(revision, "docs/report.md")
     lines += ["", f"[Full scope of this report]({guide}#full-scope)" if guide
