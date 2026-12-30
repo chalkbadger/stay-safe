@@ -20,7 +20,8 @@ def audit(event, args):
         path, _, flags = args
         if flags & (os.O_CREAT | os.O_WRONLY | os.O_RDWR | os.O_TRUNC):
             sys.exit(81)
-        if isinstance(path, str) and any(x in path for x in ('forbidden', 'private-login', 'bbbbbbbb', 'tool-results', 'mcp-tasks')):
+        if isinstance(path, str) and any(x in path for x in ('forbidden', 'private-login', 'bbbbbbbb', 'tool-results', 'mcp-tasks',
+                                                           'custom-title.json', '.prefix.json', 'model-calls')):
             sys.exit(82)
         if len(sys.argv) == 1 and isinstance(path, str) and ('projects/' in path or path.endswith('.jsonl')):
             sys.exit(83)
@@ -195,6 +196,7 @@ class Activity(unittest.TestCase):
         self.assertNotIn(SESSION, output)
         self.write(self.main, self.prompt('typed', timestamp='2026-01-01T23:59:59Z'))
         output = self.check()
+        self.assertEqual(output.splitlines()[0], 'Claude Code activity: 1 session (1 from another session), 0 helpers')
         self.assertIn('Session 1  parent is outside the selection', output)
         self.assertNotIn('Session 2', output)
 
@@ -309,7 +311,11 @@ class Activity(unittest.TestCase):
                     if version is None:
                         del first['version']
                     self.write(self.main, first, self.prompt('typed'))
-                    self.assertEqual(self.check().splitlines()[1], f'2026-01-02  Session 1  {expected}')
+                    lines = self.check().splitlines()
+                    self.assertEqual(lines[1], f'2026-01-02  Session 1  {expected}')
+                    category = {'you': 'you', 'you, in the desktop app': 'you in the desktop app',
+                                'a program (claude -p or the SDK)': 'by program'}[expected]
+                    self.assertEqual(lines[0], f'Claude Code activity: 1 session (1 {category}), 0 helpers')
         for field in ('promptSource', 'turnOrigin', 'entrypoint'):
             first = desktop.copy()
             del first[field]
@@ -359,7 +365,7 @@ class Activity(unittest.TestCase):
 
     # Why: #1760
     def test_launch_and_unsupported_links(self):
-        for marker, gap in ((self.link('launch', 'ext_demo', type='unknown', started=SESSION),
+        for marker, gap in ((self.link('launch', OTHER, type='unknown', started=SESSION),
                              '1 launch link of unknown origin'),
                             (self.link('future', OTHER), '1 unsupported link')):
             with self.subTest(gap=gap):
@@ -370,14 +376,14 @@ class Activity(unittest.TestCase):
                 for private in ('ext_demo', OTHER, SESSION):
                     self.assertNotIn(private, output)
         for marker in (self.link('launch', LOGIN, type='unknown', started=SESSION),
-                       self.link('launch', 'ext_demo', type='unknown', started=OTHER)):
+                       self.link('launch', OTHER, type='unknown', started=OTHER)):
             self.write(self.main, marker, self.prompt('typed'))
             self.assertIn('1 file with an invalid parent marker', self.check(2))
 
     # Why: #1760
     def test_conflicting_sources(self):
         for initial in (self.link('clear', OTHER),
-                        self.link('launch', 'ext_demo', type='unknown', started=SESSION)):
+                        self.link('launch', OTHER, type='unknown', started=SESSION)):
             self.write(self.main, initial, self.link('subprocess', OTHER, started=SESSION), self.prompt('sdk'))
             self.assertIn('Session 1  starter not recorded', self.check(2))
 
@@ -443,3 +449,58 @@ class Activity(unittest.TestCase):
             with self.subTest(gap=gap):
                 self.write(self.main, bad)
                 self.assertIn(gap, self.check(2))
+
+    # Why: #1760
+    def test_launch_id(self):
+        for target in (None, OTHER):
+            with self.subTest(target=target):
+                self.write(self.main, self.link('launch', target, type='unknown', started=SESSION),
+                           self.prompt('sdk', turnOrigin='human', entrypoint='claude-desktop'))
+                output = self.check(2)
+                self.assertIn('Session 1  you, in the desktop app', output)
+                self.assertEqual(output.splitlines()[-2], 'Not checked: 1 launch link of unknown origin')
+                self.assertNotIn(OTHER, output)
+                self.assertNotIn(SESSION, output)
+        missing = self.link('launch', None, type='unknown', started=SESSION)
+        del missing['sessions'][0]['id']
+        for marker in [missing] + [self.link('launch', target, type='unknown', started=SESSION)
+                                   for target in ('ext_demo', '', SESSION, LOGIN, 0, False, [], {})]:
+            with self.subTest(marker=marker):
+                self.write(self.main, marker, self.prompt('typed'))
+                output = self.check(2)
+                self.assertIn('Session 1  starter not recorded', output)
+                self.assertEqual(output.splitlines()[-2], 'Not checked: 1 file with an invalid parent marker')
+
+    # Why: #1760
+    def test_title_prefix_and_model_logs(self):
+        self.write(self.main, self.prompt('typed'))
+        self.write(self.helpers / 'agent-a11.jsonl', self.record(isSidechain=True, agentId='a11'))
+        for path in (self.helpers.parent / 'custom-title.json', self.helpers / 'agent-a11.prefix.json',
+                     self.helpers / 'model-calls' / 'forbidden'):
+            self.write(path, {'content': LOGIN})
+        self.assertIn('Session 1  you  1 helper with starter not recorded', self.check())
+
+    # Why: #1760
+    def test_artifact_limits(self):
+        self.write(self.main, self.prompt('typed'))
+        self.write(self.helpers / 'agent-a11.jsonl', self.record(isSidechain=True, agentId='a11'))
+        self.write(self.helpers / 'workflows/run1/agent-a11.jsonl', self.record(isSidechain=True, agentId='a11'))
+        for path in ('subagents/agent-a22.prefix.json', 'subagents/custom-title.json', 'model-calls',
+                     'custom-title.json.old', 'subagents/model-calls-old', 'agent-a11.prefix.json',
+                     'subagents/workflows/run1/agent-a11.prefix.json', 'subagents/workflows/run1/model-calls'):
+            with self.subTest(path=path):
+                entry = self.helpers.parent / path
+                self.write(entry, {'content': LOGIN})
+                self.assertEqual(self.check(2).splitlines()[-2], 'Not checked: 1 unsupported directory entry')
+                entry.unlink()
+
+    # Why: #1760
+    def test_oversized_line(self):
+        later = self.prompt('typed', timestamp='2026-01-03T00:00:00Z')
+        self.write(self.main, self.prompt('typed', message={'role': 'user', 'content': 'x' * (5 * 1024 * 1024)}), later)
+        output = self.check(2)
+        self.assertEqual(output.splitlines()[-2], 'Not checked: 1 file stopped at an oversized line')
+        self.assertNotIn('Session 1', output)
+        self.assertNotIn('2026-01-03', output)
+        self.write(self.main, self.prompt('typed', message={'role': 'user', 'content': 'x' * 10}), later)
+        self.assertIn('2026-01-02  Session 1  you', self.check())
