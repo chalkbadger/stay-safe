@@ -1431,9 +1431,8 @@ DOTTED = "%d.%d.%d"
 AUTO_ELIGIBLE = (2, 1, 228)
 PROJECT_BYPASS_END = (2, 1, 257)
 AUTO_DEFAULT = (2, 1, 283)
-HIPAA_START = (2, 1, 285)
+SANDBOX_PRECEDENCE_START = (2, 1, 285)
 BASH_DEFAULT_OFF = (2, 1, 324)
-HIPAA_END = (2, 1, 325)
 MISSING_FILE_MODE = ("Settings file was not found. The built-in permission mode depends on how Claude Code starts "
                      "and its version, so it was not inferred.")
 AUTO_MODE_GAP = ("permissions.defaultMode is auto. Claude Code ignores auto in project and project-local settings. "
