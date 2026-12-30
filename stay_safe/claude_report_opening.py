@@ -267,7 +267,7 @@ def paste_lines(changes, files, revision, multiple_settings):
     prompt = " Run in project." if files.get(source) == ".claude/settings.json" else ""
     lines.extend(f"- {cost}" for cost in costs)
     failure = "||(echo Failed >&2;false)"
-    lines += ["", f"Back up {location} (sh).{prompt} Save path. Keep out of Git, then delete.", "",
+    lines += ["", f"Back up {location} (sh).{prompt} Save path. Keep out of Git, then delete copy and .to link.", "",
               "```sh", f'{assign}&&(d=${{HOME:?}}/.stay-safe;mkdir -pm700 "$d"&&'
               '[ "$(find "$d" -prune -type d -perm 700 -user $(id -u))" ]&&! git -C "$d" rev-parse 2>/dev/null&&'
               '[ -f "$f" ]&&[ ! -L "$f" ]&&b=$(mktemp "$d/XXXXXX")&&'
@@ -283,7 +283,7 @@ def paste_lines(changes, files, revision, multiple_settings):
         scan = "Rescan" if path else "Rescan each file separately"
         scope = f"{scan}. Undo only {location}."
     lines += ["```json", json.dumps(settings, indent=1, separators=(",", ":")), "```", "",
-              scope + r" Copy old sibling backups back. Undo: replace placeholder with printed path (`'\''` for `'`).", "",
+              scope + r" Copy old sibling backups back. Undo: paste printed path (`'\''` for `'`).", "",
               "```sh", 'b=\'PASTE_BACKUP_PATH\';[ "${b%/*}" = ~/.stay-safe ]&&[ ! -L "${b%/*}" ]&&'
               '[ -f "$b" ]&&[ ! -L "$b" ]&&f=$(readlink "$b.to")&&[ "$f" = "$(realpath "$f")" ]&&'
               '[ "$(find "$f" -prune -type f -links 1)" ]&&cp -- "$b" "$f"&&printf \'Restored %s\\n\' "$f"' + failure, "```", ""]

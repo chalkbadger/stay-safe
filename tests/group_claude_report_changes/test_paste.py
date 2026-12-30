@@ -4,6 +4,7 @@ import re
 import shutil
 import subprocess
 import sys
+import warnings
 from pathlib import Path
 from html import unescape
 from unittest.mock import patch
@@ -370,6 +371,7 @@ class Paste(ConfigCase):
         self.assertIsNotNone(shutil.which("sh"))
         for shell in ("sh", "bash", "dash", "zsh"):
             if not shutil.which(shell):
+                warnings.warn(f"Backup and undo not checked in {shell}: shell unavailable")
                 continue
             for ignored in (False, True):
                 with self.subTest(shell=shell, ignored=ignored):
@@ -397,7 +399,9 @@ class Paste(ConfigCase):
 
     # Why: #1796
     def test_unsafe_folder_or_link_fails_without_overwriting_settings(self):
-        source = self.config(json.dumps(AUTO))
+        project = self.root / "project"
+        project.mkdir()
+        source = self.config(json.dumps(AUTO), "project/settings.json")
         backup, undo = re.findall(r"```sh\n(.*?)\n```", section(render(inspect([source])), "What to change"), re.S)
         if sys.platform == "win32":
             return
@@ -432,6 +436,21 @@ class Paste(ConfigCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         copy = Path(result.stdout.rstrip("\n"))
         command = undo.replace("PASTE_BACKUP_PATH", str(copy).replace("'", r"'\''"))
+        other = self.root / "other"
+        other.mkdir()
+        target = other / source.name
+        target.write_bytes(b"other settings")
+        saved = project.rename(self.root / "saved")
+        project.symlink_to(other, target_is_directory=True)
+        fails(command)
+        self.assertEqual(target.read_bytes(), b"other settings")
+        project.unlink()
+        saved.rename(project)
+        fake = project / "fake"
+        fake.write_bytes(b"planted")
+        (project / "fake.to").symlink_to(target.resolve())
+        fails(undo.replace("PASTE_BACKUP_PATH", str(fake).replace("'", r"'\''")))
+        self.assertEqual(target.read_bytes(), b"other settings")
         source.unlink()
         fails(command)
         self.assertFalse(source.exists())
@@ -459,6 +478,7 @@ class Paste(ConfigCase):
         for fmt in ("markdown", "plain", "html"):
             with self.subTest(fmt=fmt):
                 text = unescape(render(report, fmt))
+                self.assertIn("delete copy and .to link", text.split(backup)[0])
                 middle = text.split(backup)[1].split(undo)[0]
                 self.assertIn(undo, text)
                 self.assertRegex(middle, r"Rescan .*undo .*only .{0,8}<settings-1>")
