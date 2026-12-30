@@ -25,7 +25,7 @@ AI_REVIEWER_ANSWERS = "an AI reviewer, not you, answers requests to run outside 
 USER_REVIEWER = "Codex asks you"
 NO_APPROVAL_REQUESTS = "with approval_policy never, Codex sends no approval requests"
 CLI_REVIEWER_DEFAULT = "from Codex 0.180.0, the CLI defaults to AI review in eligible workspace-write sessions"
-INVALID_REVIEWER = ("Codex cannot load this configuration file because approvals_reviewer is not "
+INVALID_REVIEWER = ("Codex cannot load this configuration file because {label} is not "
                     "user, auto_review or guardian_subagent.")
 APP_TOOL_REVIEWER_GAP = ("{label} requests AI review if this tool needs approval. "
                          "A policy can require human review. The effective reviewer was not checked.")
@@ -76,6 +76,7 @@ HELPER_ENTRY = "requires a URL and an absolute helper path in the same entry"
 HELPER_NAMES = "requires a list of valid variable names"
 HELPER_ERROR = "Codex cannot load this configuration because MCP server {label} sets http_headers_helper_env_vars, which {reason}."
 MCP_HTTP_AUTH_FIELDS = ("http_headers", "env_http_headers", "bearer_token_env_var", "oauth", "oauth_resource", "auth")
+MCP_STDIO_FIELDS = ("args", "env", "env_vars", "cwd")
 WEB_SEARCH_MODES = {"disabled", "cached", "indexed", "live"}
 CACHED_FULL_ACCESS_GAP = ("With cached web search and full access, the provider's external web access "
                           "and the allowed search modes were not checked.")
@@ -460,7 +461,7 @@ class Reader:
     def reviewer(self, data):
         value = data.get("approvals_reviewer")
         if "approvals_reviewer" in data and value not in REVIEWERS:
-            self.gap(INVALID_REVIEWER)
+            self.gap(INVALID_REVIEWER.format(label="approvals_reviewer"))
             return
         if data.get("approval_policy") == "never":
             meaning = NO_APPROVAL_REQUESTS
@@ -566,7 +567,11 @@ class Reader:
         self.settings = ("sandbox_workspace_write",)
         if "sandbox_workspace_write" in data:
             table = self.table(data["sandbox_workspace_write"], "sandbox_workspace_write")
-            self.unknown(table, {"network_access", "writable_roots", "exclude_tmpdir_env_var", "exclude_slash_tmp"}, "sandbox_workspace_write")
+            exclusions = ("exclude_tmpdir_env_var", "exclude_slash_tmp")
+            self.unknown(table, {"network_access", "writable_roots", *exclusions}, "sandbox_workspace_write")
+            for field in exclusions:
+                if field in table and type(table[field]) is not bool:
+                    self.gap(INVALID_BOOLEAN.format(label=f"sandbox_workspace_write.{field}"))
             active = mode == "workspace-write" and not profile
             if "writable_roots" in table:
                 roots = table["writable_roots"]
@@ -722,7 +727,7 @@ class Reader:
     def mcp(self, data):
         apps_server_off = False
         servers = self.table(data.get("mcp_servers", {}), "mcp_servers")
-        known = {"command", "args", "env", "env_vars", "cwd", "url", "bearer_token", *MCP_HTTP_AUTH_FIELDS,
+        known = {"command", *MCP_STDIO_FIELDS, "url", "bearer_token", *MCP_HTTP_AUTH_FIELDS,
                  "scopes", "name", "enabled",
                  "enabled_tools", "disabled_tools", "startup_timeout_sec", "startup_timeout_ms", "tool_timeout_sec",
                  "required", "startup_readiness", "default_tools_approval_mode", "tools", "http_headers_helper",
@@ -745,7 +750,6 @@ class Reader:
             command, url = server.get("command"), server.get("url")
             stdio = isinstance(command, str) and url is None
             http = isinstance(url, str) and command is None
-            mixed_transport = http and not {"args", "env", "env_vars", "cwd"}.isdisjoint(server)
             blocked = False
             if (self.mcp_allowlist is not None and not reserved
                     and not (self.legacy_config and name in self.mcp_allowlist)):
@@ -763,14 +767,21 @@ class Reader:
             field = "env" if stdio else "http_headers"
             values = server.get(field, {})
             valid = (stdio and bool(command.strip())) or http
-            rejected = [key for key in ("http_headers_helper", *MCP_HTTP_AUTH_FIELDS) if key in server] if stdio else []
+            if stdio:
+                opposite_fields = ("http_headers_helper", *MCP_HTTP_AUTH_FIELDS)
+            elif http:
+                opposite_fields = MCP_STDIO_FIELDS
+            else:
+                opposite_fields = ()
+            rejected = [key for key in opposite_fields if key in server]
+            transport_name = "stdio" if stdio else "HTTP"
             for key in rejected:
-                self.gap(f"Codex cannot load this configuration because stdio MCP server {name} sets {key}.")
+                self.gap(f"Codex cannot load this configuration because {transport_name} MCP server {name} sets {key}.")
             if "bearer_token" in server:
                 self.gap(f"Codex cannot load this configuration because MCP server {name} sets bearer_token.")
             if (stdio or http) and (rejected or "bearer_token" in server):
                 valid = False
-                obs.append("Codex rejects this stdio configuration" if stdio else "Codex rejects this HTTP configuration")
+                obs.append(f"Codex rejects this {transport_name} configuration")
             elif valid and not (isinstance(values, dict) and all(isinstance(v, str) for v in values.values())):
                 valid = False
                 obs.append("Codex rejects this configuration")
@@ -790,7 +801,6 @@ class Reader:
                 obs.append(HELPER_REQUEST)
             policy, facts, policy_valid = self.mcp_tools(server, parts, enabled is True and valid, filters_valid)
             if (enabled is True and valid and policy_valid and values
-                    and not mixed_transport
                     and (helper is None or valid_helper)):
                 if http:
                     self.http_headers(parts, values)
@@ -823,7 +833,7 @@ class Reader:
                 if tool:
                     listing["tool"] = tool
                     obs.append(f"tool ID: {tool['id']}")
-                if read_only and not mixed_transport:
+                if read_only:
                     listing["read_only"] = read_only
             self.add(parts, "MCP server", obs + policy, facts, **listing)
             if stdio and valid and policy_valid and type(enabled) is bool and not reserved:
@@ -871,6 +881,8 @@ class Reader:
             path = config_name(["apps", name])
             load_errors = list(default_errors) if template else []
             reviewer = app.get("approvals_reviewer")
+            if "approvals_reviewer" in app and reviewer not in REVIEWERS:
+                load_errors.append(INVALID_REVIEWER.format(label=f"{path}.approvals_reviewer"))
             for field in ("open_world_enabled", "destructive_enabled"):
                 if field in app and type(app[field]) is not bool:
                     load_errors.append(INVALID_BOOLEAN.format(label=f"{path}.{field}"))

@@ -20,7 +20,7 @@ from .codex import (series, APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOO
                     INVALID_APPROVAL, INVALID_BOOLEAN, INVALID_MCP_MAP, INVALID_TOOL_FILTER, INVALID_MODEL_PROVIDER, INVALID_PROFILE_SELECTOR,
                     USAGE_DESTINATION, FORWARDING, FORWARDING_CONFLICT, INVALID_PROVIDER_BASE_URL, BEDROCK_FIELD_REJECTED, PROVIDER_AWS_REJECTED, PROVIDER_FIELDS_CONFLICT,
                     LEGACY_PROFILE_SELECTOR, LEGACY_PROFILE_TABLES, MCP_HTTP_AUTH_FIELDS, MCP_LAUNCH_ENVIRONMENT,
-                    MCP_REQUIREMENT, MCP_REQUIREMENT_OFF,
+                    MCP_REQUIREMENT, MCP_REQUIREMENT_OFF, MCP_STDIO_FIELDS,
                     BACKGROUND_HOOK, MISSING_SANDBOX, ON_FAILURE, PROFILE_LOADER_VERSION, HOOKS_CONFIG_UNKNOWN, ROOTS_CONFIG_UNKNOWN, ROOTS_NO_WORKSPACE, ROOTS_SCOPE, PARENT_SCOPE, PARENT_NOTE,
                     REQUIREMENTS_FILE, ROOT_HOME_UNKNOWN, SELECTED_CONFIG_UNREADABLE, SYSTEM_REQUIREMENT_RULES,
                     TUI_PERMISSION_PLACEMENT, UNKNOWN_HEADER, UNKNOWN_ON_FAILURE, WEB_SEARCH_MODES, WINDOWS_READ_LIMITS,
@@ -1169,10 +1169,10 @@ GAPS = {
         "assess it, so it can't tell when Codex asks before running commands.",
         "Review this setting yourself, or switch to `\"on-request\"`, which stay-safe can assess."),
     INVALID_REVIEWER: (
-        "**Not checked: who answers approval requests.** Your `approvals_reviewer` value isn't `\"user\"`, "
+        "**Not checked: who answers approval requests.** Your `{label}` value isn't `\"user\"`, "
         "`\"auto_review\"` or `\"guardian_subagent\"`, so stay-safe can't tell "
         f"whether you or an AI reviewer answers Codex's requests. {WITHHELD}",
-        'Set `approvals_reviewer = "user"` to answer requests yourself, or `"auto_review"` for an AI reviewer.'),
+        'Set `{label} = "user"` to answer requests yourself, or `"auto_review"` for an AI reviewer.'),
     "approval_policy is unsupported or invalid; its value was withheld.": (
         "**Not checked: your approval setting.** Your `approval_policy` value isn't one stay-safe supports, so it "
         f"can't tell whether Codex asks before running commands. {WITHHELD}",
@@ -1324,6 +1324,10 @@ GAPS = {
         "**Codex can't load this configuration.** The `{label}` server uses `command` (stdio). "
         f"The `{field}` setting applies to HTTP servers.",
         f"To keep using stdio, remove `{field}` from this server's settings.") for field in MCP_HTTP_AUTH_FIELDS},
+    **{f"Codex cannot load this configuration because HTTP MCP server {{label}} sets {field}.": (
+        "**Codex can't load this configuration.** The `{label}` server uses `url` (HTTP). "
+        f"The `{field}` setting applies to stdio servers.",
+        f"To keep using HTTP, remove `{field}` from this server's settings.") for field in MCP_STDIO_FIELDS},
     "Codex cannot load this configuration because MCP server {label} sets bearer_token.": (
         "**Codex can't load this configuration.** The `{label}` server sets `bearer_token`, "
         "which Codex rejects on both stdio and HTTP servers.",

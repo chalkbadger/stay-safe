@@ -3505,7 +3505,6 @@ Tests: [test_mcp_read_only_warnings.py](../tests/see_what_plugins_and_mcp_server
 Tests: [test_mcp_read_only.py](../tests/see_what_plugins_and_mcp_servers_add/test_mcp_read_only.py)
 
 - When my `.mcp.json` starts a server from the read-only catalog, Markdown and JSON say one of four things about read-only mode (the file turns it on, does not turn it on, sets it where the server ignores it, or stay-safe can't tell) and link the source. <!-- test_mcp_read_only.py::test_catalog_settings_explain_the_configured_mode_in_markdown_and_json -->
-- When my Codex HTTP server also has settings for a local program, which Codex rejects, I see no read-only result for it. <!-- test_mcp_read_only.py::test_codex_http_server_with_stdio_settings_gets_no_read_only_result -->
 - When the scan cannot parse the bundled read-only catalog as JSON, it exits unsuccessfully and reports that read-only mode was not checked. <!-- test_mcp_read_only.py::test_an_invalid_bundled_catalog_reports_an_inspection_gap -->
 - When I scan a server with no matching read-only settings in the catalog, I see its usual listing without a read-only result. <!-- test_mcp_read_only.py::test_servers_without_catalog_settings_keep_their_existing_listing -->
 - For the tagged GitHub MCP Server image from `ghcr.io`, Markdown and JSON show the tool ID and pin, and for `GITHUB_READ_ONLY=yes` or `on` without an overriding server flag they say read-only mode stays off and link the upstream issue. <!-- test_mcp_read_only.py::test_github_image_shows_its_configured_read_only_mode_in_markdown_and_json -->
@@ -3728,7 +3727,15 @@ Tests: [test_named_app_validation.py](../tests/see_when_codex_skips_my_settings/
 - When I fix an invalid App tool setting, the sibling App's findings return. <!-- test_named_app_validation.py::test_app_tool_load_errors_name_the_field_in_both_formats -->
 - I see `apps._default` named in its approval mode error. <!-- test_named_app_validation.py::test_correcting_the_default_mode_restores_the_named_app_warning -->
 - With an invalid `apps._default.destructive_enabled`, I see "destructive tools unknown" for Apps my file omits. <!-- test_app_template_settings.py::test_invalid_template_leaves_apps_not_named_unknown_and_keeps_its_gap -->
+- For an invalid App or template reviewer, I get exit 2 and see the field in Markdown and JSON without its value or the file's findings. <!-- test_app_reviewers.py::test_invalid_app_reviewers_name_the_field_and_withhold_the_value_in_both_formats -->
+- In JSON I still see why a disabled App is off alongside its reviewer error. <!-- test_app_reviewers.py::test_invalid_app_reviewers_name_the_field_and_withhold_the_value_in_both_formats -->
 - I see the same configured observations whether I set an accepted App or template reviewer or leave it unset. <!-- test_app_reviewers.py::test_accepted_app_reviewers_keep_the_same_configured_observations_as_omission -->
+
+### Codex sandbox exclusions that stop Codex loading the file
+Tests: [test_sandbox_exclusions.py](../tests/see_when_codex_skips_my_settings/test_sandbox_exclusions.py)
+
+- For a string workspace-write exclusion in `workspace-write` or `read-only` mode, I get exit 2 and see the rejected field without its value in Markdown and JSON. <!-- test_sandbox_exclusions.py::test_correcting_a_rejected_exclusion_restores_the_network_finding -->
+- In `workspace-write` mode, setting the exclusion to `true` or `false` restores my network warning. <!-- test_sandbox_exclusions.py::test_correcting_a_rejected_exclusion_restores_the_network_finding -->
 
 ### Other Codex Apps when one App setting is invalid
 Tests: [test_named_app_validation.py](../tests/see_when_codex_skips_my_settings/test_named_app_validation.py)
@@ -3781,6 +3788,7 @@ Tests: [test_server_settings.py](../tests/see_when_codex_skips_my_settings/test_
 - I see which HTTP header helper setting to remove from a stdio server. <!-- test_status.py::test_stdio_header_helper_names_the_rejected_setting -->
 - I see which stdio server Codex rejects for static `http_headers`. <!-- test_status.py::test_static_http_headers_require_an_http_server -->
 - I see which HTTP authentication setting Codex rejects on a stdio server. <!-- test_status.py::test_stdio_rejects_http_authentication_settings_by_presence -->
+- For `args`, `env`, `env_vars` or `cwd` on an HTTP server, I see one config problem naming the field and its fix under Problems in your config file. <!-- test_status.py::test_http_rejects_stdio_settings_by_presence -->
 - I see that a literal `bearer_token` stops loading on stdio or HTTP servers. <!-- test_status.py::test_literal_mcp_bearer_token_is_rejected_on_both_transports -->
 
 ### Codex model-provider settings that stop Codex loading the file

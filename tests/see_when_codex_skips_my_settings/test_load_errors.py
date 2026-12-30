@@ -14,7 +14,8 @@ approvals_reviewer = "invalid"
 shell_environment_policy.inherit = "none"
 
 [sandbox_workspace_write]
-writable_roots = []
+exclude_slash_tmp = "invalid"
+exclude_tmpdir_env_var = "invalid"
 
 [mcp_servers.local]
 command = "fixture-program"
@@ -29,6 +30,10 @@ http_headers_helper = "fixture-helper"
 
 [mcp_servers.web]
 url = "https://example.invalid"
+args = []
+env = {}
+env_vars = []
+cwd = ""
 bearer_token = "fixture-token"
 
 [mcp_servers.bad_map]
@@ -38,6 +43,7 @@ env = []
 [apps.calendar]
 default_tools_enabled = "invalid"
 default_tools_approval_mode = "invalid"
+approvals_reviewer = "invalid"
 
 [model_providers.custom]
 aws = {}
@@ -58,14 +64,17 @@ env_key = ""
             "remove the quotes and use `enabled = false`",
             *(f"remove `{field}`" for field in ("http_headers", "env_http_headers", "bearer_token_env_var",
                                                   "oauth", "oauth_resource", "auth", "http_headers_helper",
-                                                  "bearer_token", "aws",
+                                                  "args", "env", "env_vars", "cwd", "bearer_token", "aws",
                                                   "supports_websockets")),
             "Give each entry in `mcp_servers.bad_map.env` a quoted string value",
-            *(f"Set `{field}`" for field in ("apps.calendar.default_tools_enabled",
+            *(f"Set `{field}`" for field in ("sandbox_workspace_write.exclude_slash_tmp",
+                                               "sandbox_workspace_write.exclude_tmpdir_env_var",
+                                               "apps.calendar.default_tools_enabled",
                                                "apps.calendar.default_tools_approval_mode",
                                                "model_providers.custom.requires_openai_auth",
                                                "model_providers.custom.supports_websockets")),
             'Set `approvals_reviewer = "user"`',
+            'Set `apps.calendar.approvals_reviewer = "user"`',
             "remove either `auth` or `env_key`",
         )
         lines = [line for line in problems.splitlines() if line.startswith("- ")]

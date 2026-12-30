@@ -1,7 +1,7 @@
 import json
 
 from tests.see_what_plugins_and_mcp_servers_add.test_mcp_packages import McpPackageCase
-from tests.support import copy_checkout, run_checkout, run_home
+from tests.support import copy_checkout, run_checkout
 
 SUPABASE = "@supabase/mcp-server-supabase"
 CLICKHOUSE = "mcp-clickhouse"
@@ -201,15 +201,3 @@ class McpReadOnlyTests(McpPackageCase):
                 self.assertNotIn("read_only", self.entry(report, name))
         self.assertIn("- MCP server `other`: stdio, starts `npx`, tool ID `npm:unknown-example-mcp`, "
                       "pin `none`, an interactive session asks first\n", self.scan(home, folder).stdout)
-
-    # Why: #1818
-    def test_codex_http_server_with_stdio_settings_gets_no_read_only_result(self):
-        server = 'approval_policy="on-request"\nsandbox_mode="read-only"\n[mcp_servers.db]\nurl="https://mcp.supabase.com/mcp?read_only=true"\n'
-        for extra, shown in (("", True), ("args = []\n", False), ('cwd = "/tmp"\n', False)):
-            with self.subTest(extra=extra):
-                path = str(self.config(server + extra))
-                markdown = run_home(self.root, "--config", path, "--format", "markdown").stdout
-                self.assertEqual("turns on read-only mode" in markdown, shown)
-                entry, = [item for item in json.loads(run_home(self.root, "--config", path, "--format", "json").stdout)["catalog"]
-                          if item["name"] == "mcp_servers.db"]
-                self.assertEqual("read_only" in entry, shown)
