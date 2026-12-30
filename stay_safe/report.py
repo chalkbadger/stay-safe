@@ -2181,19 +2181,34 @@ def source_order(source):
     return ({"config": 0, "rules": 1}.get(kind, 2), int(number) if number.isdigit() else 0, source)
 
 
+def overview_place(risk):
+    return PLACE[risk.get("_overview_rule", risk["rule"])]
+
+
 def ordered(risks):
     def key(risk):
         source, _, name = risk["entry"].partition(":")
-        return ("_web_group" not in risk, *PLACE[risk["rule"]], bool(risk.get("_scheduled_launch")), source_order(source),
+        return ("_web_group" not in risk, *overview_place(risk), bool(risk.get("_scheduled_launch")), source_order(source),
                 [(0, int(part), "") if part.isdigit() else (1, 0, part) for part in parts(name)])
     return sorted(risks, key=key)
+
+
+def overview_risks(report):
+    risks = report["risks"]
+    if report.get("harness") != "Claude Code":
+        affected = {risk["entry"] for risk in risks if risk.get("_local_mitigation")}
+        if affected:
+            risks = [dict(risk, _overview_rule=MCP_PACKAGE_ADVISORY.id)
+                     if risk["rule"] == "configured_program" and risk["entry"] in affected else risk
+                     for risk in risks]
+    return group_mcp_warnings(ordered(risks))
 
 
 def group_mcp_warnings(risks):
     startup_entries = {risk["entry"] for risk in risks if risk["rule"] == "configured_program"}
     visible, grouped = [], {}
     for risk in risks:
-        if risk["rule"] == MCP_READ_ONLY_WARNING.id and risk["entry"] in startup_entries:
+        if (risk["rule"] == MCP_READ_ONLY_WARNING.id or risk.get("_local_mitigation")) and risk["entry"] in startup_entries:
             grouped.setdefault(risk["entry"], []).append(risk)
         else:
             visible.append(risk)
@@ -2203,22 +2218,29 @@ def group_mcp_warnings(risks):
 def mcp_warning_details(warnings, report, step):
     details = []
     for warning in warnings:
-        shares_disable_action = (warning["advice"] == mcp_read_only_warnings.GIT_DOCKER_ADVICE
-                                 and not warning["entry"].startswith("plugin-"))
-        if not shares_disable_action:
-            action, separator, checks = step.partition("\n\n")
-            if warning["advice"] not in action:
-                action += " " + warning["advice"]
-            step = action + separator + checks
-        title, explanation = finding_sentences(warning["explanation"])
-        details.append(" ".join(filter(None, (f"**{title}**", explanation))))
-        details.extend(chalkbadger_data.finding_warning_lines(warning))
-        rule = MCP_READ_ONLY_WARNING.id
+        if warning.get("_local_mitigation"):
+            details.append(f"**No fixed release.** {warning['explanation']}")
+        else:
+            shares_disable_action = (warning["advice"] == mcp_read_only_warnings.GIT_DOCKER_ADVICE
+                                     and not warning["entry"].startswith("plugin-"))
+            if not shares_disable_action:
+                action, separator, checks = step.partition("\n\n")
+                if warning["advice"] not in action:
+                    action += " " + warning["advice"]
+                step = action + separator + checks
+            title, explanation = finding_sentences(warning["explanation"])
+            details.append(" ".join(filter(None, (f"**{title}**", explanation))))
+            details.extend(chalkbadger_data.finding_warning_lines(warning))
+        rule = warning["rule"]
         url = source_link(report["provenance"]["source_revision"], f"docs/rules.md#{rule}")
         label = f"[`{rule}`]({url})" if url else f"`{rule}`"
         citations = ", ".join(f"[{i}]({report['incident_links'][i]})" if i in report["incident_links"] else i
                               for i in warning["incidents"])
         details.append(f"*Rule {label}*" + (f" · {citations} ({report['incident_status']})." if citations else ""))
+    mitigations = [warning["advice"] for warning in warnings if warning.get("_local_mitigation")]
+    if mitigations:
+        step = step.replace("Keep it if you use tools from this server.", "Keep it only if needed and mitigated.")
+        step = step.replace("*What to do:*", "*What to do:* " + " ".join(mitigations), 1)
     return details, step
 
 
@@ -2520,7 +2542,7 @@ def introduction(report, files, read, problems, gaps, absent, risks, separate, c
         names = ("finding", "findings") if policy_access or include_launches else ("risky setting", "risky settings")
         sentences = [f"stay-safe found {count(len(risks), *names)}."]
         for group, (_, (one, several), _) in enumerate(GROUPS):
-            number = sum(PLACE[risk["rule"]][0] == group for risk in risks)
+            number = sum(overview_place(risk)[0] == group for risk in risks)
             if number:
                 sentences.append(f"{number} {one if number == 1 else several}.")
         paragraphs.append(" ".join(sentences))
@@ -2554,11 +2576,11 @@ def findings_list(risks, titles, labelled, unchecked, grouped_launches):
     totals = {}
     if separate_launch_rows(risks):
         for risk in risks:
-            index = PLACE[risk["rule"]][0]
+            index = overview_place(risk)[0]
             totals[index] = totals.get(index, 0) + 1 + len(grouped_launches.get(risk["entry"], ()))
     for number, (risk, title) in enumerate(zip(risks, titles), 1):
-        if PLACE[risk["rule"]][0] != group:
-            group = PLACE[risk["rule"]][0]
+        if overview_place(risk)[0] != group:
+            group = overview_place(risk)[0]
             total = f" ({totals[group]})" if totals else ""
             paragraphs += [f"**{GROUPS[group][0]}{total}**", ""]
         label = f" (`{risk['entry'].partition(':')[0]}`)" if labelled else ""
@@ -2616,7 +2638,7 @@ def launch_access_markdown(reports):
     compact = False
     for report in reports:
         claude = report["harness"] == "Claude Code"
-        risks, _ = group_mcp_warnings(ordered(report["risks"]))
+        risks, _ = overview_risks(report)
         if claude:
             _, risks, _ = group_claude_findings(risks)
         risks, _ = group_markdown_launches(risks)
@@ -2693,7 +2715,7 @@ def group_markdown_launches(risks):
                 grouped.setdefault(first["entry"], []).append(risk)
                 continue
         visible.append(risk)
-    visible.sort(key=lambda risk: (PLACE[risk["rule"]], bool(risk.get("_scheduled_launch")), "_launch_row" in risk))
+    visible.sort(key=lambda risk: (overview_place(risk), bool(risk.get("_scheduled_launch")), "_launch_row" in risk))
     recipes = [(index, risk) for index, risk in enumerate(visible) if risk["entry"].startswith("project-Makefile:")]
     if any(risk.get("_alias_repair") and "Gemini CLI" in launch_tools(risk) for _, risk in recipes):
         for index, risk in recipes:
@@ -3008,7 +3030,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
                                share_script_allowance=share_script_allowance, summary=summary, stories=stories)
     stories = {} if stories is None else stories
     files = files or {}
-    risks, mcp_warnings = group_mcp_warnings(ordered(report["risks"]))
+    risks, mcp_warnings = overview_risks(report)
     finding_count = len(report["risks"])
     problems, gaps = report_problems(report["inspection_gaps"])
     read = files_read(report, files)
@@ -3202,13 +3224,15 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
             if instructions[key]:
                 lines += ["", f"### {heading}", "", *(f"- {label}" for label in instructions[key])]
     lines += ["", "## Sources", ""]
-    sources = sorted({risk["interpretation_source"] for risk in risks}, key=str)
+    sources = sorted({risk["interpretation_source"] for risk in report["risks"]}, key=str)
     if not risks:
         lines.append("No findings, so there are no rule sources to link.")
     elif None in sources:
         lines.append("Source links are left out because stay-safe couldn't tell which commit it's running from.")
     for meanings in sources:
-        if meanings is not None:
+        if meanings and meanings.endswith(mcp_advisories.INTERPRETATION):
+            lines.append(f"- [Local MCP package advisories]({meanings})")
+        elif meanings is not None:
             lines.append(f"- [What each Codex setting means, with official evidence]({meanings}) (`harnesses/codex.md`)")
     revision = report["provenance"]["source_revision"]
     lines += ["", "## What this report can't see", "",

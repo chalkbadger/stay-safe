@@ -311,3 +311,155 @@ class LocalAdvisoryTests(ConfigCase):
             markdown = self.scan(agent, "markdown", OPTION, path, status=2)
             self.assertIn("Local MCP advisories:", markdown)
             self.assertNotIn(row["source"], markdown)
+
+    # Why: #1811
+    def test_no_fixed_release_gives_the_local_mitigation_for_both_agents(self):
+        self.require_no_system_folder()
+        package = "@agent-infra/mcp-server-commands"
+        source = "https://pluto.security/blog/cvss-10-in-bytedance/"
+        row = {"id": "network-5cc55a", "source": source, "checked": "2026-12-30",
+               "summary": "HTTP mode allows unauthenticated commands.",
+               "mitigation": "Use stdio or remove the server."}
+        notes = dict(row, id="TEST-2026-002", source=SOURCES["TEST-2026-002"], summary=SUMMARY,
+                     mitigation="Disable [notes](https://unexpected.example) and <em>restart</em>.")
+        path = self.select({f"npm:{package}": {"warnings": [row]}, "pypi:sample-notes-mcp": {"warnings": [notes]}})
+        servers = {"pin": ("npx", package + "@1.2.3"), "range": ("npx", package + "@>=9.0.0"),
+                   "tag": ("npx", package + "@latest"), "bare": ("npx", package),
+                   "notes": ("uvx", PYPI + "==3.0"), "later": ("uvx", PYPI + ">=9"),
+                   "off": ("npx", package), "other": ("npx", NPM)}
+        self.configure(servers, disabled=("off",))
+        for agent in ("codex", "claude"):
+            with self.subTest(agent=agent):
+                warnings = self.warnings(self.scan(agent, "json", OPTION, path))
+                self.assertEqual(set(warnings), servers.keys() - {"off", "other"})
+                markdown = self.scan(agent, "markdown", f"{OPTION}={path}")
+                for name, risk in warnings.items():
+                    expected = notes if name in ("notes", "later") else row
+                    cite = f"[{expected['id']}]({expected['source']})"
+                    self.assertIn(cite, risk["explanation"])
+                    self.assertIn(expected["summary"], risk["explanation"])
+                    self.assertIn("no fixed release", risk["title"].lower())
+                    if name not in ("pin", "notes"):
+                        self.assertIn("The running version is unknown.", risk["explanation"])
+                    if expected is row:
+                        self.assertEqual(risk["advice"], row["mitigation"])
+                    else:
+                        self.assertIn("Disable", risk["advice"])
+                        self.assertIn("restart", risk["advice"])
+                    for output in (risk["advice"], markdown):
+                        self.assertNotIn("[notes](", output)
+                        self.assertNotIn("https://unexpected.example", output)
+                        self.assertNotIn("<em>", output)
+                    self.assertIn(risk["advice"], markdown)
+                    self.assertIn(cite, markdown)
+                    block, = [part for part in markdown.split("\n\n---\n\n")
+                              if risk["entry"] in part and cite in part]
+                    self.assertIn("No fixed release.", block)
+                    self.assertIn(package if expected is row else PYPI, block)
+                    self.assertIn(risk["advice"], block.split("*What to do:*", 1)[1].split("\n\n", 1)[0])
+
+    # Why: #1811
+    def test_no_fixed_release_requires_a_printable_mitigation_instead_of_version_fields(self):
+        self.require_no_system_folder()
+        self.configure({"sample": ("npx", NPM)})
+        data = catalog()
+        rows = data[f"npm:{NPM}"]["warnings"]
+        base = {key: value for key, value in rows[0].items() if key not in ("affected", "fixed")}
+        for fields in ({}, {"mitigation": " "}, {"mitigation": "Stop.\nRestart."},
+                       {"mitigation": "Stop.", "fixed": "2.0.0"}, {"mitigation": "Stop.", "affected": "<2"}):
+            with self.subTest(fields=fields):
+                rows[0] = {**base, **fields}
+                report = self.scan("codex", "json", OPTION, self.select(data), status=2)
+                self.assertIn("unsupported advisory format", report)
+                self.assertEqual(self.warnings(report), {})
+
+    # Why: #1811
+    def test_codex_labels_the_local_advisory_guide_separately_from_setting_sources(self):
+        self.require_no_system_folder()
+        self.configure({"sample": ("npx", NPM)})
+        row = {"id": "TEST-2026-001", "source": SOURCES["TEST-2026-001"], "checked": "2026-12-30",
+               "summary": SUMMARY, "mitigation": "Disable notes."}
+        path = self.select({f"npm:{NPM}": {"warnings": [row]}})
+        markdown = self.scan("codex", "markdown", OPTION, path)
+        self.assertRegex(markdown, r"\[Local MCP package advisories\]\([^)]*/docs/usage.md#check-local-mcp-package-advisories\)")
+        self.assertEqual(markdown.count("What each Codex setting means"), 1)
+
+    # Why: #1811
+    def test_no_fixed_release_shares_startup_details_but_keeps_its_own_result(self):
+        self.require_no_system_folder()
+        self.configure({"sample": ("npx", f"{NPM}@1.2.3")})
+        row = {"id": "TEST-2026-001", "source": SOURCES["TEST-2026-001"], "checked": "2026-12-30",
+               "summary": SUMMARY, "mitigation": "Disable notes."}
+        path = self.select({f"npm:{NPM}": {"warnings": [row]}})
+        for agent, edit in (("codex", "enabled = false"), ("claude", "disabledMcpjsonServers")):
+            with self.subTest(agent=agent):
+                risks = json.loads(self.scan(agent, "json", OPTION, path))["risks"]
+                startup, = [risk for risk in risks if risk["rule"] == "configured_program"]
+                warning, = [risk for risk in risks if risk["rule"] == RULE]
+                self.assertEqual(warning["entry"], startup["entry"])
+                run, = json.loads(self.scan(agent, "sarif", OPTION, path))["runs"]
+                result, = [item for item in run["results"] if item["ruleId"] == RULE]
+                self.assertIn("configured_program", [item["ruleId"] for item in run["results"]])
+                markdown = self.scan(agent, "markdown", OPTION, path)
+                self.assertIn(f"{len(risks)} findings,", markdown)
+                block, = [part for part in markdown.split("\n\n---\n\n") if row["source"] in part]
+                for text in (block, result["message"]["text"]):
+                    self.assertIn("no fixed release", text.lower())
+                    self.assertIn(row["source"], text)
+                    self.assertIn(row["mitigation"], text)
+                for text in (edit, "#configured_program)", "#mcp_package_advisory)", NPM):
+                    self.assertIn(text, block)
+                with self.subTest(field="action"):
+                    detail, action = block.split("*What to do:*", 1)
+                    self.assertIn(row["source"], detail)
+                    self.assertNotIn(row["mitigation"], detail)
+                    self.assertIn(row["mitigation"], action.split("\n\n", 1)[0])
+                    self.assertNotIn("Keep it if you use", action)
+                    self.assertIn("only", action)
+                    self.assertIn("mitigat", action)
+                    if agent == "claude":
+                        self.assertIn("trust", action)
+                for text in (warning["title"], result["message"]["text"]):
+                    with self.subTest(field=text):
+                        self.assertIn(NPM, text)
+                        self.assertIn("`sample`", text)
+
+    # Why: #1811
+    def test_codex_counts_and_links_startup_with_a_mitigation_under_connected_tools(self):
+        self.require_no_system_folder()
+        row = {"id": "TEST-2026-001", "source": SOURCES["TEST-2026-001"], "checked": "2026-12-30",
+               "summary": SUMMARY, "mitigation": "Disable notes."}
+        path = self.select({f"npm:{NPM}": {"warnings": [row]}})
+        connected = "**Network access, credentials, and connected tools**"
+        tampering = "**Something else has to be tampered with first**"
+        for mixed in (False, True):
+            servers = {"tools": ("npx", f"{NPM}@1.0.0")}
+            if mixed:
+                servers["another"] = ("npx", "other-mcp@1.0.0")
+            self.configure(servers)
+            for agents in ((), ("--agent", "claude")):
+                for selected in ((), (OPTION, path)):
+                    with self.subTest(mixed=mixed, agents=agents, selected=bool(selected)):
+                        output = self.scan("codex", "markdown", *agents, *selected)
+                        overview, body = output.split("## Findings (", 1)
+                        if selected:
+                            self.assertIn("1 is about network access, credentials, or connected tools", overview)
+                            if not mixed:
+                                self.assertNotIn("tampered with first", overview)
+                        else:
+                            self.assertNotIn(connected, overview)
+                        if mixed and selected:
+                            self.assertLess(overview.index(connected), overview.index(tampering))
+                            self.assertIn("1 matters only if something else is tampered with first", overview)
+                        for name in servers:
+                            group = connected if selected and name == "tools" else tampering
+                            section = overview.split(group, 1)[1].split("\n\n**", 1)[0]
+                            label = f"Start the program for `mcp_servers.{name}`"
+                            link = re.search(rf"([0-9]+)\. \[{re.escape(label)}\]\(#finding-\1\)", section)
+                            self.assertIsNotNone(link, section)
+                            number = link[1]
+                            self.assertIn(f"[Finding {number}](#finding-{number}) — Review startup of `mcp_servers.{name}`",
+                                          overview)
+                            block = body.split(f"### Finding {number}\n", 1)[1].split("\n\n---\n\n", 1)[0]
+                            self.assertIn(f"mcp_servers.{name}`", block)
+                            self.assertEqual(row["source"] in block, bool(selected) and name == "tools")
