@@ -228,6 +228,8 @@ class ScopeTests(ConfigCase):
                     self.assertEqual(run.stdout.count(control), 1)
                     if fmt == "markdown":
                         limits = section(run.stdout, "What the Claude Code report can't see")
+                        self.assertIn("Watch what Claude Code asks before it acts.", limits)
+                        self.assertIn("reads files", limits)
                     elif fmt == "json":
                         data = json.loads(run.stdout)
                         limits = "\n".join(next(r for r in data.get("reports", [data])

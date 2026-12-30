@@ -30,7 +30,8 @@ class ClaudeStartupConfigLimitsTests(StartupConfigCase):
                 self.assertNotIn("other fields whose names were withheld", shown.stdout)
                 self.assertEqual([(entry["source"], entry["observations"]) for entry in report["catalog"]
                                   if entry["name"] == REMOTE], [("settings-1", ["true"])])
-                self.assertNotIn(REMOTE, self.findings(report))
+                self.assertEqual([r["entry"] for r in report["risks"] if r["rule"] == "startup_connection"],
+                                 [f"settings-1:{REMOTE}"])
                 setup = shown.stdout.split("## Claude Code setup", 1)[1].split("## Claude Code sources", 1)[0]
                 self.assertEqual(setup.count(REMOTE), 1)
                 self.assertIn(f"`{REMOTE}`: true", setup)
@@ -75,6 +76,15 @@ class ClaudeStartupConfigLimitsTests(StartupConfigCase):
     def test_unknown_remote_control_default_shares_the_connector_limit(self):
         note = "Remote Control auto-connect default"
         selected = ("--config", str(self.home / ".claude/settings.json"))
+        for value in (True, False):
+            with self.subTest(fallback=value):
+                self.write_config({REMOTE: value})
+                report = json.loads(self.scan().stdout)
+                line, = [line for line in report["scope"] if "disableClaudeAiConnectors" in line]
+                self.assertNotIn(note, line)
+                self.assertNotIn(note, self.scan("markdown").stdout)
+                self.assertIn(note, self.scan("markdown", *selected).stdout)
+        self.write_config({})
         self.write_settings({REMOTE: True}, "project")
         for settings, expected in (({}, True), ({DISABLE: False}, True), ({DISABLE: True}, False),
                                    ({REMOTE: False}, False)):
