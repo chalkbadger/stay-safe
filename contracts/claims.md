@@ -479,8 +479,9 @@ Tests: [tests/group_claude_report_changes/](../tests/group_claude_report_changes
 - After I add direct sharing prompts to a blanket Bash approval, the report still shows how outside text could trigger a script. `test_sharing_changes.py::test_blanket_bash_rescan_keeps_web_and_script_risk_after_direct_asks`
 - The custom directory paste block warns me that bare `Edit` asks before every file edit. `test_paste.py::test_bare_edit_cost_precedes_the_custom_directory_paste_block`
 - Before enabling failure on sandbox unavailability I see what Claude Code needs to start. `test_paste.py::test_startup_and_merge_instructions_before_paste`
-- I can back up my user or project settings with one plain copy command and restore them with another, under a different backup name for each. `test_paste.py::test_plain_copy_backs_up_and_restores_the_named_file`
-- My second backup asks before replacing the first. `test_paste.py::test_plain_copy_backs_up_and_restores_the_named_file`
+- I can back up my user settings with one plain copy command and restore them with another. `test_paste.py::test_plain_copy_backs_up_and_restores_user_settings`
+- For my project settings, I see which file to copy, without a command. `test_paste.py::test_project_settings_name_the_file_to_copy_without_a_command`
+- My second backup asks before replacing the first. `test_paste.py::test_plain_copy_backs_up_and_restores_user_settings`
 - In Markdown, terminal output and saved HTML I see which file to copy and restore. `test_paste.py::test_backup_and_undo_name_their_file_in_readable_formats`
 - My separate user edit leaves the selected scan unchanged. `test_paste.py::test_separate_user_edit_leaves_the_selected_scan_unchanged`
 - I see how to merge the settings and keep my private backup out of Git. `test_paste.py::test_startup_and_merge_instructions_before_paste`

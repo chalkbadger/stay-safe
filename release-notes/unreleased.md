@@ -4,7 +4,7 @@
 
 - When a shared Claude Code project sets `manual` over user bypass, the report now shows normal terminal permission checks after pre-tool hook failures and explains where bypass can still apply.
 
-- Claude Code reports now back up your settings with a plain `cp` to your home folder. The command asks before replacing an earlier backup.
+- Claude Code reports now back up your user settings with a plain `cp` that asks before replacing an earlier backup. For other settings files, they say which file to copy.
 
 - Claude Code reports no longer describe the HIPAA configuration when they explain the starting mode.
 

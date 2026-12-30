@@ -181,7 +181,7 @@ class Paste(ConfigCase):
         self.assertEqual(self.block(run.stdout), {"sandbox": ENABLED, "permissions": {"deny": [SSH, AWS, ENV]}})
         area = section(run.stdout, "What to change")
         self.assertIn("Merge into `.claude/settings.json`", area)
-        self.assertEqual(area.count("Run it in your project folder."), 2)
+        self.assertNotIn("```sh", area)
         self.assertIn("`~/.claude/settings.json`", area)
         self.assertIn("Bash(git push *)", area)
         self.assertIn("replace", area)
@@ -326,37 +326,36 @@ class Paste(ConfigCase):
         self.assertNotIn("-settings-backup", both.split("# Claude Code configuration diagnostic")[0])
 
     # Why: #1817
-    def test_plain_copy_backs_up_and_restores_the_named_file(self):
+    def test_plain_copy_backs_up_and_restores_user_settings(self):
         home = agent_home(self.root, claude=json.dumps(AUTO))
-        user = home / ".claude/settings.json"
-        project = self.root / "Sam's project"
-        (project / ".claude").mkdir(parents=True)
-        shared = project / ".claude/settings.json"
-        off = '{"sandbox":{"enabled":false}}'
-        for name, path, shared_text in (("user", user, None), ("project", shared, off)):
-            with self.subTest(name=name):
-                saved = home / f"claude-{name}-settings-backup.json"
-                shared.unlink(missing_ok=True)
-                if shared_text:
-                    shared.write_text(shared_text, encoding="utf-8")
-                area = section(run_home(home, "--agent", "claude", cwd=project).stdout, "What to change")
-                backup, undo = re.findall(r"```sh\n(.*?)\n```", area, re.S)
-                self.assertRegex(backup, rf"^cp -i \S+ ~/{saved.name}$")
-                self.assertRegex(undo, rf"^cp ~/{saved.name} \S+$")
-                self.assertEqual(area.count("Run it in your project folder."), 2 if name == "project" else 0)
-                if sys.platform == "win32":
-                    continue
+        path, saved = home / ".claude/settings.json", home / "claude-settings-backup.json"
+        area = section(run_home(home, "--agent", "claude", cwd=self.root).stdout, "What to change")
+        backup, undo = re.findall(r"```sh\n(.*?)\n```", area, re.S)
+        self.assertEqual(backup, "cp -i ~/.claude/settings.json ~/claude-settings-backup.json")
+        self.assertEqual(undo, "cp ~/claude-settings-backup.json ~/.claude/settings.json")
+        if sys.platform == "win32":
+            return
 
-                def run(command, answer=""):
-                    return subprocess.run(["sh", "-c", command], env={"HOME": str(home), "PATH": os.defpath}, cwd=project,
-                                          input=answer, capture_output=True, text=True, timeout=10)
-                original = path.read_bytes()
-                self.assertEqual(run(backup).returncode, 0)
-                path.write_bytes(b"edited")
-                self.assertIn("overwrite", run(backup, "n\n").stderr)
-                self.assertEqual(saved.read_bytes(), original)
-                self.assertEqual(run(undo).returncode, 0)
-                self.assertEqual(path.read_bytes(), original)
+        def run(command, answer=""):
+            return subprocess.run(["sh", "-c", command], env={"HOME": str(home), "PATH": os.defpath}, cwd=self.root,
+                                  input=answer, capture_output=True, text=True, timeout=10)
+        original = path.read_bytes()
+        self.assertEqual(run(backup).returncode, 0)
+        path.write_bytes(b"edited")
+        self.assertIn("overwrite", run(backup, "n\n").stderr)
+        self.assertEqual(saved.read_bytes(), original)
+        self.assertEqual(run(undo).returncode, 0)
+        self.assertEqual(path.read_bytes(), original)
+
+    # Why: #1817
+    def test_project_settings_name_the_file_to_copy_without_a_command(self):
+        home = agent_home(self.root, claude=json.dumps(AUTO))
+        (self.root / ".claude").mkdir()
+        self.config('{"sandbox":{"enabled":false}}', ".claude/settings.json")
+        area = section(run_home(home, "--agent", "claude", cwd=self.root).stdout, "What to change")
+        self.assertIn("Before you edit, copy `.claude/settings.json`.", area)
+        self.assertIn("Rescan. To undo, copy your backup over `.claude/settings.json`.", area)
+        self.assertNotIn("```sh", area)
 
     # Why: #1817
     def test_backup_and_undo_name_their_file_in_readable_formats(self):
