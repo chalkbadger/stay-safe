@@ -735,8 +735,10 @@ Tests: [test_claude_bypass_sandbox_default.py](../tests/findings_say_what_to_do/
 - A rule that denies all Bash keeps it blocked after the switch, if the settings checked apply. <!-- test_claude_bypass_sandbox_default.py::test_bypass_keeps_the_whole_bash_deny_advice_with_a_known_launcher -->
 
 ### Approvals that can run scripts
-Tests: [test_npm_allowance.py](../tests/findings_say_what_to_do/test_npm_allowance.py), [test_script_allowance.py](../tests/findings_say_what_to_do/test_script_allowance.py)
+Tests: [test_npm_allowance.py](../tests/findings_say_what_to_do/test_npm_allowance.py), [test_script_allowance.py](../tests/findings_say_what_to_do/test_script_allowance.py), [test_npm_wait.py](../tests/findings_say_what_to_do/test_npm_wait.py)
 
+- When Claude Code can install arbitrary npm packages without asking, I see how to set and check a one-week wait once, after the approval fix. <!-- test_npm_wait.py::test_broad_installs_show_one_week_wait_after_approval_repair, test_npm_wait.py::test_no_wait_without_unblocked_arbitrary_npm_arguments, test_npm_wait.py::test_project_and_selected_approvals_respect_each_snapshots_blocks, test_npm_wait.py::test_resolved_managed_install_shows_wait_and_administrator_repair -->
+- I get the advice without Stay Safe opening my `.npmrc` or showing its login. <!-- test_npm_wait.py::test_project_install_advice_leaves_npm_login_unread_and_unreported -->
 - An npm approval in my user settings warns that when it covers a project script, the project chooses the code that runs. I see how to remove it. <!-- test_npm_allowance.py::test_discovered_npm_user_allowance_explains_project_scripts_without_showing_arguments -->
 - That project-code warning is left out for project rules, files I select, and approvals a deny rule blocks. <!-- test_npm_allowance.py::test_npm_script_risk_is_absent_outside_discovered_unblocked_user_npm_rules -->
 - Approvals for script runners such as `npm test`, `make`, `python` or `bash` warn that the command can start other programs, even agents without permission prompts. <!-- test_script_allowance.py::test_literal_runner_rules_explain_what_the_allowed_command_can_start, test_script_allowance.py::test_grouped_interpreters_keep_the_script_warning_and_each_location -->
