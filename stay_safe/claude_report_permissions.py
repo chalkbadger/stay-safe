@@ -444,7 +444,7 @@ def read_tool_risks(files, sources_read, entries, gaps, readers, scopes, resolut
             continue
         title = "Claude's Read tool can open `.env` without asking."
         explanation = READ_TOOL_ENV.explanation
-        if any(".env" in path and not path.startswith("!") for path in read_paths):
+        if any(".env" in path or not path.strip("./*~") for path in read_paths if not path.startswith("!")):
             title = f"Stay-safe {ENV_UNSURE} whether a `Read` rule covers `.env` files."
             explanation = "The Bash sandbox and `.gitignore` don't limit Claude's Read tool."
         unread = unread_settings(files or {}, gaps, sources_read)
