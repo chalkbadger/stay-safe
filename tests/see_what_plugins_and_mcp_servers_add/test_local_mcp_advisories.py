@@ -311,3 +311,60 @@ class LocalAdvisoryTests(ConfigCase):
             markdown = self.scan(agent, "markdown", OPTION, path, status=2)
             self.assertIn("Local MCP advisories:", markdown)
             self.assertNotIn(row["source"], markdown)
+
+    # Why: #1811
+    def test_no_fixed_release_gives_the_local_mitigation_for_both_agents(self):
+        self.require_no_system_folder()
+        package = "@agent-infra/mcp-server-commands"
+        source = "https://pluto.security/blog/cvss-10-in-bytedance/"
+        row = {"id": "network-5cc55a", "source": source, "checked": "2026-12-30",
+               "summary": "HTTP mode allows unauthenticated commands.",
+               "mitigation": "Use stdio or remove the server."}
+        notes = dict(row, id="TEST-2026-002", source=SOURCES["TEST-2026-002"], summary=SUMMARY,
+                     mitigation="Disable [notes](https://unexpected.example) and <em>restart</em>.")
+        path = self.select({f"npm:{package}": {"warnings": [row]}, "pypi:sample-notes-mcp": {"warnings": [notes]}})
+        servers = {"pin": ("npx", package + "@1.2.3"), "range": ("npx", package + "@>=9.0.0"),
+                   "tag": ("npx", package + "@latest"), "bare": ("npx", package),
+                   "notes": ("uvx", PYPI + "==3.0"), "later": ("uvx", PYPI + ">=9"),
+                   "off": ("npx", package), "other": ("npx", NPM)}
+        self.configure(servers, disabled=("off",))
+        for agent in ("codex", "claude"):
+            with self.subTest(agent=agent):
+                warnings = self.warnings(self.scan(agent, "json", OPTION, path))
+                self.assertEqual(set(warnings), servers.keys() - {"off", "other"})
+                markdown = self.scan(agent, "markdown", f"{OPTION}={path}")
+                for name, risk in warnings.items():
+                    expected = notes if name in ("notes", "later") else row
+                    cite = f"[{expected['id']}]({expected['source']})"
+                    self.assertIn(cite, risk["explanation"])
+                    self.assertIn(expected["summary"], risk["explanation"])
+                    self.assertIn("no fixed release", risk["title"].lower())
+                    if name not in ("pin", "notes"):
+                        self.assertIn("The running version is unknown.", risk["explanation"])
+                    if expected is row:
+                        self.assertEqual(risk["advice"], row["mitigation"])
+                    else:
+                        self.assertIn("Disable", risk["advice"])
+                        self.assertIn("restart", risk["advice"])
+                    for output in (risk["advice"], markdown):
+                        self.assertNotIn("[notes](", output)
+                        self.assertNotIn("https://unexpected.example", output)
+                        self.assertNotIn("<em>", output)
+                    self.assertIn(risk["advice"], markdown)
+                    self.assertIn(cite, markdown)
+                    self.assertIn(risk["title"], markdown)
+
+    # Why: #1811
+    def test_no_fixed_release_requires_a_printable_mitigation_instead_of_version_fields(self):
+        self.require_no_system_folder()
+        self.configure({"sample": ("npx", NPM)})
+        data = catalog()
+        rows = data[f"npm:{NPM}"]["warnings"]
+        base = {key: value for key, value in rows[0].items() if key not in ("affected", "fixed")}
+        for fields in ({}, {"mitigation": " "}, {"mitigation": "Stop.\nRestart."},
+                       {"mitigation": "Stop.", "fixed": "2.0.0"}, {"mitigation": "Stop.", "affected": "<2"}):
+            with self.subTest(fields=fields):
+                rows[0] = {**base, **fields}
+                report = self.scan("codex", "json", OPTION, self.select(data), status=2)
+                self.assertIn("unsupported advisory format", report)
+                self.assertEqual(self.warnings(report), {})
