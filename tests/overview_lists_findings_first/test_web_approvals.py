@@ -395,8 +395,15 @@ class WebApprovals(OverviewCase):
                 report = self.scan(settings(other, local, "Bash(curl http://127.0.0.1:31234*)"))
                 for fmt in ("markdown", "plain", "html", "json", "sarif"):
                     text = render(report, fmt)
-                    self.assertEqual(text.count("A trailing wildcard leaves additional arguments open."), 1)
-                    self.assertEqual(text.count("starts with a local address"), 1)
+                    messages = [text]
+                    if fmt == "json":
+                        messages = [risk["explanation"] for risk in json.loads(text)["risks"]]
+                    elif fmt == "sarif":
+                        messages = [result["message"]["text"] for result in json.loads(text)["runs"][0]["results"]]
+                    self.assertEqual(len(messages), 3 if fmt in ("json", "sarif") else 1)
+                    for message in messages:
+                        self.assertEqual(message.count("A trailing wildcard leaves additional arguments open."), 1)
+                        self.assertEqual(message.count("starts with a local address"), 1)
                     self.assertNotIn("localhost", text)
                     self.assertNotIn("127.0.0.1", text)
                     self.assertNotIn("31234", text)

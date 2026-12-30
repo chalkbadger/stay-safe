@@ -543,7 +543,7 @@ def message(active, path, wildcard, hooks, classify, condition, enabled):
     if wildcard:
         if any(LOCAL_CURL.match(rule) for rule in rules):
             text += " A curl rule starts with a local address, but its trailing wildcard allows other addresses."
-        else:
+        if any("*" in rule and rule not in FETCH and not LOCAL_CURL.match(rule) for rule in rules):
             text += " A trailing wildcard leaves additional arguments open."
     if FETCH[0] in rules:
         text += " You have a WebFetch allow rule for every web address."
