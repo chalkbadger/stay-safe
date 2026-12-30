@@ -103,6 +103,8 @@ class InterpreterSharing(SharingCase):
                     self.assertNotIn("skip prompts when a command starts with python3", text)
                     self.assertIn("Claude Code drops allow rule 1 for python3 in auto mode", text)
                     self.assertIn("restores it when you leave", text)
+                    self.assertIn("After you leave auto mode, a matched command can run other programs", text)
+                    self.assertNotIn("A matched command can run other programs without a new Claude Code prompt", text)
                     self.assertIn("settings-1:permissions.allow.1", text)
                     if fmt not in ("json", "sarif"):
                         self.assertIn("Auto mode drops rule 1 for python3", text.split("Claude Code findings")[0])

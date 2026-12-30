@@ -376,7 +376,7 @@ class WebApprovals(OverviewCase):
     def test_local_curl_wildcards_explain_other_addresses_without_disclosing_arguments(self):
         for host in ("localhost", "127.0.0.1", "[::1]", "private.invalid", "localhost.private.invalid"):
             local = host in ("localhost", "127.0.0.1", "[::1]")
-            for spec in (f"curl http://{host}:31234*", f"curl -s https://{host}/hiddenpath*"):
+            for spec in (f"curl http://{host}:31234*", f"curl http://{host}:31234:*", f"curl -s https://{host}/hiddenpath*"):
                 report = self.scan(settings(f"Bash({spec})"))
                 self.assertEqual(report["risks"][0]["title"], TITLE)
                 for fmt in ("markdown", "plain", "html", "json", "sarif"):
