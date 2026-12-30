@@ -1263,6 +1263,15 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                                   for risk in risks) > 1
     for risk in risks:
         risk.pop("_permission_change", None)
+        if missing := risk.pop("_home_denies", None):
+            paste = changes.get("paste", {})
+            if discovered or paste.get("file") == risk["entry"].partition(":")[0]:
+                proposed = paste.get("settings", {}).get("permissions", {}).get("deny", [])
+                missing = [rule for rule in missing if rule not in proposed]
+            if missing:
+                action = "ask your administrator to include" if proposal.locked else "add"
+                rules = series([f"`{rule}`" for rule in missing])
+                risk["advice"] += f" If starting in your home folder, {action} {rules}."
         if from_mcp_file(risk["entry"]) and shared_project_approval and MCP_AFTER_TRUST in risk["explanation"]:
             risk["explanation"] = risk["explanation"].replace(" approves it" + MCP_AFTER_TRUST, " lists this server as approved.")
             risk["_shared_project_approval"] = True

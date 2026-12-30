@@ -164,7 +164,6 @@ out groups with no findings. The JSON report keeps its own order.
 | 2 | Command approvals and file access | `claude_background_bypass` |
 | 2 | Command approvals and file access | `accept_edits` |
 | 2 | Command approvals and file access | `unsandboxed_reads` |
-| 2 | Command approvals and file access | `read_tool_env` |
 | 2 | Command approvals and file access | `unsandboxed_processes` |
 | 2 | Command approvals and file access | `auto_mode_pushes` |
 | 2 | Command approvals and file access | `auto_mode_deletes` |
@@ -193,6 +192,7 @@ out groups with no findings. The JSON report keeps its own order.
 | 2 | Command approvals and file access | `sandbox_broad_writes` |
 | 2 | Command approvals and file access | `saved_approval` |
 | 2 | Command approvals and file access | `file_grant` |
+| 2 | Command approvals and file access | `read_tool_env` |
 | 2 | Command approvals and file access | `sandbox_fallback` |
 | 2 | Command approvals and file access | `sandbox_shell_prefix` |
 | 2 | Command approvals and file access | `writable_managed_settings` |

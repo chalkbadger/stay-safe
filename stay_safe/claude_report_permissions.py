@@ -449,11 +449,9 @@ def read_tool_risks(files, sources_read, entries, gaps, readers, scopes, resolut
             explanation += " Stay-safe didn't read " + series(unread) + "."
         advice = "Ask your administrator to add" if managed_only else "In project settings, add"
         advice += f" `{ENV_READ}` to `permissions.deny`."
-        missing = [f"`Read({path})`" for path in claude.HOME_READS if path not in denies]
-        if missing and "~/**" not in denies:
-            advice += " If starting in your home folder, add " + series(missing, " and ") + "."
+        missing = [f"Read({path})" for path in claude.HOME_READS if path not in denies and "~/**" not in denies]
         yield {"rule": READ_TOOL_ENV.id, "entry": f"{source}:sandbox.enabled", "incidents": list(READ_TOOL_ENV.incidents),
-               "title": "Claude's Read tool can open `.env` without asking.",
+               "_home_denies": missing, "title": "Claude's Read tool can open `.env` without asking.",
                "explanation": explanation, "advice": advice}
 
 

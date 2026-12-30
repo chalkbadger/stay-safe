@@ -204,11 +204,11 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
                 self.assertEqual(data.returncode, status, data.stderr)
                 report = json.loads(data.stdout)
                 self.assertEqual(report["inspection_gaps"], gaps)
-                self.assertEqual([r["rule"] for r in report["risks"]],
-                                 ["saved_approval", "network_access"] if gaps else ["network_access", "saved_approval"])
+                expected = ["saved_approval", "network_access"] if gaps else ["network_access", "saved_approval"]
+                self.assertEqual([r["rule"] for r in report["risks"]], [*expected, "read_tool_env"])
                 md = self.run_cli(*args, "--format", "markdown").stdout
                 overview, details = with_claude_finding_titles(md).split("## Claude Code findings", 1)
-                for risk in report["risks"]:
+                for risk in report["risks"][:-1]:
                     lead = risk["explanation"]
                     self.assertIn("ask rules", lead)
                     self.assertEqual("Their matches were not checked." in lead, bool(gaps))

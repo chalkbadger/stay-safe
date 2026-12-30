@@ -53,8 +53,20 @@ class ReadToolEnv(ConfigCase):
 
     # Why: #1810
     def test_only_missing_home_denies_are_suggested(self):
-        for deny, missing in (([SSH], [AWS]), ([AWS], [SSH]), ([SSH, AWS], []), (["Read(~/**)"], [])):
-            risk, = findings(self.scan(dict(ON, permissions={"deny": deny})))
+        for deny, missing in (([], [SSH, AWS]), ([SSH], [AWS]), ([AWS], [SSH]), ([SSH, AWS], []), (["Read(~/**)"], [])):
+            settings = dict(ON, permissions={"deny": deny})
+            report = self.scan(settings)
+            proposed = report["grouped_changes"]["paste"]["settings"].get("permissions", {}).get("deny", [])
+            if missing:
+                self.assertEqual(proposed, missing)
+            advice = findings(report)[0]["advice"]
+            self.assertIn(ENV, advice)
+            self.assertIn("project", advice)
+            self.assertNotIn("home folder", advice)
+            self.assertNotIn(SSH, advice)
+            self.assertNotIn(AWS, advice)
+            settings["sandbox"] = {**ON["sandbox"], "filesystem": {"disabled": True}}
+            risk, = findings(self.scan(settings))
             self.assertIn(ENV, risk["advice"])
             self.assertIn("project", risk["advice"])
             self.assertEqual([rule for rule in (SSH, AWS) if rule in risk["advice"]], missing)

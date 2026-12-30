@@ -134,7 +134,8 @@ class McpAllowRules(ConfigCase):
                         "network": {"allowedDomains": ["private-host.invalid"]}},
         }), "settings.json")
         text = render(inspect([path]), "markdown")
-        self.assertIn("**Network access and connected tools**\n\n1. [", text)
+        self.assertIn("1. [Read `.env`]", text)
+        self.assertIn("**Network access and connected tools**\n\n2. [", text)
 
     # Why: #727, #1345
     def test_a_name_outside_the_shareable_rule_is_withheld(self):
