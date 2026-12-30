@@ -43,7 +43,8 @@ class Processes(ConfigCase):
                 results = json.loads(render(report, "sarif"))["runs"][0]["results"]
                 self.assertEqual([(item["locations"][0]["logicalLocations"][0]["fullyQualifiedName"],
                                    item["message"]["text"]) for item in results if item["ruleId"] == RULE],
-                                 [(entry, f"{title} {process} {mode}")])
+                                 [(entry, f"{title} {process} {mode} " + next(
+                                     risk["advice"] for risk in report["risks"] if risk["rule"] == RULE))])
 
     # Why: #682, #1345
     def test_ask_or_deny_leaves_only_the_other_edit(self):

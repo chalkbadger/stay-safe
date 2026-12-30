@@ -106,6 +106,11 @@ def grouped_changes(risks, source_scopes, sandbox_edit_source, remaining_asks, o
         if permission:
             edit["rules"] = list(dict.fromkeys([*edit["rules"], *permission[2]]))
         edit["findings"].append(number)
+        if risk.get("_process_ask"):
+            ask = edits.setdefault((source, "permissions.ask"), {"file": source, "setting": "permissions.ask",
+                                                                 "rules": [], "findings": []})
+            ask["rules"].append("Bash(kill *)")
+            ask["findings"].append(number)
     for source, rules in remaining_asks.items():
         edit = edits.setdefault((source, "permissions.ask"), {"file": source, "setting": "permissions.ask",
                                                              "rules": [], "findings": []})

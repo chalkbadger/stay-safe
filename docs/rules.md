@@ -62,6 +62,7 @@ The [Balistid credential-read incident](../incidents/credentials-59c7a2.md) reco
 ## unsandboxed_processes
 
 - Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `permissions.defaultMode`, `disableAutoMode`, `sandbox.enabled`, `sandbox.allowUnsandboxedCommands`, `permissions.ask` and `permissions.deny` for `pkill` and `killall`
+- [A Linux user reported losing a desktop session](https://github.com/anthropics/claude-code/issues/120802) after plain `kill` ([kill-c22316](../incidents/kill-c22316.md), unverified). In the existing warning, ask for review of matching `kill` commands and deny the remaining broader cleanup commands. See [Auto ask limits](#ask-each-time).
 - Incidents: [I76](../incidents.md#i76-stopping-a-test-run-closed-a-desktop-session)
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+unsandboxed_processes+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+unsandboxed_processes)

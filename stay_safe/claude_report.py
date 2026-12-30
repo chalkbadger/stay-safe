@@ -477,6 +477,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             resolution, permission_readers, source_scopes, hosted or cloud)
         for path, reader in reversed(managed_readers.items()):
             permission_readers[reader.source] = reader
+            reader.record_competing_rules(competing_rules)
             entries.extend(reader.entries)
             gaps.extend(sorted(reader.gaps))
             sources_read.append(reader.source)

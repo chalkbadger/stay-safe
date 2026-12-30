@@ -35,22 +35,27 @@ from .claude_report_sandbox import (
 AUTO_CONDITION = f"In auto mode, {AUTO_BASH_APPROVAL}."
 
 
-def process_risks(entry, sources, competing_rules):
+def process_risks(entry, sources, competing_rules, managed_only=False):
     covered = set()
     for source in sources:
-        if source in competing_rules:
+        if source in competing_rules and (not managed_only or competing_rules[source][0] == "managed"):
             covered.update(competing_rules[source][2])
     edits = [f"Bash({name} *)" for name in PROCESS_COMMANDS if name not in covered]
     if not edits:
         return []
-    advice = (f"Add {series([f'`{edit}`' for edit in edits], ' and ')} to `permissions.deny`. {claude.BASH_RULE_LIMIT}. "
+    ask = "kill" not in covered
+    review = " Add `Bash(kill *)` to `permissions.ask` for review." if ask else ""
+    advice = (f"Add {series([f'`{edit}`' for edit in edits], ' and ')} to `permissions.deny`.{review} {claude.BASH_RULE_LIMIT}. "
               "They can't see commands inside a script or prevent a program from stopping other processes itself.")
+    if managed_only:
+        advice = "Ask your administrator to update managed rules. " + advice
     return [{"rule": PROCESSES.id, "entry": entry, "incidents": list(PROCESSES.incidents),
              "title": "Claude can stop your programs or end your desktop session.",
              "explanation": "A cleanup command outside the Bash sandbox can stop programs it didn't start without asking.",
              "_mode": "auto", "_conditions": (AUTO_CONDITION,),
              "advice": advice,
-             "_permission_change": ("source", "permissions.deny", edits)}]
+             "_include_mode_advice": True, "_managed_advice": bool(managed_only),
+             "_process_ask": ask, "_permission_change": ("source", "permissions.deny", edits)}]
 
 
 RELEASE_EXPLANATION = f"In auto mode, {AUTO_BASH_CLASSIFIER}, decides whether Claude can publish a release."
@@ -951,7 +956,7 @@ def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, proje
                 risk["_managed_advice"] = True
             risks.append(risk)
             if mode != "bypassPermissions":
-                processes = process_risks(entry["id"], sources, competing_rules)
+                processes = process_risks(entry["id"], sources, competing_rules, feature_pushes.managed_only)
                 for risk in processes:
                     risk["_settings_dependencies"] = read_dependencies
                 risks += processes

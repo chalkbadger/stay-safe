@@ -398,7 +398,8 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
             change, check = None, None
         else:
             key = "deny" if rule == PROCESSES.id else "ask"
-            change = f"*Change it:* Edit `permissions.{key}` in {path}. Keep any existing entries."
+            fields = "`permissions.deny` and `permissions.ask`" if risk.get("_process_ask") else f"`permissions.{key}`"
+            change = f"*Change it:* Edit {fields} in {path}. Keep any existing entries."
             check = f"*Check:* Review `permissions.ask` and `permissions.deny` in {path}, then scan again."
     elif rule == READS:
         for note in risk["_conditions"]:
