@@ -181,9 +181,16 @@ class PeerMessages(ConfigCase):
             self.assertIn("permissions.allow", risk["advice"])
             self.assertIn("autoMode.classifyAllShell", risk["advice"])
 
-    # Why: #1771
+    # Why: #1771, #1827
     def test_peer_warning_counts_only_eligible_rules_even_for_conditional_auto(self):
         for mode in ({}, {"defaultMode": "auto"}):
+            for command in ("python3.11", "uv run", "npx"):
+                for suffix in (" *", ":*"):
+                    rule = f"Bash({command}{suffix})"
+                    with self.subTest(mode=mode, rule=rule):
+                        report = self.selected({"permissions": {"allow": [rule], **mode}})
+                        self.assertEqual(len(self.peers(report)), 1)
+                        self.assert_warning(self.peers(report)[0])
             for wildcard in ("Bash(python3 *)", "Bash(python3:*)"):
                 alone = {"permissions": {"allow": [wildcard], **mode}}
                 mixed = {"permissions": {"allow": [wildcard, "Bash(git status)"], **mode}}

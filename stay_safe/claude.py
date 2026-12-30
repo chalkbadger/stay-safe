@@ -1592,7 +1592,7 @@ def code_approval(rule):
 
 def dropped_code(rule, auto):
     prefix = code_approval(rule)
-    return prefix if auto and prefix in ("Bash", *INTERPRETERS, "python3.11") else None
+    return prefix if auto and prefix in ("Bash", *INTERPRETERS) else None
 
 
 def uncertain_bash_pattern(spec):

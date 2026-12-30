@@ -50,10 +50,13 @@ class InterpreterSharing(SharingCase):
                         for phrase in (SHARE, rule, "running scripts", "Approve only needed scripts"):
                             self.assertIn(phrase, detail)
 
-    # Why: #1761
+    # Why: #1761, #1827
     def test_only_unblocked_unrestricted_approvals_count_even_in_the_sandbox(self):
         for spec in ("python3 scripts/check.py", "python3", "/bin/python3 *", "env python3 *", "py *"):
             self.assertNotIn(SHARE, render(self.scan(settings(f"Bash({spec})"))))
+        for rule in ("Bash", "Bash(*)"):
+            report = self.scan(dict(settings(rule), sandbox=LOCK))
+            self.assertEqual(report["risks"][0]["title"], SHARE)
         for command in ("npm", "python3"):
             data = settings(f"Bash({command} *)")
             self.assertIn(SHARE, render(self.scan(dict(data, sandbox=LOCK))))
@@ -241,12 +244,12 @@ class InterpreterSharing(SharingCase):
 
     # Why: #1827
     def test_auto_keeps_code_warnings_unless_the_drop_is_documented(self):
-        for rule in ("Bash", "Bash(*)", "Bash(python3.11 *)"):
+        for rule in ("Bash", "Bash(*)"):
             text = render(self.scan(settings(rule, defaultMode="auto")))
             self.assertNotIn(SHARE, text)
-            self.assertIn("outside auto mode" if rule in ("Bash", "Bash(*)") else "restores", text)
+            self.assertIn("outside auto mode", text)
         for prefix in ("python3 -c", "python3 -m", "/usr/bin/python3", "npx", "uvx", "deno", "bun",
-                       "uv run", "node -e", "bunx", "pnpm dlx"):
+                       "python3.11", "uv run", "node -e", "bunx", "pnpm dlx"):
             for suffix in (" *", ":*"):
                 with self.subTest(prefix=prefix, suffix=suffix):
                     report = self.scan(settings(f"Bash({prefix}{suffix})", defaultMode="auto"))
