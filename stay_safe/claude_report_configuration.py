@@ -439,9 +439,9 @@ AUTO_CONTINUE_ON = ("When you're signed in with a claude.ai subscription and a u
                     "continues it on its own after the limit resets, up to three times. The continued task still asks "
                     "for permissions as usual. To stop this, set `\"autoContinueAtUsageLimit\": false` in this file. "
                     "This applies to interactive sessions in Claude Code v2.1.234 or later.")
-ACCOUNT_LIMIT = ("Outside this scan: claude.ai connector tools and instructions{}"
-                 ". Set `disableClaudeAiConnectors: true` to stop the terminal fetching connectors.")
-REMOTE_DEFAULT = " and the Remote Control auto-connect default"
+ACCOUNT_LIMIT = ("The scan misses claude.ai connector tools and instructions{}"
+                 ". Stop terminal fetches with `disableClaudeAiConnectors: true`.")
+REMOTE_DEFAULT = " plus the Remote Control auto-connect default"
 
 
 STARTUP_CONNECTIONS = {
@@ -720,6 +720,7 @@ def managed_settings_readers(resolution, readers_by_source, scopes, hosted):
             if credentials.keys() - {"files"}:
                 reader.gap("sandbox.credentials contains fields outside reader coverage; their values were withheld.")
             reader.scope = "managed"
+            reader.remote_settings(document.data)
             permissions = document.data.get("permissions")
             if isinstance(permissions, dict):
                 for number, rule in enumerate(claude.read_list(permissions.get("deny")), 1):
@@ -827,7 +828,7 @@ def gap(text, files, entries, gaps, mode_edits=None, *, first_unread=None, share
     if label and message.replace(label, MCP_FILE, 1) in (MCP_UNREAD, MCP_NOT_AN_OBJECT):
         message = message.replace(label, MCP_FILE, 1)
     lead_step = GAPS.get(message)
-    startup_key = next((key for key in STARTUP_KEYS if message == STARTUP_INVALID.format(key)), None)
+    startup_key = next((key for key in (*STARTUP_KEYS, claude.DISABLE_REMOTE) if message == STARTUP_INVALID.format(key)), None)
     if startup_key is not None:
         lead_step = (f"**Not checked: `{startup_key}`.** {message}",
                      f"Set `{startup_key}` to `true` or `false`, or remove it.")
@@ -1017,6 +1018,8 @@ def gap_blocks(gaps, files, entries, notes, *, mode_edits=None, first_unread=Non
 
 
 def setup_line(entry, files, cloud=False, report=None):
+    if entry["name"] in claude.REMOTE_SETTINGS and entry["source"].startswith("settings-"):
+        return f"- `{entry['name']}`: {entry['observations'][0]} (configured)"
     if entry["name"] == claude.MEMORY_DIRECTORY:
         place = memory_destination(entry["observations"][0])
         return f"- Auto memory directory (`{claude.MEMORY_DIRECTORY}`): points to {place}."

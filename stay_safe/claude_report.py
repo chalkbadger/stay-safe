@@ -76,7 +76,7 @@ from .claude_report_configuration import (
     MCP_HIGHER_PARENTS_UNCHECKED, MCP_PARENT_GAP, MCP_PARENT_UNCHECKED, MCP_PARENTS_UNKNOWN,
     memory_destination, named_gap, NO_SETTINGS_READ, NOT_CHECKED, parent_note, PEER_DELIVERY,
     PEER_HOLD_ADVICE, PROJECT_BYPASS, PROJECT_BYPASS_VERSION, project_memory_finding, PROJECT_SETTINGS_NOTE, resolved_memory_path, sandbox_mcp_scope,
-    ACCOUNT_LIMIT, SCOPE, setup_line, startup_connection, UNLOADED_SETTINGS_NOTE, windows_managed_policy_risks,
+    ACCOUNT_LIMIT, REMOTE_DEFAULT, SCOPE, setup_line, startup_connection, UNLOADED_SETTINGS_NOTE, windows_managed_policy_risks,
     WINDOWS_MANAGED_POLICY_SCOPE, WINDOWS_MANAGED_RULES,
 )
 
@@ -271,7 +271,6 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     mcp_denies = set()
     blocked_commands = set()
     marketplaces = {}
-    remote_control_overrides = set()
     mode_omissions = {}
     monitor_permissions = {}
     project_guard_sources = []
@@ -283,12 +282,10 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     for index, path in enumerate(paths, 1):
         source = f"settings-{index}"
         file_scope = scopes[index - 1]
-        overrides = (remote_control_overrides
-                     if account_file is not None and file_scope in ("user", "project") else None)
         outcome = inputs.add((discovered_files or {}).get(source) or source)
         found, missing = read_file(path, source, discovered=discovered,
                                    scope=file_scope, competing_rules=competing_rules, cloud=cloud,
-                                   marketplaces=marketplaces, remote_control_overrides=overrides,
+                                   marketplaces=marketplaces,
                                    mode_omissions=mode_omissions, mcp_denies=mcp_denies,
                                    project_guard_sources=project_guard_sources, monitor_permissions=monitor_permissions,
                                    cloud_push_notes=cloud_push_notes, memory_sources=memory_sources,
@@ -365,8 +362,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     if account_file is not None:
         account_entries, missing, account_read, computer_use = read_global_config(
             *account_file, coverage=coverage,
-            plugin_servers=[entry for entry in entries if "from_plugin" in entry["facts"]],
-            remote_control_overridden=bool(remote_control_overrides))
+            plugin_servers=[entry for entry in entries if "from_plugin" in entry["facts"]])
         if account_read:
             inputs.add(account_file[1])
         elif missing:
@@ -529,6 +525,14 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     for folder, source, plugin in plugin_skill_roots:
         claude_skills.launch_skills(folder, ("skills",), f"{source}/", plugin, references, entries, gaps,
                                   condition=f"Requires {plugin} to be enabled", project=project, sources=inputs)
+    choices = {entry["source"] for entry in entries if entry["facts"].get("remote_choice")}
+    fallback = f"{GLOBAL_CONFIG_SOURCE}:{claude.REMOTE_CONTROL}"
+    if discovered:
+        if choices:
+            entries = [entry for entry in entries if entry["id"] != fallback]
+        remote_known = bool(choices) or any(entry["id"] == fallback for entry in entries)
+    else:
+        remote_known = bool(paths) and len(choices) == len(paths)
     references.scan(entries, gaps)
     claude.check_hook_scripts(entries)
     memory_environment = discovered and claude.MEMORY_DISABLE_ENV in os.environ
@@ -1066,7 +1070,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             if risk["rule"] == PEERS.id:
                 risk["_version_covered"] = True
     risks.extend(launcher_risks)
-    account_limit = ACCOUNT_LIMIT.format("")
+    account_limit = ACCOUNT_LIMIT.format("" if remote_known else REMOTE_DEFAULT)
     report_scope = [*(CLOUD_SCOPE if cloud else SCOPE if discovered else SCOPE[1:]), *startup_scope, *launcher_notes, account_limit]
     report_scope.append("The auto memory check reports the settings it reads and includes the scanner's environment "
                         "switch during discovery. Memory files, managed memory settings and Claude Code's `--settings` "
