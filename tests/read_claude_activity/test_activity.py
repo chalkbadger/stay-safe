@@ -228,3 +228,28 @@ class Activity(unittest.TestCase):
         self.assertIn('Session 1  starter not recorded', output)
         self.assertIn('Session 2  starter not recorded', output)
         self.assertNotIn('started from', output)
+
+    # Why: #1760
+    def test_other_row_types_preserve_starters(self):
+        for extras in ([{'type': 'data-flow-records', 'v': 1, 'sessionId': OTHER, 'records': []},
+                        {'type': 'declined-call', 'sessionId': OTHER, 'call': {}}],
+                       [{'type': 'invented-future-row', 'content': LOGIN, 'parent': LOGIN}]):
+            self.write(self.main, dict(extras[0], sessionId=SESSION), self.prompt('typed'),
+                       dict(extras[-1], sessionId=SESSION))
+            self.write(self.store / (OTHER + '.jsonl'), self.marker(), *extras,
+                       self.prompt('sdk', sessionId=OTHER), *extras)
+            output = self.check()
+            self.assertIn('Session 1  you', output)
+            self.assertIn('Session 2  started from Session 1', output)
+
+    # Why: #1760
+    def test_broken_records_clear_starter(self):
+        child = self.store / (OTHER + '.jsonl')
+        for bad in ({}, {'type': None}, {'type': []}, {'type': ' '}, {'type': 'user'},
+                    {'type': 'assistant'}, self.marker(v=2), self.marker(sessions=[])):
+            self.write(child, bad, self.prompt('sdk', sessionId=OTHER))
+            self.assertIn('Session 1  starter not recorded', self.check(2))
+        self.write(child, self.marker(), self.prompt('sdk', sessionId=OTHER))
+        with child.open('a') as stream:
+            stream.write('{')
+        self.assertIn('Session 1  starter not recorded', self.check(2))
