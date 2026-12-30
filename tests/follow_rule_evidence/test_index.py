@@ -60,6 +60,7 @@ NOTES = {
         ('/openai/codex/issues/61669', ''),
         ('/openai/codex/issues/61669', 'issuecomment-7776971549')]},
     'unsandboxed_reads': {'rules': [], 'incidents': ['deletion-bbde1a'], 'external': [
+        ('/anthropics/claude-code/issues/121387', ''),
         ('/anthropics/claude-code/issues/121189', ''),
         ('/anthropics/claude-code/issues/121189', 'issuecomment-8180074443')], 'related_incidents': {
         'I7': '../incidents.md#i7-production-volumes-deleted-with-a-found-token'}},
@@ -200,6 +201,7 @@ class RuleIndexTests(ConfigCase):
                 self.assertTrue(any(link.startswith(('../harnesses/codex.md', '../harnesses/claude-code.md'))
                                     for link in links))
                 guides = {
+                    'configured_program': ['https://news.ycombinator.com/item?id=51101999'],
                     'auto_mode_pushes': BRANCH_GUIDES,
                     'unenforced_edit_instruction': ['https://news.ycombinator.com/item?id=51059150'],
                 }.get(rule.id, [])
