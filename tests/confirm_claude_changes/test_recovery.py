@@ -1,0 +1,117 @@
+import errno
+import json
+import os
+import sys
+from unittest import skipUnless
+from unittest.mock import patch
+
+from tests.fix_support import FixCase
+
+
+@skipUnless(sys.platform in ("linux", "darwin"), "atomic exchange")
+class Recovery(FixCase):
+    # Why: #1839
+    def test_private_original_or_absence_is_read_back_before_install(self):
+        original = self.settings.read_bytes()
+        os_open = os.open
+        reads = []
+        def track(path, flags, *args, **kwargs):
+            if str(path) in ("original", "absent") and not flags & os.O_CREAT:
+                reads.append((str(path), self.settings.read_bytes() if self.settings.exists() else None))
+            return os_open(path, flags, *args, **kwargs)
+        with patch("os.open", track):
+            for before in (original, None):
+                if before is None:
+                    self.settings.unlink()
+                    self.write(self.shared, "Bash(rm *)")
+                previous = self.backups()
+                code, text = self.command("yes\n")
+                self.assertIn("Saved", text)
+                self.assertIn(code, (0, 2))
+                folder, = set(self.backups()) - set(previous)
+                label = "original" if before else "absent"
+                self.assertIn((label, before), reads)
+                self.assertEqual((folder / label).read_bytes(), before or b"")
+                self.assertEqual(folder.stat().st_mode & 0o777, 0o700)
+                self.assertEqual((folder / label).stat().st_mode & 0o777, 0o600)
+                self.assertIn(folder.name, text)
+        self.assertEqual((previous[0] / "original").read_bytes(), original)
+
+    # Why: #1839
+    def test_failed_backup_readback_and_full_disk_stop_before_install(self):
+        original = self.settings.read_bytes()
+        os_open = os.open
+        for fail in ("original", "replacement"):
+            attempts = []
+            def fault(path, flags, *args, **kwargs):
+                if str(path) == fail and not flags & os.O_CREAT:
+                    attempts.append(path)
+                    raise OSError(errno.ENOSPC, "full")
+                return os_open(path, flags, *args, **kwargs)
+            with patch("os.open", fault):
+                code, text = self.command("yes\n")
+            self.assertTrue(attempts)
+            self.assertEqual(code, 1)
+            self.assertIn("Stopped", text)
+            self.assertNotIn("Saved", text)
+            self.assertEqual(self.settings.read_bytes(), original)
+
+    # Why: #1839
+    def test_undo_keeps_later_edits_and_unrelated_number_spelling(self):
+        before = b'{"number":1.23456789123456789123,"permissions":{"ask":["Read"],"allow":["Bash(rm -rf *)"]}}'
+        self.settings.write_bytes(before)
+        self.assertIn("Saved", self.command("yes\n")[1])
+        edited = self.settings.read_bytes().replace(b'"Read"', b'"Write", "Read"').replace(b'{', b'{"later":true,', 1)
+        self.settings.write_bytes(edited)
+        code, text = self.command("yes\n", undo=True)
+        self.assertEqual(code, 0, text)
+        self.assertIn("Removed", text)
+        self.assertIn(b"1.23456789123456789123", self.settings.read_bytes())
+        self.assertEqual(json.loads(self.settings.read_bytes()), {**json.loads(before), "later": True,
+                         "permissions": {"ask": ["Write", "Read"], "allow": ["Bash(rm -rf *)"]}})
+        self.assertEqual((self.backups()[0] / "original").read_bytes(), before)
+        self.settings.write_bytes(edited)
+        self.command("yes\n", undo=True)
+        self.assertEqual(self.settings.read_bytes(), edited)
+
+    # Why: #1839
+    def test_missing_and_duplicate_additions_are_left_alone(self):
+        self.write(self.settings, "Bash(python3 *)", "Bash(rm *)", "Bash(git push *)")
+        self.assertIn("Saved", self.command(*["yes\n"] * 3)[1])
+        self.write(self.settings, "Bash(rm *)", ask=["Bash(rm *)", "Bash(rm *)", "Read", "Bash(git push *)"])
+        _, text = self.command("yes\n", undo=True)
+        self.assertIn("missing", text)
+        self.assertIn("ambiguous", text)
+        self.assertEqual(json.loads(self.settings.read_bytes())["permissions"]["ask"], ["Bash(rm *)", "Bash(rm *)", "Read"])
+
+    # Why: #1839
+    def test_both_paths_reject_unsafe_files_and_changes_during_confirmation(self):
+        self.assertIn("Saved", self.command("yes\n")[1])
+        good = self.settings.read_bytes()
+        self.write(self.shared, "Bash(rm *)")
+        for undo in (False, True):
+            for bad in (b'{"nested":{"a":1,"a":2}}', b'{', b'{"permissions":{"ask":{}}}', b'{"x":NaN}', b'[]', b'\xff'):
+                self.settings.write_bytes(bad)
+                self.assertEqual(self.command("yes\n", undo=undo)[0], 1)
+                self.assertEqual(self.settings.read_bytes(), bad)
+            for kind in ("symlink", "hardlink", "unreadable"):
+                self.settings.unlink()
+                other = self.root / "other"
+                other.write_bytes(good)
+                if kind == "symlink":
+                    self.settings.symlink_to(other)
+                elif kind == "hardlink":
+                    os.link(other, self.settings)
+                else:
+                    self.settings.write_bytes(good)
+                    self.settings.chmod(0)
+                self.assertEqual(self.command("yes\n", undo=undo)[0], 1)
+                self.assertEqual(other.read_bytes(), good)
+                if kind == "unreadable":
+                    self.settings.chmod(0o600)
+                self.assertEqual(self.settings.read_bytes(), good)
+            def edit():
+                self.settings.write_bytes(b'{"later":1}')
+                return "yes\n"
+            self.assertEqual(self.command(edit, undo=undo)[0], 1)
+            self.assertEqual(self.settings.read_bytes(), b'{"later":1}')
