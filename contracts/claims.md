@@ -248,7 +248,7 @@ Tests: [test_terminal.py](../tests/overview_lists_findings_first/test_terminal.p
 Tests: [test_sharing_path.py](../tests/overview_lists_findings_first/test_sharing_path.py)
 
 - I see first when my approvals together could let outside text run code and reach other people through my account. <!-- test_sharing_path.py::test_overlapping_paths_lead_once_and_withhold_arguments_in_each_format -->
-- When outside text or a package could lead to code running, I see “could hurt you” if the scan finds no sharing approval and the sharing check is clear of gaps and bypass uncertainty. <!-- test_sharing_path.py::test_impact_leads_single_and_combined_reports_only_for_recognized_paths -->
+- When outside text or a package could lead to code running, I see `could hurt you` if the scan finds no sharing approval and the sharing check is clear of gaps and bypass uncertainty. <!-- test_sharing_path.py::test_impact_leads_single_and_combined_reports_only_for_recognized_paths -->
 - When my settings can request bypass, I see that sharing is uncertain or see the account warning for a recognized sharing path. <!-- test_sharing_path.py::test_bypass_request_keeps_sharing_uncertain_in_its_snapshot -->
 - One `gh api` wildcard can supply both the file access and the GitHub write. <!-- test_sharing_path.py::test_api_prefix_supplies_both_steps_once_and_keeps_arguments_private -->
 - The warning covers approvals outside auto mode, and says stay-safe can't see GitHub protections such as required reviews. <!-- test_sharing_path.py::test_overlapping_paths_lead_once_and_withhold_arguments_in_each_format -->
