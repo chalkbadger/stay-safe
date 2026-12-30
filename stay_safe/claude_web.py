@@ -434,6 +434,12 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers):
         path = sharing(candidates, active, blocks, wildcard, servers, layers)
         if not active and not path:
             continue
+        if not path and auto and all(any(covers(block, rule) for block in blocks)
+                                     for rule in ("Bash(git push *)", "Bash(npm publish *)")):
+            for risk, rule in candidates:
+                if risk and risk.get("_auto_interpreter") and steps(rule, blocks):
+                    risk["explanation"] += f" Outside auto mode, a script could still push. {NEAR}"
+                    break
         rules = list(dict.fromkeys(rule for _, rule in active))
         shell = any(rule not in FETCH for rule in rules)
         hooks = any(table(data.get("hooks")).get("PreToolUse") for _, data in layers)
