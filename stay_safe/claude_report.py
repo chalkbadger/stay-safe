@@ -3,6 +3,7 @@ import re
 import sys
 from pathlib import Path, PureWindowsPath
 
+from . import claude_env
 from .save import quote_path
 from . import chalkbadger_data, claude, claude_launcher, claude_skills, claude_startup, mcp_advisories, mcp_read_only, mcp_read_only_warnings
 from .claude import (
@@ -380,6 +381,25 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     release = claude_launcher.release_key(version) if version else None
     if discovered:
         claude.file_grants(permission_readers.values(), release)
+    documents, resolution = [], None
+    managed_bypass_path = None
+    managed_approval_path = None
+    managed_process_commands = set()
+    opened = {}
+    windows_paths = claude.windows_managed_paths() if discovered and not cloud else None
+    windows_policy = windows_paths is not None
+    folder = claude.MANAGED_SETTINGS_DIRS.get(sys.platform)
+    if discovered and not cloud and (windows_policy or folder is not None):
+        if windows_policy:
+            folder, legacy_path = windows_paths
+            documents = claude.read_windows_managed_documents(folder)
+        else:
+            documents = claude.read_managed_documents(folder, claude.MANAGED_PROFILE_PATHS.get(sys.platform), opened=opened)
+        managed_sources(inputs, documents, windows_policy, opened)
+        resolution = claude.resolve_managed_policy(documents, windows=windows_policy)
+    env_check = None
+    if discovered and not cloud:
+        env_check = claude_env.check(permission_readers, source_scopes, resolution)
     usage_sources = {entry["source"] for entry in entries
                      if entry["name"] == "permissions.defaultMode" and entry["observations"] == ["auto"]}
     push_denies = {source: reader.push_denies for source, reader in permission_readers.items()}
@@ -464,24 +484,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         return [OTHER_INSTRUCTIONS.format(series(names, " and "), kinds, "it asks" if len(names) == 1 else "they ask")] if names else []
 
     first_unread = next((g for g in gaps if INSTRUCTION_GAP.match(g)), None)
-    documents, resolution = [], None
-    managed_bypass_path = None
-    managed_approval_path = None
-    managed_process_commands = set()
-    opened = {}
-    windows_paths = claude.windows_managed_paths() if discovered and not cloud else None
-    windows_policy = windows_paths is not None
-    folder = claude.MANAGED_SETTINGS_DIRS.get(sys.platform)
-    if discovered and not cloud and (windows_policy or folder is not None):
-        if windows_policy:
-            folder, legacy_path = windows_paths
-            documents = claude.read_windows_managed_documents(folder)
-        else:
-            documents = claude.read_managed_documents(folder, claude.MANAGED_PROFILE_PATHS.get(sys.platform), opened=opened)
-        managed_sources(inputs, documents, windows_policy, opened)
-        resolution = claude.resolve_managed_policy(documents, windows=windows_policy)
+    if resolution is not None:
         managed_readers, managed_approval_path = managed_settings_readers(
-            resolution, permission_readers, source_scopes, hosted or cloud)
+            resolution, permission_readers, source_scopes, hosted or cloud, env_check.managed_checked)
         for path, reader in reversed(managed_readers.items()):
             permission_readers[reader.source] = reader
             managed_process_commands.update(reader.covered_commands)
@@ -575,7 +580,16 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         risks += layered_instruction_risks(recognized_files, by_id, competing_rules,
                                            instruction_sandbox(discovered_files, by_id, gaps, sources_read), unread)
     if not any(risk["rule"] == INSTRUCTED_ENV_READS.id for risk in risks):
-        risks += read_tool_risks(discovered_files, sources_read, by_id, gaps, permission_readers, source_scopes, resolution)
+        env_risks = list(read_tool_risks(discovered_files, sources_read, by_id, gaps, permission_readers,
+                                         source_scopes, resolution, env_check))
+        if env_risks and env_check and env_check.count:
+            entry = {"id": "project:env", "source": "project", "name": ".env", "kind": "project files",
+                     "observations": [str(env_check.count)], "facts": {}}
+            entries.append(entry)
+            by_id[entry["id"]] = entry
+        risks += env_risks
+    if env_check and env_check.partial and not any(risk["rule"] == "read_tool_env" for risk in risks):
+        gaps.append(env_check.partial)
     sandbox_edit_source = sandbox_on_source = None
     if discovered_files:
         enabled, source = sandbox_setting("enabled", discovered_files, by_id, gaps)
@@ -1640,7 +1654,9 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
         observation = risk["rule"] in ("startup_connection", CLAUDE_STARTUP.id, KUBERNETES_MCP.id, MCP_READ_ONLY_WARNING.id, PROJECT_MEMORY.id,
                                        MANAGED_SETTINGS_MODE.id, *WINDOWS_MANAGED_RULES)
         kind = "instruction file" if source.startswith(INSTRUCTION_SOURCE.format('')) else "setting"
-        if risk["rule"] == FORKED_SKILL_HOOKS.id:
+        if risk["entry"] == "project:env":
+            kind = "file count"
+        elif risk["rule"] == FORKED_SKILL_HOOKS.id:
             kind = "skill frontmatter"
         elif risk["rule"] == CLAUDE_STARTUP.id:
             kind = "permission mode" if risk["entry"] == claude_startup.LIVE_BYPASS else "start-up option"
@@ -1846,6 +1862,8 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
     groups = {}
     mcp_scope = sandbox_mcp_scope(report["catalog"])
     for entry in report["catalog"]:
+        if entry["id"] == "project:env":
+            continue
         if entry["name"] in ("agent launch", "shell call") or entry["source"] == LOCAL_SETUP:
             continue
         if entry["source"] == "environment" and entry["name"] == claude.MEMORY_DISABLE_ENV:

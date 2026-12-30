@@ -18,6 +18,8 @@ opened, started = [], []
 
 def guard(event, args):
     if event == "open" and isinstance(args[0], (str, bytes)):
+        if os.fsdecode(args[0]) == ".claude":
+            assert args[2] & ~getattr(os, "O_CLOEXEC", 0) == os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
         opened.append(os.fsdecode(args[0]))
     elif event in PROCESSES or event.startswith("socket."):
         started.append(event)
@@ -94,7 +96,8 @@ class PluginReadTests(ConfigCase):
             "home/.claude/plugins/installed_plugins.json",
         })
         missing_system_folder = {"darwin": {"Library"}, "linux": {"etc"}}.get(sys.platform, set())
-        self.assertEqual(beside, missing_system_folder | {
+        project_folders = {".claude"} if os.name != "nt" else set()
+        self.assertEqual(beside, missing_system_folder | project_folders | {
             "cache", "market", "decoy", "linked", "1.0.0", "hooks", "hooks.json",
             ".claude-plugin", "plugin.json", ".mcp.json", "monitors", "monitors.json", "bin", "run.sh",
         })

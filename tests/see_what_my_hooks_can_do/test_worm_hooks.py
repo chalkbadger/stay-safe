@@ -57,12 +57,19 @@ from unittest.mock import patch
 import stay_safe.claude as claude
 from stay_safe.cli import main
 
-record = {"opened": [], "forbidden": [], "status": None}
+record = {"opened": [], "forbidden": [], "status": None, "github_directories": []}
 FORBIDDEN = %r
 
 def guard(event, args):
     if event in ("open", "os.listdir", "os.scandir") and args and isinstance(args[0], (str, bytes)):
-        record["opened"].append(args[0] if isinstance(args[0], str) else args[0].decode("utf-8", "replace"))
+        path = os.fsdecode(args[0])
+        if (event == "open" and path == ".github" and os.name != "nt"
+                and args[2] & ~getattr(os, "O_CLOEXEC", 0) == os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW):
+            record["github_directories"].append(path)
+        elif os.name == "nt" and event == "os.scandir" and os.path.basename(path) == ".github":
+            record["github_directories"].append(".github")
+        else:
+            record["opened"].append(path)
     if event in FORBIDDEN:
         record["forbidden"].append(event)
         raise RuntimeError(event)
@@ -339,6 +346,7 @@ class WormHookTests(ConfigCase):
         report, record = self.report(home, folder)
         risk = self.worm_risk(report)
         self.assertTrue(risk["explanation"].startswith(I69_MATCH + " " + RUNS), risk["explanation"])
+        self.assertEqual(record["github_directories"], [".github"])
         self.assertFalse([path for path in record["opened"] if ".github" in path or "setup" in path], record["opened"])
         shown, _ = self.scan(home, folder)
         self.assertIn(KEEP_OFF.format(".github/setup.js"), shown.stdout)
