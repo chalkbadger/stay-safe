@@ -35,11 +35,12 @@ from .claude_report_sandbox import (
 AUTO_CONDITION = f"In auto mode, {AUTO_BASH_APPROVAL}."
 
 
-def process_risks(entry, sources, competing_rules, managed_only=False):
-    covered = set()
-    for source in sources:
-        if source in competing_rules and (not managed_only or competing_rules[source][0] == "managed"):
-            covered.update(competing_rules[source][2])
+def process_risks(entry, sources, competing_rules, managed_only=False, managed_commands=()):
+    covered = set(managed_commands)
+    if not managed_only:
+        for source in sources:
+            if source in competing_rules:
+                covered.update(competing_rules[source][2])
     edits = [f"Bash({name} *)" for name in PROCESS_COMMANDS if name not in covered]
     if not edits:
         return []
@@ -892,7 +893,7 @@ def startup_default(release, project):
 
 
 def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, project_unread, competing_rules,
-                    mode_omissions, user_settings_location, release, feature_pushes):
+                    mode_omissions, user_settings_location, release, feature_pushes, managed_process_commands):
     user = next((source for source in discovered_files or () if scopes.get(source) == "user"), None)
     fresh = entries.get(f"{user}:settings", {}).get("observations") == ["absent"]
     if discovered_files and (project_unread or any(gap in LOCAL_GAPS for gap in gaps) or any(
@@ -962,7 +963,8 @@ def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, proje
                 risk["_managed_advice"] = True
             risks.append(risk)
             if mode != "bypassPermissions":
-                processes = process_risks(entry["id"], sources, competing_rules, feature_pushes.managed_only)
+                processes = process_risks(entry["id"], sources, competing_rules, feature_pushes.managed_only,
+                                          managed_process_commands)
                 for risk in processes:
                     risk["_settings_dependencies"] = read_dependencies
                 risks += processes

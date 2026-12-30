@@ -436,7 +436,7 @@ Tests: [tests/group_claude_report_changes/](../tests/group_claude_report_changes
 - With a relative configuration directory I get an absolute backup path that restores settings even with shell metacharacters in the path. `test_paste.py::test_relative_config_dir_backup_is_absolute_and_restores_literal_characters`
 - With the sandbox already on, I merge the auto-mode block and see the home .env block confirmed on rescan without another addition for that file. `test_paste.py::test_merge_auto_with_sandbox_already_on_and_rescan`
 - When my first selected snapshot cannot use another home .env deny, I still see the other snapshot's addition in its own advice. `test_paste.py::test_already_on_home_rule_stays_with_its_snapshot`
-- A managed ask for plain `kill` leaves the process denies in the advice. `test_paste.py::test_managed_kill_ask_leaves_only_the_process_denies`
+- With a covering user or managed `kill` ask, grouped edits and Markdown and JSON paste blocks keep the process denies and omit the redundant ask. `test_paste.py::test_managed_kill_ask_leaves_only_the_process_denies`
 - With the managed sandbox off, the grouped edits and paste block put `kill` under ask and `pkill` and `killall` under deny. `test_paste.py::test_managed_sandbox_off_keeps_process_ask_and_denies_separate`
 - After merging the auto-mode block I see no further block on rescan. `test_paste.py::test_merge_auto_and_rescan`
 - I see the user file's grouped asks together in the block. `test_paste.py::test_discovered_asks_and_costs`
@@ -786,6 +786,7 @@ Tests: [test_claude_risks.py](../tests/each_risk_shows_its_cause/test_claude_ris
 - Each linked allowance warning mentions ask rules in the same file, with the unchecked-match sentence in the details when a rule is unrecognized. <!-- test_claude_risks.py::test_competing_permission_rules_are_visible_on_each_affected_finding -->
 - A recognized ask rule keeps its note on the allowance's warning without the unchecked-match sentence, with exit status 0. <!-- test_claude_risks.py::test_a_recognized_ask_rule_keeps_its_note_without_an_unchecked_match -->
 - An MCP ask rule checked by an MCP allowance keeps the Bash allowance's note without the unchecked-match sentence or inspection gaps, with exit status 0. <!-- test_claude_risks.py::test_a_checked_mcp_ask_rule_keeps_the_bash_note_without_an_unchecked_match -->
+- Managed process rules leave my unrelated npm allowance warning free of competing-rule notes. <!-- test_claude_risks.py::test_unrelated_managed_process_rules_do_not_qualify_an_npm_allowance -->
 - Without `--config`, an allowance's warning names the other file holding a competing rule. <!-- test_claude_risks.py::test_discovered_allowance_names_competing_rules_in_the_other_file -->
 - A recognized project deny rule keeps its note on the user allowance's warning without the unchecked-match sentence. <!-- test_claude_risks.py::test_discovered_allowance_names_a_recognized_project_deny_without_an_unchecked_match -->
 - An unsupported project deny rule keeps the unchecked-match sentence on the user allowance's warning and appears under Not checked. <!-- test_claude_risks.py::test_discovered_allowance_marks_an_unsupported_project_deny_as_unchecked -->
@@ -1753,7 +1754,8 @@ Tests: [tests/see_what_claude_code_does_without_asking/](../tests/see_what_claud
 ### Accept Edits
 Tests: [test_accept_edits.py](../tests/see_what_claude_code_does_without_asking/test_accept_edits.py)
 
-- For configured Accept Edits I see how to review edits after a reply or CLI plan in Markdown, terminal, JSON and SARIF. <!-- test_accept_edits.py::test_only_accept_edits_warns_about_edits_after_a_reply_and_names_manual_review -->
+- For locally configured Accept Edits I see how to review edits after a reply or CLI plan in Markdown, terminal, JSON and SARIF. <!-- test_accept_edits.py::test_only_accept_edits_warns_about_edits_after_a_reply_and_names_manual_review -->
+- Cloud scans keep the configured Accept Edits mode without the desktop Manual recommendation. <!-- test_accept_edits.py::test_cloud_keeps_configured_accept_edits_without_the_desktop_fix -->
 - The project finding names the VS Code limit. <!-- test_accept_edits.py::test_project_accept_edits_is_qualified_for_vs_code -->
 - For managed Accept Edits the advice points to the administrator. <!-- test_accept_edits.py::test_managed_accept_edits_points_to_the_administrator -->
 

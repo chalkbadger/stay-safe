@@ -765,7 +765,6 @@ def managed_settings_readers(resolution, readers_by_source, scopes, hosted):
                         if isinstance(rule, str) and (match := claude.RULE.fullmatch(rule)) and match[1] == "Bash":
                             commands = claude.covered_commands(match[2], (*claude.PROCESS_COMMANDS, "kill"))
                             if commands:
-                                reader.competing_kinds.append(key)
                                 reader.covered_commands.update(commands)
                                 if key == "ask":
                                     reader.bash_asks.update(commands)

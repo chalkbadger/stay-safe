@@ -461,6 +461,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     documents, resolution = [], None
     managed_bypass_path = None
     managed_approval_path = None
+    managed_process_commands = set()
     opened = {}
     windows_paths = claude.windows_managed_paths() if discovered and not cloud else None
     windows_policy = windows_paths is not None
@@ -477,7 +478,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             resolution, permission_readers, source_scopes, hosted or cloud)
         for path, reader in reversed(managed_readers.items()):
             permission_readers[reader.source] = reader
-            reader.record_competing_rules(competing_rules)
+            managed_process_commands.update(reader.covered_commands)
             entries.extend(reader.entries)
             gaps.extend(sorted(reader.gaps))
             sources_read.append(reader.source)
@@ -628,7 +629,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     feature_pushes = FeaturePushes(push_denies, resolution and resolution.lock_source(claude.MANAGED_PERMISSION_RULES))
     mode_risks, discovered_auto, auto_sources, auto_surface, startup = auto_mode_risks(
         by_id, gaps, discovered_files, sources_read, source_scopes, project_unread, competing_rules,
-        mode_omissions, user_settings_location, release, feature_pushes)
+        mode_omissions, user_settings_location, release, feature_pushes, managed_process_commands)
     if scoped_bypass:
         for risk in mode_risks:
             if risk["entry"] == user_mode["id"] and risk["rule"] in (READS, GLOBAL_INSTRUCTIONS.id):
@@ -636,11 +637,11 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                 risk["_export_notes"] = (BYPASS_ELSEWHERE, *risk["_export_notes"][1:])
     risks += mode_risks
     for entry in entries:
-        if entry["name"] != "permissions.defaultMode" or entry["observations"] != ["acceptEdits"]:
+        if cloud or hosted or entry["name"] != "permissions.defaultMode" or entry["observations"] != ["acceptEdits"]:
             continue
         mode_scope = source_scopes.get(entry["source"])
         explanation = ACCEPT_EDITS.explanation
-        if mode_scope in ("project", None) and not cloud:
+        if mode_scope in ("project", None):
             explanation += " VS Code ignores project and local mode settings."
         advice = ACCEPT_EDITS.advice
         if mode_scope == "managed":
