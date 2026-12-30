@@ -76,7 +76,7 @@ from .claude_report_configuration import (
     MCP_HIGHER_PARENTS_UNCHECKED, MCP_PARENT_GAP, MCP_PARENT_UNCHECKED, MCP_PARENTS_UNKNOWN,
     memory_destination, named_gap, NO_SETTINGS_READ, NOT_CHECKED, parent_note, PEER_DELIVERY,
     PEER_HOLD_ADVICE, PROJECT_BYPASS, PROJECT_BYPASS_VERSION, project_memory_finding, PROJECT_SETTINGS_NOTE, resolved_memory_path, sandbox_mcp_scope,
-    SCOPE, setup_line, startup_connection, UNLOADED_SETTINGS_NOTE, windows_managed_policy_risks,
+    account_scope, CONNECTORS, CONNECTORS_AND_REMOTE, remote_control_choice, SCOPE, setup_line, startup_connection, UNLOADED_SETTINGS_NOTE, windows_managed_policy_risks,
     WINDOWS_MANAGED_POLICY_SCOPE, WINDOWS_MANAGED_RULES,
 )
 
@@ -271,7 +271,6 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     mcp_denies = set()
     blocked_commands = set()
     marketplaces = {}
-    remote_control_overrides = set()
     mode_omissions = {}
     monitor_permissions = {}
     project_guard_sources = []
@@ -283,12 +282,10 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     for index, path in enumerate(paths, 1):
         source = f"settings-{index}"
         file_scope = scopes[index - 1]
-        overrides = (remote_control_overrides
-                     if account_file is not None and file_scope in ("user", "project") else None)
         outcome = inputs.add((discovered_files or {}).get(source) or source)
         found, missing = read_file(path, source, discovered=discovered,
                                    scope=file_scope, competing_rules=competing_rules, cloud=cloud,
-                                   marketplaces=marketplaces, remote_control_overrides=overrides,
+                                   marketplaces=marketplaces,
                                    mode_omissions=mode_omissions, mcp_denies=mcp_denies,
                                    project_guard_sources=project_guard_sources, monitor_permissions=monitor_permissions,
                                    cloud_push_notes=cloud_push_notes, memory_sources=memory_sources,
@@ -365,8 +362,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     if account_file is not None:
         account_entries, missing, account_read, computer_use = read_global_config(
             *account_file, coverage=coverage,
-            plugin_servers=[entry for entry in entries if "from_plugin" in entry["facts"]],
-            remote_control_overridden=bool(remote_control_overrides))
+            plugin_servers=[entry for entry in entries if "from_plugin" in entry["facts"]])
         if account_read:
             inputs.add(account_file[1])
         elif missing:
@@ -533,6 +529,11 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     for folder, source, plugin in plugin_skill_roots:
         claude_skills.launch_skills(folder, ("skills",), f"{source}/", plugin, references, entries, gaps,
                                   condition=f"Requires {plugin} to be enabled", project=project, sources=inputs)
+    if discovered:
+        remote_known = remote_control_choice(entries, source_scopes)
+    else:
+        choices = {entry["source"] for entry in entries if entry["facts"].get("remote_choice")}
+        remote_known = bool(paths) and len(choices) == len(paths)
     references.scan(entries, gaps)
     claude.check_hook_scripts(entries)
     memory_environment = discovered and claude.MEMORY_DISABLE_ENV in os.environ
@@ -751,8 +752,10 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             risk["advice"] = (f"Review the recorded trust marks under `projects` in `{account_file[1]}`. "
                               f"If you don't recognize a broad mark, remove its `{TRUST_KEY}` flag.")
         elif risk["rule"] == "startup_connection":
+            location = (account_file[1] if entry["source"] == GLOBAL_CONFIG_SOURCE
+                        else entry.get("configured_in") or (discovered_files or {}).get(entry["source"], entry["source"]))
             risk["explanation"], risk["advice"] = startup_connection(
-                entry["name"], account_file[1], local_settings_gap)
+                entry["name"], location, local_settings_gap, source_scopes.get(entry["source"]))
             if entry["name"] != "claudeInChromeDefaultEnabled":
                 risk["incidents"] = []
         elif entry["kind"] == "monitor":
@@ -1081,7 +1084,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             if risk["rule"] == PEERS.id:
                 risk["_version_covered"] = True
     risks.extend(launcher_risks)
-    report_scope = [*(CLOUD_SCOPE if cloud else SCOPE if discovered else SCOPE[1:]), *startup_scope, *launcher_notes]
+    account_limit = CONNECTORS if remote_known else CONNECTORS_AND_REMOTE
+    report_scope = [*(CLOUD_SCOPE if cloud else SCOPE if discovered else SCOPE[1:]), *startup_scope, *launcher_notes, account_limit]
     report_scope.append("The auto memory check reports the settings it reads and includes the scanner's environment "
                         "switch during discovery. Memory files, managed memory settings and Claude Code's `--settings` "
                         "are outside that check.")
@@ -1842,13 +1846,14 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
     startup_scope = report.get("_startup_scope", ())
     mode_limit = " This report cannot see mode changes after startup." if claude_startup.LIMIT[1] in startup_scope else ""
     lines += [
-        "- Command-line flags (such as `--settings`, `--permission-mode`, `--allowedTools` "
+        "- Flags (`--settings`, `--permission-mode`, `--allowedTools` "
         f"and `--mcp-config`), unchecked managed settings and other files can override your config.{mode_limit}",
-        "- Whether connections work or what Claude Code allows at runtime. "
-        "Stay-safe reads your settings from files and doesn't start Claude Code. Watch what Claude Code asks before it acts.",
-        "- Private values such as commands, addresses and tokens are left out, but names like `github` are shown as written. "
+        "- Live connections and permissions. Stay-safe reads files without starting Claude Code. Watch what Claude Code asks before it acts.",
+        "- We hide commands, addresses and tokens but show names like `github` as written. "
         "Plugin, marketplace, MCP server and package names can identify a project or a person, so check them before sharing.",
     ]
+    if account := account_scope(report):
+        lines.append(f"- {account}")
     if first_launch and launch_context != "":
         lines.append(f"- {launch_context or launch_access_markdown([report])}")
     if cloud:
