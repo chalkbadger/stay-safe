@@ -78,6 +78,7 @@ class CodexGapGuidanceTests(unittest.TestCase):
             codex.Reader("config-1").mcp({"mcp_servers": mcp})
             project = codex.Reader("config-1")
             project.project_only_config = True
+            project.read({"notify": ["example"]})
             project.mcp({"mcp_servers": {"demo": mcp["missing_helper"]}})
             codex.Reader("config-1", check_header_credentials=True).mcp({"mcp_servers": {"headers": mcp["headers"]}})
             matcher = ("url", {"match": "regex", "expression": "sample.*"})
