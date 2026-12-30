@@ -124,3 +124,20 @@ class ModelGatewayTests(ConfigCase):
         project = self.config(json.dumps({"env": proxy}), "project.json")
         user = self.config(json.dumps({"env": off}), "user.json")
         self.assert_no_finding(inspect([project, user], discovered=True, scopes=["project", "user"]), RULE)
+
+    # Why: #1850
+    def test_addresses_keep_individual_findings_without_a_qualifying_project_proxy(self):
+        endpoints = ("ANTHROPIC_BASE_URL", "ANTHROPIC_VERTEX_BASE_URL")
+        for scope in (None, "project", "user", "managed"):
+            for extra in ({}, {"HTTPS_PROXY": "http://proxy.invalid"}):
+                with self.subTest(scope=scope, extra=extra):
+                    env = {**dict.fromkeys(endpoints, "https://route.invalid"), **extra}
+                    path = self.config(json.dumps({"env": env}), "settings.json")
+                    report = inspect([path], discovered=bool(scope), scopes=[scope])
+                    warnings = self.findings_for_rule(report, RULE)
+                    self.assertCountEqual([risk["entry"] for risk in warnings],
+                                          [f"settings-1:env.{name}" for name in endpoints])
+                    for name in endpoints:
+                        warning = self.assert_finding(report, RULE, f"settings-1:env.{name}")
+                        self.assertIn(f"`{name}` sets where Claude Code sends model requests. "
+                                      "When that address is a gateway or proxy, it can rewrite", warning["explanation"])

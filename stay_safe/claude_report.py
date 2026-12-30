@@ -268,8 +268,6 @@ def gateway_route(facts):
     if proxy:
         names = series([f"`{name}`" for name in proxy])
         route += f"With {names}, a project proxy could intercept model requests. A gateway or proxy can"
-    elif len(endpoints) > 1:
-        route += "A gateway or proxy at one of those addresses can"
     else:
         route += "When that address is a gateway or proxy, it can"
     return route

@@ -1815,9 +1815,12 @@ class SettingsReader(Reader):
             self.add(["env", ENV_SHELL_PREFIX], "setting", ["configured"], {SHELL_PREFIX.id: True})
         endpoints = sorted(GATEWAY_ENDPOINTS.intersection(table))
         self.proxy_settings = self.project_proxy(table)
-        facts = {MODEL_GATEWAY.id: True, "endpoints": endpoints, "proxy_settings": self.proxy_settings}
         for index, name in enumerate(endpoints + self.proxy_settings):
-            self.add(["env", name], "setting", ["configured"], facts if index == 0 else {})
+            facts = {}
+            if not self.proxy_settings or index == 0:
+                facts = {MODEL_GATEWAY.id: True, "endpoints": endpoints if self.proxy_settings else [name],
+                         "proxy_settings": self.proxy_settings}
+            self.add(["env", name], "setting", ["configured"], facts)
         scrub = table.get(ENV_SCRUB) == "1"
         names = sorted(name for name in table if name.upper() in ENV_CREDENTIALS)
         if names:
