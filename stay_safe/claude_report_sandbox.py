@@ -632,8 +632,8 @@ def protection_notes(snapshots, readers, entries, gaps):
         notes.append("Sandboxed commands can change writable package scripts you later run outside the sandbox. "
                      "Protect them with `sandbox.filesystem.denyWrite` and isolate untrusted code.")
     if enabled or any(reader.has_deny for reader in readers.values()):
-        notes.append("The Desktop Code tab uses its own build. Verify enforcement there. It is unchecked here "
-                     "([reported gap on macOS, Claude Code 2.1.352](https://github.com/anthropics/claude-code/issues/118466)).")
+        notes.append("Desktop Code tab uses its own build. Check enforcement there "
+                     "(unchecked here, [reported gap in 2.1.352 on macOS](https://github.com/anthropics/claude-code/issues/118466)).")
     if any(reader.scoped_write for reader in readers.values()):
         notes.append("Use `Edit(path)` for file edits. `Write(path)` does not match them.")
     if any(reader.drive_path for reader in readers.values()):
