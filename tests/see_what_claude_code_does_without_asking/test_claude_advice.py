@@ -550,3 +550,28 @@ class ClaudeAdviceTests(ConfigCase):
                     self.assertIn("Earlier versions could use this file to select bypass.", project_block)
                 else:
                     self.assertEqual(run.stdout.count(version), 2)
+
+    # Why: #1487
+    def test_project_bypass_with_a_user_lock_depends_on_loading_user_settings(self):
+        home = agent_home(self.root, claude='{"permissions":{"disableBypassPermissionsMode":"disable"}}')
+        user = home / ".claude/settings.json"
+        project = self.root / "project"
+        shared = project / ".claude/settings.json"
+        shared.parent.mkdir(parents=True)
+        shared.write_text('{"permissions":{"defaultMode":"bypassPermissions"}}')
+        note = "Your bypass lock applies only when Claude Code loads your user settings."
+        for fmt in ("json", "markdown", "sarif"):
+            run = run_home(home, "--agent", "claude", "--format", fmt, cwd=project)
+            self.assertEqual(run.returncode, 0)
+            text = run.stdout
+            if fmt == "json":
+                risk, = json.loads(text)["risks"]
+                self.assertEqual(risk["rule"], BYPASS)
+                text = risk["explanation"]
+            self.assertEqual(text.count(note), 1)
+            self.assertIn("v2.1.257", text)
+            self.assertIn("lock and sandbox policy in managed settings", text)
+        snapshots = run_home(home, "--agent", "claude", "--config", str(user), "--config", str(shared), cwd=project)
+        self.assertNotIn(note, snapshots.stdout)
+        user.write_text("{}")
+        self.assertNotIn(note, run_home(home, "--agent", "claude", cwd=project).stdout)
