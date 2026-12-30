@@ -550,7 +550,7 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
                 anchor["_managed_path"] = True
                 advice = "Ask your administrator to narrow the managed approvals. " + advice
             elif not rules:
-                advice += " " + anchor.get("advice", "Remove the rule. Other rules may still match.")
+                advice += " " + anchor.get("advice", "Remove the rule. Other rules may match.")
             consumed.update(id(risk) for risk, _ in members[len(active):])
             for risk in risks:
                 if id(risk) in consumed and "_skill_warning" in risk:
