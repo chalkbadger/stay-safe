@@ -45,7 +45,7 @@ class WriteScope(ScopeCase):
 
     # Why: #993
     def test_broad_git_and_ssh_exclusions_explain_child_programs(self):
-        for pattern in ("git *", "git:*", "ssh *", "ssh:*"):
+        for pattern in ("git *", "git:*", "git*", "ssh *", "ssh:*", "ssh*"):
             data = {"sandbox": {"excludedCommands": [pattern, "private-marker *"]}}
             for report in (self.selected({"sandbox": {"enabled": True, **data["sandbox"]}}),
                            self.discovered(data, ON), self.discovered(ON, data), self.discovered(ON, managed=data)):
