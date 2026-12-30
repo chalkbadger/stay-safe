@@ -33,7 +33,7 @@ NOTES = {
         ('/openai/codex/discussions/70274', ''),
         ('/openai/codex/discussions/69161', '')], 'docs': [
         'https://assay.chalkbadger.com/assays/ASSAY-2026-0005/']},
-    'network_access': {'rules': ['unrestricted_filesystem'], 'incidents': ['I15', 'I21'], 'external': []},
+    'network_access': {'rules': ['unrestricted_filesystem', 'configured_program'], 'incidents': ['I15', 'I21'], 'external': []},
     'commands_without_prompts': {'rules': [], 'incidents': ['I2', 'I3'], 'external': [
         ('/chalkbadger/stay-safe/issues/141', ''),
         (CODEX + 'core/src/exec_policy.rs', 'L897-L925'),
@@ -72,9 +72,15 @@ NOTES = {
         ('/anthropics/claude-code/issues/116910', 'issuecomment-7753165561'),
         ('/anthropics/claude-code/issues/117912', ''),
         ('/anthropics/claude-code/issues/118155', ''),
-        ('/anthropics/claude-code/issues/118229', '')], 'related_incidents': {
+        ('/anthropics/claude-code/issues/118229', ''),
+        ('/anthropics/claude-code/issues/120973', ''),
+        ('/anthropics/claude-code/issues/120724', ''),
+        ('/anthropics/claude-code/issues/120687', '')], 'related_incidents': {
         'hook-279b84': '../incidents/hook-279b84.md',
         'I59': '../incidents.md#i59-agent-wrote-a-hook-guarded-file-through-bash'}, 'docs': [
+        'https://code.claude.com/docs/en/hooks#hook-locations',
+        'https://code.claude.com/docs/en/hooks#bash',
+        'https://code.claude.com/docs/en/sandboxing',
         'https://code.claude.com/docs/en/hooks.md#match-monitor-commands',
         'https://code.claude.com/docs/en/tools-reference.md#monitor-tool',
         'https://code.claude.com/docs/en/permissions.md']},
@@ -123,7 +129,7 @@ def incident_links():
 
 
 class RuleIndexTests(ConfigCase):
-    # Why: #144, #953, #1719, #1593
+    # Why: #144, #953, #1719, #1593, #1746, #1679
     def test_index_matches_rules_incidents_and_resolvable_links(self):
         index = ROOT / 'docs/rules.md'
         self.assertTrue(index.is_file(), 'The rule index is missing')
