@@ -61,14 +61,15 @@ def parent_id(item, session):
 
 
 def prompt_starter(item):
-    if (item['type'] != 'user' or item.get('version') not in ('2.1.357', '2.1.358')
-            or 'parentUuid' not in item or item['parentUuid'] is not None):
+    if item['type'] != 'user' or 'parentUuid' not in item or item['parentUuid'] is not None:
         return UNKNOWN
     fields = item.get('promptSource'), item.get('turnOrigin'), item.get('entrypoint')
     if fields == ('sdk', 'sdk', 'sdk-cli'):
         return 'a program (claude -p or the SDK)'
-    if fields == ('typed', 'human', 'cli') and item['version'] == '2.1.358':
+    if fields == ('typed', 'human', 'cli'):
         return 'you'
+    if fields == ('sdk', 'human', 'claude-desktop'):
+        return 'you, in the desktop app'
     return UNKNOWN
 
 
@@ -92,8 +93,10 @@ class History:
         self.project = project
         self.start = start
         self.end = end
-        self.rows = []
-        self.gap = False
+        self.sessions = {}
+        self.helpers = {}
+        self.helper_days = {}
+        self.gaps = {}
         self.seen = False
         self.parents = {}
 
@@ -106,14 +109,17 @@ class History:
             with reader(folder, name) as stream:
                 while raw := stream.readline(LIMIT + 1):
                     if len(raw) > LIMIT:
-                        self.gap = damaged = True
+                        increment(self.gaps, 'transcripts stopped at oversized lines')
+                        damaged = True
                         break
+                    gap = 'invalid record lines'
                     try:
                         item = decode(raw)
                         kind = item.get('type')
                         if not isinstance(kind, str) or not kind.strip():
                             raise ValueError
                         if kind == 'derived-from':
+                            gap = 'invalid parent markers'
                             if agent or parent or found:
                                 raise ValueError
                             parent = parent_id(item, session)
@@ -134,23 +140,26 @@ class History:
                         if not found:
                             starter = prompt_starter(item)
                     except (ValueError, RecursionError):
-                        self.gap = damaged = True
+                        increment(self.gaps, gap)
+                        damaged = True
                         continue
                     found = self.seen = True
                     if self.start <= day <= self.end and (first is None or day < first):
                         first = day
         except (OSError, ValueError):
-            self.gap = damaged = True
-        if not found:
-            self.gap = damaged = True
-        if first:
-            if agent:
-                starter = self.starter(folder, agent, workflow)
-            elif damaged:
+            increment(self.gaps, 'unsafe or unreadable transcripts')
+            damaged = True
+        if not found and not damaged:
+            increment(self.gaps, 'transcripts without activity records')
+        if first and agent:
+            increment(self.helpers.setdefault(session, {}), self.starter(folder, agent, workflow))
+            self.helper_days[session] = min(first, self.helper_days.get(session, first))
+        elif first:
+            if damaged:
                 starter = UNKNOWN
             elif parent:
                 self.parents[session] = parent
-            self.rows.append((session, agent or '', first, starter))
+            self.sessions[session] = first, starter
 
     def starter(self, folder, agent, workflow):
         try:
@@ -169,14 +178,16 @@ class History:
         except FileNotFoundError:
             pass
         except (OSError, ValueError, RecursionError):
-            self.gap = True
+            increment(self.gaps, 'invalid helper metadata files')
             return UNKNOWN
         return 'a script' if workflow else UNKNOWN
 
     def inspect_folder(self, folder, level='project', session=None):
         names = set(os.listdir(folder))
-        if not names or (level == 'session' and 'subagents' not in names):
-            self.gap = True
+        if not names:
+            increment(self.gaps, 'empty folders')
+        elif level == 'session' and 'subagents' not in names:
+            increment(self.gaps, 'session folders without subagents')
         for name in sorted(names):
             try:
                 if level == 'project':
@@ -188,7 +199,7 @@ class History:
                     if not SESSION.fullmatch(name):
                         raise ValueError
                     if name + '.jsonl' not in names:
-                        self.gap = True
+                        increment(self.gaps, 'missing main transcripts')
                     child, owner = 'session', name
                 elif level == 'session' and name == 'subagents':
                     child, owner = 'helpers', session
@@ -210,47 +221,99 @@ class History:
                     self.inspect_folder(sub, child, owner)
                 finally:
                     close_folder(sub)
-            except (OSError, ValueError):
-                self.gap = True
+            except ValueError:
+                increment(self.gaps, 'unsupported directory entries')
+            except OSError:
+                increment(self.gaps, 'inaccessible folders')
 
-    def report(self):
-        print('Claude Code activity (first matching UTC day)')
-        sessions = {session: i for i, session in enumerate(sorted({row[0] for row in self.rows}), 1)}
-        selected = {session for session, agent, _, _ in self.rows if not agent}
+    def check_cycles(self):
         checked = set()
         for child in list(self.parents):
             chain = {}
             while child in self.parents and child not in checked:
                 if child in chain:
-                    self.gap = True
+                    increment(self.gaps, 'parent cycles')
                     for key in list(chain)[chain[child]:]:
                         self.parents[key] = None
                     break
                 chain[child] = len(chain)
                 child = self.parents[child]
             checked.update(chain)
-        helpers = {}
-        for session, agent, day, starter in sorted(self.rows):
-            number = sessions[session]
-            label = f'Session {number}'
-            if agent:
-                helpers[number] = helpers.get(number, 0) + 1
-                label += f' / helper {helpers[number]}'
-            elif session in self.parents:
-                parent = self.parents[session]
-                if parent is None:
-                    starter = UNKNOWN
-                elif parent in selected:
-                    starter = f'started from Session {sessions[parent]}'
-                else:
-                    starter = 'parent is outside the selection'
-            print(f'{day}  {label}  {starter}')
-        if not self.rows:
+
+    def report(self):
+        self.check_cycles()
+        days = dict(self.helper_days)
+        days.update({key: day for key, (day, _) in self.sessions.items()})
+        ordered = sorted(days, key=lambda key: (days[key], key))
+        mains = [key for key in ordered if key in self.sessions]
+        numbers = {key: i for i, key in enumerate(mains, 1)}
+        starters = {}
+        lines = []
+        total = 0
+        for key in ordered:
+            if key in self.sessions:
+                label = f'Session {numbers[key]}'
+                starter = self.sessions[key][1]
+                if key in self.parents:
+                    parent = self.parents[key]
+                    if parent is None:
+                        starter = UNKNOWN
+                    elif parent in numbers:
+                        starter = f'started from Session {numbers[parent]}'
+                    else:
+                        starter = 'parent is outside the selection'
+                category = 'from another session' if self.parents.get(key) else starter
+                increment(starters, category)
+                label += f'  {starter}'
+            else:
+                label = 'No matching main session'
+            groups = self.helpers.get(key, {})
+            count = sum(groups.values())
+            total += count
+            line = f'{days[key]}  {label}  {quantity(count, "helper")}'
+            if len(groups) == 1:
+                line += helper_origin(next(iter(groups)))
+            lines.append(line)
+            if len(groups) > 1:
+                for origin in ('another agent', 'a script', UNKNOWN):
+                    if origin not in groups:
+                        continue
+                    lines.append(f'  {quantity(groups[origin], "helper")}{helper_origin(origin)}')
+        summary = quantity(len(mains), 'session')
+        if starters:
+            labels = {'you': 'you', 'you, in the desktop app': 'you in the desktop app',
+                      'a program (claude -p or the SDK)': 'by program',
+                      'from another session': 'from another session', UNKNOWN: UNKNOWN}
+            parts = [f'{starters[key]} {label}' for key, label in labels.items() if key in starters]
+            summary += ' (' + ', '.join(parts) + ')'
+        print(f'Claude Code activity: {summary}, {quantity(total, "helper")}')
+        for line in lines:
+            print(line)
+        if not lines:
             print('No matching activity found in supported records.')
-        if self.gap or not self.seen:
-            print('Not checked: some local records are missing, unreadable or unsupported.')
+        if not self.seen and not self.gaps:
+            increment(self.gaps, 'projects without transcripts')
+        if self.gaps:
+            print('Not checked: ' + ', '.join(f'{kind} ({n})' for kind, n in sorted(self.gaps.items(), key=gap_order)))
         print('No record does not mean nothing ran. An agent running as you can change these records.')
-        return 2 if self.gap or not self.seen else 0
+        return 2 if self.gaps else 0
+
+
+def gap_order(item):
+    kind, _ = item
+    return kind != 'missing main transcripts', kind
+
+
+def increment(counts, key):
+    counts[key] = counts.get(key, 0) + 1
+
+
+def quantity(count, noun):
+    return f'{count} {noun}' if count == 1 else f'{count} {noun}s'
+
+
+def helper_origin(origin):
+    return ' with starter not recorded' if origin == UNKNOWN else f' from {origin}'
 
 
 def activity(args):
@@ -281,5 +344,5 @@ def activity(args):
         finally:
             close_folder(fd)
     except (ValueError, OSError, AttributeError):
-        history.gap = True
+        increment(history.gaps, 'unavailable project stores')
     return history.report()

@@ -171,7 +171,7 @@ Tests: [tests/read_claude_activity/](../tests/read_claude_activity/)
 ### Local sessions and their starters
 Tests: [test_activity.py](../tests/read_claude_activity/test_activity.py)
 
-- I see a main session and three helpers on their first matching UTC days when I select the project by relative or absolute path. <!-- test_activity.py::test_starters_and_scope -->
+- I see a dated main session with three helpers grouped by starter when I select the project by relative or absolute path. <!-- test_activity.py::test_starters_and_scope -->
 - I see another agent for a helper with the spawning tool ID. <!-- test_activity.py::test_starters_and_scope -->
 - I see a script for a workflow worker. <!-- test_activity.py::test_starters_and_scope -->
 - I see `starter not recorded` for a main session and a helper without launch metadata. <!-- test_activity.py::test_starters_and_scope -->
@@ -193,9 +193,15 @@ Tests: [test_activity.py](../tests/read_claude_activity/test_activity.py)
 - I still see the typed starter and recorded parent when extra event types appear. <!-- test_activity.py::test_other_row_types_preserve_starters -->
 - I see `Not checked` and an unknown starter for broken JSON or malformed activity records. <!-- test_activity.py::test_broken_records_clear_starter -->
 - I see `another agent` for a helper whose metadata gives a parent agent ID without a tool ID. <!-- test_activity.py::test_parent_agent_without_tool_id -->
-- I see `starter not recorded` for a typed prompt on 2.1.357. <!-- test_activity.py::test_typed_version_boundary -->
+- I see the recorded terminal, desktop or program starter on older prompts and prompts without a version. <!-- test_activity.py::test_older_prompt_labels -->
+- I see an unknown starter when a desktop label is missing or unrecognized. <!-- test_activity.py::test_older_prompt_labels -->
+- I see a first line summarizing sessions by starter and the helper total. <!-- test_activity.py::test_order_and_grouping -->
+- I see the correct parent number after sorting sessions by day. <!-- test_activity.py::test_order_and_grouping -->
+- I see two helpers started by another agent on the main session line. <!-- test_activity.py::test_order_and_grouping -->
+- I see separate counts for invalid lines, parent markers and unsupported directory entries. <!-- test_activity.py::test_gap_counts -->
+- I see `you` for a typed prompt on 2.1.357. <!-- test_activity.py::test_typed_version_boundary -->
 - I see `a program (claude -p or the SDK)` for the SDK prompt on 2.1.357. <!-- test_activity.py::test_program_version_boundary -->
-- I see `starter not recorded` for the SDK prompt on 2.1.1. <!-- test_activity.py::test_program_version_boundary -->
+- I see `a program (claude -p or the SDK)` for the SDK prompt on 2.1.1. <!-- test_activity.py::test_program_version_boundary -->
 - I see `starter not recorded` when the typed or SDK prompt lacks `parentUuid`. <!-- test_activity.py::test_missing_parent_uuid -->
 - I see `Not checked` in place of the session when I add a hard link to its transcript. <!-- test_activity.py::test_hard_linked_transcript -->
 

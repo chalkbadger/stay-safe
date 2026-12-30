@@ -19,12 +19,31 @@ path such as `.` from that folder.
 python3 -m stay_safe activity . 2026-01-01 2026-01-07
 ```
 
-This separate command reads conversation files locally. It prints one row per
-matching transcript, dated by the first user or assistant entry in the window.
-Session and helper numbers group related rows within this report. A helper
-can appear even if its parent had no messages during those dates. Exit 2 means
-“Not checked” for gaps, including absent history. Exit 1 means invalid arguments.
-Exit 0 describes the records checked. Deleted or disabled history can hide activity.
+The command reads conversation files locally. The first line counts matching
+main sessions by recorded starter and gives the total number of matching
+helper transcripts. Each main session appears on its earliest matching UTC
+day, in date order. Session numbers refer only to this report. Helpers with
+one starter label fit on the same line. Different labels get separate counts.
+
+```text
+Claude Code activity: 2 sessions (1 you, 1 from another session), 2 helpers
+2026-01-02  Session 1  you  2 helpers from another agent
+2026-01-03  Session 2  started from Session 1  0 helpers
+No record does not mean nothing ran. An agent running as you can change these records.
+```
+
+A group with no matching main session appears on its first matching helper
+day and adds only to the helper total. Exit 0 describes the records checked.
+Deleted or disabled history can hide activity. Exit 1 means invalid arguments.
+
+Exit 2 means “Not checked.” Counts cover the bucket inspected, including
+entries whose project or date could not be established. Each rejected line
+counts once, with invalid parent markers separate. An oversized line stops
+that transcript and counts one stopped file. Empty or event-only transcripts,
+unsafe or unreadable transcripts, missing main transcripts and invalid helper
+metadata each count by file. Folder gaps count by folder, unsupported entries
+by directory entry and parent cycles by cycle. An unavailable project store
+counts once. These counts describe gaps, not the number of missing sessions.
 
 ### Supported records
 
@@ -63,12 +82,14 @@ layouts or lines larger than 4 MiB can leave the report incomplete.
   to a main session in this selection. Otherwise the parent is outside
   the selection. A direct launch and a shell script can leave the same link.
   A malformed, conflicting or unknown-version link gives “Not checked.”
-- Without that link, “you” means the first conversation entry is a root
-  user prompt with `promptSource`, `turnOrigin` and `entrypoint` equal to
-  `typed`, `human` and `cli` on 2.1.358. “a program” uses `sdk`, `sdk` and
-  `sdk-cli` on 2.1.357 or 2.1.358. Both require an explicit null `parentUuid`.
-  A later prompt cannot identify the starter. Terminal automation can
-  look like typing. These labels describe recorded input, not identity.
+- Without that link, the first conversation entry must be a user prompt
+  with an explicit null `parentUuid`. The reader checks `promptSource`,
+  `turnOrigin` and `entrypoint` in that order, regardless of version.
+  `typed / human / cli` gives “you” and `sdk / human / claude-desktop` gives
+  “you, in the desktop app”. Both mean Claude Code recorded a person.
+  This cannot prove identity. Automation can imitate typing.
+  `sdk / sdk / sdk-cli` gives “a program (claude -p or the SDK)”.
+  Missing or unknown labels stay unknown even if a later prompt has them.
 - “starter not recorded” covers entries without reliable launch evidence.
   A cleaned environment can leave no parent link. Turning session saving off
   can leave no record.
@@ -80,7 +101,8 @@ It can still show a recorded input channel. With neither signal it prints
 
 The [synthetic tests](../tests/read_claude_activity/test_activity.py) check
 the supplied 2.1.357–358 v1 shape. A Linux 2.1.358 loopback trial confirmed
-the two prompt tuples. The parent's Bash tool ran a shell script that
+the terminal and program labels. Synthetic cases also cover labels from
+records from older Claude Code versions and the desktop app. The parent's Bash tool ran a shell script that
 launched `claude -p` with the inherited environment. Neither transcript
 contained a `derived-from` row or a `dataFlowOn` field. A direct child
 also lacked the link. This trial did not verify production of the v1 marker.
