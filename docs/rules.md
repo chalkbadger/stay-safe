@@ -72,6 +72,8 @@ The [Balistid credential-read incident](../incidents/credentials-59c7a2.md) reco
 
 Add the Bash rules in the finding to `permissions.ask` for the commands you want to review.
 
+[Background prompts](https://code.claude.com/docs/en/sub-agents#tools-permissions-and-results-of-background-subagents) normally reach the main session. A 2.1.352 user [reported a matching Bash ask without a prompt](https://github.com/anthropics/claude-code/issues/118496) in Auto ([approval-d7cc24](../incidents/approval-d7cc24.md), unverified). The scan credits configured asks for main-session review. Use a matching deny to block the command.
+
 ### Let Claude push feature branches
 
 To leave ordinary pushes open, add these five rules to `permissions.deny`. Keep your existing rules. Replace `main` with `master` in **both** destination rules for that branch, or include both pairs.

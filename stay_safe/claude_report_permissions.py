@@ -163,7 +163,7 @@ def auto_mode_command_risks(entry, sources, competing_rules, feature_pushes, *, 
             if github_actions:
                 alternatives.append(f"{series(github_actions, ' or ')} another way, such as with `gh api` or from a script")
         limits = series(alternatives, ", or ")
-        outcome = f"Claude Code asks before {asks}. {claude.BASH_COMMAND_SPELLING} {limits}, won't trigger the prompt."
+        outcome = f"Claude Code normally asks before {asks}. {claude.BASH_COMMAND_SPELLING} {limits}, won't trigger the prompt."
         if rule == PUSHES and choice:
             outcome += " " + choice
         advice = f"Add {rules} to `permissions.ask` so {outcome}"
@@ -225,6 +225,21 @@ def auto_mode_command_risks(entry, sources, competing_rules, feature_pushes, *, 
         if rule == PUSHES and push_commands and feature_pushes.push_finding is None:
             feature_pushes.push_finding = risks[-1]
     return risks
+
+
+def bash_ask_notes(auto_sources, discovered, readers, changes, managed_only):
+    for source in auto_sources[:1] if discovered else auto_sources:
+        configured = any(reader.bash_asks for name, reader in readers.items()
+                         if (discovered or name == source) and (not managed_only or reader.scope == "managed"))
+        suggested = any(edit["setting"] == "permissions.ask" and (discovered or edit["file"] == source)
+                        and any(rule.startswith("Bash(") for rule in edit["rules"]) for edit in changes["edits"])
+        if configured or suggested:
+            note = ("In auto mode, Bash ask rules normally prompt in the main session. A Claude Code 2.1.352 user "
+                    "reported a background subagent ran a matching command without prompting (unverified). "
+                    "For review, leave auto mode and check session prompts. To block a command, use a matching "
+                    "`permissions.deny` rule.")
+            yield {"id": f"{source}:bash-ask", "source": source, "name": "bash-ask",
+                   "kind": "setup note", "observations": [note], "facts": {}}
 
 
 def global_instruction_risks(entry, sources, competing_rules, mode=None, *, version_reported=False):

@@ -58,7 +58,7 @@ from .claude_report_opening import (
     individual_change, NOTE, paste_lines, SettingsProposal, SharedConditions,
 )
 from .claude_report_permissions import (
-    FeaturePushes, auto_mode_risks, bash_allowance_reminder, confirmation_mode, database_instruction_risks, env_instruction_risks,
+    FeaturePushes, auto_mode_risks, bash_ask_notes, bash_allowance_reminder, confirmation_mode, database_instruction_risks, env_instruction_risks,
     env_messages, ENV_OBSERVED, fallback_risks, flag_bypass_setting, instruction_risks, layered_instruction_risks,
     UNREAD_LAUNCHES,
     edit_subject, LAYERED_KINDS, mode_omission, NO_ENV_OBSERVED, NO_PUSH_INSTRUCTION, peer_setup, project_reliance,
@@ -1169,6 +1169,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             if field in risk and notes:
                 risk[field] += " " + " ".join(notes)
     changes = grouped_changes(risks, source_scopes, sandbox_edit_source, feature_pushes.remaining_asks, option_note)
+    if not cloud and not hosted:
+        entries.extend(bash_ask_notes(hook_auto_sources, discovered, permission_readers, changes, feature_pushes.managed_only))
     proposal = SettingsProposal(changes, permission_readers, source_scopes, settings_that_may_not_load,
                                 feature_pushes.managed_only, resolution and resolution.uncertain)
     sandbox_reads = sandbox_read_blocks(summary_snapshots, discovered, by_id, gaps, proposal,

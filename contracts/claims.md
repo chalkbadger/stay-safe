@@ -1870,6 +1870,7 @@ Tests: [test_claude_deny.py](../tests/see_what_claude_code_does_without_asking/t
 ### Whether Claude Code in auto mode could push or open pull requests
 Tests: [test_pushes.py](../tests/see_what_claude_code_does_without_asking/test_pushes.py)
 
+- Markdown, terminal, JSON and SARIF flag the reported background exception to Auto Bash asks even when the push finding clears. <!-- test_pushes.py::test_auto_bash_asks_have_one_background_exception_even_without_a_finding -->
 - In all five formats I see one GitHub branch check in push or pull request advice, even across snapshots. <!-- test_pushes.py::test_github_branch_check_prefers_push_advice_then_setup_once_in_each_format -->
 - With a complete feature push recipe and no push or pull request warning, I see the GitHub check once in Setup in all five formats. <!-- test_pushes.py::test_github_branch_check_prefers_push_advice_then_setup_once_in_each_format -->
 - The GitHub link takes me to the read-only command in the push rule reference. <!-- test_pushes.py::test_github_branch_check_reaches_the_read_only_command -->

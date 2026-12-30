@@ -1856,6 +1856,7 @@ class SettingsReader(Reader):
         self.competing_kinds = []
         self.has_unrecognized_rules = False
         self.covered_commands = set()
+        self.bash_asks = set()
         self.push_denies = set()
         self.whole_denies, self.scoped_denies = {}, {}
         self.uncertain_bash_deny = False
@@ -1907,6 +1908,8 @@ class SettingsReader(Reader):
                         self.file_blocks.append((key, position, tool, path))
                 commands = covered_commands(specifier) if tool == "Bash" else set()
                 self.covered_commands.update(commands)
+                if key == "ask":
+                    self.bash_asks.update(commands)
                 recognized = bool(commands)
                 if key == "deny" and tool == "Bash":
                     if MERGE_COMMAND in commands:

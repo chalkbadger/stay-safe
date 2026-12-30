@@ -287,7 +287,7 @@ class Pushes(ConfigCase):
         mode = "In auto mode, a classifier, not you, approves Bash commands."
         push_advice = (
             "Add `Bash(git push *)`, `Bash(gh pr create *)`, `Bash(gh pr merge *)` and `Bash(gh release create *)` to `permissions.ask` so "
-            "Claude Code asks before each push, each new pull request, each pull request merge and each release. Bash rules match the command "
+            "Claude Code normally asks before each push, each new pull request, each pull request merge and each release. Bash rules match the command "
             "as written, so a push written another way, including from a script or a git "
             "alias, or opening pull requests, merging pull requests or publishing releases another way, "
             "such as with `gh api` or from a script, won't trigger the prompt. "
@@ -730,7 +730,9 @@ import stay_safe_system_fixture
                     for part in ("2.1.352", "reported", "unverified", "Bash ask", "permissions.deny",
                                  "leave auto mode", "session prompts"):
                         self.assertIn(part, text)
-                    self.assertNotIn("asks before each push", text)
+                    self.assertNotIn("Claude Code asks before each push", text)
+                    if not rules:
+                        self.assertIn("normally asks before each push", text)
         denied = {"permissions": {"defaultMode": "auto", "deny": ["Bash"]}}
         manual = {"permissions": {"defaultMode": "default", "ask": ["Bash"]}}
         for output in ("markdown", "plain", "json", "sarif"):
