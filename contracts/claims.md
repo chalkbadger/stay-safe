@@ -7,7 +7,7 @@
 - [Run without an agent and find a compatible Python](#runs_without_a_coding_agent-i-can-run-stay-safe-without-an-agent-and-get-guidance-if-my-python-is-too-old)
 - [Scan Codex and Claude Code together or choose one with `--agent`](#check_every_installed_agent-i-can-check-my-codex-and-claude-code-settings-in-one-run-or-choose-one-agent-with---agent)
 - [Read local Claude Code activity](#read_claude_activity-i-can-see-recorded-claude-code-agents-and-their-starters-for-my-project-and-dates)
-- [See what changes when you scan or save a report](#nothing_in_my_setup_changes-stay-safe-leaves-my-settings-unchanged-it-writes-the-report-to-a-file-only-when-i-use---save)
+- [Scan without changing your settings](#nothing_in_my_setup_changes-i-can-scan-without-changing-my-settings)
 
 ### Read the report
 
@@ -31,7 +31,7 @@
 - [Find project instructions to run a program while skipping review](#see_project_instructions_to_run_without_review-i-see-where-a-project-instruction-asks-an-agent-to-run-a-program-while-skipping-review)
 - [Find model responses passed to a shell](#see_model_shell_calls-i-see-where-project-scripts-pass-model-responses-to-a-shell)
 - [Find project scripts that request agent launches with checks off](#see_project_launches_with_checks_off-i-see-where-project-scripts-request-agent-launches-with-checks-off)
-- [See what your sandbox actually stops](#see_what_the_sandbox_stops-i-see-what-my-sandbox-actually-stops)
+- [Find where your sandbox ends](#see_what_the_sandbox_stops-i-see-where-my-sandbox-ends)
 - [Block a warned MCP server in Claude Code](#block_warned_servers-i-can-confirm-a-block-for-a-claude-code-server-that-matches-an-open-warning)
 - [Confirm tested Bash worktree removals](#receive_claude_code_worktree_warning-i-can-confirm-tested-bash-worktree-removals-with-the-plugin-active)
 - [See when a Codex patch targets an extra writable folder](#receive_codex_writable_root_warning-with-the-codex-plugin-active-i-see-a-warning-when-a-patch-targets-an-extra-writable-folder-outside-my-project)
@@ -174,7 +174,7 @@ Tests: [test_activity.py](../tests/read_claude_activity/test_activity.py)
 
 - Missing arguments or invalid dates show me how to run the command. <!-- test_activity.py::test_arguments -->
 
-## [nothing_in_my_setup_changes] stay-safe leaves my settings unchanged. It writes the report to a file only when I use `--save`.
+## [nothing_in_my_setup_changes] I can scan without changing my settings.
 Issue: https://github.com/chalkbadger/stay-safe/issues/1
 Tests: [tests/nothing_in_my_setup_changes/](../tests/nothing_in_my_setup_changes/)
 
@@ -1783,7 +1783,7 @@ Tests: [test_gemini_project.py](../tests/see_project_launches_with_checks_off/te
 - The warning cites a reported, unverified assessment of agents running commands outside the parent agent's checks. <!-- test_shared_launch_report.py::test_gemini_alias_keeps_the_assessment_and_first_launch_action -->
 - A later launch by another tool links to the first finding's incident. <!-- test_editor_and_git_hooks.py::test_cross_tool_hook_links_to_an_incident_and_names_its_own_removal_once, test_shared_launch_report.py::test_a_claude_launch_after_codex_links_to_the_launch_incident -->
 
-## [see_what_the_sandbox_stops] I see what my sandbox actually stops.
+## [see_what_the_sandbox_stops] I see where my sandbox ends.
 Issue: https://github.com/chalkbadger/stay-safe/issues/795
 Tests: [tests/see_what_the_sandbox_stops/](../tests/see_what_the_sandbox_stops/)
 
