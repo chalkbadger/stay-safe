@@ -2449,11 +2449,13 @@ def introduction(report, files, read, problems, gaps, absent, risks, separate, c
     paragraphs = [f"No {config_name} file found. Stay-safe checked the defaults."] if absent else []
     projects = report.get("_project_files", [])
     total_read = len(read) + len(projects)
+    inputs = []
     if total_read:
         names = []
         for kind, description in READ.items():
             labels = [f"`{files.get(source) or source}`" for source in read if source.startswith(kind + "-")]
             if labels:
+                inputs.append(description)
                 names.append(f"{description} ({series(labels)})")
         if projects:
             labels = [f"`{source}`" for source in projects]
@@ -2518,7 +2520,10 @@ def introduction(report, files, read, problems, gaps, absent, risks, separate, c
                           "to see which folders the session can write to.")
     remaining = len(gaps) - len(questions)
     if remaining:
-        one, those = remaining == 1, "that file" if total_read == 1 else "those files"
+        one = remaining == 1
+        those = "that file" if len(read) == 1 else "those files"
+        if projects and inputs:
+            those = series(inputs)
         reason = (f" because {'it is' if one else 'they are'} missing from {those} or outside what stay-safe covers"
                   if read else "")
         paragraphs.append(

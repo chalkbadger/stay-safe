@@ -1027,6 +1027,8 @@ Tests: [test_project_reads.py](../tests/understand_inspection_limits/test_projec
 - When my user settings are missing, I still see the project file counted. <!-- test_project_reads.py::test_project_only_read_distinguishes_missing_user_settings -->
 - My workspace count includes a parsed config without servers and the Git root config, leaving a refused parent file as a gap. <!-- test_project_reads.py::test_workspace_counts_parsed_files_without_servers_and_excludes_refused_files -->
 - When I select repeated snapshots, I see the selected files counted separately from discovery. <!-- test_project_reads.py::test_repeated_selected_snapshots_keep_their_own_count -->
+- When a project file supplies an approval policy missing from my user settings, I see the gap attributed to my user settings. <!-- test_project_reads.py::test_project_approval_policy_does_not_supply_a_missing_user_setting -->
+- When my user config is unreadable, I see its inspection gap alongside the count of project files read. <!-- test_project_reads.py::test_unreadable_user_config_keeps_the_project_count_and_user_gap -->
 
 ### Unread Codex project configuration
 Tests: [test_codex_project_mcp.py](../tests/understand_inspection_limits/test_codex_project_mcp.py)
