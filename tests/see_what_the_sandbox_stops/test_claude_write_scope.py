@@ -1,0 +1,39 @@
+from tests.claude_scope import ScopeCase
+
+SHELL = "Bash may miss"
+SCRIPTS = "writable package scripts"
+PREFIX = "start other programs"
+ON = {"sandbox": {"enabled": True}}
+STRICT = {"sandbox": {"enabled": True, "allowUnsandboxedCommands": False,
+                      "filesystem": {"denyWrite": ["./private-marker"]}}}
+
+
+class WriteScope(ScopeCase):
+    # Why: #1756
+    def test_write_denies_explain_bash_without_crediting_path_matches(self):
+        for tool in ("Edit", "Write"):
+            for prefix in ("//", "/", "./"):
+                rule = f"{tool}({prefix}private-marker/**)"
+                data = {"permissions": {"deny": [rule]}}
+                for report in (self.selected(data), self.discovered(data), self.discovered(project=data),
+                               self.discovered(managed=data)):
+                    with self.subTest(rule=rule):
+                        self.check_scope(report, SHELL, "denyWrite", "sandboxed", "Edit", "Write")
+                        self.assertFalse(any("Rule 1 in permissions.deny was not checked" in gap
+                                             for gap in report["inspection_gaps"]))
+        for source, anchor in (("user", "user settings directory"), ("project", "primary working directory")):
+            data = {"permissions": {"deny": ["Edit(/private-marker/**)"]}}
+            self.check_scope(self.discovered(**{source: data}), SHELL, anchor)
+        self.check_scope(self.selected(data), SHELL, "anchor unknown")
+        self.assertTrue(any("anchor unknown" in gap for gap in self.selected(data)["inspection_gaps"]))
+
+    # Why: #1756
+    def test_bash_denial_and_sandbox_settings_apply_only_in_their_snapshot(self):
+        data = {"permissions": {"deny": ["Edit(./private-marker/**)", "Write"]}}
+        for control in ({**data, **STRICT}, {"permissions": {"deny": ["Bash(*)", "Edit"]}},
+                        {"permissions": {"deny": ["Read(./private-marker)"]}}):
+            self.absent(self.selected(control), SHELL)
+        self.absent(self.discovered(data, STRICT), SHELL)
+        self.absent(self.discovered(data, managed={"permissions": {"deny": ["Bash"]}}), SHELL)
+        self.check_scope(self.selected(data, STRICT), SHELL)
+        self.check_scope(self.selected({**data, "sandbox": {"enabled": False}}), SHELL)
