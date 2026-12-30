@@ -2570,7 +2570,7 @@ def system_requirements_markdown(requirements):
 
 
 def launch_access_markdown(reports):
-    from .claude_report_opening import finding_target, group_approvals
+    from .claude_report_opening import finding_target, group_claude_findings
 
     links = {}
     compact = False
@@ -2578,7 +2578,7 @@ def launch_access_markdown(reports):
         claude = report["harness"] == "Claude Code"
         risks, _ = group_mcp_warnings(ordered(report["risks"]))
         if claude:
-            risks, _ = group_approvals(risks)
+            _, risks, _ = group_claude_findings(risks)
         risks, _ = group_markdown_launches(risks)
         compact = compact or any(risk.get("_compact_bypass") for risk in risks)
         for number, risk in enumerate(risks, 1):
