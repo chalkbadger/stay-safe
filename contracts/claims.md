@@ -223,6 +223,8 @@ Tests: [test_short.py](../tests/overview_lists_findings_first/test_short.py)
 
 - The typical Claude Code, Codex and combined scans fit 24 lines of 80 columns. <!-- test_short.py::test_typical_screens_count_the_json_findings_and_link_to_full_markdown -->
 - I see up to three findings and a count of the rest, with `--full` for the detailed Markdown when redirected. <!-- test_short.py::test_typical_screens_count_the_json_findings_and_link_to_full_markdown -->
+- Broad Python and rm approvals show what they allow without revealing my selected path. <!-- test_short.py::test_broad_approvals_show_actions_and_keep_the_selected_path_private -->
+- Explicit Markdown, JSON and SARIF retain their output and finding status with `--full`. <!-- test_short.py::test_broad_approvals_show_actions_and_keep_the_selected_path_private -->
 - An unread selected file shows as not checked even with zero findings. <!-- test_short.py::test_unread_snapshot_keeps_gap_and_private_selection -->
 - Each successive edit block identifies its selected file and tells me how to restore its first backup. <!-- test_short.py::test_each_selected_block_names_its_file_and_preserves_the_first_backup -->
 - The local prompt and both plugin check skills offer the full report on request. <!-- test_short.py::test_local_prompt_and_both_plugin_skills_offer_full_only_on_request -->

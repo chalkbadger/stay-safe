@@ -41,6 +41,11 @@ class ShortReport(ConfigCase):
                 self.assertIn("configuration diagnostic", full.stdout)
                 self.assertIn("See it all: python3 -m stay_safe --full", short.stdout)
                 self.assertIn("Not checked:", short.stdout)
+                if "claude" in agents:
+                    self.assertIn("Edit ~/.claude/settings.json manually", short.stdout)
+                    self.assertIn("Undo: restore that file from its first backup", short.stdout)
+                else:
+                    self.assertNotIn("```json", short.stdout)
                 lines = (short.stdout + short.stderr).splitlines()
                 self.assertLessEqual(len(lines), 24)
                 self.assertLessEqual(max(map(len, lines)), 80)
@@ -51,6 +56,26 @@ class ShortReport(ConfigCase):
                 total = sum(len(json.loads(self.scan("--agent", agent, "--format", "json").stdout)["risks"])
                             for agent in agents)
                 self.assertIn(f"Also found: {total - len(rows)} more.", short.stdout)
+
+    # Why: #1507
+    def test_broad_approvals_show_actions_and_keep_the_selected_path_private(self):
+        path = self.config(json.dumps({"permissions": {"defaultMode": "default", "allow": [
+            "Bash(python3 *)", "Bash(rm *)", "Bash(private-tool *)"]}}), "private settings.json")
+        args = ["--agent", "claude", "--config", str(path), "--fail-on-findings"]
+        short = self.scan(*args)
+        self.assertEqual(short.returncode, 3)
+        self.assertIn("Run code  permissions.allow covers every python3 command", short.stdout)
+        self.assertIn("Delete files  permissions.allow covers every rm command", short.stdout)
+        self.assertIn("Also found: 1 more.", short.stdout)
+        self.assertIn("python3 -m stay_safe --agent claude --config FILE --fail-on-findings --full", short.stdout)
+        self.assertNotIn("private", short.stdout + short.stderr)
+        self.assertNotIn(str(self.root), short.stdout + short.stderr)
+        for output in ("json", "sarif", "markdown"):
+            explicit = self.scan(*args, "--format", output)
+            full = self.scan(*args, "--format", output, "--full")
+            self.assertEqual((explicit.returncode, full.returncode), (3, 3))
+            self.assertEqual((explicit.stdout, explicit.stderr), (full.stdout, full.stderr))
+            self.assertNotIn("See it all:", explicit.stdout)
 
     # Why: #1507
     def test_unread_snapshot_keeps_gap_and_private_selection(self):
