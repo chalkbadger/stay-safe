@@ -773,7 +773,9 @@ def mode_omission(source, discovered, explains_auto, offer_edit, release):
 
 def read_risk(entry, state, mode, check, sandbox_dependencies, mode_dependencies=()):
     opening = ("Unsandboxed Bash and programs it starts can reach any file your account can, "
-               "including home files and credentials in `~/.ssh`, `~/.aws` and `.env` files.")
+               "including home files and credentials in `~/.ssh`, `~/.aws` and `.env` files. "
+               "When signed in, command-line tools like GitHub's `gh` can use your login to change or delete "
+               "resources your account can reach. Log out when you're done.")
     title = "Unsandboxed Bash commands can read your credentials and change or delete your files."
     context = tuple(filter(None, (mode, READ_SANDBOX_CHECK[state])))
     writes = "" if state == "off" else RETRIED_WRITES

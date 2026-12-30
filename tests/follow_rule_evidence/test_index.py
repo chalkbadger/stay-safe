@@ -55,6 +55,10 @@ NOTES = {
         (CODEX + 'core/src/config/permissions.rs', 'L94-L121'),
         ('/openai/codex/issues/61669', ''),
         ('/openai/codex/issues/61669', 'issuecomment-7776971549')]},
+    'unsandboxed_reads': {'rules': [], 'incidents': ['deletion-bbde1a'], 'external': [
+        ('/anthropics/claude-code/issues/121189', ''),
+        ('/anthropics/claude-code/issues/121189', 'issuecomment-8180074443')], 'related_incidents': {
+        'I7': '../incidents.md#i7-production-volumes-deleted-with-a-found-token'}},
     'sandbox_fallback': {'rules': [], 'incidents': ['I11'], 'external': [
         ('/anthropics/claude-code/issues/117158', ''),
         ('/anthropics/claude-code/issues/117221', '')]},

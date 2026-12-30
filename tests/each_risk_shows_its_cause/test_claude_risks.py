@@ -76,7 +76,7 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
             ("commands_without_prompts", "settings-1:permissions.defaultMode", ["I2", "I3", "I24"],
              ["bypassPermissions"]),
             ("saved_approval", "settings-1:permissions.allow.2", ["I26", "I30"], ["tool: Bash", "program: git", "prefix: git push"]),
-            ("unsandboxed_reads", "settings-1:permissions.defaultMode", ["I34", "I35", "I55", "I57", "I59"], ["bypassPermissions"]),
+            ("unsandboxed_reads", "settings-1:permissions.defaultMode", ["I34", "I35", "I55", "I57", "I59", "deletion-bbde1a"], ["bypassPermissions"]),
             ("global_instructions_writable", "settings-1:permissions.defaultMode", ["instructions-d00cc6"],
              ["bypassPermissions"]),
         ])
