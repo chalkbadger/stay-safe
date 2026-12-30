@@ -254,7 +254,7 @@ GAPS = {
         "**Not checked: other `sandbox` settings.**",
         "Review the `sandbox` block yourself."),
     EXCLUDED_COMMAND_MATCHES: (
-        "**Not checked:** Which commands match these patterns in `sandbox.excludedCommands`?",
+        "**Not checked: command matching for `sandbox.excludedCommands`.**",
         "Review the patterns in `sandbox.excludedCommands` in your settings file."),
     SANDBOX_FILESYSTEM_OBJECT: (
         "**Not checked: `sandbox.filesystem`.** It needs a JSON object.",
@@ -1030,7 +1030,8 @@ def gap_parts(text, files, entries, gaps, mode_edits=None, *, first_unread=None,
     if plugin and message.startswith(PLUGIN_OWN_GAPS):
         source = None
     if not lead_step and claude.AUTO_APPROVAL_CHANGE in message:
-        lead_step = f"**Not checked:** {message}", ""
+        prefix, change, action = message.partition(claude.AUTO_APPROVAL_CHANGE)
+        lead_step = f"**Not checked:** {prefix}{change}", action.strip()
     lead, step = lead_step or (f"**Not checked:** {message}", None)
     if claude.plugin_mcp_reference_number(source):
         footer = f"\n\n*{files[source]}*"
