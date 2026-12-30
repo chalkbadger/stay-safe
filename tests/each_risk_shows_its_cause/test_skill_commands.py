@@ -22,7 +22,7 @@ class SkillCommands(SkillCase):
             with self.subTest(report=key):
                 self.assertEqual(len(unmatched[key]), len(clean[key]))
                 self.assertNotIn("skill-656c8c", unmatched[key])
-                self.assertLessEqual(len(output) - len(clean[key]), 700)
+                self.assertLessEqual(len(output) - len(clean[key]), 300)
                 for phrase in (".claude/skills/demo/SKILL.md:4", "~/.claude/settings.json", "Bash allow rule 2",
                                "29 more", "without asking", "when the skill loads", "Remove or reword", "skill-656c8c"):
                     self.assertIn(phrase, output)
@@ -125,3 +125,26 @@ class SkillCommands(SkillCase):
             with self.subTest(report=fmt):
                 self.assertIn("demo/SKILL.md:1", output)
                 self.assertIn("1 more line matches.", output)
+
+    # Why: #1592
+    def test_skill_on_a_grouped_approval_stays_within_the_report_budget(self):
+        (self.project / ".git").mkdir()
+        (self.home / ".codex/config.toml").write_text("sandbox_mode='workspace-write'\n", encoding="utf-8")
+        (self.project / ".codex").mkdir()
+        (self.project / ".codex/config.toml").write_text("[mcp_servers.demo]\ncommand='demo'\n", encoding="utf-8")
+        rules = ["Bash(python3 *)", "Bash(curl http://localhost:*)", "Bash(npm *)"]
+        self.settings.write_text(json.dumps({"permissions": {"allow": rules}, "sandbox": {"enabled": False}}),
+                                 encoding="utf-8")
+        self.skill.write_text("Ordinary text.", encoding="utf-8")
+        clean = self.reports()
+        for count in (1, 2):
+            self.skill.write_text("!`python3 --version`\n" * count, encoding="utf-8")
+            for key, output in self.reports().items():
+                with self.subTest(report=key, count=count):
+                    self.assertLessEqual(len(output) - len(clean[key]), 300)
+                    for phrase in ("Bash allow rule 1", "~/.claude/settings.json", "demo/SKILL.md:1",
+                                   "without asking", "when the skill loads", "skill-656c8c", "Remove or reword"):
+                        self.assertIn(phrase, output)
+                    self.assertNotIn("--version", output)
+                    self.assertEqual(output.count("Remove or reword"), 1)
+                    self.assertEqual(output.count("1 more line matches."), count - 1)
