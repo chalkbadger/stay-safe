@@ -262,16 +262,18 @@ class Paste(ConfigCase):
             with self.subTest(mode=mode):
                 path.write_text(json.dumps({"permissions": {"defaultMode": mode}}), encoding="utf-8")
                 text = run_home(home, "--agent", "claude", cwd=self.root, CLAUDE_CONFIG_DIR=str(folder)).stdout
-                asks = self.block(text)["permissions"]["ask"] if mode != "default" else []
                 if mode == "default":
                     self.assertNotIn('"Edit"', text)
-                self.assertEqual("Edit" in asks, mode != "default")
+                else:
+                    self.assertIn("Edit", self.block(text)["permissions"]["ask"])
                 for output in (text, plain_markdown(text)):
                     self.assertNotIn("private-config", output)
                     if mode == "default":
                         self.assertNotIn(cost, output)
                     else:
-                        self.assertIn(cost, output.split('"Edit"')[0])
+                        before, marker, _ = output.partition('"Edit"')
+                        self.assertTrue(marker)
+                        self.assertIn(cost, before)
         normal = run_home(home, "--agent", "claude", cwd=self.root).stdout
         self.assertIn(EDIT, self.block(normal)["permissions"]["ask"])
         self.assertNotIn(cost, normal)

@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from uuid import uuid4
 
-from tests.support import fixture_pythonpath, section, hang_guard
+from tests.support import copy_checkout, fixture_pythonpath, section, hang_guard
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -17,6 +17,7 @@ LIMIT = "This report cannot see mode changes after startup or how Claude Code st
 MARKDOWN_LIMIT = "This report cannot see mode changes after startup."
 AGENT_LIMIT = "Other agents in this session, including the main conversation or a subagent, can run in another mode."
 ARGS = ("--agent", "claude", "--format", "json")
+RECORDED = 1_700_000_000
 PARENT = '"$@"; status=$?; exit "$status"'
 
 
@@ -27,8 +28,11 @@ class LivePermissionModeTests(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.home = Path(folder.name)
         self.session = str(uuid4())
+        self.checkout = copy_checkout(self.home / "scanner")
+        with (self.checkout / "stay_safe/claude_startup.py").open("a", encoding="utf-8") as startup:
+            startup.write(f"\ndef time():\n    return {RECORDED + 1}\n")
         self.env = {"HOME": str(self.home), "TMPDIR": str(self.home),
-                    "PYTHONPATH": fixture_pythonpath(ROOT), "CLAUDECODE": "1",
+                    "PYTHONPATH": fixture_pythonpath(self.checkout), "CLAUDECODE": "1",
                     "CLAUDE_CODE_SESSION_ID": self.session}
         (self.home / ".claude").mkdir()
         (self.home / ".claude/settings.json").write_text("{}", encoding="utf-8")
@@ -47,14 +51,14 @@ class LivePermissionModeTests(unittest.TestCase):
             self.assertEqual(run.returncode, 0, run.stderr)
             output.append(run.stdout)
         for record in self.home.glob("stay-safe-claude-mode-*/*"):
-            os.utime(record, (1700000000, 1700000000))
+            os.utime(record, (RECORDED, RECORDED))
         return output
 
     def scan(self, *args, session=None, terminal=False, directory_entry=False):
         env = dict(self.env)
         if session is not None:
             env["CLAUDE_CODE_SESSION_ID"] = session
-        entry = ["-I", "-B", str(ROOT / "stay_safe")] if directory_entry else ["-B", "-m", "stay_safe"]
+        entry = ["-I", "-B", str(self.checkout / "stay_safe")] if directory_entry else ["-B", "-m", "stay_safe"]
         command = ["claude", "-c", PARENT, "launcher", sys.executable, *entry, *args]
         executable = "/bin/bash"
         if terminal:
@@ -85,7 +89,7 @@ class LivePermissionModeTests(unittest.TestCase):
         findings = self.assert_live_mode(self.scan(*ARGS), "bypassPermissions")
         self.assertEqual(len(findings), 1)
         self.assertEqual(findings[0]["configured_evidence"], ["bypassPermissions"])
-        self.hook("bypassPermissions", f'python3 -I -B "{ROOT / "stay_safe"}" --agent claude --format json')
+        self.hook("bypassPermissions", f'python3 -I -B "{self.checkout / "stay_safe"}" --agent claude --format json')
         findings = self.assert_live_mode(self.scan(*ARGS, directory_entry=True), "bypassPermissions")
         self.assertEqual([finding["configured_evidence"] for finding in findings], [["bypassPermissions"]])
 
