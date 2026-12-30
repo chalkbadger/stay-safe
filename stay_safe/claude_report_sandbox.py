@@ -632,8 +632,10 @@ def protection_notes(snapshots, readers, entries, gaps):
         notes.append("Sandboxed commands can change writable package scripts you later run outside the sandbox. "
                      "Protect them with `sandbox.filesystem.denyWrite` and isolate untrusted code.")
     if enabled or any(reader.has_deny for reader in readers.values()):
-        notes.append("The Desktop Code tab uses its own build. Verify protections there. Enforcement is unchecked "
-                     "([reported gap on macOS with Claude Code 2.1.352](https://github.com/anthropics/claude-code/issues/118466)).")
+        notes.append("The Desktop Code tab uses its own build. Verify enforcement there. It is unchecked here "
+                     "([reported gap on macOS, Claude Code 2.1.352](https://github.com/anthropics/claude-code/issues/118466)).")
+    if any(reader.scoped_write for reader in readers.values()):
+        notes.append("Use `Edit(path)` for file edits. `Write(path)` does not match them.")
     if any(reader.drive_path for reader in readers.values()):
         notes.append("For Windows drive paths use a lowercase drive as in `//c/**/.env`.")
     for sources in snapshots:
@@ -644,7 +646,7 @@ def protection_notes(snapshots, readers, entries, gaps):
                 or any(f"{source}:{EXCLUDED_COMMANDS_FIELD}" in entries for source in sources)
                 or any(entries.get(f"{source}:sandbox_reads", {}).get("facts", {}).get("disabled")
                        for source in sources)):
-            notes.append("Claude's check for Bash may miss writes covered by Edit or Write denies. Use `sandbox.filesystem.denyWrite` "
+            notes.append("Claude's check for Bash may miss writes despite Edit or Write denies. Use `sandbox.filesystem.denyWrite` "
                          "for OS limits on sandboxed commands.")
             break
     return notes

@@ -722,12 +722,12 @@ def managed_settings_readers(resolution, readers_by_source, scopes, hosted):
                     for number, rule in enumerate(claude.read_list(permissions.get(key)), 1):
                         if not isinstance(rule, str) or not (match := claude.RULE.fullmatch(rule)):
                             continue
-                        tool, path = match.groups()
-                        anchor = reader.rule_scope(key, tool, path)
+                        tool, specifier = match.groups()
+                        anchor = reader.rule_scope(key, tool, specifier)
                         if anchor:
                             reader.write_paths.append(f"{number} {tool} ({anchor})")
-                        elif (key == "deny" and tool == "Read" and not reader.read_block(path)
-                              or tool in ("Read", "Edit", "Write") and claude.DRIVE_PATH.match(path or "")):
+                        elif (key == "deny" and tool == "Read" and not reader.read_block(specifier)
+                              or tool in ("Read", "Edit", "Write") and claude.DRIVE_PATH.match(specifier or "")):
                             reader.gap(f"Rule {number} in permissions.{key} was not checked.")
             reader.unchecked_writes()
             filesystem = reader.table(sandbox.get("filesystem", {}), "sandbox.filesystem")

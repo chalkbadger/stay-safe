@@ -36,6 +36,7 @@ class WriteScope(ScopeCase):
         self.absent(self.discovered(data, STRICT), SHELL)
         self.absent(self.discovered(data, managed={"permissions": {"deny": ["Bash"]}}), SHELL)
         self.check_scope(self.selected(data, STRICT), SHELL)
+        self.check_scope(self.selected(data, {"permissions": {"deny": ["Bash"]}}), SHELL)
         self.check_scope(self.selected({**data, "sandbox": {"enabled": False}}), SHELL)
 
     # Why: #993

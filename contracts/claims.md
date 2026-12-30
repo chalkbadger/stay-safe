@@ -1017,6 +1017,12 @@ Tests: [test_claude_trust_advice.py](../tests/findings_say_what_to_do/test_claud
 Issue: https://github.com/chalkbadger/stay-safe/issues/97
 Tests: [tests/understand_inspection_limits/](../tests/understand_inspection_limits/)
 
+### Claude Code path spelling and Desktop scope
+Tests: [test_claude_rule_scope.py](../tests/understand_inspection_limits/test_claude_rule_scope.py)
+
+- A Windows drive path gets one lowercase spelling hint while unchecked matches and private paths stay distinct. <!-- test_claude_rule_scope.py::test_drive_letter_hint_keeps_unchecked_matches_private -->
+- With a deny rule or sandbox enabled, I see one note that Desktop enforcement remains unchecked. <!-- test_claude_rule_scope.py::test_desktop_enforcement_is_unchecked_once_for_denies_or_sandbox -->
+
 ### Managed settings
 Tests: [test_managed_bypass_step.py](../tests/understand_inspection_limits/test_managed_bypass_step.py)
 
@@ -2547,6 +2553,15 @@ Tests: [test_project_scripts.py](../tests/see_project_launches_with_checks_off/t
 ## [see_what_the_sandbox_stops] I see what my sandbox actually stops.
 Issue: https://github.com/chalkbadger/stay-safe/issues/795
 Tests: [tests/see_what_the_sandbox_stops/](../tests/see_what_the_sandbox_stops/)
+
+### Claude Code write limits and exclusions
+Tests: [test_claude_write_scope.py](../tests/see_what_the_sandbox_stops/test_claude_write_scope.py)
+
+- I see where a write deny starts and why shell writes can need a separate sandbox restriction. <!-- test_claude_write_scope.py::test_write_denies_explain_bash_without_crediting_path_matches -->
+- A whole Bash denial or strict sandbox in one selected file leaves the warning in a separate unprotected snapshot. <!-- test_claude_write_scope.py::test_bash_denial_and_sandbox_settings_apply_only_in_their_snapshot -->
+- I see which file rule to use instead of a scoped Write deny. <!-- test_claude_write_scope.py::test_scoped_write_uses_edit_for_file_tools_even_with_retries_off -->
+- Broad Git or SSH exclusions explain how other programs can run outside the sandbox. <!-- test_claude_write_scope.py::test_broad_git_and_ssh_exclusions_explain_child_programs -->
+- I see why to protect writable scripts I run later outside the sandbox. <!-- test_claude_write_scope.py::test_writable_scripts_can_run_later_outside_the_sandbox -->
 
 ### Codex AI review for commands outside the sandbox
 

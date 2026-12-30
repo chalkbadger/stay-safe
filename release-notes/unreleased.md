@@ -1,5 +1,7 @@
 # Unreleased
 
+- Claude Code reports now explain shell write limits, broad Git and SSH sandbox exclusions, and the risk of running writable scripts later. They also suggest Windows path spelling and flag unchecked Desktop protections.
+
 - Claude Code warnings about messages from other sessions, skill commands and sharing now leave out wildcard interpreter approvals that Auto drops. The report still explains when those approvals return.
 
 - The Codex report opening now counts and names the project files Stay Safe checked for MCP declarations, even when you have no user config.

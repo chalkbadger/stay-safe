@@ -1836,6 +1836,7 @@ class SettingsReader(Reader):
         if tool not in ("Edit", "Write"):
             return None
         self.write_deny = True
+        self.scoped_write |= tool == "Write" and specifier not in (None, "*", "")
         if not specifier or not specifier.startswith(("/", "./", "~/")):
             return None
         if specifier.startswith("//"):
@@ -1849,6 +1850,7 @@ class SettingsReader(Reader):
 
     def unchecked_writes(self):
         if self.write_paths:
+            self.has_unrecognized_rules = True
             self.gap("Path matching unchecked in permissions.deny: " + ", ".join(self.write_paths) + ".")
 
     def permissions(self, value):
@@ -1885,7 +1887,7 @@ class SettingsReader(Reader):
         self.covered_commands = set()
         self.push_denies = set()
         self.write_paths = []
-        self.drive_path = False
+        self.drive_path = self.scoped_write = False
         self.has_deny = self.bash_denied = self.write_deny = False
         self.whole_denies, self.scoped_denies = {}, {}
         self.uncertain_bash_deny = False
