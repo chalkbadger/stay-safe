@@ -122,7 +122,7 @@ class SarifTests(ConfigCase):
         self.assertTrue(all(incidents for run in expected for _, incidents in run))
         self.assertEqual([[(r["ruleId"], r.get("properties", {}).get("incidents")) for r in run["results"]]
                           for run in runs], expected)
-        self.assertEqual(expected[1][1], ("unsandboxed_reads", ["I34", "I35", "I55", "I57", "I59"]))
+        self.assertEqual(expected[1][1], ("unsandboxed_reads", ["I34", "I35", "I55", "I57", "I59", "deletion-bbde1a"]))
         self.assertEqual(expected[1][2], ("global_instructions_writable", ["instructions-d00cc6"]))
 
         claude = self.root / "hooks-home"
