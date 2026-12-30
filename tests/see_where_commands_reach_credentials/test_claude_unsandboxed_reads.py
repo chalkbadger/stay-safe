@@ -11,6 +11,9 @@ RULE = "unsandboxed_reads"
 READ_TITLE = "**Unsandboxed Bash commands can read your credentials and change or delete your files.**"
 READ_REACH = ("Unsandboxed Bash and programs it starts can reach any file your account can, "
               "including home files and credentials in `~/.ssh`, `~/.aws` and `.env` files.")
+CLI_WARNING = ("When signed in, command-line tools like GitHub's `gh` can use your login to change or delete "
+               "resources your account can reach. Log out when you're done.")
+RAILWAY = "deletion-bbde1a"
 SANDBOX_OFF = "The Bash sandbox is off."
 SANDBOX_RETRY = ["The Bash sandbox is on", "`sandbox.allowUnsandboxedCommands` lets Claude retry commands outside it."]
 OLDER_RETRY = "The Bash sandbox is on, but `.claude/settings.json` turns retries outside the sandbox back on."
@@ -138,6 +141,41 @@ class UnsandboxedReads(ConfigCase):
             if mode:
                 self.assertEqual(setup.count(f"Permission mode: `{mode}`"), 1)
 
+    # Why: #1757, https://github.com/anthropics/claude-code/issues/121189
+    def test_unsandboxed_bash_warns_about_signed_in_tools_and_cites_the_railway_deletion(self):
+        off = {"enabled": False}
+        retry = {"enabled": True, "allowUnsandboxedCommands": True}
+        cases = (("auto", off, True), ("auto", retry, True), ("auto", FULL, False), ("acceptEdits", off, False))
+        for output in ("markdown", "json", "sarif"):
+            for mode, sandbox, expected in cases:
+                with self.subTest(output=output, mode=mode, sandbox=sandbox):
+                    settings = {"permissions": {"defaultMode": mode}, "sandbox": sandbox}
+                    run = self.scan(settings, None, "--format", output)
+                    self.assertIn(run.returncode, (0, 2), run.stderr)
+                    if not expected:
+                        self.assertNotIn(RULE, run.stdout)
+                        self.assertNotIn("command-line tools", run.stdout)
+                        self.assertNotIn("GitHub's `gh`", run.stdout)
+                        self.assertNotIn("Log out when you're done.", run.stdout)
+                        self.assertNotIn(RAILWAY, run.stdout)
+                        continue
+                    self.assertEqual(run.stdout.count("GitHub's `gh`"), 1)
+                    self.assertEqual(run.stdout.count("Log out when you're done."), 1)
+                    self.assertEqual(run.stdout.count(CLI_WARNING), 1)
+                    if output == "markdown":
+                        block = self.finding(run)
+                        self.assertIn(CLI_WARNING, block)
+                        self.assertIn(RAILWAY, block)
+                    elif output == "json":
+                        risk, = self.findings_for_rule(json.loads(run.stdout), RULE)
+                        self.assertIn(CLI_WARNING, risk["explanation"])
+                        self.assertIn(RAILWAY, risk["incidents"])
+                    else:
+                        results = json.loads(run.stdout)["runs"][0]["results"]
+                        risk, = [result for result in results if result["ruleId"] == RULE]
+                        self.assertIn(CLI_WARNING, risk["message"]["text"])
+                        self.assertIn(RAILWAY, risk["properties"]["incidents"])
+
     # Why: #621, #1345, #1381
     def test_auto_mode_with_the_sandbox_off_says_commands_can_read_credentials_and_names_the_fix(self):
         run = self.scan(AUTO)
@@ -155,11 +193,11 @@ class UnsandboxedReads(ConfigCase):
                     "The Bash sandbox is off.")
         report = json.loads(self.scan(AUTO, None, "--format", "json").stdout)
         self.assert_finding(report, RULE, MODE_ENTRY, title=READ_TITLE.strip("*"),
-                            explanation=f"{READ_REACH} {SHELL_PATHS} {headline}")
+                            explanation=f"{READ_REACH} {CLI_WARNING} {SHELL_PATHS} {headline}")
         self.assertEqual(len(self.findings_for_rule(report, RULE)), 1)
         results = json.loads(self.scan(AUTO, None, "--format", "sarif").stdout)["runs"][0]["results"]
         self.assertEqual([result["message"]["text"] for result in results if result["ruleId"] == RULE],
-                         [f"{READ_TITLE.strip('*')} {READ_REACH} {SHELL_PATHS} {headline}"])
+                         [f"{READ_TITLE.strip('*')} {READ_REACH} {CLI_WARNING} {SHELL_PATHS} {headline}"])
 
     # Why: #621
     def test_only_a_sandbox_that_is_on_with_the_retry_off_clears_the_finding(self):
@@ -374,7 +412,7 @@ class UnsandboxedReads(ConfigCase):
                     self.assertNotIn("private-test.env", run.stdout)
                     if output == "markdown":
                         block = self.finding(run)
-                        self.assertIn(f"{READ_TITLE} {READ_REACH} {SHELL_PATHS}", block)
+                        self.assertIn(f"{READ_TITLE} {READ_REACH} {CLI_WARNING} {SHELL_PATHS}", block)
                         self.assertIn(f"The Bash sandbox is off in `{source}`.",
                                       section(run.stdout, "What Claude can do without asking you"))
                         self.assertIn(f"setting `{entry}`", block)
@@ -388,7 +426,7 @@ class UnsandboxedReads(ConfigCase):
                     if output == "json":
                         report = json.loads(run.stdout)
                         self.assert_finding(report, RULE, entry, title=READ_TITLE.strip("*"),
-                            explanation=f"{READ_REACH} {SHELL_PATHS} {headline}")
+                            explanation=f"{READ_REACH} {CLI_WARNING} {SHELL_PATHS} {headline}")
                         self.assertEqual(len(self.findings_for_rule(report, RULE)), 1)
                         self.assertEqual([item["source"] for item in report["catalog"]
                                           if unknown_mode in " ".join(item["observations"])],
@@ -399,7 +437,7 @@ class UnsandboxedReads(ConfigCase):
                         self.assertEqual([(risk["message"]["text"],
                                            risk["locations"][0]["logicalLocations"][0]["fullyQualifiedName"])
                                           for risk in report["results"] if risk["ruleId"] == RULE],
-                                         [(f"{READ_TITLE.strip('*')} {READ_REACH} {SHELL_PATHS} {headline}", entry)])
+                                         [(f"{READ_TITLE.strip('*')} {READ_REACH} {CLI_WARNING} {SHELL_PATHS} {headline}", entry)])
                         notices = report["invocations"][0]["toolExecutionNotifications"]
                         gaps = [note["message"]["text"] for note in notices if note["level"] == "warning"]
                     other = "settings-2" if source == "settings-1" else "settings-1"
@@ -553,7 +591,7 @@ class UnsandboxedReads(ConfigCase):
                 self.assertIn(sentence, risk["explanation"])
                 if sentence == READ_REACH:
                     self.assertNotIn(RETRIED_WRITES, risk["explanation"])
-                self.assertEqual(risk["incidents"], INCIDENTS)
+                self.assertEqual(risk["incidents"], [*INCIDENTS, RAILWAY])
                 run = json.loads(self.scan(user, project, "--format", "sarif").stdout)["runs"][0]
                 result, = [result for result in run["results"] if result["ruleId"] == RULE]
                 self.assertIn(sentence, result["message"]["text"])
@@ -566,7 +604,7 @@ class UnsandboxedReads(ConfigCase):
                 self.assertIn(sentence, risk["explanation"])
                 if sentence == READ_REACH:
                     self.assertNotIn(RETRIED_WRITES, risk["explanation"])
-                self.assertEqual(risk["incidents"], INCIDENTS)
+                self.assertEqual(risk["incidents"], [*INCIDENTS, RAILWAY])
 
     # Why: #621
     def test_the_rule_docs_list_the_delete_incidents_and_pin_where_the_sandbox_limits_writes(self):
