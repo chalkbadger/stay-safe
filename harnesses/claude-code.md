@@ -373,6 +373,16 @@ For [#415](https://github.com/chalkbadger/stay-safe/issues/415), each run used `
 
 The [pinned hooks reference](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/hooks.md#L906-L910) says a timed-out `PreToolUse` hook doesn't block the call and leaves it to the normal permission flow, unless the [hook's failure blocks the action](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/hooks.md#L940-L1000) with `"onFailure": "block"`, which needs v2.1.295 or later. stay-safe doesn't contact the address or report that a timeout occurred. This run covered timeouts only; for other failures and an omitted `onFailure`, see [HTTP hook failures before a tool call](#pretooluse-http-hook-failures-before-a-tool-call). Command and MCP tool hooks were not part of this run.
 
+## Account connectors
+
+[Claude.ai connectors](https://code.claude.com/docs/en/mcp#how-connectors-reach-claude-code)
+can supply tools and instructions even without local MCP entries. For connectors
+the terminal CLI fetches, set [`disableClaudeAiConnectors: true`](https://code.claude.com/docs/en/mcp#disable-claude-ai-connectors)
+or `ENABLE_CLAUDEAI_MCP_SERVERS=false` in the shell. Cloud hosts can still deliver
+connectors. Desktop local and SSH sessions honor only managed settings that reach
+the session, starting with Desktop v6.6395.0. Some built-in connectors such as
+Claude Docs can remain available there.
+
 ## Startup connections and older global copies
 
 The pinned settings reference describes three values in `~/.claude.json` that can

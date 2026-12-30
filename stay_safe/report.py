@@ -3400,6 +3400,8 @@ def sarif_run(report):
                 "text": f"{entry['source']}: {entry['observations'][0]}"}})
     driver = {"name": "stay-safe", "rules": list(rules.values())}
     properties = {}
+    if account := report.get("_account_scope"):
+        properties["accountScope"] = account
     if scope := report.get("_startup_scope"):
         properties["startupScope"] = scope
     if LAUNCH_ACCESS in report.get("scope", ()):

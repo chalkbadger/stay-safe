@@ -439,6 +439,11 @@ AUTO_CONTINUE_ON = ("When you're signed in with a claude.ai subscription and a u
                     "continues it on its own after the limit resets, up to three times. The continued task still asks "
                     "for permissions as usual. To stop this, set `\"autoContinueAtUsageLimit\": false` in this file. "
                     "This applies to interactive sessions in Claude Code v2.1.234 or later.")
+ACCOUNT_LIMIT = ("Outside this scan: claude.ai connector tools and instructions{}"
+                 ". Set `disableClaudeAiConnectors: true` to stop the terminal fetching connectors.")
+REMOTE_DEFAULT = " and the Remote Control auto-connect default"
+
+
 STARTUP_CONNECTIONS = {
     "claudeInChromeDefaultEnabled": (
         "Chrome integration is set to start with interactive CLI sessions",

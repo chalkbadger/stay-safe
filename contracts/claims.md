@@ -1128,6 +1128,7 @@ Tests: [test_claude_null_proxy_ports.py](../tests/understand_inspection_limits/t
 ### What a report says it covers
 Tests: [test_scope.py](../tests/understand_inspection_limits/test_scope.py)
 
+- I see the account connector limit and terminal control once in Claude Code reports and only there. <!-- test_scope.py::test_account_connector_limit_appears_once_in_claude_reports_only -->
 - An empty `--rules` file is named in the introduction as having no saved approvals. <!-- test_scope.py::test_selected_rules_file_is_named_when_it_has_no_saved_approvals -->
 - A Codex report links to a full scope that holds every scope line of that report. <!-- test_scope.py::test_the_full_scope_holds_every_scope_line -->
 - For the fixed Claude Code settings examples, the report summarizes the limits in at most 1,024 characters, links to the full scope, and leaves out discovery-only details. <!-- test_scope.py::test_claude_selected_fixture_scope_is_short_and_links_to_the_full_scope -->
