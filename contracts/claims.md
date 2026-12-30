@@ -239,6 +239,7 @@ Tests: [test_terminal.py](../tests/confirm_claude_changes/test_terminal.py), [te
 - I get no mode-based question for an unknown mode or a command already covered by an ask or deny rule. <!-- test_auto.py::test_unknown_mode_and_covered_auto_asks_are_not_inferred -->
 - When policy excludes user rules or the source is unreadable, I see the manual path. <!-- test_terminal.py::test_managed_only_and_unresolved_sources_keep_manual_guidance -->
 - After my answers, one rescan shows the remaining risks and inspection gaps. <!-- test_terminal.py::test_user_and_project_rescan_show_remaining_delete_and_gap, test_terminal.py::test_all_questions_and_mixed_answers_include_hidden_and_local_rules -->
+- After I save exact wrapper and deletion prompts, the action lines clear while the remaining inspection gap still gives exit 2. <!-- test_terminal.py::test_exact_wrapper_and_delete_save_clear_actions_but_keep_the_scanner_gap -->
 
 ## [overview_lists_findings_first] I can scan the report and reach each finding's details.
 Issue: https://github.com/chalkbadger/stay-safe/issues/82

@@ -125,3 +125,24 @@ class Terminal(FixCase):
         self.assertNotIn("Type yes", text)
         self.assertEqual(self.settings.read_bytes(), b"{}")
         self.assertFalse(self.backups())
+
+    # Why: #1839
+    @skipUnless(sys.platform in ("linux", "darwin"), "atomic exchange")
+    def test_exact_wrapper_and_delete_save_clear_actions_but_keep_the_scanner_gap(self):
+        rules = ["Bash(env python3 *)", "Bash(rm -rf *)"]
+        self.write(self.settings, *rules)
+        before = self.command(args=[])[1]
+        for action in ("Run any code", "Delete files"):
+            self.assertIn(action, before)
+        status, result = self.command("yes\n", "yes\n")
+        self.assertEqual(self.scans, 2)
+        self.assertEqual(status, 2)
+        self.assertEqual(json.loads(self.settings.read_bytes())["permissions"],
+                         {"defaultMode": "default", "allow": rules, "ask": rules})
+        after = result.split("Saved")[-1]
+        self.assertIn("Not checked:", after)
+        for action in ("Run any code", "Delete files"):
+            self.assertNotIn(action, after)
+        status, separate = self.command(args=[])
+        self.assertEqual(status, 2)
+        self.assertIn(separate.split("See it all:")[0].strip(), after)

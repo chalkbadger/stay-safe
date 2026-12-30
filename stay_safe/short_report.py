@@ -14,12 +14,10 @@ from .report import OVERVIEW_LABELS, count, ordered
 def command_without_options():
     name = Path(sys.argv[0]).name
     if name in ("stay-safe", "stay-safe.exe"):
-        parts = ["stay-safe"]
-    elif name == "stay_safe":
-        parts = ['python3 -I -B "/actual/path/to/stay_safe"']
-    else:
-        parts = ["python3 -I -B -m stay_safe" if sys.flags.isolated else "python3 -m stay_safe"]
-    return parts[0]
+        return "stay-safe"
+    if name == "stay_safe":
+        return 'python3 -I -B "/actual/path/to/stay_safe"'
+    return "python3 -I -B -m stay_safe" if sys.flags.isolated else "python3 -m stay_safe"
 
 
 def command(args):

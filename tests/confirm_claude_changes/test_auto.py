@@ -8,16 +8,20 @@ from tests.fix_support import FixCase
 
 @skipUnless(sys.platform in ("linux", "darwin"), "atomic exchange")
 class AutoMode(FixCase):
-    # Why: #1839
-    def test_explicit_and_resolved_auto_offer_the_same_six_direct_asks(self):
+    def launcher(self, version):
         binary = self.home / ".local/bin/claude"
-        binary.parent.mkdir(parents=True)
-        launcher = self.home / ".local/share/claude/versions/2.1.300"
-        launcher.parent.mkdir(parents=True)
+        binary.parent.mkdir(parents=True, exist_ok=True)
+        binary.unlink(missing_ok=True)
+        launcher = self.home / ".local/share/claude/versions" / version
+        launcher.parent.mkdir(parents=True, exist_ok=True)
         launcher.touch()
         launcher.chmod(0o700)
         binary.symlink_to(launcher)
         os.environ["PATH"] = str(binary.parent)
+
+    # Why: #1839
+    def test_explicit_and_resolved_auto_offer_the_same_six_direct_asks(self):
+        self.launcher("2.1.300")
         expected = {"Bash(git push *)", "Bash(gh pr create *)", "Bash(gh pr merge *)",
                     "Bash(gh release create *)", "Bash(rm *)", "Bash(claude plugin*)"}
         for settings in ({"permissions": {"defaultMode": "auto"}}, {}, {"theme": "dark"}, None):
@@ -39,6 +43,15 @@ class AutoMode(FixCase):
 
     # Why: #1839
     def test_unknown_mode_and_covered_auto_asks_are_not_inferred(self):
+        self.settings.write_text("{}")
+        for version in ("2.1.227", "2.1.256"):
+            self.launcher(version)
+            self.assertNotIn("stay_safe fix", self.command(args=[])[1])
+            text = self.command("yes\n")[1]
+            self.assertNotIn("Type yes", text)
+            if version == "2.1.256":
+                self.assertIn("can't tell which mode", text)
+        self.launcher("2.1.300")
         self.settings.write_text('{"permissions":{"defaultMode":"unknown"}}')
         text = self.command("yes\n")[1]
         self.assertNotIn("Type yes", text)
