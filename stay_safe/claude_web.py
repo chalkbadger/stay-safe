@@ -3,7 +3,7 @@ import re
 from . import claude
 from .claude_report_context import series
 from .claude_report_finding_text import READS, WHAT, WHY, blocked_allowance, blocked_elsewhere
-from .project_launches import SCRIPT_ALLOWANCE
+from .project_launches import RESTORED_SCRIPT_ALLOWANCE, SCRIPT_ALLOWANCE
 from .rules import cite
 
 
@@ -411,6 +411,7 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers):
             if auto and risk and rule in claude.INTERPRETER_RULES and not (blocked_allowance(risk) or blocked_elsewhere(risk)):
                 program = claude.INTERPRETER_RULES[rule]
                 risk["_auto_interpreter"] = program
+                risk["explanation"] = risk["explanation"].replace(SCRIPT_ALLOWANCE, RESTORED_SCRIPT_ALLOWANCE)
                 risk["_title_template"] = (f"Claude Code drops {{allowance}} for `{program}` in auto mode "
                                            "and restores it when you leave.")
                 risk["title"] = risk["_title_template"].format(allowance=risk["_allowance"])
@@ -509,7 +510,7 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers):
 
 LOCAL_CURL = re.compile(
     r"Bash\(curl\s+(?:-[^\s]+\s+)*(?:https?://)?(?:localhost|127\.0\.0\.1|\[::1\])"
-    r"(?::[0-9]*)?(?:[/?#\s]|\*\)$)", re.IGNORECASE)
+    r"(?::[0-9]+)?(?:[/?#\s]|:?\*\)$)", re.IGNORECASE)
 
 
 def message(active, path, wildcard, hooks, classify, condition, enabled):
