@@ -1379,6 +1379,8 @@ MCP_TRANSPORTS = ("stdio", "http", "streamable-http", "sse", "ws")
 MCP_ALIASES = {"streamable-http": "http"}
 GLOBAL_CONFIG_SOURCE = "global-config"
 REMOTE_CONTROL = "remoteControlAtStartup"
+DISABLE_REMOTE = "disableRemoteControl"
+REMOTE_SETTINGS = (REMOTE_CONTROL, DISABLE_REMOTE)
 STARTUP_KEYS = ("claudeInChromeDefaultEnabled", "autoConnectIde", REMOTE_CONTROL)
 STARTUP_INVALID = "`{}` should be true or false. stay-safe skipped it."
 ACCOUNT_KEYS = ("mcpServers", *STARTUP_KEYS)
@@ -1673,7 +1675,21 @@ class SettingsReader(Reader):
 
     web_settings = {}
 
-    def read(self, data, remote_control_overrides=None):
+    def remote_settings(self, data, claimed=None):
+        for key in REMOTE_SETTINGS:
+            if key not in data:
+                continue
+            available = claimed is None or key not in claimed
+            if claimed is not None:
+                claimed.add(key)
+            value = data[key]
+            if not isinstance(value, bool):
+                self.gap(STARTUP_INVALID.format(key))
+                continue
+            decided = value if key == DISABLE_REMOTE else not value or self.scope in ("user", "managed")
+            self.add([key], "setting", [str(value).lower()], {"remote_choice": available and decided})
+
+    def read(self, data):
         self.web_settings = data
         if "cleanupPeriodDays" in data and type(data["cleanupPeriodDays"]) not in (int, float):
             self.gap(CLEANUP_PERIOD_GAP)
@@ -1708,14 +1724,8 @@ class SettingsReader(Reader):
                   - ({BYPASS_ACCEPTANCE} if skip_read else set()))
         if self.scope in ("user", "project") and isinstance(data.get(DISABLE_SKILL_SHELL), bool):
             others.discard(DISABLE_SKILL_SHELL)
-        if remote_control_overrides is not None and REMOTE_CONTROL in others:
-            value = data[REMOTE_CONTROL]
-            if not (self.scope == "user" and value is True):
-                others.remove(REMOTE_CONTROL)
-            if not isinstance(value, bool):
-                self.gap(STARTUP_INVALID.format(REMOTE_CONTROL))
-            elif self.scope == "user" or value is False:
-                remote_control_overrides.add(self.source)
+        self.remote_settings(data)
+        others.difference_update(REMOTE_SETTINGS)
         if ("sshConfigs" in others and self.scope != "project" and isinstance(data.get("sshHostCommands"), list)
                 and isinstance(data["sshConfigs"], list)):
             others.remove("sshConfigs")
@@ -3278,7 +3288,7 @@ def http_hook_allowlist_gap(entries, discovered):
 
 @exclude_account_files
 def read_file(path, source, *, discovered=False, scope=None, competing_rules=None, cloud=False,
-              marketplaces=None, remote_control_overrides=None, mode_omissions=None, mcp_denies=None,
+              marketplaces=None, mode_omissions=None, mcp_denies=None,
               project_guard_sources=None, monitor_permissions=None, cloud_push_notes=None, memory_sources=None,
               project_folder=None, http_inputs=None, permission_readers=None, outcome=None, blocked_commands=None):
     reader = SettingsReader(source)
@@ -3336,7 +3346,7 @@ def read_file(path, source, *, discovered=False, scope=None, competing_rules=Non
                 command = item["serverCommand"]
                 if isinstance(command, list) and all(isinstance(word, str) for word in command):
                     blocked_commands.add(tuple(command))
-    result = reader.read(data, remote_control_overrides)
+    result = reader.read(data)
     if memory_sources is not None and reader.memory_configured:
         memory_sources.add(source)
     if monitor_permissions is not None:
@@ -3901,8 +3911,7 @@ def read_workspace_trust(reader, projects, project, label, home, config):
     read_marked_path_status(reader, marked, label)
 
 
-def read_global_config(path, label, project=None, home=None, config=None, *, coverage, plugin_servers=(),
-                       remote_control_overridden=False):
+def read_global_config(path, label, project=None, home=None, config=None, *, coverage, plugin_servers=()):
     reader = SettingsReader(USER_MCP_SOURCE)
     kept, unread = read_account_file(path, project, coverage)
     if unread:
@@ -3941,7 +3950,7 @@ def read_global_config(path, label, project=None, home=None, config=None, *, cov
         value = kept[key]
         if not isinstance(value, bool):
             startup.gap(STARTUP_INVALID.format(key))
-        elif key != REMOTE_CONTROL or not remote_control_overridden:
+        else:
             startup.add([key], "setting", [str(value).lower()], {"startup_connection": value})
     gaps = sorted(reader.gaps) + sorted(local.gaps) + sorted(trust.gaps) + sorted(startup.gaps)
     return reader.entries + local.entries + trust.entries + startup.entries, gaps, True, computer_use

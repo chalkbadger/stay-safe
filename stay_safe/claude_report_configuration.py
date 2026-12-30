@@ -138,6 +138,8 @@ NOT_CHECKED = ("stay-safe reads only Claude Code settings whose meaning it has c
 CREATE_USER_SETTINGS = (CHECK_MODE + " If you want to choose a startup mode, you can create the user settings "
                         "file and set `permissions.defaultMode` to the mode you want, such as `default`.")
 FLAG_GAP = "disableAllHooks has an invalid boolean; its behavior is unknown."
+PROJECT_AUTO_EDIT = ("Remove `permissions.defaultMode` from `.claude/settings.json` to leave your user mode "
+                     "as the sole choice in the files checked.")
 AUTO_MODE_ALLOW_REVIEW = "Review any Bash allow rules for commands you want to approve yourself."
 GAPS = {
     claude_startup.UNREADABLE: (
@@ -439,6 +441,16 @@ AUTO_CONTINUE_ON = ("When you're signed in with a claude.ai subscription and a u
                     "continues it on its own after the limit resets, up to three times. The continued task still asks "
                     "for permissions as usual. To stop this, set `\"autoContinueAtUsageLimit\": false` in this file. "
                     "This applies to interactive sessions in Claude Code v2.1.234 or later.")
+ACCOUNT_LIMIT = ("The scan misses claude.ai connector tools and instructions{}"
+                 ". Stop terminal connector fetches with `disableClaudeAiConnectors: true`.")
+CONNECTORS = ACCOUNT_LIMIT.format("")
+CONNECTORS_AND_REMOTE = ACCOUNT_LIMIT.format(" plus the Remote Control auto-connect default")
+
+
+def account_scope(report):
+    return next((line for line in report.get("scope", ()) if line in (CONNECTORS, CONNECTORS_AND_REMOTE)), None)
+
+
 STARTUP_CONNECTIONS = {
     "claudeInChromeDefaultEnabled": (
         "Chrome integration is set to start with interactive CLI sessions",
@@ -460,7 +472,33 @@ STARTUP_LOCAL_UNREAD = " Your unread local settings can turn it off for this pro
 STARTUP_HOW = "The Claude Code settings reference describes this startup behavior."
 
 
-def startup_connection(key, file, local_unread):
+def remote_control_choice(entries, scopes):
+    choices = [entry for entry in entries if entry["facts"].get("remote_choice")]
+    fallback = f"{claude.GLOBAL_CONFIG_SOURCE}:{REMOTE_CONTROL}"
+    if not choices:
+        return any(entry["id"] == fallback for entry in entries)
+    entries[:] = [entry for entry in entries if entry["id"] != fallback]
+    if any(entry["name"] == claude.DISABLE_REMOTE or scopes.get(entry["source"]) in ("project", "local")
+           for entry in choices):
+        return True
+    chosen = next((entry for entry in choices if scopes.get(entry["source"]) == "managed"), choices[0])
+    if chosen["observations"] == ["true"]:
+        chosen["facts"]["startup_connection"] = True
+    return True
+
+
+def startup_connection(key, file, local_unread, scope=None):
+    if scope in ("user", "managed"):
+        managed = scope == "managed"
+        condition = ("even over a user opt-out, unless the project or local settings turn it off"
+                     if managed else "unless a higher-priority setting turns it off")
+        explanation = (f"The {scope} setting `{key}` in `{file}` requests Remote Control at startup "
+                       f"{condition}. If it connects, you can access the session from your other devices.")
+        if local_unread:
+            explanation += STARTUP_LOCAL_UNREAD
+        action = "Ask your administrator to set" if managed else "Set"
+        return explanation, f'{action} `"{key}": false` in `{file}` to turn off auto-connect.'
+
     title, reach, one_session = STARTUP_CONNECTIONS[key]
     explanation = f"`{file}` records `{key}` as `true`: {title}. {reach}"
     if key == REMOTE_CONTROL and local_unread:
@@ -715,6 +753,7 @@ def managed_settings_readers(resolution, readers_by_source, scopes, hosted):
             if credentials.keys() - {"files"}:
                 reader.gap("sandbox.credentials contains fields outside reader coverage; their values were withheld.")
             reader.scope = "managed"
+            reader.remote_settings(document.data, claimed)
             permissions = document.data.get("permissions")
             if isinstance(permissions, dict):
                 if "defaultMode" in permissions and "defaultMode" not in claimed:
@@ -839,15 +878,18 @@ def gap(text, files, entries, gaps, mode_edits=None, *, first_unread=None, share
     if label and message.replace(label, MCP_FILE, 1) in (MCP_UNREAD, MCP_NOT_AN_OBJECT):
         message = message.replace(label, MCP_FILE, 1)
     lead_step = GAPS.get(message)
-    startup_key = next((key for key in STARTUP_KEYS if message == STARTUP_INVALID.format(key)), None)
+    startup_key = next((key for key in (*STARTUP_KEYS, claude.DISABLE_REMOTE) if message == STARTUP_INVALID.format(key)), None)
     if startup_key is not None:
         lead_step = (f"**Not checked: `{startup_key}`.** {message}",
                      f"Set `{startup_key}` to `true` or `false`, or remove it.")
     elif message.startswith(AUTO_MODE_GAP):
         lead, step = GAPS[AUTO_MODE_GAP]
-        if source in (mode_edits or {}):
+        detail = message.removeprefix(AUTO_MODE_GAP).strip()
+        if detail.startswith(PROJECT_AUTO_EDIT):
+            step = ""
+        elif source in (mode_edits or {}):
             step = f"{mode_edits[source]} {AUTO_MODE_ALLOW_REVIEW}"
-        lead_step = lead, step + message.removeprefix(AUTO_MODE_GAP)
+        lead_step = lead, " ".join(filter(None, (step, detail)))
     elif message.startswith((ALL_HTTP_BLOCKED, SOME_HTTP_BLOCKED)):
         detail = message.replace("allowedHttpHookUrls", "`allowedHttpHookUrls`").replace(
             ".claude/settings.local.json", "`.claude/settings.local.json`").replace("--settings", "`--settings`")
@@ -1029,6 +1071,12 @@ def gap_blocks(gaps, files, entries, notes, *, mode_edits=None, first_unread=Non
 
 
 def setup_line(entry, files, cloud=False, report=None):
+    if entry["name"] in claude.REMOTE_SETTINGS and entry["source"].startswith("settings-"):
+        value = entry["observations"][0]
+        scope = (report or {}).get("_source_scopes", {}).get(entry["source"])
+        ignored = entry["name"] == REMOTE_CONTROL and value == "true" and scope in ("project", "local")
+        note = ", ignored in terminal sessions" if ignored else ""
+        return f"- `{entry['name']}`: {value} (configured{note})"
     if entry["name"] == claude.MEMORY_DIRECTORY:
         place = memory_destination(entry["observations"][0])
         return f"- Auto memory directory (`{claude.MEMORY_DIRECTORY}`): points to {place}."

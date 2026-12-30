@@ -452,7 +452,7 @@ The finding describes the mode set in the scanned file. The active session's per
 
 ## startup_connection
 
-- Settings: [Claude Code startup connections](../harnesses/claude-code.md#startup-connections-and-older-global-copies) cover `claudeInChromeDefaultEnabled`, `autoConnectIde` and the older `remoteControlAtStartup`.
+- Settings: [Claude Code startup connections](../harnesses/claude-code.md#startup-connections-and-older-global-copies) cover `claudeInChromeDefaultEnabled`, `autoConnectIde` and `remoteControlAtStartup` in user and managed settings or the older global file.
 - Incidents: [I15](../incidents.md#i15-prompt-injection-through-github-issues), [I21](../incidents.md#i21-issue-content-steered-an-agent-toward-workflow-secrets). These are related examples of injected instructions in content a connected tool reads, for the browser finding only. Neither involved the startup keys.
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+startup_connection+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+startup_connection)
