@@ -6,7 +6,7 @@ from tests.support import ConfigCase, ReportRuns, closing_line
 
 SELECT = 'default_permissions="selected"\n'
 DENY = 'permissions.selected.filesystem."~/private-folder"="deny"\n'
-NOTE = ("This scan covers Codex settings. An unverified report says ChatGPT Work mode on macOS "
+NOTE = ("This scan covers Codex settings only. An unverified report says ChatGPT Work mode on macOS "
         "ignored read denies.")
 
 

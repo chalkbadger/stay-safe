@@ -13,12 +13,13 @@ UNCHECKED_SCOPE = ("network domains, Unix socket entries other than Docker socke
                    "and profile entries in other configuration files are not checked.")
 GAP = "Filesystem rules beyond ~/.ssh and ~/.aws, " + UNCHECKED_SCOPE
 UNRESOLVED_GAP = "Filesystem rules, including rules for ~/.ssh and ~/.aws, " + UNCHECKED_SCOPE
+DENY_NOTE = " This scan covers Codex settings only. An unverified report says ChatGPT Work mode on macOS ignored read denies."
 READS = ("With your selected permission profile, sandboxed commands can read credential files your account can read, "
          "including files in ")
 
 
 class CodexProfileReadTests(ConfigCase):
-    def check_warning(self, config, directories, gap=GAP):
+    def check_warning(self, config, directories, gap=GAP + DENY_NOTE):
         report = inspect([self.config(config)])
         markdown = render(report, "markdown")
         shown = json.loads(render(report, "json"))
@@ -47,7 +48,7 @@ class CodexProfileReadTests(ConfigCase):
     def test_builtin_profiles_warn_about_both_credential_directories(self):
         for builtin in (":workspace", ":read-only"):
             with self.subTest(builtin=builtin):
-                self.check_warning(f'default_permissions = "{builtin}"\n', "~/.ssh and ~/.aws")
+                self.check_warning(f'default_permissions = "{builtin}"\n', "~/.ssh and ~/.aws", GAP)
 
     # Why: #1144
     def test_denying_each_directory_takes_it_out_of_the_warning(self):
@@ -66,7 +67,7 @@ class CodexProfileReadTests(ConfigCase):
 
     # Why: #1144
     def test_minimal_and_workspace_only_access_gives_no_warning(self):
-        self.check_warning(FILESYSTEM + '":minimal" = "read"\n":workspace_roots" = "write"\n', None)
+        self.check_warning(FILESYSTEM + '":minimal" = "read"\n":workspace_roots" = "write"\n', None, GAP)
 
     # Why: #1144
     def test_unchecked_absolute_and_glob_denies_keep_the_gap_without_the_warning(self):
@@ -74,7 +75,7 @@ class CodexProfileReadTests(ConfigCase):
                     '":workspace_roots" = "deny"', '"~/.ssh" = "unknown"'):
             with self.subTest(key=key):
                 entry = key if " = " in key else key + ' = "deny"'
-                self.check_warning(FILESYSTEM + ROOT_READ + entry + "\n", None, UNRESOLVED_GAP)
+                self.check_warning(FILESYSTEM + ROOT_READ + entry + "\n", None, UNRESOLVED_GAP + (DENY_NOTE if "deny" in entry else ""))
 
     # Why: #1144
     def test_home_denies_inherit_and_specific_reads_reopen_a_directory(self):
@@ -85,13 +86,13 @@ class CodexProfileReadTests(ConfigCase):
     def test_scoped_and_direct_entries_at_the_same_path_honor_deny_before_write_or_read(self):
         self.check_warning(FILESYSTEM + ROOT_READ + '"~/.ssh" = "write"\n"~" = { ".ssh" = "deny" }\n', "~/.aws")
         self.check_warning(FILESYSTEM + ROOT_READ + '"~/.ssh" = "deny"\n"~" = { ".ssh" = "read" }\n', "~/.aws")
-        self.check_warning(FILESYSTEM + '"~" = { ".ssh" = "write" }\n', "~/.ssh")
+        self.check_warning(FILESYSTEM + '"~" = { ".ssh" = "write" }\n', "~/.ssh", GAP)
 
     # Why: #1153
     def test_following_the_builtin_profile_advice_clears_the_warning(self):
         for builtin in (":workspace", ":read-only"):
             with self.subTest(builtin=builtin):
-                finding = self.check_warning(f'default_permissions = "{builtin}"\n', "~/.ssh and ~/.aws")
+                finding = self.check_warning(f'default_permissions = "{builtin}"\n', "~/.ssh and ~/.aws", GAP)
                 lines = re.findall(r"`(default_permissions = .*?|\[permissions\..*?\]|extends = .*?|"
                                    r'"~/\.(?:ssh|aws)" = "deny")`', finding["advice"])
                 self.assertEqual(len(lines), 6, finding["advice"])

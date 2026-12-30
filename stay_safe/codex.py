@@ -522,6 +522,8 @@ class Reader:
             permissions, workspace_writes = resolved
             directories = codex_permissions.credential_reads(permissions)
             gap = codex_permissions.PROFILE_CREDENTIAL_GAP if directories is None else codex_permissions.PROFILE_GAP
+            if codex_permissions.has_read_deny(permissions):
+                gap += codex_permissions.WORK_MODE
             self.gap(gap, "default_permissions", "permissions")
             grant = codex_permissions.docker_socket_grant(permissions)
             if grant:

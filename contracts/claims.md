@@ -1017,6 +1017,12 @@ Tests: [test_claude_trust_advice.py](../tests/findings_say_what_to_do/test_claud
 Issue: https://github.com/chalkbadger/stay-safe/issues/97
 Tests: [tests/understand_inspection_limits/](../tests/understand_inspection_limits/)
 
+### Codex read denies and Work mode
+Tests: [test_work_mode.py](../tests/understand_inspection_limits/test_work_mode.py)
+
+- When my selected profile denies reads, I see the unverified Work mode report in the Codex profile limit. <!-- test_work_mode.py::test_selected_read_denies_get_one_unverified_work_mode_note_in_the_profile_limit -->
+- I see no Work mode note for unused, overridden, unresolved or malformed denies. <!-- test_work_mode.py::test_unused_overridden_unresolved_and_malformed_denies_get_no_work_mode_note -->
+
 ### Editing Codex rules
 Tests: [test_rules_restart.py](../tests/understand_inspection_limits/test_rules_restart.py)
 
