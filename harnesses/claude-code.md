@@ -373,18 +373,45 @@ For [#415](https://github.com/chalkbadger/stay-safe/issues/415), each run used `
 
 The [pinned hooks reference](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/hooks.md#L906-L910) says a timed-out `PreToolUse` hook doesn't block the call and leaves it to the normal permission flow, unless the [hook's failure blocks the action](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/hooks.md#L940-L1000) with `"onFailure": "block"`, which needs v2.1.295 or later. stay-safe doesn't contact the address or report that a timeout occurred. This run covered timeouts only; for other failures and an omitted `onFailure`, see [HTTP hook failures before a tool call](#pretooluse-http-hook-failures-before-a-tool-call). Command and MCP tool hooks were not part of this run.
 
+## Account connectors
+
+[Claude.ai connectors](https://github.com/pleaseai/claude-code-docs/blob/3590e617aa30b6a7b0764423a99df5caa5d1a6cd/docs/mcp.md#L1625-L1633)
+can supply tools and instructions even without local MCP entries. For connectors
+the terminal CLI fetches, set [`disableClaudeAiConnectors: true`](https://github.com/pleaseai/claude-code-docs/blob/3590e617aa30b6a7b0764423a99df5caa5d1a6cd/docs/mcp.md#L1680-L1694)
+or `ENABLE_CLAUDEAI_MCP_SERVERS=false` in the shell. Cloud hosts can still deliver
+connectors. Desktop local and SSH sessions honor only managed settings that reach
+the session, starting with Desktop v6.6395.0. Some built-in connectors such as
+Claude Docs can remain available there.
+
 ## Startup connections and older global copies
 
 The pinned settings reference describes three values in `~/.claude.json` that can
 connect an interactive session to another surface at startup. `$CLAUDE_CONFIG_DIR`
 changes where Claude Code keeps that file. Claude Code ignores the Chrome and IDE
-keys in settings files. A Boolean in scanned user settings or a `false` in
-scanned project settings supersedes the older Remote Control copy. The report
-leaves a superseded older value out of setup. A user `true` still produces the
-unchecked-setting gap. A project or local `true` cannot enable Remote Control. Stay-safe leaves the private local
-file unread and qualifies its fallback warning when that file is present. The
-scan describes configured defaults. Sign-ins, managed settings, per-session
-overrides and live connections are outside discovery.
+keys in settings files. Stay Safe lists Boolean Remote Control settings by file. A user
+or locally managed startup choice, a project `false` or a request to disable
+Remote Control supersedes the older fallback in setup. The startup warning
+names the applicable managed or user request once, unless a scanned setting
+blocks it. Discovery leaves private local settings unread and qualifies the
+startup warning when a local file is present. Selected
+snapshots do not establish the file’s scope or load the fallback.
+
+[Terminal auto-connect](https://github.com/pleaseai/claude-code-docs/blob/3590e617aa30b6a7b0764423a99df5caa5d1a6cd/docs/remote-control.md#L225-L241)
+follows the organization or Claude Code default when you leave the choice unset.
+[Since 2.1.339](https://github.com/anthropics/claude-code/blob/0ae17467611f47c342d6b7f49519380d2320a726/CHANGELOG.md#L1174-L1175),
+the terminal asks before turning it on by default. For `remoteControlAtStartup`:
+
+- User `true` requests auto-connect unless a higher source turns it off.
+- Applied MDM or managed-file `true` can override a user opt-out. Server-managed
+  `true` alone preserves that opt-out and asks users who haven't chosen.
+- Project and local `true` are ignored. A `false` in either stops auto-connect
+  for that repository, even over managed `true`.
+
+[`disableRemoteControl: true`](https://github.com/pleaseai/claude-code-docs/blob/3590e617aa30b6a7b0764423a99df5caa5d1a6cd/docs/settings-reference.md#L5244-L5253)
+in any settings scope on 2.1.339 or later blocks automatic and manual use,
+including `claude remote-control`, `--remote-control` and `/remote-control`.
+A `false` elsewhere cannot reverse it. The scan cannot establish live state,
+server policy or which command you ran.
 
 | Keys | What the pinned reference describes | Expands reach |
 | --- | --- | --- |
