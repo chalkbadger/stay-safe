@@ -23,12 +23,13 @@ The command reads conversation files locally. The first line counts matching
 main sessions by recorded starter and gives the total number of matching
 helper transcripts. Each main session appears on its earliest matching UTC
 day, in date order. Session numbers refer only to this report. Helpers with
-one starter label fit on the same line. Different labels get separate counts.
+one starter label fit on the same line. A bare helper count means another
+agent started those helpers. Different labels get separate counts.
 
 ```text
 Claude Code activity: 2 sessions (1 you, 1 from another session), 2 helpers
-2026-01-02  Session 1  you  2 helpers from another agent
-2026-01-03  Session 2  started from Session 1  0 helpers
+2026-01-02  Session 1  you  2 helpers
+2026-01-03  Session 2  started from Session 1
 No record does not mean nothing ran. An agent running as you can change these records.
 ```
 
@@ -37,13 +38,13 @@ day and adds only to the helper total. Exit 0 describes the records checked.
 Deleted or disabled history can hide activity. Exit 1 means invalid arguments.
 
 Exit 2 means “Not checked.” Counts cover the bucket inspected, including
-entries whose project or date could not be established. Each rejected line
-counts once, with invalid parent markers separate. An oversized line stops
-that transcript and counts one stopped file. Empty or event-only transcripts,
-unsafe or unreadable transcripts, missing main transcripts and invalid helper
-metadata each count by file. Folder gaps count by folder, unsupported entries
-by directory entry and parent cycles by cycle. An unavailable project store
-counts once. These counts describe gaps, not the number of missing sessions.
+entries whose project or date could not be established. For record errors, a file
+counts once per reason. Two bad timestamps in one file count once. If that
+file also has unreadable JSON, it counts under both reasons. An oversized
+line stops the file. Unknown launch origins and unsupported link methods
+count by link. Other counts use the named unit, such as folders, directory
+entries or cycles. Adding these counts cannot tell you how many sessions
+are missing.
 
 ### Supported records
 
@@ -54,17 +55,29 @@ The [Claude directory](https://code.claude.com/docs/en/claude-directory) and
 An absolute `CLAUDE_CONFIG_DIR` replaces `~/.claude`. The
 [Agent SDK reader](https://github.com/anthropics/claude-agent-sdk-python/blob/6194733ee06e0a032d1c34afaafe0363d23aeb1e/src/claude_agent_sdk/_internal/sessions.py#L103-L118)
 replaces each character outside ASCII letters and digits with a dash in the project key.
-Use paths up to 200 characters. The reader here also requires an exact `cwd`
-because two folders can share a key. Files in that bucket may contain other
-dates or folders. Stay Safe reads them to filter entries.
+Use paths up to 200 characters. Two folders can share a key. The initial
+user or assistant entry with matching session, role and transcript shape
+must give the exact selected path in `cwd`. If it names another project,
+the reader skips that session and its helpers, even if a later row matches.
+Later entries can move into a subfolder or worktree and back. The date
+filter applies to each valid entry. A helper can start in a worktree if
+the main transcript establishes the project, even outside the date range.
+Otherwise the helper needs its own exact initial match.
+
+A session folder can be empty. The reader skips the documented
+[`tool-results` and `mcp-tasks` entries](https://code.claude.com/docs/en/claude-directory)
+by exact name without opening them. Other entries beside `subagents`
+produce a gap. [Package evidence and synthetic cases](https://github.com/chalkbadger/stay-safe/pull/1768#issuecomment-8220948336)
+describe the limits of this check.
 
 Stay Safe checks the structure of each JSON object and requires a nonempty
 record type. It reads launch and activity fields from `derived-from`, `user`
 and `assistant` rows. It ignores other record types, including new events.
-Broken JSON or malformed activity rows leave the starter uncertain.
+Unreadable opening records can hide the starter. Later unrelated errors
+leave an established starter in place and still produce a gap.
 
 The tested subset uses a UUID session filename, matching `sessionId`, a
-`message` object, a UTC `timestamp` ending in Z (seconds or milliseconds),
+`message` object with matching role, an absolute `cwd`, a UTC `timestamp` ending in Z (seconds or milliseconds),
 and `isSidechain` false for main entries or true with matching `agentId`
 for helpers. IDs for helpers and workflow runs use ASCII letters, digits,
 underscores or dashes up to 128 characters. Synthetic examples exercise these
@@ -82,7 +95,14 @@ layouts or lines larger than 4 MiB can leave the report incomplete.
   to a main session in this selection. Otherwise the parent is outside
   the selection. A direct launch and a shell script can leave the same link.
   A malformed, conflicting or unknown-version link gives “Not checked.”
-- Without that link, the first conversation entry must be a user prompt
+- A later v1 `compact` link names the same session. An initial v1 `clear`
+  link names a different session. Both use `claude_code_session` without
+  `started` and leave the prompt attribution in place.
+- A leading v1 `launch` link of type `unknown` with an external ID and the
+  current session in `started` leaves the launch origin unresolved. It
+  produces a gap, as does an unknown link method. Neither supplies a
+  launching parent. Conflicting origins leave the starter unknown.
+- Without a launching parent, the first conversation entry must be a user prompt
   with an explicit null `parentUuid`. The reader checks `promptSource`,
   `turnOrigin` and `entrypoint` in that order, regardless of version.
   `typed / human / cli` gives “you” and `sdk / human / claude-desktop` gives
@@ -101,7 +121,7 @@ It can still show a recorded input channel. With neither signal it prints
 
 The [synthetic tests](../tests/read_claude_activity/test_activity.py) check
 the supplied 2.1.357–358 v1 shape. A Linux 2.1.358 loopback trial confirmed
-the terminal and program labels. Synthetic cases also cover labels from
+the terminal and program labels. Synthetic cases also model
 records from older Claude Code versions and the desktop app. The parent's Bash tool ran a shell script that
 launched `claude -p` with the inherited environment. Neither transcript
 contained a `derived-from` row or a `dataFlowOn` field. A direct child

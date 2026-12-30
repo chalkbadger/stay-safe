@@ -188,17 +188,28 @@ Tests: [test_activity.py](../tests/read_claude_activity/test_activity.py)
 - I see that the parent is outside my selection when its activity falls before my dates. <!-- test_activity.py::test_recorded_parent_after_selection -->
 - I see `a program (claude -p or the SDK)` for an initial SDK prompt even with a later typed prompt. <!-- test_activity.py::test_first_prompt_metadata -->
 - I see an unknown starter when a later prompt is the first with recognized launch metadata. <!-- test_activity.py::test_first_prompt_metadata -->
-- I see `Not checked` and an unknown starter for an unsupported or conflicting parent marker. <!-- test_activity.py::test_rejects_unreliable_parent -->
+- I see `Not checked` and an unknown starter for a malformed or conflicting subprocess marker. <!-- test_activity.py::test_rejects_unreliable_parent -->
 - I see the sessions in a parent cycle without a starter attribution. <!-- test_activity.py::test_cyclic_links -->
 - I still see the typed starter and recorded parent when extra event types appear. <!-- test_activity.py::test_other_row_types_preserve_starters -->
-- I see `Not checked` and an unknown starter for broken JSON or malformed activity records. <!-- test_activity.py::test_broken_records_clear_starter -->
-- I see `another agent` for a helper whose metadata gives a parent agent ID without a tool ID. <!-- test_activity.py::test_parent_agent_without_tool_id -->
+- I see `Not checked` and an unknown starter for malformed opening records. <!-- test_activity.py::test_broken_records_clear_starter -->
+- I see a bare helper count when the metadata gives a parent agent ID without a tool ID. <!-- test_activity.py::test_parent_agent_without_tool_id -->
 - I see the recorded terminal, desktop or program starter on older prompts and prompts without a version. <!-- test_activity.py::test_older_prompt_labels -->
 - I see an unknown starter when a desktop label is missing or unrecognized. <!-- test_activity.py::test_older_prompt_labels -->
 - I see a first line summarizing sessions by starter and the helper total. <!-- test_activity.py::test_order_and_grouping -->
 - I see the correct parent number after sorting sessions by day. <!-- test_activity.py::test_order_and_grouping -->
 - I see two helpers started by another agent on the main session line. <!-- test_activity.py::test_order_and_grouping -->
-- I see separate counts for invalid lines, parent markers and unsupported directory entries. <!-- test_activity.py::test_gap_counts -->
+- I see file counts by problem alongside the unsupported directory entry count. <!-- test_activity.py::test_gap_counts -->
+- I still see the typed starter after compaction or a clear. <!-- test_activity.py::test_continuations -->
+- I see a gap for an unknown launch origin or link method alongside the typed starter. <!-- test_activity.py::test_launch_and_unsupported_links -->
+- I see an unknown starter when a subprocess link conflicts with another origin. <!-- test_activity.py::test_conflicting_sources -->
+- I still see the typed starter after later damage. <!-- test_activity.py::test_later_damage -->
+- I see one affected file for two bad timestamps in that file. <!-- test_activity.py::test_later_damage -->
+- I see activity on the days my session moves into a subfolder and back. <!-- test_activity.py::test_scope_follows_main -->
+- I see a helper in a worktree once the main session establishes my project. <!-- test_activity.py::test_helper_scope -->
+- I see neither the other project's session nor its helper when the folders share a storage key. <!-- test_activity.py::test_collision -->
+- I see no gap for an empty session folder or one containing tool results and task data. <!-- test_activity.py::test_session_artifacts -->
+- I see a gap for an unrecognized folder beside the tool results. <!-- test_activity.py::test_session_artifacts -->
+- I see which identity or directory check failed for an invalid activity entry. <!-- test_activity.py::test_bad_identity -->
 - I see `you` for a typed prompt on 2.1.357. <!-- test_activity.py::test_typed_version_boundary -->
 - I see `a program (claude -p or the SDK)` for the SDK prompt on 2.1.357. <!-- test_activity.py::test_program_version_boundary -->
 - I see `a program (claude -p or the SDK)` for the SDK prompt on 2.1.1. <!-- test_activity.py::test_program_version_boundary -->

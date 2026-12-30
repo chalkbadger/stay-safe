@@ -45,7 +45,7 @@ def calendar_day(value):
     return value
 
 
-def parent_id(item, session):
+def link_kind(item, session):
     links = item.get('sessions')
     if (set(item) != {'type', 'v', 'sessionId', 'sessions'} or type(item['v']) is not int
             or item['v'] != 1 or item['sessionId'] != session or not isinstance(links, list)
@@ -53,11 +53,26 @@ def parent_id(item, session):
         raise ValueError
     link = links[0]
     parent = link.get('id')
-    if (set(link) != {'type', 'id', 'via', 'started'} or link['type'] != 'claude_code_session'
-            or link['via'] != 'subprocess' or link['started'] != session
-            or not isinstance(parent, str) or not SESSION.fullmatch(parent) or parent.lower() == session.lower()):
+    via = link.get('via')
+    if not isinstance(via, str) or not via or not isinstance(parent, str) or not ID.fullmatch(parent):
         raise ValueError
-    return parent
+    if via == 'launch':
+        if (set(link) != {'type', 'id', 'via', 'started'} or link['type'] != 'unknown'
+                or link['started'] != session or parent.lower() == session.lower()):
+            raise ValueError
+        return via, None
+    if via not in ('compact', 'clear', 'subprocess'):
+        return 'unsupported', None
+    if link.get('type') != 'claude_code_session' or not SESSION.fullmatch(parent):
+        raise ValueError
+    same = parent.lower() == session.lower()
+    if via == 'subprocess':
+        if set(link) != {'type', 'id', 'via', 'started'} or link['started'] != session or same:
+            raise ValueError
+        return via, parent
+    if set(link) != {'type', 'id', 'via'} or same != (via == 'compact'):
+        raise ValueError
+    return via, None
 
 
 def prompt_starter(item):
@@ -88,6 +103,117 @@ def reader(parent, name):
         raise
 
 
+def identity_error(item, session, agent):
+    if item.get('sessionId') != session:
+        return 'a wrong session ID'
+    if item.get('isSidechain') is not (agent is not None):
+        return 'a wrong sidechain flag'
+    if item.get('agentId') != agent:
+        return 'a wrong agent ID'
+    message = item.get('message')
+    if not isinstance(message, dict) or message.get('role') != item['type']:
+        return 'an invalid message role'
+    cwd = item.get('cwd')
+    if not isinstance(cwd, str) or not cwd.startswith('/') or '\x00' in cwd:
+        return 'an invalid working directory'
+    return None
+
+
+def record_day(stamp):
+    if not isinstance(stamp, str) or not re.fullmatch(
+            r'[0-9-]{10}T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\.[0-9]{3})?Z', stamp):
+        raise ValueError
+    return calendar_day(stamp[:10])
+
+
+class Transcript:
+    def __init__(self, session, agent):
+        self.session = session
+        self.agent = agent
+        self.errors = set()
+        self.origin = None
+        self.parent = None
+        self.starter = UNKNOWN
+        self.uncertain = False
+        self.started = False
+        self.bound = False
+        self.opening_damaged = False
+        self.found = False
+        self.first = None
+
+    def problem(self, reason):
+        self.errors.add('file with ' + reason)
+        if not self.started:
+            self.uncertain = True
+            if reason != 'an invalid parent marker':
+                self.opening_damaged = True
+
+    def link(self, item, gaps):
+        try:
+            via, parent = link_kind(item, self.session)
+        except ValueError:
+            self.problem('an invalid parent marker')
+            links = item.get('sessions')
+            if isinstance(links, list) and any(isinstance(x, dict) and x.get('via') == 'subprocess' for x in links):
+                self.uncertain = True
+            return
+        if via == 'unsupported':
+            increment(gaps, 'unsupported link')
+        elif via == 'compact' and self.started and not self.agent:
+            return
+        elif self.agent or self.started or self.origin or via == 'compact':
+            self.problem('an invalid parent marker')
+            self.uncertain = True
+        else:
+            self.origin, self.parent = via, parent
+            if via == 'launch':
+                increment(gaps, 'launch link of unknown origin')
+
+    def read(self, stream, history):
+        while raw := stream.readline(LIMIT + 1):
+            if len(raw) > LIMIT:
+                self.errors.add('file stopped at an oversized line')
+                break
+            try:
+                item = decode(raw)
+            except (ValueError, RecursionError):
+                self.problem('unreadable JSON')
+                continue
+            kind = item.get('type')
+            if not isinstance(kind, str) or not kind.strip():
+                self.problem('an invalid record type')
+                continue
+            if kind == 'derived-from':
+                self.link(item, history.gaps)
+                continue
+            if kind not in ('user', 'assistant'):
+                continue
+            problem = identity_error(item, self.session, self.agent)
+            if problem:
+                self.problem(problem)
+                continue
+            if not self.started:
+                self.started = True
+                if item['cwd'] != history.project and not (self.agent and self.session in history.owned):
+                    self.errors.add('file starting in another project')
+                    if not self.agent:
+                        history.excluded.add(self.session)
+                    break
+                self.starter = prompt_starter(item)
+            try:
+                day = record_day(item.get('timestamp'))
+            except ValueError:
+                self.problem('a bad timestamp')
+                if not self.found:
+                    self.uncertain = self.opening_damaged = True
+                continue
+            if not self.found and not self.opening_damaged:
+                self.bound = True
+            self.found = history.seen = True
+            if history.start <= day <= history.end and (self.first is None or day < self.first):
+                self.first = day
+
+
 class History:
     def __init__(self, project, start, end):
         self.project = project
@@ -99,67 +225,31 @@ class History:
         self.gaps = {}
         self.seen = False
         self.parents = {}
+        self.owned = set()
+        self.excluded = set()
 
     def transcript(self, folder, name, session, agent=None, workflow=False):
-        first = None
-        found = damaged = False
-        starter = UNKNOWN
-        parent = None
+        record = Transcript(session, agent)
         try:
             with reader(folder, name) as stream:
-                while raw := stream.readline(LIMIT + 1):
-                    if len(raw) > LIMIT:
-                        increment(self.gaps, 'transcripts stopped at oversized lines')
-                        damaged = True
-                        break
-                    gap = 'invalid record lines'
-                    try:
-                        item = decode(raw)
-                        kind = item.get('type')
-                        if not isinstance(kind, str) or not kind.strip():
-                            raise ValueError
-                        if kind == 'derived-from':
-                            gap = 'invalid parent markers'
-                            if agent or parent or found:
-                                raise ValueError
-                            parent = parent_id(item, session)
-                            continue
-                        if kind not in ('user', 'assistant'):
-                            continue
-                        if (item.get('sessionId') != session
-                                or item.get('cwd') != self.project
-                                or item.get('isSidechain') is not (agent is not None)
-                                or item.get('agentId') != agent
-                                or not isinstance(item.get('message'), dict)):
-                            raise ValueError
-                        stamp = item.get('timestamp')
-                        if not isinstance(stamp, str) or not re.fullmatch(
-                                r'[0-9-]{10}T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\.[0-9]{3})?Z', stamp):
-                            raise ValueError
-                        day = calendar_day(stamp[:10])
-                        if not found:
-                            starter = prompt_starter(item)
-                    except (ValueError, RecursionError):
-                        increment(self.gaps, gap)
-                        damaged = True
-                        continue
-                    found = self.seen = True
-                    if self.start <= day <= self.end and (first is None or day < first):
-                        first = day
+                record.read(stream, self)
         except (OSError, ValueError):
-            increment(self.gaps, 'unsafe or unreadable transcripts')
-            damaged = True
-        if not found and not damaged:
-            increment(self.gaps, 'transcripts without activity records')
-        if first and agent:
+            record.errors.add("session file couldn't be read")
+        if not record.found and not record.errors:
+            record.errors.add('transcript without activity records')
+        for reason in record.errors:
+            increment(self.gaps, reason)
+        if not agent and record.bound:
+            self.owned.add(session)
+        if not record.first:
+            return
+        if agent:
             increment(self.helpers.setdefault(session, {}), self.starter(folder, agent, workflow))
-            self.helper_days[session] = min(first, self.helper_days.get(session, first))
-        elif first:
-            if damaged:
-                starter = UNKNOWN
-            elif parent:
-                self.parents[session] = parent
-            self.sessions[session] = first, starter
+            self.helper_days[session] = min(record.first, self.helper_days.get(session, record.first))
+        else:
+            if record.parent and not record.uncertain:
+                self.parents[session] = record.parent
+            self.sessions[session] = record.first, UNKNOWN if record.uncertain else record.starter
 
     def starter(self, folder, agent, workflow):
         try:
@@ -178,29 +268,32 @@ class History:
         except FileNotFoundError:
             pass
         except (OSError, ValueError, RecursionError):
-            increment(self.gaps, 'invalid helper metadata files')
+            increment(self.gaps, 'invalid helper metadata file')
             return UNKNOWN
         return 'a script' if workflow else UNKNOWN
 
     def inspect_folder(self, folder, level='project', session=None):
         names = set(os.listdir(folder))
-        if not names:
-            increment(self.gaps, 'empty folders')
-        elif level == 'session' and 'subagents' not in names:
-            increment(self.gaps, 'session folders without subagents')
-        for name in sorted(names):
+        if not names and level != 'session':
+            increment(self.gaps, 'empty folder')
+        entries = names
+        if level == 'project':
+            mains = {name for name in names if name.endswith('.jsonl') and SESSION.fullmatch(name[:-6])}
+            for name in sorted(mains):
+                self.transcript(folder, name, name[:-6])
+            entries = names - mains
+        for name in sorted(entries):
             try:
                 if level == 'project':
-                    if name.endswith('.jsonl') and SESSION.fullmatch(name[:-6]):
-                        self.transcript(folder, name, name[:-6])
-                        continue
-                    if name == 'memory':
+                    if name == 'memory' or name in self.excluded:
                         continue
                     if not SESSION.fullmatch(name):
                         raise ValueError
                     if name + '.jsonl' not in names:
-                        increment(self.gaps, 'missing main transcripts')
+                        increment(self.gaps, 'missing main transcript')
                     child, owner = 'session', name
+                elif level == 'session' and name in ('tool-results', 'mcp-tasks'):
+                    continue
                 elif level == 'session' and name == 'subagents':
                     child, owner = 'helpers', session
                 elif level == 'helpers' and name == 'workflows':
@@ -222,9 +315,9 @@ class History:
                 finally:
                     close_folder(sub)
             except ValueError:
-                increment(self.gaps, 'unsupported directory entries')
+                increment(self.gaps, 'unsupported directory entry')
             except OSError:
-                increment(self.gaps, 'inaccessible folders')
+                increment(self.gaps, 'inaccessible folder')
 
     def check_cycles(self):
         checked = set()
@@ -232,7 +325,7 @@ class History:
             chain = {}
             while child in self.parents and child not in checked:
                 if child in chain:
-                    increment(self.gaps, 'parent cycles')
+                    increment(self.gaps, 'parent cycle')
                     for key in list(chain)[chain[child]:]:
                         self.parents[key] = None
                     break
@@ -270,8 +363,10 @@ class History:
             groups = self.helpers.get(key, {})
             count = sum(groups.values())
             total += count
-            line = f'{days[key]}  {label}  {quantity(count, "helper")}'
-            if len(groups) == 1:
+            line = f'{days[key]}  {label}'
+            if count:
+                line += f'  {quantity(count, "helper")}'
+            if len(groups) == 1 and 'another agent' not in groups:
                 line += helper_origin(next(iter(groups)))
             lines.append(line)
             if len(groups) > 1:
@@ -292,16 +387,22 @@ class History:
         if not lines:
             print('No matching activity found in supported records.')
         if not self.seen and not self.gaps:
-            increment(self.gaps, 'projects without transcripts')
+            increment(self.gaps, 'project without transcripts')
         if self.gaps:
-            print('Not checked: ' + ', '.join(f'{kind} ({n})' for kind, n in sorted(self.gaps.items(), key=gap_order)))
+            print('Not checked: ' + ', '.join(gap_text(kind, n) for kind, n in sorted(self.gaps.items())))
         print('No record does not mean nothing ran. An agent running as you can change these records.')
         return 2 if self.gaps else 0
 
 
-def gap_order(item):
-    kind, _ = item
-    return kind != 'missing main transcripts', kind
+def gap_text(kind, count):
+    if count == 1:
+        return f'1 {kind}'
+    if kind == 'unsupported directory entry':
+        return f'{count} unsupported directory entries'
+    for noun in ('file', 'session file', 'launch link', 'project', 'transcript'):
+        if kind.startswith(noun + ' '):
+            return quantity(count, noun) + kind[len(noun):]
+    return quantity(count, kind)
 
 
 def increment(counts, key):
@@ -344,5 +445,5 @@ def activity(args):
         finally:
             close_folder(fd)
     except (ValueError, OSError, AttributeError):
-        increment(history.gaps, 'unavailable project stores')
+        increment(history.gaps, 'unavailable project store')
     return history.report()
