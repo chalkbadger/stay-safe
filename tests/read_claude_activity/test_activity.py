@@ -169,3 +169,56 @@ class Activity(unittest.TestCase):
         self.write(self.main, self.record())
         self.write(self.store / 'old-layout.jsonl', self.record())
         self.assertIn('Session 1  starter not recorded', self.check(2))
+
+    def marker(self, parent=SESSION, **fields):
+        return dict({'type': 'derived-from', 'v': 1, 'sessionId': OTHER,
+                     'sessions': [{'type': 'claude_code_session', 'id': parent,
+                                   'via': 'subprocess', 'started': OTHER}]}, **fields)
+
+    def prompt(self, source, **fields):
+        # Linux 2.1.358, isolated CLI with a loopback Messages stand-in.
+        origin, entry = {'typed': ('human', 'cli'), 'sdk': ('sdk', 'sdk-cli')}[source]
+        return self.record(**dict(dict(promptSource=source, turnOrigin=origin, entrypoint=entry,
+                                       version='2.1.358', parentUuid=None), **fields))
+
+    # Why: #1760
+    def test_recorded_parent_after_selection(self):
+        # Supplied v1 fixture. The subprocess could run directly or via a script.
+        self.write(self.main, self.prompt('typed'))
+        child = self.store / (OTHER + '.jsonl')
+        self.write(child, self.marker(), self.prompt('sdk', sessionId=OTHER))
+        output = self.check()
+        self.assertIn('Session 1  you', output)
+        self.assertIn('Session 2  started from Session 1', output)
+        self.assertNotIn(OTHER, output)
+        self.assertNotIn(SESSION, output)
+        self.write(self.main, self.prompt('typed', timestamp='2026-01-01T23:59:59Z'))
+        output = self.check()
+        self.assertIn('Session 1  parent is outside the selection', output)
+        self.assertNotIn('Session 2', output)
+
+    # Why: #1760
+    def test_first_prompt_metadata(self):
+        self.write(self.main, {'type': 'mode'}, self.prompt('sdk'), self.prompt('typed'))
+        self.assertIn('Session 1  a program (claude -p or the SDK)', self.check())
+        for first in (self.record(), self.prompt('typed', version='2.1.1'),
+                      self.prompt('sdk', entrypoint='cli'), self.prompt('typed', parentUuid=OTHER),
+                      self.record(content=self.marker(), starter='you'),
+                      self.prompt('typed', turnOrigin=LOGIN), self.record(type='assistant')):
+            self.write(self.main, first, self.prompt('typed'))
+            self.assertIn('Session 1  starter not recorded', self.check())
+
+    # Why: #1760
+    def test_rejects_unreliable_parent(self):
+        path = self.store / (OTHER + '.jsonl')
+        first = self.prompt('sdk', sessionId=OTHER)
+        for marker in (self.marker(v=True), self.marker(v=2), self.marker(OTHER),
+                       self.marker(LOGIN), self.marker(sessionId=SESSION), self.marker(sessions=[]),
+                       self.marker(sessions=[LOGIN]), self.marker(sessions=[{}, {}]),
+                       self.marker(sessions=[dict(self.marker()['sessions'][0], started=SESSION)]),
+                       self.marker(sessions=[dict(self.marker()['sessions'][0], via='shell')])):
+            self.write(path, marker, first)
+            self.assertIn('Session 1  starter not recorded', self.check(2))
+        for rows in ((self.marker(), self.marker(), first), (first, self.marker())):
+            self.write(path, *rows)
+            self.assertIn('Session 1  starter not recorded', self.check(2))
