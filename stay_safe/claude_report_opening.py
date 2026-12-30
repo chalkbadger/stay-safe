@@ -275,7 +275,9 @@ def paste_lines(report, files, multiple_settings, approvals, approval_steps):
     if credentials:
         costs.append(f"Blocked {series(credentials, ' or ')} files can break tools.")
     if claude.ENV_READ in denies or "filesystem" in sandbox:
-        costs.append("Sandboxed test or dev runs loading `.env` fail. `.env.example` stays readable. Add `.env.local` by name.")
+        variants = any(risk.get("_env_label", "`.env`") != "`.env`" for risk in report["risks"])
+        note = "" if variants else " `.env.example` stays readable. Add `.env.local` by name."
+        costs.append("Sandboxed test or dev runs loading `.env` fail." + note)
     if "defaultMode" in permissions:
         costs.append("Leaving bypass can prompt for commands and edits.")
     if "Edit" in asks:

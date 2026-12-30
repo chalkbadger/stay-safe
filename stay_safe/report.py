@@ -2286,6 +2286,8 @@ def overview_label(risk, title, *, cloud=False, separate=False):
     rule = risk["rule"]
     if risk["entry"] == LEGACY_ENTRY:
         return "Legacy system policy access"
+    if "_env_label" in risk:
+        return "Read " + risk["_env_label"]
     if rule in OVERVIEW_LABELS:
         return OVERVIEW_LABELS[rule]
     name = risk["entry"].partition(":")[2]
