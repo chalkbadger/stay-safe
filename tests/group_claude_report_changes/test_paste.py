@@ -1,4 +1,5 @@
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -141,12 +142,26 @@ class Paste(ConfigCase):
             if filesystem.get("denyRead") == "bad":
                 self.assertIn("Correct `sandbox.filesystem.denyRead` manually in `<settings-1>`", text)
 
-    # Why: #1718
+    # Why: #1718, #1796
     def test_discovered_asks_and_costs(self):
         home = agent_home(self.root, claude=json.dumps(AUTO))
         text = run_home(home, "--agent", "claude", cwd=self.root).stdout
         area = section(text, "What to change")
         self.assertEqual(self.block(text)["permissions"]["ask"], [EDIT] + GITHUB + OTHER)
+        self.assertIn("Undo only `~/.claude/settings.json`", area)
+        if sys.platform != "win32":
+            backup, undo = re.findall(r"```sh\n(.*?)\n```", area, re.S)
+            path = home / ".claude/settings.json"
+            original = path.read_bytes()
+            def run(command):
+                return subprocess.run(["sh", "-c", command], env={"HOME": str(home)}, cwd=self.root,
+                                      stdin=subprocess.DEVNULL, check=True, capture_output=True, text=True, timeout=10)
+            copy = Path(run(backup).stdout.rstrip("\n"))
+            self.assertEqual(copy.parent, home / ".stay-safe")
+            self.assertEqual(copy.read_bytes(), original)
+            path.write_bytes(b"{}")
+            run(undo.replace("PASTE_BACKUP_PATH", str(copy).replace("'", r"'\''")))
+            self.assertEqual(path.read_bytes(), original)
         self.restore_line(text)
         for rule in [EDIT] + GITHUB + OTHER:
             self.assertEqual(area.count(rule), 1)
@@ -290,6 +305,7 @@ class Paste(ConfigCase):
         text = run_home(home, "--agent", "claude", cwd=self.root, CLAUDE_CONFIG_DIR=str(folder)).stdout
         self.assertEqual(self.block(text), {"permissions": {"deny": [SSH, AWS]}, "sandbox": {"filesystem": HOME_ENV}})
         self.assertIn('"$CLAUDE_CONFIG_DIR/settings.json"', text)
+        self.assertIn("Undo only `$CLAUDE_CONFIG_DIR/settings.json`", text)
         self.assertNotIn("private-config", text)
         self.restore_line(text)
         policy = claude.ManagedDocument("file", self.root / "managed-settings.json",
@@ -351,6 +367,7 @@ class Paste(ConfigCase):
         if sys.platform == "win32":
             return
         git("init", "-q")
+        self.assertIsNotNone(shutil.which("sh"))
         for shell in ("sh", "bash", "dash", "zsh"):
             if not shutil.which(shell):
                 continue
@@ -394,6 +411,12 @@ class Paste(ConfigCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("Failed", result.stderr)
             self.assertFalse(result.stdout)
+        subprocess.run([shutil.which("git"), "init", "-q", home], check=True, timeout=10)
+        fails(backup)
+        self.assertFalse(list(folder.glob("*")))
+        home = self.root / "Sam's home"
+        home.mkdir()
+        folder = home / ".stay-safe"
         folder.write_bytes(b"protected")
         fails(backup)
         self.assertEqual(folder.read_bytes(), b"protected")
@@ -415,6 +438,10 @@ class Paste(ConfigCase):
         protected = self.config("protected", "other.json")
         source.symlink_to(protected)
         fails(backup)
+        fails(command)
+        self.assertEqual(protected.read_bytes(), b"protected")
+        source.unlink()
+        os.link(protected, source)
         fails(command)
         self.assertEqual(protected.read_bytes(), b"protected")
         source.unlink()
