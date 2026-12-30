@@ -23,13 +23,17 @@ sys.exit(main(sys.argv[1:]))
 """
 
 
-def check_wait(case, run, expected=True):
-    case.assertEqual((run.returncode, run.stderr), (0, ""))
+def check_wait(case, run, expected=True, gaps=0):
+    case.assertEqual(run.returncode, 2 if gaps else 0)
+    if gaps:
+        case.assertTrue(run.stderr.startswith(f"{gaps} thing{'s' if gaps > 1 else ''} not checked."), run.stderr)
+    else:
+        case.assertEqual(run.stderr, "")
     if not expected:
         case.assertNotIn("min-release-age", run.stdout)
         return
     for phrase in ("npm config set min-release-age 7", "npm config get min-release-age",
-                   "npm 11.10.0", "One install can override the wait"):
+                   "npm 11.10.0 or newer", "seven-day wait", "One install can override the wait"):
         case.assertEqual(run.stdout.count(phrase), 1, phrase)
     case.assertLess(run.stdout.index("Approve only needed scripts and packages"), run.stdout.index("min-release-age"))
 
@@ -52,14 +56,16 @@ class NpmWaitTests(StartupConfigCase):
 
     # Why: #1830
     def test_no_wait_without_unblocked_arbitrary_npm_arguments(self):
-        for rule, blocks in (("Bash(npm install)", {}), ("Bash(npm i)", {}), ("Bash(npm install lodash)", {}),
-                             ("Bash(pnpm add *)", {}), ("Bash(npm install *)", {"ask": ["Bash(npm install:*)"]}),
-                             ("Bash(npm i:*)", {"deny": ["Bash(npm *)"]}),
-                             ("Bash", {"ask": ["Bash(npm i *)"], "deny": ["Bash(npm install *)"]})):
+        for rule, blocks, gaps in (
+            ("Bash(npm install)", {}, 0), ("Bash(npm i)", {}, 0), ("Bash(npm install lodash)", {}, 0),
+            ("Bash(pnpm add *)", {}, 0), ("Bash(npm install *)", {"ask": ["Bash(npm install:*)"]}, 1),
+            ("Bash(npm i:*)", {"deny": ["Bash(npm *)"]}, 0),
+            ("Bash", {"ask": ["Bash(npm i *)"], "deny": ["Bash(npm install *)"]}, 2),
+        ):
             self.write_settings({"permissions": {"defaultMode": "default", "allow": [rule], **blocks}}, "user")
             for fmt in FORMATS:
                 with self.subTest(rule=rule, fmt=fmt):
-                    check_wait(self, self.scan(fmt), False)
+                    check_wait(self, self.scan(fmt), False, gaps)
 
     # Why: #1830
     def test_project_and_selected_approvals_respect_each_snapshots_blocks(self):
@@ -67,7 +73,6 @@ class NpmWaitTests(StartupConfigCase):
         project = self.project / ".claude/settings.json"
         allow = {"allow": ["Bash(npm install *)"]}
         self.write_settings({"permissions": allow}, "project")
-        self.write_settings({"permissions": allow}, "local")
         for blocked in (False, True):
             permissions = {"ask": ["Bash(npm *)"]} if blocked else allow
             self.write_settings({"permissions": {"defaultMode": "default", **permissions}}, "user")
@@ -77,7 +82,10 @@ class NpmWaitTests(StartupConfigCase):
                     check_wait(self, self.scan(fmt, "--config", str(user), "--config", str(project)))
         self.write_settings({}, "project")
         self.write_settings(self.user, "user")
-        check_wait(self, self.scan(), False)
+        self.write_settings({"permissions": allow}, "local")
+        local = self.scan()
+        check_wait(self, local, False, 1)
+        self.assertIn("settings.local.json", json.loads(local.stdout)["inspection_gaps"][0])
 
     # Why: #1830
     def test_project_install_advice_leaves_npm_login_unread_and_unreported(self):
