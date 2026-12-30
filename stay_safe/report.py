@@ -406,7 +406,7 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
     gaps.extend(f"Incomplete fingerprint: {name} could not be read." for name, value in hashes.items() if value is None)
     if revision is None:
         gaps.append(GAP)
-    project_servers = codex_instructions.project_mcp(workspace, sources, gaps) if discovered else []
+    project_servers, project_files = codex_instructions.project_mcp(workspace, sources, gaps) if discovered else ([], [])
     unchecked = set(report_problems(gaps)[1])
     finding_entries = {risk["entry"] for risk in risks}
     scope = [*SCOPE, goal_budget_scope(goal_budgets)]
@@ -426,6 +426,7 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
         overrides += ", managed policies"
     scope[scope.index(MANAGED_POLICY_SCOPE)] = overrides + RUNTIME_SCOPE
     return {"format_version": 3, "harness": "Codex", "provenance": provenance,
+            "_project_files": project_files,
             "scope": scope, "sources": sources.entries, **({"_layers": layers} if layers else {}),
             **({"system_requirements": system_requirements} if system_requirements else {}),
             **({"project_instructions": instructions} if instructions is not None else {}),
@@ -1554,11 +1555,11 @@ GAPS = {
 }
 ABSENT = {
     "approval_policy is absent; the reader does not infer its effective value.": (
-        "**Not checked: your approval setting.** stay-safe found no Codex config file, so it can't tell whether "
+        "**Not checked: your approval setting.** stay-safe found no {} file, so it can't tell whether "
         "Codex asks before running commands.",
         "You can leave `approval_policy` unset without creating a config file. " + INHERITED_APPROVAL_EDIT),
     MISSING_SANDBOX: (
-        "**Not checked: your sandbox setting.** stay-safe found no Codex config file, so it can't tell what "
+        "**Not checked: your sandbox setting.** stay-safe found no {} file, so it can't tell what "
         "commands Codex runs are allowed to do.",
         "You can leave `sandbox_mode` unset without creating a config file. "
         'To choose a mode, set `sandbox_mode = "read-only"` to prevent workspace writes or '
@@ -1830,7 +1831,7 @@ def filter_location(message):
         return match[1] if match[1].endswith("(name withheld)") else f"`{match[1]}`"
 
 
-def gap(text, absent, files, contexts=None, profile_findings=None):
+def gap(text, absent, files, contexts=None, profile_findings=None, config_name="Codex config"):
     if text.startswith(PROJECT_UNREAD_PREFIX):
         return f"**Not checked: {text}**"
     source, separator, message = text.partition(": ")
@@ -1841,6 +1842,7 @@ def gap(text, absent, files, contexts=None, profile_findings=None):
         source, message = None, text
     if source in absent and message in ABSENT:
         lead, step = ABSENT[message]
+        lead = lead.format(config_name)
     elif location := filter_location(message):
         lead = f"**Not checked: tool availability.** MCP server {location} has an invalid tool list."
         step = FILTER_REPAIR
@@ -1885,7 +1887,7 @@ def gap(text, absent, files, contexts=None, profile_findings=None):
     return f"{lead}\n\n*What to do:* {step}" + (f"\n\n*File `{file}`*" if file else "")
 
 
-def gap_blocks(gaps, absent, files, contexts, profile_findings):
+def gap_blocks(gaps, absent, files, contexts, profile_findings, config_name):
     filters = {}
     for text in gaps:
         source, _, message = text.partition(": ")
@@ -1894,7 +1896,7 @@ def gap_blocks(gaps, absent, files, contexts, profile_findings):
     first = next(iter(filters), None)
     for text in gaps:
         if len(filters) < 2 or text not in filters:
-            yield gap(text, absent, files, contexts, profile_findings)
+            yield gap(text, absent, files, contexts, profile_findings, config_name)
         elif text == first:
             lines = ["**Not checked: tool availability.** These MCP servers have invalid tool lists."]
             previous = None
@@ -2441,21 +2443,26 @@ def report_problems(messages):
     return problems, unchecked
 
 
-def introduction(report, files, read, problems, gaps, absent, risks, separate):
+def introduction(report, files, read, problems, gaps, absent, risks, separate, config_name):
     policy_access = any(risk["rule"] == MANAGED_SETTINGS_MODE.id for risk in risks)
     describe_access = any(risk["rule"] == MANAGED_SETTINGS_MODE.id and risk["entry"] != LEGACY_ENTRY for risk in risks)
-    paragraphs = ["No Codex config file found. Stay-safe checked the defaults."] if absent else []
-    if read:
+    paragraphs = [f"No {config_name} file found. Stay-safe checked the defaults."] if absent else []
+    projects = report.get("_project_files", [])
+    total_read = len(read) + len(projects)
+    if total_read:
         names = []
         for kind, description in READ.items():
             labels = [f"`{files.get(source) or source}`" for source in read if source.startswith(kind + "-")]
             if labels:
                 names.append(f"{description} ({series(labels)})")
-        number = NUMBERS[len(read) - 1] if len(read) <= len(NUMBERS) else str(len(read))
+        if projects:
+            labels = [f"`{source}`" for source in projects]
+            names.append(f"project settings checked only for MCP declarations ({series(labels)})")
+        number = NUMBERS[total_read - 1] if total_read <= len(NUMBERS) else str(total_read)
         policy_scope = " and system policy access" if describe_access else ""
-        subject = "the file" if len(read) == 1 else "them"
+        subject = "the file" if total_read == 1 else "them"
         paragraphs.append(
-            f"stay-safe read {number} {'file' if len(read) == 1 else 'files'}: "
+            f"stay-safe read {number} {'file' if total_read == 1 else 'files'}: "
             f"{series(names)}. It checked {subject}{policy_scope} without running any tests in Codex.")
         for source in read:
             counts = report.get("top_level_settings", {}).get(source)
@@ -2464,13 +2471,15 @@ def introduction(report, files, read, problems, gaps, absent, risks, separate):
                     f"`{files.get(source) or source}` has {count(sum(counts.values()), 'top-level setting', 'top-level settings')}: "
                     f"stay-safe interpreted {counts['interpreted']}, lists {counts['not_checked']} under Not checked and "
                     f"doesn't recognize {counts['not_recognized']}.")
-    elif not absent:
+    if not read and not absent:
         config_gaps = [gap.partition(": ")[2] for gap in gaps if gap.startswith("config-")]
-        if len(config_gaps) == 1 and config_gaps[0] in CONFIG_READ_ERRORS:
+        if projects:
+            paragraphs.append("stay-safe could not read your Codex user settings. See Not checked for details.")
+        elif len(config_gaps) == 1 and config_gaps[0] in CONFIG_READ_ERRORS:
             paragraphs.append(UNREADABLE_TITLE + " See Not checked for details.")
         else:
             paragraphs.append("stay-safe could not read any configuration files. See Not checked for the reason.")
-    if describe_access and not read:
+    if describe_access and not total_read:
         paragraphs.append("The report includes a system policy access check.")
     if ("rules-1" in read and files.get("rules-1") is None
             and not any(entry["source"] == "rules-1" for entry in report["catalog"])
@@ -2480,7 +2489,7 @@ def introduction(report, files, read, problems, gaps, absent, risks, separate):
         total = len(report["inspection_gaps"]) - len(gaps)
         paragraphs.append(f"## Problems in your config file ({total})")
         for source, edits in problems.items():
-            label = f" (`{files.get(source) or source}`)" if len(read) > 1 else ""
+            label = f" (`{files.get(source) or source}`)" if total_read > 1 else ""
             warning = f"**Codex can't load your config file{label}.**"
             if len(edits) == 1:
                 paragraphs.append(f"{warning} {edits[0]}")
@@ -2502,14 +2511,14 @@ def introduction(report, files, read, problems, gaps, absent, risks, separate):
         paragraphs.extend(command_summaries(report, len(read) > 1))
     questions = [source for source in read if f"{source}: {MISSING_SANDBOX}" in gaps]
     for source in questions:
-        label = f"`{files.get(source) or source}`" if len(read) > 1 else "This file"
+        label = f"`{files.get(source) or source}`" if total_read > 1 else "This file"
         next_step = "After fixing the config file, type" if source in problems else "Type"
         paragraphs.append(f"**Which folders can Codex change?** {label} leaves `sandbox_mode` unset, so "
                           f"stay-safe can't answer that from the file. {next_step} `/status` in the Codex CLI "
                           "to see which folders the session can write to.")
     remaining = len(gaps) - len(questions)
     if remaining:
-        one, those = remaining == 1, "that file" if len(read) == 1 else "those files"
+        one, those = remaining == 1, "that file" if total_read == 1 else "those files"
         reason = (f" because {'it is' if one else 'they are'} missing from {those} or outside what stay-safe covers"
                   if read else "")
         paragraphs.append(
@@ -2989,7 +2998,8 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
              f"{problem_count}{count(finding_count, 'finding', 'findings')}, {count(len(gaps), 'thing', 'things')} not checked.", ""]
     visible, grouped_launches = group_markdown_launches(risks)
     separate = separate_launch_rows(visible)
-    intro = introduction(report, files, read, problems, gaps, absent, risks, separate)
+    config_name = "Codex user config" if report.get("_project_files") else "Codex config"
+    intro = introduction(report, files, read, problems, gaps, absent, risks, separate, config_name)
     files = {source: path for source, path in files.items() if path is not None}
     risks = visible
     blocks, titles, changes = [], [], {}
@@ -3125,7 +3135,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
     lines += [f"## Not checked ({len(gaps)})", ""]
     if gaps:
         lines += [NOT_CHECKED, ""]
-        lines += ["\n\n---\n\n".join(gap_blocks(gaps, absent, files, contexts, profile_findings)), ""]
+        lines += ["\n\n---\n\n".join(gap_blocks(gaps, absent, files, contexts, profile_findings, config_name)), ""]
     elif problems:
         lines += ["No other checks are outstanding.", ""]
     else:

@@ -1020,6 +1020,14 @@ Tests: [test_managed_bypass_step.py](../tests/understand_inspection_limits/test_
 
 - I get one administrator step for the managed background bypass gap in text reports and retain the gap in JSON and SARIF. <!-- test_managed_bypass_step.py::test_read_and_unavailable_policy_leave_one_administrator_step_and_the_exported_gap -->
 
+### Codex discovery opening
+Tests: [test_project_reads.py](../tests/understand_inspection_limits/test_project_reads.py)
+
+- In terminal and Markdown reports for Codex alone or alongside Claude Code, I see a combined count that identifies the project file checked for MCP declarations. <!-- test_project_reads.py::test_codex_and_combined_openings_count_project_and_user_files -->
+- When my user settings are missing, I still see the project file counted. <!-- test_project_reads.py::test_project_only_read_distinguishes_missing_user_settings -->
+- My workspace count includes a parsed config without servers and the Git root config, leaving a refused parent file as a gap. <!-- test_project_reads.py::test_workspace_counts_parsed_files_without_servers_and_excludes_refused_files -->
+- When I select repeated snapshots, I see the selected files counted separately from discovery. <!-- test_project_reads.py::test_repeated_selected_snapshots_keep_their_own_count -->
+
 ### Unread Codex project configuration
 Tests: [test_codex_project_mcp.py](../tests/understand_inspection_limits/test_codex_project_mcp.py)
 

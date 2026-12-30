@@ -99,7 +99,7 @@ def project_configs(workspace):
 
 
 def project_mcp(workspace, sources, gaps):
-    entries = []
+    entries, labels = [], []
     for depth, folder, error in project_configs(workspace):
         source = "../" * depth + PROJECT_MCP
         text = error or read_instruction(PROJECT_MCP, folder, single_link=True)
@@ -116,6 +116,7 @@ def project_mcp(workspace, sources, gaps):
             if not depth:
                 sources.skipped(source, reason)
             continue
+        labels.append(source)
         if not depth:
             sources.add(source)
         reader = Reader(source)
@@ -133,7 +134,7 @@ def project_mcp(workspace, sources, gaps):
             reader.add(["mcp_servers", name], "MCP server", observations or ["declared"])
         entries.extend(reader.entries)
         gaps.extend(sorted(reader.gaps))
-    return entries
+    return entries, labels
 
 
 def project_document_gaps(settings):
