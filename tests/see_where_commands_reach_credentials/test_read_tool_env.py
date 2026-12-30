@@ -254,7 +254,7 @@ class ProjectEnv(ConfigCase):
         for key in ("deny", "ask"):
             for patterns, warned in ((("*.env", "!.env"), True), (("./**/.env", "!secrets/public/.env"), True),
                                      (("!.env", "*.env"), False), (("*.env", "!.env", ".env"), False),
-                                     (("*.env", "!sample.env"), False), (("secrets/**", "!secrets/public/**"), False),
+                                     (("*.env", "!sample.env"), False), (("secrets/**", "!secrets/public/**"), True),
                                      (("~/work/**", "!~/work/**"), False), (("/secrets/**", "!.env"), False),
                                      (("//**/.env", "!.env"), False)):
                 with self.subTest(patterns=patterns, key=key):
@@ -359,3 +359,88 @@ class ProjectEnv(ConfigCase):
                     if risk:
                         self.assertEqual(risk[0]["explanation"].count(reason), 1)
                     self.assertNotIn("private-marker", render(report, "markdown"))
+
+    def expect(self, report, outcome):
+        risks = findings(report)
+        if outcome == "covered":
+            self.assertEqual(risks, [])
+        else:
+            risk, = risks
+            self.assertIn("couldn't confirm" if outcome == "unknown" else "without asking", risk["title"])
+            if outcome == "unknown":
+                self.assertIn("pattern", risk["explanation"])
+
+    # Why: #1832
+    def test_file_exceptions_reopen_but_parent_matches_leave_coverage_unconfirmed(self):
+        for name, block, exception, outcome in (
+                ("secrets", "secrets/**", "!secrets/.env", "open"),
+                ("cfg", "cfg", "!cfg", "unknown"),
+                ("examples", "*.env", "!examples", "unknown"),
+                ("examples", "*.env", "!other", "covered"),
+                ("examples", "*.env", "!sample.env", "covered"),
+                ("examples", "*.env", "!.env", "open"),
+                ("examples", "examples", "!examples/.env", "unknown"),
+                ("examples", None, "!examples", "covered"),
+                ("examples", "/examples/**", "!examples", "covered"),
+                ("examples", "//**/.env", "!.env", "covered"),
+                ("examples", "~/work/**", "!~/work/**", "covered")):
+            self.files(name + "/.env")
+            for key in ("deny", "ask"):
+                with self.subTest(name=name, block=block, exception=exception, key=key):
+                    self.expect(self.scan(ON, self.rules(block, exception, key=key)), outcome)
+                    self.expect(self.scan(ON, self.rules(block, exception, block, key=key)), "covered")
+            (self.project / name / ".env").unlink()
+        self.files("secrets/public/.env")
+        self.expect(self.scan(ON, self.rules("secrets/**", "!secrets/public/**")), "unknown")
+
+    # Why: #1832
+    def test_only_relevant_unsupported_patterns_leave_coverage_unconfirmed(self):
+        for name in (None, ".env", "nested/.env"):
+            if name:
+                self.files(name)
+            for bad in ("./certs/*.[pk]em", "./certs/*.?em", "./certs/*.{pem,key}", r"./certs/\*.pem"):
+                with self.subTest(name=name, bad=bad):
+                    self.expect(self.scan(ON, self.rules(bad)), "open")
+                    for rules in ((".env", bad), (bad, ".env"), (".env", "!" + bad)):
+                        self.expect(self.scan(ON, self.rules(*rules)), "covered")
+            for bad in ("[.]env", "?env", r"\.env", "{.,x}env", " .env"):
+                with self.subTest(name=name, bad=bad):
+                    self.expect(self.scan(ON, self.rules(bad)), "unknown")
+                    self.expect(self.scan(ON, self.rules(".env", bad)), "covered")
+                    self.expect(self.scan(ON, self.rules(".env", "!" + bad)), "unknown")
+            if name:
+                (self.project / name).unlink()
+
+    # Why: #1832
+    def test_general_check_needs_root_and_nested_coverage(self):
+        for rules, outcome in ((("./.env",), "open"), (("./.env", "*/**/.env"), "covered"),
+                               (("./.env", "*/**/[.]env"), "unknown"), ((".env", "!./.env"), "open"),
+                               ((".env", "!nested/.env"), "open"), ((".env", "!nested"), "unknown"),
+                               ((".env", "!nested/[.]env"), "unknown"), (("*/**/.env",), "open")):
+            with self.subTest(rules=rules):
+                self.expect(self.scan(ON, self.rules(*rules)), outcome)
+
+    # Why: #1832
+    def test_managed_and_custom_user_single_slash_are_unconfirmed(self):
+        self.files(".env")
+        self.expect(self.scan(managed=self.rules("/.env")), "unknown")
+        self.expect(self.scan(project=self.rules("/.env")), "covered")
+        self.expect(self.scan(self.rules("/.env")), "open")
+        for folder in (self.project, self.home / "alternative"):
+            with patch.dict(os.environ, CLAUDE_CONFIG_DIR=str(folder)):
+                self.expect(self.scan(self.rules("/.env")), "unknown")
+                self.expect(self.scan(self.rules("/.env"), self.rules(".env")), "covered")
+
+    # Why: #1832
+    def test_linked_home_only_qualifies_rules_that_could_cover_the_file(self):
+        link = self.root.resolve() / "homelink"
+        link.symlink_to(self.home, target_is_directory=True)
+        for name in (None, ".env"):
+            if name:
+                self.files(name)
+            self.expect(self.scan(ON, self.rules("~/**")), "covered")
+            with patch.dict(os.environ, HOME=str(link), USERPROFILE=str(link)):
+                self.expect(self.scan(ON, self.rules("~/**")), "unknown")
+                self.expect(self.scan(ON, self.rules("~/work/**")), "unknown")
+                self.expect(self.scan(ON, self.rules("~/other/**")), "open")
+                self.expect(self.scan(ON, self.rules("~/**", ".env")), "covered")
