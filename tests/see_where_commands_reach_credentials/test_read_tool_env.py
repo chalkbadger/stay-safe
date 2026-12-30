@@ -450,3 +450,52 @@ class ProjectEnv(ConfigCase):
                 self.expect(self.scan(ON, self.rules("~/work/**")), "unknown")
                 self.expect(self.scan(ON, self.rules("~/other/**")), "open")
                 self.expect(self.scan(ON, self.rules("~/**", ".env")), "covered")
+
+    # Why: #1832
+    def test_project_count_is_finding_evidence_without_a_selected_settings_heading(self):
+        self.files(".env", "nested/.env")
+        report = self.scan({}, {"permissions": {"defaultMode": "default"}})
+        files = {"settings-1": "~/.claude/settings.json", "settings-2": ".claude/settings.json"}
+        for output in ("markdown", "plain", "html", "json", "sarif"):
+            with self.subTest(output=output):
+                text = render(report, output, files)
+                if output == "json":
+                    data = json.loads(text)
+                    risk, = findings(data)
+                    self.assertEqual(risk["configured_evidence"], ["2"])
+                    self.assertTrue(risk["rule_source"].endswith("/stay_safe/rules.py"))
+                    entry, = [row for row in data["catalog"] if row["id"] == risk["entry"]]
+                    self.assertEqual(entry["kind"], "project files")
+                else:
+                    self.assertIn("/docs/rules.md#read_tool_env", text)
+                if output == "html":
+                    text = html.unescape(re.sub("<[^>]*>", "", text))
+                text = " ".join(text.replace("`", "").split())
+                self.assertIn("Claude can read this project's .env without asking.", text)
+                self.assertIn("Found 2 .env files, including one in a subfolder.", text)
+                self.assertIn("project:env", text)
+                self.assertNotIn("Settings file project", text)
+                self.assertNotIn("the file you passed with --config", text)
+
+    # Why: #1832
+    def test_absent_user_settings_leave_the_warning_definite_but_unread_settings_qualify_it(self):
+        self.files(".env")
+        (self.project / ".claude/settings.json").write_text('{"permissions":{"defaultMode":"default"}}')
+        user = self.home / ".claude/settings.json"
+        for reason in ("absent", "invalid", "local"):
+            with self.subTest(reason=reason):
+                if reason == "invalid":
+                    user.write_text("{")
+                elif reason == "local":
+                    user.unlink()
+                    (self.project / ".claude/settings.local.json").write_text("{}")
+                run = run_home(self.home, "--agent", "claude", "--format", "json", cwd=self.project)
+                self.assertEqual(run.returncode, 0 if reason == "absent" else 2, run.stderr)
+                risk, = findings(json.loads(run.stdout))
+                if reason == "absent":
+                    self.assertEqual(risk["title"], "Claude can read this project's `.env` without asking.")
+                    self.assertNotIn("didn't read", risk["explanation"])
+                else:
+                    self.assertIn("couldn't confirm", risk["title"])
+                    missed = "~/.claude/settings.json" if reason == "invalid" else ".claude/settings.local.json"
+                    self.assertIn("didn't read " + missed, risk["explanation"])
