@@ -1,6 +1,11 @@
 import json
-
 import re
+import sys
+from unittest.mock import patch
+
+from stay_safe import claude
+from stay_safe.claude_report import inspect
+from stay_safe.report import render
 
 from tests.paste_support import check_sandbox
 from tests.support import approval_details, check_title_link, without_bold
@@ -301,3 +306,17 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
                     tail = risk["explanation"]
                     self.assertIn(f"[{title}](#claude-code-finding-1)", overview)
                     self.assertIn(f"{title} {tail}".rstrip(), without_bold(details))
+
+    # Why: #1748
+    def test_unrelated_managed_process_rules_do_not_qualify_an_npm_allowance(self):
+        path = self.config('{"permissions":{"defaultMode":"default","allow":["Bash(npm *)"]}}')
+        for kind, rule in (("deny", "Bash(pkill *)"), ("ask", "Bash(kill *)"), ("deny", "Bash(killall *)")):
+            policy = claude.ManagedDocument("file", self.root / "managed-settings.json", {"permissions": {kind: [rule]}})
+            with self.subTest(kind=kind, rule=rule), patch.object(claude, "windows_managed_paths", return_value=None), patch.dict(
+                    claude.MANAGED_SETTINGS_DIRS, {sys.platform: self.root}), patch.object(
+                    claude, "read_managed_documents", return_value=[policy]):
+                report = inspect([path], discovered=True, scopes=["user"], discovered_files={"settings-1": "~/.claude/settings.json"})
+                risk, = self.findings_for_rule(report, "saved_approval")
+                self.assertIn("npm", risk["explanation"])
+                self.assertNotIn("managed settings", risk["explanation"])
+                self.assertNotIn(f"{kind} rules that could", render(report))

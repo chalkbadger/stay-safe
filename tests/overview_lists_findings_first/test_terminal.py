@@ -82,7 +82,8 @@ class TerminalTests(ConfigCase):
             "cc-bypass": (2, ("Claude can skip permission prompts.", read,
                               "Claude can rewrite ~/.claude/CLAUDE.md without asking.")),
             "cc-default": (0, (*shell, "Claude can rewrite ~/.claude/CLAUDE.md without asking in built-in auto mode.")),
-            "cc-hooks-mcp": (2, ("Hook 1 in group 1 under hooks.PreToolUse can block or change a matching tool call, "
+            "cc-hooks-mcp": (2, ("Claude can edit many files.",
+                                 "Hook 1 in group 1 under hooks.PreToolUse can block or change a matching tool call, "
                                  "or approve it without asking you.",)),
             "cc-pretool-hooks": (0, ("This file's hooks setting has an HTTP hook set to send hook data to a web address: "
                                      "on PreToolUse (matcher group 1, hook 1).",

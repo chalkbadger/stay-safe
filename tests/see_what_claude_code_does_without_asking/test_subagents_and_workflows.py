@@ -1,4 +1,10 @@
 import json
+import sys
+from unittest.mock import patch
+
+from stay_safe import claude
+from stay_safe.claude_report import inspect
+from stay_safe.report import render
 
 from tests.support import ConfigCase, agent_home, items, run_home, section
 
@@ -96,3 +102,79 @@ class SubagentsAndWorkflowsTests(ConfigCase):
             self.assertIn(DISABLE_CONFIGURED, note)
             for advice in (AGENT_ADVICE, WORKFLOW_ADVICE, DISABLE_ADVICE):
                 self.assertNotIn(advice, note)
+
+    # Why: #1161
+    def test_workflow_switches_and_forced_model_pair_are_snapshot_local(self):
+        model = "CLAUDE_CODE_SUBAGENT_MODEL"
+        force = "CLAUDE_CODE_SUBAGENT_MODEL_FORCE"
+        off = "CLAUDE_CODE_DISABLE_WORKFLOWS"
+        pair = {model: "private-example", force: "1"}
+        cases = [({"enableWorkflows": False}, "enableWorkflows", False),
+                 ({"env": {off: "1", **pair}, "enableWorkflows": True}, off, True),
+                 ({"env": pair}, "", True),
+                 ({"env": {model: "private-example", off: 1}, "enableWorkflows": "false"}, "", False),
+                 ({"env": {model: "inherit", force: "1"}}, "", False),
+                 ({"env": {model: " ", force: "1"}}, "", False),
+                 ({"env": {model: "private-example", force: True}}, "", False),
+                 ({"env": {force: "1"}}, "", False)]
+        report = inspect([self.config(json.dumps(self.selected(**data)), f"{i}.json")
+                          for i, (data, _, _) in enumerate(cases)])
+        for output in ("markdown", "plain", "json", "sarif"):
+            text = render(report, output).replace("`", "")
+            self.assertNotIn("private-example", text)
+            notes = text.split("can use your allowance quickly")[1:]
+            self.assertEqual(len(notes), len(cases))
+            for note, (_, switch, forced) in zip(notes, cases):
+                with self.subTest(output=output, switch=switch, forced=forced):
+                    note = note.split("Live approvals")[0]
+                    if switch:
+                        self.assertIn(switch, note)
+                    self.assertEqual("Set disableWorkflows" in note, not switch)
+                    self.assertEqual("Add Workflow" in note, not switch)
+                    self.assertIn("2.1.257 or later", note)
+                    self.assertIn(force, note)
+                    if forced:
+                        self.assertIn("model override", note)
+                        self.assertIn("session overrides may apply", note)
+                    self.assertEqual("lower-cost model" in note, not forced)
+                    self.assertIn("Forks and skills", note)
+
+    # Why: #1161
+    def test_project_values_override_user_controls_per_key(self):
+        model = "CLAUDE_CODE_SUBAGENT_MODEL"
+        force = "CLAUDE_CODE_SUBAGENT_MODEL_FORCE"
+        home = agent_home(self.root, claude=json.dumps(self.selected(enableWorkflows=False,
+                                                                   env={model: "private-example", force: "1"})))
+        project = self.root / "project"
+        settings = project / ".claude" / "settings.json"
+        settings.parent.mkdir(parents=True)
+        for data, disabled, forced in (({"enableWorkflows": True, "env": {force: "0"}}, False, False),
+                                       ({"enableWorkflows": True, "disableWorkflows": True}, True, True),
+                                       ({"enableWorkflows": None, "env": {model: None}}, False, False)):
+            settings.write_text(json.dumps(data), encoding="utf-8")
+            for note, in self.notes(home, (), 1, cwd=project):
+                self.assertEqual(DISABLE_ADVICE in note, not disabled)
+                self.assertEqual("lower-cost model" in note, not forced)
+                self.assertNotIn("private-example", note)
+
+    # Why: #1161
+    def test_managed_workflow_switch_overrides_a_user_choice(self):
+        path = self.config(json.dumps(self.selected(enableWorkflows=True)))
+        policy = claude.ManagedDocument("file", self.root / "managed-settings.json", {"enableWorkflows": False})
+        with patch.object(claude, "windows_managed_paths", return_value=None), patch.dict(
+                claude.MANAGED_SETTINGS_DIRS, {sys.platform: self.root}), patch.object(
+                claude, "read_managed_documents", return_value=[policy]):
+            report = inspect([path], discovered=True, scopes=["user"], discovered_files={"settings-1": "user"})
+        note, = [gap for gap in report["inspection_gaps"] if "can use your allowance" in gap]
+        self.assertIn("enableWorkflows: false", note)
+        self.assertNotIn(DISABLE_ADVICE, note)
+
+    # Why: #1161
+    def test_manual_snapshot_does_not_lose_gaps_for_controls_outside_auto_guidance(self):
+        manual = {"permissions": {"defaultMode": "default"}, "enableWorkflows": False,
+                  "env": {"CLAUDE_CODE_SUBAGENT_MODEL": "private-example"}}
+        report = inspect([self.config(json.dumps(manual), "manual.json"),
+                          self.config(json.dumps(self.selected()), "auto.json")])
+        gaps = [gap for gap in report["inspection_gaps"] if gap.startswith("settings-1:")]
+        self.assertIn("settings-1: Settings outside reader coverage were not evaluated: other fields whose names were withheld.", gaps)
+        self.assertIn("settings-1: env was checked only for credential names stay-safe recognizes; its other names were withheld.", gaps)

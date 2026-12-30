@@ -45,8 +45,8 @@ class ReportSizeTests(unittest.TestCase):
                 "claude_startup_permission_flag", "claude_background_bypass", "claude_code_release_advisory",
                 "broad_workspace_trust", "parent_instruction_file",
             ),
-            "Default mode, no bypass or auto mode, and no global instruction writes": (
-                "commands_without_prompts", "unsandboxed_reads", "unsandboxed_processes", "auto_mode_pushes",
+            "Default mode, no Accept Edits, bypass or auto mode, and no global instruction writes": (
+                "commands_without_prompts", "accept_edits", "unsandboxed_reads", "unsandboxed_processes", "auto_mode_pushes",
                 "auto_mode_deletes", "auto_mode_plugin_installs", "global_instructions_writable",
                 "auto_mode_peer_messages", "auto_mode_sandbox_hosts",
             ),

@@ -216,7 +216,7 @@ class FormatTests(ConfigCase):
                         self.assertEqual(asks.count(command), 1)
                         self.assertNotIn(command, block.replace("`", ""))
                     rules = " and ".join([", ".join(commands[:-1]), commands[-1]]) if len(commands) > 1 else commands[0]
-                    outcome, = [sentence for sentence in visible if sentence.startswith("Claude Code asks before ")]
+                    outcome, = [sentence for sentence in visible if sentence.startswith("Claude Code normally asks before ")]
                     sentence = f"Add {rules} to permissions.ask so {outcome}"
                     self.assertIn(sentence, set(finding_sentences(sarif_risks[key])))
                     shared_edits.add(sentence)

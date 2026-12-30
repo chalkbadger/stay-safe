@@ -35,7 +35,7 @@ NOTES = {
         ('/openai/codex/discussions/70274', ''),
         ('/openai/codex/discussions/69161', '')], 'docs': [
         'https://assay.chalkbadger.com/assays/ASSAY-2026-0005/']},
-    'network_access': {'rules': ['unrestricted_filesystem'], 'incidents': ['I15', 'I21'], 'external': []},
+    'network_access': {'rules': ['unrestricted_filesystem', 'configured_program'], 'incidents': ['I15', 'I21'], 'external': []},
     'commands_without_prompts': {'rules': [], 'incidents': ['I2', 'I3'], 'external': [
         ('/chalkbadger/stay-safe/issues/141', ''),
         (CODEX + 'core/src/exec_policy.rs', 'L897-L925'),
@@ -74,15 +74,32 @@ NOTES = {
         ('/anthropics/claude-code/issues/116910', 'issuecomment-7753165561'),
         ('/anthropics/claude-code/issues/117912', ''),
         ('/anthropics/claude-code/issues/118155', ''),
-        ('/anthropics/claude-code/issues/118229', '')], 'related_incidents': {
+        ('/anthropics/claude-code/issues/118229', ''),
+        ('/anthropics/claude-code/issues/120973', ''),
+        ('/anthropics/claude-code/issues/120724', ''),
+        ('/anthropics/claude-code/issues/120687', '')], 'related_incidents': {
         'hook-279b84': '../incidents/hook-279b84.md',
         'I59': '../incidents.md#i59-agent-wrote-a-hook-guarded-file-through-bash'}, 'docs': [
+        'https://code.claude.com/docs/en/hooks#hook-locations',
+        'https://code.claude.com/docs/en/hooks#bash',
+        'https://code.claude.com/docs/en/sandboxing',
         'https://code.claude.com/docs/en/hooks.md#match-monitor-commands',
         'https://code.claude.com/docs/en/tools-reference.md#monitor-tool',
         'https://code.claude.com/docs/en/permissions.md']},
-    'auto_mode_pushes': {'rules': [], 'incidents': ['I64'], 'external': [
+    'accept_edits': {'rules': [], 'incidents': [], 'external': [
+        ('/anthropics/claude-code/issues/120719', ''),
+        ('/anthropics/claude-code/issues/120795', '')], 'docs': [
+        'https://code.claude.com/docs/en/permission-modes#auto-approve-file-edits-with-acceptedits-mode',
+        'https://code.claude.com/docs/en/permission-modes#analyze-before-you-edit-with-plan-mode']},
+    'unsandboxed_processes': {'rules': [], 'incidents': [], 'external': [
+        ('/anthropics/claude-code/issues/120802', '')], 'related_incidents': {
+        'kill-c22316': '../incidents/kill-c22316.md'}},
+    'auto_mode_pushes': {'rules': [], 'incidents': ['I64'], 'docs': [
+        'https://code.claude.com/docs/en/sub-agents#tools-permissions-and-results-of-background-subagents'], 'external': [
+        ('/anthropics/claude-code/issues/118496', ''),
         ('/anthropics/claude-code/issues/118563', ''),
         ('/anthropics/claude-code/issues/117189', '')], 'related_incidents': {
+        'approval-d7cc24': '../incidents/approval-d7cc24.md',
         'scope-251645': '../incidents/scope-251645.md',
         'approval-9ca90e': '../incidents/approval-9ca90e.md'}},
     'auto_mode_plugin_installs': {'rules': [], 'incidents': [], 'external': [
@@ -125,7 +142,7 @@ def incident_links():
 
 
 class RuleIndexTests(ConfigCase):
-    # Why: #144, #953, #1719, #1593
+    # Why: #144, #953, #1719, #1593, #1746, #1679
     def test_index_matches_rules_incidents_and_resolvable_links(self):
         index = ROOT / 'docs/rules.md'
         self.assertTrue(index.is_file(), 'The rule index is missing')
