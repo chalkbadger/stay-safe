@@ -162,6 +162,7 @@ out groups with no findings. The JSON report keeps its own order.
 | 2 | Command approvals and file access | `codex_ai_approval_reviewer` |
 | 2 | Command approvals and file access | `claude_startup_permission_flag` |
 | 2 | Command approvals and file access | `claude_background_bypass` |
+| 2 | Command approvals and file access | `accept_edits` |
 | 2 | Command approvals and file access | `unsandboxed_reads` |
 | 2 | Command approvals and file access | `unsandboxed_processes` |
 | 2 | Command approvals and file access | `auto_mode_pushes` |

@@ -369,7 +369,9 @@ class EditInstructions(InstructionCase):
         markdown = render(report, "markdown", files)
         self.assertLessEqual(len(markdown) - len(control), 1200)
         blocks = markdown.split("### Claude Code finding ")[1:]
-        self.assertEqual(len(blocks), 2)
+        self.assertEqual(len(blocks), 3)
+        self.assertIn("If Accept Edits applies", blocks[0])
+        blocks = blocks[1:]
         for block, (name, target) in zip(blocks, targets):
             self.assertIn(f"`{name}`", block)
             self.assertIn(f"Edit(./{target})", block)

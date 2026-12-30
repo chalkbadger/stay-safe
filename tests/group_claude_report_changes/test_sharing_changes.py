@@ -121,7 +121,7 @@ class SharingPath(SharingCase):
         for existing in ([], [PUSH, PUBLISH[0]]):
             text = render(self.scan(settings(defaultMode="auto", ask=existing)))
             self.assertIn("Without these rules, auto mode may approve", text)
-            self.assertIn("Matching `npm publish` commands prompt", text)
+            self.assertIn("Matching `npm publish` commands normally prompt", text)
             self.assertNotIn("Auto mode may approve matching `npm publish` forms without asking", text)
 
     # Why: #1706, #1771
@@ -134,10 +134,10 @@ class SharingPath(SharingCase):
                     before = render(self.scan(data))
                     block = paste_settings(before)
                     self.assertEqual(block["permissions"]["ask"], ([] if git else GIT_OPTIONS) + PUBLISH)
-                    self.assertIn("Matching `npm publish` commands prompt", before)
+                    self.assertIn("Matching `npm publish` commands normally prompt", before)
                     merge(data, block)
                     after = render(self.scan(data))
-                    self.assertNotIn("Matching `npm publish` commands prompt", after)
+                    self.assertNotIn("Matching `npm publish` commands normally prompt", after)
                     self.assertNotIn("```json", after)
                     self.assertIn("strictAllowlist", after)
                     if allow:

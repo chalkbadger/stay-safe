@@ -287,7 +287,7 @@ class Pushes(ConfigCase):
         mode = "In auto mode, a classifier, not you, approves Bash commands."
         push_advice = (
             "Add `Bash(git push *)`, `Bash(gh pr create *)`, `Bash(gh pr merge *)` and `Bash(gh release create *)` to `permissions.ask` so "
-            "Claude Code asks before each push, each new pull request, each pull request merge and each release. Bash rules match the command "
+            "Claude Code normally asks before each push, each new pull request, each pull request merge and each release. Bash rules match the command "
             "as written, so a push written another way, including from a script or a git "
             "alias, or opening pull requests, merging pull requests or publishing releases another way, "
             "such as with `gh api` or from a script, won't trigger the prompt. "
@@ -297,7 +297,7 @@ class Pushes(ConfigCase):
             "A leading `+` in a refspec can force an update. Other pushes may run via other spellings, scripts or `gh api`. "
             "Also add `Bash(git -* push)`, `Bash(git -* push *)`, `Bash(npm publish *)`, `Bash(npm -* publish)` "
             "and `Bash(npm -* publish *)` to `permissions.ask`. "
-            "Without these rules, auto mode may approve publication. Matching `npm publish` commands prompt.")
+            "Without these rules, auto mode may approve publication. Matching `npm publish` commands normally prompt.")
         protected = {"sandbox": {"enabled": True, "allowUnsandboxedCommands": False, "failIfUnavailable": True},
                      "disableAutoMode": "disable"}
         for snapshots, source in ((({}, protected), "settings-1"), ((protected, {}), "settings-2")):
@@ -715,3 +715,39 @@ import stay_safe_system_fixture
         self.assertEqual(record, {"started": [], "status": 2}, run.stderr)
         self.assertEqual(run.stdout.count(BRANCH_PATH), 1)
         self.assertIn(BRANCH_CHECK, section(run.stdout, "Claude Code findings"))
+
+    # Why: #992
+    def test_auto_bash_asks_have_one_background_exception_even_without_a_finding(self):
+        for rules in ([], ["Bash"], ["Bash(*)"], ["Bash(gh *)", "Bash(git push:*)"],
+                      ["Bash(gh*)", "Bash(git push *)"]):
+            report = self.selected({"permissions": {"defaultMode": "auto", "ask": rules}})
+            if rules:
+                self.assert_no_finding(report, RULE)
+            for output in ("markdown", "plain", "json", "sarif"):
+                with self.subTest(rules=rules, output=output):
+                    text = render(report, output).replace("`", "")
+                    self.assertEqual(text.count("background subagent"), 1)
+                    for part in ("2.1.352", "reported", "unverified", "Bash ask", "permissions.deny",
+                                 "leave auto mode", "session prompts"):
+                        self.assertIn(part, text)
+                    self.assertNotIn("Claude Code asks before each push", text)
+                    if not rules:
+                        self.assertIn("normally asks before each push", text)
+                        self.assertIn("Matching npm publish commands normally prompt", text)
+        denied = {"permissions": {"defaultMode": "auto", "deny": ["Bash"]}}
+        manual = {"permissions": {"defaultMode": "default", "ask": ["Bash"]}}
+        for output in ("markdown", "plain", "json", "sarif"):
+            self.assertNotIn("background subagent", render(self.selected(denied, manual), output))
+            text = render(self.selected(AUTO, manual, AUTO), output)
+            self.assertEqual(text.count("background subagent"), 2)
+            if output == "sarif":
+                notes = json.loads(text)["runs"][0]["properties"]["autoModeBashAsks"]
+                self.assertEqual(set(notes), {"settings-1", "settings-3"})
+
+    # Why: #992
+    def test_discovered_auto_grouped_bash_advice_qualifies_prompts(self):
+        path = self.config(json.dumps({"permissions": {"defaultMode": "auto", "allow": ["Bash(npm *)"]}}))
+        report = inspect([path], discovered=True, scopes=["user"], discovered_files={"settings-1": "user"})
+        opening = section(render(report), "What to change")
+        self.assertIn("Matching calls normally prompt you.", opening)
+        self.assertNotIn("background subagent", opening)

@@ -436,6 +436,8 @@ Tests: [tests/group_claude_report_changes/](../tests/group_claude_report_changes
 - With a relative configuration directory I get an absolute backup path that restores settings even with shell metacharacters in the path. `test_paste.py::test_relative_config_dir_backup_is_absolute_and_restores_literal_characters`
 - With the sandbox already on, I merge the auto-mode block and see the home .env block confirmed on rescan without another addition for that file. `test_paste.py::test_merge_auto_with_sandbox_already_on_and_rescan`
 - When my first selected snapshot cannot use another home .env deny, I still see the other snapshot's addition in its own advice. `test_paste.py::test_already_on_home_rule_stays_with_its_snapshot`
+- With a covering user or managed `kill` ask, grouped edits and Markdown and JSON paste blocks keep the process denies and omit the redundant ask. `test_paste.py::test_managed_kill_ask_leaves_only_the_process_denies`
+- With the managed sandbox off, the grouped edits and paste block put `kill` under ask and `pkill` and `killall` under deny. `test_paste.py::test_managed_sandbox_off_keeps_process_ask_and_denies_separate`
 - After merging the auto-mode block I see no further block on rescan. `test_paste.py::test_merge_auto_and_rescan`
 - I see the user file's grouped asks together in the block. `test_paste.py::test_discovered_asks_and_costs`
 - I see a separate line for each cost in the auto-mode user report. `test_paste.py::test_discovered_asks_and_costs`
@@ -784,6 +786,7 @@ Tests: [test_claude_risks.py](../tests/each_risk_shows_its_cause/test_claude_ris
 - Each linked allowance warning mentions ask rules in the same file, with the unchecked-match sentence in the details when a rule is unrecognized. <!-- test_claude_risks.py::test_competing_permission_rules_are_visible_on_each_affected_finding -->
 - A recognized ask rule keeps its note on the allowance's warning without the unchecked-match sentence, with exit status 0. <!-- test_claude_risks.py::test_a_recognized_ask_rule_keeps_its_note_without_an_unchecked_match -->
 - An MCP ask rule checked by an MCP allowance keeps the Bash allowance's note without the unchecked-match sentence or inspection gaps, with exit status 0. <!-- test_claude_risks.py::test_a_checked_mcp_ask_rule_keeps_the_bash_note_without_an_unchecked_match -->
+- Managed process rules leave my unrelated npm allowance warning free of competing-rule notes. <!-- test_claude_risks.py::test_unrelated_managed_process_rules_do_not_qualify_an_npm_allowance -->
 - Without `--config`, an allowance's warning names the other file holding a competing rule. <!-- test_claude_risks.py::test_discovered_allowance_names_competing_rules_in_the_other_file -->
 - A recognized project deny rule keeps its note on the user allowance's warning without the unchecked-match sentence. <!-- test_claude_risks.py::test_discovered_allowance_names_a_recognized_project_deny_without_an_unchecked_match -->
 - An unsupported project deny rule keeps the unchecked-match sentence on the user allowance's warning and appears under Not checked. <!-- test_claude_risks.py::test_discovered_allowance_marks_an_unsupported_project_deny_as_unchecked -->
@@ -1760,6 +1763,14 @@ Tests: [test_status.py](../tests/see_where_commands_reach_credentials/test_statu
 Issue: https://github.com/chalkbadger/stay-safe/issues/795
 Tests: [tests/see_what_claude_code_does_without_asking/](../tests/see_what_claude_code_does_without_asking/)
 
+### Accept Edits
+Tests: [test_accept_edits.py](../tests/see_what_claude_code_does_without_asking/test_accept_edits.py)
+
+- For locally configured Accept Edits I see how to review edits after a reply or CLI plan in Markdown, terminal, JSON and SARIF. <!-- test_accept_edits.py::test_only_accept_edits_warns_about_edits_after_a_reply_and_names_manual_review -->
+- Cloud scans keep the configured Accept Edits mode without the desktop Manual recommendation. <!-- test_accept_edits.py::test_cloud_keeps_configured_accept_edits_without_the_desktop_fix -->
+- The project finding names the VS Code limit. <!-- test_accept_edits.py::test_project_accept_edits_is_qualified_for_vs_code -->
+- For managed Accept Edits the advice points to the administrator. <!-- test_accept_edits.py::test_managed_accept_edits_points_to_the_administrator -->
+
 ### Claude Code approvals that work together
 Tests: [test_sharing_steps.py](../tests/see_what_claude_code_does_without_asking/test_sharing_steps.py), [test_interpreter_sharing.py](../tests/see_what_claude_code_does_without_asking/test_interpreter_sharing.py)
 
@@ -1897,6 +1908,8 @@ Tests: [test_claude_deny.py](../tests/see_what_claude_code_does_without_asking/t
 ### Whether Claude Code in auto mode could push or open pull requests
 Tests: [test_pushes.py](../tests/see_what_claude_code_does_without_asking/test_pushes.py)
 
+- The grouped Auto sharing step qualifies the prompt for matching calls. <!-- test_pushes.py::test_discovered_auto_grouped_bash_advice_qualifies_prompts -->
+- Markdown, terminal, JSON and SARIF flag the reported background exception to Auto Bash asks even when the push finding clears. <!-- test_pushes.py::test_auto_bash_asks_have_one_background_exception_even_without_a_finding -->
 - In all five formats I see one GitHub branch check in push or pull request advice, even across snapshots. <!-- test_pushes.py::test_github_branch_check_prefers_push_advice_then_setup_once_in_each_format -->
 - With a complete feature push recipe and no push or pull request warning, I see the GitHub check once in Setup in all five formats. <!-- test_pushes.py::test_github_branch_check_prefers_push_advice_then_setup_once_in_each_format -->
 - The GitHub link takes me to the read-only command in the push rule reference. <!-- test_pushes.py::test_github_branch_check_reaches_the_read_only_command -->
@@ -1999,6 +2012,7 @@ Tests: [test_global_instructions.py](../tests/see_what_claude_code_does_without_
 ### Whether Claude Code in auto mode could stop other programs
 Tests: [test_processes.py](../tests/see_what_claude_code_does_without_asking/test_processes.py)
 
+- The process advice suggests reviewing plain `kill` when its prefix lacks a recognized ask or deny. <!-- test_processes.py::test_plain_kill_ask_only_for_uncovered_prefixes_in_process_advice -->
 - With the sandbox off, the warning says I could lose my desktop session. <!-- test_processes.py::test_auto_mode_warns_about_other_programs_and_shows_both_edits_and_limits -->
 - What to change says Bash rules match commands as written, and the process finding says the rules can't see commands inside scripts. <!-- test_processes.py::test_auto_mode_warns_about_other_programs_and_shows_both_edits_and_limits -->
 - A recognized ask or deny rule for one command leaves just the other edit and no permission rule gap. <!-- test_processes.py::test_ask_or_deny_leaves_only_the_other_edit -->
@@ -2236,6 +2250,10 @@ Tests: [test_claude_advice.py](../tests/see_what_claude_code_does_without_asking
 ### Subagent and workflow usage in Claude Code auto mode
 Tests: [test_subagents_and_workflows.py](../tests/see_what_claude_code_does_without_asking/test_subagents_and_workflows.py)
 
+- Selected snapshots replace matching usage suggestions with configured controls while withholding the model. <!-- test_subagents_and_workflows.py::test_workflow_switches_and_forced_model_pair_are_snapshot_local -->
+- A managed workflow choice overrides a contrary user choice in the usage note. <!-- test_subagents_and_workflows.py::test_managed_workflow_switch_overrides_a_user_choice -->
+- An independently selected Manual snapshot keeps the inspection gaps for controls outside Auto guidance. <!-- test_subagents_and_workflows.py::test_manual_snapshot_does_not_lose_gaps_for_controls_outside_auto_guidance -->
+- The usage note accounts for project overrides of user controls by key. <!-- test_subagents_and_workflows.py::test_project_values_override_user_controls_per_key -->
 - When my settings select auto mode, Markdown and JSON show how subagents and workflows can use my allowance and what controls I can set. <!-- test_subagents_and_workflows.py::test_auto_mode_explains_the_risk_and_controls_in_markdown_and_json -->
 - In Markdown and JSON, each selected auto-mode file's guidance reports its configured controls in place of the corresponding suggestions. <!-- test_subagents_and_workflows.py::test_each_selected_snapshot_reports_its_own_controls_in_markdown_and_json -->
 - When my user settings select auto mode, the guidance in Markdown and JSON takes the Agent ask rule and workflow switch in my discovered project settings into account. <!-- test_subagents_and_workflows.py::test_discovery_reports_controls_from_the_other_settings_file_in_both_formats -->

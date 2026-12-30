@@ -756,6 +756,18 @@ def managed_settings_readers(resolution, readers_by_source, scopes, hosted):
             reader.remote_settings(document.data, claimed)
             permissions = document.data.get("permissions")
             if isinstance(permissions, dict):
+                if "defaultMode" in permissions and "defaultMode" not in claimed:
+                    claimed.add("defaultMode")
+                    if permissions["defaultMode"] == "acceptEdits":
+                        reader.add(["permissions", "defaultMode"], "setting", ["acceptEdits"])
+                for key in ("ask", "deny"):
+                    for rule in claude.read_list(permissions.get(key)):
+                        if isinstance(rule, str) and (match := claude.RULE.fullmatch(rule)) and match[1] == "Bash":
+                            commands = claude.covered_commands(match[2], (*claude.PROCESS_COMMANDS, "kill"))
+                            if commands:
+                                reader.covered_commands.update(commands)
+                                if key == "ask":
+                                    reader.bash_asks.update(commands)
                 for number, rule in enumerate(claude.read_list(permissions.get("deny")), 1):
                     if (isinstance(rule, str) and (match := claude.RULE.fullmatch(rule))
                             and match[1] == "Read" and not reader.read_block(match[2])):
@@ -774,7 +786,11 @@ def managed_settings_readers(resolution, readers_by_source, scopes, hosted):
                     reader.add(["permissions", claude.BYPASS_DISABLE], "setting", [claude.BYPASS_DISABLED])
                 else:
                     reader.gap(claude.BYPASS_DISABLE_INVALID)
-            if reader.entries or reader.gaps or any(rule in supplemental for _, rule in approvals(document.data)):
+            env = document.data.get("env", {})
+            usage = (claude.DISABLE_WORKFLOWS in document.data or "enableWorkflows" in document.data
+                     or not isinstance(env, dict) or any(key in env for key in claude.USAGE_ENV))
+            if (reader.entries or reader.gaps or reader.covered_commands or usage
+                    or any(rule in supplemental for _, rule in approvals(document.data))):
                 for entry in reader.entries:
                     entry["configured_in"] = path
                 readers[path] = reader
