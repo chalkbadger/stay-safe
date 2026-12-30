@@ -917,6 +917,27 @@ def read_risk(entry, state, mode, check, sandbox_dependencies, mode_dependencies
             **({"check": check} if check else {})}
 
 
+def write_limit_notes(snapshots, readers, entries, gaps, risks):
+    from .claude_web import table
+
+    for sources in snapshots:
+        source = next((key for key in reversed(sources) if key in readers
+                       and claude.WRITE_BLOCK in table(readers[key].web_settings.get("permissions"))), None)
+        if source is None or readers[source].web_settings["permissions"][claude.WRITE_BLOCK] is not True:
+            continue
+        if sandbox_setting("enabled", sources, entries, gaps)[0] in ("true", "invalid"):
+            continue
+        limit = (f"`permissions.{claude.WRITE_BLOCK}` limits file tools. "
+                 "Bash write limits need `sandbox.enabled=true`.")
+        existing = next((risk for risk in risks if risk["rule"] == READS
+                         and risk["entry"].partition(":")[0] in sources), None)
+        if existing:
+            existing["explanation"] = f"{limit} {existing['explanation']}"
+        else:
+            yield {"id": f"{source}:write-limit", "source": source, "name": "write-limit",
+                   "kind": "setup note", "observations": [limit], "facts": {}}
+
+
 def selected_default_risks(entries, gaps, competing_rules, built_in_auto, feature_pushes):
     risks = []
     for source in built_in_auto:
