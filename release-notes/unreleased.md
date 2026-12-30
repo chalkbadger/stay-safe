@@ -1,5 +1,6 @@
 # Unreleased
 
+- Local MCP package advisories can now give you a mitigation when no fixed release has shipped.
 - Claude Code scans now check `.env.local` and other `.env.*` files for Read access, skipping `.env.example`, `.env.sample`, `.env.template` and `.env.dist`. The warning counts uncommon names without showing them.
 - Claude Code reports now explain that Bash hooks miss commands inside scripts and why Bash needs a sandbox even when `permissions.blockWritesOutsideWorkingDirectories` is on.
 - Claude Code reports now lead with who a hijacked agent could hurt, flag unclear sharing approvals and put the relevant approval edits first.
