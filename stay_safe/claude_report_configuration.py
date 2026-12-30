@@ -133,8 +133,7 @@ PROJECT_BYPASS_VERSION = f"From v{DOTTED % PROJECT_BYPASS_END}, project and proj
 PROJECT_BYPASS = ("This project file requests bypassPermissions. {} Check your user settings, managed settings "
                   "and any --settings, --permission-mode or --dangerously-skip-permissions flags used to start "
                   "the session.")
-NOT_CHECKED = ("stay-safe reads only Claude Code settings whose meaning it has checked against Claude Code's docs, and "
-               "it skips anything it can't read or check rather than guess. Each item says what to do.")
+NOT_CHECKED = "stay-safe skips unreadable settings and meanings it couldn't confirm in Claude Code's docs."
 CREATE_USER_SETTINGS = (CHECK_MODE + " If you want to choose a startup mode, you can create the user settings "
                         "file and set `permissions.defaultMode` to the mode you want, such as `default`.")
 FLAG_GAP = "disableAllHooks has an invalid boolean; its behavior is unknown."

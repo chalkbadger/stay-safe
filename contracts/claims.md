@@ -367,6 +367,11 @@ Tests: [test_paste.py](../tests/group_claude_report_changes/test_paste.py)
 ### Merging, rescanning and undoing
 Tests: [test_paste.py](../tests/group_claude_report_changes/test_paste.py)
 
+- Before the first step, I can match a selected settings label to its position on the command line. <!-- test_paste.py::test_selection_order_precedes_the_first_step_without_paths -->
+- I see how to back up and undo a saved approval edit even without a block. <!-- test_paste.py::test_approval_only_has_backup_and_undo_without_paste -->
+- Before I paste, I see which saved approvals need manual attention. <!-- test_paste.py::test_paste_points_to_manual_approval_and_separate_user_recovery -->
+- I can check and undo a separate user edit even when I create the file. <!-- test_paste.py::test_paste_points_to_manual_approval_and_separate_user_recovery, test_paste.py::test_private_rescan_keeps_user_edit_separate_and_approval_until_removed -->
+- The saved approval stays flagged after the merge until I remove it separately. <!-- test_paste.py::test_private_rescan_keeps_user_edit_separate_and_approval_until_removed -->
 - I see how to merge the block while keeping the rest of my settings. <!-- test_paste.py::test_startup_and_merge_instructions_before_paste -->
 - After I merge the auto-mode block and rescan, the push and deletion findings clear and no new block is offered. <!-- test_paste.py::test_merge_auto_and_rescan -->
 - For `~/.claude/settings.json`, I get one command to back it up and one to restore it. A second backup asks before replacing the first. <!-- test_paste.py::test_plain_copy_backs_up_and_restores_user_settings -->
@@ -565,6 +570,7 @@ Tests: [tests/each_risk_shows_its_cause/](../tests/each_risk_shows_its_cause/)
 ### Commands in Claude Code skills
 Tests: [test_skill_commands.py](../tests/each_risk_shows_its_cause/test_skill_commands.py)
 
+- With a plain project skill, I can tell what discovery checks and that selecting a settings file leaves project skills out. <!-- test_skill_commands.py::test_plain_project_skill_scope_in_discovery_and_selected_file -->
 - When a skill holds a command that a Bash approval covers, I see the skill's line and the approval that can let it run without asking as the skill loads. <!-- test_skill_commands.py::test_quoted_command_names_the_skill_line_and_approval_once, test_skill_commands.py::test_skill_on_a_grouped_approval_stays_within_the_report_budget, test_skill_commands.py::test_skill_warning_keeps_the_budget_with_other_approval_advice, test_skill_commands.py::test_two_commands_on_one_line_count_once_per_skill, test_skill_commands.py::test_examples_and_bash_patterns_in_a_personal_skill, test_skill_commands.py::test_redirect_compares_the_command_for_allow_ask_and_deny, test_skill_commands.py::test_skill_shell_checks_bash_fallback_except_explicit_powershell, test_skill_commands.py::test_skill_keeps_the_approval_explanation_and_edit -->
 - An ask or deny rule that covers the command clears the warning. So does managed policy that ignores my approval, or turning off skill shell commands unless a higher-priority file turns them back on. <!-- test_skill_commands.py::test_skill_shell_switch_follows_settings_precedence, test_skill_commands.py::test_competing_rules_and_selected_settings, test_skill_commands.py::test_managed_rules_and_unchecked_local_settings, test_skill_commands.py::test_redirect_compares_the_command_for_allow_ask_and_deny -->
 - In Auto from my user or managed settings, a wildcard interpreter approval gives no skill warning, and a narrower matching one still does. Auto in project settings leaves the warning. <!-- test_skill_commands.py::test_auto_skill_skips_blanket_but_keeps_unconfirmed_drop, test_skill_commands.py::test_auto_skill_skips_dropped_match_and_keeps_narrow_match, test_skill_commands.py::test_skill_uses_user_and_managed_auto_but_not_project_auto -->
