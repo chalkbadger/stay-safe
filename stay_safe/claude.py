@@ -1216,7 +1216,8 @@ POWERSHELL_READ = "permissions.allow contains PowerShell rules; they were read o
 UNCERTAIN_POWERSHELL = "PowerShell pattern scope unchecked"
 PROCESS_COMMANDS = ("pkill", "killall")
 INTERPRETERS = ("python", "python3", "node", "ruby", "perl", "bash", "sh", "zsh")
-CODE_PREFIXES = INTERPRETERS
+CODE_PREFIXES = (*INTERPRETERS, "python3 -c", "python3 -m", "/usr/bin/python3", "python3.11",
+                 "npx", "uvx", "uv run", "deno", "bun")
 PUSH_COMMAND = "git push"
 FORCE_PUSH_RULES = ("git push *--force*", "git push -f*", "git push * -f*")
 BRANCH_PUSH_RULES = {branch: (f"git push * {branch}", f"git push *:{branch}") for branch in ("main", "master")}
@@ -1591,7 +1592,7 @@ def code_approval(rule):
 
 def dropped_code(rule, auto):
     prefix = code_approval(rule)
-    return prefix if auto and prefix in ("Bash", *INTERPRETERS) else None
+    return prefix if auto and prefix in ("Bash", *INTERPRETERS, "python3.11", "uv run") else None
 
 
 def uncertain_bash_pattern(spec):

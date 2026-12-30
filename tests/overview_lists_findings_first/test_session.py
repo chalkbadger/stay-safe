@@ -41,8 +41,8 @@ class SessionTests(ConfigCase):
         self.assertIn("1 finding, 0 things not checked.", text)
         opening = section(text, "What Claude can do without asking you")
         self.assertEqual(re.findall(r"(?m)^\d+\. .*", opening),
-                         ["1. [A web page could get Claude to share your project files.](#claude-code-finding-1)"])
-        self.assertIn("### Claude Code finding 1\n\n**A web page could get Claude to share your project files.**", text)
+                         ["1. [A hijacked agent could reach other people through your account.](#claude-code-finding-1)"])
+        self.assertIn("### Claude Code finding 1\n\n**A hijacked agent could reach other people through your account.**", text)
         self.assertEqual(re.findall(r"(?m)^### Claude Code finding .*", text), ["### Claude Code finding 1"])
         self.assertNotIn("#claude-code-finding-2", text)
         self.assertNotIn("claude_startup_permission_flag", section(text, "Claude Code findings"))
@@ -65,7 +65,7 @@ class SessionTests(ConfigCase):
                 text = self.scan(*flags, live="bypassPermissions")
                 self.assertIn("2. [Bypass mode reported before the scan](#claude-code-finding-2)",
                               section(text, "What Claude can do without asking you"))
-                self.assertIn("1. [A web page could get Claude to share your project files.](#claude-code-finding-1)", text)
+                self.assertIn("1. [A hijacked agent could reach other people through your account.](#claude-code-finding-1)", text)
                 self.assertIn("### Claude Code finding 2\n\n**Claude Code reported bypass mode before this scan**", text)
                 self.assertIn("Leave bypass mode (in the CLI, Shift+Tab cycles modes).",
                               section(text, "Claude Code findings"))

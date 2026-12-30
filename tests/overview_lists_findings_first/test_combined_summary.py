@@ -78,7 +78,7 @@ class CombinedSummaryTests(OverviewCase):
                 session = ", 2 start-up flags" if options else ""
                 self.assertEqual(opening.strip().splitlines(), [
                     "• Codex — 0 findings, 1 thing not checked.",
-                    f"• Claude Code — 1 finding{session}. A web page could get Claude to share your project files.",
+                    f"• Claude Code — 1 finding{session}. A hijacked agent could reach other people through your account.",
                 ])
 
     # Why: #1510

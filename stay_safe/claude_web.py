@@ -165,8 +165,7 @@ def steps(rule, blocks):
     if tool != "Bash" or claude.uncertain_bash_pattern(spec):
         return set()
     commands = claude.covered_commands(spec, (*claude.INTERPRETERS, *INSTALL, *SHARED))
-    if code := claude.code_approval(rule):
-        commands.add(code)
+    code = claude.code_approval(rule)
     if spec:
         commands.update(name for name in SHARED if spec == name or spec.startswith(name + " "))
     for block in blocks:
@@ -174,9 +173,15 @@ def steps(rule, blocks):
             return set()
         other = claude.RULE.fullmatch(block)
         if other and other[1] == "Bash":
+            if other[2] in (None, "*"):
+                return set()
+            if code and code != "Bash" and other[2].endswith("*") and claude.bash_matches(other[2], code + " "):
+                return set()
             commands -= claude.covered_commands(other[2], commands)
             if spec and other[2] and claude.covered_commands(other[2], [spec.removesuffix(":*").removesuffix(" *")]):
                 return set()
+    if code:
+        commands.add(code)
     return commands
 
 

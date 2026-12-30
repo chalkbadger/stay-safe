@@ -218,6 +218,8 @@ class InterpreterSharing(SharingCase):
             self.assertNotIn(SHARE, render(self.scan(settings(f"Bash({command})"))))
         for kind in ("ask", "deny"):
             for rule, block in (("Bash", "Bash(*)"), ("Bash(*)", "Bash"), ("Bash(uv run *)", "Bash(uv:*)"),
+                                ("Bash(python3 -c *)", "Bash(* -c *)"),
+                                ("Bash(/usr/bin/python3 *)", "Bash(*/python3 *)"),
                                 ("Bash(python3 -m:*)", "Bash(python3 *)"), ("Bash(npx *)", "Bash(npx:*)"),
                                 ("Bash(/usr/bin/python3 *)", "Bash(/usr/bin/python3:*)")):
                 self.assertNotIn(SHARE, render(self.scan(settings(rule, **{kind: [block]}))))
