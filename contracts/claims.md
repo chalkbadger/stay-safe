@@ -178,12 +178,13 @@ Tests: [test_activity.py](../tests/read_claude_activity/test_activity.py)
 ## [find_old_logins] I can find files that may hold a login and see where to cancel it.
 Issue: https://github.com/chalkbadger/stay-safe/issues/1831
 Tests: [tests/find_old_logins/](../tests/find_old_logins/)
+
 ### Running the checklist
 Tests: [test_logins.py](../tests/find_old_logins/test_logins.py)
 
-- When I run `stay-safe logins`, I see each familiar file once with the month the file changed. <!-- test_logins.py::test_file_months_without_opening_files_or_contacting_accounts -->
+- When I run `stay-safe logins`, I see each familiar file once with the UTC month the file changed. <!-- test_logins.py::test_file_months_without_opening_files_or_contacting_accounts, test_logins.py::test_utc_month_ends_and_unrepresentable_timestamp -->
 - My files stay unopened and their contents stay private while the checklist runs offline without starting account tools. <!-- test_logins.py::test_file_months_without_opening_files_or_contacting_accounts -->
-- I see inaccessible locations and system credential stores under Not checked. <!-- test_logins.py::test_denied_and_non_file_locations, test_logins.py::test_empty_home_still_points_to_account_controls -->
+- I see locations I cannot check and system credential stores under Not checked. <!-- test_logins.py::test_denied_and_non_file_locations, test_logins.py::test_empty_home_still_points_to_account_controls, test_logins.py::test_utc_month_ends_and_unrepresentable_timestamp, test_logins.py::test_linked_parent_stops_before_key_metadata -->
 - Even when no familiar files turn up, I see where to review GitHub and npm access and how to sign out of GitHub CLI. <!-- test_logins.py::test_empty_home_still_points_to_account_controls -->
 - I see which logins to review first and why deleting a file leaves copies usable. <!-- test_logins.py::test_priorities_and_revocation_with_files_present -->
 - If I add scan options or a path, I see how to run the checklist on its own. <!-- test_logins.py::test_rejects_scan_options_and_paths -->

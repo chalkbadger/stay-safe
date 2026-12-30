@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 import os
 from pathlib import Path
 import stat
@@ -39,23 +40,6 @@ Run npm token list. To cancel a token, run npm token revoke <id> with its ID.
 E401 means the local login failed. Check your account for tokens at https://www.npmjs.com/settings/~/tokens"""
 
 
-def utc_month(timestamp_ns):
-    days = timestamp_ns // 86_400_000_000_000
-    cycles, days = divmod(days, 146097)
-    year = 1970 + cycles * 400
-    while True:
-        leap = year % 4 == 0 and (year % 100 != 0 or year % 400 == 0)
-        if days < 365 + leap:
-            break
-        days -= 365 + leap
-        year += 1
-    lengths = (31, 29 if leap else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
-    for month, length in enumerate(lengths, 1):
-        if days < length:
-            return f"{year:04d}-{month:02d}"
-        days -= length
-
-
 def logins():
     home = Path.home()
     gaps = []
@@ -69,14 +53,14 @@ def logins():
                     raise ValueError
             info = (home / relative).lstat()
             if not stat.S_ISREG(info.st_mode):
-                gaps.append(label)
-                continue
+                raise ValueError
+            changed = datetime.fromtimestamp(info.st_mtime_ns // 1_000_000_000, timezone.utc)
         except FileNotFoundError:
             continue
-        except (OSError, ValueError):
+        except (OSError, ValueError, OverflowError):
             gaps.append(label)
             continue
-        files.append(f"{label}  {utc_month(info.st_mtime_ns)}")
+        files.append(f"{label}  {changed.year:04d}-{changed.month:02d}")
 
     print("Files that may hold a login  (file last changed, UTC)")
     print("\n".join(files) or "No familiar files found.")

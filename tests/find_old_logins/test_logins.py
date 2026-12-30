@@ -15,7 +15,8 @@ FILES = (
     '.ssh/id_ed25519', '.ssh/id_ed25519_sk', '.netrc',
 ) + (('_netrc',) if os.name == 'nt' else ())
 DRIVER = """
-import os, runpy, sys
+import os, runpy, stat, sys
+from types import SimpleNamespace
 from pathlib import Path
 home = Path.home()
 def audit(event, args):
@@ -26,12 +27,27 @@ def audit(event, args):
                          'os.system', 'os.startfile', 'webbrowser.')):
         sys.exit(82)
 sys.addaudithook(audit)
-lstat = Path.lstat
-def guarded_lstat(path):
-    if path == home / '.npmrc' and (home / 'deny').exists():
-        raise PermissionError('synthetic-account')
-    return lstat(path)
-Path.lstat = guarded_lstat
+deny = (home / 'deny').exists()
+linked = (home / 'linked').exists()
+boundary = (home / 'boundary').exists()
+def guard(operation):
+    def metadata(path, *args, **kwargs):
+        if isinstance(path, (str, bytes, os.PathLike)):
+            target = Path(os.fsdecode(path)).absolute()
+            if deny and target == home / '.npmrc':
+                raise PermissionError('synthetic-account')
+            if linked and target == home / '.ssh':
+                return SimpleNamespace(st_mode=stat.S_IFLNK)
+            if linked and home / '.ssh' in target.parents:
+                sys.exit(83)
+            if boundary and target == home / '.pypirc':
+                return SimpleNamespace(st_mode=stat.S_IFREG, st_mtime_ns=253402300800000000000, st_mtime=253402300800.0)
+            if boundary and target == home / '.npmrc':
+                return SimpleNamespace(st_mode=stat.S_IFREG, st_mtime_ns=1706745599999999999, st_mtime=1706745600.0)
+        return operation(path, *args, **kwargs)
+    return metadata
+os.stat = guard(os.stat)
+os.lstat = guard(os.lstat)
 runpy.run_module('stay_safe', run_name='__main__')
 """
 
@@ -47,7 +63,7 @@ class Logins(unittest.TestCase):
         result = subprocess.run(
             [sys.executable, '-B', '-c', DRIVER, 'logins', *args], cwd=self.home,
             env={'HOME': str(self.home), 'USERPROFILE': str(self.home), 'PYTHONPATH': str(ROOT),
-                 'PATH': os.defpath}, capture_output=True, text=True, timeout=15,
+                 'PATH': os.defpath, 'TZ': 'XXX+12'}, capture_output=True, text=True, timeout=15,
         )
         for value in ('synthetic-token', 'synthetic-account'):
             self.assertNotIn(value, result.stdout + result.stderr)
@@ -76,6 +92,34 @@ class Logins(unittest.TestCase):
         self.assertIn('may hold a login', listing)
         self.assertCountEqual(listing.strip().splitlines()[1:], expected)
         self.assertNotRegex(listing.lower(), r'active|expired|unused|last used|old login')
+
+    def test_utc_month_ends_and_unrepresentable_timestamp(self):
+        (self.home / 'boundary').touch()
+        for name, date in (('.netrc', datetime(2000, 2, 29, 23, 59, 59, tzinfo=timezone.utc)),
+                           ('.git-credentials', datetime(2024, 3, 31, 23, 59, 59, tzinfo=timezone.utc))):
+            path = self.home / name
+            path.touch()
+            os.utime(path, (date.timestamp(), date.timestamp()))
+        listing, gaps = self.invoke().split('Not checked')
+        self.assertCountEqual(listing.strip().splitlines()[1:], [
+            '~/.netrc  2000-02', '~/.git-credentials  2024-03', '~/.npmrc  2024-01',
+        ])
+        self.assertIn('~/.pypirc', gaps)
+
+    def test_linked_parent_stops_before_key_metadata(self):
+        folder = self.home / '.ssh'
+        folder.mkdir()
+        key = folder / 'id_ed25519'
+        key.touch()
+        os.utime(key, (946684800, 946684800))
+        listing, gaps = self.invoke().split('Not checked')
+        self.assertEqual(listing.strip().splitlines()[1:], ['~/.ssh/id_ed25519  2000-01'])
+        self.assertNotIn('~/.ssh/', gaps)
+        (self.home / 'linked').touch()
+        listing, gaps = self.invoke().split('Not checked')
+        self.assertNotIn('~/.ssh/', listing)
+        self.assertCountEqual([line for line in gaps.splitlines() if line.startswith('~/.ssh/')],
+                              ['~/' + name for name in FILES if name.startswith('.ssh/')])
 
     def test_denied_and_non_file_locations(self):
         (self.home / '.npmrc').touch()
