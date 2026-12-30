@@ -279,6 +279,7 @@ Tests: [test_web_approvals.py](../tests/overview_lists_findings_first/test_web_a
 - I find the covered rule's position in the web warning, outside the remaining saved approvals. <!-- test_web_approvals.py::test_broad_approvals_lead_in_each_format_and_name_the_rule -->
 - I see that blanket Bash approvals apply outside auto mode. <!-- test_web_approvals.py::test_broad_approvals_lead_in_each_format_and_name_the_rule -->
 - I see why trailing wildcards on curl, wget and gh api leave additional arguments open, including `curl*` and `gh api read *`. <!-- test_web_approvals.py::test_trailing_wildcards_lead_and_offer_scoped_choices -->
+- I see why a curl wildcard starting at a local address can reach other addresses while its arguments stay private. <!-- test_web_approvals.py::test_local_curl_wildcards_explain_other_addresses_without_disclosing_arguments -->
 - My existing broad approvals keep their shorter advice while a broad API approval can still complete the sharing path. <!-- test_web_approvals.py::test_existing_broad_rules_keep_their_advice_and_api_sharing -->
 - I see choices for reading a site, downloading files and approving individual commands. <!-- test_web_approvals.py::test_trailing_wildcards_lead_and_offer_scoped_choices -->
 - I see a matching project or managed restriction clear the wildcard warning during discovery while separate scans keep their own warnings. <!-- test_web_approvals.py::test_wildcard_scope_and_sandbox_leave_only_open_prefixes -->
@@ -970,6 +971,7 @@ Tests: [test_npm_allowance.py](../tests/findings_say_what_to_do/test_npm_allowan
 Tests: [test_script_allowance.py](../tests/findings_say_what_to_do/test_script_allowance.py)
 
 - When I allow `npm test`, `npm run`, `make`, `python`, `python3`, `node`, `sh` or `bash` with a Bash rule, I see that Claude Code need not ask again when the matched command starts an agent without permission prompts. <!-- test_script_allowance.py::test_literal_runner_rules_explain_what_the_allowed_command_can_start -->
+- When interpreter approvals share a finding, I see the warning about starting another agent once alongside the rule locations. <!-- test_script_allowance.py::test_grouped_interpreters_keep_the_script_warning_and_each_location -->
 - Even with `git status` approved first, I see "A matched command can run other programs without a new Claude Code prompt, even agents without permission prompts" once per scan while an unblocked `npm test`, `make verify` or `npm install` approval remains. <!-- test_script_allowance.py::test_project_runner_consequence_follows_remaining_unblocked_approvals -->
 - When I remove the npm install allow rule as advised, its warning about starting an agent without a separate prompt clears on rescan. <!-- test_script_allowance.py::test_npm_install_consequence_and_rule_repair_without_a_launch -->
 
@@ -1720,8 +1722,15 @@ Issue: https://github.com/chalkbadger/stay-safe/issues/795
 Tests: [tests/see_what_claude_code_does_without_asking/](../tests/see_what_claude_code_does_without_asking/)
 
 ### Claude Code approvals that work together
-Tests: [test_sharing_steps.py](../tests/see_what_claude_code_does_without_asking/test_sharing_steps.py)
+Tests: [test_sharing_steps.py](../tests/see_what_claude_code_does_without_asking/test_sharing_steps.py), [test_interpreter_sharing.py](../tests/see_what_claude_code_does_without_asking/test_interpreter_sharing.py)
 
+- Outside auto mode I see how a wildcard interpreter approval alone could let a hijacked agent share through my account. <!-- test_interpreter_sharing.py::test_wildcard_interpreters_open_sharing_outside_auto -->
+- In the combined report I can find the interpreter rule to narrow. <!-- test_interpreter_sharing.py::test_combined_reports_locate_the_interpreter_and_explain_narrowing -->
+- I see the sharing warning for an unrestricted interpreter even with the sandbox on, unless an ask or deny covers it. <!-- test_interpreter_sharing.py::test_only_unblocked_unrestricted_approvals_count_even_in_the_sandbox -->
+- I can check a local interpreter approval separately from the restrictions in my discovered settings. <!-- test_interpreter_sharing.py::test_discovery_applies_policy_and_selected_files_stay_independent -->
+- I see when auto mode drops my interpreter approval and when Claude Code restores it. <!-- test_interpreter_sharing.py::test_auto_drops_and_restores_the_interpreter_in_combined_reports -->
+- I can tell which interpreter approval auto mode drops even when it shares a finding with other rules. <!-- test_interpreter_sharing.py::test_auto_drops_interpreters_in_grouped_and_sharing_summaries -->
+- I see the mode that applies to the interpreter approval in each settings snapshot. <!-- test_interpreter_sharing.py::test_interpreter_wording_follows_discovery_and_selected_modes -->
 - A recognized GitHub MCP write joins my sharing path once unless an ask or deny covers it. <!-- test_sharing_steps.py::test_github_writes_join_the_path_once_and_respect_blocks -->
 - When the scan cannot identify a possible MCP write, it asks me to check the missing step. <!-- test_sharing_steps.py::test_unverified_github_write_qualifies_the_missing_step -->
 - An ask or deny that covers a step breaks the path while a narrower push rule leaves broader access visible. <!-- test_sharing_steps.py::test_matching_rules_break_only_the_covered_steps -->
@@ -1963,6 +1972,7 @@ Tests: [test_processes.py](../tests/see_what_claude_code_does_without_asking/tes
 Tests: [test_peer_messages.py](../tests/see_what_claude_code_does_without_asking/test_peer_messages.py)
 
 - With `crossSessionInbound` `accept` or unset, a narrow Bash allow rule warns in all five formats. <!-- test_peer_messages.py::test_accept_or_unset_warns_in_all_five_formats -->
+- My cross-session warning distinguishes the approvals that remain active in auto mode. <!-- test_peer_messages.py::test_auto_peer_warning_distinguishes_dropped_interpreters -->
 - `refuse`, `hold`, an unrecognized value or `autoMode.classifyAllShell: true` clears the warning. <!-- test_peer_messages.py::test_refuse_hold_unrecognized_or_classify_all_shell_clears_it -->
 - Adding `autoMode.classifyAllShell: true` to my user settings clears the warning. <!-- test_peer_messages.py::test_my_story_adding_classify_all_shell_to_user_settings_clears_it -->
 - With two files selected, each file's warning counts only its own rules and setting. <!-- test_peer_messages.py::test_each_selected_file_counts_only_its_own_rules_and_inbound_value -->

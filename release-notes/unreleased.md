@@ -9,3 +9,5 @@
 - With a custom Claude Code settings directory, Stay Safe explains that adding `Edit` to `permissions.ask` prompts before every file edit.
 
 - The project launch summary now links to the correct Claude Code credentials finding when the report lists start-up flags separately.
+- Outside auto mode, the Claude Code report now flags a wildcard interpreter approval that could let a hijacked agent share through your account on its own.
+- The Claude Code report explains when auto mode drops and restores interpreter approvals and why a curl wildcard starting at a local address can reach other addresses.

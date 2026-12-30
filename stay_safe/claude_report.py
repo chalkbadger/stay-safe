@@ -16,7 +16,7 @@ from .instructions import (
 )
 from .model_shell import MODEL_CREDENTIALS
 from .project_launches import (
-    AUTO_SCRIPT_SCOPE, GEMINI_SETTINGS, LAUNCH_ACCESS, SCRIPT_ALLOWANCE, ScriptReferences,
+    AUTO_SCRIPT_SCOPE, GEMINI_SETTINGS, LAUNCH_ACCESS, RESTORED_SCRIPT_ALLOWANCE, SCRIPT_ALLOWANCE, ScriptReferences,
     describe_gemini_signature, describe_launch, hook_launches, launch_entries,
 )
 from .launcher_guard import LOCAL_SETUP
@@ -1456,7 +1456,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
     load_notes = {}
     null_proxy_sources = {source for source, _, message in (gap.partition(": ") for gap in gaps)
                           if message.startswith(claude.NULL_PROXY_PORT_GAP)}
-    script_allowance_shown = False
+    script_notes_shown = set()
     bypass_version_finding = None
     launch_links = launch_source_links(risks, finding_target, grouped_launches, approvals=report["risks"])
     session = []
@@ -1510,10 +1510,11 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
                 target = finding_target(bypass_version_finding)
                 lead = lead.replace(PROJECT_BYPASS_VERSION,
                                     f"See [finding {bypass_version_finding}](#{target}) for the version limit.", 1)
-        if share_script_allowance and risk["rule"] == "saved_approval" and SCRIPT_ALLOWANCE in lead:
-            if script_allowance_shown:
-                lead = lead.replace(SCRIPT_ALLOWANCE + " ", "", 1)
-            script_allowance_shown = True
+        script_note = RESTORED_SCRIPT_ALLOWANCE if risk.get("_auto_interpreter") else SCRIPT_ALLOWANCE
+        if share_script_allowance and risk["rule"] == "saved_approval" and script_note in lead:
+            if script_note in script_notes_shown:
+                lead = lead.replace(script_note + " ", "", 1)
+            script_notes_shown.add(script_note)
         if multiple_settings and (allowance := risk.get("_allowance")):
             title = risk["_title_template"].format(allowance=f"{allowance} in `{files.get(source, source)}`")
         if "workspace_trust" in risk and not from_mcp_file(risk["entry"]):

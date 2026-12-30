@@ -6,13 +6,13 @@ from tests.group_claude_report_changes.test_paste import GITHUB, merge
 from stay_safe.report import render
 from tests.overview_lists_findings_first.test_web_approvals import settings
 from tests.paste_support import paste_settings
-from tests.sharing_support import GIT_OPTIONS, NPM_OPTIONS, PUBLISH, INSTALL, NEAR, PUSH, SCRIPT, SHARE, SHORT, SharingCase
+from tests.sharing_support import GIT_OPTIONS, NPM_OPTIONS, PUBLISH, INSTALL, NEAR, PUSH, PREFIX, SCRIPT, SHARE, SHORT, SharingCase
 
 
 class SharingPath(SharingCase):
     # Why: #1706
     def test_merged_block_leaves_only_script_or_package_access(self):
-        for rules, remaining in (([INSTALL], INSTALL), (["WebFetch", SCRIPT], SCRIPT)):
+        for rules, remaining in (([INSTALL], INSTALL), (["WebFetch", PREFIX], "python3 (arguments withheld)")):
             commands = [PUSH, "Bash(gh pr merge *)", *PUBLISH, *GIT_OPTIONS]
             data = settings(*rules, PUSH, "Bash(gh pr merge:*)", "Bash(npm publish)")
             before = render(self.scan(data))
@@ -169,7 +169,7 @@ class SharingPath(SharingCase):
         rules = ["mcp__github__" + name for name in
                  ("merge_pull_request", "push_files", "create_or_update_file", "delete_file")]
         for allowance in ("mcp__github", "mcp__github__*", rules[1]):
-            data = settings("WebFetch", SCRIPT, allowance, ask=rules[:1], deny=rules[-1:])
+            data = settings("WebFetch", PREFIX, allowance, ask=rules[:1], deny=rules[-1:])
             before = render(self.github(data))
             self.assertIn(SHARE, before)
             self.assertIn(allowance, before.split("## Configuration")[0])

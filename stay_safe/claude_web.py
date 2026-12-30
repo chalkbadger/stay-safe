@@ -1,6 +1,9 @@
+import re
+
 from . import claude
 from .claude_report_context import series
-from .claude_report_finding_text import READS, WHAT, WHY
+from .claude_report_finding_text import READS, WHAT, WHY, blocked_allowance, blocked_elsewhere
+from .project_launches import RESTORED_SCRIPT_ALLOWANCE, SCRIPT_ALLOWANCE
 from .rules import SKILL_INCIDENT, cite
 
 
@@ -143,7 +146,7 @@ def shell_openings(layers, hosted, shell):
 SHARE = "A hijacked agent could reach other people through your account."
 SHORT = "Outside text could get Claude to run code."
 NEAR = "One approval away: pushing or publishing."
-RUN = ("python", "python3", "node", "bash", "sh")
+RUN = claude.INTERPRETERS
 INSTALL = ("npm install", "npm i", "pip install", "pip3 install", "yarn add", "pnpm add")
 SHARED = (claude.PUSH_COMMAND, claude.MERGE_COMMAND, *claude.PUBLISH_COMMANDS)
 EDIT = ("Edit", "Write")
@@ -175,7 +178,12 @@ def steps(rule, blocks):
     return commands
 
 
-def path_steps(candidates, active, blocks):
+def auto_mode(layers):
+    return any(scope != "project" and table(data.get("permissions")).get("defaultMode") == "auto"
+               for scope, data in layers)
+
+
+def path_steps(candidates, active, blocks, layers):
     blanket = any(SHELL.get(rule) == "*" for _, rule in active)
     entries = []
     covered = set()
@@ -191,9 +199,10 @@ def path_steps(candidates, active, blocks):
             covered.add(id(risk))
     open_steps = set().union(*(names for _, _, names in entries))
     installs = open_steps.intersection(INSTALL)
-    if not (active or installs) or not open_steps.intersection((*RUN, *INSTALL, *EDIT)):
+    interpreter = not auto_mode(layers) and any(rule in claude.INTERPRETER_RULES for _, rule, _ in entries)
+    if not (active or installs or interpreter) or not open_steps.intersection((*RUN, *INSTALL, *EDIT)):
         return None
-    return entries, open_steps, covered, blanket
+    return entries, open_steps, covered, blanket, interpreter
 
 
 GITHUB_WRITES = ("merge_pull_request", "push_files", "create_or_update_file", "delete_file")
@@ -243,11 +252,11 @@ def github_steps(candidates, blocks, servers):
     return grants, list(dict.fromkeys(prompts)), uncertain
 
 
-def sharing(candidates, active, blocks, wildcard, servers):
-    path = path_steps(candidates, active, blocks)
+def sharing(candidates, active, blocks, wildcard, servers, layers):
+    path = path_steps(candidates, active, blocks, layers)
     if not path:
         return None
-    entries, open_steps, covered, blanket = path
+    entries, open_steps, covered, blanket, interpreter = path
     installs = open_steps.intersection(INSTALL)
     direct = [name for name in SHARED if name in open_steps]
     api = any(web_command(rule) == "gh api" for _, rule in active)
@@ -283,7 +292,12 @@ def sharing(candidates, active, blocks, wildcard, servers):
         text += " Approvals: " + ", ".join(notes) + "."
     if active and open_steps.intersection((*RUN, *INSTALL)):
         text += " " + SHORT
-    if not direct and not api and not prompts:
+    dropped = [f"`{rule}`" for risk, rule in members if risk.get("_auto_interpreter")]
+    if dropped:
+        text += f" Claude Code drops {series(dropped, ' and ')} in auto mode and restores the saved rules when you leave."
+    if interpreter and not active and not installs:
+        text += " " + SCRIPT_ALLOWANCE
+    if not direct and not api and not prompts and not interpreter:
         text += " " + (UNCERTAIN if uncertain else NEAR)
     advice = ""
     if direct:
@@ -300,7 +314,7 @@ def sharing(candidates, active, blocks, wildcard, servers):
     else:
         advice += "Narrow file edits. "
     advice += "Stay Safe can't see GitHub protections such as required reviews."
-    return members, direct, api, text, advice, covered, blanket, prompts, uncertain, open_steps
+    return members, direct, api, text, advice, covered, blanket, prompts, uncertain, open_steps, interpreter
 
 
 def permission_layers(readers, scopes, resolution, source=None):
@@ -364,7 +378,7 @@ def managed_path_rules(readers, scopes, resolution, hosted):
     rules = {rule for data in permissions for _, rule in approvals(data)
              if not (rule.startswith("Bash(") and claude.approval_credential(rule[5:-1]))}
     active = [(None, rule) for rule in rules & web]
-    path = path_steps([(None, rule) for rule in rules], active, blocks)
+    path = path_steps([(None, rule) for rule in rules], active, blocks, layers)
     if path:
         supplemental.update(extra.intersection(rule for _, rule, _ in path[0]))
     return supplemental
@@ -397,14 +411,22 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers):
                 groups.setdefault(None if discovered else source, []).append((risk, rule))
     for source, candidates in groups.items():
         layers, _, blocks, web, condition, enabled = context(readers, scopes, resolution, hosted, source)
+        auto = auto_mode(layers)
         for risk, rule in candidates:
+            if auto and risk and rule in claude.INTERPRETER_RULES and not (blocked_allowance(risk) or blocked_elsewhere(risk)):
+                program = claude.INTERPRETER_RULES[rule]
+                risk["_auto_interpreter"] = program
+                risk["explanation"] = risk["explanation"].replace(SCRIPT_ALLOWANCE, RESTORED_SCRIPT_ALLOWANCE)
+                risk["_title_template"] = (f"Claude Code drops {{allowance}} for `{program}` in auto mode "
+                                           "and restores it when you leave.")
+                risk["title"] = risk["_title_template"].format(allowance=risk["_allowance"])
             if risk and keychain_read(rule, blocks):
                 cite(risk, KEYCHAIN)
                 managed = scopes.get(risk["entry"].partition(":")[0]) == "managed"
                 risk["_keychain"] = MANAGED_KEYCHAIN_FIX if managed else KEYCHAIN_FIX
         active = [(risk, rule) for risk, rule in candidates if rule in web]
         wildcard = any(rule not in SHELL and rule not in FETCH for _, rule in active)
-        path = sharing(candidates, active, blocks, wildcard, servers)
+        path = sharing(candidates, active, blocks, wildcard, servers, layers)
         if not active and not path:
             continue
         rules = list(dict.fromkeys(rule for _, rule in active))
@@ -417,11 +439,11 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers):
         else:
             title, explanation, action, setup, advice = NEAR, "", "", "", ""
         if path:
-            members, direct, api, text, fix, consumed, blanket, prompts, uncertain, open_steps = path
+            members, direct, api, text, fix, consumed, blanket, prompts, uncertain, open_steps, interpreter = path
             prompted.update(claude.mcp_rule(rule)[0] for _, rule in members if rule.startswith("mcp__"))
             if (direct or prompts) and blanket:
                 text += " " + SHARE
-            elif direct or api or prompts:
+            elif direct or api or prompts or interpreter:
                 if rules:
                     explanation = title + " " + explanation
                 title = SHARE
@@ -498,6 +520,11 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers):
     return prompted
 
 
+LOCAL_CURL = re.compile(
+    r"Bash\(curl\s+(?:-[^\s]+\s+)*(?:https?://)?(?:localhost|127\.0\.0\.1|\[::1\])"
+    r"(?::[0-9]+)?(?:[/?#\s]|:?\*\)$)", re.IGNORECASE)
+
+
 def message(active, path, wildcard, hooks, classify, condition, enabled):
     rules = [rule for _, rule in active]
     commands = [web_command(rule) for rule in rules]
@@ -527,7 +554,10 @@ def message(active, path, wildcard, hooks, classify, condition, enabled):
         source = "GitHub text" if github_only else "pages"
         text = f"With {names} in effect, your settings allow Claude to read {source} and send files without asking."
     if wildcard:
-        text += " A trailing wildcard leaves additional arguments open."
+        if any(LOCAL_CURL.match(rule) for rule in rules):
+            text += " A curl rule starts with a local address, but its trailing wildcard allows other addresses."
+        if any("*" in rule and rule not in FETCH and not LOCAL_CURL.match(rule) for rule in rules):
+            text += " A trailing wildcard leaves additional arguments open."
     if FETCH[0] in rules:
         text += " You have a WebFetch allow rule for every web address."
     if classify and any(command not in (None, "*") for command in commands):

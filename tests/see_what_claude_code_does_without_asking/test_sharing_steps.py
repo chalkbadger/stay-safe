@@ -4,7 +4,7 @@ from stay_safe import claude_report
 from stay_safe.report import render
 from tests.overview_lists_findings_first.test_web_approvals import settings
 from tests.paste_support import paste_settings
-from tests.sharing_support import NPM_OPTIONS, INSTALL, NEAR, PUSH, SCRIPT, SHARE, SharingCase
+from tests.sharing_support import NPM_OPTIONS, INSTALL, NEAR, PUSH, PREFIX, SHARE, SharingCase
 
 
 class SharingPath(SharingCase):
@@ -12,14 +12,14 @@ class SharingPath(SharingCase):
     def test_matching_rules_break_only_the_covered_steps(self):
         for kind in ("ask", "deny"):
             for block in ("WebFetch", "Bash(python3 *)", "Bash(git:*)", "Bash(git push *)", "Bash(git pu*)"):
-                text = render(self.scan(settings("WebFetch", SCRIPT, PUSH, **{kind: [block]})))
+                text = render(self.scan(settings("WebFetch", PREFIX, PUSH, **{kind: [block]})))
                 self.assertNotIn(SHARE, text)
                 self.assertEqual(NEAR in text, "git" in block)
             for block in ("Bash(git push)", "Bash(git push other)"):
-                self.assertIn(SHARE, render(self.scan(settings("WebFetch", SCRIPT, PUSH, **{kind: [block]}))))
+                self.assertIn(SHARE, render(self.scan(settings("WebFetch", PREFIX, PUSH, **{kind: [block]}))))
             exact = "Bash(git push private-target)"
-            self.assertNotIn(SHARE, render(self.scan(settings("WebFetch", SCRIPT, exact, **{kind: [exact]}))))
-        for rules in ((PUSH, SCRIPT), ("WebFetch", PUSH), ("Bash(npm ci)", PUSH), ("Bash(npm ci *)", PUSH)):
+            self.assertNotIn(SHARE, render(self.scan(settings("WebFetch", PREFIX, exact, **{kind: [exact]}))))
+        for rules in ((PUSH, PREFIX), ("WebFetch", PUSH), ("Bash(npm ci)", PUSH), ("Bash(npm ci *)", PUSH)):
             text = render(self.scan(settings(*rules)))
             self.assertNotIn(SHARE, text)
             self.assertNotIn(NEAR, text)
@@ -28,7 +28,7 @@ class SharingPath(SharingCase):
 
     # Why: #1706
     def test_discovery_managed_policy_and_selected_snapshots(self):
-        user, project = settings("Bash(curl *)", SCRIPT), settings(PUSH)
+        user, project = settings("Bash(curl *)", PREFIX), settings(PUSH)
         self.assertIn(SHARE, render(self.discovery(user, project, {})))
         for managed in ({"allowManagedPermissionRulesOnly": True}, {"permissions": {"ask": [PUSH]}}):
             self.assertNotIn(SHARE, render(self.discovery(user, project, managed)))
@@ -40,15 +40,15 @@ class SharingPath(SharingCase):
 
     # Why: #1706
     def test_managed_approvals_only_supplement_a_recognized_path(self):
-        unrelated = settings("Bash(git status)", SCRIPT, "Read(./**)", "mcp__srv__tool")
+        unrelated = settings("Bash(git status)", PREFIX, "Read(./**)", "mcp__srv__tool")
         quiet = self.discovery(settings(), settings(), unrelated)
         self.assertEqual(quiet["risks"], [])
         self.assertEqual(quiet["inspection_gaps"], [])
         self.assertNotIn("managed-policy-1:permissions.allow", render(quiet))
-        for policy in (unrelated, settings(SCRIPT, PUSH)):
+        for policy in (unrelated, settings(PREFIX, PUSH)):
             report = self.discovery(settings("WebFetch"), settings(PUSH), policy)
             self.assertIn(SHARE, render(report))
-            self.assertIn(SCRIPT, report["risks"][0]["explanation"])
+            self.assertIn("python3 (arguments withheld)", report["risks"][0]["explanation"])
             self.assertEqual(report["inspection_gaps"], [])
             self.assertEqual(len(report["risks"]), 1)
         policy = dict(settings(INSTALL, PUSH), allowManagedPermissionRulesOnly=True)
@@ -80,11 +80,11 @@ class SharingPath(SharingCase):
             for suffix in ("", " *", ":*"):
                 with self.subTest(command=command, suffix=suffix):
                     rule = f"Bash({command}{suffix})"
-                    text = render(self.scan(settings("WebFetch", SCRIPT, rule)))
+                    text = render(self.scan(settings("WebFetch", PREFIX, rule)))
                     self.assertIn(SHARE, text)
                     self.assertEqual(paste_settings(text)["permissions"]["ask"], [f"Bash({command} *)"] + (NPM_OPTIONS if command == "npm publish" else []))
                     for kind in ("ask", "deny"):
-                        blocked = settings("WebFetch", SCRIPT, rule, **{kind: [rule]})
+                        blocked = settings("WebFetch", PREFIX, rule, **{kind: [rule]})
                         self.assertNotIn(SHARE, render(self.scan(blocked)))
 
     # Why: #1706
@@ -104,24 +104,24 @@ class SharingPath(SharingCase):
             for kind in ("ask", "deny"):
                 for block in (rule, server, server + "__*", "mcp__*", server + "__" + name[:3] + "*",
                               "mcp__*__" + name[:3] + "*" + name[-1]):
-                    blocked = settings("WebFetch", SCRIPT, rule, **{kind: [block]})
+                    blocked = settings("WebFetch", PREFIX, rule, **{kind: [block]})
                     self.assertNotIn(SHARE, render(self.github(blocked, "team.git")))
 
     # Why: #1706
     def test_unverified_github_write_qualifies_the_missing_step(self):
         write = "mcp__github__push_files"
-        data = settings("WebFetch", SCRIPT, write)
+        data = settings("WebFetch", PREFIX, write)
         for report in (self.github(data, url="https://other.invalid/mcp"), self.scan(data),
                        self.github(data, url="https://api.githubcopilot.com/mcp/readonly"),
                        self.github(dict(data, disabledMcpjsonServers=["github"])),
-                       self.github(settings("WebFetch", SCRIPT, "mcp__team_git__push_files"), "team.git", alias="team_git"),
-                       self.github(settings("WebFetch", SCRIPT, "mcp__github__unknown_write"))):
+                       self.github(settings("WebFetch", PREFIX, "mcp__team_git__push_files"), "team.git", alias="team_git"),
+                       self.github(settings("WebFetch", PREFIX, "mcp__github__unknown_write"))):
             text = render(report)
             self.assertNotIn(SHARE, text)
             self.assertNotIn(NEAR, text)
             self.assertIn("Check whether MCP allows sharing", text)
         for name in ("get_file_contents", "issue_write", "add_issue_comment"):
-            report = self.github(settings("WebFetch", SCRIPT, "mcp__github__" + name))
+            report = self.github(settings("WebFetch", PREFIX, "mcp__github__" + name))
             self.assertNotIn(SHARE, render(report))
             self.assertIn(NEAR, render(report))
-        self.assertIn(NEAR, render(self.scan(settings("WebFetch", SCRIPT), settings(write))))
+        self.assertIn(NEAR, render(self.scan(settings("WebFetch", PREFIX), settings(write))))

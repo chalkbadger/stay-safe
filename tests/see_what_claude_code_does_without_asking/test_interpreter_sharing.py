@@ -1,0 +1,153 @@
+import json
+import re
+from html import unescape
+
+from stay_safe import claude_report
+from stay_safe.report import render, render_all
+from tests.overview_lists_findings_first.test_overview import QUIET
+from tests.overview_lists_findings_first.test_web_approvals import LOCK, settings
+from tests.sharing_support import NEAR, SHARE, SharingCase
+from tests.support import agent_home, run_home
+
+
+class InterpreterSharing(SharingCase):
+    # Why: #1761
+    def test_wildcard_interpreters_open_sharing_outside_auto(self):
+        for command in ("python", "python3", "node", "ruby", "perl", "bash", "sh", "zsh"):
+            for suffix in (" *", ":*"):
+                rule = f"Bash({command}{suffix})"
+                for mode in ("default", "manual", "acceptEdits", "auto"):
+                    with self.subTest(rule=rule, mode=mode):
+                        report = self.scan(settings(rule, defaultMode=mode))
+                        self.assertEqual(SHARE in render(report), mode != "auto")
+                        if mode != "auto":
+                            self.assertIn(rule, report["risks"][0]["explanation"])
+                            self.assertNotIn(NEAR, render(report))
+
+    # Why: #1761
+    def test_combined_reports_locate_the_interpreter_and_explain_narrowing(self):
+        for mode in ("default", "acceptEdits"):
+            for rule in ("Bash(python3 *)", "Bash(python3:*)"):
+                report = self.scan(settings("Bash(git status)", rule, defaultMode=mode))
+                location = "settings-1:permissions.allow.2"
+                for fmt in ("markdown", "plain", "html", "json", "sarif"):
+                    with self.subTest(mode=mode, rule=rule, fmt=fmt):
+                        text = render_all([(self.report(QUIET), {}), (report, {})], fmt)
+                        if fmt == "json":
+                            first = json.loads(text)["reports"][1]["risks"][0]
+                            self.assertEqual(first["entry"], location)
+                            detail = str(first)
+                        elif fmt == "sarif":
+                            first = json.loads(text)["runs"][1]["results"][0]
+                            self.assertEqual(first["locations"][0]["logicalLocations"][0]["fullyQualifiedName"], location)
+                            detail = first["message"]["text"]
+                        else:
+                            if fmt == "html":
+                                text = unescape(re.sub("<[^>]+>", "", text))
+                            self.assertIn(SHARE, text.split("Codex configuration diagnostic")[0])
+                            detail = text.split("Claude Code findings", 1)[1].split("Claude Code finding 2")[0]
+                            self.assertIn(location, detail)
+                        for phrase in (SHARE, rule, "running scripts", "Approve only needed scripts"):
+                            self.assertIn(phrase, detail)
+
+    # Why: #1761
+    def test_only_unblocked_unrestricted_approvals_count_even_in_the_sandbox(self):
+        for spec in ("python3 scripts/check.py", "python3", "/bin/python3 *", "env python3 *", "py *"):
+            self.assertNotIn(SHARE, render(self.scan(settings(f"Bash({spec})"))))
+        for command in ("npm", "python3"):
+            data = settings(f"Bash({command} *)")
+            self.assertIn(SHARE, render(self.scan(dict(data, sandbox=LOCK))))
+            for kind in ("ask", "deny"):
+                for block in ("Bash", "Bash(*)", f"Bash({command}:*)"):
+                    blocked = settings(f"Bash({command} *)", **{kind: [block]})
+                    self.assertNotIn(SHARE, render(self.scan(blocked)))
+
+    # Why: #1761
+    def test_discovery_applies_policy_and_selected_files_stay_independent(self):
+        rule = "Bash(python3:*)"
+        project = {"permissions": {"allow": [rule]}}
+        user = settings(ask=["Bash(python3 *)"])
+        self.assertNotIn(SHARE, render(self.discovery(user, project, {})))
+        self.assertNotIn(SHARE, render(self.discovery(settings(defaultMode="auto"), project, {})))
+        self.assertNotIn(SHARE, render(self.discovery(settings(defaultMode="auto"), settings(rule), {})))
+        self.assertIn(SHARE, render(self.discovery(settings(), project, {})))
+        policy = {"allowManagedPermissionRulesOnly": True}
+        self.assertNotIn(SHARE, render(self.discovery(settings(), project, policy)))
+        managed = render(self.discovery(user, {}, dict(policy, **project)))
+        self.assertIn(SHARE, managed)
+        self.assertIn("administrator", managed)
+        home = agent_home(self.root, claude=json.dumps(settings()))
+        folder = self.root / "project"
+        (folder / ".claude").mkdir(parents=True)
+        local = folder / ".claude" / "settings.local.json"
+        local.write_text(json.dumps(project), encoding="utf-8")
+        selected = claude_report.inspect([self.config(json.dumps(user), "blocked.json"), local])
+        self.assertIn(SHARE, render(selected))
+        self.assertIn("settings-2:permissions.allow.1", render(selected))
+        run = run_home(home, "--agent", "claude", cwd=folder)
+        self.assertEqual(run.returncode, 2, run.stderr)
+        self.assertIn("settings.local.json", run.stdout)
+        self.assertIn("Claude Code configuration diagnostic", run.stdout)
+        self.assertNotIn(SHARE, run.stdout)
+
+    # Why: #1762
+    def test_auto_drops_and_restores_the_interpreter_in_combined_reports(self):
+        for rule in ("Bash(python3 *)", "Bash(python3:*)"):
+            report = self.scan(settings(rule, defaultMode="auto"))
+            for fmt in ("markdown", "plain", "html", "json", "sarif"):
+                with self.subTest(rule=rule, fmt=fmt):
+                    text = render_all([(self.report(QUIET), {}), (report, {})], fmt)
+                    if fmt == "html":
+                        text = unescape(re.sub("<[^>]+>", "", text))
+                    text = text.replace("`", "")
+                    self.assertNotIn("skip prompts when a command starts with python3", text)
+                    self.assertIn("Claude Code drops allow rule 1 for python3 in auto mode", text)
+                    self.assertIn("restores it when you leave", text)
+                    self.assertIn("After you leave auto mode, a matched command can run other programs", text)
+                    self.assertNotIn("A matched command can run other programs without a new Claude Code prompt", text)
+                    self.assertIn("settings-1:permissions.allow.1", text)
+                    if fmt not in ("json", "sarif"):
+                        self.assertIn("Auto mode drops rule 1 for python3", text.split("Claude Code findings")[0])
+
+    # Why: #1762
+    def test_interpreter_wording_follows_discovery_and_selected_modes(self):
+        rule = "Bash(python3 *)"
+        auto = settings(defaultMode="auto")
+        project = {"permissions": {"allow": [rule]}}
+        dropped = "Claude Code drops allow rule 1"
+        self.assertIn(dropped, render(self.discovery(auto, project, {})))
+        self.assertIn(dropped, render(self.discovery({}, project, auto)))
+        project_auto = settings(rule, defaultMode="auto")
+        discovered = render(self.discovery(settings(), project_auto, {}))
+        self.assertIn(SHARE, discovered)
+        self.assertNotIn(dropped, discovered)
+        self.assertNotIn("Auto mode drops rule 1", discovered)
+        self.assertIn(dropped, render(self.scan(project_auto)))
+        blocked = self.scan(settings(rule, defaultMode="auto", deny=["Bash"]))
+        saved, = [risk for risk in blocked["risks"] if risk["rule"] == "saved_approval"]
+        self.assertEqual(saved["title"], "A deny rule blocks all Bash commands, including allow rule 1 (starts with `python3`).")
+        self.assertNotIn(dropped, render(blocked))
+        manual = settings(rule, ask=[rule])
+        for data in (manual, settings(rule, defaultMode="auto")):
+            report = self.scan(data)
+            risk, = [item for item in report["risks"] if item["rule"] == "saved_approval"]
+            self.assertEqual(risk["entry"], "settings-1:permissions.allow.1")
+        selected = self.scan(settings(rule, defaultMode="auto"), manual)
+        text = render(selected)
+        self.assertIn("Claude Code drops allow rule 1 in `settings-1`", text)
+        self.assertIn("Bash can skip prompts when a command starts with `python3` and allow rule 1 in `settings-2` applies.", text)
+        self.assertNotIn(dropped, render(self.scan(settings("Bash(python3 check.py)", defaultMode="auto"))))
+
+    # Why: #1762
+    def test_auto_drops_interpreters_in_grouped_and_sharing_summaries(self):
+        for other in ("Bash(git status)", "Bash(npm *)"):
+            report = self.scan(settings("Bash(python3 *)", other, defaultMode="auto"))
+            text = render(report)
+            if other == "Bash(git status)":
+                opening = text.split("Claude Code findings")[0]
+                self.assertIn("Auto mode drops rule 1", opening)
+                self.assertNotIn("covers every use of a program (`python3`)", opening)
+            else:
+                self.assertIn(SHARE, text)
+                self.assertIn("Claude Code drops", report["risks"][0]["explanation"])
+                self.assertIn("when you leave", report["risks"][0]["explanation"])

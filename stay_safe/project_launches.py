@@ -67,6 +67,7 @@ PROJECT_UNREAD_PREFIX = "Project launch check for "
 PROJECT_UNREAD = PROJECT_UNREAD_PREFIX + "`{}`: {}"
 UNREAD_FILE = "It should be a regular UTF-8 file of at most 1 MiB, without a symbolic link."
 AUTO_SCRIPT_SCOPE = "Stay-safe doesn't check what a script started in auto mode goes on to run."
+RESTORED_SCRIPT_ALLOWANCE = "After you leave auto mode, a matched command can run other programs without asking again, even agents without permission prompts."
 SCRIPT_ALLOWANCE = "A matched command can run other programs without a new Claude Code prompt, even agents without permission prompts."
 LAUNCH_ACCESS = "The launched agent’s own settings and account determine what it can reach."
 CLAUDE_BYPASS_CONTROL = ('An administrator can set `permissions.disableBypassPermissionsMode` to `"disable"` in '
