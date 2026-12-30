@@ -748,7 +748,11 @@ def managed_settings_readers(resolution, readers_by_source, scopes, hosted):
                     reader.add(["permissions", claude.BYPASS_DISABLE], "setting", [claude.BYPASS_DISABLED])
                 else:
                     reader.gap(claude.BYPASS_DISABLE_INVALID)
-            if reader.entries or reader.gaps or any(rule in supplemental for _, rule in approvals(document.data)):
+            env = document.data.get("env", {})
+            usage = (claude.DISABLE_WORKFLOWS in document.data or "enableWorkflows" in document.data
+                     or not isinstance(env, dict) or any(key in env for key in claude.USAGE_ENV))
+            if (reader.entries or reader.gaps or reader.covered_commands or usage
+                    or any(rule in supplemental for _, rule in approvals(document.data))):
                 for entry in reader.entries:
                     entry["configured_in"] = path
                 readers[path] = reader

@@ -1,5 +1,8 @@
 import json
+import sys
+from unittest.mock import patch
 
+from stay_safe import claude
 from stay_safe.claude_report import inspect
 from stay_safe.report import render
 from tests.support import ConfigCase, agent_home, run_home
@@ -29,3 +32,17 @@ class AcceptEdits(ConfigCase):
         self.assertEqual(result.returncode, 3, result.stderr)
         risk = self.assert_finding(json.loads(result.stdout), "accept_edits", "settings-2:permissions.defaultMode")
         self.assertIn("VS Code", risk["explanation"])
+
+    # Why: #1675
+    def test_managed_accept_edits_points_to_the_administrator(self):
+        path = self.config('{"permissions":{"defaultMode":"default"}}')
+        policy = claude.ManagedDocument("file", self.root / "managed-settings.json",
+                                        {"permissions": {"defaultMode": "acceptEdits"}})
+        with patch.object(claude, "windows_managed_paths", return_value=None), patch.dict(
+                claude.MANAGED_SETTINGS_DIRS, {sys.platform: self.root}), patch.object(
+                claude, "read_managed_documents", return_value=[policy]):
+            report = inspect([path], discovered=True, scopes=["user"], discovered_files={"settings-1": "user"})
+        finding, = self.findings_for_rule(report, "accept_edits")
+        self.assertIn("administrator", finding["advice"])
+        self.assertEqual(finding["configured_evidence"], ["acceptEdits"])
+        self.assertIn("managed-settings.json", render(report))

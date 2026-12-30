@@ -1,4 +1,10 @@
 import json
+import sys
+from unittest.mock import patch
+
+from stay_safe import claude
+from stay_safe.claude_report import inspect
+from stay_safe.report import render
 
 from tests.support import ConfigCase, agent_home, items, run_home, section
 
@@ -99,8 +105,6 @@ class SubagentsAndWorkflowsTests(ConfigCase):
 
     # Why: #1161
     def test_workflow_switches_and_forced_model_pair_are_snapshot_local(self):
-        from stay_safe.claude_report import inspect
-        from stay_safe.report import render
         model = "CLAUDE_CODE_SUBAGENT_MODEL"
         force = "CLAUDE_CODE_SUBAGENT_MODEL_FORCE"
         off = "CLAUDE_CODE_DISABLE_WORKFLOWS"
@@ -127,7 +131,11 @@ class SubagentsAndWorkflowsTests(ConfigCase):
                         self.assertIn(switch, note)
                     self.assertEqual("Set disableWorkflows" in note, not switch)
                     self.assertEqual("Add Workflow" in note, not switch)
+                    self.assertIn("2.1.257 or later", note)
                     self.assertIn(force, note)
+                    if forced:
+                        self.assertIn("model override", note)
+                        self.assertIn("session overrides may apply", note)
                     self.assertEqual("lower-cost model" in note, not forced)
                     self.assertIn("Forks and skills", note)
 
@@ -151,12 +159,6 @@ class SubagentsAndWorkflowsTests(ConfigCase):
 
     # Why: #1161
     def test_managed_workflow_switch_overrides_a_user_choice(self):
-        import sys
-        from unittest.mock import patch
-
-        from stay_safe import claude
-        from stay_safe.claude_report import inspect
-
         path = self.config(json.dumps(self.selected(enableWorkflows=True)))
         policy = claude.ManagedDocument("file", self.root / "managed-settings.json", {"enableWorkflows": False})
         with patch.object(claude, "windows_managed_paths", return_value=None), patch.dict(

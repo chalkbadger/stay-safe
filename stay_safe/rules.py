@@ -303,11 +303,10 @@ CLAUDE_STARTUP = Rule(
 
 ACCEPT_EDITS = Rule(
     "accept_edits",
-    "If Accept Edits applies, Claude can change many files in your working directory after a short reply "
-    "without asking about each edit.",
+    "If Accept Edits applies, a reply can trigger changes across your working directory without asking about each edit.",
     ("confirmation-534d6a",),
-    'For review, choose Manual (`permissions.defaultMode: "default"`). In the CLI, choose '
-    '**Yes, manually approve edits** when moving from planning to implementation.',
+    'Choose Manual (`permissions.defaultMode: "default"`). After planning in the CLI, choose '
+    '**Yes, manually approve edits**.',
 )
 
 

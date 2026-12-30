@@ -612,10 +612,10 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         if mode_scope == "managed":
             advice = "Ask your administrator to change the managed mode. " + advice
         risks.append({"rule": ACCEPT_EDITS.id, "entry": entry["id"], "incidents": list(ACCEPT_EDITS.incidents),
-                      "title": "A reply can lead to project edits.", "explanation": explanation, "advice": advice})
+                      "title": "Claude can edit many files.", "explanation": explanation, "advice": advice})
     if recognized_files:
         mode_note = confirmation_mode(by_id, source_scopes, gaps, discovered_auto, auto_surface, release)
-        risks += instruction_risks(recognized_files, by_id, competing_rules, mode_note)
+        risks += instruction_risks(recognized_files, by_id, competing_rules, mode_note, bool(auto_sources))
     risks += socket_risks(by_id, gaps, discovered_files, sources_read, source_scopes)
     risks += allowed_domain_risks(by_id, gaps, discovered_files, sources_read)
     risks += configured_sandbox_exceptions(discovered_files, sources_read, by_id, gaps, project_unread)
@@ -1183,7 +1183,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                 risk[field] += " " + " ".join(notes)
     changes = grouped_changes(risks, source_scopes, sandbox_edit_source, feature_pushes.remaining_asks, option_note)
     if not cloud and not hosted:
-        entries.extend(bash_ask_notes(hook_auto_sources, discovered, permission_readers, changes, feature_pushes.managed_only))
+        entries.extend(bash_ask_notes(hook_auto_sources, discovered, permission_readers, changes, feature_pushes.managed_only, risks))
     proposal = SettingsProposal(changes, permission_readers, source_scopes, settings_that_may_not_load,
                                 feature_pushes.managed_only, resolution and resolution.uncertain)
     sandbox_reads = sandbox_read_blocks(summary_snapshots, discovered, by_id, gaps, proposal,

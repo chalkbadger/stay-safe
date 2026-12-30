@@ -436,6 +436,7 @@ Tests: [tests/group_claude_report_changes/](../tests/group_claude_report_changes
 - With a relative configuration directory I get an absolute backup path that restores settings even with shell metacharacters in the path. `test_paste.py::test_relative_config_dir_backup_is_absolute_and_restores_literal_characters`
 - With the sandbox already on, I merge the auto-mode block and see the home .env block confirmed on rescan without another addition for that file. `test_paste.py::test_merge_auto_with_sandbox_already_on_and_rescan`
 - When my first selected snapshot cannot use another home .env deny, I still see the other snapshot's addition in its own advice. `test_paste.py::test_already_on_home_rule_stays_with_its_snapshot`
+- A managed ask for plain `kill` leaves the process denies in the advice. `test_paste.py::test_managed_kill_ask_leaves_only_the_process_denies`
 - With the managed sandbox off, the grouped edits and paste block put `kill` under ask and `pkill` and `killall` under deny. `test_paste.py::test_managed_sandbox_off_keeps_process_ask_and_denies_separate`
 - After merging the auto-mode block I see no further block on rescan. `test_paste.py::test_merge_auto_and_rescan`
 - I see the user file's grouped asks together in the block. `test_paste.py::test_discovered_asks_and_costs`
@@ -1739,6 +1740,7 @@ Tests: [test_accept_edits.py](../tests/see_what_claude_code_does_without_asking/
 
 - For configured Accept Edits I see how to review edits after a reply or CLI plan in Markdown, terminal, JSON and SARIF. <!-- test_accept_edits.py::test_only_accept_edits_warns_about_edits_after_a_reply_and_names_manual_review -->
 - The project finding names the VS Code limit. <!-- test_accept_edits.py::test_project_accept_edits_is_qualified_for_vs_code -->
+- For managed Accept Edits the advice points to the administrator. <!-- test_accept_edits.py::test_managed_accept_edits_points_to_the_administrator -->
 
 ### Claude Code approvals that work together
 Tests: [test_sharing_steps.py](../tests/see_what_claude_code_does_without_asking/test_sharing_steps.py), [test_interpreter_sharing.py](../tests/see_what_claude_code_does_without_asking/test_interpreter_sharing.py)
@@ -1877,6 +1879,7 @@ Tests: [test_claude_deny.py](../tests/see_what_claude_code_does_without_asking/t
 ### Whether Claude Code in auto mode could push or open pull requests
 Tests: [test_pushes.py](../tests/see_what_claude_code_does_without_asking/test_pushes.py)
 
+- The grouped Auto sharing step qualifies the prompt for matching calls. <!-- test_pushes.py::test_discovered_auto_grouped_bash_advice_qualifies_prompts -->
 - Markdown, terminal, JSON and SARIF flag the reported background exception to Auto Bash asks even when the push finding clears. <!-- test_pushes.py::test_auto_bash_asks_have_one_background_exception_even_without_a_finding -->
 - In all five formats I see one GitHub branch check in push or pull request advice, even across snapshots. <!-- test_pushes.py::test_github_branch_check_prefers_push_advice_then_setup_once_in_each_format -->
 - With a complete feature push recipe and no push or pull request warning, I see the GitHub check once in Setup in all five formats. <!-- test_pushes.py::test_github_branch_check_prefers_push_advice_then_setup_once_in_each_format -->
@@ -2214,6 +2217,7 @@ Tests: [test_claude_advice.py](../tests/see_what_claude_code_does_without_asking
 Tests: [test_subagents_and_workflows.py](../tests/see_what_claude_code_does_without_asking/test_subagents_and_workflows.py)
 
 - Selected snapshots replace matching usage suggestions with configured controls while withholding the model. <!-- test_subagents_and_workflows.py::test_workflow_switches_and_forced_model_pair_are_snapshot_local -->
+- A managed workflow choice overrides a contrary user choice in the usage note. <!-- test_subagents_and_workflows.py::test_managed_workflow_switch_overrides_a_user_choice -->
 - The usage note accounts for project overrides of user controls by key. <!-- test_subagents_and_workflows.py::test_project_values_override_user_controls_per_key -->
 - When my settings select auto mode, Markdown and JSON show how subagents and workflows can use my allowance and what controls I can set. <!-- test_subagents_and_workflows.py::test_auto_mode_explains_the_risk_and_controls_in_markdown_and_json -->
 - In Markdown and JSON, each selected auto-mode file's guidance reports its configured controls in place of the corresponding suggestions. <!-- test_subagents_and_workflows.py::test_each_selected_snapshot_reports_its_own_controls_in_markdown_and_json -->

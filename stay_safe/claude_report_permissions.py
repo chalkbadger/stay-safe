@@ -45,8 +45,8 @@ def process_risks(entry, sources, competing_rules, managed_only=False):
         return []
     ask = "kill" not in covered
     review = " Add `Bash(kill *)` to `permissions.ask` for review." if ask else ""
-    advice = (f"Add {series([f'`{edit}`' for edit in edits], ' and ')} to `permissions.deny`.{review} {claude.BASH_RULE_LIMIT}. "
-              "They can't see commands inside a script or prevent a program from stopping other processes itself.")
+    advice = (f"Add {series([f'`{edit}`' for edit in edits], ' and ')} to `permissions.deny`.{review} {claude.BASH_COMMAND_SPELLING} "
+              "these rules can't see commands inside a script or prevent a program from stopping other processes itself.")
     if managed_only:
         advice = "Ask your administrator to update managed rules. " + advice
     return [{"rule": PROCESSES.id, "entry": entry, "incidents": list(PROCESSES.incidents),
@@ -232,15 +232,17 @@ def auto_mode_command_risks(entry, sources, competing_rules, feature_pushes, *, 
     return risks
 
 
-def bash_ask_notes(auto_sources, discovered, readers, changes, managed_only):
+def bash_ask_notes(auto_sources, discovered, readers, changes, managed_only, risks):
     for source in auto_sources[:1] if discovered else auto_sources:
         configured = any(reader.bash_asks for name, reader in readers.items()
                          if (discovered or name == source) and (not managed_only or reader.scope == "managed"))
         suggested = any(edit["setting"] == "permissions.ask" and (discovered or edit["file"] == source)
-                        and any(rule.startswith("Bash(") for rule in edit["rules"]) for edit in changes["edits"])
-        if configured or suggested:
-            note = ("In auto mode, Bash ask rules normally prompt in the main session. A Claude Code 2.1.352 user "
-                    "reported a background subagent ran a matching command without prompting (unverified). "
+                        and any(rule == "Bash" or rule.startswith("Bash(") for rule in edit["rules"]) for edit in changes["edits"])
+        process_ask = any(risk.get("_process_ask") and (discovered or risk["entry"].startswith(source + ":"))
+                          for risk in risks)
+        if configured or suggested or process_ask:
+            note = ("Bash ask rules normally prompt in the main session. A Claude Code 2.1.352 user reported "
+                    "a background subagent skipped a matching prompt in auto mode (unverified). "
                     "For review, leave auto mode and check session prompts. To block a command, use a matching "
                     "`permissions.deny` rule.")
             yield {"id": f"{source}:bash-ask", "source": source, "name": "bash-ask",
@@ -280,7 +282,9 @@ COMMAND_INSTRUCTIONS = {
 }
 
 
-def instruction_risks(files, entries, competing_rules, mode_note):
+def instruction_risks(files, entries, competing_rules, mode_note, auto):
+    asks = "normally asks" if auto else "asks"
+    modes = "" if auto else " in every permission mode"
     covered = set().union(*(rules[2] for rules in competing_rules.values()))
     missing_tools = [tool for tool in ("Bash", "Edit") if covered.isdisjoint((tool, f"{tool}(*)"))]
     risks = []
@@ -293,8 +297,8 @@ def instruction_risks(files, entries, competing_rules, mode_note):
             if not kind:
                 continue
             ask = f"Bash({command} *)"
-            advice = (f"Add `{ask}` to `permissions.ask` so Claude Code asks before {action} "
-                      f"in every permission mode. {claude.BASH_COMMAND_SPELLING} {limit} won't trigger the prompt.")
+            advice = (f"Add `{ask}` to `permissions.ask` so Claude Code {asks} before {action}"
+                      f"{modes}. {claude.BASH_COMMAND_SPELLING} {limit} won't trigger the prompt.")
             explanation = f"`{name}` asks Claude not to {kind}. Stay-safe found no setting that enforces it."
             if key != "push":
                 why = (f", and stay-safe recognized no `permissions.ask` or `permissions.deny` rule covering "
@@ -314,7 +318,7 @@ def instruction_risks(files, entries, competing_rules, mode_note):
                           "explanation": (f"`{name}` asks Claude to wait for confirmation before acting. "
                                           f"{mode_note} "
                                           + INSTRUCTION_WHY.format(".")),
-                          "advice": f"Add {rules} to `permissions.ask` so Claude Code asks before {prompts}.",
+                          "advice": f"Add {rules} to `permissions.ask` so Claude Code {asks} before {prompts}.",
                           "_permission_change": ("project", "permissions.ask", missing_tools)})
     return risks
 
@@ -999,10 +1003,10 @@ def usage_controls(sources, readers):
         if source not in readers:
             continue
         data = readers[source].web_settings
-        settings.update(data)
+        settings.update((key, data[key]) for key in (claude.DISABLE_WORKFLOWS, "enableWorkflows") if key in data)
         values = data.get("env", {})
         if isinstance(values, dict):
-            env.update(values)
+            env.update((key, values[key]) for key in claude.USAGE_ENV if key in values)
         else:
             env.clear()
     disabled = []

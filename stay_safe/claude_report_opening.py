@@ -382,7 +382,10 @@ def changes_markdown(report, risks, files, conditions, compact_launches, shared_
             step += f" See {finding_links(sharing, compact=compact)}."
             if setting == "permissions.ask" and included:
                 approvals = risks[sharing[0] - 1]["_remaining_approvals"]
-                step += f" Matching calls prompt you. Remove broad {approvals} grants."
+                auto = any(entry["name"] == "bash-ask" and (report.get("_discovered") or entry["source"] == source)
+                           for entry in report["catalog"])
+                prompt = "normally prompt" if auto else "prompt"
+                step += f" Matching calls {prompt} you. Remove broad {approvals} grants."
         if edit.get("note"):
             step = edit["note"] + " " + step if source in bypass_findings else step + " " + edit["note"]
         if any(rule == "Bash" or rule.startswith("Bash(") for rule in edit.get("rules", ())):
@@ -494,7 +497,6 @@ class SharedConditions:
         limit = claude.BASH_RULE_LIMIT
         if limit not in text or self.first(limit, finding):
             return text
-        text = text.replace(f"{limit}. They can't see", "These rules can't see")
         return re.sub(re.escape(claude.BASH_COMMAND_SPELLING) + r" ([a-z])",
                       lambda match: match[1].upper(), text)
 
