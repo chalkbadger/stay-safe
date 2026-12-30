@@ -206,6 +206,9 @@ class SettingsProposal:
         return included
 
 
+EDIT_COST = "`Edit` asks before every file edit."
+
+
 def paste_lines(changes, files, revision):
     lines = []
     for item in changes.get("manual", []):
@@ -235,6 +238,8 @@ def paste_lines(changes, files, revision):
         costs.append("Sandboxed test or dev runs loading `.env` fail. `.env.example` stays readable. Add `.env.local` by name.")
     if "defaultMode" in permissions:
         costs.append("Leaving bypass can prompt for commands and edits.")
+    if "Edit" in asks:
+        costs.append(EDIT_COST)
     if asks:
         names = [GITHUB_ACTIONS[rule].replace("pull requests", "PRs") for rule in asks if rule in GITHUB_ACTIONS]
         if any(rule.startswith("Bash(git -") for rule in asks) and "pushing" not in names:
@@ -348,6 +353,8 @@ def changes_markdown(report, risks, files, conditions, compact_launches, shared_
                 step = f"Ask your administrator to add {series(rules, ' and ')} to managed `{setting}`."
             else:
                 step = f"Add {series(rules, ' and ')} to `{setting}` in {location}."
+            if setting == "permissions.ask" and "Edit" in edit["rules"] and "Edit" not in shown:
+                step += f" {EDIT_COST}"
         numbers = sorted(links[position] for position in edit["findings"])
         if setting == "sandbox":
             for n, risk in list(web.items()):
