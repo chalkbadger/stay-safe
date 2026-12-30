@@ -1,5 +1,7 @@
 # Unreleased
 
+- Reports now match your MCP servers against the chalkbadger data published December 29, which adds test results for Langfuse, Bifrost, Postgres MCP Pro and the Filesystem and GitHub MCP servers.
+
 - When a shared Claude Code project sets `manual` over user bypass, the report now shows normal terminal permission checks after pre-tool hook failures and explains where bypass can still apply.
 
 - Claude Code reports now back up your settings with a plain `cp` to your home folder. The command asks before replacing an earlier backup.
