@@ -691,3 +691,50 @@ class ClaudeSettingsTests(ConfigCase):
                     f"settings-1: Rules 2 and 3 in permissions.{kind} were not checked.",
                 ])
                 self.assertNotIn("seed-private-rule", json.dumps([entries, gaps]))
+
+    def paired_reports(self, user, shared, status=0, snapshots=False, local=False):
+        home = self.root / "home"
+        project = self.root / "project"
+        args = ["--agent", "claude"]
+        for root, settings in ((home, user), (project, shared)):
+            path = root / ".claude/settings.json"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(settings))
+            if snapshots:
+                args.extend(("--config", str(path)))
+        if local:
+            (project / ".claude/settings.local.json").write_text("{}")
+        data, markdown = (run_home(home, *args, "--format", fmt, cwd=project) for fmt in ("json", "markdown"))
+        self.assertEqual((data.returncode, markdown.returncode), (status, status), data.stderr)
+        return json.loads(data.stdout), markdown.stdout
+
+    # Why: #280
+    def test_project_plan_scopes_user_bypass_until_the_project_mode_is_removed(self):
+        user = {"permissions": {"defaultMode": "bypassPermissions"}}
+        plan = {"permissions": {"defaultMode": "plan"}}
+        note = "Among files checked, this project supplies `plan` for terminal startup."
+        scope = "VS Code or other projects"
+        data, md = self.paired_reports(user, plan)
+        modes = [(entry["source"], entry["observations"]) for entry in data["catalog"]
+                 if entry["name"] == "permissions.defaultMode"]
+        self.assertEqual(modes, [("settings-1", ["bypassPermissions"]), ("settings-2", ["plan"])])
+        self.assertEqual(data["inspection_gaps"], [])
+        self.assertIn(note, data["catalog"][next(i for i, e in enumerate(data["catalog"])
+                                                if e["id"] == "settings-2:permissions.defaultMode")]["state_note"])
+        self.assertIn(note, section(md, "Claude Code setup"))
+        self.assertIn(scope, section(md, "What Claude can do without asking you"))
+        self.assertIn(scope, section(md, "What to change"))
+        self.assertEqual({r["rule"] for r in data["risks"]},
+                         {"commands_without_prompts", "global_instructions_writable", "unsandboxed_reads"})
+        for risk in data["risks"]:
+            self.assertIn(scope, risk["explanation"])
+        changed, md = self.paired_reports({"permissions": {"defaultMode": "default"}}, plan)
+        self.assertIn(note, md)
+        self.assertFalse(changed["risks"])
+        for shared, snapshots in (({}, False), (plan, True)):
+            data, md = self.paired_reports(user, shared, snapshots=snapshots)
+            self.assertIn("commands_without_prompts", [r["rule"] for r in data["risks"]])
+            self.assertNotIn(note, md)
+            self.assertNotIn(scope, md)
+        _, md = self.paired_reports(user, plan, 2, local=True)
+        self.assertIn("settings.local.json", md)
