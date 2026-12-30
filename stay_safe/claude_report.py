@@ -1621,7 +1621,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
                 target = finding_target(bypass_version_finding)
                 lead = lead.replace(PROJECT_BYPASS_VERSION,
                                     f"See [finding {bypass_version_finding}](#{target}) for the version limit.", 1)
-        script_note = RESTORED_SCRIPT_ALLOWANCE if risk.get("_auto_interpreter") else SCRIPT_ALLOWANCE
+        script_note = RESTORED_SCRIPT_ALLOWANCE if risk.get("_auto_code") else SCRIPT_ALLOWANCE
         if share_script_allowance and risk["rule"] == "saved_approval" and script_note in lead:
             if script_note in script_notes_shown:
                 lead = lead.replace(script_note + " ", "", 1)

@@ -748,7 +748,7 @@ def peer_risks(entry, sources, entries, scopes, files):
         if (other["kind"] == "allow rule" and other["source"] in sources
                 and (tool == "PowerShell" or (tool == "Bash" and not bash_blocked))
                 and not {"broad: every command", UNCERTAIN_BASH, UNCERTAIN_POWERSHELL} & set(notes)):
-            if other["facts"].get("wildcard_interpreter"):
+            if other["facts"].get("auto_drops_code"):
                 dropped = True
                 continue
             positions.setdefault(other["source"], []).append(other["name"].rsplit(".", 1)[1])

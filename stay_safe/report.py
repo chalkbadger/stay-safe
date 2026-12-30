@@ -2293,7 +2293,7 @@ def overview_label(risk, title, *, cloud=False, separate=False):
         number = name.rsplit(".", 1)[1]
         if "blocked by deny rule" in " ".join(risk["configured_evidence"]):
             return f"Deny rule blocks allow rule {number}"
-        if program := risk.get("_auto_interpreter"):
+        if program := risk.get("_auto_code"):
             return f"Auto mode drops rule {number} for `{program}`"
         if match := re.search(r"starts with (`[^`]+`)", title):
             return f"Rule {number} can skip prompts when a command starts with {match[1]}"

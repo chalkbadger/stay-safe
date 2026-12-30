@@ -4,13 +4,13 @@ from tests.support import without_bold
 from tests.support import ConfigCase, ReportRuns, agent_home, items, run_home, section, with_claude_finding_titles
 
 BROAD = "Any Bash command can run without asking when allow rule 1 applies."
-WEB = "A web page could get Claude to share your project files."
-ALLOW_REASON = ("With `Bash(*)`, your settings allow commands. Blanket rules make every Bash command "
+SHARE = "A hijacked agent could reach other people through your account."
+ALLOW_REASON = ("A web page could get Claude to share your project files. "
+                "With `Bash(*)`, your settings allow commands. Blanket rules make every Bash command "
                 "eligible to run without asking outside auto mode.")
 BLANKET_PATH = (" Together, your settings allow installing arbitrary packages, running scripts and sharing via "
                 "`git push`, `gh pr merge`, `npm publish`, `pnpm publish`, `yarn publish`, `twine upload` without asking "
                 "outside auto mode. Outside text could get Claude to run code. "
-                "A hijacked agent could reach other people through your account. "
                 "When this approval applies, Claude Code may skip its prompt for a Keychain read with "
                 "`security`. macOS controls access to the item. Stay Safe didn't check its prompts. "
                 "See the reported incident credentials-bf682e.")
@@ -99,8 +99,8 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
                                 "settings-1: Rules 2 and 3 in permissions.deny were not checked.")
                 self.assertEqual(report["inspection_gaps"], [expected_gap])
                 self.assertEqual(leads, [f"{ALLOW_REASON}{BLANKET_PATH} {note}"])
-                self.assertIn(f"1. [{WEB}](#claude-code-finding-1)", md)
-                self.assertIn(f"### Claude Code finding 1\n\n**{WEB}**", md)
+                self.assertIn(f"1. [{SHARE}](#claude-code-finding-1)", md)
+                self.assertIn(f"### Claude Code finding 1\n\n**{SHARE}**", md)
                 self.assertIn(note, section(md, "Claude Code findings"))
                 self.assertIn("every Bash command eligible to run without asking outside auto mode", md)
                 self.assertIn("allow only the commands you run often", md)
@@ -218,7 +218,7 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
                         self.assertIn("rule 1 of permissions.allow", gaps)
                         self.assertNotIn("for every Bash command", lead)
                     title = ("Bash allow rule 1 can skip prompts, but stay-safe couldn't determine its scope." if allow == rule else
-                             WEB)
+                             SHARE)
                     self.assertIn(title + " " + lead,
                                   without_bold(section(with_claude_finding_titles(md), "Claude Code findings")))
                     if extra:

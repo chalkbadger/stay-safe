@@ -41,7 +41,7 @@ def approval_summary(group, location):
     for risk in group:
         notes = risk["configured_evidence"]
         program = next((note.removeprefix("program: ") for note in notes if note.startswith("program: ")), None)
-        if risk.get("_auto_interpreter"):
+        if risk.get("_auto_code"):
             dropped.append(risk["entry"].rsplit(".", 1)[1])
         elif "broad: every command" in notes:
             all_commands += 1
