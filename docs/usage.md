@@ -19,6 +19,18 @@ startup notice and asks for confirmation before direct Bash worktree removal.
 When you load the plugin, each new session uses one fixed HTTPS GET for the
 public chalkbadger data. The scan and package matching run locally.
 
+## Find and cancel old logins
+
+Run `stay-safe logins` or, from this checkout, `python3 -m stay_safe logins`.
+Run it on its own, without scan options or paths. It prints a checklist in
+your terminal. The month (UTC) tells you when a file changed. Only the
+service can tell you whether a login still works.
+
+The checklist checks file metadata in conventional home locations. It skips
+custom locations and key names, project and managed files, other profiles,
+system credential stores, and cloud or company accounts. You decide what
+to revoke in your accounts.
+
 ## Read local Claude Code activity
 
 From this checkout on Linux or macOS, choose the folder where you started

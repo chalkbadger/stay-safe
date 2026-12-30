@@ -132,6 +132,9 @@ def violations(source, filename):
             if node.level == 0 and all(
                     alias.name in plist_imports.get(node.module, ()) for alias in node.names):
                 continue
+            if filename == "stay_safe/logins.py" and node.level == 0 and node.module == "datetime" and all(
+                    alias.name in {"datetime", "timezone"} and alias.asname is None for alias in node.names):
+                continue
             if filename == CHALKBADGER_READER and node.level == 0 and node.module == "datetime" and all(
                     alias.name == "date" and alias.asname is None for alias in node.names):
                 continue
