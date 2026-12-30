@@ -125,7 +125,7 @@ def parse(raw, scope, cwd, homes):
         else:
             homes = {(*h, ".claude") for h in homes}
         prefixes = [cwd[len(h):] for h in homes if cwd[:len(h)] == h]
-        unsure = len(homes) > 1
+        unsure = len(homes) > 1 and bool(prefixes)
     elif fixed and scope != "project":
         return None
     if None in prefixes or re.search(r"[\n\r\t]", path):
