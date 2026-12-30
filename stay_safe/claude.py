@@ -1903,10 +1903,7 @@ class SettingsReader(Reader):
                      if isinstance(table[key], dict) and {"allow", "ask", "deny"}.intersection(table[key])}
         for key in sorted(misplaced):
             self.add(["permissions", key], "permission placement", [PERMISSION_RULE_PLACEMENT])
-        known = PERMISSIONS | misplaced
-        before = self.gaps.copy()
-        self.unknown(table, known, "permissions")
-        self.write_block_gap = next(iter(self.gaps - before), None) if set(table) - known == {WRITE_BLOCK} else None
+        self.unknown(table, PERMISSIONS | misplaced, "permissions")
         if MEMORY_READ_BLOCK in table:
             self.boolean(table, MEMORY_READ_BLOCK, None, f"permissions.{MEMORY_READ_BLOCK}")
         self.sandbox_exception_list(table, ADDITIONAL_DIRECTORIES, broad_write_path)

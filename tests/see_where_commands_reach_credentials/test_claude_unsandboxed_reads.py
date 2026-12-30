@@ -11,7 +11,7 @@ from tests.support import closing_line, ROOT, ConfigCase, run_home, section, wit
 
 RULE = "unsandboxed_reads"
 WRITE_KEY = "blockWritesOutsideWorkingDirectories"
-WRITE_LIMIT = "permissions.blockWritesOutsideWorkingDirectories limits file tools. Bash needs sandbox.enabled set to true to limit writes."
+WRITE_LIMIT = "permissions.blockWritesOutsideWorkingDirectories limits file tools. Bash write limits need sandbox.enabled=true."
 READ_TITLE = "**Unsandboxed Bash commands can read your credentials and change or delete your files.**"
 READ_REACH = ("Unsandboxed Bash and programs it starts can reach any file your account can, "
               "including home files and credentials in `~/.ssh`, `~/.aws` and `.env` files.")
@@ -729,7 +729,12 @@ class UnsandboxedReads(ConfigCase):
                 run = self.scan(first, second)
                 self.assertIn(run.returncode, (0, 2), run.stderr)
                 self.assertEqual(run.stdout.replace("`", "").count(WRITE_LIMIT), count)
-        run = self.selected(off, user, {**on, **sandbox}, {}, {"permissions": {WRITE_KEY: "true"}}, output="json")
+        run = self.selected({**user, "sandbox": {"enabled": False}}, output="json")
+        self.assertEqual(run.returncode, 2, run.stderr)
+        self.assertEqual(json.loads(run.stdout)["inspection_gaps"], [
+            "settings-1: permissions contains fields outside reader coverage; their values were withheld."])
+        invalid = {**user, "sandbox": {"enabled": "yes"}}
+        run = self.selected(off, user, {**on, **sandbox}, {}, {"permissions": {WRITE_KEY: "true"}}, invalid, output="json")
         self.assertEqual(run.returncode, 2, run.stderr)
         report = json.loads(run.stdout)
         self.assertEqual(run.stdout.replace("`", "").count(WRITE_LIMIT), 1)

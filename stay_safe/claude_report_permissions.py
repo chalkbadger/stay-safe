@@ -877,10 +877,8 @@ def write_limit_notes(snapshots, readers, entries, gaps, risks):
             continue
         if sandbox_setting("enabled", sources, entries, gaps)[0] in ("true", "invalid"):
             continue
-        if gap := readers[source].write_block_gap:
-            gaps.remove(gap)
         limit = (f"`permissions.{claude.WRITE_BLOCK}` limits file tools. "
-                 "Bash needs `sandbox.enabled` set to `true` to limit writes.")
+                 "Bash write limits need `sandbox.enabled=true`.")
         existing = next((risk for risk in risks if risk["rule"] == READS
                          and risk["entry"].partition(":")[0] in sources), None)
         if existing:
