@@ -72,12 +72,6 @@ def prompt_starter(item):
     return UNKNOWN
 
 
-AUXILIARY = ('queue-operation', 'file-history-snapshot', 'last-prompt', 'summary', 'custom-title',
-             'ai-title', 'api-request', 'api-request-blob', 'api-request-route', 'api-request-shape',
-             'atis-latch', 'attachment', 'call-started', 'cost-state', 'mode', 'permission-mode',
-             'system', 'tools-used')
-
-
 def reader(parent, name):
     before = folder_entry_metadata(name, parent)
     if not stat.S_ISREG(before.st_mode) or before.st_nlink != 1:
@@ -117,14 +111,16 @@ class History:
                     try:
                         item = decode(raw)
                         kind = item.get('type')
+                        if not isinstance(kind, str) or not kind.strip():
+                            raise ValueError
                         if kind == 'derived-from':
                             if agent or parent or found:
                                 raise ValueError
                             parent = parent_id(item, session)
                             continue
-                        if kind in AUXILIARY:
+                        if kind not in ('user', 'assistant'):
                             continue
-                        if (kind not in ('user', 'assistant') or item.get('sessionId') != session
+                        if (item.get('sessionId') != session
                                 or item.get('cwd') != self.project
                                 or item.get('isSidechain') is not (agent is not None)
                                 or item.get('agentId') != agent

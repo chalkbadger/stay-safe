@@ -39,6 +39,11 @@ Use paths up to 200 characters. The reader here also requires an exact `cwd`
 because two folders can share a key. Files in that bucket may contain other
 dates or folders. Stay Safe reads them to filter entries.
 
+Stay Safe checks the structure of each JSON object and requires a nonempty
+record type. It reads launch and activity fields from `derived-from`, `user`
+and `assistant` rows. It ignores other record types, including new events.
+Broken JSON or malformed activity rows leave the starter uncertain.
+
 The tested subset uses a UUID session filename, matching `sessionId`, a
 `message` object, a UTC `timestamp` ending in Z (seconds or milliseconds),
 and `isSidechain` false for main entries or true with matching `agentId`

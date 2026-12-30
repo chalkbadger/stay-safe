@@ -6,8 +6,8 @@
 
 - [Run without an agent and find a compatible Python](#runs_without_a_coding_agent-i-can-run-stay-safe-without-an-agent-and-get-guidance-if-my-python-is-too-old)
 - [Scan Codex and Claude Code together or choose one with `--agent`](#check_every_installed_agent-i-can-check-my-codex-and-claude-code-settings-in-one-run-or-choose-one-agent-with---agent)
-- [See what changes when you scan or save a report](#nothing_in_my_setup_changes-stay-safe-leaves-my-settings-unchanged-it-writes-the-report-to-a-file-only-when-i-use---save)
 - [Read local Claude Code activity](#read_claude_activity-i-can-see-recorded-claude-code-agents-and-their-starters-for-my-project-and-dates)
+- [See what changes when you scan or save a report](#nothing_in_my_setup_changes-stay-safe-leaves-my-settings-unchanged-it-writes-the-report-to-a-file-only-when-i-use---save)
 
 ### Read the report
 
@@ -168,6 +168,9 @@ Tests: [test_local_settings.py](../tests/check_every_installed_agent/test_local_
 Issue: https://github.com/chalkbadger/stay-safe/issues/1760
 Tests: [tests/read_claude_activity/](../tests/read_claude_activity/)
 
+### Local sessions and their starters
+Tests: [test_activity.py](../tests/read_claude_activity/test_activity.py)
+
 - I see a main session and three helpers on their first matching UTC days when I select the project by relative or absolute path. <!-- test_activity.py::test_starters_and_scope -->
 - I see another agent for a helper with the spawning tool ID. <!-- test_activity.py::test_starters_and_scope -->
 - I see a script for a workflow worker. <!-- test_activity.py::test_starters_and_scope -->
@@ -187,6 +190,8 @@ Tests: [tests/read_claude_activity/](../tests/read_claude_activity/)
 - I see an unknown starter when a later prompt is the first with recognized launch metadata. <!-- test_activity.py::test_first_prompt_metadata -->
 - I see “Not checked” and an unknown starter for an unsupported or conflicting parent marker. <!-- test_activity.py::test_rejects_unreliable_parent -->
 - I see the sessions in a parent cycle without a starter attribution. <!-- test_activity.py::test_cyclic_links -->
+- I still see the typed starter and recorded parent when extra event types appear. <!-- test_activity.py::test_other_row_types_preserve_starters -->
+- I see “Not checked” and an unknown starter for broken JSON or malformed activity records. <!-- test_activity.py::test_broken_records_clear_starter -->
 
 ## [nothing_in_my_setup_changes] stay-safe leaves my settings unchanged. It writes the report to a file only when I use `--save`.
 Issue: https://github.com/chalkbadger/stay-safe/issues/1
