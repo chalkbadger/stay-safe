@@ -590,7 +590,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         source, _, message = item.partition(": ")
         if message == AUTO_MODE_GAP:
             sources = (discovered_files if discovered else None) or (source,)
-            gaps[index] += subagent_workflow_advice(sources, by_id, usage_asks)
+            gaps[index] += subagent_workflow_advice(sources, permission_readers, usage_asks)
             gaps[index] += sandbox_mode_change(source, by_id, gaps, discovered_files, project_unread,
                                                sandbox_default_noted=sandbox_default_noted, managed_read=managed_read,
                                                managed_approval_path=managed_approval_path)

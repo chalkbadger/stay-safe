@@ -2207,6 +2207,8 @@ Tests: [test_claude_advice.py](../tests/see_what_claude_code_does_without_asking
 ### Subagent and workflow usage in Claude Code auto mode
 Tests: [test_subagents_and_workflows.py](../tests/see_what_claude_code_does_without_asking/test_subagents_and_workflows.py)
 
+- Selected snapshots replace matching usage suggestions with configured controls while withholding the model. <!-- test_subagents_and_workflows.py::test_workflow_switches_and_forced_model_pair_are_snapshot_local -->
+- The usage note accounts for project overrides of user controls by key. <!-- test_subagents_and_workflows.py::test_project_values_override_user_controls_per_key -->
 - When my settings select auto mode, Markdown and JSON show how subagents and workflows can use my allowance and what controls I can set. <!-- test_subagents_and_workflows.py::test_auto_mode_explains_the_risk_and_controls_in_markdown_and_json -->
 - In Markdown and JSON, each selected auto-mode file's guidance reports its configured controls in place of the corresponding suggestions. <!-- test_subagents_and_workflows.py::test_each_selected_snapshot_reports_its_own_controls_in_markdown_and_json -->
 - When my user settings select auto mode, the guidance in Markdown and JSON takes the Agent ask rule and workflow switch in my discovered project settings into account. <!-- test_subagents_and_workflows.py::test_discovery_reports_controls_from_the_other_settings_file_in_both_formats -->

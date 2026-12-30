@@ -1626,6 +1626,10 @@ CLEANUP_PERIOD_GAP = ("Claude Code can skip this configuration file, including i
                       "because cleanupPeriodDays must be a number.")
 NULL_PROXY_PORT_GAP = "Claude Code may not load this settings file."
 DISABLE_WORKFLOWS = "disableWorkflows"
+WORKFLOW_ENV = "CLAUDE_CODE_DISABLE_WORKFLOWS"
+SUBAGENT_MODEL = "CLAUDE_CODE_SUBAGENT_MODEL"
+MODEL_FORCE = "CLAUDE_CODE_SUBAGENT_MODEL_FORCE"
+USAGE_ENV = (WORKFLOW_ENV, SUBAGENT_MODEL, MODEL_FORCE)
 USAGE_ASK_TOOLS = ("Agent", "Workflow")
 AUTO_CONTINUE_PROJECT = ("Claude Code reads this key from user settings, `--settings` and managed settings. When none of "
                          "those sets it, a project file that sets it turns automatic continue off.")
@@ -1698,7 +1702,7 @@ class SettingsReader(Reader):
                 self.gap(SKIP_PROMPT_INVALID)
         resolve(self.entries, False, http_inputs=self.http_inputs)
         others = (set(data) - {"permissions", "sandbox", "disableAutoMode", INBOUND, "autoMode"}
-                  - PREFERENCES - PROGRAM_SETTINGS - {MEMORY_ENABLED, MEMORY_DIRECTORY, DISABLE_WORKFLOWS}
+                  - PREFERENCES - PROGRAM_SETTINGS - {MEMORY_ENABLED, MEMORY_DIRECTORY, DISABLE_WORKFLOWS, "enableWorkflows"}
                   - ({"env"} if env_read else set())
                   - ({AUTO_CONTINUE} if isinstance(data.get(AUTO_CONTINUE), bool) else set())
                   - ({BYPASS_ACCEPTANCE} if skip_read else set()))
@@ -1761,9 +1765,9 @@ class SettingsReader(Reader):
         if names:
             self.add(["env"], "setting", [f"names: {', '.join(names)}", *([f"{ENV_SCRUB}: 1"] if scrub else [])],
                      {CREDENTIALS.id: True, "names": names, "scrub": scrub})
-        if any(name not in (ENV_SCRUB, MEMORY_DISABLE_ENV, ENV_SHELL_PREFIX)
+        if any(name not in (ENV_SCRUB, MEMORY_DISABLE_ENV, ENV_SHELL_PREFIX, *USAGE_ENV)
                and name not in endpoints and name.upper() not in ENV_CREDENTIALS for name in table):
-            self.gap(ENV_UNCHECKED_NAMES if has_prefix or endpoints else ENV_OTHER_NAMES)
+            self.gap(ENV_UNCHECKED_NAMES if has_prefix or endpoints or set(table).intersection(USAGE_ENV) else ENV_OTHER_NAMES)
         return True
 
     def auto_memory_environment(self, value, prefix=()):

@@ -993,10 +993,33 @@ def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, proje
     return risks, discovered_auto, auto_sources, built_in, startup
 
 
-def subagent_workflow_advice(sources, entries, usage_asks):
+def usage_controls(sources, readers):
+    settings, env = {}, {}
+    for source in sources:
+        if source not in readers:
+            continue
+        data = readers[source].web_settings
+        settings.update(data)
+        values = data.get("env", {})
+        if isinstance(values, dict):
+            env.update(values)
+        else:
+            env.clear()
+    disabled = []
+    if settings.get(claude.DISABLE_WORKFLOWS) is True:
+        disabled.append("`disableWorkflows: true`")
+    if settings.get("enableWorkflows") is False:
+        disabled.append("`enableWorkflows: false`")
+    if env.get(claude.WORKFLOW_ENV) == "1":
+        disabled.append(f'`env.{claude.WORKFLOW_ENV}: "1"`')
+    model = env.get(claude.SUBAGENT_MODEL)
+    forced = isinstance(model, str) and model.strip() not in ("", "inherit") and env.get(claude.MODEL_FORCE) == "1"
+    return disabled, forced
+
+
+def subagent_workflow_advice(sources, readers, usage_asks):
     configured = set().union(*(usage_asks.get(source, ()) for source in sources))
-    disabled = any(entries.get(f"{source}:{claude.DISABLE_WORKFLOWS}", {}).get("observations") == ["true"]
-                   for source in sources)
+    disabled, forced = usage_controls(sources, readers)
     advice = ["Subagents and dynamic workflows can use your allowance quickly when one request launches many agents."]
     for tool in claude.USAGE_ASK_TOOLS:
         if tool in configured:
@@ -1006,14 +1029,21 @@ def subagent_workflow_advice(sources, entries, usage_asks):
         elif not disabled:
             advice.append("Add `Workflow` to `permissions.ask`.")
     if disabled:
-        advice.append("The scan found `disableWorkflows: true`.")
+        advice.append(f"The scan found {series(disabled, ' and ')}.")
     else:
         advice.append("Claude Code evaluates the Workflow ask rule in `claude -p` and the Agent SDK. "
                       "The interactive workflow approval is separate. In the CLI, auto mode can skip it after "
                       "the first approval or when ultracode is on, and bypass mode skips it.")
         advice.append("Set `disableWorkflows` to `true` to turn off workflows, including `/deep-research`.")
-    advice.append(f"In Claude Code {DOTTED % PROJECT_BYPASS_END} or later, set `CLAUDE_CODE_SUBAGENT_MODEL` to a lower-cost model and "
-                  "`CLAUDE_CODE_SUBAGENT_MODEL_FORCE` to `1` in `env`. Forks and skills set to inherit the model "
+    if forced:
+        advice.append(f'The scan found `{claude.SUBAGENT_MODEL}` and `{claude.MODEL_FORCE}: "1"` in `env` '
+                      f'(model override for Claude Code {DOTTED % PROJECT_BYPASS_END} or later).')
+    else:
+        advice.append(f"In Claude Code {DOTTED % PROJECT_BYPASS_END} or later, set `{claude.SUBAGENT_MODEL}` to a lower-cost model and "
+                      f"`{claude.MODEL_FORCE}` to `1` in `env`.")
+    if disabled or forced:
+        advice.append("Other settings or session overrides may apply.")
+    advice.append("Forks and skills set to inherit the model "
                   "still use the parent model. Live approvals depend on the session and its other controls.")
     return " " + " ".join(advice)
 
