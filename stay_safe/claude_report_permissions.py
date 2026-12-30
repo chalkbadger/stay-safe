@@ -234,7 +234,8 @@ def global_instruction_risks(entry, sources, competing_rules, mode=None, *, vers
         return []
     path = "$CLAUDE_CONFIG_DIR/CLAUDE.md" if custom_dir else claude.GLOBAL_INSTRUCTION_PATH
     ask = "Edit" if custom_dir else f"Edit({path})"
-    outcome = "to ask before Claude edits this file. Bash commands that run outside the sandbox can still change the file."
+    prompt = "every file edit" if custom_dir else "Claude edits this file"
+    outcome = f"to ask before {prompt}. Bash commands that run outside the sandbox can still change the file."
     advice = f"Add `{ask}` to `permissions.ask` in your user settings {outcome}"
     built_in = " in built-in auto mode" if mode is None else ""
     title = f"Claude can rewrite `{path}` without asking{built_in}."
