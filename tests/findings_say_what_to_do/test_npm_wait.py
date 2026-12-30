@@ -1,3 +1,4 @@
+import html
 import json
 import subprocess
 import sys
@@ -32,10 +33,16 @@ def check_wait(case, run, expected=True, gaps=0):
     if not expected:
         case.assertNotIn("min-release-age", run.stdout)
         return
-    for phrase in ("npm config set min-release-age 7", "npm config get min-release-age",
-                   "npm 11.10.0 or newer", "seven-day wait", "One install can override the wait"):
-        case.assertEqual(run.stdout.count(phrase), 1, phrase)
-    case.assertLess(run.stdout.index("Approve only needed scripts and packages"), run.stdout.index("min-release-age"))
+    views = [run.stdout]
+    if run.stdout.lstrip().startswith("{") and "runs" in (report := json.loads(run.stdout)):
+        messages = [result["message"] for scan in report["runs"] for result in scan["results"]]
+        views = [" ".join(message["text"] for message in messages),
+                 " ".join(html.unescape(message.get("markdown", message["text"])) for message in messages)]
+    for view in views:
+        for phrase in ("npm config set min-release-age 7", "npm config get min-release-age",
+                       "npm 11.10.0 or newer", "seven-day wait", "One install can override the wait"):
+            case.assertEqual(view.count(phrase), 1, phrase)
+        case.assertLess(view.index("Approve only needed scripts and packages"), view.index("min-release-age"))
 
 
 class NpmWaitTests(StartupConfigCase):
