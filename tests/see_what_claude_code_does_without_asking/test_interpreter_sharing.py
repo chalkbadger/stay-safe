@@ -181,3 +181,58 @@ class InterpreterSharing(SharingCase):
                 self.assertIn(f"Outside auto mode, a script could still push. {NEAR}", restored["explanation"])
                 self.assertNotIn("running scripts", render(report))
                 self.assertNotIn(SHARE, render(report))
+
+    # Why: #1827
+    def test_code_approval_leads_in_discovery_and_private_reports(self):
+        private = self.root / ".claude" / "settings.local.json"
+        private.parent.mkdir(exist_ok=True)
+        prefixes = ("python", "python3", "node", "ruby", "perl", "bash", "sh", "zsh",
+                    "python3 -c", "python3 -m", "/usr/bin/python3", "python3.11",
+                    "npx", "uvx", "uv run", "deno", "bun")
+        for rule in ["Bash", "Bash(*)", *(f"Bash({name}{end})" for name in prefixes for end in (" *", ":*"))]:
+            for mode in ("manual", "acceptEdits"):
+                data = settings(rule, defaultMode=mode)
+                private.write_text(json.dumps(data), encoding="utf-8")
+                reports = (self.discovery(data, {}, {}), self.discovery({}, data, {}),
+                           self.discovery({}, {}, data), claude_report.inspect([private]))
+                for scope, report in zip(("user", "project", "managed", "private"), reports):
+                    with self.subTest(rule=rule, mode=mode, scope=scope):
+                        opening, details = render(report).split("## Claude Code findings", 1)
+                        self.assertIn(f"1. [{SHARE}](#claude-code-finding-1)", opening)
+                        self.assertIn(SHARE, details.split("### Claude Code finding 2")[0])
+                        first = json.loads(render(report, "json"))["risks"][0]
+                        self.assertEqual(first["title"], SHARE)
+                        self.assertNotIn(SHARE, first["explanation"])
+                        self.assertIn("Approve only needed scripts", first["advice"])
+                        if rule in ("Bash", "Bash(*)"):
+                            self.assertIn("A web page could get Claude to share your project files.", first["explanation"])
+                        message = json.loads(render(report, "sarif"))["runs"][0]["results"][0]["message"]["text"]
+                        self.assertTrue(message.startswith(SHARE + " "), message)
+                        self.assertEqual(message.count(SHARE), 1)
+
+    # Why: #1827
+    def test_code_requires_open_arguments_and_respects_the_saved_prefix(self):
+        for command in ("python3 -m unittest", "python3 -c pass", "npx example *", "uvx example *",
+                        "uv run example.py *", "bun run example *", "deno run example.ts *",
+                        "make *", "docker *", "pip install *", ":*", "env python3 *"):
+            self.assertNotIn(SHARE, render(self.scan(settings(f"Bash({command})"))))
+        for kind in ("ask", "deny"):
+            for rule, block in (("Bash", "Bash(*)"), ("Bash(*)", "Bash"), ("Bash(uv run *)", "Bash(uv:*)"),
+                                ("Bash(python3 -m:*)", "Bash(python3 *)"), ("Bash(npx *)", "Bash(npx:*)"),
+                                ("Bash(/usr/bin/python3 *)", "Bash(/usr/bin/python3:*)")):
+                self.assertNotIn(SHARE, render(self.scan(settings(rule, **{kind: [block]}))))
+            for rule, block in (("Bash", "Bash(python3 *)"), ("Bash(python3 -c *)", "Bash(python3 -m *)"),
+                                ("Bash(python3 *)", "Bash(env python3 *)"), ("Bash(npx *)", "Bash(npx example *)"),
+                                ("Bash(/usr/bin/python3 *)", "Bash(python3 *)"), ("Bash(python3.11 *)", "Bash(python3 *)")):
+                self.assertEqual(self.scan(settings(rule, **{kind: [block]}))["risks"][0]["title"], SHARE)
+
+    # Why: #1827
+    def test_auto_keeps_code_warnings_unless_the_drop_is_documented(self):
+        for rule in ("Bash", "Bash(*)", "Bash(python3.11 *)", "Bash(uv run:*)"):
+            text = render(self.scan(settings(rule, defaultMode="auto")))
+            self.assertNotIn(SHARE, text)
+            self.assertIn("outside auto mode" if rule in ("Bash", "Bash(*)") else "restores", text)
+        for prefix in ("python3 -c", "python3 -m", "/usr/bin/python3", "npx", "uvx", "deno", "bun"):
+            report = self.scan(settings(f"Bash({prefix} *)", defaultMode="auto"))
+            self.assertEqual(report["risks"][0]["title"], SHARE)
+            self.assertNotIn("Claude Code drops", render(report))
