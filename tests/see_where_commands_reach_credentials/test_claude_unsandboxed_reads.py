@@ -144,13 +144,15 @@ class UnsandboxedReads(ConfigCase):
     # Why: #1757, https://github.com/anthropics/claude-code/issues/121189
     def test_unsandboxed_bash_warns_about_signed_in_tools_and_cites_the_railway_deletion(self):
         off = {"enabled": False}
+        retry = {"enabled": True, "allowUnsandboxedCommands": True}
+        cases = (("auto", off, True), ("auto", retry, True), ("auto", FULL, False), ("acceptEdits", off, False))
         for output in ("markdown", "json", "sarif"):
-            for mode, sandbox in (("auto", off), ("auto", FULL), ("acceptEdits", off)):
+            for mode, sandbox, expected in cases:
                 with self.subTest(output=output, mode=mode, sandbox=sandbox):
                     settings = {"permissions": {"defaultMode": mode}, "sandbox": sandbox}
                     run = self.scan(settings, None, "--format", output)
                     self.assertIn(run.returncode, (0, 2), run.stderr)
-                    if mode != "auto" or sandbox["enabled"]:
+                    if not expected:
                         self.assertNotIn(RULE, run.stdout)
                         self.assertNotIn("command-line tools", run.stdout)
                         self.assertNotIn("GitHub's `gh`", run.stdout)
