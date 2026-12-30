@@ -2813,7 +2813,7 @@ Tests: [test_workspace.py](../tests/see_what_the_sandbox_stops/test_workspace.py
 - Removing the `.codex` entry clears the finding. <!-- test_workspace.py::test_removing_direct_grant_leaves_parent_sibling_lookalike_and_narrower_roots_without_a_warning -->
 - Empty, inactive or invalid `writable_roots`, or a permission profile, gives no finding. <!-- test_workspace.py::test_inactive_empty_invalid_and_profile_cases -->
 - Not checked says extra writable folders may reach outside the workspace, without their paths. <!-- test_workspace.py::test_extra_folder_gap_explains_outside_access_and_withheld_paths -->
-- With `--workspace`, I get the finding without opening project files except for the project MCP check of `.codex/config.toml` during discovery. <!-- test_workspace.py::test_workspace_comparison_allows_only_project_config_in_discovery -->
+- With `--workspace`, I get the finding without opening project files except that discovery checks `.codex/config.toml` in the scanned folder and, in Git, its ancestors through the checkout root. <!-- test_workspace.py::test_workspace_comparison_allows_only_project_config_in_discovery -->
 - A `~` or `..` entry gives a finding only when it names the project's `.codex`. <!-- test_workspace.py::test_equivalent_home_and_parent_spellings_identify_only_direct_grants -->
 - When `HOME` isn't absolute, a `~/` entry is listed under Not checked. <!-- test_workspace.py::test_home_relative_root_with_unknown_home_keeps_independent_direct_grants -->
 
@@ -3622,9 +3622,9 @@ Tests: [test_kubernetes_mcp.py](../tests/see_what_plugins_and_mcp_servers_add/te
 ### Codex project MCP declarations
 Tests: [test_codex_project_mcp.py](../tests/see_what_plugins_and_mcp_servers_add/test_codex_project_mcp.py)
 
-- In Markdown setup and JSON, I can distinguish same-named user and project MCP declarations by source and see [when project trust matters](../harnesses/codex.md#project-mcp-declarations). <!-- test_codex_project_mcp.py::test_discovery_lists_same_named_declarations_by_folder_with_one_trust_condition -->
+- In Markdown setup and JSON, I can distinguish same-named user and project MCP declarations by source and see when project trust matters. <!-- test_codex_project_mcp.py::test_discovery_lists_same_named_declarations_by_folder_with_one_trust_condition -->
 - In a linked worktree I see the server declared at its own checkout root. <!-- test_codex_project_mcp.py::test_linked_worktree_stops_at_its_own_root -->
-- Outside Git, combined discovery shows the scanned folder’s MCP declaration without including its parent’s. <!-- test_codex_project_mcp.py::test_outside_git_only_the_scanned_folder_contributes_even_without_user_config -->
+- Outside Git, combined discovery shows the scanned folder's MCP declaration without including its parent's. <!-- test_codex_project_mcp.py::test_outside_git_only_the_scanned_folder_contributes_even_without_user_config -->
 - Selected files and an alias of Codex home do not introduce a separate project declaration. <!-- test_codex_project_mcp.py::test_selected_files_and_codex_home_alias_do_not_add_a_project_layer -->
 
 ### Packages and read-only settings for Codex MCP servers

@@ -38,7 +38,10 @@ class ProjectMcpTests(RequirementsCase):
                                                   for path, name in expected)])
                 self.assertEqual([r for r in report["sources"] if r["source"] in dict(expected)],
                                  [{"source": ".codex/config.toml", "status": "read"}])
-                setup = scan("markdown").split("## Your setup")[1]
+                markdown = scan("markdown")
+                self.assertNotIn("These files are read as separate snapshots", markdown)
+                self.assertEqual(markdown.count("https://chalkbadger.com/#tools"), 1)
+                setup = markdown.split("## Your setup")[1]
                 for path, name in expected:
                     self.assertIn(f"**`{path}`**\n- MCP server `{name}`: enabled = false", setup)
                 self.assertEqual(setup.count("MCP server `demo`:"), 3)

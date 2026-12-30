@@ -113,10 +113,10 @@ SCOPE = [
 def mcp_server_tests(entries, *, project=False):
     if any(entry["kind"] in ("MCP server", BUILT_IN_MCP) and entry["name"] != "features.apps" for entry in entries):
         return {"mcp_server_tests": {
-            "question": "Tests for project MCP servers?" if project else "Has anyone published tests of these MCP servers?",
+            "question": "Project MCP tests?" if project else "Has anyone published tests of these MCP servers?",
             "link_text": "Chalkbadger's tool list",
             "url": "https://chalkbadger.com/#tools",
-            "note": ("Check the tested release and setup against this project." if project else
+            "note": ("Match the release and setup." if project else
                      "A published result covers the release and setup it names."),
         }}
     return {}
@@ -3189,7 +3189,8 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
     lines.extend(f"- {line}" for line in report["scope"] if line.startswith(GOAL_BUDGET_SCOPE))
     unread = {text.partition(": ")[0] for text in report["inspection_gaps"]
               if re.fullmatch(r"(config|rules)-\d+", text.partition(": ")[0])}
-    if len((set(groups) | unread) - missing) > 1:
+    snapshots = {source for source in groups if not source.endswith(codex_instructions.PROJECT_MCP)}
+    if len((snapshots | unread) - missing) > 1:
         lines.append("- These files are read as separate snapshots, not combined: Codex may apply several of them "
                      "together, so a setting in one can change what another allows.")
     guide = source_link(revision, "docs/report.md")
