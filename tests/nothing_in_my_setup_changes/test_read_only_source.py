@@ -117,6 +117,8 @@ def violations(source, filename):
     def report(node, message):
         found.append(f"{filename}:{node.lineno}: {message}")
 
+    cleanup = {id(n.func) for n in ast.walk(tree) if filename == SETTINGS_WRITER and isinstance(n, ast.Call)
+               and ast.unparse(n) == "os.unlink('backup.tmp', dir_fd=backup)"}
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
@@ -171,7 +173,7 @@ def violations(source, filename):
         elif isinstance(node, ast.Name) and node.id in BANNED_NAMES:
             report(node, f"{node.id} is not allowed")
         elif isinstance(node, ast.Attribute) and is_os(node.value):
-            if node.attr not in os_names:
+            if id(node) not in cleanup and node.attr not in os_names:
                 report(node, f"os.{node.attr} is outside the allowed os names")
         elif isinstance(node, ast.Attribute) and node.attr in {"__builtins__", "importlib"}:
             report(node, f"{node.attr} is not allowed")
@@ -181,10 +183,10 @@ def violations(source, filename):
                 report(node, f"{name} is outside the allowed pathlib and argparse names")
         if filename == SETTINGS_WRITER and isinstance(node, ast.Attribute):
             value = ast.unparse(node.value)
-            if value == "ctypes" and node.attr != "CDLL":
-                report(node, "only CDLL is needed for atomic exchange")
+            if value == "ctypes" and node.attr not in ("CDLL", "get_errno"):
+                report(node, "only CDLL and errno are needed for atomic exchange")
             if value.startswith("ctypes.CDLL(") and ast.unparse(node) not in {
-                    "ctypes.CDLL(None).renameat2", "ctypes.CDLL('/usr/lib/libSystem.B.dylib').renameatx_np"}:
+                    "ctypes.CDLL(None, use_errno=True).renameat2", "ctypes.CDLL('/usr/lib/libSystem.B.dylib', use_errno=True).renameatx_np"}:
                 report(node, "only atomic rename calls are allowed")
         if windows and isinstance(node, ast.Call):
             function = ast.unparse(node.func)
@@ -251,7 +253,7 @@ class ReadOnlySourceTests(unittest.TestCase):
         for path in ("stay_safe/cli.py", WRITER, "stay_safe/fix.py"):
             self.assertTrue(violations(create, path))
         for bad in (create.replace("0o600", "0o644"), create.replace(" | os.O_EXCL", ""),
-                    "os.replace(a, b)", "os.unlink(a)", "ctypes.CDLL(None).system(cmd)", "import subprocess"):
+                    "os.replace(a, b)", "os.unlink(a)", "os.unlink('settings.json', dir_fd=backup)", "ctypes.CDLL(None).system(cmd)", "import subprocess"):
             self.assertTrue(violations(bad, SETTINGS_WRITER))
 
     def test_each_planted_violation_is_reported_with_file_and_line(self):

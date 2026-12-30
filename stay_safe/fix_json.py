@@ -34,18 +34,19 @@ def asks(data):
 SPACE = re.compile(r"[ \n\r\t]*")
 
 
-def elements(text, offset):
+def elements(text, offset, *, include_keys=False):
     decoder = json.JSONDecoder()
     mapping = text[offset] == "{"
     while True:
         start = SPACE.match(text, offset + 1).end()
         if text[start] in "]}":
             return
+        key_start = start
         key, end = decoder.raw_decode(text, start)
         if mapping:
             start = SPACE.match(text, text.index(":", end) + 1).end()
             _, end = decoder.raw_decode(text, start)
-        yield key, start, end
+        yield key, key_start if include_keys else start, end
         offset = SPACE.match(text, end).end()
         if text[offset] != ",":
             return
@@ -55,34 +56,74 @@ def member(text, offset, key):
     return next((start, end) for name, start, end in elements(text, offset) if name == key)
 
 
-def edit(raw, rules, undo=False):
-    text, data = parse(raw or b"{}")
+def append_rules(text, data, rules):
+    root = text.index("{")
+    gap = text[root + 1:SPACE.match(text, root + 1).end()]
+    unit = gap.split("\n")[-1] if "\n" in gap else ""
+    newline = "\r\n" if "\r\n" in gap else "\n"
     permissions = data.get("permissions", {})
-    existing = asks(data)
-    additions = ", ".join(map(json.dumps, rules))
     if "permissions" not in data:
-        start = end = text.rindex("}")
-        change = ("," if data else "") + '"permissions":{"ask":[' + additions + ']}'
+        offset, depth, field, value = root, 1, "permissions", {"ask": rules}
     else:
-        first, last = member(text, text.index("{"), "permissions")
+        first, _ = member(text, root, "permissions")
         if "ask" not in permissions:
-            start = end = last - 1
-            change = ("," if permissions else "") + '"ask":[' + additions + ']'
+            offset, depth, field, value = first, 2, "ask", rules
         else:
-            left, right = member(text, first, "ask")
-            start = end = right - 1
-            change = ("," if existing else "") + additions
-            if undo:
-                start = left + 1
-                change = ",".join(text[a:b] for rule, a, b in elements(text, left) if rule not in rules)
-    result = (text[:start] + change + text[end:]).encode("utf-8")
-    if len(result) > MAX_BYTES:
+            offset, _ = member(text, first, "ask")
+            depth, field, value = 3, None, rules
+    last = next(reversed(list(elements(text, offset))), None)
+    start = last[2] if last else offset + 1
+    prefix = newline + unit * depth if unit else ""
+    if field:
+        rendered = json.dumps(value, indent=unit or None, separators=(", ", ": ") if not unit else None)
+        change = json.dumps(field) + (": " if unit or ": " in text else ":") + rendered.replace("\n", prefix)
+    else:
+        change = ("," + (prefix or " ")).join(map(json.dumps, rules))
+    suffix = newline + unit * (depth - 1) if unit and not last and text[start] in "]}" else ""
+    return text[:start] + ("," if last else "") + prefix + change + suffix + text[start:]
+
+
+def omit(text, offset, removed):
+    items = list(elements(text, offset, include_keys=True))
+    retained = [(index, start, end) for index, (name, start, end) in enumerate(items) if name not in removed]
+    result = [text[:offset + 1]]
+    for position, (index, start, end) in enumerate(retained):
+        if position:
+            result.append(text[items[index - 1][2]:start])
+        else:
+            result.append(text[offset + 1:items[0][1]])
+        result.append(text[start:end])
+    end = items[-1][2]
+    if not retained:
+        end = SPACE.match(text, end).end()
+    return "".join(result) + text[end:]
+
+
+def edit(raw, rules, *, before=None):
+    text, data = parse(raw or b"{}")
+    existing = asks(data)
+    if before is None:
+        result = append_rules(text, data, rules)
+        data.setdefault("permissions", {})["ask"] = existing + rules
+    else:
+        root = text.index("{")
+        first, _ = member(text, root, "permissions")
+        removed = set(rules)
+        kept = [r for r in existing if r not in removed]
+        if kept or "ask" in before.get("permissions", {}):
+            left, _ = member(text, first, "ask")
+            result = omit(text, left, removed)
+            data["permissions"]["ask"] = kept
+        elif len(data["permissions"]) == 1 and "permissions" not in before:
+            result = omit(text, root, {"permissions"})
+            del data["permissions"]
+        else:
+            result = omit(text, first, {"ask"})
+            del data["permissions"]["ask"]
+    encoded = result.encode("utf-8")
+    if len(encoded) > MAX_BYTES or parse(encoded)[1] != data:
         raise ValueError
-    updated = parse(result)[1]
-    data.setdefault("permissions", {})["ask"] = [r for r in existing if r not in rules] if undo else existing + rules
-    if data != updated:
-        raise ValueError
-    return result
+    return encoded
 
 
 def check_home(home):

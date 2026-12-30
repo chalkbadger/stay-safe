@@ -32,7 +32,7 @@ These rules can affect other projects. A matching ask takes precedence over
 an allow when both load. [Policy, modes and hooks](../harnesses/claude-code.md#saved-shell-prompts)
 can change what happens. A scan checks saved settings and cannot verify a live prompt.
 
-The first private backup is `~/claude-settings-backup.json`, outside
+After verifying the private copy, the command saves the first backup as `~/claude-settings-backup.json`, outside
 `~/.claude`. A missing file gets a `.absent` marker instead. Later backups
 get a unique suffix. Keep the backups and their private
 `~/.stay-safe-fix-*` recovery folders out of Git. Atomic exchange requires
@@ -42,9 +42,10 @@ If interrupted, check the file and the printed backup before retrying.
 
 Run `stay-safe fix --undo` or `python3 -m stay_safe fix --undo` to review
 removing the latest identifiable additions. Undo keeps later edits and leaves
-the backup in place. If an editor replaced the file, compare it with the
-backup and remove the intended rules by hand. Restoring a whole backup can
-discard later edits.
+the backup in place. Repeat to undo earlier runs, newest first. Even after
+an editor replaces the file, undo offers a recorded addition when it appears
+exactly once. Check that you still want to remove it before typing `yes`.
+Restoring a whole backup can discard later edits.
 
 ## Use Stay Safe in Claude Code
 

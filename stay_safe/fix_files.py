@@ -1,4 +1,5 @@
 import ctypes
+import errno
 import hashlib
 import json
 import os
@@ -13,6 +14,15 @@ from .fix_json import asks, check_home, edit, parse
 
 TARGET = "settings.json"
 PREFIX = ".stay-safe-fix-"
+CHANGED = "changed during confirmation. Review it again before retrying."
+
+
+class Refusal(ValueError):
+    pass
+
+
+class UnconfirmedWrite(RuntimeError):
+    pass
 
 
 @contextmanager
@@ -40,7 +50,18 @@ def check_folder(home, fd):
 
 
 def read(fd, name, private=False):
-    raw, info, reason = bounded_descriptor(open_input(name, dir_fd=fd), MAX_BYTES, single_link=True, check_size=True)
+    try:
+        raw, info, reason = bounded_descriptor(open_input(name, dir_fd=fd), MAX_BYTES, single_link=True, check_size=True)
+    except ValueError:
+        if name == TARGET:
+            raise Refusal("has multiple hard links. This command only edits a single regular file.")
+        raise
+    except OSError as error:
+        if name == TARGET and error.errno == errno.ELOOP:
+            raise Refusal("is a link. This command only edits a regular file.")
+        if name == TARGET and isinstance(error, PermissionError):
+            raise Refusal("is unreadable.")
+        raise
     if (reason or info.st_size != len(raw) or info.st_uid != os.getuid() or not info.st_mode & 0o400
             or private and info.st_mode & 0o077):
         raise ValueError
@@ -53,8 +74,11 @@ def snapshot(fd):
     except FileNotFoundError:
         return None
     if not current[2] & 0o200:
-        raise ValueError
-    parse(current[0])
+        raise Refusal("is read-only.")
+    try:
+        parse(current[0])
+    except (ValueError, RecursionError):
+        raise Refusal("has invalid JSON, duplicate keys or an invalid permissions setting.")
     return current
 
 
@@ -71,41 +95,66 @@ def create(fd, name, raw):
     return result
 
 
-def exchange(folder, backup, stage, absent):
+def move(folder, backup, stage, target, absent):
     if sys.platform == "darwin":
-        rename = ctypes.CDLL("/usr/lib/libSystem.B.dylib").renameatx_np
+        rename = ctypes.CDLL("/usr/lib/libSystem.B.dylib", use_errno=True).renameatx_np
         flags = 4 if absent else 2
     elif sys.platform == "linux":
-        rename = ctypes.CDLL(None).renameat2
+        rename = ctypes.CDLL(None, use_errno=True).renameat2
         flags = 1 if absent else 2
     else:
         raise ValueError
-    if rename(backup, stage.encode(), folder, b"settings.json", flags):
-        raise OSError
+    if rename(backup, stage.encode(), folder, target.encode(), flags):
+        raise OSError(ctypes.get_errno(), "Atomic settings rename failed")
+
+
+def exchange(folder, backup, stage, absent):
+    move(folder, backup, stage, TARGET, absent)
+
+
+def unchanged(folder, original):
+    try:
+        if snapshot(folder) == original:
+            return
+    except (OSError, ValueError):
+        pass
+    raise Refusal(CHANGED)
 
 
 def install(home, folder, backup, original, updated, plan=None):
     stage = "replacement" if plan is not None else f"undo-{original[1][0]}-{original[1][1]}-{time.time_ns()}"
     ready = create(backup, stage, updated)
     if plan is not None:
-        record = {"installed": ready[1], "plan": hashlib.sha256(plan).hexdigest()}
+        record = {"plan": hashlib.sha256(plan).hexdigest()}
         create(backup, "ready", json.dumps(record).encode())
     os.fsync(backup)
     os.fsync(folder)
     check_folder(home, folder)
-    if read(backup, stage, private=True) != ready or snapshot(folder) != original:
+    if read(backup, stage, private=True) != ready:
         raise ValueError
-    exchange(folder, backup, stage, original is None)
-    if original:
-        try:
-            if read(backup, stage)[:4] != original[:4]:
-                raise ValueError
-        except (ValueError, OSError):
-            if read(folder, TARGET)[:4] == ready[:4]:
-                exchange(folder, backup, stage, False)
-            raise
-    os.fsync(backup)
-    os.fsync(folder)
+    unchanged(folder, original)
+    try:
+        exchange(folder, backup, stage, original is None)
+    except KeyboardInterrupt:
+        raise UnconfirmedWrite
+    except (FileNotFoundError, FileExistsError):
+        raise Refusal(CHANGED)
+    try:
+        if original:
+            try:
+                if read(backup, stage)[:4] != original[:4]:
+                    raise ValueError
+            except (ValueError, OSError):
+                if read(folder, TARGET)[:4] == ready[:4]:
+                    exchange(folder, backup, stage, False)
+                    raise Refusal(CHANGED)
+                raise UnconfirmedWrite
+        os.fsync(backup)
+        os.fsync(folder)
+    except Refusal:
+        raise
+    except (OSError, KeyboardInterrupt, ValueError):
+        raise UnconfirmedWrite
 
 
 @contextmanager
@@ -126,26 +175,38 @@ def backup_name(original, suffix=""):
     return stem + suffix + (".json" if original else ".absent")
 
 
+def publish_backup(account, backup, original, stamp):
+    raw = original[0] if original else b""
+    filename = backup_name(original)
+    try:
+        create(backup, "backup.tmp", raw)
+        try:
+            move(account, backup, "backup.tmp", filename, True)
+        except FileExistsError:
+            filename = backup_name(original, "-" + stamp)
+            move(account, backup, "backup.tmp", filename, True)
+    except (OSError, ValueError, KeyboardInterrupt, AttributeError):
+        try:
+            os.unlink("backup.tmp", dir_fd=backup)
+        except FileNotFoundError:
+            pass
+        raise
+    os.fsync(account)
+    return filename
+
+
 def save(home, original, rules):
     updated = edit(original[0] if original else None, rules)
     if not home.is_dir() and not original:
         os.mkdir(home, 0o700)
     with directory(None, home) as folder, recovery_folder(home) as account:
         check_folder(home, folder)
-        if snapshot(folder) != original:
-            raise ValueError
+        unchanged(folder, original)
         stamp = str(time.time_ns())
         name = PREFIX + stamp
         os.mkdir(name, 0o700, dir_fd=account)
         with directory(account, name, private=True) as backup:
-            raw = original[0] if original else b""
-            filename = backup_name(original)
-            try:
-                create(account, filename, raw)
-            except FileExistsError:
-                filename = backup_name(original, "-" + stamp)
-                create(account, filename, raw)
-            os.fsync(account)
+            filename = publish_backup(account, backup, original, stamp)
             print(f"Private backup: ~/{filename}", flush=True)
             plan = json.dumps({"rules": rules, "before": original[1] if original else None,
                                "target": str(home), "backup": filename}).encode()
@@ -153,7 +214,7 @@ def save(home, original, rules):
             install(home, folder, backup, original, updated, plan)
 
 
-def pending(account, home, backup, original, stamp):
+def pending(account, home, backup, stamp):
     names = os.listdir(backup)
     if "closed" in names or "ready" not in names:
         return []
@@ -186,13 +247,11 @@ def pending(account, home, backup, original, stamp):
         displaced = read(backup, "replacement")
         if list(displaced[1]) != plan["before"] or displaced[0] != before:
             return []
-        if set(asks(parse(before)[1])).intersection(rules):
-            raise ValueError
-    print(f"Private backup: ~/{filename}")
-    if original and list(original[1]) != ready["installed"]:
-        print("Settings were replaced. Ownership is ambiguous. Check the backup before removing rules.")
+    settings = parse(before)[1] if before else {}
+    if set(asks(settings)).intersection(rules):
         raise ValueError
-    return rules
+    print(f"Private backup: ~/{filename}")
+    return rules, settings
 
 
 def undo(home, label, confirm):
@@ -204,9 +263,10 @@ def undo(home, label, confirm):
             if not name.startswith(PREFIX) or not name[len(PREFIX):].isdecimal():
                 continue
             with directory(account, name, private=True) as backup:
-                rules = pending(account, home, backup, original, name[len(PREFIX):])
-                if not rules:
+                record = pending(account, home, backup, name[len(PREFIX):])
+                if not record:
                     continue
+                rules, before = record
                 remove = []
                 for rule in rules:
                     if current.count(rule) != 1:
@@ -220,7 +280,7 @@ def undo(home, label, confirm):
                 print(f"Remove {json.dumps(remove)} from permissions.ask in {label}/{TARGET}?")
                 if confirm() != "yes\n":
                     return 0
-                updated = edit(original[0], remove, undo=True)
+                updated = edit(original[0], remove, before=before)
                 install(home, folder, backup, original, updated)
                 print(f"Removed from {label}/{TARGET}.")
                 return 0

@@ -1,3 +1,4 @@
+import errno
 import sys
 import termios
 
@@ -93,7 +94,7 @@ def review(args, home, label):
             print("Only you will be able to read the settings file afterward.")
     for number, (title, rules) in enumerate(groups.items(), 1):
         if current(home) != original:
-            raise ValueError
+            raise fix_files.Refusal(fix_files.CHANGED)
         question(number, len(groups), title, rules, target)
         reply = confirm()
         if not reply:
@@ -107,20 +108,44 @@ def review(args, home, label):
         print(f"{backup} Made {count(len(approved), 'change', 'changes')}. Checking again...")
     else:
         print("No changes.")
-    after = scan(args)
-    outcome(groups, after)
+    try:
+        after = scan(args)
+        outcome(groups, after)
+    except (OSError, ValueError, RuntimeError, KeyboardInterrupt, KeyError, AttributeError):
+        status = "Your approved changes were saved." if approved else "Nothing was changed."
+        print(f"Stopped. {status} The rescan did not finish. Run {command_without_options()} --full.")
+        return 1
     if approved:
         print(f"\nUndo:   {command_without_options()} fix --undo")
     return 2 if any(report["inspection_gaps"] for report, _ in after) else 0
 
 
 def run(args, undo):
+    home, label, status = cli.claude_home()
+    target = f"{label}/{fix_files.TARGET}"
     try:
-        home, label, status = cli.claude_home()
         if home is None or status not in ("missing", "directory"):
-            raise ValueError
+            raise fix_files.Refusal("has no accessible settings directory.")
+        if home.is_absolute() and home.resolve() != home:
+            raise fix_files.Refusal("uses a linked directory. This command only edits a regular file.")
         check_home(home)
         return fix_files.undo(home, label, confirm) if undo else review(args, home, label)
-    except (OSError, ValueError, RuntimeError, KeyboardInterrupt, KeyError, AttributeError):
-        print("Stopped. Check user settings and any private backup before retrying.")
+    except fix_files.UnconfirmedWrite:
+        print(f"Stopped during installation. Check {target} and the private backup before retrying.")
         return 1
+    except fix_files.Refusal as error:
+        reason = str(error)
+    except OSError as error:
+        if error.errno in (errno.ENOSPC, errno.EDQUOT, errno.EFBIG):
+            reason = "could not be saved. Check the available space and file size limits."
+        elif error.errno == errno.EROFS:
+            reason = "is on a read-only filesystem."
+        else:
+            reason = "or its private backup could not be read or written safely."
+    except KeyboardInterrupt:
+        reason = "was left alone after interruption."
+    except (ValueError, RuntimeError, KeyError, AttributeError):
+        reason = "or its recovery record could not be verified."
+    print(f"Stopped. Nothing was changed by stay-safe. {target} {reason}")
+    print(f"To change it by hand, see {command_without_options()} --full.")
+    return 1

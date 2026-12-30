@@ -16,7 +16,7 @@ class Recovery(FixCase):
         os_open = os.open
         reads = []
         def track(path, flags, *args, **kwargs):
-            if str(path).startswith("claude-settings-backup") and not flags & os.O_CREAT:
+            if str(path) == "backup.tmp" and not flags & os.O_CREAT:
                 reads.append((str(path), self.settings.read_bytes() if self.settings.exists() else None))
             return os_open(path, flags, *args, **kwargs)
         with patch("os.open", track):
@@ -30,7 +30,7 @@ class Recovery(FixCase):
                 self.assertIn(code, (0, 2))
                 folder, = set(self.backups()) - set(previous)
                 label = "claude-settings-backup.json" if before else "claude-settings-backup.absent"
-                self.assertIn((label, before), reads)
+                self.assertIn(("backup.tmp", before), reads)
                 self.assertEqual((self.home / label).read_bytes(), before or b"")
                 self.assertEqual(folder.stat().st_mode & 0o777, 0o700)
                 self.assertEqual((self.home / label).stat().st_mode & 0o777, 0o600)
@@ -41,7 +41,7 @@ class Recovery(FixCase):
     def test_failed_backup_readback_and_full_disk_stop_before_install(self):
         original = self.settings.read_bytes()
         os_open = os.open
-        for fail in ("claude-settings-backup.json", "replacement"):
+        for fail in ("backup.tmp", "replacement"):
             attempts = []
             def fault(path, flags, *args, **kwargs):
                 if str(path) == fail and not flags & os.O_CREAT:
@@ -51,6 +51,8 @@ class Recovery(FixCase):
             with patch("os.open", fault):
                 code, text = self.command("yes\n")
             self.assertTrue(attempts)
+            if fail == "backup.tmp":
+                self.assertFalse((self.home / "claude-settings-backup.json").exists())
             self.assertEqual(code, 1)
             self.assertIn("Stopped", text)
             self.assertNotIn("Saved", text)

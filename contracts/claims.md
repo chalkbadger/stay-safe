@@ -220,10 +220,16 @@ Tests: [test_groups.py](../tests/confirm_claude_changes/test_groups.py), [test_r
 - An interruption before installation leaves my settings and earlier backup intact. <!-- test_groups.py::test_existing_backup_and_interruption_before_write_keep_both_files -->
 - A read-only file or malformed settings stop both the edit and undo. <!-- test_groups.py::test_read_only_and_non_object_permissions_stop_both_paths -->
 - Before my first change, I get a separate private, verified backup of my settings or a record that the file was absent. <!-- test_recovery.py::test_private_original_or_absence_is_read_back_before_install -->
+- If a backup write stops partway, the restore path stays absent or keeps my earlier backup. <!-- test_recovery.py::test_partial_backup_write_never_publishes_a_truncated_restore_file -->
 - If backup verification fails, my settings stay unchanged. <!-- test_recovery.py::test_failed_backup_readback_and_full_disk_stop_before_install -->
 - I can undo the added rules while keeping later edits and my original backup. <!-- test_recovery.py::test_undo_keeps_later_edits_and_unrelated_number_spelling -->
 - When an added rule is missing or duplicated, I see why undo left it alone. <!-- test_recovery.py::test_missing_and_duplicate_additions_are_left_alone -->
-- When the settings file was replaced or the record of my choices changed, undo leaves my settings alone. <!-- test_ownership.py::test_undo_refuses_replaced_target_and_changed_backup_plan -->
+- When my editor saves by replacing the file, undo still keeps my later edits. <!-- test_ownership.py::test_undo_accepts_rename_save_and_keeps_later_edits -->
+- Repeating undo takes back successive runs in reverse order and tells me when none remain. <!-- test_groups.py::test_mixed_groups_and_rerun_keep_the_first_backup_and_existing_ask -->
+- Undo ignores records for other settings files and refuses an altered record. <!-- test_ownership.py::test_undo_skips_other_targets_and_rejects_changed_backup_plan -->
+- I keep my indentation and any empty ask list I had before the change. <!-- test_recovery.py::test_add_and_undo_preserve_layout_and_preexisting_empty_ask -->
+- When an edit stops, I see which file needs attention and why. <!-- test_recovery.py::test_refusals_name_the_problem_target_and_manual_path -->
+- If I edit my settings during the last question, the command confirms that none of my choices were saved. <!-- test_recovery.py::test_changed_last_answer_invalidates_the_whole_batch -->
 - I can retry an undo that failed before replacing my settings. <!-- test_ownership.py::test_failed_undo_can_be_retried -->
 - Saving and undoing leave unsafe files and edits made while I answer unchanged. <!-- test_recovery.py::test_both_paths_reject_unsafe_files_and_changes_during_confirmation -->
 - I can use a custom Claude Code folder, but a linked parent stops the edit. <!-- test_recovery.py::test_custom_target_and_linked_ancestor_are_distinguished -->
