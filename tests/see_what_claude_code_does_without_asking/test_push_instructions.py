@@ -454,7 +454,7 @@ class PushInstructions(ConfigCase):
 
     # Why: #1523
     def test_combined_opening_counts_only_the_permission_condition(self):
-        home = agent_home(self.root, claude=json.dumps(DEFAULT), codex='sandbox_mode="read-only"')
+        home = agent_home(self.root, claude=json.dumps(DEFAULT), codex='approval_policy="on-request"\nsandbox_mode="read-only"')
         views = []
         for condition in ("without running the tests first", "without asking", "until the tests pass"):
             self.write("CLAUDE.md", f"Never push {condition}.")

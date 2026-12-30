@@ -226,7 +226,7 @@ class ExternalImports(InstructionCase):
         for phrase in ("a folder above", "asks once", "backticks", "`~`"):
             self.assertIn(phrase, finding["explanation"])
         (self.home / ".codex").mkdir()
-        (self.home / ".codex/config.toml").write_text('sandbox_mode="read-only"', encoding="utf-8")
+        (self.home / ".codex/config.toml").write_text('approval_policy="on-request"\nsandbox_mode="read-only"', encoding="utf-8")
         run = run_home(self.home, cwd=self.project)
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertIn("Codex", run.stdout)
