@@ -1,6 +1,6 @@
 # Unreleased
 
-- Reports now match your MCP servers against the chalkbadger data published December 29, which adds test results for Langfuse, Bifrost, Postgres MCP Pro and the Filesystem and GitHub MCP servers.
+- Reports now match your MCP servers against the chalkbadger data published December 30, which adds test results for Langfuse, Bifrost, Postgres MCP Pro and the Filesystem and GitHub MCP servers, and newer results for Prismor.
 
 - When a shared Claude Code project sets `manual` over user bypass, the report now shows normal terminal permission checks after pre-tool hook failures and explains where bypass can still apply.
 
