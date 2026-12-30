@@ -46,6 +46,8 @@ class LivePermissionModeTests(unittest.TestCase):
                                  cwd=self.home, text=True, capture_output=True, timeout=hang_guard(5))
             self.assertEqual(run.returncode, 0, run.stderr)
             output.append(run.stdout)
+        for record in self.home.glob("stay-safe-claude-mode-*/*"):
+            os.utime(record, (1700000000, 1700000000))
         return output
 
     def scan(self, *args, session=None, terminal=False, directory_entry=False):
@@ -70,7 +72,7 @@ class LivePermissionModeTests(unittest.TestCase):
         self.assertNotIn(LIMIT, report["scope"])
         return [risk for risk in report["risks"] if risk["rule"] == RULE]
 
-    # Why: #1175, #1344
+    # Why: #1175, #1344, #1734
     def test_bash_bypass_mode_names_the_risk_and_how_to_leave_it(self):
         self.hook("bypassPermissions", "python3 -I -B -m stay_safe --agent claude")
         text = self.scan("--agent", "claude")

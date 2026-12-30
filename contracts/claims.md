@@ -416,6 +416,7 @@ Tests: [tests/group_claude_report_changes/](../tests/group_claude_report_changes
 - After merging the proposed asks for push, merge and publish, I see the remaining script or install approval that could still allow a push. `test_sharing_changes.py::test_merged_block_leaves_only_script_or_package_access`
 - With push already covered, the block adds the publishing prompt and the sandbox advice names logins that remain readable. `test_sharing_changes.py::test_mixed_readers_share_one_change_and_name_the_remaining_command`
 - After I add direct sharing prompts to a blanket Bash approval, the report still shows how outside text could trigger a script. `test_sharing_changes.py::test_blanket_bash_rescan_keeps_web_and_script_risk_after_direct_asks`
+- The custom directory paste block warns me that bare `Edit` asks before every file edit. `test_paste.py::test_bare_edit_cost_precedes_the_custom_directory_paste_block`
 - Before enabling failure on sandbox unavailability I see what Claude Code needs to start. `test_paste.py::test_startup_and_merge_instructions_before_paste`
 - I see how to merge the settings and keep my private backup out of Git. `test_paste.py::test_startup_and_merge_instructions_before_paste`
 - I can distinguish the findings cleared by direct prompts from the one that still needs work. `test_paste.py::test_direct_asks_leave_saved_approvals_to_remove`
@@ -1917,6 +1918,7 @@ Tests: [test_global_instructions.py](../tests/see_what_claude_code_does_without_
 - A project file that requests auto leaves the warning tied to my user mode or the built-in default. <!-- test_global_instructions.py::test_an_ignored_project_auto_request_keeps_the_user_mode -->
 - When I disable bypass mode, my bypass setting gives no warning about my global instructions. <!-- test_global_instructions.py::test_disabled_bypass_leaves_the_warning_out -->
 - My recognized ask rule for editing global instructions leaves only the separate auto-mode gap. <!-- test_global_instructions.py::test_recognized_global_instructions_rule_leaves_only_the_auto_mode_gap -->
+- In a selected snapshot with a custom directory, the Edit step and JSON advice tell me the prompt covers every file edit. <!-- test_global_instructions.py::test_custom_directory_snapshot_explains_the_scope_of_the_edit_ask -->
 - With `CLAUDE_CONFIG_DIR` set, `Edit` in ask or deny clears the warning. `Edit(~/.claude/CLAUDE.md)` and `Edit(~/.claude/**)` leave it. <!-- test_global_instructions.py::test_a_custom_config_directory_requires_a_whole_edit_rule -->
 
 ### Whether Claude Code in auto mode could stop other programs

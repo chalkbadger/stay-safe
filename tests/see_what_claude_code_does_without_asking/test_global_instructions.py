@@ -158,6 +158,18 @@ class GlobalInstructions(ConfigCase):
         self.assertEqual([risk["entry"] for risk in self.findings(self.selected(user, project))],
                          ["settings-1:permissions.defaultMode"])
 
+    # Why: #1734
+    def test_custom_directory_snapshot_explains_the_scope_of_the_edit_ask(self):
+        with patch.dict("os.environ", {"CLAUDE_CONFIG_DIR": str(self.root / "private-config-directory")}):
+            report = self.selected({"permissions": {"defaultMode": "auto"}})
+            risk, = self.findings(json.loads(render(report, "json")))
+            step, = [line for line in section(render(report), "What to change").splitlines()
+                     if "Add `Edit` to `permissions.ask`" in line]
+            for advice in (risk["advice"], step):
+                with self.subTest(advice=advice):
+                    self.assertIn("every file edit", advice)
+            self.assertIn(BASH_NOTE, risk["advice"])
+
     # Why: #955, #1345
     def test_a_custom_config_directory_requires_a_whole_edit_rule(self):
         with patch.dict("os.environ", {"CLAUDE_CONFIG_DIR": str(self.root / "private-config-directory")}):
