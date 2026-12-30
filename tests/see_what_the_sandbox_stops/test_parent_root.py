@@ -3,7 +3,7 @@ import os
 from unittest.mock import patch
 
 from stay_safe.report import inspect, render
-from tests.support import ConfigCase, ReportRuns, closing_line
+from tests.support import ConfigCase, ReportRuns, ROOT, closing_line, run_checkout
 
 
 MODE = 'sandbox_mode="workspace-write"\n'
@@ -53,6 +53,10 @@ class ParentRootTests(ConfigCase, ReportRuns):
             report = inspect([self.settings(root)], workspace=str(self.workspace))
             self.assertNotIn(NOTE, render(report))
             self.assertIn("Only a direct grant", " ".join(report["inspection_gaps"]))
+        with patch.dict(os.environ, {"HOME": str(self.workspace) + "/.."}):
+            report = inspect([self.settings("~")], workspace=self.workspace)
+            self.assertNotIn(NOTE, render(report))
+            self.assertIn("Only a direct grant", " ".join(report["inspection_gaps"]))
         for workspace in (alias, self.parent / "missing", str(self.parent) + "/./project"):
             self.assertNotIn(NOTE, render(inspect([self.settings(self.parent)], workspace=str(workspace))))
         for mode in ('sandbox_mode="read-only"\n', MODE + 'profile="unknown"\n', 'default_permissions=":workspace"\n'):
@@ -67,3 +71,17 @@ class ParentRootTests(ConfigCase, ReportRuns):
             self.assertEqual(sum(NOTE in gap for gap in gaps), 1)
             self.assertTrue(any("HOME is missing or is not absolute" in gap for gap in gaps))
             self.assertNotIn("private-parent", render(report))
+
+    # Why: #1009
+    def test_current_directory_workspace_spellings_keep_the_parent_note(self):
+        folder = self.workspace / ".codex"
+        folder.mkdir()
+        path = self.settings(self.parent).rename(folder / "config.toml")
+        for cwd, spelling in ((self.workspace, "."), (self.workspace, "./"), (self.parent, "./project"),
+                              (self.parent, "project"), (self.parent, str(self.workspace))):
+            with self.subTest(workspace=spelling):
+                run = run_checkout(ROOT, "--agent", "codex", "--workspace", spelling, "--config", str(path),
+                                   "--format", "json", cwd=cwd, env={"HOME": str(self.root.resolve())})
+                self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
+                self.assertEqual(sum(NOTE in gap for gap in json.loads(run.stdout)["inspection_gaps"]), 1)
+                self.assertNotIn("private-parent", run.stdout)
