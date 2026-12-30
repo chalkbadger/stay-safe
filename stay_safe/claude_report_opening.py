@@ -14,7 +14,8 @@ from .claude_report_finding_text import (blocked_allowance, blocked_elsewhere, h
 GROUP_LABELS = ("Known worm commands", "Shell commands and permission mode", "Network access", "Programs Claude Code starts",
                 "Claude Code release advisory")
 NOTE = "*Before you change anything:* Claude Code combines settings from several files. Rescan after edits."
-BACKUP = "~/claude-settings-backup.json"
+BACKUPS = {"~/.claude/settings.json": "~/claude-user-settings-backup.json",
+           ".claude/settings.json": "~/claude-project-settings-backup.json"}
 
 
 def group_claude_findings(risks):
@@ -261,15 +262,14 @@ def paste_lines(changes, files, revision, multiple_settings):
             names.append("publishing packages")
         actions = series(names, " or ") if names else "these actions"
         costs.append(f"Prompts for {actions} can pause unattended work.")
-    path = {"~/.claude/settings.json": "~/.claude/settings.json",
-            "$CLAUDE_CONFIG_DIR/settings.json": '"$CLAUDE_CONFIG_DIR/settings.json"',
-            ".claude/settings.json": ".claude/settings.json"}.get(files.get(source))
+    path = files.get(source)
+    backup = BACKUPS.get(path)
     where = " Run it in your project folder." if path == ".claude/settings.json" else ""
     lines.extend(f"- {cost}" for cost in costs)
     lines += ["", f"Before you edit, copy {location}. The copy can hold private settings, so keep it out of Git "
               f"and delete it when you're done.{where}", ""]
-    if path:
-        lines += ["```sh", f"cp -i {path} {BACKUP}", "```", ""]
+    if backup:
+        lines += ["```sh", f"cp -i {path} {backup}", "```", ""]
     lines += [f"Merge into {location}. Merge objects, replace shown values, append missing items, keep the rest. "
               "Do other steps manually.", ""]
     if sandbox.get("failIfUnavailable"):
@@ -279,8 +279,8 @@ def paste_lines(changes, files, revision, multiple_settings):
     scan = "Rescan" if path else "Rescan each file separately" if multiple_settings else "Rescan with the same options"
     lines += ["```json", json.dumps(settings, indent=1, separators=(",", ":")), "```", "",
               f"{scan}. To undo, copy your backup over {location}.{where}", ""]
-    if path:
-        lines += ["```sh", f"cp {BACKUP} {path}", "```", ""]
+    if backup:
+        lines += ["```sh", f"cp {backup} {path}", "```", ""]
     return lines
 
 

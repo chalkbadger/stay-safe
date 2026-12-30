@@ -479,7 +479,7 @@ Tests: [tests/group_claude_report_changes/](../tests/group_claude_report_changes
 - After I add direct sharing prompts to a blanket Bash approval, the report still shows how outside text could trigger a script. `test_sharing_changes.py::test_blanket_bash_rescan_keeps_web_and_script_risk_after_direct_asks`
 - The custom directory paste block warns me that bare `Edit` asks before every file edit. `test_paste.py::test_bare_edit_cost_precedes_the_custom_directory_paste_block`
 - Before enabling failure on sandbox unavailability I see what Claude Code needs to start. `test_paste.py::test_startup_and_merge_instructions_before_paste`
-- I can back up my user, project or custom-folder settings with one plain copy command and restore them with another. `test_paste.py::test_plain_copy_backs_up_and_restores_the_named_file`
+- I can back up my user or project settings with one plain copy command and restore them with another, under a different backup name for each. `test_paste.py::test_plain_copy_backs_up_and_restores_the_named_file`
 - My second backup asks before replacing the first. `test_paste.py::test_plain_copy_backs_up_and_restores_the_named_file`
 - In Markdown, terminal output and saved HTML I see which file to copy and restore. `test_paste.py::test_backup_and_undo_name_their_file_in_readable_formats`
 - My separate user edit leaves the selected scan unchanged. `test_paste.py::test_separate_user_edit_leaves_the_selected_scan_unchanged`
@@ -506,7 +506,7 @@ Tests: [tests/group_claude_report_changes/](../tests/group_claude_report_changes
 - When my project needs a .env deny, I see its exact pattern and the cost to test commands. `test_paste.py::test_project_rule_and_exception`
 - When my sandbox already blocks project `.env` reads, merging the project block clears my partly enforced instruction finding on rescan. `test_paste.py::test_project_instruction_uses_its_grouped_deny_before_unrelated_read_advice`
 - When I select two files, the first block asks for the missing GitHub actions in that snapshot. `test_paste.py::test_selected_snapshots_and_conflicts`
-- When I use a custom configuration directory, the backup uses its variable. `test_paste.py::test_custom_directory_and_managed_rules`
+- When I use a custom configuration directory, I see which file to copy, without a command. `test_paste.py::test_custom_directory_and_managed_rules`
 - With managed-only permission rules, I see the administrator step without a local Read block. `test_paste.py::test_custom_directory_and_managed_rules`
 - I see the same proposed settings in Markdown, terminal output, saved HTML and grouped JSON. `test_paste.py::test_formats_agree`
 - When I scan the auto-mode fixture, the Markdown summary links the sandbox and permission edits in finding order, gives the peer-message setting to change and closes with a separate link to the fix in the saved approval finding. `test_grouped_changes.py::test_markdown_groups_fixes_in_finding_order_and_links_the_rest`

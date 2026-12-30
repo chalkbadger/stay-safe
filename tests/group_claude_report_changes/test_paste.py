@@ -3,7 +3,6 @@ import os
 import re
 import subprocess
 import sys
-from pathlib import Path
 from html import unescape
 from unittest.mock import patch
 
@@ -197,7 +196,7 @@ class Paste(ConfigCase):
             text = run_home(home, "--agent", "claude", cwd=self.root).stdout
             if rules:
                 self.assertNotIn("```json", text)
-                self.assertNotIn("claude-settings-backup", text)
+                self.assertNotIn("-settings-backup", text)
                 if len(rules) > 1:
                     self.assertIn("Remove or narrow", text)
             else:
@@ -287,8 +286,8 @@ class Paste(ConfigCase):
         path = self.config(json.dumps({"sandbox": SANDBOX, "permissions": {"defaultMode": "default"}}), "private-config/settings.json")
         text = run_home(home, "--agent", "claude", cwd=self.root, CLAUDE_CONFIG_DIR=str(folder)).stdout
         self.assertEqual(self.block(text), {"permissions": {"deny": [SSH, AWS]}, "sandbox": {"filesystem": HOME_ENV}})
-        self.assertIn('"$CLAUDE_CONFIG_DIR/settings.json"', text)
-        self.assertIn('cp -i "$CLAUDE_CONFIG_DIR/settings.json" ~/', text)
+        self.assertNotIn("```sh", text)
+        self.assertIn("Before you edit, copy `$CLAUDE_CONFIG_DIR/settings.json`", text)
         self.assertNotIn("private-config", text)
         policy = claude.ManagedDocument("file", self.root / "managed-settings.json",
                                         {"allowManagedPermissionRulesOnly": True})
@@ -320,41 +319,36 @@ class Paste(ConfigCase):
         exported = json.loads(render(report, "json"))["grouped_changes"]["paste"]
         self.assertEqual(exported, {"file": "settings-1", "settings": edits})
         for fmt in ("json", "sarif"):
-            self.assertNotIn("claude-settings-backup", render(report, fmt))
+            self.assertNotIn("-settings-backup", render(report, fmt))
         home = agent_home(self.root, codex="", claude=json.dumps(AUTO))
         both = run_home(home, cwd=self.root).stdout
         self.assertEqual(self.block(both), {**edits, "permissions": {**edits["permissions"], "ask": [EDIT] + GITHUB + OTHER}})
-        self.assertNotIn("claude-settings-backup", both.split("# Claude Code configuration diagnostic")[0])
+        self.assertNotIn("-settings-backup", both.split("# Claude Code configuration diagnostic")[0])
 
     # Why: #1817
     def test_plain_copy_backs_up_and_restores_the_named_file(self):
         home = agent_home(self.root, claude=json.dumps(AUTO))
-        user, saved = home / ".claude/settings.json", home / "claude-settings-backup.json"
+        user = home / ".claude/settings.json"
         project = self.root / "Sam's project"
         (project / ".claude").mkdir(parents=True)
         shared = project / ".claude/settings.json"
-        custom = self.root / "Custom $HOME dir"
-        custom.mkdir()
-        chosen = custom / "settings.json"
-        chosen.write_text(json.dumps(AUTO), encoding="utf-8")
         off = '{"sandbox":{"enabled":false}}'
-        for name, path, shared_text, variables in (("user", user, None, {}), ("project", shared, off, {}),
-                                                   ("custom folder", chosen, None, {"CLAUDE_CONFIG_DIR": str(custom)})):
+        for name, path, shared_text in (("user", user, None), ("project", shared, off)):
             with self.subTest(name=name):
+                saved = home / f"claude-{name}-settings-backup.json"
                 shared.unlink(missing_ok=True)
-                saved.unlink(missing_ok=True)
                 if shared_text:
                     shared.write_text(shared_text, encoding="utf-8")
-                area = section(run_home(home, "--agent", "claude", cwd=project, **variables).stdout, "What to change")
+                area = section(run_home(home, "--agent", "claude", cwd=project).stdout, "What to change")
                 backup, undo = re.findall(r"```sh\n(.*?)\n```", area, re.S)
-                self.assertRegex(backup, r"^cp -i \S+ ~/claude-settings-backup\.json$")
-                self.assertRegex(undo, r"^cp ~/claude-settings-backup\.json \S+$")
+                self.assertRegex(backup, rf"^cp -i \S+ ~/{saved.name}$")
+                self.assertRegex(undo, rf"^cp ~/{saved.name} \S+$")
                 self.assertEqual(area.count("Run it in your project folder."), 2 if name == "project" else 0)
                 if sys.platform == "win32":
                     continue
 
                 def run(command, answer=""):
-                    return subprocess.run(["sh", "-c", command], env={"HOME": str(home), "PATH": os.defpath, **variables}, cwd=project,
+                    return subprocess.run(["sh", "-c", command], env={"HOME": str(home), "PATH": os.defpath}, cwd=project,
                                           input=answer, capture_output=True, text=True, timeout=10)
                 original = path.read_bytes()
                 self.assertEqual(run(backup).returncode, 0)
