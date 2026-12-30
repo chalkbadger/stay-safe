@@ -636,7 +636,7 @@ def hook_finding_text(rule, details, cloud, hosted, source_scope, edit_path):
     why = WHY[rule]
     if rule == "network_access":
         why = ("A working HTTP hook can send event details such as commands, file paths and prompts."
-               if any(record["invalid"] for record in records if runs(record)) else WHY[rule, HTTP])
+               if details["allowlist"] or any(record["invalid"] for record in records if runs(record)) else WHY[rule, HTTP])
     explanation = " ".join(filter(None, (opening if decision else "", remaining, why)))
     return title, " ".join(filter(None, (opening, why))), explanation, decision
 

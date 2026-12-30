@@ -408,6 +408,7 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
                 risk, = [risk for risk in report["risks"] if risk["rule"] == "network_access"]
                 self.assertEqual(risk["entry"], "settings-2:hooks.http")
                 self.assertIn(ALLOWED, risk["explanation"])
+                self.assertNotIn("Claude Code sends each matching event", risk["explanation"])
                 self.assertIn(ALLOWED, section(run_home(home, cwd=folder).stdout, "Claude Code findings"))
 
     # Why: #1254, #1818
