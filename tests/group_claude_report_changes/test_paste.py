@@ -550,3 +550,117 @@ class Paste(ConfigCase):
                     self.assertNotIn("Bash(kill *)", rules["ask"])
                     self.assertIn("Bash(pkill *)", rules["deny"])
                     self.assertIn("Bash(killall *)", rules["deny"])
+
+    # Why: #1774
+    def test_approval_only_has_backup_and_undo_without_paste(self):
+        home = agent_home(self.root)
+        (self.root / ".claude").mkdir()
+        path = self.config('{"permissions":{"defaultMode":"acceptEdits","allow":["Bash(python3 *)"]}}', ".claude/settings.json")
+        for folder, label in ((None, ".claude/settings.json"), (home / "private-home", "$CLAUDE_CONFIG_DIR/settings.json")):
+            with self.subTest(label=label):
+                if folder:
+                    folder.mkdir()
+                    path.rename(folder / "settings.json")
+                options = {"CLAUDE_CONFIG_DIR": str(folder)} if folder else {}
+                text = run_home(home, "--agent", "claude", cwd=self.root, **options).stdout
+                self.assertIn("saved_approval", text)
+                area = section(text, "What to change")
+                self.assertNotIn("private-home", text)
+                self.assertNotIn("```json", area)
+                self.assertIn(f"Before you edit, copy `{label}`", area)
+                self.assertIn(f"To undo, copy your backup over `{label}`", area)
+                self.assertIn("Rescan", area)
+
+    # Why: #1774, #1798
+    def test_selection_order_precedes_the_first_step_without_paths(self):
+        home = agent_home(self.root)
+        first = self.config(json.dumps(AUTO), "private-a.json")
+        last = self.config(json.dumps(AUTO), "private-b.json")
+        for args in (("--config", first.name), ("--config=" + str(first),),
+                     ("--config", first.name, "--config=" + str(last))):
+            with self.subTest(args=args):
+                text = run_home(home, "--agent", "claude", *args, cwd=self.root).stdout
+                self.assertNotIn("private-", text)
+                start = text.split("## What to change")[0]
+                self.assertIn("`<settings-1>`", start)
+                self.assertIn("first `--config` file", start)
+                if len(args) == 3:
+                    self.assertIn("in argument order", start)
+                    self.assertIn("`<settings-2>`", text)
+                self.assertIn("Before you edit, copy `<settings-1>`", text)
+
+    # Why: #1774, #1797, #1803
+    def test_paste_points_to_manual_approval_and_separate_user_recovery(self):
+        path = self.config('{"permissions":{"allow":["Bash(python3 *)"]}}', "private-a.json")
+        for custom in ("", "private-home"):
+            with patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": custom}):
+                report = inspect([path])
+                for fmt in ("markdown", "plain", "html"):
+                    with self.subTest(custom=custom, fmt=fmt):
+                        text = unescape(render(report, fmt)).replace("`", "")
+                        prefix = text.split('"failIfUnavailable":true')[0]
+                        self.assertNotIn("private-", text)
+                        self.assertIn("first ", prefix.split("Before you edit")[0])
+                        self.assertIn("saved approvals", prefix)
+                        self.assertIn("manually", prefix)
+                        self.assertIn("step 1", prefix)
+                        self.assertIn("$CLAUDE_CONFIG_DIR/settings.json" if custom else "~/.claude/settings.json", prefix)
+                        for phrase in ("copy it first", "restore", "delete only", "check it separately", "--config",
+                                       "selected scan"):
+                            self.assertIn(phrase, prefix)
+
+    # Why: #1774, #1797, #1798, #1803
+    def test_private_rescan_keeps_user_edit_separate_and_approval_until_removed(self):
+        home = agent_home(self.root, codex="")
+        project = self.root / "project"
+        (project / ".claude").mkdir(parents=True)
+        subprocess.run(["git", "init", "--quiet", "--template="], cwd=project, check=True)
+        self.config('{"permissions":{"defaultMode":"acceptEdits"}}', "project/.claude/settings.json")
+        user = home / ".claude/settings.json"
+        user.parent.mkdir()
+        for existing in (False, True):
+            with self.subTest(existing=existing):
+                if existing:
+                    user.write_bytes(b'{ "language": "English" }\n')
+                path = self.config('{"permissions":{"allow":["Bash(python3 *)"]},"language":"English"}',
+                                   "project/.claude/settings.local.json")
+                original = path.read_bytes()
+                saved = user.read_bytes() if existing else None
+                discovery = run_home(home, cwd=project)
+                self.assertEqual(discovery.returncode, 2)
+                args = ("--agent", "claude", "--config", ".claude/settings.local.json")
+                self.assertIn(" ".join(args), discovery.stdout)
+                selected = run_home(home, *args, cwd=project)
+                self.assertEqual(selected.returncode, 0)
+                data = json.loads(original)
+                merge(data, self.block(selected.stdout))
+                self.assertEqual(data["language"], "English")
+                self.assertEqual(data["permissions"]["allow"], ["Bash(python3 *)"])
+                path.write_text(json.dumps(data), encoding="utf-8")
+                pasted = run_home(home, *args, cwd=project)
+                self.assertEqual(pasted.returncode, 2)
+                self.assertIn("saved_approval", pasted.stdout)
+                data["permissions"]["allow"].remove("Bash(python3 *)")
+                path.write_text(json.dumps(data), encoding="utf-8")
+                removed = run_home(home, *args, cwd=project).stdout
+                self.assertNotIn("saved_approval", removed)
+                self.assertIn("global_instructions_writable", removed)
+                separate = (*args[:3], str(user))
+                settings = json.loads(saved or b"{}")
+                user.write_text(json.dumps(settings), encoding="utf-8")
+                self.assertIn("global_instructions_writable", run_home(home, *separate, cwd=project).stdout)
+                merge(settings, {"permissions": {"ask": [EDIT]}})
+                user.write_text(json.dumps(settings), encoding="utf-8")
+                checked = run_home(home, *separate, cwd=project)
+                self.assertEqual(checked.returncode, 0)
+                self.assertNotIn("global_instructions_writable", checked.stdout)
+                self.assertEqual(run_home(home, *args, cwd=project).stdout, removed)
+                path.write_bytes(original)
+                self.assertEqual(path.read_bytes(), original)
+                if existing:
+                    user.write_bytes(saved)
+                    self.assertEqual(user.read_bytes(), saved)
+                else:
+                    user.unlink()
+                    self.assertFalse(user.exists())
+                self.assertIn("check it separately", section(selected.stdout, "What to change"))
