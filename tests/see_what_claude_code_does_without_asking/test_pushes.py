@@ -215,9 +215,9 @@ class Pushes(ConfigCase):
             self.assertIn("push, open or merge pull requests, publish releases", scope)
         self.assertNotIn("Cloud sessions, including cloud threads", run.stdout)
 
-    # Why: #678, #1266, #1280
+    # Why: #678, #1266, #1280, #1789
     def test_selected_auto_mode_warns_in_all_five_formats(self):
-        report = self.selected({"permissions": {"defaultMode": "auto", "deny": ["Bash(pkill *)", "Bash(killall *)"]}})
+        report = self.selected({"permissions": {"defaultMode": "auto", "deny": ["Bash(pkill *)", "Bash(killall *)", "Bash(kill *)"]}})
         self.assertNotIn("unsandboxed_processes", [risk["rule"] for risk in report["risks"]])
         risk, = self.pushes(report)
         self.assertEqual(risk["entry"], "settings-1:permissions.defaultMode")
