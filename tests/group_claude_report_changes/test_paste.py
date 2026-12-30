@@ -251,6 +251,34 @@ class Paste(ConfigCase):
         self.assertNotIn("pause unattended", manual)
         self.assertIn("manually", manual)
 
+    # Why: #1734
+    def test_bare_edit_cost_precedes_the_custom_directory_paste_block(self):
+        home = agent_home(self.root, claude=json.dumps(AUTO))
+        folder = self.root / "private-config"
+        folder.mkdir()
+        path = self.config(json.dumps(AUTO), "private-config/settings.json")
+        cost = "asks before every file edit"
+        for mode in ("auto", "bypassPermissions", "default"):
+            with self.subTest(mode=mode):
+                path.write_text(json.dumps({"permissions": {"defaultMode": mode}}), encoding="utf-8")
+                text = run_home(home, "--agent", "claude", cwd=self.root, CLAUDE_CONFIG_DIR=str(folder)).stdout
+                if mode == "default":
+                    self.assertNotIn('"Edit"', text)
+                else:
+                    self.assertIn("Edit", self.block(text)["permissions"]["ask"])
+                for output in (text, plain_markdown(text)):
+                    self.assertNotIn("private-config", output)
+                    if mode == "default":
+                        self.assertNotIn(cost, output)
+                    else:
+                        before, marker, _ = output.partition('"Edit"')
+                        self.assertTrue(marker)
+                        self.assertIn(cost, before)
+                        self.assertEqual(output.count(cost), 1)
+        normal = run_home(home, "--agent", "claude", cwd=self.root).stdout
+        self.assertIn(EDIT, self.block(normal)["permissions"]["ask"])
+        self.assertNotIn(cost, normal)
+
     # Why: #1718
     def test_custom_directory_and_managed_rules(self):
         home = agent_home(self.root)
