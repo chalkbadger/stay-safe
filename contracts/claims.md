@@ -178,6 +178,8 @@ Tests: [test_activity.py](../tests/read_claude_activity/test_activity.py)
 ## [find_old_logins] I can find files that may hold a login and see where to cancel it.
 Issue: https://github.com/chalkbadger/stay-safe/issues/1831
 Tests: [tests/find_old_logins/](../tests/find_old_logins/)
+### Running the checklist
+Tests: [test_logins.py](../tests/find_old_logins/test_logins.py)
 
 - When I run `stay-safe logins`, I see each familiar file once with the month the file changed. <!-- test_logins.py::test_file_months_without_opening_files_or_contacting_accounts -->
 - My files stay unopened and their contents stay private while the checklist runs offline without starting account tools. <!-- test_logins.py::test_file_months_without_opening_files_or_contacting_accounts -->
