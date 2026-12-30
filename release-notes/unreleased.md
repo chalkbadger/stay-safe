@@ -4,7 +4,11 @@
 
 - Claude Code reports now show when project Plan or sandbox settings override user settings, point to the project Auto key to remove, and explain when a user lock protects against project bypass.
 
+- Claude Code pre-tool findings now explain which clients a hook can guard and where to block sandboxed writes when a Bash hook checks command text.
+
 - Claude Code reports now show Remote Control settings by file and explain what the scan misses about auto-connect defaults and claude.ai connectors.
+
+- Project instruction checks now distinguish test prerequisites from push restrictions, flag possible Claude Code imports inside list backticks and point out claims of prior approval beside launches that skip permission prompts.
 
 - Claude Code warnings about messages from other sessions, skill commands and sharing now leave out wildcard interpreter approvals that Auto drops. The report still explains when those approvals return.
 

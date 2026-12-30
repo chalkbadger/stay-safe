@@ -51,7 +51,7 @@ from .claude_report_hooks import (
     effect_entries, from_branch, goal_loop_hooks, hook_coverage, hook_conditions, hook_finding_text,
     HOOK_FAILURE_RELEASE, keeps_working, LOCAL_FAILURE_CONTEXT, recommends_failure_block, SELECTED_WORM_GAP,
     SELECTED_WORM_STEP,
-    warn_about_hook_ask, worm_headline, worm_run,
+    explain_guard_limits, pretool_guards, warn_about_hook_ask, worm_headline, worm_run,
 )
 from .claude_report_opening import (
     approval_summary, change_location, changes_markdown, finding_target, group_claude_findings, GROUP_LABELS, grouped_changes,
@@ -410,16 +410,20 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                                       "at_start": at_start, "read": kinds is not None}})
         if kinds is None:
             continue
-        if record.external_imports:
-            places = series(sorted(record.external_imports), " and ")
+        if record.external_imports or record.possible_imports:
+            places = series(sorted(record.external_imports), " and ") if record.external_imports else ""
+            possible = series(sorted(record.possible_imports), " and ") if record.possible_imports else ""
+            observations = ["imports from " + places.replace("`", "") + " outside the scanned folder"] if places else []
+            if possible:
+                observations.append("possible import from " + possible.replace("`", ""))
             entries.append({"id": f"{source}:imports", "source": source, "name": "imports", "kind": "instruction file",
-                            "observations": ["imports from " + places.replace("`", "") + " outside the scanned folder"],
-                            "facts": {EXTERNAL_IMPORT.id: True, "places": places}})
+                            "observations": observations,
+                            "facts": {EXTERNAL_IMPORT.id: True, "places": places, "possible": possible}})
         for index, label in enumerate(record.hidden, 1):
             entries.append({"id": f"{source}:hidden-{index}", "source": source, "name": "hidden text",
                             "kind": "instruction file", "observations": [label.replace("`", "") + " contains hidden text"],
                             "facts": {HIDDEN_INSTRUCTION.id: True, "label": label}})
-        entries.extend(launch_entries(source, name, record.launches, instruction=True))
+        entries.extend(launch_entries(source, name, record.launches, instruction=True, approval=record.approval))
         for reference, trigger, root, prefix in record.launch_references:
             references.add(reference, trigger, root, prefix, scoped=True)
         for line in record.unreviewed_programs:
@@ -747,11 +751,22 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             risk["advice"] = ("Move or delete the instruction file, or start Claude Code from outside that folder's "
                               "directory tree.")
         elif risk["rule"] == EXTERNAL_IMPORT.id:
+            name = instruction_files[entry["source"]]
+            places = entry["facts"]["places"]
+            possible = entry["facts"]["possible"]
             risk["title"] = "Claude can load instructions from outside the scanned folder after you approve the import."
-            risk["explanation"] = (f"Import in `{instruction_files[entry['source']]}`: {entry['facts']['places']} "
-                                   "outside the scanned folder. Claude Code asks once before loading external imports "
-                                   "and loads them in every session after you approve them, even after they change.")
+            risk["explanation"] = (f"Import in `{name}`: {places} outside the scanned folder. Claude Code asks once "
+                                   "before loading external imports and loads them in every session after you approve "
+                                   "them, even after they change.")
             risk["advice"] = "Review the imported files and remove references you don't want Claude Code to load."
+            if possible:
+                note = (f"A report says Claude may import files from {possible} despite backticks in a list in `{name}` "
+                        "(approval and loading unconfirmed).")
+                if places:
+                    risk["explanation"] += " " + note
+                else:
+                    risk.update(title="Claude may load outside instructions.", explanation=note,
+                                advice="Remove the backticked reference.", _possible_import=True)
         elif risk["rule"] == FORKED_SKILL_HOOKS.id:
             skill = entry["facts"]["skill"]
             risk["title"] = f"Claude Code may skip the hooks for the {skill}."
@@ -1180,8 +1195,11 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     settings_read = any(source.startswith("settings-") or source == claude.MANAGED_SETTINGS_SOURCE
                         for source in sources_read)
     hook_auto_sources = auto_sources if discovered else list(dict.fromkeys([*auto_sources, *built_in_auto]))
-    if hook_auto_sources:
-        warn_about_hook_ask(ordered(risks), by_id, hook_auto_sources, discovered_files)
+    guards = list(pretool_guards(ordered(risks), by_id))
+    if guards:
+        if hook_auto_sources:
+            warn_about_hook_ask(guards, hook_auto_sources, discovered_files)
+        explain_guard_limits(guards)
     for risk in risks:
         entry = by_id.get(risk["entry"])
         if entry is not None:
@@ -1556,6 +1574,8 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
                                          user_settings_location=user_settings_location,
                                          sandbox_edit_path=sandbox_edit_path,
                                          change_reference=change_references.get(number))
+        if risk.get("_possible_import"):
+            how = ""
         if advice := risk.get("_hook_ask_advice"):
             shared = next((reference for previous, reference in change_references.items()
                            if individual_change(risks[previous - 1], report, files) == advice), None)

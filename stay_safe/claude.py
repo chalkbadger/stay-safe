@@ -2867,7 +2867,7 @@ def pre_tool_coverage(matcher, handler):
     tool = rule[1] if rule else None
     filtered = "if" in handler
     calls = matched & {tool} if filtered else matched
-    return {"monitor_rewrite": monitor_rewrite(matched, filtered, tool),
+    return {"monitor_rewrite": monitor_rewrite(matched, filtered, tool), "matches_bash": "Bash" in calls,
             "misses_bash_writes": "Bash" not in calls and bool(calls & FILE_TOOLS)}
 
 
