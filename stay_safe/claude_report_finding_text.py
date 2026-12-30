@@ -155,7 +155,7 @@ READ_SANDBOX_CHECK = {
 }
 READ_CHECKS = {
     "older retry": f"From Claude Code {DOTTED % HIPAA_START}, your `false` holds over the project's `true`.",
-    "auto": "Claude Code ignores `auto` in `.claude/settings.json` and may use the built-in mode.",
+    "auto": "Claude Code ignores `auto` in `.claude/settings.json` and may use built-in mode.",
     "project": "Terminal sessions start in the project's `{}` mode.",
     "version": f"Claude Code starts sessions in auto mode by default from version {DOTTED % AUTO_DEFAULT}. {AUTO_START_EXCEPTIONS}",
 }
