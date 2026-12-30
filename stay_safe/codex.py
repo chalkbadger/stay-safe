@@ -270,7 +270,8 @@ def unambiguous_path(value):
 
 
 def grants_parent(workspace, roots, normalized):
-    if not unambiguous_path(str(workspace)):
+    spelling = str(workspace)
+    if spelling != "." and not unambiguous_path(spelling.removeprefix("./")):
         return False
     parents = set(Path(workspace).absolute().parents)
     return any(path in parents and unambiguous_path(root)
