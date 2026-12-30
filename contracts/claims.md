@@ -2560,6 +2560,12 @@ Tests: [test_project_scripts.py](../tests/see_project_launches_with_checks_off/t
 Issue: https://github.com/chalkbadger/stay-safe/issues/795
 Tests: [tests/see_what_the_sandbox_stops/](../tests/see_what_the_sandbox_stops/)
 
+### Extra write roots above my Codex workspace
+Tests: [test_parent_root.py](../tests/see_what_the_sandbox_stops/test_parent_root.py)
+
+- When a configured write root includes my workspace’s parent, I see that it can cover neighboring folders. <!-- test_parent_root.py::test_existing_ancestor_adds_one_boundary_sentence_without_needing_project_files -->
+- I see no parent warning for an ambiguous, inactive or unrelated root. <!-- test_parent_root.py::test_ambiguous_inactive_and_nonancestor_roots_keep_the_generic_limit -->
+
 ### Codex AI review for commands outside the sandbox
 
 Tests: [test_codex_approval_reviewer.py](../tests/see_what_the_sandbox_stops/test_codex_approval_reviewer.py)

@@ -21,7 +21,7 @@ from .codex import (series, APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOO
                     USAGE_DESTINATION, FORWARDING, FORWARDING_CONFLICT, INVALID_PROVIDER_BASE_URL, BEDROCK_FIELD_REJECTED, PROVIDER_AWS_REJECTED, PROVIDER_FIELDS_CONFLICT,
                     LEGACY_PROFILE_SELECTOR, LEGACY_PROFILE_TABLES, MCP_HTTP_AUTH_FIELDS, MCP_LAUNCH_ENVIRONMENT,
                     MCP_REQUIREMENT, MCP_REQUIREMENT_OFF, MCP_STDIO_FIELDS,
-                    BACKGROUND_HOOK, MISSING_SANDBOX, ON_FAILURE, PROFILE_LOADER_VERSION, HOOKS_CONFIG_UNKNOWN, ROOTS_CONFIG_UNKNOWN, ROOTS_NO_WORKSPACE, ROOTS_SCOPE,
+                    BACKGROUND_HOOK, MISSING_SANDBOX, ON_FAILURE, PROFILE_LOADER_VERSION, HOOKS_CONFIG_UNKNOWN, ROOTS_CONFIG_UNKNOWN, ROOTS_NO_WORKSPACE, ROOTS_SCOPE, PARENT_SCOPE, PARENT_NOTE,
                     REQUIREMENTS_FILE, ROOT_HOME_UNKNOWN, SELECTED_CONFIG_UNREADABLE, SYSTEM_REQUIREMENT_RULES,
                     TUI_PERMISSION_PLACEMENT, UNKNOWN_BACKGROUND_ON_FAILURE, UNKNOWN_HEADER, INVALID_HOOK_ROOTS, UNKNOWN_ON_FAILURE, WEB_SEARCH_MODES, WINDOWS_READ_LIMITS,
                     WINDOWS_READ_LIMITS_ISSUE, WINDOWS_READ_LIMITS_REPLY, UNTRUSTED_PROJECT_SKILLS, UNTRUSTED_SKILLS_ISSUE,
@@ -1184,6 +1184,10 @@ GAPS = {
     ROOTS_NO_WORKSPACE: (
         "**Not checked: extra writable folders.** Your config lists folders commands may write. "
         f"{EXTRA_FOLDERS} Supply `--workspace DIR` to check for a direct grant to the project's `.codex`.",
+        REVIEW_ROOTS),
+    PARENT_SCOPE: (
+        f"**Not checked: other effects of extra writable folders.** {PARENT_NOTE} Paths are withheld. "
+        "The project settings check covers a direct grant to `.codex`. Aliases and folder contents are unchecked.",
         REVIEW_ROOTS),
     ROOTS_SCOPE: (
         f"**Not checked: other effects of extra writable folders.** {EXTRA_FOLDERS} The project settings "

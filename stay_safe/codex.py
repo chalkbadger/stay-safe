@@ -107,6 +107,8 @@ ROOTS_NO_WORKSPACE = EXTRA_ROOTS + ("No --workspace was supplied to check projec
                                    "The folders' other effects were not assessed.")
 ROOTS_SCOPE = EXTRA_ROOTS + ("Only a direct grant to project .codex is checked. "
                              "Aliases and other effects of extra folders are unassessed.")
+PARENT_NOTE = "A configured write root includes the parent of the workspace and can cover neighboring folders."
+PARENT_SCOPE = EXTRA_ROOTS + PARENT_NOTE + " Aliases and other effects of extra folders are unassessed."
 ROOTS_CONFIG_UNKNOWN = EXTRA_ROOTS + ("Stay-safe could not tell whether the selected file is the project's settings "
                                      "file, so the direct grant with its legacy profile setting was not checked.")
 HOOKS_CONFIG_UNKNOWN = ("Stay-safe could not tell whether the selected file is the project's settings file, so it "
@@ -261,6 +263,19 @@ def configured_root(value):
     if not value.startswith("/"):
         return None
     return Path(normpath("/" + value.lstrip("/")))
+
+
+def unambiguous_path(value):
+    return not value.startswith("//") and not {".", ".."}.intersection(value.split("/"))
+
+
+def grants_parent(workspace, roots, normalized):
+    if not unambiguous_path(str(workspace)):
+        return False
+    parents = set(Path(workspace).absolute().parents)
+    return any(path in parents and unambiguous_path(root)
+               and (not root.startswith("~") or unambiguous_path(os.environ.get("HOME", "")))
+               for root, path in zip(roots, normalized))
 
 
 def file_identity(info):
@@ -481,14 +496,16 @@ class Reader:
         if selected_profile and self.project_config is UNKNOWN:
             self.gap(ROOTS_CONFIG_UNKNOWN)
             return
-        self.gap(ROOTS_SCOPE)
         if selected_profile and not self.project_config:
+            self.gap(ROOTS_SCOPE)
             return
         normalized = [configured_root(root) for root in roots]
         if UNKNOWN in normalized:
             self.gap(ROOT_HOME_UNKNOWN)
         target = Path(self.workspace).absolute() / ".codex"
         target_id = directory_identity(target)
+        certain = target_id is not UNKNOWN and target_id[1] in ("", ".codex")
+        self.gap(PARENT_SCOPE if certain and grants_parent(self.workspace, roots, normalized) else ROOTS_SCOPE)
         if target_id is UNKNOWN:
             self.gap(WORKSPACE_UNKNOWN)
             return
