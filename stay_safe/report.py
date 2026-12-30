@@ -3206,7 +3206,9 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
     elif None in sources:
         lines.append("Source links are left out because stay-safe couldn't tell which commit it's running from.")
     for meanings in sources:
-        if meanings is not None:
+        if meanings and meanings.endswith(mcp_advisories.INTERPRETATION):
+            lines.append(f"- [Local MCP package advisories]({meanings})")
+        elif meanings is not None:
             lines.append(f"- [What each Codex setting means, with official evidence]({meanings}) (`harnesses/codex.md`)")
     revision = report["provenance"]["source_revision"]
     lines += ["", "## What this report can't see", "",

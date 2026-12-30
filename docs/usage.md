@@ -241,8 +241,8 @@ as the key and describe file access in the summary.
   "npm:@agent-infra/mcp-server-commands": {
     "warnings": [{
       "id": "network-5cc55a",
-      "summary": "In HTTP mode the server can accept commands without authentication.",
-      "mitigation": "Remove --port and its value to use stdio, or remove the server.",
+      "summary": "HTTP allows unauthenticated commands.",
+      "mitigation": "Use stdio. Drop --port and its value. Or remove the server.",
       "source": "https://pluto.security/blog/cvss-10-in-bytedance/",
       "checked": "2026-12-30"
     }]

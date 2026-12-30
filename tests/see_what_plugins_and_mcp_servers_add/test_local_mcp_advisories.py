@@ -368,3 +368,14 @@ class LocalAdvisoryTests(ConfigCase):
                 report = self.scan("codex", "json", OPTION, self.select(data), status=2)
                 self.assertIn("unsupported advisory format", report)
                 self.assertEqual(self.warnings(report), {})
+
+    # Why: #1811
+    def test_codex_labels_the_local_advisory_guide_separately_from_setting_sources(self):
+        self.require_no_system_folder()
+        self.configure({"sample": ("npx", NPM)})
+        row = {"id": "TEST-2026-001", "source": SOURCES["TEST-2026-001"], "checked": "2026-12-30",
+               "summary": SUMMARY, "mitigation": "Disable notes."}
+        path = self.select({f"npm:{NPM}": {"warnings": [row]}})
+        markdown = self.scan("codex", "markdown", OPTION, path)
+        self.assertRegex(markdown, r"\[Local MCP package advisories\]\([^)]*/docs/usage.md#check-local-mcp-package-advisories\)")
+        self.assertEqual(markdown.count("What each Codex setting means"), 1)
