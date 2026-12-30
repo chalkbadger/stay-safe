@@ -247,6 +247,34 @@ Unsupported frontmatter, unreadable files, and skipped linked skills give inspec
 Skills below the starting folder, skills in a linked worktree's main checkout,
 and plugin skills are outside this check. Scans with `--config` omit skill discovery.
 
+## Skill commands
+
+Claude Code can run [inline commands](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/skills.md#L745-L758)
+when a skill loads. A [user report](https://github.com/anthropics/claude-code/issues/120594)
+includes examples in code spans, fenced blocks, blockquotes and HTML comments.
+In the [same skill files](#skill-frontmatter), discovery checks an exclamation mark
+at the start of a line or immediately after whitespace followed by a command
+between backticks on that line. When [`disableSkillShellExecution`](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings-reference.md#L3829-L3846)
+is true, Claude Code replaces the commands with placeholders. Among the
+[settings checked](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings.md#L222-L235),
+managed settings take precedence over project settings, then user settings.
+
+The scan checks simple commands in the [Markdown body](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/skills.md#L400)
+unless the skill explicitly selects `shell: powershell`. [Shell selection](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/skills.md#L780-L784)
+depends on tool availability. Explicit PowerShell uses that tool when enabled.
+Explicit Bash fails without bash. Other combinations use Bash when available
+and PowerShell otherwise. Stay Safe does not check tool availability.
+A command can include a plain output redirect. Claude Code checks the
+[redirect target](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/permissions.md#L322-L326) separately.
+For a simple `>` or `>>` redirect the scan compares the command before the redirect
+with Bash allow, ask and deny rules. This estimates the configured match.
+Live matching and access to the target remain unverified.
+The scan compares literal commands with discovered Bash approvals using exact text,
+command prefixes and [wildcard patterns](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/permissions.md#L165-L203).
+A [matching ask or deny](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/permissions.md#L56-L58)
+takes precedence. The scan shows the first matching location and counts other
+matching lines. It doesn't interpret shell syntax.
+
 ## What changed
 
 This comparison covers the Claude Code docs update from `161fdcb` to `cd01e4e`.

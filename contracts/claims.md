@@ -717,6 +717,24 @@ Tests: [test_claude_auto_memory.py](../tests/see_every_connection_and_setting/te
 Issue: https://github.com/chalkbadger/stay-safe/issues/13
 Tests: [tests/each_risk_shows_its_cause/](../tests/each_risk_shows_its_cause/)
 
+### Commands in Claude Code skills
+Tests: [test_skill_commands.py](../tests/each_risk_shows_its_cause/test_skill_commands.py)
+
+- When a quoted command matches a Bash approval, I see its skill line and rule with a count of further matching lines. <!-- test_skill_commands.py::test_quoted_command_names_the_skill_line_and_approval_once -->
+- When the command has no matching approval, my report gains no text. <!-- test_skill_commands.py::test_quoted_command_names_the_skill_line_and_approval_once -->
+- With 30 matching lines, my Claude Code and combined reports grow by at most 300 characters. <!-- test_skill_commands.py::test_quoted_command_names_the_skill_line_and_approval_once -->
+- My grouped approval warning stays within 300 extra characters in Claude Code and combined reports. <!-- test_skill_commands.py::test_skill_on_a_grouped_approval_stays_within_the_report_budget -->
+- With other approval advice, my skill warning adds at most 300 characters. <!-- test_skill_commands.py::test_skill_warning_keeps_the_budget_with_other_approval_advice -->
+- Two commands on line 1 of each of two skills give me one further matching line. <!-- test_skill_commands.py::test_two_commands_on_one_line_count_once_per_skill -->
+- I see no warning for a marker attached to the preceding word or punctuation. <!-- test_skill_commands.py::test_attached_marker_stays_literal -->
+- I see no skill warning when the highest-priority setting checked disables shell execution. <!-- test_skill_commands.py::test_skill_shell_switch_follows_settings_precedence -->
+- I can find the example that matches a project Bash rule in a skill under my configured Claude Code home. <!-- test_skill_commands.py::test_examples_and_bash_patterns_in_a_personal_skill -->
+- A matching ask or deny rule in my project keeps a user approval from triggering a skill warning. <!-- test_skill_commands.py::test_competing_rules_and_selected_settings -->
+- When managed policy limits permission rules to managed settings, my user approval gives no skill warning. <!-- test_skill_commands.py::test_managed_rules_and_unchecked_local_settings -->
+- For a simple output redirect, the command before the redirect determines whether a Bash rule matches. <!-- test_skill_commands.py::test_redirect_compares_the_command_for_allow_ask_and_deny -->
+- I see a matching command under `shell: sh` or `shell: bash` but not an explicit PowerShell selection. <!-- test_skill_commands.py::test_skill_shell_checks_bash_fallback_except_explicit_powershell -->
+- My skill warning keeps the approval explanation and edit guidance. <!-- test_skill_commands.py::test_skill_keeps_the_approval_explanation_and_edit -->
+
 ### Repeated incident stories
 Tests: [test_incident_stories.py](../tests/each_risk_shows_its_cause/test_incident_stories.py)
 
@@ -3915,6 +3933,11 @@ Tests: [test_parent_settings.py](../tests/see_when_claude_code_skips_my_settings
 ## [share_without_exposing_secrets] My report withholds commands, addresses, tokens and environment values; names need checking before sharing.
 Issue: https://github.com/chalkbadger/stay-safe/issues/1
 Tests: [tests/share_without_exposing_secrets/](../tests/share_without_exposing_secrets/)
+
+### Private skill commands
+Tests: [test_skill_command_privacy.py](../tests/share_without_exposing_secrets/test_skill_command_privacy.py)
+
+- My skill warning shows the line while withholding the private skill name and command argument. <!-- test_skill_command_privacy.py::test_skill_warning_withholds_command_and_private_name -->
 
 ### Hosted MCP server addresses
 Tests: [test_remote_mcp_privacy.py](../tests/share_without_exposing_secrets/test_remote_mcp_privacy.py)
