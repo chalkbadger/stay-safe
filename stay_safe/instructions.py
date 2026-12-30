@@ -282,7 +282,7 @@ def recognize(text):
     return {name: kind.recognize(text) for name, kind in KINDS.items()}
 
 
-def read_instruction(name, folder, *, read_bytes=None):
+def read_instruction(name, folder, *, read_bytes=None, single_link=False):
     *parents, leaf = name.split("/")
     descriptors = []
     try:
@@ -299,7 +299,7 @@ def read_instruction(name, folder, *, read_bytes=None):
                 raise FileNotFoundError(path) from error
             descriptors.append(directory)
         fd = open_input(leaf if directory is not None else Path(folder).joinpath(*parents, leaf), dir_fd=directory)
-        content, _, reason = bounded_descriptor(fd, MAX_BYTES, read_bytes=read_bytes)
+        content, _, reason = bounded_descriptor(fd, MAX_BYTES, read_bytes=read_bytes, single_link=single_link)
         if reason:
             raise ValueError("not a regular file" if reason == "Not a regular file." else reason)
         return content.decode("utf-8")

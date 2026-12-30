@@ -1,6 +1,9 @@
 from pathlib import Path
 import stat
 
+from . import provenance, toml
+from .codex import Reader, outside_codex_home
+from .project_launch_sources import project_mode
 from .provenance import Inventory
 from .instructions import (FENCE, LIST_ITEM, INSTRUCTION_SOURCE, INSTRUCTION_UNREAD, hidden_text, read_instruction, recognize,
                            unreviewed_program_lines)
@@ -56,8 +59,8 @@ def home_document(home, skipped, gaps, sources):
     return []
 
 
-def project_folders():
-    cwd = Path(".").resolve(strict=True)
+def project_folders(workspace="."):
+    cwd = Path(workspace).resolve(strict=True)
     folders = (cwd, *cwd.parents)
     for depth, folder in enumerate(folders):
         try:
@@ -66,6 +69,71 @@ def project_folders():
             continue
         return reversed(folders[:depth + 1])
     return (cwd,)
+
+
+PROJECT_MCP = ".codex/config.toml"
+PROJECT_TRUST = "Codex uses config when you trust that folder."
+
+
+def project_configs(workspace):
+    try:
+        folders = list(project_folders(workspace or "."))
+    except (OSError, RuntimeError):
+        return
+    for depth, folder in enumerate(reversed(folders)):
+        try:
+            mode = project_mode(folder, PROJECT_MCP)
+        except FileNotFoundError:
+            continue
+        except OSError:
+            mode = None
+        try:
+            if not outside_codex_home(folder / ".codex"):
+                continue
+            if mode is None or not stat.S_ISREG(mode):
+                raise OSError
+        except OSError as error:
+            yield depth, folder, error
+        else:
+            yield depth, folder, None
+
+
+def project_mcp(workspace, sources, gaps):
+    entries = []
+    for depth, folder, error in project_configs(workspace):
+        source = "../" * depth + PROJECT_MCP
+        text = error or read_instruction(PROJECT_MCP, folder, single_link=True)
+        try:
+            if isinstance(text, Exception):
+                reason = provenance.failure(text)
+            else:
+                data = toml.loads(text)
+                reason = None
+        except (ValueError, RecursionError):
+            reason = "Invalid TOML."
+        if reason:
+            gaps.append(f"{source}: Could not inspect project MCP declarations. {reason}")
+            if not depth:
+                sources.skipped(source, reason)
+            continue
+        if not depth:
+            sources.add(source)
+        reader = Reader(source)
+        servers = reader.table(data.get("mcp_servers", {}), "mcp_servers")
+        for name, server in reader.named(servers, "mcp_servers"):
+            observations = []
+            if "enabled" in server:
+                enabled = reader.boolean(server, "enabled", None, f"mcp_servers.{name}.enabled")
+                if enabled is not None:
+                    observations.append("enabled = " + str(enabled).lower())
+            if "command" in server:
+                observations.append("command configured")
+            if "url" in server:
+                observations.append("URL configured")
+            reader.add(["mcp_servers", name], "MCP server", observations or ["declared"])
+        entries.extend(reader.entries)
+        gaps.extend(sorted(reader.gaps))
+    return entries
 
 
 def project_document_gaps(settings):

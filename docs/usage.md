@@ -332,8 +332,10 @@ python3 -m stay_safe --workspace /path/to/project --config /path/to/config.toml
 ```
 
 You can also use `--workspace DIR` with the usual Codex settings discovery. Without `--agent`, you
-then always get a Codex report, even if stay-safe finds only Claude Code settings. The option supplies a
-directory for comparison. It does not select any additional configuration files. Use a direct
+then always get a Codex report, even if stay-safe finds only Claude Code settings. Discovery checks [project MCP declarations](../harnesses/codex.md#project-mcp-declarations)
+in `.codex/config.toml` from the named directory (by default, the current directory) through the Git root.
+Outside Git it checks just that directory. With explicit files, `--workspace` supplies a directory
+for comparison and selects no additional files. Use a direct
 path to the project. stay-safe compares each file's absolute and home-relative roots after applying
 Codex's path normalization. A home-relative root needs an absolute `HOME`. If it is missing or
 relative, the report names those unchecked entries and still reports any independent direct grant.

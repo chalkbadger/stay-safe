@@ -1,5 +1,7 @@
 # Unreleased
 
+- Codex setup now lists project MCP declarations by folder through the Git root, explains when trust matters and flags unread project files.
+
 - Claude Code reports now point to the skill line and Bash rule that could let a command run without asking when the skill loads, even in a quoted example. The command stays private.
 
 - The unsandboxed Bash warning now explains how signed-in command-line tools such as GitHub’s `gh` can change or delete resources using your login and reminds you to log out.

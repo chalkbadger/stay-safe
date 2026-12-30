@@ -422,30 +422,54 @@ class WorkspaceSettingsTests(ConfigCase):
         self.assertEqual(other_risks(report), [])
         self.assertIn("could not be distinguished", " ".join(report["inspection_gaps"]))
 
-    # Why: #35
-    def test_workspace_compares_discovered_settings_without_opening_project_contents(self):
+    # Why: #35, #1576
+    def test_workspace_comparison_allows_only_project_config_in_discovery(self):
         home = self.root.resolve() / "private-codex-home"
         home.mkdir()
-        self.settings([str(self.target)]).rename(home / "config.toml")
-        for name in ["config.toml", "auth.json", "AGENTS.md"]:
-            (self.target / name).write_text("private-project-contents", encoding="utf-8")
+        neutral = self.root / "neutral"
+        neutral.mkdir()
+        checkout = self.workspace
+        child = checkout / "child"
+        child.mkdir()
+        self.settings([str(child / ".codex")]).rename(home / "config.toml")
+        for folder in (child, checkout, checkout.parent):
+            (folder / ".codex").mkdir(exist_ok=True)
+            for name in ["config.toml", "auth.json", "AGENTS.md"]:
+                (folder / ".codex" / name).write_text("private-project-contents", encoding="utf-8")
         script = """
 import sys
 from pathlib import Path
 from stay_safe.cli import main
 
 workspace = Path(sys.argv[1])
+selected = sys.argv[2:]
+checkout = workspace.parent
+allowed = set()
+if not selected:
+    for folder in ([workspace, checkout] if (checkout / ".git").exists() else [workspace]):
+        allowed.update([folder / ".codex", folder / ".codex/config.toml"])
 def guard(event, args):
     if event in ("open", "os.listdir", "os.scandir") and isinstance(args[0], str):
         path = Path(args[0])
-        if path == workspace or workspace in path.parents:
+        if event == "open" and path in allowed:
+            return
+        if path == checkout or checkout in path.parents or path == checkout.parent / ".codex" or checkout.parent / ".codex" in path.parents:
+            raise RuntimeError("opened project contents")
+        if not path.is_absolute() and not (allowed and event == "open" and path == Path("config.toml")):
             raise RuntimeError("opened project contents")
 sys.addaudithook(guard)
-raise SystemExit(main(["--agent", "codex", "--workspace", str(workspace), "--format", "json"]))
+raise SystemExit(main(["--agent", "codex", "--workspace", str(workspace), "--format", "json", *selected]))
 """
-        run = subprocess.run([sys.executable, "-B", "-c", script, str(self.workspace)],
-                             cwd=ROOT, env={**os.environ, "CODEX_HOME": str(home)},
-                             capture_output=True, text=True, timeout=hang_guard())
-        self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
-        self.assertNotIn("private-", run.stdout)
-        self.assertEqual([r["rule"] for r in other_risks(json.loads(run.stdout))], ["writable_project_settings"])
+        for git in (False, True):
+            if git:
+                (checkout / ".git").mkdir()
+            for selected in ([], ["--config", str(home / "config.toml")]):
+                run = subprocess.run([sys.executable, "-B", "-c", script, str(child), *selected],
+                                     cwd=neutral, env={**os.environ, "PYTHONPATH": str(ROOT), "CODEX_HOME": str(home)},
+                                     capture_output=True, text=True, timeout=hang_guard())
+                self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
+                self.assertNotIn("private-", run.stdout)
+                report = json.loads(run.stdout)
+                self.assertEqual([r["rule"] for r in other_risks(report)], ["writable_project_settings"])
+                self.assertEqual(any(g.startswith(".codex/config.toml:") for g in report["inspection_gaps"]), not selected)
+                self.assertEqual(any(g.startswith("../.codex/config.toml:") for g in report["inspection_gaps"]), git and not selected)
