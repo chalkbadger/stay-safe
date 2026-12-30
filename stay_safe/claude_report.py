@@ -609,8 +609,12 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         if message == AUTO_MODE_GAP:
             sources = (discovered_files if discovered else None) or (source,)
             workflow = subagent_workflow_advice(sources, by_id, usage_asks)
-            if discovered and source_scopes.get(source) == "project" and user_mode and not managed_mode:
+            if (discovered and source_scopes.get(source) == "project" and not managed_mode
+                    and user_mode and user_mode["observations"] in (["plan"], ["default"])):
                 gaps[index] += " " + PROJECT_AUTO_EDIT + workflow
+                if sandbox_on_source:
+                    gaps[index] += (" Check `sandbox.autoAllowBashIfSandboxed` before relying on a prompt "
+                                    "for sandboxed Bash commands.")
                 continue
             gaps[index] += workflow
             gaps[index] += sandbox_mode_change(source, by_id, gaps, discovered_files, project_unread,
