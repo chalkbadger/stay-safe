@@ -58,3 +58,12 @@ class WriteScope(ScopeCase):
                        self.discovered(ON), self.discovered(project=ON), self.discovered(managed=ON)):
             self.check_scope(report, SCRIPTS, "later run outside", "denyWrite", "isolate untrusted code")
         self.absent(self.selected({"sandbox": {"enabled": False}}), SCRIPTS)
+
+    # Why: #1756
+    def test_scoped_write_uses_edit_for_file_tools_even_with_retries_off(self):
+        for rule in ("Write(./private-marker/**)", "Write(private-marker)", "Write(C:/private-marker)"):
+            data = {**STRICT, "permissions": {"deny": [rule]}}
+            for report in (self.selected(data), self.discovered(managed=data)):
+                self.check_scope(report, "Use `Edit(path)`", "Write(path)")
+        for rule in ("Write", "Write(*)", "Edit(./private-marker/**)"):
+            self.absent(self.selected({"permissions": {"deny": [rule]}}), "Use `Edit(path)`")
