@@ -75,7 +75,7 @@ class ClaudeSavedCredentials(ConfigCase):
                 if fmt == "plain":
                     terminal = io.StringIO()
                     with patch.object(terminal, "isatty", return_value=True), redirect_stdout(terminal), redirect_stderr(io.StringIO()):
-                        self.assertEqual(main(args), 0)
+                        self.assertEqual(main(["--full", *args]), 0)
                     output = terminal.getvalue()
                 else:
                     options = ("--save",) if fmt == "save" else ("--format", fmt)
@@ -159,7 +159,7 @@ class ClaudeSavedCredentials(ConfigCase):
                 else:
                     terminal, problems = io.StringIO(), io.StringIO()
                     with patch.object(terminal, "isatty", return_value=True), redirect_stdout(terminal), redirect_stderr(problems):
-                        self.assertEqual(main(args), 0)
+                        self.assertEqual(main(["--full", *args]), 0)
                     output, errors = terminal.getvalue(), problems.getvalue()
                 self.assertIn("may contain a credential", output)
                 self.assertNotIn(VALUE, output + errors)

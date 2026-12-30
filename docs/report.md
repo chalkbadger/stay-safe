@@ -1,6 +1,13 @@
 # Reading the report
 
-The default terminal view uses plain text.
+The default view lists up to three things your settings could allow and counts
+the remaining actions in the heading. One finding can explain several actions.
+The report counts other findings separately and flags approvals whose risk it
+cannot assess. Check **Not checked** for gaps. An uncertain startup mode or
+unread file can prevent the scan from determining what runs without asking.
+
+Use `--full` for the detailed report described below, in plain text in a
+terminal or Markdown when redirected.
 Use `--format markdown` for Markdown or `--save` for a formatted HTML page.
 See the [Codex report](example-report.md) or the [Claude Code report](example-claude-report.md)
 generated from [synthetic settings](../tests/runs_without_a_coding_agent/settings.json).

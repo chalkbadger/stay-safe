@@ -2,6 +2,16 @@
 
 Start in the project where you use your agent. The [README](../README.md#run-it-yourself) gives the Python command and a [prompt for either agent](../README.md#ask-codex-or-claude-code).
 
+In this checkout, `python3 -m stay_safe` prints a short report. Add `--full`
+to the same command for the details. With the updated package, use
+`stay-safe --full`. Earlier pinned releases already print the detailed report.
+
+Before applying a suggested edit, read the full report for prerequisites and
+trade-offs. Back up each file privately outside the repository once. Merge
+the JSON by hand. Keep the first backup through later edits. To undo, restore
+each changed file from its own original copy. Repeat the scan from the same
+folder with the original paths in place of the placeholders.
+
 ## Use Stay Safe in Claude Code
 
 The [opt-in Claude Code plugin](../plugins/stay-safe/README.md) shows a short
@@ -604,12 +614,12 @@ and sandbox guidance.
 
 ## Exit status
 
-Use `--fail-on-findings` to exit `3` when any report has a finding. This takes precedence over `2`. Claude Code start-up flags listed separately in Markdown do not trigger exit status `3` in any output format. The same gap counts still appear on stderr when checks are incomplete.
+Use `--fail-on-findings` to exit `3` when any report has a finding. This takes precedence over `2`. Claude Code start-up flags listed separately in Markdown do not trigger exit status `3` in any output format. The short report counts gaps under **Not checked**. Detailed formats also summarize incomplete checks on stderr.
 
 Without the option or when there are no findings, the usual statuses apply.
 
 - `0`: the report was printed and every setting stay-safe supports in the files it read was inspected. It is not a safety score: the report can still list findings.
-- `2`: the report was printed and names things in your setup that were not checked. The last line on stderr says how many, and where to read them. In Markdown that is the Codex report's Not checked or Problems in your config file heading and the Claude Code report's Claude Code not checked heading. In JSON it is `inspection_gaps`, and in SARIF `toolExecutionNotifications`. In every format the line counts config problems and things not checked separately, for example "1 config problem and 1 thing not checked." When one run prints both reports, the count covers both.
+- `2`: the scan was incomplete. In detailed formats the last line on stderr says how many, and where to read them. In Markdown that is the Codex report's Not checked or Problems in your config file heading and the Claude Code report's Claude Code not checked heading. In JSON it is `inspection_gaps`, and in SARIF `toolExecutionNotifications`. In each detailed format the line counts config problems and things not checked separately, for example "1 config problem and 1 thing not checked." When one run prints both reports, the count covers both.
 - `1`: no report was printed, for example because the arguments were invalid, Python is too old, or `--check-env` ran outside an interactive terminal. Read the error on stderr, not the output.
 
 See [the inspection-limits contract](../contracts/claims.md#understand_inspection_limits-i-can-tell-what-the-report-establishes-and-what-needs-further-checking)

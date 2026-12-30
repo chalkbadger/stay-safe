@@ -22,7 +22,7 @@ class FeedbackTests(unittest.TestCase):
                     link = f"[{LABEL}]({URL})" if fmt == "markdown" else f'<a href="{URL}">{LABEL}</a>'
                     self.assertIn(link, output)
             for args in ([], ["--format", "json"]):
-                result = subprocess.run([sys.executable, "-B", "-m", "stay_safe", "--config", str(path), *args],
+                result = subprocess.run([sys.executable, "-B", "-m", "stay_safe", "--config", str(path), *(args or ["--full"])],
                                         cwd=ROOT, capture_output=True, text=True, timeout=hang_guard(20))
                 self.assertEqual(result.returncode, 0 if path == sample else 2)
                 self.assertNotIn(URL, result.stderr)

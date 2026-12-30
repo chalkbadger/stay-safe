@@ -74,7 +74,9 @@ class AgentPromptRuntimeTests(unittest.TestCase):
                                                 text=True, timeout=hang_guard(20))
                         observed = subprocess.run([shutil.which("python3", path=env["PATH"]), *command], cwd=cwd,
                                                   env=kept, capture_output=True, text=True, timeout=hang_guard(20))
-                        seen.update(direct=direct, observed=observed)
+                        full = subprocess.run([sys.executable, *command, "--full"], cwd=cwd, env=kept,
+                                              capture_output=True, text=True, timeout=hang_guard(20))
+                        seen.update(direct=direct, observed=observed, full=full)
                         final = observed.stdout + f"\n## Agent's own report\n\nScanner exit status: {observed.returncode}.\n"
                         events = codex_events(final) if agent == "codex" else claude_events(final)
                         stderr = ("2026-12-08T15:23:10.123456Z  INFO codex_core::session: "
@@ -91,7 +93,10 @@ class AgentPromptRuntimeTests(unittest.TestCase):
                     self.assertEqual(result["scanner_exits"], [seen["direct"].returncode])
                     self.assertEqual(seen["direct"].returncode, status)
                     self.assertEqual(seen["observed"].stdout, seen["direct"].stdout)
-                    findings = seen["direct"].stdout.split(start, 1)[1].split(end, 1)[0]
+                    self.assertIn(f"--agent {agent} --full", seen["direct"].stdout)
+                    self.assertIn("you set a hook before a tool call" if agent == "claude" else "you turned off approval prompts", seen["direct"].stdout)
+                    self.assertEqual(seen["full"].returncode, status)
+                    findings = seen["full"].stdout.split(start, 1)[1].split(end, 1)[0]
                     for word in words:
                         self.assertIn(word, findings)
 

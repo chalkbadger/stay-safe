@@ -30,7 +30,7 @@ class CodexPlanModeTests(ConfigCase):
         html = (self.root / REPORT).read_text(encoding="utf-8")
         html_setup = html.split('<h2 id="your-setup">Your setup</h2>', 1)[1].split("<h2", 1)[0]
         yield "HTML", unescape(re.sub(r"<[^>]+>", "", html_setup))
-        _, plain, _ = self.scan(args, terminal=True)
+        _, plain, _ = self.scan(args, "--full", terminal=True)
         yield "terminal text", plain.split("\nYour setup\n", 1)[1].split("\nSources\n", 1)[0]
         _, rendered, _ = self.scan(args, "--format", "json")
         yield "JSON", json.loads(rendered)["catalog"]
@@ -93,7 +93,7 @@ class CodexPlanModeTests(ConfigCase):
         with patch.dict(os.environ, {"HOME": str(home), "USERPROFILE": str(home), "CODEX_HOME": ""}), \
                 patch("stay_safe.save.ROOT", self.root):
             _, markdown, _ = self.scan(args, "--save")
-            _, terminal, _ = self.scan(args, terminal=True)
+            _, terminal, _ = self.scan(args, "--full", terminal=True)
             _, rendered, _ = self.scan(args, "--format", "json")
         html = (self.root / REPORT).read_text(encoding="utf-8")
         rows = {

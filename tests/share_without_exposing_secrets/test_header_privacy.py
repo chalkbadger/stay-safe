@@ -26,7 +26,7 @@ class HeaderPrivacyTests(ConfigCase):
                     self.assertNotIn("seed", (output + run.stderr).lower())
         terminal, errors = io.StringIO(), io.StringIO()
         with patch.object(terminal, "isatty", return_value=True), redirect_stdout(terminal), redirect_stderr(errors):
-            self.assertEqual(main(args), 2)
+            self.assertEqual(main(["--full", *args]), 2)
         self.assertIn("Sharing this file would also share", terminal.getvalue())
         self.assertIn("entry 2", terminal.getvalue())
         self.assertNotIn("seed", (terminal.getvalue() + errors.getvalue()).lower())

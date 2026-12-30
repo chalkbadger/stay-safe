@@ -30,6 +30,10 @@ def launch(command, **options):
                    timeout=0.1, capture_output=True)
     if response == "failed":
         return subprocess.CompletedProcess(command, 1, b"fixture-raw-arg", b"fixture-secret")
+    if response == "older":
+        return subprocess.CompletedProcess(command, 0, b"Stay Safe. Local scan incomplete.\\n", b"")
+    if response == "oversize":
+        return subprocess.CompletedProcess(command, 0, b"Stay Safe. " + b"x" * 2048, b"")
     if response == "unusable":
         return subprocess.CompletedProcess(command, 0, b"", b"")
     if response == "unsupported":

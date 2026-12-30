@@ -944,6 +944,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             if (not project_request or not release or release < claude.PROJECT_BYPASS_END) and not bypass_turned_off(
                     by_id, source_scopes if discovered else (source,)):
                 bypass_requests.add(None if discovered else source)
+                risk["_bypass_enabled"] = True
             if project_request:
                 project_bypass = True
                 if not release:
@@ -1249,7 +1250,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     unread = unread_settings({key: files.get(key, key) for key in settings_results}, gaps, sources_read)
     if PROJECT_FOLDER_GAP in gaps:
         unread.append(".claude/settings.json")
-    prompted = promote(risks, permission_readers, source_scopes, resolution, discovered, hosted or cloud, eligible,
+    prompted, edit_tools = promote(risks, permission_readers, source_scopes, resolution, discovered, hosted or cloud, eligible,
                        unread, settings_that_may_not_load, bypass_requests)
     links = cited_links(citations, revision, gaps, catalog,
                         additional=(INHERITED_CREDENTIALS_INCIDENT,) if settings_read else ())
@@ -1297,6 +1298,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     shared_project_approval = sum(from_mcp_file(risk["entry"]) and MCP_AFTER_TRUST in risk["explanation"]
                                   for risk in risks) > 1
     for risk in risks:
+        if risk.get("_mode") == "auto" and risk.get("_permission_change"):
+            risk["_short_asks"] = risk["_permission_change"][2]
         risk.pop("_permission_change", None)
         if missing := risk.pop("_home_denies", None):
             paste = changes.get("paste", {})
@@ -1330,6 +1333,16 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             "sources": inputs.entries,
             "_discovered": discovered,
             "_selection_count": 0 if discovered else len(paths),
+            "_edit_tools": edit_tools,
+            "_implicit_auto": discovered_auto and not auto_surface and (not release or release >= claude.AUTO_DEFAULT),
+            "_uncertain_mode": bool((discovered_auto and (auto_surface or release and release < claude.AUTO_DEFAULT))
+                                    or (not discovered and mode_omissions)
+                                    or (startup and not discovered_auto and (not release or release >= claude.AUTO_ELIGIBLE))
+                                    or (mode_omissions and any(gap in LOCAL_GAPS for gap in gaps))),
+            "_ask_targets": [source for source, settings in proposal.files.items()
+                             if not proposal.locked and isinstance(settings.get("permissions", {}), dict)
+                             and isinstance(settings.get("permissions", {}).get("ask", []), list)
+                             and all(isinstance(rule, str) for rule in settings.get("permissions", {}).get("ask", []))],
             "_custom_home": bool(os.environ.get("CLAUDE_CONFIG_DIR")),
             "_managed_bypass_path": managed_bypass_path,
             "_scoped_bypass": scoped_bypass,

@@ -33,7 +33,7 @@ class WorkspaceRootsTests(ConfigCase):
         for fmt in ("markdown", "terminal", "json", "sarif"):
             out, err = io.StringIO(), io.StringIO()
             with redirect_stdout(out), redirect_stderr(err), patch.object(out, "isatty", return_value=fmt == "terminal"):
-                status = main(["--agent", "codex", *args, *([] if fmt == "terminal" else ["--format", fmt])])
+                status = main(["--agent", "codex", *args, *(["--full"] if fmt == "terminal" else ["--format", fmt])])
             self.assertEqual(status, 2)
             text = out.getvalue()
             self.assertNotIn("private-", text + err.getvalue())

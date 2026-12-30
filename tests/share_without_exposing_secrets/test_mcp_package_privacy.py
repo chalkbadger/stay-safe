@@ -124,7 +124,7 @@ class McpPackagePrivacyTests(McpPackageCase):
         os.chdir(folder)
         with patch.dict(os.environ, {"HOME": str(home)}, clear=True), redirect_stdout(terminal), \
              redirect_stderr(errors), patch.object(terminal, "isatty", return_value=True):
-            self.assertEqual(main(["--agent", "claude"]), 0, errors.getvalue())
+            self.assertEqual(main(["--full", "--agent", "claude"]), 0, errors.getvalue())
 
         outputs = {"terminal": terminal.getvalue() + errors.getvalue()}
         for output in ("markdown", "json", "sarif"):

@@ -48,7 +48,7 @@ class ParentSettingsTests(ConfigCase):
         self.source = copy_checkout(self.root / "scanner")
 
     def scan(self, folder, *args, unchecked=""):
-        return subprocess.run([sys.executable, "-B", "-c", SCAN, "--agent", "claude", *args],
+        return subprocess.run([sys.executable, "-B", "-c", SCAN, "--agent", "claude", *(args or ("--full",))],
                               cwd=folder, env={"HOME": str(self.home), "USERPROFILE": str(self.home),
                                                "PYTHONPATH": fixture_pythonpath(self.source),
                                                "UNCHECKED_SETTINGS": str(unchecked.resolve()) if unchecked else ""},
