@@ -1726,6 +1726,7 @@ Tests: [tests/see_what_claude_code_does_without_asking/](../tests/see_what_claud
 ### Claude Code approvals that work together
 Tests: [test_sharing_steps.py](../tests/see_what_claude_code_does_without_asking/test_sharing_steps.py), [test_interpreter_sharing.py](../tests/see_what_claude_code_does_without_asking/test_interpreter_sharing.py)
 
+- With WebFetch and a dropped interpreter approval, I see that a script could still push outside Auto even before I add publish prompts. <!-- test_interpreter_sharing.py::test_restored_script_reminder_is_independent_of_publish_prompts -->
 - When Auto drops my interpreter approval, the sharing path leaves out its script step. <!-- test_interpreter_sharing.py::test_auto_sharing_path_excludes_the_dropped_script_step -->
 - Outside auto mode I see how a wildcard interpreter approval alone could let a hijacked agent share through my account. <!-- test_interpreter_sharing.py::test_wildcard_interpreters_open_sharing_outside_auto -->
 - In the combined report I can find the interpreter rule to narrow. <!-- test_interpreter_sharing.py::test_combined_reports_locate_the_interpreter_and_explain_narrowing -->
