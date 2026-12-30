@@ -415,6 +415,8 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
     elif rule == "commands_without_prompts":
         change = (f"*Change it:* `permissions.defaultMode` in {path}, or ask Claude Code: \"Edit {path} to set "
                   f"`permissions.defaultMode` to `default`; show only what you change.\"")
+        if "advice" in risk:
+            change = None
         if source_scope is None:
             what = ("Check which settings file this snapshot represents and which Claude Code version you use. "
                     "If this file can select bypass mode, set `permissions.defaultMode` to `default` here "

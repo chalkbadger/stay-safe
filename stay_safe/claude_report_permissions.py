@@ -928,6 +928,8 @@ def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, proje
                     notes.append(READ_CHECKS["version"])
             notes.append(READ_CHECKS.get(state, ""))
             condition = AUTO_CONDITION if discovered_auto and release else READ_MODES[mode]
+            if project_auto and user_mode and not release:
+                condition = f"When the built-in default applies, eligible sessions start in auto mode, where {AUTO_BASH_APPROVAL}."
             risk = read_risk(entry["id"], state, condition, " ".join(filter(None, notes)),
                              sandbox_dependencies, project_auto)
             if discovered_files and (advice := managed_read_advice(state, sources, entries, gaps, discovered_files,
