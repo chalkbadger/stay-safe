@@ -1199,14 +1199,10 @@ Tests: [test_workspace_trust.py](../tests/understand_inspection_limits/test_work
 - With a missing account file or invalid project mark, the project allow finding says in Markdown and JSON that the mark is unknown and explains when Claude Code skips the rule. <!-- test_workspace_trust.py::test_missing_or_invalid_trust_stays_unknown_in_the_project_allow_finding -->
 - When I flip the project mark, user allow and sandbox write findings, project hook, environment and credential helper findings, and the selected snapshot stay the same. <!-- test_workspace_trust.py::test_changing_the_mark_does_not_change_other_findings_or_selected_snapshots -->
 
-### Claude Code settings with an invalid cleanup period
-Tests: [test_claude_cleanup_period.py](../tests/understand_inspection_limits/test_claude_cleanup_period.py)
+### Claude Code settings with a malformed permission rule
+Tests: [test_claude_malformed_rule.py](../tests/understand_inspection_limits/test_claude_malformed_rule.py)
 
-- With non-numeric `cleanupPeriodDays`, Markdown and JSON name the file and setting that could prevent hooks and permission rules from loading and keep the hook finding with a note that Claude Code may not load its file. <!-- test_claude_cleanup_period.py::test_cleanup_period_qualifies_the_hook_in_its_own_file -->
-- When my HTTP hook's file has a non-numeric cleanup period, its network finding carries the file-loading note in Markdown and JSON. <!-- test_claude_cleanup_period.py::test_cleanup_period_qualifies_the_http_hook_in_its_own_file -->
-- The finding about the default sandbox state stays unqualified when the same file has an invalid cleanup period. <!-- test_claude_cleanup_period.py::test_cleanup_period_leaves_default_based_findings_unqualified -->
-- With a numeric cleanup period, both reports leave the hook finding unqualified, including when a different file has an invalid cleanup period. <!-- test_claude_cleanup_period.py::test_cleanup_period_qualifies_the_hook_in_its_own_file -->
-- When a malformed permission rule is the problem in my file, both reports keep the hook finding free of the file-loading note and show the gap about the rule. <!-- test_claude_cleanup_period.py::test_malformed_permission_entry_leaves_the_hook_unqualified -->
+- When a malformed permission rule is the problem in my file, both reports keep the hook finding free of the file-loading note and show the gap about the rule. <!-- test_claude_malformed_rule.py::test_malformed_permission_entry_leaves_the_hook_unqualified -->
 
 ### Claude Code settings with a null sandbox proxy port
 Tests: [test_claude_null_proxy_ports.py](../tests/understand_inspection_limits/test_claude_null_proxy_ports.py), [test_claude_settings_load_dependencies.py](../tests/understand_inspection_limits/test_claude_settings_load_dependencies.py)
@@ -1543,10 +1539,7 @@ Tests: [test_account_links.py](../tests/understand_inspection_limits/test_accoun
 ### Guidance for Codex inspection gaps
 Tests: [test_codex_gap_guidance.py](../tests/understand_inspection_limits/test_codex_gap_guidance.py), [test_mcp_filter_gaps.py](../tests/understand_inspection_limits/test_mcp_filter_gaps.py)
 
-- In Markdown and JSON I see one tool availability gap per MCP server with a malformed filter, with one shared repair in Markdown. <!-- test_mcp_filter_gaps.py::test_each_bad_filter_pair_names_its_server_once_with_one_shared_repair -->
-- When I select two files, Markdown and JSON identify the source file for each server with a malformed tool filter. <!-- test_mcp_filter_gaps.py::test_grouped_filter_gaps_keep_servers_under_their_own_file -->
-- When my server name is private, I see its table number in the Markdown and JSON tool filter gap while its name and malformed value stay hidden. <!-- test_mcp_filter_gaps.py::test_private_server_uses_table_number_and_filter_gap_clears_on_rescan -->
-- When I fix the list and rescan, the server's tool filter gap clears in Markdown and JSON. <!-- test_mcp_filter_gaps.py::test_fixing_the_named_server_clears_the_gap_on_rescan -->
+- With a malformed tool list, I see one gap saying tool availability is unknown and how to fix the list, and it clears on rescan. <!-- test_mcp_filter_gaps.py::test_an_invalid_tool_list_is_one_general_gap_that_clears_on_rescan -->
 - I see a specific action for each inspection gap from the Codex settings reader. <!-- test_codex_gap_guidance.py::test_codex_reader_gaps_get_guidance -->
 - When a system MCP requirement uses a regex matcher, the Markdown report names the server and tells me what to check with my administrator. <!-- test_codex_gap_guidance.py::test_regex_matcher_gap_names_the_server_and_gives_a_next_step -->
 
@@ -3140,16 +3133,9 @@ Tests: [test_claude_program_risks.py](../tests/see_what_my_hooks_can_do/test_cla
 - A command hook in my selected settings file still gives a program finding when the file leaves out the permission mode. <!-- test_claude_program_risks.py::test_a_selected_command_hook_still_has_a_finding_without_a_mode -->
 - The same hook in my user settings gives a finding tied to my user file. <!-- test_claude_program_risks.py::test_the_same_hook_in_user_settings_is_tied_to_the_user_file -->
 - An HTTP hook in my project gives a network finding with its address withheld. <!-- test_claude_program_risks.py::test_an_http_hook_is_a_network_finding_with_its_address_withheld -->
-- With an untested `allowedHttpHookUrls` pattern in my user file or the hook's file, the finding says the match wasn't checked. <!-- test_claude_program_risks.py::test_an_http_hook_names_the_allowlist_it_did_not_check -->
-- With an untested HTTP hook address or allowlist pattern, I still see the network finding and that the match wasn't checked. <!-- test_claude_program_risks.py::test_an_unchecked_http_pattern_or_address_keeps_the_network_finding -->
-- When my HTTP hook address matches a recognized allowlist pattern, I still see the network finding without the unchecked-match wording. <!-- test_claude_program_risks.py::test_a_matching_http_allowlist_keeps_the_network_finding_without_the_unchecked_wording -->
-- When my HTTP hook and its covering patterns have tested forms with no match, or the lists are empty, I see the hook listed as blocked with a gap naming settings that could add patterns. <!-- test_claude_program_risks.py::test_an_unmatched_http_allowlist_blocks_the_hook_with_an_unread_settings_gap -->
-- With matching, blocked and unchecked HTTP hooks in one file, I see the block in Setup and the other hooks as senders in the network finding. <!-- test_claude_program_risks.py::test_mixed_http_hooks_report_the_block_by_position_and_keep_the_other_hooks_in_the_finding -->
-- When my allowlist blocks one of two HTTP hooks in a file, I see the block on its own hook's line in Setup. <!-- test_claude_program_risks.py::test_setup_gives_each_mixed_http_hook_its_own_line -->
-- When my allowlist blocks one of two HTTP hooks in a file or across my settings files, Not checked says it blocks some HTTP hooks, points to Setup for their locations and names settings that could add patterns. <!-- test_claude_program_risks.py::test_the_http_allowlist_gap_names_a_partial_block_across_settings_files -->
-- Markdown Setup shows an empty HTTP allowlist or withholds its patterns. For an empty list blocking `Stop` or `PreToolUse`, it shows the block and location without the hook's effect. <!-- test_claude_program_risks.py::test_http_hook_setup_shows_allowlist_state_and_omits_the_blocked_hooks_effect -->
-- When one of my user and project files has an empty list and the other has a pattern, I still see the HTTP hook's network finding. <!-- test_claude_program_risks.py::test_a_non_empty_http_allowlist_in_either_file_keeps_the_network_finding -->
-- When my project has an empty list and my user settings supply an invalid list, I still see the HTTP hook's network finding and that the match wasn't checked. <!-- test_claude_program_risks.py::test_an_invalid_http_allowlist_beside_an_empty_list_keeps_the_network_finding -->
+- With an `allowedHttpHookUrls` pattern in my user file or the hook's file, the finding says the match wasn't checked. <!-- test_claude_program_risks.py::test_an_http_hook_names_the_allowlist_it_did_not_check -->
+- With any `allowedHttpHookUrls` value, including an empty or invalid list, I still see the HTTP hook's network finding and that the match wasn't checked. <!-- test_claude_program_risks.py::test_any_http_allowlist_keeps_the_network_finding_and_says_it_was_not_checked -->
+- Setup shows an empty HTTP allowlist or withholds its patterns, and says the match wasn't checked. <!-- test_claude_program_risks.py::test_http_hook_setup_shows_the_allowlist_was_not_checked -->
 - When I select two settings files separately with `--config`, I still see the network finding for a hook in one file when the empty list is in the other. <!-- test_claude_program_risks.py::test_an_empty_http_allowlist_does_not_block_hooks_in_another_selected_file -->
 - A hook finding tells me which hook to remove and in which file. <!-- test_claude_advice.py::test_program_settings_say_how_to_remove_them_and_where_to_look -->
 - For an exec-form hook, the Check tells me to look at its `args` too. <!-- test_claude_program_risks.py::test_an_exec_form_hook_points_to_its_args -->
@@ -3255,17 +3241,6 @@ Tests: [test_hooks.py](../tests/see_what_my_hooks_can_do/test_hooks.py), [test_c
 - An `onFailure` other than `"continue"` or `"block"` is listed under Not checked. <!-- test_codex_hook_failure.py::test_an_unknown_onfailure_value_is_not_checked -->
 - Hooks that can't stop a call, such as background hooks, get no failure text. <!-- test_codex_hook_failure.py::test_hooks_that_cannot_stop_a_call_get_no_failure_text -->
 - Only findings with a synchronous `PreToolUse` command hook tell me to check `sandbox_mode` for commands Codex types into an open terminal, once in What to do and once in the JSON explanation. <!-- test_codex_hook_failure.py::test_only_findings_with_synchronous_pretooluse_commands_explain_terminal_scope -->
-
-### Codex hooks that request workspace roots
-Tests: [test_codex_workspace_roots.py](../tests/see_what_my_hooks_can_do/test_codex_workspace_roots.py)
-
-- In Markdown, terminal text, JSON and SARIF, I can locate a command or MCP tool hook requesting workspace roots on `PreToolUse`, `PostToolUse`, `Stop` or `SubagentStop` and see how to turn the request off. <!-- test_codex_workspace_roots.py::test_requests_identify_the_event_handler_and_opt_out -->
-- For an MCP tool request I see that its argument template selects what the tool gets. <!-- test_codex_workspace_roots.py::test_requests_identify_the_event_handler_and_opt_out -->
-- For two MCP requests in one group I see both hook numbers with one explanation and opt-out. <!-- test_codex_workspace_roots.py::test_two_mcp_requests_share_the_explanation_and_opt_out -->
-- I see no request with a false or missing flag or with true on `SessionStart`. <!-- test_codex_workspace_roots.py::test_unrequested_or_unsupported_roots_stay_out -->
-- When `includeWorkspaceRoots` is malformed, I see the field under Not checked alongside the existing hook report. <!-- test_codex_workspace_roots.py::test_bad_flags_leave_the_program_and_failure_policy_visible -->
-- I see separate requests from my home and system `hooks.json` files. <!-- test_codex_workspace_roots.py::test_home_and_system_files_keep_separate_requests -->
-- When I select my project's hook file with its workspace, I see the request alongside the checkout warning. <!-- test_codex_workspace_roots.py::test_selected_project_request_keeps_the_checkout_warning -->
 
 ### Claude Code hooks whose output can tell Claude what to install or run
 Tests: [test_hook_output.py](../tests/see_what_my_hooks_can_do/test_hook_output.py)
@@ -3414,8 +3389,6 @@ Tests: [test_claude_program_risks.py](../tests/see_what_my_hooks_can_do/test_cla
 - `true` in one `--config` file doesn't turn off a hook in another. <!-- test_claude_program_risks.py::test_explicit_files_keep_their_own_disable_flag -->
 - An MCP tool hook is a gap only while it can run. <!-- test_claude_program_risks.py::test_an_mcp_tool_hook_is_a_gap_only_while_it_can_run -->
 - Beside a working hook, the MCP gap tells me which hook Claude Code skipped. <!-- test_claude_program_risks.py::test_an_mcp_hook_gap_distinguishes_skipped_uncertain_and_working_handlers -->
-- When discovery finds mixed HTTP hooks turned off, I see both hook lines under one disabled summary. <!-- test_claude_program_risks.py::test_setup_gives_each_mixed_http_hook_its_own_line -->
-- In a selected file with mixed HTTP hooks turned off, I see each hook on its own line with its details and one disabled summary. <!-- test_claude_program_risks.py::test_selected_disabled_mixed_http_hooks_keep_both_list_items -->
 
 ### Hook types each Claude Code event supports
 Tests: [test_claude_hook_pairs.py](../tests/see_what_my_hooks_can_do/test_claude_hook_pairs.py)
@@ -3590,9 +3563,7 @@ Tests: [test_plugin_hooks.py](../tests/see_what_plugins_and_mcp_servers_add/test
 - An invalid or too large hooks file, or one without `hooks`, gives one gap. <!-- test_plugin_hooks.py::test_each_unusable_hooks_file_gives_one_gap -->
 - An invalid hook event gives the same gap as in my settings. <!-- test_plugin_hooks.py::test_an_invalid_event_gives_the_same_gap_as_in_settings -->
 - The Markdown gap for an invalid hook event names the plugin's hooks file. <!-- test_plugin_hooks.py::test_a_plugin_hooks_gap_names_the_plugin_in_markdown -->
-- My plugin's HTTP hook finding handles a matching or untested `allowedHttpHookUrls` pattern like a hook in my user settings. <!-- test_plugin_hooks.py::test_the_http_address_limit_applies_to_plugin_hooks -->
-- When my user file sets an empty `allowedHttpHookUrls`, I see the plugin's HTTP hook listed as blocked with a gap naming settings that could add patterns. <!-- test_plugin_hooks.py::test_an_empty_http_allowlist_blocks_a_plugin_hook_with_an_unread_settings_gap -->
-- When my allowlist blocks a settings hook and a plugin hook still sends, Not checked says the allowlist blocks some HTTP hooks and points to Setup. <!-- test_plugin_hooks.py::test_a_sending_plugin_hook_keeps_a_settings_block_partial -->
+- My plugin's HTTP hook finding says the match against `allowedHttpHookUrls` wasn't checked, like a hook in my user settings. <!-- test_plugin_hooks.py::test_the_http_address_limit_applies_to_plugin_hooks -->
 - A manifest declaring extra hooks, or a hooks file with `modules`, gives one gap. <!-- test_plugin_hooks.py::test_manifest_hooks_and_modules_each_give_one_gap -->
 - A symlinked hooks file or folder gives one gap, and its target's hooks give no findings. <!-- test_plugin_hooks.py::test_a_symlinked_hooks_file_or_folder_is_not_read -->
 - A symlinked manifest file or folder gives one gap, and the hooks its target declares aren't reported. <!-- test_plugin_hooks.py::test_a_symlinked_manifest_file_or_folder_is_not_read -->
@@ -4037,15 +4008,7 @@ Tests: [test_named_app_validation.py](../tests/see_when_codex_skips_my_settings/
 - When I fix an invalid App tool setting, the sibling App's findings return. <!-- test_named_app_validation.py::test_app_tool_load_errors_name_the_field_in_both_formats -->
 - I see `apps._default` named in its approval mode error. <!-- test_named_app_validation.py::test_correcting_the_default_mode_restores_the_named_app_warning -->
 - With an invalid `apps._default.destructive_enabled`, I see "destructive tools unknown" for Apps my file omits. <!-- test_app_template_settings.py::test_invalid_template_leaves_apps_not_named_unknown_and_keeps_its_gap -->
-- For an invalid App or template reviewer, I get exit 2 and see the field in Markdown and JSON without its value or the file's findings. <!-- test_app_reviewers.py::test_invalid_app_reviewers_name_the_field_and_withhold_the_value_in_both_formats -->
-- In JSON I still see why a disabled App is off alongside its reviewer error. <!-- test_app_reviewers.py::test_invalid_app_reviewers_name_the_field_and_withhold_the_value_in_both_formats -->
 - I see the same configured observations whether I set an accepted App or template reviewer or leave it unset. <!-- test_app_reviewers.py::test_accepted_app_reviewers_keep_the_same_configured_observations_as_omission -->
-
-### Codex sandbox exclusions that stop Codex loading the file
-Tests: [test_sandbox_exclusions.py](../tests/see_when_codex_skips_my_settings/test_sandbox_exclusions.py)
-
-- For a string workspace-write exclusion in `workspace-write` or `read-only` mode, I get exit 2 and see the rejected field without its value in Markdown and JSON. <!-- test_sandbox_exclusions.py::test_correcting_a_rejected_exclusion_restores_the_network_finding -->
-- In `workspace-write` mode, setting the exclusion to `true` or `false` restores my network warning. <!-- test_sandbox_exclusions.py::test_correcting_a_rejected_exclusion_restores_the_network_finding -->
 
 ### Other Codex Apps when one App setting is invalid
 Tests: [test_named_app_validation.py](../tests/see_when_codex_skips_my_settings/test_named_app_validation.py)
@@ -4098,7 +4061,6 @@ Tests: [test_server_settings.py](../tests/see_when_codex_skips_my_settings/test_
 - I see which HTTP header helper setting to remove from a stdio server. <!-- test_status.py::test_stdio_header_helper_names_the_rejected_setting -->
 - I see which stdio server Codex rejects for static `http_headers`. <!-- test_status.py::test_static_http_headers_require_an_http_server -->
 - I see which HTTP authentication setting Codex rejects on a stdio server. <!-- test_status.py::test_stdio_rejects_http_authentication_settings_by_presence -->
-- For `args`, `env`, `env_vars` or `cwd` on an HTTP server, I see one config problem naming the field and its fix under Problems in your config file. <!-- test_status.py::test_http_rejects_stdio_settings_by_presence -->
 - I see that a literal `bearer_token` stops loading on stdio or HTTP servers. <!-- test_status.py::test_literal_mcp_bearer_token_is_rejected_on_both_transports -->
 
 ### Codex model-provider settings that stop Codex loading the file

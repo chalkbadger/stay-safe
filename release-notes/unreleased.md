@@ -1,5 +1,7 @@
 # Unreleased
 
+- Reports no longer interpret eleven rarely used settings. HTTP hook findings now always say that the match against `allowedHttpHookUrls` wasn't checked. Codex reports no longer flag non-boolean `exclude_slash_tmp` or `exclude_tmpdir_env_var`, an invalid App `approvals_reviewer`, `args`, `env`, `env_vars` or `cwd` on an HTTP MCP server, an unknown `onFailure` on a background hook, or `includeWorkspaceRoots`, and no longer name the MCP server with a malformed tool list. Claude Code reports no longer warn about a non-numeric `cleanupPeriodDays`. A scan whose only gap was one of these can now exit 0.
+
 - When a shared Claude Code project sets `manual` over user bypass, the report now shows normal terminal permission checks after pre-tool hook failures and explains where bypass can still apply.
 
 - Claude Code backup commands now save a private copy outside your project and tell you which settings file undo restores.

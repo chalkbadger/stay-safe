@@ -104,7 +104,7 @@ class PreToolGuard(PluginHookCase):
     def test_no_guard_advice_without_a_pretool_decision(self):
         for data in (settings(None, event="Stop"), settings("Bash", event="PermissionRequest"),
                      settings("Bash", disableAllHooks=True), settings("Bash", {**HOOK, "async": True}),
-                     settings("Bash", {**HOOK, "timeout": -1}), settings("Bash", HTTP_HOOK, allowedHttpHookUrls=[])):
+                     settings("Bash", {**HOOK, "timeout": -1})):
             with self.subTest(data=data):
                 self.check_reports(self.selected(data), False, False)
 

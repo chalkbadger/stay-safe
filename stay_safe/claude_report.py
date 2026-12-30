@@ -263,7 +263,6 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     inputs = sources or Inventory()
     entries, gaps, sources_read = [*project_entries, *skill_entries], list(gaps), []
     references = launch_references if launch_references is not None else ScriptReferences(inputs.reader(read_instruction, "Referenced script"))
-    http_inputs = claude.HttpHookInputs()
     project_unread = PROJECT_FOLDER_GAP in gaps
     scopes = list(scopes) + [None] * (len(paths) - len(scopes))
     catalog = read_catalog()
@@ -292,7 +291,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                                    mode_omissions=mode_omissions, mcp_denies=mcp_denies,
                                    project_guard_sources=project_guard_sources, monitor_permissions=monitor_permissions,
                                    cloud_push_notes=cloud_push_notes, memory_sources=memory_sources,
-                                   project_folder=memory_project, http_inputs=http_inputs,
+                                   project_folder=memory_project,
                                    permission_readers=permission_readers, outcome=outcome, blocked_commands=blocked_commands)
         if outcome["status"] == "read":
             sources_read.append(source)
@@ -307,7 +306,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         elif loader and loader != "missing":
             inputs.skipped(".claude/setup.mjs", f"The loader was {loader}.")
         null_proxy_ports = any(gap.startswith(f"{source}: {claude.NULL_PROXY_PORT_GAP}") for gap in missing)
-        if null_proxy_ports or f"{source}: {claude.CLEANUP_PERIOD_GAP}" in missing:
+        if null_proxy_ports:
             settings_that_may_not_load.add(source)
         if source in settings_that_may_not_load:
             for entry in found:
@@ -315,7 +314,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                         or entry["facts"].get("disable_all_hooks") is True):
                     entry["state_note"] = SETTINGS_MAY_NOT_LOAD
     settings_end = len(entries)
-    gaps.extend(resolve(entries, discovered, local=plugin_home is not None, http_inputs=http_inputs,
+    gaps.extend(resolve(entries, discovered, local=plugin_home is not None,
                         settings_that_may_not_load=settings_that_may_not_load))
     turned_on = [entry for entry in entries if entry["facts"].get("plugin_on")]
     coverage = McpCoverage(read_only_catalog)
@@ -334,11 +333,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             if records is not None:
                 gaps.extend(match_installs(turned_on, records, *plugin_home, marketplaces))
                 found, missing, plugin_files = plugin_hooks(turned_on, entries, discovered_files, source_scopes, coverage,
-                                                           http_inputs, settings_that_may_not_load, plugin_skill_roots, inputs)
+                                                           settings_that_may_not_load, plugin_skill_roots, inputs)
                 entries.extend(found)
                 gaps.extend(gap for gap in missing if gap not in gaps)
-    if http_gap := claude.http_hook_allowlist_gap(entries, discovered):
-        gaps.append(http_gap)
     for entry in turned_on:
         if not entry["facts"].get("install_folder"):
             coverage.unread_plugin(entry["facts"]["plugin"])
@@ -1323,8 +1320,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             "_user_settings_location": user_settings_location,
             "_hooks": {entry["id"]: {key: entry["facts"][key] for key in ("handlers", "allowlist", "project", "from_plugin",
                                                                     "from_project", "plugin_advice", "failure_context",
-                                                                    "managed_hook_block",
-                                                                    "http_list_matched")
+                                                                    "managed_hook_block")
                                     if key in entry["facts"]}
                        for entry in entries if entry["kind"] == "hook"},
             "risks": risks, "grouped_changes": changes, "incident_status": INCIDENT_STATUS,

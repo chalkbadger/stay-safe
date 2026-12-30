@@ -525,7 +525,7 @@ def branch_notes(rule, details, cloud):
 
 
 def hook_headline(rule, facts, cloud, *, include_coverage=True, group_missing=False, decision=None, edit_path=None):
-    records = [record for record in facts["handlers"] if not record.get("http_blocked")]
+    records = facts["handlers"]
     running = [record for record in records if runs(record)]
     remaining = [record for record in running if not record.get("missing_script")]
     places = series([f"on {place(record)}" for record in remaining], " and ") if remaining else ""
@@ -797,8 +797,6 @@ def hook_advice(rule, details, path):
                  "trust it.")
         if details["allowlist"]:
             what = HTTP_HOOK_ACTION + ", or check that `allowedHttpHookUrls` lists only addresses you trust."
-        elif details.get("http_list_matched"):
-            what = HTTP_HOOK_ACTION + "."
     else:
         if not any(record["exec"] for record in running):
             target = f"{owner} `command` is what it runs"

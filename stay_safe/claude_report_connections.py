@@ -28,7 +28,6 @@ WORDS = {"default": "`default` (asks before most actions)", "manual": "`manual` 
          "false (default)": "off (Claude Code's default)", "true": "on", "false": "off", "absent": "none found",
          "broad: every command": "every command", "every address": "every address",
          "addresses withheld": "some addresses (left out)",
-         claude.HTTP_LIST_BLOCK: claude.HTTP_LIST_BLOCK.replace("allowedHttpHookUrls", "`allowedHttpHookUrls`"),
          COLON_TEXT: "Claude Code reads its `:*` as text"}
 
 
@@ -388,7 +387,7 @@ def plugin_advice(plugin, label, file):
             "If the plugin still loads, check which settings enable it.")
 
 
-def plugin_hooks(turned_on, entries, files, scopes, coverage, http_inputs, settings_that_may_not_load, skill_roots, inputs):
+def plugin_hooks(turned_on, entries, files, scopes, coverage, settings_that_may_not_load, skill_roots, inputs):
     found, gaps, labels = [], [], {}
     readable = [entry for entry in turned_on if entry["facts"].get("install_folder")]
     flags = [entry for entry in entries if "disable_all_hooks" in entry["facts"]]
@@ -400,8 +399,7 @@ def plugin_hooks(turned_on, entries, files, scopes, coverage, http_inputs, setti
         folder = entry["facts"]["install_folder"]
         skill_roots.append((folder, source, plugin_label(plugin)))
         manifest_read = read_plugin_manifest(folder, inputs.add(f"{source}/.claude-plugin/plugin.json"))
-        hooks, missing = read_plugin_hooks(folder, source, plugin, off, http_inputs=http_inputs,
-                                           manifest_read=manifest_read, outcome=inputs.add(f"{source}/hooks/hooks.json"))
+        hooks, missing = read_plugin_hooks(folder, source, plugin, off, manifest_read=manifest_read, outcome=inputs.add(f"{source}/hooks/hooks.json"))
         advice = plugin_advice(plugin, plugin_label(plugin), files[entry["source"]])
         for hook in hooks:
             hook["facts"]["plugin_advice"] = advice
@@ -430,7 +428,6 @@ def plugin_hooks(turned_on, entries, files, scopes, coverage, http_inputs, setti
             labels[f"{source}-monitors"] = f"monitors/monitors.json {copy}"
         if programs or unlisted:
             labels[f"{source}-bin"] = f"bin/ {copy}"
-    switches = [entry for entry in entries if "disable_all_hooks" in entry["facts"]]
-    gaps.extend(resolve([*switches, *found], True, http_inputs=http_inputs,
-                        settings_that_may_not_load=settings_that_may_not_load))
+    switches = [entry for entry in entries if "disable_all_hooks" in entry["facts"] or entry["name"] == "allowedHttpHookUrls"]
+    gaps.extend(resolve([*switches, *found], True, settings_that_may_not_load=settings_that_may_not_load))
     return found, gaps, labels

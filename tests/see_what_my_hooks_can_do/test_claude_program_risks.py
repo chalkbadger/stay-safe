@@ -25,7 +25,6 @@ HTTP_HOOK = {"hooks": {"PostToolUse": [{"hooks": [{"type": "http", "url": "https
 HTTP_URL = "https://seed-collector.example:41523/hook"
 HTTP_ORIGIN = HTTP_URL.rsplit("/", 1)[0]
 HTTPS_DEFAULT = "https://seed-collector.example"
-HTTP_BLOCK = "blocked by allowedHttpHookUrls in the settings checked"
 MCP_HOOK = {"hooks": {"Stop": [{"hooks": [{"type": "mcp_tool", "server": "seed", "tool": "seed-tool"}]}]}}
 MCP = "MCP tool hook; server and tool withheld"
 MCP_GAP = ("settings-2: hooks contains MCP tool hooks, which call a tool on an MCP server without asking you; that "
@@ -396,241 +395,26 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
                                      "--format", "json").stdout)
         self.assertNotIn(ALLOWED, report["risks"][0]["explanation"])
 
-    # Why: #1239
-    def test_a_matching_http_allowlist_keeps_the_network_finding_without_the_unchecked_wording(self):
-        for index, (pattern, address) in enumerate((
-                (HTTP_URL, HTTP_URL), (HTTP_ORIGIN + "/*", HTTP_URL),
-                (HTTP_ORIGIN + "/h*", HTTP_URL + "/again"), (HTTP_ORIGIN, HTTP_URL),
-                ("http://localhost:*", "http://localhost:41523/hook"),
-                ("http://localhost:*", "http://localhost/hook"),
-                (HTTPS_DEFAULT + "/hook", HTTPS_DEFAULT + "/hook"),
-                (HTTPS_DEFAULT + "/*", HTTPS_DEFAULT + "/hook"),
-                (HTTPS_DEFAULT + ":443/hook", HTTPS_DEFAULT + "/hook"),
-                (HTTPS_DEFAULT + "/hook", HTTPS_DEFAULT + ":443/hook"),
-                (HTTPS_DEFAULT + ":443/hook", HTTPS_DEFAULT + ":443/hook"),
-                ("http://localhost:80/hook", "http://localhost/hook"),
-                ("http://localhost/hook", "http://localhost:80/hook"),
-                (HTTP_ORIGIN + "/", HTTP_ORIGIN + "/"),
-                (HTTPS_DEFAULT + "/", HTTPS_DEFAULT + "/"),
-                (HTTP_URL.replace("seed-collector", "SEED-COLLECTOR"), HTTP_URL),
-                (HTTP_URL, HTTP_URL.replace("seed-collector", "SEED-COLLECTOR")),
-                (HTTP_URL.replace(".example", ".example."), HTTP_URL),
-                (HTTP_URL, HTTP_URL.replace(".example", ".example.")),
-                (HTTP_URL + "?sample=1", HTTP_URL + "?sample=1"),
-                (HTTP_ORIGIN + "/*", HTTP_URL + "?sample=1"),
-                (HTTP_URL.replace("collector", "collect*r"), HTTP_URL),
-                (HTTP_URL.replace("https:", "http:"), HTTP_URL.replace("https:", "http:")))):
-            with self.subTest(pattern=pattern, address=address):
-                hook = {"hooks": {"PostToolUse": [{"hooks": [{"type": "http", "url": address}]}]}}
-                home, folder = self.case(f"match-{index}", {"allowedHttpHookUrls": [pattern]}, hook)
-                run, report = self.run_json(home, folder)
-                self.assertEqual(self.result(run, report),
-                                 (0, "", "Claude Code", [("settings-2:hooks.http", "network_access")], []))
-                risk, = report["risks"]
-                self.assertNotIn("allowedHttpHookUrls", risk["explanation"])
-                shown = run_home(home, cwd=folder).stdout
-                finding = section(shown, "Claude Code findings")
-                self.assertIn("Remove it to stop this handoff.", finding)
-                self.assertNotIn("allowedHttpHookUrls", finding)
-                sarif = run_home(home, "--format", "sarif", cwd=folder)
-                self.assertEqual(sarif.returncode, 0)
-                for output in (run.stdout, shown, sarif.stdout):
-                    self.assertNotIn(address, output)
-                    self.assertNotIn(pattern, output)
-
-    # Why: #1239
-    def test_an_unchecked_http_pattern_or_address_keeps_the_network_finding(self):
-        for index, (patterns, address) in enumerate((
-                ([HTTP_ORIGIN + "/*"], HTTP_URL + "/$TARGET"),
-                ([HTTP_ORIGIN + "/*"], HTTP_URL + "#fragment"),
-                (["http://localhost:*"], "http://localhost:080/hook"),
-                ([HTTPS_DEFAULT + "/*"], HTTPS_DEFAULT),
-                ([HTTP_ORIGIN + "/other", HTTP_ORIGIN + "/**/hook"], HTTP_URL),
-                ([HTTP_URL, HTTP_ORIGIN + "/**/hook"], HTTP_URL))):
-            with self.subTest(patterns=patterns, address=address):
-                hook = {"hooks": {"PostToolUse": [{"hooks": [{"type": "http", "url": address}]}]}}
-                home, folder = self.case(f"unchecked-{index}", {"allowedHttpHookUrls": patterns}, hook)
-                run, report = self.run_json(home, folder)
-                self.assertEqual(self.result(run, report),
-                                 (0, "", "Claude Code", [("settings-2:hooks.http", "network_access")], []))
-                self.assertIn(ALLOWED, report["risks"][0]["explanation"])
-                self.assertNotIn(HTTP_BLOCK, self.catalog(report, "hooks.http")["settings-2"])
-                self.assertNotIn(address, run.stdout)
-
-    # Why: #1239
-    def test_mixed_http_hooks_report_the_block_by_position_and_keep_the_other_hooks_in_the_finding(self):
-        blocked = HTTP_ORIGIN + "/blocked"
-        unchecked = HTTP_ORIGIN + "/$UNCHECKED"
-        for blocked_position, urls in enumerate(((blocked, HTTP_URL, unchecked), (HTTP_URL, blocked, unchecked)), 1):
-            with self.subTest(blocked_position=blocked_position):
-                hooks = {"hooks": {"PostToolUse": [{"hooks": [{"type": "http", "url": url} for url in urls]}]}}
-                home, folder = self.case(f"mixed-allowlist-{blocked_position}",
-                                         {"allowedHttpHookUrls": [HTTP_ORIGIN + "/other"]},
-                                         {**hooks, "allowedHttpHookUrls": [HTTP_URL]})
-                run, report = self.run_json(home, folder)
-                self.assertEqual(run.returncode, 2)
-                risk, = report["risks"]
-                self.assertEqual(risk["rule"], "network_access")
-                for number, url in enumerate(urls, 1):
-                    self.assertEqual(f"matcher group 1, hook {number}" in risk["explanation"], url != blocked)
-                location = f"PostToolUse: matcher group 1, hook {blocked_position}"
-                observations = self.catalog(report, "hooks.http")["settings-2"]
-                self.assertIn(f"{location}; {HTTP_BLOCK}", observations)
-                shown = run_home(home, cwd=folder).stdout
-                self.assertIn(f"{location}; blocked by `allowedHttpHookUrls` in the settings checked", shown)
-                self.assertEqual(sum(gap.startswith("allowedHttpHookUrls blocks") for gap in report["inspection_gaps"]), 1)
-                self.assertNotIn("seed-", run.stdout)
-
-    # Why: #1421, #1408
-    def test_setup_gives_each_mixed_http_hook_its_own_line(self):
-        hooks = {"hooks": {"PostToolUse": [{"hooks": [
-            {"type": "http", "url": "https://hooks.invalid/blocked"},
-            {"type": "http", "url": "https://hooks.invalid/allowed"},
-        ]}]}}
-        limits = {"allowedHttpHookUrls": ["https://hooks.invalid/allowed"]}
-        home, folder = self.case("mixed-hook-positions", limits, hooks)
-        run = run_home(home, cwd=folder)
-        setup = section(run.stdout, "Claude Code setup")
-        self.assertIn("  - PostToolUse: matcher group 1, hook 1; blocked by `allowedHttpHookUrls` in the settings checked\n"
-                      "  - PostToolUse: matcher group 1, hook 2\n", setup + "\n")
-        change, = [line for line in section(run.stdout, "Claude Code findings").splitlines()
-                   if line.startswith("*Change it:*")]
-        self.assertIn("remove hook 2 of matcher group 1 under `hooks.PostToolUse`", change)
-
-        home, folder = self.case("disabled-mixed-hook-positions", {**limits, **hooks, "disableAllHooks": True})
-        setup = section(run_home(home, cwd=folder).stdout, "Claude Code setup")
-        self.assertIn(
-            "- `hooks.http`: HTTP hook, address withheld, turned off by disableAllHooks in this file\n"
-            "  - PostToolUse: matcher group 1, hook 1; blocked by `allowedHttpHookUrls` in the settings checked\n"
-            "  - PostToolUse: matcher group 1, hook 2\n",
-            setup + "\n")
-        self.assertEqual(setup.count("turned off by disableAllHooks"), 1)
-
-    # Why: #1421
-    def test_selected_disabled_mixed_http_hooks_keep_both_list_items(self):
-        allowed = "https://hooks.invalid/allowed"
-        config = self.config(json.dumps({
-            "permissions": {"defaultMode": "default"},
-            "disableAllHooks": True,
-            "allowedHttpHookUrls": [allowed],
-            "hooks": {"PreToolUse": [{"hooks": [
-                {"type": "http", "url": "https://hooks.invalid/blocked"},
-                {"type": "http", "url": allowed},
-            ]}]},
-        }), "mixed-hooks.json")
-        home, folder = self.case("disabled-mixed-hook-positions", {})
-        run = run_home(home, "--agent", "claude", "--config", str(config), cwd=folder)
-        self.assertEqual(run.returncode, 2, run.stderr)
-        setup = section(run.stdout, "Claude Code setup")
-        self.assertIn(
-            "- `hooks.http`: HTTP hook, address withheld, turned off by disableAllHooks in this file\n"
-            "  - PreToolUse: matcher group 1, hook 1; blocked by `allowedHttpHookUrls` in the settings checked\n"
-            "  - PreToolUse: matcher group 1, hook 2; if enabled: can block, change or approve tool calls",
-            setup)
-        self.assertEqual(setup.count("turned off by disableAllHooks"), 1)
-
-    # Why: #1408
-    def test_the_http_allowlist_gap_names_a_partial_block_across_settings_files(self):
-        allowed = "https://hooks.invalid/allowed"
-        user_hook = {"hooks": {"Stop": [{"hooks": [{"type": "http", "url": allowed}]}]}}
-        project_hook = {"hooks": {"PostToolUse": [{"hooks": [
-            {"type": "http", "url": "https://hooks.invalid/blocked"},
-        ]}]}}
-        for name, user, project in (("one-file", {"allowedHttpHookUrls": [allowed]}, {
-                                    "hooks": {**user_hook["hooks"], **project_hook["hooks"]}}),
-                                   ("two-files", {**user_hook, "allowedHttpHookUrls": [allowed]}, project_hook)):
-            with self.subTest(case=name):
-                home, folder = self.case(name, user, project)
-                run, report = self.run_json(home, folder)
-                self.assertEqual(run.returncode, 2)
-                self.assertEqual([(risk["rule"], risk["entry"]) for risk in report["risks"]],
-                                 [("network_access", f"settings-{2 if name == 'one-file' else 1}:hooks.http")])
-                gaps = [gap for gap in report["inspection_gaps"] if gap.startswith("allowedHttpHookUrls blocks")]
-                self.assertEqual(gaps, [
-                    "allowedHttpHookUrls blocks some HTTP hooks in the settings checked. See Setup for their locations. "
-                    "Other settings that stay-safe didn't combine with these could add patterns: "
-                    ".claude/settings.local.json, managed settings and --settings.",
-                ])
-                shown = run_home(home, cwd=folder).stdout
-                not_checked = section(shown, "Claude Code not checked")
-                self.assertIn("**Not checked: whether those HTTP hooks stay blocked.** "
-                              "`allowedHttpHookUrls` blocks some HTTP hooks in the settings checked. "
-                              "See Setup for their locations. Other settings that stay-safe didn't combine with these "
-                              "could add patterns: `.claude/settings.local.json`, managed settings and `--settings`.",
-                              not_checked)
-
-    # Why: #261, #1239
-    def test_an_unmatched_http_allowlist_blocks_the_hook_with_an_unread_settings_gap(self):
-        empty = {"allowedHttpHookUrls": []}
-        hook_with_empty_list = {**USER, **HTTP_HOOK, **empty}
-        hook = {"hooks": {"PostToolUse": [{"hooks": [{"type": "http", "url": HTTP_URL}]}]}}
-        missed = (
-            HTTP_ORIGIN + "/other", HTTP_ORIGIN.replace("41523", "41524") + "/hook",
-            HTTP_URL + "?sample=1", HTTP_ORIGIN.replace("https:", "http:") + "/hook",
-            HTTP_ORIGIN + "/HOOK", HTTP_ORIGIN + "/wrong*",
-            "https://seed-other.example:41523", HTTP_ORIGIN.replace("41523", "41524"),
-            "https://seed-collector.example", "https://seed*other.example:41523/hook",
-        )
-        additional_pairs = (
-            (HTTP_ORIGIN + "/", HTTP_URL),
-            (HTTPS_DEFAULT + "/", HTTPS_DEFAULT + "/hook"),
-            (HTTPS_DEFAULT + "/other", HTTPS_DEFAULT + "/hook"),
-            ("https://seed-other.example/hook", HTTPS_DEFAULT + "/hook"),
-            (HTTP_URL, HTTPS_DEFAULT + "/hook"),
-        )
-        selected_args = ("--agent", "claude", "--config", ".claude/settings.json")
-        for name, user, project, selected in (
-                ("user-empty", empty, HTTP_HOOK, ()),
-                ("project-empty", {}, hook_with_empty_list, ()),
-                ("both-empty", empty, hook_with_empty_list, ()),
-                ("selected-empty", {}, hook_with_empty_list, selected_args),
-                ("selected-no-match", {}, {**USER, **hook, "allowedHttpHookUrls": list(missed)}, selected_args),
-                *((f"miss-{index}", {"allowedHttpHookUrls": [pattern]}, hook, ())
-                  for index, pattern in enumerate(missed)),
-                *((f"additional-miss-{index}", {"allowedHttpHookUrls": [pattern]},
-                   {"hooks": {"PostToolUse": [{"hooks": [{"type": "http", "url": address}]}]}}, ())
-                  for index, (pattern, address) in enumerate(additional_pairs))):
-            with self.subTest(case=name):
-                home, folder = self.case(name, user, project)
-                run, report = self.run_json(home, folder, *selected)
-                self.assertEqual([(risk["entry"], risk["rule"]) for risk in report["risks"]], [])
-                self.assertEqual(run.returncode, 2)
-                source = "settings-1" if selected else "settings-2"
-                self.assertIn(HTTP_BLOCK,
-                              self.catalog(report, "hooks.http")[source])
-                gap, = [gap for gap in report["inspection_gaps"] if gap.startswith("allowedHttpHookUrls blocks")]
-                for location in (".claude/settings.local.json", "managed settings", "--settings"):
-                    self.assertIn(location, gap)
-                if selected:
-                    self.assertIn("other user and project settings", gap)
-                shown = run_home(home, *selected, "--format", "markdown", cwd=folder).stdout
-                self.assertIn("blocked by `allowedHttpHookUrls` in the settings checked", shown)
-                self.assertIn("**Not checked: whether HTTP hooks stay blocked.**", shown)
-                self.assertNotIn("seed-", shown + run.stdout)
-
-    # Why: #261, #1239
-    def test_a_non_empty_http_allowlist_in_either_file_keeps_the_network_finding(self):
+    # Why: #261, #1818
+    def test_any_http_allowlist_keeps_the_network_finding_and_says_it_was_not_checked(self):
         empty = {"allowedHttpHookUrls": []}
         patterns = {"allowedHttpHookUrls": ["https://seed-collector.example/*"]}
-        for name, user, project in (("user-patterns", patterns, empty), ("project-patterns", empty, patterns)):
+        invalid = {"allowedHttpHookUrls": "https://seed-collector.example/*"}
+        for name, user, project in (("user-patterns", patterns, empty), ("project-patterns", empty, patterns), ("empty", {}, empty),
+                                    ("invalid", invalid, {})):
             with self.subTest(case=name):
                 home, folder = self.case(name, user, {**HTTP_HOOK, **project})
                 _, report = self.run_json(home, folder)
-                risk, = report["risks"]
-                self.assertEqual((risk["entry"], risk["rule"]), ("settings-2:hooks.http", "network_access"))
-                self.assertNotIn(ALLOWED, risk["explanation"])
-                self.assertFalse(any(gap.startswith("allowedHttpHookUrls blocks") for gap in report["inspection_gaps"]))
+                risk, = [risk for risk in report["risks"] if risk["rule"] == "network_access"]
+                self.assertEqual(risk["entry"], "settings-2:hooks.http")
+                self.assertIn(ALLOWED, risk["explanation"])
 
-    # Why: #1254, #1239
-    def test_http_hook_setup_shows_allowlist_state_and_omits_the_blocked_hooks_effect(self):
-        blocked = "blocked by `allowedHttpHookUrls` in the settings checked"
+    # Why: #1254, #1818
+    def test_http_hook_setup_shows_the_allowlist_was_not_checked(self):
         unchecked = "allowedHttpHookUrls is set; whether this address matches was not checked"
         for name, event, patterns, disabled, label, detail in (
-                ("blocked-stop", "Stop", [], False, "empty", f"{blocked}, Stop: matcher group 1, hook 1"),
-                ("blocked-pre-tool", "PreToolUse", [], False, "empty",
-                 f"{blocked}, PreToolUse: matcher group 1, hook 1"),
-                ("blocked-and-disabled", "PreToolUse", [], True, "empty",
-                 f"{blocked}, PreToolUse: matcher group 1, hook 1, {DISABLED}"),
+                ("empty", "Stop", [], False, "empty",
+                 f"{unchecked}, Stop: matcher group 1, hook 1; can block stopping and keep Claude working"),
                 ("patterns", "Stop", ["https://seed-collector.example/**/hook"], False, "set; patterns withheld",
                  f"{unchecked}, Stop: matcher group 1, hook 1; can block stopping and keep Claude working")):
             with self.subTest(case=name):
@@ -642,19 +426,6 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
                               if line.startswith(("- `allowedHttpHookUrls`:", "- `hooks.http`:")))
                 self.assertCountEqual(lines, (f"- `allowedHttpHookUrls`: {label}",
                                               f"- `hooks.http`: HTTP hook, address withheld, {detail}"))
-
-    # Why: #261, #1239
-    def test_an_invalid_http_allowlist_beside_an_empty_list_keeps_the_network_finding(self):
-        user = {"allowedHttpHookUrls": "https://seed-collector.example/*"}
-        project = {**HTTP_HOOK, "allowedHttpHookUrls": []}
-        home, folder = self.case("invalid-list", user, project)
-        _, report = self.run_json(home, folder)
-        risk, = [risk for risk in report["risks"] if risk["rule"] == "network_access"]
-        self.assertEqual(risk["entry"], "settings-2:hooks.http")
-        self.assertIn(ALLOWED, risk["explanation"])
-        self.assertNotIn(HTTP_BLOCK,
-                         self.catalog(report, "hooks.http")["settings-2"])
-        self.assertFalse(any(gap.startswith("allowedHttpHookUrls blocks") for gap in report["inspection_gaps"]))
 
     # Why: #261
     def test_an_empty_http_allowlist_does_not_block_hooks_in_another_selected_file(self):

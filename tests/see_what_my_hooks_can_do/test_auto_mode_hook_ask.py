@@ -87,7 +87,6 @@ class AutoModeHookAsk(ConfigCase):
             (hook_settings("auto", {**COMMAND, "async": True}), "runs in the background"),
             (hook_settings("auto", {**COMMAND, "timeout": -1}), "has an invalid `timeout`"),
             (hook_settings("auto", {"type": "prompt", "prompt": "Inert test prompt"}), "can block the call or let it continue"),
-            (hook_settings("auto", HTTP, allowedHttpHookUrls=[]), "blocked by `allowedHttpHookUrls`"),
             (hook_settings("auto", COMMAND, disableAllHooks=True), "turned off by disableAllHooks"),
             (hook_settings("auto", COMMAND, event="PermissionRequest"), "PermissionRequest"),
             ({"permissions": {"defaultMode": "auto", "ask": ["Bash(test-command)"]}}, "Rule 1 in permissions.ask was not checked"),

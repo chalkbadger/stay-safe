@@ -7,7 +7,7 @@ import posixpath
 import re
 import stat
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from plistlib import InvalidFileException, loads as load_plist
 from urllib.parse import urlsplit
@@ -742,9 +742,8 @@ def read_plugin_manifest(folder, outcome=None):
     return plugin_json(folder, (".claude-plugin",), "plugin.json", outcome=outcome)
 
 
-def read_plugin_hooks(folder, source, plugin, off=None, *, http_inputs=None, manifest_read=None, outcome=None):
+def read_plugin_hooks(folder, source, plugin, off=None, *, manifest_read=None, outcome=None):
     reader = SettingsReader(source)
-    reader.http_inputs = HttpHookInputs() if http_inputs is None else http_inputs
     label = plugin_label(plugin)
     data, unread = plugin_json(folder, ("hooks",), "hooks.json", outcome=outcome)
     if unread:
@@ -1171,11 +1170,6 @@ COMMAND = "command withheld"
 DISABLED = "turned off by disableAllHooks in this file"
 UNREAD_ENABLE = ("disableAllHooks turns off the hooks found, but .claude/settings.local.json, managed settings and "
                  "--settings were not read and could turn them back on.")
-UNREAD_HTTP_LIST = ("allowedHttpHookUrls blocks HTTP hooks in the settings checked, but other settings that stay-safe "
-                    "didn't combine with these could add patterns: {}.")
-PARTIAL_HTTP_LIST = ("allowedHttpHookUrls blocks some HTTP hooks in the settings checked. See Setup for their locations. "
-                     "Other settings that stay-safe didn't combine with these could add patterns: {}.")
-OTHER_HTTP_LISTS = ".claude/settings.local.json, managed settings and --settings"
 PROJECT = "project settings"
 HTTP = "HTTP hook"
 ADDRESS = "address withheld"
@@ -1197,7 +1191,6 @@ UNSUPPORTED = "{} isn't supported on {}, so Claude Code skips it"
 SKILL_VERSION = "needs Claude Code v2.1.332 or later"
 SKILL_BLOCK = "Claude Code can't run it and blocks each injected shell command it matches"
 ALLOWLIST = "allowedHttpHookUrls is set; whether this address matches was not checked"
-HTTP_LIST_BLOCK = "blocked by allowedHttpHookUrls in the settings checked"
 INVALID_FLAG = "not true or false"
 MCP_GAP = ("hooks contains MCP tool hooks, which call a tool on an MCP server without asking you; that server was not "
            "evaluated.")
@@ -1625,8 +1618,6 @@ TRUST_EVERYWHERE = ("{} in every project: the classifier trusts what {} wherever
                     "hosts you trust from every project.")
 CLASSIFY_INVALID = "autoMode.classifyAllShell should be true or false; stay-safe skipped it."
 AUTO_CONTINUE = "autoContinueAtUsageLimit"
-CLEANUP_PERIOD_GAP = ("Claude Code can skip this configuration file, including its hooks and permission rules, "
-                      "because cleanupPeriodDays must be a number.")
 NULL_PROXY_PORT_GAP = "Claude Code may not load this settings file."
 DISABLE_WORKFLOWS = "disableWorkflows"
 WORKFLOW_ENV = "CLAUDE_CODE_DISABLE_WORKFLOWS"
@@ -1655,12 +1646,6 @@ CLOUD_THREADS = "cloudThreads"
 PROJECT_CLOUD_NOTE = "Cloud threads in projects skip this file's hooks and permission rules."
 CLOUD_PUSH_LIMITS = ("The GitHub access you give Claude and your repository's branch rules limit where it "
                      "can push, open pull requests or merge them there.")
-
-
-@dataclass
-class HttpHookInputs:
-    patterns: dict = field(default_factory=dict)
-    addresses: dict = field(default_factory=dict)
 
 
 class SettingsReader(Reader):
@@ -1692,8 +1677,6 @@ class SettingsReader(Reader):
 
     def read(self, data):
         self.web_settings = data
-        if "cleanupPeriodDays" in data and type(data["cleanupPeriodDays"]) not in (int, float):
-            self.gap(CLEANUP_PERIOD_GAP)
         self.permissions(data.get("permissions", {}))
         self.sandbox(data.get("sandbox", {}))
         self.sandbox_reads(data)
@@ -1717,7 +1700,7 @@ class SettingsReader(Reader):
                 self.add([BYPASS_ACCEPTANCE], "setting", [str(value).lower()], {})
             else:
                 self.gap(SKIP_PROMPT_INVALID)
-        resolve(self.entries, False, http_inputs=self.http_inputs)
+        resolve(self.entries, False)
         others = (set(data) - {"permissions", "sandbox", "disableAutoMode", INBOUND, "autoMode"}
                   - PREFERENCES - PROGRAM_SETTINGS - {MEMORY_ENABLED, MEMORY_DIRECTORY, DISABLE_WORKFLOWS}
                   - ({"env"} if env_read else set())
@@ -2238,11 +2221,9 @@ class SettingsReader(Reader):
         if "allowedHttpHookUrls" in data:
             patterns = data["allowedHttpHookUrls"]
             if isinstance(patterns, list) and all(isinstance(item, str) for item in patterns):
-                self.http_inputs.patterns[self.source] = tuple(patterns)
                 self.add(["allowedHttpHookUrls"], "setting", ["set; patterns withheld" if patterns else "empty"])
             else:
                 self.gap("allowedHttpHookUrls is not a list of URL patterns; it was not evaluated.")
-                self.http_inputs.patterns[self.source] = None
                 self.add(["allowedHttpHookUrls"], "setting", ["invalid; value withheld"])
         self.commands(data)
         if "hooks" in data:
@@ -2413,8 +2394,6 @@ class SettingsReader(Reader):
                             if FIELD_TABLE[field].reason:
                                 problems.setdefault((event, group, field), []).append(position)
                         record = handler_record(event, group, position, handler, bad, matcher_bad, entry.get("matcher"))
-                        if handler["type"] == "http":
-                            self.http_inputs.addresses.setdefault(self.source, []).append(handler["url"])
                         if (settings_file and handler["type"] == "command" and "args" not in handler
                                 and prismor_installer_command(handler["command"], self.project_folder)):
                             record["prismor_installer"] = True
@@ -2943,7 +2922,7 @@ def supported(record):
 
 
 def runs(record):
-    return not record.get("http_blocked") and record["if_state"] != "never_runs" and supported(record)
+    return record["if_state"] != "never_runs" and supported(record)
 
 
 def wakes(record):
@@ -3033,11 +3012,11 @@ def check_hook_scripts(entries):
             if (command is not None and record["state"] == "active"
                     and not facts.get("managed_hook_block") and missing_hook_script(command)):
                 record["missing_script"] = True
-                entry["observations"][hook_note_offset(facts) + index] = handler_note(record, False, blocked=False)
+                entry["observations"][hook_note_offset(facts) + index] = handler_note(record, False)
 
 
 def hook_note_offset(facts):
-    return len(HEADS[facts["kind"]]) + int(bool(facts.get("http_list_note")))
+    return len(HEADS[facts["kind"]]) + int(bool(facts.get("allowlist")))
 
 
 def hook_notes(entries, gaps):
@@ -3099,8 +3078,7 @@ def option_gaps(kind, records, disabled):
     return gaps
 
 
-def handler_note(record, disabled, *, blocked):
-    inactive = disabled or blocked
+def handler_note(record, disabled):
     notes = [f"{record['event']}: matcher group {record['group']}, hook {record['position']}"]
     if record.get("missing_script"):
         return notes[0]
@@ -3109,7 +3087,7 @@ def handler_note(record, disabled, *, blocked):
             notes.append(EXEC)
         if record["event"] == "PreSkillShellCommand":
             notes.append(SKILL_VERSION)
-        if not inactive:
+        if not disabled:
             for observed, fields in invalid_field_groups(record):
                 outcome = ("Claude Code skipped such a hook in our test" if observed
                            else "stay-safe can't tell whether Claude Code runs it")
@@ -3120,10 +3098,10 @@ def handler_note(record, disabled, *, blocked):
     notes += [EXEC] if record["exec"] else []
     notes += {"filters": [FILTERED], "never_runs": [NEVER]}.get(record["if_state"], [])
     notes += [BACKGROUND] if record["background"] and runs(record) else []
-    notes += ["may wake Claude after it stops"] if not inactive and wakes(record) else []
+    notes += ["may wake Claude after it stops"] if not disabled and wakes(record) else []
     notes += [SKILL_VERSION] if record["event"] == "PreSkillShellCommand" else []
     notes += [PRE_TOOL_DECIDES if record["event"] == "PreToolUse" else DECIDES] if decides(record) else []
-    notes += [effect(record, inactive)] if effect(record, inactive) else []
+    notes += [effect(record, disabled)] if effect(record, disabled) else []
     if "worm" in record:
         verb = "specifies" if disabled else "runs"
         notes.append(f"{verb} {WORM_COMMAND_OF[record['worm']]}, the {record['worm']} worm command")
@@ -3139,85 +3117,13 @@ def handler_note(record, disabled, *, blocked):
             notes.append(BLOCKS)
         if record["kind"] == "agent" and runs(record):
             notes.append(READS)
-    if blocked:
-        return "; ".join(note for note in notes if note not in CAPABILITIES)
     first = next((index for index, note in enumerate(notes) if note in CAPABILITIES), None)
     if disabled and first is not None:
         notes[first] = "if enabled: " + notes[first]
     return "; ".join(notes)
 
 
-HTTP_URL_FORM = re.compile(
-    r"(https?)://([A-Za-z0-9*-]+(?:\.[A-Za-z0-9*-]+)*\.?)(?::([1-9][0-9]{0,4}|\*))?"
-    r"((?:/[A-Za-z0-9_~.*/-]*)?)(\?[A-Za-z0-9_-]+=[A-Za-z0-9_.~-]+)?"
-)
-HTTP_HOST_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
-HTTP_DEFAULT_PORTS = {"http": "80", "https": "443"}
-
-
-def http_url_parts(value, *, pattern):
-    match = HTTP_URL_FORM.fullmatch(value)
-    if match is None:
-        return None
-    scheme, host, port, path, query = match.groups()
-    host = host.lower().removesuffix(".")
-    labels = host.replace("*", "a").split(".")
-    if any(not HTTP_HOST_LABEL.fullmatch(label) for label in labels) or labels[-1].isdigit():
-        return None
-    if port and port != "*" and int(port) > 65535:
-        return None
-    if "//" in path or {".", ".."}.intersection(path.split("/")) or (not path and query):
-        return None
-    if "*" in value:
-        if not pattern or value.count("*") != 1:
-            return None
-        if port == "*" and (scheme != "http" or host != "localhost" or path):
-            return None
-        if "*" in path and (not path.endswith("*") or query):
-            return None
-        if "*" in host and any(label.startswith("*") or label.endswith("*") for label in host.split(".")):
-            return None
-    if not pattern and not path:
-        return None
-    return scheme, host, port or HTTP_DEFAULT_PORTS[scheme], path, query or ""
-
-
-def http_pattern_matches(value, pattern):
-    prefix, wildcard, suffix = pattern.partition("*")
-    if not wildcard:
-        return value == prefix
-    return len(value) >= len(prefix) + len(suffix) and value.startswith(prefix) and value.endswith(suffix)
-
-
-def http_url_matches(address, pattern):
-    scheme, host, port, path, query = address
-    pattern_scheme, pattern_host, pattern_port, pattern_path, pattern_query = pattern
-    if scheme != pattern_scheme or not http_pattern_matches(host, pattern_host):
-        return False
-    return ((port == pattern_port or pattern_port == "*")
-            and (not pattern_path or http_pattern_matches(path + query, pattern_path + pattern_query)))
-
-
-def http_hook_list_notes(addresses, lists):
-    if not lists:
-        return [None] * len(addresses)
-    if all(values == () for values in lists):
-        return [HTTP_LIST_BLOCK] * len(addresses)
-    if None in lists:
-        return [ALLOWLIST] * len(addresses)
-    patterns = [http_url_parts(value, pattern=True) for values in lists for value in values]
-    notes = []
-    for url in addresses:
-        address = http_url_parts(url, pattern=False)
-        if address is None or None in patterns:
-            notes.append(ALLOWLIST)
-        else:
-            matched = any(http_url_matches(address, pattern) for pattern in patterns)
-            notes.append(None if matched else HTTP_LIST_BLOCK)
-    return notes
-
-
-def resolve(entries, discovered, local=False, *, http_inputs, settings_that_may_not_load=()):
+def resolve(entries, discovered, local=False, *, settings_that_may_not_load=()):
     programs = [entry for entry in entries if entry["kind"] == "program"
                 and (entry["name"] in HELPER_USE or entry["name"] in WORKSPACE_COMMANDS)]
     winners = {entry["name"]: entry["source"] for entry in programs} if discovered else {}
@@ -3234,6 +3140,7 @@ def resolve(entries, discovered, local=False, *, http_inputs, settings_that_may_
         if decider != entry["source"]:
             entry["observations"].append(f"overridden by {decider}")
             entry["facts"]["plugin_on"] = False
+    http_lists = {entry["source"] for entry in entries if entry["name"] == "allowedHttpHookUrls"}
     gaps, disabled_any = [], False
     gaps.extend(f"{source}: {UNREAD_PLUGINS_LOCAL if local else UNREAD_PLUGINS}" for source in
                 dict.fromkeys(entry["source"] for entry in plugins if entry["facts"]["plugin_on"]))
@@ -3270,19 +3177,8 @@ def resolve(entries, discovered, local=False, *, http_inputs, settings_that_may_
             continue
         gaps.extend(f"{source}: {gap}" for gap in option_gaps(facts["kind"], facts["handlers"], disabled))
         records = facts["handlers"]
-        scoped_lists = {location: value for location, value in http_inputs.patterns.items()
-                        if discovered or location == source}
-        if facts["kind"] == "http":
-            dependencies.update(scoped_lists)
         if dependencies:
             facts["settings_dependencies"] = sorted(dependencies)
-        list_notes = (http_hook_list_notes(http_inputs.addresses[source], list(scoped_lists.values()))
-                      if facts["kind"] == "http" else [None] * len(records))
-        shared_note = list_notes[0] if len(set(list_notes)) == 1 else None
-        facts["http_list_note"] = shared_note
-        for record, note in zip(records, list_notes):
-            if facts["kind"] == "http":
-                record["http_blocked"] = note == HTTP_LIST_BLOCK
         active = not disabled and any(runs(record) for record in records)
         facts["turned_off"] = disabled
         switch = winner["facts"]["disable_all_hooks"] if winner else False
@@ -3292,16 +3188,10 @@ def resolve(entries, discovered, local=False, *, http_inputs, settings_that_may_
         if facts.get("worm_hooks"):
             facts["configured_program"] = False
             facts["known_worm_hook"] = True
-        facts["allowlist"] = any(note == ALLOWLIST and runs(record) for record, note in zip(records, list_notes))
-        facts["http_list_matched"] = (facts["kind"] == "http" and bool(scoped_lists) and not facts["allowlist"]
-                                      and any(note is None and runs(record) for record, note in zip(records, list_notes)))
         heads = ["known worm command"] if facts.get("worm_hooks") else list(HEADS[facts["kind"]])
-        observations = heads
-        if shared_note:
-            observations.append(shared_note)
-        for record, note in zip(records, list_notes):
-            location = handler_note(record, disabled, blocked=note == HTTP_LIST_BLOCK)
-            observations.append(f"{location}; {note}" if note and not shared_note else location)
+        facts["allowlist"] = facts["kind"] == "http" and any(discovered or location == source for location in http_lists)
+        observations = heads + ([ALLOWLIST] if facts["allowlist"] else [])
+        observations += [handler_note(record, disabled) for record in records]
         if disabled:
             disabled_any = True
             observations.append(DISABLED if winner["source"] == entry["source"]
@@ -3316,23 +3206,13 @@ def resolve(entries, discovered, local=False, *, http_inputs, settings_that_may_
     return gaps
 
 
-def http_hook_allowlist_gap(entries, discovered):
-    blocked = {record["http_blocked"] for entry in entries if entry["facts"].get("kind") == "http"
-               for record in entry["facts"]["handlers"]}
-    if True in blocked:
-        other = OTHER_HTTP_LISTS if discovered else f"other user and project settings, {OTHER_HTTP_LISTS}"
-        message = PARTIAL_HTTP_LIST if False in blocked else UNREAD_HTTP_LIST
-        return message.format(other)
-
-
 @exclude_account_files
 def read_file(path, source, *, discovered=False, scope=None, competing_rules=None, cloud=False,
               marketplaces=None, mode_omissions=None, mcp_denies=None,
               project_guard_sources=None, monitor_permissions=None, cloud_push_notes=None, memory_sources=None,
-              project_folder=None, http_inputs=None, permission_readers=None, outcome=None, blocked_commands=None):
+              project_folder=None, permission_readers=None, outcome=None, blocked_commands=None):
     reader = SettingsReader(source)
     reader.defer_permission_gaps = permission_readers is not None
-    reader.http_inputs = HttpHookInputs() if http_inputs is None else http_inputs
     reader.scope = scope
     reader.project_folder = project_folder
     reader.cloud = cloud

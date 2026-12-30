@@ -153,9 +153,6 @@ GAPS = {
         "Check the mode you supplied when starting this session."),
     SELECTED_MISSING: (f"**{SELECTED_MISSING}**", "Check the path after `--config` and run again."),
     SELECTED_LIST: (f"**{SELECTED_LIST}**", "Check that you selected the settings file you meant to inspect."),
-    claude.CLEANUP_PERIOD_GAP: (
-        f"**{claude.CLEANUP_PERIOD_GAP.replace('cleanupPeriodDays', '`cleanupPeriodDays`')}**",
-        "Correct the setting in that file, then restart Claude Code."),
     MISSING_FILE_KNOWN: (
         "**Not checked: which permission mode Claude Code starts in.** The settings file was not found.",
         CREATE_USER_SETTINGS),
@@ -863,8 +860,6 @@ PLUGIN_OWN_GAPS = tuple(text.partition("{0}")[0] for text in (
     PLUGIN_HOOKS_UNREAD, PLUGIN_NO_WRAPPER, PLUGIN_MODULES, PLUGIN_MANIFEST_HOOKS, PLUGIN_MANIFEST_UNREAD,
     PLUGIN_MCP_UNREAD, PLUGIN_MANIFEST_MONITORS, PLUGIN_MONITORS_UNREAD, PLUGIN_MONITORS_MANIFEST_UNREAD,
     PLUGIN_MONITOR_ENTRY, PLUGIN_BIN_UNREAD))
-ALL_HTTP_BLOCKED, SOME_HTTP_BLOCKED = (template.partition("{}")[0] for template in
-                                     (claude.UNREAD_HTTP_LIST, claude.PARTIAL_HTTP_LIST))
 
 
 def gap_parts(text, files, entries, gaps, mode_edits=None, *, first_unread=None, share_encoding_advice=False, load_notes=None):
@@ -896,12 +891,6 @@ def gap_parts(text, files, entries, gaps, mode_edits=None, *, first_unread=None,
         elif source in (mode_edits or {}):
             step = f"{mode_edits[source]} {AUTO_MODE_ALLOW_REVIEW}"
         lead_step = lead, " ".join(filter(None, (step, detail)))
-    elif message.startswith((ALL_HTTP_BLOCKED, SOME_HTTP_BLOCKED)):
-        detail = message.replace("allowedHttpHookUrls", "`allowedHttpHookUrls`").replace(
-            ".claude/settings.local.json", "`.claude/settings.local.json`").replace("--settings", "`--settings`")
-        hooks = "those HTTP hooks" if message.startswith(SOME_HTTP_BLOCKED) else "HTTP hooks"
-        lead_step = (f"**Not checked: whether {hooks} stay blocked.** {detail}",
-                     "Look for `allowedHttpHookUrls` in those settings.")
     elif message.startswith(JSON_STOPPED):
         lead_step = (f"**stay-safe couldn't read this file.** {message}", "Check the syntax around that line and run again.")
     elif message.startswith(claude.NULL_PROXY_PORT_GAP):
@@ -1195,14 +1184,8 @@ def setup_line(entry, files, cloud=False, report=None):
     keys = entry["name"].split(".")
     words = [WORDS.get(o, f"starts with `{o[9:]}`" if o.startswith("program: ") else
                        re.sub(r"((?:sandbox|permissions)(?:\.\w+)+)", r"`\1`", o) if o.startswith(EXCEPTIONS) else
-                       o.removeprefix("tool: ").replace(claude.HTTP_LIST_BLOCK, WORDS[claude.HTTP_LIST_BLOCK]))
+                       o.removeprefix("tool: "))
              for o in entry["observations"]]
-    if entry["name"] == "hooks.http" and any(word.endswith(f"; {WORDS[claude.HTTP_LIST_BLOCK]}") for word in words):
-        first = len(claude.HEADS["http"])
-        end = first + len(report["_hooks"][entry["id"]]["handlers"])
-        summary = ", ".join(words[:first] + words[end:])
-        locations = "\n".join(f"  - {word}" for word in words[first:end])
-        return f"- `hooks.http`: {summary}\n{locations}"
     if entry["name"] == "autoMode" or keys[0] == "autoMode" and keys[1] in AUTO_MODE_LISTS:
         return f"- `{entry['name']}`: {' '.join(words)}"
     if keys[:2] == ["permissions", "deny"]:

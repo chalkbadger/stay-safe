@@ -735,8 +735,8 @@ class ClaudeSettingsTests(ConfigCase):
         broad = {"permissions": {**user["permissions"], "allow": ["Bash"]}}
         approvals, _ = self.paired_reports(broad, plan)
         self.assertIn("saved_approval", [r["rule"] for r in approvals["risks"]])
-        invalid, md = self.paired_reports(user, {**plan, "cleanupPeriodDays": "x"}, 2)
-        self.assertIn("cleanupPeriodDays", str(invalid["inspection_gaps"]))
+        invalid, md = self.paired_reports(user, {**plan, "sandbox": {"network": {"httpProxyPort": None}}}, 2)
+        self.assertIn("Claude Code may not load this settings file", str(invalid["inspection_gaps"]))
         self.assertNotIn(note, md)
         self.assertNotIn(scope, md)
         for mode in ("default", "manual"):
@@ -852,8 +852,8 @@ class ClaudeSettingsTests(ConfigCase):
         self.assertIn("Sandbox: on", md)
         self.assertNotIn("Sandbox: off", md)
         self.assertIn("sandbox_fallback", [r["rule"] for r in data["risks"]])
-        invalid, md = self.paired_reports(user, {**shared, "cleanupPeriodDays": "x"}, 2)
-        self.assertIn("cleanupPeriodDays", str(invalid["inspection_gaps"]))
+        invalid, md = self.paired_reports(user, {**shared, "sandbox": {**shared["sandbox"], "network": {"httpProxyPort": None}}}, 2)
+        self.assertIn("Claude Code may not load this settings file", str(invalid["inspection_gaps"]))
         self.assertNotIn(note, md)
         _, md = self.paired_reports(user, shared, snapshots=True)
         self.assertNotIn(note, md)

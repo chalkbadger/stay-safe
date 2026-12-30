@@ -25,7 +25,7 @@ AI_REVIEWER_ANSWERS = "an AI reviewer, not you, answers requests to run outside 
 USER_REVIEWER = "Codex asks you"
 NO_APPROVAL_REQUESTS = "with approval_policy never, Codex sends no approval requests"
 CLI_REVIEWER_DEFAULT = "from Codex 0.180.0, the CLI defaults to AI review in eligible workspace-write sessions"
-INVALID_REVIEWER = ("Codex cannot load this configuration file because {label} is not "
+INVALID_REVIEWER = ("Codex cannot load this configuration file because approvals_reviewer is not "
                     "user, auto_review or guardian_subagent.")
 APP_TOOL_REVIEWER_GAP = ("{label} requests AI review if this tool needs approval. "
                          "A policy can require human review. The effective reviewer was not checked.")
@@ -68,7 +68,7 @@ UNKNOWN_HEADER = " ".join((HEADER_REVIEW, HEADER_REASON, HEADER_ACTION))
 BEARER = re.compile(r"Bearer +[a-zA-Z0-9._~+/-]+=*", re.ASCII | re.IGNORECASE)
 MCP_LAUNCH_ENVIRONMENT = ("{label} selects a named environment to run its program. stay-safe did not check whether "
                           "the environment exists or which machine would run the program.")
-INVALID_TOOL_FILTER = "MCP server {label} has an invalid tool list. Tool availability is unknown."
+INVALID_TOOL_FILTER = "A tool allow/deny list is invalid; tool availability is unknown."
 INVALID_MCP_MAP = "Codex cannot load this configuration because {label} must be a table of strings."
 HELPER_REQUEST = "header helper requests extra host variables"
 HELPER_SOURCE = "requires user or administrator config"
@@ -76,7 +76,6 @@ HELPER_ENTRY = "requires a URL and an absolute helper path in the same entry"
 HELPER_NAMES = "requires a list of valid variable names"
 HELPER_ERROR = "Codex cannot load this configuration because MCP server {label} sets http_headers_helper_env_vars, which {reason}."
 MCP_HTTP_AUTH_FIELDS = ("http_headers", "env_http_headers", "bearer_token_env_var", "oauth", "oauth_resource", "auth")
-MCP_STDIO_FIELDS = ("args", "env", "env_vars", "cwd")
 WEB_SEARCH_MODES = {"disabled", "cached", "indexed", "live"}
 CACHED_FULL_ACCESS_GAP = ("With cached web search and full access, the provider's external web access "
                           "and the allowed search modes were not checked.")
@@ -93,9 +92,7 @@ JSON_ACTION = "Fix the JSON syntax locally, then run stay-safe again."
 HOOKS_FILE_INVALID = "Selected hooks file is not a valid JSON object. " + JSON_ACTION
 HOME_HOOKS_INVALID = "hooks.json is not a valid JSON object. " + JSON_ACTION
 HOME_HOOKS_UNREADABLE = "Could not read hooks.json. Check that it is a readable file and not a symlink."
-INVALID_HOOK_ROOTS = "{label} group {position}, hook {count}: includeWorkspaceRoots must be true or false."
 UNKNOWN_ON_FAILURE = "A PreToolUse hook's onFailure is not \"continue\" or \"block\"; its effect was not checked."
-UNKNOWN_BACKGROUND_ON_FAILURE = UNKNOWN_ON_FAILURE + " The hook sets async = true."
 ON_FAILURE = {frozenset({"continue"}): "on failure: the tool call runs",
               frozenset({"block"}): "on failure: the tool call stops",
               frozenset({"continue", "block"}): "on failure: the tool call runs for some hooks"}
@@ -190,20 +187,6 @@ def can_stop_call(handler):
         return handler.get("async") is not True
     return (isinstance(handler, dict) and handler.get("type") == "mcp_tool"
             and all(isinstance(handler.get(key), str) and bool(handler[key].strip()) for key in ("server", "tool")))
-
-
-def hook_root_request(requests):
-    groups = {}
-    for group, position, kind in requests:
-        groups.setdefault(group, []).append(str(position))
-    locations = [f"group {group}, hook{'s' if len(numbers) > 1 else ''} {series(numbers)}"
-                 for group, numbers in groups.items()]
-    verb = "requests" if len(requests) == 1 else "request"
-    note = (f"{series(locations).capitalize()} {verb} workspace roots in event input (possibly none). "
-            "Set includeWorkspaceRoots to false.")
-    if any(kind == "mcp_tool" for _, _, kind in requests):
-        note += " MCP argument templates select tool input."
-    return note
 
 
 def failure_policy(handler):
@@ -477,7 +460,7 @@ class Reader:
     def reviewer(self, data):
         value = data.get("approvals_reviewer")
         if "approvals_reviewer" in data and value not in REVIEWERS:
-            self.gap(INVALID_REVIEWER.format(label="approvals_reviewer"))
+            self.gap(INVALID_REVIEWER)
             return
         if data.get("approval_policy") == "never":
             meaning = NO_APPROVAL_REQUESTS
@@ -583,11 +566,7 @@ class Reader:
         self.settings = ("sandbox_workspace_write",)
         if "sandbox_workspace_write" in data:
             table = self.table(data["sandbox_workspace_write"], "sandbox_workspace_write")
-            exclusions = ("exclude_tmpdir_env_var", "exclude_slash_tmp")
-            self.unknown(table, {"network_access", "writable_roots", *exclusions}, "sandbox_workspace_write")
-            for field in exclusions:
-                if field in table and type(table[field]) is not bool:
-                    self.gap(INVALID_BOOLEAN.format(label=f"sandbox_workspace_write.{field}"))
+            self.unknown(table, {"network_access", "writable_roots", "exclude_tmpdir_env_var", "exclude_slash_tmp"}, "sandbox_workspace_write")
             active = mode == "workspace-write" and not profile
             if "writable_roots" in table:
                 roots = table["writable_roots"]
@@ -667,7 +646,7 @@ class Reader:
         self.add(parts + ["tools", name], "tool policy", obs + approval, facts | {"destructive_tools": destructive})
         return mode_valid
 
-    def mcp_filters(self, server, name, position):
+    def mcp_filters(self, server, name):
         valid = True
         for key in ("enabled_tools", "disabled_tools"):
             values = server.get(key, [])
@@ -683,8 +662,7 @@ class Reader:
                     obs.append("Codex sessions ignore this server table's tool filter")
                 self.add(["mcp_servers", name, key], "tool filter", obs)
         if not valid:
-            label = name if name is not None else f"table {position} (name withheld)"
-            self.gap(INVALID_TOOL_FILTER.format(label=label))
+            self.gap(INVALID_TOOL_FILTER)
         return valid
 
     def mcp_tools(self, server, parts, enabled, valid):
@@ -744,7 +722,7 @@ class Reader:
     def mcp(self, data):
         apps_server_off = False
         servers = self.table(data.get("mcp_servers", {}), "mcp_servers")
-        known = {"command", *MCP_STDIO_FIELDS, "url", "bearer_token", *MCP_HTTP_AUTH_FIELDS,
+        known = {"command", "args", "env", "env_vars", "cwd", "url", "bearer_token", *MCP_HTTP_AUTH_FIELDS,
                  "scopes", "name", "enabled",
                  "enabled_tools", "disabled_tools", "startup_timeout_sec", "startup_timeout_ms", "tool_timeout_sec",
                  "required", "startup_readiness", "default_tools_approval_mode", "tools", "http_headers_helper",
@@ -758,7 +736,7 @@ class Reader:
                 reason = f"quoted {enabled}" if enabled in ("false", "true") else "a non-boolean value"
                 self.gap(f"Codex cannot load this configuration because {section} sets enabled to {reason}.")
             request = self.helper_request(server, name, position)
-            filters_valid = self.mcp_filters(server, name, position)
+            filters_valid = self.mcp_filters(server, name)
             if name is None:
                 continue
             reserved = name == "codex_apps"
@@ -784,21 +762,14 @@ class Reader:
             field = "env" if stdio else "http_headers"
             values = server.get(field, {})
             valid = (stdio and bool(command.strip())) or http
-            if stdio:
-                opposite_fields = ("http_headers_helper", *MCP_HTTP_AUTH_FIELDS)
-            elif http:
-                opposite_fields = MCP_STDIO_FIELDS
-            else:
-                opposite_fields = ()
-            rejected = [key for key in opposite_fields if key in server]
-            transport_name = "stdio" if stdio else "HTTP"
+            rejected = [key for key in ("http_headers_helper", *MCP_HTTP_AUTH_FIELDS) if key in server] if stdio else []
             for key in rejected:
-                self.gap(f"Codex cannot load this configuration because {transport_name} MCP server {name} sets {key}.")
+                self.gap(f"Codex cannot load this configuration because stdio MCP server {name} sets {key}.")
             if "bearer_token" in server:
                 self.gap(f"Codex cannot load this configuration because MCP server {name} sets bearer_token.")
             if (stdio or http) and (rejected or "bearer_token" in server):
                 valid = False
-                obs.append(f"Codex rejects this {transport_name} configuration")
+                obs.append("Codex rejects this stdio configuration" if stdio else "Codex rejects this HTTP configuration")
             elif valid and not (isinstance(values, dict) and all(isinstance(v, str) for v in values.values())):
                 valid = False
                 obs.append("Codex rejects this configuration")
@@ -818,6 +789,7 @@ class Reader:
                 obs.append(HELPER_REQUEST)
             policy, facts, policy_valid = self.mcp_tools(server, parts, enabled is True and valid, filters_valid)
             if (enabled is True and valid and policy_valid and values
+                    and not (http and not {"args", "env", "env_vars", "cwd"}.isdisjoint(server))
                     and (helper is None or valid_helper)):
                 if http:
                     self.http_headers(parts, values)
@@ -898,8 +870,6 @@ class Reader:
             path = config_name(["apps", name])
             load_errors = list(default_errors) if template else []
             reviewer = app.get("approvals_reviewer")
-            if "approvals_reviewer" in app and reviewer not in REVIEWERS:
-                load_errors.append(INVALID_REVIEWER.format(label=f"{path}.approvals_reviewer"))
             for field in ("open_world_enabled", "destructive_enabled"):
                 if field in app and type(app[field]) is not bool:
                     load_errors.append(INVALID_BOOLEAN.format(label=f"{path}.{field}"))
@@ -1000,13 +970,6 @@ class Reader:
             for value in self.table(profiles, "profiles").values():
                 self.gap(LEGACY_PROFILE_TABLES if isinstance(value, dict) else "profiles contains an entry that is not a table.")
 
-    def hook_roots(self, name, group, position, handler, requests):
-        roots = handler["includeWorkspaceRoots"]
-        if not isinstance(roots, bool):
-            self.gap(INVALID_HOOK_ROOTS.format(label=f"hooks.{name}", position=group, count=position))
-        elif roots and name in {"PreToolUse", "PostToolUse", "Stop", "SubagentStop"}:
-            requests.append((group, position, handler["type"]))
-
     def hooks(self, data, *, json_file=False):
         from .project_launches import hook_command
 
@@ -1024,7 +987,6 @@ class Reader:
                     continue
                 program, synchronous_command, policies = False, False, set()
                 launches = []
-                requests = []
                 for group_number, group in enumerate(hooks[name], 1):
                     if not isinstance(group, dict) or not isinstance(group.get("hooks", []), list):
                         self.gap("hooks contains an invalid handler group.")
@@ -1033,8 +995,6 @@ class Reader:
                     commands = [h for h in handlers if runs_command(h)]
                     program = program or bool(commands)
                     for position, handler in enumerate(handlers, 1):
-                        if (runs_command(handler) or can_stop_call(handler)) and "includeWorkspaceRoots" in handler:
-                            self.hook_roots(name, group_number, position, handler, requests)
                         if not runs_command(handler):
                             continue
                         for field in ("command", "commandWindows", "command_windows"):
@@ -1051,14 +1011,10 @@ class Reader:
                         synchronous_command = synchronous_command or any(can_stop_call(h) for h in commands)
                         for handler in handlers:
                             if runs_command(handler) or can_stop_call(handler):
-                                policy = failure_policy(handler)
-                                if handler.get("async") is True and runs_command(handler):
-                                    policy = UNKNOWN_BACKGROUND_ON_FAILURE if policy is None else "background"
-                                policies.add(policy)
+                                background = handler.get("async") is True and runs_command(handler)
+                                policies.add("background" if background else failure_policy(handler))
                 observations = ["contents withheld"]
-                if UNKNOWN_BACKGROUND_ON_FAILURE in policies:
-                    self.gap(UNKNOWN_BACKGROUND_ON_FAILURE)
-                elif None in policies:
+                if None in policies:
                     self.gap(UNKNOWN_ON_FAILURE)
                 elif policies - {"background"}:
                     observations.append(ON_FAILURE[frozenset("continue" if p == "background" else p for p in policies)])
@@ -1069,8 +1025,7 @@ class Reader:
                 self.add(["hooks", name], "automation", observations,
                          {"configured_program": program, "from_branch": program and self.project_config is True,
                           "synchronous_pretooluse_command": synchronous_command,
-                          "hook_launches": launches},
-                         **({"workspace_root_request": hook_root_request(requests)} if requests else {}))
+                          "hook_launches": launches})
             if not self.managed_hooks:
                 self.gap("Hook execution policy is outside reader coverage.")
 

@@ -20,10 +20,10 @@ from .codex import (series, APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOO
                     INVALID_APPROVAL, INVALID_BOOLEAN, INVALID_MCP_MAP, INVALID_TOOL_FILTER, INVALID_MODEL_PROVIDER, INVALID_PROFILE_SELECTOR,
                     USAGE_DESTINATION, FORWARDING, FORWARDING_CONFLICT, INVALID_PROVIDER_BASE_URL, BEDROCK_FIELD_REJECTED, PROVIDER_AWS_REJECTED, PROVIDER_FIELDS_CONFLICT,
                     LEGACY_PROFILE_SELECTOR, LEGACY_PROFILE_TABLES, MCP_HTTP_AUTH_FIELDS, MCP_LAUNCH_ENVIRONMENT,
-                    MCP_REQUIREMENT, MCP_REQUIREMENT_OFF, MCP_STDIO_FIELDS,
+                    MCP_REQUIREMENT, MCP_REQUIREMENT_OFF,
                     BACKGROUND_HOOK, MISSING_SANDBOX, ON_FAILURE, PROFILE_LOADER_VERSION, HOOKS_CONFIG_UNKNOWN, ROOTS_CONFIG_UNKNOWN, ROOTS_NO_WORKSPACE, ROOTS_SCOPE, PARENT_SCOPE, PARENT_NOTE,
                     REQUIREMENTS_FILE, ROOT_HOME_UNKNOWN, SELECTED_CONFIG_UNREADABLE, SYSTEM_REQUIREMENT_RULES,
-                    TUI_PERMISSION_PLACEMENT, UNKNOWN_BACKGROUND_ON_FAILURE, UNKNOWN_HEADER, INVALID_HOOK_ROOTS, UNKNOWN_ON_FAILURE, WEB_SEARCH_MODES, WINDOWS_READ_LIMITS,
+                    TUI_PERMISSION_PLACEMENT, UNKNOWN_HEADER, UNKNOWN_ON_FAILURE, WEB_SEARCH_MODES, WINDOWS_READ_LIMITS,
                     WINDOWS_READ_LIMITS_ISSUE, WINDOWS_READ_LIMITS_REPLY, UNTRUSTED_PROJECT_SKILLS, UNTRUSTED_SKILLS_ISSUE,
                     UNTRUSTED_SKILLS_VERSION, WORKSPACE_HOME,
                     WORKSPACE_HOME_UNKNOWN, WORKSPACE_UNKNOWN, blocked_system_settings, config_name, read_file)
@@ -1169,10 +1169,10 @@ GAPS = {
         "assess it, so it can't tell when Codex asks before running commands.",
         "Review this setting yourself, or switch to `\"on-request\"`, which stay-safe can assess."),
     INVALID_REVIEWER: (
-        "**Not checked: who answers approval requests.** Your `{label}` value isn't `\"user\"`, "
+        "**Not checked: who answers approval requests.** Your `approvals_reviewer` value isn't `\"user\"`, "
         "`\"auto_review\"` or `\"guardian_subagent\"`, so stay-safe can't tell "
         f"whether you or an AI reviewer answers Codex's requests. {WITHHELD}",
-        'Set `{label} = "user"` to answer requests yourself, or `"auto_review"` for an AI reviewer.'),
+        'Set `approvals_reviewer = "user"` to answer requests yourself, or `"auto_review"` for an AI reviewer.'),
     "approval_policy is unsupported or invalid; its value was withheld.": (
         "**Not checked: your approval setting.** Your `approval_policy` value isn't one stay-safe supports, so it "
         f"can't tell whether Codex asks before running commands. {WITHHELD}",
@@ -1324,10 +1324,6 @@ GAPS = {
         "**Codex can't load this configuration.** The `{label}` server uses `command` (stdio). "
         f"The `{field}` setting applies to HTTP servers.",
         f"To keep using stdio, remove `{field}` from this server's settings.") for field in MCP_HTTP_AUTH_FIELDS},
-    **{f"Codex cannot load this configuration because HTTP MCP server {{label}} sets {field}.": (
-        "**Codex can't load this configuration.** The `{label}` server uses `url` (HTTP). "
-        f"The `{field}` setting applies to stdio servers.",
-        f"To keep using HTTP, remove `{field}` from this server's settings.") for field in MCP_STDIO_FIELDS},
     "Codex cannot load this configuration because MCP server {label} sets bearer_token.": (
         "**Codex can't load this configuration.** The `{label}` server sets `bearer_token`, "
         "which Codex rejects on both stdio and HTTP servers.",
@@ -1411,9 +1407,10 @@ GAPS = {
         "**Not checked: where your hooks come from.** Stay-safe could not tell whether the selected file is the "
         "project's settings file, so it didn't say whether its hooks come from the checked-out branch.",
         "Check that the selected workspace and its `.codex` folder are accessible, then rerun the check."),
-    INVALID_HOOK_ROOTS: (
-        "**Not checked: `includeWorkspaceRoots` in {location} group {position}, hook {count}.**",
-        "Use `true` or `false`."),
+    INVALID_TOOL_FILTER: (
+        "**Not checked: which tools are available.** An `enabled_tools` or `disabled_tools` list isn't a list of "
+        "names, so stay-safe can't tell which tools Codex can use.",
+        "Make `enabled_tools` and `disabled_tools` lists of tool names."),
     UNKNOWN_ON_FAILURE: (
         "**Not checked: a `PreToolUse` hook's `onFailure` value.** It isn't `\"continue\"` or `\"block\"`, so stay-safe "
         "didn't check what Codex does with the tool call when your `PreToolUse` hooks fail.",
@@ -1824,16 +1821,6 @@ def profile_recipe_link(number):
     return f"[profile in {target}](#{anchor(target)})"
 
 
-FILTER_REPAIR = "Make `enabled_tools` and `disabled_tools` lists of tool names."
-
-
-def filter_location(message):
-    pattern = re.escape(INVALID_TOOL_FILTER).replace(r"\{label\}", r"([\w.-]+|table \d+ \(name withheld\))")
-    match = re.fullmatch(pattern, message)
-    if match:
-        return match[1] if match[1].endswith("(name withheld)") else f"`{match[1]}`"
-
-
 def gap(text, absent, files, contexts=None, profile_findings=None, config_name="Codex config"):
     if text.startswith(PROJECT_UNREAD_PREFIX):
         return f"**Not checked: {text}**"
@@ -1846,9 +1833,6 @@ def gap(text, absent, files, contexts=None, profile_findings=None, config_name="
     if source in absent and message in ABSENT:
         lead, step = ABSENT[message]
         lead = lead.format(config_name)
-    elif location := filter_location(message):
-        lead = f"**Not checked: tool availability.** MCP server {location} has an invalid tool list."
-        step = FILTER_REPAIR
     elif message == RESTRICTIVE_RULE_LINES:
         lead, step = GAPS[UNCHECKED_RULE_LINES]
         step += " " + RESTART_RULES
@@ -1864,8 +1848,6 @@ def gap(text, absent, files, contexts=None, profile_findings=None, config_name="
                 "Stay-safe didn't check whether commands in your current session can write there.")
         step = (f"If your commands don't need to change those settings or approvals, remove {entries} "
                 "under `[sandbox_workspace_write]` and rerun stay-safe.")
-    elif message == UNKNOWN_BACKGROUND_ON_FAILURE:
-        lead, step = GAPS[UNKNOWN_ON_FAILURE][0], HOOK_BACKGROUND + ' Set `onFailure` to `"continue"` or remove it.'
     else:
         lead, step = lookup(GAPS, message) or (None, None)
     if message == UNTRUSTED_PROJECT_SKILLS and contexts:
@@ -1894,27 +1876,6 @@ def gap(text, absent, files, contexts=None, profile_findings=None, config_name="
         lead, step = UNKNOWN_GAP[0].format(cell(message)), UNKNOWN_GAP[1]
     file = gap_file(source, message, files) if source else None
     return f"{lead}\n\n*What to do:* {step}" + (f"\n\n*File `{file}`*" if file else "")
-
-
-def gap_blocks(gaps, absent, files, contexts, profile_findings, config_name):
-    filters = {}
-    for text in gaps:
-        source, _, message = text.partition(": ")
-        if location := filter_location(message):
-            filters[text] = (source, location)
-    first = next(iter(filters), None)
-    for text in gaps:
-        if len(filters) < 2 or text not in filters:
-            yield gap(text, absent, files, contexts, profile_findings, config_name)
-        elif text == first:
-            lines = ["**Not checked: tool availability.** These MCP servers have invalid tool lists."]
-            previous = None
-            for source, label in filters.values():
-                if source != previous:
-                    lines.extend(["", f"*File `{files.get(source, source)}`*", ""])
-                    previous = source
-                lines.append(f"- {label}")
-            yield "\n".join(lines) + f"\n\n*What to do:* {FILTER_REPAIR}"
 
 
 def gap_file(source, message, files):
@@ -2057,8 +2018,6 @@ def setup_line(entry):
         text += (" " if words.startswith("(") else ", " if text else "") + words
     if read_only := entry.get("read_only"):
         text += f". {mcp_read_only.markdown(read_only)}"
-    if request := entry.get("workspace_root_request"):
-        text += ". " + request
     if guidance := entry.get("plan_mode_guidance"):
         text += ". " + cell(guidance).replace("--sandbox read-only", "`--sandbox read-only`")
     return f"- {label}: {text}" if text else f"- {label}"
@@ -3152,7 +3111,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
     lines += [f"## Not checked ({len(gaps)})", ""]
     if gaps:
         lines += [NOT_CHECKED, ""]
-        lines += ["\n\n---\n\n".join(gap_blocks(gaps, absent, files, contexts, profile_findings, config_name)), ""]
+        lines += ["\n\n---\n\n".join(gap(text, absent, files, contexts, profile_findings, config_name) for text in gaps), ""]
     elif problems:
         lines += ["No other checks are outstanding.", ""]
     else:
@@ -3410,8 +3369,6 @@ def sarif_run(report):
         if entry["kind"] == "setup note" and entry.get("name") == "bash-ask":
             bash_asks[entry["source"]] = entry["observations"][0]
             continue
-        if request := entry.get("workspace_root_request"):
-            notifications.append({"level": "note", "message": {"text": f"{entry['id']}: {request}"}})
         if entry["kind"] == "setup note":
             notifications.append({"level": "note", "message": {
                 "text": f"{entry['source']}: {entry['observations'][0]}"}})

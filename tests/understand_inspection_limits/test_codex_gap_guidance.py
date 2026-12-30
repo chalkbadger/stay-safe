@@ -29,7 +29,6 @@ class CodexGapGuidanceTests(unittest.TestCase):
                 "malformed": {"enabled": "false", "command": "example", "url": demo_url},
                 "private name": {"enabled": "true"},
                 "stdio": {"command": "example", **dict.fromkeys((*codex.MCP_HTTP_AUTH_FIELDS, "http_headers_helper"), "x")},
-                "http": {"url": demo_url, **dict.fromkeys(codex.MCP_STDIO_FIELDS, "x")},
                 "bearer": {"url": demo_url, "bearer_token": "sample"},
                 "bad_map": {"url": demo_url, "http_headers": {"accept": False}},
                 "headers": {"url": demo_url, "http_headers": {"accept": "text/plain"}},
@@ -47,7 +46,7 @@ class CodexGapGuidanceTests(unittest.TestCase):
                 {"default_permissions": ":workspace"},
                 {"approval_policy": "untrusted", "shell_environment_policy": False, "profiles": {}},
                 {"approval_policy": False, "approvals_reviewer": False, "default_permissions": "example",
-                 "sandbox_mode": False, "sandbox_workspace_write": {"writable_roots": False, "exclude_slash_tmp": "false"},
+                 "sandbox_mode": False, "sandbox_workspace_write": {"writable_roots": False},
                  "windows": {"sandbox": "elevated"}, "permissions": {"example": {"filesystem": {"example": "deny"}}},
                  "shell_environment_policy": {"inherit": False, "ignore_default_excludes": "", "include_only": []},
                  "projects": {"one": {"trust_level": "untrusted"}, "two": False}, "profiles": {"demo": {}, "bad": False},
@@ -92,7 +91,7 @@ class CodexGapGuidanceTests(unittest.TestCase):
                 ]}]}})
             codex.Reader("config-1").read_hooks_file({"hooks": [], "description": []})
             codex.Reader("config-1").read_hooks_file({"hooks": {"Stop": [{"hooks": [
-                {"type": "command", "command": "example", "includeWorkspaceRoots": "invalid"}
+                {"type": "command", "command": "example"}
             ]}]}})
 
             target = root / ".codex"
