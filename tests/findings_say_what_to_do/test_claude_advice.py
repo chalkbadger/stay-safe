@@ -165,13 +165,15 @@ class ClaudeAdviceTests(ConfigCase):
         found = items(section(with_claude_finding_titles(run.stdout), "Claude Code findings").split("\n\n", 1)[1])
         self.assertEqual(len(found), 1)
         found = approval_details(found[0])
-        advice = [next(p for p in item.split("\n\n") if p.startswith("*What to do:*")) for item in found]
+        advice = [[p for p in item.split("\n\n") if p.startswith("*What to do:*")] for item in found]
         fix = ("*What to do:* If you meant a wildcard, replace that `:*` with a space and `*`, for example "
                "`Bash(git push *)`. Remove the rule if you don't need it. Your other rules can still allow matching "
                "commands.")
         shortcut = ("*What to do:* Keep this shortcut for commands you want Claude Code to run without asking. Remove "
                     "it to withdraw this allowance. Your other rules can still allow matching commands.")
-        self.assertEqual(advice, [fix, shortcut, shortcut, fix])
+        self.assertEqual(advice, [[fix], [shortcut], [], [fix]])
+        self.assertEqual(run.stdout.count(plain), 1)
+        self.assertIn(colon.removesuffix(" " + plain), without_bold(found[3]))
         self.assertIn("Matching Bash commands can skip prompts when allow rule 1 applies.", found[0])
         self.assertIn(colon.removeprefix(plain + " "), without_bold(found[0]))
         setup = [line for line in run.stdout.splitlines() if line.startswith("- Allow rule")]

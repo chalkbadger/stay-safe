@@ -315,6 +315,8 @@ Tests: [test_saved_approvals.py](../tests/overview_lists_findings_first/test_sav
 
 - In the terminal, Markdown and saved page, I see broad program approvals before the narrower count in each selected file's summary. <!-- test_saved_approvals.py::test_each_file_links_to_one_group_with_all_rule_positions_and_separate_credentials -->
 - With many approvals, I see names only for recognized broad programs in the opening. <!-- test_saved_approvals.py::test_many_rules_add_counts_but_only_known_broad_program_names_to_the_opening -->
+- After a curl or wget web finding, a single remaining Bash shortcut still says "Check its scope." <!-- test_saved_approvals.py::test_one_shortcut_after_a_bash_web_finding_keeps_its_short_scope -->
+- With 40 or 120 Bash approvals, the terminal, Markdown and saved page show the shared scope and advice once beside the individual edits. <!-- test_saved_approvals.py::test_many_bash_approvals_share_scope_and_advice_but_keep_their_edits -->
 - I see unclassified Bash patterns counted as unclear in the opening. <!-- test_saved_approvals.py::test_unclassified_patterns_do_not_count_as_narrower_commands -->
 - From the abilities and changes in Markdown and the saved page, I can reach every Bash approval's position in its file. <!-- test_saved_approvals.py::test_each_file_links_to_one_group_with_all_rule_positions_and_separate_credentials -->
 - I see each possible credential in a separate numbered finding. <!-- test_saved_approvals.py::test_each_file_links_to_one_group_with_all_rule_positions_and_separate_credentials -->
@@ -414,6 +416,18 @@ Tests: [tests/group_claude_report_changes/](../tests/group_claude_report_changes
 - After merging the proposed asks for push, merge and publish, I see the remaining script or install approval that could still allow a push. `test_sharing_changes.py::test_merged_block_leaves_only_script_or_package_access`
 - With push already covered, the block adds the publishing prompt and the sandbox advice names logins that remain readable. `test_sharing_changes.py::test_mixed_readers_share_one_change_and_name_the_remaining_command`
 - After I add direct sharing prompts to a blanket Bash approval, the report still shows how outside text could trigger a script. `test_sharing_changes.py::test_blanket_bash_rescan_keeps_web_and_script_risk_after_direct_asks`
+- Before enabling failure on sandbox unavailability I see what Claude Code needs to start. `test_paste.py::test_startup_and_merge_instructions_before_paste`
+- I see how to merge the settings and keep my private backup out of Git. `test_paste.py::test_startup_and_merge_instructions_before_paste`
+- I can distinguish the findings cleared by direct prompts from the one that still needs work. `test_paste.py::test_direct_asks_leave_saved_approvals_to_remove`
+- I see what can prompt me when the block switches off bypass. `test_paste.py::test_whole_paste_replaces_bypass_only_in_target`
+- Entering the settings path with a six-character extension leaves its sibling intact. `test_paste.py::test_six_character_settings_extension_is_not_a_backup`
+- I can restore from a different directory using the printed absolute path, while the relative path fails. `test_paste.py::test_six_character_settings_extension_is_not_a_backup`
+- I see which saved approvals still need removal after adding direct prompts. `test_paste.py::test_direct_asks_leave_saved_approvals_to_remove`
+- I get a default mode replacement when the block targets my selected bypass file. `test_paste.py::test_whole_paste_replaces_bypass_only_in_target`
+- When my user file selects bypass, its block includes the switch to default mode. `test_grouped_changes.py::test_discovered_bypass_step_links_the_mode_findings_and_preserves_the_edit_step`
+- After merging the block clears my bypass warning, restoring the backup brings it back. `test_paste.py::test_backup_merge_rescan_and_undo_selected_settings`
+- A malformed backup path or missing destination gives me an error without changing my files. `test_paste.py::test_restore_rejects_non_backup_and_missing_destination`
+- I see confirmation when my settings are restored. `test_paste.py::test_backup_restore_in_new_shell_and_visible_failure`
 - With `Read(~/**)` or `Read` already denied, I merge the proposed SSH and AWS denies and see both sandbox blocks confirmed on rescan. `test_paste.py::test_broad_read_rules_keep_missing_sandbox_denies_in_the_block`
 - From a different project I can restore the original settings without changing the current project. `test_paste.py::test_restore_from_another_project_uses_only_the_printed_backup_path`
 - Leaving the backup placeholder unchanged fails without changing my files. `test_paste.py::test_restore_from_another_project_uses_only_the_printed_backup_path`
@@ -425,8 +439,9 @@ Tests: [tests/group_claude_report_changes/](../tests/group_claude_report_changes
 - I see a separate line for each cost in the auto-mode user report. `test_paste.py::test_discovered_asks_and_costs`
 - When I turn on the sandbox, my block omits secret rules that existing blocks or exceptions make unnecessary or ineffective. `test_paste.py::test_sandbox_on_coverage_before_enabling`
 - I see the missing-settings command as code in the saved page. `test_paste.py::test_missing_settings_command_in_terminal_and_html`
+- When I select a settings file, the backup command prompts for its path on stderr so I can capture the backup path from stdout. `test_paste.py::test_backup_restore_in_new_shell_and_visible_failure`
 - I see the new backup path on success and an error when the copy fails. `test_paste.py::test_backup_restore_in_new_shell_and_visible_failure`
-- After I merge the auto-mode block and rescan, the push finding clears while the deletion advice remains. `test_paste.py::test_merge_auto_and_rescan`
+- After I merge the auto-mode block and rescan, the push and deletion findings clear. `test_paste.py::test_merge_auto_and_rescan`
 - When my project disables the sandbox and my user file selects auto mode, I get a project block with the user asks left in the steps. `test_paste.py::test_mixed_project_keeps_user_asks_manual`
 - When my project needs a .env deny, I see its exact pattern and the cost to test commands. `test_paste.py::test_project_rule_and_exception`
 - When my sandbox already blocks project `.env` reads, merging the project block clears my partly enforced instruction finding on rescan. `test_paste.py::test_project_instruction_uses_its_grouped_deny_before_unrelated_read_advice`
@@ -1639,8 +1654,8 @@ Tests: [test_claude_unsandboxed_reads.py](../tests/see_where_commands_reach_cred
 - In auto mode with the sandbox off, Markdown, JSON and SARIF omit my `Read(**/.env)` and `Read(~/.ssh/**)` rules. <!-- test_claude_unsandboxed_reads.py::test_no_output_format_shows_configured_rule_text -->
 - The `unsandboxed_reads` docs say the rule covers writes and list the delete incidents. <!-- test_claude_unsandboxed_reads.py::test_the_rule_docs_list_the_delete_incidents_and_pin_where_the_sandbox_limits_writes -->
 - On native Windows, Markdown, JSON and SARIF tell me to run Claude Code in WSL2 for sandboxing and warn that `sandbox.failIfUnavailable = true` blocks native startup. <!-- test_claude_unsandboxed_reads.py::test_on_native_windows_the_finding_says_the_sandbox_needs_wsl2_in_every_format -->
-- The WSL2 note omits Claude Code docs links, and JSON advice starts with "In WSL2," followed by the sandbox setting. <!-- test_claude_unsandboxed_reads.py::test_on_native_windows_the_finding_says_the_sandbox_needs_wsl2_in_every_format -->
-- On macOS and Linux I see WSL2 once in Markdown advice and nowhere in JSON or SARIF. <!-- test_claude_unsandboxed_reads.py::test_on_macos_and_linux_only_markdown_advice_mentions_wsl2 -->
+- The native Windows finding omits links to the Claude Code docs mirror, and JSON advice starts with "In WSL2," followed by the sandbox setting. <!-- test_claude_unsandboxed_reads.py::test_on_native_windows_the_finding_says_the_sandbox_needs_wsl2_in_every_format -->
+- On macOS and Linux I see WSL2 in the Markdown finding and the warning above the settings block, but nowhere in JSON or SARIF. <!-- test_claude_unsandboxed_reads.py::test_on_macos_and_linux_only_markdown_advice_mentions_wsl2 -->
 - On macOS or Linux, the fix names `sandbox.enabled`, `permissions.deny`, `allowUnsandboxedCommands` and `failIfUnavailable`. <!-- test_claude_unsandboxed_reads.py::test_on_macos_and_linux_only_markdown_advice_mentions_wsl2 -->
 
 ### Which Claude Code permission modes get the credential-read finding

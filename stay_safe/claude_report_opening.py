@@ -151,6 +151,13 @@ class SettingsProposal:
                          (scopes.get(source) == "project" and not claude.project_wildcard_limit())]
                 self.permissions(source, edit["setting"].split(".")[1], rules)
 
+    def replace_bypass(self):
+        if not self.locked and (paste := self.changes.get("paste")):
+            source = paste["file"]
+            permissions = self.files[source].get("permissions")
+            if isinstance(permissions, dict) and permissions.get("defaultMode") == "bypassPermissions":
+                self.include(source, "permissions", "defaultMode", "default")
+
     def home_env(self, source):
         sandbox = self.files[source].get("sandbox", {})
         filesystem = sandbox.get("filesystem", {}) if isinstance(sandbox, dict) else None
@@ -223,6 +230,8 @@ def paste_lines(changes, files, revision):
         costs.append(f"Blocked {series(credentials, ' or ')} files can break tools.")
     if claude.ENV_READ in denies or "filesystem" in sandbox:
         costs.append("Sandboxed test or dev runs loading `.env` fail. `.env.example` stays readable. Add `.env.local` by name.")
+    if "defaultMode" in permissions:
+        costs.append("Leaving bypass can prompt for commands and edits.")
     if asks:
         names = [GITHUB_ACTIONS[rule].replace("pull requests", "PRs") for rule in asks if rule in GITHUB_ACTIONS]
         if any(rule.startswith("Bash(git -") for rule in asks) and "pushing" not in names:
@@ -235,18 +244,27 @@ def paste_lines(changes, files, revision):
     path = {"~/.claude/settings.json": '"$HOME/.claude/settings.json"',
             "$CLAUDE_CONFIG_DIR/settings.json": '"$CLAUDE_CONFIG_DIR/settings.json"',
             ".claude/settings.json": '"$PWD/.claude/settings.json"'}.get(files.get(source))
-    assign = f"f={path}" if path else "IFS= read -r f"
+    assign = f"f={path}" if path else "printf 'File path: ' >&2 && IFS= read -r f"
     prompt = "" if path else " Enter file path."
     if files.get(source) == ".claude/settings.json":
         prompt = " Run in the project."
     lines.extend(f"- {cost}" for cost in costs)
-    lines += ["", f"Back up {location} (sh).{prompt} Save its output.", "",
+    lines += ["", f"Back up {location} (sh).{prompt} Save output.",
+              "Keep this private backup out of Git and delete it once changes work.", "",
               "```sh", f'{assign} && case $f in /*) ;; *) f=$PWD/$f;; esac && '
-              'b=$(mktemp "$f.XXXXXX") && cp -- "$f" "$b" && printf \'%s\\n\' "$b" || (echo Failed >&2; false)', "```", "",
-              f"Merge into {location}. Merge objects, replace shown booleans, append missing items, keep the rest. Do other steps manually.", "",
-              "```json", json.dumps(settings, indent=1, separators=(",", ":")), "```", "",
-              r"Rescan with the same options. To restore, enter `'\''` for each apostrophe.", "",
-              "```sh", 'b=\'PASTE_BACKUP_PATH\' && [ "$b" != "${b%.*}" ] && cp -- "$b" "${b%.*}"', "```", ""]
+              'b=$(mktemp "$f.stay-safe-backup.XXXXXX") && cp -- "$f" "$b" && printf \'%s\\n\' "$b" || (echo Failed >&2; false)', "```", "",
+              f"Merge into {location}. Merge objects, replace shown values, append missing entries and keep the rest. "
+              "Do other steps manually.", ""]
+    if sandbox.get("failIfUnavailable"):
+        lines += ["Without the sandbox, Claude Code won't start. [Linux and WSL2](https://code.claude.com/docs/en/sandbox-setup) need bubblewrap and socat. "
+                  "Ubuntu may need AppArmor setup. "
+                  "On native Windows, omit the sandbox section.", ""]
+    suffix = "[a-zA-Z0-9]" * 6
+    lines += ["```json", json.dumps(settings, indent=1, separators=(",", ":")), "```", "",
+              r"Rescan with the same options. To undo, replace `PASTE_BACKUP_PATH` with the printed path. Use `'\''` per apostrophe.", "",
+              "```sh", 'b=\'PASTE_BACKUP_PATH\'; m=.stay-safe-backup.; case "$b" in /*$m' + suffix + ') '
+              'f=${b%$m??????}; [ -f "$f" ] && cp -- "$b" "$f" && echo Restored.;; '
+              '*) false;; esac || (echo Failed >&2; false)', "```", ""]
     return lines
 
 
@@ -254,7 +272,9 @@ def finding_target(number):
     return heading_id(f"{HARNESS} finding {number}")
 
 
-def finding_links(numbers, single="finding"):
+def finding_links(numbers, single="finding", *, compact=False):
+    if compact:
+        return series([f"[{number}](#{finding_target(number)})" for number in numbers], " and ")
     if len(numbers) == 1:
         return f"[{single} {numbers[0]}](#{finding_target(numbers[0])})"
     return "findings " + series([f"[{number}](#{finding_target(number)})" for number in numbers], " and ")
@@ -332,8 +352,16 @@ def changes_markdown(report, risks, files, conditions, compact_launches, shared_
                     step = f"{risk['_web_action']} {step}"
                     numbers.insert(0, n)
                     del web[n]
-        if numbers:
-            step += f" Covers {finding_links(numbers)}."
+        sharing = [n for n in numbers if risks[n - 1].get("_sharing")]
+        covered = [n for n in numbers if n not in sharing]
+        compact = bool(covered and sharing and not included)
+        if covered:
+            step += f" Covers {finding_links(covered, compact=compact)}."
+        if sharing:
+            step += f" See {finding_links(sharing, compact=compact)}."
+            if setting == "permissions.ask" and included:
+                approvals = risks[sharing[0] - 1]["_remaining_approvals"]
+                step += f" Matching calls prompt you. Remove broad {approvals} grants."
         if edit.get("note"):
             step = edit["note"] + " " + step if source in bypass_findings else step + " " + edit["note"]
         if any(rule == "Bash" or rule.startswith("Bash(") for rule in edit.get("rules", ())):

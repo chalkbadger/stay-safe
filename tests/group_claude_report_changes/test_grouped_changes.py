@@ -208,6 +208,7 @@ class GroupedChangesTests(ConfigCase):
                          f"[{edit}](#claude-code-finding-{edit}).")
         self.assertIn("3. Add the ask rules below", steps[2])
         self.assertEqual(check_sandbox(self, run.stdout)["permissions"]["ask"], ["Edit(~/.claude/CLAUDE.md)"])
+        self.assertEqual(check_sandbox(self, run.stdout)["permissions"].get("defaultMode"), "default")
         self.assertTrue(steps[2].endswith(f"Covers [finding {edit}](#claude-code-finding-{edit})."), steps[2])
         detail = run.stdout.split(f"### Claude Code finding {edit}\n", 1)[1].split("\n### ", 1)[0]
         self.assertIn("[What to change step 3](#what-to-change)", detail)

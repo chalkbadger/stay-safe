@@ -1,19 +1,3 @@
 # Unreleased
 
 - Claude Code reports now point to the skill line and Bash rule that could let a command run without asking when the skill loads, even in a quoted example. The command stays private.
-
-- Claude Code edit warnings now name files and paths in lists and show which deny settings are missing.
-
-- Claude Code reports connect saved GitHub MCP writes to sharing paths, suggest sharing prompts for selected bypass settings and flag npm cache and Git staging limits when enabling the sandbox.
-
-- Claude Code reports now flag Bash approvals that could skip Claude’s prompt for a macOS Keychain read and explain how to restore the prompt.
-
-- The broad-write warning now advises Claude Code users to keep an external sandbox’s `~/.claude.json` separate from the copy used by unsandboxed sessions.
-
-- Claude Code sharing advice adds prompts for Git and npm commands with leading options, names configured GitHub MCP servers and explains what allowing a package registry permits.
-
-- Claude Code reports flag trailing wildcards on curl, wget and gh api even after a URL or repository name, and show when a GitHub API write could reach other people.
-
-- Claude Code reports now show when saved approvals together could let a hijacked agent push, merge or publish through your account, and which scripts could still push after you add prompts.
-
-- Claude Code reports show one settings block you can merge by hand, what it can interrupt and how to back up and restore the file.
