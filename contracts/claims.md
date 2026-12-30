@@ -2034,6 +2034,8 @@ Tests: [test_auto_continue.py](../tests/see_what_claude_code_does_without_asking
 ### Push instructions in Claude Code instruction files
 Tests: [test_push_instructions.py](../tests/see_what_claude_code_does_without_asking/test_push_instructions.py)
 
+- I see the push warning for a permission requirement or ban and none for a test prerequisite alone. <!-- test_push_instructions.py::test_push_prerequisites_distinguish_permission_from_tests -->
+- When I replace a test prerequisite with a request to ask, the combined opening changes with the push finding. <!-- test_push_instructions.py::test_combined_opening_counts_only_the_permission_condition -->
 - An instruction not to force-push in `AGENTS.md` gets a finding in all five formats. <!-- test_push_instructions.py::test_finding_names_the_file_the_kind_and_the_ask_rule_in_every_format -->
 - With just user mode `default` and no project settings, the scan includes the force-push finding beside others and exits 0. <!-- test_push_instructions.py::test_the_command_reports_it_beside_other_findings -->
 - Each of `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md` and `.claude/AGENTS.md` gets its own finding. <!-- test_push_instructions.py::test_each_project_instruction_file_is_read -->
