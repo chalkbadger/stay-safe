@@ -11,7 +11,8 @@ RULE = "unsandboxed_reads"
 READ_TITLE = "**Unsandboxed Bash commands can read your credentials and change or delete your files.**"
 READ_REACH = ("Unsandboxed Bash and programs it starts can reach any file your account can, "
               "including home files and credentials in `~/.ssh`, `~/.aws` and `.env` files.")
-CLI_WARNING = "Signed-in command-line tools use your login and can change or delete resources your account can reach."
+CLI_WARNING = ("When signed in, command-line tools like GitHub's `gh` can use your login to change or delete "
+               "resources your account can reach. Log out when you're done.")
 RAILWAY = "deletion-bbde1a"
 SANDBOX_OFF = "The Bash sandbox is off."
 SANDBOX_RETRY = ["The Bash sandbox is on", "`sandbox.allowUnsandboxedCommands` lets Claude retry commands outside it."]
@@ -151,9 +152,13 @@ class UnsandboxedReads(ConfigCase):
                     self.assertIn(run.returncode, (0, 2), run.stderr)
                     if mode != "auto" or sandbox["enabled"]:
                         self.assertNotIn(RULE, run.stdout)
-                        self.assertNotIn("Signed-in command-line tools", run.stdout)
+                        self.assertNotIn("command-line tools", run.stdout)
+                        self.assertNotIn("GitHub's `gh`", run.stdout)
+                        self.assertNotIn("Log out when you're done.", run.stdout)
                         self.assertNotIn(RAILWAY, run.stdout)
                         continue
+                    self.assertEqual(run.stdout.count("GitHub's `gh`"), 1)
+                    self.assertEqual(run.stdout.count("Log out when you're done."), 1)
                     self.assertEqual(run.stdout.count(CLI_WARNING), 1)
                     if output == "markdown":
                         block = self.finding(run)
