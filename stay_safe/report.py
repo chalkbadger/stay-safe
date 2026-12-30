@@ -2132,7 +2132,7 @@ GROUPS = (
      ("unrestricted_filesystem", LEGACY_CREDENTIAL_READS.id, PROFILE_CREDENTIAL_READS.id, WORKSPACE_WRITES.id, "commands_without_prompts",
       CODEX_AI_APPROVAL_REVIEWER.id, CLAUDE_STARTUP.id,
       BACKGROUND_BYPASS.id, ACCEPT_EDITS.id,
-      "unsandboxed_reads", "unsandboxed_processes", "auto_mode_pushes", DELETES.id, PLUGIN_INSTALLS.id,
+      "unsandboxed_reads", "read_tool_env", "unsandboxed_processes", "auto_mode_pushes", DELETES.id, PLUGIN_INSTALLS.id,
       "global_instructions_writable", "unenforced_push_instruction", *CONFIRMATION_INSTRUCTION_RULES, "unenforced_database_instruction",
       "unenforced_env_instruction", "unenforced_edit_instruction", "unenforced_delete_instruction",
       "parent_instruction_file", "external_instruction_import", "hidden_instruction_text", "unreviewed_program_instruction",
@@ -2245,6 +2245,7 @@ OVERVIEW_LABELS = {
     "profile_credential_reads": "Read credential files",
     "workspace_write_without_prompts": "Change workspace files",
     "unsandboxed_reads": "Read credentials and change files",
+    "read_tool_env": "Read `.env`",
     "unsandboxed_processes": "Stop programs",
     "auto_mode_pushes": "Git and GitHub commands",
     "auto_mode_deletes": "Delete files",
@@ -3375,7 +3376,7 @@ def sarif_run(report):
             fields += ("advice",)
         else:
             fields = ("workspace_trust", *fields)
-        if ("_web_group" in risk or risk.get("_keychain") or rule == "file_grant" or risk.get("_gemini_hook_signature")
+        if ("_web_group" in risk or risk.get("_keychain") or rule in ("file_grant", "read_tool_env") or risk.get("_gemini_hook_signature")
                 or risk.get("_include_mode_advice") or risk.get("_possible_import") or risk.get("_broad_launcher")):
             fields += ("advice",)
         if risk["entry"] in report.get("_hooks", {}):

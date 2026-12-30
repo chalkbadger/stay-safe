@@ -67,6 +67,13 @@ The [Balistid credential-read incident](../incidents/credentials-59c7a2.md) reco
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+unsandboxed_reads+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+unsandboxed_reads)
 
+## read_tool_env
+
+- Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `Read` in the working folder and `sandbox.enabled`
+- Incidents: [I9](../incidents.md#i9-env-read-despite-an-ignore-file)
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+read_tool_env+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+read_tool_env)
+
 ## unsandboxed_processes
 
 - Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `permissions.defaultMode`, `disableAutoMode`, `sandbox.enabled`, `sandbox.allowUnsandboxedCommands`, `permissions.ask` and `permissions.deny` for `pkill` and `killall`

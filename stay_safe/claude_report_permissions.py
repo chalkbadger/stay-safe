@@ -12,7 +12,7 @@ from .rules import (
     AUTO_BASH_APPROVAL, AUTO_BASH_CLASSIFIER, FALLBACK, GLOBAL_INSTRUCTIONS, HOSTS, INSTRUCTED_DATABASE, INSTRUCTED_DELETES,
     INSTRUCTED_COMMITS, INSTRUCTED_CONFIRMATION, INSTRUCTED_EDITS, INSTRUCTED_ENV_READS, INSTRUCTED_NETWORK,
     INSTRUCTED_PR_APPROVAL, INSTRUCTED_PUSHES, PEERS, PLUGIN_INSTALLS,
-    PROCESSES, PUSHES,
+    PROCESSES, PUSHES, READ_TOOL_ENV,
 )
 from .claude_report_connections import bypass_turned_off, FLAG_BYPASS
 from .claude_report_context import (
@@ -27,7 +27,7 @@ from .claude_report_finding_text import (
 )
 from .claude_report_sandbox import (
     bash_write_fixes, FILES_ON, known_sandbox_snapshots, READ_EXCEPTION_ADVICE,
-    sandbox_setting, sandbox_switch_edit,
+    sandbox_setting, sandbox_switch_edit, unread_settings,
     TURN_ON, unsandboxed, whole_bash_deny,
 )
 
@@ -417,6 +417,44 @@ def env_sandbox_advice(sandbox_on, status, denied, exception):
         steps.append("`sandbox.filesystem.allowRead` has an entry stay-safe can't place. Remove or narrow it "
                      "if it re-opens project `.env` files.")
     return " ".join(steps)
+
+
+def read_tool_risks(files, sources_read, entries, gaps, readers, scopes, resolution):
+    from .claude_web import permission_layers, strings, table
+
+    managed_only = resolution and resolution.lock_source(claude.MANAGED_PERMISSION_RULES)
+    snapshots = [list(files)] if files else [[source] for source in sources_read]
+    for sources in snapshots:
+        enabled, source = sandbox_setting("enabled", sources, entries, gaps)
+        if enabled != "true":
+            continue
+        _, settings, _ = permission_layers(readers, scopes, resolution, None if files else source)
+        denies, asks = set(), set()
+        for data in settings:
+            permissions = table(data.get("permissions"))
+            for key, paths in (("deny", denies), ("ask", asks)):
+                rules = strings(permissions.get(key))
+                exception = claude.last_read_exception(rules) if key == "deny" else 0
+                for position, rule in enumerate(rules, 1):
+                    if (match := claude.RULE.fullmatch(rule)) and match[1] == "Read":
+                        if position >= exception or match[2] not in (".env", *claude.PROJECT_ENV):
+                            paths.add(match[2])
+        if (denies | asks).intersection(claude.ENV_READ_DENIES):
+            continue
+        explanation = READ_TOOL_ENV.explanation
+        unread = unread_settings(files or {}, gaps, sources_read)
+        if resolution and resolution.uncertain:
+            unread.append("managed settings")
+        if unread:
+            explanation += " Stay-safe didn't read " + series(unread) + "."
+        advice = "Ask your administrator to add" if managed_only else "In project settings, add"
+        advice += f" `{ENV_READ}` to `permissions.deny`."
+        missing = [f"`Read({path})`" for path in ("~/.ssh/**", "~/.aws/**") if path not in denies]
+        if missing and "~/**" not in denies:
+            advice += " If starting in your home folder, add " + series(missing, " and ") + "."
+        yield {"rule": READ_TOOL_ENV.id, "entry": f"{source}:sandbox.enabled", "incidents": list(READ_TOOL_ENV.incidents),
+               "title": "Claude's Read tool can open `.env` without asking.",
+               "explanation": explanation, "advice": advice}
 
 
 def env_instruction_risks(files, entries, competing_rules, sandbox_on, status, unread):

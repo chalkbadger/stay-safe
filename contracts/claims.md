@@ -1196,6 +1196,14 @@ Tests: [test_approvals.py](../tests/see_where_commands_reach_credentials/test_ap
 - Replacing the value with a variable clears the warning and keeps the approval listed. <!-- test_approvals.py::test_each_literal_warns_and_its_variable_reference_leaves_the_approval_visible, test_approvals.py::test_similar_commands_without_a_stored_credential_keep_only_their_approval -->
 - A normal scan leaves the project's local settings file unread. Selecting it checks its approvals. <!-- test_approvals.py::test_discovery_warns_for_files_read_and_selecting_the_local_file_checks_its_approvals -->
 
+### Claude Code's Read tool with Bash sandboxed
+Tests: [test_read_tool_env.py](../tests/see_where_commands_reach_credentials/test_read_tool_env.py)
+
+- With Bash sandboxed, I see that Claude's Read tool can open `.env` without asking despite `.gitignore`. <!-- test_read_tool_env.py::test_bash_blocks_leave_read_open_in_each_format -->
+- I see which Read denies to add for a session started in my home folder. <!-- test_read_tool_env.py::test_only_missing_home_denies_are_suggested -->
+- A covering Read ask or deny clears the warning where the rule applies. <!-- test_read_tool_env.py::test_covering_asks_or_denies_clear_only_their_selected_file, test_read_tool_env.py::test_applicable_rules_across_files_and_managed_only_fix -->
+- When stay-safe can't read project settings, I see which file it missed in a single `.env` warning. <!-- test_read_tool_env.py::test_unread_settings_qualify_the_finding_and_instructions_take_priority -->
+
 ### Claude Code commands that can read or change files outside the sandbox
 Tests: [test_claude_unsandboxed_reads.py](../tests/see_where_commands_reach_credentials/test_claude_unsandboxed_reads.py)
 

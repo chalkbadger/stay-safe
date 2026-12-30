@@ -64,6 +64,10 @@ READS = Rule("unsandboxed_reads",
              ("I34", "I35", "I55", "I57", "I59", "deletion-bbde1a"))
 
 
+READ_TOOL_ENV = Rule("read_tool_env", "The Bash sandbox and `.gitignore` don't block it in the working folder.",
+                     ("I9",))
+
+
 PUSHES = Rule("auto_mode_pushes",
               "In auto mode, Claude can push to any branch of the repository you're working in, including the "
               "default branch, and open pull requests there without asking you.",
@@ -342,6 +346,7 @@ RULES = (
     ACCEPT_EDITS,
     CLAUDE_RELEASE_ADVISORY,
     READS,
+    READ_TOOL_ENV,
     PROCESSES,
     PUSHES,
     DELETES,
