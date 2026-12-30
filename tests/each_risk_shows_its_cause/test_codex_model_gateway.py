@@ -1,4 +1,5 @@
 from stay_safe.report import inspect, render
+from stay_safe.startup_summary import summary
 from tests.support import ConfigCase, ReportRuns, finding_items, section
 
 
@@ -74,6 +75,7 @@ class CodexModelGatewayTests(ConfigCase, ReportRuns):
             report = inspect([path])
             self.assertEqual(report["inspection_gaps"], [])
             self.assert_finding(report, "model_gateway", "config-1:openai_base_url")
+            self.assertIn("Model gateway finding in Codex settings.", summary(report, "codex"))
             for output in ("markdown", "plain", "html", "json", "sarif"):
                 with self.subTest(selector=selector, output=output):
                     text = render(report, output)

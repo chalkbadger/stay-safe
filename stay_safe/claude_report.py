@@ -740,8 +740,22 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             risk["explanation"], risk["advice"] = env_messages(
                 entry["facts"], entry["source"] in settings_that_may_not_load)
         if risk["rule"] == MODEL_GATEWAY.id:
-            name = entry["name"].removeprefix("env.")
-            risk["explanation"] = (risk["explanation"].format(setting=f"`{name}`", tool="Claude Code") +
+            endpoints = entry["facts"]["endpoints"]
+            proxy = entry["facts"]["proxy_settings"]
+            route = ""
+            if endpoints:
+                names = series([f"`{name}`" for name in endpoints])
+                verb = "sets" if len(endpoints) == 1 else "set"
+                route = f"{names} {verb} where Claude Code sends model requests. "
+            if proxy:
+                risk["_project_proxy"] = True
+                names = series([f"`{name}`" for name in proxy])
+                route += f"With {names}, a project proxy could intercept model requests. A gateway or proxy can"
+            elif len(endpoints) > 1:
+                route += "A gateway or proxy at one of those addresses can"
+            else:
+                route += "When that address is a gateway or proxy, it can"
+            risk["explanation"] = (risk["explanation"].format(route=route, tool="Claude Code") +
                                    " When the Bash sandbox is on, it limits what those commands can access, "
                                    "and narrow allow rules limit what runs without asking.")
             risk["advice"] = "Turn on `sandbox.enabled`, or keep it on, and keep `permissions.allow` short."

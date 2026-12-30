@@ -2,6 +2,7 @@ import json
 
 from stay_safe.claude_report import inspect
 from stay_safe.report import render
+from stay_safe.startup_summary import summary
 from tests.support import ConfigCase, agent_home, run_home
 
 
@@ -57,6 +58,7 @@ class ModelGatewayTests(ConfigCase):
                     path = self.config(json.dumps({"env": env}), "settings.json")
                     report = inspect([path], discovered=True, scopes=["project"])
                     warning = self.assert_finding(report, RULE, f"settings-1:env.{proxy}")
+                    self.assertIn("Model gateway finding in Claude Code settings.", summary(report, "claude"))
                     self.assertIn(proxy, warning["explanation"])
                     self.assertIn(cert, warning["explanation"])
                     self.assertIn("could", warning["explanation"])
@@ -88,7 +90,10 @@ class ModelGatewayTests(ConfigCase):
                 for hidden in ("hidden.invalid", "private-route", "private-cert", "private-api", "private-vertex"):
                     self.assertNotIn(hidden, text)
                 self.assertEqual(text.count("commands Claude Code runs"), 1)
-                self.assertIn("could", text)
+                self.assertIn("could intercept model requests", text)
+                if output in ("markdown", "plain", "html"):
+                    self.assertIn("Route model requests through a project proxy", text)
+                    self.assertIn("no evidence of operator abuse", text)
                 if output != "sarif":
                     self.assertEqual(text.count("permissions.allow"), 1)
                 if output == "json":

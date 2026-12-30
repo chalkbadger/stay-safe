@@ -1659,6 +1659,7 @@ CLOUD_MODES = {"acceptEdits", "plan", "default", "auto"}
 ENV_SCRUB = "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB"
 ENV_SHELL_PREFIX = "CLAUDE_CODE_SHELL_PREFIX"
 ENV_CREDENTIALS = {*CREDENTIAL_SERVICES, "DATABASE_URL"}
+PROXY_NAMES = ("https_proxy", "HTTPS_PROXY", "http_proxy", "HTTP_PROXY")
 GATEWAY_ENDPOINTS = {"ANTHROPIC_BASE_URL", "ANTHROPIC_BEDROCK_BASE_URL", "ANTHROPIC_VERTEX_BASE_URL",
                      "ANTHROPIC_AWS_BASE_URL", "ANTHROPIC_GOOGLE_CLOUD_BASE_URL"}
 SCRUB_KEEPS = {"GH_TOKEN", "GITHUB_TOKEN"}
@@ -1765,7 +1766,7 @@ class SettingsReader(Reader):
             self.gap(f"Settings outside reader coverage were not evaluated: {listed}.")
         table = self.web_settings.get("env")
         if isinstance(table, dict):
-            known = {ENV_SCRUB, MEMORY_DISABLE_ENV, ENV_SHELL_PREFIX, *GATEWAY_ENDPOINTS}
+            known = {ENV_SCRUB, MEMORY_DISABLE_ENV, ENV_SHELL_PREFIX, *GATEWAY_ENDPOINTS, *self.proxy_settings}
             if auto:
                 known.update(USAGE_ENV)
             if any(name not in known and name.upper() not in ENV_CREDENTIALS for name in table):
@@ -1792,6 +1793,17 @@ class SettingsReader(Reader):
             else:
                 self.gap(f"{MEMORY_DIRECTORY} needs an absolute path or a path starting with ~/. stay-safe withheld it.")
 
+    def project_proxy(self, table):
+        if self.scope != "project":
+            return []
+        proxies = [name for name in PROXY_NAMES if isinstance(table.get(name), str) and table[name]]
+        certificates = []
+        if isinstance(table.get("NODE_EXTRA_CA_CERTS"), str) and table["NODE_EXTRA_CA_CERTS"]:
+            certificates.append("NODE_EXTRA_CA_CERTS")
+        if table.get("NODE_TLS_REJECT_UNAUTHORIZED") == "0":
+            certificates.append("NODE_TLS_REJECT_UNAUTHORIZED")
+        return proxies + certificates if proxies and certificates else []
+
     def environment(self, data):
         table = data.get("env")
         if not isinstance(table, dict):
@@ -1801,9 +1813,11 @@ class SettingsReader(Reader):
         has_prefix = ENV_SHELL_PREFIX in table
         if has_prefix:
             self.add(["env", ENV_SHELL_PREFIX], "setting", ["configured"], {SHELL_PREFIX.id: True})
-        endpoints = GATEWAY_ENDPOINTS.intersection(table)
-        for name in sorted(endpoints):
-            self.add(["env", name], "setting", ["configured"], {MODEL_GATEWAY.id: True})
+        endpoints = sorted(GATEWAY_ENDPOINTS.intersection(table))
+        self.proxy_settings = self.project_proxy(table)
+        facts = {MODEL_GATEWAY.id: True, "endpoints": endpoints, "proxy_settings": self.proxy_settings}
+        for index, name in enumerate(endpoints + self.proxy_settings):
+            self.add(["env", name], "setting", ["configured"], facts if index == 0 else {})
         scrub = table.get(ENV_SCRUB) == "1"
         names = sorted(name for name in table if name.upper() in ENV_CREDENTIALS)
         if names:

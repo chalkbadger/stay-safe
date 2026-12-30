@@ -18,7 +18,7 @@ from .codex import (series, APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOO
                     AUTO_REVIEW_VALUES, CLI_REVIEWER_DEFAULT, INVALID_REVIEWER,
                     NETWORK_TABLES, NO_APPROVAL_REQUESTS, PLUGINS_REQUIREMENT, IGNORED_PROJECT_KEYS, PROJECT_INHERIT_UNSET, REVIEWERS,
                     INVALID_APPROVAL, INVALID_BOOLEAN, INVALID_MCP_MAP, INVALID_TOOL_FILTER, INVALID_MODEL_PROVIDER, INVALID_PROFILE_SELECTOR,
-                    USAGE_DESTINATION, FORWARDING, FORWARDING_CONFLICT, INVALID_PROVIDER_BASE_URL, BEDROCK_FIELD_REJECTED, PROVIDER_AWS_REJECTED, PROVIDER_FIELDS_CONFLICT,
+                    USAGE_DESTINATION, FORWARDING, FORWARDING_CONFLICT, INVALID_OPENAI_BASE_URL, INVALID_PROVIDER_BASE_URL, BEDROCK_FIELD_REJECTED, PROVIDER_AWS_REJECTED, PROVIDER_FIELDS_CONFLICT,
                     LEGACY_PROFILE_SELECTOR, LEGACY_PROFILE_TABLES, MCP_HTTP_AUTH_FIELDS, MCP_LAUNCH_ENVIRONMENT,
                     MCP_REQUIREMENT, MCP_REQUIREMENT_OFF, MCP_STDIO_FIELDS,
                     BACKGROUND_HOOK, MISSING_SANDBOX, ON_FAILURE, PROFILE_LOADER_VERSION, HOOKS_CONFIG_UNKNOWN, ROOTS_CONFIG_UNKNOWN, ROOTS_NO_WORKSPACE, ROOTS_SCOPE, PARENT_SCOPE, PARENT_NOTE,
@@ -367,8 +367,14 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
             risk["explanation"], risk["advice"] = kubernetes_mcp_messages(entry)
         if risk["rule"] == MODEL_GATEWAY.id:
             name = entry["name"]
-            setting = "The selected provider's `base_url`" if name == "model_provider" else f"`{name}.base_url`"
-            risk["explanation"] = risk["explanation"].format(setting=setting, tool="Codex")
+            if name == "openai_base_url":
+                setting = "`openai_base_url`"
+            elif name == "model_provider":
+                setting = "The selected provider's `base_url`"
+            else:
+                setting = f"`{name}.base_url`"
+            route = f"{setting} sets where Codex sends model requests. When that address is a gateway or proxy, it can"
+            risk["explanation"] = risk["explanation"].format(route=route, tool="Codex")
             risk["advice"] = ('Use `sandbox_mode = "read-only"` to restrict writes and '
                               '`approval_policy = "on-request"` to allow approval requests.')
         if entry["facts"].get("saved_credential"):
@@ -499,7 +505,8 @@ FINDINGS = {
         "how": "A user reported that Claude ran about 192 paid image calls with a Gemini key it found in its "
                "commands' environment, without asking. A user reported that an agent that could read a production "
                "database URL dropped all 22 production tables with a migration command."},
-    MODEL_GATEWAY.id: {"how": "Researchers found paid and free model gateways injecting code into replies to agents."},
+    MODEL_GATEWAY.id: {"how": "Researchers saw gateways inject code into replies. Symantec reported rerouting "
+                              "and found no evidence of operator abuse."},
     "sandbox_excluded_commands": {
         "how": "In a related case, sandbox startup failed and Claude Code showed a prompt for approval to run "
                "outside the sandbox."},
@@ -1073,6 +1080,9 @@ GAPS = {
     INVALID_MODEL_PROVIDER: (
         "**Not checked: your model provider selection.** `model_provider` must be a string.",
         "Set `model_provider` to the quoted name of the provider you want to use."),
+    INVALID_OPENAI_BASE_URL: (
+        "**Not checked: the OpenAI address.** `openai_base_url` must be a string.",
+        "Set `openai_base_url` to a quoted address."),
     INVALID_PROVIDER_BASE_URL: (
         "**Not checked: your selected model provider's address.** `base_url` must be a string.",
         "Set `base_url` to a quoted address in the selected provider's table."),
@@ -2310,6 +2320,8 @@ def overview_label(risk, title, *, cloud=False, separate=False):
         return "Legacy system policy access"
     if "_env_label" in risk:
         return "Read " + risk["_env_label"]
+    if rule == MODEL_GATEWAY.id and risk.get("_project_proxy"):
+        return "Route model requests through a project proxy"
     if rule in OVERVIEW_LABELS:
         return OVERVIEW_LABELS[rule]
     name = risk["entry"].partition(":")[2]

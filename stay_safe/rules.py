@@ -113,9 +113,8 @@ CREDENTIALS = Rule("environment_credentials",
 
 MODEL_GATEWAY = Rule(
     "model_gateway",
-    "{setting} sets where {tool} sends model requests. When that address is a gateway or proxy, "
-    "it can rewrite the model's replies, including the commands {tool} runs.",
-    ("supply-73c6ca",),
+    "{route} rewrite the model's replies, including the commands {tool} runs.",
+    ("supply-73c6ca", "supply-fbc1df"),
 )
 
 
