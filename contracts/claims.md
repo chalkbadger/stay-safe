@@ -623,8 +623,9 @@ Tests: [test_claude_helper_commands_risk.py](../tests/each_risk_shows_its_cause/
 - With hooks off in my user settings, `sshHostCommands` gives a note about `disableAllHooks` instead of a finding. <!-- test_claude_helper_commands_risk.py::test_user_hook_switch_changes_the_ssh_command_finding -->
 
 ### Model gateways
-Tests: [test_claude_model_gateway.py](../tests/each_risk_shows_its_cause/test_claude_model_gateway.py), [test_codex_model_gateway.py](../tests/each_risk_shows_its_cause/test_codex_model_gateway.py)
+Tests: [test_launch_gateway.py](../tests/each_risk_shows_its_cause/test_launch_gateway.py), [test_claude_model_gateway.py](../tests/each_risk_shows_its_cause/test_claude_model_gateway.py), [test_codex_model_gateway.py](../tests/each_risk_shows_its_cause/test_codex_model_gateway.py)
 
+- In root package scripts and Makefile recipes, a matching nonempty literal model address on a direct Claude Code or Codex launch gives a warning with the location and variable name. The command and address stay private. <!-- test_launch_gateway.py::test_only_matching_literal_launch_assignments_warn_without_disclosing_the_command -->
 - When my Claude Code or Codex settings specify a model gateway, I see the setting and that the gateway can rewrite commands the agent runs. <!-- test_claude_model_gateway.py::test_each_gateway_override_names_the_setting_and_explains_its_risk, test_codex_model_gateway.py::test_only_the_selected_gateway_gets_a_warning_naming_its_setting_and_incident -->
 - A proxy paired with added certificate authorities or disabled certificate checks in shared Claude Code project settings gets a gateway warning. <!-- test_claude_model_gateway.py::test_project_proxy_with_added_ca_or_disabled_checks_names_both_settings -->
 - Without a qualifying project proxy, Claude Code model addresses keep separate warnings. <!-- test_claude_model_gateway.py::test_addresses_keep_individual_findings_without_a_qualifying_project_proxy -->
