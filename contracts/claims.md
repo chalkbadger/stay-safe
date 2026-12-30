@@ -1032,6 +1032,18 @@ Tests: [test_claude_trust_advice.py](../tests/findings_say_what_to_do/test_claud
 Issue: https://github.com/chalkbadger/stay-safe/issues/97
 Tests: [tests/understand_inspection_limits/](../tests/understand_inspection_limits/)
 
+### Codex read denies and Work mode
+Tests: [test_work_mode.py](../tests/understand_inspection_limits/test_work_mode.py)
+
+- When my selected profile denies reads, I see the unverified Work mode report in the Codex profile limit. <!-- test_work_mode.py::test_selected_read_denies_get_one_unverified_work_mode_note_in_the_profile_limit -->
+- I see no Work mode note for unused, overridden, unresolved or malformed denies. <!-- test_work_mode.py::test_unused_overridden_unresolved_and_malformed_denies_get_no_work_mode_note -->
+
+### Editing Codex rules
+Tests: [test_rules_restart.py](../tests/understand_inspection_limits/test_rules_restart.py)
+
+- When my rules ask first or forbid a command, I see one reminder to restart Codex after editing the file. <!-- test_rules_restart.py::test_literal_prompt_and_forbidden_rules_get_one_restart_note_without_an_approval -->
+- I see no restart reminder for comments, saved approvals or unsupported patterns alone. <!-- test_rules_restart.py::test_comments_allow_rules_and_unsupported_patterns_get_no_restart_note -->
+
 ### Managed settings
 Tests: [test_managed_bypass_step.py](../tests/understand_inspection_limits/test_managed_bypass_step.py)
 
@@ -2590,6 +2602,14 @@ Tests: [test_project_scripts.py](../tests/see_project_launches_with_checks_off/t
 Issue: https://github.com/chalkbadger/stay-safe/issues/795
 Tests: [tests/see_what_the_sandbox_stops/](../tests/see_what_the_sandbox_stops/)
 
+### Extra write roots above my Codex workspace
+Tests: [test_parent_root.py](../tests/see_what_the_sandbox_stops/test_parent_root.py)
+
+- When a configured write root includes my workspace's parent, I see that it can cover neighboring folders. <!-- test_parent_root.py::test_existing_ancestor_adds_one_boundary_sentence_without_needing_project_files -->
+- When I select my current directory with `--workspace .`, I still see the parent grant. <!-- test_parent_root.py::test_current_directory_workspace_spellings_keep_the_parent_note -->
+- I still see the unresolved home path limit beside a known parent grant. <!-- test_parent_root.py::test_known_parent_keeps_the_gap_for_an_independent_unresolved_home_root -->
+- I see no parent warning for an ambiguous, inactive or unrelated root. <!-- test_parent_root.py::test_ambiguous_inactive_and_nonancestor_roots_keep_the_generic_limit -->
+
 ### Codex AI review for commands outside the sandbox
 
 Tests: [test_codex_approval_reviewer.py](../tests/see_what_the_sandbox_stops/test_codex_approval_reviewer.py)
@@ -3887,6 +3907,13 @@ Tests: [tests/ship_current_chalkbadger_data/](../tests/ship_current_chalkbadger_
 ## [see_when_codex_skips_my_settings] I see when Codex won't load my settings.
 Issue: https://github.com/chalkbadger/stay-safe/issues/795
 Tests: [tests/see_when_codex_skips_my_settings/](../tests/see_when_codex_skips_my_settings/)
+
+### User settings in a Codex project file
+Tests: [test_project_keys.py](../tests/see_when_codex_skips_my_settings/test_project_keys.py)
+
+- When I select the project configuration with its workspace, I see the ignored user settings together without their values. <!-- test_project_keys.py::test_identified_project_names_ignored_keys_once_without_their_values_or_effects -->
+- When a project file also declares an MCP server, I still see that server beside the ignored setting. <!-- test_project_keys.py::test_each_present_key_is_named_alone_and_the_project_mcp_entry_remains -->
+- When I also select my user configuration, only that snapshot reports its notification program, model gateway and helper gaps. <!-- test_project_keys.py::test_only_the_project_snapshot_loses_its_program_and_gateway -->
 
 ### Codex load errors in the report
 Tests: [test_load_errors.py](../tests/see_when_codex_skips_my_settings/test_load_errors.py)

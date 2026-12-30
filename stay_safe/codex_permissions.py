@@ -8,6 +8,9 @@ PROFILE_UNCHECKED_SCOPE = ("network domains, Unix socket entries other than Dock
                            "and profile entries in other configuration files are not checked.")
 PROFILE_GAP = "Filesystem rules beyond ~/.ssh and ~/.aws, " + PROFILE_UNCHECKED_SCOPE
 PROFILE_CREDENTIAL_GAP = "Filesystem rules, including rules for ~/.ssh and ~/.aws, " + PROFILE_UNCHECKED_SCOPE
+WORK_MODE = (" This scan covers Codex settings only. An unverified report says ChatGPT Work mode on macOS "
+             "ignored read denies.")
+PROFILE_LIMITS = {gap + note for gap in (PROFILE_GAP, PROFILE_CREDENTIAL_GAP) for note in ("", WORK_MODE)}
 ACCESS_PRIORITY = {"read": 1, "write": 2, "deny": 3, "none": 3}
 CREDENTIAL_DIRECTORIES = ("~/.ssh", "~/.aws")
 WORKSPACE_ROOTS = (":workspace_roots", ":project_roots")
@@ -82,6 +85,14 @@ def filesystem_entries(filesystem):
                 yield scoped_path(path, subpath), access
         elif path != "glob_scan_max_depth":
             yield path, entry
+
+
+def has_read_deny(profile):
+    filesystem = profile.get("filesystem")
+    return isinstance(filesystem, dict) and any(
+        access in ("deny", "none") for path, access in filesystem_entries(filesystem)
+        if path and path.split("/", 1)[0] != "glob_scan_max_depth"
+    )
 
 
 def credential_reads(profile):

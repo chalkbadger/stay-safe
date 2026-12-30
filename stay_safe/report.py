@@ -16,12 +16,12 @@ from .codex import (series, APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOO
                     HOOK_DESCRIPTION_INVALID, HOOKS_FILE_INVALID, HOOKS_NOT_OBJECT, JSON_ACTION,
                     INLINE_HTTP_HEADERS, INLINE_MCP_VALUES, INLINE_PROFILE_OVERRIDE,
                     AUTO_REVIEW_VALUES, CLI_REVIEWER_DEFAULT, INVALID_REVIEWER,
-                    NETWORK_TABLES, NO_APPROVAL_REQUESTS, PLUGINS_REQUIREMENT, PROJECT_INHERIT_UNSET, REVIEWERS,
+                    NETWORK_TABLES, NO_APPROVAL_REQUESTS, PLUGINS_REQUIREMENT, IGNORED_PROJECT_KEYS, PROJECT_INHERIT_UNSET, REVIEWERS,
                     INVALID_APPROVAL, INVALID_BOOLEAN, INVALID_MCP_MAP, INVALID_TOOL_FILTER, INVALID_MODEL_PROVIDER, INVALID_PROFILE_SELECTOR,
                     USAGE_DESTINATION, FORWARDING, FORWARDING_CONFLICT, INVALID_PROVIDER_BASE_URL, BEDROCK_FIELD_REJECTED, PROVIDER_AWS_REJECTED, PROVIDER_FIELDS_CONFLICT,
                     LEGACY_PROFILE_SELECTOR, LEGACY_PROFILE_TABLES, MCP_HTTP_AUTH_FIELDS, MCP_LAUNCH_ENVIRONMENT,
                     MCP_REQUIREMENT, MCP_REQUIREMENT_OFF, MCP_STDIO_FIELDS,
-                    BACKGROUND_HOOK, MISSING_SANDBOX, ON_FAILURE, PROFILE_LOADER_VERSION, HOOKS_CONFIG_UNKNOWN, ROOTS_CONFIG_UNKNOWN, ROOTS_NO_WORKSPACE, ROOTS_SCOPE,
+                    BACKGROUND_HOOK, MISSING_SANDBOX, ON_FAILURE, PROFILE_LOADER_VERSION, HOOKS_CONFIG_UNKNOWN, ROOTS_CONFIG_UNKNOWN, ROOTS_NO_WORKSPACE, ROOTS_SCOPE, PARENT_SCOPE, PARENT_NOTE,
                     REQUIREMENTS_FILE, ROOT_HOME_UNKNOWN, SELECTED_CONFIG_UNREADABLE, SYSTEM_REQUIREMENT_RULES,
                     TUI_PERMISSION_PLACEMENT, UNKNOWN_BACKGROUND_ON_FAILURE, UNKNOWN_HEADER, INVALID_HOOK_ROOTS, UNKNOWN_ON_FAILURE, WEB_SEARCH_MODES, WINDOWS_READ_LIMITS,
                     WINDOWS_READ_LIMITS_ISSUE, WINDOWS_READ_LIMITS_REPLY, UNTRUSTED_PROJECT_SKILLS, UNTRUSTED_SKILLS_ISSUE,
@@ -29,7 +29,7 @@ from .codex import (series, APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOO
                     WORKSPACE_HOME_UNKNOWN, WORKSPACE_UNKNOWN, blocked_system_settings, config_name, read_file)
 from . import chalkbadger_data, codex_instructions, codex_permissions
 from . import mcp_advisories, mcp_read_only, mcp_read_only_warnings
-from .codex_rules import UNBALANCED, UNBALANCED_WITHHELD, UNBALANCED_WITHHELD_MANY, UNCHECKED_RULE_LINES, other_files, read_file as read_rules
+from .codex_rules import UNBALANCED, UNBALANCED_WITHHELD, UNBALANCED_WITHHELD_MANY, UNCHECKED_RULE_LINES, RESTRICTIVE_RULE_LINES, RESTART_RULES, RULE_LIMITS, other_files, read_file as read_rules
 from .instructions import HIDDEN_TEXT_ADVICE, INSTRUCTION_SOURCE, unreviewed_program_explanation
 from .instructions import read_instruction
 from .launcher_guard import LOCAL_SETUP
@@ -375,7 +375,7 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
             line = risk["entry"].rsplit(".", 1)[1]
             headline = f"The saved approval on line {line} may contain a credential."
             risk["credential_warning"] = headline
-            unchecked = f'{entry["source"]}: {UNCHECKED_RULE_LINES}' in gaps
+            unchecked = any(f'{entry["source"]}: {limit}' in gaps for limit in RULE_LIMITS)
             detail = "Stay-safe couldn't check every rule in this file. " if unchecked else ""
             risk["explanation"] = (headline + " " + detail +
                                    "If this approval applies, commands starting with its saved words may run "
@@ -902,14 +902,13 @@ def finding_context(report, files):
     ai_reviewers = ai_review_sources(report["catalog"])
     profiles = {source for source, messages in gaps.items()
                 if "default_permissions and sandbox_mode conflict; effective sandbox selection is unknown." in messages
-                or ({codex_permissions.PROFILE_UNRESOLVED, codex_permissions.PROFILE_GAP,
-                     codex_permissions.PROFILE_CREDENTIAL_GAP} & messages
+                or ({codex_permissions.PROFILE_UNRESOLVED, *codex_permissions.PROFILE_LIMITS} & messages
                     and MISSING_SANDBOX not in messages
                     and "sandbox_mode is unsupported or invalid; its value was withheld." not in messages
                     and source not in own)}
     layers = report.get("_layers", {})
     context = {source: {"unchecked_rules": True} for source, messages in gaps.items()
-               if UNCHECKED_RULE_LINES in messages}
+               if any(limit in messages for limit in RULE_LIMITS)}
     for source in sources:
         related = layers.get(source, ())
         selectors = sorted(profiles.intersection((*related, source)), key=source_order)
@@ -1186,6 +1185,10 @@ GAPS = {
         "**Not checked: extra writable folders.** Your config lists folders commands may write. "
         f"{EXTRA_FOLDERS} Supply `--workspace DIR` to check for a direct grant to the project's `.codex`.",
         REVIEW_ROOTS),
+    PARENT_SCOPE: (
+        f"**Not checked: other effects of extra writable folders.** {PARENT_NOTE} Paths are withheld. "
+        "The project settings check covers a direct grant to `.codex`. Aliases and folder contents are unchecked.",
+        REVIEW_ROOTS),
     ROOTS_SCOPE: (
         f"**Not checked: other effects of extra writable folders.** {EXTRA_FOLDERS} The project settings "
         "check covers a direct grant to `.codex`. It leaves other relative paths, aliases and the folders' "
@@ -1218,7 +1221,7 @@ GAPS = {
         "Set it to `\"read-only\"`, `\"workspace-write\"` or `\"danger-full-access\"`."),
     **{message: ("**Not checked: your permission profiles.** " + message,
                  "Review those settings in the files Codex uses.")
-       for message in (codex_permissions.PROFILE_GAP, codex_permissions.PROFILE_CREDENTIAL_GAP)},
+       for message in codex_permissions.PROFILE_LIMITS},
     codex_permissions.PROFILE_UNRESOLVED: (
         "**Not checked: your permission profiles.** Stay-safe doesn't check permission profiles or what commands "
         "they allow.",
@@ -1846,6 +1849,12 @@ def gap(text, absent, files, contexts=None, profile_findings=None, config_name="
     elif location := filter_location(message):
         lead = f"**Not checked: tool availability.** MCP server {location} has an invalid tool list."
         step = FILTER_REPAIR
+    elif message == RESTRICTIVE_RULE_LINES:
+        lead, step = GAPS[UNCHECKED_RULE_LINES]
+        step += " " + RESTART_RULES
+    elif message.startswith(IGNORED_PROJECT_KEYS):
+        lead = "**Not checked: user settings in a project file.** " + message
+        step = "Check your user configuration for these settings."
     elif message.startswith(WORKSPACE_HOME):
         positions = message[len(WORKSPACE_HOME):]
         noun, verb = ("entries", "list") if "," in positions else ("entry", "lists")
