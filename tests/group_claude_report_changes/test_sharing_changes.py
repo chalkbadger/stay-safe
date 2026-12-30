@@ -41,7 +41,7 @@ class SharingPath(SharingCase):
         self.assertNotIn("git push", report["risks"][0]["explanation"])
         self.assertIn("npm publish", report["risks"][0]["explanation"])
 
-    # Why: #1706
+    # Why: #1706, #1827
     def test_blanket_bash_rescan_keeps_web_and_script_risk_after_direct_asks(self):
         data = settings("Bash(*)")
         before = render(self.scan(data))
@@ -55,8 +55,9 @@ class SharingPath(SharingCase):
         report = self.scan(data)
         self.assertEqual(report["inspection_gaps"], [])
         after = render(report)
-        self.assertNotIn(SHARE, after)
-        for phrase in (NEAR, SHORT, "Bash(*)", "could still push", "outside auto mode"):
+        self.assertEqual(report["risks"][0]["title"], SHARE)
+        self.assertNotIn(NEAR, after)
+        for phrase in (SHORT, "Bash(*)", "could still push", "outside auto mode"):
             self.assertIn(phrase, after)
         self.assertNotIn("Bash(git push *)", after.split("## Claude Code findings")[0])
 

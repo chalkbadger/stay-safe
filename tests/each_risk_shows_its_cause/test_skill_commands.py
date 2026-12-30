@@ -256,3 +256,15 @@ class SkillCommands(SkillCase):
                 claude.MANAGED_SETTINGS_DIRS, {sys.platform: self.root}), patch.object(
                 claude, "read_managed_documents", return_value=[document]):
             self.assertNotIn("SKILL.md:1", self.reports()[1, "markdown"])
+
+    # Why: #1827
+    def test_auto_skill_skips_blanket_but_keeps_unconfirmed_drop(self):
+        self.skill.write_text("!`python3 -m private_module`", encoding="utf-8")
+        for rule in ("Bash", "Bash(*)"):
+            self.configure(defaultMode="auto", allow=[rule])
+            for text in self.reports().values():
+                self.assertNotIn("skill-656c8c", text)
+            self.configure(defaultMode="auto", allow=[rule, "Bash(python3 -m *)"])
+            for text in self.reports().values():
+                self.assertIn("Bash allow rule 2", text)
+                self.assertNotIn("private_module", text)

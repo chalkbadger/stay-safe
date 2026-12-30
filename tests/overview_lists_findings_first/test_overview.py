@@ -267,7 +267,7 @@ class OverviewTests(OverviewCase):
         expected = {
             "Codex": {"Unrestricted file access": (SANDBOX_OFF, "config-1:sandbox_mode"),
                       "Skip permission prompts": (MOST_COMMANDS, "config-1:approval_policy")},
-            "Claude Code": {"A web page could get Claude to share your project files.": ("A web page could get Claude to share your project files.",
+            "Claude Code": {"A hijacked agent could reach other people through your account.": ("A hijacked agent could reach other people through your account.",
                                               "settings-1:permissions.allow.1")},
         }
         for agent, settings in expected.items():

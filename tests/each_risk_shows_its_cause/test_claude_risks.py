@@ -93,10 +93,10 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
         found = items(section(with_claude_finding_titles(text), "Claude Code findings").split("\n\n", 1)[1])
         self.assertTrue(all(re.match(r"### Claude Code finding \d+\n\n", item) for item in found))
         self.assertEqual(len(found), 5)
-        self.assertIn("A web page could get Claude to share your project files.](#claude-code-finding-1)", text)
+        self.assertIn("A hijacked agent could reach other people through your account.](#claude-code-finding-1)", text)
         heads = [item.split("\n\n")[1].split("** ", 1)[0] + "**" for item in found]
         self.assertEqual(heads, [
-            "**A web page could get Claude to share your project files.**",
+            "**A hijacked agent could reach other people through your account.**",
             "**Claude can skip permission prompts.**",
             "**Unsandboxed Bash commands can read your credentials and change or delete your files.**",
             "**Claude can rewrite `~/.claude/CLAUDE.md` without asking.**",
@@ -302,7 +302,7 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
                     self.assertEqual((markdown.returncode, markdown.stderr), (2, closing_line(markdown.stdout)))
                     self.assertNotIn("private-competitor", markdown.stdout)
                     overview, details = with_claude_finding_titles(markdown.stdout).split("## Claude Code findings", 1)
-                    title = "A web page could get Claude to share your project files."
+                    title = "A hijacked agent could reach other people through your account."
                     tail = risk["explanation"]
                     self.assertIn(f"[{title}](#claude-code-finding-1)", overview)
                     self.assertIn(f"{title} {tail}".rstrip(), without_bold(details))

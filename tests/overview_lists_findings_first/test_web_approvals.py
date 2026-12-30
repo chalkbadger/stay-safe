@@ -197,7 +197,7 @@ class WebApprovals(OverviewCase):
                 self.assertIn(f"1. [{TITLE}](#claude-code-finding-1)", hosted)
                 self.assertIn("Bash(curl *)", hosted)
 
-    # Why: #1700
+    # Why: #1700, #1827
     def test_first_finding_keeps_the_approval_edit_check_and_blanket_scope(self):
         for rule in ("Bash", "Bash(*)", "Bash(curl *)", "WebFetch", "WebFetch(domain:*)", "Bash(make *)"):
             with self.subTest(rule=rule):
@@ -215,7 +215,8 @@ class WebApprovals(OverviewCase):
                         self.assertIn("outside auto mode", text)
                         self.assertIn("allow only the commands you run often", text)
                     control = render(self.scan(dict(settings(rule), sandbox=LOCK)))
-                    self.assertIn("Any Bash command can run without asking", control)
+                    self.assertIn("A hijacked agent could reach other people through your account.", control)
+                    self.assertIn(rule, control)
                     self.assertNotIn(TITLE, control)
 
     # Why: #1700
