@@ -4,6 +4,8 @@
 
 - Claude Code reports now show Remote Control settings by file and explain what the scan misses about auto-connect defaults and claude.ai connectors.
 
+- Project instruction checks now distinguish test prerequisites from push restrictions, flag possible Claude Code imports inside list backticks and point out claims of prior approval beside launches that skip permission prompts.
+
 - Claude Code warnings about messages from other sessions, skill commands and sharing now leave out wildcard interpreter approvals that Auto drops. The report still explains when those approvals return.
 
 - The Codex report opening now counts and names the project files Stay Safe checked for MCP declarations, even when you have no user config.

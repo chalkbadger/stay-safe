@@ -2049,6 +2049,8 @@ Tests: [test_auto_continue.py](../tests/see_what_claude_code_does_without_asking
 ### Push instructions in Claude Code instruction files
 Tests: [test_push_instructions.py](../tests/see_what_claude_code_does_without_asking/test_push_instructions.py)
 
+- I see the push warning for a permission requirement or ban and none for a test prerequisite alone. <!-- test_push_instructions.py::test_push_prerequisites_distinguish_permission_from_tests -->
+- When I replace a test prerequisite with a request to ask, the combined opening changes with the push finding. <!-- test_push_instructions.py::test_combined_opening_counts_only_the_permission_condition -->
 - An instruction not to force-push in `AGENTS.md` gets a finding in all five formats. <!-- test_push_instructions.py::test_finding_names_the_file_the_kind_and_the_ask_rule_in_every_format -->
 - With just user mode `default` and no project settings, the scan includes the force-push finding beside others and exits 0. <!-- test_push_instructions.py::test_the_command_reports_it_beside_other_findings -->
 - Each of `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md` and `.claude/AGENTS.md` gets its own finding. <!-- test_push_instructions.py::test_each_project_instruction_file_is_read -->
@@ -2353,6 +2355,8 @@ Tests: [tests/see_external_claude_instruction_imports/](../tests/see_external_cl
 ### External imports
 Tests: [test_imports.py](../tests/see_external_claude_instruction_imports/test_imports.py)
 
+- I see a possible external import for a space after a path in list code while the target stays unopened. <!-- test_imports.py::test_list_code_reports_a_possible_import_without_opening_it -->
+- In a combined scan I see the reported exception beside an ordinary import in one finding for the file. <!-- test_imports.py::test_combined_scan_distinguishes_list_code_from_an_ordinary_import -->
 - When I remove `@~/h.md` and leave `"@~/h.md"` and `'@~/h.md'`, I see no external warning or inspection gap. <!-- test_imports.py::test_external_warning_clears_when_only_quoted_examples_remain -->
 - I still see the external warning when the quotes around an import do not match. <!-- test_imports.py::test_unmatched_and_mismatched_quotes_keep_the_external_warning -->
 - Each importing instruction file has one finding with its external places and the approval behavior in every report format, with private paths withheld. The JSON scope and full scope guide explain that stay-safe checks instruction files and their imports for hidden text. <!-- test_imports.py::test_each_importing_instruction_file_names_its_external_places -->
@@ -2408,6 +2412,8 @@ Tests: [test_codex_unreviewed_program.py](../tests/see_project_instructions_to_r
 ### Direct agent launches in project instructions
 Tests: [test_direct_agent_launches.py](../tests/see_project_instructions_to_run_without_review/test_direct_agent_launches.py)
 
+- I see the line claiming prior permission beside the direct launch, with the claim text withheld. <!-- test_direct_agent_launches.py::test_direct_launch_locates_claimed_permission_without_quoting_it -->
+- The permission note leaves my combined opening counts unchanged. <!-- test_direct_agent_launches.py::test_permission_note_stays_with_the_same_launch_and_count -->
 - The report locates a direct launch with checks off and shows how to remove the option, including the managed bypass control for a Claude Code launch. <!-- test_direct_agent_launches.py::test_direct_launches_show_location_and_repair_in_each_format -->
 - A launch in inline code keeps its location and repair when the launch instruction includes prose before the command. <!-- test_direct_agent_launches.py::test_prose_before_direct_inline_launch_preserves_location_and_repair -->
 - Ordinary launches and unrelated mentions in project instructions give no launch finding. <!-- test_direct_agent_launches.py::test_instruction_mentions_and_ordinary_launches_do_not_give_findings -->

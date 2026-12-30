@@ -22,6 +22,8 @@ BRANCH_GUIDES = [
     REPOSITORIES + 'managing-protected-branches/about-protected-branches',
 ]
 NOTES = {
+    'external_instruction_import': {'rules': [], 'incidents': [], 'external': [
+        ('/anthropics/claude-code/issues/120684', '')]},
     'project_checks_off_launch': {'rules': [], 'incidents': [], 'external': [
         (GEMINI + 'docs/reference/configuration.md', 'L52-L61'),
         (GEMINI + 'docs/reference/configuration.md', 'L1944-L1948'),

@@ -187,7 +187,7 @@ The check recognizes direct `mysql` and `curl` command names and simple quoted w
 
 ## Instruction imports and hidden text
 
-For [documented imports][Import syntax], paths resolve from the file containing the import. Absolute and `~/` paths work, and a backslash before a space keeps it in the path. Stay Safe uses the same regular-file, UTF-8, 1 MiB and no-symbolic-link limits as for discovered files. See [import traversal and gaps](../contracts/claims.md#external-imports). The scanner skips imports in Markdown code spans and fenced code blocks.
+For [documented imports][Import syntax], paths resolve from the file containing the import. Absolute and `~/` paths work, and a backslash before a space keeps it in the path. Stay Safe uses the same regular-file, UTF-8, 1 MiB and no-symbolic-link limits as for discovered files. See [import traversal and gaps](../contracts/claims.md#external-imports). The scanner skips fenced code and ordinarily skips code spans. For the [reported list exception](../docs/rules.md#external_instruction_import), it flags an external path followed by whitespace inside inline code on a list item line without checking whether the target exists or opening it.
 
 An external import reaches outside the scanned working folder. Claude Code [asks once per project][External import approval] before loading external imports from project instruction files. After approval they load in every session, even after they change. Stay Safe leaves your approval status unchecked, groups external locations by the instruction file that references them, including through another import, and excludes user-scope instruction files and account or credential files from traversal.
 
