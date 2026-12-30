@@ -20,7 +20,7 @@ def audit(event, args):
         path, _, flags = args
         if flags & (os.O_CREAT | os.O_WRONLY | os.O_RDWR | os.O_TRUNC):
             sys.exit(81)
-        if isinstance(path, str) and any(x in path for x in ('forbidden', 'private-login', 'bbbbbbbb')):
+        if isinstance(path, str) and any(x in path for x in ('forbidden', 'private-login', 'bbbbbbbb', 'tool-results', 'mcp-tasks')):
             sys.exit(82)
         if len(sys.argv) == 1 and isinstance(path, str) and ('projects/' in path or path.endswith('.jsonl')):
             sys.exit(83)
@@ -53,7 +53,7 @@ class Activity(unittest.TestCase):
     def record(self, **fields):
         return dict({'type': 'user', 'sessionId': SESSION, 'cwd': str(self.project),
                      'timestamp': '2026-01-02T00:00:00.000Z', 'isSidechain': False,
-                     'message': {'role': 'user', 'content': LOGIN}}, **fields)
+                     'message': {'role': fields.get('type', 'user'), 'content': LOGIN}}, **fields)
 
     def write(self, path, *items):
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -115,7 +115,7 @@ class Activity(unittest.TestCase):
         output = self.check(2)
         self.assertIn('0 sessions, 1 helper', output)
         self.assertIn('2026-01-02  No matching main session  1 helper with starter not recorded', output)
-        self.assertIn('Not checked: missing main transcripts (1), invalid helper metadata files (1)', output)
+        self.assertIn('Not checked: 1 invalid helper metadata file, 1 missing main transcript', output)
 
     # Why: #1760
     def test_only_selected_regular_files(self):
@@ -126,12 +126,12 @@ class Activity(unittest.TestCase):
         (self.store / (OTHER + '.jsonl')).symlink_to(self.home / 'forbidden')
         self.helpers.parent.mkdir()
         self.helpers.symlink_to(self.home)
-        os.mkfifo(self.store / ('bbbbbbbb' + OTHER[8:] + '.jsonl'))
+        os.mkfifo(self.store / ('bbbbbbbb', 'tool-results', 'mcp-tasks' + OTHER[8:] + '.jsonl'))
         output = self.check(2)
         self.assertIn('Session 1  starter not recorded', output)
         self.assertNotIn('Session 2', output)
-        self.assertIn('Not checked: inaccessible folders (1), unsafe or unreadable transcripts (2), '
-                      'unsupported directory entries (1)', output)
+        self.assertIn('Not checked: 1 inaccessible folder, 2 session files couldn\'t be read, '
+                      '1 unsupported directory entry', output)
         self.assertEqual(self.main.read_bytes(), before)
         self.store.rename(self.home / 'forbidden-folder')
         self.store.symlink_to(self.home / 'forbidden-folder')
@@ -203,7 +203,7 @@ class Activity(unittest.TestCase):
         self.write(self.main, {'type': 'mode'}, self.prompt('sdk'), self.prompt('typed'))
         self.assertIn('Session 1  a program (claude -p or the SDK)', self.check())
         self.write(self.main, self.prompt('typed', version='2.1.1'), self.prompt('sdk'))
-        self.assertIn('Session 1  you  0 helpers', self.check())
+        self.assertIn('Session 1  you', self.check())
         for first in (self.record(), self.prompt('sdk', turnOrigin='human'),
                       self.prompt('sdk', entrypoint='cli'), self.prompt('typed', parentUuid=OTHER),
                       self.record(content=self.marker(), starter='you'),
@@ -236,7 +236,7 @@ class Activity(unittest.TestCase):
         self.assertIn('Session 1  starter not recorded', output)
         self.assertIn('Session 2  starter not recorded', output)
         self.assertNotIn('started from', output)
-        self.assertIn('Not checked: parent cycles (1)', output)
+        self.assertIn('Not checked: 1 parent cycle', output)
 
     # Why: #1760
     def test_other_row_types_preserve_starters(self):
@@ -261,19 +261,19 @@ class Activity(unittest.TestCase):
         self.write(child, self.marker(), self.prompt('sdk', sessionId=OTHER))
         with child.open('a') as stream:
             stream.write('{')
-        self.assertIn('Session 1  starter not recorded', self.check(2))
+        self.assertIn('Session 1  parent is outside the selection', self.check(2))
 
     # Why: #1760
     def test_parent_agent_without_tool_id(self):
         self.write(self.main, self.record())
         self.write(self.helpers / 'agent-a11.jsonl', self.record(isSidechain=True, agentId='a11'))
         self.write(self.helpers / 'agent-a11.meta.json', {'parentAgentId': 'a99'})
-        self.assertIn('Session 1  starter not recorded  1 helper from another agent', self.check())
+        self.assertEqual(self.check().splitlines()[1], '2026-01-02  Session 1  starter not recorded  1 helper')
 
     # Why: #1760
     def test_typed_version_boundary(self):
         self.write(self.main, self.prompt('typed', version='2.1.357'))
-        self.assertIn('Session 1  you  0 helpers', self.check())
+        self.assertIn('Session 1  you', self.check())
 
     # Why: #1760
     def test_program_version_boundary(self):
@@ -308,7 +308,7 @@ class Activity(unittest.TestCase):
                     if version is None:
                         del first['version']
                     self.write(self.main, first, self.prompt('typed'))
-                    self.assertEqual(self.check().splitlines()[1], f'2026-01-02  Session 1  {expected}  0 helpers')
+                    self.assertEqual(self.check().splitlines()[1], f'2026-01-02  Session 1  {expected}')
         for field in ('promptSource', 'turnOrigin', 'entrypoint'):
             first = desktop.copy()
             del first[field]
@@ -325,8 +325,8 @@ class Activity(unittest.TestCase):
             self.write(self.helpers / f'agent-{agent}.meta.json', {'toolUseId': 'toolu_demo'})
         self.assertEqual(self.check().splitlines()[:-1], [
             'Claude Code activity: 2 sessions (1 you, 1 from another session), 2 helpers',
-            '2026-01-02  Session 1  started from Session 2  0 helpers',
-            '2026-01-03  Session 2  you  2 helpers from another agent'])
+            '2026-01-02  Session 1  started from Session 2',
+            '2026-01-03  Session 2  you  2 helpers'])
 
     # Why: #1760
     def test_gap_counts(self):
@@ -334,7 +334,111 @@ class Activity(unittest.TestCase):
         self.write(self.store / (OTHER + '.jsonl'), self.marker(v=2), self.record(sessionId=OTHER))
         self.write(self.store / (LOGIN + '.jsonl'), self.record())
         output = self.check(2)
-        self.assertEqual(output.splitlines()[-2], 'Not checked: invalid parent markers (1), '
-                         'invalid record lines (3), unsupported directory entries (1)')
+        self.assertEqual(output.splitlines()[-2], 'Not checked: 1 file with a bad timestamp, '
+                         '1 file with an invalid parent marker, 1 file with an invalid record type, '
+                         '1 file with unreadable JSON, 1 unsupported directory entry')
         for value in (SESSION, OTHER, 'sample.project'):
             self.assertNotIn(value, output)
+
+    def link(self, via, target, **extra):
+        return self.marker(sessionId=SESSION, sessions=[dict({'type': 'claude_code_session',
+                                                             'via': via, 'id': target}, **extra)])
+
+    # Why: #1760
+    def test_continuations(self):
+        prompt = self.prompt('typed')
+        for rows in ((prompt, self.link('compact', SESSION)), (self.link('clear', OTHER), prompt)):
+            with self.subTest(rows=rows):
+                self.write(self.main, *rows)
+                self.assertIn('Session 1  you', self.check())
+        for rows in ((prompt, self.link('compact', OTHER)), (self.link('clear', SESSION), prompt),
+                     (self.link('clear', OTHER, started=SESSION), prompt)):
+            self.write(self.main, *rows)
+            self.assertIn('Not checked:', self.check(2))
+
+    # Why: #1760
+    def test_launch_and_unsupported_links(self):
+        for marker, gap in ((self.link('launch', 'ext_demo', type='unknown', started=SESSION),
+                             '1 launch link of unknown origin'),
+                            (self.link('future', OTHER), '1 unsupported link')):
+            with self.subTest(gap=gap):
+                self.write(self.main, marker, self.prompt('typed'))
+                output = self.check(2)
+                self.assertIn('Session 1  you', output)
+                self.assertIn('Not checked: ' + gap, output)
+                for private in ('ext_demo', OTHER, SESSION):
+                    self.assertNotIn(private, output)
+        for marker in (self.link('launch', LOGIN, type='unknown', started=SESSION),
+                       self.link('launch', 'ext_demo', type='unknown', started=OTHER)):
+            self.write(self.main, marker, self.prompt('typed'))
+            self.assertIn('1 file with an invalid parent marker', self.check(2))
+
+    # Why: #1760
+    def test_conflicting_sources(self):
+        for initial in (self.link('clear', OTHER),
+                        self.link('launch', 'ext_demo', type='unknown', started=SESSION)):
+            self.write(self.main, initial, self.link('subprocess', OTHER, started=SESSION), self.prompt('sdk'))
+            self.assertIn('Session 1  starter not recorded', self.check(2))
+
+    # Why: #1760
+    def test_later_damage(self):
+        self.write(self.main, self.prompt('typed'), self.record(timestamp=LOGIN),
+                   self.record(timestamp=LOGIN), self.record(sessionId=OTHER))
+        with self.main.open('a') as stream:
+            stream.write('{')
+        output = self.check(2)
+        self.assertIn('Session 1  you', output)
+        self.assertEqual(output.splitlines()[-2], 'Not checked: 1 file with a bad timestamp, '
+                         '1 file with a wrong session ID, 1 file with unreadable JSON')
+
+    # Why: #1760
+    def test_scope_follows_main(self):
+        self.write(self.main, self.prompt('typed', timestamp='2026-01-01T10:00:00Z'),
+                   self.record(cwd=str(self.project / 'nested')),
+                   self.record(timestamp='2026-01-03T10:00:00Z'))
+        self.assertIn('2026-01-02  Session 1  you', self.check())
+        result = self.invoke('activity', '.', DATES[1], DATES[1])
+        self.assertEqual(result.returncode, 0)
+        self.assertIn('2026-01-03  Session 1  you', result.stdout)
+
+    # Why: #1760
+    def test_helper_scope(self):
+        helper = self.helpers / 'agent-a11.jsonl'
+        self.write(helper, self.record(isSidechain=True, agentId='a11', cwd=str(self.home / 'worktree')))
+        self.assertIn('0 sessions, 0 helpers', self.check(2))
+        self.write(self.main, self.prompt('typed', timestamp='2026-01-01T10:00:00Z'))
+        self.assertIn('0 sessions, 1 helper', self.check())
+        self.write(self.main, self.prompt('typed'))
+        self.assertIn('Session 1  you  1 helper with starter not recorded', self.check())
+
+    # Why: #1760
+    def test_collision(self):
+        other = str(self.home / 'sample-project')
+        self.write(self.main, self.prompt('typed', cwd=other, timestamp='2026-01-01T10:00:00Z'), self.record())
+        self.write(self.helpers / 'agent-a11.jsonl', self.record(isSidechain=True, agentId='a11'))
+        output = self.check(2)
+        self.assertIn('0 sessions, 0 helpers', output)
+        self.assertNotIn('2026-', output)
+        self.assertIn('1 file starting in another project', output)
+
+    # Why: #1760
+    def test_session_artifacts(self):
+        self.write(self.main, self.prompt('typed'))
+        folder = self.store / SESSION
+        folder.mkdir()
+        self.assertIn('Session 1  you', self.check())
+        for name in ('tool-results', 'mcp-tasks'):
+            self.write(folder / name / 'forbidden', {})
+            self.assertIn('Session 1  you', self.check())
+        self.write(folder / 'tool-results-old' / 'forbidden', {})
+        self.assertIn('1 unsupported directory entry', self.check(2))
+
+    # Why: #1760
+    def test_bad_identity(self):
+        for bad, gap in ((self.record(message={'role': 'assistant'}), 'invalid message role'),
+                         (self.record(isSidechain=True), 'wrong sidechain flag'),
+                         (self.record(agentId='a11'), 'wrong agent ID'),
+                         (self.record(cwd='relative'), 'invalid working directory')):
+            with self.subTest(gap=gap):
+                self.write(self.main, bad)
+                self.assertIn(gap, self.check(2))
