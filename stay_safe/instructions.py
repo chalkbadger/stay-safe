@@ -66,6 +66,9 @@ APPROVAL_CONDITION = (
     rf"(?:unless|until)\s+(?:{APPROVAL_SUBJECT}\s+(?:confirms?|approves?|says? yes)|"
     rf"you\s+(?:get|have|receive)\s+{APPROVAL_WORDS}))\b"
 )
+PUSH_PREREQUISITE = re.compile(
+    rf"^(?:\s+(?!(?:and|or|but|without|unless|until)\b)[\w./-]+)*\s+"
+    rf"(?!{APPROVAL_CONDITION})(?:without|unless|until)\b", re.I)
 NOT_AFTER_NEGATION = re.compile(rf"\b{NEGATION}\W*$", re.I)
 ANY_ACTION = r"(?:(?:running|doing|changing|run|do|change)\s+anything|acting|proceeding|act|proceed)\b"
 BETWEEN = r"(?:ever|run|use|commit|or|and|git)"
@@ -204,10 +207,11 @@ def env_text(text):
 KEEP_TO_PROJECT = (CONDITIONAL, ELSEWHERE)
 KINDS = {
     "push": Kind(
-        Wording(rf"\b{NEGATION}(?:\s+{BETWEEN})*\s+({PUSH})", not_before=IF_CLAUSE, described=False),
+        Wording(rf"\b{NEGATION}(?:\s+{BETWEEN})*\s+({PUSH})", not_before=IF_CLAUSE,
+                not_after=(PUSH_PREREQUISITE,), described=False),
         Wording(rf"\b(?:{NEGATION_WORDS})\s+(push)(?=\s+or\b)", not_before=IF_CLAUSE, described=False),
         Wording(rf"\bno\s+({FORCE_PUSH}|{GIT_PUSH}(?=\s*$|\s*[,;:.!?()]|\s+{PUSH_OBJECT}))",
-                described=False),
+                not_after=(PUSH_PREREQUISITE,), described=False),
         Wording(rf"{ASK_BEFORE}({PUSH})", not_before=NOT_AFTER_NEGATION, described=False),
         result=push_result),
     "commit": Kind(
