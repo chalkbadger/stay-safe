@@ -51,3 +51,10 @@ class WriteScope(ScopeCase):
         self.absent(self.selected(ON, data), PREFIX)
         self.absent(self.selected({"sandbox": {"enabled": True, "excludedCommands": [
             "git", "ssh", "git status *", "ssh host", "other *"]}}), PREFIX)
+
+    # Why: #995
+    def test_writable_scripts_can_run_later_outside_the_sandbox(self):
+        for report in (self.selected(ON), self.selected(STRICT), self.selected(ON, STRICT),
+                       self.discovered(ON), self.discovered(project=ON), self.discovered(managed=ON)):
+            self.check_scope(report, SCRIPTS, "later run outside", "denyWrite", "isolate untrusted code")
+        self.absent(self.selected({"sandbox": {"enabled": False}}), SCRIPTS)
