@@ -479,41 +479,28 @@ Tests: [tests/group_claude_report_changes/](../tests/group_claude_report_changes
 - After I add direct sharing prompts to a blanket Bash approval, the report still shows how outside text could trigger a script. `test_sharing_changes.py::test_blanket_bash_rescan_keeps_web_and_script_risk_after_direct_asks`
 - The custom directory paste block warns me that bare `Edit` asks before every file edit. `test_paste.py::test_bare_edit_cost_precedes_the_custom_directory_paste_block`
 - Before enabling failure on sandbox unavailability I see what Claude Code needs to start. `test_paste.py::test_startup_and_merge_instructions_before_paste`
-- My Git dry-run add leaves the private backup out whether Git ignores the source or lists it. `test_paste.py::test_private_backup_stays_out_of_git_and_undo_leaves_user_edits`
-- My backup and its folder restrict access to me. `test_paste.py::test_private_backup_stays_out_of_git_and_undo_leaves_user_edits`
-- My separate user edit leaves the selected scan unchanged. `test_paste.py::test_private_backup_stays_out_of_git_and_undo_leaves_user_edits`
-- Undo returns my selected file to its original bytes while keeping my separate user edit. `test_paste.py::test_private_backup_stays_out_of_git_and_undo_leaves_user_edits`
-- An unsafe backup folder or symbolic link gives me an error without overwriting my settings. `test_paste.py::test_unsafe_folder_or_link_fails_without_overwriting_settings`
-- In Markdown, terminal output and saved HTML I see which file the explicit rescan and undo cover. `test_paste.py::test_rescan_and_undo_scope_and_legacy_instructions_in_readable_formats`
-- I see how to restore my older sibling copy. `test_paste.py::test_rescan_and_undo_scope_and_legacy_instructions_in_readable_formats`
+- I can back up my user, project or custom-folder settings with one plain copy command and restore them with another. `test_paste.py::test_plain_copy_backs_up_and_restores_the_named_file`
+- My second backup asks before replacing the first. `test_paste.py::test_plain_copy_backs_up_and_restores_the_named_file`
+- In Markdown, terminal output and saved HTML I see which file to copy and restore. `test_paste.py::test_backup_and_undo_name_their_file_in_readable_formats`
+- My separate user edit leaves the selected scan unchanged. `test_paste.py::test_separate_user_edit_leaves_the_selected_scan_unchanged`
 - I see how to merge the settings and keep my private backup out of Git. `test_paste.py::test_startup_and_merge_instructions_before_paste`
 - I can distinguish the findings cleared by direct prompts from the one that still needs work. `test_paste.py::test_direct_asks_leave_saved_approvals_to_remove`
 - I see what can prompt me when the block switches off bypass. `test_paste.py::test_whole_paste_replaces_bypass_only_in_target`
-- Entering the settings path with a six-character extension leaves its sibling intact. `test_paste.py::test_six_character_settings_extension_is_not_a_backup`
-- I can restore from a different directory using the printed absolute path, while the relative path fails. `test_paste.py::test_six_character_settings_extension_is_not_a_backup`
 - I see which saved approvals still need removal after adding direct prompts. `test_paste.py::test_direct_asks_leave_saved_approvals_to_remove`
 - I get a default mode replacement when the block targets my selected bypass file. `test_paste.py::test_whole_paste_replaces_bypass_only_in_target`
 - When my user file selects bypass, its block includes the switch to default mode. `test_grouped_changes.py::test_discovered_bypass_step_links_the_mode_findings_and_preserves_the_edit_step`
-- After merging the block clears my bypass warning, restoring the backup brings it back. `test_paste.py::test_backup_merge_rescan_and_undo_selected_settings`
-- A malformed backup path or missing destination gives me an error without changing my files. `test_paste.py::test_restore_rejects_non_backup_and_missing_destination`
-- I see confirmation when my settings are restored. `test_paste.py::test_backup_restore_in_new_shell_and_visible_failure`
+- After merging the block clears my bypass warning, restoring my original settings brings it back. `test_paste.py::test_backup_merge_rescan_and_undo_selected_settings`
 - With `Read(~/**)` or `Read` already denied, I merge the proposed SSH and AWS denies and see both sandbox blocks confirmed on rescan. `test_paste.py::test_broad_read_rules_keep_missing_sandbox_denies_in_the_block`
-- From a different project I can restore the original settings without changing the current project. `test_paste.py::test_restore_from_another_project_uses_only_the_printed_backup_path`
-- Leaving the backup placeholder unchanged fails without changing my files. `test_paste.py::test_restore_from_another_project_uses_only_the_printed_backup_path`
-- With a relative configuration directory I get an absolute backup path that restores settings even with shell metacharacters in the path. `test_paste.py::test_relative_config_dir_backup_is_absolute_and_restores_literal_characters`
 - With the sandbox already on, I merge the auto-mode block and see the home .env block confirmed on rescan without another addition for that file. `test_paste.py::test_merge_auto_with_sandbox_already_on_and_rescan`
 - When my first selected snapshot cannot use another home .env deny, I still see the other snapshot's addition in its own advice. `test_paste.py::test_already_on_home_rule_stays_with_its_snapshot`
 - With a covering user or managed `kill` ask, grouped edits and Markdown and JSON paste blocks keep the process denies and omit the redundant ask. `test_paste.py::test_managed_kill_ask_leaves_only_the_process_denies`
 - With the managed sandbox off and both process denies in place, my grouped edits and paste block add only the plain `kill` ask for that warning. `test_paste.py::test_only_plain_kill_remains_in_process_edits_and_paste`
 - With the managed sandbox off, the grouped edits and paste block put `kill` under ask and `pkill` and `killall` under deny. `test_paste.py::test_managed_sandbox_off_keeps_process_ask_and_denies_separate`
 - After merging the auto-mode block I see no further block on rescan. `test_paste.py::test_merge_auto_and_rescan`
-- I can restore my discovered user settings from the private folder. `test_paste.py::test_discovered_asks_and_costs`
 - I see the user file's grouped asks together in the block. `test_paste.py::test_discovered_asks_and_costs`
 - I see a separate line for each cost in the auto-mode user report. `test_paste.py::test_discovered_asks_and_costs`
 - When I turn on the sandbox, my block omits secret rules that existing blocks or exceptions make unnecessary or ineffective. `test_paste.py::test_sandbox_on_coverage_before_enabling`
 - I see the missing-settings command as code in the saved page. `test_paste.py::test_missing_settings_command_in_terminal_and_html`
-- When I select a settings file, the backup command prompts for its path on stderr so I can capture the backup path from stdout. `test_paste.py::test_backup_restore_in_new_shell_and_visible_failure`
-- I see the new backup path on success and an error when the copy fails. `test_paste.py::test_backup_restore_in_new_shell_and_visible_failure`
 - After I merge the auto-mode block and rescan, the push and deletion findings clear. `test_paste.py::test_merge_auto_and_rescan`
 - When my project disables the sandbox and my user file selects auto mode, I get a project block with the user asks left in the steps. `test_paste.py::test_mixed_project_keeps_user_asks_manual`
 - When my project needs a .env deny, I see its exact pattern and the cost to test commands. `test_paste.py::test_project_rule_and_exception`
@@ -522,7 +509,6 @@ Tests: [tests/group_claude_report_changes/](../tests/group_claude_report_changes
 - When I use a custom configuration directory, the backup uses its variable. `test_paste.py::test_custom_directory_and_managed_rules`
 - With managed-only permission rules, I see the administrator step without a local Read block. `test_paste.py::test_custom_directory_and_managed_rules`
 - I see the same proposed settings in Markdown, terminal output, saved HTML and grouped JSON. `test_paste.py::test_formats_agree`
-- I can restore my second backup in a new POSIX shell and still have the first copy. `test_paste.py::test_backup_restore_in_new_shell_and_visible_failure`
 - When I scan the auto-mode fixture, the Markdown summary links the sandbox and permission edits in finding order, gives the peer-message setting to change and closes with a separate link to the fix in the saved approval finding. `test_grouped_changes.py::test_markdown_groups_fixes_in_finding_order_and_links_the_rest`
 - When I scan the auto-mode test settings by discovery or by selecting the file, the findings for rewriting global instructions, pushing, deleting and installing plugins link to their numbered step in place of Change it and Check. `test_grouped_changes.py::test_auto_findings_point_to_their_steps_in_selected_and_discovered_reports`
 - When the sandbox step covers the finding for stopping programs, the finding keeps its instructions for where to edit and check the deny rules. `test_grouped_changes.py::test_auto_findings_point_to_their_steps_in_selected_and_discovered_reports`

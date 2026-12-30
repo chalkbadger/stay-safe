@@ -39,7 +39,7 @@ class LauncherModes(ConfigCase):
         self.assertEqual(audit, {"started": [], "status": 0})
         self.assert_no_finding(json.loads(run.stdout), "commands_without_prompts")
 
-    # Why: #1504
+    # Why: #1504, #1817
     def test_built_in_startup_names_only_the_native_releases_eligibility_conditions(self):
         fixture = NativeLauncherFixture(self.root)
         user = fixture.home / ".claude/settings.json"
@@ -50,7 +50,7 @@ class LauncherModes(ConfigCase):
                 self.assertNotIn("Your sessions start in auto mode", text)
                 self.assertEqual("Pro, Max, Ultra or Team" in text, 228 <= patch < 283)
                 self.assertEqual("fetch feature flags" in text, 228 <= patch < 283)
-                self.assertEqual("HIPAA" in text, 285 <= patch <= 325)
+                self.assertNotIn("HIPAA", text)
                 if patch < 228:
                     self.assertIn("built-in mode is Manual", text)
                     self.assertNotIn("built-in auto mode", text)

@@ -17,8 +17,7 @@ RAILWAY = "deletion-bbde1a"
 SANDBOX_OFF = "The Bash sandbox is off."
 SANDBOX_RETRY = ["The Bash sandbox is on", "`sandbox.allowUnsandboxedCommands` lets Claude retry commands outside it."]
 OLDER_RETRY = "The Bash sandbox is on, but `.claude/settings.json` turns retries outside the sandbox back on."
-AUTO_EXCEPTIONS = ("Sessions eligible for your organization's HIPAA configuration on Claude Code 2.1.285 through "
-                   "2.1.325, and sessions where auto mode isn't available, start in `default`.")
+AUTO_EXCEPTIONS = "Where auto mode isn't available, sessions start in `default`."
 AUTO_SCOPE = "Your sessions start in auto mode, where a classifier, not you, approves Bash commands."
 PROCESSES = "unsandboxed_processes"
 PUSHES = "auto_mode_pushes"
