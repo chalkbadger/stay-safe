@@ -710,6 +710,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     user_sources = [source for source, scope in source_scopes.items() if scope == "user"]
     user_bypass_disabled = discovered and not cloud and bypass_turned_off(by_id, user_sources)
     project_bypass = False
+    bypass_requests = set()
     for risk in risks:
         entry = by_id[risk["entry"]]
         risk["configured_evidence"] = list(entry["observations"])
@@ -939,7 +940,11 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             risk["explanation"] = opening.strip()
         if risk["rule"] == "commands_without_prompts":
             source = entry["source"]
-            if source_scopes.get(source) == "project":
+            project_request = source_scopes.get(source) == "project"
+            if (not project_request or not release or release < claude.PROJECT_BYPASS_END) and not bypass_turned_off(
+                    by_id, source_scopes if discovered else (source,)):
+                bypass_requests.add(None if discovered else source)
+            if project_request:
                 project_bypass = True
                 if not release:
                     limit = PROJECT_BYPASS_VERSION + " Earlier versions could use this file to select bypass."
@@ -973,7 +978,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                     risk["title"] = "Claude can skip prompts in VS Code or other projects."
                     risk["advice"] = ("To stop requesting bypass there, set `permissions.defaultMode` to `default` "
                                       "in your user settings. Review separate allow rules.")
-                if not discovered and not bypass_turned_off(by_id, (source,)):
+                if source in bypass_requests:
                     risk["explanation"] = ("While bypass is on, scripts could still push if network access permits. "
                                            + risk["explanation"])
                 reliance = (discovered and not cloud and source_scopes.get(source) == "user"
@@ -1240,7 +1245,12 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     citations = [*risks, *(entry for entry in entries if "incidents" in entry)]
     from .claude_web import promote
     templates, eligible = github_servers(entries if discovered else ())
-    prompted = promote(risks, permission_readers, source_scopes, resolution, discovered, hosted or cloud, eligible)
+    files = discovered_files or {}
+    unread = unread_settings({key: files.get(key, key) for key in settings_results}, gaps, sources_read)
+    if PROJECT_FOLDER_GAP in gaps:
+        unread.append(".claude/settings.json")
+    prompted = promote(risks, permission_readers, source_scopes, resolution, discovered, hosted or cloud, eligible,
+                       unread, settings_that_may_not_load, bypass_requests)
     links = cited_links(citations, revision, gaps, catalog,
                         additional=(INHERITED_CREDENTIALS_INCIDENT,) if settings_read else ())
     if settings_read:

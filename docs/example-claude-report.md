@@ -42,11 +42,11 @@ Claude Code combines settings from multiple files.
 
 ### Claude Code finding 1
 
-**A hijacked agent could reach other people through your account.** A web page could get Claude to share project information in a request. With `WebFetch`, your settings allow a web request without asking. You have a WebFetch allow rule for every web address. Together, your settings allow running scripts and sharing via `git push` without asking outside auto mode. Approvals: `Bash(python3:*)` at `settings-1:permissions.allow.2`, `Bash(git push *)` at `settings-1:permissions.allow.3`. Outside text could get Claude to run code.
+**A hijacked agent could reach other people through your account.** A web page could get Claude to share project information in a request. With `WebFetch`, your settings allow any URL without asking. Also approved outside auto mode: running scripts and sharing via `git push`. Rules: `Bash(python3:*)` at `settings-1:permissions.allow.2`, `Bash(git push *)` at `settings-1:permissions.allow.3`. Outside text could get Claude to run code.
 
 *Related examples:* [I15](https://github.com/chalkbadger/stay-safe/blob/1c3d5a7bd5c2b849156db77663501881d1336c0b/incidents.md#i15-prompt-injection-through-github-issues), [I21](https://github.com/chalkbadger/stay-safe/blob/1c3d5a7bd5c2b849156db77663501881d1336c0b/incidents.md#i21-issue-content-steered-an-agent-toward-workflow-secrets) (reported, not verified).
 
-*What to do:* Ask before `git push` as written. Other spellings and aliases can still work. A script could still push. Approve only needed scripts and packages or keep GitHub and package logins out of reach. Stay Safe can't see GitHub protections such as required reviews. Remove all-site WebFetch grants. WebFetch works outside the sandbox. Remove this grant. Check other rules too. Option patterns can match `git -C <folder> push` or another Git command with a `push` argument. Bash rules don't cover MCP tools.
+*What to do:* Remove unrestricted code approvals. Ask before `git push` as written. Other spellings and aliases may work. A script could still push. Approve only needed scripts or isolate GitHub and package logins. Stay Safe can't see GitHub checks like required reviews. Remove all-site WebFetch grants. WebFetch works outside the sandbox. Check other rules too. Option patterns can match `git -C <folder> push` or another Git command with a `push` argument. Bash rules don't cover MCP tools.
 
 *Change it:* rule 1 of `permissions.allow` in `<settings-1>`, or ask Claude Code: "Show me rule 1 of `permissions.allow` in `<settings-1>` and remove it; show only what you change."
 

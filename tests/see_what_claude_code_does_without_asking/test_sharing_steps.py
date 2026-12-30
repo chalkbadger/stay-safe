@@ -1,6 +1,7 @@
 import json
 
 from stay_safe import claude_report
+from stay_safe.claude_report_context import PROJECT_FOLDER_GAP, PROJECT_LOCAL_GAP
 from stay_safe.report import render
 from tests.overview_lists_findings_first.test_web_approvals import settings
 from tests.paste_support import paste_settings
@@ -125,3 +126,78 @@ class SharingPath(SharingCase):
             self.assertNotIn(SHARE, render(report))
             self.assertIn(NEAR, render(report))
         self.assertIn(NEAR, render(self.scan(settings("WebFetch", PREFIX), settings(write))))
+
+    # Why: #1829
+    def test_sharing_advice_starts_with_only_the_applicable_edits(self):
+        install = "Limit installs to named packages."
+        code = "Remove unrestricted code approvals."
+        ask = "Ask before `git push` as written."
+        for rules, steps in (((INSTALL,), [install]), (("Bash(python3:*)",), [code]),
+                             ((INSTALL, "Bash(python3:*)", PUSH, "WebFetch"), [install, code, ask]),
+                             (("WebFetch", PREFIX, PUSH), [ask])):
+            report = self.scan(settings(*rules))
+            for fmt in ("markdown", "plain", "json", "sarif"):
+                with self.subTest(rules=rules, fmt=fmt):
+                    raw = render(report, fmt)
+                    if fmt == "json":
+                        advice = json.loads(raw)["risks"][0]["advice"]
+                    elif fmt == "sarif":
+                        advice = json.loads(raw)["runs"][0]["results"][0]["message"]["text"]
+                    else:
+                        advice = raw.split("What to do:", 1)[1].lstrip("* ")
+                    first = " ".join(steps)
+                    if fmt == "plain":
+                        first = first.replace("`", "")
+                    self.assertIn(first, advice)
+                    if fmt != "sarif":
+                        self.assertTrue(advice.startswith(first), advice)
+                    for absent in {install, code, ask} - set(steps):
+                        self.assertNotIn(absent.replace("`", ""), advice.replace("`", ""))
+                    self.assertLess(advice.index(first), advice.index("could still push"))
+
+    # Why: #1829
+    def test_unread_and_unclear_approvals_qualify_only_the_affected_snapshot(self):
+        hurt = "A hijacked agent could hurt you."
+        for rules in ((INSTALL,), (INSTALL, PUSH)):
+            data = settings(*rules)
+            path = self.config(json.dumps(data))
+            local = claude_report.inspect([path], discovered=True, scopes=["user"], gaps=[PROJECT_LOCAL_GAP],
+                                          discovered_files={"settings-1": "~/.claude/settings.json"})
+            folder = claude_report.inspect([path], discovered=True, scopes=["user"], gaps=[PROJECT_FOLDER_GAP],
+                                           discovered_files={"settings-1": "~/.claude/settings.json"})
+            for report, label in ((local, ".claude/settings.local.json"),
+                                  (folder, ".claude/settings.json"),
+                                  (self.discovery(data, settings(None), {}), "permissions.allow"),
+                                  (self.discovery(data, None, {}), "project")):
+                self.assertTrue(report["inspection_gaps"])
+                for fmt in ("markdown", "plain", "json", "sarif"):
+                    with self.subTest(label=label, rules=rules, fmt=fmt):
+                        raw = render(report, fmt)
+                        self.assertNotIn(hurt, raw)
+                        self.assertEqual(SHARE in raw, PUSH in rules)
+                        self.assertIn("Limit installs to named packages.", raw)
+                        if fmt == "json":
+                            first = json.loads(raw)["risks"][0]
+                            detail = first["title"] + first["explanation"]
+                        elif fmt == "sarif":
+                            detail = json.loads(raw)["runs"][0]["results"][0]["message"]["text"]
+                        else:
+                            detail = raw.split("Claude Code finding 1", 1)[1].split("What to do:")[0]
+                        self.assertIn(label, detail)
+                        self.assertNotIn(NEAR, raw)
+        managed = self.discovery(settings(INSTALL), {}, settings(None))
+        self.assertIn("managed settings", managed["risks"][0]["title"])
+        report = self.scan(settings(INSTALL, None), settings(INSTALL), settings(PUSH))
+        first, second = report["risks"][:2]
+        self.assertIn("permissions.allow", first["title"])
+        self.assertEqual(second["title"], hurt)
+        self.assertNotIn(SHARE, render(report))
+
+        broken = self.config("{", "broken.json")
+        readable = self.config(json.dumps(settings(INSTALL)), "install.json")
+        for paths, source in (((broken, readable), "settings-2"), ((readable, broken), "settings-1")):
+            selected = claude_report.inspect(paths)
+            self.assertTrue(selected["inspection_gaps"])
+            first = selected["risks"][0]
+            self.assertEqual(first["entry"], f"{source}:permissions.allow.1")
+            self.assertEqual(first["title"], hurt)
