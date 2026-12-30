@@ -75,7 +75,7 @@ from .claude_report_configuration import (
     MANAGED_HELPER_LIMIT, managed_policy_markdown, managed_policy_report, managed_settings_readers, MANAGED_POLICY_SCOPE,
     MCP_HIGHER_PARENTS_UNCHECKED, MCP_PARENT_GAP, MCP_PARENT_UNCHECKED, MCP_PARENTS_UNKNOWN,
     memory_destination, named_gap, NO_SETTINGS_READ, NOT_CHECKED, parent_note, PEER_DELIVERY,
-    PEER_HOLD_ADVICE, PROJECT_BYPASS, PROJECT_BYPASS_VERSION, project_memory_finding, PROJECT_SETTINGS_NOTE, resolved_memory_path, sandbox_mcp_scope,
+    PEER_HOLD_ADVICE, PROJECT_AUTO_EDIT, PROJECT_BYPASS, PROJECT_BYPASS_VERSION, project_memory_finding, PROJECT_SETTINGS_NOTE, resolved_memory_path, sandbox_mcp_scope,
     SCOPE, setup_line, startup_connection, UNLOADED_SETTINGS_NOTE, windows_managed_policy_risks,
     WINDOWS_MANAGED_POLICY_SCOPE, WINDOWS_MANAGED_RULES,
 )
@@ -588,13 +588,21 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     elif launcher_scope:
         inputs.skipped("Claude Code launcher version", "Could not identify a native launcher version.")
     managed_read = any(document.data is not None for document in documents)
+    managed_mode = any(isinstance(permissions := (document.data or {}).get("permissions"), dict)
+                       and "defaultMode" in permissions for document in documents)
+    user_mode = next((entry for entry in entries if entry["name"] == "permissions.defaultMode"
+                      and source_scopes.get(entry["source"]) == "user"), None)
     sandbox_unset = any(gap.endswith(": " + AUTO_APPROVAL_UNSET) for gap in gaps)
     sandbox_default_noted = version is not None and sandbox_unset
     for index, item in enumerate(gaps):
         source, _, message = item.partition(": ")
         if message == AUTO_MODE_GAP:
             sources = (discovered_files if discovered else None) or (source,)
-            gaps[index] += subagent_workflow_advice(sources, by_id, usage_asks)
+            workflow = subagent_workflow_advice(sources, by_id, usage_asks)
+            if discovered and source_scopes.get(source) == "project" and user_mode and not managed_mode:
+                gaps[index] += " " + PROJECT_AUTO_EDIT + workflow
+                continue
+            gaps[index] += workflow
             gaps[index] += sandbox_mode_change(source, by_id, gaps, discovered_files, project_unread,
                                                sandbox_default_noted=sandbox_default_noted, managed_read=managed_read,
                                                managed_approval_path=managed_approval_path)
@@ -631,8 +639,6 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     plugin_sources = set(plugin_files)
     local_settings_gap = any(gap in LOCAL_GAPS for gap in gaps)
     local_unread = bool(discovered_files) and local_settings_gap
-    managed_mode = any(isinstance(permissions := (document.data or {}).get("permissions"), dict)
-                       and "defaultMode" in permissions for document in documents)
     if local_unread:
         for entry in entries:
             if entry["kind"] == "hook":
