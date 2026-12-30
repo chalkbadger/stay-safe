@@ -138,6 +138,8 @@ NOT_CHECKED = ("stay-safe reads only Claude Code settings whose meaning it has c
 CREATE_USER_SETTINGS = (CHECK_MODE + " If you want to choose a startup mode, you can create the user settings "
                         "file and set `permissions.defaultMode` to the mode you want, such as `default`.")
 FLAG_GAP = "disableAllHooks has an invalid boolean; its behavior is unknown."
+PROJECT_AUTO_EDIT = ("Remove `permissions.defaultMode` from `.claude/settings.json` to leave your user mode "
+                     "as the sole choice in the files checked.")
 AUTO_MODE_ALLOW_REVIEW = "Review any Bash allow rules for commands you want to approve yourself."
 GAPS = {
     claude_startup.UNREADABLE: (
@@ -865,9 +867,12 @@ def gap(text, files, entries, gaps, mode_edits=None, *, first_unread=None, share
                      f"Set `{startup_key}` to `true` or `false`, or remove it.")
     elif message.startswith(AUTO_MODE_GAP):
         lead, step = GAPS[AUTO_MODE_GAP]
-        if source in (mode_edits or {}):
+        detail = message.removeprefix(AUTO_MODE_GAP).strip()
+        if detail.startswith(PROJECT_AUTO_EDIT):
+            step = ""
+        elif source in (mode_edits or {}):
             step = f"{mode_edits[source]} {AUTO_MODE_ALLOW_REVIEW}"
-        lead_step = lead, step + message.removeprefix(AUTO_MODE_GAP)
+        lead_step = lead, " ".join(filter(None, (step, detail)))
     elif message.startswith((ALL_HTTP_BLOCKED, SOME_HTTP_BLOCKED)):
         detail = message.replace("allowedHttpHookUrls", "`allowedHttpHookUrls`").replace(
             ".claude/settings.local.json", "`.claude/settings.local.json`").replace("--settings", "`--settings`")
