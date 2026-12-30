@@ -287,7 +287,7 @@ def sharing(candidates, active, blocks, wildcard, servers, layers):
     for risk, rule in grants:
         members.append((risk, rule))
         notes.append(f"`{rule}` at `{risk['entry']}`")
-    text = " Together, your settings allow " if active else "Here, your settings allow "
+    text = " Together, your settings allow " if active else "Your settings allow "
     actions = []
     if installs:
         actions.append("installing arbitrary packages")
@@ -440,9 +440,9 @@ def sharing_gaps(readers, scopes, source, layers, locked, resolution, unread, ma
             if message.startswith(("permissions must", "permissions.defaultMode is unsupported")):
                 checks.append(f"{key} permissions")
             elif message.startswith(("Rule ", "Rules ", "Could not ", "permissions.")):
-                for field in ("permissions.allow", "permissions.ask", "permissions.deny"):
-                    if field in message.split(". ", 1)[0]:
-                        checks.append(f"{key} {field}")
+                field = re.search(r"permissions\.(allow|ask|deny)\b", message.split(". ", 1)[0])
+                if field and (field[1] == "allow" or "not checked" not in message):
+                    checks.append(f"{key} {field[0]}")
     return list(dict.fromkeys(checks))
 
 
@@ -506,7 +506,7 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
             if outgoing or uncertain or checks or inbound:
                 if rules:
                     explanation = title + " " + explanation
-                gap = "Check sharing approvals in " + series(checks) + "." if checks else ""
+                gap = "Stay Safe couldn't fully check " + series(checks) + " for sharing." if checks else ""
                 if uncertain:
                     gap = " ".join(filter(None, (UNCERTAIN, gap)))
                 if outgoing:
@@ -517,6 +517,8 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
                     title = gap
                 else:
                     title = HURT
+                    if not rules:
+                        text += " Packages can run code."
                     text += " No push, merge or publish approval found in the settings read. " + NEAR
             else:
                 text += " " + NEAR
@@ -543,7 +545,7 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
                 anchor["_remaining_approvals"] = remaining_approvals(rules, open_steps)
                 anchor["_permission_change"] = ("source", "permissions.ask", asks + prompts)
             if not rules:
-                action = "Narrow the approvals in this finding."
+                action = "Narrow these approvals."
             if scopes.get(anchor["entry"].partition(":")[0]) == "managed":
                 anchor["_managed_path"] = True
                 advice = "Ask your administrator to narrow the managed approvals. " + advice
