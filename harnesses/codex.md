@@ -307,7 +307,10 @@ It uses only the pattern to identify the approval and check its risks.
 It leaves Starlark context, example matches and effective policy unchecked.
 Pattern alternatives, `network_rule` records and other unsupported declarations
 leave an inspection gap. A `prompt` or `forbidden` decision could override a
-listed approval. A record covers every command whose
+listed approval. The [rules guide](https://developers.openai.com/codex/rules) says to restart
+after edits because Codex [loads policy at startup](https://github.com/openai/codex/blob/cfbdbdcc4a6308425c91e70d30fca332f1bdd530/codex-rs/core/src/session/mod.rs#L1004-L1021).
+[Restart advice](../contracts/claims.md#editing-codex-rules) leaves these decisions unchecked.
+A record covers every command whose
 first words equal its pattern ([matching][saved-match]), so a pattern with more words covers
 fewer commands.
 

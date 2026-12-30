@@ -29,7 +29,7 @@ from .codex import (series, APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOO
                     WORKSPACE_HOME_UNKNOWN, WORKSPACE_UNKNOWN, blocked_system_settings, config_name, read_file)
 from . import chalkbadger_data, codex_instructions, codex_permissions
 from . import mcp_advisories, mcp_read_only, mcp_read_only_warnings
-from .codex_rules import UNBALANCED, UNBALANCED_WITHHELD, UNBALANCED_WITHHELD_MANY, UNCHECKED_RULE_LINES, other_files, read_file as read_rules
+from .codex_rules import UNBALANCED, UNBALANCED_WITHHELD, UNBALANCED_WITHHELD_MANY, UNCHECKED_RULE_LINES, RESTRICTIVE_RULE_LINES, RESTART_RULES, RULE_LIMITS, other_files, read_file as read_rules
 from .instructions import HIDDEN_TEXT_ADVICE, INSTRUCTION_SOURCE, unreviewed_program_explanation
 from .instructions import read_instruction
 from .launcher_guard import LOCAL_SETUP
@@ -375,7 +375,7 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
             line = risk["entry"].rsplit(".", 1)[1]
             headline = f"The saved approval on line {line} may contain a credential."
             risk["credential_warning"] = headline
-            unchecked = f'{entry["source"]}: {UNCHECKED_RULE_LINES}' in gaps
+            unchecked = any(f'{entry["source"]}: {limit}' in gaps for limit in RULE_LIMITS)
             detail = "Stay-safe couldn't check every rule in this file. " if unchecked else ""
             risk["explanation"] = (headline + " " + detail +
                                    "If this approval applies, commands starting with its saved words may run "
@@ -909,7 +909,7 @@ def finding_context(report, files):
                     and source not in own)}
     layers = report.get("_layers", {})
     context = {source: {"unchecked_rules": True} for source, messages in gaps.items()
-               if UNCHECKED_RULE_LINES in messages}
+               if any(limit in messages for limit in RULE_LIMITS)}
     for source in sources:
         related = layers.get(source, ())
         selectors = sorted(profiles.intersection((*related, source)), key=source_order)
@@ -1846,6 +1846,9 @@ def gap(text, absent, files, contexts=None, profile_findings=None, config_name="
     elif location := filter_location(message):
         lead = f"**Not checked: tool availability.** MCP server {location} has an invalid tool list."
         step = FILTER_REPAIR
+    elif message == RESTRICTIVE_RULE_LINES:
+        lead, step = GAPS[UNCHECKED_RULE_LINES]
+        step += " " + RESTART_RULES
     elif message.startswith(IGNORED_PROJECT_KEYS):
         lead = "**Not checked: user settings in a project file.** " + message
         step = "Check your user configuration for these settings."

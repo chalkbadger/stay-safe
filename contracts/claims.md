@@ -1017,6 +1017,12 @@ Tests: [test_claude_trust_advice.py](../tests/findings_say_what_to_do/test_claud
 Issue: https://github.com/chalkbadger/stay-safe/issues/97
 Tests: [tests/understand_inspection_limits/](../tests/understand_inspection_limits/)
 
+### Editing Codex rules
+Tests: [test_rules_restart.py](../tests/understand_inspection_limits/test_rules_restart.py)
+
+- When my rules ask first or forbid a command, I see one reminder to restart Codex after editing the file. <!-- test_rules_restart.py::test_literal_prompt_and_forbidden_rules_get_one_restart_note_without_an_approval -->
+- I see no restart reminder for comments, saved approvals or unsupported patterns alone. <!-- test_rules_restart.py::test_comments_allow_rules_and_unsupported_patterns_get_no_restart_note -->
+
 ### Managed settings
 Tests: [test_managed_bypass_step.py](../tests/understand_inspection_limits/test_managed_bypass_step.py)
 
