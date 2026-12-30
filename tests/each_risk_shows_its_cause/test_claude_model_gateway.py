@@ -91,7 +91,8 @@ class ModelGatewayTests(ConfigCase):
                     self.assertNotIn(hidden, text)
                 self.assertEqual(text.count("commands Claude Code runs"), 1)
                 self.assertIn("could intercept model requests", text)
-                self.assertNotIn("for instructions not to push", text)
+                self.assertNotIn("what else they ask Claude to do", text)
+                self.assertNotIn("for the instructions listed above", text)
                 if output in ("markdown", "plain", "html"):
                     self.assertIn("Route model requests through a project proxy", text)
                     self.assertIn("no evidence of operator abuse", text)
