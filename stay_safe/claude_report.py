@@ -397,9 +397,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             documents = claude.read_managed_documents(folder, claude.MANAGED_PROFILE_PATHS.get(sys.platform), opened=opened)
         managed_sources(inputs, documents, windows_policy, opened)
         resolution = claude.resolve_managed_policy(documents, windows=windows_policy)
-    env_check = None
+    env_matches = None
     if discovered and not cloud:
-        env_check = claude_env.check(permission_readers, source_scopes, resolution)
+        env_matches = claude_env.check(permission_readers, source_scopes, resolution)
     usage_sources = {entry["source"] for entry in entries
                      if entry["name"] == "permissions.defaultMode" and entry["observations"] == ["auto"]}
     push_denies = {source: reader.push_denies for source, reader in permission_readers.items()}
@@ -486,7 +486,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     first_unread = next((g for g in gaps if INSTRUCTION_GAP.match(g)), None)
     if resolution is not None:
         managed_readers, managed_approval_path = managed_settings_readers(
-            resolution, permission_readers, source_scopes, hosted or cloud, env_check.managed_checked)
+            resolution, permission_readers, source_scopes, hosted or cloud, env_matches.managed_checked)
         for path, reader in reversed(managed_readers.items()):
             permission_readers[reader.source] = reader
             managed_process_commands.update(reader.covered_commands)
@@ -579,7 +579,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         risks += env_instruction_risks(recognized_files, by_id, competing_rules, sandbox_on, env_status, unread)
         risks += layered_instruction_risks(recognized_files, by_id, competing_rules,
                                            instruction_sandbox(discovered_files, by_id, gaps, sources_read), unread)
-    if not any(risk["rule"] == INSTRUCTED_ENV_READS.id for risk in risks):
+    instructed = any(risk["rule"] == INSTRUCTED_ENV_READS.id for risk in risks)
+    env_check = env_matches.summary(variants_only=instructed) if env_matches else None
+    if not instructed or env_check and env_check.count:
         env_risks = list(read_tool_risks(discovered_files, sources_read, by_id, gaps, permission_readers,
                                          source_scopes, resolution, env_check))
         if env_risks and env_check and env_check.count:

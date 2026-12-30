@@ -366,7 +366,8 @@ The report's "can't see" section summarizes these limits. In full
   A linked home folder, an unsupported pattern or an exception involving a parent folder can leave
   coverage unconfirmed.
   With no file found or with separately selected settings, the general check requires the Bash sandbox.
-  A warning about an unenforced `.env` instruction takes precedence.
+  A warning about an unenforced `.env` instruction takes precedence for `.env` alone.
+  The Read warning still covers variants.
 - Discovery reads the user settings file, the top-level `mcpServers`, `claudeInChromeDefaultEnabled`,
   `autoConnectIde` and older `remoteControlAtStartup` in your `.claude.json` and this project's
   `mcpServers`, `enabledMcpServers` and `disabledMcpServers` there, and

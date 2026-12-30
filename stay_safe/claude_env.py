@@ -233,7 +233,6 @@ class EnvCheck:
     nested: bool
     partial: str
     covered: object
-    managed_checked: set
     names: list
     other: int
     uncertain: list
@@ -249,6 +248,30 @@ def public_names(files):
     return [file[-1] if file[-1] in COMMON else ".env.*" for file in files]
 
 
+@dataclass
+class EnvMatches:
+    found: list
+    exposed: list
+    unknown: list
+    partial: str
+    managed_checked: set
+
+    def summary(self, variants_only):
+        exposed, unknown = self.exposed, self.unknown
+        if variants_only:
+            exposed = [file for file in exposed if file[-1] != ".env"]
+            unknown = [file for file in unknown if file[-1] != ".env"]
+        covered = False if exposed else None if unknown else True
+        shown = (exposed or unknown) if self.found else []
+        rest = public_names(unknown) if exposed and self.found else []
+        if shown and not rest and all(file[-1] == ".env" for file in self.found):
+            shown = self.found
+        names = public_names(shown)
+        return EnvCheck(len(shown), any(len(file) > 1 for file in shown), self.partial, covered,
+                        sorted(set(names) & COMMON), names.count(".env.*"), rest,
+                        len({file[-1] for file in shown if file[-1] != ".env"}) > 3)
+
+
 def check(readers, scopes, resolution):
     found, partial = search()
     layers, _, _ = permission_layers(readers, scopes, resolution)
@@ -256,12 +279,4 @@ def check(readers, scopes, resolution):
     enabled = any(table(data.get("sandbox")).get("enabled") is True for _, data in layers)
     managed_checked = set()
     exposed, unknown = evaluate(layers, found, locked, readers, managed_checked) if found or enabled else ([], [])
-    covered = False if exposed else None if unknown else True
-    shown = (exposed or unknown) if found else []
-    rest = public_names(unknown) if exposed and found else []
-    if shown and not rest and all(file[-1] == ".env" for file in found):
-        shown = found
-    names = public_names(shown)
-    return EnvCheck(len(shown), any(len(file) > 1 for file in shown), partial, covered, managed_checked,
-                    sorted(set(names) & COMMON), names.count(".env.*"), rest,
-                    len({file[-1] for file in shown if file[-1] != ".env"}) > 3)
+    return EnvMatches(found, exposed, unknown, partial, managed_checked)

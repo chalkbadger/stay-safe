@@ -427,19 +427,25 @@ def project_env_details(check, label):
     if check.many:
         rules = ([ENV_READ] if ".env" in check.names else []) + ["Read(**/.env.*)"]
         description = f"{check.count} files"
-    elif check.other:
-        rules.append("Read(**/.env.*)")
-        other = f"{check.other} other `.env.*` file{'s' if check.other != 1 else ''}"
-        items = [f"`{name}`" for name in check.names]
-        description = series(items + [other])
-    elif len(check.names) == 1:
+    elif check.names == [".env"] and not check.other:
         description = f"{check.count} {label} file{'s' if check.count != 1 else ''}"
     else:
-        description = f"{check.count} files"
+        items = [f"`{name}`" for name in check.names]
+        if check.other:
+            rules.append("Read(**/.env.*)")
+            wording = "file whose name is" if check.other == 1 else "files whose names are"
+            items.append(f"{check.other} `.env.*` {wording} left out here")
+            if check.nested:
+                nested = ". One is in a subfolder" if check.count > 1 else ". It is in a subfolder"
+        description = series(items)
     explanation = f"Found {description}{nested}."
     if check.uncertain:
-        names = series([f"`{name}`" for name in sorted(set(check.uncertain))])
-        explanation += f" Stay-safe {ENV_UNSURE} coverage for {len(check.uncertain)} more ({names})."
+        count = len(check.uncertain)
+        if count <= 3 and ".env.*" not in check.uncertain:
+            subject = series([f"`{name}`" for name in sorted(set(check.uncertain))])
+        else:
+            subject = f"{count} more file{'s' if count != 1 else ''}"
+        explanation += f" Stay-safe {ENV_UNSURE} coverage for {subject}."
     return explanation, rules
 
 
@@ -497,7 +503,7 @@ def read_tool_risks(files, sources_read, entries, gaps, readers, scopes, resolut
         advice = "Ask your administrator to add" if managed_only else "In project settings, add"
         advice += " " + series([f"`{rule}`" for rule in rules]) + " to `permissions.deny`."
         if "Read(**/.env.*)" in rules:
-            advice += " The wildcard also blocks `.env.example` and other shared variants."
+            advice += " It also blocks `.env.example`."
         missing = [f"Read({path})" for path in claude.HOME_READS if path not in denies and "~/**" not in denies]
         yield {"rule": READ_TOOL_ENV.id, "entry": "project:env" if found else f"{source}:sandbox.enabled", "incidents": list(READ_TOOL_ENV.incidents),
                "_home_denies": [] if found else missing, "title": title, "_env_label": label,
