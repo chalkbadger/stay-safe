@@ -237,6 +237,7 @@ class EnvCheck:
     names: list
     other: int
     uncertain: list
+    many: bool
 
     def label(self):
         if not self.names:
@@ -262,4 +263,5 @@ def check(readers, scopes, resolution):
         shown = found
     names = public_names(shown)
     return EnvCheck(len(shown), any(len(file) > 1 for file in shown), partial, covered, managed_checked,
-                    sorted(set(names) & COMMON), names.count(".env.*"), rest)
+                    sorted(set(names) & COMMON), names.count(".env.*"), rest,
+                    len({file[-1] for file in shown if file[-1] != ".env"}) > 3)

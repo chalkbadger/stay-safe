@@ -424,10 +424,13 @@ def project_env_details(check, label):
     nested = ""
     if check.nested:
         nested = ", including one in a subfolder" if check.count > 1 else " in a subfolder"
-    if check.other:
+    if check.many:
+        rules = ([ENV_READ] if ".env" in check.names else []) + ["Read(**/.env.*)"]
+        description = f"{check.count} files"
+    elif check.other:
         rules.append("Read(**/.env.*)")
         other = f"{check.other} other `.env.*` file{'s' if check.other != 1 else ''}"
-        items = [f"`{name}`" for name in check.names] if len(check.names) < 3 else [f"{check.count - check.other} common files"]
+        items = [f"`{name}`" for name in check.names]
         description = series(items + [other])
     elif len(check.names) == 1:
         description = f"{check.count} {label} file{'s' if check.count != 1 else ''}"
@@ -493,7 +496,7 @@ def read_tool_risks(files, sources_read, entries, gaps, readers, scopes, resolut
             explanation += " Stay-safe didn't read " + series(unread) + "."
         advice = "Ask your administrator to add" if managed_only else "In project settings, add"
         advice += " " + series([f"`{rule}`" for rule in rules]) + " to `permissions.deny`."
-        if found and check.other:
+        if "Read(**/.env.*)" in rules:
             advice += " The wildcard also blocks `.env.example` and other shared variants."
         missing = [f"Read({path})" for path in claude.HOME_READS if path not in denies and "~/**" not in denies]
         yield {"rule": READ_TOOL_ENV.id, "entry": "project:env" if found else f"{source}:sandbox.enabled", "incidents": list(READ_TOOL_ENV.incidents),
