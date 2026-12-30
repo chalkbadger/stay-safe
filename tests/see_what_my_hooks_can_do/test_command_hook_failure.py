@@ -83,7 +83,9 @@ class CommandHookFailure(ConfigCase):
                             self.assertEqual(COMMAND_DEFAULT_FAILURE in text, not bypass)
                             self.assertEqual("the call goes ahead to your normal permission checks" in text, not bypass)
                             self.assertEqual(reason in text, bypass)
-                            self.assertEqual("Monitor" in section(run.stdout, "What to change"), bypass)
+                        changes = section(run.stdout, "What to change")
+                        self.assertEqual("Monitor" in changes, bypass)
+                        self.assertEqual('"onFailure": "block"' in changes, bypass)
                     else:
                         data = json.loads(run.stdout)
                         messages = ({r["rule"]: r["explanation"] for r in data["risks"]} if fmt == "json" else

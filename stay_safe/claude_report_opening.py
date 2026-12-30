@@ -318,7 +318,7 @@ def individual_change(risk, report, files):
         return ('Set `autoMode.classifyAllShell` to `true` in your user settings, '
                 'or set `crossSessionInbound` to `"refuse"` there.')
     if rule == "commands_without_prompts" and report.get("_source_scopes", {}).get(source) not in (None, "project"):
-        if source == report.get("_scoped_bypass"):
+        if source in report.get("_scoped_bypass", {}):
             return f"To stop requesting bypass in VS Code or other projects, set `permissions.defaultMode` to `default` in {location}."
         return default_mode_edit(location)
     details = report.get("_hooks", {}).get(risk["entry"])
@@ -527,8 +527,8 @@ class SharedConditions:
                 placed.add((mode, source))
                 if multiple_settings:
                     note = label_condition(note, [f"`{files.get(source, source)}`"])
-                if mode == "bypassPermissions" and source == scoped_bypass:
-                    note = (f"Among files checked, `.claude/settings.json` selects Plan for terminal startup here. "
+                if mode == "bypassPermissions" and source in scoped_bypass:
+                    note = (f"Among files checked, `.claude/settings.json` selects {scoped_bypass[source]} for terminal startup here. "
                             f"Bypass from `{files[source]}` can apply in VS Code or other projects.")
                 if mode_may_not_load(mode, (source,)):
                     note = conditional_settings(note)

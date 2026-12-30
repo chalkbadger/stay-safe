@@ -614,6 +614,7 @@ Tests: [test_claude_settings.py](../tests/see_every_connection_and_setting/test_
 
 - I see each supported mode I set, with a note for `auto` that classifier decisions weren't assessed. <!-- test_claude_settings.py::test_each_permission_mode_is_listed_and_only_bypass_runs_without_asking -->
 - When the shared project sets `plan` over user bypass, I see which file supplies the terminal mode and where bypass can still apply. <!-- test_claude_settings.py::test_project_plan_scopes_user_bypass_until_the_project_mode_is_removed -->
+- When the shared project supplies the terminal mode, I see my user bypass warning scoped to VS Code or other projects. <!-- test_claude_settings.py::test_project_startup_scopes_user_bypass_in_the_summary_findings_and_edit -->
 - With project Auto over user Plan and the sandbox enabled, the report keeps the warning about sandboxed Bash approvals. <!-- test_claude_settings.py::test_project_auto_edit_preserves_sandbox_approval_guidance -->
 - When I set `plan`, Markdown setup says file edits wait until I approve the plan and shell commands can still change files, with `doesn't edit files` absent from Markdown, JSON and SARIF. <!-- test_claude_settings.py::test_plan_mode_setup_distinguishes_file_edits_from_shell_commands -->
 - When the shared project requests `auto` over my user `plan`, `default` or `manual`, the gap points to the project key to remove. <!-- test_claude_settings.py::test_project_auto_gap_points_to_the_project_key_even_without_a_read_finding -->
@@ -3134,6 +3135,7 @@ Tests: [test_command_hook_failure.py](../tests/see_what_my_hooks_can_do/test_com
 
 - Each pre-tool command hook says whether a failure blocks the call or lets it continue. <!-- test_command_hook_failure.py::test_each_command_hook_explains_its_own_failure_policy -->
 - For pre-tool command or HTTP hooks that continue on failure, the entry points to normal permission checks in default mode. In bypass mode it warns the call can run without asking and suggests `"onFailure": "block"`. A blocking command hook in bypass mode says it stops the call. <!-- test_command_hook_failure.py::test_bypass_and_on_failure_determine_what_a_failed_pretool_hook_does -->
+- When a shared project mode overrides my user bypass setting, I see normal permission checks after a command or HTTP hook fails. <!-- test_command_hook_failure.py::test_project_startup_restores_normal_hook_checks_until_i_remove_the_mode -->
 - When a cached plugin's pre-tool hook continues on failure in bypass mode, its entry explains that the call can run without asking. <!-- test_command_hook_failure.py::test_a_cached_plugin_hook_explains_bypass_failure_and_keeps_its_plugin_advice -->
 - With HTTP and command pre-tool hook findings, I see the shared version and Code Mode condition once in the report's limits. <!-- test_command_hook_failure.py::test_http_and_command_findings_share_the_version_and_code_mode_scope -->
 - With shell hooks in two selected settings files, I see their shared Windows Git Bash exception once in the report's limits. <!-- test_command_hook_failure.py::test_command_findings_in_two_selected_files_share_the_windows_exception -->

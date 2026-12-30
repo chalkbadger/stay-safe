@@ -781,6 +781,7 @@ class ClaudeSettingsTests(ConfigCase):
                 self.assertEqual(user_mode["observations"], ["bypassPermissions"])
                 self.assertEqual(project_mode["observations"], [mode])
                 self.assertIn(f"this project supplies `{mode}` for terminal startup", project_mode["state_note"])
+                self.assertEqual(md.count(project_mode["state_note"]), 1)
                 results = json.loads(scan("sarif"))["runs"][1]["results"]
                 for rule in ("commands_without_prompts", "unsandboxed_reads", "global_instructions_writable"):
                     risk, = [r for r in data["risks"] if r["rule"] == rule]

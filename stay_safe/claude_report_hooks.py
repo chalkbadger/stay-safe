@@ -144,9 +144,9 @@ def disabled_hook(entry):
     return any(note.startswith("turned off by disableAllHooks") for note in entry["observations"])
 
 
-def hook_permission_modes(settings, sources, scopes):
+def hook_permission_modes(settings, sources, scopes, scoped_bypass):
     return [settings[source, "permissions.defaultMode"][0] for source in sources if scopes.get(source) != "project"
-            and (source, "permissions.defaultMode") in settings]
+            and source not in scoped_bypass and (source, "permissions.defaultMode") in settings]
 
 
 def bypass_hooks_on_failure(settings, sources, modes, cloud):
@@ -168,7 +168,7 @@ def monitor_permission_reason(permissions, sources, gaps, modes, bypass, built_i
 
 
 def hook_coverage(by_id, permissions, gaps, scopes, discovered, cloud, built_in_auto, sandbox_snapshots,
-                  sources_read):
+                  sources_read, scoped_bypass):
     entries = by_id.values()
     hooks = [entry for entry in entries if entry["kind"] == "hook" and not entry["facts"]["turned_off"]
              and not entry["facts"].get("managed_hook_block")]
@@ -187,7 +187,7 @@ def hook_coverage(by_id, permissions, gaps, scopes, discovered, cloud, built_in_
     snapshots = {None: tuple(scopes)} if discovered else {source: (source,) for source in permissions}
     bypass_modes, reasons = {}, {}
     for key, sources in snapshots.items():
-        modes = hook_permission_modes(settings, sources, scopes)
+        modes = hook_permission_modes(settings, sources, scopes, scoped_bypass)
         bypass_modes[key] = bypass_hooks_on_failure(settings, sources, modes, cloud)
         auto = bool(built_in_auto) if discovered else key in built_in_auto
         reasons[key] = monitor_permission_reason(permissions, sources, gaps, modes, bypass_modes[key], auto)

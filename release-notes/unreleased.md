@@ -1,5 +1,7 @@
 # Unreleased
 
+- When shared project settings select Plan, Default, Accept Edits or Don't Ask over user bypass, Claude Code reports now point to normal permission checks after a pre-tool hook fails and show where bypass can still apply.
+
 - Codex reports now identify ignored project settings, flag write roots above your workspace, explain when to restart after rule edits and clarify the limits of read denies in ChatGPT Work mode.
 
 - Claude Code reports now explain Accept Edits, flag a reported limit of Auto Bash prompts, suggest reviewing plain `kill` in the process warning and account for configured workflow and subagent model controls.

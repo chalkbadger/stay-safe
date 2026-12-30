@@ -81,6 +81,7 @@ from .claude_report_configuration import (
 )
 
 
+TERMINAL_MODES = {"plan": "Plan", "default": "Default", "acceptEdits": "Accept Edits", "dontAsk": "Don't Ask"}
 BYPASS_ELSEWHERE = "User bypass can apply in VS Code or other projects."
 AUTO_MCP_ADVICE = ("In auto mode, the classifier can approve MCP write tools without asking. "
                    "Add `mcp__<server>__<tool>` to `permissions.ask` for a tool that changes shared records, "
@@ -605,13 +606,14 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                       and source_scopes.get(entry["source"]) == "user"), None)
     project_mode = next((entry for entry in entries if entry["name"] == "permissions.defaultMode"
                          and source_scopes.get(entry["source"]) == "project"), None)
-    scoped_bypass = None
+    scoped_bypass = {}
     if (discovered and not cloud and not managed_mode and user_mode and project_mode
-            and project_mode["source"] not in settings_that_may_not_load and project_mode["observations"] == ["plan"]
-            and user_mode["observations"] in (["bypassPermissions"], ["default"], ["manual"])):
-        project_mode["state_note"] = "Among files checked, this project supplies `plan` for terminal startup."
-        if user_mode["observations"] == ["bypassPermissions"]:
-            scoped_bypass = user_mode["source"]
+            and project_mode["source"] not in settings_that_may_not_load):
+        mode = project_mode["observations"][0]
+        if mode in TERMINAL_MODES and user_mode["observations"] == ["bypassPermissions"]:
+            scoped_bypass[user_mode["source"]] = TERMINAL_MODES[mode]
+        if scoped_bypass or (mode == "plan" and user_mode["observations"] in (["default"], ["manual"])):
+            project_mode["state_note"] = f"Among files checked, this project supplies `{mode}` for terminal startup."
     sandbox_unset = any(gap.endswith(": " + AUTO_APPROVAL_UNSET) for gap in gaps)
     sandbox_default_noted = version is not None and sandbox_unset
     for index, item in enumerate(gaps):
@@ -674,7 +676,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     sandbox_snapshots = known_sandbox_snapshots(discovered_files, sources_read, by_id, gaps, project_unread)
     protections = protection_notes(sandbox_snapshots, permission_readers, by_id, gaps)
     hook_coverage(by_id, monitor_permissions, gaps, source_scopes, discovered, cloud, built_in_auto,
-                  sandbox_snapshots, sources_read)
+                  sandbox_snapshots, sources_read, scoped_bypass)
     risks += fallback_risks(by_id, gaps, discovered_files, sources_read, project_unread, paths)
     plugin_sources = set(plugin_files)
     local_settings_gap = any(gap in LOCAL_GAPS for gap in gaps)
@@ -689,7 +691,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     for risk in risks:
         entry = by_id[risk["entry"]]
         risk["configured_evidence"] = list(entry["observations"])
-        if "state_note" in entry:
+        if "state_note" in entry and not (scoped_bypass and entry is project_mode):
             risk["state_note"] = entry["state_note"]
         risk["rule_source"] = source_link(revision, "stay_safe/rules.py")
         risk["interpretation_source"] = source_link(revision, "harnesses/claude-code.md")
@@ -938,7 +940,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                                                              managed_read=managed_read,
                                                              managed_approval_path=managed_approval_path)
                                        + " " + WHY[risk["rule"]]).strip()
-                if source == scoped_bypass:
+                if source in scoped_bypass:
                     risk["_export_notes"] = (BYPASS_ELSEWHERE,)
                     risk["title"] = "Claude can skip prompts in VS Code or other projects."
                     risk["advice"] = ("To stop requesting bypass there, set `permissions.defaultMode` to `default` "
@@ -1766,7 +1768,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
                                             *conditions.opening(files, settings, sandbox_paragraphs,
                                                                 report["catalog"], sandbox_edit_source,
                                                                 selected=report.get("_discovered") is False,
-                                                                scoped_bypass=report.get("_scoped_bypass"),
+                                                                scoped_bypass=report.get("_scoped_bypass", {}),
                                                                 sandbox_on_source=report.get("_sandbox_on_source"),
                                                                 uncertain_sources=uncertain_sources,
                                                                 uncertain_project_auto=report.get("_uncertain_project_auto", False),
