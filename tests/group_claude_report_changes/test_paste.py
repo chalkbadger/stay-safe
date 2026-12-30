@@ -624,3 +624,21 @@ class Paste(ConfigCase):
         self.assertEqual(path.read_text(encoding="utf-8"), original)
         self.assertEqual(sibling.read_text(encoding="utf-8"), "protected")
         self.assertEqual(copy.read_text(encoding="utf-8"), original)
+
+    # Why: #1748
+    def test_managed_sandbox_off_keeps_process_ask_and_denies_separate(self):
+        path = self.config(json.dumps(AUTO))
+        policy = claude.ManagedDocument("file", self.root / "managed-settings.json", {"sandbox": {"enabled": False}})
+        with patch.object(claude, "windows_managed_paths", return_value=None), patch.dict(
+                claude.MANAGED_SETTINGS_DIRS, {sys.platform: self.root}), patch.object(
+                claude, "read_managed_documents", return_value=[policy]):
+            report = inspect([path], discovered=True, scopes=["user"], discovered_files={"settings-1": "~/.claude/settings.json"})
+        changes = json.loads(render(report, "json"))["grouped_changes"]
+        edits = {item["setting"].split(".")[-1]: item["rules"] for item in changes["edits"]
+                 if item["file"] == "settings-1" and "rules" in item}
+        for rules in (edits, changes["paste"]["settings"]["permissions"], self.block(render(report))["permissions"]):
+            self.assertIn("Bash(kill *)", rules["ask"])
+            self.assertNotIn("Bash(kill *)", rules["deny"])
+            for deny in ("Bash(pkill *)", "Bash(killall *)"):
+                self.assertIn(deny, rules["deny"])
+                self.assertNotIn(deny, rules["ask"])

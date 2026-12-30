@@ -139,3 +139,18 @@ class Processes(ConfigCase):
                 if output != "sarif":
                     for edit in BOTH:
                         self.assertIn(edit, text)
+
+    # Why: #1748
+    def test_plain_kill_ask_only_for_uncovered_prefixes_in_process_advice(self):
+        for key in ("ask", "deny"):
+            for rule, missing in (("kill *", False), ("kill:*", False), ("kill*", False),
+                                  ("kill -TERM *", True), ("killall *", True)):
+                report = self.selected({"permissions": {"defaultMode": "auto", key: [f"Bash({rule})"]}})
+                for output in ("markdown", "plain", "json", "sarif"):
+                    with self.subTest(key=key, rule=rule, output=output):
+                        text = render(report, output).replace("`", "")
+                        self.assertIn("Bash(pkill *)", text)
+                        self.assertEqual("Bash(kill *) to permissions.ask" in text, missing)
+                        self.assertIn("permissions.deny", text)
+                        if missing:
+                            self.assertEqual(text.count("background subagent"), 1)
