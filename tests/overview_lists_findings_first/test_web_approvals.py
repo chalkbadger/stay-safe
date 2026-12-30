@@ -389,3 +389,14 @@ class WebApprovals(OverviewCase):
                         self.assertEqual("starts with a local address" in text, local)
                         self.assertEqual("wildcard allows other addresses" in text, local)
                         self.assertEqual("A trailing wildcard leaves additional arguments open." in text, not local)
+        local = "Bash(curl http://localhost:3000*)"
+        for other in ("Bash(curl https://example.com/*)", "Bash(gh api *)", "Bash(wget https://example.com/*)"):
+            with self.subTest(other=other):
+                report = self.scan(settings(other, local, "Bash(curl http://127.0.0.1:31234*)"))
+                for fmt in ("markdown", "plain", "html", "json", "sarif"):
+                    text = render(report, fmt)
+                    self.assertEqual(text.count("A trailing wildcard leaves additional arguments open."), 1)
+                    self.assertEqual(text.count("starts with a local address"), 1)
+                    self.assertNotIn("localhost", text)
+                    self.assertNotIn("127.0.0.1", text)
+                    self.assertNotIn("31234", text)

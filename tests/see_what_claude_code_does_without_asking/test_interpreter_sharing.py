@@ -115,6 +115,16 @@ class InterpreterSharing(SharingCase):
         dropped = "Claude Code drops allow rule 1"
         self.assertIn(dropped, render(self.discovery(auto, project, {})))
         self.assertIn(dropped, render(self.discovery({}, project, auto)))
+        project_auto = settings(rule, defaultMode="auto")
+        discovered = render(self.discovery(settings(), project_auto, {}))
+        self.assertIn(SHARE, discovered)
+        self.assertNotIn(dropped, discovered)
+        self.assertNotIn("Auto mode drops rule 1", discovered)
+        self.assertIn(dropped, render(self.scan(project_auto)))
+        blocked = self.scan(settings(rule, defaultMode="auto", deny=["Bash"]))
+        saved, = [risk for risk in blocked["risks"] if risk["rule"] == "saved_approval"]
+        self.assertEqual(saved["title"], "A deny rule blocks all Bash commands, including allow rule 1 (starts with `python3`).")
+        self.assertNotIn(dropped, render(blocked))
         manual = settings(rule, ask=[rule])
         for data in (manual, settings(rule, defaultMode="auto")):
             report = self.scan(data)
