@@ -115,3 +115,67 @@ class Recovery(FixCase):
                 return "yes\n"
             self.assertEqual(self.command(edit, undo=undo)[0], 1)
             self.assertEqual(self.settings.read_bytes(), b'{"later":1}')
+
+    # Why: #1839
+    def test_interruption_after_exchange_recovers_the_complete_change(self):
+        from stay_safe import fix_files
+        exchange = fix_files.exchange
+        def interrupt(*args):
+            exchange(*args)
+            raise KeyboardInterrupt
+        for undo in (False, True):
+            with patch.object(fix_files, "exchange", interrupt):
+                code, text = self.command("yes\n", undo=undo)
+            self.assertEqual(code, 1)
+            self.assertIn("Stopped", text)
+            self.assertEqual(json.loads(self.settings.read_bytes())["permissions"],
+                             {"allow": ["Bash(python3 *)"], "ask": [] if undo else ["Bash(python3 *)"]})
+        self.assertIn("No identifiable", self.command("yes\n", undo=True)[1])
+
+    # Why: #1839
+    def test_full_disk_and_concurrent_replacement_keep_the_other_writers_bytes(self):
+        from stay_safe import fix_files
+        exchange = fix_files.exchange
+        for undo in (False, True):
+            for fault in ("full", "race"):
+                if undo:
+                    self.write(self.settings, "Bash(python3 *)")
+                    self.assertIn("Saved", self.command("yes\n")[1])
+                before = self.settings.read_bytes()
+                later = b'{"concurrent":true}'
+                def change(*args):
+                    if fault == "full":
+                        raise OSError(errno.ENOSPC, "full")
+                    replacement = self.root / "another"
+                    replacement.write_bytes(later)
+                    os.replace(replacement, self.settings)
+                    exchange(*args)
+                with patch.object(fix_files, "exchange", change if fault == "full" else
+                                  unittest_mock_exchange(change, exchange)):
+                    code, text = self.command("yes\n", undo=undo)
+                self.assertEqual(code, 1, text)
+                self.assertIn("Stopped", text)
+                self.assertEqual(self.settings.read_bytes(), before if fault == "full" else later)
+
+    # Why: #1839
+    def test_custom_target_and_linked_ancestor_are_distinguished(self):
+        custom = self.root / "custom"
+        custom.mkdir()
+        os.environ["CLAUDE_CONFIG_DIR"] = str(custom)
+        self.write(self.shared, "Bash(git push *)")
+        self.assertIn("Saved", self.command("yes\n")[1])
+        target = custom / "settings.json"
+        before = target.read_bytes()
+        alias = self.root / "alias"
+        alias.symlink_to(self.root, target_is_directory=True)
+        os.environ["CLAUDE_CONFIG_DIR"] = str(alias / "custom")
+        for undo in (False, True):
+            self.assertEqual(self.command("yes\n", undo=undo)[0], 1)
+            self.assertEqual(target.read_bytes(), before)
+
+
+def unittest_mock_exchange(first, later):
+    calls = iter([first, later])
+    def exchange(*args):
+        next(calls)(*args)
+    return exchange

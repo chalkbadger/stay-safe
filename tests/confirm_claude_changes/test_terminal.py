@@ -80,3 +80,48 @@ class Terminal(FixCase):
             self.assertIn("Delete files", after)
             self.assertNotIn("Run any code", after)
             self.assertIn("Not checked:", after)
+
+    # Why: #1839
+    @skipUnless(sys.platform in ("linux", "darwin"), "terminal descriptors")
+    def test_each_redirect_and_unsupported_options_refuse_without_a_backup(self):
+        import pty
+        before = self.settings.read_bytes()
+        master, slave = pty.openpty()
+        try:
+            for extra in ([], ["--undo"]):
+                for stdin, stdout in ((slave, subprocess.PIPE), (subprocess.DEVNULL, slave)):
+                    result = subprocess.run([sys.executable, "-B", "-m", "stay_safe", "fix", *extra],
+                                            env={**os.environ, "PYTHONPATH": fixture_pythonpath()},
+                                            stdin=stdin, stdout=stdout, stderr=subprocess.PIPE, timeout=hang_guard())
+                    self.assertEqual(result.returncode, 1)
+        finally:
+            os.close(master)
+            os.close(slave)
+        for args in (["--yes"], ["--config", str(self.shared)], ["--undo", "--yes"]):
+            self.assertEqual(self.command("yes\n", args=["fix", *args])[0], 1)
+        self.assertEqual(self.settings.read_bytes(), before)
+        self.assertFalse(self.backups())
+
+    # Why: #1839
+    @skipUnless(sys.platform in ("linux", "darwin"), "atomic exchange")
+    def test_managed_only_and_unresolved_sources_keep_manual_guidance(self):
+        from unittest.mock import patch
+        from stay_safe import claude
+        before = self.settings.read_bytes()
+        policy = claude.ManagedDocument("file", self.root / "managed-settings.json",
+                                        {"allowManagedPermissionRulesOnly": True})
+        with patch.dict(claude.MANAGED_SETTINGS_DIRS, {sys.platform: self.root}), patch.object(
+                claude, "read_managed_documents", return_value=[policy]):
+            text = self.command("yes\n")[1]
+            self.assertIn("change this by hand", text)
+            self.assertNotIn("Type yes", text)
+            self.assertNotIn("stay_safe fix", self.command(args=[])[1])
+        self.assertEqual(self.settings.read_bytes(), before)
+        self.settings.write_text("{}")
+        self.local.write_text('{"permissions":{},"permissions":{"allow":["Bash(rm *)"]}}')
+        text = self.command("yes\n")[1]
+        self.assertIn("Not checked:", text)
+        self.assertIn("change this by hand", text)
+        self.assertNotIn("Type yes", text)
+        self.assertEqual(self.settings.read_bytes(), b"{}")
+        self.assertFalse(self.backups())

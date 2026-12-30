@@ -19,3 +19,14 @@ class Handoff(FixCase):
         text = self.command(args=[])[1]
         self.assertNotIn("stay_safe fix", text)
         self.assertIn("```json", text)
+
+    # Why: #1839
+    def test_unsafe_target_gets_no_command(self):
+        import os
+        from unittest.mock import patch
+        self.write(self.shared, "Bash(rm *)")
+        for target in (".claude", str(self.shared.parent)):
+            with patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": target}):
+                self.assertNotIn("stay_safe fix", self.command(args=[])[1])
+        self.settings.write_text('{"a":1,"a":2}')
+        self.assertNotIn("stay_safe fix", self.command(args=[])[1])
