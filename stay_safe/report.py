@@ -6,7 +6,7 @@ import stat
 
 from .provenance import Inventory
 from .claude import BUILT_IN_MCP, managed_admin_groups, managed_mode_causes
-from .claude_report_configuration import managed_mode_words
+from .claude_report_configuration import account_scope, managed_mode_words
 from .claude_report_finding_text import finding_sentences, heading_id as anchor
 from .codex import (series, APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEWER_GAP, CACHED_FULL_ACCESS_GAP, FULL_ACCESS_PROFILE,
                     CONFIG_READ_ACTION, DEFAULT_CONFIG_UNREADABLE, EMPTY_PROFILES, ENV_GAP, EXCLUDED_ACCOUNT, HEADER_ACTION,
@@ -3400,6 +3400,8 @@ def sarif_run(report):
                 "text": f"{entry['source']}: {entry['observations'][0]}"}})
     driver = {"name": "stay-safe", "rules": list(rules.values())}
     properties = {}
+    if account := account_scope(report):
+        properties["accountScope"] = account
     if scope := report.get("_startup_scope"):
         properties["startupScope"] = scope
     if LAUNCH_ACCESS in report.get("scope", ()):

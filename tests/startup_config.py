@@ -5,6 +5,7 @@ from tests.support import ConfigCase, agent_home, run_home
 CHROME = "claudeInChromeDefaultEnabled"
 IDE = "autoConnectIde"
 REMOTE = "remoteControlAtStartup"
+DISABLE = "disableRemoteControl"
 KEYS = (CHROME, IDE, REMOTE)
 
 

@@ -208,3 +208,39 @@ class ScopeTests(ConfigCase):
                     self.assertIn(reason, section(run.stdout, "Not checked"))
                 if rules == saved:
                     self.assertIn("rules-1:prefix_rule.1", section(run.stdout, "Findings"))
+
+    # Why: #996
+    def test_account_connector_limit_appears_once_in_claude_reports_only(self):
+        home = agent_home(self.root, claude='{"permissions":{"defaultMode":"default"}}',
+                          codex='sandbox_mode="read-only"\n')
+        selected = ("--config", str(home / ".claude/settings.json"))
+        control = "disableClaudeAiConnectors: true"
+        for args in ((), ("--agent", "claude"), ("--agent", "claude", *selected),
+                     ("--agent", "claude", *selected, "--config", str(self.config("{}"))),
+                     ("--agent", "codex")):
+            for fmt in ("markdown", "json", "sarif"):
+                with self.subTest(args=args, fmt=fmt):
+                    run = run_home(home, *args, "--format", fmt)
+                    if args == ("--agent", "codex"):
+                        self.assertNotIn(control, run.stdout)
+                        self.assertIn("Codex", run.stdout)
+                        continue
+                    self.assertEqual(run.stdout.count(control), 1)
+                    if fmt == "markdown":
+                        limits = section(run.stdout, "What the Claude Code report can't see")
+                        self.assertIn("Watch what Claude Code asks before it acts.", limits)
+                        self.assertIn("reads files", limits)
+                    elif fmt == "json":
+                        data = json.loads(run.stdout)
+                        limits = "\n".join(next(r for r in data.get("reports", [data])
+                                                if r["harness"] == "Claude Code")["scope"])
+                    else:
+                        runs = json.loads(run.stdout)["runs"]
+                        limits = next(r for r in runs if r["automationDetails"]["id"] == "Claude Code")[
+                            "properties"]["accountScope"]
+                    line = next(line for line in limits.splitlines() if control in line)
+                    self.assertIn("claude.ai connector tools and instructions", line)
+                    self.assertIn("terminal", line)
+                    self.assertIn("fetch", line)
+        plain = render(claude_report.inspect([home / ".claude/settings.json"]), "plain")
+        self.assertEqual(plain.count(control), 1)
