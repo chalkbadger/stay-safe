@@ -33,6 +33,10 @@ class WriteScope(ScopeCase):
         for control in ({**data, **STRICT}, {"permissions": {"deny": ["Bash(*)", "Edit"]}},
                         {"permissions": {"deny": ["Read(./private-marker)"]}}):
             self.absent(self.selected(control), SHELL)
+        for exception in ({"excludedCommands": ["private-marker *"]}, {"filesystem": {"disabled": True}}):
+            with self.subTest(exception=exception):
+                sandbox = {"enabled": True, "allowUnsandboxedCommands": False, **exception}
+                self.check_scope(self.selected({**data, "sandbox": sandbox}), SHELL, "denyWrite")
         self.absent(self.discovered(data, STRICT), SHELL)
         self.absent(self.discovered(data, managed={"permissions": {"deny": ["Bash"]}}), SHELL)
         self.check_scope(self.selected(data, STRICT), SHELL)
