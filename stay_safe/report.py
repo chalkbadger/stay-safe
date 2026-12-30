@@ -2783,7 +2783,7 @@ def launch_markdown(risk, number, first, target, risks, grouped, *, shared_bypas
         notes = dict.fromkeys(item["_launch_qualifier"] for item in grouped)
         qualifiers = [note for note in notes if note and note != risk.get("_launch_qualifier")]
         step += "\n\n" + " ".join([heading, *qualifiers]) + "\n\n" + "\n".join(
-            f"- {item[row]}" for item in grouped)
+            f"- {item[row]}{item.get('_approval_note', '')}" for item in grouped)
     return " ".join((lead, *scope_notes)), how, step
 
 
@@ -2880,7 +2880,7 @@ def compact_project_finding(report, risk, target, visible, *, guidance, shared, 
                         if other.get("_launch_context")), "")
         if context:
             sections.append(context)
-    detail += condition
+    detail += condition + risk.get("_approval_note", "")
     if qualifier := risk.get("_launch_qualifier"):
         if not risk.get("_npm_launch"):
             detail += f" {qualifier}"
@@ -2888,7 +2888,7 @@ def compact_project_finding(report, risk, target, visible, *, guidance, shared, 
         sections.extend(dict.fromkeys(item["_launch_qualifier"] for item in grouped
                                       if item.get("_launch_qualifier") and not item.get("_npm_launch")
                                       and item["_launch_qualifier"] != qualifier))
-        sections.append("\n".join(f"- {item['_launch_row']}" for item in grouped))
+        sections.append("\n".join(f"- {item['_launch_row']}{item.get('_approval_note', '')}" for item in grouped))
     if shared and separate and not guidance:
         first = stories.setdefault(tuple(sections[1:]), target)
         if first != target:

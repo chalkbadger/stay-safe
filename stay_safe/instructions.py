@@ -8,7 +8,7 @@ from posixpath import normpath
 
 from . import provenance as inventory
 from .codex import MAX_BYTES, account_or_credential_file, bounded_descriptor, open_input
-from .project_launches import FENCE, LIST_ITEM, instruction_launches, launch_location
+from .project_launches import FENCE, LIST_ITEM, approval_note, instruction_launches, launch_location
 
 INSTRUCTION_FILES = ("CLAUDE.md", ".claude/CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", ".claude/AGENTS.md")
 INSTRUCTION_SOURCE = "instructions-{}"
@@ -468,6 +468,7 @@ class Instruction:
         self.hidden = []
         self.unreviewed_programs = ()
         self.launches = ()
+        self.approval = ""
         self.launch_references = []
 
 
@@ -621,6 +622,8 @@ def read_instructions(start, project, home, sources=None):
                     found = tuple(instruction_launches(text, FENCE, LIST_ITEM, references=references))
                     if name in ("CLAUDE.md", "AGENTS.md"):
                         record.launches = found
+                        if found:
+                            record.approval = approval_note(text)
                     for line, reference, at_project_root in references:
                         root = project if at_project_root else folder
                         root_prefix = "../" * len(start.relative_to(root).parts) if root is not None else ""

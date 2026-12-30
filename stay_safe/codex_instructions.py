@@ -7,7 +7,7 @@ from .project_launch_sources import project_mode
 from .provenance import Inventory
 from .instructions import (FENCE, LIST_ITEM, INSTRUCTION_SOURCE, INSTRUCTION_UNREAD, hidden_text, read_instruction, recognize,
                            unreviewed_program_lines)
-from .project_launches import instruction_launches, launch_entries, launch_location, project_launches
+from .project_launches import approval_note, instruction_launches, launch_entries, launch_location, project_launches
 from .claude_skills import launch_skills
 from .rules import HIDDEN_INSTRUCTION, INSTRUCTED_NETWORK, UNREVIEWED_PROGRAM
 
@@ -245,7 +245,7 @@ def inspect(home, settings, references, sources=None):
         scripts = []
         found = list(instruction_launches(text, FENCE, LIST_ITEM, references=scripts))
         if path is not None and path.endswith(DEFAULT):
-            entries.extend(launch_entries(source, path, found, instruction=True))
+            entries.extend(launch_entries(source, path, found, instruction=True, approval=approval_note(text)))
         for line, reference, at_project_root in scripts:
             if folders and not limits and (path is not None or at_project_root):
                 depth = len(folders) - 1 if at_project_root else path.count("../")

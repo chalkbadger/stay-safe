@@ -423,7 +423,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             entries.append({"id": f"{source}:hidden-{index}", "source": source, "name": "hidden text",
                             "kind": "instruction file", "observations": [label.replace("`", "") + " contains hidden text"],
                             "facts": {HIDDEN_INSTRUCTION.id: True, "label": label}})
-        entries.extend(launch_entries(source, name, record.launches, instruction=True))
+        entries.extend(launch_entries(source, name, record.launches, instruction=True, approval=record.approval))
         for reference, trigger, root, prefix in record.launch_references:
             references.add(reference, trigger, root, prefix, scoped=True)
         for line in record.unreviewed_programs:
