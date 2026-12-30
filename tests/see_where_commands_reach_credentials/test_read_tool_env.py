@@ -620,3 +620,21 @@ class ProjectEnv(ConfigCase):
         self.assertIn(".env.production", risk["explanation"])
         self.assertNotIn("Read(**/.env.production)", risk["advice"])
         self.expect(self.scan(settings, self.rules("**/.env.local")), "unknown")
+
+    # Why: #1842
+    def test_more_than_three_distinct_variant_names_get_one_wildcard(self):
+        self.files(".env", ".env.dev", ".env.local", ".env.test", "nested/.env.local")
+        exact = ["Read(**/.env.dev)", "Read(**/.env.local)", "Read(**/.env.test)"]
+        for covered in (True, False):
+            settings = self.rules("**/.env") if covered else {}
+            risk, = findings(self.scan(project=settings))
+            self.assertNotIn(".env.*", risk["advice"])
+            self.rescan(settings, risk["advice"], exact if covered else [ENV, *exact])
+        self.files(".env.prod")
+        for covered in (True, False):
+            settings = self.rules("**/.env") if covered else {}
+            risk, = findings(self.scan(project=settings))
+            self.assertIn("5 files" if covered else "6 files", risk["explanation"])
+            self.assertNotIn(".env.local", risk["explanation"])
+            self.assertIn("also blocks `.env.example`", risk["advice"])
+            self.rescan(settings, risk["advice"], ["Read(**/.env.*)"] + ([] if covered else [ENV]))
