@@ -26,7 +26,7 @@ class PreToolGuard(PluginHookCase):
             with self.subTest(fmt=fmt):
                 text = render(report, fmt).replace("`", "")
                 if fmt == "json":
-                    detail = " ".join(r["explanation"] + " " + r.get("advice", "") for r in json.loads(text)["risks"]
+                    detail = " ".join(r["explanation"] for r in json.loads(text)["risks"]
                                       if r["rule"] == rule)
                 elif fmt == "sarif":
                     detail = " ".join(r["message"]["text"] for r in json.loads(text)["runs"][0]["results"]
@@ -79,7 +79,5 @@ class PreToolGuard(PluginHookCase):
                 run = run_home(home, "--agent", "claude", *args, "--format", "json", cwd=folder)
                 self.assertIn(run.returncode, (0, 2), run.stderr)
                 risk, = (r for r in json.loads(run.stdout)["risks"] if r["rule"] == "configured_program")
-                self.assertIn(CLIENT, risk["explanation"])
-                self.assertIn(BASH, risk["explanation"])
-                self.assertIn(VERIFY, risk["advice"])
-                self.assertIn(BLOCK, risk["advice"].replace("`", ""))
+                guidance = " ".join((CLIENT, BASH, VERIFY, MERGE, BLOCK))
+                self.assertEqual(risk["explanation"].replace("`", "").count(guidance), 1)
