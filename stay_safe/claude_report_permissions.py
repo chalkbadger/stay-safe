@@ -42,11 +42,13 @@ def process_risks(entry, sources, competing_rules, managed_only=False, managed_c
             if source in competing_rules:
                 covered.update(competing_rules[source][2])
     edits = [f"Bash({name} *)" for name in PROCESS_COMMANDS if name not in covered]
-    if not edits:
-        return []
     ask = "kill" not in covered
-    review = " Add `Bash(kill *)` to `permissions.ask` for review." if ask else ""
-    advice = (f"Add {series([f'`{edit}`' for edit in edits], ' and ')} to `permissions.deny`.{review} {claude.BASH_COMMAND_SPELLING} "
+    if not edits and not ask:
+        return []
+    change = ("source", "permissions.deny", edits) if edits else ("source", "permissions.ask", ["Bash(kill *)"])
+    deny = f"Add {series([f'`{edit}`' for edit in edits], ' and ')} to `permissions.deny`. " if edits else ""
+    review = "Add `Bash(kill *)` to `permissions.ask` for review. " if ask else ""
+    advice = (f"{deny}{review}{claude.BASH_COMMAND_SPELLING} "
               "these rules can't see commands inside a script or prevent a program from stopping other processes itself.")
     if managed_only:
         advice = "Ask your administrator to update managed rules. " + advice
@@ -56,7 +58,8 @@ def process_risks(entry, sources, competing_rules, managed_only=False, managed_c
              "_mode": "auto", "_conditions": (AUTO_CONDITION,),
              "advice": advice,
              "_include_mode_advice": True, "_managed_advice": bool(managed_only),
-             "_process_ask": ask, "_permission_change": ("source", "permissions.deny", edits)}]
+             "_process_ask": ask, "_process_deny": bool(edits),
+             "_permission_change": change}]
 
 
 RELEASE_EXPLANATION = f"In auto mode, {AUTO_BASH_CLASSIFIER}, decides whether Claude can publish a release."

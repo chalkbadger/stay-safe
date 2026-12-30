@@ -1,5 +1,7 @@
 # Unreleased
 
+- Claude Code Auto reports still suggest reviewing plain `kill` when your rules already cover `pkill` and `killall`.
+
 - Codex reports now identify ignored project settings, flag write roots above your workspace, explain when to restart after rule edits and clarify the limits of read denies in ChatGPT Work mode.
 
 - Claude Code reports now explain Accept Edits, flag a reported limit of Auto Bash prompts, suggest reviewing plain `kill` in the process warning and account for configured workflow and subagent model controls.

@@ -437,6 +437,7 @@ Tests: [tests/group_claude_report_changes/](../tests/group_claude_report_changes
 - With the sandbox already on, I merge the auto-mode block and see the home .env block confirmed on rescan without another addition for that file. `test_paste.py::test_merge_auto_with_sandbox_already_on_and_rescan`
 - When my first selected snapshot cannot use another home .env deny, I still see the other snapshot's addition in its own advice. `test_paste.py::test_already_on_home_rule_stays_with_its_snapshot`
 - With a covering user or managed `kill` ask, grouped edits and Markdown and JSON paste blocks keep the process denies and omit the redundant ask. `test_paste.py::test_managed_kill_ask_leaves_only_the_process_denies`
+- With the managed sandbox off and both process denies in place, my grouped edits and paste block add only the plain `kill` ask for that warning. `test_paste.py::test_only_plain_kill_remains_in_process_edits_and_paste`
 - With the managed sandbox off, the grouped edits and paste block put `kill` under ask and `pkill` and `killall` under deny. `test_paste.py::test_managed_sandbox_off_keeps_process_ask_and_denies_separate`
 - After merging the auto-mode block I see no further block on rescan. `test_paste.py::test_merge_auto_and_rescan`
 - I see the user file's grouped asks together in the block. `test_paste.py::test_discovered_asks_and_costs`
@@ -2021,9 +2022,10 @@ Tests: [test_processes.py](../tests/see_what_claude_code_does_without_asking/tes
 - The process advice suggests reviewing plain `kill` when its prefix lacks a recognized ask or deny. <!-- test_processes.py::test_plain_kill_ask_only_for_uncovered_prefixes_in_process_advice -->
 - With the sandbox off, the warning says I could lose my desktop session. <!-- test_processes.py::test_auto_mode_warns_about_other_programs_and_shows_both_edits_and_limits -->
 - What to change says Bash rules match commands as written, and the process finding says the rules can't see commands inside scripts. <!-- test_processes.py::test_auto_mode_warns_about_other_programs_and_shows_both_edits_and_limits -->
-- A recognized ask or deny rule for one command leaves just the other edit and no permission rule gap. <!-- test_processes.py::test_ask_or_deny_leaves_only_the_other_edit -->
-- In ask or deny, `Bash(pkill*)` or `Bash(killall*)` leaves the other edit, while `Bash(pkillx*)` keeps both. <!-- test_processes.py::test_a_trailing_star_without_a_space_covers_the_command_it_starts -->
-- Ask or deny rules covering both commands or all of Bash clear the process warning. <!-- test_processes.py::test_both_commands_or_all_bash_covered_leaves_the_read_warning_unless_bash_is_denied -->
+- When I cover `pkill` or `killall`, I see only the other deny suggestion and no permission rule gap. <!-- test_processes.py::test_ask_or_deny_leaves_only_the_other_edit -->
+- In ask or deny, `Bash(pkill*)` or `Bash(killall*)` leaves the other deny suggestion, while `Bash(pkillx*)` keeps both. <!-- test_processes.py::test_a_trailing_star_without_a_space_covers_the_command_it_starts -->
+- When I deny `pkill` and `killall`, I see the plain `kill` ask in all five formats. <!-- test_processes.py::test_only_plain_kill_needs_review_in_all_five_formats -->
+- When my ask or deny rules cover all three commands or all of Bash, the process warning clears. <!-- test_processes.py::test_all_three_commands_or_all_bash_covered_clears_only_the_process_warning_unless_bash_is_denied -->
 - Scanned separately, my user and project files each suggest their own missing rule. <!-- test_processes.py::test_discovery_combines_rules_but_separate_snapshots_keep_their_own_advice -->
 - An auto-mode file whose sandbox lets commands retry outside it gets the warning. <!-- test_processes.py::test_only_auto_with_a_way_outside_the_sandbox_warns_and_disabled_auto_stays_unchecked -->
 - I see `disableAutoMode` under Not checked for one file and still get the credential-read warning for the other. <!-- test_processes.py::test_only_auto_with_a_way_outside_the_sandbox_warns_and_disabled_auto_stays_unchecked -->
