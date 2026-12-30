@@ -288,6 +288,8 @@ def sharing(candidates, active, blocks, wildcard, servers, layers):
         members.append((risk, rule))
         notes.append(f"`{rule}` at `{risk['entry']}`")
     text = " Together, your settings allow " if active else "Your settings allow "
+    if not active and len(notes) == 1:
+        text = f"{notes.pop()} allows "
     actions = []
     if installs:
         actions.append("installing arbitrary packages")
@@ -550,7 +552,7 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
                 anchor["_managed_path"] = True
                 advice = "Ask your administrator to narrow the managed approvals. " + advice
             elif not rules:
-                advice += " " + anchor.get("advice", "Remove the rule. Other rules may match.")
+                advice += " " + anchor.get("advice", "Remove it to withdraw this allowance. Other rules may match.")
             consumed.update(id(risk) for risk, _ in members[len(active):])
             for risk in risks:
                 if id(risk) in consumed and "_skill_warning" in risk:
