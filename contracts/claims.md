@@ -1694,8 +1694,12 @@ Issue: https://github.com/chalkbadger/stay-safe/issues/795
 Tests: [tests/see_what_claude_code_does_without_asking/](../tests/see_what_claude_code_does_without_asking/)
 
 ### Claude Code approvals that work together
-Tests: [test_sharing_steps.py](../tests/see_what_claude_code_does_without_asking/test_sharing_steps.py)
+Tests: [test_sharing_steps.py](../tests/see_what_claude_code_does_without_asking/test_sharing_steps.py), [test_interpreter_sharing.py](../tests/see_what_claude_code_does_without_asking/test_interpreter_sharing.py)
 
+- Outside auto mode I see how a wildcard interpreter approval alone could let a hijacked agent share through my account. <!-- test_interpreter_sharing.py::test_wildcard_interpreters_open_sharing_outside_auto -->
+- In the combined report I can find the interpreter rule to narrow. <!-- test_interpreter_sharing.py::test_combined_reports_locate_the_interpreter_and_explain_narrowing -->
+- I see the sharing warning for an unrestricted interpreter even with the sandbox on, unless an ask or deny covers it. <!-- test_interpreter_sharing.py::test_only_unblocked_unrestricted_approvals_count_even_in_the_sandbox -->
+- I can check a local interpreter approval separately from the restrictions in my discovered settings. <!-- test_interpreter_sharing.py::test_discovery_applies_policy_and_selected_files_stay_independent -->
 - A recognized GitHub MCP write joins my sharing path once unless an ask or deny covers it. <!-- test_sharing_steps.py::test_github_writes_join_the_path_once_and_respect_blocks -->
 - When the scan cannot identify a possible MCP write, it asks me to check the missing step. <!-- test_sharing_steps.py::test_unverified_github_write_qualifies_the_missing_step -->
 - An ask or deny that covers a step breaks the path while a narrower push rule leaves broader access visible. <!-- test_sharing_steps.py::test_matching_rules_break_only_the_covered_steps -->
