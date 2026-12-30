@@ -598,7 +598,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     scoped_bypass = None
     if (discovered and not cloud and not managed_mode and user_mode and project_mode
             and project_mode["source"] not in settings_that_may_not_load and project_mode["observations"] == ["plan"]
-            and user_mode["observations"] in (["bypassPermissions"], ["default"])):
+            and user_mode["observations"] in (["bypassPermissions"], ["default"], ["manual"])):
         project_mode["state_note"] = "Among files checked, this project supplies `plan` for terminal startup."
         if user_mode["observations"] == ["bypassPermissions"]:
             scoped_bypass = user_mode["source"]
@@ -608,15 +608,13 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         source, _, message = item.partition(": ")
         if message == AUTO_MODE_GAP:
             sources = (discovered_files if discovered else None) or (source,)
-            workflow = subagent_workflow_advice(sources, by_id, usage_asks)
-            if (discovered and source_scopes.get(source) == "project" and not managed_mode
-                    and user_mode and user_mode["observations"] in (["plan"], ["default"])):
-                gaps[index] += " " + PROJECT_AUTO_EDIT + workflow
-                if sandbox_on_source:
-                    gaps[index] += (" Check `sandbox.autoAllowBashIfSandboxed` before relying on a prompt "
-                                    "for sandboxed Bash commands.")
+            project_edit = (discovered and source_scopes.get(source) == "project" and not managed_mode
+                            and user_mode and user_mode["observations"] in (["plan"], ["default"], ["manual"]))
+            if project_edit:
+                gaps[index] += " " + PROJECT_AUTO_EDIT
+            gaps[index] += subagent_workflow_advice(sources, by_id, usage_asks)
+            if project_edit and (not sandbox_on_source or auto != "true"):
                 continue
-            gaps[index] += workflow
             gaps[index] += sandbox_mode_change(source, by_id, gaps, discovered_files, project_unread,
                                                sandbox_default_noted=sandbox_default_noted, managed_read=managed_read,
                                                managed_approval_path=managed_approval_path)

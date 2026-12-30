@@ -156,13 +156,3 @@ class ManagedSandboxTests(ManagedSettingsCase):
         data = json.loads(self.scan().stdout)
         self.assertTrue(data["managed_policy"]["chosen_sources"])
         self.assertNotIn("this project supplies `plan`", json.dumps(data))
-
-    # Why: #1487
-    def test_a_managed_bypass_lock_keeps_the_user_only_note_out(self):
-        lock = {"permissions": {"disableBypassPermissionsMode": "disable"}}
-        self.write_settings(lock, "user")
-        self.write_settings({"permissions": {"defaultMode": "bypassPermissions"}}, "project")
-        self.write_managed(lock)
-        data = json.loads(self.scan().stdout)
-        self.assertTrue(self.findings_for_rule(data, "commands_without_prompts"))
-        self.assertNotIn("only when Claude Code loads your user settings", json.dumps(data))

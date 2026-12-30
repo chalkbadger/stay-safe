@@ -732,9 +732,14 @@ class ClaudeSettingsTests(ConfigCase):
         broad = {"permissions": {**user["permissions"], "allow": ["Bash"]}}
         approvals, _ = self.paired_reports(broad, plan)
         self.assertIn("saved_approval", [r["rule"] for r in approvals["risks"]])
-        changed, md = self.paired_reports({"permissions": {"defaultMode": "default"}}, plan)
-        self.assertIn(note, md)
-        self.assertFalse(changed["risks"])
+        invalid, md = self.paired_reports(user, {**plan, "cleanupPeriodDays": "x"}, 2)
+        self.assertIn("cleanupPeriodDays", str(invalid["inspection_gaps"]))
+        self.assertNotIn(note, md)
+        self.assertNotIn(scope, md)
+        for mode in ("default", "manual"):
+            changed, md = self.paired_reports({"permissions": {"defaultMode": mode}}, plan)
+            self.assertIn(note, md)
+            self.assertFalse(changed["risks"])
         for shared, snapshots in (({}, False), (plan, True)):
             data, md = self.paired_reports(user, shared, snapshots=snapshots)
             self.assertIn("commands_without_prompts", [r["rule"] for r in data["risks"]])
@@ -760,6 +765,9 @@ class ClaudeSettingsTests(ConfigCase):
         self.assertIn("Sandbox: on", md)
         self.assertNotIn("Sandbox: off", md)
         self.assertIn("sandbox_fallback", [r["rule"] for r in data["risks"]])
+        invalid, md = self.paired_reports(user, {**shared, "cleanupPeriodDays": "x"}, 2)
+        self.assertIn("cleanupPeriodDays", str(invalid["inspection_gaps"]))
+        self.assertNotIn(note, md)
         _, md = self.paired_reports(user, shared, snapshots=True)
         self.assertNotIn(note, md)
         _, md = self.paired_reports(user, shared, 2, local=True)
@@ -769,7 +777,10 @@ class ClaudeSettingsTests(ConfigCase):
     def test_project_auto_gap_points_to_the_project_key_even_without_a_read_finding(self):
         shared = {"permissions": {"defaultMode": "auto"}}
         edit = "Remove `permissions.defaultMode` from `.claude/settings.json`"
-        for mode in ("plan", "default"):
+        data, md = self.paired_reports({}, shared, 2)
+        self.assertNotIn(edit, str(data["inspection_gaps"]))
+        self.assertNotIn(edit, md)
+        for mode in ("plan", "manual", "default"):
             user = {"permissions": {"defaultMode": mode}}
             data, md = self.paired_reports(user, shared, 2)
             gap, = data["inspection_gaps"]
@@ -791,3 +802,15 @@ class ClaudeSettingsTests(ConfigCase):
         data, md = self.paired_reports(user, shared, 2)
         self.assertNotIn("unsandboxed_reads", [r["rule"] for r in data["risks"]])
         self.assertIn(edit, md)
+
+    # Why: #285
+    def test_project_auto_edit_preserves_sandbox_approval_guidance(self):
+        shared = {"permissions": {"defaultMode": "auto"}}
+        for extra, warning in (({}, "v2.1.324"), ({"autoAllowBashIfSandboxed": None}, "invalid boolean"),
+                               ({"autoAllowBashIfSandboxed": True}, "eligible sandboxed Bash commands can still run without a prompt")):
+            user = {"permissions": {"defaultMode": "plan"}, "sandbox": {"enabled": True, **extra}}
+            data, md = self.paired_reports(user, shared, 2)
+            for text in (" ".join(data["inspection_gaps"]), section(md, "Claude Code not checked")):
+                self.assertIn(warning, text)
+                self.assertNotIn("switching to default", text)
+                self.assertNotIn("before relying on a prompt for sandboxed Bash commands", text)

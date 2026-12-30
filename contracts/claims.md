@@ -612,8 +612,9 @@ Tests: [test_claude_settings.py](../tests/see_every_connection_and_setting/test_
 
 - I see each supported mode I set, with a note for `auto` that classifier decisions weren't assessed. <!-- test_claude_settings.py::test_each_permission_mode_is_listed_and_only_bypass_runs_without_asking -->
 - When the shared project sets `plan` over user bypass, I see which file supplies the terminal mode and where bypass can still apply. <!-- test_claude_settings.py::test_project_plan_scopes_user_bypass_until_the_project_mode_is_removed -->
+- With project Auto over user Plan and the sandbox enabled, the report keeps the warning about sandboxed Bash approvals. <!-- test_claude_settings.py::test_project_auto_edit_preserves_sandbox_approval_guidance -->
 - When I set `plan`, Markdown setup says file edits wait until I approve the plan and shell commands can still change files, with `doesn't edit files` absent from Markdown, JSON and SARIF. <!-- test_claude_settings.py::test_plan_mode_setup_distinguishes_file_edits_from_shell_commands -->
-- When the shared project requests `auto` over my user `plan` or `default`, the gap points to the project key to remove. <!-- test_claude_settings.py::test_project_auto_gap_points_to_the_project_key_even_without_a_read_finding -->
+- When the shared project requests `auto` over my user `plan`, `default` or `manual`, the gap points to the project key to remove. <!-- test_claude_settings.py::test_project_auto_gap_points_to_the_project_key_even_without_a_read_finding -->
 - When my selected file omits the mode, setup explains why my starting mode is uncertain and how I can set a mode in that file. <!-- test_claude_settings.py::test_missing_mode_advice_offers_an_edit_when_no_mode_is_set -->
 - When my user and project files omit the mode and no unread local file could override them, discovery tells me which sessions can start in auto mode and how to choose a mode. <!-- test_claude_settings.py::test_unread_local_settings_leave_startup_uncertain_and_withhold_mode_edit_advice -->
 - An invalid mode is reported with its value withheld. <!-- test_claude_settings.py::test_absent_modes_are_not_guessed_and_invalid_modes_are_withheld -->
@@ -672,6 +673,8 @@ Tests: [test_claude_managed_settings.py](../tests/see_every_connection_and_setti
 ### Claude Code managed sandbox and bypass settings
 Tests: [test_claude_managed_sandbox.py](../tests/see_every_connection_and_setting/test_claude_managed_sandbox.py)
 
+- When managed policy sets the mode, the report leaves out the project Plan precedence note. <!-- test_claude_managed_sandbox.py::test_a_managed_mode_prevents_the_project_plan_conclusion -->
+- With managed sandboxing on, the report names the managed source and leaves out the project switch precedence note. <!-- test_claude_managed_sandbox.py::test_managed_switch_takes_precedence_over_conflicting_user_and_project_values -->
 - When the local managed recipe enables the sandbox and forbids retries, Markdown and JSON clear the unsandboxed-read finding and the proposed user-file edit, even if my user file turns the sandbox off. <!-- test_claude_managed_sandbox.py::test_managed_sandbox_recipe_supersedes_user_values_in_both_reports -->
 - In Markdown and JSON I see the source of the managed sandbox and bypass switches alongside their values and the credential-file setting, with private paths withheld. <!-- test_claude_managed_sandbox.py::test_managed_sandbox_recipe_supersedes_user_values_in_both_reports -->
 - When managed sources compete, first-wins skips the lower source and merge keeps its sibling sandbox settings with their original sources, including the later drop-in that sets the startup stop switch. <!-- test_claude_managed_sandbox.py::test_competing_managed_sources_preserve_siblings_and_name_the_winning_documents -->
@@ -2186,6 +2189,7 @@ Tests: [test_instruction_kinds.py](../tests/see_what_claude_code_does_without_as
 ### Which modes my Claude Code release can start in
 Tests: [test_launcher_modes.py](../tests/see_what_claude_code_does_without_asking/test_launcher_modes.py)
 
+- The project bypass warning explains the user lock on v2.1.256 and omits that note on v2.1.257. <!-- test_launcher_modes.py::test_only_older_project_bypass_requests_get_the_user_lock_note -->
 - I see whether my project file can select bypass on the release discovery found. <!-- test_launcher_modes.py::test_project_bypass_uses_the_native_release_and_keeps_other_mode_sources -->
 - I see which sessions qualify for built-in auto mode on my release. <!-- test_launcher_modes.py::test_built_in_startup_names_only_the_native_releases_eligibility_conditions -->
 - When my project selects plan mode, I see which starting mode applies to VS Code. <!-- test_launcher_modes.py::test_missing_settings_and_project_mode_keep_the_native_startup_limits -->
@@ -2199,6 +2203,7 @@ Tests: [test_claude_advice.py](../tests/see_what_claude_code_does_without_asking
 - JSON and Markdown both name the sandbox settings checked and where overrides could change it. <!-- test_claude_advice.py::test_auto_and_bypass_sandbox_advice_use_the_checked_files_in_json_and_markdown -->
 - A selected auto-mode file's edit to `default` starts "If this is your user settings file". <!-- test_claude_advice.py::test_auto_mode_edit_is_conditional_on_user_settings -->
 - With an unknown release and a user bypass lock, the project bypass warning explains when the lock applies. <!-- test_claude_advice.py::test_project_bypass_with_a_user_lock_depends_on_loading_user_settings -->
+- With both managed and user bypass locks, the project warning leaves out the user lock condition. <!-- test_claude_advice.py::test_a_managed_bypass_lock_keeps_the_user_only_note_out -->
 - Bypass in a discovered project file gets advice naming which versions can honor it. <!-- test_claude_advice.py::test_project_bypass_advice_checks_the_version_and_applicable_mode_source -->
 - When my release is unknown and both files select bypass, the project finding links to the version boundary in Markdown, and JSON and SARIF retain it on both findings. <!-- test_claude_advice.py::test_user_and_project_bypass_findings_share_the_version_boundary -->
 - When my release is unknown and my shared project requests bypass over my user `plan`, JSON and Markdown explain the Manual fallback and how to restore `plan`. <!-- test_claude_advice.py::test_project_bypass_advice_explains_manual_fallback_and_restoring_plan -->
