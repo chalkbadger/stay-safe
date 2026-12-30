@@ -626,6 +626,7 @@ Tests: [test_claude_settings.py](../tests/see_every_connection_and_setting/test_
 - I see the Git command scope beside the Bash allow rule number in setup. <!-- test_claude_settings.py::test_numbered_bash_setup_distinguishes_git_prefixes_from_narrower_patterns -->
 - In setup I see each Bash or WebFetch allow rule by number and tool, with private arguments withheld. <!-- test_claude_settings.py::test_allow_rules_for_shell_commands_and_web_fetches -->
 - I see `git` named for `Bash(git push *)` and `Bash(git:*)`, while `Bash(git:* push)` names no program and treats the colon in `:*` as text. <!-- test_claude_settings.py::test_a_bash_rule_names_its_program_only_when_the_rule_can_match_that_program -->
+- When my user file turns the sandbox on and the shared project turns it off, setup identifies the project's switch as taking precedence. <!-- test_claude_settings.py::test_discovery_marks_the_project_sandbox_switch_over_the_user_switch -->
 - Turning the sandbox off shows `sandbox.enabled` as `false`. <!-- test_claude_settings.py::test_allow_rules_for_shell_commands_and_web_fetches -->
 - Unrecognized ask and deny rules and unread settings are listed as not checked, without their values. <!-- test_claude_settings.py::test_unrecognized_ask_and_deny_rules_and_uncovered_settings_are_gaps -->
 - An unrecognized MCP ask rule appears by number under Not checked, with its value withheld and exit status 2. <!-- test_claude_settings.py::test_an_unrecognized_mcp_ask_rule_is_listed_by_number_under_not_checked -->

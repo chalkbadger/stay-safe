@@ -564,6 +564,11 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     sandbox_edit_source = sandbox_on_source = None
     if discovered_files:
         enabled, source = sandbox_setting("enabled", discovered_files, by_id, gaps)
+        if (discovered and enabled in ("true", "false") and source_scopes.get(source) == "project"
+                and source not in settings_that_may_not_load and not (resolution and resolution.uncertain)
+                and any(source_scopes.get(other) == "user" and sandbox_setting("enabled", (other,), by_id, gaps)[0]
+                        == ("false" if enabled == "true" else "true") for other in discovered_files)):
+            by_id[f"{source}:sandbox.enabled"]["state_note"] = "This file supplies `sandbox.enabled` among files checked."
         if discovered and enabled == "false":
             sandbox_edit_source = source
         if discovered and enabled == "true":
