@@ -748,6 +748,42 @@ class ClaudeSettingsTests(ConfigCase):
         _, md = self.paired_reports(user, plan, 2, local=True)
         self.assertIn("settings.local.json", md)
 
+    # Why: #1795
+    def test_project_manual_names_the_terminal_source_and_limits_user_bypass(self):
+        from stay_safe.report import plain_markdown
+
+        home = agent_home(self.root, codex='sandbox_mode="workspace-write"\n')
+        user = home / "custom"
+        user.mkdir()
+        (user / "settings.json").write_text('{"permissions":{"defaultMode":"bypassPermissions"}}')
+        project = self.root / "project"
+        shared = project / ".claude/settings.json"
+        shared.parent.mkdir(parents=True)
+        shared.write_text('{"permissions":{"defaultMode":"manual"}}')
+        scope = "VS Code or other projects"
+        for fmt in ("markdown", "json", "sarif"):
+            with self.subTest(fmt=fmt):
+                run = run_home(home, "--format", fmt, cwd=project, CLAUDE_CONFIG_DIR=str(user))
+                self.assertEqual(run.returncode, 2, run.stderr)
+                if fmt == "markdown":
+                    for text in (run.stdout, plain_markdown(run.stdout)):
+                        self.assertIn(scope, text.splitlines()[1])
+                        self.assertIn(".claude/settings.json selects Manual for terminal startup", text.replace("`", ""))
+                        self.assertIn("Permission mode: manual", text.replace("`", ""))
+                        self.assertIn(f"To stop requesting bypass in {scope}", text)
+                        self.assertNotIn("Claude can skip permission prompts.", text)
+                elif fmt == "json":
+                    data = json.loads(run.stdout)["reports"][1]
+                    entry, = [e for e in data["catalog"] if e["id"] == "settings-2:permissions.defaultMode"]
+                    self.assertEqual(entry["observations"], ["manual"])
+                    self.assertIn("this project supplies `manual` for terminal startup", entry.get("state_note", ""))
+                    risk, = [r for r in data["risks"] if r["rule"] == "commands_without_prompts"]
+                    self.assertIn(scope, risk["explanation"])
+                else:
+                    results = json.loads(run.stdout)["runs"][1]["results"]
+                    result, = [r for r in results if r["ruleId"] == "commands_without_prompts"]
+                    self.assertIn(scope, result["message"]["text"])
+
     # Why: #1790, #1788
     def test_project_startup_scopes_user_bypass_in_the_summary_findings_and_edit(self):
         from stay_safe.report import plain_markdown
