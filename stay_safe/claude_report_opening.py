@@ -402,7 +402,8 @@ def changes_markdown(report, risks, files, conditions, compact_launches, shared_
                 steps.append((f"{risk['_web_action']}{risk['_web_setup']} See {finding_links([finding_number])}.", [finding_number]))
             continue
         details = report.get("_hooks", {}).get(risk["entry"], {})
-        failing = ([record for record in details.get("handlers", ()) if record.get("bypass_on_failure")]
+        failing = ([record for record in details.get("handlers", ())
+                    if record.get("bypass_on_failure") or record.get("bypass_elsewhere")]
                    if "from_plugin" not in details else [])
         if failing:
             source = risk["entry"].partition(":")[0]

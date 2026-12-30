@@ -66,8 +66,8 @@ class CommandHookFailure(ConfigCase):
         project = self.root / "project"
         shared = project / ".claude/settings.json"
         shared.parent.mkdir(parents=True)
-        scope = "Normal checks after hook failure assume terminal startup here."
-        elsewhere = "Where the hook loads under bypass, calls can run without asking."
+        scope = "Normal checks assume terminal startup here."
+        elsewhere = "Under bypass, hooks that load but fail can let calls run unprompted."
         reason = "when bypass mode lets a command run without asking"
         for mode, selected in (("plan", False), ("default", False), ("acceptEdits", False),
                                ("dontAsk", False), (None, False), ("default", True)):
