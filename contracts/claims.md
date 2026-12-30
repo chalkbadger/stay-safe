@@ -436,7 +436,7 @@ Tests: [tests/group_claude_report_changes/](../tests/group_claude_report_changes
 - With a relative configuration directory I get an absolute backup path that restores settings even with shell metacharacters in the path. `test_paste.py::test_relative_config_dir_backup_is_absolute_and_restores_literal_characters`
 - With the sandbox already on, I merge the auto-mode block and see the home .env block confirmed on rescan without another addition for that file. `test_paste.py::test_merge_auto_with_sandbox_already_on_and_rescan`
 - When my first selected snapshot cannot use another home .env deny, I still see the other snapshot's addition in its own advice. `test_paste.py::test_already_on_home_rule_stays_with_its_snapshot`
-- With the managed sandbox off, the grouped edits and paste block put `kill` under ask and `pkill` and `killall` under deny. <!-- test_paste.py::test_managed_sandbox_off_keeps_process_ask_and_denies_separate -->
+- With the managed sandbox off, the grouped edits and paste block put `kill` under ask and `pkill` and `killall` under deny. `test_paste.py::test_managed_sandbox_off_keeps_process_ask_and_denies_separate`
 - After merging the auto-mode block I see no further block on rescan. `test_paste.py::test_merge_auto_and_rescan`
 - I see the user file's grouped asks together in the block. `test_paste.py::test_discovered_asks_and_costs`
 - I see a separate line for each cost in the auto-mode user report. `test_paste.py::test_discovered_asks_and_costs`
@@ -1733,6 +1733,12 @@ Tests: [test_status.py](../tests/see_where_commands_reach_credentials/test_statu
 ## [see_what_claude_code_does_without_asking] I see what Claude Code can do without asking me, including in auto mode.
 Issue: https://github.com/chalkbadger/stay-safe/issues/795
 Tests: [tests/see_what_claude_code_does_without_asking/](../tests/see_what_claude_code_does_without_asking/)
+
+### Accept Edits
+Tests: [test_accept_edits.py](../tests/see_what_claude_code_does_without_asking/test_accept_edits.py)
+
+- For configured Accept Edits I see how to review edits after a reply or CLI plan in Markdown, terminal, JSON and SARIF. <!-- test_accept_edits.py::test_only_accept_edits_warns_about_edits_after_a_reply_and_names_manual_review -->
+- The project finding names the VS Code limit. <!-- test_accept_edits.py::test_project_accept_edits_is_qualified_for_vs_code -->
 
 ### Claude Code approvals that work together
 Tests: [test_sharing_steps.py](../tests/see_what_claude_code_does_without_asking/test_sharing_steps.py), [test_interpreter_sharing.py](../tests/see_what_claude_code_does_without_asking/test_interpreter_sharing.py)

@@ -30,6 +30,14 @@ Anthropic documents [whole-tool rules](https://github.com/pleaseai/claude-code-d
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+claude_background_bypass+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+claude_background_bypass)
 
+## accept_edits
+
+- Settings: [Claude Code meanings](../harnesses/claude-code.md) row `permissions.defaultMode`
+- Incidents: [confirmation-534d6a](../incidents/confirmation-534d6a.md)
+- Citations support: [Accept Edits](https://code.claude.com/docs/en/permission-modes#auto-approve-file-edits-with-acceptedits-mode) can allow edits without individual prompts. The CLI offers [manual review after planning](https://code.claude.com/docs/en/permission-modes#analyze-before-you-edit-with-plan-mode). Users reported unexpected edits after [a chat reply](https://github.com/anthropics/claude-code/issues/120719) and after [starting a sidebar plan](https://github.com/anthropics/claude-code/issues/120795). Both reports are unverified and neither establishes the starting mode.
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+accept_edits+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+accept_edits)
+
 ## claude_startup_permission_flag
 
 - Settings: [Claude Code session start-up flags](../harnesses/claude-code.md#session-start-up-flags)
@@ -62,8 +70,8 @@ The [Balistid credential-read incident](../incidents/credentials-59c7a2.md) reco
 ## unsandboxed_processes
 
 - Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `permissions.defaultMode`, `disableAutoMode`, `sandbox.enabled`, `sandbox.allowUnsandboxedCommands`, `permissions.ask` and `permissions.deny` for `pkill` and `killall`
-- [A Linux user reported losing a desktop session](https://github.com/anthropics/claude-code/issues/120802) after plain `kill` ([kill-c22316](../incidents/kill-c22316.md), unverified). In the existing warning, ask for review of matching `kill` commands and deny the remaining broader cleanup commands. See [Auto ask limits](#ask-each-time).
 - Incidents: [I76](../incidents.md#i76-stopping-a-test-run-closed-a-desktop-session)
+- Citations support: [A Linux user reported losing a desktop session](https://github.com/anthropics/claude-code/issues/120802) after plain `kill` ([kill-c22316](../incidents/kill-c22316.md), unverified). In the existing warning, ask for review of matching `kill` commands and deny the remaining broader cleanup commands.
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+unsandboxed_processes+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+unsandboxed_processes)
 
@@ -72,8 +80,6 @@ The [Balistid credential-read incident](../incidents/credentials-59c7a2.md) reco
 ### Ask each time
 
 Add the Bash rules in the finding to `permissions.ask` for the commands you want to review.
-
-[Background prompts](https://code.claude.com/docs/en/sub-agents#tools-permissions-and-results-of-background-subagents) normally reach the main session. A 2.1.352 user [reported a matching Bash ask without a prompt](https://github.com/anthropics/claude-code/issues/118496) in Auto ([approval-d7cc24](../incidents/approval-d7cc24.md), unverified). The scan credits configured asks for main-session review. Use a matching deny to block the command.
 
 ### Let Claude push feature branches
 
@@ -115,7 +121,7 @@ The Claude Code meanings row links the upstream report (anthropics/claude-code#1
 
 - Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `permissions.defaultMode`, `disableAutoMode`, and `permissions.ask` and `permissions.deny` for `git push`, `gh pr create`, `gh pr merge` and `gh release create`
 - Incidents: [I67](../incidents.md#i67-force-push-from-a-stopped-rebase-replaced-pr-branch), [I64](../incidents.md#i64-agent-merged-a-pull-request-that-started-a-deploy). A finding that covers only `gh release create` cites no incident. When `gh pr merge` is the only uncovered push or pull request command, the finding cites I64.
-- Citations support: [scope-251645](../incidents/scope-251645.md) and its [upstream report](https://github.com/anthropics/claude-code/issues/118563) describe both merges and tracker writes. [I64](../incidents.md#i64-agent-merged-a-pull-request-that-started-a-deploy) describes a merge that started a deploy. [approval-9ca90e](../incidents/approval-9ca90e.md) and its [upstream report](https://github.com/anthropics/claude-code/issues/117189) describe an extension tool sending a message without a prompt.
+- Citations support: [Background prompts](https://code.claude.com/docs/en/sub-agents#tools-permissions-and-results-of-background-subagents) normally reach the main session. A 2.1.352 user [reported a matching Bash ask without a prompt](https://github.com/anthropics/claude-code/issues/118496) in Auto ([approval-d7cc24](../incidents/approval-d7cc24.md), unverified). The scan credits configured asks for main-session review. Use a matching deny to block the command. [scope-251645](../incidents/scope-251645.md) and its [upstream report](https://github.com/anthropics/claude-code/issues/118563) describe both merges and tracker writes. [I64](../incidents.md#i64-agent-merged-a-pull-request-that-started-a-deploy) describes a merge that started a deploy. [approval-9ca90e](../incidents/approval-9ca90e.md) and its [upstream report](https://github.com/anthropics/claude-code/issues/117189) describe an extension tool sending a message without a prompt.
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+auto_mode_pushes+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+auto_mode_pushes)
 

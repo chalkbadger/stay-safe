@@ -301,6 +301,16 @@ CLAUDE_STARTUP = Rule(
 )
 
 
+ACCEPT_EDITS = Rule(
+    "accept_edits",
+    "If Accept Edits applies, Claude can change many files in your working directory after a short reply "
+    "without asking about each edit.",
+    ("confirmation-534d6a",),
+    'For review, choose Manual (`permissions.defaultMode: "default"`). In the CLI, choose '
+    '**Yes, manually approve edits** when moving from planning to implementation.',
+)
+
+
 BACKGROUND_BYPASS = Rule(
     "claude_background_bypass",
     "With this acceptance saved in your user settings, a background session that requests bypass mode can skip the usual permission prompts.",
@@ -330,6 +340,7 @@ RULES = (
     CODEX_AI_APPROVAL_REVIEWER,
     CLAUDE_STARTUP,
     BACKGROUND_BYPASS,
+    ACCEPT_EDITS,
     CLAUDE_RELEASE_ADVISORY,
     READS,
     PROCESSES,

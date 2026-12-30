@@ -8,7 +8,7 @@ from .claude import (
 from .claude_skills import UPSTREAM as FORKED_SKILL_REPORT
 from .project_launches import GEMINI_SIGNATURE_HISTORY
 from .rules import (
-    ALLOWED_DOMAINS, BACKGROUND_BYPASS, BROAD_WRITES, CLAUDE_RELEASE_ADVISORY, CLAUDE_STARTUP, CREDENTIALS,
+    ACCEPT_EDITS, ALLOWED_DOMAINS, BACKGROUND_BYPASS, BROAD_WRITES, CLAUDE_RELEASE_ADVISORY, CLAUDE_STARTUP, CREDENTIALS,
     DELETES, EXCLUDED_COMMANDS, EXTERNAL_IMPORT,
     FALLBACK, FORKED_SKILL_HOOKS, GLOBAL_INSTRUCTIONS, HIDDEN_INSTRUCTION, HOSTS, INSTRUCTED_DATABASE, INSTRUCTED_DELETES,
     CONFIRMATION_INSTRUCTION_RULES, INSTRUCTED_CONFIRMATION, INSTRUCTED_EDITS, INSTRUCTED_ENV_READS, INSTRUCTED_NETWORK, INSTRUCTED_PUSHES, KUBERNETES_MCP,
@@ -161,7 +161,7 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
         evidence = ("The permission mode Claude Code passed to the Stay Safe plugin."
                     if risk["entry"] == claude_startup.LIVE_BYPASS else "The launch options of this Claude Code session.")
         return title, lead, evidence, f"*What to do:* {risk['advice']}"
-    if rule == BACKGROUND_BYPASS.id:
+    if rule in (BACKGROUND_BYPASS.id, ACCEPT_EDITS.id):
         return title, lead, "", f"*What to do:* {risk['advice']}"
     if rule == MANAGED_SETTINGS_MODE.id:
         observed = ("Stay Safe uses the link's text for this check." if claude.MANAGED_LINK_OUTSIDE in risk["configured_evidence"]

@@ -717,6 +717,10 @@ def managed_settings_readers(resolution, readers_by_source, scopes, hosted):
             reader.scope = "managed"
             permissions = document.data.get("permissions")
             if isinstance(permissions, dict):
+                if "defaultMode" in permissions and "defaultMode" not in claimed:
+                    claimed.add("defaultMode")
+                    if permissions["defaultMode"] == "acceptEdits":
+                        reader.add(["permissions", "defaultMode"], "setting", ["acceptEdits"])
                 for key in ("ask", "deny"):
                     for rule in claude.read_list(permissions.get(key)):
                         if isinstance(rule, str) and (match := claude.RULE.fullmatch(rule)) and match[1] == "Bash":

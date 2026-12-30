@@ -1,5 +1,7 @@
 # Unreleased
 
+- Claude Code reports now explain Accept Edits, flag a reported limit of Auto Bash prompts, suggest reviewing plain `kill` in the process warning and account for configured workflow and subagent model controls.
+
 - Claude Code warnings about messages from other sessions, skill commands and sharing now leave out wildcard interpreter approvals that Auto drops. The report still explains when those approvals return.
 
 - The Codex report opening now counts and names the project files Stay Safe checked for MCP declarations, even when you have no user config.
