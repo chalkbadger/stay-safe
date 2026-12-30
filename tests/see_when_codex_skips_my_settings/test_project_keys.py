@@ -60,3 +60,12 @@ class ProjectKeyTests(ConfigCase, ReportRuns):
             self.assertNotIn(IGNORED, render(report))
             self.assertTrue(self.findings_for_rule(report, "model_gateway"))
             self.assertTrue(self.findings_for_rule(report, "configured_program"))
+
+    # Why: #329
+    def test_each_present_key_is_named_alone_and_the_project_mcp_entry_remains(self):
+        for key in ("notify", "model_provider", "model_providers", "otel"):
+            self.path.write_text(f'{key}=false\n[mcp_servers.demo]\ncommand="demo"\n', encoding="utf-8")
+            report = inspect([self.path], workspace=self.project)
+            self.assertEqual([g for g in report["inspection_gaps"] if IGNORED in g],
+                             [f"config-1: {IGNORED}: {key}."])
+            self.assertIn("mcp_servers.demo", [entry["name"] for entry in report["catalog"]])
