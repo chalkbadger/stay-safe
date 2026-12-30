@@ -253,3 +253,37 @@ class Activity(unittest.TestCase):
         with child.open('a') as stream:
             stream.write('{')
         self.assertIn('Session 1  starter not recorded', self.check(2))
+
+    # Why: #1760
+    def test_parent_agent_without_tool_id(self):
+        self.write(self.main, self.record())
+        self.write(self.helpers / 'agent-a11.jsonl', self.record(isSidechain=True, agentId='a11'))
+        self.write(self.helpers / 'agent-a11.meta.json', {'parentAgentId': 'a99'})
+        self.assertIn('helper 1  another agent', self.check())
+
+    # Why: #1760
+    def test_typed_version_boundary(self):
+        self.write(self.main, self.prompt('typed', version='2.1.357'))
+        self.assertIn('Session 1  starter not recorded', self.check())
+
+    # Why: #1760
+    def test_program_version_boundary(self):
+        self.write(self.main, self.prompt('sdk', version='2.1.357'))
+        self.assertIn('Session 1  a program (claude -p or the SDK)', self.check())
+        self.write(self.main, self.prompt('sdk', version='2.1.1'))
+        self.assertIn('Session 1  starter not recorded', self.check())
+
+    # Why: #1760
+    def test_missing_parent_uuid(self):
+        for source in ('sdk', 'typed'):
+            prompt = self.prompt(source)
+            del prompt['parentUuid']
+            self.write(self.main, prompt)
+            self.assertIn('Session 1  starter not recorded', self.check())
+
+    # Why: #1760
+    def test_hard_linked_transcript(self):
+        self.write(self.main, self.prompt('typed'))
+        self.assertIn('Session 1  you', self.check())
+        os.link(self.main, self.project / 'copy.jsonl')
+        self.assertNotIn('Session 1', self.check(2))

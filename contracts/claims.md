@@ -174,7 +174,7 @@ Tests: [test_activity.py](../tests/read_claude_activity/test_activity.py)
 - I see a main session and three helpers on their first matching UTC days when I select the project by relative or absolute path. <!-- test_activity.py::test_starters_and_scope -->
 - I see another agent for a helper with the spawning tool ID. <!-- test_activity.py::test_starters_and_scope -->
 - I see a script for a workflow worker. <!-- test_activity.py::test_starters_and_scope -->
-- I see `starter not recorded` for the scripted main session and helper without launch metadata. <!-- test_activity.py::test_starters_and_scope -->
+- I see `starter not recorded` for a main session and a helper without launch metadata. <!-- test_activity.py::test_starters_and_scope -->
 - My made-up login stays out of the activity output and errors. <!-- test_activity.py::test_starters_and_scope -->
 - I see why a missing record cannot rule out activity and who can change these files. <!-- test_activity.py::test_starters_and_scope -->
 - I get usage guidance for missing arguments or invalid dates. <!-- test_activity.py::test_arguments -->
@@ -186,12 +186,18 @@ Tests: [test_activity.py](../tests/read_claude_activity/test_activity.py)
 - I get my usual Claude Code scan with conversation access trapped. <!-- test_activity.py::test_plain_scan -->
 - I see `you` for the typed prompt and a reference to its session for the subprocess it started. <!-- test_activity.py::test_recorded_parent_after_selection -->
 - I see that the parent is outside my selection when its activity falls before my dates. <!-- test_activity.py::test_recorded_parent_after_selection -->
-- I see program entry for the initial SDK prompt even with a later typed prompt. <!-- test_activity.py::test_first_prompt_metadata -->
+- I see `a program (claude -p or the SDK)` for an initial SDK prompt even with a later typed prompt. <!-- test_activity.py::test_first_prompt_metadata -->
 - I see an unknown starter when a later prompt is the first with recognized launch metadata. <!-- test_activity.py::test_first_prompt_metadata -->
 - I see `Not checked` and an unknown starter for an unsupported or conflicting parent marker. <!-- test_activity.py::test_rejects_unreliable_parent -->
 - I see the sessions in a parent cycle without a starter attribution. <!-- test_activity.py::test_cyclic_links -->
 - I still see the typed starter and recorded parent when extra event types appear. <!-- test_activity.py::test_other_row_types_preserve_starters -->
 - I see `Not checked` and an unknown starter for broken JSON or malformed activity records. <!-- test_activity.py::test_broken_records_clear_starter -->
+- I see `another agent` for a helper whose metadata gives a parent agent ID without a tool ID. <!-- test_activity.py::test_parent_agent_without_tool_id -->
+- I see `starter not recorded` for a typed prompt on 2.1.357. <!-- test_activity.py::test_typed_version_boundary -->
+- I see `a program (claude -p or the SDK)` for the SDK prompt on 2.1.357. <!-- test_activity.py::test_program_version_boundary -->
+- I see `starter not recorded` for the SDK prompt on 2.1.1. <!-- test_activity.py::test_program_version_boundary -->
+- I see `starter not recorded` when the typed or SDK prompt lacks `parentUuid`. <!-- test_activity.py::test_missing_parent_uuid -->
+- I see `Not checked` in place of the session when I add a hard link to its transcript. <!-- test_activity.py::test_hard_linked_transcript -->
 
 ## [nothing_in_my_setup_changes] stay-safe leaves my settings unchanged. It writes the report to a file only when I use `--save`.
 Issue: https://github.com/chalkbadger/stay-safe/issues/1
