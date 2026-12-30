@@ -715,3 +715,24 @@ import stay_safe_system_fixture
         self.assertEqual(record, {"started": [], "status": 2}, run.stderr)
         self.assertEqual(run.stdout.count(BRANCH_PATH), 1)
         self.assertIn(BRANCH_CHECK, section(run.stdout, "Claude Code findings"))
+
+    # Why: #992
+    def test_auto_bash_asks_have_one_background_exception_even_without_a_finding(self):
+        for rules in ([], ["Bash"], ["Bash(*)"], ["Bash(gh *)", "Bash(git push:*)"],
+                      ["Bash(gh*)", "Bash(git push *)"]):
+            report = self.selected({"permissions": {"defaultMode": "auto", "ask": rules}})
+            if rules:
+                self.assert_no_finding(report, RULE)
+            for output in ("markdown", "plain", "json", "sarif"):
+                with self.subTest(rules=rules, output=output):
+                    text = render(report, output).replace("`", "")
+                    self.assertEqual(text.count("background subagent"), 1)
+                    for part in ("2.1.352", "reported", "unverified", "Bash ask", "permissions.deny",
+                                 "leave auto mode", "session prompts"):
+                        self.assertIn(part, text)
+                    self.assertNotIn("asks before each push", text)
+        denied = {"permissions": {"defaultMode": "auto", "deny": ["Bash"]}}
+        manual = {"permissions": {"defaultMode": "default", "ask": ["Bash"]}}
+        for output in ("markdown", "plain", "json", "sarif"):
+            self.assertNotIn("background subagent", render(self.selected(denied, manual), output))
+            self.assertEqual(render(self.selected(AUTO, manual, AUTO), output).count("background subagent"), 2)
