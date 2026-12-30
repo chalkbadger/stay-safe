@@ -234,7 +234,8 @@ def global_instruction_risks(entry, sources, competing_rules, mode=None, *, vers
         return []
     path = "$CLAUDE_CONFIG_DIR/CLAUDE.md" if custom_dir else claude.GLOBAL_INSTRUCTION_PATH
     ask = "Edit" if custom_dir else f"Edit({path})"
-    outcome = "to ask before Claude edits this file. Bash commands that run outside the sandbox can still change the file."
+    prompt = "every file edit" if custom_dir else "Claude edits this file"
+    outcome = f"to ask before {prompt}. Bash commands that run outside the sandbox can still change the file."
     advice = f"Add `{ask}` to `permissions.ask` in your user settings {outcome}"
     built_in = " in built-in auto mode" if mode is None else ""
     title = f"Claude can rewrite `{path}` without asking{built_in}."
@@ -772,7 +773,9 @@ def mode_omission(source, discovered, explains_auto, offer_edit, release):
 
 def read_risk(entry, state, mode, check, sandbox_dependencies, mode_dependencies=()):
     opening = ("Unsandboxed Bash and programs it starts can reach any file your account can, "
-               "including home files and credentials in `~/.ssh`, `~/.aws` and `.env` files.")
+               "including home files and credentials in `~/.ssh`, `~/.aws` and `.env` files. "
+               "When signed in, command-line tools like GitHub's `gh` can use your login to change or delete "
+               "resources your account can reach. Log out when you're done.")
     title = "Unsandboxed Bash commands can read your credentials and change or delete your files."
     context = tuple(filter(None, (mode, READ_SANDBOX_CHECK[state])))
     writes = "" if state == "off" else RETRIED_WRITES
