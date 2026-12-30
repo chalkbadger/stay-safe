@@ -1,0 +1,106 @@
+import json
+import re
+import subprocess
+import sys
+
+from tests.group_claude_report_changes.test_paste import merge
+from tests.support import ConfigCase, ROOT, agent_home, fixture_pythonpath, hang_guard
+
+
+class ShortReport(ConfigCase):
+    def setUp(self):
+        super().setUp()
+        self.home = agent_home(self.root)
+        self.project = self.root / "project"
+        self.project.mkdir()
+
+    def scan(self, *args):
+        return subprocess.run([sys.executable, "-B", "-m", "stay_safe", *args], cwd=self.project,
+                              env={"HOME": str(self.home), "USERPROFILE": str(self.home),
+                                   "PYTHONPATH": fixture_pythonpath()},
+                              capture_output=True, text=True, timeout=hang_guard())
+
+    # Why: #1507
+    def test_typical_screens_count_the_json_findings_and_link_to_full_markdown(self):
+        for agents in (("claude",), ("codex",), ("claude", "codex")):
+            with self.subTest(agents=agents):
+                for agent, name, target in (("claude", "cc-auto.json", "settings.json"),
+                                            ("codex", "codex-ww.toml", "config.toml")):
+                    path = self.home / ("." + agent) / target
+                    if agent in agents:
+                        path.parent.mkdir(exist_ok=True)
+                        path.write_bytes((ROOT / "tests/report_size_fixtures" / name).read_bytes())
+                    elif path.exists():
+                        path.unlink()
+                        path.parent.rmdir()
+                short = self.scan()
+                full = self.scan("--full")
+                markdown = self.scan("--format", "markdown")
+                self.assertEqual((short.returncode, full.returncode, markdown.returncode), (2, 2, 2))
+                self.assertEqual((full.stdout, full.stderr), (markdown.stdout, markdown.stderr))
+                self.assertIn("configuration diagnostic", full.stdout)
+                self.assertIn("See it all: python3 -m stay_safe --full", short.stdout)
+                self.assertIn("Not checked:", short.stdout)
+                lines = (short.stdout + short.stderr).splitlines()
+                self.assertLessEqual(len(lines), 24)
+                self.assertLessEqual(max(map(len, lines)), 80)
+                rows = re.findall(r"^\d+\. (.+)$", short.stdout, re.M)
+                self.assertTrue(0 < len(rows) <= 3)
+                if len(agents) == 1:
+                    self.assertIn("defaultMode" if agents == ("claude",) else "sandbox_mode", " ".join(rows))
+                total = sum(len(json.loads(self.scan("--agent", agent, "--format", "json").stdout)["risks"])
+                            for agent in agents)
+                self.assertIn(f"Also found: {total - len(rows)} more.", short.stdout)
+
+    # Why: #1507
+    def test_unread_snapshot_keeps_gap_and_private_selection(self):
+        short = self.scan("--agent", "claude", "--config", "private-$(oops).json")
+        self.assertEqual(short.returncode, 2)
+        self.assertIn("0 findings", short.stdout)
+        self.assertIn("Not checked:", short.stdout)
+        self.assertIn("--agent claude --config FILE --full", short.stdout)
+        for hidden in ("private-", "oops", "```json", str(self.root)):
+            self.assertNotIn(hidden, short.stdout + short.stderr)
+
+    # Why: #1507
+    def test_each_selected_block_names_its_file_and_preserves_the_first_backup(self):
+        original = '{"permissions":{"defaultMode":"auto","allow":["Bash(private-tool *)"]}}'
+        paths = [self.config(original, name) for name in ("private-one.json", "private-two.json")]
+        args = ["--agent", "claude", "--config", str(paths[0]), "--config", str(paths[1])]
+        backups = {}
+        for number, path in enumerate(paths, 1):
+            short = self.scan(*args)
+            self.assertEqual(short.returncode, 2)
+            self.assertNotIn("private-", short.stdout)
+            self.assertNotIn(str(self.root), short.stdout)
+            self.assertIn(f"Edit --config file {number}", short.stdout)
+            self.assertIn("keep the first backup", short.stdout)
+            self.assertIn("Undo: restore that file from its first backup", short.stdout)
+            self.assertIn("Rescan: python3 -m stay_safe --agent claude --config FILE1 --config FILE2", short.stdout)
+            self.assertEqual(short.stdout.count("```json"), 1)
+            block = json.loads(short.stdout.split("```json\n")[1].split("\n```")[0])
+            self.assertEqual(path.read_text(), original)
+            backups.setdefault(path, path.read_bytes())
+            data = json.loads(original)
+            self.assertTrue(block["sandbox"]["failIfUnavailable"])
+            self.assertIn("Bash(git push *)", block["permissions"]["ask"])
+            merge(data, block)
+            path.write_text(json.dumps(data), encoding="utf-8")
+        self.assertNotIn("```json", self.scan(*args).stdout)
+        for path in paths:
+            path.write_bytes(backups[path])
+            self.assertEqual(path.read_text(), original)
+
+    # Why: #1507
+    def test_local_prompt_and_both_plugin_skills_offer_full_only_on_request(self):
+        prompt = (ROOT / "docs/local-scan-prompt.txt").read_text()
+        for phrase in ("Run this once", "unchanged", "short report", "--full", "do not run it", "Don’t open auth files"):
+            self.assertIn(phrase, prompt)
+        for name, agent in (("stay-safe", "claude"), ("stay-safe-codex", "codex")):
+            skill = (ROOT / "plugins" / name / "skills/check/SKILL.md").read_text()
+            for command in ("stay-safe", "python3 -I -B -m stay_safe"):
+                base = f"{command} --agent {agent} --fetch-data"
+                self.assertIn(base + " --full", skill)
+                self.assertRegex(skill, re.escape(base) + r"(?=`|\n)")
+            for phrase in ("short report", "separate local terminal", "Do not run", "one HTTPS GET"):
+                self.assertIn(phrase, skill)

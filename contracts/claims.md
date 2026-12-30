@@ -218,7 +218,16 @@ Tests: [test_terminal.py](../tests/overview_lists_findings_first/test_terminal.p
 - Files I select are checked separately, each with its own rules. <!-- test_sharing_path.py::test_api_prefix_supplies_both_steps_once_and_keeps_arguments_private, test_web_approvals.py::test_wildcard_scope_and_sandbox_leave_only_open_prefixes, test_web_approvals.py::test_discovery_respects_scope_and_managed_rules_but_selections_are_independent -->
 - When my project-local approvals are unread, the combined report says so before the finding count. <!-- test_web_approvals.py::test_unread_local_notice_precedes_count_and_explicit_local_scan_leads_with_web_finding, test_saved_approvals.py::test_combined_discovery_warns_before_the_group_count_and_keeps_project_rules_separate -->
 
-### How the report opens
+### The default screen and the full report
+Tests: [test_short.py](../tests/overview_lists_findings_first/test_short.py)
+
+- The typical Claude Code, Codex and combined scans fit 24 lines of 80 columns. <!-- test_short.py::test_typical_screens_count_the_json_findings_and_link_to_full_markdown -->
+- I see up to three findings and a count of the rest, with `--full` for the detailed Markdown when redirected. <!-- test_short.py::test_typical_screens_count_the_json_findings_and_link_to_full_markdown -->
+- An unread selected file shows as not checked even with zero findings. <!-- test_short.py::test_unread_snapshot_keeps_gap_and_private_selection -->
+- Each successive edit block identifies its selected file and tells me how to restore its first backup. <!-- test_short.py::test_each_selected_block_names_its_file_and_preserves_the_first_backup -->
+- The local prompt and both plugin check skills offer the full report on request. <!-- test_short.py::test_local_prompt_and_both_plugin_skills_offer_full_only_on_request -->
+
+### How the full report opens
 Tests: [test_combined_summary.py](../tests/overview_lists_findings_first/test_combined_summary.py), [test_overview.py](../tests/overview_lists_findings_first/test_overview.py), [test_claude_snapshot_labels.py](../tests/overview_lists_findings_first/test_claude_snapshot_labels.py), [test_terminal.py](../tests/overview_lists_findings_first/test_terminal.py), [test_claude_opening.py](../tests/overview_lists_findings_first/test_claude_opening.py)
 
 - With both agents scanned, I see each one's finding count first, with its leading risk if it has one, linked to its full report. <!-- test_combined_summary.py::test_mixed_project_opens_with_counts_and_top_risks_linked_to_complete_reports, test_combined_summary.py::test_saved_page_links_land_on_the_two_report_headings -->
