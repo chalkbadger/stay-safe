@@ -3008,8 +3008,13 @@ Tests: [test_claude_program_risks.py](../tests/see_what_my_hooks_can_do/test_cla
 - Removing the hook from my cloud checkout removes its finding. <!-- test_claude_hosted.py::test_cloud_discovery_identifies_the_project_hook_and_its_removal -->
 
 ### What a Claude Code pre-tool hook receives and can decide
-Tests: [test_claude_program_risks.py](../tests/see_what_my_hooks_can_do/test_claude_program_risks.py), [test_pretool_command_permission.py](../tests/see_what_my_hooks_can_do/test_pretool_command_permission.py), [test_auto_mode_hook_ask.py](../tests/see_what_my_hooks_can_do/test_auto_mode_hook_ask.py)
+Tests: [test_claude_program_risks.py](../tests/see_what_my_hooks_can_do/test_claude_program_risks.py), [test_pretool_command_permission.py](../tests/see_what_my_hooks_can_do/test_pretool_command_permission.py), [test_auto_mode_hook_ask.py](../tests/see_what_my_hooks_can_do/test_auto_mode_hook_ask.py), [test_pretool_guard.py](../tests/see_what_my_hooks_can_do/test_pretool_guard.py)
 
+- In Markdown, terminal text, JSON and SARIF, I see once that my hook depends on the client loading it, with advice to verify it there and enforce shared rules outside Claude Code. <!-- test_pretool_guard.py::test_one_guard_note_follows_the_deciding_hook_that_receives_bash_input -->
+- When my hook can decide a Bash call, the finding explains once that checking command text before execution cannot enforce file write limits and points to `sandbox.filesystem.denyWrite` for sandboxed commands. <!-- test_pretool_guard.py::test_one_guard_note_follows_the_deciding_hook_that_receives_bash_input -->
+- For my Edit and Write guard I see the client condition and existing warning about Bash writes without a Bash input warning. <!-- test_pretool_guard.py::test_file_guards_keep_the_write_warning_and_only_get_the_client_condition -->
+- Without a pre-tool decision I see neither guard limit. <!-- test_pretool_guard.py::test_no_guard_advice_without_a_pretool_decision -->
+- I see both limits for Bash guards in user and project settings, cached plugin hooks and explicitly selected local and managed files. <!-- test_pretool_guard.py::test_user_project_selected_local_managed_and_plugin_guards_share_the_limits -->
 - A `PreToolUse` command hook's finding says it can block, change or approve tool calls. <!-- test_claude_program_risks.py::test_a_hook_that_can_approve_tool_calls_says_so_in_the_finding -->
 - A pre-tool command hook's finding says it receives the tool's name and arguments. <!-- test_pretool_command_permission.py::test_one_reviewing_program_sees_arguments_and_can_stop_change_or_approve_the_call -->
 - For a lone pre-tool hook, with or without `args`, the finding says it receives the tool's name and arguments. <!-- test_pretool_command_permission.py::test_a_lone_pretool_command_receives_input_with_or_without_launcher_arguments -->

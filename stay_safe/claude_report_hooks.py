@@ -36,19 +36,33 @@ HOOK_ASK_WARNING = ("A Claude Desktop Code tab user reported that in auto mode a
                     "after a `PreToolUse` hook returned `ask`.")
 
 
-def warn_about_hook_ask(risks, entries, auto_sources, discovered_files):
-    affected = []
+def pretool_guards(risks, entries):
     for risk in risks:
         entry = entries.get(risk["entry"])
         if not entry or entry["kind"] != "hook" or risk["rule"] not in ("configured_program", "network_access"):
             continue
-        if not discovered_files and entry["source"] not in auto_sources:
-            continue
         facts = entry["facts"]
         if facts["turned_off"] or facts.get("managed_hook_block"):
             continue
-        if any(record["event"] == "PreToolUse" and decides(record) for record in facts["handlers"]):
-            affected.append((entry["source"], risk))
+        guards = [record for record in facts["handlers"] if record["event"] == "PreToolUse" and decides(record)]
+        if guards:
+            yield entry["source"], risk, any(record["matches_bash"] for record in guards)
+
+
+def explain_guard_limits(guards):
+    _, risk, bash = next((guard for guard in guards if guard[2]), guards[0])
+    limit = "A pre-tool hook guards matching calls only in clients that load it."
+    advice = ("Check that it fires in each client you use. For protection across clients, enforce the rule "
+              "outside Claude Code, such as a repository ruleset for merges.")
+    if bash:
+        limit += " A Bash hook sees command text before execution. Checking that text cannot enforce file write limits."
+        advice += " To block writes by sandboxed commands, add the protected path to `sandbox.filesystem.denyWrite`."
+    risk["explanation"] += f" {limit} {advice}"
+    risk["_opening"] += f"\n\n{limit} {advice}"
+
+
+def warn_about_hook_ask(guards, auto_sources, discovered_files):
+    affected = [(source, risk) for source, risk, _ in guards if discovered_files or source in auto_sources]
     if not affected:
         return
     eligible = {source for source, _ in affected}
