@@ -83,7 +83,8 @@ class Processes(ConfigCase):
             with self.subTest(output=output):
                 text = render(report, output)
                 self.assertIn("desktop session", text)
-                self.assertIn("Bash(kill *)", text)
+                words = text.replace("`", "").replace("<code>", "").replace("</code>", "")
+                self.assertIn("Add Bash(kill *) to permissions.ask for review.", words)
                 for rule in BOTH:
                     self.assertNotIn(rule, text)
                 if output != "sarif":
