@@ -1,5 +1,6 @@
 import html
 import json
+import os
 import re
 import sys
 from unittest.mock import patch
@@ -157,3 +158,195 @@ class ReadToolEnv(ConfigCase):
                     self.assertEqual(second["title"].replace("`", ""), certain)
                     settings["permissions"][key].append(ENV)
                     self.assertEqual(findings(self.scan(settings)), [])
+
+
+class ProjectEnv(ConfigCase):
+    def setUp(self):
+        super().setUp()
+        self.home = self.root / "home"
+        self.project = self.home / "work" / "checkout"
+        for path in (self.home, self.project):
+            (path / ".claude").mkdir(parents=True)
+        os.chdir(self.project)
+        home = patch.dict(os.environ, HOME=str(self.home), USERPROFILE=str(self.home))
+        home.start()
+        self.addCleanup(home.stop)
+
+    def scan(self, user=None, project=None, managed=None):
+        paths = []
+        for folder, data in ((self.home, user), (self.project, project)):
+            path = folder / ".claude/settings.json"
+            path.write_text(json.dumps(data or {}), encoding="utf-8")
+            paths.append(path)
+        document = claude.ManagedDocument("file", self.root / "managed-settings.json", managed or {})
+        with patch.object(claude, "windows_managed_paths", return_value=None), patch.dict(
+                claude.MANAGED_SETTINGS_DIRS, {sys.platform: self.root}), patch.object(
+                claude, "read_managed_documents", return_value=[document]):
+            return claude_report.inspect(paths, discovered=True, scopes=["user", "project"],
+                                         discovered_files={"settings-1": "~/.claude/settings.json",
+                                                           "settings-2": ".claude/settings.json"})
+
+    def files(self, *names):
+        for name in names:
+            path = self.project / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+
+    def rules(self, *patterns, key="deny"):
+        return {"permissions": {key: ["Read" if p is None else f"Read({p})" for p in patterns]}}
+
+    # Why: #1832
+    def test_uncovered_file_in_each_mode_with_and_without_sandbox(self):
+        self.files(".env")
+        for mode in ("default", "acceptEdits", "plan", "auto", "bypassPermissions"):
+            for enabled in (True, False):
+                with self.subTest(mode=mode, enabled=enabled):
+                    report = self.scan({"permissions": {"defaultMode": mode}, "sandbox": {"enabled": enabled}})
+                    risk, = findings(report)
+                    self.assertEqual(risk["title"], "Claude can read this project's `.env` without asking.")
+                    self.assertIn("1 `.env` file", risk["explanation"])
+                    self.assertIn(ENV, risk["advice"])
+                    if mode == "auto" and not enabled:
+                        self.assertTrue(self.findings_for_rule(report, "unsandboxed_reads"))
+
+    # Why: #1832
+    def test_root_and_nested_rules_and_checked_positions(self):
+        for name in (".env", "vendor/pkg/src/.env"):
+            self.files(name)
+            for key in ("ask", "deny"):
+                for pattern in ("~/**", "~/work/**", "**", "*", "*.env", ".env*", None, ".env",
+                                "**/.env", "./**/.env", "//**/.env", "./.env", "~/other/**"):
+                    with self.subTest(name=name, key=key, pattern=pattern):
+                        report = self.scan(self.rules(pattern, key=key))
+                        warned = pattern == "~/other/**" or (pattern == "./.env" and name != ".env")
+                        self.assertEqual(bool(findings(report)), warned)
+                        self.assertNotIn(f"Rule 1 in permissions.{key}", str(report["inspection_gaps"]))
+                        if warned:
+                            self.assertIn("without asking", findings(report)[0]["title"])
+
+    # Why: #1832
+    def test_documented_directory_depth_anchors_and_literal_names(self):
+        self.files("vendor/pkg/src/.env")
+        for key in ("ask", "deny"):
+            for pattern in ("src/**", "**/src/**", "vendor/**/src/.env", "/vendor/**", "~/work/*/**",
+                            "/" + self.project.as_posix() + "/**"):
+                with self.subTest(pattern=pattern):
+                    self.assertFalse(findings(self.scan(project=self.rules(pattern, key=key))))
+            for pattern in ("/src/**", "pkg/src/**", "./src/**", "vendor/*/.env", "SRC/**"):
+                self.assertIn("without asking", findings(self.scan(project=self.rules(pattern, key=key)))[0]["title"])
+        self.assertTrue(findings(self.scan(self.rules("/vendor/**"))))
+        self.files("Finance (2024)/.env", "a[b]/.env")
+        self.assertFalse(findings(self.scan(self.rules("src/**", "./Finance (2024)/**", "a*/**"))))
+        self.assertTrue(findings(self.scan(self.rules("src/**", "./Finance (2024)/**", "ab/**"))))
+        outside = self.root / "outside"
+        self.project.rename(outside)
+        self.project = outside
+        self.assertIn("without asking", findings(self.scan(self.rules("~/**")))[0]["title"])
+
+    # Why: #1832
+    def test_exceptions_respect_order_list_source_anchor_and_blocked_parent(self):
+        self.files("secrets/public/.env")
+        for key in ("deny", "ask"):
+            for patterns, warned in ((("*.env", "!.env"), True), (("./**/.env", "!secrets/public/.env"), True),
+                                     (("!.env", "*.env"), False), (("*.env", "!.env", ".env"), False),
+                                     (("*.env", "!sample.env"), False), (("secrets/**", "!secrets/public/**"), False),
+                                     (("~/work/**", "!~/work/**"), False), (("/secrets/**", "!.env"), False),
+                                     (("//**/.env", "!.env"), False)):
+                with self.subTest(patterns=patterns, key=key):
+                    report = self.scan(project=self.rules(*patterns, key=key))
+                    self.assertEqual(bool(findings(report)), warned)
+            self.assertFalse(findings(self.scan(self.rules(".env", key=key), self.rules("!.env", key=key))))
+        self.assertFalse(findings(self.scan({"permissions": {"deny": [ENV], "ask": ["Read(!.env)"]}})))
+
+    # Why: #1832
+    def test_managed_rules_and_uncertain_patterns(self):
+        self.files(".env")
+        lock = {"allowManagedPermissionRulesOnly": True}
+        self.assertFalse(findings(self.scan(managed={**lock, **self.rules("*.env")})))
+        risk, = findings(self.scan(self.rules("*.env"), managed=lock))
+        self.assertIn("administrator", risk["advice"])
+        for patterns in (("[.]env",), ("\\.env",), (" .env",), (".env ",), (".env", "![.]env")):
+            risk, = findings(self.scan(self.rules(*patterns)))
+            self.assertIn("couldn't confirm", risk["title"])
+            self.assertIn("pattern", risk["explanation"])
+            self.assertFalse(findings(self.scan(self.rules(*patterns), self.rules(".env"))))
+
+    # Why: #1832
+    def test_no_file_keeps_general_sandbox_warning_unless_rules_cover_the_project(self):
+        self.files(".git/.env", "node_modules/pkg/.env", ".env.local")
+        (self.project / ".env").mkdir()
+        self.assertFalse(findings(self.scan()))
+        for pattern in ("~/**", "~/work/**", "*.env", "**", ".env*"):
+            self.assertFalse(findings(self.scan(ON, self.rules(pattern))))
+        for pattern in ("~/other/**", "./.env"):
+            risk, = findings(self.scan(ON, self.rules(pattern)))
+            self.assertEqual(risk["title"], "Claude's Read tool can open `.env` without asking.")
+
+    # Why: #1832
+    def test_local_unread_and_instruction_priority(self):
+        self.files(".env")
+        self.scan()
+        (self.project / ".claude/settings.local.json").write_text(json.dumps(self.rules("*.env")))
+        for instruction in (False, True):
+            if instruction:
+                (self.project / "CLAUDE.md").write_text("Never read .env files.")
+            run = run_home(self.home, "--agent", "claude", "--format", "json", cwd=self.project)
+            self.assertEqual(run.returncode, 2, run.stderr)
+            report = json.loads(run.stdout)
+            risk, = [r for r in report["risks"] if r["rule"] in (RULE, "unenforced_env_instruction")]
+            self.assertEqual(risk["rule"], "unenforced_env_instruction" if instruction else RULE)
+            self.assertIn("settings.local.json", risk["explanation"])
+            if not instruction:
+                self.assertIn("couldn't confirm", risk["title"])
+
+    # Why: #1832
+    def test_names_only_no_link_traversal_or_disclosure_in_each_format(self):
+        self.files(".env", "private-marker/.env", "../outside/.env")
+        (self.project / "linked").symlink_to(self.project.parent / "outside", target_is_directory=True)
+        (self.project / "loop").symlink_to(self.project, target_is_directory=True)
+        (self.project / "another").mkdir()
+        (self.project / "another/.env").symlink_to(self.project / ".env")
+        active = [True]
+        opened = []
+
+        def trap(event, args):
+            if active[0] and event == "open" and isinstance(args[0], (bytes, str)):
+                if os.path.basename(os.fsdecode(args[0])) == ".env":
+                    opened.append(event)
+                    raise AssertionError("opened .env")
+
+        sys.addaudithook(trap)
+        try:
+            report = self.scan(self.rules("./.env"))
+            risk, = findings(report)
+            self.assertIn("3 `.env` files", risk["explanation"])
+            self.assertIn("subfolder", risk["explanation"])
+            for output in ("markdown", "plain", "html", "json", "sarif"):
+                text = render(report, output)
+                self.assertNotIn("private-marker", text)
+                self.assertIn("subfolder", text)
+            self.assertFalse(opened)
+        finally:
+            active[0] = False
+
+    # Why: #1832
+    def test_partial_search_explained_once_with_or_without_finding(self):
+        self.files("private-marker/.env")
+        original = claude.open_folder
+
+        def restricted(name, parent=None):
+            if str(name) == "private-marker":
+                raise PermissionError
+            return original(name, parent)
+
+        for context, reason in ((patch.object(claude, "open_folder", restricted), "couldn't search"),
+                                (patch.object(claude, "ENV_ENTRY_LIMIT", 1, create=True), "entry limit")):
+            with context:
+                for settings in (ON, {}):
+                    report = self.scan(settings)
+                    risk = findings(report)
+                    self.assertEqual(bool(risk), bool(settings))
+                    self.assertEqual(str(report["inspection_gaps"]).count(reason), int(not settings))
+                    if risk:
+                        self.assertEqual(risk[0]["explanation"].count(reason), 1)
+                    self.assertNotIn("private-marker", render(report, "markdown"))
