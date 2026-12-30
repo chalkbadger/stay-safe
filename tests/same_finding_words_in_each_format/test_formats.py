@@ -20,7 +20,7 @@ FIXTURE_EXIT_STATUS = {
     "cc-default.json": 0,
     "cc-discovery": 2,
     "cc-hooks-mcp.json": 2,
-    "cc-http-hook-allowlist.json": 2,
+    "cc-http-hook-allowlist.json": 0,
     "cc-multi-warning": 2,
     "cc-pretool-hooks.json": 0,
     "codex-default.toml": 2,
