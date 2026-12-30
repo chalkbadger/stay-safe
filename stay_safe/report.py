@@ -2139,7 +2139,7 @@ GROUPS = (
       PROJECT_LAUNCH.id, MODEL_SHELL.id,
       "project_auto_memory_directory", FORKED_SKILL_HOOKS.id,
       "auto_mode_peer_messages",
-      "sandbox_docker_socket", "sandbox_unix_socket", "sandbox_excluded_commands", "sandbox_broad_writes", "saved_approval", "file_grant", "sandbox_fallback",
+      "sandbox_docker_socket", "sandbox_unix_socket", "sandbox_excluded_commands", "sandbox_broad_writes", "saved_approval", "file_grant", "read_tool_env", "sandbox_fallback",
       "sandbox_shell_prefix", "writable_managed_settings", "user_writable_managed_settings", "legacy_windows_managed_settings",
       "broad_workspace_trust")),
     ("Network access, credentials, and connected tools",
@@ -2245,6 +2245,7 @@ OVERVIEW_LABELS = {
     "profile_credential_reads": "Read credential files",
     "workspace_write_without_prompts": "Change workspace files",
     "unsandboxed_reads": "Read credentials and change files",
+    "read_tool_env": "Read `.env`",
     "unsandboxed_processes": "Stop programs",
     "auto_mode_pushes": "Git and GitHub commands",
     "auto_mode_deletes": "Delete files",
@@ -3375,7 +3376,7 @@ def sarif_run(report):
             fields += ("advice",)
         else:
             fields = ("workspace_trust", *fields)
-        if ("_web_group" in risk or risk.get("_keychain") or rule == "file_grant" or risk.get("_gemini_hook_signature")
+        if ("_web_group" in risk or risk.get("_keychain") or rule in ("file_grant", "read_tool_env") or risk.get("_gemini_hook_signature")
                 or risk.get("_include_mode_advice") or risk.get("_possible_import") or risk.get("_broad_launcher")):
             fields += ("advice",)
         if risk["entry"] in report.get("_hooks", {}):

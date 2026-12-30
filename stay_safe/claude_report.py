@@ -29,7 +29,7 @@ from .rules import (
     CONFIRMATION_INSTRUCTION_RULES, HOSTS, INSTRUCTED_DATABASE, INSTRUCTED_DELETES, INSTRUCTED_EDITS, INSTRUCTED_ENV_READS,
     INSTRUCTED_NETWORK, INSTRUCTED_PUSHES, KUBERNETES_MCP, MANAGED_SETTINGS_MODE, MCP_PACKAGE_ADVISORY, MCP_READ_ONLY_WARNING,
     MODEL_GATEWAY, MODEL_SHELL, PARENT_INSTRUCTION, PEERS, PLUGIN_INSTALLS, PROCESSES, PROJECT_LAUNCH, PROJECT_MEMORY, PUSHES,
-    RELIANCE_INCIDENTS, SHELL_PREFIX, SOCKETS, UNIX_SOCKET, UNREVIEWED_PROGRAM,
+    READ_TOOL_ENV, RELIANCE_INCIDENTS, SHELL_PREFIX, SOCKETS, UNIX_SOCKET, UNREVIEWED_PROGRAM,
 )
 from .claude_report_connections import (
     asks_note, bypass_turned_off, GRANT_LOCAL, granted_note, granting_hook, kubernetes_mcp_messages,
@@ -60,7 +60,7 @@ from .claude_report_opening import (
 from .claude_report_permissions import (
     FeaturePushes, auto_mode_risks, bash_ask_notes, bash_allowance_reminder, confirmation_mode, database_instruction_risks, env_instruction_risks,
     env_messages, ENV_OBSERVED, fallback_risks, flag_bypass_setting, instruction_risks, layered_instruction_risks,
-    UNREAD_LAUNCHES,
+    read_tool_risks, UNREAD_LAUNCHES,
     edit_subject, LAYERED_KINDS, mode_omission, NO_ENV_OBSERVED, NO_PUSH_INSTRUCTION, peer_setup, project_reliance,
     saved_approval_title, selected_default_risks, SERVERS_BYPASS, SERVERS_UNASKED, SERVERS_UNREAD, subagent_workflow_advice,
 )
@@ -574,6 +574,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         risks += env_instruction_risks(recognized_files, by_id, competing_rules, sandbox_on, env_status, unread)
         risks += layered_instruction_risks(recognized_files, by_id, competing_rules,
                                            instruction_sandbox(discovered_files, by_id, gaps, sources_read), unread)
+    if not any(risk["rule"] == INSTRUCTED_ENV_READS.id for risk in risks):
+        risks += read_tool_risks(discovered_files, sources_read, by_id, gaps, permission_readers, source_scopes, resolution)
     sandbox_edit_source = sandbox_on_source = None
     if discovered_files:
         enabled, source = sandbox_setting("enabled", discovered_files, by_id, gaps)
@@ -740,7 +742,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             continue
         if risk["rule"] in (ACCEPT_EDITS.id, READS, PROCESSES.id, PUSHES.id, DELETES.id, PLUGIN_INSTALLS.id,
                             GLOBAL_INSTRUCTIONS.id, INSTRUCTED_PUSHES.id, *CONFIRMATION_INSTRUCTION_RULES,
-                            INSTRUCTED_DATABASE.id, INSTRUCTED_ENV_READS.id, INSTRUCTED_EDITS.id,
+                            READ_TOOL_ENV.id, INSTRUCTED_DATABASE.id, INSTRUCTED_ENV_READS.id, INSTRUCTED_EDITS.id,
                             INSTRUCTED_DELETES.id, INSTRUCTED_NETWORK.id, PEERS.id, HOSTS.id, CREDENTIALS.id,
                             SOCKETS.id, UNIX_SOCKET.id, ALLOWED_DOMAINS.id, EXCLUDED_COMMANDS.id, BROAD_WRITES.id,
                             FALLBACK.id):
@@ -1261,6 +1263,15 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                                   for risk in risks) > 1
     for risk in risks:
         risk.pop("_permission_change", None)
+        if missing := risk.pop("_home_denies", None):
+            paste = changes.get("paste", {})
+            if discovered or paste.get("file") == risk["entry"].partition(":")[0]:
+                proposed = paste.get("settings", {}).get("permissions", {}).get("deny", [])
+                missing = [rule for rule in missing if rule not in proposed]
+            if missing:
+                action = "ask your administrator to include" if proposal.locked else "add"
+                rules = series([f"`{rule}`" for rule in missing])
+                risk["advice"] += f" If starting in your home folder, {action} {rules}."
         if from_mcp_file(risk["entry"]) and shared_project_approval and MCP_AFTER_TRUST in risk["explanation"]:
             risk["explanation"] = risk["explanation"].replace(" approves it" + MCP_AFTER_TRUST, " lists this server as approved.")
             risk["_shared_project_approval"] = True
@@ -1532,7 +1543,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
     proposal_lines = "paste" in report["grouped_changes"] or "manual" in report["grouped_changes"]
     change_lines, change_references = (
         changes_markdown(report, risks, files, conditions, compact_launches, shared_fixes, separate)
-        if risks or proposal_lines else ([], {}))
+        if proposal_lines or any(risk["rule"] != READ_TOOL_ENV.id for risk in risks) else ([], {}))
     sandbox_edit_source = report.get("_sandbox_edit_source")
     sandbox_edit_path = change_location(sandbox_edit_source, files) if sandbox_edit_source else None
     claude_launches = [number for number, risk in enumerate(risks, 1)
@@ -1732,7 +1743,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
                           any(record["invalid"] for record in report.get("_hooks", {}).get(risk["entry"], {}).get("handlers", []))
                           for risk in risks)
     group = None
-    file_access = any(risk["rule"] in (MANAGED_SETTINGS_MODE.id, "file_grant") for risk in risks)
+    file_access = any(risk["rule"] in (MANAGED_SETTINGS_MODE.id, READ_TOOL_ENV.id, "file_grant") for risk in risks)
     for number, (risk, title) in enumerate(zip(risks, titles), 1):
         if "_web_group" not in risk and PLACE[risk["rule"]][0] != group:
             group = PLACE[risk["rule"]][0]

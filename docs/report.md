@@ -192,6 +192,7 @@ out groups with no findings. The JSON report keeps its own order.
 | 2 | Command approvals and file access | `sandbox_broad_writes` |
 | 2 | Command approvals and file access | `saved_approval` |
 | 2 | Command approvals and file access | `file_grant` |
+| 2 | Command approvals and file access | `read_tool_env` |
 | 2 | Command approvals and file access | `sandbox_fallback` |
 | 2 | Command approvals and file access | `sandbox_shell_prefix` |
 | 2 | Command approvals and file access | `writable_managed_settings` |
@@ -355,6 +356,10 @@ The report's "can't see" section summarizes these limits. In full
 
 ### Claude Code discovery and selected files
 
+- With the Bash sandbox enabled, stay-safe checks for a `Read` ask or deny covering project `.env` files.
+  It combines applicable user, project and managed rules in discovery and checks selected files separately.
+  An existing warning about an unenforced `.env` instruction takes precedence. This check doesn't look for
+  `.env` files or determine where Claude starts.
 - Discovery reads the user settings file, the top-level `mcpServers`, `claudeInChromeDefaultEnabled`,
   `autoConnectIde` and older `remoteControlAtStartup` in your `.claude.json` and this project's
   `mcpServers`, `enabledMcpServers` and `disabledMcpServers` there, and

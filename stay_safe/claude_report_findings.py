@@ -153,7 +153,7 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
     if "_web_group" in risk:
         advice = risk["_web_detail"]
         return title, lead, FINDINGS[rule]["how"], f"*What to do:* {advice}"
-    if rule == "file_grant":
+    if rule in ("file_grant", "read_tool_env"):
         return title, lead, "", f"*What to do:* {risk['advice']}"
     if rule == CLAUDE_RELEASE_ADVISORY.id:
         return title, lead, "", f"*What to do:* {risk['advice']}"

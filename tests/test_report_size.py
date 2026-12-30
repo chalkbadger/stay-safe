@@ -58,7 +58,7 @@ class ReportSizeTests(unittest.TestCase):
             ),
             "The sandbox example sets only proxy ports": (
                 "sandbox_docker_socket", "sandbox_unix_socket", "sandbox_allowed_domains", "sandbox_shell_prefix",
-                "sandbox_excluded_commands", "sandbox_broad_writes", "sandbox_fallback",
+                "sandbox_excluded_commands", "sandbox_broad_writes", "sandbox_fallback", "read_tool_env",
             ),
             "No skills, memory override or known malicious hook in this startup example": (
                 "forked_skill_hooks", "project_auto_memory_directory", "known_worm_hook",

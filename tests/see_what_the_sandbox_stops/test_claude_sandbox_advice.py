@@ -31,7 +31,8 @@ class ClaudeSandboxAdviceTests(ConfigCase):
             self.assertEqual(data["inspection_gaps"], [])
             return data
 
-        risk, = without_fallback(report()["risks"])
+        risk, read = without_fallback(report()["risks"])
+        self.assertEqual(read["rule"], "read_tool_env")
         self.assertEqual(risk["entry"], "settings-1:permissions.allow.1")
         run = run_home(home, "--agent", "claude", "--format", "markdown", cwd=project)
         self.assertEqual((run.returncode, run.stderr), (0, ""))
@@ -47,7 +48,7 @@ class ClaudeSandboxAdviceTests(ConfigCase):
         del user_settings["permissions"]["allow"]
         (home / ".claude/settings.json").write_text(json.dumps(user_settings))
         after = report()
-        self.assertEqual(without_fallback(after["risks"]), [])
+        self.assertEqual(without_fallback(after["risks"]), [read])
         self.assertEqual([row["observations"] for row in after["catalog"]
                           if row["id"] == "settings-2:sandbox.autoAllowBashIfSandboxed"], [["true"]])
 
@@ -77,7 +78,8 @@ class ClaudeSandboxAdviceTests(ConfigCase):
         data = run_home(home, *args, "--format", "json")
         markdown = run_home(home, *args, "--format", "markdown")
         self.assertEqual((data.returncode, markdown.returncode), (0, 0))
-        broad, scoped = without_fallback(json.loads(data.stdout)["risks"])
+        broad, scoped, read = without_fallback(json.loads(data.stdout)["risks"])
+        self.assertEqual(read["rule"], "read_tool_env")
         self.assertIn("broad: every command", broad["configured_evidence"])
         self.assertIn("program: git", scoped["configured_evidence"])
         first = items(section(markdown.stdout, "Claude Code findings"))[0]
@@ -98,7 +100,8 @@ class ClaudeSandboxAdviceTests(ConfigCase):
                 path = self.config(json.dumps(settings))
                 args = ("--agent", "claude", "--config", str(path))
                 data = json.loads(run_home(home, *args, "--format", "json").stdout)
-                risk, = without_fallback(data["risks"])
+                risk, *other = without_fallback(data["risks"])
+                self.assertEqual([item["rule"] for item in other], ["read_tool_env"] if enabled else [])
                 markdown = section(run_home(home, *args).stdout, "Claude Code findings")
                 for advice in (risk.get("advice", ""), markdown):
                     if rule == "Bash(*)":
@@ -115,7 +118,8 @@ class ClaudeSandboxAdviceTests(ConfigCase):
         project = self.config('{"permissions":{"defaultMode":"default"},'
                               '"sandbox":{"enabled":true,"autoAllowBashIfSandboxed":true}}', "project.json")
         args = ("--agent", "claude", "--config", str(user), "--config", str(project))
-        risk, = without_fallback(json.loads(run_home(home, *args, "--format", "json").stdout)["risks"])
+        risk, read = without_fallback(json.loads(run_home(home, *args, "--format", "json").stdout)["risks"])
+        self.assertEqual((read["rule"], read["entry"]), ("read_tool_env", "settings-2:sandbox.enabled"))
         for advice in (risk.get("advice", ""), section(run_home(home, *args).stdout, "Claude Code findings")):
             self.assertIn("Remove this rule", advice)
             self.assertNotIn("sandbox.autoAllowBashIfSandboxed", advice)

@@ -67,7 +67,7 @@ class Paste(ConfigCase):
         self.assertTrue(rules.isdisjoint({"auto_mode_deletes", "auto_mode_plugin_installs"}))
         self.assertNotIn("```json", render(after))
         self.assertNotRegex(section(render(after), "What to change"), r"(?m)^.*Add .*<settings-1>")
-        self.assertEqual(rules - {risk["rule"] for risk in before["risks"]}, {"auto_mode_sandbox_hosts"})
+        self.assertEqual(rules - {risk["rule"] for risk in before["risks"]}, {"auto_mode_sandbox_hosts", "read_tool_env"})
         self.assertIn("strictAllowlist", render(after))
         self.assertIn("required hosts", section(render(after), "What to change"))
         self.assertIn("crossSessionInbound", render(after))

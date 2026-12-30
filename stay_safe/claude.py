@@ -1470,6 +1470,10 @@ def last_read_exception(rules):
                 and rule.startswith("Read(!") and rule.endswith(")")), default=0)
 
 
+def superseded_read(specifier, position, exception):
+    return position < exception and specifier in (".env", "./.env", *PROJECT_ENV)
+
+
 RULE_GAP = re.compile(r"([^:]+): Rule ([0-9]+) in (permissions\.(?:allow|ask|deny)) (.+)")
 
 
@@ -1959,7 +1963,7 @@ class SettingsReader(Reader):
                 tool, specifier = found.groups()
                 anchor = self.rule_scope(key, tool, specifier)
                 read_deny = key == "deny" and tool == "Read"
-                if read_deny and position < exception and specifier in (".env", "./.env", *PROJECT_ENV):
+                if read_deny and superseded_read(specifier, position, exception):
                     self.project_read_exception |= self.scope == "project" and specifier in PROJECT_ENV
                     unchecked.append(position)
                     continue
