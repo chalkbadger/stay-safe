@@ -717,14 +717,17 @@ def managed_settings_readers(resolution, readers_by_source, scopes, hosted):
             reader.scope = "managed"
             permissions = document.data.get("permissions")
             if isinstance(permissions, dict):
-                for number, rule in enumerate(claude.read_list(permissions.get("deny")), 1):
-                    if not isinstance(rule, str) or not (match := claude.RULE.fullmatch(rule)):
-                        continue
-                    anchor = reader.rule_scope("deny", *match.groups())
-                    if anchor:
-                        reader.gap(f"Rule {number} in permissions.deny: {match[1]} ({anchor}), path matching unchecked.")
-                    if match[1] == "Read" and not reader.read_block(match[2]):
-                        reader.gap(f"Rule {number} in permissions.deny was not checked.")
+                for key in ("deny", "ask", "allow"):
+                    for number, rule in enumerate(claude.read_list(permissions.get(key)), 1):
+                        if not isinstance(rule, str) or not (match := claude.RULE.fullmatch(rule)):
+                            continue
+                        tool, path = match.groups()
+                        anchor = reader.rule_scope(key, tool, path)
+                        if anchor:
+                            reader.gap(f"Rule {number} in permissions.{key}: {tool} ({anchor}), path matching unchecked.")
+                        elif (key == "deny" and tool == "Read" and not reader.read_block(path)
+                              or tool in ("Read", "Edit", "Write") and claude.DRIVE_PATH.match(path or "")):
+                            reader.gap(f"Rule {number} in permissions.{key} was not checked.")
             filesystem = reader.table(sandbox.get("filesystem", {}), "sandbox.filesystem")
             reads = {key: filesystem[key] for key in ("allowRead", "denyRead", "disabled") if key in filesystem}
             reader.sandbox_reads({"sandbox": {"credentials": credentials, **({"filesystem": reads} if reads else {})}})

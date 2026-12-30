@@ -1204,6 +1204,7 @@ MCP_GAP = ("hooks contains MCP tool hooks, which call a tool on an MCP server wi
 MCP_INVALID_GAP = "hooks contains MCP tool hooks. The configured MCP server was not evaluated."
 UNKNOWN_EVENT = ("hooks contains an event Claude Code doesn't document; its name was withheld and its hooks were not "
                  "evaluated.")
+DRIVE_PATH = re.compile(r"[A-Za-z]:[/\\]")
 RULE = re.compile(r"([^\s()]+)(?:\((.*)\))?", re.DOTALL)
 GLOBAL_INSTRUCTION_PATH = "~/.claude/CLAUDE.md"
 GLOBAL_INSTRUCTION_RULES = ("Edit", f"Edit({GLOBAL_INSTRUCTION_PATH})", "Edit(~/.claude/**)")
@@ -1566,7 +1567,7 @@ def edit_marker(spec, scope):
 
 
 def instruction_marker(tool, spec, scope):
-    if tool == "Edit":
+    if tool == "Edit" and not DRIVE_PATH.match(spec or ""):
         return edit_marker(spec, scope)
     if tool in WEB_TOOLS and (spec is None or tool == "WebFetch" and spec == "domain:*"):
         return tool
@@ -1825,6 +1826,8 @@ class SettingsReader(Reader):
         self.add(["autoMode", key], "setting", notes, {})
 
     def rule_scope(self, key, tool, specifier):
+        if tool in ("Read", "Edit", "Write") and DRIVE_PATH.match(specifier or ""):
+            self.drive_path = True
         if key != "deny":
             return None
         self.has_deny = True
@@ -1877,6 +1880,7 @@ class SettingsReader(Reader):
         self.has_unrecognized_rules = False
         self.covered_commands = set()
         self.push_denies = set()
+        self.drive_path = False
         self.has_deny = self.bash_denied = self.write_deny = False
         self.whole_denies, self.scoped_denies = {}, {}
         self.uncertain_bash_deny = False
@@ -2086,6 +2090,7 @@ class SettingsReader(Reader):
         self.has_permission_rules = True
         keys = ["permissions", "allow", str(number)]
         if found[1] in ("Read", "Edit", "Write"):
+            self.rule_scope("allow", *found.groups())
             paths = credential_paths(found[1], found[2], self.scope, allow=True)
             if paths:
                 self.file_allows.append((number, found[1], paths))

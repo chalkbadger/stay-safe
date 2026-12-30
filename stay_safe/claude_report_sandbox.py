@@ -621,6 +621,8 @@ DENY_WRITE_ADVICE = "Add `./<folder>` to `sandbox.filesystem.denyWrite` in the p
 
 def protection_notes(snapshots, readers, entries, gaps):
     notes = []
+    if any(reader.drive_path for reader in readers.values()):
+        notes.append("For Windows drive paths use a lowercase drive as in `//c/**/.env`.")
     for sources in snapshots:
         rules = [readers[source] for source in sources if source in readers]
         if not any(reader.write_deny for reader in rules) or any(reader.bash_denied for reader in rules):
