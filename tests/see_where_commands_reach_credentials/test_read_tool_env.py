@@ -136,7 +136,9 @@ class ReadToolEnv(ConfigCase):
         unsure = "Stay-safe couldn't confirm whether a Read rule covers .env files."
         certain = "Claude's Read tool can open .env without asking."
         for key in ("deny", "ask"):
-            for pattern in ("*.env", ".env*", "**/.env*", "private-marker/.env"):
+            control, = findings(self.scan(dict(ON, permissions={key: ["Read(./docs/**)"]})))
+            self.assertEqual(control["title"].replace("`", ""), certain)
+            for pattern in ("*.env", ".env*", "**/.env*", "private-marker/.env", "**", "*", "./**", "~/**"):
                 with self.subTest(key=key, pattern=pattern):
                     settings = dict(ON, permissions={"defaultMode": "default", key: [f"Read({pattern})"]})
                     report = self.scan(settings)
