@@ -35,8 +35,12 @@ def scan():
         notice = run.stdout.decode("utf-8").strip()
     except UnicodeDecodeError:
         notice = ""
-    if notice.startswith(NOTICE_PREFIX) and len(notice.splitlines()) == 1:
-        return notice[len(NOTICE_PREFIX):]
+    if len(notice) <= 1024 and notice.startswith(NOTICE_PREFIX) and len(notice.splitlines()) == 1:
+        lines = notice[len(NOTICE_PREFIX):].split("\t")
+        if len(lines) == 1:
+            return lines[0]
+        if len(lines) <= 10 and all(line.isprintable() and len(line) <= 80 for line in lines[1:]):
+            return "\n".join([*lines, "Use a separate terminal for edits or --full."])
     return "Could not read the scanner report. Try the scan in a separate terminal."
 
 

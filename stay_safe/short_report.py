@@ -102,13 +102,11 @@ def edit(report, files, rescan):
             "Undo: restore that file from its first backup."]
 
 
-def short_report(runs, args):
-    rescan = command(args)
+def short_lines(runs):
     total = gaps = flags = 0
     rows = []
-    edits = []
     agents = []
-    for report, files in runs:
+    for report, _ in runs:
         claude = report["harness"] == HARNESS
         agent = "Claude" if claude else "Codex"
         agents.append(report["harness"])
@@ -122,8 +120,6 @@ def short_report(runs, args):
                 row = f"{len(rows) + 1}. {agent}: {text}"
                 if len(row) <= 80 and not any(line[3:] == row[3:] for line in rows):
                     rows.append(row)
-        if claude:
-            edits = edit(report, files, rescan)
     lines = [f"{' and '.join(agents)} settings: {count(total, 'finding', 'findings')}."]
     if rows:
         lines.extend(["What these settings could allow without asking:", *rows])
@@ -135,6 +131,13 @@ def short_report(runs, args):
         lines.append(f"Startup flags: {flags}.")
     if gaps:
         lines.append(f"Not checked: {gaps}.")
+    return lines
+
+
+def short_report(runs, args):
+    rescan = command(args)
+    lines = short_lines(runs)
+    edits = next((edit(report, files, rescan) for report, files in runs if report["harness"] == HARNESS), [])
     if args.config or args.rules or args.workspace or args.data or args.mcp_advisories:
         lines.append("Use the same paths in the same order for the placeholders below.")
     return "\n".join([*lines, *edits, f"See it all: {rescan} --full", ""])

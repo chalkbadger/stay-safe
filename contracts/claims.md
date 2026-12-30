@@ -74,6 +74,7 @@ Tests: [test_readme.py](../tests/runs_without_a_coding_agent/test_readme.py)
 ### Installing and running the stay-safe package
 Tests: [test_package.py](../tests/runs_without_a_coding_agent/test_package.py)
 
+- The user settings edit keeps my installed or module command and agent selection when I rescan. <!-- test_package.py::test_usage_guide_virtual_environment_commands_run_the_installed_scanner -->
 - The usage guide's virtual-environment commands report my project's `SessionStart` hook. <!-- test_package.py::test_usage_guide_virtual_environment_commands_run_the_installed_scanner -->
 - The full-path command after a pip `--user` install ignores my project's own `stay_safe` folder. <!-- test_package.py::test_usage_guide_full_path_command_runs_the_user_install_not_project_code -->
 - The installed package prints the same report as the checkout for my Codex settings. <!-- test_package.py::test_wheel_and_sdist_keep_report_resources_revision_and_safe_current_directory_save -->
@@ -892,6 +893,7 @@ Tests: [test_claude_launcher.py](../tests/understand_inspection_limits/test_clau
 ### Startup notices in Claude Code and Codex
 Tests: [test_claude_plugin_startup.py](../tests/understand_inspection_limits/test_claude_plugin_startup.py), [test_codex_plugin_startup.py](../tests/understand_inspection_limits/test_codex_plugin_startup.py)
 
+- Both plugin startup notices show the short findings and point to the terminal for the full report. <!-- test_claude_plugin_startup.py::test_startup_shows_the_short_screen_and_routes_edits_to_the_terminal, test_codex_plugin_startup.py::test_startup_shows_the_short_screen_and_routes_edits_to_the_terminal -->
 - The startup notice points to a finding the CLI also reports and keeps its details private. <!-- test_claude_plugin_startup.py::test_startup_summarizes_the_same_saved_approval_as_the_cli, test_codex_plugin_startup.py::test_startup_summarizes_the_same_first_finding_as_the_cli -->
 - When the local scan returns a finding but couldn't read everything, the notice still shows that finding, followed by `Local scan incomplete.` <!-- test_claude_plugin_startup.py::test_startup_keeps_the_saved_approval_when_the_local_scan_is_incomplete, test_codex_plugin_startup.py::test_startup_keeps_the_first_finding_when_the_local_scan_is_incomplete -->
 - When an MCP server version I pinned matches a public warning, the notice shows that warning first, with the data's date. <!-- test_claude_plugin_startup.py::test_startup_shows_the_affected_public_warning_before_an_inspection_gap, test_claude_plugin_startup.py::test_startup_ends_the_public_warning_title_before_the_next_sentence, test_codex_plugin_startup.py::test_startup_puts_the_affected_warning_before_ordinary_findings_and_shows_the_data_date -->

@@ -19,7 +19,7 @@ from .save import NAME, quote_path, save
 from .provenance import INSTALLED
 from .rules import CREDENTIAL_SERVICES
 from .startup_summary import summary
-from .short_report import short_report
+from .short_report import short_lines, short_report
 
 FEEDBACK = "Report a problem or suggest an idea: https://github.com/chalkbadger/stay-safe/issues/new/choose\n"
 SAVE_FOLDER = "the current directory" if INSTALLED else "the stay-safe folder"
@@ -768,7 +768,8 @@ def main(argv=None):
         status = 3
     if startup_summary:
         report, _ = runs[0]
-        sys.stdout.buffer.write((summary(report, agents[0]) + "\n").encode("utf-8"))
+        notice = "\t".join([summary(report, agents[0]), *short_lines(runs)])
+        sys.stdout.buffer.write((notice + "\n").encode("utf-8"))
         return status
     if not (args.full or args.format or args.save):
         sys.stdout.write(short_report(runs, args))

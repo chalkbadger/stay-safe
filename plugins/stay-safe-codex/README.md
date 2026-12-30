@@ -38,6 +38,12 @@ fails.
 
 ## Verify the plugin
 
+The updated scanner adds the short findings and unchecked count to the startup
+notice. An older scanner still shows its one-line notice. For a manual edit
+when available or the detailed report, ask the check skill for the command to
+run in a separate terminal. Older scanners already print the detailed report
+without `--full`.
+
 Send the first message in the new session and look for the **Stay Safe** hook
 notice. A matching public warning appears first. The notice gives the
 publication date when the scan used the data and flags incomplete checks.

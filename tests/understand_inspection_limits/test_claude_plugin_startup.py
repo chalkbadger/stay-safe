@@ -86,3 +86,20 @@ class ClaudePluginStartupTests(StartupCase):
             "fixture-server-name": {"command": "uvx", "args": [f"zotero-mcp-server=={version}"],
                                     "env": {"TOKEN": "fixture-secret"}},
         }}), encoding="utf-8")
+
+    # Why: #1507
+    def test_startup_shows_the_short_screen_and_routes_edits_to_the_terminal(self):
+        settings = self.root / "home/.claude/settings.json"
+        settings.write_text('{"permissions":{"defaultMode":"auto","allow":["Bash(fixture-private-command *)"]}}')
+        message = self.startup(200)
+        self.assertIn("\nClaude Code settings: ", message)
+        self.assertIn("Delete files  permissions.defaultMode = auto", message)
+        self.assertIn("Not checked:", message)
+        self.assertIn("Also found:", message)
+        self.assertIn("--full", message)
+        self.assertIn("terminal", message)
+        self.assertLessEqual(len(message), 1200)
+        self.assertNotIn("```", message)
+        self.assertNotIn("Undo:", message)
+        self.assertIn("Stay Safe. Local scan incomplete.", self.startup("older"))
+        self.assertIn("Could not read the scanner report", self.startup("oversize"))
