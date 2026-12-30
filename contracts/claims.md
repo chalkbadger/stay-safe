@@ -1037,6 +1037,8 @@ Tests: [tests/understand_inspection_limits/](../tests/understand_inspection_limi
 ### Claude Code path spelling and Desktop scope
 Tests: [test_claude_rule_scope.py](../tests/understand_inspection_limits/test_claude_rule_scope.py)
 
+- When the sandbox approval default is unknown, I see the version check under What to do. <!-- test_claude_rule_scope.py::test_unchecked_rules_share_manual_review_with_each_reason_and_file -->
+- I see one manual review step for unchecked Claude Code rules alongside their reasons and files. <!-- test_claude_rule_scope.py::test_unchecked_rules_share_manual_review_with_each_reason_and_file -->
 - A Windows drive path gets one lowercase spelling hint while unchecked matches and private paths stay distinct. <!-- test_claude_rule_scope.py::test_drive_letter_hint_keeps_unchecked_matches_private -->
 - With a deny rule or sandbox enabled, I see one note that Desktop enforcement remains unchecked. <!-- test_claude_rule_scope.py::test_desktop_enforcement_is_unchecked_once_for_denies_or_sandbox -->
 
@@ -1257,7 +1259,7 @@ Tests: [test_claude_permission_placement.py](../tests/understand_inspection_limi
 ### Claude Code sandbox inspection limits
 Tests: [test_claude_sandbox_gaps.py](../tests/understand_inspection_limits/test_claude_sandbox_gaps.py)
 
-- With my sandbox on and a configured exclusion, I still see the warning and Not checked tells me to review which commands match the patterns. <!-- test_claude_sandbox_gaps.py::test_configured_exclusions_warn_and_leave_command_matching_unchecked -->
+- With a sandbox exclusion, I see the warning and just the unchecked command matching, review step and file under Not checked. <!-- test_claude_sandbox_gaps.py::test_configured_exclusions_warn_and_leave_command_matching_unchecked -->
 - When I empty the exclusion list, the warning and matching gap clear while unsupported network settings keep their gap. <!-- test_claude_sandbox_gaps.py::test_configured_exclusions_warn_and_leave_command_matching_unchecked -->
 - For a non-object `sandbox.filesystem` or a non-list `sandbox.filesystem.allowWrite`, Not checked names the offending field and withholds its value. <!-- test_claude_sandbox_gaps.py::test_malformed_filesystem_and_malformed_write_list_name_the_field_to_fix -->
 - When I give `sandbox.credentials.files` a non-list value, Not checked names the field and withholds its value. <!-- test_claude_sandbox_gaps.py::test_non_list_credential_files_name_the_field_to_fix -->

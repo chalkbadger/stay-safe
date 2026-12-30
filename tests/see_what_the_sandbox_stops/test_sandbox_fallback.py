@@ -215,7 +215,7 @@ class ManagedSandboxFallback(ManagedSettingsCase):
                 self.assertFalse(any(risk["rule"] == RULE for risk in after["risks"]))
                 self.assertNotIn("Your commands run unsandboxed if the sandbox can't start.", self.scan("markdown").stdout)
 
-    # Why: #1532
+    # Why: #1532, #1791
     def test_managed_sandbox_keeps_the_unset_bash_approval_gap_after_switching_to_default(self):
         self.write_managed(FAIL)
         settings = {"permissions": {"defaultMode": "auto"}}
@@ -245,12 +245,13 @@ class ManagedSandboxFallback(ManagedSettingsCase):
             with self.subTest(explicit=explicit, value=value, output="markdown"):
                 self.assertNotIn(edit, md.stdout)
                 self.assertNotIn(malformed, md.stdout)
-                self.assertEqual(gap in md.stdout, expected_gap == gap)
+                displayed = gap.replace(". Check your", ".\n\n*What to do:* Check your")
+                self.assertEqual(displayed in md.stdout, expected_gap == gap)
                 self.assertEqual(invalid_gap in md.stdout, expected_gap == invalid_gap)
                 if expected_gap:
                     not_checked = section(md.stdout, "Claude Code not checked")
                     self.assertIn(path, not_checked)
-                    self.assertIn(expected_gap, not_checked)
+                    self.assertIn(displayed if expected_gap == gap else invalid_gap, not_checked)
                 self.assertEqual(md.returncode, expected_status, md.stderr)
             with self.subTest(explicit=explicit, value=value, output="json"):
                 self.assertNotIn(malformed, raw.stdout)
