@@ -423,3 +423,43 @@ class LocalAdvisoryTests(ConfigCase):
                     with self.subTest(field=text):
                         self.assertIn(NPM, text)
                         self.assertIn("`sample`", text)
+
+    # Why: #1811
+    def test_codex_counts_and_links_startup_with_a_mitigation_under_connected_tools(self):
+        self.require_no_system_folder()
+        row = {"id": "TEST-2026-001", "source": SOURCES["TEST-2026-001"], "checked": "2026-12-30",
+               "summary": SUMMARY, "mitigation": "Disable notes."}
+        path = self.select({f"npm:{NPM}": {"warnings": [row]}})
+        connected = "**Network access, credentials, and connected tools**"
+        tampering = "**Something else has to be tampered with first**"
+        for mixed in (False, True):
+            servers = {"tools": ("npx", f"{NPM}@1.0.0")}
+            if mixed:
+                servers["another"] = ("npx", "other-mcp@1.0.0")
+            self.configure(servers)
+            for agents in ((), ("--agent", "claude")):
+                for selected in ((), (OPTION, path)):
+                    with self.subTest(mixed=mixed, agents=agents, selected=bool(selected)):
+                        output = self.scan("codex", "markdown", *agents, *selected)
+                        overview, body = output.split("## Findings (", 1)
+                        if selected:
+                            self.assertIn("1 is about network access, credentials, or connected tools", overview)
+                            if not mixed:
+                                self.assertNotIn("tampered with first", overview)
+                        else:
+                            self.assertNotIn(connected, overview)
+                        if mixed and selected:
+                            self.assertLess(overview.index(connected), overview.index(tampering))
+                            self.assertIn("1 matters only if something else is tampered with first", overview)
+                        for name in servers:
+                            group = connected if selected and name == "tools" else tampering
+                            section = overview.split(group, 1)[1].split("\n\n**", 1)[0]
+                            label = f"Start the program for `mcp_servers.{name}`"
+                            link = re.search(rf"([0-9]+)\. \[{re.escape(label)}\]\(#finding-\1\)", section)
+                            self.assertIsNotNone(link, section)
+                            number = link[1]
+                            self.assertIn(f"[Finding {number}](#finding-{number}) — Review startup of `mcp_servers.{name}`",
+                                          overview)
+                            block = body.split(f"### Finding {number}\n", 1)[1].split("\n\n---\n\n", 1)[0]
+                            self.assertIn(f"mcp_servers.{name}`", block)
+                            self.assertEqual(row["source"] in block, bool(selected) and name == "tools")
