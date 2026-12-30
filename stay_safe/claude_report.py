@@ -1339,6 +1339,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                                     or (not discovered and mode_omissions)
                                     or (startup and not discovered_auto and (not release or release >= claude.AUTO_ELIGIBLE))
                                     or (mode_omissions and any(gap in LOCAL_GAPS for gap in gaps))),
+            "_new_user_asks": bool(discovered and not (cloud or hosted or proposal.locked or resolution and resolution.uncertain)
+                                   and any(scope == "user" and by_id.get(f"{source}:settings", {}).get("observations") == ["absent"]
+                                           for source, scope in source_scopes.items())),
             "_ask_targets": [source for source, settings in proposal.files.items()
                              if not proposal.locked and isinstance(settings.get("permissions", {}), dict)
                              and isinstance(settings.get("permissions", {}).get("ask", []), list)

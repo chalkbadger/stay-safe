@@ -20,9 +20,12 @@ class AutoMode(FixCase):
         os.environ["PATH"] = str(binary.parent)
         expected = {"Bash(git push *)", "Bash(gh pr create *)", "Bash(gh pr merge *)",
                     "Bash(gh release create *)", "Bash(rm *)", "Bash(claude plugin*)"}
-        for settings in ({"permissions": {"defaultMode": "auto"}}, {}, {"theme": "dark"}):
+        for settings in ({"permissions": {"defaultMode": "auto"}}, {}, {"theme": "dark"}, None):
             with self.subTest(settings=settings):
-                self.settings.write_text(json.dumps(settings))
+                if settings is None:
+                    self.settings.unlink()
+                else:
+                    self.settings.write_text(json.dumps(settings))
                 self.assertIn("stay_safe fix", self.command(args=[])[1])
                 _, text = self.command(*["yes\n"] * 6)
                 self.assertEqual(self.scans, 2)
@@ -32,7 +35,7 @@ class AutoMode(FixCase):
                 actual = json.loads(self.settings.read_bytes())
                 added = actual["permissions"].pop("ask")
                 self.assertCountEqual(added, expected)
-                self.assertEqual(actual, {"permissions": {}, **settings})
+                self.assertEqual(actual, {"permissions": {}, **(settings or {})})
 
     # Why: #1839
     def test_unknown_mode_and_covered_auto_asks_are_not_inferred(self):

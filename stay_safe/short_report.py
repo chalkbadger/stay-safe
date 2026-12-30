@@ -288,11 +288,10 @@ def edit(target, asks, rescan):
 
 def fix_rules(runs):
     for report, files in runs:
-        if report["harness"] != HARNESS or not report["_discovered"] or not report["_ask_targets"]:
+        if report["harness"] != HARNESS or not report["_discovered"]:
             continue
-        if any(name not in report["_ask_targets"] for name, path in files.items()
-               if path in (USER_SETTINGS, "$CLAUDE_CONFIG_DIR/settings.json")
-               and any(item["source"] == path for item in report["sources"])):
+        user = next((name for name, path in files.items() if path in (USER_SETTINGS, "$CLAUDE_CONFIG_DIR/settings.json")), None)
+        if not report["_new_user_asks"] and (not report["_ask_targets"] or user and user not in report["_ask_targets"]):
             continue
         rules = []
         for risk in report["risks"]:
