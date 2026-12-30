@@ -76,3 +76,16 @@ class LauncherModes(ConfigCase):
             self.assertIn("Terminal sessions start in the project's `plan` mode.", text)
             self.assertIn("eligible VS Code sessions start in auto mode", text)
             self.assertNotIn("from version 2.1.283", text)
+
+    # Why: #1487
+    def test_only_older_project_bypass_requests_get_the_user_lock_note(self):
+        fixture = NativeLauncherFixture(self.root)
+        (fixture.home / ".claude/settings.json").write_text('{"permissions":{"disableBypassPermissionsMode":"disable"}}')
+        shared = self.root / ".claude/settings.json"
+        shared.parent.mkdir()
+        shared.write_text('{"permissions":{"defaultMode":"bypassPermissions"}}')
+        for version in ("2.1.256", "2.1.257"):
+            for text in self.reports(fixture, version):
+                self.assertEqual("only when Claude Code loads your user settings" in text, version == "2.1.256")
+                if version == "2.1.256":
+                    self.assertIn("v2.1.257", text)

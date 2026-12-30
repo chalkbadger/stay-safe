@@ -2,7 +2,7 @@ import json
 import re
 import sys
 
-from . import claude
+from . import claude, claude_startup
 from .provenance import REPOSITORY, source_link
 from .claude import decides
 from .rules import AUTO_BASH_APPROVAL, HOSTS, PEERS, PROCESSES
@@ -16,9 +16,12 @@ GROUP_LABELS = ("Known worm commands", "Shell commands and permission mode", "Ne
 NOTE = "*Before you change anything:* Claude Code combines settings from several files. Rescan after edits."
 
 
-def group_approvals(risks):
-    visible, sources = [], {}
+def group_claude_findings(risks):
+    flags, visible, sources = [], [], {}
     for risk in risks:
+        if claude_startup.is_startup_flag(risk):
+            flags.append(risk)
+            continue
         if "_web_group" in risk or (risk["rule"] == "saved_approval" and claude.CREDENTIAL_NOTE not in risk["configured_evidence"]):
             source = ("web", risk["_web_group"]) if "_web_group" in risk else risk["entry"].partition(":")[0]
             group = sources.setdefault(source, [])
@@ -26,16 +29,19 @@ def group_approvals(risks):
             if len(group) > 1:
                 continue
         visible.append(risk)
-    return visible, {id(group[0]): group for group in sources.values() if len(group) > 1}
+    return flags, visible, {id(group[0]): group for group in sources.values() if len(group) > 1}
 
 
 def approval_summary(group, location):
     programs = []
+    dropped = []
     broad = all_commands = narrower = unclear = 0
     for risk in group:
         notes = risk["configured_evidence"]
         program = next((note.removeprefix("program: ") for note in notes if note.startswith("program: ")), None)
-        if "broad: every command" in notes:
+        if risk.get("_auto_interpreter"):
+            dropped.append(risk["entry"].rsplit(".", 1)[1])
+        elif "broad: every command" in notes:
             all_commands += 1
         elif risk.get("_whole_program"):
             broad += 1
@@ -46,6 +52,9 @@ def approval_summary(group, location):
         else:
             unclear += 1
     lines = [f"{len(group)} saved approvals{location}."]
+    if dropped:
+        noun = "rule" if len(dropped) == 1 else "rules"
+        lines.append(f"Auto mode drops {noun} {series(dropped, ' and ')}.")
     if broad:
         verb = "covers" if broad == 1 else "cover"
         qualifier = "including " if broad > len(programs) else ""
@@ -97,6 +106,11 @@ def grouped_changes(risks, source_scopes, sandbox_edit_source, remaining_asks, o
         if permission:
             edit["rules"] = list(dict.fromkeys([*edit["rules"], *permission[2]]))
         edit["findings"].append(number)
+        if risk.get("_process_ask") and risk["_process_deny"]:
+            ask = edits.setdefault((source, "permissions.ask"), {"file": source, "setting": "permissions.ask",
+                                                                 "rules": [], "findings": []})
+            ask["rules"].append("Bash(kill *)")
+            ask["findings"].append(number)
     for source, rules in remaining_asks.items():
         edit = edits.setdefault((source, "permissions.ask"), {"file": source, "setting": "permissions.ask",
                                                              "rules": [], "findings": []})
@@ -206,7 +220,7 @@ class SettingsProposal:
 EDIT_COST = "`Edit` asks before every file edit."
 
 
-def paste_lines(changes, files, revision):
+def paste_lines(changes, files, revision, multiple_settings):
     lines = []
     for item in changes.get("manual", []):
         lines += [f"Correct `{item['setting']}` manually in {change_location(item['file'], files)}. Use {item['use']}.", ""]
@@ -249,27 +263,30 @@ def paste_lines(changes, files, revision):
     path = {"~/.claude/settings.json": '"$HOME/.claude/settings.json"',
             "$CLAUDE_CONFIG_DIR/settings.json": '"$CLAUDE_CONFIG_DIR/settings.json"',
             ".claude/settings.json": '"$PWD/.claude/settings.json"'}.get(files.get(source))
-    assign = f"f={path}" if path else "printf 'File path: ' >&2 && IFS= read -r f"
-    prompt = "" if path else " Enter file path."
-    if files.get(source) == ".claude/settings.json":
-        prompt = " Run in the project."
+    assign = f"f={path}" if path else "printf 'File path: ' >&2&&IFS= read -r f"
+    prompt = " Run in project." if files.get(source) == ".claude/settings.json" else ""
     lines.extend(f"- {cost}" for cost in costs)
-    lines += ["", f"Back up {location} (sh).{prompt} Save output.",
-              "Keep this private backup out of Git and delete it once changes work.", "",
-              "```sh", f'{assign} && case $f in /*) ;; *) f=$PWD/$f;; esac && '
-              'b=$(mktemp "$f.stay-safe-backup.XXXXXX") && cp -- "$f" "$b" && printf \'%s\\n\' "$b" || (echo Failed >&2; false)', "```", "",
-              f"Merge into {location}. Merge objects, replace shown values, append missing entries and keep the rest. "
+    failure = "||(echo Failed >&2;false)"
+    lines += ["", f"Back up {location} (sh).{prompt} Save path. Keep out of Git, then delete copy and .to link.", "",
+              "```sh", f'{assign}&&(d=${{HOME:?}}/.stay-safe;mkdir -pm700 "$d"&&'
+              '[ "$(find "$d" -prune -type d -perm 700 -user $(id -u))" ]&&! git -C "$d" rev-parse 2>/dev/null&&'
+              '[ -f "$f" ]&&[ ! -L "$f" ]&&b=$(mktemp "$d/XXXXXX")&&'
+              'ln -s "$(realpath -- "$f")" "$b.to"&&cp -- "$f" "$b"&&printf \'%s\\n\' "$b")' + failure, "```", "",
+              f"Merge into {location}. Merge objects, replace shown values, append missing items, keep the rest. "
               "Do other steps manually.", ""]
     if sandbox.get("failIfUnavailable"):
         lines += ["Without the sandbox, Claude Code won't start. [Linux and WSL2](https://code.claude.com/docs/en/sandbox-setup) need bubblewrap and socat. "
                   "Ubuntu may need AppArmor setup. "
                   "On native Windows, omit the sandbox section.", ""]
-    suffix = "[a-zA-Z0-9]" * 6
+    scope = f"Rescan (same options) and undo cover only {location}."
+    if path or multiple_settings:
+        scan = "Rescan" if path else "Rescan each file separately"
+        scope = f"{scan}. Undo only {location}."
     lines += ["```json", json.dumps(settings, indent=1, separators=(",", ":")), "```", "",
-              r"Rescan with the same options. To undo, replace `PASTE_BACKUP_PATH` with the printed path. Use `'\''` per apostrophe.", "",
-              "```sh", 'b=\'PASTE_BACKUP_PATH\'; m=.stay-safe-backup.; case "$b" in /*$m' + suffix + ') '
-              'f=${b%$m??????}; [ -f "$f" ] && cp -- "$b" "$f" && echo Restored.;; '
-              '*) false;; esac || (echo Failed >&2; false)', "```", ""]
+              scope + r" Copy old sibling backups back. Undo: paste printed path (`'\''` for `'`).", "",
+              "```sh", 'b=\'PASTE_BACKUP_PATH\';[ "${b%/*}" = ~/.stay-safe ]&&[ ! -L "${b%/*}" ]&&'
+              '[ -f "$b" ]&&[ ! -L "$b" ]&&f=$(readlink "$b.to")&&[ "$f" = "$(realpath "$f")" ]&&'
+              '[ "$(find "$f" -prune -type f -links 1)" ]&&cp -- "$b" "$f"&&printf \'Restored %s\\n\' "$f"' + failure, "```", ""]
     return lines
 
 
@@ -304,6 +321,8 @@ def individual_change(risk, report, files):
         return ('Set `autoMode.classifyAllShell` to `true` in your user settings, '
                 'or set `crossSessionInbound` to `"refuse"` there.')
     if rule == "commands_without_prompts" and report.get("_source_scopes", {}).get(source) not in (None, "project"):
+        if source in report.get("_scoped_bypass", {}):
+            return f"To stop requesting bypass in VS Code or other projects, set `permissions.defaultMode` to `default` in {location}."
         return default_mode_edit(location)
     details = report.get("_hooks", {}).get(risk["entry"])
     if details and "from_plugin" not in details and any(
@@ -368,7 +387,10 @@ def changes_markdown(report, risks, files, conditions, compact_launches, shared_
             step += f" See {finding_links(sharing, compact=compact)}."
             if setting == "permissions.ask" and included:
                 approvals = risks[sharing[0] - 1]["_remaining_approvals"]
-                step += f" Matching calls prompt you. Remove broad {approvals} grants."
+                auto = any(entry["name"] == "bash-ask" and (report.get("_discovered") or entry["source"] == source)
+                           for entry in report["catalog"])
+                prompt = "normally prompt" if auto else "prompt"
+                step += f" Matching calls {prompt} you. Remove broad {approvals} grants."
         if edit.get("note"):
             step = edit["note"] + " " + step if source in bypass_findings else step + " " + edit["note"]
         if any(rule == "Bash" or rule.startswith("Bash(") for rule in edit.get("rules", ())):
@@ -383,7 +405,8 @@ def changes_markdown(report, risks, files, conditions, compact_launches, shared_
                 steps.append((f"{risk['_web_action']}{risk['_web_setup']} See {finding_links([finding_number])}.", [finding_number]))
             continue
         details = report.get("_hooks", {}).get(risk["entry"], {})
-        failing = ([record for record in details.get("handlers", ()) if record.get("bypass_on_failure")]
+        failing = ([record for record in details.get("handlers", ())
+                    if record.get("bypass_on_failure") or record.get("bypass_elsewhere")]
                    if "from_plugin" not in details else [])
         if failing:
             source = risk["entry"].partition(":")[0]
@@ -442,6 +465,7 @@ def mode_dependencies(numbers):
 class SharedConditions:
     def __init__(self):
         self.placements = {}
+        self.project_mode_shown = False
 
     def add(self, placement, condition, finding):
         uses = self.placements.setdefault(placement, {}).setdefault(condition, [])
@@ -480,12 +504,11 @@ class SharedConditions:
         limit = claude.BASH_RULE_LIMIT
         if limit not in text or self.first(limit, finding):
             return text
-        text = text.replace(f"{limit}. They can't see", "These rules can't see")
         return re.sub(re.escape(claude.BASH_COMMAND_SPELLING) + r" ([a-z])",
                       lambda match: match[1].upper(), text)
 
     def opening(self, files, settings, sandbox_paragraphs, catalog, sandbox_edit_source, *, selected,
-                sandbox_on_source, uncertain_sources, uncertain_project_auto, uncertain_sandbox_findings):
+                sandbox_on_source, uncertain_sources, uncertain_project_auto, uncertain_sandbox_findings, scoped_bypass):
         multiple_settings = len(settings) > 1
         off = READ_SANDBOX_CHECK["off"]
         reads = self.for_placement("read")
@@ -509,6 +532,10 @@ class SharedConditions:
                 placed.add((mode, source))
                 if multiple_settings:
                     note = label_condition(note, [f"`{files.get(source, source)}`"])
+                if mode == "bypassPermissions" and source in scoped_bypass:
+                    self.project_mode_shown = True
+                    note = (f"Among files checked, `.claude/settings.json` selects {scoped_bypass[source]} for terminal startup. "
+                            f"Bypass from `{files[source]}` can apply in VS Code or other projects.")
                 if mode_may_not_load(mode, (source,)):
                     note = conditional_settings(note)
                 sentences.append(f"{note} {mode_dependencies(numbers)}")

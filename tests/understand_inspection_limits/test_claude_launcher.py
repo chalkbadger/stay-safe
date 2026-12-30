@@ -157,7 +157,7 @@ class ClaudeLauncherTests(ConfigCase):
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertFalse(any("sandbox.autoAllowBashIfSandboxed" in note for note in json.loads(run.stdout)["scope"]))
 
-    # Why: #1504
+    # Why: #1504, #1791
     def test_one_version_request_names_the_unresolved_mode_and_sandbox_checks(self):
         fixture = NativeLauncherFixture(self.root)
         user = fixture.home / ".claude/settings.json"
@@ -174,6 +174,9 @@ class ClaudeLauncherTests(ConfigCase):
                         self.assertNotIn("claude --version", run.stdout)
                         self.assertEqual(run.stdout.count("Check your Claude Code version"), 1)
                         request = run.stdout.split("Check your Claude Code version", 1)[1].split(".", 1)[0]
+                        if sandbox and fmt == "markdown":
+                            self.assertIn(f"*What to do:* Check your Claude Code version for {mode} and sandboxed "
+                                          "Bash approvals.", section(run.stdout, "Claude Code not checked"))
                         self.assertIn(mode, request)
                         self.assertEqual("sandboxed Bash approvals" in request, sandbox)
                         self.assertIn("2.1.257" if project else "2.1.283", run.stdout)

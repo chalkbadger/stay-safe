@@ -165,3 +165,34 @@ class PeerMessages(ConfigCase):
                     self.assertNotIn("--private-flag", text)
                     self.assertNotIn("private value", text)
         self.assertTrue(any("autoMode" in gap for gap in report["inspection_gaps"]))
+
+    # Why: #1762, #1771
+    def test_auto_peer_warning_distinguishes_dropped_interpreters(self):
+        for rules in (["Bash(python3 *)"], ["Bash(python3:*)", "Bash(git status)"]):
+            report = self.selected({"permissions": {"defaultMode": "auto", "allow": rules}})
+            if len(rules) == 1:
+                self.assertEqual(self.peers(report), [])
+                self.assertIn("Claude Code drops allow rule 1 for `python3` in auto mode and restores it when you leave", render(report))
+                continue
+            risk, = self.peers(report)
+            self.assertNotIn("without classifier checks", risk["title"])
+            self.assertNotIn("These allow rules can let matching commands skip the classifier", risk["advice"])
+            self.assertIn("rules that remain active", risk["explanation"])
+            self.assertIn("permissions.allow", risk["advice"])
+            self.assertIn("autoMode.classifyAllShell", risk["advice"])
+
+    # Why: #1771
+    def test_peer_warning_counts_only_eligible_rules_even_for_conditional_auto(self):
+        for mode in ({}, {"defaultMode": "auto"}):
+            for wildcard in ("Bash(python3 *)", "Bash(python3:*)"):
+                alone = {"permissions": {"allow": [wildcard], **mode}}
+                mixed = {"permissions": {"allow": [wildcard, "Bash(git status)"], **mode}}
+                report = self.selected(alone, mixed)
+                with self.subTest(mode=mode, wildcard=wildcard):
+                    self.assertEqual([risk["entry"] for risk in self.peers(report)],
+                                     ["settings-2:permissions.defaultMode"])
+                    risk, = self.peers(report)
+                    self.assertIn("rule 2 of `permissions.allow`", risk["advice"])
+                    self.assertNotIn("rule 1", risk["advice"])
+                    for fmt in ("markdown", "plain", "html", "json", "sarif"):
+                        self.assertNotIn("another of your Claude Code sessions", render(self.selected(alone), fmt))

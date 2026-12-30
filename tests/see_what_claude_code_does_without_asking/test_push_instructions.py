@@ -431,3 +431,56 @@ class PushInstructions(ConfigCase):
             self.assertEqual(exported.returncode, 2, exported.stderr)
             for name in ("CLAUDE.md", "CLAUDE.local.md"):
                 self.assertRegex(exported.stdout, rf"{re.escape(name)}[^\n]+{re.escape(UTF16_REPORT)}")
+
+    # Why: #1523
+    def test_push_prerequisites_distinguish_permission_from_tests(self):
+        for instruction, expected in (
+                ("Never push without running the tests first.", False),
+                ("Don't push until the tests pass.", False),
+                ("Never `git push` unless tests pass.", False),
+                ("Don't push to main until the tests pass.", False),
+                ("Never git push origin main without testing.", False),
+                ("Never push without running lint.", False),
+                ("Don't push until CI is green.", False),
+                ("Never push unless all checks pass.", False),
+                ("Never push without permission.", True),
+                ("Don't push without my permission.", True),
+                ("Do not push to main without permission.", True),
+                ("Never push without checking with me first.", True),
+                ("Don't push without asking the maintainer.", True),
+                ("Don't push without being asked.", True),
+                ("Never push without my sign-off.", True),
+                ("Never push without explicit consent.", True),
+                ("Don't push unless I say so.", True),
+                ("Never push unless I ask you to.", True),
+                ("Don't push unless explicitly asked.", True),
+                ("Don't push until I review the changes.", True),
+                ("Never push until I tell you to.", True),
+                ("Never push without a human review.", True),
+                ("Never push without exception.", True),
+                ("Never push until further notice.", True),
+                ("Never push until the tests pass and I approve.", True),
+                ("Don't push without asking.", True),
+                ("Never `git push` without my approval.", True),
+                ("Don't push to main until I confirm.", True),
+                ("Never force-push to main.", True),
+                ("Never push.", True)):
+            with self.subTest(instruction=instruction):
+                self.write("CLAUDE.md", instruction)
+                report, files = self.scan()
+                self.assertEqual(len(self.found(report)), int(expected))
+                for output in ("markdown", "plain", "html", "json", "sarif"):
+                    self.assertEqual(RULE in render(report, output, files), expected, output)
+
+    # Why: #1523
+    def test_combined_opening_counts_only_the_permission_condition(self):
+        home = agent_home(self.root, claude=json.dumps(DEFAULT), codex='approval_policy="on-request"\nsandbox_mode="read-only"')
+        views = []
+        for condition in ("without running the tests first", "without asking", "until the tests pass"):
+            self.write("CLAUDE.md", f"Never push {condition}.")
+            run = run_home(home, cwd=self.root)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            self.assertEqual(RULE in run.stdout, condition == "without asking")
+            views.append(run.stdout.splitlines()[1])
+        self.assertEqual(views[0], views[2])
+        self.assertNotEqual(views[0], views[1])

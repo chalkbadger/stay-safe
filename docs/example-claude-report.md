@@ -14,14 +14,13 @@ Ask each time or [allow feature pushes](https://github.com/chalkbadger/stay-safe
 
 - Prompts for pushing can pause unattended work.
 
-Back up `<settings-1>` (sh). Enter file path. Save output.
-Keep this private backup out of Git and delete it once changes work.
+Back up `<settings-1>` (sh). Save path. Keep out of Git, then delete copy and .to link.
 
 ```sh
-printf 'File path: ' >&2 && IFS= read -r f && case $f in /*) ;; *) f=$PWD/$f;; esac && b=$(mktemp "$f.stay-safe-backup.XXXXXX") && cp -- "$f" "$b" && printf '%s\n' "$b" || (echo Failed >&2; false)
+printf 'File path: ' >&2&&IFS= read -r f&&(d=${HOME:?}/.stay-safe;mkdir -pm700 "$d"&&[ "$(find "$d" -prune -type d -perm 700 -user $(id -u))" ]&&! git -C "$d" rev-parse 2>/dev/null&&[ -f "$f" ]&&[ ! -L "$f" ]&&b=$(mktemp "$d/XXXXXX")&&ln -s "$(realpath -- "$f")" "$b.to"&&cp -- "$f" "$b"&&printf '%s\n' "$b")||(echo Failed >&2;false)
 ```
 
-Merge into `<settings-1>`. Merge objects, replace shown values, append missing entries and keep the rest. Do other steps manually.
+Merge into `<settings-1>`. Merge objects, replace shown values, append missing items, keep the rest. Do other steps manually.
 
 ```json
 {
@@ -35,10 +34,10 @@ Merge into `<settings-1>`. Merge objects, replace shown values, append missing e
 }
 ```
 
-Rescan with the same options. To undo, replace `PASTE_BACKUP_PATH` with the printed path. Use `'\''` per apostrophe.
+Rescan (same options) and undo cover only `<settings-1>`. Copy old sibling backups back. Undo: paste printed path (`'\''` for `'`).
 
 ```sh
-b='PASTE_BACKUP_PATH'; m=.stay-safe-backup.; case "$b" in /*$m[a-zA-Z0-9][a-zA-Z0-9][a-zA-Z0-9][a-zA-Z0-9][a-zA-Z0-9][a-zA-Z0-9]) f=${b%$m??????}; [ -f "$f" ] && cp -- "$b" "$f" && echo Restored.;; *) false;; esac || (echo Failed >&2; false)
+b='PASTE_BACKUP_PATH';[ "${b%/*}" = ~/.stay-safe ]&&[ ! -L "${b%/*}" ]&&[ -f "$b" ]&&[ ! -L "$b" ]&&f=$(readlink "$b.to")&&[ "$f" = "$(realpath "$f")" ]&&[ "$(find "$f" -prune -type f -links 1)" ]&&cp -- "$b" "$f"&&printf 'Restored %s\n' "$f"||(echo Failed >&2;false)
 ```
 
 stay-safe read your Claude Code settings in `settings-1` without starting Claude Code.
@@ -80,9 +79,10 @@ stay-safe checked every Claude Code setting it supports in the files it read.
 
 ## What the Claude Code report can't see
 
-- Command-line flags (such as `--settings`, `--permission-mode`, `--allowedTools` and `--mcp-config`), unchecked managed settings and other files can override your config. This report cannot see mode changes after startup.
-- Whether connections work or what Claude Code allows at runtime. Stay-safe reads your settings from files and doesn't start Claude Code. Watch what Claude Code asks before it acts.
-- Private values such as commands, addresses and tokens are left out, but names like `github` are shown as written. Plugin, marketplace, MCP server and package names can identify a project or a person, so check them before sharing.
+- Flags (`--settings`, `--permission-mode`, `--allowedTools` and `--mcp-config`), unchecked managed settings and other files can override your config. This report cannot see mode changes after startup.
+- Live connections and permissions. Stay-safe reads files without starting Claude Code. Watch what Claude Code asks before it acts.
+- We hide commands, addresses and tokens but show names like `github` as written. Plugin, marketplace, MCP server and package names can identify a project or a person, so check them before sharing.
+- The scan misses claude.ai connector tools and instructions plus the Remote Control auto-connect default. Stop terminal connector fetches with `disableClaudeAiConnectors: true`.
 - Files selected with `--config` are independent snapshots.
 
 [Full scope of this report](https://github.com/chalkbadger/stay-safe/blob/065fe326b24f0564ee8fc829f1bfe8a135623eef/docs/report.md#full-scope)

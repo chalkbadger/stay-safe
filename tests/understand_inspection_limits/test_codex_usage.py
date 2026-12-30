@@ -62,14 +62,18 @@ class CodexUsageTests(ConfigCase, ReportRuns):
         first = self.config(SELECT + "model_providers.demo." + USAGE, ".codex/config.toml")
         second = self.config(TABLE + USAGE, "other.toml")
         profile = self.config((SELECT + TABLE + USAGE).replace("demo", "sk-private-provider"), "work.config.toml")
-        run = self.run_cli("--workspace", str(self.root), "--config", str(first), f"--config={second}", f"--config={profile}", "--format", "json")
+        user = self.config(SELECT + "model_providers.demo." + USAGE, "user.toml")
+        run = self.run_cli("--workspace", str(self.root), "--config", str(first), f"--config={second}",
+                           f"--config={profile}", "--config", str(user), "--format", "json")
         self.assertEqual(run.returncode, 2)
         self.assertEqual(run.stderr, closing_line(run.stdout))
         self.assertNotIn("private-", run.stdout.lower())
         gaps = [gap for gap in json.loads(run.stdout)["inspection_gaps"] if "usage_url" in gap]
-        self.assertEqual([gap.split(":")[0] for gap in gaps], ["config-1", "config-3"])
-        self.assertIn("model_providers.demo", gaps[0])
-        self.assertIn("table 1 (name withheld)", gaps[1])
+        self.assertIn("config-1: Codex ignores these project settings: model_provider and model_providers.",
+                      json.loads(run.stdout)["inspection_gaps"])
+        self.assertEqual([gap.split(":")[0] for gap in gaps], ["config-3", "config-4"])
+        self.assertIn("table 1 (name withheld)", gaps[0])
+        self.assertIn("model_providers.demo", gaps[1])
 
     # Why: #1646
     def test_combined_discovery_counts_home_usage_only_under_codex(self):

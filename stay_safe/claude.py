@@ -1044,6 +1044,7 @@ COMMAND_TYPE = '{}.type must be "command".'
 COMMAND_MISSING = "{}.command is missing."
 COMMAND_NON_TEXT = "{}.command must be text."
 COMMAND_BLANK = "{}.command is blank."
+DISABLE_SKILL_SHELL = "disableSkillShellExecution"
 COMMAND_DISABLE_SOURCE = "disableAllHooks is true in "
 COMMAND_SUPPRESSED = ("The settings checked set disableAllHooks to true. The {} command can still run if a "
                       "higher-priority setting changes disableAllHooks to false. Check .claude/settings.local.json, "
@@ -1203,6 +1204,7 @@ MCP_GAP = ("hooks contains MCP tool hooks, which call a tool on an MCP server wi
 MCP_INVALID_GAP = "hooks contains MCP tool hooks. The configured MCP server was not evaluated."
 UNKNOWN_EVENT = ("hooks contains an event Claude Code doesn't document; its name was withheld and its hooks were not "
                  "evaluated.")
+DRIVE_PATH = re.compile(r"[A-Za-z]:[/\\]")
 RULE = re.compile(r"([^\s()]+)(?:\((.*)\))?", re.DOTALL)
 GLOBAL_INSTRUCTION_PATH = "~/.claude/CLAUDE.md"
 GLOBAL_INSTRUCTION_RULES = ("Edit", f"Edit({GLOBAL_INSTRUCTION_PATH})", "Edit(~/.claude/**)")
@@ -1213,6 +1215,8 @@ UNCERTAIN_BASH_DENY = "scope of a Bash deny rule was not checked"
 POWERSHELL_READ = "permissions.allow contains PowerShell rules; they were read only for the peer-message warning."
 UNCERTAIN_POWERSHELL = "PowerShell pattern scope unchecked"
 PROCESS_COMMANDS = ("pkill", "killall")
+INTERPRETERS = ("python", "python3", "node", "ruby", "perl", "bash", "sh", "zsh")
+INTERPRETER_RULES = {f"Bash({name}{suffix})": name for name in INTERPRETERS for suffix in (":*", " *")}
 PUSH_COMMAND = "git push"
 FORCE_PUSH_RULES = ("git push *--force*", "git push -f*", "git push * -f*")
 BRANCH_PUSH_RULES = {branch: (f"git push * {branch}", f"git push *:{branch}") for branch in ("main", "master")}
@@ -1293,7 +1297,7 @@ AUTO_MODE_COMMANDS = {
                "a delete written another way, such as `git worktree remove` or `find -delete`, or run from a script,"),
     },
     PLUGIN_INSTALLS: {
-        "claude plugin": ("installing plugins and adding plugin marketplaces", "each `claude plugin` command",
+        "claude plugin": ("installing plugins and adding plugin marketplaces", "installing plugins or adding marketplaces via `claude plugin`",
                           "a plugin change made another way, such as by editing `~/.claude/settings.json` "
                           "or plugin files or by running the install from a script,"),
     },
@@ -1309,22 +1313,48 @@ OPTION_FORMS = {PUSH_COMMAND: ("git -* push", "git -* push *"),
                 "npm publish": ("npm -* publish", "npm -* publish *")}
 OPTION_PATTERNS = tuple(pattern for forms in OPTION_FORMS.values() for pattern in forms)
 PUSH_OPTIONS_NOTE = "Option patterns can match `git -C <folder> push` or another Git command with a `push` argument."
-PUBLISH_NOTE = "Without these rules, auto mode may approve publication. Matching `npm publish` commands prompt."
-CHECKED_COMMANDS = (*OPTION_PATTERNS, *PUBLISH_COMMANDS, *PROCESS_COMMANDS, *AUTO_MODE_COMMAND_PREFIXES, PLUGIN_COMMAND_ALIAS, *DATABASE_CLIENTS,
+PUBLISH_NOTE = "Without these rules, auto mode may approve publication. Matching `npm publish` commands normally prompt."
+CHECKED_COMMANDS = (*OPTION_PATTERNS, *PUBLISH_COMMANDS, *PROCESS_COMMANDS, "kill", *AUTO_MODE_COMMAND_PREFIXES, PLUGIN_COMMAND_ALIAS, *DATABASE_CLIENTS,
                     COMMIT_COMMAND, PR_REVIEW_COMMAND)
 
 
-def covered_commands(specifier, commands=CHECKED_COMMANDS):
-    def prefixes(command):
+def prefix_covers(pattern, command):
+    if pattern in (None, "*"):
+        return True
+    if pattern.endswith((" *", ":*")):
+        prefix = pattern[:-2]
         words = command.split()
-        if command in OPTION_PATTERNS:
-            return {words[0]}
-        return {" ".join(words[:n]) for n in range(1, len(words) + 1)}
+        normalized = words[0] if command in OPTION_PATTERNS else " ".join(words)
+        if prefix and (normalized == prefix or normalized.startswith(prefix + " ")):
+            return True
+    return pattern.endswith("*") and command.startswith(pattern[:-1])
+
+
+def covered_commands(specifier, commands=CHECKED_COMMANDS):
     return {command for command in commands
-            if specifier in (None, "*")
-            or command in OPTION_PATTERNS and specifier in (command, command.replace("-*", "*"))
-            or any(specifier in (f"{p} *", f"{p}:*") for p in prefixes(command))
-            or specifier.endswith("*") and command.startswith(specifier[:-1])}
+            if command in OPTION_PATTERNS and specifier in (command, command.replace("-*", "*"))
+            or prefix_covers(specifier, command)}
+
+
+def bash_matches(pattern, command):
+    if uncertain_bash_pattern(pattern):
+        return False
+    if pattern is None or pattern == command:
+        return True
+    if "*" not in pattern:
+        return False
+    if pattern.count("*") == 1 and pattern.endswith("*"):
+        return prefix_covers(pattern, command)
+    first, *middle, last = pattern.split("*")
+    if not command.startswith(first) or not command.endswith(last):
+        return False
+    start, end = len(first), len(command) - len(last)
+    for piece in middle:
+        index = command.find(piece, start, end)
+        if index < 0:
+            return False
+        start = index + len(piece)
+    return start <= end
 
 
 def option_asks(commands, covered):
@@ -1350,6 +1380,8 @@ MCP_TRANSPORTS = ("stdio", "http", "streamable-http", "sse", "ws")
 MCP_ALIASES = {"streamable-http": "http"}
 GLOBAL_CONFIG_SOURCE = "global-config"
 REMOTE_CONTROL = "remoteControlAtStartup"
+DISABLE_REMOTE = "disableRemoteControl"
+REMOTE_SETTINGS = (REMOTE_CONTROL, DISABLE_REMOTE)
 STARTUP_KEYS = ("claudeInChromeDefaultEnabled", "autoConnectIde", REMOTE_CONTROL)
 STARTUP_INVALID = "`{}` should be true or false. stay-safe skipped it."
 ACCOUNT_KEYS = ("mcpServers", *STARTUP_KEYS)
@@ -1537,11 +1569,15 @@ def edit_marker(spec, scope):
 
 
 def instruction_marker(tool, spec, scope):
-    if tool == "Edit":
+    if tool == "Edit" and not DRIVE_PATH.match(spec or ""):
         return edit_marker(spec, scope)
     if tool in WEB_TOOLS and (spec is None or tool == "WebFetch" and spec == "domain:*"):
         return tool
     return None
+
+
+def dropped_interpreter(rule, auto):
+    return INTERPRETER_RULES.get(rule) if auto else None
 
 
 def uncertain_bash_pattern(spec):
@@ -1593,6 +1629,10 @@ CLEANUP_PERIOD_GAP = ("Claude Code can skip this configuration file, including i
                       "because cleanupPeriodDays must be a number.")
 NULL_PROXY_PORT_GAP = "Claude Code may not load this settings file."
 DISABLE_WORKFLOWS = "disableWorkflows"
+WORKFLOW_ENV = "CLAUDE_CODE_DISABLE_WORKFLOWS"
+SUBAGENT_MODEL = "CLAUDE_CODE_SUBAGENT_MODEL"
+MODEL_FORCE = "CLAUDE_CODE_SUBAGENT_MODEL_FORCE"
+USAGE_ENV = (WORKFLOW_ENV, SUBAGENT_MODEL, MODEL_FORCE)
 USAGE_ASK_TOOLS = ("Agent", "Workflow")
 AUTO_CONTINUE_PROJECT = ("Claude Code reads this key from user settings, `--settings` and managed settings. When none of "
                          "those sets it, a project file that sets it turns automatic continue off.")
@@ -1636,7 +1676,21 @@ class SettingsReader(Reader):
 
     web_settings = {}
 
-    def read(self, data, remote_control_overrides=None):
+    def remote_settings(self, data, claimed=None):
+        for key in REMOTE_SETTINGS:
+            if key not in data:
+                continue
+            available = claimed is None or key not in claimed
+            if claimed is not None:
+                claimed.add(key)
+            value = data[key]
+            if not isinstance(value, bool):
+                self.gap(STARTUP_INVALID.format(key))
+                continue
+            decided = value if key == DISABLE_REMOTE else not value or self.scope in ("user", "managed")
+            self.add([key], "setting", [str(value).lower()], {"remote_choice": available and decided})
+
+    def read(self, data):
         self.web_settings = data
         if "cleanupPeriodDays" in data and type(data["cleanupPeriodDays"]) not in (int, float):
             self.gap(CLEANUP_PERIOD_GAP)
@@ -1669,25 +1723,38 @@ class SettingsReader(Reader):
                   - ({"env"} if env_read else set())
                   - ({AUTO_CONTINUE} if isinstance(data.get(AUTO_CONTINUE), bool) else set())
                   - ({BYPASS_ACCEPTANCE} if skip_read else set()))
-        if remote_control_overrides is not None and REMOTE_CONTROL in others:
-            value = data[REMOTE_CONTROL]
-            if not (self.scope == "user" and value is True):
-                others.remove(REMOTE_CONTROL)
-            if not isinstance(value, bool):
-                self.gap(STARTUP_INVALID.format(REMOTE_CONTROL))
-            elif self.scope == "user" or value is False:
-                remote_control_overrides.add(self.source)
+        if self.scope in ("user", "project") and isinstance(data.get(DISABLE_SKILL_SHELL), bool):
+            others.discard(DISABLE_SKILL_SHELL)
+        self.remote_settings(data)
+        others.difference_update(REMOTE_SETTINGS)
         if ("sshConfigs" in others and self.scope != "project" and isinstance(data.get("sshHostCommands"), list)
                 and isinstance(data["sshConfigs"], list)):
             others.remove("sshConfigs")
             self.gap(SSH_CONFIG_SCOPE)
+        self.other_settings = others
+        if not self.defer_permission_gaps:
+            self.finish_usage_coverage(False)
+        return self.entries, sorted(self.gaps, key=gap_order)
+
+    def finish_usage_coverage(self, auto):
+        others = self.other_settings
+        if auto and "enableWorkflows" in others:
+            self.boolean(self.web_settings, "enableWorkflows", None, "enableWorkflows")
+            others.discard("enableWorkflows")
         if others:
             names = sorted(others & NAMED)
             if others - NAMED:
                 names.append("other fields whose names were withheld")
             listed = series(names)
             self.gap(f"Settings outside reader coverage were not evaluated: {listed}.")
-        return self.entries, sorted(self.gaps, key=gap_order)
+        table = self.web_settings.get("env")
+        if isinstance(table, dict):
+            known = {ENV_SCRUB, MEMORY_DISABLE_ENV, ENV_SHELL_PREFIX, *GATEWAY_ENDPOINTS}
+            if auto:
+                known.update(USAGE_ENV)
+            if any(name not in known and name.upper() not in ENV_CREDENTIALS for name in table):
+                checked = known - {ENV_SCRUB, MEMORY_DISABLE_ENV}
+                self.gap(ENV_UNCHECKED_NAMES if checked.intersection(table) else ENV_OTHER_NAMES)
 
     def auto_continue(self, data):
         value = data.get(AUTO_CONTINUE)
@@ -1726,9 +1793,6 @@ class SettingsReader(Reader):
         if names:
             self.add(["env"], "setting", [f"names: {', '.join(names)}", *([f"{ENV_SCRUB}: 1"] if scrub else [])],
                      {CREDENTIALS.id: True, "names": names, "scrub": scrub})
-        if any(name not in (ENV_SCRUB, MEMORY_DISABLE_ENV, ENV_SHELL_PREFIX)
-               and name not in endpoints and name.upper() not in ENV_CREDENTIALS for name in table):
-            self.gap(ENV_UNCHECKED_NAMES if has_prefix or endpoints else ENV_OTHER_NAMES)
         return True
 
     def auto_memory_environment(self, value, prefix=()):
@@ -1789,6 +1853,34 @@ class SettingsReader(Reader):
                 notes.append(TRUST_EVERYWHERE.format(subject, "they name" if many else "it names"))
         self.add(["autoMode", key], "setting", notes, {})
 
+    def rule_scope(self, key, tool, specifier):
+        if tool in ("Read", "Edit", "Write") and DRIVE_PATH.match(specifier or ""):
+            self.drive_path = True
+        if key != "deny":
+            return None
+        self.has_deny = True
+        if tool == "Bash" and specifier in (None, "*"):
+            self.bash_denied = True
+        if tool not in ("Edit", "Write"):
+            return None
+        self.write_deny = True
+        self.scoped_write |= tool == "Write" and specifier not in (None, "*", "")
+        if not specifier or not specifier.startswith(("/", "./", "~/")):
+            return None
+        if specifier.startswith("//"):
+            return "absolute path"
+        if specifier.startswith("./"):
+            return "current folder"
+        if specifier.startswith("~/"):
+            return "home directory"
+        return {"user": "user settings directory", "project": "primary working directory"}.get(
+            self.scope, "anchor unknown")
+
+    def unchecked_writes(self):
+        if self.write_paths:
+            self.has_unrecognized_rules = True
+            self.gap("Path matching unchecked in permissions.deny: " + ", ".join(self.write_paths) + ".")
+
     def permissions(self, value):
         table = self.table(value, "permissions")
         self.has_permission_rules = False
@@ -1821,7 +1913,11 @@ class SettingsReader(Reader):
         self.competing_kinds = []
         self.has_unrecognized_rules = False
         self.covered_commands = set()
+        self.bash_asks = set()
         self.push_denies = set()
+        self.write_paths = []
+        self.drive_path = self.scoped_write = False
+        self.has_deny = self.bash_denied = self.write_deny = False
         self.whole_denies, self.scoped_denies = {}, {}
         self.uncertain_bash_deny = False
         self.file_allows = []
@@ -1862,6 +1958,7 @@ class SettingsReader(Reader):
                     continue
                 has_rule = self.has_permission_rules = True
                 tool, specifier = found.groups()
+                anchor = self.rule_scope(key, tool, specifier)
                 read_deny = key == "deny" and tool == "Read"
                 if read_deny and position < exception and specifier in (".env", "./.env", *PROJECT_ENV):
                     self.project_read_exception |= self.scope == "project" and specifier in PROJECT_ENV
@@ -1872,6 +1969,8 @@ class SettingsReader(Reader):
                         self.file_blocks.append((key, position, tool, path))
                 commands = covered_commands(specifier) if tool == "Bash" else set()
                 self.covered_commands.update(commands)
+                if key == "ask":
+                    self.bash_asks.update(commands)
                 recognized = bool(commands)
                 if key == "deny" and tool == "Bash":
                     if MERGE_COMMAND in commands:
@@ -1925,7 +2024,9 @@ class SettingsReader(Reader):
                 push_or_pr |= bool(commands.intersection((PUSH_COMMAND, PR_COMMAND)))
                 if key == "deny" and tool in ("Bash", "WebFetch"):
                     self.scoped_denies.setdefault(tool, []).append(position)
-                if not recognized:
+                if anchor and (not recognized or specifier.startswith("/") and not specifier.startswith("//")):
+                    self.write_paths.append(f"{position} {tool} ({anchor})")
+                elif not recognized:
                     unchecked.append(position)
                     if git_example is None and tool == "Bash" and (destructive := DESTRUCTIVE_GIT_RULE.match(specifier or "")):
                         git_example = " ".join(destructive[1].split())
@@ -1940,6 +2041,7 @@ class SettingsReader(Reader):
         for number, rule in enumerate(rules, 1):
             self.allow(number, rule)
 
+        self.unchecked_writes()
         self.permission_gaps = unchecked_rules, rule_gaps, project_rules, push_or_pr, mcp_positions
         self.cloud_note_index = len(self.entries)
         if not self.defer_permission_gaps:
@@ -2027,6 +2129,7 @@ class SettingsReader(Reader):
         self.has_permission_rules = True
         keys = ["permissions", "allow", str(number)]
         if found[1] in ("Read", "Edit", "Write"):
+            self.rule_scope("allow", *found.groups())
             paths = credential_paths(found[1], found[2], self.scope, allow=True)
             if paths:
                 self.file_allows.append((number, found[1], paths))
@@ -2062,6 +2165,8 @@ class SettingsReader(Reader):
             script_runner = (first in ("python", "python3", "node", "sh", "bash", "make")
                              or words[:2] in (["npm", "test"], ["npm", "run"], ["npm", "install"]))
             facts = {"saved_approval": True, "script_runner": script_runner}
+            if dropped_interpreter(rule, auto=True):
+                facts["wildcard_interpreter"] = True
             if spec in (first + ":*", first + " *") and first and not any(c in first for c in "*?\\"):
                 facts["whole_program"] = True
             if re.fullmatch(r"npm test|(?:npm run|make) [a-zA-Z0-9_./][a-zA-Z0-9_./:-]*", spec):
@@ -2423,7 +2528,9 @@ class SettingsReader(Reader):
                 note = "has command patterns (withheld)"
             else:
                 note = "has a broad directory (withheld)"
-            self.add(field.split("."), "setting", [note])
+            broad = field == EXCLUDED_COMMANDS_FIELD and any(
+                item in ("git *", "git:*", "git*", "ssh *", "ssh:*", "ssh*") for item in value)
+            self.add(field.split("."), "setting", [note], {"broad_launcher": broad})
 
     def sockets(self, network):
         opened = []
@@ -2799,7 +2906,7 @@ def pre_tool_coverage(matcher, handler):
     tool = rule[1] if rule else None
     filtered = "if" in handler
     calls = matched & {tool} if filtered else matched
-    return {"monitor_rewrite": monitor_rewrite(matched, filtered, tool),
+    return {"monitor_rewrite": monitor_rewrite(matched, filtered, tool), "matches_bash": "Bash" in calls,
             "misses_bash_writes": "Bash" not in calls and bool(calls & FILE_TOOLS)}
 
 
@@ -3220,7 +3327,7 @@ def http_hook_allowlist_gap(entries, discovered):
 
 @exclude_account_files
 def read_file(path, source, *, discovered=False, scope=None, competing_rules=None, cloud=False,
-              marketplaces=None, remote_control_overrides=None, mode_omissions=None, mcp_denies=None,
+              marketplaces=None, mode_omissions=None, mcp_denies=None,
               project_guard_sources=None, monitor_permissions=None, cloud_push_notes=None, memory_sources=None,
               project_folder=None, http_inputs=None, permission_readers=None, outcome=None, blocked_commands=None):
     reader = SettingsReader(source)
@@ -3278,7 +3385,7 @@ def read_file(path, source, *, discovered=False, scope=None, competing_rules=Non
                 command = item["serverCommand"]
                 if isinstance(command, list) and all(isinstance(word, str) for word in command):
                     blocked_commands.add(tuple(command))
-    result = reader.read(data, remote_control_overrides)
+    result = reader.read(data)
     if memory_sources is not None and reader.memory_configured:
         memory_sources.add(source)
     if monitor_permissions is not None:
@@ -3843,8 +3950,7 @@ def read_workspace_trust(reader, projects, project, label, home, config):
     read_marked_path_status(reader, marked, label)
 
 
-def read_global_config(path, label, project=None, home=None, config=None, *, coverage, plugin_servers=(),
-                       remote_control_overridden=False):
+def read_global_config(path, label, project=None, home=None, config=None, *, coverage, plugin_servers=()):
     reader = SettingsReader(USER_MCP_SOURCE)
     kept, unread = read_account_file(path, project, coverage)
     if unread:
@@ -3883,7 +3989,7 @@ def read_global_config(path, label, project=None, home=None, config=None, *, cov
         value = kept[key]
         if not isinstance(value, bool):
             startup.gap(STARTUP_INVALID.format(key))
-        elif key != REMOTE_CONTROL or not remote_control_overridden:
+        else:
             startup.add([key], "setting", [str(value).lower()], {"startup_connection": value})
     gaps = sorted(reader.gaps) + sorted(local.gaps) + sorted(trust.gaps) + sorted(startup.gaps)
     return reader.entries + local.entries + trust.entries + startup.entries, gaps, True, computer_use

@@ -21,6 +21,7 @@ BROKEN = 'prefix_rule(pattern=["ls"], decision="allow"\n'
 FORBID = 'prefix_rule(pattern=["touch"], decision="forbidden")\n'
 MULTILINE = 'prefix_rule(\n    pattern=["git", "push"],\n    decision="forbidden",\n)\n'
 UNCHECKED = 'rules-1: Rules contain lines that are not inspected.'
+RESTART = UNCHECKED + " Restart Codex after editing the rules file."
 OTHER = 'rules-1: Other rules files exist and were not inspected.'
 WITHHELD = ('rules-1: A rules file whose name was withheld has an unbalanced bracket or quote '
             'starting on line {line}; Codex may ignore every rules file.')
@@ -104,7 +105,7 @@ class UnbalancedRulesTests(ConfigCase):
     # Why: #665
     def test_a_selected_file_of_valid_multiline_rules_keeps_only_the_some_lines_item(self):
         report = json.loads(self.select(MULTILINE, 'team.rules', 'json'))
-        self.assertEqual(report['inspection_gaps'], [UNCHECKED])
+        self.assertEqual(report['inspection_gaps'], [RESTART])
         markdown = self.select(MULTILINE, 'team.rules', 'markdown')
         self.assertNotIn('unbalanced', markdown)
         self.assertIn('**Not checked: some lines in your rules file.**', markdown)
@@ -113,13 +114,13 @@ class UnbalancedRulesTests(ConfigCase):
     def test_a_broken_file_found_beside_default_rules_is_named_once_and_goes_away_when_fixed(self):
         home = self.codex_home(FORBID, [('broken.rules', BROKEN)])
         report = json.loads(self.discover(home, 'json'))
-        self.assertCountEqual(report['inspection_gaps'], [UNCHECKED, OTHER, gap('broken.rules', 1)])
+        self.assertCountEqual(report['inspection_gaps'], [RESTART, OTHER, gap('broken.rules', 1)])
         markdown = gap_items(self.discover(home, 'markdown'))
         self.assertEqual([text for text in markdown if 'unbalanced' in text],
                          [item('broken.rules', 1, '$CODEX_HOME/rules/broken.rules')])
         (home / 'rules' / 'broken.rules').write_text(BROKEN.rstrip('\n') + ')\n')
         report = json.loads(self.discover(home, 'json'))
-        self.assertCountEqual(report['inspection_gaps'], [UNCHECKED, OTHER])
+        self.assertCountEqual(report['inspection_gaps'], [RESTART, OTHER])
 
     # Why: #665
     def test_a_broken_default_rules_is_named_and_its_valid_neighbor_is_not(self):
@@ -134,7 +135,7 @@ class UnbalancedRulesTests(ConfigCase):
     def test_a_neighbor_with_a_name_that_cannot_be_shown_is_reported_without_its_name(self):
         home = self.codex_home(FORBID, [('.private-team.rules', 'x = 1\n' + BROKEN)])
         report = json.loads(self.discover(home, 'json'))
-        self.assertCountEqual(report['inspection_gaps'], [UNCHECKED, OTHER, WITHHELD.format(line=2)])
+        self.assertCountEqual(report['inspection_gaps'], [RESTART, OTHER, WITHHELD.format(line=2)])
         out = self.discover(home, 'markdown')
         self.assertEqual([text for text in gap_items(out) if 'unbalanced' in text],
                          [withheld_item(2)])
@@ -155,7 +156,7 @@ class UnbalancedRulesTests(ConfigCase):
         home = self.codex_home(FORBID, [('broken.rules', BROKEN), ('second.rules', 'x = 1\n' + BROKEN)])
         report = json.loads(self.discover(home, 'json'))
         self.assertCountEqual(report['inspection_gaps'],
-                              [UNCHECKED, OTHER, gap('broken.rules', 1), gap('second.rules', 2)])
+                              [RESTART, OTHER, gap('broken.rules', 1), gap('second.rules', 2)])
         markdown = gap_items(self.discover(home, 'markdown'))
         self.assertCountEqual([text for text in markdown if 'unbalanced' in text],
                               [item('broken.rules', 1, '$CODEX_HOME/rules/broken.rules'),
@@ -168,7 +169,7 @@ class UnbalancedRulesTests(ConfigCase):
                                         ('.gamma-client.rules', 'x = 1\n' + BROKEN)])
         out = self.discover(home, 'json')
         self.assertCountEqual(json.loads(out)['inspection_gaps'],
-                              [UNCHECKED, OTHER, WITHHELD_MANY.format(count=3, line=1), WITHHELD.format(line=2)])
+                              [RESTART, OTHER, WITHHELD_MANY.format(count=3, line=1), WITHHELD.format(line=2)])
         markdown = self.discover(home, 'markdown')
         self.assertCountEqual([text for text in gap_items(markdown) if 'unbalanced' in text],
                               [withheld_many_item(3, 1), withheld_item(2)])
@@ -186,7 +187,7 @@ class UnbalancedRulesTests(ConfigCase):
         (rules / 'latin.rules').write_bytes(b'# caf\xe9\n' + BROKEN.encode())
         os.mkfifo(rules / 'pipe.rules')
         report = json.loads(self.discover(home, 'json'))
-        self.assertCountEqual(report['inspection_gaps'], [UNCHECKED, OTHER])
+        self.assertCountEqual(report['inspection_gaps'], [RESTART, OTHER])
 
     # Why: #665
     def test_brackets_and_quotes_in_comments_and_strings_do_not_count(self):

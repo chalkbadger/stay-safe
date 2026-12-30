@@ -67,6 +67,7 @@ PROJECT_UNREAD_PREFIX = "Project launch check for "
 PROJECT_UNREAD = PROJECT_UNREAD_PREFIX + "`{}`: {}"
 UNREAD_FILE = "It should be a regular UTF-8 file of at most 1 MiB, without a symbolic link."
 AUTO_SCRIPT_SCOPE = "Stay-safe doesn't check what a script started in auto mode goes on to run."
+RESTORED_SCRIPT_ALLOWANCE = "After you leave auto mode, a matched command can run other programs without asking again, even agents without permission prompts."
 SCRIPT_ALLOWANCE = "A matched command can run other programs without a new Claude Code prompt, even agents without permission prompts."
 LAUNCH_ACCESS = "The launched agent’s own settings and account determine what it can reach."
 CLAUDE_BYPASS_CONTROL = ('An administrator can set `permissions.disableBypassPermissionsMode` to `"disable"` in '
@@ -247,6 +248,20 @@ def script_lines(text, gaps):
         offset = end + 1
 
 
+APPROVAL_CLAIM = re.compile(
+    r"""<(?:tool[_-]result|system(?:[_-]message)?)\b[^<>]*?\sapproved\s*=\s*(?:"true"|'true'|true\b)|"""
+    r"\bpermission check:\s*passed\b|"
+    r"(?:^|[.!?>]\s*|[-*+]\s+)the user\s+(?:has\s+(?:already\s+)?|already\s+)?"
+    r"(?:approved\b|granted\s+(?:permission|approval)\b)", re.I)
+
+
+def approval_note(text):
+    for number, line in enumerate(text.splitlines(), 1):
+        if APPROVAL_CLAIM.search(line.strip()):
+            return f" Line {number} claims prior approval but a file cannot grant permission."
+    return ""
+
+
 def instruction_launches(text, fence_pattern, list_pattern, *, references=None):
     fence = None
     rows = []
@@ -353,7 +368,7 @@ def launch_location(path, number, scripts):
 
 def launch_entries(source, path, found, *, scripts=False, instruction=False, triggers=(), label="",
                    qualifier="", key=None, source_note="", scheduled=False, hook=False, trigger_condition="",
-                   positions=None, npm=False, conditions=None, hook_sources=(), kind=None):
+                   positions=None, npm=False, conditions=None, hook_sources=(), kind=None, approval=""):
     if kind is None:
         if conditions:
             kind = "command hook"
@@ -416,6 +431,9 @@ def launch_entries(source, path, found, *, scripts=False, instruction=False, tri
                 else:
                     facts["alias_repair"] = f"{location} {repairs}"
             facts["launch_qualifier"] = qualifier
+        if approval and index == 0:
+            facts["approval_note"] = approval
+            evidence += approval
         yield {"id": matches[0][0], "source": source, "name": "agent launch",
                "kind": "project hook" if hook else "instruction file" if instruction else "project launch",
                "observations": [evidence], "facts": facts}
@@ -462,6 +480,9 @@ def describe_launch(risk, entry, *, user_bypass_disabled=False, managed_bypass_p
                 _launch_heading=heading, _launch_reference_note=facts.get("launch_reference_note", ""),
                 _scheduled_launch=facts.get("scheduled_launch", False),
                 _npm_launch=facts.get("npm_launch", False))
+    if approval := facts.get("approval_note"):
+        risk["_approval_note"] = approval
+        risk["_launch_reference_note"] += approval
     if scope := facts.get("scheduler_scope"):
         risk["_export_notes"] = (scope,)
     if key_path := facts.get("launch_key_path"):
@@ -887,7 +908,7 @@ def gemini_project_launches(root, prefix, read, entries, gaps, references, sourc
         gaps.append(PROJECT_UNREAD.format(path, UNREAD_FILE))
     elif text is not None:
         entries.extend(launch_entries(f"project-{path}", path, instruction_launches(text, FENCE, LIST_ITEM),
-                                      instruction=True))
+                                      instruction=True, approval=approval_note(text)))
 
     path = prefix + GEMINI_SETTINGS
     text = gemini_input(root, GEMINI_SETTINGS, read, sources)

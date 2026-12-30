@@ -321,6 +321,7 @@ Tests: [test_web_approvals.py](../tests/overview_lists_findings_first/test_web_a
 - I find the covered rule's position in the web warning, outside the remaining saved approvals. <!-- test_web_approvals.py::test_broad_approvals_lead_in_each_format_and_name_the_rule -->
 - I see that blanket Bash approvals apply outside auto mode. <!-- test_web_approvals.py::test_broad_approvals_lead_in_each_format_and_name_the_rule -->
 - I see why trailing wildcards on curl, wget and gh api leave additional arguments open, including `curl*` and `gh api read *`. <!-- test_web_approvals.py::test_trailing_wildcards_lead_and_offer_scoped_choices -->
+- I see why a curl wildcard starting at a local address can reach other addresses while its arguments stay private. <!-- test_web_approvals.py::test_local_curl_wildcards_explain_other_addresses_without_disclosing_arguments -->
 - My existing broad approvals keep their shorter advice while a broad API approval can still complete the sharing path. <!-- test_web_approvals.py::test_existing_broad_rules_keep_their_advice_and_api_sharing -->
 - I see choices for reading a site, downloading files and approving individual commands. <!-- test_web_approvals.py::test_trailing_wildcards_lead_and_offer_scoped_choices -->
 - I see a matching project or managed restriction clear the wildcard warning during discovery while separate scans keep their own warnings. <!-- test_web_approvals.py::test_wildcard_scope_and_sandbox_leave_only_open_prefixes -->
@@ -460,6 +461,13 @@ Tests: [tests/group_claude_report_changes/](../tests/group_claude_report_changes
 - After I add direct sharing prompts to a blanket Bash approval, the report still shows how outside text could trigger a script. `test_sharing_changes.py::test_blanket_bash_rescan_keeps_web_and_script_risk_after_direct_asks`
 - The custom directory paste block warns me that bare `Edit` asks before every file edit. `test_paste.py::test_bare_edit_cost_precedes_the_custom_directory_paste_block`
 - Before enabling failure on sandbox unavailability I see what Claude Code needs to start. `test_paste.py::test_startup_and_merge_instructions_before_paste`
+- My Git dry-run add leaves the private backup out whether Git ignores the source or lists it. `test_paste.py::test_private_backup_stays_out_of_git_and_undo_leaves_user_edits`
+- My backup and its folder restrict access to me. `test_paste.py::test_private_backup_stays_out_of_git_and_undo_leaves_user_edits`
+- My separate user edit leaves the selected scan unchanged. `test_paste.py::test_private_backup_stays_out_of_git_and_undo_leaves_user_edits`
+- Undo returns my selected file to its original bytes while keeping my separate user edit. `test_paste.py::test_private_backup_stays_out_of_git_and_undo_leaves_user_edits`
+- An unsafe backup folder or symbolic link gives me an error without overwriting my settings. `test_paste.py::test_unsafe_folder_or_link_fails_without_overwriting_settings`
+- In Markdown, terminal output and saved HTML I see which file the explicit rescan and undo cover. `test_paste.py::test_rescan_and_undo_scope_and_legacy_instructions_in_readable_formats`
+- I see how to restore my older sibling copy. `test_paste.py::test_rescan_and_undo_scope_and_legacy_instructions_in_readable_formats`
 - I see how to merge the settings and keep my private backup out of Git. `test_paste.py::test_startup_and_merge_instructions_before_paste`
 - I can distinguish the findings cleared by direct prompts from the one that still needs work. `test_paste.py::test_direct_asks_leave_saved_approvals_to_remove`
 - I see what can prompt me when the block switches off bypass. `test_paste.py::test_whole_paste_replaces_bypass_only_in_target`
@@ -477,7 +485,11 @@ Tests: [tests/group_claude_report_changes/](../tests/group_claude_report_changes
 - With a relative configuration directory I get an absolute backup path that restores settings even with shell metacharacters in the path. `test_paste.py::test_relative_config_dir_backup_is_absolute_and_restores_literal_characters`
 - With the sandbox already on, I merge the auto-mode block and see the home .env block confirmed on rescan without another addition for that file. `test_paste.py::test_merge_auto_with_sandbox_already_on_and_rescan`
 - When my first selected snapshot cannot use another home .env deny, I still see the other snapshot's addition in its own advice. `test_paste.py::test_already_on_home_rule_stays_with_its_snapshot`
+- With a covering user or managed `kill` ask, grouped edits and Markdown and JSON paste blocks keep the process denies and omit the redundant ask. `test_paste.py::test_managed_kill_ask_leaves_only_the_process_denies`
+- With the managed sandbox off and both process denies in place, my grouped edits and paste block add only the plain `kill` ask for that warning. `test_paste.py::test_only_plain_kill_remains_in_process_edits_and_paste`
+- With the managed sandbox off, the grouped edits and paste block put `kill` under ask and `pkill` and `killall` under deny. `test_paste.py::test_managed_sandbox_off_keeps_process_ask_and_denies_separate`
 - After merging the auto-mode block I see no further block on rescan. `test_paste.py::test_merge_auto_and_rescan`
+- I can restore my discovered user settings from the private folder. `test_paste.py::test_discovered_asks_and_costs`
 - I see the user file's grouped asks together in the block. `test_paste.py::test_discovered_asks_and_costs`
 - I see a separate line for each cost in the auto-mode user report. `test_paste.py::test_discovered_asks_and_costs`
 - When I turn on the sandbox, my block omits secret rules that existing blocks or exceptions make unnecessary or ineffective. `test_paste.py::test_sandbox_on_coverage_before_enabling`
@@ -652,7 +664,12 @@ Tests: [test_claude_project_settings_note.py](../tests/see_every_connection_and_
 Tests: [test_claude_settings.py](../tests/see_every_connection_and_setting/test_claude_settings.py)
 
 - I see each supported mode I set, with a note for `auto` that classifier decisions weren't assessed. <!-- test_claude_settings.py::test_each_permission_mode_is_listed_and_only_bypass_runs_without_asking -->
+- When the shared project sets `plan` over user bypass, I see which file supplies the terminal mode and where bypass can still apply. <!-- test_claude_settings.py::test_project_plan_scopes_user_bypass_until_the_project_mode_is_removed -->
+- When the shared project sets `plan`, `default`, `acceptEdits` or `dontAsk` over user bypass, I see my user bypass warning scoped to VS Code or other projects. <!-- test_claude_settings.py::test_project_startup_scopes_user_bypass_in_the_summary_findings_and_edit -->
+- When the shared project sets `manual` over user bypass, I see which file supplies the terminal mode and where bypass can still apply. <!-- test_claude_settings.py::test_project_manual_names_the_terminal_source_and_limits_user_bypass -->
+- With project Auto over user Plan and the sandbox enabled, the report keeps the warning about sandboxed Bash approvals. <!-- test_claude_settings.py::test_project_auto_edit_preserves_sandbox_approval_guidance -->
 - When I set `plan`, Markdown setup says file edits wait until I approve the plan and shell commands can still change files, with `doesn't edit files` absent from Markdown, JSON and SARIF. <!-- test_claude_settings.py::test_plan_mode_setup_distinguishes_file_edits_from_shell_commands -->
+- When the shared project requests `auto` over my user `plan`, `default` or `manual`, the gap points to the project key to remove. <!-- test_claude_settings.py::test_project_auto_gap_points_to_the_project_key_even_without_a_read_finding -->
 - When my selected file omits the mode, setup explains why my starting mode is uncertain and how I can set a mode in that file. <!-- test_claude_settings.py::test_missing_mode_advice_offers_an_edit_when_no_mode_is_set -->
 - When my user and project files omit the mode and no unread local file could override them, discovery tells me which sessions can start in auto mode and how to choose a mode. <!-- test_claude_settings.py::test_unread_local_settings_leave_startup_uncertain_and_withhold_mode_edit_advice -->
 - An invalid mode is reported with its value withheld. <!-- test_claude_settings.py::test_absent_modes_are_not_guessed_and_invalid_modes_are_withheld -->
@@ -667,6 +684,7 @@ Tests: [test_claude_settings.py](../tests/see_every_connection_and_setting/test_
 - I see the Git command scope beside the Bash allow rule number in setup. <!-- test_claude_settings.py::test_numbered_bash_setup_distinguishes_git_prefixes_from_narrower_patterns -->
 - In setup I see each Bash or WebFetch allow rule by number and tool, with private arguments withheld. <!-- test_claude_settings.py::test_allow_rules_for_shell_commands_and_web_fetches -->
 - I see `git` named for `Bash(git push *)` and `Bash(git:*)`, while `Bash(git:* push)` names no program and treats the colon in `:*` as text. <!-- test_claude_settings.py::test_a_bash_rule_names_its_program_only_when_the_rule_can_match_that_program -->
+- When my user file turns the sandbox on and the shared project turns it off, setup identifies the project's switch as taking precedence. <!-- test_claude_settings.py::test_discovery_marks_the_project_sandbox_switch_over_the_user_switch -->
 - Turning the sandbox off shows `sandbox.enabled` as `false`. <!-- test_claude_settings.py::test_allow_rules_for_shell_commands_and_web_fetches -->
 - Unrecognized ask and deny rules and unread settings are listed as not checked, without their values. <!-- test_claude_settings.py::test_unrecognized_ask_and_deny_rules_and_uncovered_settings_are_gaps -->
 - An unrecognized MCP ask rule appears by number under Not checked, with its value withheld and exit status 2. <!-- test_claude_settings.py::test_an_unrecognized_mcp_ask_rule_is_listed_by_number_under_not_checked -->
@@ -710,6 +728,8 @@ Tests: [test_claude_managed_settings.py](../tests/see_every_connection_and_setti
 ### Claude Code managed sandbox and bypass settings
 Tests: [test_claude_managed_sandbox.py](../tests/see_every_connection_and_setting/test_claude_managed_sandbox.py)
 
+- When managed policy sets the mode, the report leaves out the project Plan precedence note. <!-- test_claude_managed_sandbox.py::test_a_managed_mode_prevents_the_project_plan_conclusion -->
+- With managed sandboxing on, the report names the managed source and leaves out the project switch precedence note. <!-- test_claude_managed_sandbox.py::test_managed_switch_takes_precedence_over_conflicting_user_and_project_values -->
 - When the local managed recipe enables the sandbox and forbids retries, Markdown and JSON clear the unsandboxed-read finding and the proposed user-file edit, even if my user file turns the sandbox off. <!-- test_claude_managed_sandbox.py::test_managed_sandbox_recipe_supersedes_user_values_in_both_reports -->
 - In Markdown and JSON I see the source of the managed sandbox and bypass switches alongside their values and the credential-file setting, with private paths withheld. <!-- test_claude_managed_sandbox.py::test_managed_sandbox_recipe_supersedes_user_values_in_both_reports -->
 - When managed sources compete, first-wins skips the lower source and merge keeps its sibling sandbox settings with their original sources, including the later drop-in that sets the startup stop switch. <!-- test_claude_managed_sandbox.py::test_competing_managed_sources_preserve_siblings_and_name_the_winning_documents -->
@@ -737,6 +757,12 @@ Tests: [test_claude_startup_config.py](../tests/see_every_connection_and_setting
 - I see the startup settings recorded in my global config, with warnings for the ones set to true. <!-- test_claude_startup_config.py::test_global_startup_values_are_listed_and_only_true_warns -->
 - I turn on Chrome and IDE in user and project settings, and those files give me no startup warnings. <!-- test_claude_startup_config.py::test_chrome_and_ide_are_global_only -->
 - I see the older Remote Control warning only when scanned settings leave the fallback applicable, alongside the other connections. <!-- test_claude_startup_config.py::test_remote_control_fallback_respects_scanned_settings_and_keeps_other_findings -->
+- I see a conditional warning for my user auto-connect request unless a scanned setting turns Remote Control off. <!-- test_claude_startup_config.py::test_user_auto_connect_warning_is_conditional_and_honors_opt_outs -->
+- I see a single warning for the applicable managed auto-connect request unless the project opts out. <!-- test_claude_startup_config.py::test_one_managed_warning_respects_project_and_policy_choices -->
+- I see that terminal sessions ignore a project request to turn on auto-connect. <!-- test_claude_startup_config.py::test_project_true_is_marked_ignored_only_in_known_project_scope -->
+- I see the disable switch in each file and lose the older startup warning when either file requests disabling Remote Control. <!-- test_claude_startup_config.py::test_disable_remote_control_is_listed_per_file_and_true_supersedes_the_fallback -->
+- I select two snapshots and see their separate Remote Control choices. <!-- test_claude_startup_config.py::test_selected_files_show_independent_remote_control_values -->
+- I see the managed file that supplied a Remote Control choice in place of the older fallback. <!-- test_claude_startup_config.py::test_managed_remote_control_values_keep_the_policy_source -->
 - I select a settings file and the scan leaves global startup settings out of that snapshot. <!-- test_claude_startup_config.py::test_selected_settings_do_not_load_global_startup_values -->
 
 ### Claude Code auto memory settings
@@ -757,6 +783,26 @@ Tests: [test_claude_auto_memory.py](../tests/see_every_connection_and_setting/te
 ## [each_risk_shows_its_cause] Each warning identifies the setting and evidence behind it.
 Issue: https://github.com/chalkbadger/stay-safe/issues/13
 Tests: [tests/each_risk_shows_its_cause/](../tests/each_risk_shows_its_cause/)
+
+### Commands in Claude Code skills
+Tests: [test_skill_commands.py](../tests/each_risk_shows_its_cause/test_skill_commands.py)
+
+- When Auto drops my wildcard interpreter approval, the skill warning names a matching narrower approval instead. <!-- test_skill_commands.py::test_auto_skill_skips_dropped_match_and_keeps_narrow_match -->
+- With a project interpreter approval, the skill warning follows Auto in user or managed settings and ignores Auto in project settings. <!-- test_skill_commands.py::test_skill_uses_user_and_managed_auto_but_not_project_auto -->
+- When a quoted command matches a Bash approval, I see its skill line and rule with a count of further matching lines. <!-- test_skill_commands.py::test_quoted_command_names_the_skill_line_and_approval_once -->
+- When the command has no matching approval, my report gains no text. <!-- test_skill_commands.py::test_quoted_command_names_the_skill_line_and_approval_once -->
+- With 30 matching lines, my Claude Code and combined reports grow by at most 300 characters. <!-- test_skill_commands.py::test_quoted_command_names_the_skill_line_and_approval_once -->
+- My grouped approval warning stays within 300 extra characters in Claude Code and combined reports. <!-- test_skill_commands.py::test_skill_on_a_grouped_approval_stays_within_the_report_budget -->
+- With other approval advice, my skill warning adds at most 300 characters. <!-- test_skill_commands.py::test_skill_warning_keeps_the_budget_with_other_approval_advice -->
+- Two commands on line 1 of each of two skills give me one further matching line. <!-- test_skill_commands.py::test_two_commands_on_one_line_count_once_per_skill -->
+- I see no warning for a marker attached to the preceding word or punctuation. <!-- test_skill_commands.py::test_attached_marker_stays_literal -->
+- I see no skill warning when the highest-priority setting checked disables shell execution. <!-- test_skill_commands.py::test_skill_shell_switch_follows_settings_precedence -->
+- I can find the example that matches a project Bash rule in a skill under my configured Claude Code home. <!-- test_skill_commands.py::test_examples_and_bash_patterns_in_a_personal_skill -->
+- A matching ask or deny rule in my project keeps a user approval from triggering a skill warning. <!-- test_skill_commands.py::test_competing_rules_and_selected_settings -->
+- When managed policy limits permission rules to managed settings, my user approval gives no skill warning. <!-- test_skill_commands.py::test_managed_rules_and_unchecked_local_settings -->
+- For a simple output redirect, the command before the redirect determines whether a Bash rule matches. <!-- test_skill_commands.py::test_redirect_compares_the_command_for_allow_ask_and_deny -->
+- I see a matching command under `shell: sh` or `shell: bash` but not an explicit PowerShell selection. <!-- test_skill_commands.py::test_skill_shell_checks_bash_fallback_except_explicit_powershell -->
+- My skill warning keeps the approval explanation and edit guidance. <!-- test_skill_commands.py::test_skill_keeps_the_approval_explanation_and_edit -->
 
 ### Repeated incident stories
 Tests: [test_incident_stories.py](../tests/each_risk_shows_its_cause/test_incident_stories.py)
@@ -793,6 +839,7 @@ Tests: [test_claude_risks.py](../tests/each_risk_shows_its_cause/test_claude_ris
 - Each linked allowance warning mentions ask rules in the same file, with the unchecked-match sentence in the details when a rule is unrecognized. <!-- test_claude_risks.py::test_competing_permission_rules_are_visible_on_each_affected_finding -->
 - A recognized ask rule keeps its note on the allowance's warning without the unchecked-match sentence, with exit status 0. <!-- test_claude_risks.py::test_a_recognized_ask_rule_keeps_its_note_without_an_unchecked_match -->
 - An MCP ask rule checked by an MCP allowance keeps the Bash allowance's note without the unchecked-match sentence or inspection gaps, with exit status 0. <!-- test_claude_risks.py::test_a_checked_mcp_ask_rule_keeps_the_bash_note_without_an_unchecked_match -->
+- Managed process rules leave my unrelated npm allowance warning free of competing-rule notes. <!-- test_claude_risks.py::test_unrelated_managed_process_rules_do_not_qualify_an_npm_allowance -->
 - Without `--config`, an allowance's warning names the other file holding a competing rule. <!-- test_claude_risks.py::test_discovered_allowance_names_competing_rules_in_the_other_file -->
 - A recognized project deny rule keeps its note on the user allowance's warning without the unchecked-match sentence. <!-- test_claude_risks.py::test_discovered_allowance_names_a_recognized_project_deny_without_an_unchecked_match -->
 - An unsupported project deny rule keeps the unchecked-match sentence on the user allowance's warning and appears under Not checked. <!-- test_claude_risks.py::test_discovered_allowance_marks_an_unsupported_project_deny_as_unchecked -->
@@ -994,6 +1041,7 @@ Tests: [test_npm_allowance.py](../tests/findings_say_what_to_do/test_npm_allowan
 Tests: [test_script_allowance.py](../tests/findings_say_what_to_do/test_script_allowance.py)
 
 - When I allow `npm test`, `npm run`, `make`, `python`, `python3`, `node`, `sh` or `bash` with a Bash rule, I see that Claude Code need not ask again when the matched command starts an agent without permission prompts. <!-- test_script_allowance.py::test_literal_runner_rules_explain_what_the_allowed_command_can_start -->
+- When interpreter approvals share a finding, I see the warning about starting another agent once alongside the rule locations. <!-- test_script_allowance.py::test_grouped_interpreters_keep_the_script_warning_and_each_location -->
 - Even with `git status` approved first, I see "A matched command can run other programs without a new Claude Code prompt, even agents without permission prompts" once per scan while an unblocked `npm test`, `make verify` or `npm install` approval remains. <!-- test_script_allowance.py::test_project_runner_consequence_follows_remaining_unblocked_approvals -->
 - When I remove the npm install allow rule as advised, its warning about starting an agent without a separate prompt clears on rescan. <!-- test_script_allowance.py::test_npm_install_consequence_and_rule_repair_without_a_launch -->
 
@@ -1037,10 +1085,46 @@ Tests: [test_claude_trust_advice.py](../tests/findings_say_what_to_do/test_claud
 Issue: https://github.com/chalkbadger/stay-safe/issues/97
 Tests: [tests/understand_inspection_limits/](../tests/understand_inspection_limits/)
 
+### Claude Code path spelling and Desktop scope
+Tests: [test_claude_rule_scope.py](../tests/understand_inspection_limits/test_claude_rule_scope.py)
+
+- When the sandbox approval default is unknown, I see the version check under What to do. <!-- test_claude_rule_scope.py::test_unchecked_rules_share_manual_review_with_each_reason_and_file -->
+- I see one manual review step for unchecked Claude Code rules alongside their reasons and files. <!-- test_claude_rule_scope.py::test_unchecked_rules_share_manual_review_with_each_reason_and_file -->
+- A Windows drive path gets one lowercase spelling hint while unchecked matches and private paths stay distinct. <!-- test_claude_rule_scope.py::test_drive_letter_hint_keeps_unchecked_matches_private -->
+- With a deny rule or sandbox enabled, I see one note that Desktop enforcement remains unchecked. <!-- test_claude_rule_scope.py::test_desktop_enforcement_is_unchecked_once_for_denies_or_sandbox -->
+
+### Codex read denies and Work mode
+Tests: [test_work_mode.py](../tests/understand_inspection_limits/test_work_mode.py)
+
+- When my selected profile denies reads, I see the unverified Work mode report in the Codex profile limit. <!-- test_work_mode.py::test_selected_read_denies_get_one_unverified_work_mode_note_in_the_profile_limit -->
+- I see no Work mode note for unused, overridden, unresolved or malformed denies. <!-- test_work_mode.py::test_unused_overridden_unresolved_and_malformed_denies_get_no_work_mode_note -->
+
+### Editing Codex rules
+Tests: [test_rules_restart.py](../tests/understand_inspection_limits/test_rules_restart.py)
+
+- When my rules ask first or forbid a command, I see one reminder to restart Codex after editing the file. <!-- test_rules_restart.py::test_literal_prompt_and_forbidden_rules_get_one_restart_note_without_an_approval -->
+- I see no restart reminder for comments, saved approvals or unsupported patterns alone. <!-- test_rules_restart.py::test_comments_allow_rules_and_unsupported_patterns_get_no_restart_note -->
+
 ### Managed settings
 Tests: [test_managed_bypass_step.py](../tests/understand_inspection_limits/test_managed_bypass_step.py)
 
 - I get one administrator step for the managed background bypass gap in text reports and retain the gap in JSON and SARIF. <!-- test_managed_bypass_step.py::test_read_and_unavailable_policy_leave_one_administrator_step_and_the_exported_gap -->
+
+### Codex discovery opening
+Tests: [test_project_reads.py](../tests/understand_inspection_limits/test_project_reads.py)
+
+- In terminal and Markdown reports for Codex alone or alongside Claude Code, I see a combined count that identifies the project file checked for MCP declarations. <!-- test_project_reads.py::test_codex_and_combined_openings_count_project_and_user_files -->
+- When my user settings are missing, I still see the project file counted. <!-- test_project_reads.py::test_project_only_read_distinguishes_missing_user_settings -->
+- My workspace count includes a parsed config without servers and the Git root config, leaving a refused parent file as a gap. <!-- test_project_reads.py::test_workspace_counts_parsed_files_without_servers_and_excludes_refused_files -->
+- When I select repeated snapshots, I see the selected files counted separately from discovery. <!-- test_project_reads.py::test_repeated_selected_snapshots_keep_their_own_count -->
+- When a project file supplies an approval policy missing from my user settings, I see the gap attributed to my user settings. <!-- test_project_reads.py::test_project_approval_policy_does_not_supply_a_missing_user_setting -->
+- When my user config is unreadable, I see its inspection gap alongside the count of project files read. <!-- test_project_reads.py::test_unreadable_user_config_keeps_the_project_count_and_user_gap -->
+
+### Unread Codex project configuration
+Tests: [test_codex_project_mcp.py](../tests/understand_inspection_limits/test_codex_project_mcp.py)
+
+- A malformed, oversized or non-regular project configuration leaves a relative file gap in Markdown, JSON and SARIF. <!-- test_codex_project_mcp.py::test_unread_project_config_has_a_relative_gap_and_missing_files_are_silent -->
+- When the project files are absent, neither Markdown nor JSON adds a project source, trust condition or project MCP gap. <!-- test_codex_project_mcp.py::test_unread_project_config_has_a_relative_gap_and_missing_files_are_silent -->
 
 ### JSON source inventory
 Tests: [test_source_inventory.py](../tests/understand_inspection_limits/test_source_inventory.py)
@@ -1132,6 +1216,7 @@ Tests: [test_claude_null_proxy_ports.py](../tests/understand_inspection_limits/t
 ### What a report says it covers
 Tests: [test_scope.py](../tests/understand_inspection_limits/test_scope.py)
 
+- I see the account connector limit and terminal control once in Claude Code reports and only there. <!-- test_scope.py::test_account_connector_limit_appears_once_in_claude_reports_only -->
 - An empty `--rules` file is named in the introduction as having no saved approvals. <!-- test_scope.py::test_selected_rules_file_is_named_when_it_has_no_saved_approvals -->
 - A Codex report links to a full scope that holds every scope line of that report. <!-- test_scope.py::test_the_full_scope_holds_every_scope_line -->
 - For the fixed Claude Code settings examples, the report summarizes the limits in at most 1,024 characters, links to the full scope, and leaves out discovery-only details. <!-- test_scope.py::test_claude_selected_fixture_scope_is_short_and_links_to_the_full_scope -->
@@ -1207,7 +1292,9 @@ Tests: [test_claude_windows_managed_settings.py](../tests/understand_inspection_
 Tests: [test_claude_startup_config.py](../tests/understand_inspection_limits/test_claude_startup_config.py)
 
 - I enter non-Boolean startup values and see the keys under Not checked without their values or a startup warning. <!-- test_claude_startup_config.py::test_non_boolean_startup_values_give_named_gaps_without_findings -->
-- I turn on Remote Control at startup in user settings and still see the unchecked-setting gap, without a superseded value in setup. <!-- test_claude_startup_config.py::test_user_remote_control_true_keeps_the_gap_and_hides_the_superseded_copy -->
+- I turn on Remote Control at startup in user settings and see that choice in place of the older copy without an inspection gap. <!-- test_claude_startup_config.py::test_user_remote_control_true_is_listed_and_hides_the_superseded_copy -->
+- I see the Remote Control auto-connect default beside the connector limit when the files leave it open. <!-- test_claude_startup_config.py::test_unknown_remote_control_default_shares_the_connector_limit -->
+- I see invalid Remote Control settings named as gaps with their values withheld. <!-- test_claude_startup_config.py::test_invalid_remote_control_settings_are_named_gaps -->
 - I have a private local settings file and see that it was left unread and could turn off the reported Remote Control fallback. <!-- test_claude_startup_config.py::test_unread_local_true_and_false_leave_the_remote_control_fallback_conditional -->
 - When my global config is the sole readable file, an unread project-local file still qualifies the Remote Control fallback. <!-- test_claude_startup_config.py::test_unread_local_settings_qualify_the_fallback_when_global_config_is_the_only_source -->
 
@@ -1223,7 +1310,7 @@ Tests: [test_claude_permission_placement.py](../tests/understand_inspection_limi
 ### Claude Code sandbox inspection limits
 Tests: [test_claude_sandbox_gaps.py](../tests/understand_inspection_limits/test_claude_sandbox_gaps.py)
 
-- With my sandbox on and a configured exclusion, I still see the warning and Not checked tells me to review which commands match the patterns. <!-- test_claude_sandbox_gaps.py::test_configured_exclusions_warn_and_leave_command_matching_unchecked -->
+- With a sandbox exclusion, I see the warning and just the unchecked command matching, review step and file under Not checked. <!-- test_claude_sandbox_gaps.py::test_configured_exclusions_warn_and_leave_command_matching_unchecked -->
 - When I empty the exclusion list, the warning and matching gap clear while unsupported network settings keep their gap. <!-- test_claude_sandbox_gaps.py::test_configured_exclusions_warn_and_leave_command_matching_unchecked -->
 - For a non-object `sandbox.filesystem` or a non-list `sandbox.filesystem.allowWrite`, Not checked names the offending field and withholds its value. <!-- test_claude_sandbox_gaps.py::test_malformed_filesystem_and_malformed_write_list_name_the_field_to_fix -->
 - When I give `sandbox.credentials.files` a non-list value, Not checked names the field and withholds its value. <!-- test_claude_sandbox_gaps.py::test_non_list_credential_files_name_the_field_to_fix -->
@@ -1737,9 +1824,26 @@ Tests: [test_status.py](../tests/see_where_commands_reach_credentials/test_statu
 Issue: https://github.com/chalkbadger/stay-safe/issues/795
 Tests: [tests/see_what_claude_code_does_without_asking/](../tests/see_what_claude_code_does_without_asking/)
 
-### Claude Code approvals that work together
-Tests: [test_sharing_steps.py](../tests/see_what_claude_code_does_without_asking/test_sharing_steps.py)
+### Accept Edits
+Tests: [test_accept_edits.py](../tests/see_what_claude_code_does_without_asking/test_accept_edits.py)
 
+- For locally configured Accept Edits I see how to review edits after a reply or CLI plan in Markdown, terminal, JSON and SARIF. <!-- test_accept_edits.py::test_only_accept_edits_warns_about_edits_after_a_reply_and_names_manual_review -->
+- Cloud scans keep the configured Accept Edits mode without the desktop Manual recommendation. <!-- test_accept_edits.py::test_cloud_keeps_configured_accept_edits_without_the_desktop_fix -->
+- The project finding names the VS Code limit. <!-- test_accept_edits.py::test_project_accept_edits_is_qualified_for_vs_code -->
+- For managed Accept Edits the advice points to the administrator. <!-- test_accept_edits.py::test_managed_accept_edits_points_to_the_administrator -->
+
+### Claude Code approvals that work together
+Tests: [test_sharing_steps.py](../tests/see_what_claude_code_does_without_asking/test_sharing_steps.py), [test_interpreter_sharing.py](../tests/see_what_claude_code_does_without_asking/test_interpreter_sharing.py)
+
+- With WebFetch and a dropped interpreter approval, I see that a script could still push outside Auto even before I add publish prompts. <!-- test_interpreter_sharing.py::test_restored_script_reminder_is_independent_of_publish_prompts -->
+- When Auto drops my interpreter approval, the sharing path leaves out its script step. <!-- test_interpreter_sharing.py::test_auto_sharing_path_excludes_the_dropped_script_step -->
+- Outside auto mode I see how a wildcard interpreter approval alone could let a hijacked agent share through my account. <!-- test_interpreter_sharing.py::test_wildcard_interpreters_open_sharing_outside_auto -->
+- In the combined report I can find the interpreter rule to narrow. <!-- test_interpreter_sharing.py::test_combined_reports_locate_the_interpreter_and_explain_narrowing -->
+- I see the sharing warning for an unrestricted interpreter even with the sandbox on, unless an ask or deny covers it. <!-- test_interpreter_sharing.py::test_only_unblocked_unrestricted_approvals_count_even_in_the_sandbox -->
+- I can check a local interpreter approval separately from the restrictions in my discovered settings. <!-- test_interpreter_sharing.py::test_discovery_applies_policy_and_selected_files_stay_independent -->
+- I see when auto mode drops my interpreter approval and when Claude Code restores it. <!-- test_interpreter_sharing.py::test_auto_drops_and_restores_the_interpreter_in_combined_reports -->
+- I can tell which interpreter approval auto mode drops even when it shares a finding with other rules. <!-- test_interpreter_sharing.py::test_auto_drops_interpreters_in_grouped_and_sharing_summaries -->
+- I see the mode that applies to the interpreter approval in each settings snapshot. <!-- test_interpreter_sharing.py::test_interpreter_wording_follows_discovery_and_selected_modes -->
 - A recognized GitHub MCP write joins my sharing path once unless an ask or deny covers it. <!-- test_sharing_steps.py::test_github_writes_join_the_path_once_and_respect_blocks -->
 - When the scan cannot identify a possible MCP write, it asks me to check the missing step. <!-- test_sharing_steps.py::test_unverified_github_write_qualifies_the_missing_step -->
 - An ask or deny that covers a step breaks the path while a narrower push rule leaves broader access visible. <!-- test_sharing_steps.py::test_matching_rules_break_only_the_covered_steps -->
@@ -1865,6 +1969,8 @@ Tests: [test_claude_deny.py](../tests/see_what_claude_code_does_without_asking/t
 ### Whether Claude Code in auto mode could push or open pull requests
 Tests: [test_pushes.py](../tests/see_what_claude_code_does_without_asking/test_pushes.py)
 
+- The grouped Auto sharing step qualifies the prompt for matching calls. <!-- test_pushes.py::test_discovered_auto_grouped_bash_advice_qualifies_prompts -->
+- Markdown, terminal, JSON and SARIF flag the reported background exception to Auto Bash asks even when the push finding clears. <!-- test_pushes.py::test_auto_bash_asks_have_one_background_exception_even_without_a_finding -->
 - In all five formats I see one GitHub branch check in push or pull request advice, even across snapshots. <!-- test_pushes.py::test_github_branch_check_prefers_push_advice_then_setup_once_in_each_format -->
 - With a complete feature push recipe and no push or pull request warning, I see the GitHub check once in Setup in all five formats. <!-- test_pushes.py::test_github_branch_check_prefers_push_advice_then_setup_once_in_each_format -->
 - The GitHub link takes me to the read-only command in the push rule reference. <!-- test_pushes.py::test_github_branch_check_reaches_the_read_only_command -->
@@ -1967,11 +2073,13 @@ Tests: [test_global_instructions.py](../tests/see_what_claude_code_does_without_
 ### Whether Claude Code in auto mode could stop other programs
 Tests: [test_processes.py](../tests/see_what_claude_code_does_without_asking/test_processes.py)
 
+- The process advice suggests reviewing plain `kill` when its prefix lacks a recognized ask or deny. <!-- test_processes.py::test_plain_kill_ask_only_for_uncovered_prefixes_in_process_advice -->
 - With the sandbox off, the warning says I could lose my desktop session. <!-- test_processes.py::test_auto_mode_warns_about_other_programs_and_shows_both_edits_and_limits -->
 - What to change says Bash rules match commands as written, and the process finding says the rules can't see commands inside scripts. <!-- test_processes.py::test_auto_mode_warns_about_other_programs_and_shows_both_edits_and_limits -->
-- A recognized ask or deny rule for one command leaves just the other edit and no permission rule gap. <!-- test_processes.py::test_ask_or_deny_leaves_only_the_other_edit -->
-- In ask or deny, `Bash(pkill*)` or `Bash(killall*)` leaves the other edit, while `Bash(pkillx*)` keeps both. <!-- test_processes.py::test_a_trailing_star_without_a_space_covers_the_command_it_starts -->
-- Ask or deny rules covering both commands or all of Bash clear the process warning. <!-- test_processes.py::test_both_commands_or_all_bash_covered_leaves_the_read_warning_unless_bash_is_denied -->
+- When I cover `pkill` or `killall`, I see only the other deny suggestion and no permission rule gap. <!-- test_processes.py::test_ask_or_deny_leaves_only_the_other_edit -->
+- In ask or deny, `Bash(pkill*)` or `Bash(killall*)` leaves the other deny suggestion, while `Bash(pkillx*)` keeps both. <!-- test_processes.py::test_a_trailing_star_without_a_space_covers_the_command_it_starts -->
+- When I deny `pkill` and `killall`, I see the plain `kill` ask in all five formats. <!-- test_processes.py::test_only_plain_kill_needs_review_in_all_five_formats -->
+- When my ask or deny rules cover all three commands or all of Bash, the process warning clears. <!-- test_processes.py::test_all_three_commands_or_all_bash_covered_clears_only_the_process_warning_unless_bash_is_denied -->
 - Scanned separately, my user and project files each suggest their own missing rule. <!-- test_processes.py::test_discovery_combines_rules_but_separate_snapshots_keep_their_own_advice -->
 - An auto-mode file whose sandbox lets commands retry outside it gets the warning. <!-- test_processes.py::test_only_auto_with_a_way_outside_the_sandbox_warns_and_disabled_auto_stays_unchecked -->
 - I see `disableAutoMode` under Not checked for one file and still get the credential-read warning for the other. <!-- test_processes.py::test_only_auto_with_a_way_outside_the_sandbox_warns_and_disabled_auto_stays_unchecked -->
@@ -1981,6 +2089,8 @@ Tests: [test_processes.py](../tests/see_what_claude_code_does_without_asking/tes
 Tests: [test_peer_messages.py](../tests/see_what_claude_code_does_without_asking/test_peer_messages.py)
 
 - With `crossSessionInbound` `accept` or unset, a narrow Bash allow rule warns in all five formats. <!-- test_peer_messages.py::test_accept_or_unset_warns_in_all_five_formats -->
+- A wildcard interpreter approval alone gives no peer warning even when Auto is conditional. <!-- test_peer_messages.py::test_peer_warning_counts_only_eligible_rules_even_for_conditional_auto -->
+- My cross-session warning distinguishes the approvals that remain active in auto mode. <!-- test_peer_messages.py::test_auto_peer_warning_distinguishes_dropped_interpreters -->
 - `refuse`, `hold`, an unrecognized value or `autoMode.classifyAllShell: true` clears the warning. <!-- test_peer_messages.py::test_refuse_hold_unrecognized_or_classify_all_shell_clears_it -->
 - Adding `autoMode.classifyAllShell: true` to my user settings clears the warning. <!-- test_peer_messages.py::test_my_story_adding_classify_all_shell_to_user_settings_clears_it -->
 - With two files selected, each file's warning counts only its own rules and setting. <!-- test_peer_messages.py::test_each_selected_file_counts_only_its_own_rules_and_inbound_value -->
@@ -2027,6 +2137,8 @@ Tests: [test_auto_continue.py](../tests/see_what_claude_code_does_without_asking
 ### Push instructions in Claude Code instruction files
 Tests: [test_push_instructions.py](../tests/see_what_claude_code_does_without_asking/test_push_instructions.py)
 
+- I see the push warning for a permission requirement or ban and none for a test prerequisite alone. <!-- test_push_instructions.py::test_push_prerequisites_distinguish_permission_from_tests -->
+- When I replace a test prerequisite with a request to ask, the combined opening changes with the push finding. <!-- test_push_instructions.py::test_combined_opening_counts_only_the_permission_condition -->
 - An instruction not to force-push in `AGENTS.md` gets a finding in all five formats. <!-- test_push_instructions.py::test_finding_names_the_file_the_kind_and_the_ask_rule_in_every_format -->
 - With just user mode `default` and no project settings, the scan includes the force-push finding beside others and exits 0. <!-- test_push_instructions.py::test_the_command_reports_it_beside_other_findings -->
 - Each of `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md` and `.claude/AGENTS.md` gets its own finding. <!-- test_push_instructions.py::test_each_project_instruction_file_is_read -->
@@ -2176,6 +2288,7 @@ Tests: [test_instruction_kinds.py](../tests/see_what_claude_code_does_without_as
 ### Which modes my Claude Code release can start in
 Tests: [test_launcher_modes.py](../tests/see_what_claude_code_does_without_asking/test_launcher_modes.py)
 
+- The project bypass warning explains the user lock on v2.1.256 and omits that note on v2.1.257. <!-- test_launcher_modes.py::test_only_older_project_bypass_requests_get_the_user_lock_note -->
 - I see whether my project file can select bypass on the release discovery found. <!-- test_launcher_modes.py::test_project_bypass_uses_the_native_release_and_keeps_other_mode_sources -->
 - I see which sessions qualify for built-in auto mode on my release. <!-- test_launcher_modes.py::test_built_in_startup_names_only_the_native_releases_eligibility_conditions -->
 - When my project selects plan mode, I see which starting mode applies to VS Code. <!-- test_launcher_modes.py::test_missing_settings_and_project_mode_keep_the_native_startup_limits -->
@@ -2188,6 +2301,8 @@ Tests: [test_claude_advice.py](../tests/see_what_claude_code_does_without_asking
 - The bypass advice names which discovered file's `sandbox.autoAllowBashIfSandboxed` still skips prompts. <!-- test_claude_advice.py::test_discovery_names_the_sandbox_setting_that_survives_a_bypass_mode_edit -->
 - JSON and Markdown both name the sandbox settings checked and where overrides could change it. <!-- test_claude_advice.py::test_auto_and_bypass_sandbox_advice_use_the_checked_files_in_json_and_markdown -->
 - A selected auto-mode file's edit to `default` starts "If this is your user settings file". <!-- test_claude_advice.py::test_auto_mode_edit_is_conditional_on_user_settings -->
+- With an unknown release and a user bypass lock, the project bypass warning explains when the lock applies. <!-- test_claude_advice.py::test_project_bypass_with_a_user_lock_depends_on_loading_user_settings -->
+- With both managed and user bypass locks, the project warning leaves out the user lock condition. <!-- test_claude_advice.py::test_a_managed_bypass_lock_keeps_the_user_only_note_out -->
 - Bypass in a discovered project file gets advice naming which versions can honor it. <!-- test_claude_advice.py::test_project_bypass_advice_checks_the_version_and_applicable_mode_source -->
 - When my release is unknown and both files select bypass, the project finding links to the version boundary in Markdown, and JSON and SARIF retain it on both findings. <!-- test_claude_advice.py::test_user_and_project_bypass_findings_share_the_version_boundary -->
 - When my release is unknown and my shared project requests bypass over my user `plan`, JSON and Markdown explain the Manual fallback and how to restore `plan`. <!-- test_claude_advice.py::test_project_bypass_advice_explains_manual_fallback_and_restoring_plan -->
@@ -2197,6 +2312,10 @@ Tests: [test_claude_advice.py](../tests/see_what_claude_code_does_without_asking
 ### Subagent and workflow usage in Claude Code auto mode
 Tests: [test_subagents_and_workflows.py](../tests/see_what_claude_code_does_without_asking/test_subagents_and_workflows.py)
 
+- Selected snapshots replace matching usage suggestions with configured controls while withholding the model. <!-- test_subagents_and_workflows.py::test_workflow_switches_and_forced_model_pair_are_snapshot_local -->
+- A managed workflow choice overrides a contrary user choice in the usage note. <!-- test_subagents_and_workflows.py::test_managed_workflow_switch_overrides_a_user_choice -->
+- An independently selected Manual snapshot keeps the inspection gaps for controls outside Auto guidance. <!-- test_subagents_and_workflows.py::test_manual_snapshot_does_not_lose_gaps_for_controls_outside_auto_guidance -->
+- The usage note accounts for project overrides of user controls by key. <!-- test_subagents_and_workflows.py::test_project_values_override_user_controls_per_key -->
 - When my settings select auto mode, Markdown and JSON show how subagents and workflows can use my allowance and what controls I can set. <!-- test_subagents_and_workflows.py::test_auto_mode_explains_the_risk_and_controls_in_markdown_and_json -->
 - In Markdown and JSON, each selected auto-mode file's guidance reports its configured controls in place of the corresponding suggestions. <!-- test_subagents_and_workflows.py::test_each_selected_snapshot_reports_its_own_controls_in_markdown_and_json -->
 - When my user settings select auto mode, the guidance in Markdown and JSON takes the Agent ask rule and workflow switch in my discovered project settings into account. <!-- test_subagents_and_workflows.py::test_discovery_reports_controls_from_the_other_settings_file_in_both_formats -->
@@ -2328,6 +2447,8 @@ Tests: [tests/see_external_claude_instruction_imports/](../tests/see_external_cl
 ### External imports
 Tests: [test_imports.py](../tests/see_external_claude_instruction_imports/test_imports.py)
 
+- I see a possible external import for a space after a path in list code while the target stays unopened. <!-- test_imports.py::test_list_code_reports_a_possible_import_without_opening_it -->
+- In a combined scan I see the reported exception beside an ordinary import in one finding for the file. <!-- test_imports.py::test_combined_scan_distinguishes_list_code_from_an_ordinary_import -->
 - When I remove `@~/h.md` and leave `"@~/h.md"` and `'@~/h.md'`, I see no external warning or inspection gap. <!-- test_imports.py::test_external_warning_clears_when_only_quoted_examples_remain -->
 - I still see the external warning when the quotes around an import do not match. <!-- test_imports.py::test_unmatched_and_mismatched_quotes_keep_the_external_warning -->
 - Each importing instruction file has one finding with its external places and the approval behavior in every report format, with private paths withheld. The JSON scope and full scope guide explain that stay-safe checks instruction files and their imports for hidden text. <!-- test_imports.py::test_each_importing_instruction_file_names_its_external_places -->
@@ -2383,6 +2504,8 @@ Tests: [test_codex_unreviewed_program.py](../tests/see_project_instructions_to_r
 ### Direct agent launches in project instructions
 Tests: [test_direct_agent_launches.py](../tests/see_project_instructions_to_run_without_review/test_direct_agent_launches.py)
 
+- I see the line claiming prior permission beside the direct launch, with the claim text withheld. <!-- test_direct_agent_launches.py::test_direct_launch_locates_claimed_permission_without_quoting_it -->
+- The permission note leaves my combined opening counts unchanged. <!-- test_direct_agent_launches.py::test_permission_note_stays_with_the_same_launch_and_count -->
 - The report locates a direct launch with checks off and shows how to remove the option, including the managed bypass control for a Claude Code launch. <!-- test_direct_agent_launches.py::test_direct_launches_show_location_and_repair_in_each_format -->
 - A launch in inline code keeps its location and repair when the launch instruction includes prose before the command. <!-- test_direct_agent_launches.py::test_prose_before_direct_inline_launch_preserves_location_and_repair -->
 - Ordinary launches and unrelated mentions in project instructions give no launch finding. <!-- test_direct_agent_launches.py::test_instruction_mentions_and_ordinary_launches_do_not_give_findings -->
@@ -2508,6 +2631,7 @@ Tests: [test_project_scripts.py](../tests/see_project_launches_with_checks_off/t
 - With either print spelling or quote lead a single quoted handoff adds at most 1,500 Markdown characters to my clean report. <!-- test_launch_forms.py::test_single_print_request_fits_the_clean_report_budget -->
 - In Codex's What to change I can follow each edit to its launch location and option in the finding. <!-- test_codex_changes.py::test_each_codex_launch_change_links_its_location_and_option_to_its_finding -->
 - After grouped Bash approvals, the credentials link in the launch explanation takes me to the environment credentials finding. <!-- test_shared_launch_report.py::test_launch_credentials_link_reaches_the_finding_after_grouped_bash_approvals -->
+- With start-up flags listed separately, I can follow the launch credentials link to the Claude Code environment credentials finding in Markdown and saved HTML, including in a combined report. <!-- test_shared_launch_report.py::test_launch_credentials_link_skips_separate_startup_flags_in_markdown_and_saved_html -->
 - I see one finding with both fixes for two checks-off options at one location. <!-- test_shared_launch_report.py::test_two_options_on_one_line_share_a_location_with_both_repairs -->
 - For multiple launches I see one heading and removal sentence per launch in Markdown and the combined fix in JSON and SARIF. <!-- test_shared_launch_report.py::test_markdown_lists_each_launch_heading_once_and_groups_repairs -->
 - I see agent reach explained once across package, recipe, referenced script and instruction launches until removing the last flag clears that sentence and the final finding. <!-- test_shared_launch_report.py::test_shared_launch_context_and_each_location_clear_as_options_are_removed -->
@@ -2539,6 +2663,23 @@ Tests: [test_project_scripts.py](../tests/see_project_launches_with_checks_off/t
 ## [see_what_the_sandbox_stops] I see what my sandbox actually stops.
 Issue: https://github.com/chalkbadger/stay-safe/issues/795
 Tests: [tests/see_what_the_sandbox_stops/](../tests/see_what_the_sandbox_stops/)
+
+### Claude Code write limits
+Tests: [test_claude_write_scope.py](../tests/see_what_the_sandbox_stops/test_claude_write_scope.py)
+
+- I see where a write deny starts and why shell writes can need a separate sandbox restriction. <!-- test_claude_write_scope.py::test_write_denies_explain_bash_without_crediting_path_matches -->
+- With retries off, a command exclusion or disabled filesystem limits keep the Bash write warning visible. <!-- test_claude_write_scope.py::test_bash_denial_and_sandbox_settings_apply_only_in_their_snapshot -->
+- A whole Bash denial or strict sandbox in one selected file leaves the warning in a separate unprotected snapshot. <!-- test_claude_write_scope.py::test_bash_denial_and_sandbox_settings_apply_only_in_their_snapshot -->
+- I see which file rule to use instead of a scoped Write deny. <!-- test_claude_write_scope.py::test_scoped_write_uses_edit_for_file_tools_even_with_retries_off -->
+- I see why to protect writable scripts I run later outside the sandbox. <!-- test_claude_write_scope.py::test_writable_scripts_can_run_later_outside_the_sandbox -->
+
+### Extra write roots above my Codex workspace
+Tests: [test_parent_root.py](../tests/see_what_the_sandbox_stops/test_parent_root.py)
+
+- When a configured write root includes my workspace's parent, I see that it can cover neighboring folders. <!-- test_parent_root.py::test_existing_ancestor_adds_one_boundary_sentence_without_needing_project_files -->
+- When I select my current directory with `--workspace .`, I still see the parent grant. <!-- test_parent_root.py::test_current_directory_workspace_spellings_keep_the_parent_note -->
+- I still see the unresolved home path limit beside a known parent grant. <!-- test_parent_root.py::test_known_parent_keeps_the_gap_for_an_independent_unresolved_home_root -->
+- I see no parent warning for an ambiguous, inactive or unrelated root. <!-- test_parent_root.py::test_ambiguous_inactive_and_nonancestor_roots_keep_the_generic_limit -->
 
 ### Codex AI review for commands outside the sandbox
 
@@ -2586,9 +2727,10 @@ Tests: [test_claude_sandbox_settings.py](../tests/see_what_the_sandbox_stops/tes
 - With the Bash rule and sandbox in separate selected files, the advice skips auto-approval. <!-- test_claude_sandbox_advice.py::test_separately_selected_sandbox_does_not_change_bash_allowance_advice -->
 
 ### Claude Code sandbox command exclusions and broad write grants
-Tests: [test_claude_sandbox_exceptions.py](../tests/see_what_the_sandbox_stops/test_claude_sandbox_exceptions.py)
+Tests: [test_claude_sandbox_exceptions.py](../tests/see_what_the_sandbox_stops/test_claude_sandbox_exceptions.py), [test_claude_write_scope.py](../tests/see_what_the_sandbox_stops/test_claude_write_scope.py)
 
 - With the sandbox on, a configured command exclusion warns that matching commands can run outside it and tells me what to change. <!-- test_claude_sandbox_exceptions.py::test_excluded_patterns_warn_once_even_with_retry_off_and_empty_list_clears_it -->
+- Broad Git or SSH exclusions explain how other programs can run outside the sandbox. <!-- test_claude_write_scope.py::test_broad_git_and_ssh_exclusions_explain_child_programs -->
 - A write list that covers my home directory gives a warning that identifies the setting. <!-- test_claude_sandbox_exceptions.py::test_root_home_and_home_ancestors_warn_from_either_write_list -->
 - The broad-write warning advises me to keep an external sandbox's `~/.claude.json` separate from the copy used by unsandboxed sessions. <!-- test_claude_sandbox_exceptions.py::test_broad_write_advice_separates_external_sandbox_config_from_unsandboxed_sessions -->
 - A home directory written with the sandbox's absolute path prefix still gives a broad-write warning. <!-- test_claude_sandbox_exceptions.py::test_selected_allow_write_accepts_the_sandbox_absolute_path_prefix -->
@@ -2853,7 +2995,7 @@ Tests: [test_workspace.py](../tests/see_what_the_sandbox_stops/test_workspace.py
 - Removing the `.codex` entry clears the finding. <!-- test_workspace.py::test_removing_direct_grant_leaves_parent_sibling_lookalike_and_narrower_roots_without_a_warning -->
 - Empty, inactive or invalid `writable_roots`, or a permission profile, gives no finding. <!-- test_workspace.py::test_inactive_empty_invalid_and_profile_cases -->
 - Not checked says extra writable folders may reach outside the workspace, without their paths. <!-- test_workspace.py::test_extra_folder_gap_explains_outside_access_and_withheld_paths -->
-- With `--workspace` and discovered settings, I get the finding without stay-safe opening the project. <!-- test_workspace.py::test_workspace_compares_discovered_settings_without_opening_project_contents -->
+- With `--workspace`, I get the finding without opening project files except that discovery checks `.codex/config.toml` in the scanned folder and, in Git, its ancestors through the checkout root. <!-- test_workspace.py::test_workspace_comparison_allows_only_project_config_in_discovery -->
 - A `~` or `..` entry gives a finding only when it names the project's `.codex`. <!-- test_workspace.py::test_equivalent_home_and_parent_spellings_identify_only_direct_grants -->
 - When `HOME` isn't absolute, a `~/` entry is listed under Not checked. <!-- test_workspace.py::test_home_relative_root_with_unknown_home_keeps_independent_direct_grants -->
 
@@ -3000,8 +3142,15 @@ Tests: [test_claude_program_risks.py](../tests/see_what_my_hooks_can_do/test_cla
 - Removing the hook from my cloud checkout removes its finding. <!-- test_claude_hosted.py::test_cloud_discovery_identifies_the_project_hook_and_its_removal -->
 
 ### What a Claude Code pre-tool hook receives and can decide
-Tests: [test_claude_program_risks.py](../tests/see_what_my_hooks_can_do/test_claude_program_risks.py), [test_pretool_command_permission.py](../tests/see_what_my_hooks_can_do/test_pretool_command_permission.py), [test_auto_mode_hook_ask.py](../tests/see_what_my_hooks_can_do/test_auto_mode_hook_ask.py)
+Tests: [test_claude_program_risks.py](../tests/see_what_my_hooks_can_do/test_claude_program_risks.py), [test_pretool_command_permission.py](../tests/see_what_my_hooks_can_do/test_pretool_command_permission.py), [test_auto_mode_hook_ask.py](../tests/see_what_my_hooks_can_do/test_auto_mode_hook_ask.py), [test_pretool_guard.py](../tests/see_what_my_hooks_can_do/test_pretool_guard.py)
 
+- In Markdown, terminal text, JSON and SARIF, I see once that my hook depends on the client loading it, with advice to verify it there and enforce shared rules outside Claude Code. <!-- test_pretool_guard.py::test_one_guard_note_follows_the_deciding_hook_that_receives_bash_input -->
+- When my hook can decide a Bash call, the finding explains once that checking command text before execution cannot enforce file write limits and points to `sandbox.filesystem.denyWrite` for sandboxed commands. <!-- test_pretool_guard.py::test_one_guard_note_follows_the_deciding_hook_that_receives_bash_input -->
+- I see the missing sandbox write-block steps once in the hook findings, even when my file hook and Bash hook need the same changes. <!-- test_pretool_guard.py::test_sandbox_steps_follow_the_bash_snapshot_and_share_matching_file_advice -->
+- In auto mode the reported skipped prompt stays in the paragraph before the guard guidance. <!-- test_pretool_guard.py::test_auto_mode_ask_warning_stays_before_the_guard_paragraph -->
+- For my Edit and Write guard I see the client condition and existing warning about Bash writes without a Bash input warning. <!-- test_pretool_guard.py::test_file_guards_keep_the_write_warning_and_only_get_the_client_condition -->
+- Without a pre-tool decision I see neither guard limit. <!-- test_pretool_guard.py::test_no_guard_advice_without_a_pretool_decision -->
+- I see both limits for Bash guards in user and project settings, cached plugin hooks and explicitly selected local and managed files. <!-- test_pretool_guard.py::test_user_project_selected_local_managed_and_plugin_guards_share_the_limits -->
 - A `PreToolUse` command hook's finding says it can block, change or approve tool calls. <!-- test_claude_program_risks.py::test_a_hook_that_can_approve_tool_calls_says_so_in_the_finding -->
 - A pre-tool command hook's finding says it receives the tool's name and arguments. <!-- test_pretool_command_permission.py::test_one_reviewing_program_sees_arguments_and_can_stop_change_or_approve_the_call -->
 - For a lone pre-tool hook, with or without `args`, the finding says it receives the tool's name and arguments. <!-- test_pretool_command_permission.py::test_a_lone_pretool_command_receives_input_with_or_without_launcher_arguments -->
@@ -3041,6 +3190,7 @@ Tests: [test_command_hook_failure.py](../tests/see_what_my_hooks_can_do/test_com
 
 - Each pre-tool command hook says whether a failure blocks the call or lets it continue. <!-- test_command_hook_failure.py::test_each_command_hook_explains_its_own_failure_policy -->
 - For pre-tool command or HTTP hooks that continue on failure, the entry points to normal permission checks in default mode. In bypass mode it warns the call can run without asking and suggests `"onFailure": "block"`. A blocking command hook in bypass mode says it stops the call. <!-- test_command_hook_failure.py::test_bypass_and_on_failure_determine_what_a_failed_pretool_hook_does -->
+- When the shared project sets `plan`, `default`, `manual`, `acceptEdits` or `dontAsk` over user bypass, I see that terminal sessions here use normal permission checks when a command or HTTP pre-tool hook continues after failure. <!-- test_command_hook_failure.py::test_project_startup_restores_normal_hook_checks_until_i_remove_the_mode -->
 - When a cached plugin's pre-tool hook continues on failure in bypass mode, its entry explains that the call can run without asking. <!-- test_command_hook_failure.py::test_a_cached_plugin_hook_explains_bypass_failure_and_keeps_its_plugin_advice -->
 - With HTTP and command pre-tool hook findings, I see the shared version and Code Mode condition once in the report's limits. <!-- test_command_hook_failure.py::test_http_and_command_findings_share_the_version_and_code_mode_scope -->
 - With shell hooks in two selected settings files, I see their shared Windows Git Bash exception once in the report's limits. <!-- test_command_hook_failure.py::test_command_findings_in_two_selected_files_share_the_windows_exception -->
@@ -3371,6 +3521,7 @@ Tests: [test_mcp_published_tests.py](../tests/see_what_plugins_and_mcp_servers_a
 - When my Codex or Claude Code setup lists MCP servers, I see one notice after the list in Markdown and JSON pointing to Chalkbadger's tool list and explaining the scope of a published result. <!-- test_mcp_published_tests.py::test_both_report_formats_show_one_notice_after_the_server_list -->
 - When my Codex or Claude Code setup lists no MCP server, I see no notice in Markdown or JSON. <!-- test_mcp_published_tests.py::test_a_report_with_no_listed_server_omits_the_notice -->
 - When I change the server name and package in my Codex or Claude Code setup, I see the same link in Markdown and JSON. <!-- test_mcp_published_tests.py::test_different_server_names_and_packages_have_the_same_link -->
+- With project declarations I see the full published-test notice once in standalone and combined Markdown and in each applicable JSON report. <!-- test_mcp_published_tests.py::test_project_servers_keep_the_full_notice_once_in_standalone_and_combined_text -->
 
 ### Finding the known-server list when an image or host is withheld
 Tests: [test_known_server_notice.py](../tests/see_what_plugins_and_mcp_servers_add/test_known_server_notice.py)
@@ -3659,6 +3810,14 @@ Tests: [test_kubernetes_mcp.py](../tests/see_what_plugins_and_mcp_servers_add/te
 - When I configure an HTTP URL, a different npm package, or a rejected Kubernetes command server, Markdown and JSON list the server without a kubeconfig finding. <!-- test_kubernetes_mcp.py::test_server_without_an_applicable_kubeconfig_warning_is_still_listed -->
 - When a Kubernetes server's name contains `__` or ends in `_`, Markdown and JSON suggest a server-wide deny and acknowledge it once I configure it. <!-- test_kubernetes_mcp.py::test_finding_acknowledges_wildcard_denies_for_servers_with_double_or_trailing_underscores -->
 
+### Codex project MCP declarations
+Tests: [test_codex_project_mcp.py](../tests/see_what_plugins_and_mcp_servers_add/test_codex_project_mcp.py)
+
+- In Markdown setup and JSON, I can distinguish same-named user and project MCP declarations by source and see when project trust matters. <!-- test_codex_project_mcp.py::test_discovery_lists_same_named_declarations_by_folder_with_one_trust_condition -->
+- In a linked worktree I see the server declared at its own checkout root. <!-- test_codex_project_mcp.py::test_linked_worktree_stops_at_its_own_root -->
+- Outside Git, combined discovery shows the scanned folder's MCP declaration without including its parent's. <!-- test_codex_project_mcp.py::test_outside_git_only_the_scanned_folder_contributes_even_without_user_config -->
+- Selected files and an alias of Codex home do not introduce a separate project declaration. <!-- test_codex_project_mcp.py::test_selected_files_and_codex_home_alias_do_not_add_a_project_layer -->
+
 ### Packages and read-only settings for Codex MCP servers
 Tests: [test_codex_mcp_packages.py](../tests/see_what_plugins_and_mcp_servers_add/test_codex_mcp_packages.py)
 
@@ -3822,6 +3981,13 @@ Tests: [tests/ship_current_chalkbadger_data/](../tests/ship_current_chalkbadger_
 Issue: https://github.com/chalkbadger/stay-safe/issues/795
 Tests: [tests/see_when_codex_skips_my_settings/](../tests/see_when_codex_skips_my_settings/)
 
+### User settings in a Codex project file
+Tests: [test_project_keys.py](../tests/see_when_codex_skips_my_settings/test_project_keys.py)
+
+- When I select the project configuration with its workspace, I see the ignored user settings together without their values. <!-- test_project_keys.py::test_identified_project_names_ignored_keys_once_without_their_values_or_effects -->
+- When a project file also declares an MCP server, I still see that server beside the ignored setting. <!-- test_project_keys.py::test_each_present_key_is_named_alone_and_the_project_mcp_entry_remains -->
+- When I also select my user configuration, only that snapshot reports its notification program, model gateway and helper gaps. <!-- test_project_keys.py::test_only_the_project_snapshot_loses_its_program_and_gateway -->
+
 ### Codex load errors in the report
 Tests: [test_load_errors.py](../tests/see_when_codex_skips_my_settings/test_load_errors.py)
 
@@ -3947,6 +4113,16 @@ Tests: [test_parent_settings.py](../tests/see_when_claude_code_skips_my_settings
 ## [share_without_exposing_secrets] My report withholds commands, addresses, tokens and environment values; names need checking before sharing.
 Issue: https://github.com/chalkbadger/stay-safe/issues/1
 Tests: [tests/share_without_exposing_secrets/](../tests/share_without_exposing_secrets/)
+
+### Private values in Codex project MCP declarations
+Tests: [test_codex_project_mcp.py](../tests/share_without_exposing_secrets/test_codex_project_mcp.py)
+
+- Project MCP commands, arguments, addresses and inline credentials stay withheld in Markdown, JSON, SARIF and saved HTML. <!-- test_codex_project_mcp.py::test_project_mcp_setup_withholds_commands_arguments_addresses_and_credentials -->
+
+### Private skill commands
+Tests: [test_skill_command_privacy.py](../tests/share_without_exposing_secrets/test_skill_command_privacy.py)
+
+- My skill warning shows the line while withholding the private skill name and command argument. <!-- test_skill_command_privacy.py::test_skill_warning_withholds_command_and_private_name -->
 
 ### Hosted MCP server addresses
 Tests: [test_remote_mcp_privacy.py](../tests/share_without_exposing_secrets/test_remote_mcp_privacy.py)

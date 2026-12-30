@@ -16,7 +16,7 @@ from .instructions import (
 )
 from .model_shell import MODEL_CREDENTIALS
 from .project_launches import (
-    AUTO_SCRIPT_SCOPE, GEMINI_SETTINGS, LAUNCH_ACCESS, SCRIPT_ALLOWANCE, ScriptReferences,
+    AUTO_SCRIPT_SCOPE, GEMINI_SETTINGS, LAUNCH_ACCESS, RESTORED_SCRIPT_ALLOWANCE, SCRIPT_ALLOWANCE, ScriptReferences,
     describe_gemini_signature, describe_launch, hook_launches, launch_entries,
 )
 from .launcher_guard import LOCAL_SETUP
@@ -24,7 +24,7 @@ from .provenance import (
     fingerprints, GAP, identify, INSTALLED, Inventory, MCP_READ_ONLY_CATALOG, read_catalog, REPOSITORY, ROOT, source_link,
 )
 from .rules import (
-    ALLOWED_DOMAINS, BRANCH_INCIDENT, BROAD_WRITES, cite, CLAUDE_RELEASE_ADVISORY, CLAUDE_STARTUP, CREDENTIALS, DELETES, evaluate,
+    ACCEPT_EDITS, ALLOWED_DOMAINS, BRANCH_INCIDENT, BROAD_WRITES, cite, CLAUDE_RELEASE_ADVISORY, CLAUDE_STARTUP, CREDENTIALS, DELETES, evaluate,
     EXCLUDED_COMMANDS, EXTERNAL_IMPORT, FALLBACK, FORKED_SKILL_HOOKS, GLOBAL_INSTRUCTIONS, GOAL_INCIDENT, HIDDEN_INSTRUCTION,
     CONFIRMATION_INSTRUCTION_RULES, HOSTS, INSTRUCTED_DATABASE, INSTRUCTED_DELETES, INSTRUCTED_EDITS, INSTRUCTED_ENV_READS,
     INSTRUCTED_NETWORK, INSTRUCTED_PUSHES, KUBERNETES_MCP, MANAGED_SETTINGS_MODE, MCP_PACKAGE_ADVISORY, MCP_READ_ONLY_WARNING,
@@ -51,14 +51,14 @@ from .claude_report_hooks import (
     effect_entries, from_branch, goal_loop_hooks, hook_coverage, hook_conditions, hook_finding_text,
     HOOK_FAILURE_RELEASE, keeps_working, LOCAL_FAILURE_CONTEXT, recommends_failure_block, SELECTED_WORM_GAP,
     SELECTED_WORM_STEP,
-    warn_about_hook_ask, worm_headline, worm_run,
+    explain_guard_limits, pretool_guards, warn_about_hook_ask, worm_headline, worm_run,
 )
 from .claude_report_opening import (
-    approval_summary, change_location, changes_markdown, finding_target, group_approvals, GROUP_LABELS, grouped_changes,
+    approval_summary, change_location, changes_markdown, finding_target, group_claude_findings, GROUP_LABELS, grouped_changes,
     individual_change, NOTE, paste_lines, SettingsProposal, SharedConditions,
 )
 from .claude_report_permissions import (
-    FeaturePushes, auto_mode_risks, bash_allowance_reminder, confirmation_mode, database_instruction_risks, env_instruction_risks,
+    FeaturePushes, auto_mode_risks, bash_ask_notes, bash_allowance_reminder, confirmation_mode, database_instruction_risks, env_instruction_risks,
     env_messages, ENV_OBSERVED, fallback_risks, flag_bypass_setting, instruction_risks, layered_instruction_risks,
     UNREAD_LAUNCHES,
     edit_subject, LAYERED_KINDS, mode_omission, NO_ENV_OBSERVED, NO_PUSH_INSTRUCTION, peer_setup, project_reliance,
@@ -66,7 +66,7 @@ from .claude_report_permissions import (
 )
 from .claude_report_sandbox import (
     allowed_domain_risks, configured_sandbox_exceptions, instruction_sandbox, known_sandbox_snapshots,
-    project_place, sandbox_off_sources, sandbox_project_env, sandbox_read_blocks, sandbox_setting,
+    project_place, protection_notes, sandbox_off_sources, sandbox_project_env, sandbox_read_blocks, sandbox_setting,
     socket_risks, unread_settings, whole_bash_deny,
 )
 from .claude_report_configuration import (
@@ -75,12 +75,15 @@ from .claude_report_configuration import (
     MANAGED_HELPER_LIMIT, managed_policy_markdown, managed_policy_report, managed_settings_readers, MANAGED_POLICY_SCOPE,
     MCP_HIGHER_PARENTS_UNCHECKED, MCP_PARENT_GAP, MCP_PARENT_UNCHECKED, MCP_PARENTS_UNKNOWN,
     memory_destination, named_gap, NO_SETTINGS_READ, NOT_CHECKED, parent_note, PEER_DELIVERY,
-    PEER_HOLD_ADVICE, PROJECT_BYPASS, PROJECT_BYPASS_VERSION, project_memory_finding, PROJECT_SETTINGS_NOTE, resolved_memory_path, sandbox_mcp_scope,
-    SCOPE, setup_line, startup_connection, UNLOADED_SETTINGS_NOTE, windows_managed_policy_risks,
+    PEER_HOLD_ADVICE, PROJECT_AUTO_EDIT, PROJECT_BYPASS, PROJECT_BYPASS_VERSION, project_memory_finding, PROJECT_SETTINGS_NOTE, resolved_memory_path, sandbox_mcp_scope,
+    account_scope, CONNECTORS, CONNECTORS_AND_REMOTE, remote_control_choice, SCOPE, setup_line, startup_connection, UNLOADED_SETTINGS_NOTE, windows_managed_policy_risks,
     WINDOWS_MANAGED_POLICY_SCOPE, WINDOWS_MANAGED_RULES,
 )
 
 
+TERMINAL_MODES = {"plan": "Plan", "default": "Default", "manual": "Manual",
+                  "acceptEdits": "Accept Edits", "dontAsk": "Don't Ask"}
+BYPASS_ELSEWHERE = "User bypass can apply in VS Code or other projects."
 AUTO_MCP_ADVICE = ("In auto mode, the classifier can approve MCP write tools without asking. "
                    "Add `mcp__<server>__<tool>` to `permissions.ask` for a tool that changes shared records, "
                    "using its full name from Claude Code.")
@@ -255,7 +258,7 @@ def local_copy_opening(gaps, command):
 
 def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=None, cloud=False,
             plugin_home=None, mcp_files=(), hosted=False, instructions=(), account_file=None,
-            has_local=False, memory_project=None, unloaded_settings=(), skill_entries=(), project_entries=(),
+            has_local=False, memory_project=None, unloaded_settings=(), skill_entries=(), skill_commands=(), project_entries=(),
             check_launcher=False, advisories=None, launch_references=None, sources=None, private_starts=None):
     inputs = sources or Inventory()
     entries, gaps, sources_read = [*project_entries, *skill_entries], list(gaps), []
@@ -271,7 +274,6 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     mcp_denies = set()
     blocked_commands = set()
     marketplaces = {}
-    remote_control_overrides = set()
     mode_omissions = {}
     monitor_permissions = {}
     project_guard_sources = []
@@ -283,12 +285,10 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     for index, path in enumerate(paths, 1):
         source = f"settings-{index}"
         file_scope = scopes[index - 1]
-        overrides = (remote_control_overrides
-                     if account_file is not None and file_scope in ("user", "project") else None)
         outcome = inputs.add((discovered_files or {}).get(source) or source)
         found, missing = read_file(path, source, discovered=discovered,
                                    scope=file_scope, competing_rules=competing_rules, cloud=cloud,
-                                   marketplaces=marketplaces, remote_control_overrides=overrides,
+                                   marketplaces=marketplaces,
                                    mode_omissions=mode_omissions, mcp_denies=mcp_denies,
                                    project_guard_sources=project_guard_sources, monitor_permissions=monitor_permissions,
                                    cloud_push_notes=cloud_push_notes, memory_sources=memory_sources,
@@ -365,8 +365,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     if account_file is not None:
         account_entries, missing, account_read, computer_use = read_global_config(
             *account_file, coverage=coverage,
-            plugin_servers=[entry for entry in entries if "from_plugin" in entry["facts"]],
-            remote_control_overridden=bool(remote_control_overrides))
+            plugin_servers=[entry for entry in entries if "from_plugin" in entry["facts"]])
         if account_read:
             inputs.add(account_file[1])
         elif missing:
@@ -381,10 +380,13 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     release = claude_launcher.release_key(version) if version else None
     if discovered:
         claude.file_grants(permission_readers.values(), release)
+    usage_sources = {entry["source"] for entry in entries
+                     if entry["name"] == "permissions.defaultMode" and entry["observations"] == ["auto"]}
     push_denies = {source: reader.push_denies for source, reader in permission_readers.items()}
     for source, reader in permission_readers.items():
         if not discovered:
             claude.file_grants([reader])
+        reader.finish_usage_coverage(bool(usage_sources) if discovered else source in usage_sources)
         reader.finish_permission_rules(mcp_names)
         reader.record_competing_rules(competing_rules)
         settings_results[source] = reader.entries, sorted(reader.gaps, key=claude.gap_order)
@@ -410,16 +412,20 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                                       "at_start": at_start, "read": kinds is not None}})
         if kinds is None:
             continue
-        if record.external_imports:
-            places = series(sorted(record.external_imports), " and ")
+        if record.external_imports or record.possible_imports:
+            places = series(sorted(record.external_imports), " and ") if record.external_imports else ""
+            possible = series(sorted(record.possible_imports), " and ") if record.possible_imports else ""
+            observations = ["imports from " + places.replace("`", "") + " outside the scanned folder"] if places else []
+            if possible:
+                observations.append("possible import from " + possible.replace("`", ""))
             entries.append({"id": f"{source}:imports", "source": source, "name": "imports", "kind": "instruction file",
-                            "observations": ["imports from " + places.replace("`", "") + " outside the scanned folder"],
-                            "facts": {EXTERNAL_IMPORT.id: True, "places": places}})
+                            "observations": observations,
+                            "facts": {EXTERNAL_IMPORT.id: True, "places": places, "possible": possible}})
         for index, label in enumerate(record.hidden, 1):
             entries.append({"id": f"{source}:hidden-{index}", "source": source, "name": "hidden text",
                             "kind": "instruction file", "observations": [label.replace("`", "") + " contains hidden text"],
                             "facts": {HIDDEN_INSTRUCTION.id: True, "label": label}})
-        entries.extend(launch_entries(source, name, record.launches, instruction=True))
+        entries.extend(launch_entries(source, name, record.launches, instruction=True, approval=record.approval))
         for reference, trigger, root, prefix in record.launch_references:
             references.add(reference, trigger, root, prefix, scoped=True)
         for line in record.unreviewed_programs:
@@ -461,6 +467,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     documents, resolution = [], None
     managed_bypass_path = None
     managed_approval_path = None
+    managed_process_commands = set()
     opened = {}
     windows_paths = claude.windows_managed_paths() if discovered and not cloud else None
     windows_policy = windows_paths is not None
@@ -477,6 +484,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             resolution, permission_readers, source_scopes, hosted or cloud)
         for path, reader in reversed(managed_readers.items()):
             permission_readers[reader.source] = reader
+            managed_process_commands.update(reader.covered_commands)
             entries.extend(reader.entries)
             gaps.extend(sorted(reader.gaps))
             sources_read.append(reader.source)
@@ -529,6 +537,11 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     for folder, source, plugin in plugin_skill_roots:
         claude_skills.launch_skills(folder, ("skills",), f"{source}/", plugin, references, entries, gaps,
                                   condition=f"Requires {plugin} to be enabled", project=project, sources=inputs)
+    if discovered:
+        remote_known = remote_control_choice(entries, source_scopes)
+    else:
+        choices = {entry["source"] for entry in entries if entry["facts"].get("remote_choice")}
+        remote_known = bool(paths) and len(choices) == len(paths)
     references.scan(entries, gaps)
     claude.check_hook_scripts(entries)
     memory_environment = discovered and claude.MEMORY_DISABLE_ENV in os.environ
@@ -564,6 +577,11 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     sandbox_edit_source = sandbox_on_source = None
     if discovered_files:
         enabled, source = sandbox_setting("enabled", discovered_files, by_id, gaps)
+        if (discovered and enabled in ("true", "false") and source_scopes.get(source) == "project"
+                and source not in settings_that_may_not_load and not (resolution and resolution.uncertain)
+                and any(source_scopes.get(other) == "user" and sandbox_setting("enabled", (other,), by_id, gaps)[0]
+                        == ("false" if enabled == "true" else "true") for other in discovered_files)):
+            by_id[f"{source}:sandbox.enabled"]["state_note"] = "This file supplies `sandbox.enabled` among files checked."
         if discovered and enabled == "false":
             sandbox_edit_source = source
         if discovered and enabled == "true":
@@ -583,13 +601,33 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     elif launcher_scope:
         inputs.skipped("Claude Code launcher version", "Could not identify a native launcher version.")
     managed_read = any(document.data is not None for document in documents)
+    managed_mode = any(isinstance(permissions := (document.data or {}).get("permissions"), dict)
+                       and "defaultMode" in permissions for document in documents)
+    user_mode = next((entry for entry in entries if entry["name"] == "permissions.defaultMode"
+                      and source_scopes.get(entry["source"]) == "user"), None)
+    project_mode = next((entry for entry in entries if entry["name"] == "permissions.defaultMode"
+                         and source_scopes.get(entry["source"]) == "project"), None)
+    scoped_bypass = {}
+    if (discovered and not cloud and not managed_mode and user_mode and project_mode
+            and project_mode["source"] not in settings_that_may_not_load):
+        mode = project_mode["observations"][0]
+        if mode in TERMINAL_MODES and user_mode["observations"] == ["bypassPermissions"]:
+            scoped_bypass[user_mode["source"]] = TERMINAL_MODES[mode]
+        if scoped_bypass or (mode == "plan" and user_mode["observations"] in (["default"], ["manual"])):
+            project_mode["state_note"] = f"Among files checked, this project supplies `{mode}` for terminal startup."
     sandbox_unset = any(gap.endswith(": " + AUTO_APPROVAL_UNSET) for gap in gaps)
     sandbox_default_noted = version is not None and sandbox_unset
     for index, item in enumerate(gaps):
         source, _, message = item.partition(": ")
         if message == AUTO_MODE_GAP:
             sources = (discovered_files if discovered else None) or (source,)
-            gaps[index] += subagent_workflow_advice(sources, by_id, usage_asks)
+            project_edit = (discovered and source_scopes.get(source) == "project" and not managed_mode
+                            and user_mode and user_mode["observations"] in (["plan"], ["default"], ["manual"]))
+            if project_edit:
+                gaps[index] += " " + PROJECT_AUTO_EDIT
+            gaps[index] += subagent_workflow_advice(sources, permission_readers, usage_asks)
+            if project_edit and (not sandbox_on_source or auto != "true"):
+                continue
             gaps[index] += sandbox_mode_change(source, by_id, gaps, discovered_files, project_unread,
                                                sandbox_default_noted=sandbox_default_noted, managed_read=managed_read,
                                                managed_approval_path=managed_approval_path)
@@ -598,11 +636,28 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     feature_pushes = FeaturePushes(push_denies, resolution and resolution.lock_source(claude.MANAGED_PERMISSION_RULES))
     mode_risks, discovered_auto, auto_sources, auto_surface, startup = auto_mode_risks(
         by_id, gaps, discovered_files, sources_read, source_scopes, project_unread, competing_rules,
-        mode_omissions, user_settings_location, release, feature_pushes)
+        mode_omissions, user_settings_location, release, feature_pushes, managed_process_commands)
+    if scoped_bypass:
+        for risk in mode_risks:
+            if risk["entry"] == user_mode["id"] and risk["rule"] in (READS, GLOBAL_INSTRUCTIONS.id):
+                risk["_mode"] = "bypassPermissions"
+                risk["_export_notes"] = (BYPASS_ELSEWHERE, *risk["_export_notes"][1:])
     risks += mode_risks
+    for entry in entries:
+        if cloud or hosted or entry["name"] != "permissions.defaultMode" or entry["observations"] != ["acceptEdits"]:
+            continue
+        mode_scope = source_scopes.get(entry["source"])
+        explanation = ACCEPT_EDITS.explanation
+        if mode_scope in ("project", None):
+            explanation += " VS Code ignores project and local mode settings."
+        advice = ACCEPT_EDITS.advice
+        if mode_scope == "managed":
+            advice = "Ask your administrator to change the managed mode. " + advice
+        risks.append({"rule": ACCEPT_EDITS.id, "entry": entry["id"], "incidents": list(ACCEPT_EDITS.incidents),
+                      "title": "Claude can edit many files.", "explanation": explanation, "advice": advice})
     if recognized_files:
         mode_note = confirmation_mode(by_id, source_scopes, gaps, discovered_auto, auto_surface, release)
-        risks += instruction_risks(recognized_files, by_id, competing_rules, mode_note)
+        risks += instruction_risks(recognized_files, by_id, competing_rules, mode_note, bool(auto_sources))
     risks += socket_risks(by_id, gaps, discovered_files, sources_read, source_scopes)
     risks += allowed_domain_risks(by_id, gaps, discovered_files, sources_read)
     risks += configured_sandbox_exceptions(discovered_files, sources_read, by_id, gaps, project_unread)
@@ -620,14 +675,13 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         for entry in by_id.values()
     )
     sandbox_snapshots = known_sandbox_snapshots(discovered_files, sources_read, by_id, gaps, project_unread)
+    protections = protection_notes(sandbox_snapshots, permission_readers, by_id, gaps)
     hook_coverage(by_id, monitor_permissions, gaps, source_scopes, discovered, cloud, built_in_auto,
-                  sandbox_snapshots, sources_read)
+                  sandbox_snapshots, sources_read, scoped_bypass)
     risks += fallback_risks(by_id, gaps, discovered_files, sources_read, project_unread, paths)
     plugin_sources = set(plugin_files)
     local_settings_gap = any(gap in LOCAL_GAPS for gap in gaps)
     local_unread = bool(discovered_files) and local_settings_gap
-    managed_mode = any(isinstance(permissions := (document.data or {}).get("permissions"), dict)
-                       and "defaultMode" in permissions for document in documents)
     if local_unread:
         for entry in entries:
             if entry["kind"] == "hook":
@@ -638,7 +692,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     for risk in risks:
         entry = by_id[risk["entry"]]
         risk["configured_evidence"] = list(entry["observations"])
-        if "state_note" in entry:
+        if "state_note" in entry and not (scoped_bypass and entry is project_mode):
             risk["state_note"] = entry["state_note"]
         risk["rule_source"] = source_link(revision, "stay_safe/rules.py")
         risk["interpretation_source"] = source_link(revision, "harnesses/claude-code.md")
@@ -684,7 +738,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             risk["_opening"] = risk["explanation"]
             risk["explanation"] = f"{subject}. {risk['explanation']}"
             continue
-        if risk["rule"] in (READS, PROCESSES.id, PUSHES.id, DELETES.id, PLUGIN_INSTALLS.id,
+        if risk["rule"] in (ACCEPT_EDITS.id, READS, PROCESSES.id, PUSHES.id, DELETES.id, PLUGIN_INSTALLS.id,
                             GLOBAL_INSTRUCTIONS.id, INSTRUCTED_PUSHES.id, *CONFIRMATION_INSTRUCTION_RULES,
                             INSTRUCTED_DATABASE.id, INSTRUCTED_ENV_READS.id, INSTRUCTED_EDITS.id,
                             INSTRUCTED_DELETES.id, INSTRUCTED_NETWORK.id, PEERS.id, HOSTS.id, CREDENTIALS.id,
@@ -701,11 +755,22 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             risk["advice"] = ("Move or delete the instruction file, or start Claude Code from outside that folder's "
                               "directory tree.")
         elif risk["rule"] == EXTERNAL_IMPORT.id:
+            name = instruction_files[entry["source"]]
+            places = entry["facts"]["places"]
+            possible = entry["facts"]["possible"]
             risk["title"] = "Claude can load instructions from outside the scanned folder after you approve the import."
-            risk["explanation"] = (f"Import in `{instruction_files[entry['source']]}`: {entry['facts']['places']} "
-                                   "outside the scanned folder. Claude Code asks once before loading external imports "
-                                   "and loads them in every session after you approve them, even after they change.")
+            risk["explanation"] = (f"Import in `{name}`: {places} outside the scanned folder. Claude Code asks once "
+                                   "before loading external imports and loads them in every session after you approve "
+                                   "them, even after they change.")
             risk["advice"] = "Review the imported files and remove references you don't want Claude Code to load."
+            if possible:
+                note = (f"A report says Claude may import files from {possible} despite backticks in a list in `{name}` "
+                        "(approval and loading unconfirmed).")
+                if places:
+                    risk["explanation"] += " " + note
+                else:
+                    risk.update(title="Claude may load outside instructions.", explanation=note,
+                                advice="Remove the backticked reference.", _possible_import=True)
         elif risk["rule"] == FORKED_SKILL_HOOKS.id:
             skill = entry["facts"]["skill"]
             risk["title"] = f"Claude Code may skip the hooks for the {skill}."
@@ -736,8 +801,10 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             risk["advice"] = (f"Review the recorded trust marks under `projects` in `{account_file[1]}`. "
                               f"If you don't recognize a broad mark, remove its `{TRUST_KEY}` flag.")
         elif risk["rule"] == "startup_connection":
+            location = (account_file[1] if entry["source"] == GLOBAL_CONFIG_SOURCE
+                        else entry.get("configured_in") or (discovered_files or {}).get(entry["source"], entry["source"]))
             risk["explanation"], risk["advice"] = startup_connection(
-                entry["name"], account_file[1], local_settings_gap)
+                entry["name"], location, local_settings_gap, source_scopes.get(entry["source"]))
             if entry["name"] != "claudeInChromeDefaultEnabled":
                 risk["incidents"] = []
         elif entry["kind"] == "monitor":
@@ -853,14 +920,17 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                     action = "can select" if release < claude.PROJECT_BYPASS_END else "cannot enable"
                     limit = f"On this release, project and project-local settings {action} bypassPermissions."
                 risk["explanation"] = f"{PROJECT_BYPASS.format(limit)} {WHY[risk['rule']]}"
+                if user_bypass_disabled and not managed_bypass_path and (not release or release < claude.PROJECT_BYPASS_END):
+                    if release:
+                        risk["explanation"] += " " + PROJECT_BYPASS_VERSION
+                    risk["explanation"] += (" Your bypass lock applies only when Claude Code loads your user settings. "
+                                            "For protection across settings sources, put the lock and sandbox policy in managed settings.")
                 if not local_unread and not managed_mode and (not release or release >= claude.PROJECT_BYPASS_END):
-                    user = next((key for key, scope in source_scopes.items() if scope == "user"), None)
-                    mode = by_id.get(f"{user}:permissions.defaultMode")
-                    if mode and mode["observations"][0] not in ("bypassPermissions", "default", "manual"):
+                    if user_mode and user_mode["observations"][0] not in ("bypassPermissions", "default", "manual"):
                         risk["_include_mode_advice"] = bool(release)
                         risk["advice"] = ("When Claude Code ignores this project request, a new terminal session starts "
                                           "in Manual mode. Remove `permissions.defaultMode` from `.claude/settings.json` "
-                                          f"to restore `{mode['observations'][0]}` from your user settings.")
+                                          f"to restore `{user_mode['observations'][0]}` from your user settings.")
             else:
                 risk["title"] = "Claude can skip permission prompts."
                 risk["_mode"] = "bypassPermissions"
@@ -871,6 +941,11 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                                                              managed_read=managed_read,
                                                              managed_approval_path=managed_approval_path)
                                        + " " + WHY[risk["rule"]]).strip()
+                if source in scoped_bypass:
+                    risk["_export_notes"] = (BYPASS_ELSEWHERE,)
+                    risk["title"] = "Claude can skip prompts in VS Code or other projects."
+                    risk["advice"] = ("To stop requesting bypass there, set `permissions.defaultMode` to `default` "
+                                      "in your user settings. Review separate allow rules.")
                 if not discovered and not bypass_turned_off(by_id, (source,)):
                     risk["explanation"] = ("While bypass is on, scripts could still push if network access permits. "
                                            + risk["explanation"])
@@ -1066,7 +1141,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             if risk["rule"] == PEERS.id:
                 risk["_version_covered"] = True
     risks.extend(launcher_risks)
-    report_scope = [*(CLOUD_SCOPE if cloud else SCOPE if discovered else SCOPE[1:]), *startup_scope, *launcher_notes]
+    account_limit = CONNECTORS if remote_known else CONNECTORS_AND_REMOTE
+    report_scope = [*(CLOUD_SCOPE if cloud else SCOPE if discovered else SCOPE[1:]), *startup_scope, *launcher_notes, account_limit]
     report_scope.append("The auto memory check reports the settings it reads and includes the scanner's environment "
                         "switch during discovery. Memory files, managed memory settings and Claude Code's `--settings` "
                         "are outside that check.")
@@ -1123,12 +1199,17 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     settings_read = any(source.startswith("settings-") or source == claude.MANAGED_SETTINGS_SOURCE
                         for source in sources_read)
     hook_auto_sources = auto_sources if discovered else list(dict.fromkeys([*auto_sources, *built_in_auto]))
-    if hook_auto_sources:
-        warn_about_hook_ask(ordered(risks), by_id, hook_auto_sources, discovered_files)
+    guards = list(pretool_guards(ordered(risks), by_id))
+    if guards:
+        if hook_auto_sources:
+            warn_about_hook_ask(guards, hook_auto_sources, discovered_files)
+        explain_guard_limits(guards)
     for risk in risks:
         entry = by_id.get(risk["entry"])
         if entry is not None:
             qualify_settings_load(risk, entry, settings_that_may_not_load)
+    claude_skills.command_warning(skill_commands, permission_readers, source_scopes, resolution, risks,
+                                  discovered_files)
     citations = [*risks, *(entry for entry in entries if "incidents" in entry)]
     from .claude_web import promote
     templates, eligible = github_servers(entries if discovered else ())
@@ -1167,12 +1248,15 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             if field in risk and notes:
                 risk[field] += " " + " ".join(notes)
     changes = grouped_changes(risks, source_scopes, sandbox_edit_source, feature_pushes.remaining_asks, option_note)
+    if not cloud and not hosted:
+        entries.extend(bash_ask_notes(hook_auto_sources, discovered, permission_readers, changes, feature_pushes.managed_only, risks))
     proposal = SettingsProposal(changes, permission_readers, source_scopes, settings_that_may_not_load,
                                 feature_pushes.managed_only, resolution and resolution.uncertain)
     sandbox_reads = sandbox_read_blocks(summary_snapshots, discovered, by_id, gaps, proposal,
                                         "project" in source_scopes.values() and project_place(),
                                         settings_that_may_not_load=settings_that_may_not_load)
-    proposal.replace_bypass()
+    if not scoped_bypass:
+        proposal.replace_bypass()
     shared_project_approval = sum(from_mcp_file(risk["entry"]) and MCP_AFTER_TRUST in risk["explanation"]
                                   for risk in risks) > 1
     for risk in risks:
@@ -1195,10 +1279,12 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     if any(risk["rule"] == PROJECT_LAUNCH.id for risk in risks):
         report_scope.append(LAUNCH_ACCESS)
     parent_mcp_note = parent_note(mcp_labels)
-    return {"format_version": 3, "harness": HARNESS, "provenance": provenance, "scope": report_scope + read_note() + parent_mcp_note,
+    return {"format_version": 3, "harness": HARNESS, "provenance": provenance, "scope": report_scope + read_note() + parent_mcp_note + protections,
+            "_protection_notes": protections,
             "sources": inputs.entries,
             "_discovered": discovered,
             "_managed_bypass_path": managed_bypass_path,
+            "_scoped_bypass": scoped_bypass,
             **launcher_scope,
             "_launcher_notes": launcher_notes,
             "_first_unread_instruction": first_unread,
@@ -1360,13 +1446,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
     stories = {} if stories is None else stories
     files = {source: path for source, path in (files or {}).items() if path is not None}
     grouped, mcp_warnings = group_mcp_warnings(ordered(report["risks"]))
-    flags, risks = [], []
-    for risk in grouped:
-        if claude_startup.is_startup_flag(risk):
-            flags.append(risk)
-        else:
-            risks.append(risk)
-    risks, approvals = group_approvals(risks)
+    flags, risks, approvals = group_claude_findings(grouped)
     finding_count = len(report["risks"]) - len(flags) - sum(len(group) - 1 for group in approvals.values())
     risks, grouped_launches = group_markdown_launches(risks)
     gaps = report["inspection_gaps"]
@@ -1413,7 +1493,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
                   f"To enable the Bash sandbox, set `sandbox.enabled` to `true`.{note}", ""]
     for sentence in report.get("_sandbox_reads", []):
         lines += [sentence, ""]
-    lines.extend(paste_lines(report["grouped_changes"], files, report["provenance"]["source_revision"]))
+    lines.extend(paste_lines(report["grouped_changes"], files, report["provenance"]["source_revision"], multiple_settings))
     if sources:
         names = series(list(dict.fromkeys(f"`{files.get(s) or s}`" for s in sources)), " and ")
         lines += [f"stay-safe read your Claude Code settings in {names} without starting Claude Code.", ""]
@@ -1460,7 +1540,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
     load_notes = {}
     null_proxy_sources = {source for source, _, message in (gap.partition(": ") for gap in gaps)
                           if message.startswith(claude.NULL_PROXY_PORT_GAP)}
-    script_allowance_shown = False
+    script_notes_shown = set()
     bypass_version_finding = None
     launch_links = launch_source_links(risks, finding_target, grouped_launches, approvals=report["risks"])
     session = []
@@ -1499,6 +1579,8 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
                                          user_settings_location=user_settings_location,
                                          sandbox_edit_path=sandbox_edit_path,
                                          change_reference=change_references.get(number))
+        if risk.get("_possible_import"):
+            how = ""
         if advice := risk.get("_hook_ask_advice"):
             shared = next((reference for previous, reference in change_references.items()
                            if individual_change(risks[previous - 1], report, files) == advice), None)
@@ -1514,10 +1596,11 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
                 target = finding_target(bypass_version_finding)
                 lead = lead.replace(PROJECT_BYPASS_VERSION,
                                     f"See [finding {bypass_version_finding}](#{target}) for the version limit.", 1)
-        if share_script_allowance and risk["rule"] == "saved_approval" and SCRIPT_ALLOWANCE in lead:
-            if script_allowance_shown:
-                lead = lead.replace(SCRIPT_ALLOWANCE + " ", "", 1)
-            script_allowance_shown = True
+        script_note = RESTORED_SCRIPT_ALLOWANCE if risk.get("_auto_interpreter") else SCRIPT_ALLOWANCE
+        if share_script_allowance and risk["rule"] == "saved_approval" and script_note in lead:
+            if script_note in script_notes_shown:
+                lead = lead.replace(script_note + " ", "", 1)
+            script_notes_shown.add(script_note)
         if multiple_settings and (allowance := risk.get("_allowance")):
             title = risk["_title_template"].format(allowance=f"{allowance} in `{files.get(source, source)}`")
         if "workspace_trust" in risk and not from_mcp_file(risk["entry"]):
@@ -1600,6 +1683,12 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
             if risk is flags[-1]:
                 session += [evidence, ""]
             continue
+        if warning := risk.get("_skill_warning"):
+            warning = warning.replace(" run unprompted ", " run without asking ")
+            link = claude_skills.incident_link(report["incident_links"])
+            if risk is not representative or link not in evidence:
+                warning += f" See {link}."
+            footer = f"{footer}\n\n{warning}" if "_web_group" in risk else f"{warning}\n\n{footer}"
         if WHY["saved_approval"] in lead:
             if approval_scope_shown:
                 lead = lead.replace(WHY["saved_approval"], "").strip()
@@ -1680,6 +1769,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
                                             *conditions.opening(files, settings, sandbox_paragraphs,
                                                                 report["catalog"], sandbox_edit_source,
                                                                 selected=report.get("_discovered") is False,
+                                                                scoped_bypass=report.get("_scoped_bypass", {}),
                                                                 sandbox_on_source=report.get("_sandbox_on_source"),
                                                                 uncertain_sources=uncertain_sources,
                                                                 uncertain_project_auto=report.get("_uncertain_project_auto", False),
@@ -1718,6 +1808,9 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
     if script_scope:
         lines += ["### Scripts started in auto mode", "", script_scope, ""]
     lines += [f"## {HARNESS} setup", "", *local_setup_lines(report)]
+    if protections := report.get("_protection_notes"):
+        lines.extend(f"- {line}" for line in protections)
+        lines.append("")
     if unloaded := report.get("unloaded_parent_settings"):
         lines += [unloaded, ""]
     if memory := report.get("auto_memory"):
@@ -1773,6 +1866,9 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
             group.append("- On macOS, sandboxed commands may still be able to script other apps through Apple Events, "
                          "even with `sandbox.allowAppleEvents` set to `false`.")
         state_note = entry.get("state_note")
+        if (conditions.project_mode_shown and entry["name"] == "permissions.defaultMode"
+                and report["_source_scopes"].get(entry["source"]) == "project"):
+            state_note = None
         mixed_http = entry["name"] == "hooks.http" and "\n  - " in line
         if state_note == SETTINGS_MAY_NOT_LOAD:
             if number := load_notes.get(entry["source"]):
@@ -1822,13 +1918,14 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
     startup_scope = report.get("_startup_scope", ())
     mode_limit = " This report cannot see mode changes after startup." if claude_startup.LIMIT[1] in startup_scope else ""
     lines += [
-        "- Command-line flags (such as `--settings`, `--permission-mode`, `--allowedTools` "
+        "- Flags (`--settings`, `--permission-mode`, `--allowedTools` "
         f"and `--mcp-config`), unchecked managed settings and other files can override your config.{mode_limit}",
-        "- Whether connections work or what Claude Code allows at runtime. "
-        "Stay-safe reads your settings from files and doesn't start Claude Code. Watch what Claude Code asks before it acts.",
-        "- Private values such as commands, addresses and tokens are left out, but names like `github` are shown as written. "
+        "- Live connections and permissions. Stay-safe reads files without starting Claude Code. Watch what Claude Code asks before it acts.",
+        "- We hide commands, addresses and tokens but show names like `github` as written. "
         "Plugin, marketplace, MCP server and package names can identify a project or a person, so check them before sharing.",
     ]
+    if account := account_scope(report):
+        lines.append(f"- {account}")
     if first_launch and launch_context != "":
         lines.append(f"- {launch_context or launch_access_markdown([report])}")
     if cloud:

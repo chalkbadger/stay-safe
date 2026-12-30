@@ -43,7 +43,10 @@ class Processes(ConfigCase):
                 results = json.loads(render(report, "sarif"))["runs"][0]["results"]
                 self.assertEqual([(item["locations"][0]["logicalLocations"][0]["fullyQualifiedName"],
                                    item["message"]["text"]) for item in results if item["ruleId"] == RULE],
-                                 [(entry, f"{title} {process} {mode}")])
+                                 [(entry, f"{title} {process} {mode} Add `Bash(pkill *)` and `Bash(killall *)` to "
+                                   "`permissions.deny`. Add `Bash(kill *)` to `permissions.ask` for review. Bash rules "
+                                   "match the command as written, so these rules can't see commands inside a script or prevent "
+                                   "a program from stopping other processes itself.")])
 
     # Why: #682, #1345
     def test_ask_or_deny_leaves_only_the_other_edit(self):
@@ -73,10 +76,38 @@ class Processes(ConfigCase):
                 for edit in BOTH:
                     self.assertIn(edit, risk["advice"])
 
-    # Why: #682
-    def test_both_commands_or_all_bash_covered_leaves_the_read_warning_unless_bash_is_denied(self):
-        for rules in ({"deny": BOTH}, {"ask": BOTH}, {"ask": ["Bash"]}, {"ask": ["Bash(*)"]},
-                      {"ask": [BOTH[0]], "deny": [BOTH[1]]}, {"deny": ["Bash"]}, {"deny": ["Bash(*)"]}):
+    # Why: #1789
+    def test_only_plain_kill_needs_review_in_all_five_formats(self):
+        report = self.selected({"permissions": {"defaultMode": "auto", "deny": BOTH}})
+        for output in ("markdown", "plain", "html", "json", "sarif"):
+            with self.subTest(output=output):
+                text = render(report, output)
+                self.assertIn("desktop session", text)
+                words = text.replace("`", "").replace("<code>", "").replace("</code>", "")
+                self.assertIn("Add Bash(kill *) to permissions.ask for review.", words)
+                for rule in BOTH:
+                    self.assertNotIn(rule, text)
+                if output != "sarif":
+                    self.assertEqual(text.count("background subagent"), 1)
+        text = render(report)
+        self.assertIn("[Stop programs]", section(text, "What Claude can do without asking you"))
+        block, = [part for part in text.split("\n---\n") if "desktop session" in part]
+        self.assertIn("Add `Bash(kill *)` to `permissions.ask` for review.", block)
+        self.assertIn("*Change it:* Edit `permissions.ask` in", block)
+        self.assertNotIn("to `permissions.deny`", block)
+
+    # Why: #682, #1789
+    def test_all_three_commands_or_all_bash_covered_clears_only_the_process_warning_unless_bash_is_denied(self):
+        for rules in ({"deny": BOTH}, {"ask": BOTH}, {"ask": [BOTH[0]], "deny": [BOTH[1]]}):
+            with self.subTest(rules=rules):
+                report = self.selected({"permissions": {"defaultMode": "auto", **rules}})
+                process, = self.findings_for_rule(report, RULE)
+                self.assertIn("Bash(kill *)", process["advice"])
+                self.assert_finding(report, "unsandboxed_reads", "settings-1:permissions.defaultMode")
+                self.assertTrue(any("classifier" in gap for gap in report["inspection_gaps"]))
+        for rules in ({"deny": BOTH + ["Bash(kill *)"]}, {"ask": BOTH + ["Bash(kill:*)"]},
+                      {"ask": [BOTH[0], "Bash(kill *)"], "deny": [BOTH[1]]},
+                      {"ask": ["Bash"]}, {"ask": ["Bash(*)"]}, {"deny": ["Bash"]}, {"deny": ["Bash(*)"]}):
             with self.subTest(rules=rules):
                 report = self.selected({"permissions": {"defaultMode": "auto", **rules}})
                 blocked = rules.get("deny") in (["Bash"], ["Bash(*)"])
@@ -87,7 +118,7 @@ class Processes(ConfigCase):
                     self.assert_finding(report, "unsandboxed_reads", "settings-1:permissions.defaultMode")
                 self.assertTrue(any("classifier" in gap for gap in report["inspection_gaps"]))
 
-    # Why: #682
+    # Why: #682, #1789
     def test_discovery_combines_rules_but_separate_snapshots_keep_their_own_advice(self):
         user = {"permissions": {"ask": ["Bash(pkill:*)"]}}
         project = {"permissions": {"deny": ["Bash(killall *)"]}}
@@ -101,7 +132,12 @@ class Processes(ConfigCase):
         self.assertNotIn(BOTH[0], risks[0]["advice"])
         self.config(json.dumps(project), ".claude/settings.json")
         run = run_home(home, *args, cwd=self.root)
-        self.assert_no_finding(json.loads(run.stdout), RULE)
+        process, = self.findings_for_rule(json.loads(run.stdout), RULE)
+        self.assertIn("Bash(kill *)", process["advice"])
+        for rule in BOTH:
+            self.assertNotIn(rule, process["advice"])
+        self.config(json.dumps({"permissions": {"ask": ["Bash(kill *)"]}}), ".claude/settings.local.json")
+        self.assert_no_finding(json.loads(run_home(home, *args, cwd=self.root).stdout), RULE)
         report = self.selected(user, project)
         edits = {r["entry"]: r["advice"] for r in report["risks"] if r["rule"] == RULE}
         self.assertEqual(set(edits), {"settings-1:sandbox.enabled", "settings-2:sandbox.enabled"})
@@ -139,3 +175,18 @@ class Processes(ConfigCase):
                 if output != "sarif":
                     for edit in BOTH:
                         self.assertIn(edit, text)
+
+    # Why: #1748
+    def test_plain_kill_ask_only_for_uncovered_prefixes_in_process_advice(self):
+        for key in ("ask", "deny"):
+            for rule, missing in (("kill *", False), ("kill:*", False), ("kill*", False),
+                                  ("kill -TERM *", True), ("killall *", True)):
+                report = self.selected({"permissions": {"defaultMode": "auto", key: [f"Bash({rule})"]}})
+                for output in ("markdown", "plain", "json", "sarif"):
+                    with self.subTest(key=key, rule=rule, output=output):
+                        text = render(report, output).replace("`", "")
+                        self.assertIn("Bash(pkill *)", text)
+                        self.assertEqual("Bash(kill *) to permissions.ask" in text, missing)
+                        self.assertIn("permissions.deny", text)
+                        if missing:
+                            self.assertEqual(text.count("background subagent"), 1)

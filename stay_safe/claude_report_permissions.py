@@ -35,22 +35,31 @@ from .claude_report_sandbox import (
 AUTO_CONDITION = f"In auto mode, {AUTO_BASH_APPROVAL}."
 
 
-def process_risks(entry, sources, competing_rules):
-    covered = set()
-    for source in sources:
-        if source in competing_rules:
-            covered.update(competing_rules[source][2])
+def process_risks(entry, sources, competing_rules, managed_only=False, managed_commands=()):
+    covered = set(managed_commands)
+    if not managed_only:
+        for source in sources:
+            if source in competing_rules:
+                covered.update(competing_rules[source][2])
     edits = [f"Bash({name} *)" for name in PROCESS_COMMANDS if name not in covered]
-    if not edits:
+    ask = "kill" not in covered
+    if not edits and not ask:
         return []
-    advice = (f"Add {series([f'`{edit}`' for edit in edits], ' and ')} to `permissions.deny`. {claude.BASH_RULE_LIMIT}. "
-              "They can't see commands inside a script or prevent a program from stopping other processes itself.")
+    change = ("source", "permissions.deny", edits) if edits else ("source", "permissions.ask", ["Bash(kill *)"])
+    deny = f"Add {series([f'`{edit}`' for edit in edits], ' and ')} to `permissions.deny`. " if edits else ""
+    review = "Add `Bash(kill *)` to `permissions.ask` for review. " if ask else ""
+    advice = (f"{deny}{review}{claude.BASH_COMMAND_SPELLING} "
+              "these rules can't see commands inside a script or prevent a program from stopping other processes itself.")
+    if managed_only:
+        advice = "Ask your administrator to update managed rules. " + advice
     return [{"rule": PROCESSES.id, "entry": entry, "incidents": list(PROCESSES.incidents),
              "title": "Claude can stop your programs or end your desktop session.",
              "explanation": "A cleanup command outside the Bash sandbox can stop programs it didn't start without asking.",
              "_mode": "auto", "_conditions": (AUTO_CONDITION,),
              "advice": advice,
-             "_permission_change": ("source", "permissions.deny", edits)}]
+             "_include_mode_advice": True, "_managed_advice": bool(managed_only),
+             "_process_ask": ask, "_process_deny": bool(edits),
+             "_permission_change": change}]
 
 
 RELEASE_EXPLANATION = f"In auto mode, {AUTO_BASH_CLASSIFIER}, decides whether Claude can publish a release."
@@ -163,7 +172,7 @@ def auto_mode_command_risks(entry, sources, competing_rules, feature_pushes, *, 
             if github_actions:
                 alternatives.append(f"{series(github_actions, ' or ')} another way, such as with `gh api` or from a script")
         limits = series(alternatives, ", or ")
-        outcome = f"Claude Code asks before {asks}. {claude.BASH_COMMAND_SPELLING} {limits}, won't trigger the prompt."
+        outcome = f"Claude Code normally asks before {asks}. {claude.BASH_COMMAND_SPELLING} {limits}, won't trigger the prompt."
         if rule == PUSHES and choice:
             outcome += " " + choice
         advice = f"Add {rules} to `permissions.ask` so {outcome}"
@@ -227,6 +236,23 @@ def auto_mode_command_risks(entry, sources, competing_rules, feature_pushes, *, 
     return risks
 
 
+def bash_ask_notes(auto_sources, discovered, readers, changes, managed_only, risks):
+    for source in auto_sources[:1] if discovered else auto_sources:
+        configured = any(reader.bash_asks for name, reader in readers.items()
+                         if (discovered or name == source) and (not managed_only or reader.scope == "managed"))
+        suggested = any(edit["setting"] == "permissions.ask" and (discovered or edit["file"] == source)
+                        and any(rule == "Bash" or rule.startswith("Bash(") for rule in edit["rules"]) for edit in changes["edits"])
+        process_ask = any(risk.get("_process_ask") and (discovered or risk["entry"].startswith(source + ":"))
+                          for risk in risks)
+        if configured or suggested or process_ask:
+            note = ("Bash ask rules normally prompt in the main session. A Claude Code 2.1.352 user reported "
+                    "a background subagent skipped a matching prompt in auto mode (unverified). "
+                    "For review, leave auto mode and check session prompts. To block a command, use a matching "
+                    "`permissions.deny` rule.")
+            yield {"id": f"{source}:bash-ask", "source": source, "name": "bash-ask",
+                   "kind": "setup note", "observations": [note], "facts": {}}
+
+
 def global_instruction_risks(entry, sources, competing_rules, mode=None, *, version_reported=False):
     custom_dir = bool(os.environ.get("CLAUDE_CONFIG_DIR"))
     if any(competing_rules[source][2].intersection(claude.GLOBAL_INSTRUCTION_RULES)
@@ -260,7 +286,9 @@ COMMAND_INSTRUCTIONS = {
 }
 
 
-def instruction_risks(files, entries, competing_rules, mode_note):
+def instruction_risks(files, entries, competing_rules, mode_note, auto):
+    asks = "normally asks" if auto else "asks"
+    modes = "" if auto else " in every permission mode"
     covered = set().union(*(rules[2] for rules in competing_rules.values()))
     missing_tools = [tool for tool in ("Bash", "Edit") if covered.isdisjoint((tool, f"{tool}(*)"))]
     risks = []
@@ -273,8 +301,8 @@ def instruction_risks(files, entries, competing_rules, mode_note):
             if not kind:
                 continue
             ask = f"Bash({command} *)"
-            advice = (f"Add `{ask}` to `permissions.ask` so Claude Code asks before {action} "
-                      f"in every permission mode. {claude.BASH_COMMAND_SPELLING} {limit} won't trigger the prompt.")
+            advice = (f"Add `{ask}` to `permissions.ask` so Claude Code {asks} before {action}"
+                      f"{modes}. {claude.BASH_COMMAND_SPELLING} {limit} won't trigger the prompt.")
             explanation = f"`{name}` asks Claude not to {kind}. Stay-safe found no setting that enforces it."
             if key != "push":
                 why = (f", and stay-safe recognized no `permissions.ask` or `permissions.deny` rule covering "
@@ -294,7 +322,7 @@ def instruction_risks(files, entries, competing_rules, mode_note):
                           "explanation": (f"`{name}` asks Claude to wait for confirmation before acting. "
                                           f"{mode_note} "
                                           + INSTRUCTION_WHY.format(".")),
-                          "advice": f"Add {rules} to `permissions.ask` so Claude Code asks before {prompts}.",
+                          "advice": f"Add {rules} to `permissions.ask` so Claude Code {asks} before {prompts}.",
                           "_permission_change": ("project", "permissions.ask", missing_tools)})
     return risks
 
@@ -657,6 +685,7 @@ def peer_risks(entry, sources, entries, scopes, files):
         if classify and scopes.get(source) != "project" and classify["observations"][0] == "true":
             return []
     positions = {}
+    dropped = False
     tools = []
     for other in entries.values():
         notes = other["observations"]
@@ -664,6 +693,9 @@ def peer_risks(entry, sources, entries, scopes, files):
         if (other["kind"] == "allow rule" and other["source"] in sources
                 and (tool == "PowerShell" or (tool == "Bash" and not bash_blocked))
                 and not {"broad: every command", UNCERTAIN_BASH, UNCERTAIN_POWERSHELL} & set(notes)):
+            if other["facts"].get("wildcard_interpreter"):
+                dropped = True
+                continue
             positions.setdefault(other["source"], []).append(other["name"].rsplit(".", 1)[1])
             tools += [tool] if tool not in tools else []
     if not positions:
@@ -676,17 +708,23 @@ def peer_risks(entry, sources, entries, scopes, files):
     user = next((source for source in sources if scopes.get(source) == "user"), None)
     location = (f"`{files[user]}`" if files and user else
                 "your user settings (usually `~/.claude/settings.json`)")
-    advice = (f"These allow rules can let matching commands skip the classifier: {series(named, ' and ')}. To send every "
+    intro = "Check which rules stay active in auto mode" if dropped else "These allow rules can let matching commands skip the classifier"
+    advice = (f"{intro}: {series(named, ' and ')}. To send every "
               f"shell command through the classifier, set `autoMode.classifyAllShell` to `true` in {location}; "
               "Claude Code doesn't read it from project settings. To stop messages from your other sessions instead, "
               "set `crossSessionInbound` to `\"refuse\"`. This applies to Claude Code v2.1.224 or later (v2.1.234 on "
               "native Windows), which delivers messages between your sessions.")
     shells = " and ".join(sorted(tools))
+    title = f"Your other Claude sessions can trigger commands matching your {shells} allow rules without classifier checks."
+    scope = f"matching your {shells} allow rules"
+    if dropped:
+        title = f"Messages from other Claude sessions can start {shells} commands."
+        scope = "without classifier checks under allow rules that remain active in auto mode"
     return [{"rule": PEERS.id, "entry": entry, "incidents": list(PEERS.incidents),
              "_settings_dependencies": [*positions, *(item["source"] for item in peer_inbound(sources, entries))],
-             "title": f"Your other Claude sessions can trigger commands matching your {shells} allow rules without classifier checks.",
+             "title": title,
              "explanation": ("A message from another of your Claude Code sessions can start a turn here that runs commands "
-                             f"matching your {shells} allow rules. {WHY[PEERS.id]}"),
+                             f"{scope}. {WHY[PEERS.id]}"),
              "_mode": "auto", "_conditions": (AUTO_CONDITION,),
              "advice": advice}]
 
@@ -858,7 +896,7 @@ def startup_default(release, project):
 
 
 def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, project_unread, competing_rules,
-                    mode_omissions, user_settings_location, release, feature_pushes):
+                    mode_omissions, user_settings_location, release, feature_pushes, managed_process_commands):
     user = next((source for source in discovered_files or () if scopes.get(source) == "user"), None)
     fresh = entries.get(f"{user}:settings", {}).get("observations") == ["absent"]
     if discovered_files and (project_unread or any(gap in LOCAL_GAPS for gap in gaps) or any(
@@ -918,6 +956,8 @@ def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, proje
                     notes.append(READ_CHECKS["version"])
             notes.append(READ_CHECKS.get(state, ""))
             condition = AUTO_CONDITION if discovered_auto and release else READ_MODES[mode]
+            if project_auto and user_mode and not release:
+                condition = f"When the built-in default applies, eligible sessions start in auto mode, where {AUTO_BASH_APPROVAL}."
             risk = read_risk(entry["id"], state, condition, " ".join(filter(None, notes)),
                              sandbox_dependencies, project_auto)
             if discovered_files and (advice := managed_read_advice(state, sources, entries, gaps, discovered_files,
@@ -926,7 +966,8 @@ def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, proje
                 risk["_managed_advice"] = True
             risks.append(risk)
             if mode != "bypassPermissions":
-                processes = process_risks(entry["id"], sources, competing_rules)
+                processes = process_risks(entry["id"], sources, competing_rules, feature_pushes.managed_only,
+                                          managed_process_commands)
                 for risk in processes:
                     risk["_settings_dependencies"] = read_dependencies
                 risks += processes
@@ -963,10 +1004,33 @@ def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, proje
     return risks, discovered_auto, auto_sources, built_in, startup
 
 
-def subagent_workflow_advice(sources, entries, usage_asks):
+def usage_controls(sources, readers):
+    settings, env = {}, {}
+    for source in sources:
+        if source not in readers:
+            continue
+        data = readers[source].web_settings
+        settings.update((key, data[key]) for key in (claude.DISABLE_WORKFLOWS, "enableWorkflows") if key in data)
+        values = data.get("env", {})
+        if isinstance(values, dict):
+            env.update((key, values[key]) for key in claude.USAGE_ENV if key in values)
+        else:
+            env.clear()
+    disabled = []
+    if settings.get(claude.DISABLE_WORKFLOWS) is True:
+        disabled.append("`disableWorkflows: true`")
+    if settings.get("enableWorkflows") is False:
+        disabled.append("`enableWorkflows: false`")
+    if env.get(claude.WORKFLOW_ENV) == "1":
+        disabled.append(f'`env.{claude.WORKFLOW_ENV}: "1"`')
+    model = env.get(claude.SUBAGENT_MODEL)
+    forced = isinstance(model, str) and model.strip() not in ("", "inherit") and env.get(claude.MODEL_FORCE) == "1"
+    return disabled, forced
+
+
+def subagent_workflow_advice(sources, readers, usage_asks):
     configured = set().union(*(usage_asks.get(source, ()) for source in sources))
-    disabled = any(entries.get(f"{source}:{claude.DISABLE_WORKFLOWS}", {}).get("observations") == ["true"]
-                   for source in sources)
+    disabled, forced = usage_controls(sources, readers)
     advice = ["Subagents and dynamic workflows can use your allowance quickly when one request launches many agents."]
     for tool in claude.USAGE_ASK_TOOLS:
         if tool in configured:
@@ -976,14 +1040,21 @@ def subagent_workflow_advice(sources, entries, usage_asks):
         elif not disabled:
             advice.append("Add `Workflow` to `permissions.ask`.")
     if disabled:
-        advice.append("The scan found `disableWorkflows: true`.")
+        advice.append(f"The scan found {series(disabled, ' and ')}.")
     else:
         advice.append("Claude Code evaluates the Workflow ask rule in `claude -p` and the Agent SDK. "
                       "The interactive workflow approval is separate. In the CLI, auto mode can skip it after "
                       "the first approval or when ultracode is on, and bypass mode skips it.")
         advice.append("Set `disableWorkflows` to `true` to turn off workflows, including `/deep-research`.")
-    advice.append(f"In Claude Code {DOTTED % PROJECT_BYPASS_END} or later, set `CLAUDE_CODE_SUBAGENT_MODEL` to a lower-cost model and "
-                  "`CLAUDE_CODE_SUBAGENT_MODEL_FORCE` to `1` in `env`. Forks and skills set to inherit the model "
+    if forced:
+        advice.append(f'The scan found `{claude.SUBAGENT_MODEL}` and `{claude.MODEL_FORCE}: "1"` in `env` '
+                      f'(model override for Claude Code {DOTTED % PROJECT_BYPASS_END} or later).')
+    else:
+        advice.append(f"In Claude Code {DOTTED % PROJECT_BYPASS_END} or later, set `{claude.SUBAGENT_MODEL}` to a lower-cost model and "
+                      f"`{claude.MODEL_FORCE}` to `1` in `env`.")
+    if disabled or forced:
+        advice.append("Other settings or session overrides may apply.")
+    advice.append("Forks and skills set to inherit the model "
                   "still use the parent model. Live approvals depend on the session and its other controls.")
     return " " + " ".join(advice)
 

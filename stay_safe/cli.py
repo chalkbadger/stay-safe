@@ -9,7 +9,7 @@ from .provenance import Inventory
 from . import chalkbadger_data, claude_report, claude_skills, claude_startup, launcher_guard, mcp_advisories, scheduled_launches
 from .codex import (REQUIREMENTS_FILE, codex_home_override, public_name, series, read_legacy_requirements,
                     read_system_requirements, user_home)
-from .codex_instructions import project_folders
+from .codex_instructions import project_configs, project_folders
 from .git_objects import metadata
 from .instructions import read_instruction, read_instructions
 from .project_launches import ScriptReferences, project_launches
@@ -490,7 +490,7 @@ def claude_instructions(references, sources=None):
 
 
 def claude_run(home, label, status, path, local_gaps, project_gap, required, has_mcp=False, has_local=False,
-               root_gap=None, root=None, skill_entries=(), skill_gaps=(), skill_launches=(), references=None,
+               root_gap=None, root=None, skill_entries=(), skill_commands=(), skill_gaps=(), skill_launches=(), references=None,
                check_launcher=True, advisories=None, sources=None, private_starts=None):
     sources = sources or Inventory()
     if status not in ("missing", "directory"):
@@ -523,7 +523,8 @@ def claude_run(home, label, status, path, local_gaps, project_gap, required, has
                                  private_starts=private_starts, plugin_home=(home if status == "directory" else None, label),
                                  mcp_files=mcp_files + parents, instructions=instructions, account_file=account_file(home),
                                  has_local=has_local, memory_project=memory_project,
-                                 unloaded_settings=unloaded, skill_entries=skill_entries, project_entries=[*launches, *scheduled],
+                                 unloaded_settings=unloaded, skill_entries=skill_entries, skill_commands=skill_commands,
+                                 project_entries=[*launches, *scheduled],
                                  check_launcher=check_launcher, advisories=advisories, launch_references=references, sources=sources), files
 
 
@@ -549,13 +550,13 @@ def claude_skill_roots(home=None):
             break
 
 
-def claude_skill_scan(home=None, sources=None):
+def claude_skill_scan(home=None, sources=None, *, commands=None):
     sources = sources or Inventory()
     roots = list(claude_skill_roots(home))
     project_folders = [base for base, _, scope in roots if scope == "project"]
     references, launches = ScriptReferences(sources.reader(read_instruction, "Referenced script")), []
     if not project_folders:
-        entries, gaps = claude_skills.inspect(roots, sources=sources)
+        entries, gaps = claude_skills.inspect(roots, commands=commands, sources=sources)
     else:
         start, project = project_folders[0], project_folders[-1]
         project_base = project, "../" * len(start.relative_to(project).parts)
@@ -565,7 +566,7 @@ def claude_skill_scan(home=None, sources=None):
             claude_skills.launch_skill(base, parts, prefix, position, name, text, references, launches, gaps,
                                        project=project_base)
 
-        entries, gaps = claude_skills.inspect(roots, launch_document=add_launches, sources=sources)
+        entries, gaps = claude_skills.inspect(roots, commands=commands, launch_document=add_launches, sources=sources)
     return entries, gaps, launches, references
 
 
@@ -588,17 +589,20 @@ def discovered_agent_reports(args, agents, *, check_launcher, advisories, privat
     if agents == ["codex"]:
         return [codex_run(args, advisories=advisories)]
     sources = Inventory()
+    skill_commands = []
     if os.environ.get("CLAUDE_CODE_REMOTE") == "true":
         path = Path(".claude/settings.json")
         files = {"settings-1": str(path)}
         runs = [codex_run(args, advisories=advisories)] if "codex" in agents or args.workspace is not None else []
-        skill_entries, skill_gaps, launches, references = claude_skill_scan(sources=sources)
+        skill_entries, skill_gaps, launches, references = claude_skill_scan(sources=sources, commands=skill_commands)
         report = claude_report.inspect([path], discovered=True, scopes=["project"], discovered_files=files, cloud=True,
-                                       skill_entries=skill_entries, project_entries=launches, gaps=skill_gaps,
+                                       skill_entries=skill_entries, skill_commands=skill_commands,
+                                       project_entries=launches, gaps=skill_gaps,
                                        launch_references=references, advisories=advisories, sources=sources)
         return [*runs, (report, files)]
     home, label, status = claude_home()
-    skill_entries, skill_gaps, skill_launches, references = claude_skill_scan(home if status == "directory" else None, sources)
+    skill_entries, skill_gaps, skill_launches, references = claude_skill_scan(
+        home if status == "directory" else None, sources, commands=skill_commands)
     path, has_local, project_gap = claude_project(home if status == "directory" else None, sources)
     local_gaps = [claude_report.PROJECT_LOCAL_GAP] if has_local else []
     root_gap, root, has_root_local = repository_local_gap(sources)
@@ -616,14 +620,14 @@ def discovered_agent_reports(args, agents, *, check_launcher, advisories, privat
         include_codex = True
         if args.workspace is None and (status == "directory" or found_project) and not codex_home_override():
             codex, _ = codex_home()
-            include_codex = codex is not None and directory_status(codex) != "missing"
+            include_codex = (codex is not None and directory_status(codex) != "missing") or any(project_configs(None))
     runs = []
     managed_bypass_path = None
     if include_claude:
         required = bool(agents) or configured or status != "missing"
         claude_scan = claude_run(home, label, status, path, local_gaps, project_gap, required, has_mcp,
                                  private_starts=private_starts, has_local=has_local, root_gap=root_gap, root=root,
-                                 skill_entries=skill_entries, skill_gaps=skill_gaps,
+                                 skill_entries=skill_entries, skill_commands=skill_commands, skill_gaps=skill_gaps,
                                  skill_launches=skill_launches, references=references,
                                  check_launcher=check_launcher, advisories=advisories, sources=sources)
         runs.append(claude_scan)
@@ -683,7 +687,7 @@ def main(argv=None):
     parser.add_argument("--check-header-credentials", action="store_true",
                         help="Check inline headers of enabled Codex HTTP servers for bearer tokens.")
     parser.add_argument("--workspace", action="append", metavar="DIR",
-                        help="Compare Codex extra writable folders with this project's .codex directory.")
+                        help="Check project MCP declarations and compare Codex extra writable folders with this project's .codex directory.")
     parser.add_argument("--rules", action="append", metavar="FILE", help="Inspect one saved-rules file independently.")
     parser.add_argument("--agent", action="append", choices=AGENTS,
                         help="Check this coding agent; repeat for both. With no files selected, inspect the agent folders found.")

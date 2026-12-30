@@ -1,7 +1,10 @@
 import json
+import os
 import re
+import shutil
 import subprocess
 import sys
+import warnings
 from pathlib import Path
 from html import unescape
 from unittest.mock import patch
@@ -140,12 +143,26 @@ class Paste(ConfigCase):
             if filesystem.get("denyRead") == "bad":
                 self.assertIn("Correct `sandbox.filesystem.denyRead` manually in `<settings-1>`", text)
 
-    # Why: #1718
+    # Why: #1718, #1796
     def test_discovered_asks_and_costs(self):
         home = agent_home(self.root, claude=json.dumps(AUTO))
         text = run_home(home, "--agent", "claude", cwd=self.root).stdout
         area = section(text, "What to change")
         self.assertEqual(self.block(text)["permissions"]["ask"], [EDIT] + GITHUB + OTHER)
+        self.assertIn("Undo only `~/.claude/settings.json`", area)
+        if sys.platform != "win32":
+            backup, undo = re.findall(r"```sh\n(.*?)\n```", area, re.S)
+            path = home / ".claude/settings.json"
+            original = path.read_bytes()
+            def run(command):
+                return subprocess.run(["sh", "-c", command], env={"HOME": str(home)}, cwd=self.root,
+                                      stdin=subprocess.DEVNULL, check=True, capture_output=True, text=True, timeout=10)
+            copy = Path(run(backup).stdout.rstrip("\n"))
+            self.assertEqual(copy.parent, home / ".stay-safe")
+            self.assertEqual(copy.read_bytes(), original)
+            path.write_bytes(b"{}")
+            run(undo.replace("PASTE_BACKUP_PATH", str(copy).replace("'", r"'\''")))
+            self.assertEqual(path.read_bytes(), original)
         self.restore_line(text)
         for rule in [EDIT] + GITHUB + OTHER:
             self.assertEqual(area.count(rule), 1)
@@ -182,6 +199,7 @@ class Paste(ConfigCase):
         self.assertEqual(self.block(run.stdout), {"sandbox": ENABLED, "permissions": {"deny": [SSH, AWS, ENV]}})
         area = section(run.stdout, "What to change")
         self.assertIn("Merge into `.claude/settings.json`", area)
+        self.assertIn("Undo only `.claude/settings.json`", area)
         self.restore_line(run.stdout)
         self.assertIn("`~/.claude/settings.json`", area)
         self.assertIn("Bash(git push *)", area)
@@ -288,6 +306,7 @@ class Paste(ConfigCase):
         text = run_home(home, "--agent", "claude", cwd=self.root, CLAUDE_CONFIG_DIR=str(folder)).stdout
         self.assertEqual(self.block(text), {"permissions": {"deny": [SSH, AWS]}, "sandbox": {"filesystem": HOME_ENV}})
         self.assertIn('"$CLAUDE_CONFIG_DIR/settings.json"', text)
+        self.assertIn("Undo only `$CLAUDE_CONFIG_DIR/settings.json`", text)
         self.assertNotIn("private-config", text)
         self.restore_line(text)
         policy = claude.ManagedDocument("file", self.root / "managed-settings.json",
@@ -325,6 +344,148 @@ class Paste(ConfigCase):
         both = run_home(home, cwd=self.root).stdout
         self.assertEqual(self.block(both), {**edits, "permissions": {**edits["permissions"], "ask": [EDIT] + GITHUB + OTHER}})
         self.assertNotIn("mktemp", both.split("# Claude Code configuration diagnostic")[0])
+
+    # Why: #1796
+    def test_private_backup_stays_out_of_git_and_undo_leaves_user_edits(self):
+        home = agent_home(self.root, claude="{}")
+        user = home / ".claude/settings.json"
+        project = self.root / "Sam's project"
+        project.mkdir()
+        source = project / "private settings.json"
+        original = b'{"permissions":{"defaultMode":"acceptEdits","allow":["Bash(python3 *)","Bash(git push *)"]}}\r\n'
+        source.write_bytes(original)
+        other = self.config("protected", source.name)
+        env = {"HOME": str(home), "GIT_CONFIG_NOSYSTEM": "1"}
+        def git(*args):
+            return subprocess.run([shutil.which("git"), *args], cwd=project, env=env, check=True,
+                                  capture_output=True, text=True, timeout=10).stdout
+        def scan():
+            return run_home(home, "--agent", "claude", "--config", source.name, cwd=project).stdout
+        text = scan()
+        backup, undo = re.findall(r"```sh\n(.*?)\n```", section(text, "What to change"), re.S)
+        user.write_text(json.dumps(AUTO), encoding="utf-8")
+        self.assertEqual(scan(), text)
+        if sys.platform == "win32":
+            return
+        git("init", "-q")
+        self.assertIsNotNone(shutil.which("sh"))
+        for shell in ("sh", "bash", "dash", "zsh"):
+            if not shutil.which(shell):
+                warnings.warn(f"Backup and undo not checked in {shell}: shell unavailable")
+                continue
+            for ignored in (False, True):
+                with self.subTest(shell=shell, ignored=ignored):
+                    (project / ".git/info/exclude").write_text(source.name if ignored else "", encoding="utf-8")
+                    before = git("add", "--dry-run", ".")
+                    self.assertEqual(f"add '{source.name}'" in before.splitlines(), not ignored)
+                    result = subprocess.run([shell, "-c", backup], cwd=project, env=env,
+                                            input=f"{source if ignored else source.name}\n",
+                                            capture_output=True, text=True, timeout=10)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    copy = Path(result.stdout.rstrip("\n"))
+                    self.assertEqual(git("add", "--dry-run", "."), before)
+                    self.assertEqual(copy.parent, home / ".stay-safe")
+                    self.assertEqual(copy.parent.stat().st_mode & 0o777, 0o700)
+                    self.assertEqual(copy.stat().st_mode & 0o777, 0o600)
+                    self.assertEqual(copy.read_bytes(), original)
+                    source.write_bytes(b"{}")
+                    command = undo.replace("PASTE_BACKUP_PATH", str(copy).replace("'", r"'\''"))
+                    result = subprocess.run([shell, "-c", command], cwd=self.root, env=env,
+                                            capture_output=True, text=True, timeout=10)
+                    self.assertEqual((result.returncode, result.stdout), (0, f"Restored {source.resolve()}\n"), result.stderr)
+                    self.assertEqual(source.read_bytes(), original)
+                    self.assertEqual(other.read_bytes(), b"protected")
+                    self.assertEqual(user.read_bytes(), json.dumps(AUTO).encode())
+
+    # Why: #1796
+    def test_unsafe_folder_or_link_fails_without_overwriting_settings(self):
+        project = self.root / "project"
+        project.mkdir()
+        source = self.config(json.dumps(AUTO), "project/settings.json")
+        backup, undo = re.findall(r"```sh\n(.*?)\n```", section(render(inspect([source])), "What to change"), re.S)
+        if sys.platform == "win32":
+            return
+        home = agent_home(self.root)
+        folder = home / ".stay-safe"
+        def run(command):
+            return subprocess.run(["sh", "-c", command], input=f"{source}\n", env={"HOME": str(home)},
+                                  capture_output=True, text=True, timeout=10)
+        def fails(command):
+            result = run(command)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("Failed", result.stderr)
+            self.assertFalse(result.stdout)
+        subprocess.run([shutil.which("git"), "init", "-q", home], check=True, timeout=10)
+        fails(backup)
+        self.assertFalse(list(folder.glob("*")))
+        home = self.root / "Sam's home"
+        home.mkdir()
+        folder = home / ".stay-safe"
+        folder.write_bytes(b"protected")
+        fails(backup)
+        self.assertEqual(folder.read_bytes(), b"protected")
+        folder.unlink()
+        folder.symlink_to(self.root, target_is_directory=True)
+        fails(backup)
+        folder.unlink()
+        folder.mkdir()
+        folder.chmod(0o755)
+        fails(backup)
+        folder.chmod(0o700)
+        result = run(backup)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        copy = Path(result.stdout.rstrip("\n"))
+        command = undo.replace("PASTE_BACKUP_PATH", str(copy).replace("'", r"'\''"))
+        other = self.root / "other"
+        other.mkdir()
+        target = other / source.name
+        target.write_bytes(b"other settings")
+        saved = project.rename(self.root / "saved")
+        project.symlink_to(other, target_is_directory=True)
+        fails(command)
+        self.assertEqual(target.read_bytes(), b"other settings")
+        project.unlink()
+        saved.rename(project)
+        fake = project / "fake"
+        fake.write_bytes(b"planted")
+        (project / "fake.to").symlink_to(target.resolve())
+        fails(undo.replace("PASTE_BACKUP_PATH", str(fake).replace("'", r"'\''")))
+        self.assertEqual(target.read_bytes(), b"other settings")
+        source.unlink()
+        fails(command)
+        self.assertFalse(source.exists())
+        protected = self.config("protected", "other.json")
+        source.symlink_to(protected)
+        fails(backup)
+        fails(command)
+        self.assertEqual(protected.read_bytes(), b"protected")
+        source.unlink()
+        os.link(protected, source)
+        fails(command)
+        self.assertEqual(protected.read_bytes(), b"protected")
+        source.unlink()
+        source.write_bytes(b"edited")
+        copy.unlink()
+        copy.symlink_to(protected)
+        fails(command)
+        self.assertEqual(source.read_bytes(), b"edited")
+
+    # Why: #1796
+    def test_rescan_and_undo_scope_and_legacy_instructions_in_readable_formats(self):
+        path = self.config(json.dumps(AUTO))
+        report = inspect([path])
+        backup, undo = re.findall(r"```sh\n(.*?)\n```", section(render(report), "What to change"), re.S)
+        for fmt in ("markdown", "plain", "html"):
+            with self.subTest(fmt=fmt):
+                text = unescape(render(report, fmt))
+                self.assertIn("delete copy and .to link", text.split(backup)[0])
+                middle = text.split(backup)[1].split(undo)[0]
+                self.assertIn(undo, text)
+                self.assertRegex(middle, r"Rescan .*undo .*only .{0,8}<settings-1>")
+                self.assertIn("Copy old sibling backups back", middle)
+        pair = render(inspect([path, self.config(json.dumps(AUTO), "other.json")]))
+        self.assertIn("Rescan each file separately", pair)
+        self.assertIn("Undo only `<settings-1>`", pair)
 
     def restore_line(self, text):
         backup, restore = re.findall(r"```sh\n(.*?)\n```", section(text, "What to change"), re.S)
@@ -386,15 +547,15 @@ class Paste(ConfigCase):
         path.write_text(json.dumps(AUTO), encoding="utf-8")
         text = run_home(home, "--agent", "claude", cwd=self.root, CLAUDE_CONFIG_DIR=name).stdout
         backup, restore = re.findall(r"```sh\n(.*?)\n```", section(text, "What to change"), re.S)
-        result = subprocess.run(["sh", "-c", backup], cwd=self.root, env={"CLAUDE_CONFIG_DIR": name},
+        result = subprocess.run(["sh", "-c", backup], cwd=self.root, env={"HOME": str(home), "CLAUDE_CONFIG_DIR": name},
                                 stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=10)
         self.assertEqual(result.returncode, 0, result.stderr)
         copy = Path(result.stdout.rstrip("\n"))
         self.assertTrue(copy.is_absolute())
-        self.assertTrue(copy.parent.samefile(folder))
+        self.assertEqual(copy.parent, home / ".stay-safe")
         path.write_text("edited", encoding="utf-8")
         filled = self.restore_line(text).replace("PASTE_BACKUP_PATH", str(copy).replace("'", r"'\''"))
-        result = subprocess.run(["sh", "-c", filled], cwd=home, stdin=subprocess.DEVNULL,
+        result = subprocess.run(["sh", "-c", filled], cwd=home, env={"HOME": str(home)}, stdin=subprocess.DEVNULL,
                                 capture_output=True, text=True, timeout=10)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(path.read_text(encoding="utf-8")), AUTO)
@@ -413,7 +574,7 @@ class Paste(ConfigCase):
         if sys.platform == "win32":
             return
         def shell(script, *paths):
-            return subprocess.run(["sh", "-c", script], input="".join(f"{p}\n" for p in paths),
+            return subprocess.run(["sh", "-c", script], env={"HOME": str(self.root)}, input="".join(f"{p}\n" for p in paths),
                                   capture_output=True, text=True, timeout=10)
         def restore_command(copy):
             return restore.replace("PASTE_BACKUP_PATH", str(copy).replace("'", r"'\''"))
@@ -430,7 +591,7 @@ class Paste(ConfigCase):
             self.assertEqual(result.stderr, "File path: ")
             copy = Path(result.stdout.rstrip("\n"))
             self.assertEqual(result.stdout, f"{copy}\n")
-            self.assertEqual(copy.parent, path.parent)
+            self.assertEqual(copy.parent, self.root / ".stay-safe")
             self.assertNotEqual(copy, path)
             self.assertEqual(copy.read_text(encoding="utf-8"), contents)
             copies.append(copy)
@@ -439,7 +600,7 @@ class Paste(ConfigCase):
         path.write_text("third", encoding="utf-8")
         restored = shell(restore_command(copies[1]))
         self.assertEqual(restored.returncode, 0, restored.stderr)
-        self.assertEqual(restored.stdout, "Restored.\n")
+        self.assertEqual(restored.stdout, f"Restored {path.resolve()}\n")
         self.assertEqual(path.read_text(encoding="utf-8"), "second")
         for script, args in ((backup, [self.root / "missing/private"]), (restore_command(self.root / "missing.abcdef"), [])):
             result = shell(script, *args)
@@ -541,7 +702,7 @@ class Paste(ConfigCase):
                     return {p: (p.read_bytes(), p.stat().st_mtime_ns) for p in self.root.rglob("*") if p.is_file()}
                 before = inventory()
                 command = restore.replace("PASTE_BACKUP_PATH", name.replace("'", r"'\''"))
-                result = subprocess.run(["sh", "-c", command], cwd=self.root, stdin=subprocess.DEVNULL,
+                result = subprocess.run(["sh", "-c", command], env={"HOME": str(self.root)}, cwd=self.root, stdin=subprocess.DEVNULL,
                                         capture_output=True, text=True, timeout=10)
                 self.assertEqual(inventory(), before)
                 self.assertNotEqual(result.returncode, 0)
@@ -565,7 +726,7 @@ class Paste(ConfigCase):
                 self.assertIn(cleared, text)
                 backup, restore = re.findall(r"```sh\n(.*?)\n```", section(text, "What to change"), re.S)
                 if sys.platform != "win32":
-                    result = subprocess.run(["sh", "-c", backup], input=f"{path}\n", capture_output=True,
+                    result = subprocess.run(["sh", "-c", backup], env={"HOME": str(self.root)}, input=f"{path}\n", capture_output=True,
                                             text=True, timeout=10)
                     self.assertEqual(result.returncode, 0, result.stderr)
                     copy = Path(result.stdout.rstrip("\n"))
@@ -580,7 +741,7 @@ class Paste(ConfigCase):
                     self.assertIn("Remove all-site WebFetch grants", after)
                 if sys.platform != "win32":
                     command = restore.replace("PASTE_BACKUP_PATH", str(copy).replace("'", r"'\''"))
-                    result = subprocess.run(["sh", "-c", command], cwd=self.root, stdin=subprocess.DEVNULL,
+                    result = subprocess.run(["sh", "-c", command], env={"HOME": str(self.root)}, cwd=self.root, stdin=subprocess.DEVNULL,
                                             capture_output=True, text=True, timeout=10)
                     self.assertEqual(result.returncode, 0, result.stderr)
                     self.assertEqual(path.read_text(encoding="utf-8"), original)
@@ -603,9 +764,9 @@ class Paste(ConfigCase):
             return
         def undo(name):
             command = restore.replace("PASTE_BACKUP_PATH", str(name).replace("'", r"'\''"))
-            return subprocess.run(["sh", "-c", command], cwd=self.root, stdin=subprocess.DEVNULL,
+            return subprocess.run(["sh", "-c", command], env={"HOME": str(self.root)}, cwd=self.root, stdin=subprocess.DEVNULL,
                                   capture_output=True, text=True, timeout=10)
-        result = subprocess.run(["sh", "-c", backup], cwd=folder, input=f"{path.name}\n",
+        result = subprocess.run(["sh", "-c", backup], env={"HOME": str(self.root)}, cwd=folder, input=f"{path.name}\n",
                                 capture_output=True, text=True, timeout=10)
         self.assertEqual(result.returncode, 0, result.stderr)
         copy = Path(result.stdout.rstrip("\n"))
@@ -620,7 +781,82 @@ class Paste(ConfigCase):
                 self.assertTrue(result.stderr.strip())
                 self.assertFalse(result.stdout)
         result = undo(copy)
-        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "Restored.\n", ""))
+        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, f"Restored {path.resolve()}\n", ""))
         self.assertEqual(path.read_text(encoding="utf-8"), original)
         self.assertEqual(sibling.read_text(encoding="utf-8"), "protected")
         self.assertEqual(copy.read_text(encoding="utf-8"), original)
+
+    def managed_process_report(self, user, policy):
+        path = self.config(json.dumps({"permissions": {"defaultMode": "auto", **user}}))
+        policy = claude.ManagedDocument("file", self.root / "managed-settings.json", policy)
+        with patch.object(claude, "windows_managed_paths", return_value=None), patch.dict(
+                claude.MANAGED_SETTINGS_DIRS, {sys.platform: self.root}), patch.object(
+                claude, "read_managed_documents", return_value=[policy]):
+            return inspect([path], discovered=True, scopes=["user"], discovered_files={"settings-1": "~/.claude/settings.json"})
+
+    # Why: #1789
+    def test_only_plain_kill_remains_in_process_edits_and_paste(self):
+        denies = ["Bash(pkill *)", "Bash(killall *)"]
+        policy = {"sandbox": {"enabled": False}, "permissions": {"deny": denies}}
+        report = self.managed_process_report({}, policy)
+        changes = json.loads(render(report, "json"))["grouped_changes"]
+        process, = self.findings_for_rule(report, "unsandboxed_processes")
+        number = report["risks"].index(process) + 1
+        edit, = [item for item in changes["edits"] if number in item["findings"]]
+        self.assertEqual(edit["setting"], "permissions.ask")
+        self.assertEqual(edit["findings"].count(number), 1)
+        for rules in (edit["rules"], changes["paste"]["settings"]["permissions"]["ask"],
+                      self.block(render(report))["permissions"]["ask"]):
+            self.assertEqual(rules.count("Bash(kill *)"), 1)
+        for item in changes["edits"]:
+            if "rules" in item:
+                self.assertTrue(item["rules"])
+                self.assertTrue(set(denies).isdisjoint(item["rules"]))
+        for block in (changes["paste"]["settings"], self.block(render(report))):
+            self.assertTrue(set(denies).isdisjoint(block["permissions"]["ask"]))
+            self.assertTrue(set(denies + ["Bash(kill *)"]).isdisjoint(block["permissions"].get("deny", [])))
+        ask = {"ask": ["Bash(kill *)"]}
+        self.assert_no_finding(self.managed_process_report(ask, policy), "unsandboxed_processes")
+        locked = self.managed_process_report(ask, dict(policy, allowManagedPermissionRulesOnly=True))
+        process, = self.findings_for_rule(locked, "unsandboxed_processes")
+        self.assertIn("Ask your administrator", process["advice"])
+        self.assertIn("Bash(kill *)", process["advice"])
+        self.assertNotIn("Bash(kill *)", json.dumps(locked["grouped_changes"].get("paste")))
+
+    # Why: #1748
+    def test_managed_sandbox_off_keeps_process_ask_and_denies_separate(self):
+        report = self.managed_process_report({}, {"sandbox": {"enabled": False}})
+        changes = json.loads(render(report, "json"))["grouped_changes"]
+        edits = {item["setting"].split(".")[-1]: item["rules"] for item in changes["edits"]
+                 if item["file"] == "settings-1" and "rules" in item}
+        for rules in (edits, changes["paste"]["settings"]["permissions"], self.block(render(report))["permissions"]):
+            self.assertIn("Bash(kill *)", rules["ask"])
+            self.assertNotIn("Bash(kill *)", rules["deny"])
+            for deny in ("Bash(pkill *)", "Bash(killall *)"):
+                self.assertIn(deny, rules["deny"])
+                self.assertNotIn(deny, rules["ask"])
+
+    # Why: #1748
+    def test_managed_kill_ask_leaves_only_the_process_denies(self):
+        for managed, sandbox_off in ((True, False), (True, True), (False, True)):
+            with self.subTest(managed=managed, sandbox_off=sandbox_off):
+                data = {"sandbox": {"enabled": False}} if sandbox_off else {}
+                user = {"defaultMode": "auto"}
+                if managed:
+                    data["permissions"] = {"ask": ["Bash(kill:*)"]}
+                else:
+                    user["ask"] = ["Bash(kill *)"]
+                report = self.managed_process_report(user, data)
+                process, = self.findings_for_rule(report, "unsandboxed_processes")
+                for deny in ("Bash(pkill *)", "Bash(killall *)"):
+                    self.assertIn(deny, process["advice"])
+                self.assertNotIn("Bash(kill *)", process["advice"])
+                if not sandbox_off:
+                    continue
+                changes = json.loads(render(report, "json"))["grouped_changes"]
+                edits = {item["setting"].split(".")[-1]: item["rules"] for item in changes["edits"]
+                         if item["file"] == "settings-1" and "rules" in item}
+                for rules in (edits, changes["paste"]["settings"]["permissions"], self.block(render(report))["permissions"]):
+                    self.assertNotIn("Bash(kill *)", rules["ask"])
+                    self.assertIn("Bash(pkill *)", rules["deny"])
+                    self.assertIn("Bash(killall *)", rules["deny"])

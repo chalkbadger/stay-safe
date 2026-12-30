@@ -691,3 +691,213 @@ class ClaudeSettingsTests(ConfigCase):
                     f"settings-1: Rules 2 and 3 in permissions.{kind} were not checked.",
                 ])
                 self.assertNotIn("seed-private-rule", json.dumps([entries, gaps]))
+
+    def paired_reports(self, user, shared, status=0, snapshots=False, local=False):
+        home = self.root / "home"
+        project = self.root / "project"
+        args = ["--agent", "claude"]
+        for root, settings in ((home, user), (project, shared)):
+            path = root / ".claude/settings.json"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(settings))
+            if snapshots:
+                args.extend(("--config", str(path)))
+        if local:
+            (project / ".claude/settings.local.json").write_text("{}")
+        data, markdown = (run_home(home, *args, "--format", fmt, cwd=project) for fmt in ("json", "markdown"))
+        self.assertEqual((data.returncode, markdown.returncode), (status, status), data.stderr)
+        return json.loads(data.stdout), markdown.stdout
+
+    # Why: #1795, #280
+    def test_project_plan_scopes_user_bypass_until_the_project_mode_is_removed(self):
+        user = {"permissions": {"defaultMode": "bypassPermissions"}}
+        plan = {"permissions": {"defaultMode": "plan"}}
+        note = "Among files checked, this project supplies `plan` for terminal startup."
+        scope = "VS Code or other projects"
+        data, md = self.paired_reports(user, plan)
+        modes = [(entry["source"], entry["observations"]) for entry in data["catalog"]
+                 if entry["name"] == "permissions.defaultMode"]
+        self.assertEqual(modes, [("settings-1", ["bypassPermissions"]), ("settings-2", ["plan"])])
+        self.assertEqual(data["inspection_gaps"], [])
+        project_mode, = [e for e in data["catalog"] if e["id"] == "settings-2:permissions.defaultMode"]
+        self.assertEqual(project_mode["state_note"], note)
+        self.assertNotIn("defaultMode", data["grouped_changes"]["paste"]["settings"]["permissions"])
+        self.assertIn("Permission mode: `plan`", section(md, "Claude Code setup"))
+        self.assertNotIn(note, section(md, "Claude Code setup"))
+        opening = section(md, "What Claude can do without asking you")
+        self.assertIn("Among files checked, `.claude/settings.json` selects Plan for terminal startup", opening)
+        self.assertIn(scope, opening)
+        self.assertIn(scope, section(md, "What to change"))
+        self.assertEqual({r["rule"] for r in data["risks"]},
+                         {"commands_without_prompts", "global_instructions_writable", "unsandboxed_reads"})
+        for risk in data["risks"]:
+            self.assertIn(scope, risk["explanation"])
+        broad = {"permissions": {**user["permissions"], "allow": ["Bash"]}}
+        approvals, _ = self.paired_reports(broad, plan)
+        self.assertIn("saved_approval", [r["rule"] for r in approvals["risks"]])
+        invalid, md = self.paired_reports(user, {**plan, "cleanupPeriodDays": "x"}, 2)
+        self.assertIn("cleanupPeriodDays", str(invalid["inspection_gaps"]))
+        self.assertNotIn(note, md)
+        self.assertNotIn(scope, md)
+        for mode in ("default", "manual"):
+            changed, md = self.paired_reports({"permissions": {"defaultMode": mode}}, plan)
+            self.assertIn(note, md)
+            self.assertFalse(changed["risks"])
+        for shared, snapshots in (({}, False), (plan, True)):
+            data, md = self.paired_reports(user, shared, snapshots=snapshots)
+            self.assertIn("commands_without_prompts", [r["rule"] for r in data["risks"]])
+            self.assertNotIn(note, md)
+            self.assertNotIn(scope, md)
+        _, md = self.paired_reports(user, plan, 2, local=True)
+        self.assertIn("settings.local.json", md)
+
+    # Why: #1795
+    def test_project_manual_names_the_terminal_source_and_limits_user_bypass(self):
+        from stay_safe.report import plain_markdown
+
+        home = agent_home(self.root, codex='sandbox_mode="workspace-write"\n')
+        user = home / "custom"
+        user.mkdir()
+        (user / "settings.json").write_text('{"permissions":{"defaultMode":"bypassPermissions"}}')
+        project = self.root / "project"
+        shared = project / ".claude/settings.json"
+        shared.parent.mkdir(parents=True)
+        shared.write_text('{"permissions":{"defaultMode":"manual"}}')
+        scope = "VS Code or other projects"
+        for fmt in ("markdown", "json", "sarif"):
+            with self.subTest(fmt=fmt):
+                run = run_home(home, "--format", fmt, cwd=project, CLAUDE_CONFIG_DIR=str(user))
+                self.assertEqual(run.returncode, 2, run.stderr)
+                if fmt == "markdown":
+                    for text in (run.stdout, plain_markdown(run.stdout)):
+                        self.assertIn(f"Claude can skip prompts in {scope}.", text.splitlines()[1])
+                        self.assertEqual(text.count("for terminal startup"), 1)
+                        self.assertIn(".claude/settings.json selects Manual for terminal startup", text.replace("`", ""))
+                        self.assertIn("Permission mode: manual", text.replace("`", ""))
+                        self.assertIn(f"To stop requesting bypass in {scope}", text)
+                        self.assertNotIn("Claude can skip permission prompts.", text)
+                elif fmt == "json":
+                    data = json.loads(run.stdout)["reports"][1]
+                    entry, = [e for e in data["catalog"] if e["id"] == "settings-2:permissions.defaultMode"]
+                    self.assertEqual(entry["observations"], ["manual"])
+                    self.assertIn("this project supplies `manual` for terminal startup", entry.get("state_note", ""))
+                    risk, = [r for r in data["risks"] if r["rule"] == "commands_without_prompts"]
+                    self.assertIn(scope, risk["explanation"])
+                else:
+                    results = json.loads(run.stdout)["runs"][1]["results"]
+                    result, = [r for r in results if r["ruleId"] == "commands_without_prompts"]
+                    self.assertIn(scope, result["message"]["text"])
+
+    # Why: #1795, #1790, #1788
+    def test_project_startup_scopes_user_bypass_in_the_summary_findings_and_edit(self):
+        from stay_safe.report import plain_markdown
+
+        home = agent_home(self.root, codex='sandbox_mode="workspace-write"\n')
+        user = home / "custom"
+        user.mkdir()
+        (user / "settings.json").write_text('{"permissions":{"defaultMode":"bypassPermissions"}}')
+        project = self.root / "project"
+        shared = project / ".claude/settings.json"
+        shared.parent.mkdir(parents=True)
+
+        def scan(fmt):
+            run = run_home(home, "--format", fmt, cwd=project, CLAUDE_CONFIG_DIR=str(user))
+            self.assertEqual(run.returncode, 2, run.stderr)
+            return run.stdout
+
+        scope = "VS Code or other projects"
+        for mode, label in (("plan", "Plan"), ("default", "Default"), ("acceptEdits", "Accept Edits"),
+                            ("dontAsk", "Don't Ask")):
+            with self.subTest(mode=mode):
+                shared.write_text(json.dumps({"permissions": {"defaultMode": mode}}))
+                md = scan("markdown")
+                for text in (md, plain_markdown(md)):
+                    self.assertIn(f"Claude can skip prompts in {scope}.", text.splitlines()[1])
+                    self.assertIn(f".claude/settings.json selects {label} for terminal startup", text.replace("`", ""))
+                    self.assertEqual(text.count("for terminal startup"), 1)
+                    self.assertIn(f"To stop requesting bypass in {scope}", text)
+                    self.assertNotIn("Claude can skip permission prompts.", text)
+                data = json.loads(scan("json"))["reports"][1]
+                user_mode, project_mode = [e for e in data["catalog"] if e["name"] == "permissions.defaultMode"]
+                self.assertEqual(user_mode["observations"], ["bypassPermissions"])
+                self.assertEqual(project_mode["observations"], [mode])
+                self.assertIn(f"this project supplies `{mode}` for terminal startup", project_mode["state_note"])
+                self.assertNotIn(project_mode["state_note"], md)
+                self.assertIn(f"Permission mode: `{mode}`", section(md, "Claude Code setup"))
+                results = json.loads(scan("sarif"))["runs"][1]["results"]
+                for rule in ("commands_without_prompts", "unsandboxed_reads", "global_instructions_writable"):
+                    risk, = [r for r in data["risks"] if r["rule"] == rule]
+                    self.assertIn(scope, risk["explanation"])
+                    result, = [r for r in results if r["ruleId"] == rule]
+                    self.assertIn(scope, result["message"]["text"])
+        shared.write_text('{"permissions":{}}')
+        restored = scan("markdown")
+        self.assertIn("Claude can skip permission prompts.", restored.splitlines()[1])
+        self.assertNotIn(scope, restored)
+
+    # Why: #290
+    def test_discovery_marks_the_project_sandbox_switch_over_the_user_switch(self):
+        user = {"permissions": {"defaultMode": "default"},
+                "sandbox": {"enabled": True, "autoAllowBashIfSandboxed": False}}
+        shared = {"sandbox": {"enabled": False}}
+        note = "This file supplies `sandbox.enabled` among files checked."
+        data, md = self.paired_reports(user, shared)
+        switches = [(e["source"], e["observations"], e.get("state_note")) for e in data["catalog"]
+                    if e["name"] == "sandbox.enabled"]
+        self.assertEqual(switches, [("settings-1", ["true"], None), ("settings-2", ["false"], note)])
+        self.assertIn("Sandbox: on", md)
+        self.assertIn(note, md.split("Sandbox: off")[1])
+        self.assertFalse(data["risks"])
+        data, md = self.paired_reports(user, {})
+        self.assertIn("Sandbox: on", md)
+        self.assertNotIn("Sandbox: off", md)
+        self.assertIn("sandbox_fallback", [r["rule"] for r in data["risks"]])
+        invalid, md = self.paired_reports(user, {**shared, "cleanupPeriodDays": "x"}, 2)
+        self.assertIn("cleanupPeriodDays", str(invalid["inspection_gaps"]))
+        self.assertNotIn(note, md)
+        _, md = self.paired_reports(user, shared, snapshots=True)
+        self.assertNotIn(note, md)
+        _, md = self.paired_reports(user, shared, 2, local=True)
+        self.assertIn("settings.local.json", md)
+
+    # Why: #285
+    def test_project_auto_gap_points_to_the_project_key_even_without_a_read_finding(self):
+        shared = {"permissions": {"defaultMode": "auto"}}
+        edit = "Remove `permissions.defaultMode` from `.claude/settings.json`"
+        data, md = self.paired_reports({}, shared, 2)
+        self.assertNotIn(edit, str(data["inspection_gaps"]))
+        self.assertNotIn(edit, md)
+        for mode in ("plan", "manual", "default"):
+            user = {"permissions": {"defaultMode": mode}}
+            data, md = self.paired_reports(user, shared, 2)
+            gap, = data["inspection_gaps"]
+            self.assertIn(edit, gap)
+            self.assertIn(edit, section(md, "Claude Code not checked"))
+            self.assertNotIn("If this is your user settings file", md)
+            self.assertIn("unsandboxed_reads", [r["rule"] for r in data["risks"]])
+            data, md = self.paired_reports(user, {})
+            self.assertFalse(data["inspection_gaps"])
+            self.assertIn(f"Permission mode: `{mode}`", md)
+            self.assertNotIn(edit, md)
+        data, md = self.paired_reports(user, shared, 2, snapshots=True)
+        self.assertNotIn(edit, md)
+        data, md = self.paired_reports(user, {**shared, "sandbox": {"enabled": None}}, 2)
+        self.assertEqual(len(data["inspection_gaps"]), 2)
+        self.assertIn("sandbox.enabled", " ".join(data["inspection_gaps"]))
+        self.assertIn(edit, md)
+        user["permissions"]["deny"] = ["Bash"]
+        data, md = self.paired_reports(user, shared, 2)
+        self.assertNotIn("unsandboxed_reads", [r["rule"] for r in data["risks"]])
+        self.assertIn(edit, md)
+
+    # Why: #285
+    def test_project_auto_edit_preserves_sandbox_approval_guidance(self):
+        shared = {"permissions": {"defaultMode": "auto"}}
+        for extra, warning in (({}, "v2.1.324"), ({"autoAllowBashIfSandboxed": None}, "invalid boolean"),
+                               ({"autoAllowBashIfSandboxed": True}, "eligible sandboxed Bash commands can still run without a prompt")):
+            user = {"permissions": {"defaultMode": "plan"}, "sandbox": {"enabled": True, **extra}}
+            data, md = self.paired_reports(user, shared, 2)
+            for text in (" ".join(data["inspection_gaps"]), section(md, "Claude Code not checked")):
+                self.assertIn(warning, text)
+                self.assertNotIn("switching to default", text)
+                self.assertNotIn("before relying on a prompt for sandboxed Bash commands", text)

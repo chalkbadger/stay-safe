@@ -11,7 +11,7 @@ from .claude_report_context import (
 )
 from .claude_report_finding_text import finding_sentences, HTTP_HOOK_ACTION, WHAT, WHY
 from .claude_report_opening import change_location, default_mode_edit
-from .claude_report_sandbox import bash_write_fixes, instruction_sandbox
+from .claude_report_sandbox import bash_write_fixes, DENY_WRITE_ADVICE, instruction_sandbox
 
 
 TRUST = (" Claude Code runs {} from a project's settings in a `claude -p` run, or when you trusted a parent folder "
@@ -36,19 +36,44 @@ HOOK_ASK_WARNING = ("A Claude Desktop Code tab user reported that in auto mode a
                     "after a `PreToolUse` hook returned `ask`.")
 
 
-def warn_about_hook_ask(risks, entries, auto_sources, discovered_files):
-    affected = []
+def pretool_guards(risks, entries):
     for risk in risks:
         entry = entries.get(risk["entry"])
         if not entry or entry["kind"] != "hook" or risk["rule"] not in ("configured_program", "network_access"):
             continue
-        if not discovered_files and entry["source"] not in auto_sources:
-            continue
         facts = entry["facts"]
         if facts["turned_off"] or facts.get("managed_hook_block"):
             continue
-        if any(record["event"] == "PreToolUse" and decides(record) for record in facts["handlers"]):
-            affected.append((entry["source"], risk))
+        guards = [record for record in facts["handlers"] if record["event"] == "PreToolUse" and decides(record)]
+        if guards:
+            yield entry["source"], risk, guards
+
+
+def explain_guard_limits(guards):
+    risk, fixes = next(((risk, record["guard_fixes"]) for _, risk, records in guards for record in records
+                        if "guard_fixes" in record), (guards[0][1], None))
+    limit = "A pre-tool hook guards matching calls only in clients that load it."
+    advice = ("Check that it fires in each client you use. For protection across clients, enforce the rule "
+              "outside Claude Code, such as a repository ruleset for merges.")
+    steps = shared_steps = ""
+    if fixes is not None:
+        limit += " A Bash hook sees command text before execution. Checking that text cannot enforce file write limits."
+        if DENY_WRITE_ADVICE in fixes:
+            action = series(fixes, " and ")
+            steps = f" For sandboxed commands, {action[0].lower()}{action[1:]}."
+            shared_steps = " For sandboxed commands, follow the write-block steps for the file hook."
+        else:
+            advice += " For sandboxed commands, check that `sandbox.filesystem.denyWrite` covers the protected path."
+            if fixes:
+                steps = write_steps(fixes)
+    risk["explanation"] += f" {limit} {advice}{steps}"
+    if steps and any(record.get("bash_write_fixes") == fixes for _, _, records in guards for record in records):
+        steps = shared_steps
+    risk["_opening"] += f"\n\n{limit} {advice}{steps}"
+
+
+def warn_about_hook_ask(guards, auto_sources, discovered_files):
+    affected = [(source, risk) for source, risk, _ in guards if discovered_files or source in auto_sources]
     if not affected:
         return
     eligible = {source for source, _ in affected}
@@ -129,21 +154,25 @@ def bypass_hooks_on_failure(settings, sources, modes, cloud):
         (source, "permissions.disableBypassPermissionsMode") in settings for source in sources)
 
 
-def monitor_permission_reason(permissions, sources, gaps, modes, bypass, built_in_auto):
+def monitor_permission_reason(permissions, sources, gaps, modes, bypass, built_in_auto, scoped_bypass):
     rules = [permissions[source] for source in sources if source in permissions]
     if any(blocked for _, blocked in rules):
         return None
-    if bypass:
+    if bypass and not scoped_bypass:
         return "bypass mode"
     if "auto" in modes and not any(f"{source}: {DISABLE_AUTO_GAP}" in gaps for source in sources):
         return "auto mode"
     allows = set().union(*(tools for tools, _ in rules))
-    return next((f"a `{tool}` allow rule" for tool in ("Monitor", "Bash") if tool in allows),
-                "built-in auto mode" if built_in_auto else None)
+    for tool in ("Monitor", "Bash"):
+        if tool in allows:
+            return f"a `{tool}` allow rule"
+    if bypass:
+        return "bypass in VS Code or other projects"
+    return "built-in auto mode" if built_in_auto else None
 
 
 def hook_coverage(by_id, permissions, gaps, scopes, discovered, cloud, built_in_auto, sandbox_snapshots,
-                  sources_read):
+                  sources_read, scoped_bypass):
     entries = by_id.values()
     hooks = [entry for entry in entries if entry["kind"] == "hook" and not entry["facts"]["turned_off"]
              and not entry["facts"].get("managed_hook_block")]
@@ -165,7 +194,7 @@ def hook_coverage(by_id, permissions, gaps, scopes, discovered, cloud, built_in_
         modes = hook_permission_modes(settings, sources, scopes)
         bypass_modes[key] = bypass_hooks_on_failure(settings, sources, modes, cloud)
         auto = bool(built_in_auto) if discovered else key in built_in_auto
-        reasons[key] = monitor_permission_reason(permissions, sources, gaps, modes, bypass_modes[key], auto)
+        reasons[key] = monitor_permission_reason(permissions, sources, gaps, modes, bypass_modes[key], auto, scoped_bypass)
     for entry in hooks:
         facts = entry["facts"]
         source = entry["source"]
@@ -177,13 +206,17 @@ def hook_coverage(by_id, permissions, gaps, scopes, discovered, cloud, built_in_
             if (bypass_modes.get(key) and record["event"] == "PreToolUse"
                     and record["kind"] in ("command", "http") and claude.decision_hook(record)
                     and record["on_failure"] != "block" and not record.get("zero_ending")):
-                record["bypass_on_failure"] = True
+                record["bypass_elsewhere" if scoped_bypass else "bypass_on_failure"] = True
             if record.get("missing_script"):
                 continue
             if (reason and source not in covered and not (discovered and covered)
                     and record.get("monitor_rewrite") in ("matcher", "if")):
                 record["monitor_permission"] = reason
+                if scoped_bypass and bypass_modes[key]:
+                    record["monitor_subject"] = f"hook {record['position']}"
                 entry["observations"][index] += "; Monitor changes and approvals ignored"
+            if record.get("matches_bash"):
+                record["guard_fixes"] = fixes
             if record.get("misses_bash_writes") and fixes:
                 record["bash_write_fixes"] = fixes
                 entry["observations"][index] += "; Bash writes outside hook coverage"
@@ -272,7 +305,8 @@ def monitor_limit(record):
         return ""
     cause = ("this matcher includes `Bash` and omits `Monitor`" if record["monitor_rewrite"] == "matcher"
              else "its `if` rule names `Bash`")
-    return (f"Claude Code ignores this hook's changes and approvals for `Monitor` commands because {cause} "
+    hook = record.get("monitor_subject", "this hook")
+    return (f"Claude Code ignores {hook}'s changes and approvals for `Monitor` commands because {cause} "
             f"(the hook can still deny them), so when {reason} lets a command run without asking, "
             "it runs without the hook's sandbox wrapping, if any.")
 
@@ -284,12 +318,16 @@ def hook_coverage_limit(record):
     return BASH_WRITE_LIMIT if record.get("bash_write_fixes") else monitor_limit(record)
 
 
+def write_steps(fixes):
+    advice = series(fixes, " and ")
+    return f" {advice[0].upper()}{advice[1:]}."
+
+
 def hook_coverage_advice(record):
     if not (limit := hook_coverage_limit(record)):
         return ""
     if fixes := record.get("bash_write_fixes"):
-        advice = series(fixes, " and ")
-        return f" {limit} {advice[0].upper()}{advice[1:]}."
+        return f" {limit}" + write_steps(fixes)
     handler = "a second handler with a `Monitor(...)` `if` rule beside the existing Bash handler"
     fix = "Include `Monitor` in the matcher (such as `Bash|Monitor`)"
     if record["monitor_rewrite"] == "if":
@@ -712,6 +750,10 @@ def hook_conditions(details):
     if not pretool:
         return []
     notes = [(HOOK_CHECK_SCOPE, f"{HOOK_SCOPE_PREFIX} the `PreToolUse` hook failure rules in the findings.")]
+    if any(record.get("bypass_elsewhere") for record in pretool):
+        scope = ("Normal checks assume terminal startup here. "
+                 "Under bypass, hooks that load but fail can let calls run unprompted.")
+        notes.append((scope, scope))
     if any(record["kind"] == "command" and record["on_failure"] is None and not record["exec"] for record in pretool):
         notes.append((WINDOWS_HOOK_FAILURE, WINDOWS_HOOK_FAILURE))
     local_note = details.get("failure_context", DEFAULT_FAILURE_CONTEXT)[1].strip()

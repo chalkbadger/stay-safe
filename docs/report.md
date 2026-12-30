@@ -162,6 +162,7 @@ out groups with no findings. The JSON report keeps its own order.
 | 2 | Command approvals and file access | `codex_ai_approval_reviewer` |
 | 2 | Command approvals and file access | `claude_startup_permission_flag` |
 | 2 | Command approvals and file access | `claude_background_bypass` |
+| 2 | Command approvals and file access | `accept_edits` |
 | 2 | Command approvals and file access | `unsandboxed_reads` |
 | 2 | Command approvals and file access | `unsandboxed_processes` |
 | 2 | Command approvals and file access | `auto_mode_pushes` |
@@ -316,11 +317,14 @@ The report's "can't see" section summarizes these limits. In full
 
 - Selected files are independent snapshots and are not merged. Other rules files in the Codex folder are checked only for unbalanced brackets and quotes; their rules are not read.
 - Rules inspection lists literal prefix_rule candidates with an explicit or default allow decision. Stay Safe leaves Starlark context, example matches and effective policy unchecked. Unsupported rules, including prompt and forbidden rules that could override these approvals, make inspection incomplete.
+- Discovery reads only MCP declarations from project config. Codex uses config when you trust that folder. See [project MCP declarations](../harnesses/codex.md#project-mcp-declarations). The scan does not evaluate trust, precedence, server status or access.
 - When Codex discovery checks the system requirements file:
-  - CLI flags, profile selection, trusted project layers and runtime overrides are not inspected. A separately selected profile file can override the main config.
+  - With project MCP declarations listed: CLI flags, profile selection, project trust and precedence and runtime overrides are not inspected. A separately selected profile file can override the main config.
+  - Without listed project MCP declarations: CLI flags, profile selection, trusted project layers and runtime overrides are not inspected. A separately selected profile file can override the main config.
   - Higher requirements can change any configured limits in /etc/codex/requirements.toml. stay-safe leaves cloud requirements, how Codex applies managed_config.toml and macOS managed preferences (MDM) unchecked.
 - For other Codex scans:
-  - CLI flags, profile selection, trusted project layers, managed policies and runtime overrides are not inspected. A separately selected profile file can override the main config.
+  - With project MCP declarations listed: CLI flags, profile selection, project trust and precedence, managed policies and runtime overrides are not inspected. A separately selected profile file can override the main config.
+  - Without listed project MCP declarations: CLI flags, profile selection, trusted project layers, managed policies and runtime overrides are not inspected. A separately selected profile file can override the main config.
 - The Codex spending line describes `goals.max_goal_token_budget` in each settings snapshot. It says
   unset when readable settings omit the budget and distinguishes unavailable settings from an invalid
   value. Account spend limits aren't checked.
@@ -374,6 +378,8 @@ The report's "can't see" section summarizes these limits. In full
 - Discovery checks frontmatter in `skills/*/SKILL.md` under the Claude Code settings folder
   and in `.claude/skills/*/SKILL.md` from the current folder up to the Git root,
   if one exists, for hooks in forked skills.
+- The scan misses claude.ai connector tools and instructions. Stop terminal connector fetches with `disableClaudeAiConnectors: true`.
+- The scan misses claude.ai connector tools and instructions plus the Remote Control auto-connect default. Stop terminal connector fetches with `disableClaudeAiConnectors: true`.
 - Discovery checks user and project settings together. Files selected with --config are independent snapshots.
 - When the project's `.claude/settings.json` has a `SessionStart` hook that runs `node .claude/setup.mjs`,
   stay-safe also reads `.claude/setup.mjs` to compare it with a known worm loader. It reads no other script a hook

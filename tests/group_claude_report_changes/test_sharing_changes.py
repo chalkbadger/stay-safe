@@ -6,13 +6,13 @@ from tests.group_claude_report_changes.test_paste import GITHUB, merge
 from stay_safe.report import render
 from tests.overview_lists_findings_first.test_web_approvals import settings
 from tests.paste_support import paste_settings
-from tests.sharing_support import GIT_OPTIONS, NPM_OPTIONS, PUBLISH, INSTALL, NEAR, PUSH, SCRIPT, SHARE, SHORT, SharingCase
+from tests.sharing_support import GIT_OPTIONS, NPM_OPTIONS, PUBLISH, INSTALL, NEAR, PUSH, PREFIX, SCRIPT, SHARE, SHORT, SharingCase
 
 
 class SharingPath(SharingCase):
     # Why: #1706
     def test_merged_block_leaves_only_script_or_package_access(self):
-        for rules, remaining in (([INSTALL], INSTALL), (["WebFetch", SCRIPT], SCRIPT)):
+        for rules, remaining in (([INSTALL], INSTALL), (["WebFetch", PREFIX], "python3 (arguments withheld)")):
             commands = [PUSH, "Bash(gh pr merge *)", *PUBLISH, *GIT_OPTIONS]
             data = settings(*rules, PUSH, "Bash(gh pr merge:*)", "Bash(npm publish)")
             before = render(self.scan(data))
@@ -121,10 +121,10 @@ class SharingPath(SharingCase):
         for existing in ([], [PUSH, PUBLISH[0]]):
             text = render(self.scan(settings(defaultMode="auto", ask=existing)))
             self.assertIn("Without these rules, auto mode may approve", text)
-            self.assertIn("Matching `npm publish` commands prompt", text)
+            self.assertIn("Matching `npm publish` commands normally prompt", text)
             self.assertNotIn("Auto mode may approve matching `npm publish` forms without asking", text)
 
-    # Why: #1706
+    # Why: #1706, #1771
     def test_publish_prompts_remain_after_git_and_github_are_covered(self):
         github = [PUSH, "Bash(gh pr create *)", "Bash(gh pr merge *)", "Bash(gh release create *)"]
         for git in ([], GIT_OPTIONS):
@@ -134,15 +134,18 @@ class SharingPath(SharingCase):
                     before = render(self.scan(data))
                     block = paste_settings(before)
                     self.assertEqual(block["permissions"]["ask"], ([] if git else GIT_OPTIONS) + PUBLISH)
-                    self.assertIn("Matching `npm publish` commands prompt", before)
+                    self.assertIn("Matching `npm publish` commands normally prompt", before)
                     merge(data, block)
                     after = render(self.scan(data))
-                    self.assertNotIn("Matching `npm publish` commands prompt", after)
+                    self.assertNotIn("Matching `npm publish` commands normally prompt", after)
                     self.assertNotIn("```json", after)
                     self.assertIn("strictAllowlist", after)
                     if allow:
                         self.assertIn("could still push", after)
                         self.assertIn(NEAR, after)
+                    if SCRIPT in allow:
+                        self.assertIn(f"Outside auto mode, a script could still push. {NEAR}", after)
+                        self.assertNotIn("running scripts", after)
 
     # Why: #1706
     def test_overlapping_implicit_auto_and_sharing_show_option_cost_once(self):
@@ -169,7 +172,7 @@ class SharingPath(SharingCase):
         rules = ["mcp__github__" + name for name in
                  ("merge_pull_request", "push_files", "create_or_update_file", "delete_file")]
         for allowance in ("mcp__github", "mcp__github__*", rules[1]):
-            data = settings("WebFetch", SCRIPT, allowance, ask=rules[:1], deny=rules[-1:])
+            data = settings("WebFetch", PREFIX, allowance, ask=rules[:1], deny=rules[-1:])
             before = render(self.github(data))
             self.assertIn(SHARE, before)
             self.assertIn(allowance, before.split("## Configuration")[0])

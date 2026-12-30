@@ -9,6 +9,7 @@ SHARE = "A hijacked agent could reach other people through your account."
 SHORT = "Outside text could get Claude to run code."
 NEAR = "One approval away: pushing or publishing."
 SCRIPT = "Bash(python3:*)"
+PREFIX = "Bash(python3*)"
 PUSH = "Bash(git push *)"
 INSTALL = "Bash(npm install *)"
 

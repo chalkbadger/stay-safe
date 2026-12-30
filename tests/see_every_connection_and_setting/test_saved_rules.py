@@ -314,7 +314,7 @@ prefix_rule(pattern=["curl"], decision="allow")
                                           for i in ids])
                         self.assertEqual([(r['rule'], r['entry']) for r in report['risks']],
                                          [('saved_approval', i) for i in ids])
-                        self.assertEqual(report['inspection_gaps'], [UNSUPPORTED])
+                        self.assertEqual(report['inspection_gaps'], [UNSUPPORTED + ' Restart Codex after editing the rules file.'])
 
     def test_unreadable_nonregular_oversize_and_invalid_utf8_are_gaps(self):
         good = self.rules()

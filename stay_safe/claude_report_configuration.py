@@ -138,6 +138,8 @@ NOT_CHECKED = ("stay-safe reads only Claude Code settings whose meaning it has c
 CREATE_USER_SETTINGS = (CHECK_MODE + " If you want to choose a startup mode, you can create the user settings "
                         "file and set `permissions.defaultMode` to the mode you want, such as `default`.")
 FLAG_GAP = "disableAllHooks has an invalid boolean; its behavior is unknown."
+PROJECT_AUTO_EDIT = ("Remove `permissions.defaultMode` from `.claude/settings.json` to leave your user mode "
+                     "as the sole choice in the files checked.")
 AUTO_MODE_ALLOW_REVIEW = "Review any Bash allow rules for commands you want to approve yourself."
 GAPS = {
     claude_startup.UNREADABLE: (
@@ -252,8 +254,7 @@ GAPS = {
         "**Not checked: other `sandbox` settings.**",
         "Review the `sandbox` block yourself."),
     EXCLUDED_COMMAND_MATCHES: (
-        "**Not checked: command matching for `sandbox.excludedCommands`.** stay-safe found configured patterns. "
-        "Which commands match these patterns remains unchecked.",
+        "**Not checked: command matching for `sandbox.excludedCommands`.**",
         "Review the patterns in `sandbox.excludedCommands` in your settings file."),
     SANDBOX_FILESYSTEM_OBJECT: (
         "**Not checked: `sandbox.filesystem`.** It needs a JSON object.",
@@ -339,7 +340,6 @@ GAPS = {
         "may not have been inspected.",
         "Check that `.claude/settings.json` is readable, or pass it with `--agent claude --config`."),
 }
-UNKNOWN = ("**Not checked:** {}", "Review this part of your setup yourself.")
 MCP_SERVER_STEPS = {
     "object": "Open `.mcp.json` and check this server's entry yourself.",
     "type": "Set its `type` to `stdio`, `http`, `sse` or `ws`, or check the entry yourself.",
@@ -439,6 +439,16 @@ AUTO_CONTINUE_ON = ("When you're signed in with a claude.ai subscription and a u
                     "continues it on its own after the limit resets, up to three times. The continued task still asks "
                     "for permissions as usual. To stop this, set `\"autoContinueAtUsageLimit\": false` in this file. "
                     "This applies to interactive sessions in Claude Code v2.1.234 or later.")
+ACCOUNT_LIMIT = ("The scan misses claude.ai connector tools and instructions{}"
+                 ". Stop terminal connector fetches with `disableClaudeAiConnectors: true`.")
+CONNECTORS = ACCOUNT_LIMIT.format("")
+CONNECTORS_AND_REMOTE = ACCOUNT_LIMIT.format(" plus the Remote Control auto-connect default")
+
+
+def account_scope(report):
+    return next((line for line in report.get("scope", ()) if line in (CONNECTORS, CONNECTORS_AND_REMOTE)), None)
+
+
 STARTUP_CONNECTIONS = {
     "claudeInChromeDefaultEnabled": (
         "Chrome integration is set to start with interactive CLI sessions",
@@ -460,7 +470,33 @@ STARTUP_LOCAL_UNREAD = " Your unread local settings can turn it off for this pro
 STARTUP_HOW = "The Claude Code settings reference describes this startup behavior."
 
 
-def startup_connection(key, file, local_unread):
+def remote_control_choice(entries, scopes):
+    choices = [entry for entry in entries if entry["facts"].get("remote_choice")]
+    fallback = f"{claude.GLOBAL_CONFIG_SOURCE}:{REMOTE_CONTROL}"
+    if not choices:
+        return any(entry["id"] == fallback for entry in entries)
+    entries[:] = [entry for entry in entries if entry["id"] != fallback]
+    if any(entry["name"] == claude.DISABLE_REMOTE or scopes.get(entry["source"]) in ("project", "local")
+           for entry in choices):
+        return True
+    chosen = next((entry for entry in choices if scopes.get(entry["source"]) == "managed"), choices[0])
+    if chosen["observations"] == ["true"]:
+        chosen["facts"]["startup_connection"] = True
+    return True
+
+
+def startup_connection(key, file, local_unread, scope=None):
+    if scope in ("user", "managed"):
+        managed = scope == "managed"
+        condition = ("even over a user opt-out, unless the project or local settings turn it off"
+                     if managed else "unless a higher-priority setting turns it off")
+        explanation = (f"The {scope} setting `{key}` in `{file}` requests Remote Control at startup "
+                       f"{condition}. If it connects, you can access the session from your other devices.")
+        if local_unread:
+            explanation += STARTUP_LOCAL_UNREAD
+        action = "Ask your administrator to set" if managed else "Set"
+        return explanation, f'{action} `"{key}": false` in `{file}` to turn off auto-connect.'
+
     title, reach, one_session = STARTUP_CONNECTIONS[key]
     explanation = f"`{file}` records `{key}` as `true`: {title}. {reach}"
     if key == REMOTE_CONTROL and local_unread:
@@ -700,6 +736,7 @@ def managed_settings_readers(resolution, readers_by_source, scopes, hosted):
             sandbox = reader.table(raw_sandbox, "sandbox")
             if not isinstance(raw_sandbox, dict):
                 claimed.update(MANAGED_SANDBOX_SWITCHES)
+            reader.sandbox_exception_list(sandbox, claude.EXCLUDED_COMMANDS_FIELD, bool)
             for key in MANAGED_SANDBOX_SWITCHES:
                 if key in sandbox and key not in claimed:
                     claimed.add(key)
@@ -715,12 +752,33 @@ def managed_settings_readers(resolution, readers_by_source, scopes, hosted):
             if credentials.keys() - {"files"}:
                 reader.gap("sandbox.credentials contains fields outside reader coverage; their values were withheld.")
             reader.scope = "managed"
+            reader.remote_settings(document.data, claimed)
             permissions = document.data.get("permissions")
             if isinstance(permissions, dict):
-                for number, rule in enumerate(claude.read_list(permissions.get("deny")), 1):
-                    if (isinstance(rule, str) and (match := claude.RULE.fullmatch(rule))
-                            and match[1] == "Read" and not reader.read_block(match[2])):
-                        reader.gap(f"Rule {number} in permissions.deny was not checked.")
+                if "defaultMode" in permissions and "defaultMode" not in claimed:
+                    claimed.add("defaultMode")
+                    if permissions["defaultMode"] == "acceptEdits":
+                        reader.add(["permissions", "defaultMode"], "setting", ["acceptEdits"])
+                for key in ("ask", "deny"):
+                    for rule in claude.read_list(permissions.get(key)):
+                        if isinstance(rule, str) and (match := claude.RULE.fullmatch(rule)) and match[1] == "Bash":
+                            commands = claude.covered_commands(match[2], (*claude.PROCESS_COMMANDS, "kill"))
+                            if commands:
+                                reader.covered_commands.update(commands)
+                                if key == "ask":
+                                    reader.bash_asks.update(commands)
+                for key in ("deny", "ask", "allow"):
+                    for number, rule in enumerate(claude.read_list(permissions.get(key)), 1):
+                        if not isinstance(rule, str) or not (match := claude.RULE.fullmatch(rule)):
+                            continue
+                        tool, specifier = match.groups()
+                        anchor = reader.rule_scope(key, tool, specifier)
+                        if anchor:
+                            reader.write_paths.append(f"{number} {tool} ({anchor})")
+                        elif (key == "deny" and tool == "Read" and not reader.read_block(specifier)
+                              or tool in ("Read", "Edit", "Write") and claude.DRIVE_PATH.match(specifier or "")):
+                            reader.gap(f"Rule {number} in permissions.{key} was not checked.")
+            reader.unchecked_writes()
             filesystem = reader.table(sandbox.get("filesystem", {}), "sandbox.filesystem")
             reads = {key: filesystem[key] for key in ("allowRead", "denyRead", "disabled") if key in filesystem}
             reader.sandbox_reads({"sandbox": {"credentials": credentials, **({"filesystem": reads} if reads else {})}})
@@ -735,7 +793,11 @@ def managed_settings_readers(resolution, readers_by_source, scopes, hosted):
                     reader.add(["permissions", claude.BYPASS_DISABLE], "setting", [claude.BYPASS_DISABLED])
                 else:
                     reader.gap(claude.BYPASS_DISABLE_INVALID)
-            if reader.entries or reader.gaps or any(rule in supplemental for _, rule in approvals(document.data)):
+            env = document.data.get("env", {})
+            usage = (claude.DISABLE_WORKFLOWS in document.data or "enableWorkflows" in document.data
+                     or not isinstance(env, dict) or any(key in env for key in claude.USAGE_ENV))
+            if (reader.has_deny or reader.entries or reader.gaps or reader.covered_commands or usage
+                    or any(rule in supplemental for _, rule in approvals(document.data))):
                 for entry in reader.entries:
                     entry["configured_in"] = path
                 readers[path] = reader
@@ -805,16 +867,16 @@ ALL_HTTP_BLOCKED, SOME_HTTP_BLOCKED = (template.partition("{}")[0] for template 
                                      (claude.UNREAD_HTTP_LIST, claude.PARTIAL_HTTP_LIST))
 
 
-def gap(text, files, entries, gaps, mode_edits=None, *, first_unread=None, share_encoding_advice=False, load_notes=None):
+def gap_parts(text, files, entries, gaps, mode_edits=None, *, first_unread=None, share_encoding_advice=False, load_notes=None):
     if text == MANAGED_BACKGROUND_BYPASS_GAP:
-        return f"**Not checked:** {text}"
+        return f"**Not checked:** {text}", "", ""
     if text.startswith(PROJECT_UNREAD_PREFIX):
-        return f"**Not checked: {text}**"
+        return f"**Not checked: {text}**", "", ""
     if text.startswith(chalkbadger_data.GAP_PREFIX):
-        return f"**Not checked:** {chalkbadger_data.markdown_text(text)}"
+        return f"**Not checked:** {chalkbadger_data.markdown_text(text)}", "", ""
     source, separator, message = text.partition(": ")
     if separator and source.startswith(claude.MANAGED_POLICY_SOURCE):
-        return f"**Not checked: `{files.get(source, source)}`.** {message}"
+        return f"**Not checked: `{files.get(source, source)}`.** {message}", "", ""
     if not (separator and (source.startswith(("settings-", "plugin-", USER_MCP_SOURCE, LOCAL_MCP_SOURCE, GLOBAL_CONFIG_SOURCE, TRUST_SOURCE)) or from_mcp_file(source))):
         source, message = None, text
     plugin = source is not None and source.startswith("plugin-")
@@ -822,15 +884,18 @@ def gap(text, files, entries, gaps, mode_edits=None, *, first_unread=None, share
     if label and message.replace(label, MCP_FILE, 1) in (MCP_UNREAD, MCP_NOT_AN_OBJECT):
         message = message.replace(label, MCP_FILE, 1)
     lead_step = GAPS.get(message)
-    startup_key = next((key for key in STARTUP_KEYS if message == STARTUP_INVALID.format(key)), None)
+    startup_key = next((key for key in (*STARTUP_KEYS, claude.DISABLE_REMOTE) if message == STARTUP_INVALID.format(key)), None)
     if startup_key is not None:
         lead_step = (f"**Not checked: `{startup_key}`.** {message}",
                      f"Set `{startup_key}` to `true` or `false`, or remove it.")
     elif message.startswith(AUTO_MODE_GAP):
         lead, step = GAPS[AUTO_MODE_GAP]
-        if source in (mode_edits or {}):
+        detail = message.removeprefix(AUTO_MODE_GAP).strip()
+        if detail.startswith(PROJECT_AUTO_EDIT):
+            step = ""
+        elif source in (mode_edits or {}):
             step = f"{mode_edits[source]} {AUTO_MODE_ALLOW_REVIEW}"
-        lead_step = lead, step + message.removeprefix(AUTO_MODE_GAP)
+        lead_step = lead, " ".join(filter(None, (step, detail)))
     elif message.startswith((ALL_HTTP_BLOCKED, SOME_HTTP_BLOCKED)):
         detail = message.replace("allowedHttpHookUrls", "`allowedHttpHookUrls`").replace(
             ".claude/settings.local.json", "`.claude/settings.local.json`").replace("--settings", "`--settings`")
@@ -964,17 +1029,20 @@ def gap(text, files, entries, gaps, mode_edits=None, *, first_unread=None, share
         lead_step = tuple(text.replace("`.mcp.json`", f"`{label}`") for text in lead_step)
     if plugin and message.startswith(PLUGIN_OWN_GAPS):
         source = None
-    lead, step = lead_step or (UNKNOWN[0].format(message), UNKNOWN[1])
+    if not lead_step and claude.AUTO_APPROVAL_CHANGE in message:
+        prefix, change, action = message.partition(claude.AUTO_APPROVAL_CHANGE)
+        lead_step = f"**Not checked:** {prefix}{change}", action.strip()
+    lead, step = lead_step or (f"**Not checked:** {message}", None)
     if claude.plugin_mcp_reference_number(source):
         footer = f"\n\n*{files[source]}*"
     else:
         footer = f"\n\n*File `{files.get(source, source)}`*" if source else ""
-    return f"{lead}\n\n*What to do:* {step}{footer}"
+    return lead, step, footer
 
 
 def gap_blocks(gaps, files, entries, notes, *, mode_edits=None, first_unread=None, load_notes=None):
     share_encoding_advice = sum(text.endswith(UTF16_INSTRUCTION_ADVICE) for text in gaps) > 1
-    blocks, encoding_blocks = [], []
+    blocks, encoding_blocks, manual = [], [], []
     rule_lists = {}
     for text in gaps:
         match = RULE_GAP.fullmatch(text)
@@ -989,12 +1057,23 @@ def gap_blocks(gaps, files, entries, notes, *, mode_edits=None, first_unread=Non
                 groups.append((reason, []))
             groups[-1][1].append(number)
         else:
-            block = gap(text, files, entries, gaps, mode_edits, first_unread=first_unread,
-                        share_encoding_advice=share_encoding_advice, load_notes=load_notes)
+            lead, step, footer = gap_parts(text, files, entries, gaps, mode_edits, first_unread=first_unread,
+                                           share_encoding_advice=share_encoding_advice, load_notes=load_notes)
             if text in notes:
-                block += f"\n\n**{notes[text]}**"
+                footer += f"\n\n**{notes[text]}**"
+            if step is None:
+                manual.append((len(blocks), lead, footer))
+                continue
+            block = lead + (f"\n\n*What to do:* {step}" if step else "") + footer
             target = encoding_blocks if share_encoding_advice and text.endswith(UTF16_INSTRUCTION_ADVICE) else blocks
             target.append(block)
+    if len(manual) == 1:
+        index, lead, footer = manual[0]
+        blocks.insert(index, f"{lead}\n\n*What to do:* Review this part of your setup yourself.{footer}")
+    elif manual:
+        items = [lead + footer for _, lead, footer in manual]
+        items.append("*What to do:* Review these parts of your setup yourself.")
+        blocks.insert(manual[0][0], "\n\n".join(items))
     if encoding_blocks:
         repair = UTF16_INSTRUCTION_ADVICE.replace("this file", "these files")
         blocks.insert(0, "\n\n".join([repair, *encoding_blocks]))
@@ -1012,6 +1091,12 @@ def gap_blocks(gaps, files, entries, notes, *, mode_edits=None, first_unread=Non
 
 
 def setup_line(entry, files, cloud=False, report=None):
+    if entry["name"] in claude.REMOTE_SETTINGS and entry["source"].startswith("settings-"):
+        value = entry["observations"][0]
+        scope = (report or {}).get("_source_scopes", {}).get(entry["source"])
+        ignored = entry["name"] == REMOTE_CONTROL and value == "true" and scope in ("project", "local")
+        note = ", ignored in terminal sessions" if ignored else ""
+        return f"- `{entry['name']}`: {value} (configured{note})"
     if entry["name"] == claude.MEMORY_DIRECTORY:
         place = memory_destination(entry["observations"][0])
         return f"- Auto memory directory (`{claude.MEMORY_DIRECTORY}`): points to {place}."

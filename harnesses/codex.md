@@ -3,8 +3,11 @@
 The table gives upstream meanings for settings the Codex reader sees in a file
 snapshot. See [settings listed per file](../contracts/claims.md#codex-settings-listed-from-each-config-file) and [defaults when configuration is absent](../contracts/claims.md#codex-with-no-config-file-or-approval-left-unset). The interpretations do not
 establish a session's effective policy, live access, or whether an incident will occur. CLI overrides,
-selected profiles, trusted project layers, managed policies and runtime state are
-uninspected. Missing approval or sandbox selectors are gaps; their defaults are not
+selected profiles, project trust and precedence, managed policies and runtime state are
+uninspected. Discovery reads project configuration only for [MCP declarations](#project-mcp-declarations).
+Explicit file selections stay separate snapshots. The [scope text](../docs/report.md#full-scope)
+depends on whether the scan lists project declarations and checks system requirements.
+Missing approval or sandbox selectors are gaps; their defaults are not
 inferred. The [tool-approval] and [shell-environment-input] sources define the
 defaults below. The rules follow the selected file's policy,
 not uninspected runtime layers or actual tool annotations. An open tool catalog can
@@ -85,7 +88,7 @@ and [findings](../contracts/claims.md#command-environment-findings-for-selected-
 | `permissions` | `selected profile allows the Docker socket` | The [macOS sandbox consumes the socket list from the managed network proxy][seatbelt-managed-unix-sockets]. The all-sockets option also allows Unix sockets [under the Linux proxy policy][linux-proxy-unix-sockets]. The finding describes a configured grant. Catalog: `network.unix_sockets`. Rules: `sandbox_docker_socket`. Gap: yes. | [seatbelt-managed-unix-sockets] | documented in source |
 | `tui.default_permissions` | `directly in the TUI table` | The [TUI fields][tui-fields] exclude `default_permissions`, `sandbox_mode` and `approval_policy`. The [0.179.0 observation](https://github.com/chalkbadger/stay-safe/issues/787#issuecomment-7832770407) also covers all three keys. [Report check for misplaced permission settings](../contracts/claims.md#codex-permission-settings-in-the-tui-table). Catalog: `Codex ignores this setting in [tui]. It belongs at the top level, before the first table.`. Rules: none. Gap: no. | [tui-fields] | documented in source |
 | `permissions` | `definitions without selection` | Unselected profile definitions remain unhandled without erasing the explicit legacy sandbox setting. Catalog: `danger-full-access`. Rules: `unrestricted_filesystem`. Gap: yes. | [schema] | open |
-| `permissions` | `deny entry with elevated Windows sandbox` | Codex's sandbox enforces a profile's `deny` filesystem entries; `none` is an older spelling of `deny` ([mode][filesystem-deny]). Codex uses `[windows] sandbox` when it is set and otherwise falls back to `[features] elevated_windows_sandbox = true` ([resolution][windows-sandbox-legacy]). Users report that with the elevated sandbox, reads outside the folders a profile allows still succeed: [openai/codex#61669](https://github.com/openai/codex/issues/61669) (reported, not verified) · [our reply](https://github.com/openai/codex/issues/61669#issuecomment-7776971549). Any profile in the file counts, since the Codex app can pick a profile that `default_permissions` doesn't name. `[windows] sandbox = "unelevated"` gets no item, even beside the older setting, and so does a file with neither setting. The Windows item applies independently of the two selected-profile findings. When the item appears, `windows` counts under Not checked. Catalog: none. Rules: none. Gap: yes. | [schema] | open |
+| `permissions` | `deny entry with elevated Windows sandbox` | Codex's sandbox enforces a profile's `deny` filesystem entries; `none` is an older spelling of `deny` ([mode][filesystem-deny]). Codex uses `[windows] sandbox` when it is set and otherwise falls back to `[features] elevated_windows_sandbox = true` ([resolution][windows-sandbox-legacy]). Users report that with the elevated sandbox, reads outside the folders a profile allows still succeed: [openai/codex#61669](https://github.com/openai/codex/issues/61669) (reported, not verified) · [our reply](https://github.com/openai/codex/issues/61669#issuecomment-7776971549). Any profile in the file counts, since the Codex app can pick a profile that `default_permissions` doesn't name. `[windows] sandbox = "unelevated"` gets no item, even beside the older setting, and so does a file with neither setting. The [Codex permissions guide](https://developers.openai.com/codex/permissions) covers Codex. A [macOS ChatGPT Work mode report](https://github.com/openai/codex/issues/70919) describes ignored read denies (reported, unverified). See [selected profile scope](../contracts/claims.md#codex-read-denies-and-work-mode). The Windows item applies independently of the two selected-profile findings. When the item appears, `windows` counts under Not checked. Catalog: none. Rules: none. Gap: yes. | [schema] | open |
 | `sandbox_workspace_write.network_access` | `true` | This workspace-write option controls outbound network access. Catalog: `true`, `workspace-write option`. Rules: `network_access`. Gap: no. | [sandbox] | documented |
 | `sandbox_workspace_write.network_access` | `false` | This workspace-write option restricts outbound network access for commands. Codex starts stdio MCP servers [outside the command sandbox](https://openai.com/index/inside-the-codex-sandbox/). Codex connects to HTTP MCP servers itself. See [the setup checks](../contracts/claims.md#codex-network-access-for-commands). Catalog: `false`, `workspace-write option`. Rules: none. Gap: no. | [sandbox] | documented |
 | `sandbox_workspace_write.exclude_slash_tmp` | `boolean` | [Report check for workspace-write exclusions](../contracts/claims.md#codex-sandbox-exclusions-that-stop-codex-loading-the-file). Catalog: none. Rules: none. Gap: no. | [schema] | documented |
@@ -93,7 +96,7 @@ and [findings](../contracts/claims.md#command-environment-findings-for-selected-
 | `sandbox_workspace_write.exclude_tmpdir_env_var` | `boolean` | [Report check for workspace-write exclusions](../contracts/claims.md#codex-sandbox-exclusions-that-stop-codex-loading-the-file). Catalog: none. Rules: none. Gap: no. | [schema] | documented |
 | `sandbox_workspace_write.exclude_tmpdir_env_var` | `non-boolean` | Codex refuses to load the file in any sandbox mode. [Report check for invalid exclusions](../contracts/claims.md#codex-sandbox-exclusions-that-stop-codex-loading-the-file). Catalog: none. Rules: none. Gap: yes. | [schema] | documented |
 | `sandbox_workspace_write.*` | `under read-only with valid values` | Other workspace-write options, such as `network_access`, are inactive in read-only mode. The non-boolean exclusion rows also apply in read-only mode. Catalog: `true`, `inactive or selection unknown`. Rules: none. Gap: no. | [schema] | documented |
-| `sandbox_workspace_write.writable_roots` | `paths under workspace-write` | Codex adds the listed folders to its workspace roots. Without a selected workspace the reader withholds the paths and leaves their effect unchecked. Catalog: none. Rules: none. Gap: yes. | [writable-roots] | documented in source |
+| `sandbox_workspace_write.writable_roots` | `paths under workspace-write` | Codex adds the listed folders to its workspace roots. See [parent folder coverage](../contracts/claims.md#extra-write-roots-above-my-codex-workspace). Without a selected workspace the reader withholds the paths and leaves their effect unchecked. Catalog: none. Rules: none. Gap: yes. | [writable-roots] | documented in source |
 | `sandbox_workspace_write.writable_roots` | `direct grant to project .codex` | Legacy workspace-write [passes the roots to its permission profile][legacy-profile]. Codex reads [typed root paths][roots-type] in their [configuration layer][roots-layer], [expands `~` and `~/` against the user's home][roots-home], and [folds `..` lexically][roots-parents]. The writable workspace alone protects its top-level `.codex`; a direct write grant to that directory permits writes to its project configuration. Codex [distinguishes this project layer from user Codex home and checks project trust][project-layer]. Its [project filter][project-profile-filter] removes the legacy profile selector before applying that layer, so the selected project file still supplies its direct grant. An [explicitly selected built-in :workspace ignores the legacy list][explicit-workspace]. Catalog: `selected workspace's .codex directory explicitly listed`. Rules: `writable_project_settings`. Gap: yes. | [project-settings-write] | documented in source |
 | `mcp_servers.codex_apps` | `enabled stdio command` | Codex [registers or removes][apps-connection] its own ChatGPT Apps connection above the file's transport ([precedence][apps-server-precedence]). An explicit `enabled = false` [disables the name][apps-server-veto] across [registration updates][apps-server-veto-copy]. App calls take approval from [app policy][apps-server-approval]. Session tool filters come from the [winning registration][apps-server-winner]. The configured command's use by [callers outside sessions][apps-server-status] remains unchecked. Catalog: `configured enabled`, `configured stdio command withheld`, `Codex reserves this name for ChatGPT Apps and ignores this transport in sessions`, `app tool approval comes from [apps]`. Rules: none. Gap: yes. | [apps-connection] | documented in source |
 | `mcp_servers.*.enabled` | `false` | A disabled server supplies no enabled program or tool condition. Catalog: `disabled`, `stdio; command withheld`, `tool approval: auto (default)`. Rules: none. Gap: no. | [mcp] | documented |
@@ -198,6 +201,12 @@ In [`goals.max_goal_token_budget`](https://github.com/openai/codex/blob/157d33b4
 Codex specifies a positive integer. Stay-safe reads TOML integers from 1 through 9,223,372,036,854,775,807
 for this setting. It gives the maximum token budget for a Goal and the default budget for new Goals. See [what the report can establish](../docs/report.md#full-scope).
 
+## Project MCP declarations
+
+The [project loader][project-layer] distinguishes Codex home and gates project configuration on folder trust.
+Stay Safe lists `mcp_servers` declarations in `.codex/config.toml` from the scanned folder through the nearest Git root, or just the scanned folder outside Git.
+It does not resolve custom root markers, trust, layer precedence or runtime state.
+
 ## MCP package findings
 
 For a stdio server, Codex starts the [configured command with its arguments][mcp-stdio-launch].
@@ -280,6 +289,10 @@ separate rules file don't block statements.
   ([write][mcp-persist-approval]), which the rule then reports. `auto` and `writes`
   depend on server hints and get no statement.
 
+The [project layer filter](https://github.com/openai/codex/blob/cfbdbdcc4a6308425c91e70d30fca332f1bdd530/codex-rs/config/src/loader/mod.rs#L165-L178)
+drops top-level `notify`, `model_provider`, `model_providers` and `otel` before merging project settings.
+[Report coverage](../contracts/claims.md#user-settings-in-a-codex-project-file) requires an explicit project file distinct from Codex home.
+
 ## Saved approval records
 
 The [Codex writer][saved-writer] appends records such as
@@ -294,7 +307,10 @@ It uses only the pattern to identify the approval and check its risks.
 It leaves Starlark context, example matches and effective policy unchecked.
 Pattern alternatives, `network_rule` records and other unsupported declarations
 leave an inspection gap. A `prompt` or `forbidden` decision could override a
-listed approval. A record covers every command whose
+listed approval. The [rules guide](https://developers.openai.com/codex/rules) says to restart
+after edits because Codex [loads policy at startup](https://github.com/openai/codex/blob/cfbdbdcc4a6308425c91e70d30fca332f1bdd530/codex-rs/core/src/session/mod.rs#L1004-L1021).
+[Restart advice](../contracts/claims.md#editing-codex-rules) leaves these decisions unchecked.
+A record covers every command whose
 first words equal its pattern ([matching][saved-match]), so a pattern with more words covers
 fewer commands.
 
