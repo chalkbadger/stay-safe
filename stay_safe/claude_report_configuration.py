@@ -133,8 +133,7 @@ PROJECT_BYPASS_VERSION = f"From v{DOTTED % PROJECT_BYPASS_END}, project and proj
 PROJECT_BYPASS = ("This project file requests bypassPermissions. {} Check your user settings, managed settings "
                   "and any --settings, --permission-mode or --dangerously-skip-permissions flags used to start "
                   "the session.")
-NOT_CHECKED = ("stay-safe reads only Claude Code settings whose meaning it has checked against Claude Code's docs, and "
-               "it skips anything it can't read or check rather than guess. Each item says what to do.")
+NOT_CHECKED = "stay-safe skips unreadable settings and meanings it couldn't confirm in Claude Code's docs."
 CREATE_USER_SETTINGS = (CHECK_MODE + " If you want to choose a startup mode, you can create the user settings "
                         "file and set `permissions.defaultMode` to the mode you want, such as `default`.")
 FLAG_GAP = "disableAllHooks has an invalid boolean; its behavior is unknown."
@@ -711,7 +710,7 @@ MANAGED_BASH_AUTO_APPROVAL = "autoAllowBashIfSandboxed"
 MANAGED_SANDBOX_SWITCHES = ("enabled", "failIfUnavailable", "allowUnsandboxedCommands", MANAGED_BASH_AUTO_APPROVAL)
 
 
-def managed_settings_readers(resolution, readers_by_source, scopes, hosted):
+def managed_settings_readers(resolution, readers_by_source, scopes, hosted, checked_reads):
     from .claude_web import approvals, FETCH, managed_path_rules, web_command
     if resolution.uncertain:
         return {}, None
@@ -777,7 +776,8 @@ def managed_settings_readers(resolution, readers_by_source, scopes, hosted):
                             reader.write_paths.append(f"{number} {tool} ({anchor})")
                         elif (key == "deny" and tool == "Read" and not reader.read_block(specifier)
                               or tool in ("Read", "Edit", "Write") and claude.DRIVE_PATH.match(specifier or "")):
-                            reader.gap(f"Rule {number} in permissions.{key} was not checked.")
+                            if key == "allow" or rule not in checked_reads:
+                                reader.gap(f"Rule {number} in permissions.{key} was not checked.")
             reader.unchecked_writes()
             filesystem = reader.table(sandbox.get("filesystem", {}), "sandbox.filesystem")
             reads = {key: filesystem[key] for key in ("allowRead", "denyRead", "disabled") if key in filesystem}

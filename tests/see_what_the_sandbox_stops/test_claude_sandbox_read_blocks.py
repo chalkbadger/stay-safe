@@ -240,11 +240,11 @@ class SandboxReadBlocks(ConfigCase):
                        allowUnsandboxedCommands=False),
              "permissions": {"deny": ["Read(./.env)"]}},
         )
-        self.assertEqual(run.returncode, 2)
+        self.assertEqual(run.returncode, 0)
         opening = self.opening(run)
         self.assertIn("commands from reading `~/.ssh`, `~/.aws`, `.env` files in your home folder or "
                       "`.env` files in this project.", opening)
-        self.assertIn("Rule 1 in permissions.deny was not checked.", run.stdout)
+        self.assertNotIn("Rule 1 in permissions.deny was not checked.", run.stdout)
         self.assertIn(ADD_PROJECT_ENV.replace("add ", ""), opening)
         self.assertNotIn("**Not checked: other `sandbox` settings.**", run.stdout)
         self.assertNotIn("**Not checked: `sandbox.credentials.files`.**", run.stdout)
@@ -448,7 +448,7 @@ class SandboxReadBlocks(ConfigCase):
 
     # Why: #1717
     def test_read_denies_clear_only_checked_positions_and_keep_private_paths_out(self):
-        user = {**sandbox(), "permissions": {"deny": ["Read(~/.ssh/**)", f"Read({MARKER})"]}}
+        user = {**sandbox(), "permissions": {"deny": ["Read(~/.ssh/**)", f"Read({MARKER})", f"Read({MARKER}/[ab])"]}}
         project = {"permissions": {"deny": ["Read(~/.aws/**)", "Read(**/.env)"]}}
         for fmt in ("markdown", "json", "sarif"):
             with self.subTest(fmt=fmt):
@@ -458,7 +458,7 @@ class SandboxReadBlocks(ConfigCase):
                 if fmt == "json":
                     gaps = json.loads(run.stdout)["inspection_gaps"]
                     self.assertEqual([g for g in gaps if "permissions.deny" in g],
-                                     ["settings-1: Rule 2 in permissions.deny was not checked."])
+                                     ["settings-1: Rule 3 in permissions.deny was not checked."])
                 elif fmt != "sarif":
                     self.assertEqual(run.stdout.count("2.1.341"), 1)
                     self.assertIn("SSH and AWS credentials", run.stdout)
