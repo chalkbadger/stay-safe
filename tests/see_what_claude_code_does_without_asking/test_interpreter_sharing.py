@@ -151,3 +151,33 @@ class InterpreterSharing(SharingCase):
                 self.assertIn(SHARE, text)
                 self.assertIn("Claude Code drops", report["risks"][0]["explanation"])
                 self.assertIn("when you leave", report["risks"][0]["explanation"])
+
+    # Why: #1771
+    def test_auto_sharing_path_excludes_the_dropped_script_step(self):
+        for rule in ("Bash(python3 *)", "Bash(python3:*)"):
+            web = self.scan(settings("Bash(curl *)", rule, defaultMode="auto"))
+            reminder = f"Outside auto mode, a script could still push. {NEAR}"
+            self.assertEqual(render(web).count(reminder), 1)
+            self.assertNotIn(NEAR, render(web).replace(reminder, ""))
+            self.assertIn("restores it when you leave", render(web))
+            mixed = self.scan(settings(rule, "Bash(curl http://localhost:*)", "Bash(npm *)", defaultMode="auto"))
+            restored = [risk for risk in mixed["risks"] if "Claude Code drops" in risk["title"] + risk["explanation"]]
+            self.assertEqual([risk["title"] for risk in restored], [SHARE])
+            for fmt in ("markdown", "plain", "html", "json", "sarif"):
+                with self.subTest(rule=rule, fmt=fmt):
+                    text = render_all([(self.report(QUIET), {}), (mixed, {})], fmt)
+                    self.assertIn(SHARE, text)
+                    self.assertIn("installing arbitrary packages", text)
+                    self.assertNotIn("running scripts", text)
+                    self.assertIn("restores the saved rules when you leave", text)
+
+    # Why: #1771
+    def test_restored_script_reminder_is_independent_of_publish_prompts(self):
+        push, publish = "Bash(git push *)", "Bash(npm publish *)"
+        for asks in ([], [push], [publish], [push, publish]):
+            with self.subTest(asks=asks):
+                report = self.scan(settings("WebFetch", "Bash(python3 *)", defaultMode="auto", ask=asks))
+                restored, = [risk for risk in report["risks"] if "restores it when you leave" in risk["title"]]
+                self.assertIn(f"Outside auto mode, a script could still push. {NEAR}", restored["explanation"])
+                self.assertNotIn("running scripts", render(report))
+                self.assertNotIn(SHARE, render(report))

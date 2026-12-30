@@ -124,7 +124,7 @@ class SharingPath(SharingCase):
             self.assertIn("Matching `npm publish` commands prompt", text)
             self.assertNotIn("Auto mode may approve matching `npm publish` forms without asking", text)
 
-    # Why: #1706
+    # Why: #1706, #1771
     def test_publish_prompts_remain_after_git_and_github_are_covered(self):
         github = [PUSH, "Bash(gh pr create *)", "Bash(gh pr merge *)", "Bash(gh release create *)"]
         for git in ([], GIT_OPTIONS):
@@ -143,6 +143,9 @@ class SharingPath(SharingCase):
                     if allow:
                         self.assertIn("could still push", after)
                         self.assertIn(NEAR, after)
+                    if SCRIPT in allow:
+                        self.assertIn(f"Outside auto mode, a script could still push. {NEAR}", after)
+                        self.assertNotIn("running scripts", after)
 
     # Why: #1706
     def test_overlapping_implicit_auto_and_sharing_show_option_cost_once(self):

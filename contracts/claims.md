@@ -720,6 +720,8 @@ Tests: [tests/each_risk_shows_its_cause/](../tests/each_risk_shows_its_cause/)
 ### Commands in Claude Code skills
 Tests: [test_skill_commands.py](../tests/each_risk_shows_its_cause/test_skill_commands.py)
 
+- When Auto drops my wildcard interpreter approval, the skill warning names a matching narrower approval instead. <!-- test_skill_commands.py::test_auto_skill_skips_dropped_match_and_keeps_narrow_match -->
+- With a project interpreter approval, the skill warning follows Auto in user or managed settings and ignores Auto in project settings. <!-- test_skill_commands.py::test_skill_uses_user_and_managed_auto_but_not_project_auto -->
 - When a quoted command matches a Bash approval, I see its skill line and rule with a count of further matching lines. <!-- test_skill_commands.py::test_quoted_command_names_the_skill_line_and_approval_once -->
 - When the command has no matching approval, my report gains no text. <!-- test_skill_commands.py::test_quoted_command_names_the_skill_line_and_approval_once -->
 - With 30 matching lines, my Claude Code and combined reports grow by at most 300 characters. <!-- test_skill_commands.py::test_quoted_command_names_the_skill_line_and_approval_once -->
@@ -1734,6 +1736,8 @@ Tests: [tests/see_what_claude_code_does_without_asking/](../tests/see_what_claud
 ### Claude Code approvals that work together
 Tests: [test_sharing_steps.py](../tests/see_what_claude_code_does_without_asking/test_sharing_steps.py), [test_interpreter_sharing.py](../tests/see_what_claude_code_does_without_asking/test_interpreter_sharing.py)
 
+- With WebFetch and a dropped interpreter approval, I see that a script could still push outside Auto even before I add publish prompts. <!-- test_interpreter_sharing.py::test_restored_script_reminder_is_independent_of_publish_prompts -->
+- When Auto drops my interpreter approval, the sharing path leaves out its script step. <!-- test_interpreter_sharing.py::test_auto_sharing_path_excludes_the_dropped_script_step -->
 - Outside auto mode I see how a wildcard interpreter approval alone could let a hijacked agent share through my account. <!-- test_interpreter_sharing.py::test_wildcard_interpreters_open_sharing_outside_auto -->
 - In the combined report I can find the interpreter rule to narrow. <!-- test_interpreter_sharing.py::test_combined_reports_locate_the_interpreter_and_explain_narrowing -->
 - I see the sharing warning for an unrestricted interpreter even with the sandbox on, unless an ask or deny covers it. <!-- test_interpreter_sharing.py::test_only_unblocked_unrestricted_approvals_count_even_in_the_sandbox -->
@@ -1982,6 +1986,7 @@ Tests: [test_processes.py](../tests/see_what_claude_code_does_without_asking/tes
 Tests: [test_peer_messages.py](../tests/see_what_claude_code_does_without_asking/test_peer_messages.py)
 
 - With `crossSessionInbound` `accept` or unset, a narrow Bash allow rule warns in all five formats. <!-- test_peer_messages.py::test_accept_or_unset_warns_in_all_five_formats -->
+- A wildcard interpreter approval alone gives no peer warning even when Auto is conditional. <!-- test_peer_messages.py::test_peer_warning_counts_only_eligible_rules_even_for_conditional_auto -->
 - My cross-session warning distinguishes the approvals that remain active in auto mode. <!-- test_peer_messages.py::test_auto_peer_warning_distinguishes_dropped_interpreters -->
 - `refuse`, `hold`, an unrecognized value or `autoMode.classifyAllShell: true` clears the warning. <!-- test_peer_messages.py::test_refuse_hold_unrecognized_or_classify_all_shell_clears_it -->
 - Adding `autoMode.classifyAllShell: true` to my user settings clears the warning. <!-- test_peer_messages.py::test_my_story_adding_classify_all_shell_to_user_settings_clears_it -->
