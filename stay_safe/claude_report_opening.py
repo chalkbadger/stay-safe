@@ -220,7 +220,7 @@ class SettingsProposal:
 EDIT_COST = "`Edit` asks before every file edit."
 
 
-def paste_lines(changes, files, revision):
+def paste_lines(changes, files, revision, multiple_settings):
     lines = []
     for item in changes.get("manual", []):
         lines += [f"Correct `{item['setting']}` manually in {change_location(item['file'], files)}. Use {item['use']}.", ""]
@@ -263,27 +263,30 @@ def paste_lines(changes, files, revision):
     path = {"~/.claude/settings.json": '"$HOME/.claude/settings.json"',
             "$CLAUDE_CONFIG_DIR/settings.json": '"$CLAUDE_CONFIG_DIR/settings.json"',
             ".claude/settings.json": '"$PWD/.claude/settings.json"'}.get(files.get(source))
-    assign = f"f={path}" if path else "printf 'File path: ' >&2 && IFS= read -r f"
-    prompt = "" if path else " Enter file path."
-    if files.get(source) == ".claude/settings.json":
-        prompt = " Run in the project."
+    assign = f"f={path}" if path else "printf 'File path: ' >&2&&IFS= read -r f"
+    prompt = " Run in project." if files.get(source) == ".claude/settings.json" else ""
     lines.extend(f"- {cost}" for cost in costs)
-    lines += ["", f"Back up {location} (sh).{prompt} Save output.",
-              "Keep this private backup out of Git and delete it once changes work.", "",
-              "```sh", f'{assign} && case $f in /*) ;; *) f=$PWD/$f;; esac && '
-              'b=$(mktemp "$f.stay-safe-backup.XXXXXX") && cp -- "$f" "$b" && printf \'%s\\n\' "$b" || (echo Failed >&2; false)', "```", "",
-              f"Merge into {location}. Merge objects, replace shown values, append missing entries and keep the rest. "
+    failure = "||(echo Failed >&2;false)"
+    lines += ["", f"Back up {location} (sh).{prompt} Save path. Keep out of Git, then delete copy and .to link.", "",
+              "```sh", f'{assign}&&(d=${{HOME:?}}/.stay-safe;mkdir -pm700 "$d"&&'
+              '[ "$(find "$d" -prune -type d -perm 700 -user $(id -u))" ]&&! git -C "$d" rev-parse 2>/dev/null&&'
+              '[ -f "$f" ]&&[ ! -L "$f" ]&&b=$(mktemp "$d/XXXXXX")&&'
+              'ln -s "$(realpath -- "$f")" "$b.to"&&cp -- "$f" "$b"&&printf \'%s\\n\' "$b")' + failure, "```", "",
+              f"Merge into {location}. Merge objects, replace shown values, append missing items, keep the rest. "
               "Do other steps manually.", ""]
     if sandbox.get("failIfUnavailable"):
         lines += ["Without the sandbox, Claude Code won't start. [Linux and WSL2](https://code.claude.com/docs/en/sandbox-setup) need bubblewrap and socat. "
                   "Ubuntu may need AppArmor setup. "
                   "On native Windows, omit the sandbox section.", ""]
-    suffix = "[a-zA-Z0-9]" * 6
+    scope = f"Rescan (same options) and undo cover only {location}."
+    if path or multiple_settings:
+        scan = "Rescan" if path else "Rescan each file separately"
+        scope = f"{scan}. Undo only {location}."
     lines += ["```json", json.dumps(settings, indent=1, separators=(",", ":")), "```", "",
-              r"Rescan with the same options. To undo, replace `PASTE_BACKUP_PATH` with the printed path. Use `'\''` per apostrophe.", "",
-              "```sh", 'b=\'PASTE_BACKUP_PATH\'; m=.stay-safe-backup.; case "$b" in /*$m' + suffix + ') '
-              'f=${b%$m??????}; [ -f "$f" ] && cp -- "$b" "$f" && echo Restored.;; '
-              '*) false;; esac || (echo Failed >&2; false)', "```", ""]
+              scope + r" Copy old sibling backups back. Undo: paste printed path (`'\''` for `'`).", "",
+              "```sh", 'b=\'PASTE_BACKUP_PATH\';[ "${b%/*}" = ~/.stay-safe ]&&[ ! -L "${b%/*}" ]&&'
+              '[ -f "$b" ]&&[ ! -L "$b" ]&&f=$(readlink "$b.to")&&[ "$f" = "$(realpath "$f")" ]&&'
+              '[ "$(find "$f" -prune -type f -links 1)" ]&&cp -- "$b" "$f"&&printf \'Restored %s\\n\' "$f"' + failure, "```", ""]
     return lines
 
 

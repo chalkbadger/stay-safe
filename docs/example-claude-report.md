@@ -14,14 +14,13 @@ Ask each time or [allow feature pushes](https://github.com/chalkbadger/stay-safe
 
 - Prompts for pushing can pause unattended work.
 
-Back up `<settings-1>` (sh). Enter file path. Save output.
-Keep this private backup out of Git and delete it once changes work.
+Back up `<settings-1>` (sh). Save path. Keep out of Git, then delete copy and .to link.
 
 ```sh
-printf 'File path: ' >&2 && IFS= read -r f && case $f in /*) ;; *) f=$PWD/$f;; esac && b=$(mktemp "$f.stay-safe-backup.XXXXXX") && cp -- "$f" "$b" && printf '%s\n' "$b" || (echo Failed >&2; false)
+printf 'File path: ' >&2&&IFS= read -r f&&(d=${HOME:?}/.stay-safe;mkdir -pm700 "$d"&&[ "$(find "$d" -prune -type d -perm 700 -user $(id -u))" ]&&! git -C "$d" rev-parse 2>/dev/null&&[ -f "$f" ]&&[ ! -L "$f" ]&&b=$(mktemp "$d/XXXXXX")&&ln -s "$(realpath -- "$f")" "$b.to"&&cp -- "$f" "$b"&&printf '%s\n' "$b")||(echo Failed >&2;false)
 ```
 
-Merge into `<settings-1>`. Merge objects, replace shown values, append missing entries and keep the rest. Do other steps manually.
+Merge into `<settings-1>`. Merge objects, replace shown values, append missing items, keep the rest. Do other steps manually.
 
 ```json
 {
@@ -35,10 +34,10 @@ Merge into `<settings-1>`. Merge objects, replace shown values, append missing e
 }
 ```
 
-Rescan with the same options. To undo, replace `PASTE_BACKUP_PATH` with the printed path. Use `'\''` per apostrophe.
+Rescan (same options) and undo cover only `<settings-1>`. Copy old sibling backups back. Undo: paste printed path (`'\''` for `'`).
 
 ```sh
-b='PASTE_BACKUP_PATH'; m=.stay-safe-backup.; case "$b" in /*$m[a-zA-Z0-9][a-zA-Z0-9][a-zA-Z0-9][a-zA-Z0-9][a-zA-Z0-9][a-zA-Z0-9]) f=${b%$m??????}; [ -f "$f" ] && cp -- "$b" "$f" && echo Restored.;; *) false;; esac || (echo Failed >&2; false)
+b='PASTE_BACKUP_PATH';[ "${b%/*}" = ~/.stay-safe ]&&[ ! -L "${b%/*}" ]&&[ -f "$b" ]&&[ ! -L "$b" ]&&f=$(readlink "$b.to")&&[ "$f" = "$(realpath "$f")" ]&&[ "$(find "$f" -prune -type f -links 1)" ]&&cp -- "$b" "$f"&&printf 'Restored %s\n' "$f"||(echo Failed >&2;false)
 ```
 
 stay-safe read your Claude Code settings in `settings-1` without starting Claude Code.
