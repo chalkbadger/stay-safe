@@ -1,5 +1,6 @@
 # Unreleased
 
+- Claude Code scans now check `.env.local` and other `.env.*` files for Read access, skipping `.env.example`, `.env.sample`, `.env.template` and `.env.dist`. The warning counts uncommon names without showing them.
 - Claude Code reports now explain that Bash hooks miss commands inside scripts and why Bash needs a sandbox even when `permissions.blockWritesOutsideWorkingDirectories` is on.
 - Claude Code reports identify selected files before edits, explain project skill coverage and show how to check and undo separate changes to saved approvals and user settings.
 - Claude Code scans now check whether Read rules cover the project’s `.env` files even with the Bash sandbox off. The scan checks names without opening the files.

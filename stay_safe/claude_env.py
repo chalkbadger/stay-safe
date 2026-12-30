@@ -9,6 +9,12 @@ from .scheduled_launches import directory_names
 from .claude_web import permission_layers, table
 
 
+SHARED = {".env.example", ".env.sample", ".env.template", ".env.dist"}
+COMMON = {".env"} | {f".env.{name}{suffix}" for name in
+                     ("local", "dev", "development", "prod", "production", "staging", "test")
+                     for suffix in ("", ".local")}
+
+
 def children(folder):
     if os.name == "nt":
         from .windows_readers import checked_directory
@@ -49,7 +55,8 @@ def search():
                     continue
                 link = stat.S_ISLNK(info.st_mode) or (os.name == "nt" and
                         info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT)
-                if leaf == ".env" and (link or stat.S_ISREG(info.st_mode)):
+                candidate = leaf == ".env" or leaf.startswith(".env.") and leaf not in SHARED
+                if candidate and (link or stat.S_ISREG(info.st_mode)):
                     found.append(prefix + (leaf,))
                 elif not link and stat.S_ISDIR(info.st_mode):
                     folders.append(leaf)
@@ -160,7 +167,7 @@ def matches(patterns, path, possible):
             return "file" if index + 1 == len(path) else "folder"
         if name is None:
             if possible and states:
-                return "file" if min(states) + 1 < len(patterns) and segment(patterns[-1], ".env") else "folder"
+                return "file" if min(states) + 1 < len(patterns) and segment(patterns[-1], path[-1]) else "folder"
             following = {p for p in following if patterns[p] == "**"}
         states = following
 
@@ -212,14 +219,12 @@ def evaluate(layers, found, managed_only, readers, managed_checked):
                         managed_checked.add(rule)
                 group.append((bool(re.match(r"\s*Read\s*\(\s*!", rule)), parsed))
             groups.append(group)
-    result = True
+    exposed, unknown = [], []
     for file in found or [(".env",), (None, ".env")]:
         states = {coverage(group, file) for group in groups}
         if True not in states:
-            if None not in states:
-                return False
-            result = None
-    return result
+            (unknown if None in states else exposed).append(file)
+    return exposed, unknown
 
 
 @dataclass
@@ -228,7 +233,43 @@ class EnvCheck:
     nested: bool
     partial: str
     covered: object
+    names: list
+    other: int
+    uncertain: list
+    many: bool
+
+    def label(self):
+        if not self.names:
+            return "`.env.*` files"
+        return "`.env` files" if self.other or len(self.names) > 1 else f"`{self.names[0]}`"
+
+
+def public_names(files):
+    return [file[-1] if file[-1] in COMMON else ".env.*" for file in files]
+
+
+@dataclass
+class EnvMatches:
+    found: list
+    exposed: list
+    unknown: list
+    partial: str
     managed_checked: set
+
+    def summary(self, variants_only):
+        exposed, unknown = self.exposed, self.unknown
+        if variants_only:
+            exposed = [file for file in exposed if file[-1] != ".env"]
+            unknown = [file for file in unknown if file[-1] != ".env"]
+        covered = False if exposed else None if unknown else True
+        shown = (exposed or unknown) if self.found else []
+        rest = public_names(unknown) if exposed and self.found else []
+        if shown and not rest and all(file[-1] == ".env" for file in self.found):
+            shown = self.found
+        names = public_names(shown)
+        return EnvCheck(len(shown), any(len(file) > 1 for file in shown), self.partial, covered,
+                        sorted(set(names) & COMMON), names.count(".env.*"), rest,
+                        len({file[-1] for file in shown if file[-1] != ".env"}) > 3)
 
 
 def check(readers, scopes, resolution):
@@ -237,5 +278,5 @@ def check(readers, scopes, resolution):
     locked = resolution and resolution.lock_source(claude.MANAGED_PERMISSION_RULES)
     enabled = any(table(data.get("sandbox")).get("enabled") is True for _, data in layers)
     managed_checked = set()
-    covered = evaluate(layers, found, locked, readers, managed_checked) if found or enabled else False
-    return EnvCheck(len(found), any(len(file) > 1 for file in found), partial, covered, managed_checked)
+    exposed, unknown = evaluate(layers, found, locked, readers, managed_checked) if found or enabled else ([], [])
+    return EnvMatches(found, exposed, unknown, partial, managed_checked)
