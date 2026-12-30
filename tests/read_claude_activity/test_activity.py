@@ -1,0 +1,153 @@
+"""Synthetic layouts from the Claude Code and Agent SDK sources in docs/usage.md."""
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+SESSION = '11111111-2222-4333-8444-555555555555'
+OTHER = 'aaaaaaaa-2222-4333-8444-555555555555'
+LOGIN = 'private-login@example.invalid'
+DATES = ('2026-01-02', '2026-01-03')
+# Trap file access even when a reader would discard the contents or catch an error.
+DRIVER = """
+import os, sys
+from stay_safe import cli
+def audit(event, args):
+    if event == 'open':
+        path, _, flags = args
+        if flags & (os.O_CREAT | os.O_WRONLY | os.O_RDWR | os.O_TRUNC):
+            sys.exit(81)
+        if isinstance(path, str) and any(x in path for x in ('forbidden', 'private-login', 'bbbbbbbb')):
+            sys.exit(82)
+        if len(sys.argv) == 1 and isinstance(path, str) and ('projects/' in path or path.endswith('.jsonl')):
+            sys.exit(83)
+    if event.startswith('socket.') or event in ('os.remove', 'os.mkdir', 'os.rename', 'os.truncate'):
+        sys.exit(84)
+sys.addaudithook(audit)
+sys.exit(cli.main())
+"""
+
+
+class Activity(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.home = Path(tmp.name).resolve()
+        self.project = self.home / 'sample.project'
+        self.project.mkdir()
+        self.store = self.home / '.claude/projects' / re.sub('[^a-zA-Z0-9]', '-', str(self.project))
+        self.main = self.store / (SESSION + '.jsonl')
+        self.helpers = self.store / SESSION / 'subagents'
+
+    def invoke(self, *args):
+        result = subprocess.run([sys.executable, '-B', '-c', DRIVER, *args], cwd=self.project,
+                                env={'HOME': str(self.home), 'PYTHONPATH': str(ROOT), 'PATH': os.defpath},
+                                capture_output=True, text=True, timeout=15)
+        self.assertNotIn(LOGIN, result.stdout + result.stderr)
+        self.assertNotIn(str(self.home), result.stdout + result.stderr)
+        return result
+
+    def record(self, **fields):
+        return dict({'type': 'user', 'sessionId': SESSION, 'cwd': str(self.project),
+                     'timestamp': '2026-01-02T00:00:00.000Z', 'isSidechain': False,
+                     'message': {'role': 'user', 'content': LOGIN}}, **fields)
+
+    def write(self, path, *items):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(''.join(json.dumps(item) + '\n' for item in items))
+
+    def check(self, status=0, project='.'):
+        result = self.invoke('activity', project, *DATES)
+        self.assertEqual(result.returncode, status, result)
+        self.assertEqual(result.stderr, '')
+        self.assertIn('Claude Code activity', result.stdout)
+        self.assertEqual('Not checked' in result.stdout, status == 2)
+        return result.stdout
+
+    # Why: #1760
+    def test_starters_and_scope(self):
+        # A script invoking claude -p can also produce a plain user entry.
+        self.write(self.main, {'type': 'queue-operation', 'sessionId': SESSION, 'content': LOGIN},
+                   self.record(permissionMode='auto', starter='me', command=LOGIN, result=LOGIN),
+                   self.record(type='assistant', timestamp='2026-01-03T23:59:59.999Z'))
+        self.write(self.store / (OTHER + '.jsonl'),
+                   self.record(sessionId=OTHER, timestamp='2026-01-01T23:59:59.999Z'),
+                   self.record(sessionId=OTHER, timestamp='2026-01-04T00:00:00.000Z'))
+        self.write(self.store.parent / 'forbidden' / (SESSION + '.jsonl'), self.record())
+        for agent in ('a11', 'a22'):
+            self.write(self.helpers / f'agent-{agent}.jsonl', self.record(agentId=agent, isSidechain=True))
+        self.write(self.helpers / 'agent-a11.meta.json', {'toolUseId': 'toolu_demo', 'description': LOGIN})
+        self.write(self.helpers / 'workflows/run1/agent-a33.jsonl',
+                   self.record(agentId='a33', isSidechain=True, timestamp='2026-01-03T23:59:59.999Z'))
+        output = self.check()
+        self.assertEqual(output, self.check(project=str(self.project)))
+        self.assertEqual([line for line in output.splitlines() if line.startswith('2026-')], [
+            '2026-01-02  Session 1  starter not recorded',
+            '2026-01-02  Session 1 / helper 1  another agent',
+            '2026-01-02  Session 1 / helper 2  starter not recorded',
+            '2026-01-03  Session 1 / helper 3  a script'])
+        self.assertIn('No record does not mean nothing ran', output)
+        self.assertIn('An agent running as you can change these records', output)
+        for value in (SESSION, 'toolu_demo', 'a11', 'sample.project'):
+            self.assertNotIn(value, output)
+
+    # Why: #1760
+    def test_incomplete(self):
+        self.assertNotIn('Session 1', self.check(2))
+        self.write(self.main, self.record())
+        for damaged in ('', LOGIN, '[]', '{"type":"unknown"}', '{"type":"user","type":"user"}',
+                        json.dumps(self.record(timestamp='2026-02-31T00:00:00Z')),
+                        json.dumps(self.record(sessionId=SESSION)),
+                        json.dumps(self.record(sessionId=OTHER, cwd=str(self.home / 'sample-project')))):
+            with self.subTest(damaged=damaged):
+                (self.store / (OTHER + '.jsonl')).write_text(damaged)
+                output = self.check(2)
+                self.assertIn('Session 1  starter not recorded', output)
+                self.assertNotIn('Session 2', output)
+
+    # Why: #1760
+    def test_preserves_helper(self):
+        self.write(self.helpers / 'agent-a11.jsonl', self.record(isSidechain=True, agentId='a11'))
+        self.write(self.helpers / 'agent-a11.meta.json', {'toolUseId': [LOGIN]})
+        self.assertIn('helper 1  starter not recorded', self.check(2))
+
+    # Why: #1760
+    def test_only_selected_regular_files(self):
+        self.write(self.main, self.record(command=LOGIN))
+        before = self.main.read_bytes()
+        self.write(self.store / (LOGIN + '.jsonl'), self.record())
+        self.write(self.home / 'forbidden', self.record(sessionId=OTHER))
+        (self.store / (OTHER + '.jsonl')).symlink_to(self.home / 'forbidden')
+        self.helpers.parent.mkdir()
+        self.helpers.symlink_to(self.home)
+        os.mkfifo(self.store / ('bbbbbbbb' + OTHER[8:] + '.jsonl'))
+        output = self.check(2)
+        self.assertIn('Session 1  starter not recorded', output)
+        self.assertNotIn('Session 2', output)
+        self.assertEqual(self.main.read_bytes(), before)
+        self.store.rename(self.home / 'forbidden-folder')
+        self.store.symlink_to(self.home / 'forbidden-folder')
+        self.assertNotIn('Session 1', self.check(2))
+
+    # Why: #1760
+    def test_arguments(self):
+        for args in ((), ('.',), ('.', *reversed(DATES)), ('.', LOGIN, DATES[1]),
+                     ('.', '2026-01-01', '2026-02-29'), ('.', *DATES, '--save')):
+            result = self.invoke('activity', *args)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn('activity PROJECT', result.stderr)
+            self.assertEqual(result.stdout, '')
+
+    # Why: #1760
+    def test_plain_scan(self):
+        self.write(self.main, self.record())
+        self.write(self.home / '.claude/settings.json', {})
+        result = self.invoke()
+        self.assertIn(result.returncode, (0, 2), result)
+        self.assertIn('Claude Code', result.stdout)
+        self.assertNotIn('Claude Code activity', result.stdout)
