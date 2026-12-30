@@ -89,3 +89,39 @@ class InterpreterSharing(SharingCase):
         self.assertIn("settings.local.json", run.stdout)
         self.assertIn("Claude Code configuration diagnostic", run.stdout)
         self.assertNotIn(SHARE, run.stdout)
+
+    # Why: #1762
+    def test_auto_drops_and_restores_the_interpreter_in_combined_reports(self):
+        for rule in ("Bash(python3 *)", "Bash(python3:*)"):
+            report = self.scan(settings(rule, defaultMode="auto"))
+            for fmt in ("markdown", "plain", "html", "json", "sarif"):
+                with self.subTest(rule=rule, fmt=fmt):
+                    text = render_all([(self.report(QUIET), {}), (report, {})], fmt)
+                    if fmt == "html":
+                        text = unescape(re.sub("<[^>]+>", "", text))
+                    text = text.replace("`", "")
+                    self.assertNotIn("skip prompts when a command starts with python3", text)
+                    self.assertIn("Claude Code drops allow rule 1 for python3 in auto mode", text)
+                    self.assertIn("restores it when you leave", text)
+                    self.assertIn("settings-1:permissions.allow.1", text)
+                    if fmt not in ("json", "sarif"):
+                        self.assertIn("Auto mode drops rule 1 for python3", text.split("Claude Code findings")[0])
+
+    # Why: #1762
+    def test_interpreter_wording_follows_discovery_and_selected_modes(self):
+        rule = "Bash(python3 *)"
+        auto = settings(defaultMode="auto")
+        project = {"permissions": {"allow": [rule]}}
+        dropped = "Claude Code drops allow rule 1"
+        self.assertIn(dropped, render(self.discovery(auto, project, {})))
+        self.assertIn(dropped, render(self.discovery({}, project, auto)))
+        manual = settings(rule, ask=[rule])
+        for data in (manual, settings(rule, defaultMode="auto")):
+            report = self.scan(data)
+            risk, = [item for item in report["risks"] if item["rule"] == "saved_approval"]
+            self.assertEqual(risk["entry"], "settings-1:permissions.allow.1")
+        selected = self.scan(settings(rule, defaultMode="auto"), manual)
+        text = render(selected)
+        self.assertIn("Claude Code drops allow rule 1 in `settings-1`", text)
+        self.assertIn("Bash can skip prompts when a command starts with `python3` and allow rule 1 in `settings-2` applies.", text)
+        self.assertNotIn(dropped, render(self.scan(settings("Bash(python3 check.py)", defaultMode="auto"))))
