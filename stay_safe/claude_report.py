@@ -58,9 +58,9 @@ from .claude_report_opening import (
     individual_change, NOTE, paste_lines, SettingsProposal, SharedConditions,
 )
 from .claude_report_permissions import (
-    FeaturePushes, auto_mode_risks, bash_ask_notes, bash_allowance_reminder, confirmation_mode, database_instruction_risks, env_instruction_risks, read_tool_risks,
+    FeaturePushes, auto_mode_risks, bash_ask_notes, bash_allowance_reminder, confirmation_mode, database_instruction_risks, env_instruction_risks,
     env_messages, ENV_OBSERVED, fallback_risks, flag_bypass_setting, instruction_risks, layered_instruction_risks,
-    UNREAD_LAUNCHES,
+    read_tool_risks, UNREAD_LAUNCHES,
     edit_subject, LAYERED_KINDS, mode_omission, NO_ENV_OBSERVED, NO_PUSH_INSTRUCTION, peer_setup, project_reliance,
     saved_approval_title, selected_default_risks, SERVERS_BYPASS, SERVERS_UNASKED, SERVERS_UNREAD, subagent_workflow_advice,
 )
@@ -1534,7 +1534,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
     proposal_lines = "paste" in report["grouped_changes"] or "manual" in report["grouped_changes"]
     change_lines, change_references = (
         changes_markdown(report, risks, files, conditions, compact_launches, shared_fixes, separate)
-        if risks or proposal_lines else ([], {}))
+        if proposal_lines or any(risk["rule"] != READ_TOOL_ENV.id for risk in risks) else ([], {}))
     sandbox_edit_source = report.get("_sandbox_edit_source")
     sandbox_edit_path = change_location(sandbox_edit_source, files) if sandbox_edit_source else None
     claude_launches = [number for number, risk in enumerate(risks, 1)
@@ -1734,7 +1734,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
                           any(record["invalid"] for record in report.get("_hooks", {}).get(risk["entry"], {}).get("handlers", []))
                           for risk in risks)
     group = None
-    file_access = any(risk["rule"] in (MANAGED_SETTINGS_MODE.id, "file_grant") for risk in risks)
+    file_access = any(risk["rule"] in (MANAGED_SETTINGS_MODE.id, READ_TOOL_ENV.id, "file_grant") for risk in risks)
     for number, (risk, title) in enumerate(zip(risks, titles), 1):
         if "_web_group" not in risk and PLACE[risk["rule"]][0] != group:
             group = PLACE[risk["rule"]][0]

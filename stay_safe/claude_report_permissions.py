@@ -437,7 +437,7 @@ def read_tool_risks(files, sources_read, entries, gaps, readers, scopes, resolut
                 exception = claude.last_read_exception(rules) if key == "deny" else 0
                 for position, rule in enumerate(rules, 1):
                     if (match := claude.RULE.fullmatch(rule)) and match[1] == "Read":
-                        if position >= exception or match[2] not in (".env", *claude.PROJECT_ENV):
+                        if not claude.superseded_read(match[2], position, exception):
                             paths.add(match[2])
         if (denies | asks).intersection(claude.ENV_READ_DENIES):
             continue
@@ -449,7 +449,7 @@ def read_tool_risks(files, sources_read, entries, gaps, readers, scopes, resolut
             explanation += " Stay-safe didn't read " + series(unread) + "."
         advice = "Ask your administrator to add" if managed_only else "In project settings, add"
         advice += f" `{ENV_READ}` to `permissions.deny`."
-        missing = [f"`Read({path})`" for path in ("~/.ssh/**", "~/.aws/**") if path not in denies]
+        missing = [f"`Read({path})`" for path in claude.HOME_READS if path not in denies]
         if missing and "~/**" not in denies:
             advice += " If starting in your home folder, add " + series(missing, " and ") + "."
         yield {"rule": READ_TOOL_ENV.id, "entry": f"{source}:sandbox.enabled", "incidents": list(READ_TOOL_ENV.incidents),

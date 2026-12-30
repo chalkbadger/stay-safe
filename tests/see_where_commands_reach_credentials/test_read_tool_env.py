@@ -8,9 +8,6 @@ from stay_safe import claude, claude_report
 from stay_safe.report import render
 from tests.support import ConfigCase, run_home
 
-# https://code.claude.com/docs/en/permissions.md (working directory reads)
-# I9 and the 2.1.70 case https://gist.github.com/vseplet/f82928d6bcca631ddfe76744d9137a9e
-# https://news.ycombinator.com/item?id=51106203
 RULE = "read_tool_env"
 ON = {"sandbox": {"enabled": True, "autoAllowBashIfSandboxed": False,
                   "allowUnsandboxedCommands": False, "failIfUnavailable": True}}
@@ -48,8 +45,10 @@ class ReadToolEnv(ConfigCase):
                     text, = [r["message"]["text"] for r in json.loads(text)["runs"][0]["results"]
                              if r["ruleId"] == RULE]
                 text = " ".join(text.replace("`", "").split())
-                for words in ("Claude's Read tool", ".env", "without asking", "working folder",
-                              "Bash sandbox", ".gitignore", "permissions.deny", ENV, SSH, AWS, "home folder"):
+                for words in ("Claude's Read tool can open .env without asking.",
+                              "The Bash sandbox and .gitignore don't block it in the working folder.",
+                              f"In project settings, add {ENV} to permissions.deny.",
+                              f"If starting in your home folder, add {SSH} and {AWS}."):
                     self.assertIn(words, text)
 
     # Why: #1810
