@@ -6,6 +6,7 @@ from tests.support import run_home, section
 
 LIMIT = "This hook doesn't see files written by Bash commands."
 MARKER = "Bash writes outside hook coverage"
+CHECK = "`sandbox.filesystem.denyWrite` covers the folder this hook guards."
 STRICT = {"enabled": True, "allowUnsandboxedCommands": False, "filesystem": {"denyWrite": ["./specs"]}}
 
 
@@ -76,28 +77,34 @@ class FileHookCoverage(PluginHookCase):
         finding = self.hook_finding(self.report(path))
         self.assertEqual(finding["explanation"].count(LIMIT), 1, finding)
 
-    # Why: #953
-    def test_only_a_configured_deny_write_with_the_sandbox_enforced_clears_the_warning(self):
+    # Why: #953, #1816
+    def test_a_configured_deny_write_keeps_the_warning_and_asks_me_to_check_its_folder(self):
         cases = (
-            (STRICT, False),
+            (STRICT, True),
+            ({**STRICT, "filesystem": {"denyWrite": ["/tmp/unrelated-folder"]}}, True),
             ({**STRICT, "enabled": False}, True),
             ({**STRICT, "allowUnsandboxedCommands": True}, True),
             ({"enabled": True, "filesystem": STRICT["filesystem"]}, True),
             ({**STRICT, "filesystem": {**STRICT["filesystem"], "disabled": True}}, True),
-            ({**STRICT, "filesystem": {"denyWrite": []}}, True),
-            ({**STRICT, "filesystem": {"denyWrite": [" "]}}, True),
+            ({**STRICT, "filesystem": {"denyWrite": []}}, False),
+            ({**STRICT, "filesystem": {"denyWrite": [" "]}}, False),
         )
-        for sandbox, warned in cases:
+        for sandbox, has_path in cases:
             with self.subTest(sandbox=sandbox):
                 report = self.selected("Edit", sandbox=sandbox)
                 finding = self.hook_finding(report)
-                self.assertEqual(LIMIT in finding["explanation"], warned, finding)
-                self.assertEqual(MARKER in " ".join(finding["configured_evidence"]), warned, finding)
+                self.assertEqual(finding["explanation"].count(LIMIT), 1, finding)
+                self.assertIn(MARKER, " ".join(finding["configured_evidence"]))
+                markdown = section(self.selected("Edit", fmt="markdown", sandbox=sandbox), "Claude Code findings")
+                self.assertEqual(markdown.count(LIMIT), 1, markdown)
+                self.assertEqual(f"Check that {CHECK}" in markdown, has_path, markdown)
+                self.assertEqual("Add `./<folder>`" in markdown, not has_path, markdown)
         for sandbox, advice in (
+            (STRICT, f"Check that {CHECK}"),
             ({"enabled": True, "filesystem": STRICT["filesystem"]},
-             "Set `sandbox.allowUnsandboxedCommands` to `false`."),
+             f"Set `sandbox.allowUnsandboxedCommands` to `false`. Check that {CHECK}"),
             ({**STRICT, "filesystem": {**STRICT["filesystem"], "disabled": True}},
-             "Remove `sandbox.filesystem.disabled`, which turns off the sandbox's file limits."),
+             f"Remove `sandbox.filesystem.disabled`, which turns off the sandbox's file limits. Check that {CHECK}"),
         ):
             with self.subTest(advice=advice):
                 markdown = section(self.selected("Edit", fmt="markdown", sandbox=sandbox), "Claude Code findings")
@@ -114,9 +121,9 @@ class FileHookCoverage(PluginHookCase):
         user_file = home / ".claude" / "settings.json"
         discovered, report, _ = self.scan(home, folder)
         self.assertIn(discovered.returncode, (0, 2), discovered.stderr)
-        self.assertNotIn(LIMIT, self.hook_finding(report)["explanation"])
-        selected = self.hook_finding(self.report(user_file, project_file))
-        self.assertIn(LIMIT, selected["explanation"])
-        project_file.write_text("{}", encoding="utf-8")
-        _, report, _ = self.scan(home, folder)
         self.assertIn(LIMIT, self.hook_finding(report)["explanation"])
+        self.assertIn(f"{LIMIT} Check that {CHECK}", run_home(home, "--agent", "claude", cwd=folder).stdout)
+        selected = self.report(user_file, project_file, fmt="markdown")
+        self.assertIn(f"{LIMIT} Add `./<folder>`", selected)
+        project_file.write_text("{}", encoding="utf-8")
+        self.assertIn(f"{LIMIT} Add `./<folder>`", run_home(home, "--agent", "claude", cwd=folder).stdout)
