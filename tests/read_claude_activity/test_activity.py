@@ -126,7 +126,7 @@ class Activity(unittest.TestCase):
         (self.store / (OTHER + '.jsonl')).symlink_to(self.home / 'forbidden')
         self.helpers.parent.mkdir()
         self.helpers.symlink_to(self.home)
-        os.mkfifo(self.store / ('bbbbbbbb', 'tool-results', 'mcp-tasks' + OTHER[8:] + '.jsonl'))
+        os.mkfifo(self.store / ('bbbbbbbb' + OTHER[8:] + '.jsonl'))
         output = self.check(2)
         self.assertIn('Session 1  starter not recorded', output)
         self.assertNotIn('Session 2', output)
@@ -218,10 +218,11 @@ class Activity(unittest.TestCase):
         for marker in (self.marker(v=True), self.marker(v=2), self.marker(OTHER),
                        self.marker(LOGIN), self.marker(sessionId=SESSION), self.marker(sessions=[]),
                        self.marker(sessions=[LOGIN]), self.marker(sessions=[{}, {}]),
-                       self.marker(sessions=[dict(self.marker()['sessions'][0], started=SESSION)]),
-                       self.marker(sessions=[dict(self.marker()['sessions'][0], via='shell')])):
+                       self.marker(sessions=[dict(self.marker()['sessions'][0], started=SESSION)])):
             self.write(path, marker, first)
             self.assertIn('Session 1  starter not recorded', self.check(2))
+        self.write(path, self.marker(sessions=[dict(self.marker()['sessions'][0], via='shell')]), first)
+        self.assertIn('Session 1  a program (claude -p or the SDK)', self.check(2))
         for rows in ((self.marker(), self.marker(), first), (first, self.marker())):
             self.write(path, *rows)
             self.assertIn('Session 1  starter not recorded', self.check(2))
