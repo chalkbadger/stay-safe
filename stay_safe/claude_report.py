@@ -714,12 +714,13 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                                    "them, even after they change.")
             risk["advice"] = "Review the imported files and remove references you don't want Claude Code to load."
             if possible:
-                note = f"Reported list exception in `{name}` ({possible} in backticks), approval and loading unconfirmed."
+                note = (f"A report says Claude may import files from {possible} despite backticks in a list in `{name}` "
+                        "(approval and loading unconfirmed).")
                 if places:
                     risk["explanation"] += " " + note
                 else:
                     risk.update(title="Claude may load outside instructions.", explanation=note,
-                                advice="Remove unwanted references.", _possible_import=True)
+                                advice="Remove the backticked reference.", _possible_import=True)
         elif risk["rule"] == FORKED_SKILL_HOOKS.id:
             skill = entry["facts"]["skill"]
             risk["title"] = f"Claude Code may skip the hooks for the {skill}."
