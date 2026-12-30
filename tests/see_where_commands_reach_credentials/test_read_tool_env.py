@@ -111,3 +111,45 @@ class ReadToolEnv(ConfigCase):
             self.assertEqual(risk["rule"], "unenforced_env_instruction" if instruction else RULE)
             self.assertIn(".claude/settings.json", risk["explanation"])
             self.assertIn("didn't read", risk["explanation"])
+
+    # Why: #1810
+    def test_later_exception_reopens_env_until_a_covering_rule_follows(self):
+        exception = "Read(!**/.env)"
+        for key in ("deny", "ask"):
+            with self.subTest(key=key):
+                report = self.scan(dict(ON, permissions={key: [ENV, exception]}),
+                                   dict(ON, permissions={key: [exception, ENV]}))
+                self.assertEqual([r["entry"] for r in findings(report)], ["settings-1:sandbox.enabled"])
+
+    # Why: #1810
+    def test_project_sandbox_switch_overrides_user_in_both_directions(self):
+        off = {"sandbox": {"enabled": False}}
+        self.assertEqual(findings(self.scan(ON, off, managed={})), [])
+        risk, = findings(self.scan(off, ON, managed={}))
+        self.assertEqual(risk["entry"], "settings-2:sandbox.enabled")
+        self.assertIn("without asking", risk["title"])
+
+    # Why: #1810
+    def test_unrecognized_env_rules_qualify_only_their_snapshot(self):
+        unsure = "Stay-safe couldn't confirm whether a Read rule covers .env files."
+        certain = "Claude's Read tool can open .env without asking."
+        for key in ("deny", "ask"):
+            for pattern in ("*.env", ".env*", "**/.env*", "private-marker/.env"):
+                with self.subTest(key=key, pattern=pattern):
+                    settings = dict(ON, permissions={"defaultMode": "default", key: [f"Read({pattern})"]})
+                    report = self.scan(settings)
+                    risk, = findings(report)
+                    self.assertIn(ENV, risk["advice"])
+                    for output in ("markdown", "plain", "html", "json", "sarif"):
+                        text = render(report, output)
+                        if output == "html":
+                            text = html.unescape(re.sub("<[^>]*>", "", text))
+                        text = " ".join(text.replace("`", "").split())
+                        self.assertIn(unsure, text)
+                        self.assertNotIn(certain, text)
+                        self.assertNotIn("private-marker", text)
+                    first, second = findings(self.scan(settings, dict(ON, permissions={key: [SSH]})))
+                    self.assertEqual(first["title"].replace("`", ""), unsure)
+                    self.assertEqual(second["title"].replace("`", ""), certain)
+                    settings["permissions"][key].append(ENV)
+                    self.assertEqual(findings(self.scan(settings)), [])
