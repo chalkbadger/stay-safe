@@ -18,7 +18,7 @@ from .claude_report_connections import bypass_turned_off, FLAG_BYPASS
 from .claude_report_context import (
     ALLOW_READ_REPAIR, ALLOW_WRITE_REPAIR, AUTO_START, BUILT_IN_MODE, CHECK_MODE, CHOOSE_MODE,
     DATABASE_COMMAND_SCOPE, DATABASE_MCP_SCOPE, DEFAULT_USER_SETTINGS_LOCATION, from_mcp_file, LOCAL_GAPS,
-    MISSING_FILE_AUTO, MODE_OMITTED, PEER_ACTIONS, SELECTED_START_LIMIT, series,
+    MISSING_FILE_AUTO, MODE_OMITTED, PEER_ACTIONS, PROJECT_FOLDER_GAP, SELECTED_START_LIMIT, series,
 )
 from .claude_report_finding_text import (
     AUTO_START_CHECK, blocked_allowance, blocked_elsewhere, READ_CHECKS, READ_INCIDENTS,
@@ -450,16 +450,18 @@ def read_tool_risks(files, sources_read, entries, gaps, readers, scopes, resolut
             title = f"Stay-safe {ENV_UNSURE} whether a `Read` rule covers `.env` files."
             explanation = "The Bash sandbox and `.gitignore` don't limit Claude's Read tool."
         unread = unread_settings(files or {}, gaps, sources_read)
+        if check and PROJECT_FOLDER_GAP in gaps and ".claude/settings.json" not in unread:
+            unread.append(".claude/settings.json")
         if resolution and resolution.uncertain:
             unread.append("managed settings")
         if found:
             title = "Claude can read this project's `.env` without asking."
-            nested = " At least one is in a subfolder." if check.nested else ""
-            explanation = f"Stay-safe found {found} `.env` file{'s' if found != 1 else ''}.{nested}"
+            nested = ", including one in a subfolder" if check.nested and found > 1 else " in a subfolder" if check.nested else ""
+            explanation = f"Found {found} `.env` file{'s' if found != 1 else ''}{nested}."
         if check and (covered is None or unread):
             title = f"Stay-safe {ENV_UNSURE} whether a `Read` rule covers `.env` files."
             if covered is None:
-                explanation += " Stay-safe couldn't evaluate a `Read` pattern."
+                explanation += " A `Read` pattern is unsupported."
         if check and check.partial:
             explanation += " " + check.partial
         if unread:
@@ -468,7 +470,7 @@ def read_tool_risks(files, sources_read, entries, gaps, readers, scopes, resolut
         advice += f" `{ENV_READ}` to `permissions.deny`."
         missing = [f"Read({path})" for path in claude.HOME_READS if path not in denies and "~/**" not in denies]
         yield {"rule": READ_TOOL_ENV.id, "entry": "project:env" if found else f"{source}:sandbox.enabled", "incidents": list(READ_TOOL_ENV.incidents),
-               "_home_denies": missing, "title": title,
+               "_home_denies": [] if found else missing, "title": title,
                "explanation": explanation, "advice": advice}
 
 
