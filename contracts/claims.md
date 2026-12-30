@@ -2554,13 +2554,13 @@ Tests: [test_project_scripts.py](../tests/see_project_launches_with_checks_off/t
 Issue: https://github.com/chalkbadger/stay-safe/issues/795
 Tests: [tests/see_what_the_sandbox_stops/](../tests/see_what_the_sandbox_stops/)
 
-### Claude Code write limits and exclusions
+### Claude Code write limits
 Tests: [test_claude_write_scope.py](../tests/see_what_the_sandbox_stops/test_claude_write_scope.py)
 
 - I see where a write deny starts and why shell writes can need a separate sandbox restriction. <!-- test_claude_write_scope.py::test_write_denies_explain_bash_without_crediting_path_matches -->
+- With retries off, a command exclusion or disabled filesystem limits keep the Bash write warning visible. <!-- test_claude_write_scope.py::test_bash_denial_and_sandbox_settings_apply_only_in_their_snapshot -->
 - A whole Bash denial or strict sandbox in one selected file leaves the warning in a separate unprotected snapshot. <!-- test_claude_write_scope.py::test_bash_denial_and_sandbox_settings_apply_only_in_their_snapshot -->
 - I see which file rule to use instead of a scoped Write deny. <!-- test_claude_write_scope.py::test_scoped_write_uses_edit_for_file_tools_even_with_retries_off -->
-- Broad Git or SSH exclusions explain how other programs can run outside the sandbox. <!-- test_claude_write_scope.py::test_broad_git_and_ssh_exclusions_explain_child_programs -->
 - I see why to protect writable scripts I run later outside the sandbox. <!-- test_claude_write_scope.py::test_writable_scripts_can_run_later_outside_the_sandbox -->
 
 ### Codex AI review for commands outside the sandbox
@@ -2612,6 +2612,7 @@ Tests: [test_claude_sandbox_settings.py](../tests/see_what_the_sandbox_stops/tes
 Tests: [test_claude_sandbox_exceptions.py](../tests/see_what_the_sandbox_stops/test_claude_sandbox_exceptions.py)
 
 - With the sandbox on, a configured command exclusion warns that matching commands can run outside it and tells me what to change. <!-- test_claude_sandbox_exceptions.py::test_excluded_patterns_warn_once_even_with_retry_off_and_empty_list_clears_it -->
+- Broad Git or SSH exclusions explain how other programs can run outside the sandbox. <!-- test_claude_write_scope.py::test_broad_git_and_ssh_exclusions_explain_child_programs -->
 - A write list that covers my home directory gives a warning that identifies the setting. <!-- test_claude_sandbox_exceptions.py::test_root_home_and_home_ancestors_warn_from_either_write_list -->
 - The broad-write warning advises me to keep an external sandbox's `~/.claude.json` separate from the copy used by unsandboxed sessions. <!-- test_claude_sandbox_exceptions.py::test_broad_write_advice_separates_external_sandbox_config_from_unsandboxed_sessions -->
 - A home directory written with the sandbox's absolute path prefix still gives a broad-write warning. <!-- test_claude_sandbox_exceptions.py::test_selected_allow_write_accepts_the_sandbox_absolute_path_prefix -->
