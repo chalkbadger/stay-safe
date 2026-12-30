@@ -381,10 +381,13 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     release = claude_launcher.release_key(version) if version else None
     if discovered:
         claude.file_grants(permission_readers.values(), release)
+    usage_sources = {entry["source"] for entry in entries
+                     if entry["name"] == "permissions.defaultMode" and entry["observations"] == ["auto"]}
     push_denies = {source: reader.push_denies for source, reader in permission_readers.items()}
     for source, reader in permission_readers.items():
         if not discovered:
             claude.file_grants([reader])
+        reader.finish_usage_coverage(bool(usage_sources) if discovered else source in usage_sources)
         reader.finish_permission_rules(mcp_names)
         reader.record_competing_rules(competing_rules)
         settings_results[source] = reader.entries, sorted(reader.gaps, key=claude.gap_order)

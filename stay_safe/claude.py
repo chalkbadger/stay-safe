@@ -1312,7 +1312,7 @@ OPTION_FORMS = {PUSH_COMMAND: ("git -* push", "git -* push *"),
                 "npm publish": ("npm -* publish", "npm -* publish *")}
 OPTION_PATTERNS = tuple(pattern for forms in OPTION_FORMS.values() for pattern in forms)
 PUSH_OPTIONS_NOTE = "Option patterns can match `git -C <folder> push` or another Git command with a `push` argument."
-PUBLISH_NOTE = "Without these rules, auto mode may approve publication. Matching `npm publish` commands prompt."
+PUBLISH_NOTE = "Without these rules, auto mode may approve publication. Matching `npm publish` commands normally prompt."
 CHECKED_COMMANDS = (*OPTION_PATTERNS, *PUBLISH_COMMANDS, *PROCESS_COMMANDS, "kill", *AUTO_MODE_COMMAND_PREFIXES, PLUGIN_COMMAND_ALIAS, *DATABASE_CLIENTS,
                     COMMIT_COMMAND, PR_REVIEW_COMMAND)
 
@@ -1702,7 +1702,7 @@ class SettingsReader(Reader):
                 self.gap(SKIP_PROMPT_INVALID)
         resolve(self.entries, False, http_inputs=self.http_inputs)
         others = (set(data) - {"permissions", "sandbox", "disableAutoMode", INBOUND, "autoMode"}
-                  - PREFERENCES - PROGRAM_SETTINGS - {MEMORY_ENABLED, MEMORY_DIRECTORY, DISABLE_WORKFLOWS, "enableWorkflows"}
+                  - PREFERENCES - PROGRAM_SETTINGS - {MEMORY_ENABLED, MEMORY_DIRECTORY, DISABLE_WORKFLOWS}
                   - ({"env"} if env_read else set())
                   - ({AUTO_CONTINUE} if isinstance(data.get(AUTO_CONTINUE), bool) else set())
                   - ({BYPASS_ACCEPTANCE} if skip_read else set()))
@@ -1720,13 +1720,30 @@ class SettingsReader(Reader):
                 and isinstance(data["sshConfigs"], list)):
             others.remove("sshConfigs")
             self.gap(SSH_CONFIG_SCOPE)
+        self.other_settings = others
+        if not self.defer_permission_gaps:
+            self.finish_usage_coverage(False)
+        return self.entries, sorted(self.gaps, key=gap_order)
+
+    def finish_usage_coverage(self, auto):
+        others = self.other_settings
+        if auto and "enableWorkflows" in others:
+            self.boolean(self.web_settings, "enableWorkflows", None, "enableWorkflows")
+            others.discard("enableWorkflows")
         if others:
             names = sorted(others & NAMED)
             if others - NAMED:
                 names.append("other fields whose names were withheld")
             listed = series(names)
             self.gap(f"Settings outside reader coverage were not evaluated: {listed}.")
-        return self.entries, sorted(self.gaps, key=gap_order)
+        table = self.web_settings.get("env")
+        if isinstance(table, dict):
+            known = {ENV_SCRUB, MEMORY_DISABLE_ENV, ENV_SHELL_PREFIX, *GATEWAY_ENDPOINTS}
+            if auto:
+                known.update(USAGE_ENV)
+            if any(name not in known and name.upper() not in ENV_CREDENTIALS for name in table):
+                checked = known - {ENV_SCRUB, MEMORY_DISABLE_ENV}
+                self.gap(ENV_UNCHECKED_NAMES if checked.intersection(table) else ENV_OTHER_NAMES)
 
     def auto_continue(self, data):
         value = data.get(AUTO_CONTINUE)
@@ -1765,9 +1782,6 @@ class SettingsReader(Reader):
         if names:
             self.add(["env"], "setting", [f"names: {', '.join(names)}", *([f"{ENV_SCRUB}: 1"] if scrub else [])],
                      {CREDENTIALS.id: True, "names": names, "scrub": scrub})
-        if any(name not in (ENV_SCRUB, MEMORY_DISABLE_ENV, ENV_SHELL_PREFIX, *USAGE_ENV)
-               and name not in endpoints and name.upper() not in ENV_CREDENTIALS for name in table):
-            self.gap(ENV_UNCHECKED_NAMES if has_prefix or endpoints or set(table).intersection(USAGE_ENV) else ENV_OTHER_NAMES)
         return True
 
     def auto_memory_environment(self, value, prefix=()):

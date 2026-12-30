@@ -297,7 +297,7 @@ class Pushes(ConfigCase):
             "A leading `+` in a refspec can force an update. Other pushes may run via other spellings, scripts or `gh api`. "
             "Also add `Bash(git -* push)`, `Bash(git -* push *)`, `Bash(npm publish *)`, `Bash(npm -* publish)` "
             "and `Bash(npm -* publish *)` to `permissions.ask`. "
-            "Without these rules, auto mode may approve publication. Matching `npm publish` commands prompt.")
+            "Without these rules, auto mode may approve publication. Matching `npm publish` commands normally prompt.")
         protected = {"sandbox": {"enabled": True, "allowUnsandboxedCommands": False, "failIfUnavailable": True},
                      "disableAutoMode": "disable"}
         for snapshots, source in ((({}, protected), "settings-1"), ((protected, {}), "settings-2")):

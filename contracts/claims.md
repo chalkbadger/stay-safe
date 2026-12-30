@@ -2218,6 +2218,7 @@ Tests: [test_subagents_and_workflows.py](../tests/see_what_claude_code_does_with
 
 - Selected snapshots replace matching usage suggestions with configured controls while withholding the model. <!-- test_subagents_and_workflows.py::test_workflow_switches_and_forced_model_pair_are_snapshot_local -->
 - A managed workflow choice overrides a contrary user choice in the usage note. <!-- test_subagents_and_workflows.py::test_managed_workflow_switch_overrides_a_user_choice -->
+- An independently selected Manual snapshot keeps the inspection gaps for controls outside Auto guidance. <!-- test_subagents_and_workflows.py::test_manual_snapshot_does_not_lose_gaps_for_controls_outside_auto_guidance -->
 - The usage note accounts for project overrides of user controls by key. <!-- test_subagents_and_workflows.py::test_project_values_override_user_controls_per_key -->
 - When my settings select auto mode, Markdown and JSON show how subagents and workflows can use my allowance and what controls I can set. <!-- test_subagents_and_workflows.py::test_auto_mode_explains_the_risk_and_controls_in_markdown_and_json -->
 - In Markdown and JSON, each selected auto-mode file's guidance reports its configured controls in place of the corresponding suggestions. <!-- test_subagents_and_workflows.py::test_each_selected_snapshot_reports_its_own_controls_in_markdown_and_json -->
