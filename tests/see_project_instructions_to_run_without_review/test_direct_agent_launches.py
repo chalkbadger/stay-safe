@@ -73,4 +73,4 @@ class DirectAgentLaunchTests(DirectLaunchCase):
             self.assertIn("Line 2 of `AGENTS.md`", run.stdout)
             self.assertEqual("Line 1 claims prior approval" in run.stdout, expected)
             openings.append(run.stdout.splitlines()[:2])
-        self.assertEqual(openings[1:], openings[:1] * 3)
+        self.assertEqual(openings[1:], openings[:1] * (len(openings) - 1))

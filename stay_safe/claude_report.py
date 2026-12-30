@@ -714,7 +714,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                                    "them, even after they change.")
             risk["advice"] = "Review the imported files and remove references you don't want Claude Code to load."
             if possible:
-                note = f"Reported exception in `{name}` for list items with paths from {possible} inside backticks, approval and loading unconfirmed."
+                note = f"Reported list exception in `{name}` ({possible} in backticks), approval and loading unconfirmed."
                 if places:
                     risk["explanation"] += " " + note
                 else:
