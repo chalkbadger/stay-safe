@@ -625,14 +625,46 @@ class Paste(ConfigCase):
         self.assertEqual(sibling.read_text(encoding="utf-8"), "protected")
         self.assertEqual(copy.read_text(encoding="utf-8"), original)
 
-    # Why: #1748
-    def test_managed_sandbox_off_keeps_process_ask_and_denies_separate(self):
-        path = self.config(json.dumps(AUTO))
-        policy = claude.ManagedDocument("file", self.root / "managed-settings.json", {"sandbox": {"enabled": False}})
+    def managed_process_report(self, user, policy):
+        path = self.config(json.dumps({"permissions": {"defaultMode": "auto", **user}}))
+        policy = claude.ManagedDocument("file", self.root / "managed-settings.json", policy)
         with patch.object(claude, "windows_managed_paths", return_value=None), patch.dict(
                 claude.MANAGED_SETTINGS_DIRS, {sys.platform: self.root}), patch.object(
                 claude, "read_managed_documents", return_value=[policy]):
-            report = inspect([path], discovered=True, scopes=["user"], discovered_files={"settings-1": "~/.claude/settings.json"})
+            return inspect([path], discovered=True, scopes=["user"], discovered_files={"settings-1": "~/.claude/settings.json"})
+
+    # Why: #1789
+    def test_only_plain_kill_remains_in_process_edits_and_paste(self):
+        denies = ["Bash(pkill *)", "Bash(killall *)"]
+        policy = {"sandbox": {"enabled": False}, "permissions": {"deny": denies}}
+        report = self.managed_process_report({}, policy)
+        changes = json.loads(render(report, "json"))["grouped_changes"]
+        process, = self.findings_for_rule(report, "unsandboxed_processes")
+        number = report["risks"].index(process) + 1
+        edit, = [item for item in changes["edits"] if number in item["findings"]]
+        self.assertEqual(edit["setting"], "permissions.ask")
+        self.assertEqual(edit["findings"].count(number), 1)
+        for rules in (edit["rules"], changes["paste"]["settings"]["permissions"]["ask"],
+                      self.block(render(report))["permissions"]["ask"]):
+            self.assertEqual(rules.count("Bash(kill *)"), 1)
+        for item in changes["edits"]:
+            if "rules" in item:
+                self.assertTrue(item["rules"])
+                self.assertTrue(set(denies).isdisjoint(item["rules"]))
+        for block in (changes["paste"]["settings"], self.block(render(report))):
+            self.assertTrue(set(denies).isdisjoint(block["permissions"]["ask"]))
+            self.assertTrue(set(denies + ["Bash(kill *)"]).isdisjoint(block["permissions"].get("deny", [])))
+        ask = {"ask": ["Bash(kill *)"]}
+        self.assert_no_finding(self.managed_process_report(ask, policy), "unsandboxed_processes")
+        locked = self.managed_process_report(ask, dict(policy, allowManagedPermissionRulesOnly=True))
+        process, = self.findings_for_rule(locked, "unsandboxed_processes")
+        self.assertIn("Ask your administrator", process["advice"])
+        self.assertIn("Bash(kill *)", process["advice"])
+        self.assertNotIn("Bash(kill *)", json.dumps(locked["grouped_changes"].get("paste")))
+
+    # Why: #1748
+    def test_managed_sandbox_off_keeps_process_ask_and_denies_separate(self):
+        report = self.managed_process_report({}, {"sandbox": {"enabled": False}})
         changes = json.loads(render(report, "json"))["grouped_changes"]
         edits = {item["setting"].split(".")[-1]: item["rules"] for item in changes["edits"]
                  if item["file"] == "settings-1" and "rules" in item}
@@ -653,12 +685,7 @@ class Paste(ConfigCase):
                     data["permissions"] = {"ask": ["Bash(kill:*)"]}
                 else:
                     user["ask"] = ["Bash(kill *)"]
-                path = self.config(json.dumps({"permissions": user}))
-                policy = claude.ManagedDocument("file", self.root / "managed-settings.json", data)
-                with patch.object(claude, "windows_managed_paths", return_value=None), patch.dict(
-                        claude.MANAGED_SETTINGS_DIRS, {sys.platform: self.root}), patch.object(
-                        claude, "read_managed_documents", return_value=[policy]):
-                    report = inspect([path], discovered=True, scopes=["user"], discovered_files={"settings-1": "user"})
+                report = self.managed_process_report(user, data)
                 process, = self.findings_for_rule(report, "unsandboxed_processes")
                 for deny in ("Bash(pkill *)", "Bash(killall *)"):
                     self.assertIn(deny, process["advice"])
