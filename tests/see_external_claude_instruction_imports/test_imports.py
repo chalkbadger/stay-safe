@@ -208,7 +208,8 @@ class ExternalImports(InstructionCase):
                 self.assertIn("CLAUDE.md", finding["explanation"])
                 for output in ("markdown", "plain", "html", "json", "sarif"):
                     view = render(report, output, files)
-                    for phrase in (RULE, "backticks", "approval and loading unconfirmed"):
+                    for phrase in (RULE, "backticks", "approval and loading unconfirmed",
+                                   "A report says Claude may import", "Remove the backticked reference"):
                         self.assertIn(phrase, view)
                     self.assertNotIn(target.name, view)
         self.write("CLAUDE.md", "- `@~/private-notes.md`\n\nSee `@~/private-notes.md example`\n"
