@@ -274,6 +274,7 @@ class Paste(ConfigCase):
                         before, marker, _ = output.partition('"Edit"')
                         self.assertTrue(marker)
                         self.assertIn(cost, before)
+                        self.assertEqual(output.count(cost), 1)
         normal = run_home(home, "--agent", "claude", cwd=self.root).stdout
         self.assertIn(EDIT, self.block(normal)["permissions"]["ask"])
         self.assertNotIn(cost, normal)
