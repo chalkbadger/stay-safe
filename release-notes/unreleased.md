@@ -2,6 +2,8 @@
 
 - Claude Code warnings about messages from other sessions, skill commands and sharing now leave out wildcard interpreter approvals that Auto drops. The report still explains when those approvals return.
 
+- The Codex report opening now counts and names the project files Stay Safe checked for MCP declarations, even when you have no user config.
+
 - Codex setup now lists project MCP declarations by folder through the Git root, explains when trust matters and flags unread project files.
 
 - Claude Code reports now point to the skill line and Bash rule that could let a command run without asking when the skill loads, even in a quoted example. The command stays private.
