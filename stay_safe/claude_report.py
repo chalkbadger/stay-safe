@@ -604,12 +604,12 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     for entry in entries:
         if entry["name"] != "permissions.defaultMode" or entry["observations"] != ["acceptEdits"]:
             continue
-        scope = source_scopes.get(entry["source"])
+        mode_scope = source_scopes.get(entry["source"])
         explanation = ACCEPT_EDITS.explanation
-        if scope in ("project", None) and not cloud:
+        if mode_scope in ("project", None) and not cloud:
             explanation += " VS Code ignores project and local mode settings."
         advice = ACCEPT_EDITS.advice
-        if scope == "managed":
+        if mode_scope == "managed":
             advice = "Ask your administrator to change the managed mode. " + advice
         risks.append({"rule": ACCEPT_EDITS.id, "entry": entry["id"], "incidents": list(ACCEPT_EDITS.incidents),
                       "title": "A reply can lead to project edits.", "explanation": explanation, "advice": advice})
