@@ -3400,8 +3400,6 @@ def sarif_run(report):
                 "text": f"{entry['source']}: {entry['observations'][0]}"}})
     driver = {"name": "stay-safe", "rules": list(rules.values())}
     properties = {}
-    if notes := report.get("_protection_notes"):
-        properties["protectionScope"] = notes
     if scope := report.get("_startup_scope"):
         properties["startupScope"] = scope
     if LAUNCH_ACCESS in report.get("scope", ()):
@@ -3410,6 +3408,8 @@ def sarif_run(report):
         properties["launcherVersionStatus"] = status
     if note := report.get("launcher_version_note"):
         properties["launcherVersionNote"] = note
+    if notes := report.get("_protection_notes"):
+        properties["protectionScope"] = notes
     if launcher_notes := report.get("_launcher_notes"):
         properties["launcherNotes"] = launcher_notes
     if script_scope := report.get("auto_mode_script_scope"):
