@@ -4,6 +4,7 @@ import sys
 from unittest.mock import patch
 
 from stay_safe import claude, claude_report
+from tests.managed_settings import ManagedSettingsCase
 from tests.support import without_bold
 from tests.support import ConfigCase, agent_home, items, run_home, section, with_claude_finding_titles
 
@@ -550,3 +551,40 @@ class ClaudeAdviceTests(ConfigCase):
                     self.assertIn("Earlier versions could use this file to select bypass.", project_block)
                 else:
                     self.assertEqual(run.stdout.count(version), 2)
+
+    # Why: #1487
+    def test_project_bypass_with_a_user_lock_depends_on_loading_user_settings(self):
+        home = agent_home(self.root, claude='{"permissions":{"disableBypassPermissionsMode":"disable"}}')
+        user = home / ".claude/settings.json"
+        project = self.root / "project"
+        shared = project / ".claude/settings.json"
+        shared.parent.mkdir(parents=True)
+        shared.write_text('{"permissions":{"defaultMode":"bypassPermissions"}}')
+        note = "Your bypass lock applies only when Claude Code loads your user settings."
+        for fmt in ("json", "markdown", "sarif"):
+            run = run_home(home, "--agent", "claude", "--format", fmt, cwd=project)
+            self.assertEqual(run.returncode, 0)
+            text = run.stdout
+            if fmt == "json":
+                risk, = json.loads(text)["risks"]
+                self.assertEqual(risk["rule"], BYPASS)
+                text = risk["explanation"]
+            self.assertEqual(text.count(note), 1)
+            self.assertIn("v2.1.257", text)
+            self.assertIn("lock and sandbox policy in managed settings", text)
+        snapshots = run_home(home, "--agent", "claude", "--config", str(user), "--config", str(shared), cwd=project)
+        self.assertNotIn(note, snapshots.stdout)
+        user.write_text("{}")
+        self.assertNotIn(note, run_home(home, "--agent", "claude", cwd=project).stdout)
+
+
+class ManagedBypassAdviceTests(ManagedSettingsCase):
+    # Why: #1487
+    def test_a_managed_bypass_lock_keeps_the_user_only_note_out(self):
+        lock = {"permissions": {"disableBypassPermissionsMode": "disable"}}
+        self.write_settings(lock, "user")
+        self.write_settings({"permissions": {"defaultMode": "bypassPermissions"}}, "project")
+        self.write_managed(lock)
+        data = json.loads(self.scan().stdout)
+        self.assertTrue(self.findings_for_rule(data, "commands_without_prompts"))
+        self.assertNotIn("only when Claude Code loads your user settings", json.dumps(data))

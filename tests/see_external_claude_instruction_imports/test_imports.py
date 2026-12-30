@@ -180,3 +180,56 @@ class ExternalImports(InstructionCase):
                 report, _ = self.scan()
                 finding, = self.found(report, RULE)
                 self.assertIn("`~`", finding["explanation"])
+
+    # Why: #1673
+    def test_list_code_reports_a_possible_import_without_opening_it(self):
+        import os
+        from unittest.mock import patch
+
+        target = self.home / "private-notes.md"
+        target.write_text("Notes", encoding="utf-8")
+        opened = []
+        original = os.open
+
+        def check_open(path, *args, **kwargs):
+            if str(path).endswith(target.name):
+                opened.append(path)
+                raise PermissionError
+            return original(path, *args, **kwargs)
+
+        for item in ("- ", "+ ", "* [ ] ", "- [x] ", "1. ", "2) "):
+            with self.subTest(item=item), patch("os.open", check_open):
+                ticks = "``" if item == "2) " else "`"
+                self.write("CLAUDE.md", f"{item}See {ticks}@~/{target.name} example{ticks}.")
+                report, files = self.scan()
+                self.assertEqual(opened, [])
+                self.assertEqual(report["inspection_gaps"], [])
+                finding, = self.found(report, RULE)
+                self.assertIn("CLAUDE.md", finding["explanation"])
+                for output in ("markdown", "plain", "html", "json", "sarif"):
+                    view = render(report, output, files)
+                    for phrase in (RULE, "backticks", "approval and loading unconfirmed",
+                                   "A report says Claude may import", "Remove the backticked reference"):
+                        self.assertIn(phrase, view)
+                    self.assertNotIn(target.name, view)
+        self.write("CLAUDE.md", "- `@~/private-notes.md`\n\nSee `@~/private-notes.md example`\n"
+                   "- ~~~\n  - `@~/private-notes.md example`\n  ~~~\n- `@inside.md example`")
+        self.write("inside.md", "Notes")
+        self.assertEqual(self.found(self.scan()[0], RULE), [])
+
+    # Why: #1673
+    def test_combined_scan_distinguishes_list_code_from_an_ordinary_import(self):
+        (self.home / "private-notes.md").write_text("Notes", encoding="utf-8")
+        self.write("../team.md", "Notes")
+        self.write("CLAUDE.md", "@../team.md\n- `@~/private-notes.md example`")
+        report, _ = self.scan()
+        finding, = self.found(report, RULE)
+        for phrase in ("a folder above", "asks once", "backticks", "`~`"):
+            self.assertIn(phrase, finding["explanation"])
+        (self.home / ".codex").mkdir()
+        (self.home / ".codex/config.toml").write_text('approval_policy="on-request"\nsandbox_mode="read-only"', encoding="utf-8")
+        run = run_home(self.home, cwd=self.project)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertIn("Codex", run.stdout)
+        self.assertIn("approval and loading unconfirmed", run.stdout)
+        self.assertNotIn("private-notes.md", run.stdout)
