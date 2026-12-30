@@ -1035,6 +1035,7 @@ Tests: [tests/understand_inspection_limits/](../tests/understand_inspection_limi
 ### Claude Code path spelling and Desktop scope
 Tests: [test_claude_rule_scope.py](../tests/understand_inspection_limits/test_claude_rule_scope.py)
 
+- I see one manual review step for unchecked Claude Code rules alongside their reasons and files. <!-- test_claude_rule_scope.py::test_unchecked_rules_share_manual_review_with_each_reason_and_file -->
 - A Windows drive path gets one lowercase spelling hint while unchecked matches and private paths stay distinct. <!-- test_claude_rule_scope.py::test_drive_letter_hint_keeps_unchecked_matches_private -->
 - With a deny rule or sandbox enabled, I see one note that Desktop enforcement remains unchecked. <!-- test_claude_rule_scope.py::test_desktop_enforcement_is_unchecked_once_for_denies_or_sandbox -->
 
