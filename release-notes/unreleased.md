@@ -8,6 +8,8 @@
 
 - Claude Code reports now show when project Plan or sandbox settings override user settings, point to the project Auto key to remove, and explain when a user lock protects against project bypass.
 
+- When shared project settings select Plan, Default, Accept Edits or Don't Ask over user bypass, Claude Code reports now explain pre-tool hook failures for terminal startup here and keep the hook fixes where bypass can still apply.
+
 - Claude Code pre-tool findings now explain which clients a hook can guard and where to block sandboxed writes when a Bash hook checks command text.
 
 - Claude Code reports now show Remote Control settings by file and explain what the scan misses about auto-connect defaults and claude.ai connectors.

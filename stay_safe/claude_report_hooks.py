@@ -154,21 +154,25 @@ def bypass_hooks_on_failure(settings, sources, modes, cloud):
         (source, "permissions.disableBypassPermissionsMode") in settings for source in sources)
 
 
-def monitor_permission_reason(permissions, sources, gaps, modes, bypass, built_in_auto):
+def monitor_permission_reason(permissions, sources, gaps, modes, bypass, built_in_auto, scoped_bypass):
     rules = [permissions[source] for source in sources if source in permissions]
     if any(blocked for _, blocked in rules):
         return None
-    if bypass:
+    if bypass and not scoped_bypass:
         return "bypass mode"
     if "auto" in modes and not any(f"{source}: {DISABLE_AUTO_GAP}" in gaps for source in sources):
         return "auto mode"
     allows = set().union(*(tools for tools, _ in rules))
-    return next((f"a `{tool}` allow rule" for tool in ("Monitor", "Bash") if tool in allows),
-                "built-in auto mode" if built_in_auto else None)
+    for tool in ("Monitor", "Bash"):
+        if tool in allows:
+            return f"a `{tool}` allow rule"
+    if bypass:
+        return "bypass in VS Code or other projects"
+    return "built-in auto mode" if built_in_auto else None
 
 
 def hook_coverage(by_id, permissions, gaps, scopes, discovered, cloud, built_in_auto, sandbox_snapshots,
-                  sources_read):
+                  sources_read, scoped_bypass):
     entries = by_id.values()
     hooks = [entry for entry in entries if entry["kind"] == "hook" and not entry["facts"]["turned_off"]
              and not entry["facts"].get("managed_hook_block")]
@@ -190,7 +194,7 @@ def hook_coverage(by_id, permissions, gaps, scopes, discovered, cloud, built_in_
         modes = hook_permission_modes(settings, sources, scopes)
         bypass_modes[key] = bypass_hooks_on_failure(settings, sources, modes, cloud)
         auto = bool(built_in_auto) if discovered else key in built_in_auto
-        reasons[key] = monitor_permission_reason(permissions, sources, gaps, modes, bypass_modes[key], auto)
+        reasons[key] = monitor_permission_reason(permissions, sources, gaps, modes, bypass_modes[key], auto, scoped_bypass)
     for entry in hooks:
         facts = entry["facts"]
         source = entry["source"]
@@ -202,12 +206,14 @@ def hook_coverage(by_id, permissions, gaps, scopes, discovered, cloud, built_in_
             if (bypass_modes.get(key) and record["event"] == "PreToolUse"
                     and record["kind"] in ("command", "http") and claude.decision_hook(record)
                     and record["on_failure"] != "block" and not record.get("zero_ending")):
-                record["bypass_on_failure"] = True
+                record["bypass_elsewhere" if scoped_bypass else "bypass_on_failure"] = True
             if record.get("missing_script"):
                 continue
             if (reason and source not in covered and not (discovered and covered)
                     and record.get("monitor_rewrite") in ("matcher", "if")):
                 record["monitor_permission"] = reason
+                if scoped_bypass and bypass_modes[key]:
+                    record["monitor_subject"] = f"hook {record['position']}"
                 entry["observations"][index] += "; Monitor changes and approvals ignored"
             if record.get("matches_bash"):
                 record["guard_fixes"] = fixes
@@ -299,7 +305,8 @@ def monitor_limit(record):
         return ""
     cause = ("this matcher includes `Bash` and omits `Monitor`" if record["monitor_rewrite"] == "matcher"
              else "its `if` rule names `Bash`")
-    return (f"Claude Code ignores this hook's changes and approvals for `Monitor` commands because {cause} "
+    hook = record.get("monitor_subject", "this hook")
+    return (f"Claude Code ignores {hook}'s changes and approvals for `Monitor` commands because {cause} "
             f"(the hook can still deny them), so when {reason} lets a command run without asking, "
             "it runs without the hook's sandbox wrapping, if any.")
 
@@ -743,6 +750,10 @@ def hook_conditions(details):
     if not pretool:
         return []
     notes = [(HOOK_CHECK_SCOPE, f"{HOOK_SCOPE_PREFIX} the `PreToolUse` hook failure rules in the findings.")]
+    if any(record.get("bypass_elsewhere") for record in pretool):
+        scope = ("Normal checks assume terminal startup here. "
+                 "Under bypass, hooks that load but fail can let calls run unprompted.")
+        notes.append((scope, scope))
     if any(record["kind"] == "command" and record["on_failure"] is None and not record["exec"] for record in pretool):
         notes.append((WINDOWS_HOOK_FAILURE, WINDOWS_HOOK_FAILURE))
     local_note = details.get("failure_context", DEFAULT_FAILURE_CONTEXT)[1].strip()
