@@ -1,12 +1,13 @@
-"""Opt-in, local Claude Code history. See docs/usage.md for format sources."""
-from contextlib import contextmanager, ExitStack
-from datetime import date, datetime
+import posixpath
 import json
 import os
 from pathlib import Path
 import re
 import stat
 import sys
+
+from .claude import close_folder, folder_entry_metadata, open_folder
+from .codex import open_input
 
 SESSION = re.compile(r'[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}')
 ID = re.compile(r'[A-Za-z0-9_-]{1,128}')
@@ -33,23 +34,58 @@ def decode(raw):
     return obj
 
 
-@contextmanager
-def directory(parent, name):
-    fd = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
-    try:
-        yield fd
-    finally:
-        os.close(fd)
+def calendar_day(value):
+    if not re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}', value):
+        raise ValueError
+    year, month, day = map(int, value.split('-'))
+    leap = year % 4 == 0 and (year % 100 != 0 or year % 400 == 0)
+    days = (31, 29 if leap else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
+    if not year or not 1 <= month <= 12 or not 1 <= day <= days[month - 1]:
+        raise ValueError
+    return value
+
+
+def parent_id(item, session):
+    links = item.get('sessions')
+    if (set(item) != {'type', 'v', 'sessionId', 'sessions'} or type(item['v']) is not int
+            or item['v'] != 1 or item['sessionId'] != session or not isinstance(links, list)
+            or len(links) != 1 or not isinstance(links[0], dict)):
+        raise ValueError
+    link = links[0]
+    parent = link.get('id')
+    if (set(link) != {'type', 'id', 'via', 'started'} or link['type'] != 'claude_code_session'
+            or link['via'] != 'subprocess' or link['started'] != session
+            or not isinstance(parent, str) or not SESSION.fullmatch(parent) or parent.lower() == session.lower()):
+        raise ValueError
+    return parent
+
+
+def prompt_starter(item):
+    if (item['type'] != 'user' or item.get('version') not in ('2.1.357', '2.1.358')
+            or 'parentUuid' not in item or item['parentUuid'] is not None):
+        return UNKNOWN
+    fields = item.get('promptSource'), item.get('turnOrigin'), item.get('entrypoint')
+    if fields == ('sdk', 'sdk', 'sdk-cli'):
+        return 'a program (claude -p or the SDK)'
+    if fields == ('typed', 'human', 'cli') and item['version'] == '2.1.358':
+        return 'you'
+    return UNKNOWN
+
+
+AUXILIARY = ('queue-operation', 'file-history-snapshot', 'last-prompt', 'summary', 'custom-title',
+             'ai-title', 'api-request', 'api-request-blob', 'api-request-route', 'api-request-shape',
+             'atis-latch', 'attachment', 'call-started', 'cost-state', 'mode', 'permission-mode',
+             'system', 'tools-used')
 
 
 def reader(parent, name):
-    before = os.stat(name, dir_fd=parent, follow_symlinks=False)
+    before = folder_entry_metadata(name, parent)
     if not stat.S_ISREG(before.st_mode) or before.st_nlink != 1:
         raise ValueError
-    fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
+    fd = open_input(name, dir_fd=parent)
     try:
         after = os.fstat(fd)
-        if not os.path.samestat(before, after) or after.st_nlink != 1:
+        if not posixpath.samestat(before, after) or after.st_nlink != 1:
             raise ValueError
         return os.fdopen(fd, 'rb')
     except BaseException:
@@ -65,21 +101,28 @@ class History:
         self.rows = []
         self.gap = False
         self.seen = False
+        self.parents = {}
 
     def transcript(self, folder, name, session, agent=None, workflow=False):
         first = None
-        found = False
+        found = damaged = False
+        starter = UNKNOWN
+        parent = None
         try:
             with reader(folder, name) as stream:
                 while raw := stream.readline(LIMIT + 1):
                     if len(raw) > LIMIT:
-                        self.gap = True
+                        self.gap = damaged = True
                         break
                     try:
                         item = decode(raw)
                         kind = item.get('type')
-                        if kind in ('queue-operation', 'file-history-snapshot', 'last-prompt',
-                                    'summary', 'custom-title', 'ai-title'):
+                        if kind == 'derived-from':
+                            if agent or parent or found:
+                                raise ValueError
+                            parent = parent_id(item, session)
+                            continue
+                        if kind in AUXILIARY:
                             continue
                         if (kind not in ('user', 'assistant') or item.get('sessionId') != session
                                 or item.get('cwd') != self.project
@@ -89,25 +132,31 @@ class History:
                             raise ValueError
                         stamp = item.get('timestamp')
                         if not isinstance(stamp, str) or not re.fullmatch(
-                                r'[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{3})?Z', stamp):
+                                r'[0-9-]{10}T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\.[0-9]{3})?Z', stamp):
                             raise ValueError
-                        day = datetime.fromisoformat(stamp[:-1]).date()
+                        day = calendar_day(stamp[:10])
+                        if not found:
+                            starter = prompt_starter(item)
                     except (ValueError, RecursionError):
-                        self.gap = True
+                        self.gap = damaged = True
                         continue
                     found = self.seen = True
                     if self.start <= day <= self.end and (first is None or day < first):
                         first = day
         except (OSError, ValueError):
-            self.gap = True
+            self.gap = damaged = True
         if not found:
-            self.gap = True
+            self.gap = damaged = True
         if first:
-            starter = self.starter(folder, agent, workflow) if agent else UNKNOWN
+            if agent:
+                starter = self.starter(folder, agent, workflow)
+            elif damaged:
+                starter = UNKNOWN
+            elif parent:
+                self.parents[session] = parent
             self.rows.append((session, agent or '', first, starter))
 
     def starter(self, folder, agent, workflow):
-        # SDK get_subagent_messages reads the spawning Agent call from this sidecar.
         try:
             with reader(folder, f'agent-{agent}.meta.json') as stream:
                 raw = stream.read(LIMIT + 1)
@@ -128,7 +177,7 @@ class History:
             return UNKNOWN
         return 'a script' if workflow else UNKNOWN
 
-    def walk(self, folder, level='project', session=None):
+    def inspect_folder(self, folder, level='project', session=None):
         names = set(os.listdir(folder))
         if not names or (level == 'session' and 'subagents' not in names):
             self.gap = True
@@ -160,21 +209,45 @@ class History:
                     continue
                 else:
                     raise ValueError
-                with directory(folder, name) as sub:
-                    self.walk(sub, child, owner)
+                sub = open_folder(name, folder)
+                try:
+                    self.inspect_folder(sub, child, owner)
+                finally:
+                    close_folder(sub)
             except (OSError, ValueError):
                 self.gap = True
 
     def report(self):
         print('Claude Code activity (first matching UTC day)')
-        sessions = {}
+        sessions = {session: i for i, session in enumerate(sorted({row[0] for row in self.rows}), 1)}
+        selected = {session for session, agent, _, _ in self.rows if not agent}
+        checked = set()
+        for child in list(self.parents):
+            chain = {}
+            while child in self.parents and child not in checked:
+                if child in chain:
+                    self.gap = True
+                    for key in list(chain)[chain[child]:]:
+                        self.parents[key] = None
+                    break
+                chain[child] = len(chain)
+                child = self.parents[child]
+            checked.update(chain)
         helpers = {}
         for session, agent, day, starter in sorted(self.rows):
-            number = sessions.setdefault(session, len(sessions) + 1)
+            number = sessions[session]
             label = f'Session {number}'
             if agent:
                 helpers[number] = helpers.get(number, 0) + 1
                 label += f' / helper {helpers[number]}'
+            elif session in self.parents:
+                parent = self.parents[session]
+                if parent is None:
+                    starter = UNKNOWN
+                elif parent in selected:
+                    starter = f'started from Session {sessions[parent]}'
+                else:
+                    starter = 'parent is outside the selection'
             print(f'{day}  {label}  {starter}')
         if not self.rows:
             print('No matching activity found in supported records.')
@@ -187,27 +260,30 @@ class History:
 def activity(args):
     try:
         path, start, end = args
-        if not path or path.startswith('-') or not all(
-                re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}', arg) for arg in (start, end)) or start > end:
+        if not path or path.startswith('-') or start > end:
             raise ValueError
-        history = History(path, date.fromisoformat(start), date.fromisoformat(end))
+        history = History(path, calendar_day(start), calendar_day(end))
     except ValueError:
         print(USAGE, file=sys.stderr)
         return 1
     try:
-        history.project = os.path.abspath(path)
+        history.project = posixpath.abspath(path)
         home = os.environ.get('HOME')
-        if not home or os.name != 'posix' or not os.path.isabs(home):
+        if not home or os.name != 'posix' or not posixpath.isabs(home):
             raise ValueError
         root = Path(os.environ.get('CLAUDE_CONFIG_DIR') or Path(home) / '.claude')
         key = re.sub('[^a-zA-Z0-9]', '-', history.project)
         if not root.is_absolute() or '..' in root.parts or len(key) > 200:
             raise ValueError
-        with ExitStack() as stack:
-            fd = None
-            for part in (*root.parts, 'projects', key):
-                fd = stack.enter_context(directory(fd, part))
-            history.walk(fd)
+        fd = open_folder(root.anchor)
+        try:
+            for part in (*root.parts[1:], 'projects', key):
+                child = open_folder(part, fd)
+                close_folder(fd)
+                fd = child
+            history.inspect_folder(fd)
+        finally:
+            close_folder(fd)
     except (ValueError, OSError, AttributeError):
         history.gap = True
     return history.report()

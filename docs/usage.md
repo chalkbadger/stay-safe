@@ -52,9 +52,26 @@ layouts or lines larger than 4 MiB can leave the report incomplete.
 - “a script” identifies a [workflow worker](https://code.claude.com/docs/en/workflows)
   in the [SDK's workflow directory](https://github.com/anthropics/claude-agent-sdk-python/blob/6194733ee06e0a032d1c34afaafe0363d23aeb1e/src/claude_agent_sdk/_internal/sessions.py#L1475-L1479)
   (`subagents/workflows/<run>/`) without a recorded spawning agent.
-- “starter not recorded” includes main sessions. A person and a shell script
-  can both supply a user message. These fields cannot tell who launched the
-  CLI or requested a workflow.
+- “started from Session N” uses a leading `derived-from` v1 record for a
+  subprocess. Its single `claude_code_session` link must name a different
+  parent UUID and repeat the child's UUID in `started`. The number refers
+  to a main session in this selection. Otherwise the parent is outside
+  the selection. A direct launch and a shell script can leave the same link.
+  A malformed, conflicting or unknown-version link gives “Not checked.”
+- Without that link, “you” means the first conversation entry is a root
+  user prompt with `promptSource`, `turnOrigin` and `entrypoint` equal to
+  `typed`, `human` and `cli` on 2.1.358. “a program” uses `sdk`, `sdk` and
+  `sdk-cli` on 2.1.357 or 2.1.358. Both require an explicit null `parentUuid`.
+  A later prompt cannot identify the starter. Terminal automation can
+  look like typing. These labels describe recorded input, not identity.
+- “starter not recorded” covers entries without reliable launch evidence.
+  A cleaned environment can leave no parent link. Turning session saving off
+  can leave no record.
+
+The [synthetic tests](../tests/read_claude_activity/test_activity.py) use
+the supplied 2.1.357–358 v1 shape. The Linux 2.1.358 loopback trial confirmed
+the two prompt tuples. Neither a direct child nor a child started by a shell
+script produced the parent marker in that trial. Mac behavior is unverified.
 
 ## Choose what to scan
 

@@ -1,4 +1,3 @@
-"""Synthetic layouts from the Claude Code and Agent SDK sources in docs/usage.md."""
 import json
 import os
 from pathlib import Path
@@ -13,7 +12,6 @@ SESSION = '11111111-2222-4333-8444-555555555555'
 OTHER = 'aaaaaaaa-2222-4333-8444-555555555555'
 LOGIN = 'private-login@example.invalid'
 DATES = ('2026-01-02', '2026-01-03')
-# Trap file access even when a reader would discard the contents or catch an error.
 DRIVER = """
 import os, sys
 from stay_safe import cli
@@ -30,7 +28,6 @@ def audit(event, args):
         sys.exit(84)
 sys.addaudithook(audit)
 sys.exit(cli.main())
-"""
 
 
 class Activity(unittest.TestCase):
@@ -71,7 +68,6 @@ class Activity(unittest.TestCase):
 
     # Why: #1760
     def test_starters_and_scope(self):
-        # A script invoking claude -p can also produce a plain user entry.
         self.write(self.main, {'type': 'queue-operation', 'sessionId': SESSION, 'content': LOGIN},
                    self.record(permissionMode='auto', starter='me', command=LOGIN, result=LOGIN),
                    self.record(type='assistant', timestamp='2026-01-03T23:59:59.999Z'))
@@ -176,14 +172,12 @@ class Activity(unittest.TestCase):
                                    'via': 'subprocess', 'started': OTHER}]}, **fields)
 
     def prompt(self, source, **fields):
-        # Linux 2.1.358, isolated CLI with a loopback Messages stand-in.
         origin, entry = {'typed': ('human', 'cli'), 'sdk': ('sdk', 'sdk-cli')}[source]
         return self.record(**dict(dict(promptSource=source, turnOrigin=origin, entrypoint=entry,
                                        version='2.1.358', parentUuid=None), **fields))
 
     # Why: #1760
     def test_recorded_parent_after_selection(self):
-        # Supplied v1 fixture. The subprocess could run directly or via a script.
         self.write(self.main, self.prompt('typed'))
         child = self.store / (OTHER + '.jsonl')
         self.write(child, self.marker(), self.prompt('sdk', sessionId=OTHER))
@@ -222,3 +216,14 @@ class Activity(unittest.TestCase):
         for rows in ((self.marker(), self.marker(), first), (first, self.marker())):
             self.write(path, *rows)
             self.assertIn('Session 1  starter not recorded', self.check(2))
+
+    # Why: #1760
+    def test_cyclic_links(self):
+        reverse = self.marker(OTHER, sessionId=SESSION)
+        reverse['sessions'][0]['started'] = SESSION
+        self.write(self.main, reverse, self.prompt('typed'))
+        self.write(self.store / (OTHER + '.jsonl'), self.marker(), self.prompt('sdk', sessionId=OTHER))
+        output = self.check(2)
+        self.assertIn('Session 1  starter not recorded', output)
+        self.assertIn('Session 2  starter not recorded', output)
+        self.assertNotIn('started from', output)

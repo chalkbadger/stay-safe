@@ -42,8 +42,10 @@ Treat the session files as untrusted. Stay Safe reads JSON to select and
 group records. It does not execute their commands, write reports or send
 data. Output uses calendar days, generated numbers and fixed labels. Dates,
 counts and relationships can still reveal activity. An agent running as you
-can change these files, including the metadata used for attribution. Missing
-records cannot establish that nothing ran.
+can change these files, including the metadata used for attribution.
+A terminal program can simulate typing. A parent link identifies the recorded
+launching session without proving who controlled it.
+Missing records cannot establish that nothing ran.
 
 ## Outside scope
 
