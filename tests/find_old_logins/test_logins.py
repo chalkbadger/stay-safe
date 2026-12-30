@@ -13,7 +13,7 @@ FILES = (
     '.git-credentials', '.config/git/credentials', '.npmrc', '.pypirc', '.docker/config.json',
     '.ssh/id_rsa', '.ssh/id_dsa', '.ssh/id_ecdsa', '.ssh/id_ecdsa_sk',
     '.ssh/id_ed25519', '.ssh/id_ed25519_sk', '.netrc',
-)
+) + (('_netrc',) if os.name == 'nt' else ())
 DRIVER = """
 import os, runpy, sys
 from pathlib import Path
@@ -26,12 +26,12 @@ def audit(event, args):
                          'os.system', 'os.startfile', 'webbrowser.')):
         sys.exit(82)
 sys.addaudithook(audit)
-stat = os.stat
-def guarded_stat(path, *args, **kwargs):
-    if isinstance(path, (str, os.PathLike)) and Path(path) == home / '.npmrc' and (home / 'deny').exists():
+lstat = Path.lstat
+def guarded_lstat(path):
+    if path == home / '.npmrc' and (home / 'deny').exists():
         raise PermissionError('synthetic-account')
-    return stat(path, *args, **kwargs)
-os.stat = guarded_stat
+    return lstat(path)
+Path.lstat = guarded_lstat
 runpy.run_module('stay_safe', run_name='__main__')
 """
 
@@ -64,7 +64,7 @@ class Logins(unittest.TestCase):
             path = self.home / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text('synthetic-account synthetic-token')
-            date = datetime(2010 + index, 2, 1, tzinfo=timezone.utc)
+            date = datetime(1999 + index, index % 12 + 1, 1, tzinfo=timezone.utc)
             os.utime(path, (date.timestamp(), date.timestamp()))
             expected.append(f'~/{name}  {date:%Y-%m}')
         for other in ('.ssh/custom', '.ssh/id_rsa.pub', '.config/gh/config.yml'):
