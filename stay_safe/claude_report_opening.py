@@ -13,7 +13,7 @@ from .claude_report_finding_text import (blocked_allowance, blocked_elsewhere, h
 
 GROUP_LABELS = ("Known worm commands", "Shell commands and permission mode", "Network access", "Programs Claude Code starts",
                 "Claude Code release advisory")
-NOTE = "*Before you change anything:* Claude Code combines settings from several files. Rescan after edits."
+NOTE = "Claude Code combines settings from multiple files."
 USER_SETTINGS = "~/.claude/settings.json"
 BACKUP = "~/claude-settings-backup.json"
 
@@ -132,9 +132,6 @@ def grouped_changes(risks, source_scopes, sandbox_edit_source, remaining_asks, o
     return {"edits": list(edits.values()), "individual_findings": sorted(individual)}
 
 
-GITHUB_ACTIONS = {f"Bash({command} *)": details[0] for command, details in claude.AUTO_MODE_COMMANDS[claude.PUSHES].items()}
-
-
 class SettingsProposal:
     def __init__(self, changes, readers, scopes, uncertain, locked, policy_unknown):
         self.changes = changes
@@ -222,32 +219,63 @@ class SettingsProposal:
 EDIT_COST = "`Edit` asks before every file edit."
 
 
-def paste_lines(changes, files, revision, multiple_settings, variants):
+def paste_lines(report, files, multiple_settings, approvals, approval_steps):
+    changes = report["grouped_changes"]
+    paste = changes.get("paste", {})
+    source = paste.get("file")
+    settings = paste.get("settings", {})
+    selected = report.get("_discovered") is False
+    locations = [source] if source else []
+    scopes = report.get("_source_scopes", {})
+    user = next((name for name, scope in scopes.items() if scope == "user"), "user settings")
+    web = any(risk.get("_web_shell") for risk in report["risks"])
+    separate_user = user != source and (
+        any(edit["file"] == user and not edit.get("managed") for edit in changes["edits"])
+        or web or any(risk["rule"] == PEERS.id for risk in report["risks"]))
+    locations.extend(name for name in dict.fromkeys(approvals.values())
+                     if name != source and not (separate_user and name == user))
+    if selected and report["_selection_count"] > 1:
+        edited = {edit["file"] for edit in changes["edits"] if not edit.get("managed")}
+        edited.update(item["file"] for item in changes.get("manual", []))
+        for number in changes["individual_findings"]:
+            risk = report["risks"][number - 1]
+            if risk["rule"] != PEERS.id:
+                edited.add(risk["entry"].partition(":")[0])
+        edited.update(locations)
+        locations = [name for name in report["sources_read"] if name.startswith("settings-") and name in edited]
     lines = []
+    if separate_user:
+        path = '"$CLAUDE_CONFIG_DIR/settings.json"' if report.get("_custom_home") else USER_SETTINGS
+        check = "A selected scan skips other files. " if selected else ""
+        backup = "copy it first if not already copied" if selected and multiple_settings else "copy it first"
+        lines += [f"User file: {backup}. If absent, start with `{{}}`. Undo: restore the copy or delete only if new. "
+                  f"{check}To check it separately, use `--config {path}`.", ""]
     for item in changes.get("manual", []):
         lines += [f"Correct `{item['setting']}` manually in {change_location(item['file'], files)}. Use {item['use']}.", ""]
     if any("Bash(git push *)" in edit.get("rules", []) for edit in changes["edits"]):
         path = "docs/rules.md#let-claude-push-feature-branches"
-        link = source_link(revision, path) or f"{REPOSITORY}/blob/main/{path}"
+        link = source_link(report["provenance"]["source_revision"], path) or f"{REPOSITORY}/blob/main/{path}"
         lines += [f"Ask each time or [allow feature pushes]({link}).", ""]
-    if not (paste := changes.get("paste")):
+    if not locations:
+        if not separate_user and report["risks"]:
+            lines += ["Rescan with the same options." if selected else "Rescan after edits.", ""]
         return lines
-    source, settings = paste["file"], paste["settings"]
-    location = change_location(source, files)
+    location = change_location(locations[0], files)
     permissions = settings.get("permissions", {})
     asks = permissions.get("ask", [])
     costs = []
     sandbox = settings.get("sandbox", {})
     if any(key != "filesystem" for key in sandbox):
         costs.append("Sandboxing can stop tools or connections. Pushing and installing need allowed sites. "
-                     "Allowing a registry also lets Bash reach it for publishing, subject to other checks. "
-                     "On Linux with Claude Code 2.1.358, npm may need a writable cache even with registry access. "
-                     "`git add -A` can fail when adding files by name works.")
+                     "Bash can use an allowed registry for publishing, subject to other checks. "
+                     "On Linux with Claude Code 2.1.358, npm may need a writable cache. "
+                     "`git add -A` can fail even if staging by name works.")
     denies = permissions.get("deny", [])
     credentials = [name for name, rule in (("SSH", "Read(~/.ssh/**)"), ("AWS", "Read(~/.aws/**)")) if rule in denies]
     if credentials:
         costs.append(f"Blocked {series(credentials, ' or ')} files can break tools.")
     if claude.ENV_READ in denies or "filesystem" in sandbox:
+        variants = any(risk.get("_env_label", "`.env`") != "`.env`" for risk in report["risks"])
         note = "" if variants else " `.env.example` stays readable. Add `.env.local` by name."
         costs.append("Sandboxed test or dev runs loading `.env` fail." + note)
     if "defaultMode" in permissions:
@@ -255,30 +283,40 @@ def paste_lines(changes, files, revision, multiple_settings, variants):
     if "Edit" in asks:
         costs.append(EDIT_COST)
     if asks:
-        names = [GITHUB_ACTIONS[rule].replace("pull requests", "PRs") for rule in asks if rule in GITHUB_ACTIONS]
-        if any(rule.startswith("Bash(git -") for rule in asks) and "pushing" not in names:
-            names.append("pushing")
-        if any(f"Bash({command} *)" in asks for command in claude.PUBLISH_COMMANDS) or any(
-                rule.startswith("Bash(npm -") for rule in asks):
-            names.append("publishing packages")
-        actions = series(names, " or ") if names else "these actions"
-        costs.append(f"Prompts for {actions} can pause unattended work.")
-    path = files.get(source)
+        example = " like opening PRs" if "Bash(gh pr create *)" in asks else ""
+        costs.append(f"Prompts can pause unattended work{example}.")
     lines.extend(f"- {cost}" for cost in costs)
-    lines += ["", f"Before you edit, copy {location}. The copy can hold private settings, so keep it out of Git "
-              f"and delete it when you're done.", ""]
-    if path == USER_SETTINGS:
+    if costs:
+        lines.append("")
+    targets = series([change_location(name, files) for name in locations], " and ")
+    command = files.get(locations[0]) == USER_SETTINGS
+    caution = "Keep copies private."
+    if paste:
+        caution = ("Keep private settings copies out of Git. Delete them when done." if len(locations) > 1 else
+                   "Keep this private settings copy out of Git and delete it when done.")
+    lines += [f"Before you edit, copy {targets}. {caution}", ""]
+    if command:
         lines += ["```sh", f"cp -i {USER_SETTINGS} {BACKUP}", "```", ""]
-    lines += [f"Merge into {location}. Merge objects, replace shown values, append missing items, keep the rest. "
-              "Do other steps manually.", ""]
+    if paste:
+        manual = "Do other steps manually."
+        if approvals:
+            steps = series(approval_steps, " and ")
+            topic = "web access and approvals" if web else "saved approvals"
+            manual = f"Handle {topic} ({steps}) and other steps manually."
+        lines += [f"Merge into {change_location(source, files)}. Merge objects, replace shown values, append missing items, keep the rest. {manual}", ""]
     if sandbox.get("failIfUnavailable"):
         lines += ["Without the sandbox, Claude Code won't start. [Linux and WSL2](https://code.claude.com/docs/en/sandbox-setup) need bubblewrap and socat. "
                   "Ubuntu may need AppArmor setup. "
                   "On native Windows, omit the sandbox section.", ""]
-    scan = "Rescan" if path else "Rescan each file separately" if multiple_settings else "Rescan with the same options"
-    lines += ["```json", json.dumps(settings, indent=1, separators=(",", ":")), "```", "",
-              f"{scan}. To undo, copy your backup over {location}.", ""]
-    if path == USER_SETTINGS:
+    if paste:
+        lines += ["```json", json.dumps(settings, indent=0 if selected and multiple_settings else 1, separators=(",", ":")), "```", ""]
+    scan = "Rescan" if report.get("_discovered") else "Rescan each file separately" if multiple_settings else "Rescan with the same options"
+    lines += [f"{scan}. To undo, copy your backup over {location}.", ""]
+    if len(locations) > 1:
+        others = series([change_location(name, files) for name in locations[1:]], " and ")
+        lines += [f"Restore {others} from its own copy." if len(locations) == 2 else
+                  f"Restore {others} from their respective copies.", ""]
+    if command:
         lines += ["```sh", f"cp {BACKUP} {USER_SETTINGS}", "```", ""]
     return lines
 
@@ -328,7 +366,7 @@ def individual_change(risk, report, files):
     return ""
 
 
-def changes_markdown(report, risks, files, conditions, compact_launches, shared_fixes, separate):
+def changes_markdown(report, risks, files, conditions, compact_launches, shared_fixes, separate, multiple_settings):
     changes = report["grouped_changes"]
     paste = changes.get("paste", {})
     markdown_numbers = {id(risk): number for number, risk in enumerate(risks, 1)}
@@ -431,9 +469,17 @@ def changes_markdown(report, risks, files, conditions, compact_launches, shared_
         steps.append((step, numbers))
     heading = "What to change"
     lines = [f"## {heading}", ""]
+    approvals = {}
+    for n, risk in enumerate(risks, 1):
+        source = risk["entry"].partition(":")[0]
+        if (risk["rule"] == "saved_approval" or "_web_group" in risk) and source.startswith("settings-"):
+            approvals[n] = source
+    approval_steps = []
     references = {}
     for number, (step, covered) in enumerate(sorted(steps, key=lambda item: item[1][0] if item[1] else 0), 1):
         lines.append(f"{number}. {step}")
+        if any(n in approvals for n in covered):
+            approval_steps.append(f"step {number}")
         for finding_number in covered:
             references[finding_number] = f"[{heading} step {number}](#{heading_id(heading)})"
     if steps:
@@ -443,7 +489,12 @@ def changes_markdown(report, risks, files, conditions, compact_launches, shared_
     if any(risk["rule"] == HOSTS.id for risk in risks):
         lines += ["Choose required hosts before restricting the sandbox allowlist.", ""]
     elif paste.get("settings", {}).get("sandbox", {}).get("enabled") and any(risk.get("_mode") == "auto" for risk in risks):
-        lines += ["Rescan for hosts outside the sandbox allowlist.", ""]
+        lines += ["Check hosts outside the sandbox allowlist.", ""]
+    if report.get("_discovered") is False and (paste or approvals or changes["edits"] or changes.get("manual") or multiple_settings):
+        order = " (in argument order)" if report["_selection_count"] > 1 else ""
+        lines[:0] = [f"`<settings-1>` = first `--config` file{order}.", ""]
+    approval_steps.extend(f"finding {n}" for n in approvals if n not in references)
+    lines.extend(paste_lines(report, files, multiple_settings, approvals, approval_steps))
     return lines, references
 
 
