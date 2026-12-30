@@ -68,10 +68,18 @@ layouts or lines larger than 4 MiB can leave the report incomplete.
   A cleaned environment can leave no parent link. Turning session saving off
   can leave no record.
 
-The [synthetic tests](../tests/read_claude_activity/test_activity.py) use
-the supplied 2.1.357–358 v1 shape. The Linux 2.1.358 loopback trial confirmed
-the two prompt tuples. Neither a direct child nor a child started by a shell
-script produced the parent marker in that trial. Mac behavior is unverified.
+Some records contain the parent link and others omit it. Without a link,
+the parent remains unknown. Stay Safe never matches sessions by timing.
+It can still show a recorded input channel. With neither signal it prints
+“starter not recorded.”
+
+The [synthetic tests](../tests/read_claude_activity/test_activity.py) check
+the supplied 2.1.357–358 v1 shape. A Linux 2.1.358 loopback trial confirmed
+the two prompt tuples. The parent's Bash tool ran a shell script that
+launched `claude -p` with the inherited environment. Neither transcript
+contained a `derived-from` row or a `dataFlowOn` field. A direct child
+also lacked the link. This trial did not verify production of the v1 marker.
+Mac behavior is unverified.
 
 ## Choose what to scan
 
