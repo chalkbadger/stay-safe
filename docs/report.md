@@ -377,8 +377,8 @@ The report's "can't see" section summarizes these limits. In full
 - Discovery checks frontmatter in `skills/*/SKILL.md` under the Claude Code settings folder
   and in `.claude/skills/*/SKILL.md` from the current folder up to the Git root,
   if one exists, for hooks in forked skills.
-- The scan misses claude.ai connector tools and instructions. Stop terminal fetches with `disableClaudeAiConnectors: true`.
-- The scan misses claude.ai connector tools and instructions plus the Remote Control auto-connect default. Stop terminal fetches with `disableClaudeAiConnectors: true`.
+- The scan misses claude.ai connector tools and instructions. Stop terminal connector fetches with `disableClaudeAiConnectors: true`.
+- The scan misses claude.ai connector tools and instructions plus the Remote Control auto-connect default. Stop terminal connector fetches with `disableClaudeAiConnectors: true`.
 - Discovery checks user and project settings together. Files selected with --config are independent snapshots.
 - When the project's `.claude/settings.json` has a `SessionStart` hook that runs `node .claude/setup.mjs`,
   stay-safe also reads `.claude/setup.mjs` to compare it with a known worm loader. It reads no other script a hook
