@@ -3,11 +3,15 @@ import json
 import subprocess
 import sys
 
+from stay_safe.claude_report import inspect
+from stay_safe.report import render
 from tests.paste_support import check_sandbox, paste_settings
 from tests.support import with_claude_finding_titles, hang_guard
 from tests.support import closing_line, ROOT, ConfigCase, run_home, section, without_rule_links, fixture_pythonpath
 
 RULE = "unsandboxed_reads"
+WRITE_KEY = "blockWritesOutsideWorkingDirectories"
+WRITE_LIMIT = "permissions.blockWritesOutsideWorkingDirectories limits file tools. Bash needs the sandbox to limit writes."
 READ_TITLE = "**Unsandboxed Bash commands can read your credentials and change or delete your files.**"
 READ_REACH = ("Unsandboxed Bash and programs it starts can reach any file your account can, "
               "including home files and credentials in `~/.ssh`, `~/.aws` and `.env` files.")
@@ -681,3 +685,41 @@ class UnsandboxedReads(ConfigCase):
                         self.sandbox_step(mac[output], block, ssh_denied=case == "auto")
                         self.assertIn("(Windows: WSL2 only)", block.split("*What to do:* ", 1)[1])
                     self.assertNotIn("native Windows", remaining)
+
+    # Why: #1809, https://github.com/anthropics/claude-code/issues/121387
+    def test_the_file_tool_write_limit_needs_the_bash_sandbox_in_each_mode(self):
+        for mode in ("auto", "bypassPermissions", "default"):
+            data = {"permissions": {"defaultMode": mode, WRITE_KEY: True}, "sandbox": {"enabled": False}}
+            report = inspect([self.config(json.dumps(data), "settings.json")])
+            for fmt in ("markdown", "plain", "json", "sarif"):
+                with self.subTest(mode=mode, fmt=fmt):
+                    text = render(report, fmt).replace("`", "")
+                    self.assertEqual(text.count(WRITE_LIMIT), 1)
+                    self.assertIn("sandbox.enabled", text)
+                    if fmt == "json":
+                        risk, = [r for r in json.loads(text)["risks"] if r["rule"] == RULE]
+                        self.assertIn(WRITE_LIMIT, risk["explanation"])
+                        self.assertIn("sandbox.enabled", risk["advice"])
+                        if mode == "default":
+                            self.assertNotIn("auto mode", risk["explanation"])
+                        else:
+                            self.assertEqual(risk["title"], READ_TITLE.strip("*"))
+                    elif fmt == "sarif":
+                        result, = [r for r in json.loads(text)["runs"][0]["results"] if r["ruleId"] == RULE]
+                        self.assertIn(WRITE_LIMIT, result["message"]["text"])
+
+    # Why: #1809
+    def test_project_write_limits_override_user_settings_but_selected_files_stay_separate(self):
+        user = {"permissions": {"defaultMode": "default", WRITE_KEY: True}}
+        off = {"permissions": {WRITE_KEY: False}}
+        on = {"permissions": {WRITE_KEY: True}}
+        sandbox = {"sandbox": {"enabled": True, "allowUnsandboxedCommands": True}}
+        for first, second, count in ((user, off, 0), (off, on, 1), (user, sandbox, 0), (user, {}, 1)):
+            with self.subTest(first=first, second=second):
+                run = self.scan(first, second)
+                self.assertIn(run.returncode, (0, 2), run.stderr)
+                self.assertEqual(run.stdout.replace("`", "").count(WRITE_LIMIT), count)
+        run = self.selected(off, user, {**on, **sandbox}, {}, {"permissions": {WRITE_KEY: "true"}}, output="json")
+        self.assertEqual(run.returncode, 2, run.stderr)
+        self.assertEqual([r["entry"].split(":")[0] for r in json.loads(run.stdout)["risks"]
+                          if WRITE_LIMIT in r["explanation"].replace("`", "")], ["settings-2"])
