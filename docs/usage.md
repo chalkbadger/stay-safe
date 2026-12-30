@@ -233,7 +233,7 @@ For example, [Pluto Security](https://pluto.security/blog/cvss-10-in-bytedance/)
 reported a source-only fix for two ByteDance servers in HTTP mode
 ([Hacker News discussion](https://news.ycombinator.com/item?id=51100638)).
 Save this JSON as `local.json` and run `python3 -m stay_safe --mcp-advisories local.json`.
-For the filesystem server, use `npm:@agent-infra/mcp-server-filesystem`
+If you cannot use stdio, remove the server. For the filesystem server, use `npm:@agent-infra/mcp-server-filesystem`
 as the key and describe file access in the summary.
 
 ```json
@@ -241,8 +241,8 @@ as the key and describe file access in the summary.
   "npm:@agent-infra/mcp-server-commands": {
     "warnings": [{
       "id": "network-5cc55a",
-      "summary": "HTTP allows unauthenticated commands.",
-      "mitigation": "Use stdio. Drop --port and its value. Or remove the server.",
+      "summary": "HTTP has no authentication.",
+      "mitigation": "Use stdio. Drop --port and its value.",
       "source": "https://pluto.security/blog/cvss-10-in-bytedance/",
       "checked": "2026-12-30"
     }]

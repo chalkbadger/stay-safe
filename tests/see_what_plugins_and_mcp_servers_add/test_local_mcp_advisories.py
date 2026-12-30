@@ -379,3 +379,29 @@ class LocalAdvisoryTests(ConfigCase):
         markdown = self.scan("codex", "markdown", OPTION, path)
         self.assertRegex(markdown, r"\[Local MCP package advisories\]\([^)]*/docs/usage.md#check-local-mcp-package-advisories\)")
         self.assertEqual(markdown.count("What each Codex setting means"), 1)
+
+    # Why: #1811
+    def test_no_fixed_release_shares_startup_details_but_keeps_its_own_result(self):
+        self.require_no_system_folder()
+        self.configure({"sample": ("npx", f"{NPM}@1.2.3")})
+        row = {"id": "TEST-2026-001", "source": SOURCES["TEST-2026-001"], "checked": "2026-12-30",
+               "summary": SUMMARY, "mitigation": "Disable notes."}
+        path = self.select({f"npm:{NPM}": {"warnings": [row]}})
+        for agent, edit in (("codex", "enabled = false"), ("claude", "disabledMcpjsonServers")):
+            with self.subTest(agent=agent):
+                risks = json.loads(self.scan(agent, "json", OPTION, path))["risks"]
+                startup, = [risk for risk in risks if risk["rule"] == "configured_program"]
+                warning, = [risk for risk in risks if risk["rule"] == RULE]
+                self.assertEqual(warning["entry"], startup["entry"])
+                run, = json.loads(self.scan(agent, "sarif", OPTION, path))["runs"]
+                result, = [item for item in run["results"] if item["ruleId"] == RULE]
+                self.assertIn("configured_program", [item["ruleId"] for item in run["results"]])
+                markdown = self.scan(agent, "markdown", OPTION, path)
+                self.assertIn(f"{len(risks)} findings,", markdown)
+                block, = [part for part in markdown.split("\n\n---\n\n") if row["source"] in part]
+                for text in (block, result["message"]["text"]):
+                    self.assertIn("no fixed release", text.lower())
+                    self.assertIn(row["source"], text)
+                    self.assertIn(row["mitigation"], text)
+                for text in (edit, "#configured_program)", "#mcp_package_advisory)", NPM):
+                    self.assertIn(text, block)

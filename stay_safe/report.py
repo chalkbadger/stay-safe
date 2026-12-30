@@ -2193,7 +2193,7 @@ def group_mcp_warnings(risks):
     startup_entries = {risk["entry"] for risk in risks if risk["rule"] == "configured_program"}
     visible, grouped = [], {}
     for risk in risks:
-        if risk["rule"] == MCP_READ_ONLY_WARNING.id and risk["entry"] in startup_entries:
+        if (risk["rule"] == MCP_READ_ONLY_WARNING.id or risk.get("_local_mitigation")) and risk["entry"] in startup_entries:
             grouped.setdefault(risk["entry"], []).append(risk)
         else:
             visible.append(risk)
@@ -2203,17 +2203,20 @@ def group_mcp_warnings(risks):
 def mcp_warning_details(warnings, report, step):
     details = []
     for warning in warnings:
-        shares_disable_action = (warning["advice"] == mcp_read_only_warnings.GIT_DOCKER_ADVICE
-                                 and not warning["entry"].startswith("plugin-"))
-        if not shares_disable_action:
-            action, separator, checks = step.partition("\n\n")
-            if warning["advice"] not in action:
-                action += " " + warning["advice"]
-            step = action + separator + checks
-        title, explanation = finding_sentences(warning["explanation"])
-        details.append(" ".join(filter(None, (f"**{title}**", explanation))))
-        details.extend(chalkbadger_data.finding_warning_lines(warning))
-        rule = MCP_READ_ONLY_WARNING.id
+        if warning.get("_local_mitigation"):
+            details.append(f"**{warning['title']}** {warning['explanation']} {warning['advice']}")
+        else:
+            shares_disable_action = (warning["advice"] == mcp_read_only_warnings.GIT_DOCKER_ADVICE
+                                     and not warning["entry"].startswith("plugin-"))
+            if not shares_disable_action:
+                action, separator, checks = step.partition("\n\n")
+                if warning["advice"] not in action:
+                    action += " " + warning["advice"]
+                step = action + separator + checks
+            title, explanation = finding_sentences(warning["explanation"])
+            details.append(" ".join(filter(None, (f"**{title}**", explanation))))
+            details.extend(chalkbadger_data.finding_warning_lines(warning))
+        rule = warning["rule"]
         url = source_link(report["provenance"]["source_revision"], f"docs/rules.md#{rule}")
         label = f"[`{rule}`]({url})" if url else f"`{rule}`"
         citations = ", ".join(f"[{i}]({report['incident_links'][i]})" if i in report["incident_links"] else i
@@ -3200,7 +3203,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
             if instructions[key]:
                 lines += ["", f"### {heading}", "", *(f"- {label}" for label in instructions[key])]
     lines += ["", "## Sources", ""]
-    sources = sorted({risk["interpretation_source"] for risk in risks}, key=str)
+    sources = sorted({risk["interpretation_source"] for risk in report["risks"]}, key=str)
     if not risks:
         lines.append("No findings, so there are no rule sources to link.")
     elif None in sources:
