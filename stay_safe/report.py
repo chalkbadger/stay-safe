@@ -113,10 +113,10 @@ SCOPE = [
 def mcp_server_tests(entries, *, project=False):
     if any(entry["kind"] in ("MCP server", BUILT_IN_MCP) and entry["name"] != "features.apps" for entry in entries):
         return {"mcp_server_tests": {
-            "question": "Project MCP tests?" if project else "Has anyone published tests of these MCP servers?",
+            "question": "MCP tests?" if project else "Has anyone published tests of these MCP servers?",
             "link_text": "Chalkbadger's tool list",
             "url": "https://chalkbadger.com/#tools",
-            "note": ("Match the release and setup." if project else
+            "note": ("Match release and setup." if project else
                      "A published result covers the release and setup it names."),
         }}
     return {}
@@ -124,7 +124,8 @@ def mcp_server_tests(entries, *, project=False):
 
 def mcp_server_tests_markdown(report):
     if notice := report.get("mcp_server_tests"):
-        return [f"**{notice['question']}** Look them up on [{notice['link_text']}]({notice['url']}). {notice['note']}", ""]
+        intro = "" if codex_instructions.PROJECT_TRUST in report.get("scope", ()) else "Look them up on "
+        return [f"**{notice['question']}** {intro}[{notice['link_text']}]({notice['url']}). {notice['note']}", ""]
     return []
 
 

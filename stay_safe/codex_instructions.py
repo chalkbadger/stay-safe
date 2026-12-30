@@ -72,8 +72,7 @@ def project_folders(workspace="."):
 
 
 PROJECT_MCP = ".codex/config.toml"
-PROJECT_TRUST = ("Codex uses project settings when you trust that folder. "
-                 "Server status and access are unverified.")
+PROJECT_TRUST = "Codex uses project settings when you trust that folder. Status and access unchecked."
 
 
 def project_configs(workspace):
