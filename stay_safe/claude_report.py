@@ -76,7 +76,7 @@ from .claude_report_configuration import (
     MCP_HIGHER_PARENTS_UNCHECKED, MCP_PARENT_GAP, MCP_PARENT_UNCHECKED, MCP_PARENTS_UNKNOWN,
     memory_destination, named_gap, NO_SETTINGS_READ, NOT_CHECKED, parent_note, PEER_DELIVERY,
     PEER_HOLD_ADVICE, PROJECT_BYPASS, PROJECT_BYPASS_VERSION, project_memory_finding, PROJECT_SETTINGS_NOTE, resolved_memory_path, sandbox_mcp_scope,
-    ACCOUNT_LIMIT, REMOTE_DEFAULT, SCOPE, setup_line, startup_connection, UNLOADED_SETTINGS_NOTE, windows_managed_policy_risks,
+    account_scope, CONNECTORS, CONNECTORS_AND_REMOTE, SCOPE, setup_line, startup_connection, UNLOADED_SETTINGS_NOTE, windows_managed_policy_risks,
     WINDOWS_MANAGED_POLICY_SCOPE, WINDOWS_MANAGED_RULES,
 )
 
@@ -1070,7 +1070,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             if risk["rule"] == PEERS.id:
                 risk["_version_covered"] = True
     risks.extend(launcher_risks)
-    account_limit = ACCOUNT_LIMIT.format("" if remote_known else REMOTE_DEFAULT)
+    account_limit = CONNECTORS if remote_known else CONNECTORS_AND_REMOTE
     report_scope = [*(CLOUD_SCOPE if cloud else SCOPE if discovered else SCOPE[1:]), *startup_scope, *launcher_notes, account_limit]
     report_scope.append("The auto memory check reports the settings it reads and includes the scanner's environment "
                         "switch during discovery. Memory files, managed memory settings and Claude Code's `--settings` "
@@ -1211,7 +1211,6 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             "_first_unread_instruction": first_unread,
             "_scope_file_notes": (read_note() if first_unread else read_note(RECOGNIZED)) + parent_mcp_note,
             "_startup_scope": startup_scope,
-            "_account_scope": account_limit,
             "_local_copy_advice": local_copy_advice,
             "_sandbox_off": sandbox_off,
             "_sandbox_on_source": sandbox_on_source,
@@ -1834,10 +1833,11 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
         "- Command-line flags (such as `--settings`, `--permission-mode`, `--allowedTools` "
         f"and `--mcp-config`), unchecked managed settings and other files can override your config.{mode_limit}",
         "- Live connections and permissions. Stay-safe doesn't start Claude Code.",
-        f"- {report['_account_scope']}",
         "- Private values such as commands, addresses and tokens are left out, but names like `github` are shown as written. "
         "Plugin, marketplace, MCP server and package names can identify a project or a person, so check them before sharing.",
     ]
+    if account := account_scope(report):
+        lines.append(f"- {account}")
     if first_launch and launch_context != "":
         lines.append(f"- {launch_context or launch_access_markdown([report])}")
     if cloud:

@@ -441,7 +441,12 @@ AUTO_CONTINUE_ON = ("When you're signed in with a claude.ai subscription and a u
                     "This applies to interactive sessions in Claude Code v2.1.234 or later.")
 ACCOUNT_LIMIT = ("The scan misses claude.ai connector tools and instructions{}"
                  ". Stop terminal connector fetches with `disableClaudeAiConnectors: true`.")
-REMOTE_DEFAULT = " plus the Remote Control auto-connect default"
+CONNECTORS = ACCOUNT_LIMIT.format("")
+CONNECTORS_AND_REMOTE = ACCOUNT_LIMIT.format(" plus the Remote Control auto-connect default")
+
+
+def account_scope(report):
+    return next((line for line in report.get("scope", ()) if line in (CONNECTORS, CONNECTORS_AND_REMOTE)), None)
 
 
 STARTUP_CONNECTIONS = {
