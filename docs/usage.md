@@ -9,6 +9,141 @@ startup notice and asks for confirmation before direct Bash worktree removal.
 When you load the plugin, each new session uses one fixed HTTPS GET for the
 public chalkbadger data. The scan and package matching run locally.
 
+## Read local Claude Code activity
+
+From this checkout on Linux or macOS, choose the folder where you started
+Claude Code and two inclusive UTC dates. Use the physical path or a relative
+path such as `.` from that folder.
+
+```bash
+python3 -m stay_safe activity . 2026-01-01 2026-01-07
+```
+
+The command reads conversation files locally. The first line counts matching
+main sessions by recorded starter and gives the total number of matching
+helper transcripts. Each main session appears on its earliest matching UTC
+day, in date order. Session numbers refer only to this report. Helpers with
+one starter label fit on the same line. A bare helper count means another
+agent started those helpers. Different labels get separate counts.
+
+```text
+Claude Code activity: 2 sessions (1 you, 1 from another session), 2 helpers
+2026-01-02  Session 1  you  2 helpers
+2026-01-03  Session 2  started from Session 1
+No record does not mean nothing ran. An agent running as you can change these records.
+```
+
+A group with no matching main session appears on its first matching helper
+day and adds only to the helper total. Exit 0 describes the records checked.
+Deleted or disabled history can hide activity. Exit 1 means invalid arguments.
+
+Exit 2 means “Not checked.” Counts cover the bucket inspected, including
+entries whose project or date could not be established. For record errors, a file
+counts once per reason. Two bad timestamps in one file count once. If that
+file also has unreadable JSON, it counts under both reasons. An oversized
+line stops the file. Unknown launch origins and unsupported link methods
+count by link. Other counts use the named unit, such as folders, directory
+entries or cycles. Adding these counts cannot tell you how many sessions
+are missing.
+
+### Supported records
+
+The [Claude directory](https://code.claude.com/docs/en/claude-directory) and
+[subagent documentation](https://code.claude.com/docs/en/sub-agents) describe
+`~/.claude/projects/<project>/<session>.jsonl` and
+`<session>/subagents/agent-<id>.jsonl` under the same project.
+An absolute `CLAUDE_CONFIG_DIR` replaces `~/.claude`. The
+[Agent SDK reader](https://github.com/anthropics/claude-agent-sdk-python/blob/6194733ee06e0a032d1c34afaafe0363d23aeb1e/src/claude_agent_sdk/_internal/sessions.py#L103-L118)
+replaces each character outside ASCII letters and digits with a dash in the project key.
+Use paths up to 200 characters. Two folders can share a key. The initial
+user or assistant entry with matching session, role and transcript shape
+must give the exact selected path in `cwd`. If it names another project,
+the reader skips that session and its helpers, even if a later row matches.
+Later entries can move into a subfolder or worktree and back. The date
+filter applies to each valid entry. A helper can start in a worktree if
+the main transcript establishes the project, even outside the date range.
+Otherwise the helper needs its own exact initial match.
+
+A session folder can be empty. The reader skips the documented
+[`tool-results` and `mcp-tasks` entries](https://code.claude.com/docs/en/claude-directory)
+by exact name without opening them. It also skips the session title
+(`custom-title.json`) at that level. Directly under `subagents` it skips
+`model-calls` and a valid `agent-<id>.prefix.json` paired with the matching
+`agent-<id>.jsonl`. Titles, model logs and prompt prefixes supply no
+independent session or starter evidence. The reader never opens them.
+A lone prefix may mean the transcript is missing, so it produces a gap.
+Lookalikes and these names in unsupported locations also produce gaps.
+[Artifact cases](https://github.com/chalkbadger/stay-safe/pull/1768#issuecomment-8221157665) and [package evidence](https://github.com/chalkbadger/stay-safe/pull/1768#issuecomment-8220948336)
+describe the limits of this check.
+
+Stay Safe checks the structure of each JSON object and requires a nonempty
+record type. It reads launch and activity fields from `derived-from`, `user`
+and `assistant` rows. It ignores other record types, including new events.
+Unreadable opening records can hide the starter. Later unrelated errors
+leave an established starter in place and still produce a gap.
+
+The tested subset uses a UUID session filename, matching `sessionId`, a
+`message` object with matching role, an absolute `cwd`, a UTC `timestamp` ending in Z (seconds or milliseconds),
+and `isSidechain` false for main entries or true with matching `agentId`
+for helpers. IDs for helpers and workflow runs use ASCII letters, digits,
+underscores or dashes up to 128 characters. Synthetic examples exercise these
+assumptions. Claude Code can change its format. Unsupported entries, other
+layouts or lines larger than 4 MiB can leave the report incomplete.
+
+- “another agent” uses the [SDK's spawning tool or parent agent ID](https://github.com/anthropics/claude-agent-sdk-python/blob/6194733ee06e0a032d1c34afaafe0363d23aeb1e/src/claude_agent_sdk/_internal/sessions.py#L1595-L1604)
+  in the helper's adjacent `agent-<id>.meta.json`.
+- “a script” identifies a [workflow worker](https://code.claude.com/docs/en/workflows)
+  in the [SDK's workflow directory](https://github.com/anthropics/claude-agent-sdk-python/blob/6194733ee06e0a032d1c34afaafe0363d23aeb1e/src/claude_agent_sdk/_internal/sessions.py#L1475-L1479)
+  (`subagents/workflows/<run>/`) without a recorded spawning agent.
+- “started from Session N” uses a leading `derived-from` v1 record for a
+  subprocess. Its single `claude_code_session` link must name a different
+  parent UUID and repeat the child's UUID in `started`. The number refers
+  to a main session in this selection. Otherwise the parent is outside
+  the selection. A direct launch and a shell script can leave the same link.
+  A malformed, conflicting or unknown-version link gives “Not checked.”
+- A later v1 `compact` link names the same session. An initial v1 `clear`
+  link names a different session. Both use `claude_code_session` without
+  `started` and leave the prompt attribution in place.
+- A leading v1 `launch` link of type `unknown` must include `id` (null or
+  a different UUID) and the current session in `started`. A missing or
+  malformed ID makes the marker invalid. A valid launch link still leaves
+  the launch origin unresolved. It produces a gap, as does an unknown
+  link method. Neither supplies a
+  launching parent. Conflicting origins leave the starter unknown.
+- Without a launching parent, the first conversation entry must be a user prompt
+  with an explicit null `parentUuid`. The reader checks `promptSource`,
+  `turnOrigin` and `entrypoint` in that order, regardless of version.
+  `typed / human / cli` gives “you” and `sdk / human / claude-desktop` gives
+  “you, in the desktop app”. Both mean Claude Code recorded a person.
+  This cannot prove identity. Automation can imitate typing.
+  `sdk / sdk / sdk-cli` gives “a program (claude -p or the SDK)”.
+  Missing or unknown labels stay unknown even if a later prompt has them.
+- “starter not recorded” covers entries without reliable launch evidence.
+  A cleaned environment can leave no parent link. Turning session saving off
+  can leave no record.
+
+Some records contain the parent link and others omit it. Without a link,
+the parent remains unknown. Stay Safe never matches sessions by timing.
+It can still show a recorded input channel. With neither signal it prints
+“starter not recorded.”
+
+The [recorded observations](https://github.com/chalkbadger/stay-safe/pull/1768#issuecomment-8221134211)
+include terminal and desktop labels and missing fields in records from older
+Claude Code versions and the desktop app (2.1.311–2.1.347). Restricting the
+reader to the original version sample hid recognized starters, so it uses
+the labels themselves. The [Linux 2.1.358 loopback trial](https://github.com/chalkbadger/stay-safe/pull/1768#issuecomment-8207604593)
+confirmed the terminal and print-mode labels. Other version and label
+combinations remain unverified as Claude Code behavior. The
+[synthetic tests](../tests/read_claude_activity/test_activity.py) check how
+Stay Safe reads them, including entries without a version, and exercise
+the supplied 2.1.357–358 v1 subprocess shape.
+
+In the Linux loopback trial, the parent's Bash tool ran a shell script that
+launched `claude -p` with the inherited environment. Neither transcript
+contained a `derived-from` row or a `dataFlowOn` field. A direct child
+also lacked the link. This trial did not verify production of the v1 marker.
+Mac behavior is unverified.
+
 ## Choose what to scan
 
 From the project where you use your agent, run the quickstart with no flags to check the agents stay-safe finds. Codex discovery looks in its user folder. Claude Code discovery looks for `settings.json` under `$CLAUDE_CONFIG_DIR` or `~/.claude`, and for `.claude/settings.json` and `.mcp.json` in the current directory. It also looks for `.mcp.json` in each folder above the current one and lists those servers, naming each file by its relative path, such as `../.mcp.json`. A project settings file or a `.mcp.json` in the current directory alone is enough for a Claude Code report; one in a folder above it isn't.

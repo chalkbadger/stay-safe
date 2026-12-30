@@ -704,6 +704,9 @@ def main(argv=None):
                         help=f"Also save the report as a formatted page, {NAME}, in {SAVE_FOLDER}, and end with a command "
                              "that opens it. Use --save with Markdown output only.")
     argv = sys.argv[1:] if argv is None else list(argv)
+    if argv[:1] == ["activity"]:
+        from .activity import activity
+        return activity(argv[1:])
     args, extra = parser.parse_known_args(argv)
     startup_summary = extra == ["--startup-summary"]
     if args.check_env:

@@ -28,6 +28,25 @@ users or an agent running as you change Claude Code’s system policy](../contra
 or [change Codex’s system requirements or add policy in their folder](../contracts/claims.md#codex-system-policy-access-warning),
 because you can fix that access.
 
+## Local activity records
+
+The [activity command](usage.md#read-local-claude-code-activity) opts into
+reading private Claude Code conversations. The ordinary settings scan does
+not search that history. Trust the chosen home and configuration root. The
+reader opens directories relative to pinned directory handles and skips
+symlinks, special files and multiply linked transcripts. Use a local filesystem
+with those protections. Concurrent replacement by someone who controls the
+store, mounted filesystems and resource exhaustion remain outside this check.
+
+Treat the session files as untrusted. Stay Safe reads JSON to select and
+group records. It does not execute their commands, write reports or send
+data. Output uses calendar days, generated numbers and fixed labels. Dates,
+counts and relationships can still reveal activity. An agent running as you
+can change these files, including the metadata used for attribution.
+A terminal program can simulate typing. A parent link identifies the recorded
+launching session without proving who controlled it.
+Missing records cannot establish that nothing ran.
+
 ## Outside scope
 
 - Someone who already has write access to your home folder or managed policy

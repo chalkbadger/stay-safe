@@ -11,7 +11,7 @@ INSTALLED = (ROOT / "stay_safe/package.txt").is_file()
 REPOSITORY = "https://github.com/chalkbadger/stay-safe"
 MCP_READ_ONLY_CATALOG = "stay_safe/mcp_read_only.json"
 SOURCE_FILES = (
-    "stay_safe/__init__.py", "stay_safe/__main__.py", "stay_safe/claude.py", "stay_safe/claude_report.py",
+    "stay_safe/__init__.py", "stay_safe/__main__.py", "stay_safe/activity.py", "stay_safe/claude.py", "stay_safe/claude_report.py",
     "stay_safe/claude_report_connections.py", "stay_safe/claude_report_context.py",
     "stay_safe/claude_report_finding_text.py", "stay_safe/claude_report_findings.py",
     "stay_safe/claude_report_hooks.py", "stay_safe/claude_report_opening.py",
