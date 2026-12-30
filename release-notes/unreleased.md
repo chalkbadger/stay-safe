@@ -1,10 +1,14 @@
 # Unreleased
 
+- Claude Code Auto reports still suggest reviewing plain `kill` when your rules already cover `pkill` and `killall`.
+
 - Codex reports now identify ignored project settings, flag write roots above your workspace, explain when to restart after rule edits and clarify the limits of read denies in ChatGPT Work mode.
 
 - Claude Code reports now explain Accept Edits, flag a reported limit of Auto Bash prompts, suggest reviewing plain `kill` in the process warning and account for configured workflow and subagent model controls.
 
 - Claude Code reports now show when project Plan or sandbox settings override user settings, point to the project Auto key to remove, and explain when a user lock protects against project bypass.
+
+- When shared project settings select Plan, Default, Accept Edits or Don't Ask over user bypass, Claude Code reports now explain pre-tool hook failures for terminal startup here and keep the hook fixes where bypass can still apply.
 
 - Claude Code pre-tool findings now explain which clients a hook can guard and where to block sandboxed writes when a Bash hook checks command text.
 

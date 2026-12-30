@@ -748,6 +748,51 @@ class ClaudeSettingsTests(ConfigCase):
         _, md = self.paired_reports(user, plan, 2, local=True)
         self.assertIn("settings.local.json", md)
 
+    # Why: #1790, #1788
+    def test_project_startup_scopes_user_bypass_in_the_summary_findings_and_edit(self):
+        from stay_safe.report import plain_markdown
+
+        home = agent_home(self.root, codex='sandbox_mode="workspace-write"\n')
+        user = home / "custom"
+        user.mkdir()
+        (user / "settings.json").write_text('{"permissions":{"defaultMode":"bypassPermissions"}}')
+        project = self.root / "project"
+        shared = project / ".claude/settings.json"
+        shared.parent.mkdir(parents=True)
+
+        def scan(fmt):
+            run = run_home(home, "--format", fmt, cwd=project, CLAUDE_CONFIG_DIR=str(user))
+            self.assertEqual(run.returncode, 2, run.stderr)
+            return run.stdout
+
+        scope = "VS Code or other projects"
+        for mode, label in (("plan", "Plan"), ("default", "Default"), ("acceptEdits", "Accept Edits"),
+                            ("dontAsk", "Don't Ask")):
+            with self.subTest(mode=mode):
+                shared.write_text(json.dumps({"permissions": {"defaultMode": mode}}))
+                md = scan("markdown")
+                for text in (md, plain_markdown(md)):
+                    self.assertIn(scope, text.splitlines()[1])
+                    self.assertIn(f"selects {label} for terminal startup", text)
+                    self.assertIn(f"To stop requesting bypass in {scope}", text)
+                    self.assertNotIn("Claude can skip permission prompts.", text)
+                data = json.loads(scan("json"))["reports"][1]
+                user_mode, project_mode = [e for e in data["catalog"] if e["name"] == "permissions.defaultMode"]
+                self.assertEqual(user_mode["observations"], ["bypassPermissions"])
+                self.assertEqual(project_mode["observations"], [mode])
+                self.assertIn(f"this project supplies `{mode}` for terminal startup", project_mode["state_note"])
+                self.assertEqual(md.count(project_mode["state_note"]), 1)
+                results = json.loads(scan("sarif"))["runs"][1]["results"]
+                for rule in ("commands_without_prompts", "unsandboxed_reads", "global_instructions_writable"):
+                    risk, = [r for r in data["risks"] if r["rule"] == rule]
+                    self.assertIn(scope, risk["explanation"])
+                    result, = [r for r in results if r["ruleId"] == rule]
+                    self.assertIn(scope, result["message"]["text"])
+        shared.write_text('{"permissions":{}}')
+        restored = scan("markdown")
+        self.assertIn("Claude can skip permission prompts.", restored.splitlines()[1])
+        self.assertNotIn(scope, restored)
+
     # Why: #290
     def test_discovery_marks_the_project_sandbox_switch_over_the_user_switch(self):
         user = {"permissions": {"defaultMode": "default"},
