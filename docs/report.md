@@ -356,13 +356,18 @@ The report's "can't see" section summarizes these limits. In full
 
 ### Claude Code discovery and selected files
 
-- Claude Code discovery treats the starting folder as Claude's working folder and checks each `.env`
-  name against applicable user, project and managed `Read` asks and denies, even with the sandbox off.
-  It counts a link named `.env` without following it and excludes directories from the count.
+- Claude Code discovery treats the starting folder as Claude's working folder and checks `.env` and `.env.*`
+  against applicable user, project and managed `Read` asks and denies, even with the sandbox off.
+  It skips `.env.example`, `.env.sample`, `.env.template` and `.env.dist` (exact names).
+  It counts matching links without following them and excludes directories from the count.
+  The warning names `.env` and variants ending in `local`, `dev`, `development`, `prod`, `production`,
+  `staging` or `test` directly after `.env.`, optionally followed by `.local`. It counts other variants. For more than three distinct open variant names,
+  it shows a count and suggests a wildcard that also blocks the shared files.
   A linked home folder, an unsupported pattern or an exception involving a parent folder can leave
   coverage unconfirmed.
   With no file found or with separately selected settings, the general check requires the Bash sandbox.
-  A warning about an unenforced `.env` instruction takes precedence.
+  A warning about an unenforced `.env` instruction takes precedence for `.env` alone.
+  The Read warning still covers variants.
 - Discovery reads the user settings file, the top-level `mcpServers`, `claudeInChromeDefaultEnabled`,
   `autoConnectIde` and older `remoteControlAtStartup` in your `.claude.json` and this project's
   `mcpServers`, `enabledMcpServers` and `disabledMcpServers` there, and

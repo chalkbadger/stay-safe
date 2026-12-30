@@ -419,6 +419,36 @@ def env_sandbox_advice(sandbox_on, status, denied, exception):
     return " ".join(steps)
 
 
+def project_env_details(check, label):
+    rules = [f"Read(**/{name})" for name in check.names]
+    nested = ""
+    if check.nested:
+        nested = ", including one in a subfolder" if check.count > 1 else " in a subfolder"
+    if check.many:
+        rules = ([ENV_READ] if ".env" in check.names else []) + ["Read(**/.env.*)"]
+        description = f"{check.count} files"
+    elif check.names == [".env"] and not check.other:
+        description = f"{check.count} {label} file{'s' if check.count != 1 else ''}"
+    else:
+        items = [f"`{name}`" for name in check.names]
+        if check.other:
+            rules.append("Read(**/.env.*)")
+            wording = "file whose name is" if check.other == 1 else "files whose names are"
+            items.append(f"{check.other} `.env.*` {wording} left out here")
+            if check.nested:
+                nested = ". One is in a subfolder" if check.count > 1 else ". It is in a subfolder"
+        description = series(items)
+    explanation = f"Found {description}{nested}."
+    if check.uncertain:
+        count = len(check.uncertain)
+        if count <= 3 and ".env.*" not in check.uncertain:
+            subject = series([f"`{name}`" for name in sorted(set(check.uncertain))])
+        else:
+            subject = f"{count} more file{'s' if count != 1 else ''}"
+        explanation += f" Stay-safe {ENV_UNSURE} coverage for {subject}."
+    return explanation, rules
+
+
 def read_tool_risks(files, sources_read, entries, gaps, readers, scopes, resolution, check=None):
     from .claude_web import permission_layers, strings, table
 
@@ -456,12 +486,14 @@ def read_tool_risks(files, sources_read, entries, gaps, readers, scopes, resolut
             unread.append(".claude/settings.json")
         if resolution and resolution.uncertain:
             unread.append("managed settings")
+        label = check.label() if found else "`.env`"
+        rules = [ENV_READ]
         if found:
-            title = "Claude can read this project's `.env` without asking."
-            nested = ", including one in a subfolder" if check.nested and found > 1 else " in a subfolder" if check.nested else ""
-            explanation = f"Found {found} `.env` file{'s' if found != 1 else ''}{nested}."
+            title = f"Claude can read this project's {label} without asking."
+            explanation, rules = project_env_details(check, label)
         if check and (covered is None or unread):
-            title = f"Stay-safe {ENV_UNSURE} whether a `Read` rule covers `.env` files."
+            subject = label if label.endswith(" files") else label + " files"
+            title = f"Stay-safe {ENV_UNSURE} whether a `Read` rule covers {subject}."
             if covered is None:
                 explanation += " A `Read` pattern or exception is unclear."
         if check and check.partial:
@@ -469,10 +501,12 @@ def read_tool_risks(files, sources_read, entries, gaps, readers, scopes, resolut
         if unread:
             explanation += " Stay-safe didn't read " + series(unread) + "."
         advice = "Ask your administrator to add" if managed_only else "In project settings, add"
-        advice += f" `{ENV_READ}` to `permissions.deny`."
+        advice += " " + series([f"`{rule}`" for rule in rules]) + " to `permissions.deny`."
+        if "Read(**/.env.*)" in rules:
+            advice += " It also blocks `.env.example`."
         missing = [f"Read({path})" for path in claude.HOME_READS if path not in denies and "~/**" not in denies]
         yield {"rule": READ_TOOL_ENV.id, "entry": "project:env" if found else f"{source}:sandbox.enabled", "incidents": list(READ_TOOL_ENV.incidents),
-               "_home_denies": [] if found else missing, "title": title,
+               "_home_denies": [] if found else missing, "title": title, "_env_label": label,
                "explanation": explanation, "advice": advice}
 
 
