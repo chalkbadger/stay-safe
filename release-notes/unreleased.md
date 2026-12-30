@@ -2,6 +2,8 @@
 
 - Claude Code pre-tool findings now explain which clients a hook can guard and where to block sandboxed writes when a Bash hook checks command text.
 
+- Claude Code reports now show Remote Control settings by file and explain what the scan misses about auto-connect defaults and claude.ai connectors.
+
 - Claude Code warnings about messages from other sessions, skill commands and sharing now leave out wildcard interpreter approvals that Auto drops. The report still explains when those approvals return.
 
 - The Codex report opening now counts and names the project files Stay Safe checked for MCP declarations, even when you have no user config.
