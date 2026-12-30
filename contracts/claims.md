@@ -1199,10 +1199,14 @@ Tests: [test_workspace_trust.py](../tests/understand_inspection_limits/test_work
 - With a missing account file or invalid project mark, the project allow finding says in Markdown and JSON that the mark is unknown and explains when Claude Code skips the rule. <!-- test_workspace_trust.py::test_missing_or_invalid_trust_stays_unknown_in_the_project_allow_finding -->
 - When I flip the project mark, user allow and sandbox write findings, project hook, environment and credential helper findings, and the selected snapshot stay the same. <!-- test_workspace_trust.py::test_changing_the_mark_does_not_change_other_findings_or_selected_snapshots -->
 
-### Claude Code settings with a malformed permission rule
-Tests: [test_claude_malformed_rule.py](../tests/understand_inspection_limits/test_claude_malformed_rule.py)
+### Claude Code settings with an invalid cleanup period
+Tests: [test_claude_cleanup_period.py](../tests/understand_inspection_limits/test_claude_cleanup_period.py)
 
-- When a malformed permission rule is the problem in my file, both reports keep the hook finding free of the file-loading note and show the gap about the rule. <!-- test_claude_malformed_rule.py::test_malformed_permission_entry_leaves_the_hook_unqualified -->
+- With non-numeric `cleanupPeriodDays`, Markdown and JSON name the file and setting that could prevent hooks and permission rules from loading and keep the hook finding with a note that Claude Code may not load its file. <!-- test_claude_cleanup_period.py::test_cleanup_period_qualifies_the_hook_in_its_own_file -->
+- When my HTTP hook's file has a non-numeric cleanup period, its network finding carries the file-loading note in Markdown and JSON. <!-- test_claude_cleanup_period.py::test_cleanup_period_qualifies_the_http_hook_in_its_own_file -->
+- The finding about the default sandbox state stays unqualified when the same file has an invalid cleanup period. <!-- test_claude_cleanup_period.py::test_cleanup_period_leaves_default_based_findings_unqualified -->
+- With a numeric cleanup period, both reports leave the hook finding unqualified, including when a different file has an invalid cleanup period. <!-- test_claude_cleanup_period.py::test_cleanup_period_qualifies_the_hook_in_its_own_file -->
+- When a malformed permission rule is the problem in my file, both reports keep the hook finding free of the file-loading note and show the gap about the rule. <!-- test_claude_cleanup_period.py::test_malformed_permission_entry_leaves_the_hook_unqualified -->
 
 ### Claude Code settings with a null sandbox proxy port
 Tests: [test_claude_null_proxy_ports.py](../tests/understand_inspection_limits/test_claude_null_proxy_ports.py), [test_claude_settings_load_dependencies.py](../tests/understand_inspection_limits/test_claude_settings_load_dependencies.py)
@@ -3134,7 +3138,7 @@ Tests: [test_claude_program_risks.py](../tests/see_what_my_hooks_can_do/test_cla
 - The same hook in my user settings gives a finding tied to my user file. <!-- test_claude_program_risks.py::test_the_same_hook_in_user_settings_is_tied_to_the_user_file -->
 - An HTTP hook in my project gives a network finding with its address withheld. <!-- test_claude_program_risks.py::test_an_http_hook_is_a_network_finding_with_its_address_withheld -->
 - With an `allowedHttpHookUrls` pattern in my user file or the hook's file, the finding says the match wasn't checked. <!-- test_claude_program_risks.py::test_an_http_hook_names_the_allowlist_it_did_not_check -->
-- With any `allowedHttpHookUrls` value, including an empty or invalid list, I still see the HTTP hook's network finding and that the match wasn't checked. <!-- test_claude_program_risks.py::test_any_http_allowlist_keeps_the_network_finding_and_says_it_was_not_checked -->
+- With an `allowedHttpHookUrls` list that matches my hook, misses it, is empty or is invalid, I still see the HTTP hook's network finding and that the match wasn't checked. <!-- test_claude_program_risks.py::test_any_http_allowlist_keeps_the_network_finding_and_says_it_was_not_checked -->
 - Setup shows an empty HTTP allowlist or withholds its patterns, and says the match wasn't checked. <!-- test_claude_program_risks.py::test_http_hook_setup_shows_the_allowlist_was_not_checked -->
 - When I select two settings files separately with `--config`, I still see the network finding for a hook in one file when the empty list is in the other. <!-- test_claude_program_risks.py::test_an_empty_http_allowlist_does_not_block_hooks_in_another_selected_file -->
 - A hook finding tells me which hook to remove and in which file. <!-- test_claude_advice.py::test_program_settings_say_how_to_remove_them_and_where_to_look -->

@@ -594,8 +594,7 @@ def hook_headline(rule, facts, cloud, *, include_coverage=True, group_missing=Fa
     elif facts["allowlist"] and invalid:
         lead += " `allowedHttpHookUrls` is set. stay-safe didn't check whether the configured address matches it."
     elif facts["allowlist"]:
-        lead += (" `allowedHttpHookUrls` is set, so Claude Code sends only if the address matches it; stay-safe didn't "
-                 "check whether it does.")
+        lead += " `allowedHttpHookUrls` is set. stay-safe didn't check whether the address matches it."
     return lead if decision else lead + hook_trust(running, facts, cloud) + branch_notes(rule, facts, cloud)
 
 

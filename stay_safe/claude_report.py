@@ -306,7 +306,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         elif loader and loader != "missing":
             inputs.skipped(".claude/setup.mjs", f"The loader was {loader}.")
         null_proxy_ports = any(gap.startswith(f"{source}: {claude.NULL_PROXY_PORT_GAP}") for gap in missing)
-        if null_proxy_ports:
+        if null_proxy_ports or f"{source}: {claude.CLEANUP_PERIOD_GAP}" in missing:
             settings_that_may_not_load.add(source)
         if source in settings_that_may_not_load:
             for entry in found:

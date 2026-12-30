@@ -153,6 +153,9 @@ GAPS = {
         "Check the mode you supplied when starting this session."),
     SELECTED_MISSING: (f"**{SELECTED_MISSING}**", "Check the path after `--config` and run again."),
     SELECTED_LIST: (f"**{SELECTED_LIST}**", "Check that you selected the settings file you meant to inspect."),
+    claude.CLEANUP_PERIOD_GAP: (
+        f"**{claude.CLEANUP_PERIOD_GAP.replace('cleanupPeriodDays', '`cleanupPeriodDays`')}**",
+        "Correct the setting in that file, then restart Claude Code."),
     MISSING_FILE_KNOWN: (
         "**Not checked: which permission mode Claude Code starts in.** The settings file was not found.",
         CREATE_USER_SETTINGS),

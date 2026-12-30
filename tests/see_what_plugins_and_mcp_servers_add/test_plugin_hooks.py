@@ -290,8 +290,7 @@ class PluginHookTests(PluginHookCase):
     # Why: #545, #1818
     def test_the_http_address_limit_applies_to_plugin_hooks(self):
         http = {"PostToolUse": HOOKS["PostToolUse"]}
-        sentence = ("`allowedHttpHookUrls` is set, so Claude Code sends only if the address matches it; stay-safe "
-                    "didn't check whether it does.")
+        sentence = "`allowedHttpHookUrls` is set. stay-safe didn't check whether the address matches it."
         for name, patterns in (("patterns", ["https://seed-collector.example/*"]), ("empty", [])):
             limit = {"allowedHttpHookUrls": patterns}
             home, folder, _ = self.case(name + "-plugin", hooks={"hooks": http}, user=limit)

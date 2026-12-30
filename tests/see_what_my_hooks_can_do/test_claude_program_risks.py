@@ -29,8 +29,7 @@ MCP_HOOK = {"hooks": {"Stop": [{"hooks": [{"type": "mcp_tool", "server": "seed",
 MCP = "MCP tool hook; server and tool withheld"
 MCP_GAP = ("settings-2: hooks contains MCP tool hooks, which call a tool on an MCP server without asking you; that "
            "server was not evaluated.")
-ALLOWED = ("`allowedHttpHookUrls` is set, so Claude Code sends only if the address matches it; stay-safe didn't check "
-           "whether it does.")
+ALLOWED = "`allowedHttpHookUrls` is set. stay-safe didn't check whether the address matches it."
 NEVER = "never runs: if is set on an event without tool calls"
 DISABLED = "turned off by disableAllHooks in this file"
 TOOL_LEAD = ("This file's `hooks` setting runs a command hook on your computer: on `PreToolUse` (matcher group 1, "
@@ -401,6 +400,7 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
         patterns = {"allowedHttpHookUrls": ["https://seed-collector.example/*"]}
         invalid = {"allowedHttpHookUrls": "https://seed-collector.example/*"}
         for name, user, project in (("user-patterns", patterns, empty), ("project-patterns", empty, patterns), ("empty", {}, empty),
+                                    ("mismatch", {}, {"allowedHttpHookUrls": ["https://seed-other.example/hook"]}),
                                     ("invalid", invalid, {})):
             with self.subTest(case=name):
                 home, folder = self.case(name, user, {**HTTP_HOOK, **project})
@@ -408,6 +408,7 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
                 risk, = [risk for risk in report["risks"] if risk["rule"] == "network_access"]
                 self.assertEqual(risk["entry"], "settings-2:hooks.http")
                 self.assertIn(ALLOWED, risk["explanation"])
+                self.assertIn(ALLOWED, section(run_home(home, cwd=folder).stdout, "Claude Code findings"))
 
     # Why: #1254, #1818
     def test_http_hook_setup_shows_the_allowlist_was_not_checked(self):
