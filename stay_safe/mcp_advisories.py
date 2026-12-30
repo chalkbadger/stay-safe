@@ -114,7 +114,7 @@ def finding(entry, tool, row):
     exact = tool["pin"] == "exact"
     selection = "" if exact else " The running version is unknown."
     if "mitigation" in row:
-        title = "No fixed release."
+        title = f"No fixed release for {package} on `{entry['facts']['mcp_label']}`."
         advice = literal_text(row["mitigation"])
     else:
         if exact:

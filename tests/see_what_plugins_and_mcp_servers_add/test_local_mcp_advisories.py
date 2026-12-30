@@ -352,7 +352,11 @@ class LocalAdvisoryTests(ConfigCase):
                         self.assertNotIn("<em>", output)
                     self.assertIn(risk["advice"], markdown)
                     self.assertIn(cite, markdown)
-                    self.assertIn(risk["title"], markdown)
+                    block, = [part for part in markdown.split("\n\n---\n\n")
+                              if risk["entry"] in part and cite in part]
+                    self.assertIn("No fixed release.", block)
+                    self.assertIn(package if expected is row else PYPI, block)
+                    self.assertIn(risk["advice"], block.split("*What to do:*", 1)[1].split("\n\n", 1)[0])
 
     # Why: #1811
     def test_no_fixed_release_requires_a_printable_mitigation_instead_of_version_fields(self):
@@ -405,3 +409,17 @@ class LocalAdvisoryTests(ConfigCase):
                     self.assertIn(row["mitigation"], text)
                 for text in (edit, "#configured_program)", "#mcp_package_advisory)", NPM):
                     self.assertIn(text, block)
+                with self.subTest(field="action"):
+                    detail, action = block.split("*What to do:*", 1)
+                    self.assertIn(row["source"], detail)
+                    self.assertNotIn(row["mitigation"], detail)
+                    self.assertIn(row["mitigation"], action.split("\n\n", 1)[0])
+                    self.assertNotIn("Keep it if you use", action)
+                    self.assertIn("only", action)
+                    self.assertIn("mitigat", action)
+                    if agent == "claude":
+                        self.assertIn("trust", action)
+                for text in (warning["title"], result["message"]["text"]):
+                    with self.subTest(field=text):
+                        self.assertIn(NPM, text)
+                        self.assertIn("`sample`", text)

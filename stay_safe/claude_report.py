@@ -560,6 +560,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     gaps.extend(advisory_gaps)
     risks = (evaluate(entries) + mcp_read_only_warnings.findings(entries, read_only_catalog)
              + mcp_advisories.findings(entries, local_advisories))
+    mitigations = {risk["entry"] for risk in risks if risk.get("_local_mitigation")}
     servers_unread = servers_bypass = False
     revision = provenance["source_revision"]
     by_id = {entry["id"]: entry for entry in entries}
@@ -819,6 +820,12 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             risk["explanation"], risk["advice"] = kubernetes_mcp_messages(entry["facts"], mcp_denies)
         elif entry["kind"] == "MCP server":
             risk["_title"], risk["explanation"], risk["advice"] = mcp_finding_text(entry, plugin_home)
+            if risk["entry"] in mitigations and risk["rule"] == "configured_program":
+                risk["advice"] = risk["advice"].replace(
+                    "Keep it if you use its tools and trust what it runs.",
+                    "Keep it only if needed, trusted and mitigated.").replace(
+                    "Keep this plugin on if you trust what it does.",
+                    "Keep this plugin on only if trusted and mitigated.")
         elif entry["facts"].get("gemini_hook_signature"):
             describe_gemini_signature(risk, entry)
         elif risk["rule"] == "known_worm_hook":

@@ -2204,7 +2204,7 @@ def mcp_warning_details(warnings, report, step):
     details = []
     for warning in warnings:
         if warning.get("_local_mitigation"):
-            details.append(f"**{warning['title']}** {warning['explanation']} {warning['advice']}")
+            details.append(f"**No fixed release.** {warning['explanation']}")
         else:
             shares_disable_action = (warning["advice"] == mcp_read_only_warnings.GIT_DOCKER_ADVICE
                                      and not warning["entry"].startswith("plugin-"))
@@ -2222,6 +2222,10 @@ def mcp_warning_details(warnings, report, step):
         citations = ", ".join(f"[{i}]({report['incident_links'][i]})" if i in report["incident_links"] else i
                               for i in warning["incidents"])
         details.append(f"*Rule {label}*" + (f" · {citations} ({report['incident_status']})." if citations else ""))
+    mitigations = [warning["advice"] for warning in warnings if warning.get("_local_mitigation")]
+    if mitigations:
+        step = step.replace("Keep it if you use tools from this server.", "Keep it only if needed and mitigated.")
+        step = step.replace("*What to do:*", "*What to do:* " + " ".join(mitigations), 1)
     return details, step
 
 
