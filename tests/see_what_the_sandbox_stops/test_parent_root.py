@@ -29,9 +29,12 @@ class ParentRootTests(ConfigCase, ReportRuns):
                     output = render(report, fmt)
                     self.assertEqual(output.count(NOTE), 1)
                     self.assertNotIn("private-parent", output)
+        home = self.parent / "user-home"
+        home.mkdir()
+        (self.workspace / ".codex").mkdir()
         path = self.settings(self.parent, self.workspace / ".codex")
         for args in (("--workspace", str(self.workspace)), (f"--workspace={self.workspace}",)):
-            run = self.run_cli(*args, "--config", str(path), "--format", "json")
+            run = self.run_cli(*args, "--config", str(path), "--format", "json", env={"HOME": str(home)})
             self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
             report = json.loads(run.stdout)
             self.assertTrue(self.findings_for_rule(report, "writable_project_settings"))

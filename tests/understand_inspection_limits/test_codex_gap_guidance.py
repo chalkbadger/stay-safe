@@ -98,6 +98,8 @@ class CodexGapGuidanceTests(unittest.TestCase):
             target = root / ".codex"
             codex.Reader("config-1").writable_roots([str(target)], False)
             reader = codex.Reader("config-1", root)
+            reader.writable_roots([str(target)], True)
+            reader.writable_roots([str(root.parent)], False)
             reader.project_config = codex.UNKNOWN
             reader.writable_roots([str(target)], True)
             with patch.object(codex, "directory_identity", return_value=codex.UNKNOWN), patch.dict(codex.os.environ, {"HOME": ""}):
