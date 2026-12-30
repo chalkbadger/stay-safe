@@ -107,6 +107,8 @@ ROOTS_NO_WORKSPACE = EXTRA_ROOTS + ("No --workspace was supplied to check projec
                                    "The folders' other effects were not assessed.")
 ROOTS_SCOPE = EXTRA_ROOTS + ("Only a direct grant to project .codex is checked. "
                              "Aliases and other effects of extra folders are unassessed.")
+PARENT_NOTE = "A configured write root includes the parent of the workspace and can cover neighboring folders."
+PARENT_SCOPE = EXTRA_ROOTS + PARENT_NOTE + " Aliases and other effects of extra folders are unassessed."
 ROOTS_CONFIG_UNKNOWN = EXTRA_ROOTS + ("Stay-safe could not tell whether the selected file is the project's settings "
                                      "file, so the direct grant with its legacy profile setting was not checked.")
 HOOKS_CONFIG_UNKNOWN = ("Stay-safe could not tell whether the selected file is the project's settings file, so it "
@@ -263,6 +265,20 @@ def configured_root(value):
     return Path(normpath("/" + value.lstrip("/")))
 
 
+def unambiguous_path(value):
+    return not value.startswith("//") and not {".", ".."}.intersection(value.split("/"))
+
+
+def grants_parent(workspace, roots, normalized):
+    spelling = str(workspace)
+    if spelling != "." and not unambiguous_path(spelling.removeprefix("./")):
+        return False
+    parents = set(Path(workspace).absolute().parents)
+    return any(path in parents and unambiguous_path(root)
+               and (not root.startswith("~") or unambiguous_path(os.environ.get("HOME", "")))
+               for root, path in zip(roots, normalized))
+
+
 def file_identity(info):
     return info.st_dev, info.st_ino
 
@@ -315,6 +331,7 @@ def unresolved_home_alias(target, home):
             unicodedata.normalize("NFD", target[1].casefold()) == unicodedata.normalize("NFD", home[1].casefold()))
 
 
+IGNORED_PROJECT_KEYS = "Codex ignores these project settings: "
 PROJECT_INHERIT_UNSET = "inherit: unset in this project file (effective value unknown)"
 ENV_GAP = ("stay-safe doesn't read the other fields under [shell_environment_policy], so it can't tell "
            "which variables commands receive.")
@@ -480,14 +497,16 @@ class Reader:
         if selected_profile and self.project_config is UNKNOWN:
             self.gap(ROOTS_CONFIG_UNKNOWN)
             return
-        self.gap(ROOTS_SCOPE)
         if selected_profile and not self.project_config:
+            self.gap(ROOTS_SCOPE)
             return
         normalized = [configured_root(root) for root in roots]
         if UNKNOWN in normalized:
             self.gap(ROOT_HOME_UNKNOWN)
         target = Path(self.workspace).absolute() / ".codex"
         target_id = directory_identity(target)
+        certain = target_id is not UNKNOWN and target_id[1] in ("", ".codex")
+        self.gap(PARENT_SCOPE if certain and grants_parent(self.workspace, roots, normalized) else ROOTS_SCOPE)
         if target_id is UNKNOWN:
             self.gap(WORKSPACE_UNKNOWN)
             return
@@ -521,6 +540,8 @@ class Reader:
             permissions, workspace_writes = resolved
             directories = codex_permissions.credential_reads(permissions)
             gap = codex_permissions.PROFILE_CREDENTIAL_GAP if directories is None else codex_permissions.PROFILE_GAP
+            if codex_permissions.has_read_deny(permissions):
+                gap += codex_permissions.WORK_MODE
             self.gap(gap, "default_permissions", "permissions")
             grant = codex_permissions.docker_socket_grant(permissions)
             if grant:
@@ -1105,6 +1126,11 @@ class Reader:
                     self.gap(PROVIDER_FIELDS_CONFLICT.format(label=label, field="auth", other=field))
 
     def read(self, data, *, plugins_pinned=False):
+        if self.project_only_config:
+            ignored = [key for key in ("notify", "model_provider", "model_providers", "otel") if key in data]
+            if ignored:
+                self.gap(IGNORED_PROJECT_KEYS + series(ignored) + ".", *ignored)
+                data = {key: value for key, value in data.items() if key not in ignored}
         for section in UNCHECKED_SECTIONS & data.keys():
             self.gap(f"Unchecked section {section}; its settings were not evaluated.", section)
         self.settings = ("projects",)

@@ -391,6 +391,10 @@ ABSENT_STEPS = {
         "To choose a mode, set `sandbox_mode = \"read-only\"` to prevent workspace writes or "
         "`\"workspace-write\"` to allow commands to write in the workspace.",
 }
+UNCHECKED = "Rules contain lines that are not inspected."
+RESTART = " Restart Codex after editing the rules file."
+PLAIN[UNCHECKED + RESTART] = PLAIN[UNCHECKED]
+STEPS[UNCHECKED + RESTART] = STEPS[UNCHECKED] + RESTART
 RULES_GAPS = {message for message in PLAIN
               if message.startswith(("Rules", "Selected rules", "The rules", "Other rules", "A rules entry"))}
 UNSOURCED = {message for message in PLAIN

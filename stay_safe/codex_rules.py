@@ -17,6 +17,9 @@ CLOSE = re.compile(rf'{LAYOUT}\)')
 PATTERN_WORD = re.compile(rf'({STRING})|#[^\n]*')
 CREDENTIAL_ASSIGNMENT = re.compile(r"(?=[A-Z_])(?:[A-Z0-9_]*_)?(?:TOKEN|SECRET)")
 UNCHECKED_RULE_LINES = 'Rules contain lines that are not inspected.'
+RESTART_RULES = "Restart Codex after editing the rules file."
+RESTRICTIVE_RULE_LINES = UNCHECKED_RULE_LINES + " " + RESTART_RULES
+RULE_LIMITS = (UNCHECKED_RULE_LINES, RESTRICTIVE_RULE_LINES)
 UNBALANCED = ('Rules file {label} has an unbalanced bracket or quote starting on line {position}; '
               'Codex may ignore every rules file.')
 UNBALANCED_WITHHELD = ('A rules file whose name was withheld has an unbalanced bracket or quote starting on line '
@@ -81,7 +84,7 @@ SIMPLE_EXAMPLE = r'''"(?=[^"\n]*[^\s"'\\])[^"'\\\x00-\x1f]*"'''
 EXAMPLE_LIST = re.compile(literal_list(rf'{SIMPLE_EXAMPLE}|{WORD_LIST}', empty=True))
 ARGUMENT_VALUES = {
     'pattern': re.compile(WORD_LIST),
-    'decision': re.compile(r'"allow"'),
+    'decision': re.compile(r'"(?:allow|prompt|forbidden)"'),
     'justification': re.compile(STRING),
     'match': EXAMPLE_LIST,
     'not_match': EXAMPLE_LIST,
@@ -122,6 +125,8 @@ def declaration(text, start):
     justification = arguments.get('justification')
     if justification and not json.loads(justification[0]).strip():
         return None
+    if 'decision' in arguments and arguments['decision'][0] != '"allow"':
+        return None, position
     words = [json.loads(m[1]) for m in PATTERN_WORD.finditer(text, pattern.start(), pattern.end()) if m[1]]
     return words, position
 
@@ -135,10 +140,10 @@ def rule_candidates(text):
             continue
         parsed = declaration(text, line_start)
         if parsed is None:
-            yield line_number, None
+            yield line_number, None, UNCHECKED_RULE_LINES
         else:
             words, covered_through = parsed
-            yield line_number, words
+            yield line_number, words, RESTRICTIVE_RULE_LINES if words is None else None
 
 
 def unbalanced_line(text):
@@ -205,9 +210,11 @@ def read_file(path, source, *, discovered=False, outcome=None):
     broken = unbalanced_line(text)
     if broken is not None:
         reader.gap(unbalanced_gap(path.name, broken))
-    for index, pattern in rule_candidates(text):
-        if pattern is None:
-            reader.gap(UNCHECKED_RULE_LINES)
+    limit = None
+    for index, pattern, gap in rule_candidates(text):
+        if gap:
+            if limit is None or gap == RESTRICTIVE_RULE_LINES:
+                limit = gap
             continue
         observations = [f'program: {name}' for name in PROGRAMS if name == pattern[0]] + [f'tokens: {len(pattern)}']
         if len(pattern) == 1:
@@ -218,6 +225,8 @@ def read_file(path, source, *, discovered=False, outcome=None):
         elif stores_whole_shell_command(pattern):
             facts['whole_shell_command'] = True
         reader.add(['prefix_rule', str(index)], 'saved approval', observations, facts)
+    if limit:
+        reader.gap(limit)
     return reader.entries, sorted(reader.gaps)
 
 
