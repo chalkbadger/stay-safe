@@ -642,3 +642,17 @@ class Paste(ConfigCase):
             for deny in ("Bash(pkill *)", "Bash(killall *)"):
                 self.assertIn(deny, rules["deny"])
                 self.assertNotIn(deny, rules["ask"])
+
+    # Why: #1748
+    def test_managed_kill_ask_leaves_only_the_process_denies(self):
+        path = self.config(json.dumps(AUTO))
+        policy = claude.ManagedDocument("file", self.root / "managed-settings.json",
+                                        {"permissions": {"ask": ["Bash(kill:*)"]}})
+        with patch.object(claude, "windows_managed_paths", return_value=None), patch.dict(
+                claude.MANAGED_SETTINGS_DIRS, {sys.platform: self.root}), patch.object(
+                claude, "read_managed_documents", return_value=[policy]):
+            report = inspect([path], discovered=True, scopes=["user"], discovered_files={"settings-1": "user"})
+        process, = self.findings_for_rule(report, "unsandboxed_processes")
+        for deny in ("Bash(pkill *)", "Bash(killall *)"):
+            self.assertIn(deny, process["advice"])
+        self.assertNotIn("Bash(kill *)", process["advice"])

@@ -148,3 +148,21 @@ class SubagentsAndWorkflowsTests(ConfigCase):
                 self.assertEqual(DISABLE_ADVICE in note, not disabled)
                 self.assertEqual("lower-cost model" in note, not forced)
                 self.assertNotIn("private-example", note)
+
+    # Why: #1161
+    def test_managed_workflow_switch_overrides_a_user_choice(self):
+        import sys
+        from unittest.mock import patch
+
+        from stay_safe import claude
+        from stay_safe.claude_report import inspect
+
+        path = self.config(json.dumps(self.selected(enableWorkflows=True)))
+        policy = claude.ManagedDocument("file", self.root / "managed-settings.json", {"enableWorkflows": False})
+        with patch.object(claude, "windows_managed_paths", return_value=None), patch.dict(
+                claude.MANAGED_SETTINGS_DIRS, {sys.platform: self.root}), patch.object(
+                claude, "read_managed_documents", return_value=[policy]):
+            report = inspect([path], discovered=True, scopes=["user"], discovered_files={"settings-1": "user"})
+        note, = [gap for gap in report["inspection_gaps"] if "can use your allowance" in gap]
+        self.assertIn("enableWorkflows: false", note)
+        self.assertNotIn(DISABLE_ADVICE, note)

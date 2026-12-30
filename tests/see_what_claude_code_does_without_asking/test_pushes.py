@@ -738,3 +738,11 @@ import stay_safe_system_fixture
         for output in ("markdown", "plain", "json", "sarif"):
             self.assertNotIn("background subagent", render(self.selected(denied, manual), output))
             self.assertEqual(render(self.selected(AUTO, manual, AUTO), output).count("background subagent"), 2)
+
+    # Why: #992
+    def test_discovered_auto_grouped_bash_advice_qualifies_prompts(self):
+        path = self.config(json.dumps({"permissions": {"defaultMode": "auto", "allow": ["Bash(npm *)"]}}))
+        report = inspect([path], discovered=True, scopes=["user"], discovered_files={"settings-1": "user"})
+        opening = section(render(report), "What to change")
+        self.assertIn("Matching calls normally prompt you.", opening)
+        self.assertNotIn("background subagent", opening)
