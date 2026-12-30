@@ -2,7 +2,7 @@ import re
 
 from . import claude
 from .claude_report_context import series
-from .claude_report_finding_text import READS, WHY, blocked_allowance, blocked_elsewhere
+from .claude_report_finding_text import READS, SCOPED_DENY, WHY, blocked_allowance, blocked_elsewhere
 from .project_launches import RESTORED_SCRIPT_ALLOWANCE, SCRIPT_ALLOWANCE
 from .rules import SKILL_INCIDENT, cite
 
@@ -287,9 +287,6 @@ def sharing(candidates, active, blocks, wildcard, servers, layers):
     for risk, rule in grants:
         members.append((risk, rule))
         notes.append(f"`{rule}` at `{risk['entry']}`")
-    text = " Together, your settings allow " if active else "Your settings allow "
-    if not active and len(notes) == 1:
-        text = f"{notes.pop()} allows "
     actions = []
     if installs:
         actions.append("installing arbitrary packages")
@@ -303,9 +300,15 @@ def sharing(candidates, active, blocks, wildcard, servers, layers):
         actions.append("sharing through GitHub MCP")
     if api:
         actions.append("sharing through a GitHub write")
-    text += series(actions, " and ") + " without asking outside auto mode."
+    if active and not blanket:
+        text = " Also approved outside auto mode: " + series(actions) + "."
+    else:
+        text = " Together, your settings allow " if active else "Your settings allow "
+        if not active and len(notes) == 1:
+            text = f"{notes.pop()} allows "
+        text += series(actions) + " without asking outside auto mode."
     if notes:
-        text += " Approvals: " + ", ".join(notes) + "."
+        text += " Rules: " + ", ".join(notes) + "."
     if active and open_steps.intersection((*RUN, *INSTALL)):
         text += " " + SHORT
     restored = [(risk, rule) for risk, rule in candidates if risk and risk.get("_auto_code")]
@@ -336,7 +339,7 @@ def sharing(candidates, active, blocks, wildcard, servers, layers):
         advice += " or isolate GitHub and package logins. "
     else:
         advice += "Narrow file edits. "
-    advice += "Stay Safe can't see GitHub protections like required reviews."
+    advice += "Stay Safe can't see GitHub checks like required reviews."
     return members, direct, api, text, advice, covered, blanket, prompts, uncertain, open_steps, interpreter
 
 
@@ -554,7 +557,12 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
                 anchor["_managed_path"] = True
                 advice = "Ask your administrator to narrow the managed approvals. " + advice
             elif not rules:
-                advice += " " + anchor.get("advice", "Remove it to withdraw this allowance. Other rules may match.")
+                evidence = anchor["configured_evidence"]
+                if (anchor.get("_competition") and claude.COLON_TEXT not in evidence
+                        and any(SCOPED_DENY.fullmatch(note) for note in evidence)):
+                    advice += " Check for overlap. Matching deny rules take priority. Remove unused grants."
+                else:
+                    advice += " " + anchor.get("advice", "Remove it to withdraw this allowance. Other rules may match.")
             consumed.update(id(risk) for risk, _ in members[len(active):])
             for risk in risks:
                 if id(risk) in consumed and "_skill_warning" in risk:
@@ -633,14 +641,15 @@ def message(active, path, wildcard, hooks, classify, condition, enabled):
         text = f"With {names}, your settings allow commands{scope} without asking. {condition}"
     else:
         source = "GitHub text" if github_only else "pages"
-        text = f"With {names} in effect, your settings allow Claude to read {source} and send files without asking."
+        text = (f"With {names}, Claude could read {source} and send files without asking." if path else
+                f"With {names} in effect, your settings allow Claude to read {source} and send files without asking.")
     if wildcard:
         if any(LOCAL_CURL.match(rule) for rule in rules):
             text += " A curl rule starts with a local address, but its trailing wildcard allows other addresses."
         if any("*" in rule and rule not in FETCH and not LOCAL_CURL.match(rule) for rule in rules):
             text += " A trailing wildcard leaves additional arguments open."
     if FETCH[0] in rules and (shell or not path):
-        text += " You have a WebFetch allow rule for every web address."
+        text += " WebFetch covers every site." if path else " You have a WebFetch allow rule for every web address."
     if classify and any(command not in (None, "*") for command in commands):
         text += " Shell approvals apply outside auto mode."
     if hooks:
