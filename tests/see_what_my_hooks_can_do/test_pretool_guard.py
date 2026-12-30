@@ -26,7 +26,7 @@ class PreToolGuard(PluginHookCase):
             with self.subTest(fmt=fmt):
                 text = render(report, fmt).replace("`", "")
                 if fmt == "json":
-                    detail = " ".join(r["explanation"] + " " + r["advice"] for r in json.loads(text)["risks"]
+                    detail = " ".join(r["explanation"] + " " + r.get("advice", "") for r in json.loads(text)["risks"]
                                       if r["rule"] == rule)
                 elif fmt == "sarif":
                     detail = " ".join(r["message"]["text"] for r in json.loads(text)["runs"][0]["results"]
@@ -34,8 +34,9 @@ class PreToolGuard(PluginHookCase):
                 else:
                     detail = text.partition("Claude Code findings\n")[2].partition("Claude Code setup\n")[0]
                 for phrase, expected in ((CLIENT, guard), (VERIFY, guard), (MERGE, guard), (BASH, bash), (BLOCK, bash)):
-                    self.assertEqual(text.count(phrase), int(expected), phrase)
-                    self.assertEqual(detail.count(phrase), int(expected), phrase)
+                    with self.subTest(phrase=phrase):
+                        self.assertEqual(text.count(phrase), int(expected), phrase)
+                        self.assertEqual(detail.count(phrase), int(expected), phrase)
 
     # Why: #1746, #1679
     def test_one_guard_note_follows_the_deciding_hook_that_receives_bash_input(self):
