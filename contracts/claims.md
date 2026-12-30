@@ -3790,6 +3790,7 @@ Tests: [test_mcp_read_only_warnings.py](../tests/see_what_plugins_and_mcp_server
 Tests: [test_mcp_read_only.py](../tests/see_what_plugins_and_mcp_servers_add/test_mcp_read_only.py)
 
 - When my `.mcp.json` starts a server from the read-only catalog, Markdown and JSON say one of four things about read-only mode (the file turns it on, does not turn it on, sets it where the server ignores it, or stay-safe can't tell) and link the source. <!-- test_mcp_read_only.py::test_catalog_settings_explain_the_configured_mode_in_markdown_and_json -->
+- When my Codex HTTP server also has settings for a local program, which Codex rejects, I see no read-only result for it. <!-- test_mcp_read_only.py::test_codex_http_server_with_stdio_settings_gets_no_read_only_result -->
 - When the scan cannot parse the bundled read-only catalog as JSON, it exits unsuccessfully and reports that read-only mode was not checked. <!-- test_mcp_read_only.py::test_an_invalid_bundled_catalog_reports_an_inspection_gap -->
 - When I scan a server with no matching read-only settings in the catalog, I see its usual listing without a read-only result. <!-- test_mcp_read_only.py::test_servers_without_catalog_settings_keep_their_existing_listing -->
 - For the tagged GitHub MCP Server image from `ghcr.io`, Markdown and JSON show the tool ID and pin, and for `GITHUB_READ_ONLY=yes` or `on` without an overriding server flag they say read-only mode stays off and link the upstream issue. <!-- test_mcp_read_only.py::test_github_image_shows_its_configured_read_only_mode_in_markdown_and_json -->

@@ -1,6 +1,6 @@
 # Unreleased
 
-- Reports no longer interpret some rarely used settings. When a scan sees `allowedHttpHookUrls`, HTTP hook findings say that the match wasn't checked. Codex reports no longer flag non-boolean `exclude_slash_tmp` or `exclude_tmpdir_env_var`, an invalid App `approvals_reviewer`, `args`, `env`, `env_vars` or `cwd` on an HTTP MCP server, an unknown `onFailure` on a background hook, or `includeWorkspaceRoots`, and no longer name the MCP server with a malformed tool list. A scan whose only gap was one of these can now exit 0.
+- Reports no longer interpret some rarely used settings. When `allowedHttpHookUrls` applies to an HTTP hook in the files scanned together, its finding says that the match wasn't checked. Codex reports no longer flag non-boolean `exclude_slash_tmp` or `exclude_tmpdir_env_var`, an invalid App `approvals_reviewer`, `args`, `env`, `env_vars` or `cwd` on an HTTP MCP server, an unknown `onFailure` on a background hook, or `includeWorkspaceRoots`, and no longer name the MCP server with a malformed tool list. A scan whose only gap was one of these can now exit 0.
 
 - Reports now match your MCP servers against the chalkbadger data published December 29, which adds test results for Langfuse, Bifrost, Postgres MCP Pro and the Filesystem and GitHub MCP servers.
 

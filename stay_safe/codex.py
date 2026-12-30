@@ -745,6 +745,7 @@ class Reader:
             command, url = server.get("command"), server.get("url")
             stdio = isinstance(command, str) and url is None
             http = isinstance(url, str) and command is None
+            mixed_transport = http and not {"args", "env", "env_vars", "cwd"}.isdisjoint(server)
             blocked = False
             if (self.mcp_allowlist is not None and not reserved
                     and not (self.legacy_config and name in self.mcp_allowlist)):
@@ -789,7 +790,7 @@ class Reader:
                 obs.append(HELPER_REQUEST)
             policy, facts, policy_valid = self.mcp_tools(server, parts, enabled is True and valid, filters_valid)
             if (enabled is True and valid and policy_valid and values
-                    and not (http and not {"args", "env", "env_vars", "cwd"}.isdisjoint(server))
+                    and not mixed_transport
                     and (helper is None or valid_helper)):
                 if http:
                     self.http_headers(parts, values)
@@ -822,7 +823,7 @@ class Reader:
                 if tool:
                     listing["tool"] = tool
                     obs.append(f"tool ID: {tool['id']}")
-                if read_only:
+                if read_only and not mixed_transport:
                     listing["read_only"] = read_only
             self.add(parts, "MCP server", obs + policy, facts, **listing)
             if stdio and valid and policy_valid and type(enabled) is bool and not reserved:
