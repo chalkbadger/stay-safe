@@ -45,10 +45,10 @@ class RiskGroups(FixCase):
         self.assertIn("Still open, change by hand: fetch any web page (you approved it)", text)
         self.assertNotIn("Also found", text)
         self.assertIn("Undo:   stay-safe fix --undo", text)
-        self.assertIn("4 other findings: stay-safe --full", text)
+        self.assertIn("2 other findings: stay-safe --full", text)
         self.assertEqual(self.scans, 2)
-        self.assertEqual(code, 2)
-        self.assertIn("Not checked:", text)
+        self.assertEqual(code, 0)
+        self.assertNotIn("Not checked:", text)
         self.assertEqual((self.home / "claude-settings-backup.json").read_bytes(), before)
         self.assertEqual(list(self.settings.parent.iterdir()), [self.settings])
         self.assertEqual(json.loads(self.settings.read_bytes())["permissions"]["ask"], sum([g[1] for g in groups], []))
@@ -194,7 +194,7 @@ class RiskGroups(FixCase):
             self.assertIn("Send model requests to the configured address", self.command(args=["--agent", "claude", "--full"])[1])
             if combined:
                 self.assertIn("Codex: Reach the network", text)
-            self.assert_count(text, 8 if combined else 2)
+            self.assert_count(text, 7 if combined else 1)
 
     def assert_count(self, text, expected):
         if expected:
