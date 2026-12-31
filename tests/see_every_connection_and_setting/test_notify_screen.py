@@ -102,4 +102,10 @@ class NotifyScreen(ConfigCase):
                 if fmt in ("markdown", "html"):
                     self.assertEqual(text.count("your messages for the turn and Codex’s last reply"), 1)
                     self.assertIn("stops that handoff", text)
-        self.assertEqual(self.screen("--config", str(path)).count(PAYLOAD), 1)
+        for setting in ("", NOTIFY):
+            with self.subTest(setting=setting):
+                path = self.config(GATEWAY + setting + BASE + SERVER.format("/hidden-program"))
+                text = self.screen("--config", str(path))
+                self.assertEqual(text.count("`notify`"), int(bool(setting)), text)
+                self.assertEqual(text.count(PAYLOAD), int(bool(setting)), text)
+                self.assertIn("Also found: 3 findings in Codex settings.", text)
