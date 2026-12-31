@@ -332,7 +332,8 @@ SECOND_FILE = passed("config-2")
 
 EXPECTED = {
     ("codex_ai_approval_reviewer", "config-2:approvals_reviewer"):
-        '*What to do:* For repositories you don\'t control, set `approvals_reviewer = "user"` so you can decide on requests yourself.',
+        '*What to do:* For repositories you don\'t control, set `approvals_reviewer = "user"` so you can decide on requests yourself. '
+        'After this change, for requests to leave the sandbox: You decide. This does not revoke saved approvals.',
     ("commands_without_prompts", "config-1:approval_policy"): commands("danger-full-access"),
     ("unrestricted_filesystem", "config-1:sandbox_mode"): sandbox(),
     ("automatic_tools", "config-1:approval_policy"): full_access_tools(),
