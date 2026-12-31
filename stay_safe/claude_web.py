@@ -384,6 +384,33 @@ MANAGED_KEYCHAIN_FIX = "Ask your administrator to remove the approval or move it
 ITEM_PROMPTS = " Deny unexpected macOS prompts and avoid Always Allow."
 
 
+PSQL_RULES = ("Bash(psql *)", "Bash(psql:*)", "Bash(psql*)")
+
+
+def database_client(risk, readers, scopes, resolution, discovered, files, may_not_load):
+    source = risk["entry"].partition(":")[0]
+    if source not in readers or source in may_not_load:
+        return
+    layers, permissions, _ = permission_layers(readers, scopes, resolution, None if discovered else source)
+    envs = [table(data.get("env")) for _, data in reversed(layers)]
+    env = next((values for values in envs if "DATABASE_URL" in values), None)
+    if env is None or env is not readers[source].web_settings.get("env"):
+        return
+    address = env["DATABASE_URL"]
+    scrub = next((values[claude.ENV_SCRUB] for values in envs if claude.ENV_SCRUB in values), "0")
+    if scrub != "0" or not isinstance(address, str) or not address.strip():
+        return
+    for key, reader in readers.items():
+        if key in may_not_load or not any(data is reader.web_settings for data in permissions):
+            continue
+        for number, rule in approvals(reader.web_settings):
+            if rule in PSQL_RULES:
+                risk["explanation"] += (
+                    f" A command could pass `DATABASE_URL` to `psql` (rule {number} of `permissions.allow` "
+                    f"in `{files.get(key, key)}`). Whether the database accepts changes is unknown.")
+                return
+
+
 def keychain_read(rule, blocks):
     match = claude.RULE.fullmatch(rule)
     if not match or match[1] != "Bash" or claude.uncertain_bash_pattern(match[2]):

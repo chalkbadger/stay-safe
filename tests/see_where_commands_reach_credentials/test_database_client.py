@@ -75,7 +75,7 @@ class DatabaseClient(ConfigCase):
                 report = self.selected(path)
                 self.assertRegex(report, PAIR)
                 self.assertIn(decision, report)
-                self.assertIn(decision, PAIR.search(report)[0], SOURCE)
+                self.assertIn(decision, next(line for line in report.splitlines() if PAIR.search(line)), SOURCE)
                 self.assertNotIn("Already approved.", report)
                 self.assertIn("plain text", report)
                 settings["permissions"][field] = []
@@ -174,7 +174,7 @@ runpy.run_module("stay_safe", run_name="__main__")
                 report = self.selected(path, expected_status=2 if "--secret-option" in str(deny) else 0)
                 self.assertIn("plain text", report)
                 self.assertRegex(report, PAIR)
-                self.assertIn(answer, PAIR.search(report)[0])
+                self.assertIn(answer, next(line for line in report.splitlines() if PAIR.search(line)), SOURCE)
                 self.assertIn("python", report)
 
     # Why: #1915
