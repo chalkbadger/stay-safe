@@ -403,7 +403,7 @@ class ShortReport(ConfigCase):
             self.assertEqual(run.returncode, 2 if invalid else 0)
             self.assertEqual("Not checked:" in run.stdout, invalid)
             self.assertNotIn("didn't find anything risky", run.stdout)
-            for text in ("Run any code", "Publish code", "Chrome default: on"):
+            for text in ("Run any code", "Publish code", "Claude is set to use your signed-in Chrome."):
                 self.assertEqual(run.stdout.count(text), 1, text)
             self.assertLessEqual(len(run.stdout.splitlines()), 24)
             self.assertLessEqual(max(map(len, run.stdout.splitlines())), 80)
@@ -439,7 +439,7 @@ class ShortReport(ConfigCase):
                 self.assertEqual(run.returncode, status)
                 self.assertIn("Back up once", run.stdout)
                 self.assertEqual(run.stdout.split("Back up once")[1], control.stdout.split("Back up once")[1])
-                self.assertIn(f"Chrome default: on +{extra}", run.stdout)
+                self.assertIn(f"Claude is set to use your signed-in Chrome. +{extra}", run.stdout)
                 self.assertLessEqual(len(run.stdout.splitlines()), rows)
                 self.assertLessEqual(max(map(len, run.stdout.splitlines())), 80)
                 for line in control.stdout.split("Back up once")[0].splitlines():
@@ -448,7 +448,7 @@ class ShortReport(ConfigCase):
         self.config('{"claudeInChromeDefaultEnabled":true}', self.home / ".claude.json")
         self.config('{"permissions":{"defaultMode":"default"},"autoContinueAtUsageLimit":false}', folder / "settings.json")
         standalone = self.scan("--agent", "claude")
-        self.assertIn("Chrome default: on", standalone.stdout)
+        self.assertIn("Claude is set to use your signed-in Chrome.", standalone.stdout)
         self.assertNotIn("Also found", standalone.stdout)
 
     # Why: #1507

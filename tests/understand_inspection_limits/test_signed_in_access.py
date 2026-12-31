@@ -65,6 +65,24 @@ class SignedInAccess(StartupConfigCase):
         self.assertNotIn(ACTION, self.scan("json", "--include-private").stdout)
 
     # Why: #1879
+    def test_scope_keeps_only_remote_control_with_terminal_connectors_off(self):
+        self.write_config({})
+        for disabled in (True, False):
+            self.write_settings({"permissions": {"allow": [PUSH], "defaultMode": "default"},
+                                 KEY: disabled}, "user")
+            for fmt in ("markdown", "json", "sarif"):
+                with self.subTest(disabled=disabled, fmt=fmt):
+                    run = self.scan(fmt, "--full")
+                    self.assertEqual(run.returncode, 0, run.stderr)
+                    self.assertNotIn(SHARE, run.stdout)
+                    self.assertEqual("claude.ai connector tools and instructions" in run.stdout, not disabled)
+                    self.assertIn("Remote Control auto-connect default", run.stdout)
+                    if disabled:
+                        self.assertIn("Not checked: Remote Control auto-connect default.", run.stdout)
+                    else:
+                        self.assertIn(ACTION, run.stdout)
+
+    # Why: #1879
     def test_unread_local_override_keeps_terminal_remedy_and_gap(self):
         for source in ("user", "project"):
             for local in (True, False):
@@ -88,7 +106,8 @@ class ConnectorSettings(SharingCase):
         for user, project, managed in ((off, {}, {}), ({}, off, {}), ({}, {}, off)):
             report = self.discovery({**ALLOW, **user}, project, managed)
             self.assertNotIn(ACTION, render(report))
-            self.assertIn("claude.ai", render(report))
+            self.assertNotIn("Not checked: claude.ai connectors", render(report))
+            self.assertIn("Not checked: per-session Chrome or logins.", report["risks"][0]["advice"])
         on = {KEY: False}
         self.assertIn(ACTION, render(self.discovery({**ALLOW, **off}, on, {})))
         self.assertNotIn(ACTION, render(self.discovery({**ALLOW, **on}, on, off)))

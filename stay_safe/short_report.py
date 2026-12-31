@@ -13,7 +13,7 @@ from .report import OVERVIEW_LABELS, count, ordered
 from .rules import LEGACY_CREDENTIAL_READS, PROFILE_CREDENTIAL_READS, READS
 
 
-CHROME_DEFAULT_ON = "Chrome default: on"
+CHROME_DEFAULT_ON = "Claude is set to use your signed-in Chrome."
 
 
 def command_without_options(*, private=False):
@@ -375,8 +375,9 @@ def short_content(runs):
     chrome = any(r.get("_chrome") for report, _ in runs for r in report["risks"])
     if actions:
         amount = count(len(actions), "risky thing", "risky things")
-        prompt = "without asking" if chrome else "without asking you"
-        lines.extend([f"Your agent can do {amount} {prompt}:", ""])
+        intro = (f"{count(len(actions), 'risk', 'risks')} without asking" if chrome
+                 else f"Your agent can do {amount} without asking you:")
+        lines.extend([intro, ""])
         width = max(len(key[1]) for key, _ in actions[:3])
         for number, ((_, title), item) in enumerate(actions, 1):
             covered.update(item["ids"])
@@ -542,7 +543,7 @@ def short_report(runs, args):
     screen = gateway_screen(routes, lines)
     if targets and not fix and len(screen) > 24:
         if CHROME_DEFAULT_ON in before_edit:
-            before_edit[before_edit.index(CHROME_DEFAULT_ON)] += ". Fixes in --full."
+            before_edit[before_edit.index(CHROME_DEFAULT_ON)] += " Fixes in --full."
         else:
             before_edit.append("To change these, see the steps in --full.")
         screen = gateway_screen(routes, before_edit + [""] + lines[lines.index(full):])

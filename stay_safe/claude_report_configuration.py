@@ -451,7 +451,9 @@ def account_advice(risks, entries, paths, discovered, remote_known, may_not_load
         choices = choices[-1:]
     disabled = [e for e in choices if e["observations"] == ["true"] and e["source"] not in may_not_load
                 and (not local_unread or e["source"].startswith(claude.MANAGED_POLICY_SOURCE))]
-    if disabled and (discovered or len(disabled) == len(paths)):
+    connectors_off = bool(disabled and (discovered or len(disabled) == len(paths)))
+    remote_note = None if remote_known else "Not checked: " + REMOTE_LIMIT + "."
+    if connectors_off:
         remedy = ""
     elif disabled:
         remedy = " Where not already set to true, stop terminal "
@@ -461,9 +463,13 @@ def account_advice(risks, entries, paths, discovered, remote_known, may_not_load
     if remedy:
         remedy += TERMINAL_FIX if warnings else "connector " + TERMINAL_FIX
     if not warnings:
+        if connectors_off:
+            return remote_note
         return ACCOUNT_LIMIT + ("" if remote_known else " plus the " + REMOTE_LIMIT) + "." + remedy
     warning = warnings[0]
-    note = " Not checked: claude.ai connectors, "
+    note = " Not checked: "
+    if not connectors_off:
+        note += "claude.ai connectors, "
     if chrome:
         risks.remove(chrome)
         warning["_chrome"] = True
@@ -481,7 +487,7 @@ def account_advice(risks, entries, paths, discovered, remote_known, may_not_load
         note += " Check command-line logins with `stay-safe logins`."
     for field in ("advice", "_web_detail"):
         warning[field] += note
-    return None if remote_known else "Not checked: " + REMOTE_LIMIT + "."
+    return remote_note
 
 
 def account_scope(report):
