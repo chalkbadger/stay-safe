@@ -8,7 +8,7 @@ from . import claude, claude_startup
 from .claude_report_context import HARNESS, LOCAL_COPY_GAPS, LOCAL_PLACES, PRIVATE_INCLUDED, PRIVATE_SKIPPED, ROOT_LOCAL_GAPS, series
 from .claude_report_finding_text import blocked_allowance
 from .claude_report_opening import BACKUP, USER_SETTINGS
-from .claude_web import HURT, NEAR, SHARE, SHARED, SHARING_GAP
+from .claude_web import HURT, NEAR, PUBLISH_NEAR, SHARE, SHARED, SHARING_GAP
 from .report import OVERVIEW_LABELS, count, ordered
 from .rules import LEGACY_CREDENTIAL_READS, PROFILE_CREDENTIAL_READS, READS
 
@@ -403,19 +403,32 @@ def read_failure(report):
 
 
 def sharing_lines(runs):
-    titles = set()
+    account = False
+    states = {}
     gaps = {}
     for report, _ in runs:
         for risk in report["risks"]:
             if risk.get("_sharing"):
-                titles.add(risk["title"])
+                if risk["title"] == SHARE:
+                    account = True
+                elif risk["title"] == HURT:
+                    states.setdefault(risk["_push_limit"], []).append(risk["entry"].partition(":")[0])
                 if gap := risk.get("_sharing_gap"):
                     gaps[gap] = None
-    lines = [SHARE] if SHARE in titles else []
+    lines = [SHARE] if account else []
     for gap in gaps:
         lines.extend(screen_rows(gap))
-    if not lines and HURT in titles:
-        lines.append(f"{HURT} {NEAR}")
+    if not lines and states:
+        if len(states) == 1 and "" in states:
+            lines.append(f"{HURT} {NEAR}")
+        elif len(states) == 1:
+            lines.append(HURT)
+            lines.extend(screen_rows(f"{next(iter(states))} {PUBLISH_NEAR}"))
+        else:
+            lines.append(HURT)
+            for state, sources in states.items():
+                lines.extend(screen_rows(f"{series(sources)}: {state or 'Pushing is one approval away.'}"))
+            lines.append(PUBLISH_NEAR)
     return lines
 
 
