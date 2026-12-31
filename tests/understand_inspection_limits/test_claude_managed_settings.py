@@ -114,7 +114,8 @@ class ManagedInspectionTests(ManagedSettingsCase):
         self.assert_ranked_gap("managed-settings.d", "symbolic link", uncertain=True)
 
     def assert_ranked_gap(self, name, reason, access="read", uncertain=True, withheld=None):
-        label = "Claude Code managed preferences" if name == self.profile.name else "Managed drop-in 1 (name withheld)"
+        label = {self.profile.name: "Claude Code managed preferences", "managed-settings.d": "Managed drop-in folder"}.get(
+            name, "Managed drop-in 1 (name withheld)")
         for fmt in ("json", "markdown"):
             with self.subTest(format=fmt):
                 run = self.scan(fmt, access=access)
@@ -128,6 +129,7 @@ class ManagedInspectionTests(ManagedSettingsCase):
                     report = json.loads(run.stdout)
                     self.assertEqual(report["file_inspection"], "incomplete")
                     self.assertEqual(report["managed_policy"]["uncertain"], uncertain)
+                    self.assertIn(label, [row["source"] for row in report["sources"] if row["status"] == "skipped"])
                     document, = [record for record in report["managed_policy"]["documents"]
                                  if record["path"] == label]
                     self.assertEqual(document["status"], "unreadable")

@@ -61,7 +61,8 @@ class WindowsManagedLimitsTests(WindowsManagedSettingsCase):
         markdown, report = self.reports(status=2, **options)
         gap, = report["inspection_gaps"]
         self.assertNotIn(str(path), markdown)
-        label = "Managed drop-in 1 (name withheld)" if source == "drop-ins" else "managed-settings.json"
+        label = "Managed drop-in folder" if source == "drop-ins" else "managed-settings.json"
+        self.assertIn(label, [row["source"] for row in report["sources"] if row["status"] == "skipped"])
         self.assertIn(f"{label}: {reason}", gap)
         self.assertIn(f"{label}: {reason}", markdown)
         self.assertIn(f"`{label}` (`{source}`): could not be read", markdown)
