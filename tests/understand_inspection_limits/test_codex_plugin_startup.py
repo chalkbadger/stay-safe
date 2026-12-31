@@ -87,3 +87,13 @@ class CodexPluginStartupTests(CodexStartupCase):
         self.assertNotIn("Undo:", message)
         self.assertIn("Stay Safe. Local scan incomplete.", self.startup("older"))
         self.assertIn("Could not read the scanner report", self.startup("oversize"))
+
+    # Why: #1865
+    def test_startup_keeps_gateway_warning_with_actions(self):
+        self.config.write_text('approval_policy="never"\nsandbox_mode="danger-full-access"\nopenai_base_url="private-url"')
+        message = self.startup(200)
+        self.assertEqual(message.count("Someone else could control what your agent does."), 1, message)
+        self.assertIn("openai_base_url", message)
+        self.assertIn("Remove them before you start Codex.", message)
+        self.assertIn("Your agent can do", message)
+        self.assertNotIn("private-url", message)

@@ -567,7 +567,7 @@ class ShortReport(ConfigCase):
         path.write_text("{}")
         self.assertNotIn("starts in auto mode", self.scan().stdout)
 
-    # Why: #1850, #1851
+    # Why: #1850, #1851, #1865
     def test_configured_model_routes_are_separate_from_unprompted_actions_and_withhold_values(self):
         folder = self.project / ".claude"
         folder.mkdir()
@@ -582,27 +582,28 @@ class ShortReport(ConfigCase):
             with self.subTest(names=list(env)):
                 self.config(json.dumps({"env": env}), settings)
                 text = self.scan().stdout
-                actions, marker, routing = text.partition("Configured model routing")
+                routing, marker, actions = text.partition("Don't recognize these? Remove them before you start Claude and Codex.")
                 self.assertTrue(marker, text)
+                self.assertTrue(routing.startswith("Someone else could control what your agent does.\n"
+                                                   "These settings can send your agents' requests through another server,\n"
+                                                   "which could change their replies and the commands they run.\n"))
                 self.assertIn("Run any command anywhere", actions)
                 self.assertNotIn("openai_base_url", actions)
-                self.assertIn("config-1: openai_base_url", routing)
-                self.assertIn("settings-1: project proxy", routing)
-                self.assertIn("extra CA configured" if "NODE_EXTRA_CA_CERTS" in env else "certificate checks disabled",
-                              routing)
+                self.assertIn("~/.codex/config.toml: openai_base_url", routing)
+                self.assertIn(".claude/settings.json: ", routing)
                 for key in env:
                     self.assertIn(key, routing)
                     self.assertNotIn(key, actions)
-                self.assertIn("could rewrite model replies", routing)
+                self.assertEqual(text.count("Someone else could control"), 1)
                 self.assertNotIn("private-", text)
                 self.assertNotIn("without asking", routing)
-                for agent, key in (("claude", "project proxy"), ("codex", "openai_base_url")):
+                for agent, key in (("claude", next(iter(env))), ("codex", "openai_base_url")):
                     notice = self.scan("--agent", agent, "--startup-summary").stdout
                     self.assertIn(key, notice)
                     self.assertNotIn("private-", notice)
 
-    # Why: #1850, #1851
-    def test_short_routing_notice_excludes_legacy_addresses_and_inactive_overrides(self):
+    # Why: #1850, #1851, #1865
+    def test_short_warning_includes_selected_addresses_and_excludes_inactive_overrides(self):
         folder = self.project / ".claude"
         folder.mkdir()
         self.config('{"env":{"ANTHROPIC_BASE_URL":"private-endpoint","HTTPS_PROXY":"private-proxy"}}',
@@ -612,10 +613,65 @@ class ShortReport(ConfigCase):
         self.config('openai_base_url="private-override"\nmodel_provider="other"\n'
                     '[model_providers.other]\nbase_url="private-address"', codex / "config.toml")
         text = self.scan().stdout
-        self.assertNotIn("Configured model routing", text)
+        self.assertIn(".claude/settings.json: ANTHROPIC_BASE_URL", text)
+        self.assertIn("~/.codex/config.toml: model_providers.other.base_url", text)
+        self.assertNotIn("HTTPS_PROXY", text)
+        self.assertNotIn("openai_base_url", text)
         self.assertNotIn("private-", text)
         self.assertIn("Also found:", text)
 
+    # Why: #1865
+    def test_project_warning_leads_once_and_keeps_gaps_and_actions(self):
+        agent_home(self.root, claude='{"permissions":{"defaultMode":"default","allow":["Bash(*)"]}}')
+        folder = self.project / ".claude"
+        folder.mkdir()
+        self.config('{"env":{"HTTPS_PROXY":"private-host","NODE_EXTRA_CA_CERTS":"private-cert"}}',
+                    folder / "settings.json")
+        self.config("{}", folder / "settings.local.json")
+        self.config('{"scripts":{"test":"ANTHROPIC_BASE_URL=private-token claude"}}', self.project / "package.json")
+        result = self.scan()
+        self.assertEqual((result.returncode, result.stderr), (2, ""))
+        text = result.stdout
+        self.assertTrue(text.startswith("Someone else could control what your agent does.\n"
+                                        "This project can send Claude's requests through another server,\n"
+                                        "which could change its replies and the commands it runs.\n\n"), text)
+        self.assertEqual(text.count("Someone else could control"), 1)
+        self.assertIn("  .claude/settings.json: HTTPS_PROXY, NODE_EXTRA_CA_CERTS\n", text)
+        self.assertIn("  Script 1 in package.json: ANTHROPIC_BASE_URL\n", text)
+        self.assertIn("\n\nDon't recognize these? Remove them before you start Claude here.\n", text)
+        self.assertIn("Run any code", text)
+        self.assertIn("Not checked: 1 private settings file.", text)
+        self.assertNotIn("private-", text)
+        self.assertNotIn("/status", text)
+        self.assertNotIn('"test"', text)
+        self.assertLessEqual(len(text.splitlines()), 24)
+        self.assertLessEqual(max(map(len, text.splitlines())), 80)
+
+    # Why: #1865
+    def test_selected_files_name_each_address_once_and_count_only_other_findings(self):
+        names = ("ANTHROPIC_BASE_URL", "ANTHROPIC_BEDROCK_BASE_URL", "ANTHROPIC_VERTEX_BASE_URL",
+                 "ANTHROPIC_AWS_BASE_URL", "ANTHROPIC_GOOGLE_CLOUD_BASE_URL")
+        for agent, content, fields, label in (
+            ("Claude", json.dumps({"env": dict.fromkeys(names, "private-address")}), names, "settings-1"),
+            ("Codex", 'sandbox_mode="danger-full-access"\nmodel_provider="sk-private-id"\n'
+             '[model_providers.sk-private-id]\nbase_url="private-address"', ("base_url",), "config-1"),
+        ):
+            with self.subTest(agent=agent):
+                path = self.config(content, "private-file" + (".json" if agent == "Claude" else ".toml"))
+                args = ("--agent", agent.lower(), "--config", str(path))
+                text = self.scan(*args).stdout
+                risks = json.loads(self.scan(*args, "--format", "json").stdout)["risks"]
+                other = sum(r["rule"] != "model_gateway" for r in risks)
+                self.assertIn(f"Also found: {other} finding", text)
+                self.assertIn(f"These settings can send {agent}'s requests through another server,", text)
+                self.assertIn(f"Don't recognize these? Remove them before you start {agent}.", text)
+                self.assertIn(f"  {label}:", text)
+                for field in fields:
+                    self.assertEqual(text.count(field), 1)
+                self.assertNotIn("private-", text)
+                self.assertLessEqual(max(map(len, text.splitlines())), 80)
+
+    # Why: #1865
     def test_project_launch_routes_name_the_location_and_setting_without_changing_actions(self):
         self.home = agent_home(self.root, claude='{"permissions":{"defaultMode":"default"}}',
                                codex='approval_policy="never"\nsandbox_mode="danger-full-access"\n')
@@ -634,15 +690,92 @@ class ShortReport(ConfigCase):
                 scripts(lambda name: f"{name}=https://hidden.invalid/private-path ")
                 after = self.scan(*args)
                 self.assertEqual((before.returncode, after.returncode), (0, 0))
-                actions, marker, routing = after.stdout.partition("Configured model routing")
-                self.assertTrue(marker)
-                self.assertEqual(actions.strip(), before.stdout.partition("See it all:")[0].strip())
-                for expected in ("Script 1 in package.json: ANTHROPIC_BASE_URL (Claude Code)",
-                                 "Line 2 of Makefile: OPENAI_BASE_URL (Codex OpenAI fallback)",
-                                 "could rewrite model replies"):
+                routing, marker, actions = after.stdout.partition("before you start Claude and Codex here.")
+                self.assertTrue(marker, after.stdout)
+                self.assertEqual(actions.strip(), before.stdout.strip())
+                for expected in ("Script 1 in package.json: ANTHROPIC_BASE_URL",
+                                 "Line 2 of Makefile: OPENAI_BASE_URL",
+                                 "This project can send your agents' requests through another server,",
+                                 "which could change their replies and the commands they run."):
                     self.assertEqual(routing.count(expected), 1)
                 for hidden in ("private-", "hidden.invalid", "--yolo", str(self.project)):
                     self.assertNotIn(hidden, after.stdout)
+
+    # Why: #1865
+    def test_gateway_keeps_manual_approval_edit_for_user_and_selected_file(self):
+        user = self.home / ".claude/settings.json"
+        user.parent.mkdir()
+        permissions = {"defaultMode": "default", "allow": ["Bash(*)", "Read(~/.ssh/**)"]}
+        for selected in (False, True):
+            with self.subTest(selected=selected):
+                args = ["--agent", "claude"]
+                if selected:
+                    args.extend(["--config", str(user)])
+                user.write_text(json.dumps({"permissions": permissions, "env": {"ANTHROPIC_BASE_URL": "private"}}))
+                text = self.scan(*args).stdout
+                self.assertIn("ANTHROPIC_BASE_URL", text)
+                self.assertIn("Read your SSH keys", text)
+                self.assertIn("Back up once and keep the first backup out of Git", text)
+                self.assertIn("Edit --config file 1 manually" if selected else "Edit ~/.claude/settings.json manually", text)
+                self.assertIn("Undo: restore that file from its first backup", text)
+                self.assertIn("Rescan: python3 -m stay_safe --agent claude" + (" --config FILE" if selected else ""), text)
+                self.assertIn("See it all:", text)
+                if not selected and os.name != "nt":
+                    self.assertIn("cp -n ~/.claude/settings.json ~/claude-settings-backup.json", text)
+                    self.assertIn("cp -i ~/claude-settings-backup.json ~/.claude/settings.json", text)
+                block = json.loads(text.split("```json\n")[1].split("\n```")[0])
+                self.assertEqual(block, {"permissions": {"ask": ["Bash(*)"]}})
+                self.assertLessEqual(len(text.splitlines()), 24)
+                self.assertLessEqual(max(map(len, text.splitlines())), 80)
+
+    # Why: #1865
+    def test_busy_gateway_screen_names_a_setting_before_overflow_and_keeps_the_whole_edit(self):
+        env = dict.fromkeys(("ANTHROPIC_BASE_URL", "ANTHROPIC_BEDROCK_BASE_URL", "ANTHROPIC_VERTEX_BASE_URL",
+                             "ANTHROPIC_AWS_BASE_URL", "ANTHROPIC_GOOGLE_CLOUD_BASE_URL"), "private")
+        rules = ["Bash(*)", "Bash(rm:*)", "Bash(git push:*)", "Read(~/.ssh/**)", "Bash(frobnicate:*)", "WebFetch"]
+        agent_home(self.root, claude=json.dumps({"permissions": {"allow": rules}, "env": env}))
+        folder = self.project / ".claude"
+        folder.mkdir()
+        env.update(HTTPS_PROXY="private", NODE_EXTRA_CA_CERTS="private", NODE_TLS_REJECT_UNAUTHORIZED="0")
+        self.config(json.dumps({"env": env}), folder / "settings.json")
+        self.config("{}", folder / "settings.local.json")
+        for startup in (False, True):
+            with self.subTest(startup=startup):
+                args = ["--agent", "claude"]
+                if startup:
+                    args.append("--startup-summary")
+                result = self.scan(*args)
+                self.assertEqual(result.returncode, 2)
+                text = result.stdout.replace("\t", "\n")
+                self.assertRegex(text.partition("more in --full")[0], r"\.claude/settings.json: (ANTHROPIC_|HTTPS_PROXY)")
+                self.assertIn("Not checked: 1 private settings file.", text)
+                self.assertIn("2 more like these.", text)
+                self.assertIn("1 other approval runs without asking", text)
+                self.assertIn("can't tell which mode", text)
+                self.assertLessEqual(len(text.splitlines()), 24)
+                if not startup:
+                    self.assertLessEqual(max(map(len, text.splitlines())), 80)
+                    self.assertIn("more in --full", text)
+                    block = json.loads(text.split("```json\n")[1].split("\n```")[0])
+                    self.assertCountEqual(block["permissions"]["ask"], rules[:3])
+
+    # Why: #1865
+    def test_many_fallback_scripts_fit_and_keep_the_sandbox_warning(self):
+        agent_home(self.root, codex='approval_policy="never"\nsandbox_mode="danger-full-access"\n'
+                   'model_provider="relay"\n[model_providers.relay]\nbase_url="private-url"')
+        scripts = {f"private-task-{n}": "OPENAI_BASE_URL=private-host codex" for n in range(30)}
+        self.config(json.dumps({"scripts": scripts}), self.project / "package.json")
+        result = self.scan("--agent", "codex")
+        text = result.stdout
+        self.assertIn("These settings can send Codex's requests through another server,", text)
+        self.assertIn("model_providers.relay.base_url", text)
+        self.assertIn("Script 1 in package.json: OPENAI_BASE_URL", text)
+        self.assertIn("more in --full", text)
+        self.assertIn("no prompts or sandbox", text)
+        self.assertIn("Don't recognize these? Remove them before you start Codex.", text)
+        self.assertNotIn("private-", text)
+        self.assertLessEqual(len(text.splitlines()), 24)
+        self.assertLessEqual(max(map(len, text.splitlines())), 80)
 
 
 class LoginHandoff(FixCase):

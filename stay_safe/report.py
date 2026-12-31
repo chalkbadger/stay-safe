@@ -3419,7 +3419,8 @@ def sarif_run(report):
             fields += ("advice",)
         else:
             fields = ("workspace_trust", *fields)
-        if ("_web_group" in risk or risk.get("_keychain") or rule in ("file_grant", "read_tool_env") or risk.get("_gemini_hook_signature")
+        if (risk.get("_project_proxy") or "_web_group" in risk or risk.get("_keychain") or rule in ("file_grant", "read_tool_env")
+                or risk.get("_gemini_hook_signature")
                 or risk.get("_include_mode_advice") or risk.get("_possible_import") or risk.get("_broad_launcher")):
             fields += ("advice",)
         if risk["entry"] in report.get("_hooks", {}):
