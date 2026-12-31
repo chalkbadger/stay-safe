@@ -285,10 +285,10 @@ class WebApprovals(OverviewCase):
 
     # Why: #1700
     def test_applying_first_step_in_user_settings_clears_the_web_warning(self):
-        for mode in ("default", "auto"):
+        for mode, rule in (("default", "Bash(curl *)"), ("auto", "Bash(curl *)"), ("default", "Bash(curl:*)")):
             for enabled in (False, True):
-                with self.subTest(mode=mode, enabled=enabled):
-                    data = dict(settings("Bash(curl *)", defaultMode=mode), sandbox={"enabled": enabled, "excludedCommands": ["curl *"]})
+                with self.subTest(mode=mode, rule=rule, enabled=enabled):
+                    data = dict(settings(rule, defaultMode=mode), sandbox={"enabled": enabled, "excludedCommands": ["curl *"]})
                     before = render(self.scan(data))
                     self.assertIn(TITLE, before)
                     step = section(before, "What to change").splitlines()[0]
@@ -314,7 +314,10 @@ class WebApprovals(OverviewCase):
                     self.assertNotIn(TITLE, render(self.scan(data)))
                     detail = section(before, "Claude Code findings").split("### Claude Code finding 2")[0]
                     action = detail.split("*What to do:* ", 1)[1].split("\n\n", 1)[0]
-                    self.assertLess(action.index("Check WebFetch domains"), action.index("allowed sites"))
+                    expected = ("List only the sites commands need" if enabled else
+                                "Turn on the sandbox and list only the sites commands need")
+                    self.assertTrue(action.startswith(expected), action)
+                    self.assertIn("allowed sites", action)
 
     # Why: #1700
     def test_disabled_sandbox_does_not_claim_limits_apply(self):

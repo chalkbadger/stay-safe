@@ -98,6 +98,7 @@ def inspect(sources=None):
     except (OSError, ValueError):
         sources.skipped(f"~/{INSTALL}/{NAME}", "Could not verify the guard file.")
         unchecked.append(INSTALL / NAME)
+    guard_unchecked = bool(unchecked)
     shell_files = SHELL_FILES + MAC_SHELL_FILES if sys.platform == "darwin" else SHELL_FILES
     startup_found = False
     for name in (*shell_files, FISH_FILE):
@@ -115,7 +116,7 @@ def inspect(sources=None):
         note = {"id": "local-setup:launcher-guard", "name": "launcher guard", "source": LOCAL_SETUP,
                 "kind": "setup note", "observations": [observation]}
     gap = None
-    if unchecked:
+    if unchecked and (markers or guard_unchecked):
         paths = ", ".join(f"`~/{name}`" for name in unchecked)
         gap = f"Launcher guard markers: Could not check {paths}."
     return note, gap
