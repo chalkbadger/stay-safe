@@ -292,6 +292,8 @@ __all__ = ["NAME"]
 def skip(report):
     report["risks"] = [risk for risk in report["risks"] if risk["rule"] != SELECTED_FILE.id]
     gaps = report["inspection_gaps"]
+    if not report["selected_file"]:
+        report["selected_file"].append(result(report["harness"], UNDECIDED, UNDECIDED, approval_decision.UNKNOWN))
     for index, item in enumerate(report["selected_file"]):
         source = item.get("source")
         prefix = f"{source}: " if source else ""
