@@ -5,6 +5,7 @@ from stay_safe.claude_report_context import PROJECT_FOLDER_GAP, PROJECT_LOCAL_GA
 from stay_safe.report import render
 from tests.overview_lists_findings_first.test_web_approvals import settings
 from tests.paste_support import paste_settings
+from tests.startup_config import CHROME, StartupConfigCase
 from tests.sharing_support import NPM_OPTIONS, INSTALL, NEAR, PUSH, PREFIX, SHARE, SharingCase
 
 
@@ -201,3 +202,38 @@ class SharingPath(SharingCase):
             first = selected["risks"][0]
             self.assertEqual(first["entry"], f"{source}:permissions.allow.1")
             self.assertEqual(first["title"], hurt)
+
+
+
+
+class BrowserSharing(StartupConfigCase):
+    # Why: #1879
+    def test_chrome_route_requires_startup_and_a_prompt_skipping_mode(self):
+        # Pinned chrome.md, lines 89-103 and 123-140, in harnesses/claude-code.md.
+        for mode in ("default", "acceptEdits", "plan", "auto", "bypassPermissions"):
+            self.write_settings(settings(INSTALL, defaultMode=mode), "user")
+            for enabled in (False, True):
+                with self.subTest(mode=mode, enabled=enabled):
+                    self.write_config({CHROME: enabled})
+                    report = json.loads(self.scan().stdout)
+                    paths = [r for r in report["risks"] if r["title"] == SHARE]
+                    self.assertEqual(bool(paths), enabled and mode in ("auto", "bypassPermissions"))
+                    if paths:
+                        self.assertIn("--no-chrome", paths[0]["advice"])
+                        self.assertIn("stay-safe logins", paths[0]["advice"])
+                        if mode == "auto":
+                            self.assertIn("classifier", paths[0]["explanation"])
+                            self.assertIn("deny", paths[0]["explanation"])
+                        else:
+                            self.assertIn("VS Code", paths[0]["explanation"])
+
+    # Why: #1879
+    def test_computer_use_preserves_app_approval_without_assuming_browser_logins(self):
+        self.write_settings(settings("Bash(*)"), "user")
+        for name in ("computer-use", "browser"):
+            self.write_config({"projects": {str(self.project.resolve()): {"enabledMcpServers": [name]}}})
+            report = json.loads(self.scan().stdout)
+            path, = [r for r in report["risks"] if r["title"] == SHARE]
+            self.assertEqual("computer-use" in path["advice"], name == "computer-use")
+            self.assertNotIn("profile", path["advice"])
+            self.assertEqual("each app" in json.dumps(report), name == "computer-use")
