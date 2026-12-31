@@ -326,13 +326,13 @@ class OtherProjectTests(ConfigCase, ReportRuns):
         switches = {"enabled": True, "failIfUnavailable": True, "allowUnsandboxedCommands": False}
 
         def rescan(name, settings):
-            copy = self.root / "copies" / name
+            copy = Path(os.path.realpath(self.root)) / "copies" / name
             shutil.copytree(home, copy, symlinks=True)
             (copy / "work" / PROJECT / ".claude" / "settings.json").write_text(json.dumps(settings), encoding="utf-8")
             return self.claude_rows(self.scan_claude(copy, copy / "work" / PROJECT))
 
         def folder_rule(name, copy_name):
-            return rule.replace("FOLDER", str(self.root / "copies" / copy_name / "work" / name).lstrip("/"))
+            return rule.replace("FOLDER", str(Path(os.path.realpath(self.root)) / "copies" / copy_name / "work" / name).lstrip("/"))
 
         for order in ((TRADING, CLIENTS), (CLIENTS, TRADING)):
             first, second = order
@@ -355,12 +355,12 @@ class OtherProjectTests(ConfigCase, ReportRuns):
         with self.subTest(step="file tools first"):
             self.assertEqual(rows, [("allowed", "blocked"), OPEN])
             self.assertEqual(self.findings(report)[0]["advice"], CLAUDE_BOTH)
-        trading = "//" + str(self.root / "copies" / "commands-first" / "work" / TRADING).lstrip("/")
+        trading = "//" + str(Path(os.path.realpath(self.root)) / "copies" / "commands-first" / "work" / TRADING).lstrip("/")
         report, rows = rescan("commands-first", {"sandbox": {**switches, "filesystem": {"denyRead": [trading]}}})
         with self.subTest(step="commands first"):
             self.assertEqual(rows, [("blocked", "allowed"), OPEN])
         unchecked = {"permissions": {"deny": [folder_rule(TRADING, "unchecked"), "Read(//<x>/*/**)".replace(
-            "<x>", str(self.root / "copies" / "unchecked" / "work").lstrip("/"))]}, "sandbox": switches}
+            "<x>", str(Path(os.path.realpath(self.root)) / "copies" / "unchecked" / "work").lstrip("/"))]}, "sandbox": switches}
         report, rows = rescan("unchecked", unchecked)
         with self.subTest(step="one left unchecked"):
             self.assertEqual(rows, [SHUT, (UND, UND)])
