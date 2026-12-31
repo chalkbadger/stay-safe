@@ -519,30 +519,31 @@ def skill_actions(grants, layers, blocks, shown, gaps):
     auto = auto_mode(layers)
     for location, rules in grants:
         labels = {}
-        scope = "user" if location.startswith(("~/", "$")) else "project"
-        unchecked = set()
-        for rule in dict.fromkeys(rules):
-            tool, spec = claude.RULE.fullmatch(rule).groups()
-            paths = claude.file_allowance(tool, spec, scope)
-            if paths is not None and not paths and tool not in unchecked:
-                gaps.append(f"Could not check the `{tool}` rule in `allowed-tools` in `{location}`.")
-                unchecked.add(tool)
+        reader = claude.SettingsReader("skill")
+        reader.scope = "user" if location.startswith(("~/", "$")) else "project"
+        reader.private = True
+        rules = list(dict.fromkeys(rules))
+        reader.permissions({"allow": rules})
+        for gap in sorted(reader.gaps):
+            message = gap.removeprefix("skill: ").replace("permissions.allow", "`allowed-tools`")
+            gaps.append(f"`{location}`: {message}")
+        observations = {entry["name"]: entry["observations"] for entry in reader.entries}
+        files = {number for number, _, _ in reader.file_allows}
+        for number, rule in enumerate(rules, 1):
+            tool = claude.RULE.fullmatch(rule)[1]
             if rule in blocks or tool in blocks or f"{tool}(*)" in blocks or claude.dropped_code(rule, auto):
                 continue
-            notes = [f"tool: {tool}"]
+            notes = observations.get(f"permissions.allow.{number}", [])
             risk = {"rule": "saved_approval", "configured_evidence": notes}
-            if tool == "WebFetch":
-                if not claude.webfetch_scope(spec) or any(block in FETCH for block in blocks):
+            if number in files or rule in EDIT_RULES:
+                risk["rule"] = "file_grant"
+            elif not notes:
+                continue
+            elif tool == "WebFetch":
+                if any(block in FETCH for block in blocks):
                     continue
                 risk["rule"] = "network_access"
-            elif paths is not None:
-                if not paths and rule not in EDIT_RULES:
-                    continue
-                risk["rule"] = "file_grant"
-                notes.extend(claude.CREDENTIAL_PATHS[path] for path in paths)
             else:
-                if tool == "Bash" and (spec or "").removesuffix(":*").split()[:1] == ["rm"]:
-                    notes.append("program: rm")
                 approval_effects(risk, rule, blocks)
             choices = [(rank, title) for rank, title, _, _ in claude_actions(risk, {}, False)]
             if risk.get("_unrated"):

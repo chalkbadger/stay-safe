@@ -129,19 +129,13 @@ def grant_rules(value, lines):
     if not rules:
         raise ValueError()
     for rule in rules:
-        match = claude.RULE.fullmatch(rule)
-        if (not match or not GRANT.fullmatch(rule) or not rule.isprintable()
-                or match[1] not in TOOLS and not claude.mcp_rule(rule)
-                or match[1] == "WebFetch" and not claude.webfetch_scope(match[2])
-                or match[1] == "Bash" and claude.uncertain_bash_pattern(match[2])):
+        if not GRANT.fullmatch(rule) or not rule.isprintable():
             raise ValueError()
     return rules
 
 
 GRANT = re.compile(r"mcp__[A-Za-z0-9_.-]+__\*|[A-Za-z][A-Za-z0-9_-]*(?:\([^()]+\))?")
 SEPARATOR = re.compile(r"[ \t]*,[ \t]*|[ \t]+")
-TOOLS = {"Bash", "Edit", "Write", "WebFetch", "Read", "Glob", "Grep", "WebSearch", "Agent", "Task",
-         "NotebookEdit", "Skill", "TodoWrite", "AskUserQuestion", "EnterPlanMode", "ExitPlanMode"}
 
 
 def skill_fields(text):
