@@ -107,3 +107,20 @@ class ApprovalsReviewerTests(ConfigCase):
         if value == '"human"':
             self.assertNotIn("human", render(report, "markdown"))
         self.assertIn(INVALID, render(report, "sarif"))
+
+    # Why: #1905
+    def test_sandbox_answers_stay_with_their_files_and_leave_session_overrides_open(self):
+        paths = [self.config(BASE + f'approvals_reviewer="{value}"', f"case-{i}.toml")
+                 for i, value in enumerate(("user", "auto_review", "invalid-private"))]
+        report = inspect(paths)
+        exported = json.loads(render(report, "json"))
+        answers = exported.get("sandbox_decisions", {})
+        for source, expected in (("config-1", "You decide."), ("config-2", "Another AI decides."),
+                                 ("config-3", "We couldn't determine who decides.")):
+            self.assertIn(expected, " ".join(answers.get(source, [])), SOURCES)
+        self.assertTrue(any("config-3" in gap and "approvals_reviewer" in gap for gap in report["inspection_gaps"]))
+        for name in ("plain", "markdown", "json"):
+            text = render(report, name)
+            for word in ("Codex CLI", "/status", "host", "launch", "resume", "profile", "managed"):
+                self.assertIn(word, text)
+            self.assertNotIn("invalid-private", text)

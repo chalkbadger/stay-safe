@@ -332,6 +332,7 @@ Tests: [test_terminal.py](../tests/overview_lists_findings_first/test_terminal.p
 ### The default screen and the full report
 Tests: [test_short.py](../tests/overview_lists_findings_first/test_short.py)
 
+- I can see who answers Codex sandbox requests alongside three actions and the overflow count on the combined screen. <!-- test_short.py::test_codex_reviewer_stays_visible_beside_three_actions_and_overflow -->
 - With the tested uvx cache layout, the private rerun uses uvx and the plain footer without a private file stays the same. <!-- test_short.py::test_uvx_inference_is_limited_to_the_private_rerun -->
 - My private rerun with a file placeholder fits the screen alongside a model address warning. <!-- test_short.py::test_private_placeholder_screen_fits_and_retains_the_edit -->
 - When a private file cannot be read, my short report names that gap once. <!-- test_short.py::test_private_gap_appears_once_when_the_file_cannot_be_read -->
@@ -341,13 +342,19 @@ Tests: [test_short.py](../tests/overview_lists_findings_first/test_short.py)
 - When the scan reports that commands can read saved login files based on settings it expects to load, I see one command to find and cancel old logins after the full report command, including when offered a fix. <!-- test_short.py::test_file_reads_end_the_redirected_scan_with_one_logins_command, test_short.py::test_logins_follows_fix_and_full_with_the_same_launcher, test_short.py::test_combined_scan_offers_logins_once_and_startup_leaves_it_out -->
 - When the scan finds no such access or reports it only through settings that may not load, I see no checklist command. <!-- test_short.py::test_no_logins_command_for_inactive_settings_keychain_environment_or_gaps -->
 - At startup I see the warning without the checklist command. <!-- test_short.py::test_combined_scan_offers_logins_once_and_startup_leaves_it_out -->
+- I see a broad WebFetch approval alongside a code runner when the matching rule is open. <!-- test_short.py::test_web_fetch_keeps_its_action_beside_a_runner -->
+- With broad Git approval and automatic startup, I see one publishing action. <!-- test_short.py::test_broad_git_and_implicit_auto_count_publishing_once -->
+- I see a GitHub merge separately from package installation or running code, with a matching prompt or denial outside the numbered actions. <!-- test_short.py::test_merge_stays_distinct_from_installs_and_runners_until_ask_or_deny -->
+- When web access, package installation and a GitHub merge share one warning, I see three actions. <!-- test_short.py::test_web_fetch_install_and_merge_share_one_consequence -->
+- When I need a new user settings file, I see what to put in it, how to rescan and how to undo the creation. <!-- test_short.py::test_first_user_file_has_contents_rescan_and_undo_without_writing, test_short.py::test_terminal_shows_first_file_contents_beside_fix -->
 - I see the other findings count in a quiet short report when it is positive. <!-- test_short.py::test_quiet_modes_omit_zero_and_keep_positive_counts_and_gaps -->
 - Empty, absent and unrelated user settings distinguish automatic startup from an uncertain mode. <!-- test_short.py::test_implicit_auto_and_uncertain_mode_for_empty_missing_and_unrelated_files -->
 - I see one warning when Claude can run project scripts it may be able to change. <!-- test_short.py::test_project_script_approvals_share_one_private_warning -->
 - I see a warning instead of an all-clear for approvals of unknown risk. With multiple approvals of unknown risk, I see the total split into exact commands and broader rules. <!-- test_short.py::test_unrated_approvals_alone_mixed_covered_and_read_only, test_short.py::test_mixed_approvals_keep_unverified_forms_counted, test_short.py::test_unknown_risk_splits_fixed_commands_from_broader_rules -->
 - For the env Python and recursive removal approvals the suggested prompts match the approved rules and I can restore the original. <!-- test_short.py::test_exact_approval_edits_rescan_and_restore_the_first_user_copy -->
 - The action lines identify the approval or mode, including a broad Git approval with a narrower push prompt. <!-- test_short.py::test_action_causes_and_narrow_git_prompt -->
-- I see the full report's sharing assessment on the default screen without combining approvals from separate files I selected. <!-- test_short.py::test_short_sharing_matches_full_for_approvals_prompts_and_separate_files -->
+- When only my direct push could reach others, I see whether it asks first or a deny rule blocks it alongside the remaining publishing risk. <!-- test_short.py::test_push_prompt_and_deny_keep_one_consequence_and_package_action -->
+- I see the full report's sharing assessment on the default screen without combining approvals from separate files I selected. <!-- test_short.py::test_distinct_push_limits_stay_with_the_selected_files, test_short.py::test_short_sharing_matches_full_for_approvals_prompts_and_separate_files -->
 - When the project settings are unreadable, I see the sharing gap beside the warning that a broad code runner could reach others through my account. <!-- test_short.py::test_unread_project_keeps_sharing_gap_with_and_without_known_reach -->
 - I see the risk to others once beside my actions on the Claude Code and combined screens. <!-- test_short.py::test_runner_reach_once_beside_default_and_combined_actions_and_repairs -->
 - Runner approvals follow the full sharing warning, including blocked controls. <!-- test_short.py::test_runner_prefixes_and_controls_follow_the_full_approval_warning -->
@@ -355,6 +362,8 @@ Tests: [test_short.py](../tests/overview_lists_findings_first/test_short.py)
 - With a recognized GitHub server, I can distinguish Claude Code approvals to read a file, post a comment or merge a pull request. <!-- test_short.py::test_github_mcp_actions_require_a_recognized_public_server_and_tool -->
 - I see what limits a GitHub approval outside the numbered actions, including when a hook could grant a request. <!-- test_short.py::test_github_ask_deny_and_server_limits_stay_out_of_the_action_count -->
 - I can tell whether Codex is set to prompt or approve opening a GitHub issue and when the app is off. <!-- test_short.py::test_github_issue_prompt_and_disabled_policy_are_separate_from_approval -->
+- For an opaque Codex connector I see the configured `github.create_issue` policy apart from ranked actions, with service identity unchecked. <!-- test_short.py::test_connector_issue_policy_matches_full_and_stays_outside_ranked_actions -->
+- In a selected file I can see when that policy is disabled, uncertain or subject to AI review. Similar names stay out of the label. <!-- test_short.py::test_connector_issue_limits_and_exact_name_in_selected_file -->
 - When opening a GitHub issue calls for a prompt, I see when AI review is possible. <!-- test_short.py::test_github_prompt_identifies_possible_ai_review -->
 - A blocked GitHub action stays in my finding count and out of my numbered actions, with the inspection gap still visible. <!-- test_short.py::test_github_qualified_findings_keep_the_gap_and_other_action_counts -->
 - An approved GitHub action keeps the usual heading, and posting a comment ranks above reading a file. <!-- test_short.py::test_github_actions_keep_the_usual_heading_and_put_reading_last -->
@@ -435,7 +444,9 @@ Tests: [test_short.py](../tests/overview_lists_findings_first/test_short.py), [t
 - The warning covers approvals outside auto mode, and says stay-safe can't see GitHub protections such as required reviews. <!-- test_sharing_path.py::test_overlapping_paths_lead_once_and_withhold_arguments_in_each_format -->
 - A normal scan combines the approvals in my user and project settings. <!-- test_sharing_path.py::test_api_prefix_supplies_both_steps_once_and_keeps_arguments_private -->
 - I see where each approval in the path is set, and that after I remove one, my other rules can still allow matching commands. <!-- test_sharing_path.py::test_mixed_web_rules_pair_each_safe_label_with_its_slot_and_share_removal_advice -->
-- With `Bash(curl*)`, `Bash(python3*)` and `Bash(git push *)` allowed, the proposed push prompt clears the warning. I then see that pushing is one approval away. <!-- test_sharing_path.py::test_wildcard_reader_keeps_the_push_prompt_scoped -->
+- I see when a hook may approve an asked push. <!-- test_sharing_path.py::test_push_ask_qualifies_only_a_hook_that_can_approve_bash -->
+- I see what my snapshot asks or denies for `git push` as written even when another route still puts others at risk. <!-- test_sharing_path.py::test_push_limits_follow_the_snapshot_and_leave_other_routes_open -->
+- After I add the proposed push prompt to my curl, Python and push approvals, the account warning gives way to a push prompt and publishing stays one approval away. <!-- test_sharing_path.py::test_wildcard_reader_keeps_the_push_prompt_scoped -->
 - With a `gh api` approval, I still see a possible GitHub write after adding the push prompt, until I move that approval to ask. <!-- test_sharing_path.py::test_mixed_web_rules_pair_each_safe_label_with_its_slot_and_share_removal_advice -->
 - When managed policy supplies the path, I'm sent to my administrator. <!-- test_sharing_path.py::test_managed_api_wildcard_and_script_respect_policy -->
 
@@ -667,6 +678,7 @@ Tests: [test_defaults.py](../tests/see_every_connection_and_setting/test_default
 ### Who answers Codex approval requests
 Tests: [test_approvals_reviewer.py](../tests/see_every_connection_and_setting/test_approvals_reviewer.py)
 
+- When I inspect several files, I see each file's sandbox answer separately from what I need to check in this session. <!-- test_approvals_reviewer.py::test_sandbox_answers_stay_with_their_files_and_leave_session_overrides_open -->
 - With `on-request`, I see whether Codex asks me or an AI reviewer answers requests. <!-- test_approvals_reviewer.py::test_an_ai_reviewer_answers_requests_instead_of_me, test_approvals_reviewer.py::test_a_recognized_reviewer_is_not_listed_as_an_unread_setting, test_approvals_reviewer.py::test_the_user_reviewer_says_codex_asks_me -->
 - With `on-request` and no reviewer set, I see that the CLI defaults to AI review in eligible workspace-write sessions from Codex 0.180.0. <!-- test_approvals_reviewer.py::test_without_the_setting_the_report_explains_the_cli_default -->
 - With approval set to `never`, I see that Codex sends no approval requests, even with a reviewer set. <!-- test_approvals_reviewer.py::test_with_approval_never_the_report_does_not_say_the_reviewer_answers -->
@@ -2064,7 +2076,14 @@ Tests: [test_parent_root.py](../tests/see_what_the_sandbox_stops/test_parent_roo
 - An ambiguous, inactive or unrelated root gives no parent note. <!-- test_parent_root.py::test_ambiguous_inactive_and_nonancestor_roots_keep_the_generic_limit -->
 
 ### Codex AI review for commands outside the sandbox
-Tests: [test_codex_approval_reviewer.py](../tests/see_what_the_sandbox_stops/test_codex_approval_reviewer.py)
+Tests: [test_codex_approval_reviewer.py](../tests/see_what_the_sandbox_stops/test_codex_approval_reviewer.py), [test_sandbox_decisions.py](../tests/see_what_the_sandbox_stops/test_sandbox_decisions.py)
+
+- I see who answers a request to leave the sandbox on the short screen. <!-- test_sandbox_decisions.py::test_short_screen_names_the_reviewer_for_leaving_the_sandbox -->
+- I can distinguish an explicit AI reviewer from a conditional default in the exported finding. <!-- test_sandbox_decisions.py::test_exported_ai_review_finding_distinguishes_configured_and_conditional_review -->
+- With requests off, I can tell which operations need an exception that Codex cannot request. <!-- test_sandbox_decisions.py::test_never_separates_ordinary_reads_from_writes_requiring_an_exception -->
+- When I change the reviewer, I still see separate saved approvals and workspace writes. <!-- test_sandbox_decisions.py::test_ai_reviewer_edit_leaves_saved_approval_and_workspace_writes_independent -->
+- When managed policy excludes my choice, I see that the session decision needs checking. <!-- test_sandbox_decisions.py::test_a_managed_policy_excluding_never_leaves_the_session_decision_open, test_sandbox_decisions.py::test_managed_lists_excluding_the_policy_or_sandbox_withhold_the_file_answer -->
+- With a legacy profile selected, I see that I need to check who decides requests in that file. <!-- test_sandbox_decisions.py::test_a_legacy_selector_withholds_the_answer_only_in_its_own_file -->
 
 - With `approval_policy = "on-request"` and an AI reviewer set, I see that repository text can steer it into approving a command outside the sandbox. <!-- test_codex_approval_reviewer.py::test_ai_review_warns_and_gives_the_human_reviewer_edit_in_every_format, test_codex_approval_reviewer.py::test_only_the_omitted_reviewer_observes_known_sandbox_exclusions -->
 - I'm told to set `approvals_reviewer = "user"` for repositories I don't control. <!-- test_codex_approval_reviewer.py::test_ai_review_warns_and_gives_the_human_reviewer_edit_in_every_format -->

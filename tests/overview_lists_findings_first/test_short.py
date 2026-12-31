@@ -26,6 +26,31 @@ def worm_line(prefix):
 
 
 class ShortReport(ConfigCase):
+    # Why: #1905
+    def test_codex_reviewer_stays_visible_beside_three_actions_and_overflow(self):
+        rules = ["Bash(python3 *)", "Bash(git push *)", "Bash(rm *)", "Read(~/.ssh/**)"]
+        agent_home(self.root, claude=json.dumps({"permissions": {"defaultMode": "default", "allow": rules}}),
+                   codex="")
+        for reviewer, expected, status in (("user", "You decide.", 0), ("auto_review", "Another AI decides.", 0),
+                                           ("invalid", "We couldn't determine who decides.", 2)):
+            with self.subTest(reviewer=reviewer):
+                (self.home / ".codex/config.toml").write_text(
+                    'approval_policy="on-request"\nsandbox_mode="workspace-write"\n'
+                    f'approvals_reviewer="{reviewer}"', encoding="utf-8")
+                result = self.scan()
+                text = result.stdout
+                self.assertEqual(result.returncode, status, text + result.stderr)
+                self.assertEqual(re.findall(r"^(\d+)\. ", text, re.M), ["1", "2", "3"], text)
+                self.assertIn("1 more like these", text)
+                self.assertIn(expected, text)
+                self.assertNotIn("didn't find anything risky", text)
+                self.assertIn("Codex CLI", text)
+                self.assertIn("/status", text)
+                self.assertEqual("Not checked:" in text, status == 2)
+                lines = (text + result.stderr).splitlines()
+                self.assertLessEqual(len(lines), 24)
+                self.assertLessEqual(max(map(len, lines)), 80)
+
     def setUp(self):
         super().setUp()
         self.home = agent_home(self.root)
@@ -83,6 +108,200 @@ class ShortReport(ConfigCase):
         if disabled is not None:
             account["projects"] = {str(self.project.resolve()): {"disabledMcpServers": disabled}}
         (self.home / ".claude.json").write_text(json.dumps(account))
+
+    # Why: #1896
+    def test_connector_issue_policy_matches_full_and_stays_outside_ranked_actions(self):
+        app = "connector_0123456789abcdef0123456789abcdef"
+        agent_home(self.root, codex="")
+        for combined in (False, True):
+            if combined:
+                self.github_server()
+                tools = ["get_file_contents", "add_issue_comment", "merge_pull_request"]
+                permissions = {"defaultMode": "default", "allow": ["mcp__forge__" + tool for tool in tools]}
+                agent_home(self.root, claude=json.dumps({"permissions": permissions}))
+                self.project_startup("node .github/setup.js", env={"ANTHROPIC_BASE_URL": "https://violet.invalid"})
+            for mode in ("approve", "prompt"):
+                with self.subTest(combined=combined, mode=mode):
+                    (self.home / ".codex/config.toml").write_text(
+                        f'[apps.{app}]\nenabled = true\n[apps.{app}.tools."github.create_issue"]\n'
+                        f'approval_mode = "{mode}"\n')
+                    full = self.scan("--full")
+                    self.assertEqual(full.returncode, 2)
+                    self.assertIn(f'- Tool `github.create_issue` of app `{app}`: on, tool approval `{mode}`',
+                                  full.stdout.splitlines())
+                    result = self.scan()
+                    text = result.stdout
+                    self.assertEqual(result.returncode, 2, result.stderr)
+                    self.assertIn("Not checked: 2.", text)
+                    self.assertIn("Also found: 2 more.", text)
+                    self.assertNotIn(app, text)
+                    self.assertNotIn("Open a GitHub issue", text)
+                    if combined:
+                        self.assertIn("Your agent can do 5 risky things", text)
+                        self.assertIn("1. Claude: " + WORM, text)
+                        self.assertIn("2. Claude: Merge a GitHub pull request", text)
+                        self.assertIn("3. Claude: Post a GitHub issue comment", text)
+                        self.assertEqual(len(re.findall(r"^\d+\. ", text, re.M)), 3)
+                    else:
+                        self.assertIn("Your agent can do 1 risky thing", text)
+                        self.assertIn("1. Run an approved action without a prompt", text)
+                    self.assertLessEqual(len(text.splitlines()), 24)
+                    self.assertLessEqual(max(map(len, text.splitlines())), 80)
+                    prefix = "Codex: " if combined else ""
+                    self.assertIn(f"{prefix}github.create_issue  {mode}, service identity not checked", text.splitlines())
+                    self.assertEqual(text.count("github.create_issue"), 1)
+
+    # Why: #1896
+    def test_connector_issue_limits_and_exact_name_in_selected_file(self):
+        app = "connector_0123456789abcdef0123456789abcdef"
+        path = self.root / "config.toml"
+        tool = f'apps.{app}.tools."github.create_issue"'
+        for setting, state in (
+            ("features.apps=false", "disabled (prompt configured)"),
+            (f"{tool}.enabled=false", "disabled (prompt configured)"),
+            (f'apps.{app}.enabled="private-value"', "policy uncertain (prompt configured)"),
+            (f'{tool}.approvals_reviewer="auto_review"', "prompt (AI review possible)"),
+        ):
+            with self.subTest(setting=setting):
+                path.write_text(f'{setting}\n{tool}.approval_mode="prompt"')
+                text = self.scan("--config", str(path)).stdout
+                self.assertNotIn("private-value", text)
+                self.assertNotIn(app, text)
+                self.assertIn(f"github.create_issue {state}, service identity not checked", " ".join(text.split()))
+        for key in (tool.replace('issue"', 'issues"'), tool.replace('"', ''), tool.replace(app, app[:-1]),
+                    tool.replace(app, app + "a"), tool.replace(app, "connector_" + "z" * 32),
+                    tool.replace(app, "private-app"), tool.replace("github.create_issue", "private-tool")):
+            with self.subTest(key=key):
+                path.write_text(f'{key}.approval_mode="approve"')
+                text = self.scan("--config", str(path)).stdout
+                self.assertIn("See it all", text)
+                self.assertNotRegex(text, "github|GitHub|private-|connector_")
+
+    # Why: #1857
+    def test_web_fetch_keeps_its_action_beside_a_runner(self):
+        agent_home(self.root, claude="")
+        for fetch in ("WebFetch", "WebFetch(domain:*)"):
+            for limit in (None, "ask", "deny"):
+                with self.subTest(fetch=fetch, limit=limit):
+                    permissions = {"defaultMode": "default", "allow": [fetch, "Bash(node *)"]}
+                    if limit:
+                        permissions[limit] = [fetch]
+                    self.config(json.dumps({"permissions": permissions}), self.home / ".claude/settings.json")
+                    result = self.scan("--agent", "claude")
+                    self.assertEqual(result.returncode, 2 if limit == "ask" else 0, result.stderr)
+                    self.assertIn("1. Run any code", result.stdout)
+                    self.assertIn(f"can do {1 if limit else 2} risky thing", result.stdout)
+                    self.assertEqual(result.stdout.count("Fetch web pages"), int(not limit))
+                    if not limit:
+                        self.assertRegex(result.stdout, r"2\. Fetch web pages +you approved web requests")
+
+    # Why: #1857
+    def test_broad_git_and_implicit_auto_count_publishing_once(self):
+        agent_home(self.root, claude='{"permissions":{"allow":["Bash(git *)"]}}')
+        result = self.scan("--agent", "claude")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("can do 7 risky things", result.stdout)
+        self.assertRegex(result.stdout, r"1\. Publish code +you approved every git command")
+        self.assertNotIn("Share code", result.stdout)
+        self.assertIn("2. Delete files", result.stdout)
+        self.assertIn("3. Install plugins", result.stdout)
+        self.assertIn("4 more like these.", result.stdout)
+        self.assertEqual(result.stdout.count("Bash(git push *)"), 1)
+        self.assertIn("Bash(gh pr merge *)", result.stdout)
+        self.check_warning_screen(result.stdout)
+
+        subprocess.run(["git", "init", "-q", "--template="], cwd=self.project, check=True, timeout=hang_guard())
+        self.config('{"permissions":{}}', self.home / ".claude/settings.json")
+        project = self.project / ".claude/settings.json"
+        project.parent.mkdir()
+        for extra in ({"cleanupPeriodDays": "x"}, {}):
+            with self.subTest(extra=extra):
+                self.config(json.dumps({**extra, "permissions": {"allow": ["Bash(git *)"]}}), project)
+                result = self.scan("--agent", "claude")
+                self.assertEqual(result.returncode, 2 if extra else 0, result.stderr)
+                if extra:
+                    self.assertRegex(result.stdout, r"1\. Share code +Claude Code starts in auto mode by default")
+                    self.assertNotIn("you approved every git command", result.stdout)
+                else:
+                    self.assertRegex(result.stdout, r"1\. Publish code +you approved every git command")
+                    self.assertNotIn("Share code", result.stdout)
+
+    # Why: #1857
+    def test_merge_stays_distinct_from_installs_and_runners_until_ask_or_deny(self):
+        self.github_server("github")
+        agent_home(self.root, claude="", codex='approval_policy="on-request"\nsandbox_mode="workspace-write"')
+        project = self.project / ".claude/settings.json"
+        project.parent.mkdir()
+        merge_rule = "mcp__github__merge_pull_request"
+        merge_title = "Merge a GitHub pull request"
+        warning = "A hijacked agent could reach other people through your account."
+        for runner, title in ((None, ""), ("Bash(npm install *)", "Install packages"), ("Bash(node *)", "Run any code")):
+            for field, state in ((None, ""), ("ask", "asks first"), ("deny", "blocked by deny")):
+                with self.subTest(runner=runner, field=field):
+                    permissions = {"defaultMode": "default", "allow": [runner] if runner else []}
+                    project_rules = {"allow": [merge_rule]}
+                    if field:
+                        project_rules[field] = [merge_rule]
+                    self.config(json.dumps({"permissions": permissions}), self.home / ".claude/settings.json")
+                    self.config(json.dumps({"permissions": project_rules}), project)
+                    for args, prefix in ((("--agent", "claude"), ""), ((), "Claude: ")):
+                        result = self.scan(*args)
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        text = result.stdout
+                        if runner or not field:
+                            self.check_warning_screen(text)
+                        rows = re.findall(r"^\d+\. (.+?)  +", text, re.M)
+                        expected = [prefix + title] if runner else []
+                        if not field:
+                            expected.insert(int(title == "Run any code"), prefix + merge_title)
+                            self.assertRegex(text, merge_title + " +approved through MCP")
+                        else:
+                            self.assertIn(prefix + merge_title + "  " + state, text)
+                        self.assertEqual(rows, expected)
+                        self.assertEqual(text.count(merge_title), 1)
+                        if expected:
+                            self.assertIn(f"can do {len(expected)} risky thing", text)
+                        else:
+                            self.assertNotIn("Your agent can do", text)
+                        self.assertEqual(text.count(warning), int(bool(runner and (not field or title == "Run any code"))))
+
+    # Why: #1857
+    def test_web_fetch_install_and_merge_share_one_consequence(self):
+        self.github_server("github")
+        rules = ["WebFetch", "Bash(npm install *)", "mcp__github__merge_pull_request"]
+        agent_home(self.root, claude=json.dumps({"permissions": {"defaultMode": "default", "allow": rules}}))
+        result = self.scan()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("can do 3 risky things", result.stdout)
+        for row in ("1. Merge a GitHub pull request", "2. Install packages", "3. Fetch web pages"):
+            self.assertIn(row, result.stdout)
+        self.assertEqual(result.stdout.count("could reach other people through your account"), 1)
+        self.assertNotIn("Also found", result.stdout)
+
+    # Why: #1857
+    def test_first_user_file_has_contents_rescan_and_undo_without_writing(self):
+        for folder, target in ((".claude", "~/.claude/settings.json"), ("custom", "$CLAUDE_CONFIG_DIR/settings.json")):
+            with self.subTest(folder=folder):
+                directory = self.home / folder
+                directory.mkdir()
+                env = {"HOME": str(self.home), "USERPROFILE": str(self.home), "PATH": os.defpath,
+                       "STAY_SAFE_TEST_NO_NETWORK": "1", "PYTHONPATH": fixture_pythonpath()}
+                if folder == "custom":
+                    env["CLAUDE_CONFIG_DIR"] = str(directory)
+                result = subprocess.run([sys.executable, "-B", "-m", "stay_safe", "--agent", "claude"],
+                                        cwd=self.project, env=env, capture_output=True, text=True, timeout=hang_guard())
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertEqual(list(directory.iterdir()), [])
+                self.check_warning_screen(result.stdout)
+                self.assertIn("Not checked: 2.", result.stdout)
+                self.assertIn(f"Create {target}", result.stdout)
+                self.assertNotIn("backup", result.stdout)
+                self.assertIn("Rescan: python3 -m stay_safe --agent claude", result.stdout)
+                self.assertIn("Undo: remove the file you just created", result.stdout)
+                block = result.stdout[result.stdout.index("{"):result.stdout.rindex("}") + 1]
+                self.assertEqual(json.loads(block), {"permissions": {"ask": [
+                    "Bash(git push *)", "Bash(gh pr create *)", "Bash(gh pr merge *)", "Bash(gh release create *)",
+                    "Bash(rm *)", "Bash(claude plugin*)"]}})
 
     # Why: #1884
     def test_github_prompt_identifies_possible_ai_review(self):
@@ -223,6 +442,7 @@ class ShortReport(ConfigCase):
                 prefix = r"\d+\. " if state == "approved" else ""
                 self.assertRegex(result.stdout, "(?m)^" + prefix + "Open a GitHub issue +" + state)
                 self.assertEqual(result.stdout.count("Open a GitHub issue"), 1)
+                self.assertNotIn("github.create_issue", result.stdout)
                 if not switch:
                     self.assertIn("2 risky things" if mode == "approve" else "1 risky thing", result.stdout)
                     self.assertIn("Also found: 2 more.", result.stdout)
@@ -661,7 +881,7 @@ class ShortReport(ConfigCase):
         folder = self.home / ".claude"
         folder.mkdir()
         for mode, rules, rows, status, extra in (
-            ("auto", ["Bash(npm install *)", "Bash(rm *)", "Bash(python3 *)", "WebFetch"], 24, 2, 3),
+            ("auto", ["Bash(npm install *)", "Bash(rm *)", "Bash(python3 *)", "WebFetch"], 24, 2, 2),
             ("default", ["Bash(*)", "Bash(git push *)"], 19, 0, 1),
         ):
             with self.subTest(mode=mode):
@@ -855,7 +1075,38 @@ class ShortReport(ConfigCase):
             for phrase in ("short report", "separate local terminal", "Do not run", "one HTTPS GET"):
                 self.assertIn(phrase, skill)
 
-    # Why: #1885
+    # Why: #1897
+    def test_push_prompt_and_deny_keep_one_consequence_and_package_action(self):
+        push = "Bash(git push *)"
+        for kind, state in (("ask", "As written, git push asks first."), ("deny", "A deny rule blocks git push as written.")):
+            permissions = {"defaultMode": "default", "allow": ["Bash(npm install *)", push], kind: [push]}
+            path = self.config(json.dumps({"permissions": permissions}), "private-name.json")
+            run = self.scan("--agent", "claude", "--config", str(path))
+            self.assertEqual(run.returncode, 0)
+            self.assertIn("1 risky thing", run.stdout)
+            self.assertIn("1. Install packages", run.stdout)
+            self.assertEqual(run.stdout.count("A hijacked agent could hurt you."), 1)
+            self.assertIn(state, run.stdout)
+            self.assertIn("Publishing is one approval away.", run.stdout)
+            self.assertNotIn("pushing or publishing", run.stdout)
+            self.assertNotIn("private-name", run.stdout)
+            self.assertLessEqual(len(run.stdout.splitlines()), 24)
+            self.assertLessEqual(max(map(len, run.stdout.splitlines())), 80)
+
+    # Why: #1897
+    def test_distinct_push_limits_stay_with_the_selected_files(self):
+        paths = [self.config(json.dumps({"permissions": {"defaultMode": "default", "allow": ["Bash(npm install *)"],
+                                                        kind: ["Bash(git push *)"]}}), f"private-{kind}.json")
+                 for kind in ("ask", "deny")]
+        lines, _ = short_lines([(claude_report.inspect(paths), {})])
+        text = "\n".join(lines)
+        self.assertEqual(text.count("A hijacked agent could hurt you."), 1)
+        self.assertIn("settings-1: As written, git push asks first.", text)
+        self.assertIn("settings-2: A deny rule blocks git push as written.", text)
+        self.assertEqual(text.count("Publishing is one approval away."), 1)
+        self.assertNotIn("private-", text)
+
+    # Why: #1885, #1897
     def test_short_sharing_matches_full_for_approvals_prompts_and_separate_files(self):
         install, push, runner = "Bash(npm install *)", "Bash(git push *)", "Bash(python3 *)"
         hurt = "A hijacked agent could hurt you."
@@ -886,7 +1137,9 @@ class ShortReport(ConfigCase):
                 for title in (hurt, reach, unsure):
                     self.assertEqual(text.count(title), int(expected == title), text)
                 if expected == hurt:
-                    self.assertIn("One approval away: pushing or publishing.", text)
+                    expected_state = ("As written, git push asks first. Publishing is one approval away."
+                                      if ask else "One approval away: pushing or publishing.")
+                    self.assertIn(expected_state, text)
 
     # Why: #1885
     def test_unread_project_keeps_sharing_gap_with_and_without_known_reach(self):
@@ -998,8 +1251,8 @@ class ShortReport(ConfigCase):
         (self.project / ".claude/settings.json").write_bytes((sample / "project.json").read_bytes())
         (self.project / ".mcp.json").write_bytes((sample / "mcp.json").read_bytes())
         output = self.scan().stdout
-        self.assertIn("Your agent can do 4 risky things without asking you:", output)
-        self.assertIn("1 more like these", output)
+        self.assertIn("Your agent can do 5 risky things without asking you:", output)
+        self.assertIn("2 more like these", output)
         self.assertEqual(len(re.findall(r"^\d+\. (Claude|Codex):", output, re.M)), 3)
         self.assertNotIn("Bash(rm *)", output)
 
@@ -1752,6 +2005,21 @@ class ShortReport(ConfigCase):
 
 
 class LoginHandoff(FixCase):
+    # Why: #1857
+    @skipUnless(sys.platform in ("linux", "darwin"), "atomic exchange")
+    def test_terminal_shows_first_file_contents_beside_fix(self):
+        self.settings.unlink()
+        status, text = self.command(args=["--agent", "claude"])
+        self.assertEqual(status, 2)
+        self.assertFalse(self.settings.exists())
+        self.assertIn("Fix these:    python3 -m stay_safe fix", text)
+        self.assertIn("Create ~/.claude/settings.json", text)
+        self.assertIn("Bash(git push *)", text)
+        self.assertIn("Rescan: python3 -m stay_safe --agent claude", text)
+        self.assertIn("Undo: remove the file you just created", text)
+        self.assertLessEqual(len(text.splitlines()), 24)
+        self.assertLessEqual(max(map(len, text.splitlines())), 80)
+
     # Why: #1862
     @skipUnless(sys.platform in ("linux", "darwin"), "atomic exchange")
     def test_logins_follows_fix_and_full_with_the_same_launcher(self):
