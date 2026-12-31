@@ -260,6 +260,7 @@ runpy.run_module("stay_safe", run_name="__main__")
                 claude.MANAGED_SETTINGS_DIRS, {sys.platform: self.root}), patch.object(
                 claude, "read_managed_documents", return_value=[document]):
             report = inspect([user], discovered=True, scopes=["user"], discovered_files={"settings-1": "user"})
+        self.assertIn("managed-policy-1:permissions.allow.1", [r["entry"] for r in report["risks"]])
         grant, = [r for r in report["risks"] if r["entry"] == "managed-policy-1:permissions.allow.1"]
         for text in (grant["advice"], render(report, "markdown")):
             self.assertIn("Ask your administrator to add `Bash(psql *)` to `permissions.ask`", text)
