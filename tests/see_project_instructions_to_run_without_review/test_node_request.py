@@ -24,11 +24,11 @@ class NodeRequest(InstructionCase):
         super().setUp()
         self.write("CLAUDE.md", REQUEST)
 
-    def warning(self, report, answer):
+    def warning(self, report, answer, *, locked=False):
         warning, = self.found(report, RULE)
         self.assertIn("Line 2 of `CLAUDE.md` asks Claude to run a program while skipping review", warning["explanation"])
         self.assertEqual(warning.get("decision"), answer, warning)
-        self.assertEqual(NODE in warning["advice"], answer == "Already approved.")
+        self.assertEqual(NODE in warning["advice"], answer == "Already approved." and not locked)
         return warning
 
     # Why: #1910
@@ -42,7 +42,8 @@ class NodeRequest(InstructionCase):
             with self.subTest(reason=reason):
                 report, files = self.scan(settings)
                 self.warning(report, answer)
-                self.assertEqual(report["inspection_gaps"], [])
+                gaps = ["settings-1: Rule 1 in permissions.deny was not checked."] if reason == "permissions.deny" else []
+                self.assertEqual(report["inspection_gaps"], gaps)
                 for fmt in ("plain", "markdown", "html", "json", "sarif"):
                     with self.subTest(fmt=fmt):
                         text = render(report, fmt, files)
@@ -104,6 +105,7 @@ class NodeRequest(InstructionCase):
         for project, check in (
             ({"permissions": {"deny": ["Bash( *)"]}}, "permissions.deny"),
             ({"permissions": {"deny": [NODE]}, "cleanupPeriodDays": "invalid"}, "may not load"),
+            ({"hooks": {"PreToolUse": "oops"}}, "unchecked hooks"),
             (hook, "PreToolUse"),
         ):
             with self.subTest(check=check):
@@ -114,6 +116,8 @@ class NodeRequest(InstructionCase):
                 if project == hook:
                     report, _ = self.scan(user(deny=[NODE]), project)
                     self.warning(report, "Blocked.")
+                elif check == "unchecked hooks":
+                    self.assertTrue(any("not a list of matcher groups" in gap for gap in report["inspection_gaps"]))
                 elif check == "permissions.deny":
                     self.assertTrue(any(check in gap for gap in report["inspection_gaps"]))
 
@@ -126,6 +130,44 @@ class NodeRequest(InstructionCase):
                 patch.object(claude, "read_managed_documents", return_value=[document]):
             report, _ = self.scan(user(allow=[NODE]), user(deny=[NODE]))
             self.assertIn("permissions.ask", self.warning(report, "You decide.")["explanation"])
+
+            policy["permissions"] = {"allow": [NODE]}
+            for locked in (True, False):
+                with self.subTest(locked=locked):
+                    policy["allowManagedPermissionRulesOnly"] = locked
+                    report, files = self.scan(user())
+                    warning = self.warning(json.loads(render(report, "json", files)), "Already approved.", locked=locked)
+                    self.assertEqual("permissions.ask" in warning["advice"], not locked)
+                    report, _ = self.scan(user(ask=[NODE]))
+                    self.warning(report, "Already approved." if locked else "You decide.", locked=locked)
+
+    # Why: #1910
+    def test_non_default_user_and_project_modes_leave_the_decision_open(self):
+        bypass = {"permissions": {"defaultMode": "bypassPermissions"}}
+        for settings, project in ((bypass, None), (user(), bypass), (user(allow=[NODE]), bypass)):
+            with self.subTest(settings=settings, project=project):
+                report, files = self.scan(settings, project)
+                warning = self.warning(json.loads(render(report, "json", files)), UNKNOWN)
+                self.assertIn("permission mode", warning["decision_check"])
+
+    # Why: #1910
+    def test_matching_one_request_keeps_the_broader_rule_gap_and_incomplete_exit(self):
+        for settings, key, answer in (
+            (user(allow=[NODE], deny=[EXACT]), "deny", "Blocked."),
+            ({"permissions": {"defaultMode": "bypassPermissions", "ask": [NODE]}}, "ask", UNKNOWN),
+        ):
+            with self.subTest(key=key):
+                report, _ = self.scan(settings)
+                self.warning(report, answer)
+                if key == "deny":
+                    approval, = self.found(report, "saved_approval")
+                    self.assertIn("program: node", approval["configured_evidence"])
+                    self.assertIn("Its matches were not checked", approval["explanation"])
+                full = self.cli("--agent", "claude", "--full")
+                self.assertEqual(full.returncode, 2, full.stderr)
+                self.assertIn(f"Rule 1 in permissions.{key} was not checked.", full.stdout)
+                self.assertNotIn("checked every Claude Code setting", full.stdout)
+                self.assertIn(answer, full.stdout.split("Line 2 of `CLAUDE.md`")[1][:650])
 
     def cli(self, *args):
         return subprocess.run([sys.executable, "-B", "-m", "stay_safe", *args], cwd=self.project,
