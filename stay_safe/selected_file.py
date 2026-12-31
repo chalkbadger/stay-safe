@@ -13,6 +13,9 @@ LINK = "A link is on the selected file's path. Select the file it points to.\n"
 MISSING = "The selected file must be an existing regular file in the project.\n"
 UNREADABLE = "The selected file's folders couldn't be checked.\n"
 NEEDS_ROOT = f"{OPTION} needs Claude Code discovery or --workspace DIR for Codex.\n"
+INPUT = "The selected file is also a scan input. Select another file.\n"
+ROOTS = f"With Claude Code, {OPTION} needs --workspace to name the folder you run in.\n"
+SKIPPED = "The selected file is also a scan input, so stay-safe skipped it."
 WILDCARDS = set("*?[]{}")
 
 
@@ -47,6 +50,45 @@ def locate(root, pieces):
         if not (stat.S_ISREG(info.st_mode) if last else stat.S_ISDIR(info.st_mode)):
             return MISSING
     return None
+
+
+class SelectedInput(PermissionError):
+    pass
+
+
+class Guard:
+    def __init__(self):
+        self.target = self.folder = self.name = None
+        self.hits = 0
+
+    def set(self, target, folder, name):
+        self.target, self.folder, self.name, self.hits = target, folder, name, 0
+
+    def check(self, path, dir_fd=None):
+        if self.target is None:
+            return
+        if dir_fd is not None and not isinstance(dir_fd, int):
+            path, dir_fd = Path(dir_fd) / path, None
+        try:
+            if dir_fd is None:
+                info = Path(path).lstat()
+                same = (info.st_dev, info.st_ino) == self.target
+            else:
+                info = os.fstat(dir_fd)
+                same = (info.st_dev, info.st_ino) == self.folder and os.fsdecode(path).casefold() == self.name.casefold()
+        except OSError:
+            return
+        if same:
+            self.hits += 1
+            raise SelectedInput(SKIPPED)
+
+
+GUARD = Guard()
+
+
+def identity(path):
+    info = Path(path).stat()
+    return info.st_dev, info.st_ino
 
 
 def absolute(path):

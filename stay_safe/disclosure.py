@@ -2,7 +2,7 @@ import re
 
 from . import approval_decision, claude, codex_permissions
 from .rules import SELECTED_FILE
-from .selected_file import NAME, WILDCARDS, covers
+from .selected_file import NAME, SKIPPED, WILDCARDS, covers
 
 ALLOWED, BLOCKED, UNDECIDED = "allowed", "blocked", "not decided"
 READ_GAP = "Reading the selected file wasn't decided."
@@ -282,3 +282,17 @@ def discloses(item):
 
 
 __all__ = ["NAME"]
+
+
+def skip(report):
+    report["risks"] = [risk for risk in report["risks"] if risk["rule"] != SELECTED_FILE.id]
+    gaps = report["inspection_gaps"]
+    for index, item in enumerate(report["selected_file"]):
+        source = item.get("source")
+        prefix = f"{source}: " if source else ""
+        if prefix + READ_GAP in gaps:
+            gaps.remove(prefix + READ_GAP)
+        report["selected_file"][index] = result(item["agent"], UNDECIDED, item["send"], item["decision"], source)
+    if SKIPPED not in gaps:
+        gaps.append(SKIPPED)
+    report["file_inspection"] = "incomplete"
