@@ -5,7 +5,7 @@ import re
 import subprocess
 import sys
 
-from stay_safe import claude_report
+from stay_safe import claude_decisions, claude_report
 from stay_safe.report import inspect, render
 from stay_safe.short_report import short_lines
 from tests.support import ConfigCase, agent_home, fixture_pythonpath, hang_guard
@@ -179,6 +179,18 @@ class WhoDecides(ConfigCase):
                 report = self.claude(settings(allow, ask=["Bash(rm *)"], hooks=hooks))
                 self.assertEqual(allow_decision(report), {UNKNOWN}, CLAUDE_SOURCES)
                 self.assertNotIn(YOU, json.dumps(json.loads(render(report, "json"))["risks"]))
+
+    # Why: #1905
+    def test_hooks_matched_to_agent_or_mcp_tools_leave_those_actions_open(self):
+        report = self.claude(settings(["Bash(rm -rf *)"], hooks=hook("PreToolUse", "Agent")))
+        self.assertEqual(claude_decisions.settle(APPROVED, ["Agent"], report["_deciding"]["settings-1"]),
+                         (UNKNOWN, ("PreToolUse: matcher group 1, hook 1 in `<settings-1>`", "PreToolUse group 1, hook 1")))
+        self.assertEqual(claude_decisions.settle(APPROVED, ["Bash"], report["_deciding"]["settings-1"]), (APPROVED, None))
+        for matcher, answer in (("mcp__fictional__lookup", UNKNOWN), ("mcp__fictional", UNKNOWN), ("mcp__.*", UNKNOWN),
+                                ("Bash", APPROVED)):
+            with self.subTest(matcher=matcher):
+                report = self.claude(settings(["mcp__fictional__lookup"], hooks=hook("PreToolUse", matcher)))
+                self.assertEqual(allow_decision(report), {answer}, CLAUDE_SOURCES)
 
     # Why: #1905
     def test_closing_one_route_at_a_time_leaves_the_other_answer_visible(self):
