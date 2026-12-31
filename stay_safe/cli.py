@@ -6,7 +6,7 @@ import stat
 import sys
 
 from .provenance import Inventory
-from . import chalkbadger_data, claude_report, claude_skills, claude_startup, launcher_guard, mcp_advisories, scheduled_launches, selected_file
+from . import chalkbadger_data, claude_report, claude_skills, claude_startup, disclosure, launcher_guard, mcp_advisories, scheduled_launches, selected_file
 from .codex import (REQUIREMENTS_FILE, codex_home_override, public_name, series, read_legacy_requirements,
                     read_system_requirements, user_home)
 from .codex_instructions import project_configs, project_folders
@@ -828,6 +828,8 @@ def main(argv=None):
             runs = [codex_run(args, advisories=advisories, selected=selected)]
     else:
         runs = discover_runs(args, agents, check_launcher=not startup_summary, advisories=advisories, selected=selected)
+    if selected is not None:
+        mark_skipped(runs)
     chalkbadger_data.check(runs, selected=args.data, download=args.fetch_data)
     if args.data is not None or args.fetch_data:
         label = "Selected chalkbadger data" if args.data is not None else "Downloaded chalkbadger data"
@@ -873,6 +875,7 @@ def main(argv=None):
 
 
 def selected_target(parser, args, argv, agents):
+    selected_file.GUARD.set(None, None, None)
     if args.records is None:
         return None
     if not selected_file.spelled_out(argv):
@@ -891,7 +894,31 @@ def selected_target(parser, args, argv, agents):
     for root in roots:
         if error := selected_file.locate(root, pieces):
             parser.exit(1, error)
+    try:
+        if len({selected_file.identity(root) for root in roots}) > 1:
+            parser.exit(1, selected_file.ROOTS)
+        target = roots[0].joinpath(*pieces)
+        info = target.lstat()
+        selected_file.GUARD.set((info.st_dev, info.st_ino), selected_file.identity(target.parent), pieces[-1])
+    except OSError:
+        parser.exit(1, selected_file.UNREADABLE)
+    for value in (*(args.config or ()), *(args.rules or ()), args.mcp_advisories, args.data):
+        try:
+            same = value is not None and selected_file.identity(value) == selected_file.GUARD.target
+        except OSError:
+            same = False
+        if same:
+            parser.exit(1, selected_file.INPUT)
     return pieces
+
+
+def mark_skipped(runs):
+    hits = selected_file.GUARD.hits
+    codex = sum(report.get("_selected_hits", 0) for report, _ in runs)
+    for report, _ in runs:
+        own = report.get("_selected_hits", 0) if report["harness"] == "Codex" else hits - codex
+        if own and "selected_file" in report:
+            disclosure.skip(report)
 
 
 def closing_line(runs, format_name):
@@ -927,6 +954,13 @@ def closing_line(runs, format_name):
 
 
 def codex_run(args, *, advisories=None, managed_bypass_path=None, selected=None):
+    hits = selected_file.GUARD.hits
+    report, files = codex_scan(args, advisories=advisories, managed_bypass_path=managed_bypass_path, selected=selected)
+    report["_selected_hits"] = selected_file.GUARD.hits - hits
+    return report, files
+
+
+def codex_scan(args, *, advisories=None, managed_bypass_path=None, selected=None):
     paths = [Path(p) for p in args.config or []]
     rules = Path(args.rules[0]) if args.rules else None
     defaults = not args.config and not args.rules
