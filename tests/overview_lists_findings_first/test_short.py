@@ -1,3 +1,4 @@
+import io
 import json
 import os
 from pathlib import Path
@@ -118,6 +119,7 @@ class ShortReport(ConfigCase):
         before = settings.read_bytes()
         if os.name == "posix":
             backup, undo = [line for line in first.stdout.splitlines() if "cp -" in line]
+            backup = first.stdout.split("out of Git:\n")[1].split("\nEdit ")[0]
             def apply(command):
                 result = subprocess.run(["/bin/sh", "-ec", command], cwd=self.project, text=True, input="y\n",
                                         env={"HOME": str(self.home), "PATH": os.defpath}, capture_output=True, timeout=hang_guard())
@@ -264,9 +266,10 @@ class ShortReport(ConfigCase):
     # Why: #1507
     def test_local_prompt_and_both_plugin_skills_offer_full_only_on_request(self):
         prompt = (ROOT / "docs/local-scan-prompt.txt").read_text()
-        for phrase in ("Run this once", "unchanged", "short report", "--full", "do not run it", "Don’t open auth files"):
+        for phrase in ("Ask me before using --include-private", "Run this once", "unchanged", "short report", "--full", "do not run it", "Don’t open auth files"):
             self.assertIn(phrase, prompt)
         for name, agent in (("stay-safe", "claude"), ("stay-safe-codex", "codex")):
+            self.assertNotIn("--include-private", (ROOT / "plugins" / name / "hooks/startup.py").read_text())
             skill = (ROOT / "plugins" / name / "skills/check/SKILL.md").read_text()
             for command in ("stay-safe", "python3 -I -B -m stay_safe"):
                 base = f"{command} --agent {agent} --fetch-data"
@@ -636,6 +639,8 @@ class ShortReport(ConfigCase):
                                         "This project can send Claude's requests through another server,\n"
                                         "which could change its replies and the commands it runs.\n\n"), text)
         self.assertEqual(text.count("Someone else could control"), 1)
+        self.assertLess(text.index("Someone else could control"), text.index("Your saved approvals"))
+        self.assertLess(text.index("Run: python3 -m stay_safe --include-private"), text.index("Your agent can do"))
         self.assertIn("  .claude/settings.json: HTTPS_PROXY, NODE_EXTRA_CA_CERTS\n", text)
         self.assertIn("  Script 1 in package.json: ANTHROPIC_BASE_URL\n", text)
         self.assertIn("\n\nDon't recognize these? Remove them before you start Claude here.\n", text)
@@ -879,14 +884,19 @@ class LoginHandoff(FixCase):
 
     # Why: #1871
     def test_rerun_includes_private_and_retains_scan_options(self):
+        from stay_safe import cli
+        def scan(name, args):
+            with patch.object(sys, "argv", [name]), patch.object(sys, "stdout", new_callable=io.StringIO) as output:
+                return cli.main(args), output.getvalue()
+        self.assertEqual(scan("stay-safe", []), scan("stay-safe", ["--include-private"]))
         self.write(self.local, "Bash(git push *)")
         for name, launcher in (("stay-safe", "stay-safe"), ("__main__.py", "python3 -m stay_safe")):
-            code, text = self.command(name=name, args=["--agent", "claude", "--fail-on-findings"])
+            code, text = scan(name, ["--agent", "claude", "--fail-on-findings"])
             self.assertEqual(code, 3)
             self.assertTrue(text.startswith("Your saved approvals in this project weren't checked."), text)
             self.assertIn(f"Run: {launcher} --agent claude --fail-on-findings --include-private", text)
             self.assertNotIn("didn't find anything risky", text)
-        code, text = self.command(args=["--include-private"])
+        code, text = scan("__main__.py", ["--include-private"])
         self.assertEqual(code, 0)
         self.assertTrue(" ".join(text.split()).startswith(
             "Included your private approvals from this project. Their private details aren't shown."))

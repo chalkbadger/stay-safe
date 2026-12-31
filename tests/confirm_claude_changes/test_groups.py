@@ -45,7 +45,7 @@ class RiskGroups(FixCase):
         self.assertIn("Still open, change by hand: fetch any web page (you approved it)", text)
         self.assertNotIn("Also found", text)
         self.assertIn("Undo:   stay-safe fix --undo", text)
-        self.assertIn("2 other findings: stay-safe --full", text)
+        self.assertIn("2 other findings: stay-safe --include-private --full", text)
         self.assertEqual(self.scans, 2)
         self.assertEqual(code, 0)
         self.assertNotIn("Not checked:", text)

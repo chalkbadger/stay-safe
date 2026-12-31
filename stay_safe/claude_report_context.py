@@ -22,7 +22,10 @@ SKIPPED_LOCAL_HOOK_NOTE = "stay-safe skipped .claude/settings.local.json. It cou
 
 LOCAL_LOCATION_GAP = ("The location of .claude/settings.local.json could not be checked. "
                       "Repository metadata or the settings folder was inaccessible or invalid.")
-LOCAL_COPY_GAPS = {PROJECT_LOCAL_GAP, *ROOT_LOCAL_GAPS.values()}
+LOCAL_PLACES = {PROJECT_LOCAL_GAP: STARTING_FOLDER, **{gap: place for place, gap in ROOT_LOCAL_GAPS.items()}}
+LOCAL_COPY_GAPS = set(LOCAL_PLACES)
+PRIVATE_SKIPPED = "Your saved approvals in this project weren't checked."
+PRIVATE_INCLUDED = "Included your private approvals from this project. Their private details aren't shown."
 LOCAL_GAPS = {LOCAL_LOCATION_GAP, *LOCAL_COPY_GAPS}
 DATABASE_COMMAND_SCOPE = "direct `psql`, `mysql` or `sqlite3` commands"
 DATABASE_MCP_SCOPE = f"an explicitly named MCP `{claude.DATABASE_MCP_TOOL}` tool"

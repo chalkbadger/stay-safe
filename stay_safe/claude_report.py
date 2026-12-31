@@ -41,7 +41,7 @@ from .claude_report_connections import (
 from .claude_report_context import (
     CHOOSE_MODE, DEFAULT_USER_SETTINGS_LOCATION, from_mcp_file, HARNESS, LOCAL_COPY_GAPS, LOCAL_GAPS,
     LOCAL_LOCATION_GAP, MISSING_FILE_KNOWN, MODE_OMITTED, PROJECT_FOLDER_GAP, PROJECT_LOCAL_GAP, ROOT_LOCAL_GAPS,
-    LOCAL_HOOK_COMMAND, series, SKIPPED_LOCAL_HOOK_NOTE, STARTING_FOLDER,
+    LOCAL_HOOK_COMMAND, LOCAL_PLACES, PRIVATE_INCLUDED, PRIVATE_SKIPPED, series, SKIPPED_LOCAL_HOOK_NOTE, STARTING_FOLDER,
 )
 from .claude_report_finding_text import (
     blocked_allowance, blocked_elsewhere, COLON_EDIT, COMMAND_MESSAGES, competing_rule_note, DATABASE_INSTRUCTION,
@@ -235,12 +235,12 @@ def powershell_path(path):
     return "'" + re.sub("['‘’‚‛]", lambda match: match[0] * 2, path) + "'"
 
 
-def local_copy_opening(gaps, command):
-    places = [STARTING_FOLDER] if PROJECT_LOCAL_GAP in gaps else []
-    places.extend(place for place, gap in ROOT_LOCAL_GAPS.items() if gap in gaps)
+def local_copy_opening(gaps, command, launcher=None):
+    places = [place for gap, place in LOCAL_PLACES.items() if gap in gaps]
     folder = series(places, " and the ")
-    notice = (f"Stay-safe didn't check `.claude/settings.local.json` in the {folder}. "
-              "Claude Code can store your saved approvals there.")
+    notice = f"{PRIVATE_SKIPPED} File in the {folder}: `.claude/settings.local.json`."
+    if launcher and (launcher == "stay-safe" or launcher.startswith("uvx ")):
+        return f"{notice} Run:\n\n`{launcher} {command}`\n\n"
     path = sys.executable if INSTALLED else str(ROOT / "stay_safe")
     windows = sys.platform == "win32"
     if not path.isprintable() or "`" in path or windows and (not sys.executable.isprintable() or "`" in sys.executable):
@@ -253,8 +253,7 @@ def local_copy_opening(gaps, command):
         quoted = next(('"$HOME"/' + quote_path(path[len(folder) + 1:]) for folder in (home, str(resolved_memory_path(Path(home))))
                        if home and path.startswith(folder + "/")), quote_path(path))
         launcher = f"{quoted} -I -B -m stay_safe" if INSTALLED else f"python3 -I -B {quoted}"
-    action = "Run this in each folder" if len(places) > 1 else "Run this in that folder"
-    return f"{notice} {action}:\n\n`{launcher} {command}`\n\n"
+    return f"{notice} Run:\n\n`{launcher} {command}`\n\n"
 
 
 def gateway_route(facts):
@@ -276,7 +275,8 @@ def gateway_route(facts):
 def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=None, cloud=False,
             plugin_home=None, mcp_files=(), hosted=False, instructions=(), account_file=None,
             has_local=False, memory_project=None, unloaded_settings=(), skill_entries=(), skill_commands=(), project_entries=(),
-            check_launcher=False, advisories=None, launch_references=None, sources=None, private_starts=None, fixing=False):
+            check_launcher=False, advisories=None, launch_references=None, sources=None, private_starts=None, fixing=False, private=None, rerun=None):
+    private = private or {}
     inputs = sources or Inventory()
     entries, gaps, sources_read = [*project_entries, *skill_entries], list(gaps), []
     references = launch_references if launch_references is not None else ScriptReferences(inputs.reader(read_instruction, "Referenced script"))
@@ -304,7 +304,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         source = f"settings-{index}"
         file_scope = scopes[index - 1]
         outcome = inputs.add((discovered_files or {}).get(source) or source)
-        found, missing = read_file(path, source, discovered=discovered, fixing=fixing,
+        found, missing = read_file(path, source, discovered=discovered, fixing=fixing, private=source in private,
                                    scope=file_scope, competing_rules=competing_rules, cloud=cloud,
                                    marketplaces=marketplaces,
                                    mode_omissions=mode_omissions, mcp_denies=mcp_denies,
@@ -312,6 +312,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                                    cloud_push_notes=cloud_push_notes, memory_sources=memory_sources,
                                    project_folder=memory_project, http_inputs=http_inputs,
                                    permission_readers=permission_readers, outcome=outcome, blocked_commands=blocked_commands)
+        if source in private and outcome["status"] != "read":
+            gaps.append(private[source])
+            missing = []
         unread_settings_source |= outcome["status"] == "skipped"
         if outcome["status"] == "read":
             sources_read.append(source)
@@ -1211,24 +1214,22 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                         "switch during discovery. Memory files, managed memory settings and Claude Code's `--settings` "
                         "are outside that check.")
     local_copy_advice = None
-    if LOCAL_COPY_GAPS.intersection(gaps):
+    if private and any(source in sources_read for source in private):
+        report_scope.append(PRIVATE_INCLUDED)
+        local_copy_advice = {"opening": PRIVATE_INCLUDED + "\n\n", "link": "", "text": PRIVATE_INCLUDED}
+    if not private and LOCAL_COPY_GAPS.intersection(gaps):
         usage = source_link(revision, "docs/usage.md") or f"{REPOSITORY}/blob/main/docs/usage.md"
         url = f"{usage}#check-git-status-for-local-settings"
         label = "Check Git tracking and ignore status in Usage"
-        command = "--agent claude --config .claude/settings.local.json"
-        inline_command = f"`{command}`"
-        scan = "To inspect a copy, run stay-safe from its named folder with {}."
+        launcher, command = rerun or ("stay-safe", "--include-private")
+        scan = f"{PRIVATE_SKIPPED} Run: {launcher} {command}"
         markdown_link = f"[{label}]({url})."
         local_copy_advice = {
-            "opening": local_copy_opening(gaps, command),
+            "opening": local_copy_opening(gaps, command, launcher),
             "link": markdown_link,
-            "text": f"{scan.format(command)} {label}: {url}",
+            "text": f"{scan}. {label}: {url}",
         }
-        if has_local:
-            report_scope.append("To inspect a copy, including its auto memory settings, run stay-safe from its named "
-                                f"folder and select the file with {inline_command}. {markdown_link}")
-        else:
-            report_scope.append(f"{scan.format(inline_command)} {markdown_link}")
+        report_scope.append(f"{scan}. {markdown_link}")
     if discovered and not cloud and (
         background_bypass := background_bypass_risk(by_id, source_scopes, user_settings_location, documents, gaps,
                                                    settings_that_may_not_load=settings_that_may_not_load)
@@ -1386,6 +1387,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             "_scope_file_notes": (read_note() if first_unread else read_note(RECOGNIZED)) + parent_mcp_note,
             "_startup_scope": startup_scope,
             "_local_copy_advice": local_copy_advice,
+            "_private_included": bool(private and local_copy_advice),
+            "_private_requested": bool(private),
             "_sandbox_off": sandbox_off,
             "_sandbox_on_source": sandbox_on_source,
             "_sandbox_reads": sandbox_reads,
@@ -1902,7 +1905,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
         gap_details = [conditions.bash_advice(detail, gap) for gap, detail in enumerate(gap_details, 1)]
         lines += [NOT_CHECKED, ""]
         lines += ["\n\n---\n\n".join(gap_details), ""]
-        if advice := report.get("_local_copy_advice"):
+        if (advice := report.get("_local_copy_advice")) and advice["link"]:
             lines += [advice["link"], ""]
     elif not script_scope:
         lines += ["stay-safe checked every Claude Code setting it supports in the files it read.", ""]

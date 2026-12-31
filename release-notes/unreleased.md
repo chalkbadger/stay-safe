@@ -1,5 +1,6 @@
 # Unreleased
 
+- Use `--include-private` to check your private Claude Code approvals together with user and project rules. The report leaves out private names, addresses and command arguments.
 - The short report now warns first when another server could control your agent's replies and commands. The full report explains how to remove an unfamiliar project proxy and check Claude Code's current address and proxy.
 
 - The bundled chalkbadger data now includes the published test of Deadstop as a Claude Code hook.
