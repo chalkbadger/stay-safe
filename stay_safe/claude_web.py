@@ -461,7 +461,7 @@ def sharing_gaps(readers, scopes, source, layers, locked, resolution, unread, ma
 
 def push_limit(permissions, entries, source):
     for key in ("deny", "ask"):
-        if any(covers(block, "Bash(git push)") for data in permissions
+        if any(covers(block, "Bash(git push *)") for data in permissions
                for block in strings(table(data.get("permissions")).get(key))):
             if key == "deny":
                 return "A deny rule blocks git push as written."

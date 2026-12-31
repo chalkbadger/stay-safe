@@ -84,7 +84,12 @@ class SharingPath(SharingCase):
                         self.assertNotIn("No push, merge or publish", detail)
                         self.assertEqual(PUBLISH_NEAR in detail, not extra)
             exact = "Bash(git push)"
-            self.assertIn(state, render(self.scan(settings(INSTALL, exact, **{kind: [exact]}))))
+            for approvals in ([], [exact]):
+                with self.subTest(kind=kind, approvals=approvals):
+                    text = render(self.scan(settings(INSTALL, *approvals, **{kind: [exact]})))
+                    self.assertIn(f"Rule 1 in permissions.{kind} was not checked.", text)
+                    self.assertIn(NEAR, text)
+                    self.assertNotIn(state, text)
             for narrow in ("Bash(git push origin main)", "Bash(git push)", "Bash( * )"):
                 first = self.scan(settings(INSTALL, PUSH, **{kind: [narrow]}))["risks"][0]
                 self.assertEqual(first["title"], SHARE)
@@ -107,6 +112,11 @@ class SharingPath(SharingCase):
             if matcher == "Bash":
                 self.assertIn("As written, git push asks first, but a hook may approve it.", text)
                 self.assertNotIn(ASK_PUSH, text)
+                hook = dict(settings(INSTALL), hooks=data["hooks"])
+                separate = render(self.scan(settings(INSTALL, ask=[PUSH]), hook))
+                self.assertIn(ASK_PUSH, separate)
+                self.assertNotIn("a hook may approve it", separate)
+                self.assertIn(NEAR, separate)
             else:
                 self.assertIn(ASK_PUSH, text)
             self.assertIn(PUBLISH_NEAR, text)
