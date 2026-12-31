@@ -87,7 +87,9 @@ class SearchPosting(ConfigCase):
                 self.assertNotIn(WARNING, text)
                 self.assertIn("Live web search", text)
                 self.assertRegex(text, r"Open a GitHub issue +prompt")
-                self.assertIn(decision, text)
+                if reviewer == "auto_review":
+                    self.assertIn("prompt (AI review possible)", text)
+                self.assertIn("Requests to leave the sandbox: " + decision, text)
                 self.assertNotRegex(text, r"(?m)^\d+\. Open a GitHub issue")
                 self.assertNotIn(WARNING, render(report))
 
@@ -126,6 +128,14 @@ class SearchPosting(ConfigCase):
             self.assertNotIn(WARNING, opening(report))
             self.assertNotIn(WARNING, render(report))
             self.assertIn("Open a GitHub issue", opening(report))
+        first.write_text(BASE + LIVE + APPROVE, encoding="utf-8")
+        second.write_text(BASE + 'web_search="private-value"\n', encoding="utf-8")
+        mixed = inspect([second, first])
+        self.assertIn("Not checked:", opening(mixed))
+        for text in (opening(mixed), render(mixed)):
+            self.assertEqual(text.count(WARNING), 1)
+            self.assertIn("Live search and issue approval in config-2:", text)
+            self.assertNotIn("private-value", text)
         first.write_text(BASE + 'web_search="disabled"\n' + EDIT, encoding="utf-8")
         self.assertNotIn(WARNING, opening(inspect([first])))
 

@@ -501,6 +501,13 @@ def short_content(runs, startup=""):
     covered = set()
     counts = lines
     sharing = [] if startup else sharing_lines(runs)
+    for report, _ in runs:
+        if posting := report.get("search_posting"):
+            for line in posting:
+                sharing.extend(screen_rows(line))
+        elif live := report.get("_live_search"):
+            label = " in " + ", ".join(live) if len(report["top_level_settings"]) > 1 else ""
+            sharing.extend(screen_rows(f"Live web search configured{label}."))
     unknown = sum(unrated.values())
     summarized = unknown + scripts
     chrome = any(r.get("_chrome") for report, _ in runs for r in report["risks"])
