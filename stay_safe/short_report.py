@@ -263,15 +263,24 @@ PROJECT_SETTINGS = (".claude/settings.json", ".claude/settings.local.json",
                     *(f"{place}: .claude/settings.local.json" for place in ROOT_LOCAL_GAPS))
 
 
+OPEN_ISSUE = "Open a GitHub issue"
+
+
 def action_list(runs):
     actions = {}
     routes = []
     sandboxes = {}
+    qualified = {}
     flags = total = gaps = local = scripts = 0
     unrated = {"exact": 0, "broader": 0}
     for run, (report, files) in enumerate(runs):
         claude = report["harness"] == HARNESS
         agent = "Claude" if claude else "Codex"
+        prefix = f"{agent}: " if len(runs) > 1 else ""
+        issues = report.get("_github_issues", {})
+        for state in issues.values():
+            if state:
+                qualified[prefix + OPEN_ISSUE, state] = None
         gaps += len(report["inspection_gaps"]) + bool(report.get("auto_mode_script_scope"))
         local += len(LOCAL_COPY_GAPS.intersection(report["inspection_gaps"]))
         if claude and report.get("_edit_tools"):
@@ -327,7 +336,18 @@ def action_list(runs):
                     scripts += 1
                 if scope := risk.get("_unrated"):
                     unrated[scope] += 1
-                choices = claude_actions(risk, report["_hooks"].get(risk["entry"], {}), report["_implicit_auto"])
+                if "_github_limits" in risk:
+                    rank, title = risk["_github_action"]
+                    if state := risk["_github_limits"]:
+                        qualified[prefix + title, state] = None
+                        continue
+                    choices = [(rank, title, "approved through MCP", [])]
+                else:
+                    choices = claude_actions(risk, report["_hooks"].get(risk["entry"], {}), report["_implicit_auto"])
+            elif risk["entry"] in issues:
+                if issues[risk["entry"]]:
+                    continue
+                choices = [(3, OPEN_ISSUE, "approved in app settings", [])]
             else:
                 action = codex_action(risk, modes)
                 choices = [(*action, [])] if action else []
@@ -336,6 +356,8 @@ def action_list(runs):
                 key = (rank, label)
                 item = actions.setdefault(key, {"reason": reason, "ids": set(), "targets": {}})
                 item["ids"].add(total)
+                if "_github_limits" in risk or risk["entry"] in issues:
+                    item["github"] = True
                 if not claude and risk["rule"] == "commands_without_prompts" and modes.get(source) == "danger-full-access":
                     item.setdefault("sandboxes", []).append((run, source))
                 if claude and asks:
@@ -347,7 +369,7 @@ def action_list(runs):
     for _, item in ranked[:3]:
         for snapshot in item.get("sandboxes", ()):
             sandboxes.pop(snapshot, None)
-    return ranked, total, flags, gaps, local, unrated, scripts, routes, list(sandboxes.values())
+    return ranked, total, flags, gaps, local, unrated, scripts, routes, list(sandboxes.values()), qualified
 
 
 def read_failure(report):
@@ -388,7 +410,7 @@ UNRATED_PREFIX = "We can't rate"
 
 
 def short_content(runs, startup=""):
-    actions, total, flags, gaps, local, unrated, scripts, routes, sandboxes = action_list(runs)
+    actions, total, flags, gaps, local, unrated, scripts, routes, sandboxes, qualified = action_list(runs)
     lines = [line for report, _ in runs for line in report.get("_short_logins", ())]
     total -= sum(report.get("_login_count", 0) for report, _ in runs)
     failure = next((name for report, _ in runs if (name := read_failure(report))), None)
@@ -409,7 +431,9 @@ def short_content(runs, startup=""):
     chrome = any(r.get("_chrome") for report, _ in runs for r in report["risks"])
     if actions:
         amount = count(len(actions), "risky thing", "risky things")
-        lines.extend([f"Your agent can do {amount} without asking you:", ""])
+        configured = any(item.get("github") for _, item in actions[:3])
+        heading = "Settings allow" if configured else "Your agent can do"
+        lines.extend([f"{heading} {amount} without asking you:", ""])
         width = max(len(key[1]) for key, _ in actions[:3])
         for number, ((_, title), item) in enumerate(actions, 1):
             covered.update(item["ids"])
@@ -466,6 +490,11 @@ def short_content(runs, startup=""):
     if not actions and total > summarized:
         agents = " and ".join(report["harness"] for report, _ in runs)
         lines.append(f"Also found: {count(total - summarized, 'finding', 'findings')} in {agents} settings.")
+    if qualified and lines and lines[-1]:
+        lines.append("")
+    for title, state in qualified:
+        line = f"{title}  {state}"
+        lines.extend([line] if len(line) <= 80 else [title, f"  {state}"])
     if flags:
         counts.append(f"Startup flags: {flags}.")
     if any(report.get("_private_requested") for report, _ in runs):

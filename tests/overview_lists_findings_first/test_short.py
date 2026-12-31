@@ -78,6 +78,161 @@ class ShortReport(ConfigCase):
         settings["hooks"] = {"SessionStart": [{"hooks": [{"type": "command", "command": command}]}]}
         self.config(json.dumps(settings), folder / "settings.json")
 
+    def github_server(self, name="forge", host="api.githubcopilot.com", disabled=None):
+        account = {"mcpServers": {name: {"type": "http", "url": f"https://{host}/mcp/"}}}
+        if disabled is not None:
+            account["projects"] = {str(self.project.resolve()): {"disabledMcpServers": disabled}}
+        (self.home / ".claude.json").write_text(json.dumps(account))
+
+    # Why: #1884
+    def test_github_prompt_identifies_possible_ai_review(self):
+        agent_home(self.root, codex="")
+        for reviewer, possible in (
+            ('approvals_reviewer="auto_review"', True),
+            ("", True),
+            ('approvals_reviewer="user"', False),
+            ('approvals_reviewer="user"\napps._default.approvals_reviewer="auto_review"', True),
+            ('approvals_reviewer="user"\napps.github.approvals_reviewer="guardian_subagent"', True),
+            ('approvals_reviewer="user"\napps.github.tools.create_issue.approvals_reviewer="auto_review"', True),
+            ('approvals_reviewer="user"\napps._default.approvals_reviewer="auto_review"\n'
+             'apps.github.approvals_reviewer="user"', False),
+        ):
+            with self.subTest(reviewer=reviewer):
+                (self.home / ".codex/config.toml").write_text(
+                    'approval_policy="on-request"\nsandbox_mode="workspace-write"\n' + reviewer +
+                    '\napps.github.tools.create_issue.approval_mode="prompt"')
+                text = self.scan().stdout
+                suffix = " (AI review possible)" if possible else ""
+                self.assertIn("Open a GitHub issue  prompt" + suffix, text.splitlines())
+
+    # Why: #1884
+    def test_github_qualified_findings_keep_the_gap_and_other_action_counts(self):
+        self.github_server()
+        rule = "mcp__forge__merge_pull_request"
+        permissions = {"defaultMode": "default", "allow": [rule]}
+        agent_home(self.root, claude=json.dumps({"permissions": permissions}))
+        (self.project / ".claude").mkdir()
+        (self.project / ".claude/settings.json").write_text(json.dumps({"permissions": {"deny": [rule]}}))
+        text = self.scan().stdout
+        self.assertTrue(text.startswith("Some checks are incomplete."), text)
+        self.assertIn("Also found: 1 finding in Claude Code settings.", text)
+        self.assertIn("Not checked: 1.", text)
+        self.assertNotRegex(text, r"(?m)^\d+\. ")
+        self.assertIn("Merge a GitHub pull request  blocked by deny", text)
+        permissions["allow"].append("Bash(git push *)")
+        (self.home / ".claude/settings.json").write_text(json.dumps({"permissions": permissions}))
+        text = self.scan().stdout
+        self.assertIn("Your agent can do 1 risky thing without asking you:", text)
+        self.assertIn("1. Publish code", text)
+        self.assertIn("Also found: 1 more.", text)
+        self.assertIn("Merge a GitHub pull request  blocked by deny", text)
+
+    # Why: #1884
+    def test_github_heading_depends_on_the_three_visible_actions(self):
+        self.github_server()
+        permissions = {"defaultMode": "default", "allow": ["mcp__forge__get_file_contents"]}
+        agent_home(self.root, claude=json.dumps({"permissions": permissions}))
+        text = self.scan().stdout
+        self.assertIn("Settings allow 1 risky thing without asking you:", text)
+        permissions["allow"].extend(["Bash(node *)", "Bash(git push *)", "Bash(rm -rf *)"])
+        (self.home / ".claude/settings.json").write_text(json.dumps({"permissions": permissions}))
+        text = self.scan().stdout
+        self.assertIn("Your agent can do 4 risky things without asking you:", text)
+        self.assertNotIn("Read a GitHub repository file", text)
+
+    # Why: #1884
+    def test_github_mcp_actions_require_a_recognized_public_server_and_tool(self):
+        agent_home(self.root, claude="")
+        for server, host, tool, title in (
+            ("forge", "api.githubcopilot.com", "get_file_contents", "Read a GitHub repository file"),
+            ("forge", "api.githubcopilot.com", "add_issue_comment", "Post a GitHub issue comment"),
+            ("forge", "api.githubcopilot.com", "merge_pull_request", "Merge a GitHub pull request"),
+            ("github", "api.githubcopilot.com.invalid", "merge_pull_request", None),
+            ("sk-private-server", "api.githubcopilot.com", "get_file_contents", None),
+            ("forge", "api.githubcopilot.com", "ghp_private-tool", None),
+            ("forge", "api.githubcopilot.com", "*", None),
+        ):
+            with self.subTest(tool=tool, server=server):
+                self.github_server(server, host)
+                permissions = {"defaultMode": "default", "allow": [f"mcp__{server}__{tool}"]}
+                (self.home / ".claude/settings.json").write_text(json.dumps({"permissions": permissions}))
+                result = self.scan()
+                text = result.stdout
+                self.assertNotIn("private-", text)
+                if title:
+                    self.assertEqual(result.returncode, 0)
+                    self.assertIn("1 risky thing", text)
+                    self.assertIn(f"1. {title}  approved through MCP", text)
+                    self.assertNotIn("Also found", text)
+                    self.assertNotIn("GitHub", self.scan("--agent", "claude", "--config",
+                                                       str(self.home / ".claude/settings.json")).stdout)
+                else:
+                    self.assertNotIn("GitHub", text)
+                    self.assertIn("Use every tool" if tool == "*" else "Use a server tool", text)
+
+    # Why: #1884
+    def test_github_ask_deny_and_server_limits_stay_out_of_the_action_count(self):
+        agent_home(self.root, claude="")
+        rule = "mcp__forge__merge_pull_request"
+        for field, hook, disabled, state in (
+            ("ask", False, None, "asks first"),
+            ("ask", True, None, "hook may approve"),
+            ("deny", True, None, "blocked by deny"),
+            (None, False, ["forge"], "server off"),
+            (None, False, "invalid", "server state unknown"),
+        ):
+            with self.subTest(state=state):
+                self.github_server(disabled=disabled)
+                permissions = {"defaultMode": "default", "allow": [rule]}
+                if field:
+                    permissions[field] = ["mcp__forge__*"]
+                settings = {"permissions": permissions}
+                if hook:
+                    settings["hooks"] = {"PermissionRequest": [{"hooks": [{"type": "command", "command": "true"}]}]}
+                (self.home / ".claude/settings.json").write_text(json.dumps(settings))
+                text = self.scan().stdout
+                self.assertNotIn("Your agent can do", text)
+                self.assertNotIn("Use a server tool", text)
+                self.assertRegex(text, r"(?m)^Merge a GitHub pull request .*" + state)
+
+    # Why: #1884
+    def test_github_issue_prompt_and_disabled_policy_are_separate_from_approval(self):
+        agent_home(self.root, codex="")
+        for mode, switch, state in (("prompt", "", "prompt"), ("approve", "", "approved"),
+                                    ("approve", "features.apps=false", "disabled")):
+            with self.subTest(mode=mode, switch=switch):
+                (self.home / ".codex/config.toml").write_text(
+                    f'{switch}\n[apps."github".tools."create_issue"]\napproval_mode="{mode}"')
+                result = self.scan()
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("Not checked: 2.", result.stdout)
+                prefix = r"\d+\. " if state == "approved" else ""
+                self.assertRegex(result.stdout, "(?m)^" + prefix + "Open a GitHub issue +" + state)
+                self.assertEqual(result.stdout.count("Open a GitHub issue"), 1)
+                if not switch:
+                    self.assertIn("2 risky things" if mode == "approve" else "1 risky thing", result.stdout)
+                    self.assertIn("Also found: 2 more.", result.stdout)
+
+    # Why: #1884
+    def test_mixed_github_actions_keep_priority_limit_and_screen_size(self):
+        self.github_server()
+        tools = ["get_file_contents", "add_issue_comment", "merge_pull_request"]
+        permissions = {"defaultMode": "default", "allow": ["mcp__forge__" + tool for tool in tools]}
+        agent_home(self.root, claude=json.dumps({"permissions": permissions}),
+                   codex='[apps.github.tools.create_issue]\napproval_mode="prompt"')
+        self.project_startup("node .github/setup.js", env={"ANTHROPIC_BASE_URL": "https://violet.invalid"})
+        text = self.scan().stdout
+        self.assertTrue(text.startswith("Someone else could control"), text)
+        self.assertIn("1. Claude: " + WORM, text)
+        self.assertIn("5 risky things", text)
+        self.assertIn("2 more like these", text)
+        self.assertEqual(len(re.findall(r"^\d+\. ", text, re.M)), 3)
+        self.assertIn("Claude: Merge a GitHub pull request", text)
+        self.assertRegex(text, r"(?m)^Codex: Open a GitHub issue +prompt")
+        self.assertIn("Not checked: 2.", text)
+        self.assertLessEqual(len(text.splitlines()), 24)
+        self.assertLessEqual(max(map(len, text.splitlines())), 80)
+
     # Why: #1880
     def test_saved_logins_count_by_file_with_tracking_and_unread_settings(self):
         agent_home(self.root, codex='approval_policy="never"\nsandbox_mode="danger-full-access"',

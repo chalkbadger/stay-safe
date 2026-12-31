@@ -961,6 +961,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                        GRANT_LOCAL if local_unread else "")
             risk["explanation"], risk["advice"] = mcp_allow_text(entry["facts"]["mcp_allow"], granted)
             if any(granted):
+                risk["_granting_hook"] = True
                 risk["configured_evidence"] = [granted_note(note) for note in risk["configured_evidence"]]
                 entry["observations"] = [granted_note(note) for note in entry["observations"]]
             risk["explanation"] += competing_rule_note(entry["source"], competing_rules, discovered, True)
@@ -1329,8 +1330,16 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             qualify_settings_load(risk, entry, settings_that_may_not_load)
     claude_skills.command_warning(skill_commands, permission_readers, source_scopes, resolution, risks,
                                   discovered_files)
-    from .claude_web import permission_layers, promote, strings, table
+    from .claude_web import GITHUB_ACTIONS, permission_layers, promote, strings, table
     templates, eligible = github_servers(entries if discovered else ())
+    recognized = {server for server, _ in templates.values()}
+    for risk in risks:
+        if risk["rule"] != "approved_mcp_tools":
+            continue
+        allowance = by_id[risk["entry"]]["facts"]["mcp_allow"]
+        if allowance["server"] in recognized and allowance["tool"] in GITHUB_ACTIONS:
+            risk["_github_action"] = GITHUB_ACTIONS[allowance["tool"]]
+            risk["_unchecked_rule"] = any(item[3] == "unchecked" for item in allowance["competing"])
     files = discovered_files or {}
     unread = unread_settings({key: files.get(key, key) for key in settings_results}, gaps, sources_read)
     if PROJECT_FOLDER_GAP in gaps:

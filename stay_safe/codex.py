@@ -475,6 +475,11 @@ class Reader:
         return ("default_permissions" in data
                 or data.get("sandbox_mode") not in ("read-only", "danger-full-access"))
 
+    def ai_review_possible(self, data):
+        value = data.get("approvals_reviewer")
+        return data.get("approval_policy") == "on-request" and (
+            value in AUTO_REVIEW_VALUES or (value is None and self.reviewer_default_may_use_ai(data)))
+
     def reviewer(self, data):
         value = data.get("approvals_reviewer")
         if "approvals_reviewer" in data and value not in REVIEWERS:
@@ -486,10 +491,8 @@ class Reader:
             meaning = CLI_REVIEWER_DEFAULT
         else:
             meaning = USER_REVIEWER if value == "user" else AI_REVIEWER_ANSWERS
-        ai_review = data.get("approval_policy") == "on-request" and (
-            value in AUTO_REVIEW_VALUES or (value is None and self.reviewer_default_may_use_ai(data)))
         self.add(["approvals_reviewer"], "permission", [value or "not set", meaning],
-                 {CODEX_AI_APPROVAL_REVIEWER.id: ai_review})
+                 {CODEX_AI_APPROVAL_REVIEWER.id: self.ai_review_possible(data)})
 
     def writable_roots(self, roots, selected_profile):
         if self.workspace is None:
@@ -923,6 +926,16 @@ class Reader:
                 if tool is not None:
                     available = tool_enabled is True and enabled is True
                     self.tool(["apps", name], tool, override, mode, available, available and explicitly_enabled, off_reason)
+                    if name == "github" and tool == "create_issue" and override in ("prompt", "approve"):
+                        state = "prompt" if override == "prompt" else ""
+                        if not available:
+                            state = "disabled" if enabled is False or tool_enabled is False else "policy uncertain"
+                            state += f" ({override} configured)"
+                        elif override == "prompt":
+                            tool_reviewer = app["tools"][tool].get("approvals_reviewer", settings.get("approvals_reviewer"))
+                            if tool_reviewer in AUTO_REVIEW_VALUES or self.ai_review_possible(data):
+                                state += " (AI review possible)"
+                        self.entries[-1]["facts"]["github_issue"] = state
             source = ("destructive_enabled" if "destructive_enabled" in app
                       else "apps._default.destructive_enabled" if "destructive_enabled" in settings else "Codex default")
             destructive = settings.get("destructive_enabled", True)
