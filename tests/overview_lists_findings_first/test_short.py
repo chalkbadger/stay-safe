@@ -135,6 +135,52 @@ class ShortReport(ConfigCase):
         self.assertEqual(closed.returncode, 2, closed.stdout)
         self.assertNotIn("Send your files out", closed.stdout)
 
+    # Why: #1906
+    def test_file_sending_distinguishes_skill_use_from_settings(self):
+        curl, api = "Bash(curl *)", "Bash(gh api *)"
+        settings = self.home / ".claude/settings.json"
+        settings.parent.mkdir()
+        skill = self.project / ".claude/skills/demo/SKILL.md"
+        skill.parent.mkdir(parents=True)
+        for allow, grant, ask, status, reason in (
+            ([curl], "", [], 0, "you approved curl"),
+            ([], api, [], 0, "skill in use: GitHub CLI"),
+            ([curl], api, [], 0, "settings: curl, skill in use: GitHub CLI"),
+            ([curl], api, [curl], 0, "skill in use: GitHub CLI"),
+            ([api], curl, [curl], 2, "you approved GitHub CLI"),
+            ([], curl, ["Bash(curl)"], 2, "skill in use: curl"),
+            ([], curl, [curl], 2, ""),
+        ):
+            with self.subTest(allow=allow, grant=grant, ask=ask):
+                data = {"permissions": {"defaultMode": "default", "allow": allow, "ask": ask}}
+                self.config(json.dumps(data), settings)
+                if grant:
+                    skill.write_text(f"---\nallowed-tools: {grant}\n---\nPlain text.\n", encoding="utf-8")
+                result = self.scan("--agent", "claude")
+                self.assertEqual(result.returncode, status, result.stdout)
+                self.assertEqual("Not checked:" in result.stdout, status == 2)
+                rows = re.findall(r"^\d+\. Send your files out +(.+)$", result.stdout, re.M)
+                self.assertEqual(rows, [reason] if reason else [])
+                if allow and grant and not ask:
+                    full = self.scan("--agent", "claude", "--full")
+                    self.assertEqual(full.returncode, 0)
+                    for part in ("settings-1:permissions.allow.1", curl, api, "allowed-tools", ".claude/skills/demo/SKILL.md"):
+                        self.assertIn(part, full.stdout)
+
+    # Why: #1906
+    def test_file_sending_excludes_unreliable_project_grant_grouped_with_runner(self):
+        agent_home(self.root, claude='{"permissions":{"defaultMode":"default","allow":["Bash(curl *)","Bash(node *)"]}}')
+        project = self.project / ".claude/settings.json"
+        project.parent.mkdir()
+        for extra in ({"cleanupPeriodDays": "x"}, {}):
+            with self.subTest(extra=extra):
+                self.config(json.dumps({**extra, "permissions": {"allow": ["Bash(gh api *)"]}}), project)
+                result = self.scan("--agent", "claude")
+                self.assertEqual(result.returncode, 2 if extra else 0, result.stdout)
+                self.assertIn("Send your files out  you approved curl", result.stdout)
+                self.assertEqual("GitHub CLI" in result.stdout, not extra)
+                self.assertEqual("couldn't fully check settings-2" in result.stdout, bool(extra))
+
     # Why: #466
     def test_skill_warning_or_unchecked_grant_prevents_an_all_clear(self):
         settings = self.home / ".claude/settings.json"
