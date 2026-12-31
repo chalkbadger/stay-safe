@@ -361,6 +361,7 @@ def short_content(runs):
     targets = {}
     covered = set()
     counts = lines
+    chrome = any(r.get("_chrome") for report, _ in runs for r in report["risks"])
     if actions:
         amount = count(len(actions), "risky thing", "risky things")
         lines.extend([f"Your agent can do {amount} without asking you:", ""])
@@ -388,7 +389,7 @@ def short_content(runs):
         if total > len(covered) + unrated:
             counts.append(f"Also found: {total - len(covered) - unrated} more.")
     else:
-        if not lines and not unrated:
+        if not lines and not unrated and not chrome:
             if gaps or flags:
                 lines.append("Some checks are incomplete." if gaps else "Check the startup flags below.")
             elif not routes:
@@ -399,6 +400,8 @@ def short_content(runs):
             lines.append(f"1 {noun}approval runs without asking. We can't tell how risky it is.")
         else:
             lines.append(f"{unrated} {noun}approvals run without asking. We can't tell how risky they are.")
+    if chrome:
+        lines.append("Chrome default: on")
     if not actions and total > unrated:
         agents = " and ".join(report["harness"] for report, _ in runs)
         lines.append(f"Also found: {count(total - unrated, 'finding', 'findings')} in {agents} settings.")

@@ -204,8 +204,6 @@ class SharingPath(SharingCase):
             self.assertEqual(first["title"], hurt)
 
 
-
-
 class BrowserSharing(StartupConfigCase):
     # Why: #1879
     def test_chrome_route_requires_startup_and_a_prompt_skipping_mode(self):
@@ -226,6 +224,10 @@ class BrowserSharing(StartupConfigCase):
                             self.assertIn("deny", paths[0]["explanation"])
                         else:
                             self.assertIn("VS Code", paths[0]["explanation"])
+
+        for mode in ("auto", "bypassPermissions"):
+            self.write_settings(settings(INSTALL, defaultMode=mode, deny=["mcp__claude-in-chrome"]), "user")
+            self.assertNotIn(SHARE, self.scan().stdout)
 
     # Why: #1879
     def test_computer_use_preserves_app_approval_without_assuming_browser_logins(self):

@@ -438,23 +438,62 @@ AUTO_CONTINUE_ON = ("When you're signed in with a claude.ai subscription and a u
                     "continues it on its own after the limit resets, up to three times. The continued task still asks "
                     "for permissions as usual. To stop this, set `\"autoContinueAtUsageLimit\": false` in this file. "
                     "This applies to interactive sessions in Claude Code v2.1.234 or later.")
-ACCOUNT_LIMIT = ("The scan misses claude.ai connector tools and instructions{}"
-                 ". Stop terminal connector fetches with `disableClaudeAiConnectors: true`.")
-CONNECTORS = ACCOUNT_LIMIT.format("")
-CONNECTORS_AND_REMOTE = ACCOUNT_LIMIT.format(" plus the Remote Control auto-connect default")
+ACCOUNT_LIMIT = "The scan misses claude.ai connector tools and instructions"
+REMOTE_LIMIT = "Remote Control auto-connect default"
+TERMINAL_FIX = f"terminal connector fetches with `{claude.DISABLE_CONNECTORS}: true`."
+
+
+def account_advice(risks, entries, paths, discovered, remote_known, may_not_load, chrome):
+    from .claude_web import SHARE
+    from .report import ordered
+    # Discovery supplies user, shared, private and then chosen managed entries.
+    choices = [e for e in entries if e["facts"].get("connector_choice")]
+    if discovered:
+        choices = choices[-1:]
+    disabled = [e for e in choices if e["observations"] == ["true"] and e["source"] not in may_not_load]
+    if disabled and (discovered or len(disabled) == len(paths)):
+        remedy = ""
+    elif disabled:
+        remedy = " Where not already set to true, stop " + TERMINAL_FIX
+    else:
+        remedy = " Stop " + TERMINAL_FIX
+    warnings = ordered([r for r in risks if r.get("title") == SHARE])
+    if not warnings:
+        return ACCOUNT_LIMIT + ("" if remote_known else " plus the " + REMOTE_LIMIT) + "." + remedy
+    warning = warnings[0]
+    note = " Not checked: claude.ai connectors and "
+    if chrome:
+        risks.remove(chrome)
+        warning["_chrome"] = True
+        warning["explanation"] += " " + chrome["explanation"]
+        for incident in chrome["incidents"]:
+            if incident not in warning["incidents"]:
+                warning["incidents"].append(incident)
+        note += "browser logins. " + chrome["advice"]
+    else:
+        note += "per-session Chrome logins."
+    note += remedy
+    if any(r["rule"] == "computer_use" for r in risks):
+        note += " See `computer-use` for app approvals."
+    if any(r["rule"] == "unsandboxed_reads" for r in risks):
+        note += " Check command-line logins with `stay-safe logins`."
+    for field in ("advice", "_web_detail"):
+        warning[field] += note
+    return None if remote_known else "Not checked: " + REMOTE_LIMIT + "."
 
 
 def account_scope(report):
-    return next((line for line in report.get("scope", ()) if line in (CONNECTORS, CONNECTORS_AND_REMOTE)), None)
+    prefixes = (ACCOUNT_LIMIT, "Not checked: " + REMOTE_LIMIT)
+    return next((line for line in report.get("scope", ()) if line.startswith(prefixes)), None)
 
 
 STARTUP_CONNECTIONS = {
-    "claudeInChromeDefaultEnabled": (
-        "Chrome integration is set to start with interactive CLI sessions",
-        "When the integration is available, Claude Code can use your signed-in browser. "
-        "Instructions can be injected into content the browser reads. The related examples illustrate that risk, "
-        "and neither involved these startup keys.",
-        " Use `--no-chrome` when you start an interactive CLI session with Chrome off."),
+    claude.CHROME: (
+        "Chrome integration starts by default in interactive CLI sessions",
+        "If available, Claude can use your signed-in browser. "
+        "Instructions can be injected into content it reads. See I15 and I21, "
+        "though neither involved these startup keys.",
+        " Use `--no-chrome` for one session."),
     "autoConnectIde": (
         "Claude Code is set to connect to a running IDE from an external terminal",
         "It can connect your session to an already running VS Code or JetBrains IDE.",
@@ -884,7 +923,8 @@ def gap_parts(text, files, entries, gaps, mode_edits=None, *, first_unread=None,
     if label and message.replace(label, MCP_FILE, 1) in (MCP_UNREAD, MCP_NOT_AN_OBJECT):
         message = message.replace(label, MCP_FILE, 1)
     lead_step = GAPS.get(message)
-    startup_key = next((key for key in (*STARTUP_KEYS, claude.DISABLE_REMOTE) if message == STARTUP_INVALID.format(key)), None)
+    startup_key = next((key for key in (*STARTUP_KEYS, *claude.REMOTE_SETTINGS)
+                        if message == STARTUP_INVALID.format(key)), None)
     if startup_key is not None:
         lead_step = (f"**Not checked: `{startup_key}`.** {message}",
                      f"Set `{startup_key}` to `true` or `false`, or remove it.")
@@ -1094,6 +1134,8 @@ def setup_line(entry, files, cloud=False, report=None):
     if entry["name"] in claude.REMOTE_SETTINGS and entry["source"].startswith("settings-"):
         value = entry["observations"][0]
         scope = (report or {}).get("_source_scopes", {}).get(entry["source"])
+        if entry["name"] == claude.DISABLE_CONNECTORS:
+            return f"- `{entry['name']}` is set to `{value}`."
         ignored = entry["name"] == REMOTE_CONTROL and value == "true" and scope in ("project", "local")
         note = ", ignored in terminal sessions" if ignored else ""
         return f"- `{entry['name']}`: {value} (configured{note})"

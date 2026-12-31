@@ -77,7 +77,7 @@ from .claude_report_configuration import (
     MCP_HIGHER_PARENTS_UNCHECKED, MCP_PARENT_GAP, MCP_PARENT_UNCHECKED, MCP_PARENTS_UNKNOWN,
     memory_destination, named_gap, NO_SETTINGS_READ, NOT_CHECKED, parent_note, PEER_DELIVERY,
     PEER_HOLD_ADVICE, PROJECT_AUTO_EDIT, PROJECT_BYPASS, PROJECT_BYPASS_VERSION, project_memory_finding, PROJECT_SETTINGS_NOTE, resolved_memory_path, sandbox_mcp_scope,
-    account_scope, CONNECTORS, CONNECTORS_AND_REMOTE, remote_control_choice, SCOPE, setup_line, startup_connection, UNLOADED_SETTINGS_NOTE, windows_managed_policy_risks,
+    account_scope, account_advice, remote_control_choice, SCOPE, setup_line, startup_connection, UNLOADED_SETTINGS_NOTE, windows_managed_policy_risks,
     WINDOWS_MANAGED_POLICY_SCOPE, WINDOWS_MANAGED_RULES,
 )
 
@@ -862,8 +862,10 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                         else entry.get("configured_in") or (discovered_files or {}).get(entry["source"], entry["source"]))
             risk["explanation"], risk["advice"] = startup_connection(
                 entry["name"], location, local_settings_gap, source_scopes.get(entry["source"]))
-            if entry["name"] != "claudeInChromeDefaultEnabled":
+            if entry["name"] != claude.CHROME:
                 risk["incidents"] = []
+            else:
+                risk["_chrome"] = True
         elif entry["kind"] == "monitor":
             risk["_title"], risk["explanation"] = monitor_headline(entry["facts"])
             risk["advice"] = entry["facts"]["plugin_advice"]
@@ -1214,8 +1216,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             if risk["rule"] == PEERS.id:
                 risk["_version_covered"] = True
     risks.extend(launcher_risks)
-    account_limit = CONNECTORS if remote_known else CONNECTORS_AND_REMOTE
-    report_scope = [*(CLOUD_SCOPE if cloud else SCOPE if discovered else SCOPE[1:]), *startup_scope, *launcher_notes, account_limit]
+    report_scope = [*(CLOUD_SCOPE if cloud else SCOPE if discovered else SCOPE[1:]), *startup_scope, *launcher_notes]
+    account_position = len(report_scope)
     report_scope.append("The auto memory check reports the settings it reads and includes the scanner's environment "
                         "switch during discovery. Memory files, managed memory settings and Claude Code's `--settings` "
                         "are outside that check.")
@@ -1288,8 +1290,27 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     unread = unread_settings({key: files.get(key, key) for key in settings_results}, gaps, sources_read)
     if PROJECT_FOLDER_GAP in gaps:
         unread.append(".claude/settings.json")
+    chrome = next((r for r in risks if r.get("_chrome")), None)
+    chrome_route = False
+    if chrome:
+        mode = (user_mode["observations"] if user_mode and not managed_mode
+                and user_mode["source"] not in settings_that_may_not_load else None)
+        prompts = "Chrome startup doesn't grant site approval."
+        if mode == ["auto"] and user_mode["source"] in auto_sources:
+            prompts += (" In auto mode, the extension can skip site approval for a call the classifier approves,"
+                        " unless rules deny any site.")
+            chrome_route = not any(server == "claude-in-chrome" for server, _ in mcp_denies)
+        elif mode == ["bypassPermissions"] and not bypass_off:
+            prompts += " In VS Code bypass mode, most browser actions can run without asking."
+            chrome_route = ("claude-in-chrome", None) not in mcp_denies
+        else:
+            prompts += " Approve sites when asked."
+        chrome["explanation"] += " " + prompts
     prompted, edit_tools = promote(risks, permission_readers, source_scopes, resolution, discovered, hosted or cloud, eligible,
-                       unread, settings_that_may_not_load, bypass_requests)
+                       unread, settings_that_may_not_load, bypass_requests, chrome_route)
+    limit = account_advice(risks, entries, paths, discovered, remote_known, settings_that_may_not_load, chrome)
+    if limit:
+        report_scope.insert(account_position, limit)
     links = cited_links(citations, revision, gaps, catalog,
                         additional=(INHERITED_CREDENTIALS_INCIDENT,) if settings_read else ())
     if settings_read:
