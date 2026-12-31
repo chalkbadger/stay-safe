@@ -130,7 +130,7 @@ class ShortReport(ConfigCase):
             self.assertEqual(result.stdout.count("Not checked:"), 1)
             self.assertNotRegex(result.stdout + result.stderr, "violet|didn't find anything risky|Included your private")
 
-    # Why: #1871
+    # Why: #1871, #1885
     def test_private_placeholder_screen_fits_and_retains_the_edit(self):
         sample = Path(__file__).with_name("sample")
         agent_home(self.root, claude=(sample / "user.json").read_text())
@@ -147,6 +147,8 @@ class ShortReport(ConfigCase):
         text = result.stdout
         self.assertIn("Run: python3 -m stay_safe --mcp-advisories ADVISORIES --include-private", text)
         self.assertIn("placeholder", text)
+        self.assertIn("Private project approvals unchecked, including sharing.", text)
+        self.assertIn("Claude may use another server which could change replies and commands.", text)
         self.assertNotIn("placeholders below", text)
         self.assertNotIn("violet", text + result.stderr)
         self.assertIn("Bash(git push *)", text)
@@ -533,6 +535,7 @@ class ShortReport(ConfigCase):
             ([[install, "mcp__github__push_files"]], [], unsure, "Install packages"),
             ([[install], [push]], [], hurt, "Publish code"),
             ([[install], [runner]], [], reach, "Run any code"),
+            ([[runner], [runner]], [], reach, "Run any code"),
         ):
             with self.subTest(snapshots=snapshots, ask=ask):
                 paths = [self.config(json.dumps({"permissions": {"defaultMode": "default", "allow": rules, "ask": ask}}),
