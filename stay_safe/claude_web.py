@@ -668,6 +668,7 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
             if skill:
                 active = [(anchor, "allowed-tools")]
                 consumed.update(id(risk) for risk, _ in members if risk is not anchor)
+                consumed.discard(id(anchor))
             elif blanket:
                 from .report import ordered
                 anchor = ordered([risk for risk, _ in active])[0]
