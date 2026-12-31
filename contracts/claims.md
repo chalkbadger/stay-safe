@@ -322,6 +322,7 @@ Tests: [test_short.py](../tests/overview_lists_findings_first/test_short.py)
 - Claude Code approvals and modes show their actions. An unread user file leads with the inspection gap. <!-- test_short.py::test_approval_modes_mcp_and_unread_user_settings_never_get_a_false_clear -->
 - With a recognized GitHub server, I can distinguish Claude Code approvals to read a file, post a comment or merge a pull request. <!-- test_short.py::test_github_mcp_actions_require_a_recognized_public_server_and_tool -->
 - I see what limits a GitHub approval outside the numbered actions, including when a hook could grant a request. <!-- test_short.py::test_github_ask_deny_and_server_limits_stay_out_of_the_action_count -->
+- I enable a Codex app tool and see it count once as an action without asking when approved, and zero times when it needs a prompt. <!-- test_app_approvals.py::test_enabled_tool_needs_approval_to_join_the_numbered_actions -->
 - I can tell whether Codex is set to prompt or approve opening a GitHub issue and when the app is off. <!-- test_short.py::test_github_issue_prompt_and_disabled_policy_are_separate_from_approval -->
 - When opening a GitHub issue calls for a prompt, I see when AI review is possible. <!-- test_short.py::test_github_prompt_identifies_possible_ai_review -->
 - A blocked GitHub action stays in my finding count and out of my numbered actions, with the inspection gap still visible. <!-- test_short.py::test_github_qualified_findings_keep_the_gap_and_other_action_counts -->
