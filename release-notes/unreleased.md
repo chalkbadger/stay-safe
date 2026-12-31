@@ -1,7 +1,5 @@
 # Unreleased
 
-- With `--records`, Claude Code scans show how a selected file could leave in Gmail text or GitHub comments and replies. Blocking one tool leaves the others visible.
-
 - The short report counts WebFetch and GitHub merge approvals separately from running code or installing packages, counts overlapping Git publishing actions once and shows how to create and undo a first Claude Code settings file.
 
 - Claude Code sharing warnings now say when `git push` asks first or a deny rule blocks it as written. The full report keeps that detail when another approval could still let code reach others through your account.
@@ -10,4 +8,5 @@
 - Codex reports now show who answers requests to leave the sandbox, which commands can run without a request, and how to check the current session with `/status`.
 - A Codex permission profile that only adds entries under `:workspace_roots` now keeps the workspace-write finding.
 - `--records FILE` checks one project file without opening it. For each agent, reports say whether it could read the file, whether command network access could send it out, and who decides.
+- With `--records`, Claude Code scans show how a selected file could leave in Gmail text or GitHub comments and replies. Blocking one tool leaves the others visible.
 - A Codex permission profile with `network.enabled = true` and no network proxy now gives the network finding.
