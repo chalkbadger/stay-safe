@@ -149,13 +149,16 @@ def claude_mode(layers, implicit_auto, uncertain):
     return mode
 
 
+ASK_MODES = ("default", "manual", "acceptEdits", "bypassPermissions", "auto")
+
+
 def network_base(send, mode, network_approved, unknown, asked=None):
     if send == BLOCKED:
         return approval_decision.BLOCKED
     if send == UNDECIDED or unknown or asked == "sandbox":
         return approval_decision.UNKNOWN
     if asked:
-        return approval_decision.YOU
+        return approval_decision.YOU if mode in ASK_MODES else approval_decision.UNKNOWN
     if mode == "bypassPermissions" or network_approved:
         return approval_decision.ALREADY_APPROVED
     if mode == "auto":
