@@ -2225,9 +2225,7 @@ class SettingsReader(Reader):
             first = next(iter(pattern.split()), "")
             observations = ["tool: Bash"]
             credential = approval_credential(pattern)
-            if credential:
-                observations.append(credential)
-            elif first in PROGRAMS:
+            if not credential and first in PROGRAMS:
                 observations.append(f"program: {first}")
             if found[2] in ("git push:*", "git push *"):
                 observations.append(PUSH_PREFIX)
@@ -2245,7 +2243,7 @@ class SettingsReader(Reader):
                 facts["whole_program"] = True
             if not credential and not self.private and PROJECT_SCRIPT.fullmatch(spec):
                 facts["runner_command"] = "npm run test" if spec == "npm test" else spec
-            self.add(keys, "allow rule", [*observations, *self.overrides("Bash")], facts)
+            self.add(keys, "allow rule", [*observations, *self.overrides("Bash")], facts, credential=credential)
         elif found[1] == "WebFetch":
             scope = webfetch_scope(found[2])
             if scope is None:

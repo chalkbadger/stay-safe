@@ -443,7 +443,7 @@ def unloaded_parent_settings(config_home, root_gap, root):
 
 def checkout_entry(checkout, path):
     root, gitdir = checkout[:2]
-    relative = os.fsencode(path.relative_to(root).as_posix())
+    relative = os.fsencode("/".join(path.relative_to(root).parts))
     index = metadata(gitdir / "index", 64 * 1024 * 1024)
     return index_entries(index, {relative}, sparse=True).get(relative)
 
