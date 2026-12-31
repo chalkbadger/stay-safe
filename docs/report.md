@@ -111,8 +111,7 @@ additional identifiers in `related_entries`. SARIF lists the identifiers togethe
 
 Codex groups configured sandbox answers by file in JSON `sandbox_decisions`.
 For command findings, SARIF result properties include `decision`, `decisionFor`,
-`sandboxDecisions` and `sessionCheck`. A blocked request for a write exception
-leaves independent saved approvals to check.
+`sandboxDecisions` and `sessionCheck`.
 
 In the JSON report, a Codex finding under `risks` can carry these optional fields:
 

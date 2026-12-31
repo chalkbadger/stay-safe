@@ -2039,7 +2039,8 @@ Tests: [test_codex_approval_reviewer.py](../tests/see_what_the_sandbox_stops/tes
 - I can distinguish an explicit AI reviewer from a conditional default in the exported finding. <!-- test_sandbox_decisions.py::test_exported_ai_review_finding_distinguishes_configured_and_conditional_review -->
 - With requests off, I can tell which operations need an exception that Codex cannot request. <!-- test_sandbox_decisions.py::test_never_separates_ordinary_reads_from_writes_requiring_an_exception -->
 - When I change the reviewer, I still see separate saved approvals and workspace writes. <!-- test_sandbox_decisions.py::test_ai_reviewer_edit_leaves_saved_approval_and_workspace_writes_independent -->
-- When managed policy excludes my choice, I see that the session decision needs checking. <!-- test_sandbox_decisions.py::test_a_managed_policy_excluding_never_leaves_the_session_decision_open -->
+- When managed policy excludes my choice, I see that the session decision needs checking. <!-- test_sandbox_decisions.py::test_a_managed_policy_excluding_never_leaves_the_session_decision_open, test_sandbox_decisions.py::test_managed_lists_excluding_the_policy_or_sandbox_withhold_the_file_answer -->
+- With a legacy profile selected, I see that I need to check who decides requests in that file. <!-- test_sandbox_decisions.py::test_a_legacy_selector_withholds_the_answer_only_in_its_own_file -->
 
 - With `approval_policy = "on-request"` and an AI reviewer set, I see that repository text can steer it into approving a command outside the sandbox. <!-- test_codex_approval_reviewer.py::test_ai_review_warns_and_gives_the_human_reviewer_edit_in_every_format, test_codex_approval_reviewer.py::test_only_the_omitted_reviewer_observes_known_sandbox_exclusions -->
 - I'm told to set `approvals_reviewer = "user"` for repositories I don't control. <!-- test_codex_approval_reviewer.py::test_ai_review_warns_and_gives_the_human_reviewer_edit_in_every_format -->

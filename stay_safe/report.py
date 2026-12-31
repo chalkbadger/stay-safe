@@ -235,7 +235,20 @@ def request_decision(reviewer):
     return approval_decision.UNKNOWN
 
 
-def sandbox_decisions(entry, entries, rejected):
+def decision_conflict(source, entries, gaps, requirements):
+    for name, (key, _, _) in SYSTEM_REQUIREMENT_RULES.items():
+        entry = entries.get(f"{source}:{name}")
+        if not entry:
+            continue
+        allowed = requirements.get(key, {}).get("configured_allowed")
+        if allowed is not None and entry["observations"][0] not in allowed:
+            return "Check managed sandbox policy."
+    if any(f"{source}: {gap}" in gaps for gap in (LEGACY_PROFILE_SELECTOR, INVALID_PROFILE_SELECTOR)):
+        return "Check the profile selector."
+    return ""
+
+
+def sandbox_decisions(entry, entries, rejected, conflict):
     source = entry["source"]
     policy = entry["observations"][0]
     reviewer = entries.get(f"{source}:approvals_reviewer")
@@ -244,8 +257,8 @@ def sandbox_decisions(entry, entries, rejected):
     unknown = approval_decision.UNKNOWN
     if source in rejected or not reviewer:
         return unknown, [f"Sandbox requests: {unknown}", "Correct the config error first."]
-    if entry["facts"].get("requirement") or sandbox and sandbox["facts"].get("requirement"):
-        return unknown, [f"Check managed sandbox policy. {unknown}"]
+    if conflict:
+        return unknown, [f"Sandbox requests: {unknown}", conflict]
     mode = sandbox["observations"][0] if sandbox and len(sandbox["observations"]) == 1 else None
     if profile and profile["observations"] == [FULL_ACCESS_PROFILE]:
         mode = "danger-full-access"
@@ -355,8 +368,12 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
              + mcp_advisories.findings(entries, local_advisories) + instruction_risks)
     revision = provenance["source_revision"]
     by_id = {entry["id"]: entry for entry in entries}
-    decisions = {entry["source"]: sandbox_decisions(entry, by_id, rejected_sources)
-                 for entry in entries if entry["name"] == "approval_policy"}
+    decisions, conflicts = {}, {}
+    for entry in entries:
+        if entry["name"] == "approval_policy":
+            source = entry["source"]
+            conflicts[source] = decision_conflict(source, by_id, gaps, system_requirements or {})
+            decisions[source] = sandbox_decisions(entry, by_id, rejected_sources, conflicts[source])
     if rejected_sources:
         risks = [risk for risk in risks if by_id[risk["entry"]]["source"] not in rejected_sources]
     for risk in risks:
@@ -364,9 +381,14 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
         risk["configured_evidence"] = list(entry["observations"])
         if risk["rule"] == CODEX_AI_APPROVAL_REVIEWER.id:
             risk["configured_evidence"] = entry["observations"][:1]
-            risk["decision"] = request_decision(entry["observations"][0])
-            risk["advice"] += f" After this change, for requests to leave the sandbox: {approval_decision.YOU}"
-            risk["advice"] += " This does not revoke saved approvals."
+            if conflict := conflicts[entry["source"]]:
+                risk["decision"] = approval_decision.UNKNOWN
+                risk["_decision_check"] = conflict
+                risk["advice"] = conflict + " Verify who receives requests before relying on the file."
+            else:
+                risk["decision"] = request_decision(entry["observations"][0])
+                risk["advice"] += f" After this change, for requests to leave the sandbox: {approval_decision.YOU}"
+                risk["advice"] += " This does not revoke saved approvals."
         if risk["rule"] == "commands_without_prompts" and entry["source"] in decisions:
             risk["decision"] = decisions[entry["source"]][0]
             risk["decision_for"] = "Ordinary project reads with no matching rule"
@@ -1729,6 +1751,7 @@ def finding_words(risk, contexts):
                    "workspace-write sessions."
                    if risk["configured_evidence"][0] == "not set"
                    else "This file selects AI review for approval requests.")
+        opening = risk.get("_decision_check", opening)
         opening = f"{opening} For requests to leave the sandbox: {risk['decision']} Check /status in Codex CLI."
         how = "An incident report describes a reviewer approving a command that changed SSH access."
         return CODEX_AI_APPROVAL_REVIEWER.explanation, opening, how, f"*What to do:* {risk['advice']}"
