@@ -117,14 +117,32 @@ def approval_actions(risk):
         yield 1, title, "you approved " + series(causes, " and "), [commands[name] for name in share]
 
 
+SEND_FILES = "Send your files out"
+
+
+def sending_reason(commands, width):
+    groups = {}
+    for (snapshot, _), command in commands.items():
+        groups.setdefault(snapshot, set()).add(command)
+    labels = []
+    for snapshot, names in sorted(groups.items()):
+        prefix = f"file {snapshot}: " if snapshot else ""
+        labels.extend(prefix + name for key, name in (("curl", "curl"), ("gh api", "GitHub CLI"), ("wget", "wget"))
+                      if key in names)
+    reason = ", ".join(labels) if 0 not in groups else "you approved " + series(labels)
+    if len(reason) > width:
+        return f"{labels[0]} +{len(labels) - 1} more (see --full)"
+    return reason
+
+
 def claude_actions(risk, hooks, implicit):
     yield from approval_actions(risk)
     rule = risk["rule"]
     notes = risk.get("configured_evidence", ())
     if risk.get("_install_grant"):
         yield 4, "Install packages", "you approved package installs", []
-    if risk.get("_web_command"):
-        yield 4, "Send your files out", "you approved " + risk["_web_command"], []
+    if risk.get("_web_commands"):
+        yield 4, SEND_FILES, "", []
     if "_delete_grant" in risk:
         approved = risk["_delete_grant"]
         reason = "matching rm commands"
@@ -358,11 +376,18 @@ def action_list(runs):
                 item["ids"].add(total)
                 if not claude and risk["rule"] == "commands_without_prompts" and modes.get(source) == "danger-full-access":
                     item.setdefault("sandboxes", []).append((run, source))
+                if title == SEND_FILES:
+                    snapshot = int(source.removeprefix("settings-")) if report.get("_selection_count", 0) > 1 else 0
+                    for entry, command in risk["_web_commands"].items():
+                        item.setdefault("commands", {})[snapshot, entry] = command
                 if claude and asks:
                     eligible = asks if risk.get("_mode") == "auto" else risk.get("_fix_rules", ())
                     item.setdefault("fix", []).extend(rule for rule in asks if rule in eligible)
                 if asks and (target := target_file(report, source, files)):
                     item["targets"].setdefault(target, []).extend(asks)
+    for (_, label), item in actions.items():
+        if "commands" in item:
+            item["reason"] = sending_reason(item["commands"], 75 - len(label))
     ranked = sorted(actions.items(), key=lambda pair: pair[0][0])
     for _, item in ranked[:3]:
         for snapshot in item.get("sandboxes", ()):
@@ -452,7 +477,12 @@ def short_content(runs, startup=""):
             lines.append("")
         counts = [] if routes and targets else lines
         if len(actions) > 3:
-            counts.append(f"{len(actions) - 3} more like these.")
+            more = f"{len(actions) - 3} more like these."
+            for (_, label), item in actions[3:]:
+                if "commands" in item:
+                    prefix = f"{more} {label}: "
+                    more = prefix + sending_reason(item["commands"], 80 - len(prefix))
+            counts.append(more)
         extra = total - len(covered) - summarized
         if extra > 0:
             counts.append(f"Also found: {extra} more.")

@@ -50,7 +50,7 @@ class ShortReport(ConfigCase):
             (both, {}, pair), (both[::-1], {}, pair),
             (["Bash(gh api:*)", "Bash(curl:*)", "Bash(curl https://private.invalid/*)"],
              {}, pair),
-            (both, {"ask": ["Bash(curl https://private.invalid/*)"]}, pair),
+            (both, {"ask": ["Bash(curl)"]}, pair),
             (both, {"ask": [curl]}, "GitHub CLI"), (both, {"deny": [curl]}, "GitHub CLI"),
             (both, {"ask": [api]}, "curl"), (both, {"deny": [api]}, "curl"),
             (both, {"ask": both}, ""), (both, {"deny": both}, ""),
@@ -60,7 +60,7 @@ class ShortReport(ConfigCase):
                         "env": {"ANTHROPIC_BASE_URL": "https://gateway.invalid"}}
                 self.config(json.dumps(data), path)
                 result = self.scan("--agent", "claude", "--config", str(path))
-                gap = "deny" in limits or "private.invalid" in str(limits)
+                gap = "deny" in limits or limits.get("ask") == ["Bash(curl)"]
                 self.assertEqual(result.returncode, 2 if gap else 0, result.stdout)
                 self.assertTrue(result.stdout.startswith("Someone else could control"))
                 self.assertNotIn(".invalid", result.stdout)
@@ -83,6 +83,12 @@ class ShortReport(ConfigCase):
         self.assertEqual(result.returncode, 2, result.stdout)
         self.assertIn("file 1: curl, file 2: GitHub CLI", result.stdout)
         self.assertEqual(result.stdout.count("Send your files out"), 1)
+        rules = ["Bash(curl *)", "Bash(wget *)", "Bash(gh api *)"]
+        for path in (first, second):
+            self.config(json.dumps({"permissions": {"defaultMode": "default", "allow": rules}}), path)
+        crowded = self.scan(*args)
+        self.assertEqual(crowded.returncode, 0)
+        self.assertIn("file 1: curl +5 more (see --full)", crowded.stdout)
 
     # Why: #1906
     def test_file_sending_keeps_runner_and_names_overflow_on_combined_screen(self):
