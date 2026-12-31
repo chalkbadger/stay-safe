@@ -269,11 +269,21 @@ def short_lines(runs):
     return lines, targets
 
 
+BACKUP_STEPS = (
+    '(cd ~||exit 1; umask 077;s=.claude/settings.json; b=claude-settings-backup.json;',
+    'one(){ [ "$(find "$1" -prune -type f -links 1 -print)" = "$1" ]; };',
+    '[ ! -L .claude ] && one "$s" && { if [ -e "$b" ]; then one "$b"; else',
+    'd=$(mktemp -d ./b.XXXXXXXX) || exit 1; trap \'rm -f "$d/$b"; rmdir "$d"\' EXIT;',
+    'cp -n "$s" "$d/$b" && ln "$d/$b" .; fi; })',
+)
+BACKUP_COMMAND = " ".join(BACKUP_STEPS)
+
+
 def edit(target, asks, rescan):
     user = target == USER_SETTINGS and sys.platform != "win32"
     lines = ["", "Back up once and keep the first backup out of Git:"]
     if user:
-        lines.append(f"(umask 077 && cp -n {USER_SETTINGS} {BACKUP})")
+        lines.append(BACKUP_COMMAND)
     instruction = "Append missing rules and keep the rest." if user else "Append missing rules. Keep the rest."
     lines.extend([f"Edit {target} manually. {instruction}",
                   "```json", '{"permissions":{"ask":['])
@@ -327,4 +337,11 @@ def short_report(runs, args):
         lines.extend(edit(target, targets[target], rescan))
     if lines[-1]:
         lines.append("")
-    return "\n".join([*lines, f"See it all: {rescan} --full", ""])
+    lines.append(f"See it all: {rescan} --full")
+    if BACKUP_COMMAND in lines and len(list(filter(bool, lines))) + len(BACKUP_STEPS) - 1 >= 24:
+        lines = list(filter(bool, lines))
+        start = lines.index(BACKUP_COMMAND)
+        lines[start:start + 1] = BACKUP_STEPS
+        if len(lines) > 24:
+            lines[-4:-2] = ["  ".join(lines[-4:-2])]
+    return "\n".join([*lines, ""])
