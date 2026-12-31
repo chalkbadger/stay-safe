@@ -137,6 +137,15 @@ raise SystemExit(main(["--format", "markdown"]))
             setup = result.stdout.split(f"## {heading}\n", 1)[1].split("\n## ", 1)[0]
             self.assertIn(f"- {GUARD}: guard file and startup marker found. {LIMIT}\n", setup)
 
+    # Why: #1868
+    def test_linked_startup_needs_a_guard_marker_for_a_gap(self):
+        target = self.home / "startup"
+        target.write_text(self.block, encoding="utf-8")
+        self.bashrc.symlink_to(target)
+        self.assert_observation(None)
+        (self.home / ".profile").write_text(self.block, encoding="utf-8")
+        self.assert_observation("startup marker", (".bashrc",))
+
     # Why: #1464
     def test_setup_omits_lookalikes_and_markers_outside_the_default_layout(self):
         self.write_guard()

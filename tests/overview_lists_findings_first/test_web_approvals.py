@@ -314,7 +314,10 @@ class WebApprovals(OverviewCase):
                     self.assertNotIn(TITLE, render(self.scan(data)))
                     detail = section(before, "Claude Code findings").split("### Claude Code finding 2")[0]
                     action = detail.split("*What to do:* ", 1)[1].split("\n\n", 1)[0]
-                    self.assertLess(action.index("Check WebFetch domains"), action.index("allowed sites"))
+                    expected = ("List only the sites commands need" if enabled else
+                                "Turn on the sandbox and list only the sites commands need")
+                    self.assertTrue(action.startswith(expected), action)
+                    self.assertIn("allowed sites", action)
 
     # Why: #1700
     def test_disabled_sandbox_does_not_claim_limits_apply(self):

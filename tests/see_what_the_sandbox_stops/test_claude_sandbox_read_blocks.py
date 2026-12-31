@@ -72,6 +72,16 @@ class SandboxReadBlocks(ConfigCase):
         json_run = self.run_scan(sandbox({"denyRead": ["~/.ssh/", MARKER]}), None, "--format", "json")
         self.assertNotIn(MARKER, json_run.stdout)
 
+    # Why: #1868
+    def test_home_env_read_rule_completes_the_home_summary(self):
+        data = {**sandbox(), "permissions": {"deny": [
+            "Read(~/.ssh/**)", "Read(~/.aws/**)", "Read(~/**/.env)",
+        ]}}
+        for args in ((), ("--config", str(self.home / ".claude/settings.json"))):
+            with self.subTest(args=args):
+                opening = self.opening(self.run_scan(data, None, *args))
+                self.assertIn(ALL.replace("sandbox.filesystem.denyRead", "permissions.deny"), opening)
+
     # Why: #633
     def test_home_or_each_location_counts_as_covering_all_three(self):
         for deny in (["~/.ssh", "~/.aws/", "~/**/.env"], ["~/"], ["~/.ssh/**", "~/.aws/**", "~/**/.env"]):
