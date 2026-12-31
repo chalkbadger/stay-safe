@@ -330,7 +330,7 @@ class ManagedOnlyRules(ScopeCase):
                     if locked:
                         self.assertEqual(len(warnings), 1)
                         self.assertNotIn(TITLE, screen)
-                        self.assertNotIn("your global instructions", markdown)
+                        self.assertEqual(state_notes(markdown), [])
                         self.assertIn("administrator", warnings[0]["advice"])
                     else:
                         self.assertEqual(warnings, [])

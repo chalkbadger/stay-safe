@@ -34,10 +34,11 @@ def add_states(report, covered, readers, files):
         hooks = claude_decisions.deciding_hooks(report, entry.partition(":")[0], files)
         decision, check = claude_decisions.settle(base, ["Edit", "Write"], hooks)
         who = claude_decisions.with_decision({"rule": "", "decision": decision, **({"_who_check": check} if check else {})})
-        note = (f"`{rule}` in `permissions.{key}` {EFFECTS[key]} your global instructions (`{path}`). "
-                f"{BASH_ROUTE} {who}")
+        place = f"`permissions.{key}`"
+        effect = f"is in {place} here, covering" if decision == answers.UNKNOWN else f"in {place} {EFFECTS[key]}"
+        note = f"`{rule}` {effect} your global instructions (`{path}`). {BASH_ROUTE} {who}"
         report["catalog"].append({"id": f"{source}:global-instructions", "source": source, "name": "global-instructions",
                                   "kind": "setup note", "observations": [note]})
-        states.append((TITLE, decision, check))
+        states.append((source, decision, check))
     if states:
         report["_instruction_states"] = states

@@ -193,7 +193,7 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
         advice = f"*What to do:* {risk['advice']}"
         if rule == GLOBAL_INSTRUCTIONS.id and change_reference:
             advice = f"*What to do:* Use {change_reference} {risk['_change_outcome']}"
-        elif rule == GLOBAL_INSTRUCTIONS.id:
+        elif rule == GLOBAL_INSTRUCTIONS.id and not risk.get("_managed_advice"):
             settings = "$CLAUDE_CONFIG_DIR/settings.json" if os.environ.get("CLAUDE_CONFIG_DIR") else "~/.claude/settings.json"
             advice += (f"\n\n*Change it:* Edit `{settings}` and keep your existing rules."
                        "\n\n*Check:* Scan again to see whether the warning clears.")
