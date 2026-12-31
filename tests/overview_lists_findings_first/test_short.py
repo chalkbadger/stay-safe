@@ -133,18 +133,27 @@ class ShortReport(ConfigCase):
                     text = result.stdout
                     self.assertEqual(result.returncode, 2, result.stderr)
                     self.assertIn("Not checked: 2.", text)
-                    self.assertIn("Also found: 2 more.", text)
+                    if combined or mode == "approve":
+                        self.assertIn("Also found: 3 more.", text)
+                    else:
+                        self.assertIn("Also found: 3 findings in Codex settings.", text)
                     self.assertNotIn(app, text)
                     self.assertNotIn("Open a GitHub issue", text)
                     if combined:
-                        self.assertIn("Your agent can do 5 risky things", text)
+                        count = 5 if mode == "approve" else 4
+                        overflow = 2 if mode == "approve" else 1
+                        self.assertIn(f"Your agent can do {count} risky things", text)
+                        self.assertIn(f"{overflow} more like these.", text)
                         self.assertIn("1. Claude: " + WORM, text)
                         self.assertIn("2. Claude: Merge a GitHub pull request", text)
                         self.assertIn("3. Claude: Post a GitHub issue comment", text)
                         self.assertEqual(len(re.findall(r"^\d+\. ", text, re.M)), 3)
-                    else:
+                    elif mode == "approve":
                         self.assertIn("Your agent can do 1 risky thing", text)
                         self.assertIn("1. Run an approved action without a prompt", text)
+                    else:
+                        self.assertNotIn("Your agent can do", text)
+                        self.assertNotIn("Run an approved action without a prompt", text)
                     self.assertLessEqual(len(text.splitlines()), 24)
                     self.assertLessEqual(max(map(len, text.splitlines())), 80)
                     prefix = "Codex: " if combined else ""
@@ -443,9 +452,12 @@ class ShortReport(ConfigCase):
                 self.assertRegex(result.stdout, "(?m)^" + prefix + "Open a GitHub issue +" + state)
                 self.assertEqual(result.stdout.count("Open a GitHub issue"), 1)
                 self.assertNotIn("github.create_issue", result.stdout)
-                if not switch:
-                    self.assertIn("2 risky things" if mode == "approve" else "1 risky thing", result.stdout)
-                    self.assertIn("Also found: 2 more.", result.stdout)
+                if state == "approved":
+                    self.assertIn("Your agent can do 1 risky thing without asking you:", result.stdout)
+                    self.assertIn("Also found: 3 more.", result.stdout)
+                elif state == "prompt":
+                    self.assertNotIn("Your agent can do", result.stdout)
+                    self.assertIn("Also found: 3 findings in Codex settings.", result.stdout)
 
     # Why: #1884
     def test_mixed_github_actions_keep_priority_limit_and_screen_size(self):
@@ -458,8 +470,9 @@ class ShortReport(ConfigCase):
         text = self.scan().stdout
         self.assertTrue(text.startswith("Someone else could control"), text)
         self.assertIn("1. Claude: " + WORM, text)
-        self.assertIn("5 risky things", text)
-        self.assertIn("2 more like these", text)
+        self.assertIn("4 risky things", text)
+        self.assertIn("1 more like these", text)
+        self.assertIn("Also found: 3 more.", text)
         self.assertEqual(len(re.findall(r"^\d+\. ", text, re.M)), 3)
         self.assertIn("Claude: Merge a GitHub pull request", text)
         self.assertRegex(text, r"(?m)^Codex: Open a GitHub issue +prompt")

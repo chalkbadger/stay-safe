@@ -89,7 +89,7 @@ def codex_action(risk, modes):
         return 4, "Reach the network", "you enabled it for workspace writes"
     if rule == "automatic_tools" and field == "approval_policy":
         return None
-    if rule in ("saved_approval", "automatic_tools", "destructive_tools", "commands_without_prompts"):
+    if rule in ("saved_approval", "automatic_tools", "commands_without_prompts"):
         return 5, fallback_title(risk), ""
     return None
 

@@ -6,5 +6,6 @@
 - For opaque Codex connector IDs, the short report shows whether `github.create_issue` is set to approve or prompt and marks the service identity as unchecked.
 
 - Codex reports now show who answers requests to leave the sandbox, which commands can run without a request, and how to check the current session with `/status`.
+- The short report counts a Codex app tool as preapproved only when its approval policy supports that. The full report still flags enabled tools that can change or delete data.
 
 - On Linux and macOS, `stay-safe destination save` saves a private review of the model address in this project's `.claude/settings.json`. Later, `stay-safe destination` says whether the project now sets one, changed its destination, kept it or removed it, and repeats the gateway warning. `stay-safe destination delete` deletes the review. The ordinary report is unchanged.
