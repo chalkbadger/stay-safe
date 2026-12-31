@@ -1,5 +1,3 @@
-from fnmatch import fnmatchcase
-
 from . import claude, claude_web, disclosure
 
 TOOLS = {
@@ -25,7 +23,19 @@ def matches(key, parts, text, server, tool):
         return claude.mcp_reach(parts, (server, tool)) == "all"
     if key == "allow" and not text.startswith(f"mcp__{server}__"):
         return False
-    return "*" in text and "(" not in text and fnmatchcase(f"mcp__{server}__{tool}", text)
+    if "*" not in text or "(" in text:
+        return False
+    name = f"mcp__{server}__{tool}"
+    first, *middle, last = text.split("*")
+    if not name.startswith(first) or not name.endswith(last):
+        return False
+    start, end = len(first), len(name) - len(last)
+    for piece in middle:
+        position = name.find(piece, start, end)
+        if position < 0:
+            return False
+        start = position + len(piece)
+    return start <= end
 
 
 def permission(keys, mode, pending, uncertain, hook):
