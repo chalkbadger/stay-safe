@@ -855,7 +855,25 @@ class ShortReport(ConfigCase):
             for phrase in ("short report", "separate local terminal", "Do not run", "one HTTPS GET"):
                 self.assertIn(phrase, skill)
 
-    # Why: #1885
+    # Why: #1897
+    def test_push_prompt_and_deny_keep_one_consequence_and_package_action(self):
+        push = "Bash(git push *)"
+        for kind, state in (("ask", "As written, git push asks first."), ("deny", "A deny rule blocks git push as written.")):
+            permissions = {"defaultMode": "default", "allow": ["Bash(npm install *)", push], kind: [push]}
+            path = self.config(json.dumps({"permissions": permissions}), "private-name.json")
+            run = self.scan("--agent", "claude", "--config", str(path))
+            self.assertEqual(run.returncode, 0)
+            self.assertIn("1 risky thing", run.stdout)
+            self.assertIn("1. Install packages", run.stdout)
+            self.assertEqual(run.stdout.count("A hijacked agent could hurt you."), 1)
+            self.assertIn(state, run.stdout)
+            self.assertIn("Publishing is one approval away.", run.stdout)
+            self.assertNotIn("pushing or publishing", run.stdout)
+            self.assertNotIn("private-name", run.stdout)
+            self.assertLessEqual(len(run.stdout.splitlines()), 24)
+            self.assertLessEqual(max(map(len, run.stdout.splitlines())), 80)
+
+    # Why: #1885, #1897
     def test_short_sharing_matches_full_for_approvals_prompts_and_separate_files(self):
         install, push, runner = "Bash(npm install *)", "Bash(git push *)", "Bash(python3 *)"
         hurt = "A hijacked agent could hurt you."
@@ -886,7 +904,9 @@ class ShortReport(ConfigCase):
                 for title in (hurt, reach, unsure):
                     self.assertEqual(text.count(title), int(expected == title), text)
                 if expected == hurt:
-                    self.assertIn("One approval away: pushing or publishing.", text)
+                    expected_state = ("As written, git push asks first. Publishing is one approval away."
+                                      if ask else "One approval away: pushing or publishing.")
+                    self.assertIn(expected_state, text)
 
     # Why: #1885
     def test_unread_project_keeps_sharing_gap_with_and_without_known_reach(self):
