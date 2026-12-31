@@ -8,7 +8,7 @@ Also found: 2 more.
 Not checked: 1 private settings file.
 
 Back up once and keep the first backup out of Git:
-(cd ~||exit 1; umask 077;s=.claude/settings.json; b=claude-settings-backup.json; one(){ [ "$(find "$1" -prune -type f -links 1 -print)" = "$1" ]; }; [ ! -L .claude ] && one "$s" && { if [ -e "$b" ]; then one "$b"; else d=$(mktemp -d ./b.XXXXXXXX) || exit 1; trap 'rm -f "$d/$b"; rmdir "$d"' EXIT; cp -n "$s" "$d/$b" && ln "$d/$b" .; fi; })
+[ -e ~/claude-settings-backup.json ] || (umask 077 && cp -n ~/.claude/settings.json ~/claude-settings-backup.json)
 Edit ~/.claude/settings.json manually. Append missing rules and keep the rest.
 ```json
 {"permissions":{"ask":[

@@ -404,8 +404,7 @@ Tests: [tests/group_claude_report_changes/](../tests/group_claude_report_changes
 Tests: [test_fix_command.py](../tests/group_claude_report_changes/test_fix_command.py), [test_manual_backup.py](../tests/group_claude_report_changes/test_manual_backup.py)
 
 - The manual backup command succeeds when I already have a regular backup. <!-- test_manual_backup.py::test_existing_copy_succeeds_without_relying_on_cp_skip_status -->
-- If copying or publishing fails, I see an error and get no incomplete restore file. <!-- test_manual_backup.py::test_failed_copy_or_publication_never_creates_a_restore_file -->
-- The command refuses links and keeps a backup created by another writer. <!-- test_manual_backup.py::test_concurrent_creator_wins_and_links_are_refused -->
+- If the manual copy fails, I see an error. <!-- test_manual_backup.py::test_failed_copy_exposes_the_error -->
 - When a supported change is available, my short terminal report replaces the paste block with the command for my installation. <!-- test_fix_command.py::test_short_terminal_replaces_only_eligible_block_with_matching_command, test_fix_command.py::test_terminal_ends_with_the_two_aligned_commands -->
 - An unsafe or ambiguous destination gets no fix command. <!-- test_fix_command.py::test_unsafe_target_gets_no_command -->
 

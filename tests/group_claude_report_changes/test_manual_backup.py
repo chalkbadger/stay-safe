@@ -35,34 +35,13 @@ class ManualBackup(FixCase):
         self.assertEqual(self.backup.read_bytes(), b"first")
 
     # Why: #1839
-    def test_failed_copy_or_publication_never_creates_a_restore_file(self):
-        for name in ("cp", "ln"):
-            self.tool(name, 'echo "failure" >&2; exit 1')
-            result = self.apply()
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn("failure", result.stderr)
-            self.assertFalse(self.backup.exists())
-            (self.bin / name).unlink()
-        self.settings.unlink()
-        self.assertNotEqual(self.apply().returncode, 0)
+    def test_failed_copy_exposes_the_error(self):
+        self.tool("cp", 'echo "failure" >&2; exit 1')
+        result = self.apply()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("failure", result.stderr)
         self.assertFalse(self.backup.exists())
-
-    # Why: #1839
-    def test_concurrent_creator_wins_and_links_are_refused(self):
-        self.tool("cp", 'echo first > "$HOME/claude-settings-backup.json"; exec /bin/cp "$@"')
-        self.apply()
-        self.assertEqual(self.backup.read_bytes(), b"first\n")
         (self.bin / "cp").unlink()
-        self.backup.unlink()
-        original = self.settings.read_bytes()
-        self.backup.symlink_to(self.settings)
-        self.assertNotEqual(self.apply().returncode, 0)
-        self.assertEqual(self.settings.read_bytes(), original)
-        self.backup.unlink()
-        os.link(self.settings, self.backup)
-        self.assertNotEqual(self.apply().returncode, 0)
-        self.backup.unlink()
-        self.settings.rename(self.root / "source")
-        self.settings.symlink_to(self.root / "source")
+        self.settings.unlink()
         self.assertNotEqual(self.apply().returncode, 0)
         self.assertFalse(self.backup.exists())

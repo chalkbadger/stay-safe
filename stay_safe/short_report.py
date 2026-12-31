@@ -269,13 +269,7 @@ def short_lines(runs):
     return lines, targets
 
 
-BACKUP_STEPS = (
-    '(cd ~||exit 1; umask 077;s=.claude/settings.json; b=claude-settings-backup.json;',
-    'one(){ [ "$(find "$1" -prune -type f -links 1 -print)" = "$1" ]; };',
-    '[ ! -L .claude ] && one "$s" && { if [ -e "$b" ]; then one "$b"; else',
-    'd=$(mktemp -d ./b.XXXXXXXX) || exit 1; trap \'rm -f "$d/$b"; rmdir "$d"\' EXIT;',
-    'cp -n "$s" "$d/$b" && ln "$d/$b" .; fi; })',
-)
+BACKUP_STEPS = (f"[ -e {BACKUP} ] ||", f"(umask 077 && cp -n {USER_SETTINGS} {BACKUP})")
 BACKUP_COMMAND = " ".join(BACKUP_STEPS)
 
 
@@ -338,10 +332,9 @@ def short_report(runs, args):
     if lines[-1]:
         lines.append("")
     lines.append(f"See it all: {rescan} --full")
-    if BACKUP_COMMAND in lines and len(list(filter(bool, lines))) + len(BACKUP_STEPS) - 1 >= 24:
-        lines = list(filter(bool, lines))
+    if BACKUP_COMMAND in lines and len(list(filter(bool, lines))) >= 20:
         start = lines.index(BACKUP_COMMAND)
         lines[start:start + 1] = BACKUP_STEPS
         if len(lines) > 24:
-            lines[-4:-2] = ["  ".join(lines[-4:-2])]
+            lines.remove("")
     return "\n".join([*lines, ""])

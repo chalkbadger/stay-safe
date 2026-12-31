@@ -406,7 +406,7 @@ class ShortReport(ConfigCase):
         self.assertEqual(path.read_bytes(), original)
         if os.name == "posix":
             backup, undo = [line for line in before.stdout.splitlines() if "cp -" in line]
-            self.assertEqual(backup, '(cd ~||exit 1; umask 077;s=.claude/settings.json; b=claude-settings-backup.json; one(){ [ "$(find "$1" -prune -type f -links 1 -print)" = "$1" ]; }; [ ! -L .claude ] && one "$s" && { if [ -e "$b" ]; then one "$b"; else d=$(mktemp -d ./b.XXXXXXXX) || exit 1; trap \'rm -f "$d/$b"; rmdir "$d"\' EXIT; cp -n "$s" "$d/$b" && ln "$d/$b" .; fi; })')
+            self.assertEqual(backup, "[ -e ~/claude-settings-backup.json ] || (umask 077 && cp -n ~/.claude/settings.json ~/claude-settings-backup.json)")
             self.assertEqual(undo, "cp -i ~/claude-settings-backup.json ~/.claude/settings.json")
             def apply(command):
                 subprocess.run(["/bin/sh", "-ec", command], cwd=self.project, input=b"y\n", check=True,
