@@ -1513,6 +1513,8 @@ Tests: [test_selected_file.py](../tests/see_if_a_selected_file_could_leave/test_
 ### Claude Code message text
 Tests: [test_message_text.py](../tests/see_if_a_selected_file_could_leave/test_message_text.py)
 
+- When the selected file is skipped as a scan input, JSON and SARIF keep the message permissions with the read undecided. <!-- test_message_text.py::test_skipped_input_retains_message_identity_and_send_decision_in_json_and_sarif -->
+
 - Blocking email or GitHub comments leaves the other permission visible. Applying the suggested blocks removes the corresponding text warnings. <!-- test_message_text.py::test_blocking_one_message_permission_leaves_the_other_available, test_message_text.py::test_applying_the_suggested_deny_leaves_only_the_other_text_finding -->
 - Gmail replies and forwards need an existing message. A pull request reply needs an existing comment. <!-- test_message_text.py::test_replies_and_forward_have_separate_text_routes_with_prerequisites -->
 - A blocked or undecided read leaves the send permission visible without a disclosure warning. <!-- test_message_text.py::test_read_block_and_unknown_read_keep_the_send_permission_without_a_finding -->

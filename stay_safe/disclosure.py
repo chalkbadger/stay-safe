@@ -292,7 +292,10 @@ def skip(report):
         prefix = f"{source}: " if source else ""
         if prefix + READ_GAP in gaps:
             gaps.remove(prefix + READ_GAP)
-        report["selected_file"][index] = result(item["agent"], UNDECIDED, item["send"], item["decision"], source)
+        if "provider" in item:
+            item["read"] = UNDECIDED
+        else:
+            report["selected_file"][index] = result(item["agent"], UNDECIDED, item["send"], item["decision"], source)
     if SKIPPED not in gaps:
         gaps.append(SKIPPED)
     report["file_inspection"] = "incomplete"

@@ -3588,7 +3588,8 @@ def sarif_run(report):
             {"helpUri": url} if (url := source_link(report["provenance"]["source_revision"],
                                                     f"docs/rules.md#{SELECTED_FILE.id}")) else {})})
         results.append({"ruleId": SELECTED_FILE.id, "level": "note", "message": {"text": item["summary"]},
-                        "properties": {key: item[key] for key in ("agent", "source", "read", "send", "decision")
+                        "properties": {key: item[key] for key in ("agent", "source", "read", "send", "decision",
+                                                                  "provider", "tool", "rule", "provider_check")
                                        if key in item}})
     notes = report.get("gap_notes", {})
     notifications = [{"level": "warning", "message": {"text": gap + (" " + notes[gap] if gap in notes else "")}}
