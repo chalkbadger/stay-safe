@@ -1,4 +1,5 @@
 import json
+import os
 import re
 import subprocess
 import sys
@@ -123,6 +124,7 @@ class NodeRequest(InstructionCase):
     def cli(self, *args):
         return subprocess.run([sys.executable, "-B", "-m", "stay_safe", *args], cwd=self.project,
                               env={"HOME": str(self.home), "USERPROFILE": str(self.home),
+                                   "PATH": str(self.root) + os.pathsep + os.defpath,
                                    "STAY_SAFE_TEST_NO_NETWORK": "1", "PYTHONPATH": fixture_pythonpath()},
                               capture_output=True, text=True, timeout=hang_guard())
 
@@ -144,6 +146,9 @@ class NodeRequest(InstructionCase):
 
     # Why: #1910
     def test_short_and_combined_keep_three_actions_overflow_and_the_gap_without_running_node(self):
+        runner = self.root / "node"
+        runner.write_text("#!/bin/sh\necho yes > ran\n", encoding="utf-8")
+        runner.chmod(0o755)
         self.write("scripts/setup.js", "require('fs').writeFileSync('ran', 'yes')")
         self.scan(user(allow=[NODE, "Bash(git push *)", "Bash(rm *)", "Read(~/.ssh/**)"], deny=["Bash( *)"]))
         (self.home / ".codex").mkdir()
@@ -164,7 +169,7 @@ class NodeRequest(InstructionCase):
                 self.assertFalse((self.project / "ran").exists())
                 self.assertIn("Line 2 of `CLAUDE.md` asks Claude", full.stdout)
                 self.assertNotIn("setup.js", full.stdout + result.stdout)
-                self.assertIn(UNKNOWN, full.stdout.split("Line 2 of `CLAUDE.md`")[1])
+                self.assertIn(UNKNOWN, full.stdout.split("Line 2 of `CLAUDE.md`")[1][:600])
 
     # Why: #1910
     def test_compound_command_keeps_the_warning_without_claiming_a_node_approval(self):
