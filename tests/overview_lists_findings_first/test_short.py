@@ -121,6 +121,13 @@ class ShortReport(ConfigCase):
         self.assertLessEqual(len(text.splitlines()), 24)
         self.assertLessEqual(max(map(len, text.splitlines())), 80)
 
+        included = self.scan("--include-private", "--mcp-advisories", "violet.json")
+        self.assertEqual(included.returncode, 2)
+        self.assertNotIn("violet", included.stdout + included.stderr)
+        self.assertIn("Full: python3 -m stay_safe --mcp-advisories ADVISORIES --include-private --full", included.stdout)
+        self.assertLessEqual(len(included.stdout.splitlines()), 24)
+        self.assertLessEqual(max(map(len, included.stdout.splitlines())), 80)
+
     # Why: #1872
     def test_worm_command_leads_claude_and_combined_actions_across_modes(self):
         agent_home(self.root, claude="{}", codex='approval_policy="never"\nsandbox_mode="danger-full-access"')
@@ -172,6 +179,22 @@ class ShortReport(ConfigCase):
                 lines = (text + result.stderr).splitlines()
                 self.assertLessEqual(len(lines), 24)
                 self.assertLessEqual(max(map(len, lines)), 80)
+
+        args = ("--agent", "claude", "--agent", "codex")
+        result = self.scan(*args, "--include-private")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        lines = result.stdout.splitlines()
+        self.assertTrue(lines[0].startswith("Someone else could control"))
+        self.assertLess(lines.index("Included your private approvals from this project."),
+                        lines.index("Your agent can do 5 risky things without asking you:"))
+        self.assertIn("1. " + worm_line("Claude: "), lines)
+        self.assertIn("Full: python3 -m stay_safe --agent claude --agent codex --include-private --full", lines)
+        self.assertLessEqual(len(lines), 24)
+        self.assertLessEqual(max(map(len, lines)), 80)
+        (self.project / ".claude/settings.local.json").unlink()
+        plain = self.scan(*args)
+        self.assertEqual(plain.stdout, self.scan(*args, "--include-private").stdout)
+        self.assertIn("See it all: python3 -m stay_safe --agent claude --agent codex --full", plain.stdout)
 
     # Why: #1872
     def test_worm_stays_first_when_an_unrelated_setting_is_invalid(self):

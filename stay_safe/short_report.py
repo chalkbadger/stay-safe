@@ -5,7 +5,7 @@ import re
 import sys
 
 from . import claude, claude_startup
-from .claude_report_context import HARNESS, LOCAL_COPY_GAPS, LOCAL_PLACES, PRIVATE_INCLUDED, PRIVATE_SKIPPED, series
+from .claude_report_context import HARNESS, LOCAL_COPY_GAPS, LOCAL_PLACES, PRIVATE_INCLUDED, PRIVATE_SKIPPED, ROOT_LOCAL_GAPS, series
 from .claude_report_finding_text import blocked_allowance
 from .claude_report_opening import BACKUP, USER_SETTINGS
 from .claude_web import SHARED
@@ -251,6 +251,10 @@ def gateway_screen(routes, body, startup=""):
     return lines + shown + end + body
 
 
+PROJECT_SETTINGS = (".claude/settings.json", ".claude/settings.local.json",
+                    *(f"{place}: .claude/settings.local.json" for place in ROOT_LOCAL_GAPS))
+
+
 def action_list(runs):
     actions = {}
     routes = []
@@ -283,8 +287,8 @@ def action_list(runs):
                     routes.append((location.replace("`", ""), tool, True, [setting]))
                 else:
                     location = files.get(source)
-                    if location not in (USER_SETTINGS, "$CLAUDE_CONFIG_DIR/settings.json", ".claude/settings.json",
-                                        ".claude/settings.local.json", "~/.codex/config.toml", "$CODEX_HOME/config.toml"):
+                    if location not in (*PROJECT_SETTINGS, USER_SETTINGS, "$CLAUDE_CONFIG_DIR/settings.json",
+                                        "~/.codex/config.toml", "$CODEX_HOME/config.toml"):
                         location = source
                     if claude:
                         names = risk.get("_project_proxy") or [field.removeprefix("env.")]
@@ -292,7 +296,7 @@ def action_list(runs):
                         names = [field]
                     else:
                         names = ["base_url" if field == "model_provider" else field + ".base_url"]
-                    routes.append((location, agent, location in (".claude/settings.json", ".claude/settings.local.json"), names))
+                    routes.append((location, agent, location in PROJECT_SETTINGS, names))
                 continue
             total += 1
             affected = "Gemini" if risk.get("_gemini_hook_signature") else agent
@@ -498,12 +502,11 @@ def short_report(runs, args):
     if lines and lines[-1]:
         lines.append("")
     if fix:
-        lines.extend([f"Fix these:    {command_without_options()} fix", f"See it all:   {rescan} --full"])
-    else:
-        full = f"See it all: {rescan} --full"
-        if sandbox and len(args.config or ()) > 1 and len(full) > 80:
-            full = f"Full: {rescan} --full"
-        lines.append(full)
+        lines.append(f"Fix these:    {command_without_options()} fix")
+    full = ("See it all:   " if fix else "See it all: ") + f"{rescan} --full"
+    if len(full) > 80 and (notice or sandbox and len(args.config or ()) > 1):
+        full = f"Full: {rescan} --full"
+    lines.append(full)
     if can_read_logins(runs):
         if len(lines) >= 24 and lines[-2] == "":
             lines.pop(-2)
