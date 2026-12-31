@@ -137,7 +137,9 @@ def claude_actions(risk, hooks, implicit):
             yield 4, "Install plugins", cause, asks
         else:
             yield 6, OVERVIEW_LABELS.get(rule, fallback_title(risk)), cause, []
-    elif rule in ("read_tool_env", "computer_use", "known_worm_hook"):
+    elif rule == "known_worm_hook":
+        yield -1, fallback_title(risk), "", []
+    elif rule in ("read_tool_env", "computer_use"):
         yield 6, fallback_title(risk), "", []
 
 
