@@ -83,6 +83,40 @@ custom locations and key names, project and managed files, other profiles,
 system credential stores, and cloud or company accounts. You decide what
 to revoke in your accounts.
 
+## Compare a project's model destination with your review
+
+The report warns when `.claude/settings.json` sets `ANTHROPIC_BASE_URL`, but it
+keeps the address private, so two reports can't tell you whether it changed.
+On Linux or macOS, after you review a project, run from its folder:
+
+```sh
+stay-safe destination save      # save or replace your review
+stay-safe destination           # compare with it; writes nothing
+stay-safe destination delete    # delete your review
+```
+
+From this checkout, use `python3 -m stay_safe destination`. Each form takes no
+other options or paths.
+
+The comparison says whether the project now sets a model address, whether its
+destination changed, whether it is the same or whether it no longer sets one.
+Only the scheme, host and port count: host case and an explicit default port
+don't, and a path or query difference still counts as the same destination.
+It exits `0` for the same, `3` for a difference and `2` when comparison is
+unavailable, for example without a saved review for this folder, with an
+unreadable file, a value that isn't one `http` or `https` address, or another
+gateway name such as `ANTHROPIC_BEDROCK_BASE_URL` in the same file. A difference
+stays reported until you save again. When the project sets an address, the
+gateway warning and the setting to check follow.
+
+This compares the project's shared file only. Local, user and managed settings,
+`--settings` files and your shell can also set the address. The ordinary report
+never reads or mentions your review, and a scan never writes one.
+
+The review is kept outside the project in `~/.stay-safe-destinations`, see
+[the threat model](security.md#saved-destination-reviews). A review belongs to the folder's path, so a
+fresh clone in the same place compares with the old review; delete it first.
+
 ## Read local Claude Code activity
 
 From this checkout on Linux or macOS, choose the folder where you started

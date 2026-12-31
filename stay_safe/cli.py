@@ -774,6 +774,9 @@ def main(argv=None):
     if argv[:1] == ["activity"]:
         from .activity import activity
         return activity(argv[1:])
+    if argv[:1] == ["destination"]:
+        from .destination import destination
+        return destination(argv[1:])
     args, extra = parser.parse_known_args(argv)
     startup_summary = extra == ["--startup-summary"]
     if args.include_private and "--include-private" not in argv:

@@ -47,6 +47,21 @@ A terminal program can simulate typing. A parent link identifies the recorded
 launching session without proving who controlled it.
 Missing records cannot establish that nothing ran.
 
+## Saved destination reviews
+
+The [destination command](usage.md#compare-a-projects-model-destination-with-your-review)
+writes only when you run `destination save` or `destination delete`. It keeps
+one file per project folder in `~/.stay-safe-destinations`: a salted hash of
+the address's scheme, host and port, whether the settings file existed and a
+format version, never the address. The file name is a hash of the folder's
+path. The folder must be yours and private (0700); the file must be yours,
+private (0600), a regular file with one link, and is opened relative to the
+folder's handle without following symlinks. Otherwise saving and deleting
+refuse and comparison is unavailable. Replacing a review renames a new file
+into place. Messages use fixed text: no address, path, file name or hash.
+Treat project settings as untrusted; the review only records what you saved.
+Someone who can write to your home folder can replace or delete reviews.
+
 ## Outside scope
 
 - Someone who already has write access to your home folder or managed policy

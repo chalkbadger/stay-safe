@@ -58,7 +58,6 @@ class PrivacyTests(DestinationCase):
                 for marker in (*MARKERS, "example", "https", str(self.project)):
                     self.assertNotIn(marker, text)
         self.assertEqual(statuses, [status for _, _, status in steps])
-        os.mkdir(self.store / "denied", 0o700)
         self.settings(address())
         self.save()
         record = json.loads(self.stored_text())
