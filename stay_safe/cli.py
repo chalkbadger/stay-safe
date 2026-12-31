@@ -722,6 +722,11 @@ def main(argv=None):
             return 1
         from .fix import run
         return run(parser.parse_known_args([])[0], bool(argv[1:]))
+    if argv[:1] == ["logins"]:
+        if len(argv) != 1:
+            parser.exit(1, "Run stay-safe logins on its own, without options or paths.\n")
+        from .logins import logins
+        return logins()
     if argv[:1] == ["activity"]:
         from .activity import activity
         return activity(argv[1:])
