@@ -10,3 +10,5 @@
 - `--records FILE` checks one project file without opening it. For each agent, reports say whether it could read the file, whether command network access could send it out, and who decides.
 - A Codex permission profile with `network.enabled = true` and no network proxy now gives the network finding.
 - The short report counts a Codex app tool as preapproved only when its approval policy supports that. The full report still flags enabled tools that can change or delete data.
+
+- Claude Code’s short report names the remaining ways to send files through curl, wget or the GitHub CLI when you restrict one approval.
