@@ -26,6 +26,37 @@ def worm_line(prefix):
 
 
 class ShortReport(ConfigCase):
+    # Why: #1914
+    def test_github_deletion_keeps_agent_scope_overflow_and_gaps(self):
+        rule = "mcp__forge__delete_file"
+        title = "Delete a GitHub repository file"
+        self.github_server()
+        permissions = {"defaultMode": "default", "allow": [rule, "Bash(rm -rf *)", "Bash(npm install *)"]}
+        agent_home(self.root, claude=json.dumps({"permissions": permissions}),
+                   codex='approval_policy="on-request"\nsandbox_mode="workspace-write"\n'
+                         '[apps.github.tools.create_issue]\napproval_mode="approve"')
+        result = self.scan()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.check_warning_screen(result.stdout)
+        self.assertIn("Claude: " + title, result.stdout)
+        self.assertIn("Codex: Open a GitHub issue", result.stdout)
+        self.assertEqual(re.findall(r"^(\d+)\. ", result.stdout, re.M), ["1", "2", "3"])
+        self.assertIn("1 more like these", result.stdout)
+        other = self.config(json.dumps({"permissions": {"defaultMode": "default", "deny": [rule]}}), "other.json")
+        path = self.home / ".claude/settings.json"
+        selected = self.scan("--agent", "claude", "--config", str(path), "--config", str(other))
+        self.assertNotIn(title, selected.stdout)
+        self.assertIn("Use a server tool", selected.stdout)
+        for disabled, status in ((["forge"], "server off"), ("invalid", "server state unknown")):
+            self.github_server(disabled=disabled)
+            result = self.scan("--agent", "claude")
+            self.assertIn(title + "  " + status, result.stdout)
+            self.assertIn("Delete files", result.stdout)
+            self.assertIn("Install packages", result.stdout)
+            if disabled == "invalid":
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("Not checked:", result.stdout)
+
     # Why: #1905
     def test_codex_reviewer_stays_visible_beside_three_actions_and_overflow(self):
         rules = ["Bash(python3 *)", "Bash(git push *)", "Bash(rm *)", "Read(~/.ssh/**)"]
