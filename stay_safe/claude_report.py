@@ -183,7 +183,7 @@ def hook_launch_entries(hook, label, references, gaps, *, project=None, conditio
                     continue
             scoped.append(script)
         hooks.append((key, matches, scoped, ". ".join(notes), roots))
-    return hook_launches(hook["id"], label, hooks, references, gaps)
+    return hook_launches(hook["id"], label, hooks, references, gaps, private=facts.get("private", False))
 
 
 def managed_hook_launches(documents, resolution, references, gaps, project):
@@ -883,7 +883,12 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         elif entry["facts"].get("gemini_hook_signature"):
             describe_gemini_signature(risk, entry)
         elif risk["rule"] == "known_worm_hook":
-            risk["explanation"] = f"{worm_headline(entry, cloud)} {worm_run(entry['facts']['handlers'], cloud)}"
+            if entry["facts"].get("private"):
+                risk["explanation"] = ("A private startup hook matches a known worm command. "
+                                       "If it runs, it has your account's access.")
+                risk["advice"] = "Keep Claude Code closed here until you have checked the SessionStart hook and its script."
+            else:
+                risk["explanation"] = f"{worm_headline(entry, cloud)} {worm_run(entry['facts']['handlers'], cloud)}"
         elif entry["kind"] == "hook":
             details = entry["facts"]
             if from_branch(risk["rule"], details, cloud):
@@ -1128,7 +1133,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             entries.insert(position, {"id": f"{source}:auto-mcp-ask", "source": source, "name": "auto-mcp-ask",
                                       "kind": "setup note", "observations": [AUTO_MCP_ADVICE], "facts": {}})
     if discovered and not cloud:
-        explain_workspace_trust(risks, by_id, source_scopes, gap_notes)
+        trust_scopes = {key: scope for key, scope in source_scopes.items() if key not in private}
+        explain_workspace_trust(risks, by_id, trust_scopes, gap_notes)
     if discovered_files is not None:
         discovered_files.update(plugin_files)
     summary_snapshots = known_sandbox_snapshots(discovered_files, sources_read, by_id, gaps, project_unread=False)
@@ -1419,7 +1425,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             "_source_scopes": source_scopes,
             "_skill_labels": {entry["source"]: entry["facts"]["skill"] for entry in skill_entries},
             "_user_settings_location": user_settings_location,
-            "_hooks": {entry["id"]: {key: entry["facts"][key] for key in ("handlers", "allowlist", "project", "from_plugin",
+            "_hooks": {entry["id"]: {key: entry["facts"][key] for key in ("handlers", "allowlist", "project", "private", "from_plugin",
                                                                     "from_project", "plugin_advice", "failure_context",
                                                                     "managed_hook_block",
                                                                     "http_list_matched")
@@ -2055,4 +2061,8 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
     lines += ["", *chalkbadger_data.provenance_lines(report), "---", "",
               f"Made by stay-safe {made_by(report['provenance']) if meanings else '(commit unknown)'} · report format "
               f"{report['format_version']} · [Report a problem or suggest an idea]({REPOSITORY}/issues/new/choose)"]
-    return "\n".join(lines) + "\n"
+    text = "\n".join(lines) + "\n"
+    if report.get("_private_requested"):
+        for place in ROOT_LOCAL_GAPS:
+            text = text.replace(f"`{place}: .claude/settings.local.json`", f"`.claude/settings.local.json` at the {place}")
+    return text

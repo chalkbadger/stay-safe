@@ -499,8 +499,8 @@ The auto memory check reports the settings it reads and includes the scanner's e
 switch during discovery. Memory files, managed memory settings and Claude Code's `--settings`
 are outside that check.
 
-To check auto memory in this project's `.claude/settings.local.json`,
-select the file with `--agent claude --config .claude/settings.local.json`.
+To include auto memory in this project's `.claude/settings.local.json`, use `--include-private`.
+To check it separately, select the file with `--agent claude --config .claude/settings.local.json`.
 
 ### Claude Code inherited API keys
 

@@ -46,6 +46,26 @@ class ShortReport(ConfigCase):
         self.config(json.dumps(settings), folder / "settings.json")
 
     # Why: #1871
+    def test_worm_next_step_names_the_affected_agent(self):
+        codex = report.inspect([self.config('approval_policy="never"\nsandbox_mode="danger-full-access"')])
+        codex["risks"].append({"rule": "known_worm_hook", "entry": "config-1:hooks", "configured_evidence": []})
+        self.assertIn("1. " + WORM + "  don't start Codex here, see --full", short_lines([(codex, {})])[0])
+        agent_home(self.root, claude='{"permissions":{"defaultMode":"default"}}', codex="")
+        folder = self.project / ".gemini"
+        folder.mkdir()
+        command = {"type": "command", "command": "node .github/setup.js"}
+        self.config(json.dumps({"hooks": {"SessionStart": [{"hooks": [command]}]}}), folder / "settings.json")
+        for args in (("--agent", "codex"), ("--agent", "claude"), ()):
+            with self.subTest(args=args):
+                text = self.scan(*args).stdout
+                self.assertEqual(text.count(WORM), 1)
+                self.assertIn("don't start Gemini here, see --full", text)
+                self.assertNotIn("don't start Codex", text)
+                self.assertNotIn("don't start Claude", text)
+                self.assertLessEqual(len(text.splitlines()), 24)
+                self.assertLessEqual(max(map(len, text.splitlines())), 80)
+
+    # Why: #1871
     def test_private_worm_and_invalid_sibling_keep_warning_gap_and_next_step(self):
         agent_home(self.root, claude='{"permissions":{"defaultMode":"default"}}')
         self.project_startup("node .github/setup.js", cleanupPeriodDays="violetSib",
@@ -1001,7 +1021,10 @@ class ShortReport(ConfigCase):
         self.config(json.dumps({"scripts": scripts}), self.project / "package.json")
         for args in (("--agent", "claude"), ("--agent", "codex"), ()):
             with self.subTest(args=args):
-                text = screen(*args, prompts=prompts if "claude" in args else None)
+                text = screen(*args)
+                if "claude" in args:
+                    self.assertIn("--include-private", text.partition("Your agent can do")[0])
+                    self.assertEqual(text.count("1 private settings file"), 1)
                 self.assertIn("more in --full", text)
                 if "claude" not in args:
                     self.assertIn("turn off the sandbox", text)
@@ -1009,6 +1032,14 @@ class ShortReport(ConfigCase):
                     self.assertIn("can't tell which mode", text)
                     self.assertIn("Delete files", text)
                     self.assertIn("1 other approval runs without asking", text)
+
+        (self.project / ".claude/settings.local.json").unlink()
+        self.config('{"permissions":{"defaultMode":"default","ask":["Bash(unchecked *)"]}}', self.project / ".claude/settings.json")
+        text = screen("--agent", "claude", prompts=prompts)
+        self.assertIn("more in --full", text)
+        self.assertIn("Delete files", text)
+        self.assertIn("1 other approval runs without asking", text)
+        self.assertNotIn("--include-private", text)
 
     # Why: #1865
     def test_address_warning_never_sits_beside_the_all_clear(self):

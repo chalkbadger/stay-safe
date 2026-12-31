@@ -654,7 +654,7 @@ def discovered_agent_reports(args, agents, *, check_launcher, advisories, privat
                 flags.append("--full")
             if args.save:
                 flags.append("--save")
-            rerun = (command_without_options(), " ".join([*flags, "--include-private"]))
+            rerun = (command_without_options(private=True), " ".join([*flags, "--include-private"]))
         required = bool(agents) or configured or status != "missing"
         claude_scan = claude_run(home, label, status, path, local_gaps, project_gap, required, has_mcp,
                                  private_starts=private_starts, has_local=has_local, root_gap=root_gap, root=root, fixing=fixing,
@@ -714,7 +714,7 @@ def main(argv=None):
     parser.add_argument("--check-env", action="store_true",
                         help="Privately check this command’s environment for common API key and token names.")
     parser.add_argument("--include-private", action="store_true",
-                        help="Include this project's private Claude Code permission rules during discovery.")
+                        help="Include this project's private Claude Code settings during discovery.")
     parser.add_argument("--config", action="append", metavar="FILE",
                         help="--config reads Codex settings by default. For Claude Code settings, add --agent claude. "
                              "Inspect this file independently; repeat for more files.")

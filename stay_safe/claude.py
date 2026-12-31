@@ -175,8 +175,12 @@ def seconds(value):
     return isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0
 
 
+class PrivatePlugin(str):
+    pass
+
+
 def plugin_label(plugin):
-    if len(plugin) <= 100 and PLUGIN_ID.fullmatch(plugin):
+    if not isinstance(plugin, PrivatePlugin) and len(plugin) <= 100 and PLUGIN_ID.fullmatch(plugin):
         return f"the plugin `{plugin}`"
     return PLUGIN_WITHHELD
 
@@ -1924,8 +1928,8 @@ class SettingsReader(Reader):
         self.has_permission_rules = False
         misplaced = {key for key in set(table) - PERMISSIONS - OTHER_DOCUMENTED_PERMISSIONS
                      if isinstance(table[key], dict) and {"allow", "ask", "deny"}.intersection(table[key])}
-        for key in sorted(misplaced):
-            self.add(["permissions", key], "permission placement", [PERMISSION_RULE_PLACEMENT])
+        for position, key in enumerate(sorted(misplaced), 1):
+            self.add(["permissions", str(position) if self.private else key], "permission placement", [PERMISSION_RULE_PLACEMENT])
         self.unknown(table, PERMISSIONS | misplaced, "permissions")
         if MEMORY_READ_BLOCK in table:
             self.boolean(table, MEMORY_READ_BLOCK, None, f"permissions.{MEMORY_READ_BLOCK}")
@@ -2264,6 +2268,8 @@ class SettingsReader(Reader):
             if not boolean(enabled):
                 self.gap(PLUGIN_NOT_A_BOOLEAN.format(position))
                 continue
+            if self.private:
+                plugin = PrivatePlugin(plugin)
             self.add(["enabledPlugins", str(position)], "setting", ["on" if enabled else "off", plugin_label(plugin)],
                      {"plugin": plugin, "plugin_on": enabled})
 
@@ -2295,12 +2301,13 @@ class SettingsReader(Reader):
         records = [record for record in records if "worm" not in record]
         if worms:
             self.add(["hooks", "SessionStart"], "hook", [], {"kind": "command", "handlers": worms, "project": True,
-                                                            "worm_hooks": True, "configured_program": False})
+                                                            "worm_hooks": True, "private": self.private, "configured_program": False})
         for kind in KINDS:
             found = [record for record in records if record["kind"] == kind]
             if found:
                 name = ["hooks"] if kind == "command" else ["hooks", kind]
-                facts = {"kind": kind, "handlers": found, "project": self.scope == "project", **plugin}
+                facts = {"kind": kind, "handlers": found, "project": self.scope == "project" and not self.private,
+                         "private": self.private, **plugin}
                 if kind in FACTS:
                     facts[FACTS[kind]] = False
                 self.add(name, "hook", [], facts)
@@ -2473,6 +2480,7 @@ class SettingsReader(Reader):
                                 and handler["type"] == "command" and "args" not in handler else None)
                         if worm and self.scope == "project":
                             record["worm"] = worm
+                            record["private"] = self.private
                             if worm == "I19":
                                 record["loader"] = loader_state(self.folder)
                         elif worm and self.scope is None:
@@ -3165,7 +3173,9 @@ def handler_note(record, disabled, *, blocked):
     notes += [SKILL_VERSION] if record["event"] == "PreSkillShellCommand" else []
     notes += [PRE_TOOL_DECIDES if record["event"] == "PreToolUse" else DECIDES] if decides(record) else []
     notes += [effect(record, inactive)] if effect(record, inactive) else []
-    if "worm" in record:
+    if record.get("private") and "worm" in record:
+        notes.append("matches a known worm command")
+    elif "worm" in record:
         verb = "specifies" if disabled else "runs"
         notes.append(f"{verb} {WORM_COMMAND_OF[record['worm']]}, the {record['worm']} worm command")
         notes += [f"{WORM_FILES['I19']} {LOADER_STATES[record['loader']]}"] if "loader" in record else []
@@ -3399,14 +3409,8 @@ def read_file(path, source, *, discovered=False, fixing=False, private=False, sc
         if reason:
             raise ValueError("not a regular file")
         if fixing or private:
-            from .fix_json import parse
-            _, data = parse(content)
-            if private:
-                permissions = data.get("permissions", {})
-                rules = {key: permissions[key] for key in ("allow", "ask", "deny") if key in permissions}
-                if data.keys() - {"permissions", "$schema"} or permissions.keys() - rules.keys():
-                    reader.gap("Only permission rules were checked in this private file.")
-                data = {"permissions": rules}
+            from .fix_json import document, parse
+            _, data = document(content) if private else parse(content)
         else:
             data = json.loads(content.decode("utf-8"), parse_constant=invalid_json_constant)
         if not isinstance(data, dict):
@@ -3441,6 +3445,9 @@ def read_file(path, source, *, discovered=False, fixing=False, private=False, sc
                 if isinstance(command, list) and all(isinstance(word, str) for word in command):
                     blocked_commands.add(tuple(command))
     result = reader.read(data)
+    if private and reader.gaps and not reader.entries:
+        inventory.record(outcome, "skipped", UNREADABLE)
+        return result
     if memory_sources is not None and reader.memory_configured:
         memory_sources.add(source)
     if monitor_permissions is not None:

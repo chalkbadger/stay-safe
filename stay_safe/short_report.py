@@ -13,10 +13,10 @@ from .report import OVERVIEW_LABELS, count, ordered
 from .rules import LEGACY_CREDENTIAL_READS, PROFILE_CREDENTIAL_READS, READS
 
 
-def command_without_options():
+def command_without_options(*, private=False):
     name = Path(sys.argv[0]).name
     if name in ("stay-safe", "stay-safe.exe"):
-        if Path(sys.prefix).parent.name.startswith("archive-v"):
+        if private and Path(sys.prefix).parent.name.startswith("archive-v"):
             from .provenance import ROOT
             try:
                 for item in os.listdir(ROOT):
@@ -50,7 +50,7 @@ def options(args):
 
 
 def command(args, include_private=False):
-    parts = [command_without_options(), *options(args)]
+    parts = [command_without_options(private=include_private), *options(args)]
     if include_private:
         parts.append("--include-private")
     return " ".join(parts)
@@ -166,8 +166,6 @@ def claude_actions(risk, hooks, implicit):
             yield 4, "Install plugins", cause, asks
         else:
             yield 6, OVERVIEW_LABELS.get(rule, fallback_title(risk)), cause, []
-    elif rule == "known_worm_hook":
-        yield -1, fallback_title(risk), "", []
     elif rule in ("read_tool_env", "computer_use"):
         yield 6, fallback_title(risk), "", []
 
@@ -297,8 +295,11 @@ def action_list(runs):
                     routes.append((location, agent, location in (".claude/settings.json", ".claude/settings.local.json"), names))
                 continue
             total += 1
-            if claude:
-                if source in report["_settings_that_may_not_load"] and risk["rule"] not in ("configured_program", "known_worm_hook"):
+            affected = "Gemini" if risk.get("_gemini_hook_signature") else agent
+            if risk["rule"] == "known_worm_hook":
+                choices = [(-1, OVERVIEW_LABELS[risk["rule"]], f"don't start {affected} here, see --full", [])]
+            elif claude:
+                if source in report["_settings_that_may_not_load"] and risk["rule"] != "configured_program":
                     continue
                 if risk.get("_unrated"):
                     unrated += 1
@@ -307,7 +308,7 @@ def action_list(runs):
                 action = codex_action(risk, modes)
                 choices = [(*action, [])] if action else []
             for rank, title, reason, asks in choices:
-                label = f"{agent}: {title}" if len(runs) > 1 else title
+                label = f"{affected}: {title}" if len(runs) > 1 else title
                 key = (rank, label)
                 item = actions.setdefault(key, {"reason": reason, "ids": set(), "targets": {}})
                 item["ids"].add(total)
@@ -366,6 +367,8 @@ def short_content(runs):
                 continue
             reason = item["reason"]
             indent = max(len(title) + 2, min(width + 2, 77 - len(reason)))
+            if reason.startswith("don't start "):
+                indent = min(len(title) + 2, 77 - len(reason))
             line = f"{number}. {title.ljust(indent)}{reason}".rstrip()
             if len(line) > 80:
                 lines.append(f"{number}. {title}  see --full for the approvals")
@@ -397,6 +400,9 @@ def short_content(runs):
         lines.append(f"Also found: {count(total - unrated, 'finding', 'findings')} in {agents} settings.")
     if flags:
         counts.append(f"Startup flags: {flags}.")
+    if any(report.get("_private_requested") for report, _ in runs):
+        gaps -= local
+        local = 0
     if gaps:
         detail = count(local, "private settings file", "private settings files") if local else str(gaps)
         if local and gaps > local:
@@ -480,7 +486,10 @@ def short_report(runs, args):
     if notice:
         lines[:0] = notice
     if args.config or args.rules or args.workspace or args.data or args.mcp_advisories:
-        lines.append("Use the same paths in the same order for the placeholders below.")
+        if notice and notice[0] == PRIVATE_SKIPPED:
+            lines[0] += " Replace placeholders."
+        else:
+            lines.append("Use the same paths in the same order for the placeholders below.")
     fix = offer_fix(runs, args)
     if targets and not fix:
         before_edit = lines.copy()
