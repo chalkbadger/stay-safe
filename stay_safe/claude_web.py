@@ -220,7 +220,7 @@ def path_steps(candidates, active, blocks, layers):
 
 
 GITHUB_ACTIONS = {
-    "get_file_contents": (3, "Read a GitHub repository file"),
+    "get_file_contents": (7, "Read a GitHub repository file"),
     "add_issue_comment": (3, "Post a GitHub issue comment"),
     "merge_pull_request": (1, "Merge a GitHub pull request"),
 }

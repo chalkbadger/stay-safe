@@ -128,16 +128,30 @@ class ShortReport(ConfigCase):
         self.assertIn("Merge a GitHub pull request  blocked by deny", text)
 
     # Why: #1884
-    def test_github_heading_depends_on_the_three_visible_actions(self):
+    def test_github_actions_keep_the_usual_heading_and_put_reading_last(self):
         self.github_server()
         permissions = {"defaultMode": "default", "allow": ["mcp__forge__get_file_contents"]}
         agent_home(self.root, claude=json.dumps({"permissions": permissions}))
         text = self.scan().stdout
-        self.assertIn("Settings allow 1 risky thing without asking you:", text)
-        permissions["allow"].extend(["Bash(node *)", "Bash(git push *)", "Bash(rm -rf *)"])
+        self.assertIn("Your agent can do 1 risky thing without asking you:", text)
+        self.assertIn("1. Read a GitHub repository file", text)
+        permissions["allow"].extend(["mcp__forge__add_issue_comment", "mcp__forge__merge_pull_request"])
+        (self.home / ".claude/settings.json").write_text(json.dumps({"permissions": permissions}))
+        text = self.scan().stdout
+        self.assertIn("Your agent can do 3 risky things without asking you:", text)
+        for number, title in enumerate(("Merge a GitHub pull request", "Post a GitHub issue comment",
+                                        "Read a GitHub repository file"), 1):
+            self.assertRegex(text, rf"(?m)^{number}\. {title} +approved through MCP$")
+        permissions["allow"].append("Bash(git push *)")
         (self.home / ".claude/settings.json").write_text(json.dumps({"permissions": permissions}))
         text = self.scan().stdout
         self.assertIn("Your agent can do 4 risky things without asking you:", text)
+        self.assertIn("3. Post a GitHub issue comment", text)
+        self.assertNotIn("Read a GitHub repository file", text)
+        permissions["allow"].extend(["Bash(node *)", "Bash(rm -rf *)"])
+        (self.home / ".claude/settings.json").write_text(json.dumps({"permissions": permissions}))
+        text = self.scan().stdout
+        self.assertRegex(text, r"(?m)^Your agent can do \d+ risky things without asking you:$")
         self.assertNotIn("Read a GitHub repository file", text)
 
     # Why: #1884
