@@ -343,3 +343,26 @@ class HelperDecisionTests(ConfigCase):
                 note, = [gap for gap in report["inspection_gaps"] if OPENING in gap]
                 self.assertIn(f"{OPENING} Subagents: {subagents} Workflows: {UNKNOWN} ", note)
                 self.assertEqual(helper_lines(short_lines([(report, {})])[0]), self.expect(subagents, UNKNOWN) + [SPEND])
+
+    # Why: #1917
+    def test_a_rule_or_switch_only_in_a_file_that_may_not_load_leaves_its_answer_open(self):
+        user = self.home / ".claude" / "settings.json"
+        user.parent.mkdir()
+        settings = self.project / ".claude" / "settings.json"
+        settings.parent.mkdir()
+        skipped = "Check `.claude/settings.json` (may not load)."
+        for user_data, project_data, expected in (
+                (selected(), {"cleanupPeriodDays": "x", "permissions": {"deny": ["Agent"]}},
+                 f"Subagents: {UNKNOWN} {skipped} Workflows: {UNKNOWN} "),
+                (selected(deny=["Task"]), {"cleanupPeriodDays": "x", "permissions": {"deny": ["Agent"]}},
+                 f"Subagents: {BLOCKED} Workflows: {UNKNOWN} "),
+                (selected(), {"cleanupPeriodDays": "x", "disableWorkflows": True},
+                 f"Subagents: {AI} Workflows: {UNKNOWN} {skipped} ")):
+            with self.subTest(user=user_data, project=project_data):
+                user.write_text(json.dumps(user_data), encoding="utf-8")
+                settings.write_text(json.dumps(project_data), encoding="utf-8")
+                result = self.scan("--agent", "claude", "--format", "json")
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                gaps = " ".join(json.loads(result.stdout)["inspection_gaps"])
+                self.assertIn(claude.CLEANUP_PERIOD_GAP, gaps)
+                self.assertEqual(gaps.count(f"{OPENING} {expected}"), 1, gaps)
