@@ -300,6 +300,8 @@ Tests: [test_short.py](../tests/overview_lists_findings_first/test_short.py)
 - Project bypass follows the native launcher version. <!-- test_short.py::test_project_bypass_follows_the_launcher_version -->
 - Startup flags stay separate and an unrecognized file gets no paste block. <!-- test_short.py::test_startup_flags_and_unsupported_targets_stay_separate -->
 - The standard fixtures show the action and inspection gap counts. <!-- test_short.py::test_standard_fixtures_count_risky_actions_and_inspection_gaps -->
+- A gateway warning leaves the manual approval edit available for my user settings and files I select. <!-- test_short.py::test_gateway_keeps_manual_approval_edit_for_user_and_selected_file -->
+- On a crowded screen I see a gateway setting before the continuation and keep the full set of approval prompts. <!-- test_short.py::test_busy_gateway_screen_names_a_setting_before_overflow_and_keeps_the_whole_edit -->
 - I see one warning first about who could control my agent, with the project settings to remove if I don't recognize them. <!-- test_short.py::test_project_warning_leads_once_and_keeps_gaps_and_actions -->
 - For files I select, I see the address settings in the warning and only the remaining findings in the count. <!-- test_short.py::test_selected_files_name_each_address_once_and_count_only_other_findings -->
 - When a long script list continues in the full report, I still see the sandbox warning on the first screen. <!-- test_short.py::test_many_fallback_scripts_fit_and_keep_the_sandbox_warning -->
@@ -1006,6 +1008,7 @@ Tests: [test_claude_launcher.py](../tests/understand_inspection_limits/test_clau
 ### Startup notices in Claude Code and Codex
 Tests: [test_claude_plugin_startup.py](../tests/understand_inspection_limits/test_claude_plugin_startup.py), [test_codex_plugin_startup.py](../tests/understand_inspection_limits/test_codex_plugin_startup.py)
 
+- When script locations would make the startup message too long, I still see the warning and where to find the rest. <!-- test_claude_plugin_startup.py::test_startup_keeps_the_warning_when_script_rows_fit_but_their_characters_do_not -->
 - I see the gateway warning alongside actions at startup. <!-- test_claude_plugin_startup.py::test_startup_keeps_gateway_warning_with_actions, test_codex_plugin_startup.py::test_startup_keeps_gateway_warning_with_actions -->
 - Both plugin startup notices show the short findings and point to the terminal for the full report. <!-- test_claude_plugin_startup.py::test_startup_shows_the_short_screen_and_routes_edits_to_the_terminal, test_codex_plugin_startup.py::test_startup_shows_the_short_screen_and_routes_edits_to_the_terminal -->
 - The startup notice points to a finding the CLI also reports and keeps its details private. <!-- test_claude_plugin_startup.py::test_startup_summarizes_the_same_saved_approval_as_the_cli, test_codex_plugin_startup.py::test_startup_summarizes_the_same_first_finding_as_the_cli -->
