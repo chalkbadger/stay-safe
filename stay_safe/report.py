@@ -223,6 +223,62 @@ def goal_budget_scope(budgets):
             + ". Account spend limits aren't checked.")
 
 
+ORDINARY_READS = f"Ordinary project reads with no matching rule: {approval_decision.ALREADY_APPROVED}"
+SESSION_CHECK = ("Check /status in Codex CLI for this session. The host, launch or resume options, "
+                 "a profile or managed policy can override the file.")
+
+
+def request_decision(reviewer):
+    if reviewer == "user":
+        return approval_decision.YOU
+    if reviewer in AUTO_REVIEW_VALUES:
+        return approval_decision.AI
+    return approval_decision.UNKNOWN
+
+
+def decision_conflict(source, entries, gaps, requirements):
+    for name, (key, _, _) in SYSTEM_REQUIREMENT_RULES.items():
+        entry = entries.get(f"{source}:{name}")
+        if not entry:
+            continue
+        allowed = requirements.get(key, {}).get("configured_allowed")
+        if allowed is not None and entry["observations"][0] not in allowed:
+            return "Check managed sandbox policy."
+    if any(f"{source}: {gap}" in gaps for gap in (LEGACY_PROFILE_SELECTOR, INVALID_PROFILE_SELECTOR)):
+        return "Check the profile selector."
+    return ""
+
+
+def sandbox_decisions(entry, entries, rejected, conflict):
+    source = entry["source"]
+    policy = entry["observations"][0]
+    reviewer = entries.get(f"{source}:approvals_reviewer")
+    sandbox = entries.get(f"{source}:sandbox_mode")
+    profile = entries.get(f"{source}:default_permissions")
+    unknown = approval_decision.UNKNOWN
+    if source in rejected or not reviewer:
+        return unknown, [f"Sandbox requests: {unknown}", "Correct the config error first."]
+    if conflict:
+        return unknown, [f"Sandbox requests: {unknown}", conflict]
+    mode = sandbox["observations"][0] if sandbox and len(sandbox["observations"]) == 1 else None
+    if profile and profile["observations"] == [FULL_ACCESS_PROFILE]:
+        mode = "danger-full-access"
+    lines = []
+    if policy == "never":
+        lines.append("No approval requests (never).")
+    elif mode != "danger-full-access":
+        value = reviewer["observations"][0]
+        lines.append(f"Requests to leave the sandbox: {request_decision(value)}")
+        if value == "not set":
+            lines.append("CLI 0.180.0+ defaults to AI in eligible workspace-write sessions.")
+    if not mode:
+        return unknown, [*lines, f"Project reads: {unknown} Check the sandbox mode."]
+    lines.append(ORDINARY_READS)
+    if policy == "never" and mode != "danger-full-access":
+        lines.append(f"Writes outside writable roots via an approval request: {approval_decision.BLOCKED}")
+    return approval_decision.ALREADY_APPROVED, lines
+
+
 def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None,
             check_header_credentials=False, managed_hooks_source=None, instruction_home=None, system_requirements=None,
             mcp_allowlist=None, legacy_config=False, system_policy_folder=None, advisories=None,
@@ -313,6 +369,12 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
              + mcp_advisories.findings(entries, local_advisories) + instruction_risks)
     revision = provenance["source_revision"]
     by_id = {entry["id"]: entry for entry in entries}
+    decisions, conflicts = {}, {}
+    for entry in entries:
+        if entry["name"] == "approval_policy":
+            source = entry["source"]
+            conflicts[source] = decision_conflict(source, by_id, gaps, system_requirements or {})
+            decisions[source] = sandbox_decisions(entry, by_id, rejected_sources, conflicts[source])
     if rejected_sources:
         risks = [risk for risk in risks if by_id[risk["entry"]]["source"] not in rejected_sources]
     for risk in risks:
@@ -324,7 +386,17 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
                 del risk["decision"]
         if risk["rule"] == CODEX_AI_APPROVAL_REVIEWER.id:
             risk["configured_evidence"] = entry["observations"][:1]
-            risk["decision"] = approval_decision.UNKNOWN if entry["observations"][0] == "not set" else approval_decision.AI
+            if conflict := conflicts[entry["source"]]:
+                risk["decision"] = approval_decision.UNKNOWN
+                risk["_decision_check"] = conflict
+                risk["advice"] = conflict + " Verify who receives requests before relying on the file."
+            else:
+                risk["decision"] = request_decision(entry["observations"][0])
+                risk["advice"] += f" After this change, for requests to leave the sandbox: {approval_decision.YOU}"
+                risk["advice"] += " This does not revoke saved approvals."
+        if risk["rule"] == "commands_without_prompts" and entry["source"] in decisions:
+            risk["decision"] = decisions[entry["source"]][0]
+            risk["decision_for"] = "Ordinary project reads with no matching rule"
         if risk["rule"] == HIDDEN_INSTRUCTION.id:
             risk["explanation"] = entry["observations"][0] + "."
             risk["advice"] = HIDDEN_TEXT_ADVICE
@@ -427,6 +499,8 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
     finding_entries = {risk["entry"] for risk in risks}
     scope = [*SCOPE, goal_budget_scope(goal_budgets)]
     overrides = OVERRIDE_SCOPE
+    if decisions:
+        scope.append(SESSION_CHECK)
     if project_servers:
         overrides = "CLI flags, profile selection, project trust and precedence"
         scope.append("Discovery reads only MCP declarations from project config.")
@@ -443,6 +517,7 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
     scope[scope.index(MANAGED_POLICY_SCOPE)] = overrides + RUNTIME_SCOPE
     return {"format_version": 3, "harness": "Codex", "provenance": provenance,
             "_project_files": project_files,
+            **({"sandbox_decisions": {source: lines for source, (_, lines) in decisions.items()}} if decisions else {}),
             "_github_issues": {entry["id"]: entry["facts"]["github_issue"] for entry in entries
                                if "github_issue" in entry.get("facts", {})},
             "scope": scope, "sources": sources.entries, **({"_layers": layers} if layers else {}),
@@ -1691,7 +1766,8 @@ def finding_words(risk, contexts):
                    "workspace-write sessions."
                    if risk["configured_evidence"][0] == "not set"
                    else "This file selects AI review for approval requests.")
-        opening = f"Requests to leave the sandbox: {risk['decision']} {opening}"
+        opening = risk.get("_decision_check", opening)
+        opening = f"{opening} For requests to leave the sandbox: {risk['decision']} Check /status in Codex CLI."
         how = "An incident report describes a reviewer approving a command that changed SSH access."
         return CODEX_AI_APPROVAL_REVIEWER.explanation, opening, how, f"*What to do:* {risk['advice']}"
     if risk["rule"] in (MANAGED_SETTINGS_MODE.id, PROJECT_LAUNCH.id):
@@ -3224,6 +3300,10 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
                   "What this report can't see, below, still applies.", ""]
     if SYSTEM_REQUIREMENTS_SCOPE in report["scope"]:
         lines += ["### System requirements scope", "", SYSTEM_REQUIREMENTS_SCOPE, ""]
+    if decisions := report.get("sandbox_decisions"):
+        lines += ["## Sandbox decisions", "", SESSION_CHECK, ""]
+        for source, answers in decisions.items():
+            lines += [f"**Settings in `{files.get(source) or source}`**", *(f"- {answer}" for answer in answers), ""]
     lines += ["## Your setup", "", *local_setup_lines(report), *chalkbadger_data.provenance_lines(report)]
     groups = {}
     network_scope = network_scope_by_source(report["catalog"])
@@ -3464,9 +3544,13 @@ def sarif_run(report):
             messages["markdown"] = "\n\n".join([literal_message, *warning_lines])
             messages["text"] = "\n\n".join([message, *chalkbadger_data.finding_warning_lines(risk, markdown=False)])
         properties = {"incidents": list(risk["incidents"])}
-        if "decision" in risk:
+        if "decision_for" in risk and rule == "commands_without_prompts":
+            source = risk["entry"].partition(":")[0]
+            properties.update(decision=risk["decision"], decisionFor=risk["decision_for"],
+                              sandboxDecisions=report["sandbox_decisions"][source], sessionCheck=SESSION_CHECK)
+        elif "decision" in risk:
             properties["decision"] = risk["decision"]
-            if check := risk.get("_decision_check"):
+            if check := risk.get("_who_check"):
                 properties["decisionCheck"] = check[0]
         results.append({"ruleId": rule, "level": "warning", "message": messages,
                         "locations": [location], "properties": properties})
@@ -3529,7 +3613,7 @@ def public(report):
     result = {key: value for key, value in report.items() if not key.startswith("_")}
     result["risks"] = [
         {**{key: value for key, value in risk.items() if not key.startswith("_")},
-         **({"decision_check": risk["_decision_check"][0]} if "_decision_check" in risk else {}),
+         **({"decision_check": risk["_who_check"][0]} if "_who_check" in risk else {}),
          "explanation": "\n\n".join([
              " ".join(filter(None, (risk["explanation"], *export_notes(risk), risk.get("_skill_warning")))),
              *chalkbadger_data.finding_warning_lines(risk),

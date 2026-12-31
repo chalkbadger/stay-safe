@@ -174,7 +174,7 @@ def label(report, files=None):
         if decision:
             risk["decision"] = decision
         if check:
-            risk["_decision_check"] = check
+            risk["_who_check"] = check
     notes = []
     for source, kind, number, rank, title in report.pop("_rule_actions", ()):
         if source not in hooks:
@@ -193,7 +193,7 @@ def label(report, files=None):
 
 
 def decision_text(risk):
-    check = risk.get("_decision_check")
+    check = risk.get("_who_check")
     return f"{risk['decision']} Check {check[0]}." if check else risk["decision"]
 
 
