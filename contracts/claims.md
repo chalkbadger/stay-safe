@@ -298,7 +298,7 @@ Tests: [test_short.py](../tests/overview_lists_findings_first/test_short.py)
 - Project bypass follows the native launcher version. <!-- test_short.py::test_project_bypass_follows_the_launcher_version -->
 - Startup flags stay separate and an unrecognized file gets no paste block. <!-- test_short.py::test_startup_flags_and_unsupported_targets_stay_separate -->
 - The standard fixtures show the action and inspection gap counts. <!-- test_short.py::test_standard_fixtures_count_risky_actions_and_inspection_gaps -->
-- I see one warning first about who could control my agent, with the project settings to remove if I don’t recognize them. <!-- test_short.py::test_project_warning_leads_once_and_keeps_gaps_and_actions -->
+- I see one warning first about who could control my agent, with the project settings to remove if I don't recognize them. <!-- test_short.py::test_project_warning_leads_once_and_keeps_gaps_and_actions -->
 - For files I select, I see the address settings in the warning and only the remaining findings in the count. <!-- test_short.py::test_selected_files_name_each_address_once_and_count_only_other_findings -->
 - When a long script list continues in the full report, I still see the sandbox warning on the first screen. <!-- test_short.py::test_many_fallback_scripts_fit_and_keep_the_sandbox_warning -->
 - For a project launch, the short report lists the location and model address variable separately from actions without approval. <!-- test_short.py::test_project_launch_routes_name_the_location_and_setting_without_changing_actions -->
@@ -835,7 +835,7 @@ Tests: [test_claude_advice.py](../tests/findings_say_what_to_do/test_claude_advi
 - Bash and WebFetch findings say my other rules can still allow the same action. <!-- test_keep_or_change.py::test_claude_allow_edits_withdraw_only_the_chosen_bash_or_fetch_allowance -->
 - For a rule like `Bash(git:* push)`, I see that Claude Code reads `:*` as text and how to write the wildcard. <!-- test_claude_advice.py::test_a_bash_rule_with_a_colon_wildcard_before_the_end_says_claude_code_reads_it_as_text -->
 - The credential-read advice says that on Windows, the sandbox applies in WSL2 only. <!-- test_claude_advice.py::test_credential_read_advice_limits_windows_to_wsl2_on_every_scanning_os -->
-- I’m told to remove the project proxy settings unless I trust the proxy. <!-- test_model_gateway_advice.py::test_remove_project_proxy_settings_unless_trusted -->
+- I'm told to remove the project proxy settings unless I trust the proxy. <!-- test_model_gateway_advice.py::test_remove_project_proxy_settings_unless_trusted -->
 - I see one Claude Code session check for address or proxy settings, even with several findings, and none for a script alone. <!-- test_model_gateway_advice.py::test_claude_status_check_once_for_settings_and_absent_for_script_alone -->
 - With a gateway set and the sandbox off, the advice is to turn the sandbox on, because it limits what commands can access. <!-- test_model_gateway_advice.py::test_claude_gateway_advice_accounts_for_the_bash_sandbox_being_off -->
 - A trust mark on a broad location, such as my home folder, gets a finding that names it and where to review it. <!-- test_claude_trust_advice.py::test_broad_recorded_marks_name_the_location_and_where_to_review_it -->

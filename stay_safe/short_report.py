@@ -2,7 +2,6 @@ import json
 import os
 from pathlib import Path
 import sys
-import textwrap
 
 from . import claude, claude_startup
 from .claude_report_context import HARNESS, LOCAL_COPY_GAPS, series
@@ -174,8 +173,15 @@ def gateway_warning(routes, body, startup):
     remaining = 24 - len(lines + end + body) - footer_lines
     available = 1024 - len("\t".join([startup, *lines, *end, *body]))
     for index, (location, names) in enumerate(locations.items()):
-        rows = textwrap.wrap(f"{location}: {', '.join(names)}", width=80, initial_indent="  ",
-                             subsequent_indent="    ", break_on_hyphens=False)
+        rows = []
+        line = f"  {location}: {', '.join(names)}"
+        while len(line) > 80:
+            split = line.rfind(" ", 4, 81)
+            if split == -1:
+                split = 80
+            rows.append(line[:split])
+            line = "    " + line[split:].lstrip()
+        rows.append(line)
         remaining -= len(rows)
         available -= sum(len(row) + 1 for row in rows)
         if remaining < 0 or (remaining == 0 and index + 1 < len(locations)) or (startup and available < 30):
