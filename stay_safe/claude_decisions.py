@@ -1,5 +1,5 @@
 from . import approval_decision as answers, claude
-from .claude_web import approvals, covers, permission_layers, strings, table
+from .claude_web import FETCH, approvals, permission_layers, prefix, strings, table
 
 
 def limiting(rule, permissions):
@@ -11,16 +11,30 @@ def limiting(rule, permissions):
                     other = claude.mcp_rule(block)
                     if other and claude.mcp_reach(other, allowed) == "all":
                         return key
-                elif covers(block, rule) or bash_overlap(block, rule):
+                elif fully_covers(block, rule):
                     return key
     return None
 
 
-def bash_overlap(block, rule):
+def fully_covers(block, rule):
+    if rule in FETCH:
+        return block in FETCH
     match, other = claude.RULE.fullmatch(rule), claude.RULE.fullmatch(block)
-    if not (match and other and match[1] == other[1] == "Bash" and match[2]):
+    if not (match and other and match[1] == other[1]):
         return False
-    return claude.bash_matches(other[2], match[2].removesuffix(":*").removesuffix(" *"))
+    allowed, denied = match[2], other[2]
+    if denied in (None, "*") or denied == allowed:
+        return True
+    if allowed in (None, "*") or match[1] != "Bash":
+        return False
+    stem = prefix(allowed)
+    if denied.endswith(":*"):
+        denied = denied[:-2] + " *"
+    if "*" not in allowed:
+        return claude.bash_matches(denied, allowed)
+    if "*" in stem:
+        return False
+    return claude.bash_matches(denied, stem) and claude.bash_matches(denied, stem + " covered")
 
 
 def limit_allowances(risks, readers, scopes, resolution, discovered):
@@ -70,24 +84,30 @@ def receives(record, tools):
         return True
     if tools == "mcp":
         return record["mcp_match"]
+    if isinstance(tools, tuple):
+        names = record.get("mcp_names")
+        return names is None or tools[1] in names
     return any(tool in record.get("receives", ()) for tool in tools)
 
 
 def risk_tools(risk):
     notes = risk.get("configured_evidence", ())
     if risk.get("_mcp_grant") or "_github_action" in risk or risk.get("rule") == "approved_mcp_tools":
-        return "mcp"
+        return exact_tool(risk) or "mcp"
     tools = [note.removeprefix("tool: ") for note in notes if note.startswith("tool: ")]
     if any(risk.get(key) for key in ("_approved_commands", "_delete_grant", "_install_grant", "_web_command")):
         tools.append("Bash")
     return tools or "any"
 
 
+def exact_tool(risk):
+    return ("mcp", risk["_mcp_tool"]) if risk.get("_mcp_tool") else None
+
+
 BASH_TITLES = {"Run any code", "Publish code", "Merge code", "Publish and merge code", "Install packages",
                "Send your files out", "Delete files", "Share code", "Install plugins", "Run any command"}
 TITLE_TOOLS = {"Edit files": ["Edit", "Write"], "Read your SSH keys": ["Read"], "Read credential files": ["Read"],
-               "Fetch web pages": ["WebFetch"], "Use every tool on a server": "mcp", "Open pull requests": "mcp",
-               "Use a server tool": "mcp"}
+               "Fetch web pages": ["WebFetch"]}
 
 
 def action_decision(risk, title, report):
@@ -129,6 +149,8 @@ def base_answer(risk, report):
         if any(claude.decision_hook(record) for record in handlers):
             return answers.UNKNOWN
         return answers.ALREADY_APPROVED if any(note.startswith("SessionStart:") for note in notes) else None
+    if rule == "auto_mode_peer_messages":
+        return answers.AI if risk.get("_classified") else answers.ALREADY_APPROVED
     if rule == "network_access" and "HTTP hook" in notes:
         return answers.ALREADY_APPROVED
     if rule != "commands_without_prompts" and (notes == ["auto"] or report["_implicit_auto"] and (
@@ -141,12 +163,22 @@ def base_answer(risk, report):
     return None
 
 
+PLUGIN_HOOKS = {"event": "PreToolUse", "invalid": ["matcher"], "mcp_match": True, "receives": []}
+
+
+def unread_plugins(report, source, files):
+    gaps = [gap.partition(": ")[0] for gap in report["inspection_gaps"] if gap.endswith(claude.UNREAD_PLUGINS)]
+    if source in gaps or report["_discovered"] and gaps:
+        return [(PLUGIN_HOOKS, f"enabled plugin hooks for {place(source, files)}", "enabled plugin hooks")]
+    return []
+
+
 def label(report, files=None):
     hooks = {}
     for risk in report["risks"]:
         source = risk["entry"].partition(":")[0]
         if source not in hooks:
-            hooks[source] = deciding_hooks(report, source, files)
+            hooks[source] = deciding_hooks(report, source, files) + unread_plugins(report, source, files)
         base = base_answer(risk, report)
         risk["_base_decision"] = base
         decision, check = settle(base, risk_tools(risk), hooks[source])
@@ -159,7 +191,8 @@ def label(report, files=None):
             risk["_who_check"] = check
     report["_deciding"] = hooks
     if report.get("_edit_tools"):
-        report["_edit_decision"] = settle(answers.ALREADY_APPROVED, ["Edit", "Write"], deciding_hooks(report, None, files))
+        report["_edit_decision"] = settle(answers.ALREADY_APPROVED, ["Edit", "Write"],
+                                          deciding_hooks(report, None, files) + unread_plugins(report, None, files))
 
 
 def with_decision(risk):

@@ -186,11 +186,46 @@ class WhoDecides(ConfigCase):
         self.assertEqual(claude_decisions.settle(APPROVED, ["Agent"], report["_deciding"]["settings-1"]),
                          (UNKNOWN, ("PreToolUse: matcher group 1, hook 1 in `<settings-1>`", "PreToolUse group 1, hook 1")))
         self.assertEqual(claude_decisions.settle(APPROVED, ["Bash"], report["_deciding"]["settings-1"]), (APPROVED, None))
-        for matcher, answer in (("mcp__fictional__lookup", UNKNOWN), ("mcp__fictional", UNKNOWN), ("mcp__.*", UNKNOWN),
-                                ("Bash", APPROVED)):
+        for matcher, answer in (("mcp__fictional__lookup", UNKNOWN), ("mcp__.*", UNKNOWN), ("", UNKNOWN),
+                                ("mcp__other__lookup", APPROVED), ("mcp__fictional", APPROVED), ("Bash", APPROVED)):
             with self.subTest(matcher=matcher):
                 report = self.claude(settings(["mcp__fictional__lookup"], hooks=hook("PreToolUse", matcher)))
                 self.assertEqual(allow_decision(report), {answer}, CLAUDE_SOURCES)
+
+    # Why: #1905
+    def test_only_a_deny_or_ask_covering_the_whole_approval_changes_its_answer(self):
+        allow = ["Bash(npm install *)"]
+        for deny, ask, answer in ((["Bash(npm install)"], [], APPROVED), (["Bash(npm install *)"], [], BLOCKED),
+                                  (["Bash(npm *)"], [], BLOCKED), ([], ["Bash(npm install)"], APPROVED),
+                                  ([], ["Bash(npm *)"], YOU), ([], ["Bash(npm:*)"], YOU)):
+            with self.subTest(deny=deny, ask=ask):
+                self.assertEqual(allow_decision(self.claude(settings(allow, ask, deny))), {answer}, CLAUDE_SOURCES)
+
+    # Why: #1905
+    def test_unread_enabled_plugin_hooks_leave_the_answer_open_unless_a_deny_covers_it(self):
+        allow = ["Bash(npm install *)"]
+        for enabled, deny, answer in ((True, [], UNKNOWN), (False, [], APPROVED), (True, ["Bash(npm *)"], BLOCKED)):
+            with self.subTest(enabled=enabled, deny=deny):
+                data = json.loads(settings(allow, deny=deny))
+                data["enabledPlugins"] = {"sample@fictional": enabled}
+                report = self.claude(json.dumps(data))
+                self.assertEqual(allow_decision(report), {answer}, CLAUDE_SOURCES)
+                public, = [risk for risk in json.loads(render(report, "json"))["risks"]
+                           if risk["entry"] == "settings-1:permissions.allow.1"]
+                self.assertEqual("enabled plugin hooks" in public.get("decision_check", ""), answer == UNKNOWN)
+
+    # Why: #1905
+    def test_messages_from_other_sessions_keep_their_route_and_follow_the_classifier(self):
+        push = {"permissions": {"defaultMode": "auto", "allow": ["Bash(git push:*)"]}}
+        for extra, answer in (({}, APPROVED), ({"autoMode": {"classifyAllShell": True}}, AI),
+                              ({"autoMode": {"classifyAllShell": True}, "crossSessionInbound": "refuse"}, None)):
+            with self.subTest(extra=extra):
+                report = self.claude(json.dumps({**push, **extra}))
+                peers = [risk for risk in report["risks"] if risk["rule"] == "auto_mode_peer_messages"]
+                self.assertEqual([risk.get("decision") for risk in peers], [answer] if answer else [], CLAUDE_SOURCES)
+                for risk in peers:
+                    self.assertEqual("that the classifier checks" in risk["title"], answer == AI, risk["title"])
+                    self.assertEqual("without classifier checks" in risk["title"], answer == APPROVED, risk["title"])
 
     # Why: #1905
     def test_closing_one_route_at_a_time_leaves_the_other_answer_visible(self):
