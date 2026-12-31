@@ -5,6 +5,7 @@ import re
 import stat
 
 from . import approval_decision
+from .claude_decisions import with_decision
 from .provenance import Inventory
 from .claude import BUILT_IN_MCP, managed_admin_groups, managed_mode_causes
 from .claude_report_configuration import account_scope, managed_mode_words
@@ -317,6 +318,10 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
     for risk in risks:
         entry = by_id[risk["entry"]]
         risk["configured_evidence"] = list(entry["observations"])
+        if risk["rule"] in ("automatic_tools", "destructive_tools") and risk["entry"].partition(":")[2].startswith("apps."):
+            risk["decision"] = app_decision(entry["facts"], risk["rule"], system_requirements)
+            if risk["decision"] is None:
+                del risk["decision"]
         if risk["rule"] == CODEX_AI_APPROVAL_REVIEWER.id:
             risk["configured_evidence"] = entry["observations"][:1]
             risk["decision"] = approval_decision.UNKNOWN if entry["observations"][0] == "not set" else approval_decision.AI
@@ -1668,6 +1673,16 @@ def tool_approval_copy(risk, full_profile, ai_reviewer):
     return headline, cause, edit
 
 
+def app_decision(facts, rule, requirements):
+    decision = facts.get("decision")
+    if rule == "automatic_tools":
+        return approval_decision.ALREADY_APPROVED
+    constrained = any(isinstance(value, dict) and value.get("source") for value in (requirements or {}).values())
+    if constrained and decision in (approval_decision.YOU, approval_decision.AI):
+        return approval_decision.UNKNOWN
+    return decision
+
+
 def finding_words(risk, contexts):
     if risk.get("_gemini_hook_signature"):
         return risk["title"], risk["explanation"], GEMINI_SIGNATURE_HISTORY, f"*What to do:* {risk['advice']}"
@@ -1798,6 +1813,8 @@ def set_finding_text(risk, contexts):
         return
     title, opening, evidence, step = words
     rule = risk["rule"]
+    if rule != CODEX_AI_APPROVAL_REVIEWER.id:
+        step = with_decision(step, risk)
     risk["_presentation"] = title, opening, evidence, step
     if rule in (HIDDEN_INSTRUCTION.id, UNREVIEWED_PROGRAM.id, PROJECT_LAUNCH.id, WORKSPACE_WRITES.id, MODEL_GATEWAY.id,
                 KUBERNETES_MCP.id, MCP_READ_ONLY_WARNING.id, MCP_PACKAGE_ADVISORY.id):
@@ -3446,8 +3463,13 @@ def sarif_run(report):
             literal_message = re.sub(r"[^\w\s]", lambda match: f"&#{ord(match[0])};", message)
             messages["markdown"] = "\n\n".join([literal_message, *warning_lines])
             messages["text"] = "\n\n".join([message, *chalkbadger_data.finding_warning_lines(risk, markdown=False)])
+        properties = {"incidents": list(risk["incidents"])}
+        if "decision" in risk:
+            properties["decision"] = risk["decision"]
+            if check := risk.get("_decision_check"):
+                properties["decisionCheck"] = check[0]
         results.append({"ruleId": rule, "level": "warning", "message": messages,
-                        "locations": [location], "properties": {"incidents": list(risk["incidents"])}})
+                        "locations": [location], "properties": properties})
     notes = report.get("gap_notes", {})
     notifications = [{"level": "warning", "message": {"text": gap + (" " + notes[gap] if gap in notes else "")}}
                      for gap in report["inspection_gaps"]]
@@ -3507,6 +3529,7 @@ def public(report):
     result = {key: value for key, value in report.items() if not key.startswith("_")}
     result["risks"] = [
         {**{key: value for key, value in risk.items() if not key.startswith("_")},
+         **({"decision_check": risk["_decision_check"][0]} if "_decision_check" in risk else {}),
          "explanation": "\n\n".join([
              " ".join(filter(None, (risk["explanation"], *export_notes(risk), risk.get("_skill_warning")))),
              *chalkbadger_data.finding_warning_lines(risk),

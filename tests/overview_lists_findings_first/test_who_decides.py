@@ -59,8 +59,12 @@ def exported(report, sarif=True):
     for name in ("plain", "markdown", "html", "json"):
         yield name, unescape(render(report, name))
     if sarif:
-        yield "sarif", " ".join(result["message"]["text"]
-                                for result in json.loads(render(report, "sarif"))["runs"][0]["results"])
+        run = json.loads(render(report, "sarif"))["runs"][0]
+        notes = run["invocations"][0]["toolExecutionNotifications"]
+        yield "sarif", " ".join([*(item["message"]["text"] for item in (*run["results"], *notes)),
+                                 *(" ".join(filter(None, (result["properties"].get("decision"),
+                                                          result["properties"].get("decisionCheck"))))
+                                   for result in run["results"])])
 
 
 class WhoDecides(ConfigCase):
@@ -112,7 +116,6 @@ class WhoDecides(ConfigCase):
                 self.assertNotIn("Delete files", rows(screen), screen)
                 self.assertRegex(screen, rf"(?m)^Delete files  {re.escape(answer)}$", CLAUDE_SOURCES)
                 self.assertNotIn(APPROVED, screen)
-                self.assertNotIn(AI, screen)
                 if answer == YOU:
                     self.assertNotIn(BLOCKED, screen)
                 texts = dict(exported(report))
@@ -139,7 +142,8 @@ class WhoDecides(ConfigCase):
                 self.assertIn(answer, rows(screen).get("Delete files", ""), CLAUDE_SOURCES + "\n" + screen)
                 self.assertNotIn(PROGRAM, screen)
                 event = next(iter(hooks))
-                self.assertEqual(f"Check {event}: matcher group 1, hook 1." in screen, answer == UNKNOWN, screen)
+                if answer == UNKNOWN:
+                    self.assertIn(f"Check {event}: matcher group 1, hook 1.", screen)
                 for name, text in exported(report):
                     self.assertNotIn(PROGRAM, text, name)
                     if answer == UNKNOWN:
@@ -161,7 +165,7 @@ class WhoDecides(ConfigCase):
         for allow, ask, hooks, expected in (
             ([push], [], None, {"Publish code": APPROVED}),
             ([merge], [], None, {"Merge code": APPROVED}),
-            ([push, merge], [], None, {"Publish and merge code": APPROVED}),
+            ([push, merge], [], None, {"Publish code": APPROVED, "Merge code": APPROVED}),
             ([push, merge], [push], None, {"Merge code": APPROVED, "Publish code": YOU}),
             ([push, merge], [merge], None, {"Publish code": APPROVED, "Merge code": YOU}),
             ([push, merge], [push, merge], None, {"Publish code": YOU, "Merge code": YOU}),
