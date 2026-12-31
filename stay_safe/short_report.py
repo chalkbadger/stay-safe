@@ -8,7 +8,7 @@ from . import claude, claude_startup
 from .claude_report_context import HARNESS, LOCAL_COPY_GAPS, LOCAL_PLACES, PRIVATE_INCLUDED, PRIVATE_SKIPPED, ROOT_LOCAL_GAPS, series
 from .claude_report_finding_text import blocked_allowance
 from .claude_report_opening import BACKUP, USER_SETTINGS
-from .claude_web import SHARED
+from .claude_web import HURT, NEAR, SHARE, SHARED, SHARING_GAP
 from .report import OVERVIEW_LABELS, count, ordered
 from .rules import LEGACY_CREDENTIAL_READS, PROFILE_CREDENTIAL_READS, READS
 
@@ -184,6 +184,16 @@ def target_file(report, source, files):
     return None
 
 
+def screen_rows(line):
+    while len(line) > 80:
+        split = line.rfind(" ", 4, 81)
+        if split == -1:
+            split = 80
+        yield line[:split]
+        line = "    " + line[split:].lstrip()
+    yield line
+
+
 def gateway_screen(routes, body, startup=""):
     if not routes:
         return body
@@ -205,30 +215,25 @@ def gateway_screen(routes, body, startup=""):
     end = ["", f"Don't recognize these? Remove them before you start {start}{here}.", ""]
     rows = []
     for location, names in locations.items():
-        line = f"  {location}: {', '.join(names)}"
-        while len(line) > 80:
-            split = line.rfind(" ", 4, 81)
-            if split == -1:
-                split = 80
-            rows.append(line[:split])
-            line = "    " + line[split:].lstrip()
-        rows.append(line)
+        rows.extend(screen_rows(f"  {location}: {', '.join(names)}"))
     limit = 24 - bool(startup)
     if len(lines + rows + end + body) > limit:
         body = list(filter(bool, body))
-    if len(lines + rows + end + body) > limit:
-        if len(lines + rows + end + body) == limit + 1:
-            end.pop()
-        else:
-            lines.pop()
-            end = [end[1]]
-    if len(lines + end + body) >= limit:
+    if len(lines + end + body) >= limit + 3 or (SHARE in body and len(lines + rows + end + body) > limit + 1):
         for i, row in enumerate(body):
             if row.startswith("Rescan:") and body[i + 1].endswith("backup:"):
                 combined = row + "  Undo: restore from first backup:"
                 if len(combined) <= 80:
                     body[i:i + 2] = [combined]
                 break
+    if len(lines + rows + end + body) > limit:
+        if len(lines + rows + end + body) == limit + 1:
+            end.pop()
+        else:
+            lines.pop()
+            end = [end[1]]
+    if len(lines + end + body) >= limit and SHARE in body:
+        lines[1:3] = [f"{start} may use another server which could change replies and commands."]
     fixed = lines + end + body
     space = limit - len(fixed)
     more = "  more in --full"
@@ -361,11 +366,28 @@ def read_failure(report):
     return None
 
 
+def sharing_lines(runs):
+    titles = set()
+    gaps = {}
+    for report, _ in runs:
+        for risk in report["risks"]:
+            if risk.get("_sharing"):
+                titles.add(risk["title"])
+                if gap := risk.get("_sharing_gap"):
+                    gaps[gap] = None
+    lines = [SHARE] if SHARE in titles else []
+    for gap in gaps:
+        lines.extend(screen_rows(gap))
+    if not lines and HURT in titles:
+        lines.append(f"{HURT} {NEAR}")
+    return lines
+
+
 PROJECT_SCRIPT_WARNING = "Claude can run project scripts it may be able to change."
 UNRATED_PREFIX = "We can't rate"
 
 
-def short_content(runs):
+def short_content(runs, startup=""):
     actions, total, flags, gaps, local, unrated, scripts, routes, sandboxes = action_list(runs)
     lines = [line for report, _ in runs for line in report.get("_short_logins", ())]
     total -= sum(report.get("_login_count", 0) for report, _ in runs)
@@ -381,6 +403,7 @@ def short_content(runs):
     targets = {}
     covered = set()
     counts = lines
+    sharing = [] if startup else sharing_lines(runs)
     unknown = sum(unrated.values())
     summarized = unknown + scripts
     chrome = any(r.get("_chrome") for report, _ in runs for r in report["risks"])
@@ -403,7 +426,9 @@ def short_content(runs):
             lines.append(line)
             for target, asks in item["targets"].items():
                 targets.setdefault(target, []).extend(asks)
-        if not summarized:
+        if sharing:
+            lines.extend(sharing)
+        elif not summarized:
             lines.append("")
         counts = [] if routes and targets else lines
         if len(actions) > 3:
@@ -412,6 +437,7 @@ def short_content(runs):
         if extra > 0:
             counts.append(f"Also found: {extra} more.")
     else:
+        lines.extend(sharing)
         if not lines and not summarized and not chrome:
             if gaps or flags:
                 lines.append("Some checks are incomplete." if gaps else "Check the startup flags below.")
@@ -456,7 +482,7 @@ def short_content(runs):
 
 
 def short_lines(runs, startup=""):
-    lines, targets, routes, _ = short_content(runs)
+    lines, targets, routes, _ = short_content(runs, startup)
     return gateway_screen(routes, lines, startup), targets
 
 
@@ -532,6 +558,13 @@ def short_report(runs, args):
             lines[0] += " Replace placeholders."
         else:
             lines.append("Use the same paths in the same order for the placeholders below.")
+    private_gap = SHARING_GAP.format(".claude/settings.local.json")
+    if notice and notice[0] == PRIVATE_SKIPPED and private_gap in lines:
+        lines.remove(private_gap)
+        if lines[0] == PRIVATE_SKIPPED:
+            lines[0] += " That includes sharing."
+        else:
+            lines[0] = "Private project approvals unchecked, including sharing. Replace placeholders."
     fix = offer_fix(runs, args)
     if targets and not fix:
         before_edit = lines[:]
