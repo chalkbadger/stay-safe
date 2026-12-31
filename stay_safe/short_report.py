@@ -121,7 +121,7 @@ def claude_actions(risk, hooks, implicit):
     yield from approval_actions(risk)
     rule = risk["rule"]
     notes = risk.get("configured_evidence", ())
-    if risk.get("_install_grant"):
+    if risk.get("_install_grant") or risk.get("_sharing_install"):
         yield 4, "Install packages", "you approved package installs", []
     if risk.get("_web_command"):
         yield 4, "Send your files out", "you approved " + risk["_web_command"], []
@@ -148,7 +148,7 @@ def claude_actions(risk, hooks, implicit):
         yield 5, "Run a program", "you set a hook at startup", []
     if rule == "network_access" and "HTTP hook" in notes:
         yield 5, "Send hook data", "you configured a web request", []
-    if rule == "network_access" and "tool: WebFetch" in notes and (not risk.get("_sharing") or risk.get("_skill_grant")) and not blocked_allowance(risk):
+    if risk.get("_fetch_open", rule == "network_access" and "tool: WebFetch" in notes and not blocked_allowance(risk)):
         yield 5, "Fetch web pages", "you approved web requests", []
     if rule == "file_grant":
         if "tool: Read" in notes:
@@ -176,6 +176,8 @@ def claude_actions(risk, hooks, implicit):
 def target_file(report, source, files):
     if not report["_discovered"]:
         return "--config file " + source.removeprefix("settings-") if source in report["_ask_targets"] else None
+    if report["_new_user_asks"]:
+        return "$CLAUDE_CONFIG_DIR/settings.json" if report["_custom_home"] else USER_SETTINGS
     for name in report["_ask_targets"]:
         target = files.get(name)
         if target in (USER_SETTINGS, "$CLAUDE_CONFIG_DIR/settings.json") or (
@@ -223,6 +225,8 @@ def gateway_screen(routes, body, startup=""):
         for i, row in enumerate(body):
             if row.startswith("Rescan:") and body[i + 1].endswith("backup:"):
                 combined = row + "  Undo: restore from first backup:"
+                if len(combined) > 80:
+                    combined = row + "  Undo: first backup:"
                 if len(combined) <= 80:
                     body[i:i + 2] = [combined]
                 break
@@ -292,6 +296,9 @@ def action_list(runs):
         modes = {risk["entry"].partition(":")[0]: risk["configured_evidence"][0].lstrip(":")
                  for risk in report["risks"] if risk["rule"] in ("unrestricted_filesystem", "workspace_write_without_prompts")
                  and risk["configured_evidence"]}
+        broad_git = next((action for risk in report["risks"] if risk.get("_broad_git") and report["_discovered"]
+                          and risk["entry"].partition(":")[0] not in report["_settings_that_may_not_load"]
+                          for action in approval_actions(risk) if action[0] == 1), None)
         for risk in ordered(report["risks"]):
             if claude_startup.is_startup_flag(risk):
                 flags += 1
@@ -343,7 +350,12 @@ def action_list(runs):
                         continue
                     choices = [(rank, title, "approved through MCP", [])]
                 else:
-                    choices = claude_actions(risk, report["_hooks"].get(risk["entry"], {}), report["_implicit_auto"])
+                    choices = list(claude_actions(risk, report["_hooks"].get(risk["entry"], {}), report["_implicit_auto"]))
+                    for (rank, title), state in risk.get("_sharing_tools", ()):
+                        if state:
+                            qualified[prefix + title, state] = None
+                        else:
+                            choices.append((rank, title, "approved through MCP", []))
             elif risk["entry"] in issues:
                 if issues[risk["entry"]]:
                     continue
@@ -352,10 +364,14 @@ def action_list(runs):
                 action = codex_action(risk, modes)
                 choices = [(*action, [])] if action else []
             for rank, title, reason, asks in choices:
+                if broad_git and title == "Share code":
+                    _, title, reason, _ = broad_git
                 label = f"{affected}: {title}" if len(runs) > 1 else title
                 key = (rank, label)
                 item = actions.setdefault(key, {"reason": reason, "ids": set(), "targets": {}})
                 item["ids"].add(total)
+                if title == "Install packages" and risk.get("_sharing_install"):
+                    item["secondary"] = True
                 if not claude and risk["rule"] == "commands_without_prompts" and modes.get(source) == "danger-full-access":
                     item.setdefault("sandboxes", []).append((run, source))
                 if claude and asks:
@@ -363,7 +379,7 @@ def action_list(runs):
                     item.setdefault("fix", []).extend(rule for rule in asks if rule in eligible)
                 if asks and (target := target_file(report, source, files)):
                     item["targets"].setdefault(target, []).extend(asks)
-    ranked = sorted(actions.items(), key=lambda pair: pair[0][0])
+    ranked = sorted(actions.items(), key=lambda pair: (pair[0][0], pair[1].get("secondary", False)))
     for _, item in ranked[:3]:
         for snapshot in item.get("sandboxes", ()):
             sandboxes.pop(snapshot, None)
@@ -515,7 +531,14 @@ def short_content(runs, startup=""):
             detail += f". Also unchecked: {gaps - local}"
         counts.append(f"Not checked: {detail}.")
     if counts is not lines and counts:
-        lines.extend(["  ".join(counts)] if len("  ".join(counts)) <= 80 else counts)
+        row = counts[0]
+        for detail in counts[1:]:
+            if len(row) + 2 + len(detail) > 80:
+                lines.append(row)
+                row = detail
+            else:
+                row += "  " + detail
+        lines.append(row)
     return lines, targets, routes, bool(sandboxes)
 
 
@@ -527,13 +550,16 @@ def short_lines(runs, startup=""):
 BACKUP_STEPS = (f"[ -e {BACKUP} ] ||", f"(umask 077 && cp -n {USER_SETTINGS} {BACKUP})")
 
 
-def edit(target, asks, rescan):
+def edit(target, asks, rescan, create=False):
     user = target == USER_SETTINGS and sys.platform != "win32"
-    lines = ["", "Back up once and keep the first backup out of Git:"]
-    if user:
-        lines.extend(BACKUP_STEPS)
-    instruction = "Append missing rules and keep the rest." if user else "Append missing rules. Keep the rest."
-    lines.extend([f"Edit {target} manually. {instruction}", "```json"])
+    if create:
+        lines = ["", f"Create {target} with these contents:", "```"]
+    else:
+        lines = ["", "Back up once and keep the first backup out of Git:"]
+        if user:
+            lines.extend(BACKUP_STEPS)
+        instruction = "Append missing rules and keep the rest." if user else "Append missing rules. Keep the rest."
+        lines.extend([f"Edit {target} manually. {instruction}", "```json"])
     rules = list(dict.fromkeys(asks))
     line = '{"permissions":{"ask":['
     for index, rule in enumerate(rules):
@@ -543,6 +569,8 @@ def edit(target, asks, rescan):
             line = "  "
         line += item
     lines.append(line)
+    if create:
+        return lines + ["```", f"Rescan: {rescan}", "Undo: remove the file you just created if you haven't changed it."]
     lines.extend(["```", f"Rescan: {rescan}", "Undo: restore that file from its first backup" + (":" if user else ".")])
     if user:
         lines.append(f"cp -i {BACKUP} {USER_SETTINGS}")
@@ -604,12 +632,15 @@ def short_report(runs, args):
         else:
             lines[0] = "Private project approvals unchecked, including sharing. Replace placeholders."
     fix = offer_fix(runs, args)
-    if targets and not fix:
+    create = any(report.get("_new_user_asks") for report, _ in runs)
+    before_edit = None
+    if targets and (create or not fix):
         before_edit = lines[:]
         target = next(iter(targets))
-        lines.extend(edit(target, targets[target], rescan))
+        lines.extend(edit(target, targets[target], rescan, create))
     if lines and lines[-1]:
         lines.append("")
+    footer = len(lines)
     if fix:
         lines.append(f"Fix these:    {command_without_options()} fix")
     full = ("See it all:   " if fix else "See it all: ") + f"{rescan} --full"
@@ -619,9 +650,12 @@ def short_report(runs, args):
     if can_read_logins(runs):
         if len(lines) >= 24 and lines[-2] == "":
             lines.pop(-2)
+            footer -= 1
         lines.append(f"Next: find and cancel old logins: {command_without_options()} logins")
     screen = gateway_screen(routes, lines)
-    if targets and not fix and len(screen) > 24:
+    if notice and len(screen) == 25 and not routes and "" in screen:
+        screen.remove("")
+    if before_edit is not None and len(screen) > 24:
         before_edit.append("To change these, see the steps in --full.")
-        screen = gateway_screen(routes, before_edit + [""] + lines[lines.index(full):])
+        screen = gateway_screen(routes, before_edit + [""] + lines[footer:])
     return "\n".join([*screen, ""])
