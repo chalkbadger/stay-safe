@@ -14,7 +14,6 @@ from stay_safe.short_report import short_lines
 from tests.support import ROOT, ConfigCase, agent_home, fixture_pythonpath, hang_guard
 
 
-# The six shared answers from #1905, written out so the checks don't depend on the code under test.
 YOU = "You decide."
 AI = "Another AI decides."
 BLOCKED = "Blocked."
