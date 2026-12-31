@@ -1,3 +1,5 @@
+from fnmatch import fnmatchcase
+
 from . import claude, claude_web, disclosure
 
 TOOLS = {
@@ -5,7 +7,7 @@ TOOLS = {
               "forward": "forward an existing message with new text"},
     "GitHub": {"add_issue_comment": "issue comment", "add_reply_to_pull_request_comment": "PR reply to an existing comment"},
 }
-POLICY = "Gmail asks by default. Its actual policy and account access are unchecked."
+POLICY = "Gmail asks by default. Actual policy and account access are unchecked."
 AUTHORITY = "GitHub account access is unchecked."
 
 
@@ -14,12 +16,37 @@ def rules(settings):
         permissions = claude_web.table(data.get("permissions"))
         for key in ("deny", "ask", "allow"):
             for text in claude_web.strings(permissions.get(key)):
-                rule = text
-                if rule.startswith("mcp__"):
-                    yield key, claude.mcp_rule(rule), rule
+                if text.startswith("mcp__") or ("*" in text and "(" not in text):
+                    yield key, claude.mcp_rule(text), text
 
 
-def routes(entries, eligible, coverage, settings, read, uncertain, hook, gaps):
+def matches(key, parts, text, server, tool):
+    if parts:
+        return claude.mcp_reach(parts, (server, tool)) == "all"
+    if key == "allow" and not text.startswith(f"mcp__{server}__"):
+        return False
+    return "*" in text and "(" not in text and fnmatchcase(f"mcp__{server}__{tool}", text)
+
+
+def permission(keys, mode, pending, uncertain, hook):
+    ask = "ask" in keys
+    approved = "allow" in keys and not ask
+    if uncertain:
+        send = disclosure.UNDECIDED
+    elif "deny" in keys:
+        send = disclosure.BLOCKED
+    elif mode == "dontAsk" and not approved:
+        send = disclosure.UNDECIDED if hook else disclosure.BLOCKED
+    elif not approved and mode not in ("default", "manual", "acceptEdits", "auto", "bypassPermissions"):
+        send = disclosure.UNDECIDED
+    else:
+        send = disclosure.ALLOWED
+    prompt = pending or ask
+    decision = disclosure.stand_in_network_decision(send, "default" if prompt else mode, approved and not prompt, hook)
+    return send, decision
+
+
+def routes(entries, eligible, coverage, settings, read, mode, uncertain, hook, gaps):
     servers = {}
     for entry in entries:
         if entry["kind"] == "MCP server":
@@ -51,21 +78,11 @@ def routes(entries, eligible, coverage, settings, read, uncertain, hook, gaps):
         approval = facts["mcp_approval"]
         pending = "mcp_file" in facts and (not approval or approval[3])
         for tool, label in TOOLS[provider].items():
-            keys = {key for key, parts, _ in configured if parts and claude.mcp_reach(parts, (server, tool))}
-            if not keys:
-                continue
-            unchecked = any(not parts and key != "allow" and text.startswith((f"mcp__{server}__", "mcp__*"))
-                            for key, parts, text in configured)
-            if coverage.duplicate_keys or coverage.reason(server) or uncertain:
-                send = disclosure.UNDECIDED
-            elif "deny" in keys:
-                send = disclosure.BLOCKED
-            elif unchecked:
-                send = disclosure.UNDECIDED
-            else:
-                send = disclosure.ALLOWED
-            ask = "ask" in keys or pending
-            decision = disclosure.stand_in_network_decision(send, "default", not ask, hook)
+            keys = {key for key, parts, text in configured if matches(key, parts, text, server, tool)}
+            unchecked = any(not parts and key != "allow" and text.startswith(f"mcp__{server}__")
+                            and ("*" not in text or "(" in text) for key, parts, text in configured)
+            unsure = coverage.duplicate_keys or coverage.reason(server) or uncertain or unchecked
+            send, decision = permission(keys, mode, pending, unsure, hook)
             name = f"{provider} {label} ({server})"
             summary = f"{name} in Claude Code: {decision}"
             yield {"agent": "Claude Code", "read": read, "send": send, "decision": decision, "summary": summary,
@@ -109,6 +126,13 @@ def screen(items):
             choices = " ".join(f"{', '.join(tools)}: {decision}" for decision, tools in decisions.items())
             yield f"Claude: {provider} ({server}) {choices}"
     if any(provider == "Gmail" for provider, _ in groups):
-        yield "Gmail asks by default. Actual policy and all account access are unchecked."
+        yield POLICY
     elif groups:
         yield AUTHORITY
+
+
+def compact(items):
+    providers = list(dict.fromkeys(item["provider"] for item in items if "provider" in item))
+    if providers:
+        yield f"Claude: {', '.join(providers)} text permissions and decisions in --full."
+        yield POLICY if "Gmail" in providers else AUTHORITY

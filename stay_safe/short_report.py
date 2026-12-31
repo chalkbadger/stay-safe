@@ -691,4 +691,11 @@ def short_report(runs, args):
         screen = gateway_screen(routes, before_edit + [""] + lines[footer:])
     if len(screen) > 24 and any(item.get("provider") for report, _ in runs for item in report.get("selected_file", ())):
         screen = list(filter(bool, screen))
+        if len(screen) > 24:
+            for report, _ in runs:
+                items = report.get("selected_file", ())
+                rows = [row for line in message_text.screen(items) for row in screen_rows(line)]
+                if rows and rows[0] in screen:
+                    index = screen.index(rows[0])
+                    screen[index:index + len(rows)] = message_text.compact(items)
     return "\n".join([*screen, ""])

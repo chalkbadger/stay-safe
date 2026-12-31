@@ -11,6 +11,7 @@ from tests.support import ConfigCase, run_home
 FILE = "records/customers.csv"
 MAIL = "mcp__post__send_message"
 COMMENT = "mcp__repo__add_issue_comment"
+EXTRA = ["mcp__post__reply", "mcp__post__forward", "mcp__repo__add_reply_to_pull_request_comment"]
 SERVERS = {"post": {"type": "http", "url": "https://gmailmcp.googleapis.com/mcp/v1"},
            "repo": {"type": "http", "url": "https://api.githubcopilot.com/mcp/"}}
 
@@ -45,7 +46,7 @@ class MessageTextTests(ConfigCase):
             path.write_text(json.dumps(settings), encoding="utf-8")
             report = self.scan(folder)
             rows = {row["tool"]: (row["read"], row["send"], row["decision"])
-                    for row in report["selected_file"] if "tool" in row}
+                    for row in report["selected_file"] if row.get("rule") in (MAIL, COMMENT)}
             expected = {tool.split("__")[-1]: ("allowed", "blocked", "Blocked.") if tool in deny else
                         ("allowed", "allowed", "Already approved.") for tool in (MAIL, COMMENT)}
             self.assertEqual(rows, expected)
@@ -70,18 +71,19 @@ class MessageTextTests(ConfigCase):
         folder = self.project([MAIL, COMMENT])
         path = folder / ".claude" / "settings.json"
         settings = json.loads(path.read_text(encoding="utf-8"))
+        self.configure(folder, "default", [MAIL, COMMENT], deny=EXTRA)
         finding, = self.findings(self.scan(folder))
         self.assertIn("No attachment", finding["explanation"])
         self.assertIn("permissions.deny", finding["advice"])
         first, second = re.findall(r"`(mcp__.*?)`", finding["advice"])
         self.assertEqual((first, second), (MAIL, COMMENT))
         for block, remaining in ((first, second), (second, first)):
-            settings["permissions"]["deny"] = ["Bash", block]
+            settings["permissions"]["deny"] = ["Bash", *EXTRA, block]
             path.write_text(json.dumps(settings), encoding="utf-8")
             finding, = self.findings(self.scan(folder))
             self.assertIn(remaining, finding["advice"])
             self.assertNotIn(block, finding["advice"])
-        settings["permissions"]["deny"] = ["Bash", first, second]
+        settings["permissions"]["deny"] = ["Bash", *EXTRA, first, second]
         path.write_text(json.dumps(settings), encoding="utf-8")
         self.assertEqual(self.findings(self.scan(folder)), [])
 
@@ -96,7 +98,7 @@ class MessageTextTests(ConfigCase):
             report = self.scan(folder)
             rows = self.messages(report)
             self.assertEqual({key: (item["read"], item["send"]) for key, item in rows.items()},
-                             {MAIL: (read, "allowed"), COMMENT: (read, "allowed")})
+                             {rule: (read, "allowed") for rule in [MAIL, COMMENT, *EXTRA]})
             self.assertEqual(self.findings(report), [])
             if read == "not decided":
                 self.assertIn("Reading the selected file wasn't decided.", report["inspection_gaps"])
@@ -111,7 +113,7 @@ class MessageTextTests(ConfigCase):
         rows = self.messages(report)
         self.assertEqual({key: row["decision"] for key, row in rows.items()},
                          {MAIL: "You decide.", "mcp__post__reply": "Blocked.", COMMENT: "Already approved.",
-                          "mcp__post__forward": "Already approved."})
+                          "mcp__post__forward": "Already approved.", EXTRA[2]: "You decide."})
         finding, = self.findings(report)
         self.assertIn(MAIL, finding["advice"])
         self.assertNotIn("mcp__post__reply", finding["advice"])
@@ -119,10 +121,10 @@ class MessageTextTests(ConfigCase):
         path.write_text(json.dumps({"permissions": permissions}), encoding="utf-8")
         report = self.scan(folder)
         rows = self.messages(report)
-        self.assertEqual(rows[MAIL]["send"], "not decided")
+        self.assertEqual(rows[MAIL]["send"], "blocked")
         self.assertEqual(rows[COMMENT]["send"], "allowed")
         self.assertIn(COMMENT, self.findings(report)[0]["advice"])
-        self.assertTrue(any(MAIL in gap for gap in report["inspection_gaps"]))
+        self.assertNotIn(MAIL, self.findings(report)[0]["advice"])
 
     # Why: #1908
     def test_only_supported_operations_on_the_matching_enabled_server_count(self):
@@ -135,11 +137,12 @@ class MessageTextTests(ConfigCase):
                                   "mcp__repo__update_pull_request_comment", "mcp__post__add_issue_comment"], [])):
             settings["permissions"]["allow"] = allow
             path.write_text(json.dumps(settings), encoding="utf-8")
-            self.assertEqual(list(self.messages(self.scan(folder))), expected)
+            rows = self.messages(self.scan(folder))
+            self.assertEqual([key for key, row in rows.items() if row["decision"] == "Already approved."], expected)
         settings["permissions"]["allow"] = [MAIL, COMMENT]
         settings["disabledMcpjsonServers"] = ["post"]
         path.write_text(json.dumps(settings), encoding="utf-8")
-        self.assertEqual(list(self.messages(self.scan(folder))), [COMMENT])
+        self.assertEqual(list(self.messages(self.scan(folder))), [COMMENT, EXTRA[2]])
         settings.pop("disabledMcpjsonServers")
         path.write_text(json.dumps(settings), encoding="utf-8")
         for mail, github in (({"url": SERVERS["post"]["url"] + "self"}, {"headers": {"X-MCP-Readonly": "true"}}),
@@ -217,7 +220,8 @@ class MessageTextTests(ConfigCase):
                 output = (checkout / REPORT).read_text(encoding="utf-8") if args == ("--save",) else run.stdout
                 for private in ("customers.csv", "Ada Example", "gmailmcp.googleapis.com", str(folder)):
                     self.assertNotIn(private, output + run.stderr)
-                for expected in ("Gmail email", "GitHub issue comment", "Already approved.", "Gmail asks by default",
+                labels = ("Gmail email", "GitHub issue comment") if args else ("Gmail (post) email", "GitHub (repo) issue comment")
+                for expected in (*labels, "Already approved.", "Gmail asks by default",
                                  "account access", "unchecked"):
                     self.assertIn(expected, plain(output))
 
@@ -226,7 +230,7 @@ class MessageTextTests(ConfigCase):
         folder = self.project(["mcp__other__send_message"], {"repo": SERVERS["repo"]})
         account = folder.parent / ".claude.json"
         account.write_text(json.dumps({"mcpServers": {"post": SERVERS["post"]}}), encoding="utf-8")
-        self.assertEqual(self.messages(self.scan(folder)), {})
+        self.assertEqual(self.messages(self.scan(folder))[MAIL]["decision"], "You decide.")
         user = folder.parent / ".claude" / "settings.json"
         user.write_text(json.dumps({"permissions": {"defaultMode": "default", "allow": [MAIL]}}), encoding="utf-8")
         self.assertEqual(self.messages(self.scan(folder))[MAIL]["decision"], "Already approved.")
@@ -310,12 +314,12 @@ class MessageTextTests(ConfigCase):
 
     # Why: #1908
     def test_mixed_screen_with_sandbox_and_two_servers_preserves_the_full_detail(self):
-        folder = self.project([])
+        servers = {**SERVERS, **{f"other{n}": SERVERS["post"] for n in range(6)}}
+        folder = self.project([], servers)
         self.configure(folder, "default", [MAIL, COMMENT, "Bash(git push:*)", "Bash(rm:*)", "Edit"],
                        ask=["mcp__post__reply"], deny=["mcp__post__forward"])
         run = self.combined(folder)
-        self.assertIn("Gmail", run.stdout)
-        self.assertIn("GitHub", run.stdout)
+        self.assertIn("Gmail, GitHub text permissions and decisions in --full.", run.stdout)
         full = run_home(folder.parent, "--agent", "claude", "--records", FILE, "--full", cwd=folder)
         for expected in ("Gmail email (post) in Claude Code: Already approved.",
                          "Gmail reply to an existing message (post) in Claude Code: You decide.",

@@ -347,7 +347,8 @@ def selected_file_result(place, readers, scopes, resolution, hosted, discovered_
                                     uncertain_mode=uncertain_mode,
                                     network_approved=any(rule not in claude_web.FETCH for rule in web),
                                     unknown_hook=hook, placed=[])
-    return item, unread, hook
+    mode = disclosure.claude_mode(layers, implicit_auto, uncertain_mode)
+    return item, None if hosted and mode == "dontAsk" else mode, unread, hook
 
 
 def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=None, cloud=False,
@@ -1420,13 +1421,13 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                           or (mode_omissions and any(gap in LOCAL_GAPS for gap in gaps)))
     selected_results = []
     if selected_place is not None:
-        item, uncertain, hook = selected_file_result(
+        item, mode, uncertain, hook = selected_file_result(
             selected_place, permission_readers, source_scopes, resolution, hosted or cloud, discovered_files,
             gaps, sources_read, project_unread, settings_that_may_not_load, entries, implicit_auto, uncertain_mode)
         gaps.extend(disclosure.gaps(item))
         permissions = permission_layers(permission_readers, source_scopes, resolution)[1]
         messages = list(message_text.routes(entries, eligible, coverage, permissions, item["read"],
-                                            uncertain, hook, gaps))
+                                            mode, uncertain, hook, gaps))
         for route in messages:
             if route["send"] == disclosure.UNDECIDED:
                 gaps.append(f"Check the server and permission rules for {route['rule']}.")
