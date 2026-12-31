@@ -87,6 +87,23 @@ class ShortReport(ConfigCase):
             self.assertIn("without asking", notice.stdout)
             self.assertNotIn("logins", notice.stdout + notice.stderr)
 
+    # Why: #1857
+    def test_quiet_modes_omit_zero_and_keep_positive_counts_and_gaps(self):
+        path = self.home / ".claude/settings.json"
+        path.parent.mkdir()
+        for mode in ("default", "plan"):
+            with self.subTest(mode=mode):
+                path.write_text(json.dumps({"permissions": {"defaultMode": mode}}))
+                quiet = self.scan()
+                self.assertEqual(quiet.returncode, 0)
+                self.assertIn("We didn't find anything risky", quiet.stdout)
+                self.assertNotIn("Also found:", quiet.stdout)
+        path.write_text('{"permissions":{"defaultMode":"default","allow":["Bash(other *)"],"ask":["Bash(other *)"]}}')
+        result = self.scan()
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("Also found: 1 finding in Claude Code settings.", result.stdout)
+        self.assertIn("Not checked: 1.", result.stdout)
+
     # Why: #1507
     def test_agreed_screen_expands_combined_approvals_and_keeps_one_backup(self):
         sample = Path(__file__).with_name("sample")
@@ -361,7 +378,7 @@ class ShortReport(ConfigCase):
             report = claude_report.inspect([settings], discovered=True)
             lines, _ = short_lines([(report, {})])
             self.assertIn("Startup flags: 1.", lines)
-            self.assertIn("0 findings", "\n".join(lines))
+            self.assertNotIn("Also found:", "\n".join(lines))
         settings.write_text('{"permissions":{"defaultMode":"default","allow":["Bash(npx *)"]}}')
         report = claude_report.inspect([settings], discovered=True, scopes=["user"])
         self.assertTrue(short_lines([(report, {"settings-1": "~/.claude/settings.json"})])[1])
@@ -474,9 +491,9 @@ class ShortReport(ConfigCase):
         merge(data, block)
         path.write_text(json.dumps(data))
         after = self.scan()
-        self.assertEqual(after.returncode, 2)
-        self.assertIn("Not checked: 1.", after.stdout)
-        self.assertIn("Rules 1 and 2 in permissions.ask were not checked.", self.scan("--full").stdout)
+        self.assertEqual(after.returncode, 0)
+        self.assertNotIn("Not checked:", after.stdout)
+        self.assertNotIn("saved_approval", self.scan("--full").stdout)
         self.assertNotIn("Run any code", after.stdout)
         self.assertNotIn("Delete files", after.stdout)
         self.assertNotIn("approval runs without asking", after.stdout)

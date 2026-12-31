@@ -401,7 +401,8 @@ def plugin_hooks(turned_on, entries, files, scopes, coverage, http_inputs, setti
         skill_roots.append((folder, source, plugin_label(plugin)))
         manifest_read = read_plugin_manifest(folder, inputs.add(f"{source}/.claude-plugin/plugin.json"))
         hooks, missing = read_plugin_hooks(folder, source, plugin, off, http_inputs=http_inputs,
-                                           manifest_read=manifest_read, outcome=inputs.add(f"{source}/hooks/hooks.json"))
+                                           plugin_facts=entry["facts"], manifest_read=manifest_read,
+                                           outcome=inputs.add(f"{source}/hooks/hooks.json"))
         advice = plugin_advice(plugin, plugin_label(plugin), files[entry["source"]])
         for hook in hooks:
             hook["facts"]["plugin_advice"] = advice

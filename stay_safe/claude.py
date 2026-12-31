@@ -742,7 +742,7 @@ def read_plugin_manifest(folder, outcome=None):
     return plugin_json(folder, (".claude-plugin",), "plugin.json", outcome=outcome)
 
 
-def read_plugin_hooks(folder, source, plugin, off=None, *, http_inputs=None, manifest_read=None, outcome=None):
+def read_plugin_hooks(folder, source, plugin, off=None, *, http_inputs=None, manifest_read=None, outcome=None, plugin_facts=None):
     reader = SettingsReader(source)
     reader.http_inputs = HttpHookInputs() if http_inputs is None else http_inputs
     label = plugin_label(plugin)
@@ -750,8 +750,6 @@ def read_plugin_hooks(folder, source, plugin, off=None, *, http_inputs=None, man
     if unread:
         reader.gap(PLUGIN_HOOKS_UNREAD.format(label))
     elif data is not None:
-        if "modules" in data:
-            reader.gap(PLUGIN_MODULES_OFF.format(label, off) if off else PLUGIN_MODULES.format(label))
         if "hooks" in data:
             reader.add_hooks(data["hooks"], from_plugin=label)
         elif "modules" not in data:
@@ -761,6 +759,10 @@ def read_plugin_hooks(folder, source, plugin, off=None, *, http_inputs=None, man
         reader.gap(PLUGIN_MANIFEST_UNREAD.format(label))
     elif manifest is not None and manifest.get("hooks", "./hooks/hooks.json") != "./hooks/hooks.json":
         reader.gap(PLUGIN_MANIFEST_HOOKS.format(label))
+    if plugin_facts is not None:
+        plugin_facts["hooks_checked"] = data is not None and not reader.gaps and (bool(off) or not data.get("modules"))
+    if data is not None and "modules" in data:
+        reader.gap(PLUGIN_MODULES_OFF.format(label, off) if off else PLUGIN_MODULES.format(label))
     return reader.entries, sorted(reader.gaps)
 
 
@@ -1690,6 +1692,7 @@ class SettingsReader(Reader):
     marketplaces = {}
     memory_configured = False
     defer_permission_gaps = False
+    hooks_checked = True
 
     web_settings = {}
 
@@ -2282,7 +2285,9 @@ class SettingsReader(Reader):
             self.add_hooks(data["hooks"], disabled=data.get("disableAllHooks") is True)
 
     def add_hooks(self, value, *, disabled=False, **plugin):
+        previous = len(self.gaps)
         records = self.handlers(value, settings_file=not plugin, disabled=disabled)
+        self.hooks_checked = len(self.gaps) == previous
         for record in records if plugin else []:
             record["edit_if_may_skip_write"] = False
         worms = [record for record in records if "worm" in record]
@@ -2965,6 +2970,8 @@ def handler_record(event, group, position, handler, bad, matcher_bad, matcher):
             "continue_on_block": handler.get("continueOnBlock") is True, "zero_ending": zero_ending(handler),
             "on_failure": handler.get("onFailure") if handler.get("onFailure") in ("continue", "block") else None,
             "mcp_match": mcp_matchable(matcher),
+            **({"bash_match": parse_matcher(matcher) is None or bool(matcher_coverage(matcher, "Bash"))}
+               if event == "PermissionRequest" else {}),
             "edit_if_may_skip_write": edit_if_may_skip_write(event, matcher, handler),
             **coverage,
             "rejects_prompt": event == "UserPromptSubmit" and kind == "command" and "args" not in handler
