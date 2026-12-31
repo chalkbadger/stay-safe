@@ -76,3 +76,20 @@ class SkillSharing(SkillCase):
             self.assertIn("git push (arguments withheld)", raw)
             for hidden in ("sk-private-demo", "private-target", str(self.home)):
                 self.assertNotIn(hidden, raw)
+
+    # Why: #466
+    def test_mixed_path_includes_the_edit_location_and_directs_me_to_the_skill(self):
+        self.configure(allow=["WebFetch", "Edit"])
+        self.grant(self.skill, "Bash(git push *)")
+        text = self.reports()[1, "markdown"]
+        self.assertIn("`Edit` at `settings-1:permissions.allow.2`", text)
+        opening = text.split("## Claude Code findings")[0]
+        self.assertIn("allowed-tools", opening)
+        self.assertNotIn("<skill-grant>", text)
+
+    # Why: #466
+    def test_unrelated_grants_and_body_text_leave_the_report_unchanged(self):
+        self.skill.write_text("Plain text.\n", encoding="utf-8")
+        baseline = self.reports()
+        self.skill.write_text("---\nallowed-tools: Read Grep\n---\nallowed-tools: Bash\n", encoding="utf-8")
+        self.assertEqual(self.reports(), baseline)

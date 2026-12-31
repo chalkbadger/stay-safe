@@ -276,11 +276,6 @@ Tests: [test_groups.py](../tests/confirm_claude_changes/test_groups.py), [test_t
 Issue: https://github.com/chalkbadger/stay-safe/issues/82
 Tests: [tests/overview_lists_findings_first/](../tests/overview_lists_findings_first/)
 
-### Skill approvals
-Tests: [test_skill_grants.py](../tests/understand_inspection_limits/test_skill_grants.py)
-
-- I see when a skill or its approvals could not be checked. <!-- test_skill_grants.py::test_unknown_grant_or_unreadable_skill_prevents_a_clean_scan -->
-
 ### Shared by these checks
 Tests: [test_terminal.py](../tests/overview_lists_findings_first/test_terminal.py), [test_sharing_path.py](../tests/overview_lists_findings_first/test_sharing_path.py), [test_web_approvals.py](../tests/overview_lists_findings_first/test_web_approvals.py), [test_saved_approvals.py](../tests/overview_lists_findings_first/test_saved_approvals.py), [test_claude_opening.py](../tests/overview_lists_findings_first/test_claude_opening.py)
 
@@ -349,15 +344,14 @@ Tests: [test_terminal.py](../tests/overview_lists_findings_first/test_terminal.p
 - The hook count covers hooks that can block, change or approve a tool call, leaving out session-start hooks. <!-- test_terminal.py::test_command_hook_overviews_count_only_hooks_that_can_decide -->
 
 ### Sharing paths in the opening
-Tests: [test_skill_sharing.py](../tests/overview_lists_findings_first/test_skill_sharing.py)
+Tests: [test_short.py](../tests/overview_lists_findings_first/test_short.py), [test_sharing_path.py](../tests/overview_lists_findings_first/test_sharing_path.py), [test_skill_sharing.py](../tests/overview_lists_findings_first/test_skill_sharing.py)
 
 - The account warning identifies the skill approvals and the turn they cover. <!-- test_skill_sharing.py::test_one_skill_leads_once_with_turn_and_shareable_rules -->
 - A skill can complete the path with my settings, but separate skills stay separate and a matching ask or deny closes the path. <!-- test_skill_sharing.py::test_only_settings_can_supply_a_missing_step_and_blocks_win -->
 - I can locate the skill without seeing private arguments or a token-like folder name. <!-- test_skill_sharing.py::test_custom_home_and_private_arguments -->
-
-### Sharing paths in settings
-Tests: [test_sharing_path.py](../tests/overview_lists_findings_first/test_sharing_path.py)
-
+- I see where the edit is approved and which skill field to narrow. <!-- test_skill_sharing.py::test_mixed_path_includes_the_edit_location_and_directs_me_to_the_skill -->
+- Unrelated skill approvals and body text leave the report unchanged. <!-- test_skill_sharing.py::test_unrelated_grants_and_body_text_leave_the_report_unchanged -->
+- The short report shows the sharing risk for the skill turn or an incomplete check instead of an all-clear. <!-- test_short.py::test_skill_warning_or_unchecked_grant_prevents_an_all_clear -->
 - I see first when my approvals together could let outside text run code and reach other people through my account. <!-- test_sharing_path.py::test_overlapping_paths_lead_once_and_withhold_arguments_in_each_format -->
 - When outside text or a package could lead to code running, I see `could hurt you` if the scan finds no sharing approval and the sharing check is clear of gaps and bypass uncertainty. <!-- test_sharing_path.py::test_impact_leads_single_and_combined_reports_only_for_recognized_paths -->
 - When my settings can request bypass, I see that sharing is uncertain or see the account warning for a recognized sharing path. <!-- test_sharing_path.py::test_bypass_request_keeps_sharing_uncertain_in_its_snapshot -->
@@ -909,6 +903,11 @@ Tests: [test_claude_managed_settings_mode.py](../tests/findings_say_what_to_do/t
 ## [understand_inspection_limits] I can tell what the report establishes and what needs further checking.
 Issue: https://github.com/chalkbadger/stay-safe/issues/97
 Tests: [tests/understand_inspection_limits/](../tests/understand_inspection_limits/)
+
+### Skill approvals
+Tests: [test_skill_grants.py](../tests/understand_inspection_limits/test_skill_grants.py)
+
+- I see when a skill or its approvals could not be checked. <!-- test_skill_grants.py::test_unknown_grant_or_unreadable_skill_prevents_a_clean_scan -->
 
 ### Shared by these checks
 Tests: [test_claude_rule_scope.py](../tests/understand_inspection_limits/test_claude_rule_scope.py), [test_source_inventory.py](../tests/understand_inspection_limits/test_source_inventory.py), [test_claude_startup_config.py](../tests/understand_inspection_limits/test_claude_startup_config.py), [test_claude_permission_placement.py](../tests/understand_inspection_limits/test_claude_permission_placement.py), [test_claude_sandbox_gaps.py](../tests/understand_inspection_limits/test_claude_sandbox_gaps.py), [test_selected_config_failures.py](../tests/understand_inspection_limits/test_selected_config_failures.py), [test_codex_goal_budget.py](../tests/understand_inspection_limits/test_codex_goal_budget.py), [test_codex_requirements.py](../tests/understand_inspection_limits/test_codex_requirements.py), [test_ruled_out.py](../tests/understand_inspection_limits/test_ruled_out.py), [test_untrusted_project_skills.py](../tests/understand_inspection_limits/test_untrusted_project_skills.py), [test_account_links.py](../tests/understand_inspection_limits/test_account_links.py), [test_apps_server_launch.py](../tests/understand_inspection_limits/test_apps_server_launch.py), [test_mcp_filter_gaps.py](../tests/understand_inspection_limits/test_mcp_filter_gaps.py), [test_codex_usage.py](../tests/understand_inspection_limits/test_codex_usage.py), [test_codex_forwarding.py](../tests/understand_inspection_limits/test_codex_forwarding.py), [test_counts.py](../tests/understand_inspection_limits/test_counts.py), [test_codex_project_mcp.py](../tests/understand_inspection_limits/test_codex_project_mcp.py), [test_launcher_guard.py](../tests/understand_inspection_limits/test_launcher_guard.py), [test_claude_managed_settings.py](../tests/understand_inspection_limits/test_claude_managed_settings.py), [test_claude_windows_managed_settings.py](../tests/understand_inspection_limits/test_claude_windows_managed_settings.py), [test_claude_trust_gaps.py](../tests/understand_inspection_limits/test_claude_trust_gaps.py), [test_home_hooks.py](../tests/understand_inspection_limits/test_home_hooks.py), [test_system_hooks.py](../tests/understand_inspection_limits/test_system_hooks.py), [test_claude_managed_policy_access.py](../tests/understand_inspection_limits/test_claude_managed_policy_access.py), [test_project_reads.py](../tests/understand_inspection_limits/test_project_reads.py), [test_web_search.py](../tests/understand_inspection_limits/test_web_search.py)

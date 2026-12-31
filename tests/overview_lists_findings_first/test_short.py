@@ -30,6 +30,25 @@ class ShortReport(ConfigCase):
                                    "STAY_SAFE_TEST_NO_NETWORK": "1", "PYTHONPATH": fixture_pythonpath()},
                               capture_output=True, text=True, timeout=hang_guard())
 
+    # Why: #466
+    def test_skill_warning_or_unchecked_grant_prevents_an_all_clear(self):
+        settings = self.home / ".claude/settings.json"
+        settings.parent.mkdir()
+        settings.write_text('{"permissions":{"defaultMode":"default"}}', encoding="utf-8")
+        skill = self.project / ".claude/skills/demo/SKILL.md"
+        skill.parent.mkdir(parents=True)
+        for value, status in (("WebFetch Bash(node *) Bash(git push *)", 0), ("Bash(", 2)):
+            with self.subTest(value=value):
+                skill.write_text(f"---\nallowed-tools: {value}\n---\nPlain text.\n", encoding="utf-8")
+                result = self.scan("--agent", "claude")
+                self.assertEqual(result.returncode, status, result.stderr)
+                self.assertNotIn("We didn't find anything risky", result.stdout)
+                self.assertIn("Not checked:" if status else "during the turn that uses a skill", result.stdout)
+                if not status:
+                    self.assertIn("Share through your account", result.stdout)
+                self.assertLessEqual(len(result.stdout.splitlines()), 24)
+                self.assertLessEqual(max(map(len, result.stdout.splitlines())), 80)
+
     # Why: #1862
     def test_file_reads_end_the_redirected_scan_with_one_logins_command(self):
         for agent, settings in (("claude", '{"permissions":{"defaultMode":"auto"}}'),
