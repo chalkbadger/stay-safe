@@ -65,7 +65,7 @@ class ShortReport(ConfigCase):
                    codex='approval_policy="never"\nsandbox_mode="danger-full-access"')
         self.project_startup("node .github/setup.js", env={"ANTHROPIC_BASE_URL": "https://fixture.invalid"})
         self.config("{}", self.project / ".claude/settings.local.json")
-        for args, prefix, actions, other in ((("--agent", "claude"), "", 4, 1), ((), "Claude: ", 5, 4)):
+        for args, prefix, actions, other in ((("--agent", "claude"), "", 4, 1), ((), "Claude: ", 5, 3)):
             with self.subTest(args=args):
                 result = self.scan(*args)
                 self.assertEqual(result.returncode, 2, result.stderr)
@@ -78,6 +78,9 @@ class ShortReport(ConfigCase):
                 self.assertEqual(re.findall(r"^(\d+)\. ", text, re.M), ["1", "2", "3"])
                 self.assertEqual(text.count("Hook matches a known worm command"), 1)
                 self.assertIn(f"\n1. {prefix}Hook matches a known worm command\n", text)
+                if prefix:
+                    self.assertIn("2. Codex: Run any command anywhere on your computer", text)
+                    self.assertEqual(text.count("sandbox"), 1)
                 self.assertEqual(text.count("1 private settings file"), 1)
                 self.assertNotIn("didn't find anything risky", text)
                 lines = (text + result.stderr).splitlines()
