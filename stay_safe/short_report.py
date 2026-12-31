@@ -303,7 +303,7 @@ def action_list(runs):
                 continue
             total += 1
             if claude:
-                if source in report["_settings_that_may_not_load"] and risk["rule"] != "configured_program":
+                if source in report["_settings_that_may_not_load"] and risk["rule"] not in ("configured_program", "known_worm_hook"):
                     continue
                 if risk.get("_unrated"):
                     unrated += 1
@@ -491,9 +491,7 @@ def short_report(runs, args):
     fix = offer_fix(runs, args)
     if targets and not fix:
         target = next(iter(targets))
-        worm = any(risk["rule"] == "known_worm_hook" and
-                   risk["entry"].partition(":")[0] not in report["_settings_that_may_not_load"]
-                   for report, _ in runs for risk in report["risks"])
+        worm = any(risk["rule"] == "known_worm_hook" for report, _ in runs for risk in report["risks"])
         lines.extend(edit(target, targets[target], rescan, compact=bool(routes or notice) or sandbox or worm))
     if lines and lines[-1]:
         lines.append("")
