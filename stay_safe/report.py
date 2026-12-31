@@ -35,7 +35,7 @@ from .instructions import read_instruction
 from .launcher_guard import LOCAL_SETUP
 from .project_launches import (
     CLAUDE_BYPASS_CONTROL, GEMINI_HOOK_CONDITION, GEMINI_SIGNATURE_HISTORY, LAUNCH_ACCESS, PROJECT_UNREAD_PREFIX,
-    ScriptReferences, describe_gemini_signature, describe_launch, hook_launches,
+    ScriptReferences, describe_gemini_signature, describe_launch, describe_launch_gateway, hook_launches,
 )
 from .rules import (ACCEPT_EDITS, BACKGROUND_BYPASS, BRANCH_INCIDENT, CLAUDE_RELEASE_ADVISORY, CLAUDE_STARTUP,
                     CODEX_AI_APPROVAL_REVIEWER, CONFIRMATION_INSTRUCTION_RULES, DELETES,
@@ -366,6 +366,9 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
         if risk["rule"] == KUBERNETES_MCP.id:
             risk["explanation"], risk["advice"] = kubernetes_mcp_messages(entry)
         if risk["rule"] == MODEL_GATEWAY.id:
+            if entry["facts"].get("gateway_tool"):
+                describe_launch_gateway(risk, entry)
+                continue
             name = entry["name"]
             if name == "openai_base_url":
                 setting = "`openai_base_url`"
@@ -2314,6 +2317,8 @@ def overview_label(risk, title, *, cloud=False, separate=False):
     if title == risk.get("_launch_compact_heading"):
         return title[:title.index("`", 1) + 1]
     if location := risk.get("_launch_location") or risk.get("_gemini_hook_location"):
+        if risk["rule"] == MODEL_GATEWAY.id:
+            return f"{location}: `{risk['_launch_flags']}`"
         return location
     rule = risk["rule"]
     if risk["entry"] == LEGACY_ENTRY:
@@ -3026,7 +3031,7 @@ def finding_evidence(report, risk, kind, how, stories, target, compact, launch, 
             evidence = f"*Related examples:* {status}" if first == target else how
     else:
         evidence = ""
-    if rule == PROJECT_LAUNCH.id:
+    if "_launch_kind" in risk:
         kind, configured = risk["_launch_kind"], risk["_launch_flags"]
     else:
         configured = "; ".join(risk["configured_evidence"])
@@ -3079,7 +3084,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
     for number, (risk, (lead, how, step)) in enumerate(zip(risks, findings), 1):
         source = risk["entry"].partition(":")[0]
         grouped = grouped_launches.get(risk["entry"], ())
-        if risk["rule"] == PROJECT_LAUNCH.id:
+        if "_launch_location" in risk:
             description = f"{risk['_launch_location']}: {risk['_launch_repairs']}."
             changes[source, number, None] = description, [number]
         if risk["rule"] == MODEL_SHELL.id:
@@ -3127,7 +3132,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
             if risk["rule"] == "unrestricted_filesystem" and not profile:
                 reference = f"*What to do:* Use the sandbox change in {finding_link(sandbox_edits[source])}."
                 step = " ".join(filter(None, (reference, FULL_ACCESS_CAUTION, risk.get("advice"))))
-        elif risk["rule"] != PROJECT_LAUNCH.id:
+        elif "_launch_location" not in risk:
             name = risk["entry"].partition(":")[2]
             description = change_description(risk, name)
             if name == "approval_policy" and contexts[source].get("full_access") == "never":

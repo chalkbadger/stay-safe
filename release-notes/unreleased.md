@@ -1,5 +1,7 @@
 # Unreleased
 
+- Stay Safe now warns when a root package script or Makefile recipe sets a model address directly on a Claude Code or Codex launch. The warning names the variable and location without showing the address or arguments.
+
 - The model gateway warning now covers Codex’s OpenAI address override and Claude Code shared project proxies paired with extra certificate authorities or disabled certificate checks.
 - Scans now start with a short report and, when available, one manual Claude Code settings edit. Both plugins show short findings at startup. Use `--full` in a terminal for the detailed report.
 - Local MCP package advisories can now give you a mitigation when no fixed release has shipped.

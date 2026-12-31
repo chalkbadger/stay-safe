@@ -247,6 +247,7 @@ Tests: [test_short.py](../tests/overview_lists_findings_first/test_short.py)
 - Project bypass follows the native launcher version. <!-- test_short.py::test_project_bypass_follows_the_launcher_version -->
 - Startup flags stay separate and an unrecognized file gets no paste block. <!-- test_short.py::test_startup_flags_and_unsupported_targets_stay_separate -->
 - The standard fixtures show the action and inspection gap counts. <!-- test_short.py::test_standard_fixtures_count_risky_actions_and_inspection_gaps -->
+- For a project launch, the short report lists the location and model address variable separately from actions without approval. <!-- test_short.py::test_project_launch_routes_name_the_location_and_setting_without_changing_actions -->
 - The short report separates a configured Claude project proxy with certificate changes or a Codex OpenAI address override from actions without approval. <!-- test_short.py::test_configured_model_routes_are_separate_from_unprompted_actions_and_withhold_values, test_short.py::test_short_routing_notice_excludes_legacy_addresses_and_inactive_overrides -->
 - The short report puts running code, sharing it and deleting files first, with the matching prompts for my user settings. <!-- test_short.py::test_agreed_screen_expands_combined_approvals_and_keeps_one_backup -->
 - Empty Claude settings give no automatic action, while unrestricted Codex with approvals off can run commands anywhere. <!-- test_short.py::test_empty_settings_and_full_access_have_distinct_outcomes -->
@@ -663,8 +664,9 @@ Tests: [test_claude_helper_commands_risk.py](../tests/each_risk_shows_its_cause/
 - With hooks off in my user settings, `sshHostCommands` gives a note about `disableAllHooks` instead of a finding. <!-- test_claude_helper_commands_risk.py::test_user_hook_switch_changes_the_ssh_command_finding -->
 
 ### Model gateways
-Tests: [test_claude_model_gateway.py](../tests/each_risk_shows_its_cause/test_claude_model_gateway.py), [test_codex_model_gateway.py](../tests/each_risk_shows_its_cause/test_codex_model_gateway.py)
+Tests: [test_launch_gateway.py](../tests/each_risk_shows_its_cause/test_launch_gateway.py), [test_claude_model_gateway.py](../tests/each_risk_shows_its_cause/test_claude_model_gateway.py), [test_codex_model_gateway.py](../tests/each_risk_shows_its_cause/test_codex_model_gateway.py)
 
+- In root package scripts and Makefile recipes, a matching nonempty literal model address on a direct Claude Code or Codex launch gives a warning with the location and variable name. The command and address stay private. <!-- test_launch_gateway.py::test_only_matching_literal_launch_assignments_warn_without_disclosing_the_command -->
 - When my Claude Code or Codex settings specify a model gateway, I see the setting and that the gateway can rewrite commands the agent runs. <!-- test_claude_model_gateway.py::test_each_gateway_override_names_the_setting_and_explains_its_risk, test_codex_model_gateway.py::test_only_the_selected_gateway_gets_a_warning_naming_its_setting_and_incident -->
 - A proxy paired with added certificate authorities or disabled certificate checks in shared Claude Code project settings gets a gateway warning. <!-- test_claude_model_gateway.py::test_project_proxy_with_added_ca_or_disabled_checks_names_both_settings -->
 - Without a qualifying project proxy, Claude Code model addresses keep separate warnings. <!-- test_claude_model_gateway.py::test_addresses_keep_individual_findings_without_a_qualifying_project_proxy -->

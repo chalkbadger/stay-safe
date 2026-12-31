@@ -150,6 +150,7 @@ def target_file(report, source, files):
 def action_list(runs):
     actions = {}
     routes = []
+    launch_routes = set()
     flags = total = gaps = local = unrated = 0
     for report, files in runs:
         claude = report["harness"] == HARNESS
@@ -168,6 +169,14 @@ def action_list(runs):
                 continue
             source, _, field = risk["entry"].partition(":")
             if risk["rule"] == "model_gateway":
+                if location := risk.get("_launch_location"):
+                    setting = risk["_launch_flags"]
+                    purpose = "Codex OpenAI fallback" if setting == "OPENAI_BASE_URL" else "Claude Code"
+                    route = f"{location.replace('`', '')}: {setting} ({purpose})"
+                    if route not in launch_routes:
+                        launch_routes.add(route)
+                        routes.append(route)
+                    continue
                 if names := risk.get("_project_proxy"):
                     routes.append(f"{source}: project proxy")
                     for name in names:
