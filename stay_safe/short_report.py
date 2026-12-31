@@ -320,14 +320,12 @@ def action_list(runs):
                     rank, title = risk["_github_action"]
                     if state := risk["_github_limits"]:
                         qualified[prefix + title, state] = None
-                        total -= 1
                         continue
                     choices = [(rank, title, "approved through MCP", [])]
                 else:
                     choices = claude_actions(risk, report["_hooks"].get(risk["entry"], {}), report["_implicit_auto"])
             elif risk["entry"] in issues:
                 if issues[risk["entry"]]:
-                    total -= 1
                     continue
                 choices = [(3, OPEN_ISSUE, "approved in app settings", [])]
             else:
@@ -338,6 +336,8 @@ def action_list(runs):
                 key = (rank, label)
                 item = actions.setdefault(key, {"reason": reason, "ids": set(), "targets": {}})
                 item["ids"].add(total)
+                if "_github_limits" in risk or risk["entry"] in issues:
+                    item["github"] = True
                 if not claude and risk["rule"] == "commands_without_prompts" and modes.get(source) == "danger-full-access":
                     item.setdefault("sandboxes", []).append((run, source))
                 if claude and asks:
@@ -385,8 +385,7 @@ def short_content(runs):
     counts = lines
     if actions:
         amount = count(len(actions), "risky thing", "risky things")
-        configured = any(report.get("_github_issues") or any("_github_limits" in risk for risk in report["risks"])
-                         for report, _ in runs)
+        configured = any(item.get("github") for _, item in actions[:3])
         heading = "Settings allow" if configured else "Your agent can do"
         lines.extend([f"{heading} {amount} without asking you:", ""])
         width = max(len(key[1]) for key, _ in actions[:3])
@@ -413,7 +412,7 @@ def short_content(runs):
         if total > len(covered) + unrated:
             counts.append(f"Also found: {total - len(covered) - unrated} more.")
     else:
-        if not lines and not unrated and not qualified:
+        if not lines and not unrated:
             if gaps or flags:
                 lines.append("Some checks are incomplete." if gaps else "Check the startup flags below.")
             elif not routes:

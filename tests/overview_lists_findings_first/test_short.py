@@ -52,6 +52,62 @@ class ShortReport(ConfigCase):
         (self.home / ".claude.json").write_text(json.dumps(account))
 
     # Why: #1884
+    def test_github_prompt_identifies_possible_ai_review(self):
+        agent_home(self.root, codex="")
+        for reviewer, possible in (
+            ('approvals_reviewer="auto_review"', True),
+            ("", True),
+            ('approvals_reviewer="user"', False),
+            ('approvals_reviewer="user"\napps._default.approvals_reviewer="auto_review"', True),
+            ('approvals_reviewer="user"\napps.github.approvals_reviewer="guardian_subagent"', True),
+            ('approvals_reviewer="user"\napps.github.tools.create_issue.approvals_reviewer="auto_review"', True),
+            ('approvals_reviewer="user"\napps._default.approvals_reviewer="auto_review"\n'
+             'apps.github.approvals_reviewer="user"', False),
+        ):
+            with self.subTest(reviewer=reviewer):
+                (self.home / ".codex/config.toml").write_text(
+                    'approval_policy="on-request"\nsandbox_mode="workspace-write"\n' + reviewer +
+                    '\napps.github.tools.create_issue.approval_mode="prompt"')
+                text = self.scan().stdout
+                suffix = " (AI review possible)" if possible else ""
+                self.assertIn("Open a GitHub issue  prompt" + suffix, text.splitlines())
+
+    # Why: #1884
+    def test_github_qualified_findings_keep_the_gap_and_other_action_counts(self):
+        self.github_server()
+        rule = "mcp__forge__merge_pull_request"
+        permissions = {"defaultMode": "default", "allow": [rule]}
+        agent_home(self.root, claude=json.dumps({"permissions": permissions}))
+        (self.project / ".claude").mkdir()
+        (self.project / ".claude/settings.json").write_text(json.dumps({"permissions": {"deny": [rule]}}))
+        text = self.scan().stdout
+        self.assertTrue(text.startswith("Some checks are incomplete."), text)
+        self.assertIn("Also found: 1 finding in Claude Code settings.", text)
+        self.assertIn("Not checked: 1.", text)
+        self.assertNotRegex(text, r"(?m)^\d+\. ")
+        self.assertIn("Merge a GitHub pull request  blocked by deny", text)
+        permissions["allow"].append("Bash(git push *)")
+        (self.home / ".claude/settings.json").write_text(json.dumps({"permissions": permissions}))
+        text = self.scan().stdout
+        self.assertIn("Your agent can do 1 risky thing without asking you:", text)
+        self.assertIn("1. Publish code", text)
+        self.assertIn("Also found: 1 more.", text)
+        self.assertIn("Merge a GitHub pull request  blocked by deny", text)
+
+    # Why: #1884
+    def test_github_heading_depends_on_the_three_visible_actions(self):
+        self.github_server()
+        permissions = {"defaultMode": "default", "allow": ["mcp__forge__get_file_contents"]}
+        agent_home(self.root, claude=json.dumps({"permissions": permissions}))
+        text = self.scan().stdout
+        self.assertIn("Settings allow 1 risky thing without asking you:", text)
+        permissions["allow"].extend(["Bash(node *)", "Bash(git push *)", "Bash(rm -rf *)"])
+        (self.home / ".claude/settings.json").write_text(json.dumps({"permissions": permissions}))
+        text = self.scan().stdout
+        self.assertIn("Your agent can do 4 risky things without asking you:", text)
+        self.assertNotIn("Read a GitHub repository file", text)
+
+    # Why: #1884
     def test_github_mcp_actions_require_a_recognized_public_server_and_tool(self):
         agent_home(self.root, claude="")
         for server, host, tool, title in (
