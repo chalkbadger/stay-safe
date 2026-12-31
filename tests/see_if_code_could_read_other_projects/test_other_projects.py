@@ -225,8 +225,21 @@ class OtherProjectTests(ConfigCase, ReportRuns):
             ("unsandboxed retry is a prompt", {"permissions": {"deny": [DENY_TRADING]},
                                                "sandbox": {**CLOSED, "allowUnsandboxedCommands": True}}, DEFAULT,
              (TRADING,), [("allowed", "blocked")], []),
-            ("allowRead reopens commands", {"permissions": {"deny": [DENY_TRADING]}, "sandbox": {
+            ("allowRead on the deny's own path is not decided", {"permissions": {"deny": [DENY_TRADING]}, "sandbox": {
                 **CLOSED, "filesystem": {"allowRead": ["//<zq-trading>"]}}}, DEFAULT, (TRADING,),
+             [(UND, "blocked")], [gap(1, "c")]),
+            ("narrower allowRead under an ancestor deny reopens", {"permissions": {"deny": ["Read(//<work>/**)"]},
+                                                                  "sandbox": {**CLOSED, "filesystem": {
+                                                                      "allowRead": ["//<zq-trading>"]}}},
+             DEFAULT, (TRADING, CLIENTS), [("allowed", "blocked"), SHUT], []),
+            ("wider allowRead keeps a narrower deny", {"sandbox": {**CLOSED, "filesystem": {
+                "denyRead": ["//<zq-trading>"], "allowRead": ["//<work>"]}}}, DEFAULT, (TRADING, CLIENTS),
+             [("blocked", "allowed"), OPEN], []),
+            ("project filesystem.disabled is ignored", {"sandbox": {**CLOSED, "filesystem": {
+                "denyRead": ["//<zq-trading>"], "disabled": True}}}, DEFAULT, (TRADING,), [("blocked", "allowed")],
+             []),
+            ("user filesystem.disabled opens commands", {"permissions": {"deny": [DENY_TRADING]}, "sandbox": CLOSED},
+             {"permissions": {"defaultMode": "default"}, "sandbox": {"filesystem": {"disabled": True}}}, (TRADING,),
              [("allowed", "blocked")], []),
             ("narrower allowRead inside a covered folder", {"permissions": {"deny": [DENY_TRADING]}, "sandbox": {
                 **CLOSED, "filesystem": {"allowRead": ["//<zq-trading>/zq-public"]}}}, DEFAULT, (TRADING,),
@@ -528,9 +541,10 @@ class OtherProjectTests(ConfigCase, ReportRuns):
     # Why: #1909
     def test_command_advice_follows_the_allowance_that_reopens_the_folder_and_rescan_closes_it(self):
         home, interview = self.layout("reopen")
-        for name, allow in (("same folder", "//<zq-trading>"), ("narrower path", "//<zq-trading>/zq-public")):
+        for name, deny, allow in (("folder under an ancestor deny", "Read(//<work>/**)", "//<zq-trading>"),
+                                  ("narrower path", DENY_TRADING, "//<zq-trading>/zq-public")):
             with self.subTest(allowance=name):
-                settings = {"permissions": {"deny": [DENY_TRADING]}, "sandbox": {**CLOSED, "filesystem": {
+                settings = {"permissions": {"deny": [deny]}, "sandbox": {**CLOSED, "filesystem": {
                     "allowRead": [allow]}}}
                 self.settings(home, interview, settings)
                 report, rows = self.claude_rows(self.scan_claude(home, interview, (TRADING,)))
@@ -585,3 +599,19 @@ class OtherProjectTests(ConfigCase, ReportRuns):
         self.assertEqual(report["file_inspection"], "incomplete")
         for private in (*PRIVATE, "zq-notes"):
             self.assertNotIn(private, run.stdout + run.stderr)
+
+    # Why: #1909
+    def test_user_filesystem_switch_advice_restores_command_protection_on_rescan(self):
+        home, interview = self.layout("disabled")
+        user = {"permissions": {"defaultMode": "default"}, "sandbox": {"filesystem": {"disabled": True}}}
+        self.settings(home, interview, {"permissions": {"deny": [DENY_TRADING]}, "sandbox": CLOSED}, user)
+        report, rows = self.claude_rows(self.scan_claude(home, interview, (TRADING,)))
+        self.assertEqual(rows, [("allowed", "blocked")])
+        risk, = self.findings(report)
+        self.assertEqual(risk["explanation"], "Commands can read other project 1 with your account's access: "
+                                              "`sandbox.filesystem.disabled` is `true`.")
+        self.assertEqual(risk["advice"], "To block commands, remove `sandbox.filesystem.disabled` from your user or "
+                                         "managed settings.")
+        self.settings(home, interview, {"permissions": {"deny": [DENY_TRADING]}, "sandbox": CLOSED})
+        report, rows = self.claude_rows(self.scan_claude(home, interview, (TRADING,)))
+        self.assertEqual((rows, self.findings(report)), ([SHUT], []))
