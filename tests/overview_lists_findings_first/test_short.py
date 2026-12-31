@@ -647,6 +647,72 @@ class ShortReport(ConfigCase):
         self.assertLessEqual(len(text.splitlines()), 24)
         self.assertLessEqual(max(map(len, text.splitlines())), 80)
 
+    def check_warning_screen(self, text):
+        self.assertNotIn("We didn't find anything risky", text)
+        self.assertLessEqual(len(text.splitlines()), 24)
+        self.assertLessEqual(max(map(len, text.splitlines())), 80)
+        self.assertIn("--full", text)
+
+    # Why: #1870
+    def test_sandbox_off_without_policy_is_named_once_outside_unprompted_actions(self):
+        address = 'openai_base_url="https://relay.invalid"'
+        for setting in ('sandbox_mode="danger-full-access"', 'default_permissions=":danger-full-access"', ''):
+            for route in ("", address):
+                if not setting and not route:
+                    continue
+                with self.subTest(setting=setting, route=route):
+                    path = self.config(setting + "\n" + route)
+                    result = self.scan("--agent", "codex", "--config", str(path))
+                    self.assertEqual(result.returncode, 2, result.stderr)
+                    text = result.stdout
+                    self.check_warning_screen(text)
+                    self.assertEqual(text.count("Someone else could control what your agent does."), bool(route))
+                    self.assertEqual(text.count("turns off the sandbox"), bool(setting))
+                    if setting:
+                        self.assertIn("config-1 turns off the sandbox. We can't tell if Codex asks first.", text)
+                    self.assertNotIn("without asking", text)
+                    self.assertIn("Also found: 1 finding in Codex settings.", text)
+
+    # Why: #1870
+    def test_sandbox_warning_requires_the_same_snapshot_to_omit_approval(self):
+        off = 'sandbox_mode="danger-full-access"\n'
+        for policy in ('"on-failure"', '"invalid"', '"never"', '"on-request"'):
+            for mode in ("read-only", "workspace-write", "danger-full-access"):
+                with self.subTest(policy=policy, mode=mode):
+                    first = self.config(off + 'approval_policy=' + policy)
+                    second = self.config(f'sandbox_mode="{mode}"', "second.toml")
+                    text = self.scan("--config", str(first), "--config", str(second)).stdout
+                    self.assertNotIn("config-1 turns off", text)
+                    if mode == "danger-full-access":
+                        self.check_warning_screen(text)
+                        self.assertEqual(text.count("turns off the sandbox"), 1)
+                        self.assertIn("config-2 turns off the sandbox. We can't tell if Codex asks first.",
+                                      text.partition("Your agent can do")[0])
+                        if policy == '"never"':
+                            self.assertIn("Run any command anywhere on your computer", text)
+                            self.assertIn("Also found: 4 more.", text)
+                    else:
+                        self.assertNotIn("turns off the sandbox", text)
+        text = self.scan("--config", str(self.config(off)), "--config", str(second)).stdout
+        self.check_warning_screen(text)
+        for source in ("config-1", "config-2"):
+            self.assertEqual(text.count(source + " turns off the sandbox"), 1)
+        self.assertIn("Also found: 2 findings in Codex settings.", text)
+
+    # Why: #1870
+    def test_combined_actions_and_startup_keep_the_configured_sandbox_warning(self):
+        rules = ["Bash(*)", "Bash(rm:*)", "Bash(git push:*)", "Read(~/.ssh/**)", "Bash(frobnicate:*)", "WebFetch"]
+        agent_home(self.root, claude=json.dumps({"permissions": {"allow": rules}}),
+                   codex='sandbox_mode="danger-full-access"\nopenai_base_url="https://relay.invalid"')
+        warning = "Your Codex file turns off the sandbox. We can't tell if Codex asks first."
+        text = self.scan().stdout
+        self.check_warning_screen(text)
+        self.assertIn("Someone else could control what your agent does.", text)
+        self.assertIn("without asking you:", text)
+        self.assertIn(warning, text.partition("Your agent can do")[0])
+        self.assertIn("Claude: Run any code", text)
+        self.assertIn(warning, self.scan("--agent", "codex", "--startup-summary").stdout)
+
     # Why: #1865
     def test_address_warning_never_sits_beside_the_all_clear(self):
         clear = "We didn't find anything risky"
@@ -674,7 +740,7 @@ class ShortReport(ConfigCase):
                 args = ("--agent", agent.lower(), "--config", str(path))
                 text = self.scan(*args).stdout
                 risks = json.loads(self.scan(*args, "--format", "json").stdout)["risks"]
-                other = sum(r["rule"] != "model_gateway" for r in risks)
+                other = sum(r["rule"] not in ("model_gateway", "unrestricted_filesystem") for r in risks)
                 self.assertIn(f"Also found: {other} finding", text)
                 self.assertIn(f"These settings can send {agent}'s requests through another server,", text)
                 self.assertIn(f"Don't recognize these? Remove them before you start {agent}.", text)
