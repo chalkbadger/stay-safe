@@ -4,7 +4,7 @@ from . import claude
 from .claude_report_context import series
 from .claude_report_finding_text import READS, SCOPED_DENY, WHY, blocked_allowance, blocked_elsewhere
 from .project_launches import RESTORED_SCRIPT_ALLOWANCE, SCRIPT_ALLOWANCE
-from .rules import SKILL_INCIDENT, cite
+from .rules import SKILL_INCIDENT, cite, evaluate
 
 
 TITLE = "A web page could get Claude to share your project files."
@@ -498,7 +498,120 @@ def approval_effects(risk, rule, blocks):
         risk["_unrated"] = True
 
 
-def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unread, may_not_load, bypass_requests):
+def approval_label(rule, blocks):
+    if rule in LABELS or rule in FETCH or rule in SHELL:
+        return rule
+    if command := web_command(rule):
+        return command + " wildcard (arguments withheld)"
+    if rule.startswith("mcp__"):
+        return "MCP tool (name withheld)"
+    names = sorted(steps(rule, blocks))
+    tool, spec = claude.RULE.fullmatch(rule).groups()
+    if not names and tool == "Bash" and (spec or "").removesuffix(":*").split()[:1] == ["rm"]:
+        names = ["rm"]
+    return " / ".join(names or [tool]) + " (arguments withheld)"
+
+
+def skill_actions(grants, layers, blocks, shown, gaps):
+    from .short_report import claude_actions
+    actions = set()
+    details = []
+    auto = auto_mode(layers)
+    for location, rules in grants:
+        labels = {}
+        reader = claude.SettingsReader("skill")
+        reader.scope = "user" if location.startswith(("~/", "$")) else "project"
+        reader.private = True
+        rules = list(dict.fromkeys(rules))
+        reader.permissions({"allow": rules})
+        for gap in sorted(reader.gaps):
+            message = gap.removeprefix("skill: ").replace("permissions.allow", "`allowed-tools`")
+            gaps.append(f"`{location}`: {message}")
+        observations = {entry["name"]: entry["observations"] for entry in reader.entries}
+        files = {number for number, _, _ in reader.file_allows}
+        for number, rule in enumerate(rules, 1):
+            tool = claude.RULE.fullmatch(rule)[1]
+            if rule in blocks or tool in blocks or f"{tool}(*)" in blocks or claude.dropped_code(rule, auto):
+                continue
+            notes = observations.get(f"permissions.allow.{number}", [])
+            risk = {"rule": "saved_approval", "configured_evidence": notes}
+            if number in files or rule in EDIT_RULES:
+                risk["rule"] = "file_grant"
+            elif not notes:
+                continue
+            elif tool == "WebFetch":
+                if any(block in FETCH for block in blocks):
+                    continue
+                risk["rule"] = "network_access"
+            else:
+                approval_effects(risk, rule, blocks)
+            choices = [(rank, title) for rank, title, _, _ in claude_actions(risk, {}, False)]
+            if risk.get("_unrated"):
+                choices.append((6, "Run an approved command"))
+            actions.update(choices)
+            if choices and (location, rule) not in shown:
+                label = approval_label(rule, blocks)
+                for _, title in choices:
+                    labels.setdefault(title, {})[label] = None
+        if labels:
+            pairs = [title + " (" + ", ".join(f"`{item}`" for item in items) + ")" for title, items in labels.items()]
+            details.append(", ".join(pairs) + f" from `allowed-tools` in `{location}`.")
+    return sorted(actions), details
+
+
+def reaches_account(path):
+    if not path:
+        return False
+    _, direct, api, _, _, _, _, prompts, _, _, interpreter = path
+    return bool(direct or api or prompts or interpreter)
+
+
+def skill_path(grants, candidates, layers, blocks, web, servers, hosted, entries, edit_locations, shown):
+    settings = [(risk or {"rule": "file_grant", "entry": edit_locations[rule]}, rule)
+                for risk, rule in candidates]
+    for location, rules in grants:
+        commands = {rule: command for rule in rules if (command := web_command(rule))}
+        shell, condition, _ = shell_openings(layers, hosted, commands)
+        allowed = web.union(rule for rule in shell if not any(covers(block, rule) for block in blocks))
+        entry = {"id": "skill-grant:allowed-tools", "source": "skill-grant", "name": "allowed-tools",
+                 "kind": "skill frontmatter", "observations": [location], "facts": {"saved_approval": True}}
+        anchor, = evaluate([entry])
+        anchor.update(configured_evidence=[location])
+        combined = settings + [(anchor, rule) for rule in dict.fromkeys(rules)]
+        active = [(risk, rule) for risk, rule in combined if rule in allowed]
+        path = sharing(combined, active, blocks, False, servers, layers)
+        if not reaches_account(path):
+            continue
+        members, direct, api, _, fix, consumed, blanket, prompts, uncertain, open_steps, interpreter = path
+        if not any(risk is anchor for risk, _ in members):
+            continue
+        labels = []
+        for risk, rule in members:
+            if risk.get("_auto_code"):
+                continue
+            if risk is anchor:
+                shown.add((location, rule))
+            label = "GitHub MCP write" if rule.startswith("mcp__") else approval_label(rule, blocks)
+            labels.append(f"`{label}`" + ("" if risk is anchor else f" at `{risk['entry']}`"))
+        text = (f"`allowed-tools` in `{location}` applies only during the turn that uses this skill. "
+                f"Approvals outside auto mode: {', '.join(labels)}.")
+        if condition and shell:
+            text += " " + condition
+        if api:
+            fix = fix.replace("Move the matching API rule from `permissions.allow` to `permissions.ask`.",
+                              "Ask before allowing GitHub API writes.")
+        existing = next((risk for risk, _ in members if risk is not anchor and "configured_evidence" in risk
+                         and not risk.get("_auto_code")), None)
+        if existing:
+            anchor = existing
+        else:
+            entries.append(entry)
+        anchor["_skill_grant"] = True
+        return anchor, active, (members, direct, api, text, fix, consumed, blanket, prompts, uncertain, open_steps, interpreter)
+    return None
+
+
+def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unread, may_not_load, bypass_requests, grants, entries, gaps):
     locked = resolution and resolution.lock_source("allowManagedPermissionRulesOnly")
     sandbox_sources = {None if discovered else risk["entry"].partition(":")[0] for risk in risks
                        if risk["rule"] == READS and not risk.get("_managed_advice")}
@@ -506,8 +619,10 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
     login_note = " In the sandbox, npm and GitHub logins stay readable unless you block them."
     prompted = set()
     edit_tools = []
+    actions, details = [], []
     by_entry = {risk["entry"]: risk for risk in risks}
     groups = {}
+    edit_locations = {}
     for source, reader in readers.items():
         if locked and scopes.get(source) != "managed":
             continue
@@ -516,6 +631,10 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
             if (risk and risk["rule"] in ("saved_approval", "network_access", "approved_mcp_tools") and
                     claude.CREDENTIAL_NOTE not in risk["configured_evidence"]) or rule in EDIT_RULES:
                 groups.setdefault(None if discovered else source, []).append((risk, rule))
+                if not risk:
+                    edit_locations.setdefault(rule, f"{source}:permissions.allow.{number}")
+    if discovered and grants and not locked:
+        groups.setdefault(None, [])
     for source, candidates in groups.items():
         layers, _, blocks, web, condition, enabled = context(readers, scopes, resolution, hosted, source)
         auto = auto_mode(layers)
@@ -545,6 +664,15 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
         active = [(risk, rule) for risk, rule in candidates if rule in web]
         wildcard = any(rule not in SHELL and rule not in FETCH for _, rule in active)
         path = sharing(candidates, active, blocks, wildcard, servers, layers)
+        skill = None
+        if discovered and grants and not locked:
+            shown = set()
+            skill = skill_path(grants, candidates, layers, blocks, web, servers, hosted, entries, edit_locations, shown)
+            actions, details = skill_actions(grants, layers, blocks, shown, gaps)
+            if skill:
+                anchor, active, path = skill
+                if anchor["entry"] not in by_entry:
+                    risks.append(anchor)
         if not active and not path:
             continue
         if not path and auto:
@@ -558,7 +686,11 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
         classify = any(table(data.get("autoMode")).get("classifyAllShell") is True
                        for scope, data in layers if scope != "project")
         curl_only = not path and shell and all(web_command(rule) == "curl" for rule in rules)
-        if active:
+        if skill:
+            title, explanation, setup = "", "", ""
+            action = "Narrow `allowed-tools` in the skill."
+            advice = ""
+        elif active:
             title, explanation, action, setup, advice = message(
                 active, path, wildcard, hooks, classify, condition, enabled, curl_only)
         else:
@@ -567,10 +699,10 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
             members, direct, api, text, fix, consumed, blanket, prompts, uncertain, open_steps, interpreter = path
             prompted.update(claude.mcp_rule(rule)[0] for _, rule in members if rule.startswith("mcp__"))
             checks = sharing_gaps(readers, scopes, source, layers, locked, resolution, unread, may_not_load)
-            outgoing = direct or api or prompts or interpreter
+            outgoing = reaches_account(path)
             inbound = open_steps.intersection((*RUN, *INSTALL))
             if outgoing or uncertain or checks or inbound or source in bypass_requests:
-                if rules:
+                if rules and not skill:
                     explanation = title + " " + explanation
                 gap = "Stay Safe couldn't fully check " + series(checks) + " for sharing." if checks else ""
                 if uncertain:
@@ -596,14 +728,18 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
             explanation += text
             explanation += next((risk["_npm_note"] for risk, _ in members if "_npm_note" in risk), "")
             advice = " ".join(filter(None, (fix, action, setup.strip(), advice)))
-            if blanket:
+            if skill:
+                active = [(anchor, "allowed-tools")]
+                consumed.update(id(risk) for risk, _ in members if risk is not anchor)
+                consumed.discard(id(anchor))
+            elif blanket:
                 from .report import ordered
                 anchor = ordered([risk for risk, _ in active])[0]
             else:
                 active = members[:1]
                 anchor = active[0][0]
             anchor["_sharing"] = True
-            if direct or prompts:
+            if (direct or prompts) and not skill:
                 covered = set()
                 for block in blocks:
                     match = claude.RULE.fullmatch(block)
@@ -612,19 +748,20 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
                 asks = [f"Bash({name} *)" for name in direct] + claude.option_asks(direct, covered)
                 anchor["_remaining_approvals"] = remaining_approvals(rules, open_steps)
                 anchor["_permission_change"] = ("source", "permissions.ask", asks + prompts)
-            if not rules:
+            if not rules and not skill:
                 action = "Narrow these approvals."
             if scopes.get(anchor["entry"].partition(":")[0]) == "managed":
                 anchor["_managed_path"] = True
                 advice = "Ask your administrator to narrow the managed approvals. " + advice
-            elif not rules:
+            elif not rules and not skill:
                 evidence = anchor["configured_evidence"]
                 if (anchor.get("_competition") and claude.COLON_TEXT not in evidence
                         and any(SCOPED_DENY.fullmatch(note) for note in evidence)):
                     advice += " Check for overlap. Matching deny rules take priority. Remove unused grants."
                 else:
                     advice += " " + anchor.get("advice", "Remove it to withdraw this allowance. Other rules may match.")
-            consumed.update(id(risk) for risk, _ in members[len(active):])
+            if not skill:
+                consumed.update(id(risk) for risk, _ in members[len(active):])
             for risk in risks:
                 if id(risk) in consumed and risk.get("_fix_rules") and risk is not anchor:
                     anchor.setdefault("_fix_rules", []).extend(risk["_fix_rules"])
@@ -675,7 +812,7 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
         if risk["rule"] == "saved_approval" and risk["entry"].partition(":")[0] in web_sources:
             risk["_web_evidence"] = True
     risks.sort(key=lambda risk: "_web_group" not in risk)
-    return prompted, list(dict.fromkeys(edit_tools))
+    return prompted, list(dict.fromkeys(edit_tools)), actions, details
 
 
 LOCAL_CURL = re.compile(
