@@ -75,9 +75,9 @@ def read_rules(layers, key, tool, base, target, home, placed):
     return covered, unsure
 
 
-def whole_bash_denied(layers):
+def whole_bash_denied(layers, key="deny"):
     return any(isinstance(rule, str) and rule.strip() in ("Bash", "Bash(*)")
-               for _, data in layers for rule in strings(table(data.get("permissions")).get("deny")) or [])
+               for _, data in layers for rule in strings(table(data.get("permissions")).get(key)) or [])
 
 
 def sandbox_switches(layers):
@@ -149,11 +149,13 @@ def claude_mode(layers, implicit_auto, uncertain):
     return mode
 
 
-def network_base(send, mode, network_approved, unknown):
+def network_base(send, mode, network_approved, unknown, asked=None):
     if send == BLOCKED:
         return approval_decision.BLOCKED
-    if send == UNDECIDED or unknown:
+    if send == UNDECIDED or unknown or asked == "sandbox":
         return approval_decision.UNKNOWN
+    if asked:
+        return approval_decision.YOU
     if mode == "bypassPermissions" or network_approved:
         return approval_decision.ALREADY_APPROVED
     if mode == "auto":
@@ -209,7 +211,8 @@ def claude_result(layers, locked, target, cwd, user_base, home, *, unread, impli
     if unread:
         read = UNDECIDED
     mode = claude_mode(layers, implicit_auto, uncertain_mode)
-    decision = network_base(send, mode, network_approved, unread)
+    asked = ("sandbox" if sandbox_on else "ask") if whole_bash_denied(rule_layers, "ask") else None
+    decision = network_base(send, mode, network_approved, unread, asked)
     item = result("Claude Code", read, send, decision, how="network")
     if decision == approval_decision.ALREADY_APPROVED and mode != "bypassPermissions":
         item["_approved"] = True
