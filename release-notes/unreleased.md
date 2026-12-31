@@ -1,5 +1,7 @@
 # Unreleased
 
+- When an enabled Claude Code or Codex MCP server uses the documented address or package of a listed financial service, such as Stripe or Mercury, the report names the service in one line and says Stay Safe hasn't checked what it can do with your money. Findings, counts and the exit status don't change.
+
 - The short report counts WebFetch and GitHub merge approvals separately from running code or installing packages, counts overlapping Git publishing actions once and shows how to create and undo a first Claude Code settings file.
 
 - Claude Code sharing warnings now say when `git push` asks first or a deny rule blocks it as written. The full report keeps that detail when another approval could still let code reach others through your account.

@@ -4,7 +4,7 @@ from pathlib import Path
 import re
 import sys
 
-from . import claude, claude_startup
+from . import claude, claude_startup, financial_services
 from .claude_report_context import HARNESS, LOCAL_COPY_GAPS, LOCAL_PLACES, PRIVATE_INCLUDED, PRIVATE_SKIPPED, ROOT_LOCAL_GAPS, series
 from .claude_report_finding_text import blocked_allowance
 from .claude_report_opening import BACKUP, USER_SETTINGS
@@ -539,6 +539,8 @@ def short_content(runs, startup=""):
             else:
                 row += "  " + detail
         lines.append(row)
+    if not startup and (names := financial_services.combined(report for report, _ in runs)):
+        lines.extend(screen_rows(financial_services.line(names)))
     return lines, targets, routes, bool(sandboxes)
 
 

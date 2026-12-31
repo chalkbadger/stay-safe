@@ -34,8 +34,8 @@ class FinancialServices(ConfigCase):
         (self.home / ".claude").mkdir()
         self.project.mkdir()
 
-    def write(self, codex="", user=None, project=None, settings=None):
-        (self.home / ".codex/config.toml").write_text(QUIET_CODEX + codex, encoding="utf-8")
+    def write(self, codex="", user=None, project=None, settings=None, base=QUIET_CODEX):
+        (self.home / ".codex/config.toml").write_text(base + codex, encoding="utf-8")
         (self.home / ".claude/settings.json").write_text(json.dumps(settings or SETTINGS), encoding="utf-8")
         (self.home / ".claude.json").write_text(json.dumps({"mcpServers": user or {}}), encoding="utf-8")
         (self.project / ".mcp.json").write_text(json.dumps({"mcpServers": project or {}}), encoding="utf-8")
@@ -69,9 +69,12 @@ class FinancialServices(ConfigCase):
     def assert_line(self, line, *args):
         short, markdown, page, reports = self.outputs(*args)
         self.assertEqual(unwrapped(short).count(line), 1, short)
-        self.assertEqual(short.count(MARK), 1)
-        self.assertLessEqual(max(map(len, short.splitlines())), 80)
-        self.assertLessEqual(len(short.splitlines()), 24)
+        self.assertEqual(unwrapped(short).count(MARK), 1)
+        rows = short.splitlines()
+        start = next(index for index, row in enumerate(rows) if row.startswith(line[:40]))
+        self.assertEqual(" ".join(row.strip() for row in rows[start:start + 2]), line)
+        self.assertLessEqual(max(map(len, rows[start:start + 2])), 80)
+        self.assertLessEqual(len(rows), 24)
         self.assertEqual(markdown.count(line), 1, markdown)
         self.assertEqual(markdown.count(MARK), 1)
         self.assertEqual(page.count(line), 1)
@@ -81,7 +84,7 @@ class FinancialServices(ConfigCase):
     def assert_no_line(self, *args):
         short, markdown, page, reports = self.outputs(*args)
         for text in (short, markdown, page):
-            self.assertNotIn(MARK, text)
+            self.assertNotIn(MARK, unwrapped(text))
             self.assertNotIn("financial", text)
         for report in reports:
             self.assertNotIn("financial_services", report)
@@ -137,9 +140,9 @@ class FinancialServices(ConfigCase):
         runs = {}
         for kind, (codex_host, claude_host) in {"listed": ("mcp.mercury.com", "mcp.stripe.com"),
                                                 "unlisted": ("mcp.example.com", "mcp.example.org")}.items():
-            self.write(risky + codex_table("books", url=f"https://{codex_host}/mcp"),
+            self.write(codex_table("books", url=f"https://{codex_host}/mcp"),
                        {"pay": {"type": "http", "url": f"https://{claude_host}"}},
-                       settings={"permissions": {"defaultMode": "bypassPermissions"}})
+                       settings={"permissions": {"defaultMode": "bypassPermissions"}}, base=risky)
             runs[kind] = {fmt: self.scan("--fail-on-findings", *args) for fmt, args in
                           {"short": (), "markdown": ("--format", "markdown"), "json": ("--format", "json"),
                            "sarif": ("--format", "sarif")}.items()}

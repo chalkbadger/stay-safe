@@ -2588,6 +2588,15 @@ Tests: [test_known_server_notice.py](../tests/see_what_plugins_and_mcp_servers_a
 - When an unlisted image or host is withheld, I see links to the known-server list and a form to request a public server. <!-- test_known_server_notice.py::test_withheld_images_and_hosts_link_the_list_and_form_once_in_markdown_and_json -->
 - I get no request link for listed servers, WebSocket servers, images in a plugin with a withheld name, or private-looking tags. <!-- test_known_server_notice.py::test_catalog_images_and_hosts_alone_do_not_get_the_notice, test_known_server_notice.py::test_websocket_hosts_stay_withheld_without_a_catalog_request, test_known_server_notice.py::test_images_withheld_with_the_plugin_id_do_not_get_a_catalog_request, test_known_server_notice.py::test_a_catalog_image_with_a_private_tag_does_not_get_the_notice -->
 
+### Financial services my MCP servers are set up to use
+Tests: [test_financial_services.py](../tests/see_what_plugins_and_mcp_servers_add/test_financial_services.py)
+
+- When an enabled Claude Code or Codex MCP server uses a listed service's exact host or package, the short report, the full report and the saved page show one line naming the service and saying Stay Safe hasn't checked what it can do with my money. JSON lists the names in that report's `financial_services` field. <!-- test_financial_services.py::test_codex_and_claude_code_hosts_name_each_service_once_in_every_format, test_financial_services.py::test_npm_and_normalized_pypi_packages_name_their_services_and_a_same_named_npm_package_does_not -->
+- Several services, several selected files, or the same service in both agents give one line, with each name once. <!-- test_financial_services.py::test_codex_and_claude_code_hosts_name_each_service_once_in_every_format, test_financial_services.py::test_several_selected_codex_files_give_one_line_with_each_name_once -->
+- A lookalike host, a server only named like a service, or a disabled server gives no line. <!-- test_financial_services.py::test_lookalike_hosts_service_named_servers_and_disabled_servers_give_no_line -->
+- The line doesn't change findings, the exit status, read-only results, inspection gaps, SARIF or which addresses are withheld. <!-- test_financial_services.py::test_the_line_leaves_findings_status_gaps_read_only_results_sarif_and_withheld_addresses_unchanged -->
+- Every listed service has its official source and the date it was checked. <!-- test_financial_services.py::test_every_listed_service_names_its_exact_matches_official_source_and_checked_date -->
+
 ### Claude Code plugins my settings turn on
 Tests: [test_enabled_plugins.py](../tests/see_what_plugins_and_mcp_servers_add/test_enabled_plugins.py), [test_plugin_text.py](../tests/see_what_plugins_and_mcp_servers_add/test_plugin_text.py), [test_plugin_names.py](../tests/see_what_plugins_and_mcp_servers_add/test_plugin_names.py)
 

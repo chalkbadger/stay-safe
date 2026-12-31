@@ -27,7 +27,7 @@ from .codex import (series, APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOO
                     WINDOWS_READ_LIMITS_ISSUE, WINDOWS_READ_LIMITS_REPLY, UNTRUSTED_PROJECT_SKILLS, UNTRUSTED_SKILLS_ISSUE,
                     UNTRUSTED_SKILLS_VERSION, WORKSPACE_HOME,
                     WORKSPACE_HOME_UNKNOWN, WORKSPACE_UNKNOWN, blocked_system_settings, config_name, read_file)
-from . import chalkbadger_data, codex_instructions, codex_permissions
+from . import chalkbadger_data, codex_instructions, codex_permissions, financial_services
 from . import mcp_advisories, mcp_read_only, mcp_read_only_warnings
 from .codex_rules import UNBALANCED, UNBALANCED_WITHHELD, UNBALANCED_WITHHELD_MANY, UNCHECKED_RULE_LINES, RESTRICTIVE_RULE_LINES, RESTART_RULES, RULE_LIMITS, other_files, read_file as read_rules
 from .instructions import HIDDEN_TEXT_ADVICE, INSTRUCTION_SOURCE, unreviewed_program_explanation
@@ -447,6 +447,7 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
             "catalog": [{k: v for k, v in entry.items() if k != "facts"} for entry in entries],
             **mcp_server_tests(entries),
             **mcp_server_withholding(entries, provenance["source_revision"]),
+            **financial_services.report_field(entries),
             "risks": risks,
             "ruled_out": [{**item, "statement": plain_statement(item, entries)} for item in ruled_out(entries)],
             "incident_status": INCIDENT_STATUS,
@@ -3232,6 +3233,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
         lines += ["stay-safe found no settings to list.", ""]
     if requirements := report.get("system_requirements"):
         lines.extend(system_requirements_markdown(requirements))
+    lines.extend(financial_services.markdown_lines(report, stories))
     lines.extend(mcp_server_withholding_markdown(report))
     if not share_mcp_notice:
         lines.extend(mcp_server_tests_markdown(report))
@@ -3532,7 +3534,8 @@ def render_all(runs, format_name="markdown"):
         return render(runs[0][0], format_name, runs[0][1])
     if format_name == "json":
         return json.dumps({"reports": [public(report) for report, _ in runs]}, ensure_ascii=True, indent=2) + "\n"
-    summary, sections, stories = [], [], {}
+    summary, sections = [], []
+    stories = {financial_services.KEY: names} if (names := financial_services.combined(r for r, _ in runs)) else {}
     include_launch_context = True
     for report, files in runs:
         stories.pop(GEMINI_HOOK_CONDITION, None)

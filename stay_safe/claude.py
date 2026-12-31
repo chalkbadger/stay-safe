@@ -14,7 +14,7 @@ from urllib.parse import urlsplit
 from xml.parsers.expat import ExpatError
 
 from . import provenance as inventory
-from . import mcp_read_only
+from . import financial_services, mcp_read_only
 from .claude_startup import MODES
 from .codex import MAX_BYTES, Reader, bounded_descriptor, bounded_read, exclude_account_files, invalid_json_constant
 from .codex import open_input, public_name, series, user_home
@@ -3881,6 +3881,8 @@ def mcp_servers(reader, source, servers, gaps, coverage, decide=None, hide=False
                                          "literal_start": start,
                                          "mcp_program": word, "mcp_tool": tool, "mcp_helper": helper,
                                          "mcp_catalog_candidate": catalog_candidate,
+                                         "financial_service": None if hide else financial_services.service(
+                                             tool, server.get("url") if transport in ("http", "sse") else None),
                                          "mcp_credential_configured": bool(tool) and mcp_credential_configured(server),
                                          **plugin}})
 
