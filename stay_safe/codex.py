@@ -923,6 +923,15 @@ class Reader:
                 if tool is not None:
                     available = tool_enabled is True and enabled is True
                     self.tool(["apps", name], tool, override, mode, available, available and explicitly_enabled, off_reason)
+                    if name == "github" and tool == "create_issue" and override in ("prompt", "approve"):
+                        state = "prompt" if override == "prompt" else ""
+                        if not available:
+                            state = "disabled" if enabled is False or tool_enabled is False else "policy uncertain"
+                            state += f" ({override} configured)"
+                        elif override == "prompt" and (reviewer in AUTO_REVIEW_VALUES or
+                                app["tools"][tool].get("approvals_reviewer") in AUTO_REVIEW_VALUES):
+                            state += " (AI review possible)"
+                        self.entries[-1]["facts"]["github_issue"] = state
             source = ("destructive_enabled" if "destructive_enabled" in app
                       else "apps._default.destructive_enabled" if "destructive_enabled" in settings else "Codex default")
             destructive = settings.get("destructive_enabled", True)

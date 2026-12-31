@@ -314,6 +314,10 @@ Tests: [test_short.py](../tests/overview_lists_findings_first/test_short.py)
 - The action lines identify the approval or mode, including a broad Git approval with a narrower push prompt. <!-- test_short.py::test_action_causes_and_narrow_git_prompt -->
 - Runner approvals follow the full sharing warning, including blocked controls. <!-- test_short.py::test_runner_prefixes_and_controls_follow_the_full_approval_warning -->
 - Claude Code approvals and modes show their actions. An unread user file leads with the inspection gap. <!-- test_short.py::test_approval_modes_mcp_and_unread_user_settings_never_get_a_false_clear -->
+- With a recognized GitHub server, I can distinguish Claude Code approvals to read a file, post a comment or merge a pull request. <!-- test_short.py::test_github_mcp_actions_require_a_recognized_public_server_and_tool -->
+- I see what limits a GitHub approval outside the numbered actions, including when a hook could grant a request. <!-- test_short.py::test_github_ask_deny_and_server_limits_stay_out_of_the_action_count -->
+- I can tell whether Codex is set to prompt or approve opening a GitHub issue and when the app is off. <!-- test_short.py::test_github_issue_prompt_and_disabled_policy_are_separate_from_approval -->
+- With both agents, I see the project and worm warnings first and the GitHub prompt apart from the three ranked actions on a 24 × 80 screen. <!-- test_short.py::test_mixed_github_actions_keep_priority_limit_and_screen_size -->
 - The combined heading includes actions beyond the three shown and distinguishes sandboxed Codex commands. <!-- test_short.py::test_codex_mode_and_approval_pair_and_combined_heading -->
 - Project bypass follows the native launcher version. <!-- test_short.py::test_project_bypass_follows_the_launcher_version -->
 - Startup flags stay separate and an unrecognized file gets no paste block. <!-- test_short.py::test_startup_flags_and_unsupported_targets_stay_separate -->

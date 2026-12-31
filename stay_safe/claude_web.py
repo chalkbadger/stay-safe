@@ -219,6 +219,11 @@ def path_steps(candidates, active, blocks, layers):
     return entries, open_steps, covered, blanket, interpreter
 
 
+GITHUB_ACTIONS = {
+    "get_file_contents": (3, "Read a GitHub repository file"),
+    "add_issue_comment": (3, "Post a GitHub issue comment"),
+    "merge_pull_request": (1, "Merge a GitHub pull request"),
+}
 GITHUB_WRITES = ("merge_pull_request", "push_files", "create_or_update_file", "delete_file")
 UNCERTAIN = "Check whether MCP allows sharing."
 
@@ -451,6 +456,23 @@ def sharing_gaps(readers, scopes, source, layers, locked, resolution, unread, ma
     return list(dict.fromkeys(checks))
 
 
+def github_limits(risk, rule, permissions, servers, resolution):
+    allowed = claude.mcp_rule(rule)
+    limits = []
+    for key in ("deny", "ask"):
+        if any(claude.mcp_reach(other, allowed) == "all" for data in permissions
+               for block in strings(table(data.get("permissions")).get(key)) if (other := claude.mcp_rule(block))):
+            limits.append("blocked by deny" if key == "deny" else
+                          "ask rule, hook may approve" if risk.get("_granting_hook") else "asks first")
+            break
+    if risk["_unchecked_rule"] or resolution and resolution.uncertain:
+        limits.append("policy uncertain")
+    if allowed[0] not in servers:
+        limits.append("server off" if risk.get("state_note") in (claude.MCP_OFF, claude.MCP_REJECTED_NOTE)
+                      else "server state unknown" if risk.get("state_note") else "check server limits")
+    return ", ".join(limits)
+
+
 def approval_effects(risk, rule, blocks):
     if allowed := claude.mcp_rule(rule):
         if any(claude.mcp_reach(other, allowed) == "all" for block in blocks if (other := claude.mcp_rule(block))):
@@ -517,11 +539,13 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
                     claude.CREDENTIAL_NOTE not in risk["configured_evidence"]) or rule in EDIT_RULES:
                 groups.setdefault(None if discovered else source, []).append((risk, rule))
     for source, candidates in groups.items():
-        layers, _, blocks, web, condition, enabled = context(readers, scopes, resolution, hosted, source)
+        layers, permissions, blocks, web, condition, enabled = context(readers, scopes, resolution, hosted, source)
         auto = auto_mode(layers)
         for risk, rule in candidates:
             if rule in EDIT_RULES and steps(rule, blocks):
                 edit_tools.append(rule.partition("(")[0])
+            if risk and "_github_action" in risk:
+                risk["_github_limits"] = github_limits(risk, rule, permissions, servers, resolution)
             program = claude.dropped_code(rule, auto)
             if program and rule not in web and risk and not (blocked_allowance(risk) or blocked_elsewhere(risk)):
                 risk["_auto_code"] = program

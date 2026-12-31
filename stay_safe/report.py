@@ -436,6 +436,8 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
     scope[scope.index(MANAGED_POLICY_SCOPE)] = overrides + RUNTIME_SCOPE
     return {"format_version": 3, "harness": "Codex", "provenance": provenance,
             "_project_files": project_files,
+            "_github_issues": {entry["id"]: entry["facts"]["github_issue"] for entry in entries
+                               if "github_issue" in entry.get("facts", {})},
             "scope": scope, "sources": sources.entries, **({"_layers": layers} if layers else {}),
             **({"system_requirements": system_requirements} if system_requirements else {}),
             **({"project_instructions": instructions} if instructions is not None else {}),
