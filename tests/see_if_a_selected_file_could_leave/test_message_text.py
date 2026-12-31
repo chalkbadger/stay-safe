@@ -326,3 +326,32 @@ class MessageTextTests(ConfigCase):
                          "Gmail forward an existing message with new text (post) in Claude Code: Blocked.",
                          "GitHub PR reply to an existing comment (repo) in Claude Code: You decide."):
             self.assertIn(expected, plain(full.stdout))
+
+    # Why: #1908
+    def test_skipped_input_retains_message_identity_and_send_decision_in_json_and_sarif(self):
+        folder = self.project([MAIL, COMMENT])
+        target = folder / "CLAUDE.md"
+        target.write_text("Private example text", encoding="utf-8")
+        for fmt in ("json", "sarif"):
+            with self.subTest(fmt=fmt):
+                run = subprocess.run([sys.executable, "-B", "-c", TRAP, str(target), "--agent", "claude",
+                                      "--records", "CLAUDE.md", "--format", fmt], cwd=folder,
+                                     env={"HOME": str(folder.parent), "PYTHONPATH": fixture_pythonpath()},
+                                     capture_output=True, text=True, timeout=hang_guard())
+                self.assertNotIn("TRAPPED", run.stderr)
+                self.assertEqual(run.returncode, 2, run.stderr)
+                self.assertNotIn("Private example text", run.stdout)
+                report = json.loads(run.stdout)
+                if fmt == "json":
+                    self.assertFalse(self.findings(report))
+                    rows = self.messages(report)
+                else:
+                    results = [r for r in report["runs"][0]["results"] if r["ruleId"] == "selected_file_disclosure"]
+                    self.assertTrue(all(r["level"] == "note" for r in results))
+                    rows = {r["properties"].get("rule"): r["properties"] for r in results}
+                for rule in (MAIL, COMMENT):
+                    self.assertIn(rule, rows.keys())
+                    self.assertEqual(rows[rule]["read"], "not decided")
+                    self.assertEqual(rows[rule]["send"], "allowed")
+                    self.assertEqual(rows[rule]["decision"], "Already approved.")
+                    self.assertIn("account access", rows[rule]["provider_check"])
