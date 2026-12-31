@@ -55,6 +55,22 @@ def rows(screen):
     return {match[1].strip(): match[2] for match in re.finditer(r"^\d+\. (\S+(?: \S+)*?)  +(.*)$", screen, re.M)}
 
 
+def answer_for(screen, title):
+    lines = screen.splitlines()
+    for index, line in enumerate(lines):
+        if re.match(rf"\d+\. {re.escape(title)}(  |$)", line):
+            following = lines[index + 1] if index + 1 < len(lines) else ""
+            for text in (line, following.strip() if following.startswith("    ") else ""):
+                if found := [answer for answer in ANSWERS if text.endswith(answer)]:
+                    return found[0]
+            shared = [line[line.index(": ") + 2:] for line in lines if re.match(r"1-\d: ", line)]
+            return next((answer for answer in ANSWERS for text in shared if text.startswith(answer)), APPROVED)
+        if not re.match(r"\d+\. ", line) and title in line.partition("  ")[0].split(", "):
+            text = line.partition("  ")[2] or (lines[index + 1].strip() if index + 1 < len(lines) else "")
+            return next((answer for answer in ANSWERS if text.startswith(answer)), None)
+    return None
+
+
 def exported(report, sarif=True):
     for name in ("plain", "markdown", "html", "json"):
         yield name, unescape(render(report, name))
@@ -94,8 +110,8 @@ class WhoDecides(ConfigCase):
                 screen = self.screen(report)
                 found = rows(screen)
                 self.assertIn(title, found, screen)
-                self.assertIn(answer, found[title], CLAUDE_SOURCES + "\n" + screen)
-                self.assertIn(cause.lower(), found[title].lower(), screen)
+                self.assertEqual(answer_for(screen, title), answer, CLAUDE_SOURCES + "\n" + screen)
+                self.assertTrue(found[title].startswith(cause), screen)
                 self.assertLessEqual(max(map(len, screen.splitlines())), 80)
                 self.assertIn(answer, self.decisions(report).values())
                 self.assertNotIn(PROGRAM, screen)
@@ -143,7 +159,7 @@ class WhoDecides(ConfigCase):
             with self.subTest(hooks=hooks):
                 report = self.claude(settings(allow, hooks=hooks))
                 screen = self.screen(report)
-                self.assertIn(answer, rows(screen).get("Delete files", ""), CLAUDE_SOURCES + "\n" + screen)
+                self.assertEqual(answer_for(screen, "Delete files"), answer, CLAUDE_SOURCES + "\n" + screen)
                 self.assertNotIn(PROGRAM, screen)
                 event = next(iter(hooks))
                 if answer == UNKNOWN:
@@ -177,12 +193,8 @@ class WhoDecides(ConfigCase):
         ):
             with self.subTest(allow=allow, ask=ask, hooks=bool(hooks)):
                 screen = self.screen(self.claude(settings(allow, ask, hooks=hooks)))
-                found = rows(screen)
                 for title, answer in expected.items():
-                    line = found.get(title) or next(
-                        (line for line in screen.splitlines()
-                         if title in line.partition("  ")[0].split(", ") and not re.match(r"\d+\. ", line)), "")
-                    self.assertIn(answer, line, CLAUDE_SOURCES + "\n" + screen)
+                    self.assertEqual(answer_for(screen, title), answer, CLAUDE_SOURCES + "\n" + screen)
                 if not set(expected.values()) & {APPROVED, UNKNOWN} or not set(allow) - set(ask):
                     self.assertNotIn("without asking you", screen)
 
@@ -282,8 +294,9 @@ class WhoDecides(ConfigCase):
                 screen = self.screen(report)
                 lookup = [line for line in screen.splitlines() if "lookup" in line]
                 if answer == APPROVED:
-                    self.assertRegex(screen, r"(?m)^\d+\. Codex can use the lookup tool of your calendar app without "
-                                             r"asking\.\s+Already approved\.", screen)
+                    self.assertEqual(answer_for(screen, "Codex can use the lookup tool of your calendar app without asking."),
+                                     APPROVED, screen)
+                    self.assertNotIn("Use the lookup tool", screen)
                 else:
                     self.assertEqual(lookup, [f"Use the lookup tool of your calendar app  {answer}"], screen)
         with self.subTest("tool setting over app default"):
@@ -340,8 +353,8 @@ class WhoDecidesScreen(ConfigCase):
         self.assertEqual(re.findall(r"^(\d+)\. ", text, re.M), ["1", "2", "3"], text)
         self.assertIn("more like these", text)
         found = rows(text)
-        self.assertTrue(found and all(APPROVED in reason for reason in found.values()), text)
-        self.assertIn(AI, text)
+        self.assertTrue(found and all(answer_for(text, title) == APPROVED for title in found), text)
+        self.assertIn(f"Use the lookup tool of your calendar app  {AI}", text)
         self.assertNotIn(PROGRAM, text)
         lines = (text + result.stderr).splitlines()
         self.assertLessEqual(len(lines), 24, text)
