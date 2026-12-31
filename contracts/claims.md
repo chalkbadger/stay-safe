@@ -1064,6 +1064,13 @@ Tests: [test_workspace_trust.py](../tests/understand_inspection_limits/test_work
 - A trusted path stay-safe can't check is counted as unchecked instead of missing. <!-- test_claude_trust_gaps.py::test_invalid_paths_and_failed_metadata_checks_are_not_confirmed_missing -->
 - With more trusted paths than stay-safe looks up, I see that limit and still get the warning about my home folder. <!-- test_claude_trust_gaps.py::test_the_lookup_budget_keeps_confirmed_absences_and_broad_marks_after_the_limit -->
 
+### Claude Code restrictions in settings that may not load
+Tests: [test_claude_load_restrictions.py](../tests/understand_inspection_limits/test_claude_load_restrictions.py)
+
+- I still see the read warning when Claude Code could skip the project restriction. <!-- test_claude_load_restrictions.py::test_a_project_deny_that_may_not_load_keeps_the_user_read_warning -->
+- I see “Blocked.” for a saved command only when a file that loads denies it. <!-- test_claude_load_restrictions.py::test_only_a_loaded_deny_establishes_that_the_command_is_blocked -->
+- When a project file that may not load turns hooks back on, I see the hook warning with the load note. <!-- test_claude_load_restrictions.py::test_a_possible_hook_override_adds_a_qualified_warning -->
+
 ### Claude Code settings with an invalid cleanup period
 Tests: [test_claude_cleanup_period.py](../tests/understand_inspection_limits/test_claude_cleanup_period.py)
 
