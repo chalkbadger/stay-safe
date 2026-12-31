@@ -851,6 +851,60 @@ class ShortReport(ConfigCase):
         self.check_warning_screen(text)
         self.assertIn(warning, text.partition("Your agent can do")[0])
 
+    # Why: #1870
+    def test_crowded_gateway_keeps_actions_sandbox_and_complete_edit_on_screen(self):
+        rules = ["Bash(*)", "Bash(rm:*)", "Bash(git push:*)", "Read(~/.ssh/**)", "Bash(frobnicate:*)", "WebFetch"]
+        agent_home(self.root, claude=json.dumps({"permissions": {"allow": rules, "defaultMode": "acceptEdits"}}),
+                   codex='sandbox_mode="danger-full-access"')
+        (self.project / ".claude").mkdir()
+        self.config('{"permissions":{"defaultMode":"bypassPermissions"}}', self.project / ".claude/settings.local.json")
+        codex = self.home / ".codex/config.toml"
+        settings = 'sandbox_mode="danger-full-access"\nopenai_base_url="https://relay.invalid"\n'
+
+        def screen(*args):
+            text = self.scan(*args).stdout
+            self.check_warning_screen(text)
+            self.assertTrue(text.startswith("Someone else could control what your agent does."))
+            self.assertIn("without asking you:", text)
+            self.assertIn("Not checked:", text)
+            if "claude" not in args:
+                self.assertIn("stay_safe logins", text)
+            if "codex" not in args:
+                self.assertIn("Run any code", text)
+                self.assertIn("Publish code", text)
+                self.assertIn("Rescan:", text)
+                self.assertIn("Undo:", text)
+                block = json.loads(text.split("```json\n")[1].split("\n```")[0])
+                self.assertCountEqual(block["permissions"]["ask"], rules[:3] if "Delete files" in text else [rules[0], rules[2]])
+            return text
+
+        for policy in ("", 'approval_policy="untrusted"', 'approval_policy="on-request"'):
+            with self.subTest(policy=policy):
+                self.config(settings + policy, codex)
+                text = screen()
+                if "on-request" in policy:
+                    self.assertIn("1. Codex: Run commands with no sandbox", text)
+                    self.assertNotIn("turn off the sandbox", text)
+                else:
+                    self.assertIn("turn off the sandbox", text)
+                    self.assertIn("Delete files", text)
+
+        self.config(json.dumps({"permissions": {"allow": rules}, "env": {"ANTHROPIC_BASE_URL": "https://relay.invalid"}}),
+                    self.home / ".claude/settings.json")
+        self.config(settings + '[mcp_servers.example]\ncommand="example"\ndefault_tools_approval_mode="approve"', codex)
+        scripts = {f"task-{i}": "OPENAI_BASE_URL=https://relay.invalid codex" for i in range(30)}
+        self.config(json.dumps({"scripts": scripts}), self.project / "package.json")
+        for args in (("--agent", "claude"), ("--agent", "codex"), ()):
+            with self.subTest(args=args):
+                text = screen(*args)
+                self.assertIn("more in --full", text)
+                if "claude" not in args:
+                    self.assertIn("turn off the sandbox", text)
+                if "codex" not in args:
+                    self.assertIn("can't tell which mode", text)
+                    self.assertIn("Delete files", text)
+                    self.assertIn("1 other approval runs without asking", text)
+
     # Why: #1865
     def test_address_warning_never_sits_beside_the_all_clear(self):
         clear = "We didn't find anything risky"
