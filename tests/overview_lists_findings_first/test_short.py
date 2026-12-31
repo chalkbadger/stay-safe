@@ -85,6 +85,30 @@ class ShortReport(ConfigCase):
                 self.assertLessEqual(max(map(len, lines)), 80)
 
     # Why: #1872
+    def test_worm_stays_first_when_an_unrelated_setting_is_invalid(self):
+        agent_home(self.root, claude='{"permissions":{"defaultMode":"bypassPermissions"}}')
+        for command, rule in (("node .github/setup.js", "known_worm_hook"), ("node other.js", "configured_program")):
+            self.project_startup(command, cleanupPeriodDays="invalid")
+            report = json.loads(self.scan("--agent", "claude", "--format", "json").stdout)
+            self.assertIn(rule, {risk["rule"] for risk in report["risks"]})
+            self.assertIn("cleanupPeriodDays", " ".join(report["inspection_gaps"]))
+            for args in ((), ("--startup-summary",)):
+                with self.subTest(command=command, args=args):
+                    result = self.scan("--agent", "claude", *args)
+                    self.assertEqual(result.returncode, 2, result.stderr)
+                    text = result.stdout.replace("\t", "\n")
+                    self.assertIn("Not checked: 1.", text)
+                    self.assertNotIn("didn't find anything risky", text)
+                    if rule == "known_worm_hook":
+                        self.assertIn("\n1. Hook matches a known worm command\n", text)
+                    else:
+                        self.assertNotIn("worm", text)
+                        self.assertIn("\n2. Run a program", text)
+                    self.assertIn("Your agent can do 4 risky things without asking you:", text)
+                    self.assertIn("1 more like these.", text)
+                    self.assertNotIn("Also found:", text)
+
+    # Why: #1872
     def test_other_startup_command_keeps_bypass_first(self):
         agent_home(self.root, claude='{"permissions":{"defaultMode":"bypassPermissions"}}')
         self.project_startup("node other.js")
