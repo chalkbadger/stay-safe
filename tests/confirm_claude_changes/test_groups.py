@@ -208,6 +208,7 @@ class RiskGroups(FixCase):
     def test_fix_leaves_login_for_manual_removal_and_only_adds_safe_ask(self):
         login = "Bash(npm run ghp_OrchidSynthetic1234567890987654321Petal)"
         header = "Bash(curl -H 'x-api-key: sk-ant-api03-" + "Dahlia" * 5 + "Lily' Daisy.invalid)"
+        (self.project / "package.json").write_text(json.dumps({"scripts": {login.removeprefix("Bash(npm run ").removesuffix(")"): "gemini --yolo"}}))
         self.write(self.shared, header)
         self.write(self.settings, login, "Bash(rm *)")
         code, text = self.command("yes\n", "yes\n")

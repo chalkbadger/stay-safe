@@ -72,6 +72,12 @@ class ShortReport(ConfigCase):
                 self.assertLessEqual(max(map(len, text.splitlines())), 80)
                 if not args:
                     self.assertIn("Codex", text)
+        snapshot = self.config(json.dumps({"permissions": {"defaultMode": "default",
+                               "allow": ["Bash(client --password=OrchidSynthetic)"]}}), "login.json")
+        single = self.scan("--agent", "claude", "--config", str(snapshot)).stdout
+        self.assertIn("settings-1: 1 rule may contain a credential", single)
+        self.assertNotIn("Also found", single)
+        self.assertNotIn("didn't find anything risky", single)
         summary = self.scan("--include-private", "--full").stdout.split("# Codex configuration diagnostic")[0]
         self.assertIn("4 rules", summary)
         self.assertIn("credential", summary)
@@ -87,6 +93,21 @@ class ShortReport(ConfigCase):
             self.assertIn("settings-1: 2 rules may contain a credential", selected.stdout)
             self.assertNotIn("already be shared", selected.stdout)
             self.assertNotIn("didn't find anything risky", selected.stdout)
+
+    # Why: #1880
+    def test_ordinary_npm_settings_paths_and_hosts_keep_their_approval_without_revocation(self):
+        folder = self.project / ".claude"
+        folder.mkdir()
+        for command in ("npm_config_yes=true npx cowsay:*", "node npm_scripts/release-all.js",
+                        "ssh pypi-mirror.corp.example", "npm_config_ignore_scripts=true npm ci",
+                        "echo $npm_config_ignore_scripts", "echo ${npm_config_ignore_scripts}"):
+            with self.subTest(command=command):
+                self.config(json.dumps({"permissions": {"allow": [f"Bash({command})"]}}), folder / "settings.json")
+                result = self.scan("--agent", "claude")
+                self.assertIn("1 approval runs", result.stdout)
+                self.assertIn("can't tell how risky", result.stdout)
+                self.assertNotIn("credential", result.stdout)
+                self.assertNotIn("Revoke", result.stdout)
 
     # Why: #1871
     def test_worm_next_step_names_the_affected_agent(self):

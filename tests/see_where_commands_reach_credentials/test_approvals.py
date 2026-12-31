@@ -185,13 +185,13 @@ class ClaudeSavedCredentials(ConfigCase):
 
     # Why: #1880
     def test_token_and_login_in_one_approval_warn_once_and_options_need_values(self):
-        for command in ("client sk-syntheticOrchidFern123456789", "client --key=github_pat_syntheticOrchidFern123456789",
+        for command in ("client npm_" + "Orchid" * 6, "client sk-syntheticOrchidFern123456789", "client --key=github_pat_syntheticOrchidFern123456789",
                         "client --token=ghp_SyntheticOrchidFern123456789012345678 --password second"):
             with self.subTest(command=command):
                 rows = inspect([self.config(settings([bash(command)]))])["risks"]
                 self.assertEqual([(r["entry"], "contains a credential" in r["explanation"]) for r in rows],
                                  [(LOCATION + "1", True)])
-        for command in ("client --zone asia-southeast1-b", "client --token=ghp_XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX",
+        for command in ("client " + "ghp_" + "a" * 11, "client --zone asia-southeast1-b", "client --token=ghp_XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX",
                         "client --token --quiet", "client --password", "client -- --token text",
                         "git clone git@host.invalid:project", "curl https://user@host.invalid",
                         "client --token=*", "echo 'DB_PASSWORD=literal'", "curl -H 'Authorization: Bearer'"):
@@ -223,6 +223,14 @@ class ClaudeSavedCredentials(ConfigCase):
                         self.assertIn("may already be shared", output)
                         self.assertNotIn("Orchid", output)
 
+        blob = subprocess.check_output(["git", "rev-parse", ":second.json"], cwd=self.root, timeout=hang_guard()).strip().decode()
+        for args in (("add", "-N", "first.json"), ("update-index", "--add", "--cacheinfo", "120000", blob, "first.json")):
+            with self.subTest(operation=args[0]):
+                subprocess.run(["git", *args], cwd=self.root, check=True, timeout=hang_guard())
+                text = render(inspect(paths[:1]), "markdown")
+                self.assertIn("may contain a credential", text)
+                self.assertNotIn("Git tracks", text)
+
     # Why: #1880
     def test_known_login_survives_quoting_and_unsupported_shell_syntax(self):
         token = "sk-ant-api03-" + "OrchidFern" * 3
@@ -243,6 +251,10 @@ class ClaudeSavedCredentials(ConfigCase):
                 empty = "''" if form.startswith("sshpass") else ""
                 rules = [bash(form.format(v)) for v in (VALUE, "$TOKEN", "$(cat f)", "YOUR_TOKEN", "***", empty, "<token>")]
                 self.assertEqual(warned(inspect([self.config(settings(rules))])), [LOCATION + "1"])
+        for separator in (";", "&&", "|", "\n"):
+            with self.subTest(separator=separator):
+                rule = bash("echo ok " + separator + " TOKEN=" + VALUE + " run")
+                self.assertEqual(warned(inspect([self.config(settings([rule]))])), [LOCATION + "1"])
         controls = ["client $TOKEN", "echo $(cat f)", "client --token YOUR_TOKEN", "mysql -p", "client --max-tokens 500",
                     "git show " + "ab34" * 10, "git clone ssh://git@github.com/example/project", "client --password-file x",
                     "ssh -p 2222 host", "sshpass -p", "curl -H 'X-Trace: ordinary'", "client --token $(cat f)"]
