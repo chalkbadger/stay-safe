@@ -501,6 +501,17 @@ def sharing_lines(runs):
     return lines
 
 
+CREDENTIAL_NAMES = {"~/.ssh": "SSH", "~/.aws": "AWS"}
+
+
+def credential_line(risk, files, combined):
+    folders = risk["_credential_directories"]
+    source = risk["entry"].partition(":")[0]
+    label = ("Codex: " if combined else "") + ("" if source in files else source + ": ")
+    names = " and ".join(CREDENTIAL_NAMES[folder] for folder in folders)
+    return f"{label}Commands could still read {names} credential files in {' and '.join(folders)}."
+
+
 PROJECT_SCRIPT_WARNING = "Claude can run project scripts it may be able to change."
 UNRATED_PREFIX = "We can't rate"
 SESSION = "Check /status in Codex CLI. The host or session may override settings."
@@ -519,6 +530,11 @@ def short_content(runs, startup="", crowded=False):
         lines.append("We can't tell which mode Claude Code will use.")
     for warning in sandboxes:
         lines.append(f"{warning} We can't tell if Codex asks first.")
+    for report, files in runs:
+        for risk in report["risks"]:
+            if risk.get("_credential_directories") and not startup:
+                lines.extend(screen_rows(credential_line(risk, files, len(runs) > 1)))
+                total -= 1
     for report, _ in runs:
         decisions = report.get("sandbox_decisions", {})
         if not decisions:
