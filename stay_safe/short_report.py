@@ -453,7 +453,10 @@ def short_report(runs, args):
     fix = offer_fix(runs, args)
     if targets and not fix:
         target = next(iter(targets))
-        lines.extend(edit(target, targets[target], rescan, compact=bool(routes) or sandbox))
+        worm = any(risk["rule"] == "known_worm_hook" and
+                   risk["entry"].partition(":")[0] not in report["_settings_that_may_not_load"]
+                   for report, _ in runs for risk in report["risks"])
+        lines.extend(edit(target, targets[target], rescan, compact=bool(routes) or sandbox or worm))
     if lines and lines[-1]:
         lines.append("")
     if fix:
