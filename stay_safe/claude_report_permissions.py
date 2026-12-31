@@ -92,6 +92,7 @@ class FeaturePushes:
         self.notes = []
         self.push_finding = None
         self.remaining_asks = {}
+        self.global_instructions = []
 
     def add_branch_check(self, revision):
         path = "docs/rules.md#check-github-branch-rules"
@@ -253,10 +254,12 @@ def bash_ask_notes(auto_sources, discovered, readers, changes, managed_only, ris
                    "kind": "setup note", "observations": [note], "facts": {}}
 
 
-def global_instruction_risks(entry, sources, competing_rules, mode=None, *, version_reported=False):
+def global_instruction_risks(entry, sources, competing_rules, mode=None, *, version_reported=False, covered=None):
     custom_dir = bool(os.environ.get("CLAUDE_CONFIG_DIR"))
     if any(competing_rules[source][2].intersection(claude.GLOBAL_INSTRUCTION_RULES)
            for source in sources if source in competing_rules):
+        if covered is not None:
+            covered.append((entry, tuple(sources)))
         return []
     path = "$CLAUDE_CONFIG_DIR/CLAUDE.md" if custom_dir else claude.GLOBAL_INSTRUCTION_PATH
     ask = "Edit" if custom_dir else f"Edit({path})"
@@ -947,7 +950,8 @@ def selected_default_risks(entries, gaps, competing_rules, built_in_auto, featur
         mode_risks = (auto_mode_command_risks(anchor, (source,), competing_rules, feature_pushes, can_run_unsandboxed=bool(state))
                       + peer_risks(anchor, (source,), entries, {}, None)
                       + host_risks(anchor, (source,), entries, gaps, {})
-                      + global_instruction_risks(anchor, (source,), competing_rules, version_reported=bool(state)))
+                      + global_instruction_risks(anchor, (source,), competing_rules, version_reported=bool(state),
+                                                   covered=feature_pushes.global_instructions))
         if mode_risks and anchor not in entries:
             entries[anchor] = {"id": anchor, "source": source, "name": "permissions.defaultMode", "kind": "setting",
                                "observations": ["absent"], "facts": {}}
@@ -1096,10 +1100,12 @@ def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, proje
         if explicit:
             global_mode = explicit["observations"][0]
             if global_mode != "bypassPermissions" or not bypass_turned_off(entries, sources):
-                mode_risks += global_instruction_risks(explicit["id"], sources, competing_rules, global_mode)
+                mode_risks += global_instruction_risks(explicit["id"], sources, competing_rules, global_mode,
+                                                       covered=feature_pushes.global_instructions)
         elif entry["name"] != "permissions.defaultMode" and not user_mode and built_in is None:
             mode_risks += global_instruction_risks(mode_anchor, sources, competing_rules,
-                                                   version_reported=bool(state or release))
+                                                   version_reported=bool(state or release),
+                                                   covered=feature_pushes.global_instructions)
         if mode_risks and mode_anchor not in entries:
             entries[mode_anchor] = {"id": mode_anchor, "source": user, "name": "permissions.defaultMode",
                                     "kind": "setting", "observations": ["absent"], "facts": {}}

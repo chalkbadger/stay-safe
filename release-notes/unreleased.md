@@ -10,3 +10,4 @@
 
 - Claude Code’s short report names the remaining ways to send files through curl, wget or the GitHub CLI when you restrict one approval.
 - Claude Code findings and actions now say who decides each approval: already approved, another AI (auto mode), blocked by a deny rule, you (an ask rule), or that a hook before the tool call leaves it open, naming the hook. Codex app tools report the answer for `approve` and for prompts from the tool, app, `apps._default` or top-level reviewer in JSON, SARIF and the short report.
+- When an `Edit` rule protects `~/.claude/CLAUDE.md` in auto or bypass mode, Claude Code reports show whether the Edit tool asks you or is blocked, naming the rule at its settings file in the full report. Bash commands outside the sandbox keep their own warnings.

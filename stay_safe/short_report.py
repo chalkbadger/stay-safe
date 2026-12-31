@@ -331,6 +331,10 @@ def action_list(runs):
                 qualified[prefix + OPEN_ISSUE, state] = None
         gaps += len(report["inspection_gaps"]) + bool(report.get("auto_mode_script_scope"))
         local += len(LOCAL_COPY_GAPS.intersection(report["inspection_gaps"]))
+        for title, state, check in report.get("_instruction_states", ()):
+            qualified[prefix + title, state] = None
+            if check:
+                checks[check[1]] = None
         if claude and report.get("_edit_tools"):
             title = "Claude: Edit files" if len(runs) > 1 else "Edit files"
             decision, check = report.get("_edit_decision", (None, None))

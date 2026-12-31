@@ -1,0 +1,43 @@
+import os
+
+from . import approval_decision as answers, claude, claude_decisions
+from .claude_web import strings, table
+
+TITLE = "Edit tool on global instructions"
+BASH_ROUTE = "Bash commands that run outside the sandbox can still change the file."
+EFFECTS = {"ask": "makes Claude's file tools ask before they change",
+           "deny": "blocks Claude's file tools from changing"}
+
+
+def controlling_rule(sources, readers):
+    custom = bool(os.environ.get("CLAUDE_CONFIG_DIR"))
+    recognized = ("Edit",) if custom else claude.GLOBAL_INSTRUCTION_RULES
+    for key in ("deny", "ask"):
+        for source in sources:
+            if reader := readers.get(source):
+                for rule in strings(table(reader.web_settings.get("permissions")).get(key)):
+                    if rule in recognized:
+                        return source, key, rule
+    return None
+
+
+def add_states(report, covered, readers, files):
+    path = "$CLAUDE_CONFIG_DIR/CLAUDE.md" if os.environ.get("CLAUDE_CONFIG_DIR") else claude.GLOBAL_INSTRUCTION_PATH
+    states, seen = [], set()
+    for entry, sources in covered:
+        found = controlling_rule(sources, readers)
+        if not found or found in seen:
+            continue
+        seen.add(found)
+        source, key, rule = found
+        base = answers.BLOCKED if key == "deny" else answers.YOU
+        hooks = claude_decisions.deciding_hooks(report, entry.partition(":")[0], files)
+        decision, check = claude_decisions.settle(base, ["Edit", "Write"], hooks)
+        who = claude_decisions.with_decision({"rule": "", "decision": decision, **({"_who_check": check} if check else {})})
+        note = (f"`{rule}` in `permissions.{key}` {EFFECTS[key]} your global instructions (`{path}`). "
+                f"{BASH_ROUTE} {who}")
+        report["catalog"].append({"id": f"{source}:global-instructions", "source": source, "name": "global-instructions",
+                                  "kind": "setup note", "observations": [note]})
+        states.append((TITLE, decision, check))
+    if states:
+        report["_instruction_states"] = states

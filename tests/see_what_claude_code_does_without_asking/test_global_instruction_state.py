@@ -227,9 +227,8 @@ class GlobalInstructionState(ConfigCase):
         self.assertNotIn(str(self.root), full.stdout)
 
         report = self.selected(user, project)
-        self.assertEqual(len(self.warnings(report)), 1)
-        self.assertNotIn(TITLE, self.screen(report))
-        self.assertEqual(catalog_notes(json.loads(render(report, "json"))), [])
+        self.assertEqual([risk["entry"] for risk in self.warnings(report)], ["settings-1:permissions.defaultMode"])
+        self.assertEqual([entry["source"] for entry in catalog_notes(json.loads(render(report, "json")))], ["settings-2"])
 
     # Why: #1916
     def test_a_custom_config_directory_shows_the_state_for_a_whole_edit_rule_only(self):

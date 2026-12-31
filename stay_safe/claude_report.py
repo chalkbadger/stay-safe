@@ -5,7 +5,7 @@ from pathlib import Path, PureWindowsPath
 
 from . import claude_env
 from .save import quote_path
-from . import chalkbadger_data, claude, claude_asks, claude_decisions, claude_launcher, claude_skills, claude_startup, mcp_advisories, mcp_read_only, mcp_read_only_warnings
+from . import chalkbadger_data, claude, claude_asks, claude_decisions, claude_instruction_state, claude_launcher, claude_skills, claude_startup, mcp_advisories, mcp_read_only, mcp_read_only_warnings
 from .claude import (
     AUTO_ELIGIBLE, DOTTED, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, BUILT_IN_MCP, COLON_TEXT, DISABLE_AUTO_GAP,
     GLOBAL_CONFIG_SOURCE, hook_notes, install_records, LOCAL_MCP_SOURCE, MCP_FILE, McpCoverage,
@@ -1534,6 +1534,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             **({"gap_advice": gap_advice} if gap_advice else {}),
             **({"managed_policy": managed_policy} if managed_policy else {})}
     claude_decisions.label(report, discovered_files)
+    claude_instruction_state.add_states(report, feature_pushes.global_instructions, permission_readers, discovered_files)
     return report
 
 
