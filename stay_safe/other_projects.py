@@ -5,7 +5,7 @@ import stat
 from . import claude, codex_permissions, disclosure
 from .disclosure import ALLOWED, BLOCKED, UNDECIDED
 from .rules import OTHER_PROJECTS
-from .selected_file import WILDCARDS, absolute, covers, glob_match, parts
+from .selected_file import WILDCARDS, SelectedInput, absolute, covers, glob_match, parts
 
 OPTION = "--other-project"
 PLACEHOLDER = "../NAME"
@@ -19,6 +19,7 @@ MISSING = "Each other project must be an existing folder beside the project.\n"
 UNREADABLE = "A selected other project couldn't be checked.\n"
 NEEDS_ROOT = f"{OPTION} needs Claude Code discovery or --workspace DIR for Codex.\n"
 OVERLAP = "A file the scan would read is inside a selected other project. Keep scan inputs outside it.\n"
+SKIPPED = "A scan input is inside a selected other project, so stay-safe skipped it."
 NO_WORKSPACE = "Codex: other projects need --workspace DIR and weren't checked."
 TITLE = "Code you run in this project could read your other projects."
 COMMANDS, FILE_TOOLS = "commands", "file_tools"
@@ -42,12 +43,15 @@ ADVICE = {
     frozenset({FILE_TOOLS}): f"To block file tools, add `Read(//FOLDER/**)` to `permissions.deny`, {FOLDER}.",
     frozenset({COMMANDS}): f"To block commands, add `//FOLDER` to `sandbox.filesystem.denyRead`, {FOLDER}, and {SWITCHES}",
 }
+REOPENED = ("To block commands, remove or narrow the `sandbox.filesystem.allowRead` entry that reopens the other "
+            "project.")
+DISABLED = "To block commands, set `sandbox.filesystem.disabled` to `false`."
 CODEX_ADVICE = "Run this project where commands can't read your other projects, such as under a separate account."
 INSIDE = "\0"
 
 
-def spelled_out(argv):
-    return any(item == OPTION or item.startswith(OPTION + "=") for item in argv)
+def spelled_out(argv, count):
+    return sum(item == OPTION or item.startswith(OPTION + "=") for item in argv) >= count
 
 
 def folder_name(value):
@@ -86,6 +90,96 @@ def normal(path):
         elif piece != ".":
             pieces.append(piece)
     return Path(*pieces)
+
+
+def _identity(path):
+    try:
+        info = Path(path).lstat()
+    except (OSError, ValueError):
+        return None
+    return info.st_dev, info.st_ino
+
+
+class Folders:
+    def __init__(self):
+        self.set(())
+
+    def set(self, places):
+        self.places, self.ids, self.hits = tuple(places), {place[0] for place in places}, 0
+
+    def check(self, path, dir_fd=None):
+        if not self.places:
+            return
+        if dir_fd is not None and not isinstance(dir_fd, int):
+            path, dir_fd = Path(dir_fd) / path, None
+        if self._inside(path) if dir_fd is None else self._inside_folder(path, dir_fd):
+            self.hits += 1
+            raise SelectedInput(SKIPPED)
+
+    def _inside(self, path):
+        try:
+            written = normal(path)
+        except (OSError, ValueError):
+            return False
+        chain = [written, *written.parents]
+        try:
+            resolved = written.resolve()
+            chain += [resolved, *resolved.parents]
+        except (OSError, RuntimeError):
+            pass
+        return any(_identity(place) in self.ids for place in chain)
+
+    def _inside_folder(self, path, dir_fd):
+        first = Path(os.fsdecode(path)).parts[:1]
+        try:
+            info = os.fstat(dir_fd)
+        except OSError:
+            return False
+        here = (info.st_dev, info.st_ino)
+        if first and any(here == parent and first[0].casefold() == name.casefold() for _, parent, name in self.places):
+            return True
+        held = []
+        try:
+            current = dir_fd
+            for _ in range(256):
+                if here in self.ids:
+                    return True
+                held.append(os.open("..", os.O_RDONLY | os.O_DIRECTORY, dir_fd=current))
+                current = held[-1]
+                info = os.fstat(current)
+                if (info.st_dev, info.st_ino) == here:
+                    return False
+                here = (info.st_dev, info.st_ino)
+        except OSError:
+            return False
+        finally:
+            for descriptor in held:
+                os.close(descriptor)
+        return False
+
+
+FOLDERS = Folders()
+
+
+def selected_places(roots, names):
+    places = []
+    for root in roots:
+        for name in names:
+            folder = Path(*place(root, name))
+            identity, parent = _identity(folder), _identity(folder.parent)
+            if identity and parent:
+                places.append((identity, parent, name))
+    return places
+
+
+def mark_skipped(runs):
+    hits = FOLDERS.hits
+    codex = sum(report.get("_other_hits", 0) for report, _ in runs)
+    for report, _ in runs:
+        own = report.get("_other_hits", 0) if report["harness"] == "Codex" else hits - codex
+        if own and "other_projects" in report and SKIPPED not in report["inspection_gaps"]:
+            report["inspection_gaps"].append(SKIPPED)
+            report["file_inspection"] = "incomplete"
 
 
 def within(path, folder):
@@ -133,14 +227,16 @@ def gaps(items, prefix=""):
 def finding(items, entry):
     if not any(state == ALLOWED for one in items for state, _ in one["_routes"].values()):
         return None
-    lines, open_routes = [], set()
+    lines, open_routes, causes_seen = [], set(), set()
     for route in (COMMANDS, FILE_TOOLS):
         causes = {}
         for one in items:
             state, cause = one["_routes"].get(route, (None, None))
             if state == ALLOWED:
                 causes.setdefault(cause, []).append(one["project"])
-                open_routes.add(route)
+                causes_seen.add(cause)
+                if cause not in ("sandbox.filesystem.allowRead", "sandbox.filesystem.disabled"):
+                    open_routes.add(route)
         for cause, projects in causes.items():
             access = " with your account's access" if route == COMMANDS else ""
             reason = CAUSES[cause].format(them="it" if len(projects) == 1 else "them")
@@ -148,7 +244,14 @@ def finding(items, entry):
     agent = items[0]["agent"]
     return {"rule": OTHER_PROJECTS.id, "entry": entry, "title": TITLE, "explanation": " ".join(lines),
             "configured_evidence": [evidence(one) for one in items], "incidents": list(OTHER_PROJECTS.incidents),
-            "advice": ADVICE[frozenset(open_routes)] if agent == "Claude Code" else CODEX_ADVICE}
+            "advice": claude_advice(open_routes, causes_seen) if agent == "Claude Code" else CODEX_ADVICE}
+
+
+def claude_advice(open_routes, causes):
+    parts = [ADVICE[frozenset(open_routes)]] if open_routes else []
+    parts += [REOPENED] if "sandbox.filesystem.allowRead" in causes else []
+    parts += [DISABLED] if "sandbox.filesystem.disabled" in causes else []
+    return " ".join(parts)
 
 
 def public(items):
@@ -204,7 +307,13 @@ def _outside_block(layers):
                for _, data in layers)
 
 
-def _command_cause(layers, base, target, home):
+def _reopened(layers, base, target, folder, home):
+    return any(covers(entry, kind="sandbox", base=base(scope), target=target, home=home) is True
+               or inside(entry, "sandbox", base(scope), folder, home)
+               for scope, entry in _sandbox_entries(layers, "allowRead"))
+
+
+def _command_cause(layers, base, target, folder, home):
     switches = disclosure.sandbox_switches(layers)
     if switches.get("enabled") is not True:
         return "sandbox.enabled"
@@ -213,8 +322,7 @@ def _command_cause(layers, base, target, home):
     if any(disclosure.table(disclosure.table(data.get("sandbox")).get("filesystem")).get("disabled") is True
            for _, data in layers):
         return "sandbox.filesystem.disabled"
-    if any(covers(entry, kind="sandbox", base=base(scope), target=target, home=home) is True
-           for scope, entry in _sandbox_entries(layers, "allowRead")):
+    if _reopened(layers, base, target, folder, home):
         return "sandbox.filesystem.allowRead"
     return "sandbox.filesystem.denyRead"
 
@@ -237,7 +345,9 @@ def claude_routes(layers, locked, folder, cwd, user_base, home, *, unread, place
         commands = BLOCKED
     else:
         commands = disclosure.command_reads(layers, base, target, home, covered, unsure or sandbox_unsure)
-    cause = _command_cause(layers, base, target, home) if commands == ALLOWED else None
+        if commands == BLOCKED and _reopened(layers, base, target, folder, home):
+            commands = ALLOWED
+    cause = _command_cause(layers, base, target, folder, home) if commands == ALLOWED else None
     if block and cause in ("sandbox.filesystem.denyRead", "sandbox.filesystem.allowRead"):
         commands, cause = UNDECIDED, None
     return {COMMANDS: (commands, cause),

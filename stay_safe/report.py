@@ -303,20 +303,23 @@ def selected_file_results(entries, by_id, decisions, rejected, gaps, risks, sele
     return results
 
 
-def other_project_results(entries, rejected, gaps, risks, others, workspace):
+def other_project_results(entries, rejected, gaps, risks, others, workspace, requested):
     if others is None:
         return []
     if workspace is None:
         gaps.append(other_projects.NO_WORKSPACE)
         return []
-    found = [entry for entry in entries if entry["kind"] == other_projects.KIND and entry["source"] not in rejected]
+    found = {entry["source"]: entry for entry in entries
+             if entry["kind"] == other_projects.KIND and entry["source"] not in rejected}
+    unknown = [{other_projects.COMMANDS: (disclosure.UNDECIDED, None)} for _ in others]
     results = []
-    for entry in found:
-        source = entry["source"]
-        items = [other_projects.item("Codex", number, routes, source if len(found) > 1 else None)
-                 for number, routes in enumerate(entry["facts"]["other_routes"], 1)]
-        gaps.extend(other_projects.gaps(items, f"{source}: "))
-        if risk := other_projects.finding(items, entry["id"]):
+    for source in requested or [None]:
+        entry = found.get(source)
+        routes = entry["facts"]["other_routes"] if entry else unknown
+        items = [other_projects.item("Codex", number, one, source if len(requested) > 1 else None)
+                 for number, one in enumerate(routes, 1)]
+        gaps.extend(other_projects.gaps(items, f"{source}: " if source else ""))
+        if entry and (risk := other_projects.finding(items, entry["id"])):
             risks.append(risk)
         results.extend(other_projects.public(items))
     return results
@@ -524,7 +527,8 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
             risk["explanation"] += " " + ENV_SCOPE
     risks.extend(policy_risks)
     selected_results = selected_file_results(entries, by_id, decisions, rejected_sources, gaps, risks, selected, workspace)
-    other_results = other_project_results(entries, rejected_sources, gaps, risks, others, workspace)
+    other_results = other_project_results(entries, rejected_sources, gaps, risks, others, workspace,
+                                          [f"config-{index}" for index in range(1, len(paths) + 1)])
     entries = [entry for entry in entries if entry["kind"] not in (SELECTED_KIND, other_projects.KIND)]
     contexts = finding_context({"catalog": entries, "inspection_gaps": gaps}, {})
     for risk in risks:

@@ -430,7 +430,8 @@ class OtherProjectTests(ConfigCase, ReportRuns):
                     for line in expected:
                         self.assertIn(line, plain(output))
                     if args == ():
-                        self.assertIn("--agent claude --other-project ../N1 --other-project ../N2 --full", output)
+                        self.assertIn("--agent claude --other-project ../N1 --other-project ../N2 --full",
+                                      re.sub(r" [\\`]\n +", " ", output))
                     else:
                         self.assertIn(TITLE, plain(output))
 

@@ -836,6 +836,8 @@ def main(argv=None):
                              others=others)
     if selected is not None:
         mark_skipped(runs)
+    if others is not None:
+        other_projects.mark_skipped(runs)
     chalkbadger_data.check(runs, selected=args.data, download=args.fetch_data)
     if args.data is not None or args.fetch_data:
         label = "Selected chalkbadger data" if args.data is not None else "Downloaded chalkbadger data"
@@ -919,9 +921,10 @@ def selected_target(parser, args, argv, agents):
 
 
 def other_targets(parser, args, argv, agents):
+    other_projects.FOLDERS.set(())
     if args.other_project is None:
         return None
-    if not other_projects.spelled_out(argv):
+    if not other_projects.spelled_out(argv, len(args.other_project)):
         parser.exit(1, other_projects.FULL)
     names = [other_projects.folder_name(value) for value in args.other_project]
     if None in names:
@@ -949,6 +952,7 @@ def other_targets(parser, args, argv, agents):
         for name in names:
             if error := other_projects.locate(root, name):
                 parser.exit(1, error)
+    other_projects.FOLDERS.set(other_projects.selected_places(roots, names))
     return names
 
 
@@ -994,10 +998,11 @@ def closing_line(runs, format_name):
 
 
 def codex_run(args, *, advisories=None, managed_bypass_path=None, selected=None, others=None):
-    hits = selected_file.GUARD.hits
+    hits, folder_hits = selected_file.GUARD.hits, other_projects.FOLDERS.hits
     report, files = codex_scan(args, advisories=advisories, managed_bypass_path=managed_bypass_path, selected=selected,
                                others=others)
     report["_selected_hits"] = selected_file.GUARD.hits - hits
+    report["_other_hits"] = other_projects.FOLDERS.hits - folder_hits
     return report, files
 
 

@@ -1350,6 +1350,8 @@ def exclude_account_files(read_file):
 
 def open_input(path, *, dir_fd=None):
     selected_file.GUARD.check(path, dir_fd)
+    from .other_projects import FOLDERS
+    FOLDERS.check(path, dir_fd)
     if os.name == "nt":
         from .windows_readers import open_input as open_windows_input
 

@@ -33,6 +33,16 @@ def command_without_options(*, private=False):
     return "python3 -I -B -m stay_safe" if sys.flags.isolated else "python3 -m stay_safe"
 
 
+def continued(command):
+    mark = " `" if os.name == "nt" else " \\"
+    cut = len(command)
+    while len(command) > 80 and cut > 0:
+        cut = command.rfind(" " + other_projects.OPTION, 0, cut)
+        if 0 < cut and len(command[:cut]) + len(mark) <= 80:
+            return [command[:cut] + mark, "  " + command[cut + 1:]]
+    return [command]
+
+
 def options(args):
     parts = []
     for agent in args.agent or ():
@@ -706,7 +716,7 @@ def short_report(runs, args):
     full = ("See it all:   " if fix else "See it all: ") + f"{rescan} --full"
     if len(full) > 80 and (notice or sandbox and len(args.config or ()) > 1 or args.other_project):
         full = f"Full: {rescan} --full"
-    lines.append(full)
+    lines.extend(continued(full) if args.other_project else [full])
     if can_read_logins(runs):
         if len(lines) >= 24 and lines[-2] == "":
             lines.pop(-2)
