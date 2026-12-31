@@ -1,7 +1,7 @@
 import os
 import re
 
-from . import claude
+from . import approval_decision, claude
 from .provenance import REPOSITORY, source_link
 from .claude import (
     PROJECT_BYPASS_END, DOTTED, ALLOW_WRITE, BYPASS_DISABLE_INVALID, COLON_TEXT, DISABLE_AUTO_GAP, ENV_READ, ENV_SCRUB, MISSING_FILE_MODE,
@@ -1138,13 +1138,48 @@ def usage_controls(sources, readers):
     return disabled, forced
 
 
-def subagent_workflow_advice(sources, readers, usage_asks):
+SPENDING = "Check Claude Code spending: claude.ai/settings/usage or where you pay."
+
+
+def subagent_decision(sources, readers):
+    found = set()
+    for source in sources:
+        if source not in readers:
+            continue
+        permissions = readers[source].web_settings.get("permissions", {})
+        for key in ("deny", "ask"):
+            rules = permissions.get(key, []) if isinstance(permissions, dict) else None
+            if not isinstance(rules, list):
+                found.add("unread")
+                continue
+            for rule in rules:
+                match = claude.RULE.fullmatch(rule) if isinstance(rule, str) else None
+                if match and match[1] in claude.AGENT_TOOLS:
+                    found.add(key if match[2] is None else "scoped")
+    if "deny" in found:
+        return approval_decision.BLOCKED
+    if "ask" in found:
+        return approval_decision.YOU
+    if found:
+        return approval_decision.UNKNOWN
+    return approval_decision.AI
+
+
+def helper_decisions(sources, readers):
+    disabled, _ = usage_controls(sources, readers)
+    return (subagent_decision(sources, readers),
+            approval_decision.BLOCKED if disabled else approval_decision.UNKNOWN)
+
+
+def subagent_workflow_advice(sources, readers, usage_asks, decisions):
     configured = set().union(*(usage_asks.get(source, ()) for source in sources))
     disabled, forced = usage_controls(sources, readers)
-    advice = ["Subagents and dynamic workflows can use your allowance quickly when one request launches many agents."]
+    advice = ["Subagents and dynamic workflows can use your allowance quickly when one request launches many agents.",
+              f"Subagents: {decisions[0]} Workflows: {decisions[1]}"]
     for tool in claude.USAGE_ASK_TOOLS:
-        if tool in configured:
-            advice.append(f"The scan found `{tool}` in `permissions.ask`.")
+        alias = next((name for name in claude.AGENT_TOOLS if name in configured), None) if tool == "Agent" else None
+        if tool in configured or alias:
+            advice.append(f"The scan found `{alias or tool}` in `permissions.ask`.")
         elif tool == "Agent":
             advice.append("Add `Agent` to `permissions.ask` to request approval for Agent tool calls.")
         elif not disabled:
@@ -1166,6 +1201,7 @@ def subagent_workflow_advice(sources, readers, usage_asks):
         advice.append("Other settings or session overrides may apply.")
     advice.append("Forks and skills set to inherit the model "
                   "still use the parent model. Live approvals depend on the session and its other controls.")
+    advice.append(SPENDING)
     return " " + " ".join(advice)
 
 

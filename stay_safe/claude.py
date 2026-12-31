@@ -1697,6 +1697,7 @@ SUBAGENT_MODEL = "CLAUDE_CODE_SUBAGENT_MODEL"
 MODEL_FORCE = "CLAUDE_CODE_SUBAGENT_MODEL_FORCE"
 USAGE_ENV = (WORKFLOW_ENV, SUBAGENT_MODEL, MODEL_FORCE)
 USAGE_ASK_TOOLS = ("Agent", "Workflow")
+AGENT_TOOLS = ("Agent", "Task")
 AUTO_CONTINUE_PROJECT = ("Claude Code reads this key from user settings, `--settings` and managed settings. When none of "
                          "those sets it, a project file that sets it turns automatic continue off.")
 CLASSIFY_SELECTED = ("counts only when this file is your user settings or passed with `--settings`; Claude Code ignores "
@@ -2088,7 +2089,7 @@ class SettingsReader(Reader):
                     if mcp_parts is not None and mcp_parts[1] == DATABASE_MCP_TOOL:
                         recognized = True
                         self.covered_commands.add(DATABASE_MCP_TOOL)
-                if key == "ask" and item in USAGE_ASK_TOOLS:
+                if key == "ask" and item in USAGE_ASK_TOOLS + AGENT_TOOLS:
                     self.add(["permissions", "ask", str(position)], "ask rule", [item], {"usage_ask": item})
                     recognized = True
                 if key == "deny" and item in WHOLE_TOOL_DENIES:

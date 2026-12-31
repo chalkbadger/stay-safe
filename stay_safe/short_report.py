@@ -8,6 +8,7 @@ from . import approval_decision, claude, claude_startup
 from .claude_report_context import HARNESS, LOCAL_COPY_GAPS, LOCAL_PLACES, PRIVATE_INCLUDED, PRIVATE_SKIPPED, ROOT_LOCAL_GAPS, series
 from .claude_report_finding_text import blocked_allowance
 from .claude_report_opening import BACKUP, USER_SETTINGS
+from .claude_report_permissions import SPENDING
 from .claude_web import HURT, NEAR, PUBLISH_NEAR, SHARE, SHARED, SHARING_GAP
 from .report import ORDINARY_READS, OVERVIEW_LABELS, count, ordered
 from .rules import LEGACY_CREDENTIAL_READS, PROFILE_CREDENTIAL_READS, READS
@@ -439,6 +440,15 @@ UNRATED_PREFIX = "We can't rate"
 SESSION = "Check /status in Codex CLI. The host or session may override settings."
 
 
+def helper_lines(runs):
+    lines = []
+    for report, _ in runs:
+        for source, (subagents, workflows) in report.get("_helper_decisions", {}).items():
+            label = f"Claude Code {source}" if source else "Claude Code"
+            lines.extend([f"{label} subagents: {subagents}", f"{label} workflows: {workflows}"])
+    return lines + [SPENDING] if lines else []
+
+
 def short_content(runs, startup=""):
     actions, total, flags, gaps, local, unrated, scripts, routes, sandboxes, qualified = action_list(runs)
     lines = [line for report, _ in runs for line in report.get("_short_logins", ())]
@@ -469,6 +479,7 @@ def short_content(runs, startup=""):
     unknown = sum(unrated.values())
     summarized = unknown + scripts
     chrome = any(r.get("_chrome") for report, _ in runs for r in report["risks"])
+    helpers = helper_lines(runs)
     if actions:
         amount = count(len(actions), "risky thing", "risky things")
         lines.extend([f"Your agent can do {amount} without asking you:", ""])
@@ -492,6 +503,7 @@ def short_content(runs, startup=""):
             lines.extend(sharing)
         elif not summarized:
             lines.append("")
+        lines.extend(helpers)
         counts = [] if routes and targets else lines
         if len(actions) > 3:
             counts.append(f"{len(actions) - 3} more like these.")
@@ -505,6 +517,7 @@ def short_content(runs, startup=""):
                 lines.append("Some checks are incomplete." if gaps else "Check the startup flags below.")
             elif not routes:
                 lines.append("We didn't find anything risky that your agent can do without asking.")
+        lines.extend(helpers)
     if scripts:
         lines.append(PROJECT_SCRIPT_WARNING)
     if unknown:
