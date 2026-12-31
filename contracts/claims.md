@@ -1501,7 +1501,7 @@ Tests: [test_selected_file.py](../tests/see_if_a_selected_file_could_leave/test_
 - After I close either step and rescan, the finding is gone and that step reads blocked. <!-- test_selected_file.py::test_closing_either_step_removes_the_combined_finding_and_rescan_confirms_it -->
 - Each agent and each selected config file keeps its own result. <!-- test_selected_file.py::test_agents_and_selected_config_files_keep_their_own_results -->
 - Every format and the rescan command call it "the selected file", and the scan never opens it, starts a program or opens a socket. <!-- test_selected_file.py::test_every_format_calls_it_the_selected_file_and_never_opens_it -->
-- The combined short screen fits 24 × 80 with the selected file's lines, three actions and overflow. <!-- test_selected_file.py::test_combined_short_screen_fits_with_three_actions_and_overflow -->
+- The combined short screen fits 24 by 80 with the selected file's lines, three actions and overflow. <!-- test_selected_file.py::test_combined_short_screen_fits_with_three_actions_and_overflow -->
 
 ## [see_what_claude_code_does_without_asking] I see what Claude Code can do without asking me, including in auto mode.
 Issue: https://github.com/chalkbadger/stay-safe/issues/795
