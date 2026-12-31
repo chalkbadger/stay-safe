@@ -653,7 +653,7 @@ class ShortReport(ConfigCase):
                 self.assertIn("run project scripts", result.stdout)
                 self.assertIn("may be able to change", result.stdout)
                 self.assertEqual(result.stdout.count("project scripts"), 1)
-                self.assertNotRegex(result.stdout, "violet|how risky|didn't find|Run any code|Also found")
+                self.assertNotRegex(result.stdout, "violet|how risky|Risk unknown|didn't find|Run any code|Also found")
                 if rules == scripts[:1]:
                     self.assertLessEqual(len(result.stdout), 198)
                 for key in ("ask", "deny"):
@@ -703,7 +703,37 @@ class ShortReport(ConfigCase):
         self.assertIn("run project scripts", unread)
         self.assertNotIn("didn't find", unread)
 
-    # Why: #1507
+    # Why: #1878
+    def test_unknown_risk_splits_fixed_commands_from_broader_rules(self):
+        exact = ["docker version", "violet --check file.txt"]
+        broader = ["docker *", "docker:*", "docker*", "docker * info", "docker '*'", r"docker \*",
+                   "docker ps && violet", "docker ps | violet", "docker ps; violet", "docker $(violet)"]
+        def settings(commands):
+            rules = [f"Bash({command})" for command in commands]
+            return json.dumps({"permissions": {"defaultMode": "default", "allow": rules}})
+        for commands, split in ((exact[:1], "1 exact"), (broader[:1], "1 broader"), (exact, "2 exact"),
+                                (broader, "10 broader"), (exact + broader, "2 exact, 10 broader")):
+            with self.subTest(split=split):
+                path = self.config(settings(commands), "selected.json")
+                result = self.scan("--agent", "claude", "--config", str(path))
+                self.assertEqual(result.returncode, 0, result.stderr)
+                verb = "approval runs" if len(commands) == 1 else "approvals run"
+                self.assertEqual(result.stdout.splitlines()[0],
+                                 f"{len(commands)} {verb} without asking. Risk unknown ({split}).")
+                self.assertNotRegex(result.stdout + result.stderr, "violet|didn't find|Run any code")
+                self.check_warning_screen(result.stdout)
+        crowded = exact + broader + ["npm test", "bash *", "sh:*", "git push *", "rm *"]
+        agent_home(self.root, claude=settings(crowded),
+                   codex='approval_policy="never"\nsandbox_mode="danger-full-access"')
+        text = self.scan().stdout
+        self.assertIn("Claude: Run any code", text)
+        self.assertIn("Codex: Run any command", text)
+        self.assertIn("run project scripts", text)
+        self.assertIn("12 other approvals run without asking. Risk unknown (2 exact, 10 broader).", text)
+        self.assertNotRegex(text, "violet|didn't find")
+        self.check_warning_screen(text)
+
+    # Why: #1507, #1878
     def test_unrated_approvals_alone_mixed_covered_and_read_only(self):
         settings = self.home / ".claude/settings.json"
         settings.parent.mkdir()
@@ -716,7 +746,7 @@ class ShortReport(ConfigCase):
             with self.subTest(rule=rule):
                 text = report([rule])
                 self.assertTrue(text.startswith("1 approval runs without asking."), text)
-                self.assertIn("can't tell how risky", text)
+                self.assertIn("Risk unknown (1 broader).", text)
                 self.assertNotIn(clear, text)
                 self.assertNotIn(rule, text)
                 for key in ("ask", "deny"):
@@ -729,7 +759,7 @@ class ShortReport(ConfigCase):
         for controls in ([], ["Bash(git status)", "Bash(ls *)"]):
             self.assertTrue(report(controls).startswith(clear))
         mixed = report(["Bash(sudo *)", "Bash(xargs *)", "Bash(python3 *)", "Bash(git status)"])
-        self.assertIn("2 other approvals run without asking. We can't tell how risky they are.", mixed)
+        self.assertIn("2 other approvals run without asking. Risk unknown (2 broader).", mixed)
         self.assertIn("Run any code", mixed)
         self.assertNotIn(clear, mixed)
         agent_home(self.root, codex='approval_policy="on-request"\nsandbox_mode="workspace-write"')
