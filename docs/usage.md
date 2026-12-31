@@ -490,10 +490,10 @@ If `python3 --version` reports a version before 3.9, [select or install a newer 
 With uv, run the release without installing it:
 
 ```sh
-uvx --python 3.11 stay-safe@0.3.12
+uvx --python 3.11 stay-safe@0.3.12 --include-private
 ```
 
-With pipx, install it once, then run `stay-safe` from your project:
+With pipx, install it once, then run `stay-safe --include-private` from your project:
 
 ```sh
 pipx install stay-safe==0.3.12
@@ -504,7 +504,7 @@ Otherwise, install it into its own virtual environment, then run it from your pr
 ```sh
 python3 -m venv "$HOME/.stay-safe" &&
   "$HOME/.stay-safe/bin/python" -m pip install stay-safe==0.3.12
-"$HOME/.stay-safe/bin/stay-safe"
+"$HOME/.stay-safe/bin/stay-safe" --include-private
 ```
 
 On Debian and Ubuntu, if `python3 -m venv` says `ensurepip is not available`, install the package it names, then run the commands again.
@@ -536,7 +536,7 @@ scanner_dir=$(mktemp -d) &&
 [Download the release ZIP](https://github.com/chalkbadger/stay-safe/archive/refs/tags/v0.3.12.zip) and extract it in Downloads. From your project, run:
 
 ```sh
-python3 -I -B "$HOME/Downloads/stay-safe-0.3.12/stay_safe"
+python3 -I -B "$HOME/Downloads/stay-safe-0.3.12/stay_safe" --include-private
 ```
 
 If you extracted the ZIP elsewhere, use its absolute path.

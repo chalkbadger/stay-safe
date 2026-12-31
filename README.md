@@ -36,7 +36,7 @@ Each claim says what you see, and links the tests that show it.
 - [Follow agent releases](contracts/claims.md#for-maintainers-follow-agent-releases) that change what the report says.
 - [Contribute incidents](contracts/claims.md#for-maintainers-contribute-incidents) without renumbering.
 
-**See what you've already approved.** Each time you choose "don't ask again", your agent keeps that permission. Since these permissions are stored in private files, we add `--include-private` to see what they let your agent do in this project, and whether a password was saved with one. Your commands and passwords stay out of the report.
+**See what you've already approved.** Each time you choose "don't ask again", your agent keeps that permission. Since these permissions are stored in private files, we add `--include-private` to see what they let your agent do in this project, and whether a password was saved with one. Command details and passwords stay out of the report.
 
 What stay-safe doesn't do:
 
