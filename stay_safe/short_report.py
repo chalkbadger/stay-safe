@@ -152,10 +152,76 @@ def target_file(report, source, files):
     return None
 
 
+def gateway_screen(routes, body, startup=""):
+    if not routes:
+        return body
+    project = True
+    agents = set()
+    locations = {}
+    for location, agent, local, names in routes:
+        project = project and local
+        agents.add(agent)
+        locations.setdefault(location, {}).update(dict.fromkeys(names))
+    subject = "This project" if project else "These settings"
+    start = "Claude and Codex" if len(agents) > 1 else next(iter(agents))
+    owner = "your agents'" if len(agents) > 1 else start + "'s"
+    effect = "their replies and the commands they run" if len(agents) > 1 else "its replies and the commands it runs"
+    lines = ["Someone else could control what your agent does.",
+             f"{subject} can send {owner} requests through another server,",
+             f"which could change {effect}.", ""]
+    here = " here" if project else ""
+    end = ["", f"Don't recognize these? Remove them before you start {start}{here}.", ""]
+    rows = []
+    for location, names in locations.items():
+        line = f"  {location}: {', '.join(names)}"
+        while len(line) > 80:
+            split = line.rfind(" ", 4, 81)
+            if split == -1:
+                split = 80
+            rows.append(line[:split])
+            line = "    " + line[split:].lstrip()
+        rows.append(line)
+    limit = 24 - bool(startup)
+    if len(lines + rows + end + body) > limit:
+        body = list(filter(bool, body))
+    if len(lines + rows + end + body) > limit:
+        lines.pop()
+        end = [end[1]]
+    if len(lines + end + body) >= limit:
+        for i, row in enumerate(body):
+            if row.startswith("Rescan:") and body[i + 1].endswith("backup:"):
+                combined = row + "  Undo: restore from first backup:"
+                if len(combined) <= 80:
+                    body[i:i + 2] = [combined]
+                break
+    fixed = lines + end + body
+    space = limit - len(fixed)
+    more = "  more in --full"
+    available = 1024 - len("\t".join([startup, *fixed]))
+    shown = rows[:max(1, space)]
+    while len(shown) > 1:
+        overflow = len(shown) < len(rows)
+        used = sum(len(row) + 1 for row in shown)
+        if len(shown) + overflow <= space and (not startup or used + (len(more) + 1 if overflow else 0) <= available):
+            break
+        shown.pop()
+    if len(shown) < len(rows):
+        if len(shown) > 1 and shown[-1].endswith(":"):
+            shown.pop()
+        if space > 1 and not shown[-1].endswith(":"):
+            shown.append(more)
+        else:
+            location = next(iter(locations))
+            name = next(iter(locations[location]))
+            if name.endswith(".base_url") and len(f"  {location}: {name}{more}") > 80:
+                name = "base_url"
+            shown = [f"  {location}: {name}{more}"]
+    return lines + shown + end + body
+
+
 def action_list(runs):
     actions = {}
     routes = []
-    launch_routes = set()
     flags = total = gaps = local = unrated = 0
     for report, files in runs:
         claude = report["harness"] == HARNESS
@@ -176,22 +242,21 @@ def action_list(runs):
             if risk["rule"] == "model_gateway":
                 if location := risk.get("_launch_location"):
                     setting = risk["_launch_flags"]
-                    purpose = "Codex OpenAI fallback" if setting == "OPENAI_BASE_URL" else "Claude Code"
-                    route = f"{location.replace('`', '')}: {setting} ({purpose})"
-                    if route not in launch_routes:
-                        launch_routes.add(route)
-                        routes.append(route)
-                    continue
-                if names := risk.get("_project_proxy"):
-                    routes.append(f"{source}: project proxy")
-                    for name in names:
-                        detail = {"NODE_EXTRA_CA_CERTS": " (extra CA configured)",
-                                  "NODE_TLS_REJECT_UNAUTHORIZED": " (certificate checks disabled)"}.get(name, "")
-                        routes.append(f"  env.{name}{detail}")
-                    continue
-                if field == "openai_base_url":
-                    routes.append(f"{source}: openai_base_url (OpenAI model address override)")
-                    continue
+                    tool = "Codex" if setting == "OPENAI_BASE_URL" else "Claude"
+                    routes.append((location.replace("`", ""), tool, True, [setting]))
+                else:
+                    location = files.get(source)
+                    if location not in (USER_SETTINGS, "$CLAUDE_CONFIG_DIR/settings.json", ".claude/settings.json",
+                                        ".claude/settings.local.json", "~/.codex/config.toml", "$CODEX_HOME/config.toml"):
+                        location = source
+                    if claude:
+                        names = risk.get("_project_proxy") or [field.removeprefix("env.")]
+                    elif field == "openai_base_url":
+                        names = [field]
+                    else:
+                        names = ["base_url" if field == "model_provider" else field + ".base_url"]
+                    routes.append((location, agent, location in (".claude/settings.json", ".claude/settings.local.json"), names))
+                continue
             total += 1
             if claude:
                 if source in report["_settings_that_may_not_load"] and risk["rule"] != "configured_program":
@@ -231,7 +296,7 @@ def read_failure(report):
     return None
 
 
-def short_lines(runs):
+def short_content(runs):
     actions, total, flags, gaps, local, unrated, routes = action_list(runs)
     lines = []
     failure = next((name for report, _ in runs if (name := read_failure(report))), None)
@@ -243,6 +308,7 @@ def short_lines(runs):
         lines.append("We can't tell which mode Claude Code will use.")
     targets = {}
     covered = set()
+    counts = lines
     if actions:
         amount = count(len(actions), "risky thing", "risky things")
         lines.extend([f"Your agent can do {amount} without asking you:", ""])
@@ -262,10 +328,11 @@ def short_lines(runs):
                 targets.setdefault(target, []).extend(asks)
         if not unrated:
             lines.append("")
+        counts = [] if routes and targets else lines
         if len(actions) > 3:
-            lines.append(f"{len(actions) - 3} more like these.")
+            counts.append(f"{len(actions) - 3} more like these.")
         if total > len(covered) + unrated:
-            lines.append(f"Also found: {total - len(covered) - unrated} more.")
+            counts.append(f"Also found: {total - len(covered) - unrated} more.")
     else:
         if not lines and not unrated:
             if gaps or flags:
@@ -282,36 +349,50 @@ def short_lines(runs):
         agents = " and ".join(report["harness"] for report, _ in runs)
         lines.append(f"Also found: {count(total - unrated, 'finding', 'findings')} in {agents} settings.")
     if flags:
-        lines.append(f"Startup flags: {flags}.")
+        counts.append(f"Startup flags: {flags}.")
     if gaps:
         detail = count(local, "private settings file", "private settings files") if local else str(gaps)
         if local and gaps > local:
             detail += f". Also unchecked: {gaps - local}"
-        lines.append(f"Not checked: {detail}.")
-    if routes:
-        if lines and lines[-1]:
-            lines.append("")
-        lines.extend(["Configured model routing", *routes, "A gateway or proxy could rewrite model replies."])
-    return lines, targets
+        counts.append(f"Not checked: {detail}.")
+    if counts is not lines and counts:
+        lines.extend(["  ".join(counts)] if len("  ".join(counts)) <= 80 else counts)
+    return lines, targets, routes
+
+
+def short_lines(runs, startup=""):
+    lines, targets, routes = short_content(runs)
+    return gateway_screen(routes, lines, startup), targets
 
 
 BACKUP_STEPS = (f"[ -e {BACKUP} ] ||", f"(umask 077 && cp -n {USER_SETTINGS} {BACKUP})")
 BACKUP_COMMAND = " ".join(BACKUP_STEPS)
 
 
-def edit(target, asks, rescan):
+def edit(target, asks, rescan, compact=False):
     user = target == USER_SETTINGS and sys.platform != "win32"
     lines = ["", "Back up once and keep the first backup out of Git:"]
     if user:
-        lines.append(BACKUP_COMMAND)
+        lines.extend(BACKUP_STEPS if compact else [BACKUP_COMMAND])
     instruction = "Append missing rules and keep the rest." if user else "Append missing rules. Keep the rest."
-    lines.extend([f"Edit {target} manually. {instruction}",
-                  "```json", '{"permissions":{"ask":['])
+    lines.extend([f"Edit {target} manually. {instruction}", "```json"])
     rules = list(dict.fromkeys(asks))
-    for start in range(0, len(rules), 3):
-        chunk = rules[start:start + 3]
-        lines.append("  " + ", ".join(map(json.dumps, chunk)) + ("," if start + 3 < len(rules) else ""))
-    lines.extend(["]}}", "```", f"Rescan: {rescan}", "Undo: restore that file from its first backup" + (":" if user else ".")])
+    if compact:
+        line = '{"permissions":{"ask":['
+        for index, rule in enumerate(rules):
+            item = json.dumps(rule) + ("," if index + 1 < len(rules) else "]}}")
+            if len(line + item) > 80:
+                lines.append(line)
+                line = "  "
+            line += item
+        lines.append(line)
+    else:
+        lines.append('{"permissions":{"ask":[')
+        for start in range(0, len(rules), 3):
+            chunk = rules[start:start + 3]
+            lines.append("  " + ", ".join(map(json.dumps, chunk)) + ("," if start + 3 < len(rules) else ""))
+        lines.append("]}}")
+    lines.extend(["```", f"Rescan: {rescan}", "Undo: restore that file from its first backup" + (":" if user else ".")])
     if user:
         lines.append(f"cp -i {BACKUP} {USER_SETTINGS}")
     return lines
@@ -355,13 +436,13 @@ def can_read_logins(runs):
 
 def short_report(runs, args):
     rescan = command(args)
-    lines, targets = short_lines(runs)
+    lines, targets, routes = short_content(runs)
     if args.config or args.rules or args.workspace or args.data or args.mcp_advisories:
         lines.append("Use the same paths in the same order for the placeholders below.")
     fix = offer_fix(runs, args)
     if targets and not fix:
         target = next(iter(targets))
-        lines.extend(edit(target, targets[target], rescan))
+        lines.extend(edit(target, targets[target], rescan, compact=bool(routes)))
     if lines[-1]:
         lines.append("")
     if fix:
@@ -377,4 +458,4 @@ def short_report(runs, args):
         if len(lines) >= 24 and lines[-2] == "":
             lines.pop(-2)
         lines.append(f"Next: find and cancel old logins: {command_without_options()} logins")
-    return "\n".join([*lines, ""])
+    return "\n".join([*gateway_screen(routes, lines), ""])

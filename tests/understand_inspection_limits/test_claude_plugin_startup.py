@@ -106,3 +106,28 @@ class ClaudePluginStartupTests(StartupCase):
         self.assertNotIn("Undo:", message)
         self.assertIn("Stay Safe. Local scan incomplete.", self.startup("older"))
         self.assertIn("Could not read the scanner report", self.startup("oversize"))
+
+    # Why: #1865
+    def test_startup_keeps_gateway_warning_with_actions(self):
+        settings = self.root / "home/.claude/settings.json"
+        settings.write_text('{"permissions":{"defaultMode":"auto"},"env":{"ANTHROPIC_BASE_URL":"private-url"}}')
+        message = self.startup(200)
+        self.assertEqual(message.count("Someone else could control what your agent does."), 1, message)
+        self.assertIn("ANTHROPIC_BASE_URL", message)
+        self.assertIn("Remove them before you start Claude.", message)
+        self.assertIn("Your agent can do", message)
+        self.assertNotIn("private-url", message)
+
+    # Why: #1865
+    def test_startup_keeps_the_warning_when_script_rows_fit_but_their_characters_do_not(self):
+        (self.root / "home/.claude/settings.json").write_text('{"permissions":{"defaultMode":"default"}}')
+        launch = "ANTHROPIC_BASE_URL=private-url claude && OPENAI_BASE_URL=private-url codex"
+        package = self.root / "package.json"
+        package.write_text(json.dumps({"scripts": {str(i): launch for i in range(14)}}))
+        message = self.startup(200)
+        self.assertIn("Script 1 in package.json:", message)
+        self.assertIn("ANTHROPIC_BASE_URL", message)
+        self.assertIn("OPENAI_BASE_URL", message)
+        self.assertIn("more in --full", message)
+        self.assertIn("Remove them before you start Claude and Codex here.", message)
+        self.assertNotIn("private-url", message)

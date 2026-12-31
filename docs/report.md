@@ -12,6 +12,14 @@ Use `--format markdown` for Markdown or `--save` for a formatted HTML page.
 See the [Codex report](example-report.md) or the [Claude Code report](example-claude-report.md)
 generated from [synthetic settings](../tests/runs_without_a_coding_agent/settings.json).
 
+## Checking a model address
+
+Remove unfamiliar project settings before opening the project in your agent, because trusting the folder puts its settings into effect.
+Claude Code's `/status` shows the address and proxy for just that session.
+Codex's `/status` shows the provider's name, not its address, so check `openai_base_url` and the selected provider's `base_url` in `config.toml`.
+
+Stay Safe hasn't tested [LuLu](https://objective-see.org/products/lulu) on macOS or [OpenSnitch](https://opensnitch.org/) on Linux, two options for seeing which servers each program connects to.
+
 ## The parts of a report
 
 When you scan both agents, a summary above the two standalone reports links to each report. It gives the counts and highlights a risk for each agent with findings. Claude Code's session count stays separate.
