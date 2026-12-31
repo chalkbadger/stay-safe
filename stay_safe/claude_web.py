@@ -1,6 +1,7 @@
 import re
 
 from . import claude
+from .claude_report_connections import granting_hook
 from .claude_report_context import series
 from .claude_report_finding_text import READS, SCOPED_DENY, WHY, blocked_allowance, blocked_elsewhere
 from .project_launches import RESTORED_SCRIPT_ALLOWANCE, SCRIPT_ALLOWANCE
@@ -147,6 +148,7 @@ SHARE = "A hijacked agent could reach other people through your account."
 HURT = "A hijacked agent could hurt you."
 SHORT = "Outside text could get Claude to run code."
 NEAR = "One approval away: pushing or publishing."
+PUBLISH_NEAR = "Publishing is one approval away."
 RUN = ("Bash", *claude.CODE_PREFIXES)
 NPM_INSTALL = ("npm install", "npm i")
 NPM_WAIT = (" In npm 11.10.0 or newer, set a seven-day wait with `npm config set min-release-age 7`. "
@@ -457,6 +459,18 @@ def sharing_gaps(readers, scopes, source, layers, locked, resolution, unread, ma
     return list(dict.fromkeys(checks))
 
 
+def push_limit(permissions, entries, source):
+    for key in ("deny", "ask"):
+        if any(covers(block, "Bash(git push *)") for data in permissions
+               for block in strings(table(data.get("permissions")).get(key))):
+            if key == "deny":
+                return "A deny rule blocks git push as written."
+            if any(granting_hook(entry, "bash_match") for entry in entries if not source or entry["source"] == source):
+                return "As written, git push asks first, but a hook may approve it."
+            return "As written, git push asks first."
+    return ""
+
+
 def github_limits(risk, rule, permissions, servers, resolution):
     allowed = claude.mcp_rule(rule)
     limits = []
@@ -706,10 +720,14 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
                     risks.append(anchor)
         if not active and not path:
             continue
+        if path:
+            members, direct, api, text, fix, consumed, blanket, prompts, uncertain, open_steps, interpreter = path
+        push = "" if path and claude.PUSH_COMMAND in direct else push_limit(permissions, entries, source)
+        near = f"{push} {PUBLISH_NEAR}" if push else NEAR
         if not path and auto:
             for risk, rule in candidates:
                 if risk and risk.get("_auto_code") and steps(rule, blocks):
-                    risk["explanation"] += f" Outside auto mode, a script could still push. {NEAR}"
+                    risk["explanation"] += f" Outside auto mode, a script could still push. {near}"
                     break
         rules = list(dict.fromkeys(rule for _, rule in active))
         shell = any(rule not in FETCH for rule in rules)
@@ -727,7 +745,6 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
         else:
             title, explanation, action, setup, advice = NEAR, "", "", "", ""
         if path:
-            members, direct, api, text, fix, consumed, blanket, prompts, uncertain, open_steps, interpreter = path
             prompted.update(claude.mcp_rule(rule)[0] for _, rule in members if rule.startswith("mcp__"))
             checks = sharing_gaps(readers, scopes, source, layers, locked, resolution, unread, may_not_load)
             outgoing = reaches_account(path) or chrome_route
@@ -743,6 +760,8 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
                     gap = " ".join(filter(None, ("A bypass request leaves sharing uncertain.", gap)))
                 if outgoing:
                     title = SHARE
+                    if push:
+                        text += " " + push
                     if gap:
                         text += " " + gap
                 elif gap:
@@ -751,9 +770,10 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
                     title = HURT
                     if not rules:
                         text += " Packages can run code."
-                    text += " No push, merge or publish approval found in the settings read. " + NEAR
+                    missing = "merge or publish" if push else "push, merge or publish"
+                    text += f" No {missing} approval found in the settings read. {near}"
             else:
-                text += " " + NEAR
+                text += " " + near
             if shell or source in sandbox_sources:
                 fix += login_note
                 login_note = ""
@@ -770,6 +790,8 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
             else:
                 active = members[:1]
                 anchor = active[0][0]
+            if title == HURT:
+                anchor["_push_limit"] = push
             anchor["_sharing"] = True
             anchor["_sharing_gap"] = gap
             if (direct or prompts) and not skill:

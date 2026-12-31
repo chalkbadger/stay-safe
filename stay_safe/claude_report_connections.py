@@ -55,9 +55,9 @@ GRANT_FOUND = " stay-safe found such a hook."
 GRANT_LOCAL = " `.claude/settings.local.json`, which stay-safe didn't read, can add one."
 
 
-def granting_hook(entry):
+def granting_hook(entry, match="mcp_match"):
     return entry["kind"] == "hook" and not disabled_hook(entry) and any(
-        record["event"] == "PermissionRequest" and decides(record) and record.get("mcp_match", True)
+        record["event"] == "PermissionRequest" and decides(record) and record.get(match, True)
         for record in entry["facts"].get("handlers", ()))
 
 
