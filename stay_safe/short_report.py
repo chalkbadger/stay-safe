@@ -3,7 +3,6 @@ import os
 from pathlib import Path
 import re
 import sys
-import textwrap
 
 from . import claude, claude_startup
 from .claude_report_context import HARNESS, LOCAL_COPY_GAPS, LOCAL_PLACES, PRIVATE_INCLUDED, PRIVATE_SKIPPED, ROOT_LOCAL_GAPS, series
@@ -182,6 +181,16 @@ def target_file(report, source, files):
     return None
 
 
+def screen_rows(line):
+    while len(line) > 80:
+        split = line.rfind(" ", 4, 81)
+        if split == -1:
+            split = 80
+        yield line[:split]
+        line = "    " + line[split:].lstrip()
+    yield line
+
+
 def gateway_screen(routes, body, startup=""):
     if not routes:
         return body
@@ -203,14 +212,7 @@ def gateway_screen(routes, body, startup=""):
     end = ["", f"Don't recognize these? Remove them before you start {start}{here}.", ""]
     rows = []
     for location, names in locations.items():
-        line = f"  {location}: {', '.join(names)}"
-        while len(line) > 80:
-            split = line.rfind(" ", 4, 81)
-            if split == -1:
-                split = 80
-            rows.append(line[:split])
-            line = "    " + line[split:].lstrip()
-        rows.append(line)
+        rows.extend(screen_rows(f"  {location}: {', '.join(names)}"))
     limit = 24 - bool(startup)
     if len(lines + rows + end + body) > limit:
         body = list(filter(bool, body))
@@ -360,7 +362,7 @@ def sharing_lines(runs):
                     gaps[gap] = None
     lines = [SHARE] if SHARE in titles else []
     for gap in gaps:
-        lines.extend(textwrap.wrap(gap, 80))
+        lines.extend(screen_rows(gap))
     if not lines and HURT in titles:
         lines.append(f"{HURT} {NEAR}")
     return lines
