@@ -774,10 +774,8 @@ def peer_risks(entry, sources, entries, scopes, files):
     if peer_stops_delivery(peer_inbound(sources, entries)):
         return []
     bash_blocked = whole_bash_deny(sources, entries)
-    for source in sources:
-        classify = entries.get(f"{source}:autoMode.classifyAllShell")
-        if classify and scopes.get(source) != "project" and classify["observations"][0] == "true":
-            return []
+    classified = any((classify := entries.get(f"{source}:autoMode.classifyAllShell")) and scopes.get(source) != "project"
+                     and classify["observations"][0] == "true" for source in sources)
     positions = {}
     dropped = False
     tools = []
@@ -814,7 +812,12 @@ def peer_risks(entry, sources, entries, scopes, files):
     if dropped:
         title = f"Messages from other Claude sessions can start {shells} commands."
         scope = "without classifier checks under allow rules that remain active in auto mode"
-    return [{"rule": PEERS.id, "entry": entry, "incidents": list(PEERS.incidents),
+    if classified:
+        title = f"Messages from other Claude sessions can start {shells} commands that the classifier checks."
+        scope = "that the auto-mode classifier checks"
+        advice = ("To stop messages from your other sessions, set `crossSessionInbound` to `\"refuse\"`. This applies to "
+                  "Claude Code v2.1.224 or later (v2.1.234 on native Windows), which delivers messages between your sessions.")
+    return [{"rule": PEERS.id, "entry": entry, "incidents": list(PEERS.incidents), "_classified": classified,
              "_settings_dependencies": [*positions, *(item["source"] for item in peer_inbound(sources, entries))],
              "title": title,
              "explanation": ("A message from another of your Claude Code sessions can start a turn here that runs commands "
