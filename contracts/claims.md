@@ -318,7 +318,7 @@ Tests: [test_short.py](../tests/overview_lists_findings_first/test_short.py)
 - When a long script list continues in the full report, I still see the sandbox warning on the first screen. <!-- test_short.py::test_many_fallback_scripts_fit_and_keep_the_sandbox_warning -->
 - For a project launch, the short report lists the location and model address variable separately from actions without approval. <!-- test_short.py::test_project_launch_routes_name_the_location_and_setting_without_changing_actions -->
 - The short report separates a configured Claude project proxy with certificate changes or a Codex OpenAI address override from actions without approval. <!-- test_short.py::test_configured_model_routes_are_separate_from_unprompted_actions_and_withhold_values, test_short.py::test_short_warning_includes_selected_addresses_and_excludes_inactive_overrides -->
-- I see a known worm command first in the numbered list. <!-- test_short.py::test_worm_command_leads_claude_and_combined_actions_across_modes -->
+- I see a known worm command first in the numbered list. <!-- test_short.py::test_worm_command_leads_claude_and_combined_actions_across_modes, test_short.py::test_worm_stays_first_when_an_unrelated_setting_is_invalid -->
 - After the project warnings, I see the worm counted once among the actions. <!-- test_short.py::test_crowded_screen_counts_the_worm_once_after_project_warnings -->
 - With an unrelated startup command, I still see bypass mode first. <!-- test_short.py::test_other_startup_command_keeps_bypass_first -->
 - The short report puts running code, sharing it and deleting files first, with the matching prompts for my user settings. <!-- test_short.py::test_agreed_screen_expands_combined_approvals_and_keeps_one_backup -->
