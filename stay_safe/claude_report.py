@@ -724,7 +724,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                 gaps[index] += " " + PROJECT_AUTO_EDIT
             decisions = helper_decisions(sources, permission_readers, source_scopes, resolution,
                                          None if discovered else source)
-            view = {"_discovered": discovered, "_hooks": {e["id"]: e["facts"] for e in entries if e["kind"] == "hook"}}
+            view = {"_discovered": discovered, "_managed_hooks": managed_hooks,
+                    "_hooks": {e["id"]: e["facts"] for e in entries if e["kind"] == "hook"}}
             hooks = claude_decisions.deciding_hooks(view, None if discovered else source, discovered_files)
             decisions = (claude_decisions.settle(decisions[0], ["Agent"], hooks)[0], decisions[1])
             if not any(f"{other}: {DISABLE_AUTO_GAP}" in gaps or other in settings_that_may_not_load for other in sources):
