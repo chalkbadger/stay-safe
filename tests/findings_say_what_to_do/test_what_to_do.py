@@ -4,7 +4,7 @@ from stay_safe.report import inspect, render
 from tests.support import NOTE_LABEL, ROOT, section
 from tests.split_parts_support import (
     BACKING, COMMANDS_KEY, CONFIRMED, ORDINARY, SANDBOX_ADMIN, SAVED_STILL, TOP, EXPECTED, FILE, NOTE, NOT_SETTINGS, PLACEHOLDERS, RULES,
-    WHAT_TO_DO_SETTINGS as SETTINGS, USER_READ_ONLY, USER_WORKSPACE, WhatToDoCase, block, commands, environment,
+    WHAT_TO_DO_SETTINGS as SETTINGS, WHO_APPROVED, USER_READ_ONLY, USER_WORKSPACE, WhatToDoCase, block, commands, environment,
     full_access_tools, group_prompt, notify, options, passed, program_server, sandbox, saved)
 
 
@@ -26,7 +26,7 @@ class WhatToDoTests(WhatToDoCase):
             'To request approval by default, set `default_tools_approval_mode = "prompt"` under `[apps._default]`. '
             "Named apps that inherit this setting also change. Individual tools can still have their own approval settings.",
             "under `[apps._default]`",
-            f'Edit {FILE} to set `default_tools_approval_mode = "prompt"` under `[apps._default]`'))
+            f'Edit {FILE} to set `default_tools_approval_mode = "prompt"` under `[apps._default]`') + WHO_APPROVED)
         self.assertEqual(found[("destructive_tools", "config-1:apps._default")], block(
             "If you use unnamed apps only to read data, set `destructive_enabled = false` (tools marked as not destructive stay on; tools marked destructive, or "
             "not marked, turn off). Stricter: `enabled = false` (apps your config doesn't name turn off; apps you "
