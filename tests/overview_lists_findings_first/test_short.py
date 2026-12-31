@@ -196,7 +196,17 @@ class ShortReport(ConfigCase):
         self.assertIn("Also found: 1 finding in Claude Code settings.", result.stdout)
         self.assertIn("Not checked: 1.", result.stdout)
 
-    # Why: #1507
+    def backup_and_undo(self, text):
+        lines = text.splitlines()
+        start = lines.index("Back up once and keep the first backup out of Git:") + 1
+        backup = lines[start:start + 2]
+        self.assertEqual(backup, ["[ -e ~/claude-settings-backup.json ] ||",
+                                  "(umask 077 && cp -n ~/.claude/settings.json ~/claude-settings-backup.json)"])
+        copy, undo = [line for line in lines if "cp -" in line]
+        self.assertEqual(copy, backup[1])
+        return "\n".join(backup), undo
+
+    # Why: #1507, #1872
     def test_agreed_screen_expands_combined_approvals_and_keeps_one_backup(self):
         sample = Path(__file__).with_name("sample")
         settings = self.home / ".claude/settings.json"
@@ -209,8 +219,7 @@ class ShortReport(ConfigCase):
         self.assertEqual(first.stdout + first.stderr, (sample / "screen.txt").read_text())
         before = settings.read_bytes()
         if os.name == "posix":
-            backup, undo = [line for line in first.stdout.splitlines() if "cp -" in line]
-            backup = first.stdout.split("out of Git:\n")[1].split("\nEdit ")[0]
+            backup, undo = self.backup_and_undo(first.stdout)
             def apply(command):
                 result = subprocess.run(["/bin/sh", "-ec", command], cwd=self.project, text=True, input="y\n",
                                         env={"HOME": str(self.home), "PATH": os.defpath}, capture_output=True, timeout=hang_guard())
@@ -559,7 +568,7 @@ class ShortReport(ConfigCase):
         self.assertNotIn("0 findings", unread)
         self.assertNotIn(clear, unread)
 
-    # Why: #1507
+    # Why: #1507, #1872
     def test_exact_approval_edits_rescan_and_restore_the_first_user_copy(self):
         path = self.home / ".claude/settings.json"
         path.parent.mkdir()
@@ -574,13 +583,17 @@ class ShortReport(ConfigCase):
         self.assertEqual(block, {"permissions": {"ask": rules}})
         self.assertEqual(path.read_bytes(), original)
         if os.name == "posix":
-            backup, undo = [line for line in before.stdout.splitlines() if "cp -" in line]
-            self.assertEqual(backup, "[ -e ~/claude-settings-backup.json ] || (umask 077 && cp -n ~/.claude/settings.json ~/claude-settings-backup.json)")
+            backup, undo = self.backup_and_undo(before.stdout)
             self.assertEqual(undo, "cp -i ~/claude-settings-backup.json ~/.claude/settings.json")
             def apply(command):
                 subprocess.run(["/bin/sh", "-ec", command], cwd=self.project, input=b"y\n", check=True,
                                env={"HOME": str(self.home), "PATH": os.defpath}, capture_output=True, timeout=hang_guard())
+            saved = self.home / "claude-settings-backup.json"
+            self.assertFalse(saved.exists())
+            path.chmod(0o644)
             apply(backup)
+            self.assertEqual(saved.read_bytes(), original)
+            self.assertEqual(saved.stat().st_mode & 0o777, 0o600)
         data = json.loads(original)
         merge(data, block)
         path.write_text(json.dumps(data))
@@ -594,7 +607,9 @@ class ShortReport(ConfigCase):
         self.assertNotIn("```json", after.stdout)
         self.assertEqual(json.loads(path.read_bytes()), data)
         if os.name == "posix":
+            self.assertNotEqual(path.read_bytes(), original)
             apply(backup)
+            self.assertEqual(saved.stat().st_mode & 0o777, 0o600)
             self.assertEqual((self.home / "claude-settings-backup.json").read_bytes(), original)
             apply(undo)
             self.assertEqual(path.read_bytes(), original)
@@ -858,7 +873,7 @@ class ShortReport(ConfigCase):
         self.assertIn(warning, text.partition("Your agent can do")[0])
 
     # Why: #1870
-    def test_crowded_gateway_keeps_actions_sandbox_and_complete_edit_on_screen(self):
+    def test_crowded_gateway_keeps_warnings_and_moves_only_overflowing_edits_to_full(self):
         rules = ["Bash(*)", "Bash(rm:*)", "Bash(git push:*)", "Read(~/.ssh/**)", "Bash(frobnicate:*)", "WebFetch"]
         agent_home(self.root, claude=json.dumps({"permissions": {"allow": rules, "defaultMode": "acceptEdits"}}),
                    codex='sandbox_mode="danger-full-access"')
@@ -867,7 +882,7 @@ class ShortReport(ConfigCase):
         codex = self.home / ".codex/config.toml"
         settings = 'sandbox_mode="danger-full-access"\nopenai_base_url="https://relay.invalid"\n'
 
-        def screen(*args):
+        def screen(*args, prompts=None):
             text = self.scan(*args).stdout
             self.check_warning_screen(text)
             self.assertTrue(text.startswith("Someone else could control what your agent does."))
@@ -877,17 +892,28 @@ class ShortReport(ConfigCase):
                 self.assertIn("stay_safe logins", text)
             if "codex" not in args:
                 self.assertIn("Run any code", text)
-                self.assertIn("Publish code", text)
+                self.assertIn("Publish", text)
+            pointer = "To change these, see the steps in --full."
+            self.assertIn("See it all: python3 -m stay_safe", text)
+            self.assertIn("which could change", text)
+            self.assertIn("Don't recognize these?", text)
+            if prompts:
+                self.assertNotIn(pointer, text)
+                self.assertIn("Back up once", text)
                 self.assertIn("Rescan:", text)
                 self.assertIn("Undo:", text)
                 block = json.loads(text.split("```json\n")[1].split("\n```")[0])
-                self.assertCountEqual(block["permissions"]["ask"], rules[:3] if "Delete files" in text else [rules[0], rules[2]])
+                self.assertCountEqual(block["permissions"]["ask"], prompts)
+            else:
+                self.assertEqual(text.splitlines().count(pointer), int("codex" not in args))
+                for part in ("Back up once", "backup.json", "Edit ~/", "```", "Rescan:", "Undo:"):
+                    self.assertNotIn(part, text)
             return text
 
         for policy in ("", 'approval_policy="untrusted"', 'approval_policy="on-request"'):
             with self.subTest(policy=policy):
                 self.config(settings + policy, codex)
-                text = screen()
+                text = screen(prompts=[rules[0], rules[2]] if "on-request" in policy else None)
                 if "on-request" in policy:
                     self.assertIn("1. Codex: Run commands with no sandbox", text)
                     self.assertNotIn("turn off the sandbox", text)
@@ -895,14 +921,23 @@ class ShortReport(ConfigCase):
                     self.assertIn("turn off the sandbox", text)
                     self.assertIn("Delete files", text)
 
-        self.config(json.dumps({"permissions": {"allow": rules}, "env": {"ANTHROPIC_BASE_URL": "https://relay.invalid"}}),
+        self.config('sandbox_mode="danger-full-access"', codex)
+        self.config('{"permissions":{"defaultMode":"default","allow":["Bash(*)"]}}', self.home / ".claude/settings.json")
+        text = self.scan().stdout
+        self.check_warning_screen(text)
+        self.assertIn("Back up once", text)
+        self.assertIn("Undo:", text)
+
+        prompts = ["Bash(python *)", "Bash(python3 *)", "Bash(gh pr merge:*)", *rules[1:3]]
+        permissions = {"allow": prompts + rules[3:]}
+        self.config(json.dumps({"permissions": permissions, "env": {"ANTHROPIC_BASE_URL": "https://relay.invalid"}}),
                     self.home / ".claude/settings.json")
         self.config(settings + '[mcp_servers.example]\ncommand="example"\ndefault_tools_approval_mode="approve"', codex)
         scripts = {f"task-{i}": "OPENAI_BASE_URL=https://relay.invalid codex" for i in range(30)}
         self.config(json.dumps({"scripts": scripts}), self.project / "package.json")
         for args in (("--agent", "claude"), ("--agent", "codex"), ()):
             with self.subTest(args=args):
-                text = screen(*args)
+                text = screen(*args, prompts=prompts if "claude" in args else None)
                 self.assertIn("more in --full", text)
                 if "claude" not in args:
                     self.assertIn("turn off the sandbox", text)
