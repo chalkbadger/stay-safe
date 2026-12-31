@@ -49,7 +49,8 @@ class ShortReport(ConfigCase):
             ([curl], {}, "curl"), ([api], {}, "GitHub CLI"),
             (both, {}, pair), (both[::-1], {}, pair),
             (["Bash(gh api:*)", "Bash(curl:*)", "Bash(curl https://private.invalid/*)"],
-             {"ask": ["Bash(curl https://private.invalid/*)"]}, pair),
+             {}, pair),
+            (both, {"ask": ["Bash(curl https://private.invalid/*)"]}, pair),
             (both, {"ask": [curl]}, "GitHub CLI"), (both, {"deny": [curl]}, "GitHub CLI"),
             (both, {"ask": [api]}, "curl"), (both, {"deny": [api]}, "curl"),
             (both, {"ask": both}, ""), (both, {"deny": both}, ""),
@@ -59,10 +60,11 @@ class ShortReport(ConfigCase):
                         "env": {"ANTHROPIC_BASE_URL": "https://gateway.invalid"}}
                 self.config(json.dumps(data), path)
                 result = self.scan("--agent", "claude", "--config", str(path))
-                self.assertEqual(result.returncode, 2 if "deny" in limits else 0, result.stdout)
+                gap = "deny" in limits or "private.invalid" in str(limits)
+                self.assertEqual(result.returncode, 2 if gap else 0, result.stdout)
                 self.assertTrue(result.stdout.startswith("Someone else could control"))
                 self.assertNotIn(".invalid", result.stdout)
-                self.assertEqual("Not checked:" in result.stdout, "deny" in limits)
+                self.assertEqual("Not checked:" in result.stdout, gap)
                 rows = re.findall(r"^\d+\. Send your files out +(.+)$", result.stdout, re.M)
                 self.assertEqual(rows, ["you approved " + reason] if reason else [])
 
@@ -78,7 +80,7 @@ class ShortReport(ConfigCase):
         self.assertNotIn("GitHub CLI", unread.stdout)
         self.config('{"permissions":{"defaultMode":"default","allow":["Bash(gh api *)"],"ask":["Bash(curl *)"]}}', second)
         result = self.scan(*args)
-        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(result.returncode, 2, result.stdout)
         self.assertIn("file 1: curl, file 2: GitHub CLI", result.stdout)
         self.assertEqual(result.stdout.count("Send your files out"), 1)
 
@@ -103,6 +105,29 @@ class ShortReport(ConfigCase):
                 self.assertIn("--full", text)
                 self.assertLessEqual(len(text.splitlines()), 24)
                 self.assertLessEqual(max(map(len, text.splitlines())), 80)
+
+    # Why: #1906
+    def test_file_sending_rescan_keeps_only_the_sandbox_exception(self):
+        path = self.home / ".claude/settings.json"
+        path.parent.mkdir()
+        data = {"permissions": {"defaultMode": "default", "allow": ["Bash(curl *)", "Bash(gh api *)"]}}
+        self.config(json.dumps(data), path)
+        before = self.scan("--agent", "claude", "--full")
+        self.assertEqual(before.returncode, 0, before.stderr)
+        self.assertIn("Narrow `gh` if GitHub stays allowed", before.stdout)
+        data["sandbox"] = {"enabled": True, "failIfUnavailable": True, "allowUnsandboxedCommands": False,
+                           "excludedCommands": [], "network": {"strictAllowlist": True, "allowedDomains": ["api.github.com"]}}
+        self.config(json.dumps(data), path)
+        after = self.scan("--agent", "claude")
+        self.assertEqual(after.returncode, 2, after.stdout)
+        self.assertIn("Send your files out  you approved GitHub CLI", after.stdout)
+        self.assertNotIn("curl", after.stdout)
+        self.assertIn("Not checked:", after.stdout)
+        data["sandbox"]["network"]["allowedDomains"] = ["example.invalid"]
+        self.config(json.dumps(data), path)
+        closed = self.scan("--agent", "claude")
+        self.assertEqual(closed.returncode, 2, closed.stdout)
+        self.assertNotIn("Send your files out", closed.stdout)
 
     # Why: #466
     def test_skill_warning_or_unchecked_grant_prevents_an_all_clear(self):
