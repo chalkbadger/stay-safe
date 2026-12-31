@@ -1889,7 +1889,7 @@ def set_finding_text(risk, contexts):
         return
     title, opening, evidence, step = words
     rule = risk["rule"]
-    if rule != CODEX_AI_APPROVAL_REVIEWER.id:
+    if rule in ("automatic_tools", "destructive_tools") and risk["entry"].partition(":")[2].startswith("apps."):
         step = with_decision(step, risk)
     risk["_presentation"] = title, opening, evidence, step
     if rule in (HIDDEN_INSTRUCTION.id, UNREVIEWED_PROGRAM.id, PROJECT_LAUNCH.id, WORKSPACE_WRITES.id, MODEL_GATEWAY.id,

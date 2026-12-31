@@ -1,9 +1,5 @@
 from . import approval_decision as answers, claude
-from .claude_report_context import LOCAL_GAPS
 from .claude_web import approval_effects, approvals, covers, permission_layers, strings, table
-
-LOCAL_FILE = ".claude/settings.local.json"
-
 
 def action_titles(rule, evidence):
     from .short_report import claude_actions
@@ -48,12 +44,16 @@ def limit_allowances(risks, readers, scopes, resolution, discovered):
     for key, source in snapshots.items():
         _, permissions, _ = permission_layers(readers, scopes, resolution, source)
         limited = set()
+        hidden = set()
         for name, reader in readers.items():
             if source and name != source:
                 continue
             for number, rule in approvals(reader.web_settings):
                 risk = by_entry.get(f"{name}:permissions.allow.{number}")
-                if not risk or not (limit := limiting(rule, permissions)):
+                if not (limit := limiting(rule, permissions)):
+                    continue
+                if not risk:
+                    hidden.update(title for _, title in action_titles(rule, rule_evidence(rule)))
                     continue
                 risk["_limit"] = limit
                 risk["_limited_actions"] = action_titles(rule, risk["configured_evidence"])
@@ -72,12 +72,16 @@ def limit_allowances(risks, readers, scopes, resolution, discovered):
                     for rank, title in action_titles(rule, rule_evidence(rule)):
                         if title not in limited:
                             limited.add(title)
-                            rule_actions.append((name, kind, number, rank, title))
+                            rule_actions.append((name, kind, number, rank, title, title in hidden))
     return rule_actions
 
 
 def hook_name(record):
     return f"{record['event']}: matcher group {record['group']}, hook {record['position']}"
+
+
+def short_name(record):
+    return f"{record['event']} group {record['group']}, hook {record['position']}"
 
 
 def place(source, files):
@@ -97,7 +101,7 @@ def deciding_hooks(report, source, files):
             if (record["event"] in claude.DECISION_EVENTS and not record["background"]
                     and record["if_state"] != "never_runs" and not record.get("http_blocked")
                     and claude.supported(record)):
-                found.append((record, f"{hook_name(record)} in {place(origin, files)}", hook_name(record)))
+                found.append((record, f"{hook_name(record)} in {place(origin, files)}", short_name(record)))
     return found
 
 
@@ -114,17 +118,35 @@ def risk_tools(risk):
     if risk.get("_mcp_grant") or "_github_action" in risk or risk.get("rule") == "approved_mcp_tools":
         return "mcp"
     tools = [note.removeprefix("tool: ") for note in notes if note.startswith("tool: ")]
+    if any(risk.get(key) for key in ("_approved_commands", "_delete_grant", "_install_grant", "_web_command")):
+        tools.append("Bash")
     return tools or "any"
 
 
-def settle(base, tools, hooks, unread):
+BASH_TITLES = {"Run any code", "Publish code", "Merge code", "Publish and merge code", "Install packages",
+               "Send your files out", "Delete files", "Share code", "Install plugins", "Run any command"}
+TITLE_TOOLS = {"Edit files": ["Edit", "Write"], "Read your SSH keys": ["Read"], "Read credential files": ["Read"],
+               "Fetch web pages": ["WebFetch"], "Use every tool on a server": "mcp", "Open pull requests": "mcp",
+               "Use a server tool": "mcp"}
+
+
+def action_decision(risk, title, report):
+    if "decision" not in risk:
+        return None, None
+    if risk.get("_base_decision") == answers.UNKNOWN or risk["decision"] == answers.BLOCKED:
+        return risk["decision"], risk.get("_who_check")
+    tools = ["Bash"] if title in BASH_TITLES and title != "Run any command" else TITLE_TOOLS.get(title, risk_tools(risk))
+    if title == "Run any command":
+        tools = "any"
+    return settle(risk["_base_decision"], tools, report["_deciding"].get(risk["entry"].partition(":")[0], []))
+
+
+def settle(base, tools, hooks):
     if base in (None, answers.BLOCKED):
         return base, None
     for record, full, short in hooks:
         if receives(record, tools):
             return answers.UNKNOWN, (full, short)
-    if unread:
-        return answers.UNKNOWN, (f"`{LOCAL_FILE}`", LOCAL_FILE)
     return base, None
 
 
@@ -160,36 +182,38 @@ def base_answer(risk, report):
 
 
 def label(report, files=None):
-    unread = report["_discovered"] and bool(LOCAL_GAPS.intersection(report["inspection_gaps"]))
     hooks = {}
     for risk in report["risks"]:
         source = risk["entry"].partition(":")[0]
         if source not in hooks:
             hooks[source] = deciding_hooks(report, source, files)
         base = base_answer(risk, report)
-        decision, check = settle(base, risk_tools(risk), hooks[source], unread)
+        risk["_base_decision"] = base
+        decision, check = settle(base, risk_tools(risk), hooks[source])
         if decision == answers.UNKNOWN and check is None and base == answers.UNKNOWN and risk["rule"] == "configured_program":
             record = next(record for record in report["_hooks"][risk["entry"]]["handlers"] if claude.decision_hook(record))
-            check = (f"{hook_name(record)} in {place(source, files)}", hook_name(record))
+            check = (f"{hook_name(record)} in {place(source, files)}", short_name(record))
         if decision:
             risk["decision"] = decision
         if check:
             risk["_who_check"] = check
+    report["_deciding"] = hooks
     notes = []
-    for source, kind, number, rank, title in report.pop("_rule_actions", ()):
+    for source, kind, number, rank, title, shown in report.pop("_rule_actions", ()):
         if source not in hooks:
             hooks[source] = deciding_hooks(report, source, files)
         base = answers.BLOCKED if kind == "deny" else answers.YOU
-        decision, check = settle(base, ["Bash"], hooks[source], unread)
+        decision, check = settle(base, ["Bash"], hooks[source])
         text = f"{title} under rule {number} in `permissions.{kind}`: {decision}"
         if check:
             text += f" Check {check[0]}."
+        if shown:
+            report.setdefault("_limited_rules", []).append((source, decision, title, check))
         notes.append({"id": f"{source}:permissions.{kind}.{number}:decision", "source": source,
                       "name": "decision", "kind": "setup note", "observations": [text], "decision": decision})
-        report.setdefault("_rule_decisions", []).append((rank, title, decision, check))
     report["catalog"].extend(notes)
     if report.get("_edit_tools"):
-        report["_edit_decision"] = settle(answers.ALREADY_APPROVED, ["Edit", "Write"], deciding_hooks(report, None, files), unread)
+        report["_edit_decision"] = settle(answers.ALREADY_APPROVED, ["Edit", "Write"], deciding_hooks(report, None, files))
 
 
 def decision_text(risk):
@@ -200,13 +224,13 @@ def decision_text(risk):
 def with_decision(text, risk):
     if "decision" not in risk or risk["decision"] in (text or ""):
         return text
-    return f"*Who decides:* {decision_text(risk)}\n\n{text}" if text else f"*Who decides:* {decision_text(risk)}"
+    return f"{text}\n\n*Who decides:* {decision_text(risk)}" if text else f"*Who decides:* {decision_text(risk)}"
 
 
 def screen_reason(decision, reason):
     if not decision:
         return reason
-    return f"{decision} {reason[:1].upper()}{reason[1:]}".rstrip()
+    return f"{reason}. {decision}" if reason else decision
 
 
 def merge(decisions):

@@ -102,19 +102,23 @@ class WhoDecides(ConfigCase):
 
     # Why: #1905
     def test_a_covering_deny_blocks_and_an_ask_leaves_the_prompt_to_me_outside_the_count(self):
-        for config, answer in (
-            (settings(["Bash(rm -rf *)"], deny=["Bash(rm *)"]), BLOCKED),
-            (settings(["Bash(rm -rf *)"], ask=["Bash(rm *)"]), YOU),
-            (settings(["Bash(rm -rf *)"], ask=["Bash(rm *)"], deny=["Bash(rm *)"]), BLOCKED),
-            (settings(ask=["Bash(rm *)"]), YOU),
-            (settings(deny=["Bash(rm *)"]), BLOCKED),
-            (settings(ask=["Bash(rm *)"], mode="auto"), YOU),
+        for config, answer, approved in (
+            (settings(["Bash(rm -rf *)"], deny=["Bash(rm *)"]), BLOCKED, True),
+            (settings(["Bash(rm -rf *)"], ask=["Bash(rm *)"]), YOU, True),
+            (settings(["Bash(rm -rf *)"], ask=["Bash(rm *)"], deny=["Bash(rm *)"]), BLOCKED, True),
+            (settings(ask=["Bash(rm *)"]), YOU, False),
+            (settings(deny=["Bash(rm *)"]), BLOCKED, False),
+            (settings(ask=["Bash(rm *)"], mode="auto"), YOU, False),
         ):
             with self.subTest(config=config):
                 report = self.claude(config)
                 screen = self.screen(report)
                 self.assertNotIn("Delete files", rows(screen), screen)
-                self.assertRegex(screen, rf"(?m)^Delete files  {re.escape(answer)}$", CLAUDE_SOURCES)
+                if approved:
+                    self.assertRegex(screen, rf"(?m)^Delete files  {re.escape(answer)}$", CLAUDE_SOURCES)
+                else:
+                    self.assertNotIn(answer, screen)
+                    self.assertIn(answer, [entry.get("decision") for entry in json.loads(render(report, "json"))["catalog"]])
                 self.assertNotIn(APPROVED, screen)
                 if answer == YOU:
                     self.assertNotIn(BLOCKED, screen)
@@ -143,7 +147,7 @@ class WhoDecides(ConfigCase):
                 self.assertNotIn(PROGRAM, screen)
                 event = next(iter(hooks))
                 if answer == UNKNOWN:
-                    self.assertIn(f"Check {event}: matcher group 1, hook 1.", screen)
+                    self.assertIn(f"Check {event} group 1, hook 1.", screen)
                 for name, text in exported(report):
                     self.assertNotIn(PROGRAM, text, name)
                     if answer == UNKNOWN:
@@ -176,7 +180,8 @@ class WhoDecides(ConfigCase):
                 found = rows(screen)
                 for title, answer in expected.items():
                     line = found.get(title) or next(
-                        (line[len(title) + 2:] for line in screen.splitlines() if line.startswith(title + "  ")), "")
+                        (line for line in screen.splitlines()
+                         if title in line.partition("  ")[0].split(", ") and not re.match(r"\d+\. ", line)), "")
                     self.assertIn(answer, line, CLAUDE_SOURCES + "\n" + screen)
                 if not set(expected.values()) & {APPROVED, UNKNOWN} or not set(allow) - set(ask):
                     self.assertNotIn("without asking you", screen)
@@ -210,8 +215,9 @@ class WhoDecides(ConfigCase):
         self.assertEqual(decisions.get("settings-1:permissions.allow.1"), APPROVED, CLAUDE_SOURCES)
         self.assertEqual(decisions.get("settings-3:permissions.allow.1"), UNKNOWN)
         screen = self.screen(report)
-        self.assertRegex(screen, rf"(?m)^Delete files  {re.escape(BLOCKED)}$")
-        self.assertIn("Check PreToolUse: matcher group 1, hook 1.", screen)
+        self.assertNotIn(BLOCKED, screen)
+        self.assertIn(BLOCKED, [entry.get("decision") for entry in report["catalog"] if entry["source"] == "settings-2"])
+        self.assertIn("Check PreToolUse group 1, hook 1.", screen)
 
     def app(self, extra="", tool="", reviewer=None, mode="prompt"):
         top = "" if reviewer is None else f'approvals_reviewer = "{reviewer}"\n'
@@ -237,7 +243,7 @@ class WhoDecides(ConfigCase):
                 report = self.app(extra, tool, reviewer)
                 self.assertEqual(self.app_decision(report), answer, CODEX_SOURCES)
                 screen = self.screen(report)
-                self.assertIn(answer, screen, screen)
+                self.assertIn(f"Use the lookup tool of your calendar app  {answer}", screen.splitlines(), screen)
                 self.assertNotIn("lookup", " ".join(rows(screen)))
         for reviewer, scope, answer in (("auto_review", "app", YOU), ("user", "app", AI),
                                         ("auto_review", "default", YOU), ("user", "default", AI)):
@@ -274,9 +280,12 @@ class WhoDecides(ConfigCase):
                 report = self.app(reviewer="user", mode=mode)
                 self.assertEqual(self.app_decision(report), answer, CODEX_SOURCES)
                 screen = self.screen(report)
-                self.assertIn(answer, screen)
-                if answer != APPROVED:
-                    self.assertNotIn(APPROVED, screen)
+                lookup = [line for line in screen.splitlines() if "lookup" in line]
+                if answer == APPROVED:
+                    self.assertRegex(screen, r"(?m)^\d+\. Codex can use the lookup tool of your calendar app without "
+                                             r"asking\.\s+Already approved\.", screen)
+                else:
+                    self.assertEqual(lookup, [f"Use the lookup tool of your calendar app  {answer}"], screen)
         with self.subTest("tool setting over app default"):
             text = APP.replace("[apps.calendar]", '[apps.calendar]\ndefault_tools_approval_mode = "approve"', 1)
             report = inspect([self.config('approvals_reviewer = "user"\n' + text + 'approval_mode = "prompt"\n')])

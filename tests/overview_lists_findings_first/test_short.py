@@ -963,7 +963,9 @@ class ShortReport(ConfigCase):
                     lines, targets = short_lines([(report, {})])
                     warning = "A hijacked agent could reach other people through your account."
                     self.assertEqual(any(item.get("title") == warning for item in report["risks"]), key == "allow")
-                    self.assertEqual("Run any code" in "\n".join(lines), key == "allow")
+                    self.assertEqual(bool(re.search(r"(?m)^\d+\. Run any code", "\n".join(lines))), key == "allow")
+                    if key != "allow":
+                        self.assertIn("Run any code  " + ("Blocked." if key == "deny" else "You decide."), lines)
                     self.assertEqual(bool(targets), key == "allow")
         quiet = {"permissions": {"defaultMode": "default", "allow": ["Bash(git status)", "Bash(ls *)"]}}
         self.assertIn("We didn't find anything risky", self.scan("--agent", "claude", "--config", str(self.config(json.dumps(quiet)))).stdout)
@@ -1274,8 +1276,8 @@ class ShortReport(ConfigCase):
         self.assertEqual(after.returncode, 0)
         self.assertNotIn("Not checked:", after.stdout)
         self.assertNotIn("saved_approval", self.scan("--full").stdout)
-        self.assertNotIn("Run any code", after.stdout)
-        self.assertNotIn("Delete files", after.stdout)
+        self.assertNotRegex(after.stdout, r"(?m)^\d+\. (Run any code|Delete files)")
+        self.assertRegex(after.stdout, r"(?m)^(Run any code, Delete files|Delete files, Run any code)  You decide\.$")
         self.assertNotIn("approval runs without asking", after.stdout)
         self.assertNotIn("```json", after.stdout)
         self.assertEqual(json.loads(path.read_bytes()), data)

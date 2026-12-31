@@ -5,7 +5,7 @@ import re
 import sys
 
 from . import approval_decision, claude, claude_startup
-from .claude_decisions import merge, screen_reason
+from .claude_decisions import action_decision, merge, screen_reason
 from .claude_report_context import HARNESS, LOCAL_COPY_GAPS, LOCAL_PLACES, PRIVATE_INCLUDED, PRIVATE_SKIPPED, ROOT_LOCAL_GAPS, series
 from .claude_report_finding_text import blocked_allowance
 from .claude_report_opening import BACKUP, USER_SETTINGS
@@ -282,6 +282,7 @@ def action_list(runs):
     routes = []
     sandboxes = {}
     qualified = {}
+    limited = {}
     checks = {}
     flags = total = gaps = local = scripts = 0
     unrated = {"exact": 0, "broader": 0}
@@ -310,8 +311,8 @@ def action_list(runs):
             label = f"{agent}: {title}" if len(runs) > 1 else title
             actions[rank, label] = {"reason": "a skill approves it while in use", "ids": set(), "targets": {},
                                     "decisions": [approval_decision.ALREADY_APPROVED]}
-        for _, title, decision, check in report.get("_rule_decisions", ()):
-            qualified[prefix + title, decision] = None
+        for _, decision, title, check in report.get("_limited_rules", ()):
+            limited.setdefault((prefix, decision), {})[title] = None
             if check:
                 checks[check[1]] = None
         modes = {risk["entry"].partition(":")[0]: risk["configured_evidence"][0].lstrip(":")
@@ -357,9 +358,9 @@ def action_list(runs):
             elif claude:
                 if source in report["_settings_that_may_not_load"] and risk["rule"] != "configured_program":
                     continue
-                if risk.get("_limited_actions"):
+                if risk.get("_limited_actions") and "_github_action" not in risk:
                     for _, title in risk["_limited_actions"]:
-                        qualified.setdefault((prefix + title, risk["decision"]), None)
+                        limited.setdefault((prefix, risk["decision"]), {})[title] = None
                     if check := risk.get("_who_check"):
                         checks[check[1]] = None
                 if risk.get("_project_script"):
@@ -388,10 +389,13 @@ def action_list(runs):
                 key = (rank, label)
                 item = actions.setdefault(key, {"reason": reason, "ids": set(), "targets": {}})
                 item["ids"].add(total)
-                if claude or risk["rule"] == "automatic_tools" or risk["entry"] in issues:
+                if claude:
+                    decision, check = action_decision(risk, title, report)
+                    item.setdefault("decisions", []).append(decision)
+                    if check:
+                        checks[check[1]] = None
+                elif risk["rule"] == "automatic_tools" or risk["entry"] in issues:
                     item.setdefault("decisions", []).append(risk.get("decision"))
-                if (check := risk.get("_who_check")) and claude:
-                    checks[check[1]] = None
                 if not claude and risk["rule"] == "commands_without_prompts" and modes.get(source) == "danger-full-access":
                     item.setdefault("sandboxes", []).append((run, source))
                 if claude and asks:
@@ -399,6 +403,8 @@ def action_list(runs):
                     item.setdefault("fix", []).extend(rule for rule in asks if rule in eligible)
                 if asks and (target := target_file(report, source, files)):
                     item["targets"].setdefault(target, []).extend(asks)
+    for (prefix, decision), titles in limited.items():
+        qualified[prefix + ", ".join(titles), decision] = None
     ranked = sorted(actions.items(), key=lambda pair: pair[0][0])
     for _, item in ranked[:3]:
         for snapshot in item.get("sandboxes", ()):
@@ -478,22 +484,38 @@ def short_content(runs, startup=""):
         amount = count(len(actions), "risky thing", "risky things")
         lines.extend([f"Your agent can do {amount} without asking you:", ""])
         width = max(len(key[1]) for key, _ in actions[:3])
+        decisions = [merge(item.get("decisions", ())) for _, item in actions[:3]]
+        shared = decisions[0] if len(set(decisions)) == 1 and len(actions) > 1 else None
         for number, ((_, title), item) in enumerate(actions, 1):
             covered.update(item["ids"])
             if number > 3:
                 continue
-            decision = merge(item.get("decisions", ()))
+            decision = decisions[number - 1]
+            if decision == approval_decision.ALREADY_APPROVED or decision == shared:
+                decision = None
             reason = screen_reason(decision, item["reason"])
             indent = max(len(title) + 2, min(width + 2, 77 - len(reason)))
             if reason.startswith("don't start "):
                 indent = min(len(title) + 2, 77 - len(reason))
             line = f"{number}. {title.ljust(indent)}{reason}".rstrip()
-            if len(line) > 80 and not decision:
+            cause = f"{number}. {title.ljust(max(len(title) + 2, min(width + 2, 77 - len(item['reason']))))}{item['reason']}"
+            if len(line) <= 80:
+                lines.append(line)
+            elif not decision:
                 lines.append(f"{number}. {title}  see --full for the approvals")
                 continue
-            lines.extend([line] if len(line) <= 80 else [f"{number}. {title}", *screen_rows("    " + reason)])
+            elif len(cause) <= 80:
+                lines.extend([cause.rstrip(), "    " + decision])
+            else:
+                lines.append(f"{number}. {title}  {decision}")
             for target, asks in item["targets"].items():
                 targets.setdefault(target, []).extend(asks)
+        if shared and shared != approval_decision.ALREADY_APPROVED:
+            line = f"1-{min(len(actions), 3)}: {shared}"
+            if shared == approval_decision.UNKNOWN and checks and len(f"{line} Check {checks[0]}.") <= 80:
+                line += f" Check {checks.pop(0)}."
+                checks.clear()
+            lines.append(line)
         if sharing:
             lines.extend(sharing)
         elif not summarized:
@@ -658,6 +680,11 @@ def short_report(runs, args):
             lines.pop(-2)
         lines.append(f"Next: find and cancel old logins: {command_without_options()} logins")
     screen = gateway_screen(routes, lines)
+    edit_start = "Back up once and keep the first backup out of Git:"
+    if len(screen) == 25 and edit_start in lines and lines[lines.index(edit_start) - 1] == "" and any(
+            approval_decision.UNKNOWN in line or approval_decision.AI in line for line in lines):
+        del lines[lines.index(edit_start) - 1]
+        screen = gateway_screen(routes, lines)
     if len(screen) > 24 and any(report.get("sandbox_decisions") for report, _ in runs):
         screen = list(filter(bool, screen))
         if len(screen) > 24 and SESSION in screen:
