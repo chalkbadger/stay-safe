@@ -424,7 +424,8 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
             all_sockets = entry["observations"] == ["dangerously_allow_all_unix_sockets"]
             risk["explanation"], risk["advice"] = PROFILE_SOCKET_COPY[all_sockets]
         if risk["rule"] == PROFILE_CREDENTIAL_READS.id:
-            directories = " and ".join(entry["facts"]["credential_directories"])
+            risk["_credential_directories"] = entry["facts"]["credential_directories"]
+            directories = " and ".join(risk["_credential_directories"])
             risk["explanation"] = risk["explanation"].format(directories=directories)
             selected = entry["observations"][0]
             if selected in codex_permissions.BUILTINS:
