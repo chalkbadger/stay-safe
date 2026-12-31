@@ -12,3 +12,4 @@
 - The short report counts a Codex app tool as preapproved only when its approval policy supports that. The full report still flags enabled tools that can change or delete data.
 
 - Claude Code’s short report names the remaining ways to send files through curl, wget or the GitHub CLI when you restrict one approval.
+- With `--records`, Codex reports now flag when live search results could influence sending the selected file by command.

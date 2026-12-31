@@ -3,7 +3,7 @@ import re
 import subprocess
 import sys
 
-from tests.support import ConfigCase, REPORT, ReportRuns, copy_checkout, fixture_pythonpath, hang_guard
+from tests.support import ConfigCase, REPORT, ReportRuns, copy_checkout, fixture_pythonpath, hang_guard, run_home
 
 from .test_selected_file import (APPROVED, EXACT_DENY, FILE, GLOB_DENY, NEVER, PRIVATE, PROFILE, READ_GAP, RULE,
                                  SEND_GAP, TRAP, WORKSPACE, YOU, plain)
@@ -22,13 +22,13 @@ class OutsideInputTests(ConfigCase, ReportRuns):
         target.parent.mkdir(parents=True)
         target.write_text("Fictional Customer", encoding="utf-8")
 
-    def scan(self, *texts):
+    def scan(self, *texts, selected=FILE):
         args = []
         for index, text in enumerate(texts):
             path = self.root / f"case-{index}.toml"
             path.write_text(text, encoding="utf-8")
             args.extend(("--config", str(path)))
-        run = self.run_cli(*args, "--workspace", str(self.workspace), "--records", FILE, "--format", "json")
+        run = self.run_cli(*args, "--workspace", str(self.workspace), "--records", selected, "--format", "json")
         report = json.loads(run.stdout)
         risks = [risk for risk in report["risks"] if risk["rule"] == RULE]
         return run.returncode, report["inspection_gaps"], report["selected_file"], risks
@@ -45,9 +45,12 @@ class OutsideInputTests(ConfigCase, ReportRuns):
                 self.assertIn("Command send: " + decision, risk["explanation"])
                 self.assertEqual(risk["configured_evidence"], ["read allowed", "send allowed", LIVE])
                 self.assertIn(DISABLE, risk["advice"])
-                copy = original.replace(LIVE, DISABLE)
-                self.assertEqual(self.scan(copy), self.scan(settings))
-                self.assertEqual(self.scan(copy)[:2], (status, gaps))
+                rescanned = self.scan(original.replace(LIVE, DISABLE))
+                self.assertEqual(rescanned, self.scan(settings))
+                self.assertEqual(rescanned[:2], (status, gaps))
+                self.assertNotIn(INPUT, str(rescanned))
+                ordinary, = rescanned[3]
+                self.assertIn("Command send: " + decision, ordinary["explanation"])
 
     # Why: #1908
     def test_only_explicit_live_search_changes_the_read_send_finding(self):
@@ -87,6 +90,19 @@ class OutsideInputTests(ConfigCase, ReportRuns):
             self.assertEqual(risk["entry"], f"config-{pair.index(OPEN) + 1}:selected_file")
             self.assertNotIn(INPUT, str((items, risk)))
             self.assertNotIn(LIVE, risk["configured_evidence"])
+        (self.workspace / "other.csv").touch()
+        _, _, _, (other,) = self.scan(blocked, selected="other.csv")
+        self.assertIn(INPUT, other["explanation"])
+        (self.root / ".codex").mkdir()
+        (self.root / ".codex/config.toml").write_text(blocked, encoding="utf-8")
+        (self.workspace / ".claude").mkdir()
+        (self.workspace / ".claude/settings.json").write_text('{"permissions":{"allow":["WebFetch"]}}', encoding="utf-8")
+        run = run_home(self.root, "--agent", "codex", "--agent", "claude", "--workspace", ".", "--records", FILE,
+                       "--format", "json", cwd=self.workspace)
+        reports = json.loads(run.stdout)["reports"]
+        self.assertEqual([(item["agent"], item["read"]) for report in reports for item in report["selected_file"]],
+                         [("Codex", "blocked"), ("Claude Code", "allowed")])
+        self.assertNotIn(INPUT, run.stdout)
 
     # Why: #1908
     def test_formats_keep_conditional_influence_private_and_the_combined_screen_fits(self):
@@ -121,7 +137,8 @@ class OutsideInputTests(ConfigCase, ReportRuns):
                     self.assertIn("Claude Code: read allowed", output)
                     self.assertEqual(output.count(INPUT), 1)
                 if args == ("--format", "sarif"):
-                    result, = [r for r in json.loads(output)["runs"][0]["results"] if r["ruleId"] == RULE and r["level"] == "warning"]
+                    results = json.loads(output)["runs"][0]["results"]
+                    result, = [r for r in results if r["ruleId"] == RULE and r["level"] == "warning"]
                     output = result["message"]["text"]
                 self.assertIn("Command send: Already approved.", plain(output))
                 self.assertIn(INPUT, plain(output))
