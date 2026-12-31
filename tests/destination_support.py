@@ -41,28 +41,28 @@ GATEWAY = ["Someone else could control what your agent does.",
            "  .claude/settings.json: ANTHROPIC_BASE_URL",
            "",
            "Don't recognize these? Remove them before you start Claude here."]
-SCOPE = ("This compares ANTHROPIC_BASE_URL in this project's .claude/settings.json only. "
-         "Local, user and managed settings, --settings files and your shell can also set it.")
-NEXT = ["Save the current destination as your review, replacing any earlier one: stay-safe destination save",
-        "Delete the saved review: stay-safe destination delete"]
+SCOPE = ("This compares ANTHROPIC_BASE_URL in this project's .claude/settings.json only.\n"
+         "User, local and managed settings, --settings and your shell can also set it.")
+NEXT = ["Save or replace your review: stay-safe destination save",
+        "Delete your review: stay-safe destination delete"]
 ADDED = ["This project now sets a model address. It set none at your saved review."]
 CHANGED = ["The project's model destination changed since your saved review."]
 SAME = ["This project's model destination is the same as at your saved review.",
-        "Only the scheme, host and port were compared. Other parts of the address can differ."]
+        "Only scheme, host and port were compared. The rest of the address can differ."]
 SAME_NONE = ["This project sets no model address, as at your saved review."]
 REMOVED = ["This project no longer sets a model address. It set one at your saved review."]
 NO_REVIEW = "Comparison unavailable: there is no saved review for this project."
 STORE_FAILED = "Comparison unavailable: the saved review failed its safety checks."
 MISSING = "Comparison unavailable: .claude/settings.json is missing."
 UNREADABLE = "Comparison unavailable: .claude/settings.json couldn't be read as a JSON object."
-VALUE = "Comparison unavailable: ANTHROPIC_BASE_URL isn't an http or https address with a host."
-SAVED = ["Saved a private review of this project's model destination. It holds no address.",
+VALUE = "Comparison unavailable: ANTHROPIC_BASE_URL isn't an http(s) address with a host."
+OTHER = "Comparison unavailable: .claude/settings.json sets another model address name."
+SAVED = ["Saved a private review of this project's model destination. No address is kept.",
          "Compare later: stay-safe destination",
          "Delete it: stay-safe destination delete"]
 NOT_SAVED_STORE = "Not saved: the private review folder or file failed its safety checks.\n"
 NOT_DELETED_STORE = "Not deleted: the private review folder or file failed its safety checks.\n"
-LOCATION = ("this folder contains your home folder or is inside the saved review folder. "
-            "Run it from the project folder.")
+LOCATION = "run this from the project folder."
 DELETED = "Deleted the saved review for this project.\n"
 NOTHING_TO_DELETE = "There is no saved review for this project.\n"
 STORE = ".stay-safe-destinations"

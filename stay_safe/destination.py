@@ -22,12 +22,12 @@ FIELDS = {"format", "salt", "settings", "origin"}
 
 USAGE = "Use destination, destination save or destination delete, without other options or paths.\n"
 PLATFORM = "Saved destination reviews need Linux or macOS."
-SCOPE = (f"This compares {NAME} in this project's {LABEL} only. "
-         "Local, user and managed settings, --settings files and your shell can also set it.")
+SCOPE = (f"This compares {NAME} in this project's {LABEL} only.\n"
+         "User, local and managed settings, --settings and your shell can also set it.")
 ADDED = ["This project now sets a model address. It set none at your saved review."]
 CHANGED = ["The project's model destination changed since your saved review."]
 SAME = ["This project's model destination is the same as at your saved review.",
-        "Only the scheme, host and port were compared. Other parts of the address can differ."]
+        "Only scheme, host and port were compared. The rest of the address can differ."]
 SAME_NONE = ["This project sets no model address, as at your saved review."]
 REMOVED = ["This project no longer sets a model address. It set one at your saved review."]
 UNAVAILABLE = "Comparison unavailable: "
@@ -35,9 +35,9 @@ NO_REVIEW = "there is no saved review for this project."
 STORE_FAILED = "the saved review failed its safety checks."
 MISSING = f"{LABEL} is missing."
 UNREADABLE = f"{LABEL} couldn't be read as a JSON object."
-VALUE = f"{NAME} isn't an http or https address with a host."
-LOCATION = ("this folder contains your home folder or is inside the saved review folder. "
-            "Run it from the project folder.")
+VALUE = f"{NAME} isn't an http(s) address with a host."
+LOCATION = "run this from the project folder."
+OTHER = f"{LABEL} sets another model address name."
 REFUSED = "the private review folder or file failed its safety checks."
 
 ABSENT, NONE, ORIGIN, UNKNOWN = "absent", "none", "origin", "unknown"
@@ -45,14 +45,6 @@ ABSENT, NONE, ORIGIN, UNKNOWN = "absent", "none", "origin", "unknown"
 
 class Location(ValueError):
     pass
-
-
-def other_names(names):
-    others = [name for name in names if name != NAME]
-    if not others:
-        return None
-    listed = ", ".join(others)
-    return f"{LABEL} {'also ' if NAME in names else ''}sets {listed}, which this doesn't compare."
 
 
 def origin(value):
@@ -89,8 +81,8 @@ def project():
     if not isinstance(table, dict):
         return UNKNOWN, UNREADABLE, []
     names = sorted(GATEWAY_ENDPOINTS.intersection(table))
-    if other := other_names(names):
-        return UNKNOWN, other, names
+    if any(name != NAME for name in names):
+        return UNKNOWN, OTHER, names
     if NAME not in table:
         return NONE, None, names
     found = origin(table[NAME])
@@ -182,8 +174,8 @@ def compare():
             warning.pop()
         lines += ["", *warning]
     command = command_without_options()
-    lines += ["", f"Save the current destination as your review, replacing any earlier one: {command} destination save",
-              f"Delete the saved review: {command} destination delete"]
+    lines += ["", f"Save or replace your review: {command} destination save",
+              f"Delete your review: {command} destination delete"]
     print("\n".join(lines))
     return status
 
@@ -225,7 +217,7 @@ def save():
     except (OSError, ValueError, RecursionError):
         return refuse("saved", REFUSED)
     command = command_without_options()
-    print("Saved a private review of this project's model destination. It holds no address.")
+    print("Saved a private review of this project's model destination. No address is kept.")
     print(f"Compare later: {command} destination")
     print(f"Delete it: {command} destination delete")
     return 0

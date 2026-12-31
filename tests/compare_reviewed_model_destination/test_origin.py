@@ -1,6 +1,6 @@
 import os
 
-from tests.destination_support import (CHANGED, MISSING, NO_REVIEW, SAME, SAME_NONE, UNREADABLE, VALUE,
+from tests.destination_support import (CHANGED, MISSING, NO_REVIEW, OTHER, SAME, SAME_NONE, UNREADABLE, VALUE,
                                        DestinationCase, comparison)
 
 
@@ -67,12 +67,10 @@ class OriginTests(DestinationCase):
                       "ANTHROPIC_GOOGLE_CLOUD_BASE_URL"):
             with self.subTest(other=other):
                 both = {"ANTHROPIC_BASE_URL": "https://gw-one.example.test", other: "https://gw-two.example.test"}
-                expected = comparison([f"Comparison unavailable: .claude/settings.json also sets {other}, which this doesn't compare."],
-                                      names=sorted(both))
+                expected = comparison([OTHER], names=sorted(both))
                 self.check("https://gw-one.example.test", both, 2, expected)
         alone = {"ANTHROPIC_BEDROCK_BASE_URL": "https://gw-two.example.test"}
-        expected = comparison(["Comparison unavailable: .claude/settings.json sets ANTHROPIC_BEDROCK_BASE_URL, which this doesn't compare."],
-                              names=["ANTHROPIC_BEDROCK_BASE_URL"])
+        expected = comparison([OTHER], names=["ANTHROPIC_BEDROCK_BASE_URL"])
         self.check(None, alone, 2, expected)
 
     # Why: #1911
@@ -96,7 +94,7 @@ class OriginTests(DestinationCase):
         for current, reason in (("ftp://gw-two.example.test", VALUE[len("Comparison unavailable: "):]),
                                 ({"ANTHROPIC_BASE_URL": "https://gw-two.example.test",
                                   "ANTHROPIC_VERTEX_BASE_URL": "https://gw-two.example.test"},
-                                 ".claude/settings.json also sets ANTHROPIC_VERTEX_BASE_URL, which this doesn't compare.")):
+                                 OTHER[len("Comparison unavailable: "):])):
             with self.subTest(current=current):
                 self.settings(current)
                 self.assertEqual(self.inline("save"), (1, "", f"Not saved: {reason}\n"))
