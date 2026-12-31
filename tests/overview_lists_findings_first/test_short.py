@@ -518,7 +518,15 @@ class ShortReport(ConfigCase):
                 self.assertIn("Claude is set to use your signed-in Chrome.", run.stdout.splitlines())
                 self.assertLessEqual(len(run.stdout.splitlines()), 24)
                 self.assertLessEqual(max(map(len, run.stdout.splitlines())), 80)
-                for line in control.stdout.split("Back up once")[0].splitlines():
+                opening = control.stdout.split("Back up once")[0]
+                if mode == "auto":
+                    near = "A hijacked agent could hurt you. One approval away: pushing or publishing."
+                    reach = "A hijacked agent could reach other people through your account."
+                    self.assertIn(near, opening.splitlines())
+                    self.assertNotIn(reach, opening.splitlines())
+                    self.assertNotIn(near, run.stdout.splitlines())
+                    opening = opening.replace(near, reach)
+                for line in opening.splitlines():
                     if line:
                         self.assertIn(line, run.stdout.splitlines())
                 if rows == 24:
