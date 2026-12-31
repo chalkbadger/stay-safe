@@ -194,6 +194,18 @@ def gateway_screen(routes, body, startup=""):
                 if len(combined) <= 80:
                     body[i:i + 2] = [combined]
                 break
+    if len(lines + end + body) >= limit:
+        for i in range(len(body) - 1, 0, -1):
+            if body[i].startswith(("Also found:", "Startup flags:", "Not checked:")) and (
+                    body[i - 1].endswith("more like these.") or body[i - 1].startswith(("Also found:", "Startup flags:"))):
+                combined = body[i - 1] + "  " + body[i]
+                if len(combined) <= 80:
+                    body[i - 1:i + 1] = [combined]
+    if len(lines + end + body) > limit:
+        lines[1:] = ["Another server could change replies and commands. Remove unfamiliar settings."]
+        end = []
+    elif len(lines + end + body) == limit:
+        lines[1:] = [f"Another server could change {owner} replies and commands."]
     fixed = lines + end + body
     space = limit - len(fixed)
     more = "  more in --full"
