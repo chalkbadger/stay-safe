@@ -288,7 +288,8 @@ class WebApprovals(OverviewCase):
         for mode in ("default", "auto"):
             for enabled in (False, True):
                 with self.subTest(mode=mode, enabled=enabled):
-                    data = dict(settings("Bash(curl *)", defaultMode=mode), sandbox={"enabled": enabled, "excludedCommands": ["curl *"]})
+                    rule = "Bash(curl *)" if mode == "default" else "Bash(curl:*)"
+                    data = dict(settings(rule, defaultMode=mode), sandbox={"enabled": enabled, "excludedCommands": ["curl *"]})
                     before = render(self.scan(data))
                     self.assertIn(TITLE, before)
                     step = section(before, "What to change").splitlines()[0]

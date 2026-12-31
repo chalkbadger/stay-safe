@@ -80,7 +80,8 @@ class SandboxReadBlocks(ConfigCase):
         for args in ((), ("--config", str(self.home / ".claude/settings.json"))):
             with self.subTest(args=args):
                 opening = self.opening(self.run_scan(data, None, *args))
-                self.assertIn(ALL.replace("sandbox.filesystem.denyRead", "permissions.deny"), opening)
+                self.assertIn("`permissions.deny` blocks sandboxed commands from reading "
+                              "`~/.ssh`, `~/.aws` and `.env` files in your home folder.", opening)
 
     # Why: #633
     def test_home_or_each_location_counts_as_covering_all_three(self):
