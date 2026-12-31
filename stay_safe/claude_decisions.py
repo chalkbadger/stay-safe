@@ -1,40 +1,36 @@
 from . import approval_decision as answers, claude
-from .claude_web import FETCH, PSQL_RULES, approvals, excluded, permission_layers, prefix, sharing_gaps, strings, table
+from .claude_report_context import LOCAL_GAPS
+from .claude_report_permissions import classifies_all_shell
+from .claude_web import PSQL_RULES, approvals, excluded, permission_layers, sharing_gaps, strings, table
 
 
 def limiting(rule, permissions):
-    allowed = claude.mcp_rule(rule)
     for key in ("deny", "ask"):
-        for data in permissions:
-            for block in strings(table(data.get("permissions")).get(key)):
-                if allowed:
-                    other = claude.mcp_rule(block)
-                    if other and claude.mcp_reach(other, allowed) == "all":
-                        return key
-                elif fully_covers(block, rule):
-                    return key
+        if any(covers(block, rule) for data in permissions for block in strings(table(data.get("permissions")).get(key))):
+            return key
     return None
 
 
-def fully_covers(block, rule):
-    if rule in FETCH:
-        return block in FETCH
+def trailing(spec):
+    return spec[:-2] + " *" if spec.endswith(":*") else spec
+
+
+def covers(block, rule):
+    if block == rule:
+        return True
+    allowed, other = claude.mcp_rule(rule), claude.mcp_rule(block)
+    if allowed and other:
+        return other[1] is None and other[0] == allowed[0]
     match, other = claude.RULE.fullmatch(rule), claude.RULE.fullmatch(block)
     if not (match and other and match[1] == other[1]):
         return False
-    allowed, denied = match[2], other[2]
-    if denied in (None, "*") or denied == allowed:
+    denied, approved = other[2], match[2]
+    if denied in (None, "*"):
         return True
-    if allowed in (None, "*") or match[1] != "Bash":
+    denied = trailing(denied)
+    if approved is None or not denied.endswith("*") or "*" in denied[:-1]:
         return False
-    stem = prefix(allowed)
-    if denied.endswith(":*"):
-        denied = denied[:-2] + " *"
-    if "*" not in allowed:
-        return claude.bash_matches(denied, allowed)
-    if "*" in stem:
-        return False
-    return claude.bash_matches(denied, stem) and claude.bash_matches(denied, stem + " covered")
+    return trailing(approved).startswith(denied[:-1])
 
 
 def limit_allowances(risks, readers, scopes, resolution, discovered):
@@ -65,17 +61,19 @@ def place(source, files):
 
 def deciding_hooks(report, source, files):
     found = []
-    for entry_id, facts in report.get("_hooks", {}).items():
+    managed = report.get("_managed_hooks", {})
+    for entry_id, facts in {**report.get("_hooks", {}), **managed}.items():
         origin = entry_id.partition(":")[0]
         if facts.get("turned_off") or facts.get("managed_hook_block"):
             continue
-        if source is not None and not report["_discovered"] and origin != source:
+        if source is not None and not report["_discovered"] and origin != source and entry_id not in managed:
             continue
         for record in facts.get("handlers", ()):
             if (record["event"] in claude.DECISION_EVENTS and not record["background"]
                     and record["if_state"] != "never_runs" and not record.get("http_blocked")
                     and claude.supported(record)):
-                found.append((record, f"{hook_name(record)} in {place(origin, files)}", short_name(record)))
+                where = f"managed `{origin}`" if entry_id in managed else place(origin, files)
+                found.append((record, f"{hook_name(record)} in {where}", short_name(record)))
     return found
 
 
@@ -159,26 +157,46 @@ def base_answer(risk, report):
     if risk.get("_bypass_enabled") or notes == ["bypassPermissions"] or rule == "accept_edits":
         return answers.ALREADY_APPROVED
     if ".permissions.allow." in "." + risk["entry"].partition(":")[2] or risk.get("_skill_grant"):
+        tools = risk_tools(risk)
+        if risk["entry"].partition(":")[0] in report["_classified"] and isinstance(tools, list) and (
+                "Bash" in tools or "PowerShell" in tools):
+            return answers.AI
         return answers.ALREADY_APPROVED
     return None
 
 
-PLUGIN_HOOKS = {"event": "PreToolUse", "invalid": ["matcher"], "mcp_match": True, "receives": []}
+UNREAD = {"event": "PreToolUse", "invalid": ["matcher"], "mcp_match": True, "receives": []}
+UNREAD_GAPS = ((claude.UNREAD_PLUGINS, "enabled plugin hooks"), ("hooks stay unchecked", "enabled plugin hooks"),
+               *((gap, ".claude/settings.local.json") for gap in LOCAL_GAPS))
 
 
-def unread_plugins(report, source, files):
-    gaps = [gap.partition(": ")[0] for gap in report["inspection_gaps"] if gap.endswith(claude.UNREAD_PLUGINS)]
-    if source in gaps or report["_discovered"] and gaps:
-        return [(PLUGIN_HOOKS, f"enabled plugin hooks for {place(source, files)}", "enabled plugin hooks")]
-    return []
+def unread_evidence(report, source, files):
+    labels = [label for gap in report["inspection_gaps"] for text, label in UNREAD_GAPS
+              if text in gap
+              and (report["_discovered"] or gap.partition(": ")[0] in (source, gap))]
+    labels += [f"`{(files or {}).get(name, name)}`" for name in report["_settings_that_may_not_load"]
+               if report["_discovered"] or name == source]
+    return [(UNREAD, f"{label} (may not load)" if label.startswith("`") else f"{label} (not read)", label)
+            for label in dict.fromkeys(labels)]
+
+
+def classified_sources(report):
+    entries = {entry["id"]: entry for entry in report["catalog"]}
+    scopes = report.get("_source_scopes", {})
+    if report["_discovered"]:
+        sources = list(scopes) or sorted({entry_id.partition(":")[0] for entry_id in entries})
+        on = bool(report["_auto_sources"]) and classifies_all_shell(sources, entries, scopes)
+        return {risk["entry"].partition(":")[0] for risk in report["risks"]} if on else set()
+    return {source for source in report["_auto_sources"] if classifies_all_shell((source,), entries, {})}
 
 
 def label(report, files=None):
+    report["_classified"] = sorted(classified_sources(report))
     hooks = {}
     for risk in report["risks"]:
         source = risk["entry"].partition(":")[0]
         if source not in hooks:
-            hooks[source] = deciding_hooks(report, source, files) + unread_plugins(report, source, files)
+            hooks[source] = deciding_hooks(report, source, files) + unread_evidence(report, source, files)
         base = base_answer(risk, report)
         risk["_base_decision"] = base
         decision, check = settle(base, risk_tools(risk), hooks[source])
@@ -192,7 +210,7 @@ def label(report, files=None):
     report["_deciding"] = hooks
     if report.get("_edit_tools"):
         report["_edit_decision"] = settle(answers.ALREADY_APPROVED, ["Edit", "Write"],
-                                          deciding_hooks(report, None, files) + unread_plugins(report, None, files))
+                                          deciding_hooks(report, None, files) + unread_evidence(report, None, files))
 
 
 def with_decision(risk):
@@ -214,6 +232,10 @@ def merge(decisions):
         if decision in found:
             return decision
     return next(iter(found), None) if len(found) == 1 else (answers.UNKNOWN if found else None)
+
+
+def unread_plugins(report, source, files):
+    return unread_evidence(report, source, files)
 
 
 def database_client(report, risk, readers, scopes, resolution, files, unread, skipped):
@@ -245,7 +267,7 @@ def database_client(report, risk, readers, scopes, resolution, files, unread, sk
     key, field, number = routes[0]
     limit = limiting(PSQL_RULES[0], permissions)
     partial = any((match := claude.RULE.fullmatch(block)) and match[1] == "Bash" and match[2]
-                  and not fully_covers(block, PSQL_RULES[0]) and (match[2] == "psql" or excluded(match[2], PSQL_RULES[0]))
+                  and not covers(block, PSQL_RULES[0]) and (match[2] == "psql" or excluded(match[2], PSQL_RULES[0]))
                   for block in blocks)
     grants = {f"{origin}:permissions.allow.{position}" for origin, kind, position in routes if kind == "allow"}
     matches = [item for item in report["risks"] if item["entry"] in grants and item["rule"] == "saved_approval"]

@@ -5,7 +5,7 @@ import re
 import sys
 
 from . import approval_decision, claude, claude_startup
-from .claude_decisions import action_decision, merge, screen_reason
+from .claude_decisions import action_decision, merge, screen_reason, settle
 from .claude_report_context import HARNESS, LOCAL_COPY_GAPS, LOCAL_PLACES, PRIVATE_INCLUDED, PRIVATE_SKIPPED, ROOT_LOCAL_GAPS, series
 from .claude_report_finding_text import blocked_allowance
 from .claude_report_opening import BACKUP, USER_SETTINGS
@@ -341,7 +341,9 @@ def action_list(runs):
         for rank, title in report.get("_skill_actions", ()):
             label = f"{agent}: {title}" if len(runs) > 1 else title
             actions[rank, label] = {"reason": "a skill approves it while in use", "ids": set(), "targets": {},
-                                    "decisions": [approval_decision.ALREADY_APPROVED]}
+                                    "decisions": [settle(approval_decision.ALREADY_APPROVED, "any",
+                                                         [hook for hooks in report.get("_deciding", {}).values()
+                                                          for hook in hooks])[0]]}
             if title == SEND_FILES:
                 actions[rank, label]["commands"] = {("skill", entry): name for entry, name in report["_skill_commands"].items()}
         modes = {risk["entry"].partition(":")[0]: risk["configured_evidence"][0].lstrip(":")
@@ -784,6 +786,6 @@ def short_report(runs, args, crowded=False):
         screen = gateway_screen(routes, before_edit + [""] + lines[footer:])
     if not crowded and any(re.match(r"1-\d: |Check \w+ group \d|    (Another AI decides|We couldn't determine who decides)\.$", line)
                              for line in lines) and (
-            len(screen) > 24 or "To change these, see the steps in --full." in screen):
+            routes or len(screen) > 24 or "To change these, see the steps in --full." in screen):
         return short_report(runs, args, crowded=True)
     return "\n".join([*screen, ""])
