@@ -38,7 +38,8 @@ class SharingPath(SharingCase):
         self.assertIn("as written", text)
         self.assertIn("aliases", text)
         self.assertEqual(sum(SHARE in str(risk) for risk in report["risks"]), 1)
-        self.assertNotIn("git push", report["risks"][0]["explanation"])
+        self.assertEqual(report["risks"][0]["explanation"].count(ASK_PUSH), 1)
+        self.assertNotIn("git push", report["risks"][0]["explanation"].replace(ASK_PUSH, ""))
         self.assertIn("npm publish", report["risks"][0]["explanation"])
 
     # Why: #1706, #1827
