@@ -9,7 +9,8 @@ from .claude_report_opening import group_claude_findings
 from .fix_json import asks, check_home, parse
 from .provenance import Inventory
 from .report import count
-from .short_report import action_list, claude_actions, command_without_options, fix_groups, short_lines
+from .short_report import PROJECT_SCRIPT_WARNING, UNRATED_PREFIX, action_list, claude_actions
+from .short_report import command_without_options, fix_groups, short_lines
 
 
 def confirm():
@@ -64,7 +65,8 @@ def other_findings(report, actions):
         if source in report["_settings_that_may_not_load"] and risk["rule"] != "configured_program":
             return False
         hooks = report["_hooks"].get(risk["entry"], {})
-        return risk.get("_unrated") or any(claude_actions(risk, hooks, report["_implicit_auto"]))
+        return (risk.get("_unrated") or risk.get("_project_script")
+                or any(claude_actions(risk, hooks, report["_implicit_auto"])))
 
     _, findings, approvals = group_claude_findings(report["risks"])
     return sum(not any(listed(item) for item in approvals.get(id(risk), (risk,))) for risk in findings)
@@ -109,7 +111,8 @@ def outcome(groups, after):
     if manual:
         print("Still open, change by hand: " + "\n                            ".join(manual.values()))
     for line in short_lines(after)[0]:
-        if line.startswith(("Not checked:", "Startup flags:", "We can't tell", "Couldn't read")) or "can't tell how risky" in line:
+        if (line.startswith(("Not checked:", "Startup flags:", "We can't tell", "Couldn't read", UNRATED_PREFIX))
+                or line == PROJECT_SCRIPT_WARNING or "can't tell how risky" in line):
             print(line)
     for report, files in after:
         for gap in report["inspection_gaps"]:

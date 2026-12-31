@@ -18,6 +18,28 @@ class RiskGroups(FixCase):
                            ("local", self.local), ("mcp", self.project / ".mcp.json")):
             path.write_bytes((source / (name + ".json")).read_bytes())
 
+    # Why: #1878
+    def test_rescan_keeps_unrated_approvals_and_project_scripts(self):
+        script = "Claude can run project scripts it may be able to change."
+        for rules, warning in (
+            (["cargo *", "docker *"], "We can't rate 2 other broad approvals."),
+            (["cargo build", "go vet"], "We can't rate 2 other approvals, each for one exact command."),
+            (["npm test", "cargo *", "go vet"], "We can't rate 2 other approvals: 1 for one exact command, 1 broader."),
+            (["npm run violet"], ""),
+            (["cargo *"], "1 other approval runs without asking. We can't tell how risky it is."),
+        ):
+            with self.subTest(rules=rules):
+                self.write(self.settings, "Bash(python3 *)", *(f"Bash({rule})" for rule in rules))
+                code, text = self.command("\n")
+                self.assertEqual(code, 0, text)
+                self.assertIn("Now:    1 of those 1", text)
+                after = text.split("Now:")[-1]
+                self.assertIn("Run any code", after)
+                if warning:
+                    self.assertEqual(after.splitlines().count(warning), 1, after)
+                self.assertEqual(after.splitlines().count(script), int(rules[0].startswith("npm ")), after)
+                self.assertNotRegex(text, "other finding|violet|didn't find anything risky")
+
     # Why: #1839
     def test_sample_names_three_groups_and_the_newly_visible_web_approval(self):
         self.sample()
@@ -208,7 +230,8 @@ class RiskGroups(FixCase):
     def test_fix_leaves_login_for_manual_removal_and_only_adds_safe_ask(self):
         login = "Bash(npm run ghp_OrchidSynthetic1234567890987654321Petal)"
         header = "Bash(curl -H 'x-api-key: sk-ant-api03-" + "Dahlia" * 5 + "Lily' Daisy.invalid)"
-        self.write(self.shared, header)
+        (self.project / "package.json").write_text(json.dumps({"scripts": {login.removeprefix("Bash(npm run ").removesuffix(")"): "gemini --yolo"}}))
+        self.write(self.shared, header, "Bash(npm test)")
         self.write(self.settings, login, "Bash(rm *)")
         code, text = self.command("yes\n", "yes\n")
         self.assertIn(code, (0, 2))
@@ -216,7 +239,10 @@ class RiskGroups(FixCase):
         self.assertIn("revoke", text.lower())
         self.assertIn(".claude/settings.json: 1 rule contains a credential.", text.splitlines())
         self.assertIn("~/.claude/settings.json: 1 rule contains a credential.", text.splitlines())
-        self.assertEqual(json.loads(self.shared.read_bytes())["permissions"]["allow"], [header])
+        after = text.split("Checking again...")[-1].splitlines()
+        self.assertEqual(after.count("Claude can run project scripts it may be able to change."), 1)
+        self.assertEqual(after.count("~/.claude/settings.json: 1 rule contains a credential."), 1)
+        self.assertEqual(json.loads(self.shared.read_bytes())["permissions"]["allow"], [header, "Bash(npm test)"])
         self.assertNotRegex(text, "Orchid|Petal|ghp_|npm run|sk-ant-|Dahlia|Lily|Daisy")
         data = json.loads(self.settings.read_bytes())["permissions"]
         self.assertEqual(data["allow"], [login, "Bash(rm *)"])

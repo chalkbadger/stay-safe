@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 from stay_safe.cli import main
 
-from tests.support import ConfigCase, REPORT, agent_home, copy_checkout, run_checkout
+from tests.support import ConfigCase, REPORT, agent_home, copy_checkout, run_checkout, run_home
 
 SETTINGS = {"permissions": {"defaultMode": "seed-mode-value", "allow": [
                 "Bash(seed-command --token sk-seed-token)", "WebFetch(domain:seed-host.example)",
@@ -183,3 +183,16 @@ class ClaudeReportSecretsTests(ConfigCase):
                              "Orchid", "ghp_", "Fern", "Petal", "Violet", "Magnolia", "Azalea", "Juniper",
                              "Gardenia", "Iris", "LOTUS", "Marigold", "Tulip", "Hydrangea", "Fuchsia"):
                     self.assertNotIn(word.lower(), (text + errors).lower())
+
+    # Why: #1880
+    def test_token_shaped_script_approval_has_no_launch_link_or_private_text(self):
+        name = "ghp_" + "OrchidFern" * 3
+        self.config(json.dumps({"scripts": {name: "gemini --yolo", "check": "gemini --yolo"}}), "package.json")
+        home = agent_home(self.root, claude=json.dumps({"permissions": {"defaultMode": "default",
+                          "allow": [f"Bash(npm run {name})", "Bash(npm run check)"]}}))
+        run = run_home(home, "--agent", "claude", "--format", "markdown", cwd=self.root)
+        self.assertNotIn("Orchid", run.stdout + run.stderr)
+        self.assertNotIn("ghp_", run.stdout + run.stderr)
+        self.assertIn("contains a credential", run.stdout)
+        self.assertEqual(run.stdout.count("[Launch "), 1)
+        self.assertIn("allow rule 2", next(line for line in run.stdout.splitlines() if "[Launch " in line))

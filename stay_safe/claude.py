@@ -144,9 +144,9 @@ def secret_name(name):
 
 
 def approval_credential(command):
-    for piece in re.finditer(r"[a-zA-Z0-9_-]{16,}", command):
+    for piece in re.finditer(r"[a-zA-Z0-9_-]+", command):
         token = piece[0].removeprefix("-p")
-        if (len(token) >= 16 and token_like(token) and stored_value(token)
+        if (len(token) >= 16 and token_like(token) and not token.lower().startswith("npm_config_") and stored_value(token)
                 and command[max(0, piece.start() - 1):piece.start()] not in ("$", "*", "<")
                 and command[piece.end():piece.end() + 1] not in ("*", ">", "?")
                 and (not token.lower().startswith(("akia", "asia")) or re.fullmatch(r"[A-Z0-9]{20}", token))):
