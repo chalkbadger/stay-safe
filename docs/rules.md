@@ -548,7 +548,7 @@ A [reported test script](../incidents/deletion-670bb5.md) ran a deletion command
 
 ## other_project_reads
 
-- Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `sandbox.enabled`, `sandbox.allowUnsandboxedCommands`, `sandbox.failIfUnavailable`, `sandbox.filesystem.denyRead`, `permissions.deny`; [Codex meanings](../harnesses/codex.md) rows `sandbox_mode`, `default_permissions`
+- Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `sandbox.enabled`, `sandbox.allowUnsandboxedCommands`, `sandbox.failIfUnavailable`, `sandbox.filesystem.denyRead`, `permissions.deny`
 - Incidents: [credentials-bf682e](../incidents/credentials-bf682e.md)
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+other_project_reads+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+other_project_reads)

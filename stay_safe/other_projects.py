@@ -43,7 +43,6 @@ ADVICE = {
     frozenset({COMMANDS}): f"To block commands, add `//FOLDER` to `sandbox.filesystem.denyRead`, {FOLDER}, and {SWITCHES}",
 }
 CODEX_ADVICE = "Run this project where commands can't read your other projects, such as under a separate account."
-# A child name inside the selected folder: a rule that covers it covers every file in the folder.
 INSIDE = "\0"
 
 
@@ -59,7 +58,7 @@ def folder_name(value):
 
 
 def locate(root, name):
-    project = Path(root).absolute()
+    project = normal(root)
     if project.parent == project or project.name == name:
         return INVALID if project.name == name else MISSING
     try:
@@ -74,16 +73,32 @@ def locate(root, name):
 
 
 def place(root, name):
-    project = absolute(root)
+    project = absolute(normal(root))
     return project[:-1] + (name,) if project and len(project) > 1 else None
 
 
+def normal(path):
+    pieces = []
+    for piece in Path(path).absolute().parts:
+        if piece == "..":
+            if len(pieces) > 1:
+                pieces.pop()
+        elif piece != ".":
+            pieces.append(piece)
+    return Path(*pieces)
+
+
 def within(path, folder):
-    inner = absolute(path)
-    if inner is None or folder is None:
-        return inner is None
+    if folder is None:
+        return False
+    try:
+        written = normal(path)
+        linked = written.resolve()
+    except (OSError, RuntimeError, ValueError):
+        return True
     size = len(folder)
-    return len(inner) >= size and [piece.casefold() for piece in inner[:size]] == [piece.casefold() for piece in folder]
+    return any(len(inner) >= size and [piece.casefold() for piece in inner[:size]] == [piece.casefold() for piece in folder]
+               for inner in (Path(written).parts, Path(linked).parts))
 
 
 def numbers(projects):
@@ -213,7 +228,6 @@ def claude_routes(layers, locked, folder, cwd, user_base, home, *, unread, place
     covered, unsure = disclosure.read_rules(rule_layers, "deny", "Read", base, target, home, placed)
     unsure |= any(inside(text, "rule", base(scope), folder, home) for scope, text in _read_patterns(rule_layers))
     tool = BLOCKED if covered else UNDECIDED if unsure else ALLOWED
-    # The read block isn't counted: folders added with --add-dir in a session stay readable and the scan can't see them.
     block = _outside_block(layers)
     if tool == ALLOWED and block:
         tool = UNDECIDED

@@ -470,12 +470,17 @@ class OtherProjectTests(ConfigCase, ReportRuns):
         (trading / ".claude" / "settings.json").write_text("{}", encoding="utf-8")
         (trading / "config.toml").write_text(NEVER + 'sandbox_mode = "read-only"\n', encoding="utf-8")
         (trading / "default.rules").write_text("", encoding="utf-8")
+        (home / "work" / "zq-linked-trading").symlink_to(trading, target_is_directory=True)
         checkout = copy_checkout(self.root / "scanner")
         message = "A file the scan would read is inside a selected other project. Keep scan inputs outside it."
         selected = ("--other-project", f"../{TRADING}")
         cases = [
             ("config inside", ("--agent", "codex", "--config", str(trading / "config.toml"), "--workspace", ".",
                                *selected), {}),
+            ("relative config inside", ("--agent", "codex", "--config", f"../{TRADING}/config.toml", "--workspace", ".",
+                                        *selected), {}),
+            ("config through a link", ("--agent", "codex", "--config", "../zq-linked-trading/config.toml",
+                                       "--workspace", ".", *selected), {}),
             ("rules inside", ("--agent", "codex", "--rules", str(trading / "default.rules"), "--workspace", ".",
                               *selected), {}),
             ("workspace at the folder", ("--workspace", f"../{TRADING}", *selected), {}),
