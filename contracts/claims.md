@@ -367,6 +367,7 @@ Tests: [test_short.py](../tests/overview_lists_findings_first/test_short.py), [t
 - I see the settings rule behind the warning, where the edit is approved and which skill field to narrow. <!-- test_skill_sharing.py::test_mixed_path_includes_the_edit_location_and_directs_me_to_the_skill -->
 - Unrelated skill approvals and body text leave the report unchanged. <!-- test_skill_sharing.py::test_unrelated_grants_and_body_text_leave_the_report_unchanged -->
 - A skill approval shows the same action as a saved approval and tells me the skill grants it while in use. <!-- test_skill_sharing.py::test_skill_approvals_keep_the_saved_actions_without_a_false_clear -->
+- I can locate approvals outside the sharing warning without exposing a private skill name or command argument. <!-- test_skill_sharing.py::test_actions_outside_the_sharing_finding_locate_only_shareable_rules -->
 - When a skill approves a push, I still see what my settings approve and can locate the push rule in a sharing warning. <!-- test_skill_sharing.py::test_push_skill_keeps_settings_actions_and_adds_evidence_to_existing_path -->
 - The short report shows the skill actions or an incomplete check instead of an all-clear. <!-- test_short.py::test_skill_warning_or_unchecked_grant_prevents_an_all_clear -->
 - I see first when my approvals together could let outside text run code and reach other people through my account. <!-- test_sharing_path.py::test_overlapping_paths_lead_once_and_withhold_arguments_in_each_format -->

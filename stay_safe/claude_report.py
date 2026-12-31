@@ -1282,11 +1282,12 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     unread = unread_settings({key: files.get(key, key) for key in settings_results}, gaps, sources_read)
     if PROJECT_FOLDER_GAP in gaps:
         unread.append(".claude/settings.json")
-    prompted, edit_tools, skill_actions = promote(risks, permission_readers, source_scopes, resolution, discovered, hosted or cloud, eligible,
-                       unread, settings_that_may_not_load, bypass_requests, skill_grants, entries)
+    prompted, edit_tools, skill_actions, skill_details = promote(
+        risks, permission_readers, source_scopes, resolution, discovered, hosted or cloud, eligible,
+        unread, settings_that_may_not_load, bypass_requests, skill_grants, entries)
     skill_note = ""
-    if skill_actions and not any(risk.get("_skill_grant") for risk in risks):
-        skill_note = "Skills can approve these actions during use: " + ", ".join(title for _, title in skill_actions) + "."
+    if skill_details:
+        skill_note = "Skills can approve these actions during use: " + " ".join(skill_details)
         report_scope.append(skill_note)
     links = cited_links(citations, revision, gaps, catalog,
                         additional=(INHERITED_CREDENTIALS_INCIDENT,) if settings_read else ())

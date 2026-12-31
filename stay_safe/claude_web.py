@@ -498,11 +498,27 @@ def approval_effects(risk, rule, blocks):
         risk["_unrated"] = True
 
 
-def skill_actions(grants, layers, blocks):
+def approval_label(rule, blocks):
+    if rule in LABELS or rule in FETCH or rule in SHELL:
+        return rule
+    if command := web_command(rule):
+        return command + " wildcard (arguments withheld)"
+    if rule.startswith("mcp__"):
+        return "MCP tool (name withheld)"
+    names = sorted(steps(rule, blocks))
+    tool, spec = claude.RULE.fullmatch(rule).groups()
+    if not names and tool == "Bash" and (spec or "").removesuffix(":*").split()[:1] == ["rm"]:
+        names = ["rm"]
+    return " / ".join(names or [tool]) + " (arguments withheld)"
+
+
+def skill_actions(grants, layers, blocks, shown):
     from .short_report import claude_actions
     actions = set()
+    details = []
     auto = auto_mode(layers)
     for location, rules in grants:
+        labels = {}
         for rule in dict.fromkeys(rules):
             tool, spec = claude.RULE.fullmatch(rule).groups()
             if rule in blocks or tool in blocks or f"{tool}(*)" in blocks or claude.dropped_code(rule, auto):
@@ -524,11 +540,18 @@ def skill_actions(grants, layers, blocks):
                 if tool == "Bash" and (spec or "").removesuffix(":*").split()[:1] == ["rm"]:
                     notes.append("program: rm")
                 approval_effects(risk, rule, blocks)
-            for rank, title, _, _ in claude_actions(risk, {}, False):
-                actions.add((rank, title))
+            choices = [(rank, title) for rank, title, _, _ in claude_actions(risk, {}, False)]
             if risk.get("_unrated"):
-                actions.add((6, "Run an approved command"))
-    return sorted(actions)
+                choices.append((6, "Run an approved command"))
+            actions.update(choices)
+            if choices and (location, rule) not in shown:
+                label = approval_label(rule, blocks)
+                for _, title in choices:
+                    labels.setdefault(title, {})[label] = None
+        if labels:
+            pairs = [title + " (" + ", ".join(f"`{item}`" for item in items) + ")" for title, items in labels.items()]
+            details.append(", ".join(pairs) + f" from `allowed-tools` in `{location}`.")
+    return sorted(actions), details
 
 
 def reaches_account(path):
@@ -538,7 +561,7 @@ def reaches_account(path):
     return bool(direct or api or prompts or interpreter)
 
 
-def skill_path(grants, candidates, layers, blocks, web, servers, hosted, entries, edit_locations):
+def skill_path(grants, candidates, layers, blocks, web, servers, hosted, entries, edit_locations, shown):
     settings = [(risk or {"rule": "file_grant", "entry": edit_locations[rule]}, rule)
                 for risk, rule in candidates]
     for location, rules in grants:
@@ -561,14 +584,9 @@ def skill_path(grants, candidates, layers, blocks, web, servers, hosted, entries
         for risk, rule in members:
             if risk.get("_auto_code"):
                 continue
-            if rule in LABELS or rule in FETCH or rule in SHELL:
-                label = rule
-            elif web_command(rule):
-                label = web_command(rule) + " wildcard (arguments withheld)"
-            elif rule.startswith("mcp__"):
-                label = "GitHub MCP write"
-            else:
-                label = " / ".join(sorted(steps(rule, blocks))) + " (arguments withheld)"
+            if risk is anchor:
+                shown.add((location, rule))
+            label = "GitHub MCP write" if rule.startswith("mcp__") else approval_label(rule, blocks)
             labels.append(f"`{label}`" + ("" if risk is anchor else f" at `{risk['entry']}`"))
         text = (f"`allowed-tools` in `{location}` applies only during the turn that uses this skill. "
                 f"Approvals outside auto mode: {', '.join(labels)}.")
@@ -596,7 +614,7 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
     login_note = " In the sandbox, npm and GitHub logins stay readable unless you block them."
     prompted = set()
     edit_tools = []
-    actions = []
+    actions, details = [], []
     by_entry = {risk["entry"]: risk for risk in risks}
     groups = {}
     edit_locations = {}
@@ -643,8 +661,9 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
         path = sharing(candidates, active, blocks, wildcard, servers, layers)
         skill = None
         if discovered and grants and not locked:
-            actions = skill_actions(grants, layers, blocks)
-            skill = skill_path(grants, candidates, layers, blocks, web, servers, hosted, entries, edit_locations)
+            shown = set()
+            skill = skill_path(grants, candidates, layers, blocks, web, servers, hosted, entries, edit_locations, shown)
+            actions, details = skill_actions(grants, layers, blocks, shown)
             if skill:
                 anchor, active, path = skill
                 if anchor["entry"] not in by_entry:
@@ -783,7 +802,7 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
         if risk["rule"] == "saved_approval" and risk["entry"].partition(":")[0] in web_sources:
             risk["_web_evidence"] = True
     risks.sort(key=lambda risk: "_web_group" not in risk)
-    return prompted, list(dict.fromkeys(edit_tools)), actions
+    return prompted, list(dict.fromkeys(edit_tools)), actions, details
 
 
 LOCAL_CURL = re.compile(

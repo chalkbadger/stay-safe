@@ -178,3 +178,32 @@ class SkillSharing(SkillCase):
                 finding = full.split("### Claude Code finding 1")[1].split("## Claude Code not checked")[0]
                 for phrase in (".claude/skills/demo/SKILL.md", "Bash(git push *)", "Bash(node *)", "turn that uses"):
                     self.assertIn(phrase, finding)
+
+    # Why: #466
+    def test_actions_outside_the_sharing_finding_locate_only_shareable_rules(self):
+        self.grant(self.skill, "Bash(git push *)")
+        private = self.personal.parent.with_name("sk-private-canary") / "SKILL.md"
+        private.parent.mkdir()
+        self.grant(private, "Bash(git push private-destination) Bash(rm private-file *)")
+        for saved in ([], ["WebFetch"], ["Bash(node *)"]):
+            with self.subTest(saved=saved):
+                self.configure(defaultMode="default", allow=saved)
+                reports = self.reports()
+                for raw in reports.values():
+                    for marker in ("sk-private-canary", "private-destination", "private-file", str(self.project)):
+                        self.assertNotIn(marker, raw)
+                text = reports[1, "markdown"]
+                note = text.partition("Skills can approve these actions during use")[2].split("\n\n")[0]
+                self.assertIn("allowed-tools", note)
+                self.assertIn("rm (arguments withheld)", note)
+                self.assertIn("name withheld", text)
+                self.assertIn("git push (arguments withheld)", text)
+                self.assertIn(".claude/skills/demo/SKILL.md", text)
+                self.assertIn("Bash(git push *)", text)
+                if not saved:
+                    self.assertIn("Publish code", note)
+                    self.assertIn(".claude/skills/demo/SKILL.md", note)
+                    self.assertEqual(json.loads(reports[1, "json"])["risks"], [])
+                if saved == ["Bash(node *)"]:
+                    self.assertIn(SHARE, text)
+                    self.assertNotIn("git push (arguments withheld)", note)
