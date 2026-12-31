@@ -1,0 +1,38 @@
+import json
+import subprocess
+import sys
+
+from tests.sharing_support import SHARE
+from tests.support import ConfigCase, REPORT, agent_home, copy_checkout, fixture_pythonpath, hang_guard
+
+
+class PrivateOutput(ConfigCase):
+    # Why: #1871
+    def test_private_details_withheld_in_both_agent_reports_and_saved_page(self):
+        home = agent_home(self.root, codex="", claude='{"permissions":{"defaultMode":"default","allow":["WebFetch","Bash(node *)"]}}')
+        scanner = copy_checkout(self.root / "scanner")
+        folder = self.root / "private-orchard"
+        path = folder / ".claude/settings.local.json"
+        path.parent.mkdir(parents=True)
+        data = {"permissions": {"allow": ["Bash(git push *)", "Bash(npm run kiwiTask)", "Bash(cmdViolet hiddenarg)",
+                                           "mcp__orchidServer__petalTool", "WebFetch(domain:violet.invalid)"]},
+                "env": {"ANTHROPIC_BASE_URL": "https://violet.invalid", "FAKE_LOGIN": "violetSecret"},
+                "enabledPlugins": {"violetPlugin@violetMarket": True}}
+        path.write_text(json.dumps(data))
+        for args in ([], ["--full"], ["--format", "markdown"], ["--format", "json"], ["--format", "sarif"], ["--save"]):
+            scan = subprocess.run([sys.executable, "-B", "-m", "stay_safe", "--include-private", *args], cwd=folder,
+                                  env={"HOME": str(home), "PYTHONPATH": fixture_pythonpath(scanner)},
+                                  capture_output=True, text=True, timeout=hang_guard())
+            self.assertIn(scan.returncode, (0, 2), scan.stderr)
+            output = scan.stdout + scan.stderr
+            if args:
+                self.assertIn(SHARE, scan.stdout)
+                self.assertIn("Codex", scan.stdout)
+            else:
+                self.assertIn("Included your private approvals", scan.stdout)
+            if args == ["--save"]:
+                page = (scanner / REPORT).read_text(encoding="utf-8")
+                self.assertIn(SHARE, page)
+                output += page
+            self.assertIn("git push", scan.stdout)
+            self.assertNotRegex(output.lower(), "orchard|kiwitask|violet|hiddenarg|orchidserver|petaltool|fake_login")

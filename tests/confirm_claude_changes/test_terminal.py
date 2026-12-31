@@ -168,3 +168,27 @@ class Terminal(FixCase):
         self.assertIn(gap, after)
         self.assertIn("Now:    0 of those 2", after)
         self.assertNotIn("Also found", after)
+
+    # Why: #1871
+    @skipUnless(sys.platform in ("linux", "darwin"), "atomic exchange")
+    def test_private_counts_and_unread_copy_at_rescan(self):
+        self.write(self.local, "Bash(git push *)", "Bash(violetbox hiddenarg)")
+        for args, expected in (([], 2), (["--include-private"], 0)):
+            code, text = self.command(args=args)
+            self.assertEqual(code, expected)
+            self.assertEqual("Publish" in text, bool(args))
+            self.assertNotIn("violetbox", text)
+        code, text = self.command("yes\n", "yes\n")
+        self.assertIn("Before: 2 risky things", text)
+        self.assertIn("Now:    0 of those 2", text)
+        self.assertNotIn("violetbox", text)
+        self.assertNotIn("hiddenarg", text)
+        for args, expected in (([], 2), (["--include-private"], 0)):
+            code, text = self.command(args=args)
+            self.assertEqual(code, expected)
+            self.assertNotIn("Publish", text)
+        self.local.write_text('{"violetbox":')
+        code, text = self.command()
+        self.assertEqual(code, 2)
+        self.assertIn("settings.local.json", text)
+        self.assertNotIn("violetbox", text)
