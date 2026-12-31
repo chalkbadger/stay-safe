@@ -514,7 +514,7 @@ def claude_instructions(references, sources=None):
 
 
 def claude_run(home, label, status, path, local_gaps, project_gap, required, has_mcp=False, has_local=False,
-               root_gap=None, root=None, skill_entries=(), skill_commands=(), skill_gaps=(), skill_launches=(), references=None,
+               root_gap=None, root=None, skill_entries=(), skill_commands=(), skill_grants=(), skill_gaps=(), skill_launches=(), references=None,
                check_launcher=True, advisories=None, sources=None, private_starts=None, fixing=False, include_private=False, rerun=None):
     sources = sources or Inventory()
     if status not in ("missing", "directory"):
@@ -559,7 +559,7 @@ def claude_run(home, label, status, path, local_gaps, project_gap, required, has
                                  private_starts=private_starts, plugin_home=(home if status == "directory" else None, label),
                                  mcp_files=mcp_files + parents, instructions=instructions, account_file=account_file(home),
                                  has_local=has_local, memory_project=memory_project,
-                                 unloaded_settings=unloaded, skill_entries=skill_entries, skill_commands=skill_commands,
+                                 unloaded_settings=unloaded, skill_entries=skill_entries, skill_commands=skill_commands, skill_grants=skill_grants,
                                  project_entries=[*launches, *scheduled],
                                  check_launcher=check_launcher, advisories=advisories, launch_references=references, sources=sources), files
 
@@ -586,13 +586,13 @@ def claude_skill_roots(home=None):
             break
 
 
-def claude_skill_scan(home=None, sources=None, *, commands=None):
+def claude_skill_scan(home=None, sources=None, *, commands=None, grants=None):
     sources = sources or Inventory()
     roots = list(claude_skill_roots(home))
     project_folders = [base for base, _, scope in roots if scope == "project"]
     references, launches = ScriptReferences(sources.reader(read_instruction, "Referenced script")), []
     if not project_folders:
-        entries, gaps = claude_skills.inspect(roots, commands=commands, sources=sources)
+        entries, gaps = claude_skills.inspect(roots, commands=commands, grants=grants, sources=sources)
     else:
         start, project = project_folders[0], project_folders[-1]
         project_base = project, "../" * len(start.relative_to(project).parts)
@@ -602,7 +602,7 @@ def claude_skill_scan(home=None, sources=None, *, commands=None):
             claude_skills.launch_skill(base, parts, prefix, position, name, text, references, launches, gaps,
                                        project=project_base)
 
-        entries, gaps = claude_skills.inspect(roots, commands=commands, launch_document=add_launches, sources=sources)
+        entries, gaps = claude_skills.inspect(roots, commands=commands, grants=grants, launch_document=add_launches, sources=sources)
     return entries, gaps, launches, references
 
 
@@ -625,20 +625,20 @@ def discovered_agent_reports(args, agents, *, check_launcher, advisories, privat
     if agents == ["codex"]:
         return [codex_run(args, advisories=advisories)]
     sources = Inventory()
-    skill_commands = []
+    skill_commands, skill_grants = [], []
     if os.environ.get("CLAUDE_CODE_REMOTE") == "true":
         path = Path(".claude/settings.json")
         files = {"settings-1": str(path)}
         runs = [codex_run(args, advisories=advisories)] if "codex" in agents or args.workspace is not None else []
-        skill_entries, skill_gaps, launches, references = claude_skill_scan(sources=sources, commands=skill_commands)
+        skill_entries, skill_gaps, launches, references = claude_skill_scan(sources=sources, commands=skill_commands, grants=skill_grants)
         report = claude_report.inspect([path], discovered=True, scopes=["project"], discovered_files=files, cloud=True,
-                                       skill_entries=skill_entries, skill_commands=skill_commands,
+                                       skill_entries=skill_entries, skill_commands=skill_commands, skill_grants=skill_grants,
                                        project_entries=launches, gaps=skill_gaps,
                                        launch_references=references, advisories=advisories, sources=sources)
         return [*runs, (report, files)]
     home, label, status = claude_home()
     skill_entries, skill_gaps, skill_launches, references = claude_skill_scan(
-        home if status == "directory" else None, sources, commands=skill_commands)
+        home if status == "directory" else None, sources, commands=skill_commands, grants=skill_grants)
     include_private = fixing or (hasattr(args, "include_private") and args.include_private)
     path, has_local, project_gap = claude_project(home if status == "directory" else None, sources, include_private=include_private)
     local_gaps = [claude_report.PROJECT_LOCAL_GAP] if has_local and not include_private else []
@@ -651,7 +651,7 @@ def discovered_agent_reports(args, agents, *, check_launcher, advisories, privat
         include_claude, include_codex = "claude" in agents, "codex" in agents
     else:
         found_project = (path is not None or has_local or has_mcp or has_root_local or include_private and root_gap is not None
-                         or bool(skill_entries or skill_gaps or skill_launches or references.locations or references.rejected))
+                         or bool(skill_entries or skill_grants or skill_gaps or skill_launches or references.locations or references.rejected))
         include_claude = (status != "missing" or configured or found_project or project_gap is not None
                           or os.environ.get(claude_startup.MARKER) == "1")
         include_codex = True
@@ -675,7 +675,7 @@ def discovered_agent_reports(args, agents, *, check_launcher, advisories, privat
         claude_scan = claude_run(home, label, status, path, local_gaps, project_gap, required, has_mcp,
                                  private_starts=private_starts, has_local=has_local, root_gap=root_gap, root=root, fixing=fixing,
                                  include_private=include_private, rerun=rerun,
-                                 skill_entries=skill_entries, skill_commands=skill_commands, skill_gaps=skill_gaps,
+                                 skill_entries=skill_entries, skill_commands=skill_commands, skill_grants=skill_grants, skill_gaps=skill_gaps,
                                  skill_launches=skill_launches, references=references,
                                  check_launcher=check_launcher, advisories=advisories, sources=sources)
         runs.append(claude_scan)
