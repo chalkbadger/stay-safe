@@ -3172,10 +3172,14 @@ def finding_evidence(report, risk, kind, how, stories, target, compact, launch, 
     if "_footer" in risk and footer:
         footer = f"*Rule {label} · {risk['_footer']}*"
     if footer and (decision := with_decision(risk)):
-        first = stories.setdefault(("decision", decision), target)
+        first = stories.setdefault(("decision", risk["decision"]), target)
+        same = stories.setdefault(("decision", decision), target)
         if first != target and len(decision) > 40:
-            decision = f"*Who decides:* See [{first.removeprefix('Claude Code ')}](#{anchor(first)})."
-        footer = f"{decision}\n\n{footer}"
+            rest = "" if same != target else decision.partition(risk["decision"])[2]
+            decision = f"*Who decides:* As in [{first.removeprefix('Claude Code ')}](#{anchor(first)}).{rest}"
+        if ("decision-shown", target, decision) not in stories:
+            stories[("decision-shown", target, decision)] = target
+            footer = f"{decision}\n\n{footer}"
     return evidence, footer
 
 

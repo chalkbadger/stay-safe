@@ -179,6 +179,13 @@ class SelectedFileTests(ConfigCase, ReportRuns):
             ("ask covering part of the approval", {"permissions": {"allow": ["Bash(curl:*)"],
                                                                    "ask": ["Bash(curl https://x.example *)"]}},
              DEFAULT, ("allowed", "allowed", APPROVED), True, []),
+            ("unread plugin hooks", {"enabledPlugins": {"demo@market": True}}, DEFAULT,
+             ("allowed", "allowed", UNKNOWN), True, []),
+            ("classifier reviews every shell command", {"permissions": {"allow": ["Bash(curl:*)"]}},
+             {"permissions": {"defaultMode": "auto"}, "autoMode": {"classifyAllShell": True}},
+             ("allowed", "allowed", AI), True, []),
+            ("auto mode with an approved network command", {"permissions": {"allow": ["Bash(curl:*)"]}},
+             {"permissions": {"defaultMode": "auto"}}, ("allowed", "allowed", APPROVED), True, []),
             ("hook decision unknown", {"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [
                 {"type": "command", "command": "true"}]}]}}, DEFAULT, ("allowed", "allowed", UNKNOWN), True, []),
         ]
@@ -408,7 +415,8 @@ class SelectedFileTests(ConfigCase, ReportRuns):
                 self.assertNotIn("TRAPPED", run.stderr)
                 report = json.loads(run.stdout)
                 item, = report["selected_file"]
-                self.assertEqual(item["read"], "not decided")
+                decision = UNKNOWN if target == ".claude/settings.json" else BLOCKED
+                self.assertEqual((item["read"], item["decision"]), ("not decided", decision))
                 self.assertIn(skipped, report["inspection_gaps"])
                 self.assertEqual(self.findings(report), [])
         config = folder / "codex.toml"

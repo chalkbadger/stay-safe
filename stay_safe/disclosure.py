@@ -164,10 +164,13 @@ def network_base(send, mode, network_approved, unknown):
 
 
 def settle_claude(report, files):
-    from .claude_decisions import deciding_hooks, settle, unread_plugins
-    hooks = deciding_hooks(report, None, files) + unread_plugins(report, None, files)
+    from .claude_decisions import deciding_hooks, settle, unread_evidence
+    hooks = deciding_hooks(report, None, files) + unread_evidence(report, None, files)
     for index, item in enumerate(report.get("selected_file", ())):
-        decision, _ = settle(item["decision"], ["Bash"], hooks)
+        base = item["decision"]
+        if item.pop("_approved", False) and report.get("_classified"):
+            base = approval_decision.AI
+        decision, _ = settle(base, ["Bash"], hooks)
         if decision == item["decision"]:
             continue
         report["selected_file"][index] = result(item["agent"], item["read"], item["send"], decision)
@@ -207,7 +210,10 @@ def claude_result(layers, locked, target, cwd, user_base, home, *, unread, impli
         read = UNDECIDED
     mode = claude_mode(layers, implicit_auto, uncertain_mode)
     decision = network_base(send, mode, network_approved, unread)
-    return result("Claude Code", read, send, decision, how="network")
+    item = result("Claude Code", read, send, decision, how="network")
+    if decision == approval_decision.ALREADY_APPROVED and mode != "bypassPermissions":
+        item["_approved"] = True
+    return item
 
 
 
