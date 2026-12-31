@@ -132,7 +132,7 @@ Tests: [test_local_settings.py](../tests/check_every_installed_agent/test_local_
 - The warning about waiting for workspace trust appears on my shared allow rule and stays off the same rule in my private file. <!-- test_private.py::test_private_allow_rule_does_not_claim_the_shared_workspace_trust_hold -->
 - From a Git subfolder on Linux or macOS, I see the repository root named separately from the private file path. <!-- test_local_settings.py::test_private_file_location_keeps_the_checkout_outside_the_path -->
 - With `--include-private`, a copied worktree marker leaves the private settings location unchecked. <!-- test_local_settings.py::test_private_scan_rejects_redirect_to_another_worktrees_main_checkout -->
-- An abbreviated flag won’t opt me into reading private approvals. <!-- test_private.py::test_abbreviated_private_flag_cannot_opt_in -->
+- An abbreviated flag won't opt me into reading private approvals. <!-- test_private.py::test_abbreviated_private_flag_cannot_opt_in -->
 - With no private copy, the flag leaves my full report unchanged. <!-- test_private.py::test_absent_private_copy_changes_no_full_report -->
 - When a private copy can't be checked, I see its gap even if another copy was read. <!-- test_private.py::test_private_open_failure_is_a_gap, test_private.py::test_bad_private_copies_keep_a_gap_and_withhold_details, test_local_settings.py::test_include_private_keeps_each_root_and_starting_gap_separate -->
 
