@@ -337,7 +337,7 @@ def short_content(runs):
         if not lines and not unrated:
             if gaps or flags:
                 lines.append("Some checks are incomplete." if gaps else "Check the startup flags below.")
-            else:
+            elif not routes:
                 lines.append("We didn't find anything risky that your agent can do without asking.")
     if unrated:
         noun = "other " if actions else ""
@@ -443,7 +443,7 @@ def short_report(runs, args):
     if targets and not fix:
         target = next(iter(targets))
         lines.extend(edit(target, targets[target], rescan, compact=bool(routes)))
-    if lines[-1]:
+    if lines and lines[-1]:
         lines.append("")
     if fix:
         lines.extend([f"Fix these:    {command_without_options()} fix", f"See it all:   {rescan} --full"])
