@@ -71,7 +71,7 @@ class ExpectedRepoCase(unittest.TestCase):
         if isinstance(text, bytes):
             path.write_bytes(text)
         else:
-            path.write_text(text, encoding="utf-8", newline="")
+            path.write_bytes(text.encode("utf-8"))
 
     def run_scan(self, *args, cwd=None, env=None):
         environment = {"HOME": str(self.home), "PATH": os.defpath, "PYTHONPATH": fixture_pythonpath(),

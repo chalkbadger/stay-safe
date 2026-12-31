@@ -54,7 +54,8 @@ class UnknownResultTests(ExpectedRepoCase):
                     "https://north@github.com/north/demo", "https://github.com/north/demo?tab=readme",
                     "https://github.com/north/demo#readme", "https://github.com/north/%64emo",
                     "https://github.com/north/demo/tree/main", "https://github.com/north", "https://gitlab.com/north/demo",
-                    "https://github.com/north/demo//", ""):
+                    "https://github.com/north/demo//", "https://g\u0131thub.com/north/demo", "HTTP\u017f://github.com/north/demo",
+                    ""):
             with self.subTest(url=url):
                 self.config(self.northh, self.origin(url))
                 self.unknown(ADDRESS)
@@ -97,11 +98,15 @@ class UnknownResultTests(ExpectedRepoCase):
         broken = (b'[remote "origin"\n\turl = https://github.com/north/demo\n',
                   b'[remote "origin"]\n\turl = "https://github.com/north/demo\n',
                   b'[remote "origin"]\n\turl = https://github.com/north/\xffdemo\n',
-                  b'[remote "origin"]\n\t= https://github.com/north/demo\n')
+                  b'[remote "origin"]\n\t= https://github.com/north/demo\n',
+                  b'[remote "origin"]\n\turl = https://github.com/north/demo\n[core]\n\tfilemode # manual note\n')
         for text in broken:
             with self.subTest(file="config", text=text):
                 self.config(self.northh, text)
                 self.unknown(UNREADABLE)
+        self.config(self.northh, '[remote "origin"]\n\turl = https://github.com/north/demo\n[core]\n\tfilemode = true # manual note\n')
+        report = json.loads(self.scan("--agent", "claude", "--format", "json", "--expect-repo", "north/demo", status=0).stdout)
+        self.assertEqual(report["expected_repository"], "match")
         self.config(self.northh, CORE + ORIGIN.format("north"))
         for path in (self.home / ".gitconfig", self.system):
             with self.subTest(file=path.name):

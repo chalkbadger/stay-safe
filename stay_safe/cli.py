@@ -786,8 +786,9 @@ def main(argv=None):
             parser.exit(1, "Use --check-env on its own for a private check.\n")
         return check_environment_names()
     if args.expect_repo:
-        if args.config or args.rules or startup_summary:
-            parser.exit(1, "--expect-repo checks this checkout. Use it without --config, --rules or --startup-summary.\n")
+        if args.config or args.rules or args.workspace or startup_summary:
+            parser.exit(1, "--expect-repo checks this checkout. Use it without --config, --rules, --workspace or "
+                           "--startup-summary.\n")
         if len(args.expect_repo) > 1:
             parser.exit(1, "Name one repository with --expect-repo.\n")
         args.expect_repo = expected_repo.expected_name(args.expect_repo[0])

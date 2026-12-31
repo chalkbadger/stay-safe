@@ -7,7 +7,7 @@ from .git_objects import metadata
 SYSTEM_CONFIG = Path("/etc/gitconfig")
 LIMIT = 1024 * 1024
 NAME = re.compile(r"([A-Za-z0-9][A-Za-z0-9-]{0,38})/([A-Za-z0-9._-]{1,100})")
-ORIGIN = re.compile(r"https://github\.com/([^/]+)/([^/]+?)(?:\.git)?/?", re.IGNORECASE)
+ORIGIN = re.compile(r"https://github\.com/([^/]+)/([^/]+?)(?:\.git)?/?", re.IGNORECASE | re.ASCII)
 KEY = re.compile(r"[A-Za-z][A-Za-z0-9-]*")
 LINES = {"match": "Expected repository: the configured origin matches.",
          "mismatch": "Expected repository: the configured origin differs.",
@@ -70,7 +70,7 @@ def parse(text):
                 position += 1
             if position < size and text[position] == "=":
                 value, position = parse_value(text, position + 1)
-            elif position == size or text[position] in "\n#;":
+            elif position == size or text[position] == "\n":
                 value = None
             else:
                 raise ValueError
