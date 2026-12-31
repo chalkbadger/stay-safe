@@ -124,8 +124,6 @@ def instruction_matches(instructions, readers, scopes, resolution, excluded, unc
     loaded = {source: reader for source, reader in readers.items()
               if source not in uncertain and ("local" if reader.private else scopes.get(source)) not in excluded}
     layers, permissions, _ = permission_layers(loaded, scopes, resolution)
-    sources = [(data, next((reader for reader in loaded.values() if reader.web_settings is data), None))
-               for data in permissions]
     matches = {}
     check = None
     if uncertain:
@@ -138,7 +136,7 @@ def instruction_matches(instructions, readers, scopes, resolution, excluded, unc
     elif sandbox_auto(layers, release):
         check = "automatic sandbox approval"
     for key in ("deny", "ask", "allow"):
-        for data, reader in sources:
+        for data in permissions:
             rules = table(data.get("permissions")).get(key, [])
             if not isinstance(rules, list) or not isinstance(data.get("permissions", {}), dict):
                 check = check or f"permissions.{key}"
@@ -150,7 +148,5 @@ def instruction_matches(instructions, readers, scopes, resolution, excluded, unc
                 elif match[1] == "Bash":
                     for command in commands:
                         if claude.bash_matches(match[2], command):
-                            if key != "allow" and reader:
-                                reader.checked_rules.add((key, position))
                             matches.setdefault(command, (key, check))
     return {command: matches.get(command, (None, check)) for command in commands}
