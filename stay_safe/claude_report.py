@@ -186,7 +186,7 @@ def hook_launch_entries(hook, label, references, gaps, *, project=None, conditio
     return hook_launches(hook["id"], label, hooks, references, gaps, private=facts.get("private", False))
 
 
-def managed_hook_launches(documents, resolution, references, gaps, project):
+def managed_hook_launches(documents, resolution, references, gaps, project, deciding=None):
     entries = []
     for position, document in enumerate(documents, 1):
         if not document.data or document.source == claude.MANAGED_MCP_SOURCE or "hooks" not in document.data:
@@ -206,19 +206,30 @@ def managed_hook_launches(documents, resolution, references, gaps, project):
             switch = "invalid"
         for hook in reader.entries:
             hook["facts"]["hook_switch"] = switch
+            if deciding is not None and "handlers" in hook["facts"] and switch is not True:
+                deciding[f"{label}:{hook['name']}"] = {"handlers": hook["facts"]["handlers"]}
             entries.extend(hook_launch_entries(hook, label, references, gaps, project=project, conditions=(condition,)))
     return entries
 
 
+MANAGED_LABELS = {"file": "managed-settings.json", "plist": "Claude Code managed preferences",
+                  "HKLM": "HKLM managed settings", "HKCU": "HKCU managed settings",
+                  claude.MANAGED_MCP_SOURCE: "managed-mcp.json"}
+MANAGED_DROP_IN = "Managed drop-in {} (name withheld)"
+
+
+def managed_settings_label(label):
+    return (label in MANAGED_LABELS.values() and label != MANAGED_LABELS[claude.MANAGED_MCP_SOURCE]
+            or re.fullmatch(re.escape(MANAGED_DROP_IN).replace(r"\{\}", r"\d+"), label) is not None)
+
+
 def managed_sources(inputs, documents, windows, opened):
-    labels = {"file": "managed-settings.json", "plist": "Claude Code managed preferences",
-              "HKLM": "HKLM managed settings", "HKCU": "HKCU managed settings",
-              claude.MANAGED_MCP_SOURCE: "managed-mcp.json"}
+    labels = MANAGED_LABELS
     number = 0
     for document in documents:
         if document.source == "drop-ins":
             number += 1
-            label = f"Managed drop-in {number} (name withheld)"
+            label = MANAGED_DROP_IN.format(number)
         else:
             label = labels[document.source]
         if document.gap:
@@ -332,6 +343,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     hashes = fingerprints(catalog=catalog, snapshots={MCP_READ_ONLY_CATALOG: read_only_bytes})
     provenance = identify(hashes=hashes)
     competing_rules = {}
+    managed_hooks = {}
     mcp_denies = set()
     blocked_commands = set()
     marketplaces = {}
@@ -610,7 +622,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         hook_entries.extend(hook_launch_entries(hook, label, references, gaps, project=project, conditions=context))
     entries.extend(hook_entries)
     if resolution is not None:
-        entries.extend(managed_hook_launches(documents, resolution, references, gaps, project))
+        entries.extend(managed_hook_launches(documents, resolution, references, gaps, project, managed_hooks))
     for folder, source, plugin in plugin_skill_roots:
         claude_skills.launch_skills(folder, ("skills",), f"{source}/", plugin, references, entries, gaps,
                                   condition=f"Requires {plugin} to be enabled", project=project, sources=inputs)
@@ -1463,7 +1475,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         report_scope.append(LAUNCH_ACCESS)
     parent_mcp_note = parent_note(mcp_labels)
     login_count, warnings, short_logins = login_warnings(risks, {f"settings-{i}": path for i, path in enumerate(paths, 1)}, files)
-    report = {"format_version": 3, "harness": HARNESS, "provenance": provenance, "scope": report_scope + read_note() + parent_mcp_note + protections,
+    report = {"format_version": 3, "harness": HARNESS, "_auto_sources": hook_auto_sources, "_managed_hooks": managed_hooks, "provenance": provenance, "scope": report_scope + read_note() + parent_mcp_note + protections,
             "_protection_notes": protections,
             "sources": inputs.entries,
             "_discovered": discovered,

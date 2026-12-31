@@ -4,8 +4,9 @@ import os
 import re
 import subprocess
 import sys
+from unittest.mock import patch
 
-from stay_safe import claude_decisions, claude_report
+from stay_safe import claude, claude_decisions, claude_report
 from stay_safe.report import inspect, render
 from stay_safe.short_report import short_lines
 from tests.support import ConfigCase, agent_home, fixture_pythonpath, hang_guard
@@ -186,11 +187,99 @@ class WhoDecides(ConfigCase):
         self.assertEqual(claude_decisions.settle(APPROVED, ["Agent"], report["_deciding"]["settings-1"]),
                          (UNKNOWN, ("PreToolUse: matcher group 1, hook 1 in `<settings-1>`", "PreToolUse group 1, hook 1")))
         self.assertEqual(claude_decisions.settle(APPROVED, ["Bash"], report["_deciding"]["settings-1"]), (APPROVED, None))
-        for matcher, answer in (("mcp__fictional__lookup", UNKNOWN), ("mcp__fictional", UNKNOWN), ("mcp__.*", UNKNOWN),
-                                ("Bash", APPROVED)):
+        for matcher, answer in (("mcp__fictional__lookup", UNKNOWN), ("mcp__.*", UNKNOWN), ("", UNKNOWN),
+                                ("mcp__other__lookup", APPROVED), ("mcp__fictional", APPROVED), ("Bash", APPROVED)):
             with self.subTest(matcher=matcher):
                 report = self.claude(settings(["mcp__fictional__lookup"], hooks=hook("PreToolUse", matcher)))
                 self.assertEqual(allow_decision(report), {answer}, CLAUDE_SOURCES)
+
+    # Why: #1905
+    def test_only_a_deny_or_ask_covering_the_whole_approval_changes_its_answer(self):
+        allow = ["Bash(npm install *)"]
+        for deny, ask, answer in ((["Bash(npm install)"], [], APPROVED), (["Bash(npm install *)"], [], BLOCKED),
+                                  (["Bash(npm *)"], [], BLOCKED), ([], ["Bash(npm install)"], APPROVED),
+                                  ([], ["Bash(npm *)"], YOU), ([], ["Bash(npm:*)"], YOU)):
+            with self.subTest(deny=deny, ask=ask):
+                self.assertEqual(allow_decision(self.claude(settings(allow, ask, deny))), {answer}, CLAUDE_SOURCES)
+        for deny, answer in ((["Bash(npm*covered)"], APPROVED), (["Bash(npm *)"], BLOCKED)):
+            with self.subTest(wildcard=deny):
+                report = self.claude(settings(["Bash(npm install covered *)"], deny=deny))
+                self.assertEqual(allow_decision(report), {answer}, CLAUDE_SOURCES)
+
+    # Why: #1905
+    def test_unread_enabled_plugin_hooks_leave_the_answer_open_unless_a_deny_covers_it(self):
+        allow = ["Bash(npm install *)"]
+        for enabled, deny, answer in ((True, [], UNKNOWN), (False, [], APPROVED), (True, ["Bash(npm *)"], BLOCKED)):
+            with self.subTest(enabled=enabled, deny=deny):
+                data = json.loads(settings(allow, deny=deny))
+                data["enabledPlugins"] = {"sample@fictional": enabled}
+                report = self.claude(json.dumps(data))
+                self.assertEqual(allow_decision(report), {answer}, CLAUDE_SOURCES)
+                public, = [risk for risk in json.loads(render(report, "json"))["risks"]
+                           if risk["entry"] == "settings-1:permissions.allow.1"]
+                self.assertEqual("enabled plugin hooks" in public.get("decision_check", ""), answer == UNKNOWN)
+
+    # Why: #1905
+    def test_classify_all_shell_in_auto_mode_hands_saved_shell_approvals_to_the_classifier(self):
+        for mode, classify, answer in (("auto", True, AI), ("auto", False, APPROVED), ("default", True, APPROVED)):
+            with self.subTest(mode=mode, classify=classify):
+                data = json.loads(settings(["Bash(rm -rf *)"], mode=mode))
+                data["autoMode"] = {"classifyAllShell": classify}
+                self.assertEqual(allow_decision(self.claude(json.dumps(data))), {answer}, CLAUDE_SOURCES)
+
+    # Why: #1905
+    def test_messages_from_other_sessions_keep_their_route_and_follow_the_classifier(self):
+        push = {"permissions": {"defaultMode": "auto", "allow": ["Bash(git push:*)"]}}
+        for extra, answer in (({}, APPROVED), ({"autoMode": {"classifyAllShell": True}}, AI),
+                              ({"autoMode": {"classifyAllShell": True}, "crossSessionInbound": "refuse"}, None)):
+            with self.subTest(extra=extra):
+                report = self.claude(json.dumps({**push, **extra}))
+                peers = [risk for risk in report["risks"] if risk["rule"] == "auto_mode_peer_messages"]
+                self.assertEqual([risk.get("decision") for risk in peers], [answer] if answer else [], CLAUDE_SOURCES)
+                for risk in peers:
+                    self.assertEqual("that the classifier checks" in risk["title"], answer == AI, risk["title"])
+                    self.assertEqual("without classifier checks" in risk["title"], answer == APPROVED, risk["title"])
+
+    # Why: #1905
+    def test_a_managed_hook_before_a_tool_call_leaves_the_answer_open_like_a_user_hook(self):
+        system = self.root / "system"
+        system.mkdir()
+        managed = hook("PreToolUse", "Bash|Agent")
+        for in_managed, answer in ((True, UNKNOWN), (False, UNKNOWN), (None, APPROVED)):
+            with self.subTest(in_managed=in_managed):
+                user = self.config(settings(["Bash(npm test *)"], hooks=managed if in_managed is False else None), "user.json")
+                documents = [claude.ManagedDocument("file", system / "managed-settings.json", {"hooks": managed})] if in_managed else []
+                with patch.object(claude, "windows_managed_paths", return_value=None), \
+                        patch.object(claude, "MANAGED_SETTINGS_DIRS", {sys.platform: system}), \
+                        patch.object(claude, "read_managed_documents", return_value=documents):
+                    report = claude_report.inspect([user], discovered=True, scopes=["user"])
+                self.assertEqual(allow_decision(report), {answer}, CLAUDE_SOURCES)
+                if in_managed:
+                    risk, = [risk for risk in report["risks"] if risk["entry"].endswith(":permissions.allow.1")]
+                    self.assertIn("managed", risk["_who_check"][0])
+
+    # Why: #1905
+    def test_an_unreadable_managed_settings_file_leaves_the_answer_open_unless_a_deny_covers_it(self):
+        system = self.root / "system"
+        system.mkdir()
+        for kind, readable, deny, answer in (("file", False, [], UNKNOWN), ("file", True, [], APPROVED),
+                                             ("file", False, ["Bash(npm *)"], BLOCKED), ("plist", False, [], UNKNOWN),
+                                             ("plist", True, [], APPROVED), ("plist", False, ["Bash(npm *)"], BLOCKED),
+                                             ("HKLM", False, [], UNKNOWN), ("HKLM", True, [], APPROVED),
+                                             ("drop-ins", False, [], UNKNOWN)):
+            with self.subTest(kind=kind, readable=readable, deny=deny):
+                user = self.config(settings(["Bash(npm test *)"], deny=deny), "user.json")
+                path = system / {"file": "managed-settings.json", "plist": "com.anthropic.claudecode.plist",
+                                 "HKLM": "Settings", "drop-ins": "managed-settings.d/10-fictional.json"}[kind]
+                document = (claude.ManagedDocument(kind, path, {}) if readable else
+                            claude.ManagedDocument(kind, path, None, "Could not read the policy."))
+                with patch.object(claude, "windows_managed_paths", return_value=None), \
+                        patch.object(claude, "MANAGED_SETTINGS_DIRS", {sys.platform: system}), \
+                        patch.object(claude, "read_managed_documents", return_value=[document]):
+                    report = claude_report.inspect([user], discovered=True, scopes=["user"])
+                self.assertEqual(allow_decision(report), {answer}, CLAUDE_SOURCES)
+                risk, = [risk for risk in report["risks"] if risk["entry"].endswith(":permissions.allow.1")]
+                self.assertEqual("managed settings" in risk.get("_who_check", ("",))[0], answer == UNKNOWN)
 
     # Why: #1905
     def test_closing_one_route_at_a_time_leaves_the_other_answer_visible(self):
@@ -358,6 +447,37 @@ class WhoDecidesScreen(ConfigCase):
                                    "PATH": str(self.home / ".local/bin") + os.pathsep + os.defpath,
                                    "STAY_SAFE_TEST_NO_NETWORK": "1", "PYTHONPATH": fixture_pythonpath()},
                               capture_output=True, text=True, timeout=hang_guard())
+
+    # Why: #1905
+    def test_a_skipped_local_settings_file_leaves_the_answer_open(self):
+        (self.home / ".claude").mkdir(exist_ok=True)
+        (self.home / ".claude/settings.json").write_text(settings(["Bash(rm -rf *)"]), encoding="utf-8")
+        local = self.project / ".claude/settings.local.json"
+        local.parent.mkdir()
+        local.write_text(json.dumps({"hooks": hook("PreToolUse")}), encoding="utf-8")
+        for args, check in (((), ".claude/settings.local.json"), (("--include-private",), "PreToolUse: matcher group 1, hook 1")):
+            with self.subTest(args=args):
+                report = json.loads(self.scan("--agent", "claude", "--format", "json", *args).stdout)
+                risk, = [risk for risk in report["risks"] if risk["entry"].endswith(":permissions.allow.1")]
+                self.assertEqual(risk["decision"], UNKNOWN, CLAUDE_SOURCES)
+                self.assertIn(check, risk["decision_check"])
+        local.write_text("{}", encoding="utf-8")
+        report = json.loads(self.scan("--agent", "claude", "--format", "json", "--include-private").stdout)
+        risk, = [risk for risk in report["risks"] if risk["entry"].endswith(":permissions.allow.1")]
+        self.assertEqual(risk["decision"], APPROVED)
+
+    # Why: #1905
+    def test_an_enabled_plugin_that_is_not_installed_leaves_the_answer_open(self):
+        for enabled, answer in ((True, UNKNOWN), (False, APPROVED)):
+            with self.subTest(enabled=enabled):
+                data = json.loads(settings(["Bash(npm install *)"]))
+                data["enabledPlugins"] = {"sample@fictional": enabled}
+                (self.home / ".claude").mkdir(exist_ok=True)
+                (self.home / ".claude/settings.json").write_text(json.dumps(data), encoding="utf-8")
+                report = json.loads(self.scan("--agent", "claude", "--format", "json").stdout)
+                risk, = [risk for risk in report["risks"] if risk["entry"].endswith(":permissions.allow.1")]
+                self.assertEqual(risk["decision"], answer, CLAUDE_SOURCES)
+                self.assertEqual("enabled plugin hooks" in risk.get("decision_check", ""), answer == UNKNOWN)
 
     # Why: #1905
     def test_combined_screen_keeps_answers_beside_three_actions_and_overflow_in_24_by_80(self):
