@@ -179,6 +179,6 @@ def run(args, undo):
         result = f"Removed the confirmed rules from {target}." if undo else f"Saved the confirmed rules in {target}."
         print(f"Stopped after installation. {result}")
         return 1
-    print(f"Stopped. Nothing was changed in your settings. {target} {reason}")
+    print(f"Stopped. stay-safe did not change your settings. {target} {reason}")
     print(f"To change it by hand, see {command_without_options()} --full.")
     return 1

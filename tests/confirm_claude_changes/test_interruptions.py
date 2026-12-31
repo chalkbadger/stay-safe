@@ -101,7 +101,7 @@ class Interruptions(FixCase):
             with self.subTest(undo=undo), patch.object(fix_files, "install", stop):
                 code, text = self.command("yes\n", undo=undo)
                 self.assertEqual(code, 1)
-                self.assertNotIn("Nothing was changed", text)
+                self.assertNotIn("Stopped. stay-safe did not change your settings.", text)
                 self.assertNotIn("left alone", text)
                 self.assertIn("removed" if undo else "saved", text.lower())
                 self.assertIn("~/.claude/settings.json", text)

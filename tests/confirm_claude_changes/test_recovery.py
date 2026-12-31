@@ -232,7 +232,7 @@ class Recovery(FixCase):
                 code, text = self.command("yes\n", undo=undo)
                 self.assertEqual(code, 1)
                 self.assertEqual(self.settings.read_bytes(), before)
-                for message in ("Nothing was changed", "~/.claude/settings.json", phrase, "by hand", "--full"):
+                for message in ("Stopped. stay-safe did not change your settings.", "~/.claude/settings.json", phrase, "by hand", "--full"):
                     self.assertIn(message, text)
                 self.assertNotIn(str(self.home), text)
 
@@ -245,7 +245,7 @@ class Recovery(FixCase):
         code, text = self.command("yes\n", change)
         self.assertEqual(code, 1)
         self.assertIn("changed during", text)
-        self.assertIn("Nothing was changed", text)
+        self.assertIn("Stopped. stay-safe did not change your settings.", text)
         self.assertIn("~/.claude/settings.json", text)
         self.assertIn("--full", text)
         self.assertNotIn("Saved", text)
