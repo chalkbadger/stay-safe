@@ -685,6 +685,64 @@ class ShortReport(ConfigCase):
                     self.assertNotIn(hidden, after.stdout)
 
     # Why: #1865
+    def test_gateway_keeps_manual_approval_edit_for_user_and_selected_file(self):
+        user = self.home / ".claude/settings.json"
+        user.parent.mkdir()
+        permissions = {"defaultMode": "default", "allow": ["Bash(*)", "Read(~/.ssh/**)"]}
+        for selected in (False, True):
+            with self.subTest(selected=selected):
+                args = ["--agent", "claude"]
+                if selected:
+                    args.extend(["--config", str(user)])
+                user.write_text(json.dumps({"permissions": permissions, "env": {"ANTHROPIC_BASE_URL": "private"}}))
+                text = self.scan(*args).stdout
+                self.assertIn("ANTHROPIC_BASE_URL", text)
+                self.assertIn("Read your SSH keys", text)
+                self.assertIn("Back up once and keep the first backup out of Git", text)
+                self.assertIn("Edit --config file 1 manually" if selected else "Edit ~/.claude/settings.json manually", text)
+                self.assertIn("Undo: restore that file from its first backup", text)
+                self.assertIn("Rescan: python3 -m stay_safe --agent claude" + (" --config FILE" if selected else ""), text)
+                self.assertIn("See it all:", text)
+                if not selected and os.name != "nt":
+                    self.assertIn("cp -n ~/.claude/settings.json ~/claude-settings-backup.json", text)
+                    self.assertIn("cp -i ~/claude-settings-backup.json ~/.claude/settings.json", text)
+                block = json.loads(text.split("```json\n")[1].split("\n```")[0])
+                self.assertEqual(block, {"permissions": {"ask": ["Bash(*)"]}})
+                self.assertLessEqual(len(text.splitlines()), 24)
+                self.assertLessEqual(max(map(len, text.splitlines())), 80)
+
+    # Why: #1865
+    def test_busy_gateway_screen_names_a_setting_before_overflow_and_keeps_the_whole_edit(self):
+        env = dict.fromkeys(("ANTHROPIC_BASE_URL", "ANTHROPIC_BEDROCK_BASE_URL", "ANTHROPIC_VERTEX_BASE_URL",
+                             "ANTHROPIC_AWS_BASE_URL", "ANTHROPIC_GOOGLE_CLOUD_BASE_URL"), "private")
+        rules = ["Bash(*)", "Bash(rm:*)", "Bash(git push:*)", "Read(~/.ssh/**)", "Bash(frobnicate:*)", "WebFetch"]
+        agent_home(self.root, claude=json.dumps({"permissions": {"allow": rules}, "env": env}))
+        folder = self.project / ".claude"
+        folder.mkdir()
+        env.update(HTTPS_PROXY="private", NODE_EXTRA_CA_CERTS="private", NODE_TLS_REJECT_UNAUTHORIZED="0")
+        self.config(json.dumps({"env": env}), folder / "settings.json")
+        self.config("{}", folder / "settings.local.json")
+        for startup in (False, True):
+            with self.subTest(startup=startup):
+                args = ["--agent", "claude"]
+                if startup:
+                    args.append("--startup-summary")
+                result = self.scan(*args)
+                self.assertEqual(result.returncode, 2)
+                text = result.stdout.replace("\t", "\n")
+                self.assertRegex(text.partition("more in --full")[0], r"\.claude/settings.json: (ANTHROPIC_|HTTPS_PROXY)")
+                self.assertIn("Not checked: 1 private settings file.", text)
+                self.assertIn("2 more like these.", text)
+                self.assertIn("1 other approval runs without asking", text)
+                self.assertIn("can't tell which mode", text)
+                self.assertLessEqual(len(text.splitlines()), 24)
+                if not startup:
+                    self.assertLessEqual(max(map(len, text.splitlines())), 80)
+                    self.assertIn("more in --full", text)
+                    block = json.loads(text.split("```json\n")[1].split("\n```")[0])
+                    self.assertCountEqual(block["permissions"]["ask"], rules[:3])
+
+    # Why: #1865
     def test_many_fallback_scripts_fit_and_keep_the_sandbox_warning(self):
         agent_home(self.root, codex='approval_policy="never"\nsandbox_mode="danger-full-access"\n'
                    'model_provider="relay"\n[model_providers.relay]\nbase_url="private-url"')
