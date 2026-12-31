@@ -73,7 +73,8 @@ from .claude_report_sandbox import (
 from .claude_report_configuration import (
     auto_continue, auto_memory, background_bypass_risk, CLOUD_CONTEXT, CLOUD_SCOPE, COMPUTER_USE_ADVICE, computer_use_headline,
     explain_workspace_trust, gap_blocks, INHERITED_CREDENTIALS_INCIDENT, INSTRUCTION_GAP, managed_access_risk,
-    MANAGED_HELPER_LIMIT, managed_policy_markdown, managed_policy_report, managed_settings_readers, MANAGED_POLICY_SCOPE,
+    managed_document_gaps, managed_path_label, MANAGED_HELPER_LIMIT, managed_policy_markdown, managed_policy_report,
+    managed_settings_readers, MANAGED_POLICY_SCOPE,
     MCP_HIGHER_PARENTS_UNCHECKED, MCP_PARENT_GAP, MCP_PARENT_UNCHECKED, MCP_PARENTS_UNKNOWN,
     memory_destination, named_gap, NO_SETTINGS_READ, NOT_CHECKED, parent_note, PEER_DELIVERY,
     PEER_HOLD_ADVICE, PROJECT_AUTO_EDIT, PROJECT_BYPASS, PROJECT_BYPASS_VERSION, project_memory_finding, PROJECT_SETTINGS_NOTE, resolved_memory_path, sandbox_mcp_scope,
@@ -186,7 +187,7 @@ def hook_launch_entries(hook, label, references, gaps, *, project=None, conditio
     return hook_launches(hook["id"], label, hooks, references, gaps, private=facts.get("private", False))
 
 
-def managed_hook_launches(documents, resolution, references, gaps, project, deciding=None):
+def managed_hook_launches(documents, resolution, references, gaps, project, withheld, deciding=None):
     entries = []
     for position, document in enumerate(documents, 1):
         if not document.data or document.source == claude.MANAGED_MCP_SOURCE or "hooks" not in document.data:
@@ -195,6 +196,7 @@ def managed_hook_launches(documents, resolution, references, gaps, project, deci
         reader = claude.SettingsReader(source)
         reader.add_hooks(document.data["hooks"])
         label = document.source if document.source in {"HKLM", "HKCU"} else document.path.name
+        label = withheld.get(document.path, label)
         chosen = next((source for source in resolution.chosen if source.data.get("hooks") is document.data["hooks"]), None)
         if chosen is None and not resolution.uncertain:
             condition = "This managed hook block is overridden by the policy sources inspected"
@@ -223,23 +225,29 @@ def managed_settings_label(label):
             or re.fullmatch(re.escape(MANAGED_DROP_IN).replace(r"\{\}", r"\d+"), label) is not None)
 
 
-def managed_sources(inputs, documents, windows, opened):
-    labels = MANAGED_LABELS
+def managed_sources(inputs, documents, windows, opened, resolution):
+    chosen_types = {kind for source in resolution.chosen for kind in source.label.split(" + ")}
+    labels, withheld, gaps = {}, {}, []
     number = 0
     for document in documents:
         if document.source == "drop-ins":
             number += 1
             label = MANAGED_DROP_IN.format(number)
         else:
-            label = labels[document.source]
+            label = MANAGED_LABELS[document.source]
+        labels[document.path] = label
         if document.gap:
             inputs.skipped(label, document.gap)
             if not windows and document.source == "file" and document.path.parent not in opened:
-                inputs.skipped(labels[claude.MANAGED_MCP_SOURCE], document.gap)
+                inputs.skipped(MANAGED_LABELS[claude.MANAGED_MCP_SOURCE], document.gap)
         elif document.source == claude.MANAGED_MCP_SOURCE:
             inputs.skipped(label, "Only file metadata was checked.")
         else:
             inputs.add(label)
+        for reason in managed_document_gaps(document, chosen_types):
+            withheld[document.path] = label
+            gaps.append(f"{label}: {reason}")
+    return labels, withheld, gaps
 
 
 def powershell_path(path):
@@ -472,14 +480,14 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             documents = claude.read_windows_managed_documents(folder)
         else:
             documents = claude.read_managed_documents(folder, claude.MANAGED_PROFILE_PATHS.get(sys.platform), opened=opened)
-        managed_sources(inputs, documents, windows_policy, opened)
         resolution = claude.resolve_managed_policy(documents, windows=windows_policy)
+        managed_labels, withheld, policy_gaps = managed_sources(inputs, documents, windows_policy, opened, resolution)
     env_matches = None
     if discovered and not cloud:
         env_matches = claude_env.check(permission_readers, source_scopes, resolution)
     if resolution is not None:
         managed_readers, managed_approval_path = managed_settings_readers(
-            resolution, permission_readers, source_scopes, hosted or cloud, env_matches.managed_checked)
+            resolution, permission_readers, source_scopes, hosted or cloud, env_matches.managed_checked, managed_labels, withheld)
     startup_scope, startup_risks, startup_gaps, excluded = claude_startup.inspect(discovered)
     covered_approvals = set() if cloud or (discovered and unread_settings_source) else claude_asks.covered_approvals(
         permission_readers, managed_readers, source_scopes, discovered_files, entries, resolution, excluded,
@@ -569,7 +577,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
 
     first_unread = next((g for g in gaps if INSTRUCTION_GAP.match(g)), None)
     if resolution is not None:
-        for path, reader in reversed(managed_readers.items()):
+        for source_path, reader in reversed(managed_readers.items()):
+            path = managed_path_label(source_path, withheld)
             permission_readers[reader.source] = reader
             managed_process_commands.update(reader.covered_commands)
             entries.extend(reader.entries)
@@ -620,7 +629,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         hook_entries.extend(hook_launch_entries(hook, label, references, gaps, project=project, conditions=context))
     entries.extend(hook_entries)
     if resolution is not None:
-        entries.extend(managed_hook_launches(documents, resolution, references, gaps, project, managed_hooks))
+        entries.extend(managed_hook_launches(documents, resolution, references, gaps, project, withheld, managed_hooks))
     for folder, source, plugin in plugin_skill_roots:
         claude_skills.launch_skills(folder, ("skills",), f"{source}/", plugin, references, entries, gaps,
                                   condition=f"Requires {plugin} to be enabled", project=project, sources=inputs)
@@ -1308,9 +1317,10 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             risks.extend(windows_managed_policy_risks(documents, resolution, legacy_path, gaps))
         else:
             for path, causes, is_folder in claude.managed_access_findings(folder, opened, documents, gaps):
-                risks.append(managed_access_risk(folder, path, causes, is_folder))
+                risks.append(managed_access_risk(folder, path, causes, is_folder, withheld))
         if documents:
-            managed_policy = managed_policy_report(documents, resolution, gaps)
+            gaps.extend(policy_gaps)
+            managed_policy = managed_policy_report(documents, resolution, withheld)
         report_scope.append(WINDOWS_MANAGED_POLICY_SCOPE if windows_policy else MANAGED_POLICY_SCOPE)
         if any("policyHelper" in source.data for source in resolution.chosen):
             report_scope.append(MANAGED_HELPER_LIMIT)
@@ -1319,7 +1329,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             managed_source = claude.MANAGED_SETTINGS_SOURCE
             sources_read.append(managed_source)
             if discovered_files is not None:
-                discovered_files[managed_source] = str(base.path)
+                discovered_files[managed_source] = withheld.get(base.path, str(base.path))
             value = claude.managed_boolean(base.data.get(claude.MANAGED_HOOKS))
             if value is not None:
                 observations = ["true", claude.MANAGED_HOOKS_ON] if value else ["false"]

@@ -47,7 +47,8 @@ class ManagedPrivacyTests(ManagedSettingsCase):
             with self.subTest(format=fmt):
                 run = self.scan(fmt, access="inventory")
                 self.assertEqual(run.returncode, 2, run.stderr)
-                self.assertIn("20-broken.json", run.stdout)
+                self.assertNotIn("20-broken.json", run.stdout)
+                self.assertIn("Managed drop-in 2 (name withheld)", run.stdout)
                 self.assertNotIn("private-", run.stdout + run.stderr)
                 if fmt != "sarif":
                     self.assertIn(self.profile.name, run.stdout)
