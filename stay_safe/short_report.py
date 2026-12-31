@@ -521,7 +521,10 @@ def short_report(runs, args):
     private_gap = SHARING_GAP.format(".claude/settings.local.json")
     if notice and notice[0] == PRIVATE_SKIPPED and private_gap in lines:
         lines.remove(private_gap)
-        lines[0] = lines[0].replace(PRIVATE_SKIPPED, "Your saved approvals here went unchecked, sharing included.")
+        if lines[0] == PRIVATE_SKIPPED:
+            lines[0] += " That includes sharing."
+        else:
+            lines[0] = "Private project approvals unchecked, including sharing. Replace placeholders."
     fix = offer_fix(runs, args)
     if targets and not fix:
         before_edit = lines[:]

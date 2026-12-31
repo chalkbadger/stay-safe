@@ -1,4 +1,4 @@
-Your saved approvals here went unchecked, sharing included.
+Your saved approvals in this project weren't checked. That includes sharing.
 Run: python3 -m stay_safe --include-private
 Your agent can do 3 risky things without asking you:
 
