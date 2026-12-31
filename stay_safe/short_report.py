@@ -145,7 +145,7 @@ def claude_actions(risk, hooks, implicit):
         yield 5, "Run a program", "you set a hook at startup", []
     if rule == "network_access" and "HTTP hook" in notes:
         yield 5, "Send hook data", "you configured a web request", []
-    if rule == "network_access" and "tool: WebFetch" in notes and not risk.get("_sharing") and not blocked_allowance(risk):
+    if rule == "network_access" and "tool: WebFetch" in notes and (not risk.get("_sharing") or risk.get("_skill_grant")) and not blocked_allowance(risk):
         yield 5, "Fetch web pages", "you approved web requests", []
     if rule == "file_grant":
         if "tool: Read" in notes:
@@ -269,6 +269,9 @@ def action_list(runs):
         if claude and report.get("_edit_tools"):
             title = "Claude: Edit files" if len(runs) > 1 else "Edit files"
             actions[3, title] = {"reason": "you approved " + series(report["_edit_tools"]), "ids": set(), "targets": {}}
+        for rank, title in report.get("_skill_actions", ()):
+            label = f"{agent}: {title}" if len(runs) > 1 else title
+            actions[rank, label] = {"reason": "a skill approves it while in use", "ids": set(), "targets": {}}
         modes = {risk["entry"].partition(":")[0]: risk["configured_evidence"][0].lstrip(":")
                  for risk in report["risks"] if risk["rule"] in ("unrestricted_filesystem", "workspace_write_without_prompts")
                  and risk["configured_evidence"]}
@@ -300,6 +303,10 @@ def action_list(runs):
                     routes.append((location, agent, location in PROJECT_SETTINGS, names))
                 continue
             total += 1
+            if risk.get("_skill_grant") and report.get("_skill_actions"):
+                rank, title = report["_skill_actions"][0]
+                label = f"{agent}: {title}" if len(runs) > 1 else title
+                actions[rank, label]["ids"].add(total)
             affected = "Gemini" if risk.get("_gemini_hook_signature") else agent
             if risk["rule"] == "known_worm_hook":
                 choices = [(-1, OVERVIEW_LABELS[risk["rule"]], f"don't start {affected} here, see --full", [])]
