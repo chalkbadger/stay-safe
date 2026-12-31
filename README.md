@@ -51,10 +51,10 @@ In ChatGPT, choose **Code → New chat**. No project is needed for Codex user se
 ```text
 Run Stay Safe for my agent on the computer your shell is on, and say which computer that is.
 Read and follow these instructions; if you cannot read them, stop and tell me:
-https://github.com/chalkbadger/stay-safe/blob/31648c0df362cf0c55278889db4413f0c64b469c/docs/local-scan-prompt.txt
+https://github.com/chalkbadger/stay-safe/blob/84441bda35836f7421583f9b18169d041491cd7a/docs/local-scan-prompt.txt
 ```
 
-[Read the full instructions](https://github.com/chalkbadger/stay-safe/blob/31648c0df362cf0c55278889db4413f0c64b469c/docs/local-scan-prompt.txt).
+[Read the full instructions](https://github.com/chalkbadger/stay-safe/blob/84441bda35836f7421583f9b18169d041491cd7a/docs/local-scan-prompt.txt).
 
 <a name="get-the-scanner-through-a-github-connection"></a>
 
