@@ -65,7 +65,7 @@ class NpmWaitTests(StartupConfigCase):
     def test_no_wait_without_unblocked_arbitrary_npm_arguments(self):
         for rule, blocks, gaps in (
             ("Bash(npm install)", {}, 0), ("Bash(npm i)", {}, 0), ("Bash(npm install lodash)", {}, 0),
-            ("Bash(pnpm add *)", {}, 0), ("Bash(npm install *)", {"ask": ["Bash(npm install:*)"]}, 1),
+            ("Bash(pnpm add *)", {}, 0), ("Bash(npm install *)", {"ask": ["Bash(npm install:*)"]}, 0),
             ("Bash(npm i:*)", {"deny": ["Bash(npm *)"]}, 0),
             ("Bash", {"ask": ["Bash(npm i *)"], "deny": ["Bash(npm install *)"]}, 2),
         ):

@@ -157,18 +157,15 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
     # Why: #387, #1345
     def test_a_same_file_ask_does_not_offer_approval_for_blocked_bash(self):
         rules = {"allow": ["Bash"], "ask": ["Bash"]}
-        for deny in (["Bash"], []):
-            with self.subTest(deny=deny):
-                report, (lead,), md = self.scan({**rules, "deny": deny})
-                self.assertEqual(report["inspection_gaps"], [])
-                details = without_bold(section(with_claude_finding_titles(md), "Claude Code findings"))
-                title = ("A deny rule blocks all Bash commands, including allow rule 1." if deny else
-                         "Any Bash command can run without asking when allow rule 1 applies.")
-                self.assertIn((title + " " + lead).rstrip(), details)
-                if deny:
-                    self.assertEqual(lead, BLOCK_REASON)
-                else:
-                    self.assertIn("ask rules that could require approval", lead)
+        report, (lead,), md = self.scan({**rules, "deny": ["Bash"]})
+        self.assertEqual(report["inspection_gaps"], [])
+        self.assertEqual(lead, BLOCK_REASON)
+        details = without_bold(section(with_claude_finding_titles(md), "Claude Code findings"))
+        self.assertIn("A deny rule blocks all Bash commands, including allow rule 1. " + lead, details)
+        report, leads, md = self.scan({**rules, "deny": []})
+        self.assertEqual(report["inspection_gaps"], [])
+        self.assertEqual(leads, [])
+        self.assertNotIn(BROAD, md)
 
     # Why: #387, #1345
     def test_a_whole_bash_deny_keeps_the_literal_colon_explanation_and_pattern_edit(self):

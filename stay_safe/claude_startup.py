@@ -153,7 +153,7 @@ def live_evidence(mode):
 def excluded_sources(options, names, mode):
     sources = {"user", "project", "local"}
     if mode == "dontAsk" or f"{MODE} dontAsk" in names:
-        return sources
+        return sources | {"managed"}
     excluded = set()
     words = iter(options)
     for word in words:
@@ -161,9 +161,9 @@ def excluded_sources(options, names, mode):
             break
         name, equals, value = word.partition(b"=")
         if name in (b"--print", b"-p"):
-            return sources
+            return sources | {"managed"}
         if name == b"--permission-prompts" and (value if equals else next(words, b"")) == b"none":
-            return sources
+            return sources | {"managed"}
         if name == b"--setting-sources":
             included = (value if equals else next(words, b"")).split(b",")
             excluded.update(source for source in sources if source.encode() not in included)

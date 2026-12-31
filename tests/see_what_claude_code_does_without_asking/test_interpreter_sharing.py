@@ -131,14 +131,14 @@ class InterpreterSharing(SharingCase):
         self.assertEqual(saved["title"], "A deny rule blocks all Bash commands, including allow rule 1 (starts with `python3`).")
         self.assertNotIn(dropped, render(blocked))
         manual = settings(rule, ask=[rule])
-        for data in (manual, settings(rule, defaultMode="auto")):
-            report = self.scan(data)
-            risk, = [item for item in report["risks"] if item["rule"] == "saved_approval"]
-            self.assertEqual(risk["entry"], "settings-1:permissions.allow.1")
+        self.assertEqual(self.scan(manual)["risks"], [])
+        report = self.scan(settings(rule, defaultMode="auto"))
+        risk, = [item for item in report["risks"] if item["rule"] == "saved_approval"]
+        self.assertEqual(risk["entry"], "settings-1:permissions.allow.1")
         selected = self.scan(settings(rule, defaultMode="auto"), manual)
         text = render(selected)
         self.assertIn("Claude Code drops allow rule 1 in `settings-1`", text)
-        self.assertIn("Bash can skip prompts when a command starts with `python3` and allow rule 1 in `settings-2` applies.", text)
+        self.assertNotIn("allow rule 1 in `settings-2`", text)
         self.assertNotIn(dropped, render(self.scan(settings("Bash(python3 check.py)", defaultMode="auto"))))
 
     # Why: #1762

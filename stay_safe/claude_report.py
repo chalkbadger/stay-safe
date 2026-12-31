@@ -399,7 +399,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         claude.file_grants(permission_readers.values(), release)
     documents, resolution = [], None
     managed_bypass_path = None
-    managed_approval_path = None
+    managed_readers, managed_approval_path = {}, None
     managed_process_commands = set()
     opened = {}
     windows_paths = claude.windows_managed_paths() if discovered and not cloud else None
@@ -416,9 +416,12 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     env_matches = None
     if discovered and not cloud:
         env_matches = claude_env.check(permission_readers, source_scopes, resolution)
+    if resolution is not None:
+        managed_readers, managed_approval_path = managed_settings_readers(
+            resolution, permission_readers, source_scopes, hosted or cloud, env_matches.managed_checked)
     startup_scope, startup_risks, startup_gaps, excluded = claude_startup.inspect(discovered)
     covered_approvals = set() if cloud else claude_asks.covered_approvals(
-        permission_readers, source_scopes, discovered_files, entries, resolution, excluded,
+        permission_readers, managed_readers, source_scopes, discovered_files, entries, resolution, excluded,
         settings_that_may_not_load, release)
     usage_sources = {entry["source"] for entry in entries
                      if entry["name"] == "permissions.defaultMode" and entry["observations"] == ["auto"]}
@@ -505,8 +508,6 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
 
     first_unread = next((g for g in gaps if INSTRUCTION_GAP.match(g)), None)
     if resolution is not None:
-        managed_readers, managed_approval_path = managed_settings_readers(
-            resolution, permission_readers, source_scopes, hosted or cloud, env_matches.managed_checked)
         for path, reader in reversed(managed_readers.items()):
             permission_readers[reader.source] = reader
             managed_process_commands.update(reader.covered_commands)

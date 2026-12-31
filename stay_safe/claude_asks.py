@@ -1,11 +1,8 @@
-"""Match loaded Bash asks before the settings reader groups unchecked positions."""
-
 from . import claude
 from .claude_web import LABELS, SHELL, approvals, table
 
 
 def identity(rule):
-    # Compare the complete checked command, never the actions its prefix covers.
     if rule in ("Bash", "Bash(*)"):
         return "*"
     if not isinstance(rule, str) or not rule.startswith("Bash(") or not rule.endswith(")"):
@@ -16,6 +13,8 @@ def identity(rule):
     if not spec.endswith((" *", ":*")):
         return None
     name = spec[:-2]
+    if name in claude.OPTION_PATTERNS or name == "Bash":
+        return None
     if (rule in LABELS or rule in SHELL or name in claude.CHECKED_COMMANDS or name == "rm -rf"
             or name.startswith("env ") and claude.code_approval(f"Bash({spec[4:]})")):
         return name
@@ -57,8 +56,8 @@ def sandbox_auto(layers, release):
     return enabled is not False and auto is not False
 
 
-def covered_approvals(readers, scopes, files, entries, resolution, excluded, uncertain, release):
-    if resolution and resolution.uncertain:
+def covered_approvals(readers, managed_readers, scopes, files, entries, resolution, excluded, uncertain, release):
+    if "managed" in excluded or resolution and resolution.uncertain:
         return set()
     managed = [("managed", policy.data) for policy in reversed(resolution.chosen)] if resolution else []
     locked = resolution and resolution.lock_source(claude.MANAGED_PERMISSION_RULES)
@@ -74,23 +73,34 @@ def covered_approvals(readers, scopes, files, entries, resolution, excluded, unc
                 loaded[key] = readers[key]
         layers = [(scopes.get(key), reader.web_settings) for key, reader in loaded.items()] + managed
         asks = {}
-        sources = [] if locked else [(reader, reader.web_settings) for reader in loaded.values()]
+        if locked:
+            loaded.clear()
+        sources = [(reader, reader.web_settings) for reader in loaded.values()]
         sources.extend((None, data) for _, data in managed)
+        denied = set()
         for reader, data in sources:
-            for position, rule in enumerate(claude.read_list(table(data.get("permissions")).get("ask")), 1):
+            permissions = table(data.get("permissions"))
+            denied.update(identity(rule) for rule in claude.read_list(permissions.get("deny")))
+            for position, rule in enumerate(claude.read_list(permissions.get("ask")), 1):
                 if name := identity(rule):
                     asks.setdefault(name, []).append((reader, position))
+        if "*" in denied:
+            continue
+        for name in denied:
+            asks.pop(name, None)
         if sandbox_auto(layers, release):
             asks.pop("*", None)
         relevant = entries if files is not None else readers[snapshot[0]].entries
         if not asks or not can_prompt(layers, relevant, resolution):
             continue
         matched = set()
-        for key, reader in loaded.items():
+        for reader in (*loaded.values(), *managed_readers.values()):
+            saved = {entry["id"] for entry in reader.entries if entry["facts"].get("saved_approval")}
             for position, rule in approvals(reader.web_settings):
                 name = identity(rule)
-                if name in asks:
-                    covered.add(f"{key}:permissions.allow.{position}")
+                entry_id = f"{reader.source}:permissions.allow.{position}"
+                if name in asks and entry_id in saved:
+                    covered.add(entry_id)
                     matched.add(name)
         for name in matched:
             for reader, position in asks[name]:

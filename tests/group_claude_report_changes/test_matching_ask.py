@@ -11,8 +11,6 @@ from tests.fix_support import FixCase
 from tests.support import ROOT
 
 
-# Why: #1859. Pinned precedence, modes and exceptions in
-# harnesses/claude-code.md#saved-shell-prompts. No live Claude session.
 PYTHON = "Bash(python3 *)"
 PAIR = {"defaultMode": "default", "allow": [PYTHON], "ask": [PYTHON]}
 HOOK = {"PermissionRequest": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "example-check"}]}]}
@@ -43,6 +41,8 @@ class MatchingAsk(FixCase):
         self.assertEqual([r["entry"] for r in self.findings_for_rule(report, "saved_approval")],
                          ["settings-1:permissions.allow.2"])
         self.assertEqual(report["inspection_gaps"], ["settings-1: Rule 2 in permissions.ask was not checked."])
+        self.settings.write_text(json.dumps({"permissions": {**PAIR, "deny": ["Bash(python3:*)"]}}))
+        self.check_pair(False)
         for different in ("Bash(python3 -m *)", "Bash(python*)", "Bash(env python3 *)"):
             self.write(self.settings, PYTHON, ask=[different])
             self.check_pair(False)
@@ -67,9 +67,18 @@ class MatchingAsk(FixCase):
         self.write(self.shared, PYTHON)
         policy = claude.ManagedDocument("file", self.root / "managed-settings.json",
                                         {"allowManagedPermissionRulesOnly": True})
-        with patch.dict(claude.MANAGED_SETTINGS_DIRS, {sys.platform: self.root}), patch.object(
+        with patch.object(claude, "windows_managed_paths", return_value=None), patch.dict(
+                claude.MANAGED_SETTINGS_DIRS, {sys.platform: self.root}), patch.object(
                 claude, "read_managed_documents", return_value=[policy]):
             self.check_pair(False, source="settings-2")
+            self.write(self.settings, ask=["Bash(curl *)"])
+            self.write(self.shared)
+            policy.data = {"permissions": {"allow": ["Bash(curl:*)"]}}
+            self.check_pair(True)
+            policy.data["allowManagedPermissionRulesOnly"] = True
+            self.check_pair(False, source="managed-policy-1")
+        self.write(self.settings, ask=[PYTHON])
+        self.write(self.shared, PYTHON)
         for options, covered in (([b"--setting-sources", b"project"], False),
                                  ([b"--setting-sources=user,project"], True),
                                  ([b"--permission-mode=dontAsk"], False), ([b"-p"], False),
