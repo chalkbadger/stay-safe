@@ -1491,6 +1491,9 @@ Tests: [test_status.py](../tests/see_where_commands_reach_credentials/test_statu
 Issue: https://github.com/chalkbadger/stay-safe/issues/1908
 Tests: [tests/see_if_a_selected_file_could_leave/](../tests/see_if_a_selected_file_could_leave/)
 
+### Read and send steps for one selected file
+Tests: [test_selected_file.py](../tests/see_if_a_selected_file_could_leave/test_selected_file.py)
+
 - I name one project-relative file with `--records`. A path that isn't one, a link on the path, or a selection with no project root stops with a fixed message that doesn't repeat it. <!-- test_selected_file.py::test_records_option_refuses_bad_paths_with_fixed_messages -->
 - For each agent, I see whether it could read the selected file, whether command network access could send it, and who decides. When both are open, one finding says how to close either. A prompt isn't a block. <!-- test_selected_file.py::test_claude_rows_say_read_send_and_who_decides_for_this_snapshot, test_selected_file.py::test_codex_rows_say_read_send_and_who_decides_for_this_snapshot -->
 - A rule or setting stay-safe can't place leaves that step not decided and listed under Not checked. <!-- test_selected_file.py::test_claude_rows_say_read_send_and_who_decides_for_this_snapshot, test_selected_file.py::test_codex_rows_say_read_send_and_who_decides_for_this_snapshot -->
