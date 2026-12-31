@@ -185,6 +185,8 @@ class SelectedFileTests(ConfigCase, ReportRuns):
              {"permissions": {"defaultMode": "bypassPermissions"}}, ("allowed", "allowed", APPROVED), True, []),
             ("auto mode with a whole-Bash ask", {"permissions": {"ask": ["Bash(*)"]}},
              {"permissions": {"defaultMode": "auto"}}, ("allowed", "allowed", YOU), True, []),
+            ("dontAsk mode", {}, {"permissions": {"defaultMode": "dontAsk"}},
+             ("not decided", "not decided", UNKNOWN), False, [READ_GAP, SEND_GAP]),
             ("dontAsk mode with a whole-Bash ask", {"permissions": {"ask": ["Bash"]}},
              {"permissions": {"defaultMode": "dontAsk"}}, ("allowed", "allowed", UNKNOWN), True, []),
             ("sandboxed Bash may skip a whole-Bash ask", {"permissions": {"ask": ["Bash"]}, "sandbox": {"enabled": True}},
