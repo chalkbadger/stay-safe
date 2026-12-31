@@ -57,6 +57,8 @@ class StartupFlagsTests(unittest.TestCase):
         self.env = {"HOME": str(self.home), "PYTHONPATH": fixture_pythonpath(self.checkout)}
 
     def scan(self, *args, launch=None, marker=None, remote=False, process=None):
+        if "--format" not in args and "--save" not in args:
+            args = ("--full", *args)
         command = [sys.executable, "-B", "-m", "stay_safe", *args]
         executable = None
         if process is not None:

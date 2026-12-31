@@ -28,7 +28,7 @@ class ProjectReadTests(RequirementsCase):
                     out = io.StringIO()
                     with patch.dict(os.environ, self.env, clear=True), patch("sys.stdout", out), \
                             patch("sys.stderr", io.StringIO()), patch.object(out, "isatty", return_value=terminal):
-                        self.assertEqual(main(args if terminal else [*args, "--format", "markdown"]), 2)
+                        self.assertEqual(main([*args, "--full"] if terminal else [*args, "--format", "markdown"]), 2)
                     opening = out.getvalue().split("Your setup")[0].replace("`", "")
                     self.assertEqual("Claude Code configuration diagnostic" in out.getvalue(), not args)
                     self.assertNotIn("private-", out.getvalue())

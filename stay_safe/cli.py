@@ -19,6 +19,7 @@ from .save import NAME, quote_path, save
 from .provenance import INSTALLED
 from .rules import CREDENTIAL_SERVICES
 from .startup_summary import summary
+from .short_report import short_lines, short_report
 
 FEEDBACK = "Report a problem or suggest an idea: https://github.com/chalkbadger/stay-safe/issues/new/choose\n"
 SAVE_FOLDER = "the current directory" if INSTALLED else "the stay-safe folder"
@@ -693,6 +694,7 @@ def main(argv=None):
                         help="Check this coding agent; repeat for both. With no files selected, inspect the agent folders found.")
     parser.add_argument("--fail-on-findings", action="store_true",
                         help="Exit 3 if the report has findings, even when some checks were incomplete.")
+    parser.add_argument("--full", action="store_true", help="Show the detailed report instead of the short report.")
     parser.add_argument("--format", choices=("markdown", "json", "sarif"),
                         help="Choose the report format.")
     parser.add_argument("--mcp-advisories", metavar="FILE", help="Check MCP packages against local advisories.")
@@ -704,6 +706,11 @@ def main(argv=None):
                         help=f"Also save the report as a formatted page, {NAME}, in {SAVE_FOLDER}, and end with a command "
                              "that opens it. Use --save with Markdown output only.")
     argv = sys.argv[1:] if argv is None else list(argv)
+    if argv[:1] == ["logins"]:
+        if len(argv) != 1:
+            parser.exit(1, "Run stay-safe logins on its own, without options or paths.\n")
+        from .logins import logins
+        return logins()
     if argv[:1] == ["activity"]:
         from .activity import activity
         return activity(argv[1:])
@@ -727,7 +734,7 @@ def main(argv=None):
     if args.save and args.format in ("json", "sarif"):
         parser.exit(1, f"--save can't be combined with --format {args.format}. Use --help.\n")
     agents = list(dict.fromkeys(args.agent or []))
-    if startup_summary and (len(agents) != 1 or args.save or args.format):
+    if startup_summary and (len(agents) != 1 or args.save or args.format or args.full):
         parser.error("A startup summary requires one agent and no other output format.")
     if args.config and len(agents) > 1:
         parser.exit(1, "--config needs one --agent: choose codex or claude.\n")
@@ -766,7 +773,11 @@ def main(argv=None):
         status = 3
     if startup_summary:
         report, _ = runs[0]
-        sys.stdout.buffer.write((summary(report, agents[0]) + "\n").encode("utf-8"))
+        notice = "\t".join([summary(report, agents[0]), *short_lines(runs)[0]])
+        sys.stdout.buffer.write((notice + "\n").encode("utf-8"))
+        return status
+    if not (args.full or args.format or args.save):
+        sys.stdout.write(short_report(runs, args))
         return status
     path = save(render_all(runs, "html")) if args.save else None
     if args.save and path is None:

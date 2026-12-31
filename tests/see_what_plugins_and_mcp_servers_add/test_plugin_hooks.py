@@ -136,7 +136,7 @@ class PluginHookTests(PluginHookCase):
         os.chdir(folder)
         with patch.dict(os.environ, {"HOME": str(home)}), patch.object(out, "isatty", return_value=True), \
                 redirect_stdout(out), redirect_stderr(err):
-            cli.main(["--agent", "claude"])
+            cli.main(["--full", "--agent", "claude"])
         outputs = {"terminal": out.getvalue() + err.getvalue()}
         for arguments in (("--format", "markdown"), ("--format", "json"), ("--format", "sarif")):
             shown = run_home(home, "--agent", "claude", *arguments, cwd=folder)

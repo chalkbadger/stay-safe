@@ -31,6 +31,10 @@ with open(0, encoding="utf-8") as hook_input:
             assert 0 < options["timeout"] < int(hook_timeout), "Scanner deadline must precede the hook timeout"
             return run([sys.executable, "-c", "import time; time.sleep(10)"],
                        timeout=0.1, capture_output=True)
+        if response == "older":
+            return subprocess.CompletedProcess(command, 0, b"Stay Safe. Local scan incomplete.\\n", b"")
+        if response == "oversize":
+            return subprocess.CompletedProcess(command, 0, b"Stay Safe. " + b"x" * 2048, b"")
         if response == "unusable":
             return subprocess.CompletedProcess(command, 0, b"", b"")
         if response == "unsupported":

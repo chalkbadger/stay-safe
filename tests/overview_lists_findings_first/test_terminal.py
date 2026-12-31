@@ -62,7 +62,7 @@ class TerminalTests(ConfigCase):
         fixture = ROOT / "tests" / "report_size_fixtures" / name
         with patch.object(out, "isatty", return_value=True), patch("sys.stdout", out), patch("sys.stderr", err), \
                 patch("socket.socket", side_effect=AssertionError("A fixture scan tried to access the network")):
-            status = cli.main(["--agent", agent, "--config", str(fixture)])
+            status = cli.main(["--full", "--agent", agent, "--config", str(fixture)])
         return status, out.getvalue(), err.getvalue()
 
     # Why: #1280, #1287, #1273
@@ -148,7 +148,7 @@ class TerminalTests(ConfigCase):
     def test_terminal_default_is_plain_with_links_and_private_values_withheld(self):
         path = self.config(SEEDED)
         checkout = copy_checkout(self.root / 'checkout')
-        status, output, errors = self.terminal('--config', str(path), cwd=checkout)
+        status, output, errors = self.terminal('--full', '--config', str(path), cwd=checkout)
         self.assertEqual(status, 2)
         self.assertEqual(errors, HINT + closing_line(output))
         self.assertTrue(output.startswith('Codex configuration diagnostic\n\n'))
@@ -182,7 +182,7 @@ class TerminalTests(ConfigCase):
                     self.assertTrue(terminal.startswith('# Codex configuration diagnostic\n'))
                 else:
                     self.assertEqual(json.loads(terminal)['inspection_gaps'], [])
-        default = subprocess.run([sys.executable, '-B', '-m', 'stay_safe', '--config', str(path)],
+        default = subprocess.run([sys.executable, '-B', '-m', 'stay_safe', '--full', '--config', str(path)],
                                  cwd=ROOT, capture_output=True, text=True, timeout=hang_guard())
         explicit = subprocess.run([sys.executable, '-B', '-m', 'stay_safe', '--config', str(path), '--format', 'markdown'],
                                   cwd=ROOT, capture_output=True, text=True, timeout=hang_guard())
@@ -193,7 +193,7 @@ class TerminalTests(ConfigCase):
         name = 'team_wiki.v2-qa'
         path = self.config('approval_policy = "never"\nsandbox_mode = "read-only"\n'
                            + '[mcp_servers.' + json.dumps(name) + ']\ncommand = "private-command"\n')
-        _, output, _ = self.terminal('--config', str(path))
+        _, output, _ = self.terminal('--full', '--config', str(path))
         self.assertIn('Your ' + name + ' MCP server', output)
         self.assertIn('MCP server ' + name + ':', output)
         self.assertIn('Change it: under [mcp_servers.' + json.dumps(name) + ']', output)
@@ -232,7 +232,7 @@ class TerminalTests(ConfigCase):
                 return super().write(value)
         out, err = Output(), Error()
         with patch('sys.stdout', out), patch('sys.stderr', err):
-            self.assertEqual(cli.main(['--config', str(path)]), 2)
+            self.assertEqual(cli.main(['--full', '--config', str(path)]), 2)
         self.assertIn('Not checked: your sandbox setting.', out.getvalue())
         self.assertEqual(err.getvalue(), HINT + closing_line(out.getvalue()))
         self.assertLess(events.index('flushed'), events.index(HINT))

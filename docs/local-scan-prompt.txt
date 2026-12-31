@@ -10,4 +10,5 @@ Run this once, adding --agent codex for Codex, --agent claude for Claude Code, o
 python3 -I -B "/actual/path/to/stay_safe"
 Show every report unchanged as Markdown, even at exit 2.
 Under "Agent's own report", state your current permission mode and give the exit status or say why no scan ran.
+After the short report, offer the same command with --full under "Agent's own report" but do not run it.
 Don’t open auth files, run configured commands, or change my project or settings.

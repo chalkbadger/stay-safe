@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from stay_safe.cli import main
 
-from tests.support import finding_items
+from tests.support import finding_items, full_report_args
 
 BRANCH = (" The hooks in this file, and any project script they run, come from the branch that's checked out. "
           "Codex's approval of a hook covers its entry in this file, including the command as written, but not the "
@@ -40,7 +40,7 @@ def system_scan(folder, *args, env, ownership=None):
     with patch("stay_safe.cli.SYSTEM", folder), patch.dict(os.environ, env, clear=True), \
             patch.object(Path, "stat", fixture_stat), patch.object(Path, "lstat", fixture_lstat), \
             redirect_stdout(out), redirect_stderr(err):
-        status = main(list(args))
+        status = main(full_report_args(args))
     return status, out.getvalue(), err.getvalue()
 
 

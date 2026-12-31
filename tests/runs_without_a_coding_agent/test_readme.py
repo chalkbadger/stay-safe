@@ -93,7 +93,10 @@ class ReadmeTests(unittest.TestCase):
             argv = [str(ROOT / "stay_safe") if a == "/actual/path/to/stay_safe" else a for a in shlex.split(source)]
             for flags in choices:
                 with self.subTest(flags=flags):
-                    run = subprocess.run(argv + shlex.split(flags), cwd=project, env=env,
+                    short = subprocess.run(argv + shlex.split(flags), cwd=project, env=env,
+                                           text=True, capture_output=True, timeout=hang_guard(30))
+                    self.assertIn(f"See it all: {source} {flags} --full", short.stdout)
+                    run = subprocess.run(argv + shlex.split(flags) + ["--full"], cwd=project, env=env,
                                          text=True, capture_output=True, timeout=hang_guard(30))
                     headings = re.findall(r"^# (.+?) configuration diagnostic$", run.stdout, re.M)
                     self.assertEqual(headings, expected[flags])
@@ -149,7 +152,7 @@ class ReadmeTests(unittest.TestCase):
             before = set(home.rglob("*"))
             for route, command in (("Git", clone), ("ZIP", archive_command)):
                 with self.subTest(route=route):
-                    run = subprocess.run(["sh", "-ec", command], cwd=project, env=env,
+                    run = subprocess.run(["sh", "-ec", command.rstrip() + " --full"], cwd=project, env=env,
                                          text=True, capture_output=True, timeout=hang_guard(30))
                     self.assertIn("stay-safe read your Claude Code settings in `.claude/settings.json` without starting Claude Code.", run.stdout)
                     self.assertIn("hook 1 of matcher group 1 under `hooks.SessionStart`", run.stdout)
@@ -218,7 +221,7 @@ class ReadmeTests(unittest.TestCase):
     def test_readme_excerpt_and_full_example_match_the_printed_report(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         self.assertIn("(tests/runs_without_a_coding_agent/sample.toml)", readme)
-        run = subprocess.run([sys.executable, "-B", "-m", "stay_safe", "--config", str(SAMPLE)], cwd=ROOT, env={},
+        run = subprocess.run([sys.executable, "-B", "-m", "stay_safe", "--full", "--config", str(SAMPLE)], cwd=ROOT, env={},
                              text=True, capture_output=True, timeout=hang_guard())
         self.assertEqual((run.returncode, run.stderr), (0, ""))
         guide = (ROOT / "docs" / "report.md").read_text(encoding="utf-8")

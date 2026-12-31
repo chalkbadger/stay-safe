@@ -842,7 +842,7 @@ sys.exit(code)
                                    env={"HOME": str(self.home), "PYTHONPATH": fixture_pythonpath(),
                                         "PYTHONPYCACHEPREFIX": scan_bytecode_cache(__name__).name},
                                    cwd=self.root, capture_output=True, text=True, timeout=hang_guard())
-                    for arguments in ((), ("--format", "json"))
+                    for arguments in (("--full",), ("--format", "json"))
                 ]
                 self.assertEqual((shown.returncode, shown.stderr), (2, closing_line(shown.stdout)))
                 self.assertEqual(raw.returncode, 2, raw.stderr)

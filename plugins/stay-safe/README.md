@@ -34,11 +34,17 @@ fails. Private `.claude/settings.local.json` stays unopened by default.
 
 ## Verify the plugin
 
+The updated scanner adds the short findings and unchecked count to the startup
+notice. An older scanner still shows its one-line notice. For a manual edit
+when available or the detailed report, ask the check skill for the command to
+run in a separate terminal. Older scanners already print the detailed report
+without `--full`.
+
 Look for a **Stay Safe** startup notice and for `/stay-safe:check` in the
 command menu. A matching public warning takes priority over ordinary findings.
 The notice gives the publication date when the data was used and flags
-incomplete checks. Use `/stay-safe:check` for the full report command and run
-it in a separate local terminal. Keep the report in that terminal.
+incomplete checks. Use `/stay-safe:check` for the short and full report commands and run
+one in a separate local terminal. Keep the report in that terminal.
 
 On Linux, when Claude Code runs `stay-safe --agent claude` or
 `python3 -I -B "/actual/path/to/stay_safe" --agent claude` directly through Bash,

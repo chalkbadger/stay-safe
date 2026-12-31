@@ -44,7 +44,7 @@ class ClaudeReportSecretsTests(ConfigCase):
         outputs["html"] = (checkout / REPORT).read_text(encoding="utf-8")
         terminal = io.StringIO()
         with patch.object(terminal, "isatty", return_value=True), redirect_stdout(terminal), redirect_stderr(io.StringIO()) as errors:
-            self.assertEqual(main(args), 0)
+            self.assertEqual(main(["--full", *args]), 0)
         outputs["terminal"] = terminal.getvalue()
         for fmt, content in outputs.items():
             with self.subTest(fmt=fmt):
@@ -79,7 +79,7 @@ class ClaudeReportSecretsTests(ConfigCase):
         terminal = io.StringIO()
         with patch.object(terminal, "isatty", return_value=True), redirect_stdout(terminal), \
              redirect_stderr(io.StringIO()) as errors:
-            self.assertEqual(main(args), 2)
+            self.assertEqual(main(["--full", *args]), 2)
         outputs["terminal"] = terminal.getvalue() + errors.getvalue()
         for format, content in outputs.items():
             with self.subTest(format=format):
@@ -107,7 +107,7 @@ class ClaudeReportSecretsTests(ConfigCase):
         terminal = io.StringIO()
         with patch.object(terminal, "isatty", return_value=True), redirect_stdout(terminal), \
              redirect_stderr(io.StringIO()) as errors:
-            self.assertEqual(main(args), 2)
+            self.assertEqual(main(["--full", *args]), 2)
         self.assertIn("Claude Code finding 1", terminal.getvalue())
         self.assertNotIn("seed", (terminal.getvalue() + errors.getvalue()).lower())
 
@@ -139,7 +139,7 @@ class ClaudeReportSecretsTests(ConfigCase):
         try:
             with patch.dict(os.environ, {"HOME": str(home)}), patch.object(terminal, "isatty", return_value=True), \
                     redirect_stdout(terminal), redirect_stderr(io.StringIO()) as errors:
-                main(["--agent", "claude"])
+                main(["--full", "--agent", "claude"])
         finally:
             os.chdir(previous)
         self.assertIn("Claude Code finding 1", terminal.getvalue())

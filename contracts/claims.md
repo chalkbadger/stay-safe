@@ -7,6 +7,7 @@
 - [Run without an agent and find a compatible Python](#runs_without_a_coding_agent-i-can-run-stay-safe-without-an-agent-and-get-guidance-if-my-python-is-too-old)
 - [Scan Codex and Claude Code together or choose one with `--agent`](#check_every_installed_agent-i-can-check-my-codex-and-claude-code-settings-in-one-run-or-choose-one-agent-with---agent)
 - [Read local Claude Code activity](#read_claude_activity-i-can-see-recorded-claude-code-agents-and-their-starters-for-my-project-and-dates)
+- [Find and cancel old logins](#find_old_logins-i-can-find-files-that-may-hold-a-login-and-see-where-to-cancel-it)
 - [Scan without changing your settings](#nothing_in_my_setup_changes-i-can-scan-without-changing-my-settings)
 
 ### Read the report
@@ -74,6 +75,7 @@ Tests: [test_readme.py](../tests/runs_without_a_coding_agent/test_readme.py)
 ### Installing and running the stay-safe package
 Tests: [test_package.py](../tests/runs_without_a_coding_agent/test_package.py)
 
+- The user settings edit keeps my installed or module command and agent selection when I rescan. <!-- test_package.py::test_usage_guide_virtual_environment_commands_run_the_installed_scanner -->
 - The usage guide's virtual-environment commands report my project's `SessionStart` hook. <!-- test_package.py::test_usage_guide_virtual_environment_commands_run_the_installed_scanner -->
 - The full-path command after a pip `--user` install ignores my project's own `stay_safe` folder. <!-- test_package.py::test_usage_guide_full_path_command_runs_the_user_install_not_project_code -->
 - The installed package prints the same report as the checkout for my Codex settings. <!-- test_package.py::test_wheel_and_sdist_keep_report_resources_revision_and_safe_current_directory_save -->
@@ -174,6 +176,20 @@ Tests: [test_activity.py](../tests/read_claude_activity/test_activity.py)
 
 - Missing arguments or invalid dates show me how to run the command. <!-- test_activity.py::test_arguments -->
 
+## [find_old_logins] I can find files that may hold a login and see where to cancel it.
+Issue: https://github.com/chalkbadger/stay-safe/issues/1831
+Tests: [tests/find_old_logins/](../tests/find_old_logins/)
+
+### Running the checklist
+Tests: [test_logins.py](../tests/find_old_logins/test_logins.py)
+
+- When I run `stay-safe logins`, I see each familiar file once with the UTC month the file changed. <!-- test_logins.py::test_file_months_without_opening_files_or_contacting_accounts, test_logins.py::test_utc_month_ends_and_unrepresentable_timestamp -->
+- My files stay unopened and their contents stay private while the checklist runs offline without starting account tools. <!-- test_logins.py::test_file_months_without_opening_files_or_contacting_accounts -->
+- I see locations I cannot check and system credential stores under Not checked. <!-- test_logins.py::test_denied_and_non_file_locations, test_logins.py::test_empty_home_still_points_to_account_controls, test_logins.py::test_utc_month_ends_and_unrepresentable_timestamp, test_logins.py::test_linked_parent_stops_before_key_metadata -->
+- Even when no familiar files turn up, I see where to review GitHub and npm access and how to sign out of GitHub CLI. <!-- test_logins.py::test_empty_home_still_points_to_account_controls -->
+- I see which logins to review first and why deleting a file leaves copies usable. <!-- test_logins.py::test_priorities_and_revocation_with_files_present -->
+- If I add scan options or a path, I see how to run the checklist on its own. <!-- test_logins.py::test_rejects_scan_options_and_paths -->
+
 ## [nothing_in_my_setup_changes] I can scan without changing my settings.
 Issue: https://github.com/chalkbadger/stay-safe/issues/1
 Tests: [tests/nothing_in_my_setup_changes/](../tests/nothing_in_my_setup_changes/)
@@ -218,7 +234,31 @@ Tests: [test_terminal.py](../tests/overview_lists_findings_first/test_terminal.p
 - Files I select are checked separately, each with its own rules. <!-- test_sharing_path.py::test_api_prefix_supplies_both_steps_once_and_keeps_arguments_private, test_web_approvals.py::test_wildcard_scope_and_sandbox_leave_only_open_prefixes, test_web_approvals.py::test_discovery_respects_scope_and_managed_rules_but_selections_are_independent -->
 - When my project-local approvals are unread, the combined report says so before the finding count. <!-- test_web_approvals.py::test_unread_local_notice_precedes_count_and_explicit_local_scan_leads_with_web_finding, test_saved_approvals.py::test_combined_discovery_warns_before_the_group_count_and_keeps_project_rules_separate -->
 
-### How the report opens
+### The default screen and the full report
+Tests: [test_short.py](../tests/overview_lists_findings_first/test_short.py)
+
+- Empty, absent and unrelated user settings distinguish automatic startup from an uncertain mode. <!-- test_short.py::test_implicit_auto_and_uncertain_mode_for_empty_missing_and_unrelated_files -->
+- When a saved approval can run and its risk is unclear, I see the count instead of an all-clear. <!-- test_short.py::test_unrated_approvals_alone_mixed_covered_and_read_only -->
+- For the env Python and recursive removal approvals the suggested prompts match the approved rules and I can restore the original. <!-- test_short.py::test_exact_approval_edits_rescan_and_restore_the_first_user_copy -->
+- The action lines identify the approval or mode, including a broad Git approval with a narrower push prompt. <!-- test_short.py::test_action_causes_and_narrow_git_prompt -->
+- Runner approvals follow the full sharing warning, including blocked controls. <!-- test_short.py::test_runner_prefixes_and_controls_follow_the_full_approval_warning -->
+- Claude Code approvals and modes show their actions. An unread user file leads with the inspection gap. <!-- test_short.py::test_approval_modes_mcp_and_unread_user_settings_never_get_a_false_clear -->
+- The combined heading includes actions beyond the three shown and distinguishes sandboxed Codex commands. <!-- test_short.py::test_codex_mode_and_approval_pair_and_combined_heading -->
+- Project bypass follows the native launcher version. <!-- test_short.py::test_project_bypass_follows_the_launcher_version -->
+- Startup flags stay separate and an unrecognized file gets no paste block. <!-- test_short.py::test_startup_flags_and_unsupported_targets_stay_separate -->
+- The standard fixtures show the action and inspection gap counts. <!-- test_short.py::test_standard_fixtures_count_risky_actions_and_inspection_gaps -->
+- The short report separates a configured Claude project proxy with certificate changes or a Codex OpenAI address override from actions without approval. <!-- test_short.py::test_configured_model_routes_are_separate_from_unprompted_actions_and_withhold_values, test_short.py::test_short_routing_notice_excludes_legacy_addresses_and_inactive_overrides -->
+- The short report puts running code, sharing it and deleting files first, with the matching prompts for my user settings. <!-- test_short.py::test_agreed_screen_expands_combined_approvals_and_keeps_one_backup -->
+- Empty Claude settings give no automatic action, while unrestricted Codex with approvals off can run commands anywhere. <!-- test_short.py::test_empty_settings_and_full_access_have_distinct_outcomes -->
+- The typical Claude Code, Codex and combined scans fit 24 lines of 80 columns. <!-- test_short.py::test_typical_screens_count_the_json_findings_and_link_to_full_markdown -->
+- I see up to three findings and a count of the rest, with `--full` for the detailed Markdown when redirected. <!-- test_short.py::test_typical_screens_count_the_json_findings_and_link_to_full_markdown -->
+- Broad Python and rm approvals show what they allow without revealing my selected path. <!-- test_short.py::test_broad_approvals_show_actions_and_keep_the_selected_path_private -->
+- Explicit Markdown, JSON and SARIF retain their output and finding status with `--full`. <!-- test_short.py::test_broad_approvals_show_actions_and_keep_the_selected_path_private -->
+- An unread selected file shows as not checked even with zero findings. <!-- test_short.py::test_unread_snapshot_keeps_gap_and_private_selection -->
+- Each successive edit block identifies its selected file and tells me how to restore its first backup. <!-- test_short.py::test_each_selected_block_names_its_file_and_preserves_the_first_backup -->
+- The local prompt and both plugin check skills offer the full report on request. <!-- test_short.py::test_local_prompt_and_both_plugin_skills_offer_full_only_on_request -->
+
+### How the full report opens
 Tests: [test_combined_summary.py](../tests/overview_lists_findings_first/test_combined_summary.py), [test_overview.py](../tests/overview_lists_findings_first/test_overview.py), [test_claude_snapshot_labels.py](../tests/overview_lists_findings_first/test_claude_snapshot_labels.py), [test_terminal.py](../tests/overview_lists_findings_first/test_terminal.py), [test_claude_opening.py](../tests/overview_lists_findings_first/test_claude_opening.py)
 
 - With both agents scanned, I see each one's finding count first, with its leading risk if it has one, linked to its full report. <!-- test_combined_summary.py::test_mixed_project_opens_with_counts_and_top_risks_linked_to_complete_reports, test_combined_summary.py::test_saved_page_links_land_on_the_two_report_headings -->
@@ -889,6 +929,7 @@ Tests: [test_claude_launcher.py](../tests/understand_inspection_limits/test_clau
 ### Startup notices in Claude Code and Codex
 Tests: [test_claude_plugin_startup.py](../tests/understand_inspection_limits/test_claude_plugin_startup.py), [test_codex_plugin_startup.py](../tests/understand_inspection_limits/test_codex_plugin_startup.py)
 
+- Both plugin startup notices show the short findings and point to the terminal for the full report. <!-- test_claude_plugin_startup.py::test_startup_shows_the_short_screen_and_routes_edits_to_the_terminal, test_codex_plugin_startup.py::test_startup_shows_the_short_screen_and_routes_edits_to_the_terminal -->
 - The startup notice points to a finding the CLI also reports and keeps its details private. <!-- test_claude_plugin_startup.py::test_startup_summarizes_the_same_saved_approval_as_the_cli, test_codex_plugin_startup.py::test_startup_summarizes_the_same_first_finding_as_the_cli -->
 - When the local scan returns a finding but couldn't read everything, the notice still shows that finding, followed by `Local scan incomplete.` <!-- test_claude_plugin_startup.py::test_startup_keeps_the_saved_approval_when_the_local_scan_is_incomplete, test_codex_plugin_startup.py::test_startup_keeps_the_first_finding_when_the_local_scan_is_incomplete -->
 - When an MCP server version I pinned matches a public warning, the notice shows that warning first, with the data's date. <!-- test_claude_plugin_startup.py::test_startup_shows_the_affected_public_warning_before_an_inspection_gap, test_claude_plugin_startup.py::test_startup_ends_the_public_warning_title_before_the_next_sentence, test_codex_plugin_startup.py::test_startup_puts_the_affected_warning_before_ordinary_findings_and_shows_the_data_date -->

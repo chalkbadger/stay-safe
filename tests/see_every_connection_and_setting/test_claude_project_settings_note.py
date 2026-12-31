@@ -33,7 +33,7 @@ class ClaudeProjectSettingsNoteTests(StartupConfigCase):
     def scan_format(self, fmt, *args, **env):
         if fmt == "plain":
             command = ["-c", TERMINAL_CLI]
-            options = []
+            options = ["--full"]
         else:
             command = ["-m", "stay_safe"]
             options = ["--save"] if fmt == "html" else ["--format", fmt]

@@ -96,7 +96,7 @@ class SavedCredentialTests(ConfigCase):
         path = self.config("\n" + "".join(map(record, approvals)), "rules/default.rules")
         targets = [f"rules-1:prefix_rule.{n}" for n in (3, 4, 5)]
         with patch.dict(os.environ, {"CODEX_HOME": str(self.root)}), patch("stay_safe.save.ROOT", self.root):
-            for fmt, flags in (("terminal", []), ("markdown", ["--format", "markdown"]),
+            for fmt, flags in (("terminal", ["--full"]), ("markdown", ["--format", "markdown"]),
                                ("json", ["--format", "json"]), ("sarif", ["--format", "sarif"]), ("saved", ["--save"])):
                 for selected in (True, False):
                     with self.subTest(fmt=fmt, selected=selected):
@@ -137,7 +137,7 @@ class SavedCredentialTests(ConfigCase):
             path = self.config(prefix + ("unknown record\n" if incomplete else ""), "local.rules")
             for fmt in ("terminal", "markdown", "saved", "json", "sarif"):
                 with self.subTest(incomplete=incomplete, fmt=fmt), patch("stay_safe.save.ROOT", self.root):
-                    flags = [] if fmt == "terminal" else ["--save"] if fmt == "saved" else ["--format", fmt]
+                    flags = ["--full"] if fmt == "terminal" else ["--save"] if fmt == "saved" else ["--format", fmt]
                     status, output, _ = self.run_cli(["--rules", str(path), *flags], fmt == "terminal")
                     self.assertEqual(status, 2 if incomplete else 0)
                     if fmt == "json":
@@ -181,7 +181,7 @@ class SavedCredentialTests(ConfigCase):
             path = self.config(content, "default.rules")
             for fmt in ("terminal", "markdown", "saved", "json", "sarif"):
                 with self.subTest(line=line, fmt=fmt), patch("stay_safe.save.ROOT", self.root):
-                    flags = [] if fmt == "terminal" else ["--save"] if fmt == "saved" else ["--format", fmt]
+                    flags = ["--full"] if fmt == "terminal" else ["--save"] if fmt == "saved" else ["--format", fmt]
                     status, output, err = self.run_cli(["--rules", str(path), *flags], fmt == "terminal")
                     self.assertEqual(status, 2 if content.startswith("not a rule") else 0, err)
                     if fmt == "saved":

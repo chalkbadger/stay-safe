@@ -256,7 +256,7 @@ class EnvironmentCheckTests(ConfigCase):
                 raise KeyError(name)
 
         with patch.object(os, "environ", ReportEnvironment()), patch("stay_safe.save.ROOT", self.root):
-            for flags in ((), ("--save",), ("--format", "json"), ("--format", "sarif")):
+            for flags in (("--full",), ("--save",), ("--format", "json"), ("--format", "sarif")):
                 out, err = io.StringIO(), io.StringIO()
                 with self.subTest(flags=flags), redirect_stdout(out), redirect_stderr(err):
                     self.assertIn(main(["--config", str(cfg), *flags]), (0, 2))

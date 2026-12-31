@@ -51,14 +51,14 @@ def commands(folder, executable, plain=()):
 class PythonEntryTests(unittest.TestCase):
     def test_running_the_folder_without_m_gives_the_same_report_and_exit_status(self):
         with tempfile.TemporaryDirectory() as tmp:
-            for args in (["--config", str(SAMPLE)], ["--config", str(SAMPLE), "--format", "json"],
-                         ["--config", str(Path(tmp) / "missing.toml")], ["--unknown"], ["--help"]):
+            for args in (["--full", "--config", str(SAMPLE)], ["--config", str(SAMPLE), "--format", "json"],
+                         ["--full", "--config", str(Path(tmp) / "missing.toml")], ["--unknown"], ["--help"]):
                 with self.subTest(args=args):
                     module = run("-m", "stay_safe", *args)
                     folder = run("stay_safe", *args)
                     self.assertEqual((folder.returncode, folder.stdout, folder.stderr),
                                      (module.returncode, module.stdout, module.stderr))
-        sample = run("stay_safe", "--config", str(SAMPLE))
+        sample = run("stay_safe", "--full", "--config", str(SAMPLE))
         self.assertEqual((sample.returncode, sample.stderr), (0, ""))
         self.assertIn("/blob/", sample.stdout)
 
