@@ -16,6 +16,7 @@ class MessageTextTests(ConfigCase):
         (folder / "records").mkdir(parents=True)
         (folder / ".claude").mkdir()
         (home / ".claude").mkdir()
+        (home / ".claude" / "settings.json").write_text('{"permissions":{"defaultMode":"default"}}', encoding="utf-8")
         (folder / FILE).write_text("Ada Example", encoding="utf-8")
         (folder / ".mcp.json").write_text(json.dumps({"mcpServers": servers}), encoding="utf-8")
         settings = {"permissions": {"defaultMode": "default", "allow": allow, "deny": ["Bash"]},
