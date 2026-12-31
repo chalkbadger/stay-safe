@@ -123,7 +123,7 @@ class SkillSharing(SkillCase):
     def test_unrelated_grants_and_body_text_leave_the_report_unchanged(self):
         self.skill.write_text("Plain text.\n", encoding="utf-8")
         baseline = self.reports()
-        self.skill.write_text("---\nallowed-tools: Glob Grep\n---\nallowed-tools: Bash\n", encoding="utf-8")
+        self.skill.write_text("---\nallowed-tools: Bash(git status) Bash(ls *)\n---\nallowed-tools: Bash\n", encoding="utf-8")
         self.assertEqual(self.reports(), baseline)
 
     def screens(self):

@@ -30,6 +30,9 @@ class SkillGrants(SkillCase):
 
     def scan_skill(self, skill, rule):
         skill.write_text(f"---\nallowed-tools: {rule}\n---\nPlain text.\n", encoding="utf-8")
+        return self.scan_reports()
+
+    def scan_reports(self):
         with patch.dict(os.environ, {"HOME": str(self.home)}, clear=True):
             args = SimpleNamespace(workspace=None, config=None, rules=None, check_header_credentials=False)
             runs = discover_runs(args, ["claude"], check_launcher=False)
@@ -77,3 +80,42 @@ class SkillGrants(SkillCase):
         self.assertEqual(result.returncode, 2, result.stderr)
         self.assertIn("Not checked", result.stdout)
         self.assertIn("Publish code", result.stdout)
+
+    # Why: #466
+    def test_settings_and_skill_grants_agree_on_unchecked_rules(self):
+        personal = self.settings.parent / "skills" / "sk-private-canary" / "SKILL.md"
+        personal.parent.mkdir(parents=True)
+        tools = ("Bash", "Edit", "Write", "WebFetch", "Read", "Glob", "Grep", "WebSearch", "Agent",
+                 "Task", "NotebookEdit", "Skill", "TodoWrite", "AskUserQuestion", "EnterPlanMode",
+                 "ExitPlanMode", "PowerShell", "Monitor", "mcp__demo", "mcp__demo__sample")
+        rules = [rule for tool in tools for rule in (tool, f"{tool}(private-value)")]
+        rules.extend(("NotebookEdit(~/x/**)", "Grep(~/.ssh/**)", "Read(~/.ssh/**)", "Bash(git push *)",
+                      "Skill(x)", "Agent(x)", "WebFetch(domain:example.invalid)", "mcp__demo__*"))
+        for rule in rules:
+            self.configure(defaultMode="default", allow=[rule])
+            settings = json.loads(self.scan_reports()[2])
+            self.configure(defaultMode="default")
+            for skill, value in ((self.skill, rule), (self.skill, "\n  - " + rule), (personal, "\n- " + rule)):
+                with self.subTest(rule=rule, location=skill.parent.name, form=value):
+                    short, full, data, sarif = self.scan_skill(skill, value)
+                    skill.unlink()
+                    for marker in ("private-value", "sk-private-canary", "~/x/**", ".ssh/**", "example.invalid"):
+                        self.assertNotIn(marker, short + full + data + sarif)
+                    self.assertNotIn("We didn't find anything risky", short)
+                    self.assertNotIn("0 findings, 0 things not checked", full)
+                    report = json.loads(data)
+                    run, = json.loads(sarif)["runs"]
+                    invocation, = run["invocations"]
+                    if settings["inspection_gaps"]:
+                        self.assertIn("Not checked:", short)
+                        self.assertIn("Not checked", full)
+                        self.assertIn("allowed-tools", str(report["inspection_gaps"]))
+                        self.assertFalse(invocation["executionSuccessful"])
+                        self.assertTrue(any(note["level"] == "warning" and "SKILL.md" in note["message"]["text"]
+                                            for note in invocation["toolExecutionNotifications"]))
+                    else:
+                        self.assertFalse(report["inspection_gaps"])
+                        self.assertIn("a skill approves it while in use", short)
+                        self.assertIn("SKILL.md", full)
+                        self.assertIn("SKILL.md", data)
+                        self.assertIn("SKILL.md", sarif)
