@@ -582,9 +582,10 @@ Tests: [test_claude_project_trust.py](../tests/see_every_connection_and_setting/
 - I see how many marked folders are missing, and that they may have been deleted or marked before a clone. <!-- test_claude_project_trust.py::test_the_discovery_report_counts_confirmed_missing_marks_and_explains_them -->
 
 ### Codex settings listed from each config file
-Tests: [test_config.py](../tests/see_every_connection_and_setting/test_config.py), [test_saved_scan_example.py](../tests/see_every_connection_and_setting/test_saved_scan_example.py)
+Tests: [test_config.py](../tests/see_every_connection_and_setting/test_config.py), [test_saved_scan_example.py](../tests/see_every_connection_and_setting/test_saved_scan_example.py), [test_notify_screen.py](../tests/see_every_connection_and_setting/test_notify_screen.py)
 
 - I see `notify` with a finding that it can start a program. <!-- test_config.py::test_known_configuration_has_exact_named_catalog_and_risks -->
+- On the first screen I see when a local `notify` program can receive my messages for the turn and Codex’s final reply. <!-- test_notify_screen.py::test_removing_one_recipient_leaves_the_other_on_rescan, test_notify_screen.py::test_an_unchecked_snapshot_keeps_the_known_handoff_and_gap, test_notify_screen.py::test_built_in_alerts_and_ignored_project_notify_do_not_add_a_recipient, test_notify_screen.py::test_combined_screen_keeps_both_recipients_and_ranked_overflow, test_notify_screen.py::test_full_formats_keep_the_notification_and_same_program_server_distinct_and_private -->
 - With two config files, each approval policy and MCP server is listed under its own file. <!-- test_config.py::test_files_remain_independent_and_identity_preserves_dotted_name -->
 - The saved-scan example shows a server's tool-description flag beside its approval policy. <!-- test_saved_scan_example.py::test_published_example_pairs_the_flag_with_the_selected_snapshot -->
 
