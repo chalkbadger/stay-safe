@@ -380,3 +380,64 @@ class SelectedFileTests(ConfigCase, ReportRuns):
         self.assertIn("--records FILE", run.stdout)
         for private in PRIVATE:
             self.assertNotIn(private, run.stdout)
+
+    def trapped(self, cwd, home, selected, *args):
+        return subprocess.run([sys.executable, "-B", "-c", TRAP, str(selected), *args], cwd=cwd,
+                              env={"HOME": str(home), "PYTHONPATH": fixture_pythonpath()},
+                              capture_output=True, text=True, timeout=hang_guard())
+
+    # Why: #1908
+    def test_a_selected_scan_input_stays_unopened(self):
+        skipped = "The selected file is also a scan input, so stay-safe skipped it."
+        home, folder = self.claude_case({"permissions": {"deny": ["Bash"]}}, DEFAULT, "inputs")
+        (folder / "CLAUDE.md").write_text("Fictional project notes.\n", encoding="utf-8")
+        for target in (".claude/settings.json", "CLAUDE.md"):
+            with self.subTest(target=target):
+                run = self.trapped(folder, home, folder / target, "--agent", "claude", "--records", target,
+                                   "--format", "json")
+                self.assertEqual(run.returncode, 2, run.stderr)
+                self.assertNotIn("TRAPPED", run.stderr)
+                report = json.loads(run.stdout)
+                item, = report["selected_file"]
+                self.assertEqual(item["read"], "not decided")
+                self.assertIn(skipped, report["inspection_gaps"])
+                self.assertEqual(self.findings(report), [])
+        config = folder / "codex.toml"
+        config.write_text(NEVER + 'sandbox_mode = "read-only"\n', encoding="utf-8")
+        run = self.trapped(folder, home, config, "--agent", "codex", "--workspace", ".", "--config", "codex.toml",
+                           "--records", "codex.toml", "--format", "json")
+        self.assertEqual((run.returncode, run.stdout), (1, ""))
+        self.assertTrue(run.stderr.startswith("The selected file is also a scan input. Select another file.\n"),
+                        run.stderr)
+        self.assertNotIn("TRAPPED", run.stderr)
+
+    # Why: #1908
+    def test_sarif_keeps_each_row_when_a_step_is_closed_or_undecided(self):
+        unplaced = {"permissions": {"deny": [f"Read(./{FOLDER}/*.csv)", "Bash"]},
+                    "sandbox": {**CLOSED, "filesystem": {"denyRead": [f"./{FILE}"]}}}
+        for name, project, summary in (
+                ("send blocked", {"permissions": {"deny": ["Bash"]}},
+                 "The selected file, Claude Code: read allowed. Command send: Blocked."),
+                ("read undecided", unplaced,
+                 "The selected file, Claude Code: read not decided. Command send: Blocked.")):
+            with self.subTest(case=name):
+                run = self.claude(project, DEFAULT, "--format", "sarif", name=name.replace(" ", "-"))
+                self.assertIn(run.returncode, (0, 2), run.stderr)
+                results = [r for r in json.loads(run.stdout)["runs"][0]["results"] if r["ruleId"] == RULE]
+                self.assertEqual([(r["level"], r["message"]["text"]) for r in results], [("note", summary)])
+
+    # Why: #1908
+    def test_separate_project_roots_are_refused(self):
+        home, folder = self.claude_case({}, DEFAULT, "roots")
+        _, workspace = self.codex_case(NEVER + WORKSPACE.format("false"), "other-root")
+        for workspace_arg, status in ((str(workspace), 1), (".", 0)):
+            with self.subTest(workspace=workspace_arg):
+                run = run_home(home, "--agent", "claude", "--agent", "codex", "--workspace", workspace_arg,
+                               "--records", FILE, "--format", "json", cwd=folder)
+                self.assertEqual(run.returncode != 1, status == 0, run.stderr)
+                if status:
+                    self.assertEqual(run.stdout, "")
+                    self.assertTrue(run.stderr.startswith(
+                        "With Claude Code, --records needs --workspace to name the folder you run in.\n"), run.stderr)
+                    for private in (*PRIVATE, str(workspace)):
+                        self.assertNotIn(private, run.stderr)
