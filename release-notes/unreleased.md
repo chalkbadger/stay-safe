@@ -1,5 +1,7 @@
 # Unreleased
 
+- The short report counts WebFetch and GitHub merge approvals separately from running code or installing packages, counts overlapping Git publishing actions once and shows how to create and undo a first Claude Code settings file.
+
 - The short report keeps one heading when it lists GitHub actions and ranks posting a comment above reading a file. The full report explains how project skills are checked only when the project has one.
 - The short report names GitHub file reads, issue comments and pull request merges approved through Claude Code MCP, and shows whether Codex prompts or approves opening a GitHub issue.
 - Claude Code sharing warnings now flag unchecked claude.ai connections and browser logins beside the fixes. When Chrome starts by default, the warning includes how to turn it off for one session. In auto or VS Code bypass mode, Chrome startup can complete a sharing path without a push approval. The scan now reads `disableClaudeAiConnectors`.
