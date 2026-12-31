@@ -684,6 +684,8 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
         for risk, rule in candidates:
             if rule in EDIT_RULES and steps(rule, blocks):
                 edit_tools.append(rule.partition("(")[0])
+            if risk and rule in FETCH:
+                risk["_fetch_open"] = rule in web
             if risk and "_github_action" in risk:
                 risk["_github_limits"] = github_limits(risk, rule, permissions, servers, resolution)
             program = claude.dropped_code(rule, auto)
@@ -818,6 +820,14 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
             if not skill:
                 consumed.update(id(risk) for risk, _ in members[len(active):])
             for risk in risks:
+                if (id(risk) in consumed and risk is not anchor
+                        and risk["entry"].partition(":")[0] not in may_not_load):
+                    if risk.get("_fetch_open"):
+                        anchor["_fetch_open"] = True
+                    if risk.get("_install_grant"):
+                        anchor["_sharing_install"] = True
+                    if "_github_limits" in risk:
+                        anchor.setdefault("_sharing_tools", []).append((risk["_github_action"], risk["_github_limits"]))
                 if id(risk) in consumed and risk.get("_fix_rules") and risk is not anchor:
                     anchor.setdefault("_fix_rules", []).extend(risk["_fix_rules"])
                 if id(risk) in consumed and risk.get("_approved_commands") and risk is not anchor:
