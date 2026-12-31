@@ -15,7 +15,7 @@ class ClaudeSettingsCommandTests(ConfigCase):
         self.assertTrue(commands, advice.stdout)
         (self.root / "settings.json").write_text('{"apiKeyHelper":"example-helper","permissions":{"defaultMode":"default"}}', encoding="utf-8")
         for command in commands:
-            result = subprocess.run([sys.executable, *shlex.split(command)[1:]], cwd=self.root, text=True, capture_output=True,
+            result = subprocess.run([sys.executable, *shlex.split(command)[1:], "--full"], cwd=self.root, text=True, capture_output=True,
                                     timeout=hang_guard(), env={"HOME": str(home), "PYTHONPATH": str(ROOT)})
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("Claude Code can run the command in `apiKeyHelper`", result.stdout)

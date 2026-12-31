@@ -21,7 +21,7 @@ class ClaudeAdviceTests(ConfigCase):
         script = "import sys; import stay_safe.cli as cli; sys.platform = sys.argv.pop(1); sys.exit(cli.main())"
         for platform in ("win32", "linux", "darwin"):
             with self.subTest(platform=platform):
-                run = subprocess.run([sys.executable, "-B", "-c", script, platform, "--agent", "claude",
+                run = subprocess.run([sys.executable, "-B", "-c", script, platform, "--full", "--agent", "claude",
                                       "--config", str(home / ".claude/settings.json")],
                                      cwd=home, env={"HOME": str(home), "PYTHONPATH": fixture_pythonpath()},
                                      text=True, capture_output=True, timeout=hang_guard())

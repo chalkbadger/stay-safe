@@ -304,6 +304,7 @@ def scan_can_fork(cwd, overrides):
 
 
 def run_checkout(checkout, *args, cwd, env=None, user=None):
+    args = full_report_args(args)
     overrides = env or {}
     environment = {"HOME": _TEST_HOME.name, **overrides, "PYTHONPATH": fixture_pythonpath(checkout)}
     if checkout == ROOT:
@@ -482,7 +483,14 @@ def plugin_home(root, settings, hooks, plugin="convex@seed-market"):
     return home
 
 
+def full_report_args(args):
+    if any(flag in args for flag in ("--format", "--full", "--save", "--check-env", "--help", "--startup-summary", "activity")):
+        return args
+    return ("--full", *args)
+
+
 def run_home(home, *args, cwd=None, **env):
+    args = full_report_args(args)
     cwd = cwd or home
     command = [sys.executable, "-B", "-m", "stay_safe", *args]
     environment = {"HOME": str(home), "PYTHONPATH": fixture_pythonpath(),

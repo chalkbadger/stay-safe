@@ -12,6 +12,7 @@ import tempfile
 import unittest
 import zipfile
 
+from tests.group_claude_report_changes.test_paste import merge
 from tests.support import closing_line, ROOT, fixture_pythonpath, hang_guard
 
 
@@ -65,11 +66,44 @@ class PackageTests(unittest.TestCase):
             (binaries / "python3").symlink_to(sys.executable)
             env = {"HOME": str(home), "PATH": f"{binaries}:/usr/bin:/bin", "TMPDIR": tmp,
                    "PIP_NO_INDEX": "1", "PIP_DISABLE_PIP_VERSION_CHECK": "1"}
-            result = subprocess.run(["/bin/sh", "-c", script], cwd=project, env=env,
+            result = subprocess.run(["/bin/sh", "-c", script.rstrip() + " --full"], cwd=project, env=env,
                                     capture_output=True, text=True, timeout=hang_guard(300))
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn("hook 1 of matcher group 1 under `hooks.SessionStart`", result.stdout)
             self.assertTrue((home / ".stay-safe/bin/stay-safe").is_file())
+            short = run(str(home / ".stay-safe/bin/stay-safe"), cwd=project, env=env)
+            self.assertEqual(short.returncode, result.returncode)
+            self.assertIn("See it all: stay-safe --full", short.stdout)
+            self.assertIn("you set a hook at startup", short.stdout)
+            work = base / "rescan"
+            work.mkdir()
+            settings = home / ".claude/settings.json"
+            settings.parent.mkdir()
+            original = (ROOT / "tests/report_size_fixtures/cc-auto.json").read_bytes()
+            env["PATH"] = str(home / ".stay-safe/bin") + os.pathsep + env["PATH"]
+            for command in ("stay-safe", "python3 -m stay_safe"):
+                with self.subTest(command=command):
+                    settings.write_bytes(original)
+                    args = shlex.split(command) + ["--agent", "claude"]
+                    first = run(*args, cwd=work, env=env)
+                    self.assertEqual(first.returncode, 2, first.stderr)
+                    self.assertIn("Edit ~/.claude/settings.json manually", first.stdout)
+                    self.assertNotIn(str(home), first.stdout)
+                    self.assertIn(f"See it all: {command} --agent claude --full", first.stdout)
+                    rescan, = re.findall(r"^Rescan: (.*)$", first.stdout, re.M)
+                    self.assertEqual(shlex.split(rescan), args)
+                    self.assertEqual(settings.read_bytes(), original)
+                    data = json.loads(original)
+                    merge(data, json.loads(first.stdout.split("```json\n")[1].split("\n```")[0]))
+                    edited = json.dumps(data).encode()
+                    settings.write_bytes(edited)
+                    second = run(*args, cwd=work, env=env)
+                    self.assertEqual(second.returncode, 2, second.stderr)
+                    self.assertNotIn("Bash(git push *)", second.stdout)
+                    self.assertIn("See it all:", second.stdout)
+                    self.assertEqual(settings.read_bytes(), edited)
+                    settings.write_bytes(original)
+                    self.assertEqual(settings.read_bytes(), original)
 
     # Why: #518
     def test_usage_guide_full_path_command_runs_the_user_install_not_project_code(self):
@@ -93,7 +127,7 @@ class PackageTests(unittest.TestCase):
             (project / "stay_safe/__init__.py").write_text("")
             for planted in ("stay_safe/__main__.py", "site.py"):
                 (project / planted).write_text('print("project code ran")\n')
-            result = run("/bin/sh", "-c", blocks[0], cwd=project, env=env)
+            result = run("/bin/sh", "-c", blocks[0].rstrip() + " --full", cwd=project, env=env)
             self.assertIn(result.returncode, (0, 2), result.stdout + result.stderr)
             self.assertIn("hook 1 of matcher group 1 under `hooks.SessionStart`", result.stdout)
             self.assertNotIn("project code ran", result.stdout + result.stderr)
@@ -143,8 +177,8 @@ class PackageTests(unittest.TestCase):
             target.write_text('untouched')
             saved = work / 'stay-safe-report.html'
             saved.symlink_to(target)
-            plain = run(sys.executable, *args, cwd=work, env=env)
-            clone_plain = run(sys.executable, *args, cwd=source)
+            plain = run(sys.executable, *args, '--full', cwd=work, env=env)
+            clone_plain = run(sys.executable, *args, '--full', cwd=source)
             self.assertEqual(plain.stdout, clone_plain.stdout)
             self.assertEqual(plain.returncode, clone_plain.returncode)
             missing_args = ('-S', '-m', 'stay_safe', '--config', str(work / 'missing-private.toml'))

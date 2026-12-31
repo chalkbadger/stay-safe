@@ -1,7 +1,7 @@
 # Unreleased
 
 - The model gateway warning now covers Codex’s OpenAI address override and Claude Code shared project proxies paired with extra certificate authorities or disabled certificate checks.
-
+- Scans now start with a short report and, when available, one manual Claude Code settings edit. Both plugins show short findings at startup. Use `--full` in a terminal for the detailed report.
 - Local MCP package advisories can now give you a mitigation when no fixed release has shipped.
 - Claude Code scans now check `.env.local` and other `.env.*` files for Read access, skipping `.env.example`, `.env.sample`, `.env.template` and `.env.dist`. The warning counts uncommon names without showing them.
 - Claude Code reports now explain that Bash hooks miss commands inside scripts and why Bash needs a sandbox even when `permissions.blockWritesOutsideWorkingDirectories` is on.

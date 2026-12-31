@@ -68,3 +68,22 @@ class CodexPluginStartupTests(CodexStartupCase):
     # Why: #1164
     def test_startup_shows_the_update_command_when_the_scanner_rejects_the_option(self):
         self.assertIn("pipx install --force stay-safe", self.startup("unsupported"))
+
+    # Why: #1507
+    def test_startup_shows_the_short_screen_and_routes_edits_to_the_terminal(self):
+        self.config.write_text('approval_policy = "on-request"\nsandbox_mode = "workspace-write"\n'
+                               '[sandbox_workspace_write]\nnetwork_access = true\nwritable_roots = ["/tmp/shared"]\n')
+        message = self.startup(200)
+        self.assertIn("\nYour agent can do ", message)
+        self.assertRegex(message, r"Reach the network +you enabled it for workspace writes")
+        self.assertNotIn("Change project files", message)
+        self.assertIn("workspace_write_without_prompts", {r["rule"] for r in json.loads(self.cli().stdout)["risks"]})
+        self.assertIn("Not checked:", message)
+        self.assertIn("Also found:", message)
+        self.assertIn("--full", message)
+        self.assertIn("terminal", message)
+        self.assertLessEqual(len(message), 1200)
+        self.assertNotIn("```", message)
+        self.assertNotIn("Undo:", message)
+        self.assertIn("Stay Safe. Local scan incomplete.", self.startup("older"))
+        self.assertIn("Could not read the scanner report", self.startup("oversize"))

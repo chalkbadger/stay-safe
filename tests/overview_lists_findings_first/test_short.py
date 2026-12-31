@@ -1,0 +1,493 @@
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+from unittest import skipUnless
+from unittest.mock import patch
+
+from stay_safe import claude_report
+from stay_safe.short_report import short_lines
+from tests.claude_launcher_support import NATIVE_PLATFORM, NativeLauncherFixture
+
+from tests.group_claude_report_changes.test_paste import merge
+from tests.support import ConfigCase, ROOT, agent_home, fixture_pythonpath, hang_guard
+
+
+class ShortReport(ConfigCase):
+    def setUp(self):
+        super().setUp()
+        self.home = agent_home(self.root)
+        self.project = self.root / "project"
+        self.project.mkdir()
+
+    def scan(self, *args):
+        return subprocess.run([sys.executable, "-B", "-m", "stay_safe", *args], cwd=self.project,
+                              env={"HOME": str(self.home), "USERPROFILE": str(self.home),
+                                   "PATH": str(self.home / ".local/bin") + os.pathsep + os.defpath,
+                                   "STAY_SAFE_TEST_NO_NETWORK": "1", "PYTHONPATH": fixture_pythonpath()},
+                              capture_output=True, text=True, timeout=hang_guard())
+
+    # Why: #1507
+    def test_agreed_screen_expands_combined_approvals_and_keeps_one_backup(self):
+        sample = Path(__file__).with_name("sample")
+        settings = self.home / ".claude/settings.json"
+        for name, target in (("user", settings), ("project", self.project / ".claude/settings.json"),
+                             ("local", self.project / ".claude/settings.local.json"), ("mcp", self.project / ".mcp.json")):
+            target.parent.mkdir(exist_ok=True)
+            target.write_bytes((sample / (name + ".json")).read_bytes())
+        first = self.scan()
+        self.assertEqual(first.returncode, 2)
+        self.assertEqual(first.stdout + first.stderr, (sample / "screen.txt").read_text())
+        before = settings.read_bytes()
+        if os.name == "posix":
+            backup, undo = [line for line in first.stdout.splitlines() if "cp -" in line]
+            def apply(command):
+                result = subprocess.run(["/bin/sh", "-ec", command], cwd=self.project, text=True, input="y\n",
+                                        env={"HOME": str(self.home), "PATH": os.defpath}, capture_output=True, timeout=hang_guard())
+                self.assertEqual(result.returncode, 0, result.stderr)
+            apply(backup)
+        data = json.loads(before)
+        merge(data, json.loads(first.stdout.split("```json\n")[1].split("\n```")[0]))
+        settings.write_text(json.dumps(data))
+        after = self.scan()
+        self.assertEqual(after.returncode, 2)
+        for action in ("Run any code", "Publish and merge code", "Delete files"):
+            self.assertNotIn(action, after.stdout)
+        self.assertIn("Not checked: 1 private settings file.", after.stdout)
+        if os.name == "posix":
+            apply(backup)
+            self.assertEqual((self.home / "claude-settings-backup.json").read_bytes(), before)
+            apply(undo)
+            self.assertEqual(settings.read_bytes(), before)
+
+    # Why: #1507
+    def test_empty_settings_and_full_access_have_distinct_outcomes(self):
+        path = self.config("{}", "settings.json")
+        empty = self.scan("--agent", "claude", "--config", str(path))
+        self.assertIn("can't tell which mode", empty.stdout)
+        self.assertNotIn("didn't find anything risky", empty.stdout)
+        self.assertIn("6 findings", empty.stdout)
+        self.assertNotIn("```json", empty.stdout)
+        self.assertNotIn("Read credentials", empty.stdout)
+        codex = self.config('approval_policy="never"\nsandbox_mode="danger-full-access"')
+        text = self.scan("--config", str(codex)).stdout
+        self.assertIn("Run any command anywhere on your computer", text)
+        self.assertIn("without asking you", text)
+        self.assertNotIn("approval_policy", text)
+
+    # Why: #1507
+    def test_typical_screens_count_the_json_findings_and_link_to_full_markdown(self):
+        for agents in (("claude",), ("codex",), ("claude", "codex")):
+            with self.subTest(agents=agents):
+                for agent, name, target in (("claude", "cc-auto.json", "settings.json"),
+                                            ("codex", "codex-ww.toml", "config.toml")):
+                    path = self.home / ("." + agent) / target
+                    if agent in agents:
+                        path.parent.mkdir(exist_ok=True)
+                        path.write_bytes((ROOT / "tests/report_size_fixtures" / name).read_bytes())
+                    elif path.exists():
+                        path.unlink()
+                        path.parent.rmdir()
+                short = self.scan()
+                full = self.scan("--full")
+                markdown = self.scan("--format", "markdown")
+                self.assertEqual((short.returncode, full.returncode, markdown.returncode), (2, 2, 2))
+                self.assertEqual((full.stdout, full.stderr), (markdown.stdout, markdown.stderr))
+                self.assertIn("configuration diagnostic", full.stdout)
+                self.assertIn("See it all: python3 -m stay_safe --full", short.stdout)
+                self.assertIn("Not checked:", short.stdout)
+                if "claude" in agents:
+                    self.assertIn("Edit ~/.claude/settings.json manually", short.stdout)
+                    self.assertIn("Undo: restore that file from its first backup", short.stdout)
+                else:
+                    self.assertNotIn("```json", short.stdout)
+                lines = (short.stdout + short.stderr).splitlines()
+                self.assertLessEqual(len(lines), 24)
+                self.assertLessEqual(max(map(len, lines)), 80)
+                rows = re.findall(r"^\d+\. (.+)$", short.stdout, re.M)
+                self.assertTrue(0 < len(rows) <= 3)
+                if len(agents) == 1:
+                    self.assertIn("auto mode" if agents == ("claude",) else "workspace writes", " ".join(rows))
+                else:
+                    self.assertTrue(all(row.startswith(("Claude:", "Codex:")) for row in rows))
+                    self.assertIn("Claude:", " ".join(rows))
+                    self.assertIn("Codex:", " ".join(rows))
+                total = sum(len(json.loads(self.scan("--agent", agent, "--format", "json").stdout)["risks"])
+                            for agent in agents)
+                hidden = re.search(r"^([0-9]+) more like these", short.stdout, re.M)
+                other = re.search(r"^Also found: ([0-9]+) more.", short.stdout, re.M)
+                unrated = re.search(r"^([0-9]+) other approval", short.stdout, re.M)
+                self.assertEqual(int(unrated[1]) if unrated else 0, int("claude" in agents))
+                self.assertEqual(sum(int(item[1]) for item in (other, hidden, unrated) if item), total - len(rows))
+                self.assertIn(f"Not checked: {2 * ('claude' in agents) + ('codex' in agents)}.", short.stdout)
+
+    # Why: #1507
+    def test_broad_approvals_show_actions_and_keep_the_selected_path_private(self):
+        path = self.config(json.dumps({"permissions": {"defaultMode": "default", "allow": [
+            "Bash(python3 *)", "Bash(rm *)", "Bash(private-tool *)"]}}), "private settings.json")
+        args = ["--agent", "claude", "--config", str(path), "--fail-on-findings"]
+        short = self.scan(*args)
+        self.assertEqual(short.returncode, 3)
+        self.assertRegex(short.stdout, r"Run any code +you approved every python3 command")
+        self.assertRegex(short.stdout, r"Delete files +you approved every rm command")
+        self.assertIn("1 other approval runs without asking.", short.stdout)
+        self.assertIn("python3 -m stay_safe --agent claude --config FILE --fail-on-findings --full", short.stdout)
+        self.assertNotIn("private", short.stdout + short.stderr)
+        self.assertNotIn(str(self.root), short.stdout + short.stderr)
+        for output in ("json", "sarif", "markdown"):
+            explicit = self.scan(*args, "--format", output)
+            full = self.scan(*args, "--format", output, "--full")
+            self.assertEqual((explicit.returncode, full.returncode), (3, 3))
+            self.assertEqual((explicit.stdout, explicit.stderr), (full.stdout, full.stderr))
+            self.assertNotIn("See it all:", explicit.stdout)
+
+    # Why: #1507
+    def test_unread_snapshot_keeps_gap_and_private_selection(self):
+        short = self.scan("--agent", "claude", "--config", "private-$(oops).json")
+        self.assertEqual(short.returncode, 2)
+        self.assertNotIn("0 findings", short.stdout)
+        full = self.scan("--agent", "claude", "--config", "private-$(oops).json", "--format", "json")
+        self.assertEqual(json.loads(full.stdout)["risks"], [])
+        self.assertIn("Not checked:", short.stdout)
+        self.assertIn("--agent claude --config FILE --full", short.stdout)
+        for hidden in ("private-", "oops", "```json", str(self.root)):
+            self.assertNotIn(hidden, short.stdout + short.stderr)
+
+    # Why: #1507
+    def test_each_selected_block_names_its_file_and_preserves_the_first_backup(self):
+        original = '{"permissions":{"defaultMode":"auto","allow":["Bash(private-tool *)"]}}'
+        paths = [self.config(original, name) for name in ("private-one.json", "private-two.json")]
+        args = ["--agent", "claude", "--config", str(paths[0]), "--config", str(paths[1])]
+        backups = {}
+        for number, path in enumerate(paths, 1):
+            short = self.scan(*args)
+            self.assertEqual(short.returncode, 2)
+            self.assertNotIn("private-", short.stdout)
+            self.assertNotIn(str(self.root), short.stdout)
+            self.assertIn(f"Edit --config file {number}", short.stdout)
+            self.assertIn("keep the first backup", short.stdout)
+            self.assertIn("Undo: restore that file from its first backup", short.stdout)
+            self.assertIn("Rescan: python3 -m stay_safe --agent claude --config FILE1 --config FILE2", short.stdout)
+            self.assertEqual(short.stdout.count("```json"), 1)
+            block = json.loads(short.stdout.split("```json\n")[1].split("\n```")[0])
+            self.assertEqual(path.read_text(), original)
+            backups.setdefault(path, path.read_bytes())
+            data = json.loads(original)
+            full = json.loads(self.scan(*args, "--format", "json").stdout)
+            self.assertTrue(full["grouped_changes"]["paste"]["settings"]["sandbox"]["failIfUnavailable"])
+            self.assertNotIn("sandbox", block)
+            self.assertIn("Bash(git push *)", block["permissions"]["ask"])
+            merge(data, block)
+            path.write_text(json.dumps(data), encoding="utf-8")
+        self.assertNotIn("```json", self.scan(*args).stdout)
+        for path in paths:
+            path.write_bytes(backups[path])
+            self.assertEqual(path.read_text(), original)
+
+    # Why: #1507
+    def test_local_prompt_and_both_plugin_skills_offer_full_only_on_request(self):
+        prompt = (ROOT / "docs/local-scan-prompt.txt").read_text()
+        for phrase in ("Run this once", "unchanged", "short report", "--full", "do not run it", "Don’t open auth files"):
+            self.assertIn(phrase, prompt)
+        for name, agent in (("stay-safe", "claude"), ("stay-safe-codex", "codex")):
+            skill = (ROOT / "plugins" / name / "skills/check/SKILL.md").read_text()
+            for command in ("stay-safe", "python3 -I -B -m stay_safe"):
+                base = f"{command} --agent {agent} --fetch-data"
+                self.assertIn(base + " --full", skill)
+                self.assertRegex(skill, re.escape(base) + r"(?=`|\n)")
+            for phrase in ("short report", "separate local terminal", "Do not run", "one HTTPS GET"):
+                self.assertIn(phrase, skill)
+
+    # Why: #1507
+    def test_runner_prefixes_and_controls_follow_the_full_approval_warning(self):
+        prefixes = ("python", "python3", "node", "ruby", "perl", "bash", "sh", "zsh", "python3 -c", "python3 -m",
+                    "/usr/bin/python3", "python3.11", "npx", "uvx", "uv run", "deno", "bun", "node -e", "bunx", "pnpm dlx")
+        for rule in ["Bash", "Bash(*)", *(f"Bash({name}{end})" for name in prefixes for end in (" *", ":*"))]:
+            for key in ("allow", "ask", "deny"):
+                with self.subTest(rule=rule, key=key):
+                    permissions = {"defaultMode": "default", "allow": [rule], key: [rule]}
+                    report = claude_report.inspect([self.config(json.dumps({"permissions": permissions}))])
+                    lines, targets = short_lines([(report, {})])
+                    warning = "A hijacked agent could reach other people through your account."
+                    self.assertEqual(any(item.get("title") == warning for item in report["risks"]), key == "allow")
+                    self.assertEqual("Run any code" in "\n".join(lines), key == "allow")
+                    self.assertEqual(bool(targets), key == "allow")
+        quiet = {"permissions": {"defaultMode": "default", "allow": ["Bash(git status)", "Bash(ls *)"]}}
+        self.assertIn("We didn't find anything risky", self.scan("--agent", "claude", "--config", str(self.config(json.dumps(quiet)))).stdout)
+
+    # Why: #1507
+    def test_approval_modes_mcp_and_unread_user_settings_never_get_a_false_clear(self):
+        path = self.home / ".claude/settings.json"
+        path.parent.mkdir()
+        for settings, phrase in (
+            ({"allow": ["Bash(npx *)", "Bash(node -e *)"]}, "Run any code"),
+            ({"allow": ["Bash(rm -rf *)"]}, "Delete files"),
+            ({"allow": ["Bash(git *)"]}, "Publish code"),
+            ({"allow": ["Bash(curl *)"]}, "Send your files out"),
+            ({"allow": ["Bash(npm install *)"]}, "Install packages"),
+            ({"allow": ["mcp__github__*"]}, "Use every tool"),
+            ({"allow": ["mcp__github__create_pull_request"]}, "Open pull requests"),
+            ({"defaultMode": "acceptEdits"}, "Edit files"),
+            ({"defaultMode": "bypassPermissions"}, "bypass mode"),
+            ({"defaultMode": "auto"}, "auto mode"),
+        ):
+            with self.subTest(settings=settings):
+                path.write_text(json.dumps({"permissions": {"defaultMode": "default", **settings}}))
+                output = self.scan().stdout
+                self.assertIn(phrase, output)
+                if phrase in ("Send your files out", "Install packages"):
+                    full_title = ("A web page could get Claude to share your project files." if phrase == "Send your files out"
+                                  else "A hijacked agent could hurt you.")
+                    self.assertIn(full_title, self.scan("--full").stdout)
+                self.assertRegex(output, r"Your agent can do [1-9]")
+                self.assertNotIn("No risky actions", output)
+        path.write_text('{"permissions":{"allow":["Bash(python3 *)"]}')
+        bad = self.scan()
+        self.assertEqual(bad.returncode, 2)
+        self.assertTrue(bad.stdout.startswith("Couldn't read ~/.claude/settings.json"), bad.stdout)
+        self.assertIn("Not checked:", bad.stdout)
+        self.assertNotIn("No risky actions", bad.stdout)
+        self.assertNotIn("```json", bad.stdout)
+
+    # Why: #1507
+    def test_codex_mode_and_approval_pair_and_combined_heading(self):
+        for mode, approval, phrase in (
+            ("danger-full-access", "on-request", "Run commands with no sandbox"),
+            ("danger-full-access", "never", "Run any command anywhere on your computer"),
+            ("workspace-write", "never", "Run any command inside your project's sandbox"),
+            ("workspace-write", "on-request", "Also found:"),
+        ):
+            with self.subTest(mode=mode, approval=approval):
+                path = self.config(f'sandbox_mode="{mode}"\napproval_policy="{approval}"')
+                output = self.scan("--config", str(path)).stdout
+                self.assertIn(phrase, output)
+                self.assertNotIn("Change project files", output)
+                self.assertEqual("Your agent can do" in output, (mode, approval) != ("workspace-write", "on-request"))
+        sample = Path(__file__).with_name("sample")
+        agent_home(self.root, claude=(sample / "user.json").read_text(),
+                   codex='approval_policy="never"\nsandbox_mode="danger-full-access"')
+        (self.project / ".claude").mkdir()
+        (self.project / ".claude/settings.json").write_bytes((sample / "project.json").read_bytes())
+        (self.project / ".mcp.json").write_bytes((sample / "mcp.json").read_bytes())
+        output = self.scan().stdout
+        self.assertIn("Your agent can do 4 risky things without asking you:", output)
+        self.assertIn("1 more like these", output)
+        self.assertEqual(len(re.findall(r"^\d+\. (Claude|Codex):", output, re.M)), 3)
+        self.assertNotIn("Bash(rm *)", output)
+
+    # Why: #1507
+    @skipUnless(NATIVE_PLATFORM, "native Claude Code launcher")
+    def test_project_bypass_follows_the_launcher_version(self):
+        fixture = NativeLauncherFixture(self.root)
+        (fixture.home / ".claude/settings.json").write_text('{"permissions":{"defaultMode":"plan"}}')
+        (self.project / ".claude").mkdir()
+        (self.project / ".claude/settings.json").write_text('{"permissions":{"defaultMode":"bypassPermissions"}}')
+        for version, enabled in (("2.1.300", False), ("2.1.256", True)):
+            fixture.point_to(fixture.executable(fixture.versions / version))
+            with self.subTest(version=version):
+                short = self.scan("--agent", "claude")
+                full = self.scan("--agent", "claude", "--full")
+                self.assertEqual((short.returncode, full.returncode), (0, 0))
+                self.assertIn("can select" if enabled else "cannot enable", full.stdout)
+                self.assertEqual("bypass mode" in short.stdout, enabled)
+                if not enabled:
+                    self.assertIn("1 finding", short.stdout)
+
+    # Why: #1507
+    def test_startup_flags_and_unsupported_targets_stay_separate(self):
+        settings = self.config('{"permissions":{"defaultMode":"default"}}')
+        with patch.dict(os.environ, {"CLAUDECODE": "1"}), \
+                patch("stay_safe.claude_startup.running_options", return_value=[b"--dangerously-skip-permissions"]):
+            report = claude_report.inspect([settings], discovered=True)
+            lines, _ = short_lines([(report, {})])
+            self.assertIn("Startup flags: 1.", lines)
+            self.assertIn("0 findings", "\n".join(lines))
+        settings.write_text('{"permissions":{"defaultMode":"default","allow":["Bash(npx *)"]}}')
+        report = claude_report.inspect([settings], discovered=True, scopes=["user"])
+        self.assertTrue(short_lines([(report, {"settings-1": "~/.claude/settings.json"})])[1])
+        self.assertFalse(short_lines([(report, {"settings-1": "/private/unknown.json"})])[1])
+
+    # Why: #1507
+    def test_standard_fixtures_count_risky_actions_and_inspection_gaps(self):
+        expected = {
+            "cc-auto.json": (7, "auto mode"), "cc-bypass.json": (3, "bypass mode"),
+            "cc-default.json": (0, "6 findings"), "cc-hooks-mcp.json": (2, "Edit files"),
+            "cc-http-hook-allowlist.json": (2, "Send hook data"), "cc-pretool-hooks.json": (2, "Send hook data"),
+            "cc-discovery": (1, "before a tool call"), "cc-multi-warning": (1, "at startup"),
+            "codex-default.toml": (0, "1 finding"), "codex-profile.toml": (1, "Run any command"),
+            "codex-ww.toml": (1, "Reach the network"),
+        }
+        fixtures = ROOT / "tests/report_size_fixtures"
+        self.assertEqual(set(expected), {path.name for path in fixtures.iterdir()})
+        for name, (number, words) in expected.items():
+            with self.subTest(name=name):
+                path = fixtures / name
+                self.project = self.root / "project"
+                args = ["--agent", "claude" if name.startswith("cc") else "codex"]
+                if path.is_dir():
+                    self.project = path
+                else:
+                    args.extend(["--config", str(path)])
+                short = self.scan(*args)
+                full = self.scan(*args, "--format", "json")
+                self.assertEqual(short.returncode, full.returncode)
+                data = json.loads(full.stdout)
+                self.assertIn(words, short.stdout)
+                if number:
+                    self.assertIn(f"Your agent can do {number} risky thing", short.stdout)
+                    self.assertNotIn("No risky actions", short.stdout)
+                else:
+                    self.assertNotIn("Your agent can do", short.stdout)
+                if number > 3:
+                    self.assertIn(f"{number - 3} more like these", short.stdout)
+                gaps = len(data["inspection_gaps"]) + bool(data.get("auto_mode_script_scope"))
+                if gaps:
+                    self.assertIn(f"Not checked: {gaps}.", short.stdout)
+                if name == "cc-auto.json":
+                    self.assertLessEqual(len((short.stdout + short.stderr).splitlines()), 24)
+                    self.assertLessEqual(max(map(len, short.stdout.splitlines())), 80)
+        self.project = self.root / "project"
+        agent_home(self.root, claude='{"permissions":{"defaultMode":"default"}}',
+                   codex=(fixtures / "codex-ww.toml").read_text())
+        self.assertIn("Not checked: 1.", self.scan().stdout)
+
+    # Why: #1507
+    def test_unrated_approvals_alone_mixed_covered_and_read_only(self):
+        settings = self.home / ".claude/settings.json"
+        settings.parent.mkdir()
+        clear = "We didn't find anything risky that your agent can do without asking."
+        def report(allow, **extra):
+            settings.write_text(json.dumps({"permissions": {"defaultMode": "default", "allow": allow, **extra}}))
+            return self.scan().stdout
+        unknown = ["Bash(sudo *)", "Bash(docker run *)", "Bash(find *)", "Bash(xargs *)", "Bash(make *)"]
+        for rule in unknown:
+            with self.subTest(rule=rule):
+                text = report([rule])
+                self.assertTrue(text.startswith("1 approval runs without asking."), text)
+                self.assertIn("can't tell how risky", text)
+                self.assertNotIn(clear, text)
+                self.assertNotIn(rule, text)
+                for key in ("ask", "deny"):
+                    held = report([rule], **{key: [rule]})
+                    self.assertNotIn("runs without asking", held)
+                    self.assertNotIn("can do 1 risky thing", held)
+                    self.assertIn("Not checked: 1.", held)
+                    self.assertNotIn(clear, held)
+        self.assertIn("5 approvals run without asking.", report(unknown))
+        for controls in ([], ["Bash(git status)", "Bash(ls *)"]):
+            self.assertTrue(report(controls).startswith(clear))
+        mixed = report(["Bash(sudo *)", "Bash(xargs *)", "Bash(python3 *)", "Bash(git status)"])
+        self.assertIn("2 other approvals run without asking. We can't tell how risky they are.", mixed)
+        self.assertIn("Run any code", mixed)
+        self.assertNotIn(clear, mixed)
+        agent_home(self.root, codex='approval_policy="on-request"\nsandbox_mode="workspace-write"')
+        self.assertIn("1 approval runs without asking.", report(["Bash(docker run *)"]))
+        settings.write_text('{"permissions":{"allow":["Bash(sudo *)"]')
+        unread = self.scan().stdout
+        self.assertTrue(unread.startswith("Couldn't read"), unread)
+        self.assertNotIn("0 findings", unread)
+        self.assertNotIn(clear, unread)
+
+    # Why: #1507
+    def test_exact_approval_edits_rescan_and_restore_the_first_user_copy(self):
+        path = self.home / ".claude/settings.json"
+        path.parent.mkdir()
+        rules = ["Bash(env python3 *)", "Bash(rm -rf *)"]
+        original = json.dumps({"permissions": {"defaultMode": "default", "allow": rules}}).encode()
+        path.write_bytes(original)
+        before = self.scan()
+        self.assertEqual(before.returncode, 0)
+        self.assertIn("you approved every env python3 command", before.stdout)
+        self.assertIn("you approved rm -rf", before.stdout)
+        block = json.loads(before.stdout.split("```json\n")[1].split("\n```")[0])
+        self.assertEqual(block, {"permissions": {"ask": rules}})
+        self.assertEqual(path.read_bytes(), original)
+        if os.name == "posix":
+            backup, undo = [line for line in before.stdout.splitlines() if "cp -" in line]
+            self.assertEqual(backup, "(umask 077 && cp -n ~/.claude/settings.json ~/claude-settings-backup.json)")
+            self.assertEqual(undo, "cp -i ~/claude-settings-backup.json ~/.claude/settings.json")
+            def apply(command):
+                subprocess.run(["/bin/sh", "-ec", command], cwd=self.project, input=b"y\n", check=True,
+                               env={"HOME": str(self.home), "PATH": os.defpath}, capture_output=True, timeout=hang_guard())
+            apply(backup)
+        data = json.loads(original)
+        merge(data, block)
+        path.write_text(json.dumps(data))
+        after = self.scan()
+        self.assertEqual(after.returncode, 2)
+        self.assertIn("Not checked: 1.", after.stdout)
+        self.assertIn("Rules 1 and 2 in permissions.ask were not checked.", self.scan("--full").stdout)
+        self.assertNotIn("Run any code", after.stdout)
+        self.assertNotIn("Delete files", after.stdout)
+        self.assertNotIn("approval runs without asking", after.stdout)
+        self.assertNotIn("```json", after.stdout)
+        self.assertEqual(json.loads(path.read_bytes()), data)
+        if os.name == "posix":
+            apply(backup)
+            self.assertEqual((self.home / "claude-settings-backup.json").read_bytes(), original)
+            apply(undo)
+            self.assertEqual(path.read_bytes(), original)
+        for rule in ("Bash(rm private-name *)", "Bash(env python3 private-name *)", "Bash(git push private-name)"):
+            path.write_text(json.dumps({"permissions": {"defaultMode": "default", "allow": [rule]}}))
+            shown = self.scan().stdout
+            self.assertNotIn("private-name", shown)
+            self.assertNotIn("```json", shown)
+
+    # Why: #1507
+    def test_action_causes_and_narrow_git_prompt(self):
+        path = self.home / ".claude/settings.json"
+        path.parent.mkdir()
+        for rule, action, cause in (
+            ("Bash(git *)", "Publish code", "you approved every git command"),
+            ("Bash(curl *)", "Send your files out", "you approved curl"),
+            ("Read(~/.ssh/**)", "Read your SSH keys", "you approved it"),
+            ("Edit", "Edit files", "you approved Edit"),
+            ("Write", "Edit files", "you approved Write"),
+            ("WebFetch", "Fetch web pages", "you approved web requests"),
+        ):
+            with self.subTest(rule=rule):
+                path.write_text(json.dumps({"permissions": {"defaultMode": "default", "allow": [rule]}}))
+                shown = self.scan().stdout
+                self.assertRegex(shown, re.escape(action) + " +" + re.escape(cause))
+                if rule == "Bash(git *)":
+                    self.assertIn("Bash(git push *)", shown)
+                    self.assertNotIn("Bash(git *)", shown)
+        path.write_text('{"permissions":{"defaultMode":"bypassPermissions"}}')
+        bypass = self.scan().stdout
+        self.assertEqual(len(re.findall(r"^\d+\. .+  +you chose bypass mode$", bypass, re.M)), 3)
+        path.write_text("{}")
+        self.assertNotIn("didn't find anything risky", self.scan().stdout)
+
+    # Why: #1507
+    @skipUnless(NATIVE_PLATFORM, "native Claude Code launcher")
+    def test_implicit_auto_and_uncertain_mode_for_empty_missing_and_unrelated_files(self):
+        fixture = NativeLauncherFixture(self.root)
+        path = self.home / ".claude/settings.json"
+        for release in (None, "2.1.300", "2.1.256"):
+            if release:
+                fixture.point_to(fixture.executable(fixture.versions / release))
+            for settings in ("{}", None, '{"theme":"dark"}'):
+                with self.subTest(release=release, settings=settings):
+                    if settings:
+                        path.write_text(settings)
+                    else:
+                        path.unlink()
+                    short = self.scan("--agent", "claude")
+                    self.assertEqual(short.returncode, 0 if settings else 2)
+                    self.assertNotIn("didn't find anything risky", short.stdout)
+                    self.assertNotIn("No risky actions", short.stdout)
+                    if release == "2.1.256":
+                        self.assertIn("can't tell which mode", short.stdout)
+                        self.assertNotIn("starts in auto mode by default", short.stdout)
+                    else:
+                        self.assertIn("Claude Code starts in auto mode by default", short.stdout)
+                        for action in ("Share code", "Delete files", "Install plugins"):
+                            self.assertIn(action, short.stdout)
+                    if not settings:
+                        self.assertNotIn("```json", short.stdout)
+                        self.assertIn("Not checked: 2.", short.stdout)
+        fixture.point_to(fixture.executable(fixture.versions / "2.1.227"))
+        path.write_text("{}")
+        self.assertNotIn("starts in auto mode", self.scan().stdout)

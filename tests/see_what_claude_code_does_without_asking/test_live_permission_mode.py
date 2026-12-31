@@ -78,8 +78,8 @@ class LivePermissionModeTests(unittest.TestCase):
 
     # Why: #1175, #1344, #1734
     def test_bash_bypass_mode_names_the_risk_and_how_to_leave_it(self):
-        self.hook("bypassPermissions", "python3 -I -B -m stay_safe --agent claude")
-        text = self.scan("--agent", "claude")
+        self.hook("bypassPermissions", "python3 -I -B -m stay_safe --agent claude --full")
+        text = self.scan("--agent", "claude", "--full")
         self.assertIn("Claude Code reported `bypassPermissions` for the latest Stay Safe command", text)
         self.assertIn("Commands and edits can run without asking.", text)
         self.assertIn("Leave bypass mode (in the CLI, Shift+Tab cycles modes).", text)
@@ -105,7 +105,7 @@ class LivePermissionModeTests(unittest.TestCase):
         baseline = self.scan(*ARGS)
         self.assertIn(LIMIT, baseline["scope"])
         self.assertNotIn(AGENT_LIMIT, baseline["scope"])
-        text = self.scan("--agent", "claude")
+        text = self.scan("--agent", "claude", "--full")
         self.assertIn(MARKDOWN_LIMIT, section(text, "What the Claude Code report can't see"))
         self.hook("bypassPermissions", "echo stay-safe --agent claude --format json")
         self.assertEqual(self.scan(*ARGS), baseline)
