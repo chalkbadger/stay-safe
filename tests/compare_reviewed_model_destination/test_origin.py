@@ -1,6 +1,6 @@
 import os
 
-from tests.destination_support import (GATEWAY, CHANGED, MISSING, NO_REVIEW, OTHER, SAME, SAME_NONE, UNREADABLE, VALUE,
+from tests.destination_support import (GATEWAY, CHANGED, LINKED, MISSING, NO_REVIEW, OTHER, SAME, SAME_NONE, UNREADABLE, VALUE,
                                        DestinationCase, comparison)
 
 
@@ -120,3 +120,20 @@ class OriginTests(DestinationCase):
                 self.settings(raw=raw)
                 self.assertEqual(self.inline(), (status, comparison(result), ""))
                 self.assertEqual(self.scan("--agent", "claude").stdout.splitlines()[:len(GATEWAY)], GATEWAY)
+
+    # Why: #1911
+    def test_a_linked_settings_folder_leaves_comparison_unavailable_and_keeps_the_review(self):
+        self.settings("https://gw-one.example.test")
+        self.assertEqual(self.inline("save")[0], 0)
+        outside = self.root / "outside"
+        os.rename(self.project / ".claude", outside)
+        (self.project / ".claude").symlink_to(outside)
+        (outside / "settings.json").write_text('{"env": {"ANTHROPIC_BASE_URL": "https://gw-two.example.test"}}',
+                                               encoding="utf-8")
+        expected = comparison([LINKED])
+        self.assertEqual(self.inline(), (2, expected, ""))
+        self.assertEqual(self.inline("save"), (1, "", f"Not saved: {LINKED[len('Comparison unavailable: '):]}\n"))
+        self.assertEqual(self.scan("--agent", "claude").stdout.splitlines()[:len(GATEWAY)], GATEWAY)
+        (self.project / ".claude").unlink()
+        os.rename(outside, self.project / ".claude")
+        self.assertEqual(self.inline(), (3, comparison(CHANGED), ""))

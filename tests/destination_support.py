@@ -57,6 +57,7 @@ MISSING = "Comparison unavailable: .claude/settings.json is missing."
 UNREADABLE = "Comparison unavailable: .claude/settings.json couldn't be read as a JSON object."
 VALUE = "Comparison unavailable: ANTHROPIC_BASE_URL isn't an http(s) address with a host."
 OTHER = "Comparison unavailable: .claude/settings.json sets another model address name."
+LINKED = "Comparison unavailable: .claude is a link to another folder."
 SAVED = ["Saved a private review of this project's model destination. No address is kept.",
          "Compare later: stay-safe destination",
          "Delete it: stay-safe destination delete"]

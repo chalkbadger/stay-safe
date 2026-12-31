@@ -4,8 +4,8 @@ import stat
 import sys
 from unittest.mock import patch
 
-from tests.destination_support import (DELETED, LOCATION, NOT_DELETED_STORE, NOT_SAVED_STORE, NOTHING_TO_DELETE,
-                                       SAME, STORE_FAILED, DestinationCase, comparison)
+from tests.destination_support import (CHANGED, DELETED, LOCATION, NO_REVIEW, NOT_DELETED_STORE, NOT_SAVED_STORE,
+                                       NOTHING_TO_DELETE, SAME, SAVED, STORE_FAILED, DestinationCase, comparison)
 from tests.support import tree_state
 
 
@@ -122,6 +122,40 @@ class StorageTests(DestinationCase):
         self.assertEqual(self.inline("save")[0], 0)
         self.assertEqual(self.store_files(), [saved.name])
         self.assertEqual(self.compare(0), comparison(SAME))
+
+    # Why: #1911
+    def test_a_failed_folder_sync_after_the_change_reports_what_happened(self):
+        real = os.fsync
+
+        def folder_fails(fd):
+            if stat.S_ISDIR(os.fstat(fd).st_mode):
+                raise OSError(errno.EIO, "fixture")
+            return real(fd)
+
+        self.settings("https://gw-one.example.test")
+        self.save()
+        self.settings("https://gw-two.example.test")
+        self.assertEqual(self.compare(3), comparison(CHANGED))
+        with patch("stay_safe.destination.os.fsync", side_effect=folder_fails):
+            self.assertEqual(self.inline("save"), (0, "\n".join(SAVED) + "\n", ""))
+        self.assertEqual(self.compare(0), comparison(SAME))
+        with patch("stay_safe.destination.os.fsync", side_effect=folder_fails):
+            self.assertEqual(self.inline("delete"), (0, DELETED, ""))
+        self.assertEqual(self.store_files(), [])
+        self.assertEqual(self.compare(2), comparison([NO_REVIEW]))
+
+    # Why: #1911
+    def test_a_home_setting_that_cannot_be_resolved_gets_the_fixed_refusals(self):
+        self.settings("https://gw-one.example.test")
+        loop = self.root / "home-loop"
+        loop.symlink_to(loop)
+        compare = self.destination(status=2, home=loop)
+        self.assertEqual((compare.stdout, compare.stderr), (comparison([STORE_FAILED]), ""))
+        save = self.destination("save", status=1, home=loop)
+        self.assertEqual((save.stdout, save.stderr), ("", NOT_SAVED_STORE))
+        delete = self.destination("delete", status=1, home=loop)
+        self.assertEqual((delete.stdout, delete.stderr), ("", NOT_DELETED_STORE))
+        self.assertFalse(self.store.exists())
 
     # Why: #1911
     def test_delete_removes_only_this_checkouts_review(self):
