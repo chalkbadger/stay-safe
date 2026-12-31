@@ -151,6 +151,17 @@ class GlobalInstructionState(ConfigCase):
         report = self.selected({"permissions": {"defaultMode": "auto", "ask": [EXACT]}, "hooks": other})
         self.assertIn(state_line(YOU), self.screen(report).splitlines())
 
+    # Why: #1916, #1905
+    def test_unread_plugin_hooks_leave_the_ask_state_open_and_a_deny_still_blocks(self):
+        for enabled, key, answer in ((True, "ask", UNKNOWN), (False, "ask", YOU), (True, "deny", BLOCKED)):
+            with self.subTest(enabled=enabled, key=key):
+                report = self.selected({"permissions": {"defaultMode": "auto", key: [EXACT]},
+                                        "enabledPlugins": {"sample@fictional": enabled}})
+                self.assertIn(state_line(answer), self.screen(report).splitlines())
+                note, = state_notes(render(report, "markdown"))
+                self.assert_note(note, EXACT, key, answer)
+                self.assertEqual("enabled plugin hooks" in note, answer == UNKNOWN, note)
+
     # Why: #1916
     def test_contrasting_selected_files_name_their_file_on_the_short_screen(self):
         report = self.selected({"permissions": {"defaultMode": "bypassPermissions", "ask": [EXACT]}},
