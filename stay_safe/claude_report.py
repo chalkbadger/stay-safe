@@ -290,14 +290,16 @@ def login_warnings(risks, paths, files):
             if len(group) > 1 and note == claude.KNOWN_CREDENTIAL:
                 note = "contain a credential"
             lines.append(f"{label}: {count(len(group), 'rule', 'rules')} {note}.")
+        first = next(iter(kinds.values()))[0]
+        first["advice"] = " ".join(lines[start:])
+        first["_login_advice"] = True
         if source in paths and tracked_settings(paths[source]):
             lines.append("Git tracks this file. Its logins may already be shared.")
-        first = next(iter(kinds.values()))[0]
-        first["_export_notes"] = (*first.get("_export_notes", ()), *lines[start:])
+            first["_export_notes"] = (*first.get("_export_notes", ()), lines[-1])
     if lines:
         advice = "Revoke logins with the issuer. Remove those allow rules by hand."
         lines.append(advice)
-        first["_export_notes"] += (advice,)
+        first["advice"] += " " + advice
     return total, lines
 
 
@@ -614,6 +616,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         gaps.extend(sorted(environment.gaps))
     for entry in entries:
         facts = entry["facts"]
+        if credential := entry.pop("credential", None):
+            entry["observations"].append(credential)
         if facts.get("configured_program") and mcp_read_only.kubernetes_package(facts.get("mcp_tool")):
             facts[KUBERNETES_MCP.id] = True
     local_advisories, advisory_gaps = advisories or ({}, ())

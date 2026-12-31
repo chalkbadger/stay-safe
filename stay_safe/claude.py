@@ -138,8 +138,19 @@ def stored_value(value):
                                  r"(?:[\w-]+[-_])?x+|\.{3,}", value, re.I))
 
 
+def secret_name(name):
+    name = name.upper().replace("-", "_")
+    return name in CREDENTIAL_SERVICES or re.search(r"(?:^|_)(?:TOKEN|SECRET|PASSWORD|PASSWD|API_KEY)$|^PGPASSWORD$", name)
+
+
 def approval_credential(command):
-    result = None
+    for piece in re.finditer(r"[a-zA-Z0-9_-]{16,}", command):
+        token = piece[0].removeprefix("-p")
+        if (len(token) >= 16 and token_like(token) and stored_value(token)
+                and command[max(0, piece.start() - 1):piece.start()] not in ("$", "*", "<")
+                and command[piece.end():piece.end() + 1] not in ("*", ">", "?")
+                and (not token.lower().startswith(("akia", "asia")) or re.fullmatch(r"[A-Z0-9]{20}", token))):
+            return KNOWN_CREDENTIAL
     options = ("--password", "--token")
     program = previous = None
     pos = 0
@@ -166,14 +177,13 @@ def approval_credential(command):
         literal = ""
         if program is None:
             if assignment:
-                if name.upper() in CREDENTIAL_SERVICES or re.search(
-                        r"(?:^|_)(?:TOKEN|SECRET|PASSWORD|PASSWD|API_KEY)$|^PGPASSWORD$", name, re.I):
+                if secret_name(name):
                     literal = value
             elif arg not in ("env", "export"):
                 program = arg.rsplit("/", 1)[-1]
         elif arg == "--":
             break
-        elif previous in options and not arg.startswith("-"):
+        elif (previous in options or (program == "sshpass" and previous == "-p")) and not arg.startswith("-"):
             literal = arg
         elif name in options and equals:
             literal = value
@@ -186,19 +196,16 @@ def approval_credential(command):
                                   candidate.removeprefix("-H"), re.I)
             if header and header[1].lower() not in ("bearer", "basic", "token"):
                 literal = header[1]
+            for key, item in re.findall(r"(?:^|[{,])\s*([\w-]+)\s*:\s*([^,}]+)", candidate.removeprefix("-H")):
+                if secret_name(key) and stored_value(item.strip()):
+                    return CREDENTIAL_NOTE
         url = re.match(r"[a-zA-Z][\w+.-]*://([^/?#\s@]+)@[^/?#\s]+", candidate)
         if url:
-            user, _, literal = url[1].partition(":")
-            candidate = user
-        for token in (arg, candidate, literal):
-            if (len(token) >= 16 and token_like(token) and stored_value(token)
-                    and re.fullmatch(r"[a-zA-Z0-9_.+=/-]+", token)
-                    and (not token.lower().startswith(("akia", "asia")) or re.fullmatch(r"[A-Z0-9]{20}", token))):
-                return KNOWN_CREDENTIAL
+            literal = url[1].partition(":")[2]
         if stored_value(literal):
-            result = CREDENTIAL_NOTE
+            return CREDENTIAL_NOTE
         previous = arg
-    return result
+    return None
 
 
 def seconds(value):
@@ -2230,9 +2237,7 @@ class SettingsReader(Reader):
             first = next(iter(pattern.split()), "")
             observations = ["tool: Bash"]
             credential = approval_credential(pattern)
-            if credential:
-                observations.append(credential)
-            elif first in PROGRAMS:
+            if not credential and first in PROGRAMS:
                 observations.append(f"program: {first}")
             if found[2] in ("git push:*", "git push *"):
                 observations.append(PUSH_PREFIX)
@@ -2250,7 +2255,7 @@ class SettingsReader(Reader):
                 facts["whole_program"] = True
             if not credential and not self.private and PROJECT_SCRIPT.fullmatch(spec):
                 facts["runner_command"] = "npm run test" if spec == "npm test" else spec
-            self.add(keys, "allow rule", [*observations, *self.overrides("Bash")], facts)
+            self.add(keys, "allow rule", [*observations, *self.overrides("Bash")], facts, credential=credential)
         elif found[1] == "WebFetch":
             scope = webfetch_scope(found[2])
             if scope is None:
