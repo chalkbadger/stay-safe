@@ -1,0 +1,338 @@
+from html import unescape
+import json
+import os
+import re
+import subprocess
+import sys
+
+from stay_safe import claude_report
+from stay_safe.report import inspect, render
+from stay_safe.short_report import short_lines
+from tests.support import ConfigCase, agent_home, fixture_pythonpath, hang_guard
+
+
+YOU = "You decide."
+AI = "Another AI decides."
+PROGRAM = "A program decides."
+APPROVED = "Already approved."
+BLOCKED = "Blocked."
+UNKNOWN = "We couldn't determine who decides."
+ANSWERS = (YOU, AI, PROGRAM, APPROVED, BLOCKED, UNKNOWN)
+CLAUDE_SOURCES = ("harnesses/claude-code.md: Saved shell prompts (deny, ask, then allow), Hooks on PreToolUse and "
+                  "PermissionRequest (deny and ask rules still apply), Background command hooks, permissions.defaultMode")
+CODEX_SOURCES = ("harnesses/codex.md: apps.*.approvals_reviewer and apps.*.tools.*.approvals_reviewer rows; "
+                 "codex-rs/core/src/connectors.rs mcp_approvals_reviewer_from_layers at the pinned revision")
+APP = """approval_policy = "on-request"
+sandbox_mode = "read-only"
+shell_environment_policy = { inherit = "none" }
+[apps._default]
+enabled = false
+[apps.calendar]
+enabled = true
+default_tools_enabled = false
+[apps.calendar.tools.lookup]
+enabled = true
+"""
+
+
+def settings(allow=(), ask=(), deny=(), mode="default", hooks=None):
+    data = {"permissions": {"defaultMode": mode, "allow": list(allow), "ask": list(ask), "deny": list(deny)}}
+    if hooks:
+        data["hooks"] = hooks
+    return json.dumps(data)
+
+
+def hook(event, matcher="Bash", kind="command", **fields):
+    handler = {"type": kind, **fields}
+    if kind == "command":
+        handler.setdefault("command", "/opt/fictional/guard")
+    elif kind == "mcp_tool":
+        handler.update(server="fictional", tool="check")
+    return {event: [{"matcher": matcher, "hooks": [handler]}]}
+
+
+def rows(screen):
+    return {match[1].strip(): match[2] for match in re.finditer(r"^\d+\. (\S+(?: \S+)*?)  +(.*)$", screen, re.M)}
+
+
+def exported(report, sarif=True):
+    for name in ("plain", "markdown", "html", "json"):
+        yield name, unescape(render(report, name))
+    if sarif:
+        yield "sarif", " ".join(result["message"]["text"]
+                                for result in json.loads(render(report, "sarif"))["runs"][0]["results"])
+
+
+class WhoDecides(ConfigCase):
+    def claude(self, text, name="settings.json"):
+        return claude_report.inspect([self.config(text, name)])
+
+    def screen(self, report):
+        return "\n".join(short_lines([(report, {})])[0])
+
+    def decisions(self, report):
+        return {risk["entry"]: risk.get("decision") for risk in report["risks"]}
+
+    # Why: #1905
+    def test_each_claude_action_shows_who_decides_beside_its_cause(self):
+        for config, title, answer, cause in (
+            (settings(["Bash(rm -rf *)"]), "Delete files", APPROVED, "you approved rm -rf"),
+            (settings(["Bash(rm:*)"]), "Delete files", APPROVED, "you approved every rm command"),
+            (settings(["Bash"]), "Run any code", APPROVED, "you approved all shell commands"),
+            (settings(["mcp__fictional"]), "Use every tool on a server", APPROVED, "you approved it through MCP"),
+            (settings(["mcp__fictional__lookup"]), "Use a server tool", APPROVED, "you approved it through MCP"),
+            (settings(mode="bypassPermissions"), "Run any command", APPROVED, "you chose bypass mode"),
+            (settings(mode="auto"), "Delete files", AI, "auto mode can approve it"),
+            (settings(mode="auto"), "Share code", AI, "auto mode can approve it"),
+        ):
+            with self.subTest(config=config, title=title):
+                report = self.claude(config)
+                screen = self.screen(report)
+                found = rows(screen)
+                self.assertIn(title, found, screen)
+                self.assertIn(answer, found[title], CLAUDE_SOURCES + "\n" + screen)
+                self.assertIn(cause.lower(), found[title].lower(), screen)
+                self.assertLessEqual(max(map(len, screen.splitlines())), 80)
+                self.assertIn(answer, self.decisions(report).values())
+                self.assertNotIn(PROGRAM, screen)
+
+    # Why: #1905
+    def test_a_covering_deny_blocks_and_an_ask_leaves_the_prompt_to_me_outside_the_count(self):
+        for config, answer in (
+            (settings(["Bash(rm -rf *)"], deny=["Bash(rm *)"]), BLOCKED),
+            (settings(["Bash(rm -rf *)"], ask=["Bash(rm *)"]), YOU),
+            (settings(["Bash(rm -rf *)"], ask=["Bash(rm *)"], deny=["Bash(rm *)"]), BLOCKED),
+            (settings(ask=["Bash(rm *)"]), YOU),
+            (settings(deny=["Bash(rm *)"]), BLOCKED),
+            (settings(ask=["Bash(rm *)"], mode="auto"), YOU),
+        ):
+            with self.subTest(config=config):
+                report = self.claude(config)
+                screen = self.screen(report)
+                self.assertNotIn("Delete files", rows(screen), screen)
+                self.assertRegex(screen, rf"(?m)^Delete files  {re.escape(answer)}$", CLAUDE_SOURCES)
+                self.assertNotIn(APPROVED, screen)
+                self.assertNotIn(AI, screen)
+                if answer == YOU:
+                    self.assertNotIn(BLOCKED, screen)
+                texts = dict(exported(report))
+                for name, text in texts.items():
+                    self.assertIn(answer, text, name)
+
+    # Why: #1905
+    def test_hooks_before_a_tool_call_leave_the_answer_open_and_observers_change_nothing(self):
+        allow = ["Bash(rm -rf *)"]
+        for hooks, answer in (
+            (hook("PreToolUse"), UNKNOWN),
+            (hook("PreToolUse", ""), UNKNOWN),
+            (hook("PermissionRequest"), UNKNOWN),
+            (hook("PreToolUse", kind="mcp_tool"), UNKNOWN),
+            (hook("PreToolUse", kind="prompt", prompt="Check the call."), UNKNOWN),
+            (hook("PreToolUse", "^Ba"), UNKNOWN),
+            (hook("PostToolUse"), APPROVED),
+            (hook("PreToolUse", **{"async": True}), APPROVED),
+            (hook("PreToolUse", "Edit|Write"), APPROVED),
+        ):
+            with self.subTest(hooks=hooks):
+                report = self.claude(settings(allow, hooks=hooks))
+                screen = self.screen(report)
+                self.assertIn(answer, rows(screen).get("Delete files", ""), CLAUDE_SOURCES + "\n" + screen)
+                self.assertNotIn(PROGRAM, screen)
+                event = next(iter(hooks))
+                self.assertEqual(f"Check {event}: matcher group 1, hook 1." in screen, answer == UNKNOWN, screen)
+                for name, text in exported(report):
+                    self.assertNotIn(PROGRAM, text, name)
+                    if answer == UNKNOWN:
+                        self.assertIn(f"{event}: matcher group 1, hook 1", text, name)
+                        self.assertIn(UNKNOWN, text, name)
+        for hooks in (hook("PreToolUse"), hook("PermissionRequest")):
+            with self.subTest(deny=hooks):
+                report = self.claude(settings(allow, deny=["Bash(rm *)"], hooks=hooks))
+                self.assertRegex(self.screen(report), rf"(?m)^Delete files  {re.escape(BLOCKED)}$", CLAUDE_SOURCES)
+            with self.subTest(ask=hooks):
+                report = self.claude(settings(allow, ask=["Bash(rm *)"], hooks=hooks))
+                screen = self.screen(report)
+                self.assertRegex(screen, rf"(?m)^Delete files  {re.escape(UNKNOWN)}$", CLAUDE_SOURCES)
+                self.assertNotIn(YOU, screen)
+
+    # Why: #1905
+    def test_closing_one_route_at_a_time_leaves_the_other_answer_visible(self):
+        push, merge = "Bash(git push *)", "Bash(gh pr merge *)"
+        for allow, ask, hooks, expected in (
+            ([push], [], None, {"Publish code": APPROVED}),
+            ([merge], [], None, {"Merge code": APPROVED}),
+            ([push, merge], [], None, {"Publish and merge code": APPROVED}),
+            ([push, merge], [push], None, {"Merge code": APPROVED, "Publish code": YOU}),
+            ([push, merge], [merge], None, {"Publish code": APPROVED, "Merge code": YOU}),
+            ([push, merge], [push, merge], None, {"Publish code": YOU, "Merge code": YOU}),
+            ([push, merge], [push], hook("PermissionRequest"), {"Merge code": UNKNOWN, "Publish code": UNKNOWN}),
+        ):
+            with self.subTest(allow=allow, ask=ask, hooks=bool(hooks)):
+                screen = self.screen(self.claude(settings(allow, ask, hooks=hooks)))
+                found = rows(screen)
+                for title, answer in expected.items():
+                    line = found.get(title) or next(
+                        (line[len(title) + 2:] for line in screen.splitlines() if line.startswith(title + "  ")), "")
+                    self.assertIn(answer, line, CLAUDE_SOURCES + "\n" + screen)
+                if not set(expected.values()) & {APPROVED, UNKNOWN} or not set(allow) - set(ask):
+                    self.assertNotIn("without asking you", screen)
+
+    # Why: #1905
+    def test_the_suggested_ask_edit_rescans_to_my_prompt_unless_a_hook_still_answers(self):
+        for hooks, after in ((None, YOU), (hook("PermissionRequest"), UNKNOWN), (hook("PreToolUse"), UNKNOWN)):
+            with self.subTest(hooks=bool(hooks)):
+                path = self.config(settings(["Bash(rm -rf *)"], hooks=hooks), "copy.json")
+                report = claude_report.inspect([path])
+                lines, targets = short_lines([(report, {})])
+                asks = next(iter(targets.values()), []) if targets else ["Bash(rm -rf *)"]
+                for risk in report["risks"]:
+                    if risk.get("decision") and hooks:
+                        self.assertNotIn(YOU, risk.get("advice", ""))
+                data = json.loads(path.read_text(encoding="utf-8"))
+                data["permissions"]["ask"] = asks
+                path.write_text(json.dumps(data), encoding="utf-8")
+                screen = self.screen(claude_report.inspect([path]))
+                self.assertRegex(screen, rf"(?m)^Delete files  {re.escape(after)}$", CLAUDE_SOURCES)
+                self.assertNotIn(BLOCKED, screen)
+                self.assertNotIn(APPROVED, screen)
+
+    # Why: #1905
+    def test_selected_claude_files_keep_their_own_answers(self):
+        first = self.config(settings(["Bash(rm -rf *)"]), "one.json")
+        second = self.config(settings(deny=["Bash(rm *)"]), "two.json")
+        third = self.config(settings(["Bash(rm -rf *)"], hooks=hook("PreToolUse")), "three.json")
+        report = claude_report.inspect([first, second, third])
+        decisions = self.decisions(report)
+        self.assertEqual(decisions.get("settings-1:permissions.allow.1"), APPROVED, CLAUDE_SOURCES)
+        self.assertEqual(decisions.get("settings-3:permissions.allow.1"), UNKNOWN)
+        screen = self.screen(report)
+        self.assertRegex(screen, rf"(?m)^Delete files  {re.escape(BLOCKED)}$")
+        self.assertIn("Check PreToolUse: matcher group 1, hook 1.", screen)
+
+    def app(self, extra="", tool="", reviewer=None, mode="prompt"):
+        top = "" if reviewer is None else f'approvals_reviewer = "{reviewer}"\n'
+        text = top + APP + (f'approval_mode = "{mode}"\n' if mode else "") + tool + extra
+        return inspect([self.config(text)])
+
+    def app_decision(self, report):
+        risk, = [risk for risk in report["risks"] if risk["entry"] == "config-1:apps.calendar.tools.lookup"
+                 and risk["rule"] == "destructive_tools"]
+        return risk.get("decision")
+
+    # Why: #1905
+    def test_codex_app_prompts_go_to_the_tool_then_app_then_default_then_top_level_reviewer(self):
+        for reviewer, tool, extra, answer in (
+            ("user", "", "", YOU),
+            ("auto_review", "", "", AI),
+            ("guardian_subagent", "", "", AI),
+            ("auto_review", 'approvals_reviewer = "user"\n', "", YOU),
+            ("user", 'approvals_reviewer = "auto_review"\n', "", AI),
+            ("user", 'approvals_reviewer = "guardian_subagent"\n', "", AI),
+        ):
+            with self.subTest(reviewer=reviewer, tool=tool):
+                report = self.app(extra, tool, reviewer)
+                self.assertEqual(self.app_decision(report), answer, CODEX_SOURCES)
+                screen = self.screen(report)
+                self.assertIn(answer, screen, screen)
+                self.assertNotIn("lookup", " ".join(rows(screen)))
+        for reviewer, scope, answer in (("auto_review", "app", YOU), ("user", "app", AI),
+                                        ("auto_review", "default", YOU), ("user", "default", AI)):
+            with self.subTest(reviewer=reviewer, scope=scope):
+                other = "user" if reviewer == "auto_review" else "auto_review"
+                text = f'approvals_reviewer = "{reviewer}"\n' + APP + 'approval_mode = "prompt"\n'
+                table = "[apps.calendar]" if scope == "app" else "[apps._default]"
+                text = text.replace(table, f'{table}\napprovals_reviewer = "{other}"', 1)
+                report = inspect([self.config(text)])
+                self.assertEqual(self.app_decision(report), answer, CODEX_SOURCES)
+        with self.subTest("app over default"):
+            text = APP.replace("[apps._default]", '[apps._default]\napprovals_reviewer = "auto_review"', 1).replace(
+                "[apps.calendar]", '[apps.calendar]\napprovals_reviewer = "user"', 1)
+            report = inspect([self.config(text + 'approval_mode = "prompt"\n')])
+            self.assertEqual(self.app_decision(report), YOU, CODEX_SOURCES)
+        with self.subTest("linked account"):
+            text = APP.replace("[apps.calendar]", '[apps.calendar]\napprovals_reviewer = "user"', 1)
+            report = inspect([self.config(text + 'approval_mode = "prompt"\n'
+                                          '[apps.calendar.links.account]\napprovals_reviewer = "auto_review"\n')])
+            self.assertEqual(self.app_decision(report), UNKNOWN, CODEX_SOURCES)
+        for requirements in ({"approvals_reviewer": {"source": "/etc/codex/managed_config.toml",
+                                                     "configured_value": "auto_review"}},
+                             {"approval_policy": {"source": "/etc/codex/requirements.toml",
+                                                  "configured_allowed": ["on-request"]}}):
+            with self.subTest(requirements=requirements):
+                report = inspect([self.config('approvals_reviewer = "user"\n' + APP + 'approval_mode = "prompt"\n')],
+                                 system_requirements=requirements)
+                self.assertEqual(self.app_decision(report), UNKNOWN, CODEX_SOURCES)
+
+    # Why: #1905
+    def test_enabled_app_tools_need_an_approval_setting_to_count_as_already_approved(self):
+        for mode, answer in (("approve", APPROVED), ("prompt", YOU), (None, UNKNOWN)):
+            with self.subTest(mode=mode):
+                report = self.app(reviewer="user", mode=mode)
+                self.assertEqual(self.app_decision(report), answer, CODEX_SOURCES)
+                screen = self.screen(report)
+                self.assertIn(answer, screen)
+                if answer != APPROVED:
+                    self.assertNotIn(APPROVED, screen)
+        with self.subTest("tool setting over app default"):
+            text = APP.replace("[apps.calendar]", '[apps.calendar]\ndefault_tools_approval_mode = "approve"', 1)
+            report = inspect([self.config('approvals_reviewer = "user"\n' + text + 'approval_mode = "prompt"\n')])
+            self.assertEqual(self.app_decision(report), YOU, CODEX_SOURCES)
+            report = inspect([self.config('approvals_reviewer = "user"\n' + text)])
+            self.assertEqual(self.app_decision(report), APPROVED, CODEX_SOURCES)
+
+    # Why: #1905
+    def test_selected_codex_files_keep_their_own_app_answers(self):
+        first = self.config('approvals_reviewer = "user"\n' + APP + 'approval_mode = "prompt"\n', "one.toml")
+        second = self.config('approvals_reviewer = "auto_review"\n' + APP + 'approval_mode = "prompt"\n', "two.toml")
+        report = inspect([first, second])
+        answers = {risk["entry"]: risk.get("decision") for risk in report["risks"] if risk["rule"] == "destructive_tools"}
+        self.assertEqual(answers, {"config-1:apps.calendar.tools.lookup": YOU,
+                                   "config-2:apps.calendar.tools.lookup": AI}, CODEX_SOURCES)
+
+    # Why: #1905
+    def test_app_and_claude_answers_reach_every_export(self):
+        for report, answer in ((self.app(reviewer="auto_review"), AI), (self.app(reviewer="user", mode="approve"), APPROVED),
+                               (self.claude(settings(["Bash(rm -rf *)"], hooks=hook("PreToolUse"))), UNKNOWN),
+                               (self.claude(settings(mode="auto")), AI)):
+            with self.subTest(answer=answer, harness=report["harness"]):
+                public = json.loads(render(report, "json"))
+                self.assertIn(answer, [risk.get("decision") for risk in public["risks"]])
+                for risk in public["risks"]:
+                    self.assertIn(risk.get("decision", YOU), ANSWERS)
+                for name, text in exported(report):
+                    self.assertIn(answer, text, name)
+
+
+class WhoDecidesScreen(ConfigCase):
+    def setUp(self):
+        super().setUp()
+        self.home = agent_home(self.root)
+        self.project = self.root / "project"
+        self.project.mkdir()
+
+    def scan(self, *args):
+        return subprocess.run([sys.executable, "-B", "-m", "stay_safe", *args], cwd=self.project,
+                              env={"HOME": str(self.home), "USERPROFILE": str(self.home),
+                                   "PATH": str(self.home / ".local/bin") + os.pathsep + os.defpath,
+                                   "STAY_SAFE_TEST_NO_NETWORK": "1", "PYTHONPATH": fixture_pythonpath()},
+                              capture_output=True, text=True, timeout=hang_guard())
+
+    # Why: #1905
+    def test_combined_screen_keeps_answers_beside_three_actions_and_overflow_in_24_by_80(self):
+        rules = ["Bash(python3 *)", "Bash(git push *)", "Bash(rm *)", "Read(~/.ssh/**)"]
+        agent_home(self.root, claude=settings(rules, hooks=hook("PostToolUse")),
+                   codex='approvals_reviewer = "auto_review"\n' + APP + 'approval_mode = "prompt"\n')
+        result = self.scan()
+        text = result.stdout
+        self.assertEqual(re.findall(r"^(\d+)\. ", text, re.M), ["1", "2", "3"], text)
+        self.assertIn("more like these", text)
+        found = rows(text)
+        self.assertTrue(found and all(APPROVED in reason for reason in found.values()), text)
+        self.assertIn(AI, text)
+        self.assertNotIn(PROGRAM, text)
+        lines = (text + result.stderr).splitlines()
+        self.assertLessEqual(len(lines), 24, text)
+        self.assertLessEqual(max(map(len, lines)), 80, text)
+        full = self.scan("--full").stdout
+        for answer in (APPROVED, AI):
+            self.assertIn(answer, full)
