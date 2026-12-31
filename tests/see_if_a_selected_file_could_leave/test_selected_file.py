@@ -377,7 +377,7 @@ class SelectedFileTests(ConfigCase, ReportRuns):
         self.assertIn("The selected file, Codex: command read allowed. Command send: Already approved.", lines)
         self.assertIn("The selected file, Claude Code: read allowed. Command send: Already approved.", lines)
         self.assertEqual(len([line for line in lines if re.match(r"[123]\. ", line)]), 3, run.stdout)
-        self.assertTrue(any(re.fullmatch(r"\d+ more like these\.(  .*)?", line) for line in lines), run.stdout)
+        self.assertIn("4 more like these. Claude: Send files: you approved curl", lines)
         self.assertIn("--records FILE", run.stdout)
         for private in PRIVATE:
             self.assertNotIn(private, run.stdout)
