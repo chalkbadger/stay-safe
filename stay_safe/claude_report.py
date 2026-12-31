@@ -767,8 +767,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                                    "and narrow allow rules limit what runs without asking.")
             risk["advice"] = "Turn on `sandbox.enabled`, or keep it on, and keep `permissions.allow` short."
             if proxy := entry["facts"]["proxy_settings"]:
-                names = series([f"`{name}`" for name in proxy])
-                risk["advice"] = f"Remove {names} unless you trust this proxy. " + risk["advice"]
+                proxy_names = series([f"`{name}`" for name in proxy])
+                risk["advice"] = f"Remove {proxy_names} unless you trust this proxy. " + risk["advice"]
             continue
         if risk["rule"] == SHELL_PREFIX.id:
             setting = f"`{claude.ENV_SHELL_PREFIX}`"
