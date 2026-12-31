@@ -1,0 +1,6 @@
+YOU = "You decide."
+AI = "Another AI decides."
+PROGRAM = "A program decides."
+ALREADY_APPROVED = "Already approved."
+BLOCKED = "Blocked."
+UNKNOWN = "We couldn't determine who decides."

@@ -4,6 +4,7 @@ from pathlib import Path
 import re
 import stat
 
+from . import approval_decision
 from .provenance import Inventory
 from .claude import BUILT_IN_MCP, managed_admin_groups, managed_mode_causes
 from .claude_report_configuration import account_scope, managed_mode_words
@@ -318,6 +319,7 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
         risk["configured_evidence"] = list(entry["observations"])
         if risk["rule"] == CODEX_AI_APPROVAL_REVIEWER.id:
             risk["configured_evidence"] = entry["observations"][:1]
+            risk["decision"] = approval_decision.UNKNOWN if entry["observations"][0] == "not set" else approval_decision.AI
         if risk["rule"] == HIDDEN_INSTRUCTION.id:
             risk["explanation"] = entry["observations"][0] + "."
             risk["advice"] = HIDDEN_TEXT_ADVICE
@@ -1674,6 +1676,7 @@ def finding_words(risk, contexts):
                    "workspace-write sessions."
                    if risk["configured_evidence"][0] == "not set"
                    else "This file selects AI review for approval requests.")
+        opening = f"Requests to leave the sandbox: {risk['decision']} {opening}"
         how = "An incident report describes a reviewer approving a command that changed SSH access."
         return CODEX_AI_APPROVAL_REVIEWER.explanation, opening, how, f"*What to do:* {risk['advice']}"
     if risk["rule"] in (MANAGED_SETTINGS_MODE.id, PROJECT_LAUNCH.id):
