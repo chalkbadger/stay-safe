@@ -109,8 +109,13 @@ When several checks-off launch options share a location, the JSON finding keeps 
 additional identifiers in `related_entries`. SARIF lists the identifiers together under
 `logicalLocations`. Launch access context appears in JSON `scope` and SARIF `projectLaunchScope`.
 
+Codex groups configured sandbox answers by file in JSON `sandbox_decisions`.
+For command findings, SARIF result properties include `decision`, `decisionFor`,
+`sandboxDecisions` and `sessionCheck`.
+
 In the JSON report, a Codex finding under `risks` can carry these optional fields:
 
+- `decision` gives the answer for the request described by the reviewer finding or the specific operation in `decision_for` on a command finding.
 - `advice` gives the administrator sentence for the approval policy or sandbox mode warning.
 - `credential_warning`: when a saved approval may hold a literal credential ([which forms stay-safe checks](../harnesses/codex.md#saved-approval-records)). It names the line.
 - `whole_command_note`: when a saved approval stores a whole shell command and no credential was recognized in it ([which approvals count](../contracts/claims.md#saved-codex-approvals-that-store-a-whole-shell-command)).
@@ -332,6 +337,7 @@ Passing software tests does not prove your live setup safe. See [Full scope](#fu
 The report's "can't see" section summarizes these limits. In full
 ("the catalog" is the JSON report's name for Your setup):
 
+- Check /status in Codex CLI for this session. The host, launch or resume options, a profile or managed policy can override the file.
 - Selected files are independent snapshots and are not merged. Other rules files in the Codex folder are checked only for unbalanced brackets and quotes; their rules are not read.
 - Rules inspection lists literal prefix_rule candidates with an explicit or default allow decision. Stay Safe leaves Starlark context, example matches and effective policy unchecked. Unsupported rules, including prompt and forbidden rules that could override these approvals, make inspection incomplete.
 - Discovery reads only MCP declarations from project config. Codex uses config when you trust that folder. See [project MCP declarations](../harnesses/codex.md#project-mcp-declarations). The scan does not evaluate trust, precedence, server status or access.

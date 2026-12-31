@@ -6,7 +6,7 @@ from tests.group_claude_report_changes.test_paste import GITHUB, merge
 from stay_safe.report import render
 from tests.overview_lists_findings_first.test_web_approvals import settings
 from tests.paste_support import paste_settings
-from tests.sharing_support import GIT_OPTIONS, NPM_OPTIONS, PUBLISH, INSTALL, NEAR, PUSH, PREFIX, SCRIPT, SHARE, SHORT, SharingCase
+from tests.sharing_support import ASK_PUSH, PUBLISH_NEAR, GIT_OPTIONS, NPM_OPTIONS, PUBLISH, INSTALL, NEAR, PUSH, PREFIX, SCRIPT, SHARE, SHORT, SharingCase
 
 
 class SharingPath(SharingCase):
@@ -23,7 +23,7 @@ class SharingPath(SharingCase):
             data.update(block)
             after = render(self.scan(data))
             self.assertNotIn(SHARE, after)
-            self.assertIn(NEAR, after)
+            self.assertIn(f"{ASK_PUSH} {PUBLISH_NEAR}", after)
             self.assertIn(remaining, after)
             self.assertIn("could still push", after)
             self.assertNotIn("permissions.allow.3`", after.split("## Configuration")[0])
@@ -38,7 +38,8 @@ class SharingPath(SharingCase):
         self.assertIn("as written", text)
         self.assertIn("aliases", text)
         self.assertEqual(sum(SHARE in str(risk) for risk in report["risks"]), 1)
-        self.assertNotIn("git push", report["risks"][0]["explanation"])
+        self.assertEqual(report["risks"][0]["explanation"].count(ASK_PUSH), 1)
+        self.assertNotIn("git push", report["risks"][0]["explanation"].replace(ASK_PUSH, ""))
         self.assertIn("npm publish", report["risks"][0]["explanation"])
 
     # Why: #1706, #1827
@@ -143,9 +144,9 @@ class SharingPath(SharingCase):
                     self.assertIn("strictAllowlist", after)
                     if allow:
                         self.assertIn("could still push", after)
-                        self.assertIn(NEAR, after)
+                        self.assertIn(f"{ASK_PUSH} {PUBLISH_NEAR}", after)
                     if SCRIPT in allow:
-                        self.assertIn(f"Outside auto mode, a script could still push. {NEAR}", after)
+                        self.assertIn(f"Outside auto mode, a script could still push. {ASK_PUSH} {PUBLISH_NEAR}", after)
                         self.assertNotIn("running scripts", after)
 
     # Why: #1706

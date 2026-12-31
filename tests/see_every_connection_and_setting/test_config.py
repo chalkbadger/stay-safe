@@ -166,9 +166,7 @@ class CatalogTests(ConfigCase):
         self.assertEqual([r["rule"] for r in other_risks(report)], ["commands_without_prompts", "environment_inheritance"])
         self.assertEqual(cause_and_effect(other_risks(report)[0]["explanation"]), [
             "It won't ask before any command it's allowed to run",
-            "injected or mistaken instructions could make it run code you didn't want. No approval requests (never). "
-            "Ordinary project reads with no matching rule: Already approved. "
-            "Writes outside writable roots via an approval request: Blocked. Check /status in Codex CLI.",
+            "injected or mistaken instructions could make it run code you didn't want.",
         ])
 
     def test_disabled_tools_and_deny_over_allow_do_not_add_active_risks(self):
