@@ -168,13 +168,14 @@ class ClaudeSavedCredentials(ConfigCase):
     # Why: #1880
     def test_login_shapes_distinguish_known_tokens_from_guesses_and_references(self):
         for form in (*FORMS, "PGPASSWORD={} psql", "env DB_PASSWORD={} client", "api_key={} client",
+                     "export DB_PASSWORD={}", "AWS_SECRET_ACCESS_KEY={} client", 'curl -H"Authorization: Bearer {}"',
                      "client --password {}", "client --password={}", "client --token {}", "client --token={}",
                      "curl --header='Authorization: Basic {}'", "wget --header 'Authorization: Bearer {}'",
                      "git clone https://reader:{}@example.invalid/repo?view=1", "client postgres://user:{}@db.invalid"):
             with self.subTest(form=form):
                 values = (VALUE, "ghp_SyntheticOrchidFern123456789012345678",
                           "$KEY", "${KEY}", "$(read-key)", "`read-key`", "<token>", "YOUR_TOKEN_HERE",
-                          "{{password}}", "%KEY%", "REDACTED", "***", "some?", "", "''")
+                          "{{password}}", "%KEY%", "REDACTED", "REPLACE_ME", "***", "some?", "", "''")
                 rules = [bash(form.format(value)) for value in values]
                 rows = inspect([self.config(settings(rules))])["risks"]
                 self.assertEqual([r["entry"] for r in rows if "contain" in r["explanation"]],
@@ -190,7 +191,8 @@ class ClaudeSavedCredentials(ConfigCase):
                 rows = inspect([self.config(settings([bash(command)]))])["risks"]
                 self.assertEqual([(r["entry"], "contains a credential" in r["explanation"]) for r in rows],
                                  [(LOCATION + "1", True)])
-        for command in ("client --token --quiet", "client --password", "client -- --token text",
+        for command in ("client --zone asia-southeast1-b", "client --token=ghp_XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX",
+                        "client --token --quiet", "client --password", "client -- --token text",
                         "git clone git@host.invalid:project", "curl https://user@host.invalid",
                         "client --token=*", "echo 'DB_PASSWORD=literal'", "curl -H 'Authorization: Bearer'"):
             with self.subTest(command=command):

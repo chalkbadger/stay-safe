@@ -134,7 +134,8 @@ def credential_note(notes):
 
 def stored_value(value):
     return (value.strip() and not any(char in value for char in "$`*?<>")
-            and not re.fullmatch(r"(%\w+%|\{.*\}|\[.*\]|your[-_ ].*|redacted|placeholder|x+|\.{3,})", value, re.I))
+            and not re.fullmatch(r"%\w+%|\{.*\}|\[.*\]|your[-_ ].*|replace[-_ ]me|redacted|placeholder|"
+                                 r"(?:[\w-]+[-_])?x+|\.{3,}", value, re.I))
 
 
 def approval_credential(command):
@@ -161,13 +162,14 @@ def approval_credential(command):
             break
         name, equals, value = arg.partition("=")
         assignment = ASSIGNMENT.fullmatch(arg)
-        candidate = value if assignment or (equals and name.startswith("-")) else arg
+        candidate = value if assignment or (equals and name.startswith("--")) else arg
         literal = ""
         if program is None:
             if assignment:
-                if re.search(r"(?:^|_)(?:TOKEN|SECRET|PASSWORD|PASSWD|API_KEY)$|^PGPASSWORD$", name, re.I):
+                if name.upper() in CREDENTIAL_SERVICES or re.search(
+                        r"(?:^|_)(?:TOKEN|SECRET|PASSWORD|PASSWD|API_KEY)$|^PGPASSWORD$", name, re.I):
                     literal = value
-            elif arg != "env":
+            elif arg not in ("env", "export"):
                 program = arg.rsplit("/", 1)[-1]
         elif arg == "--":
             break
@@ -179,8 +181,9 @@ def approval_credential(command):
             literal = arg[2:]
         elif program == "curl" and previous in ("-u", "--user"):
             literal = arg.partition(":")[2]
-        elif previous in ("-H", "--header") or name == "--header" or arg.lower().startswith("authorization:"):
-            header = re.fullmatch(r"Authorization:[ \t]*(?:(?:Bearer|Basic|Token)[ \t]+)?(\S+)", candidate, re.I)
+        else:
+            header = re.fullmatch(r"Authorization:[ \t]*(?:(?:Bearer|Basic|Token)[ \t]+)?(\S+)",
+                                  candidate.removeprefix("-H"), re.I)
             if header and header[1].lower() not in ("bearer", "basic", "token"):
                 literal = header[1]
         url = re.match(r"[a-zA-Z][\w+.-]*://([^/?#\s@]+)@[^/?#\s]+", candidate)
@@ -188,7 +191,9 @@ def approval_credential(command):
             user, _, literal = url[1].partition(":")
             candidate = user
         for token in (arg, candidate, literal):
-            if len(token) >= 16 and token_like(token) and stored_value(token) and re.fullmatch(r"[a-zA-Z0-9_.+=/-]+", token):
+            if (len(token) >= 16 and token_like(token) and stored_value(token)
+                    and re.fullmatch(r"[a-zA-Z0-9_.+=/-]+", token)
+                    and (not token.lower().startswith(("akia", "asia")) or re.fullmatch(r"[A-Z0-9]{20}", token))):
                 return KNOWN_CREDENTIAL
         if stored_value(literal):
             result = CREDENTIAL_NOTE

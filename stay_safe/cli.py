@@ -441,16 +441,20 @@ def unloaded_parent_settings(config_home, root_gap, root):
     return found, gaps
 
 
+def checkout_entry(checkout, path):
+    root, gitdir = checkout[:2]
+    relative = os.fsencode(path.relative_to(root).as_posix())
+    index = metadata(gitdir / "index", 64 * 1024 * 1024)
+    return index_entries(index, {relative}, sparse=True).get(relative)
+
+
 def tracked_settings(path):
     try:
         path = Path(path).resolve(strict=True)
         checkout = git_checkout(path.parent)
         if not checkout:
             return False
-        root, gitdir = checkout[:2]
-        relative = os.fsencode(path.relative_to(root).as_posix())
-        index = metadata(gitdir / "index", 64 * 1024 * 1024)
-        entry = index_entries(index, {relative}, sparse=True).get(relative)
+        entry = checkout_entry(checkout, path)
         return bool(entry and stat.S_ISREG(entry[0]) and not entry[2] & 0x2000)
     except (OSError, ValueError, RuntimeError, IndexError):
         return False
@@ -463,10 +467,7 @@ def claude_instruction_project(checkout):
             enclosing = git_checkout(project.parent)
             if enclosing is None:
                 break
-            root, index_dir = enclosing[:2]
-            relative = os.fsencode("/".join(project.relative_to(root).parts))
-            index = metadata(index_dir / "index", 64 * 1024 * 1024)
-            entry = index_entries(index, {relative}, sparse=True).get(relative)
+            entry = checkout_entry(enclosing, project)
         except (OSError, ValueError, RuntimeError, IndexError):
             break
         if entry is None or entry[0] != 0o160000:
