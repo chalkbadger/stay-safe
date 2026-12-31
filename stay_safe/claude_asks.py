@@ -28,8 +28,9 @@ def can_prompt(layers, entries, resolution):
         mode = perms.get("defaultMode", mode)
         if scope != "project" and perms.get("denyInsteadOfPrompting") is True:
             return False
-        if scope == "managed" and table(data.get("hooks")).get("PermissionRequest"):
-            return False
+        if scope == "managed":
+            if table(data.get("hooks")).get("PermissionRequest") or any(table(data.get("enabledPlugins")).values()):
+                return False
     if mode == "dontAsk":
         return False
     locked = resolution and resolution.hook_lock_source()
@@ -38,11 +39,11 @@ def can_prompt(layers, entries, resolution):
         facts = entry["facts"]
         if locked and facts.get("plugin_id", facts.get("plugin")) not in forced:
             continue
-        if facts.get("active_modules"):
+        if facts.get("plugin_on") and not facts.get("hooks_checked"):
             return False
         if not facts.get("turned_off") and any(
-                record["event"] == "PermissionRequest" and record["bash_match"] and claude.decides(record)
-                and not record.get("http_blocked") for record in facts.get("handlers", ())):
+                record["event"] == "PermissionRequest" and record["bash_match"]
+                for record in facts.get("handlers", ())):
             return False
     return True
 
@@ -71,6 +72,8 @@ def covered_approvals(readers, managed_readers, scopes, files, entries, resoluti
                 scope = "local"
             if scope not in excluded and key not in uncertain:
                 loaded[key] = readers[key]
+        if any(not reader.hooks_checked for reader in loaded.values()):
+            continue
         layers = [(scopes.get(key), reader.web_settings) for key, reader in loaded.items()] + managed
         asks = {}
         if locked:

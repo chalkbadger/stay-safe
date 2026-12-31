@@ -298,6 +298,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     memory_sources = set()
     settings_that_may_not_load = set()
     settings_results, permission_readers = {}, {}
+    unread_settings_source = project_unread
     settings_start, settings_gap_start = len(entries), len(gaps)
     for index, path in enumerate(paths, 1):
         source = f"settings-{index}"
@@ -311,6 +312,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                                    cloud_push_notes=cloud_push_notes, memory_sources=memory_sources,
                                    project_folder=memory_project, http_inputs=http_inputs,
                                    permission_readers=permission_readers, outcome=outcome, blocked_commands=blocked_commands)
+        unread_settings_source |= outcome["status"] == "skipped"
         if outcome["status"] == "read":
             sources_read.append(source)
         elif file_scope == "project" and not found:
@@ -420,7 +422,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         managed_readers, managed_approval_path = managed_settings_readers(
             resolution, permission_readers, source_scopes, hosted or cloud, env_matches.managed_checked)
     startup_scope, startup_risks, startup_gaps, excluded = claude_startup.inspect(discovered)
-    covered_approvals = set() if cloud else claude_asks.covered_approvals(
+    covered_approvals = set() if cloud or (discovered and unread_settings_source) else claude_asks.covered_approvals(
         permission_readers, managed_readers, source_scopes, discovered_files, entries, resolution, excluded,
         settings_that_may_not_load, release)
     usage_sources = {entry["source"] for entry in entries

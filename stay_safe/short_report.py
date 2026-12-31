@@ -277,7 +277,7 @@ def short_lines(runs):
             lines.append(f"1 {noun}approval runs without asking. We can't tell how risky it is.")
         else:
             lines.append(f"{unrated} {noun}approvals run without asking. We can't tell how risky they are.")
-    if not actions and (total > unrated or not (failure or unrated or gaps or routes)):
+    if not actions and total > unrated:
         agents = " and ".join(report["harness"] for report, _ in runs)
         lines.append(f"Also found: {count(total - unrated, 'finding', 'findings')} in {agents} settings.")
     if flags:

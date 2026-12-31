@@ -29,6 +29,23 @@ class ShortReport(ConfigCase):
                                    "STAY_SAFE_TEST_NO_NETWORK": "1", "PYTHONPATH": fixture_pythonpath()},
                               capture_output=True, text=True, timeout=hang_guard())
 
+    # Why: #1857
+    def test_quiet_modes_omit_zero_and_keep_positive_counts_and_gaps(self):
+        path = self.home / ".claude/settings.json"
+        path.parent.mkdir()
+        for mode in ("default", "plan"):
+            with self.subTest(mode=mode):
+                path.write_text(json.dumps({"permissions": {"defaultMode": mode}}))
+                quiet = self.scan()
+                self.assertEqual(quiet.returncode, 0)
+                self.assertIn("We didn't find anything risky", quiet.stdout)
+                self.assertNotIn("Also found:", quiet.stdout)
+        path.write_text('{"permissions":{"defaultMode":"default","allow":["Bash(other *)"],"ask":["Bash(other *)"]}}')
+        result = self.scan()
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("Also found: 1 finding in Claude Code settings.", result.stdout)
+        self.assertIn("Not checked: 1.", result.stdout)
+
     # Why: #1507
     def test_agreed_screen_expands_combined_approvals_and_keeps_one_backup(self):
         sample = Path(__file__).with_name("sample")
@@ -303,7 +320,7 @@ class ShortReport(ConfigCase):
             report = claude_report.inspect([settings], discovered=True)
             lines, _ = short_lines([(report, {})])
             self.assertIn("Startup flags: 1.", lines)
-            self.assertIn("0 findings", "\n".join(lines))
+            self.assertNotIn("Also found:", "\n".join(lines))
         settings.write_text('{"permissions":{"defaultMode":"default","allow":["Bash(npx *)"]}}')
         report = claude_report.inspect([settings], discovered=True, scopes=["user"])
         self.assertTrue(short_lines([(report, {"settings-1": "~/.claude/settings.json"})])[1])

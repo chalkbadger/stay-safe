@@ -115,6 +115,65 @@ class MatchingAsk(FixCase):
         self.check_pair(False)
 
     # Why: #1859
+    def test_permission_request_needs_a_known_non_bash_matcher(self):
+        mcp = {"type": "mcp_tool", "server": "example", "tool": "decide"}
+        command = {"type": "command", "command": "example-check"}
+        for matcher, handler, covered in (
+                ("Bash", mcp, False), ("Bash", command, False), ("Read", mcp, True),
+                ("Bash", {"type": "prompt", "prompt": "example"}, False),
+                ("Bash", {"type": "agent", "prompt": "example"}, False),
+                ("[", command, False), (42, command, False), ("^Read$", command, True)):
+            with self.subTest(matcher=matcher, kind=handler["type"]):
+                hooks = {"PermissionRequest": [{"matcher": matcher, "hooks": [handler]}]}
+                self.settings.write_text(json.dumps({"permissions": PAIR, "hooks": hooks}))
+                self.check_pair(covered)
+                self.check_pair(covered, "--config", self.settings)
+        self.settings.write_text(json.dumps({"permissions": PAIR}))
+        self.check_pair(True)
+
+    # Why: #1859
+    def test_unknown_handler_or_unread_source_keeps_the_warning_until_checked(self):
+        plugin = "example@market"
+        cache = self.settings.parent / "plugins"
+        folder = cache / "cache/market/example/1"
+        hooks = folder / "hooks/hooks.json"
+        hooks.parent.mkdir(parents=True)
+        installs = cache / "installed_plugins.json"
+        record = {"scope": "user", "installPath": str(folder)}
+        installs.write_text(json.dumps({"plugins": {plugin: [record]}}))
+        self.settings.write_text(json.dumps({"permissions": PAIR, "enabledPlugins": {plugin: True}}))
+        hooks.write_text('{"modules":["./example.js"]}')
+        self.check_pair(False)
+        with self.subTest(case="custom cache"), patch.dict(os.environ, CLAUDE_CODE_PLUGIN_CACHE_DIR=str(self.root)):
+            self.assertIn("CLAUDE_CODE_PLUGIN_CACHE_DIR", str(self.scan()["inspection_gaps"]))
+            self.check_pair(False)
+        hooks.write_text("{")
+        with self.subTest(case="malformed hooks"):
+            self.assertIn("cached hooks file", str(self.scan()["inspection_gaps"]))
+            self.check_pair(False)
+        unknown = {"PermissionRequest": [{"matcher": "Bash", "hooks": [{"type": "future_handler"}]}]}
+        hooks.write_text(json.dumps({"hooks": unknown}))
+        with self.subTest(case="unknown plugin handler"):
+            self.assertIn("not a valid hook", str(self.scan()["inspection_gaps"]))
+            self.check_pair(False)
+        hooks.write_text('{"hooks":{}}')
+        self.check_pair(True)
+        hooks.write_text('{"modules":["./example.js"]}')
+        installs.unlink()
+        with self.subTest(case="absent install records"):
+            self.assertIn("installed_plugins.json", str(self.scan()["inspection_gaps"]))
+            self.check_pair(False)
+        self.settings.write_text(json.dumps({"permissions": PAIR}))
+        self.shared.write_text(json.dumps({"hooks": unknown}))
+        with self.subTest(case="unknown project handler"):
+            self.check_pair(False)
+        self.shared.write_text("{")
+        with self.subTest(case="unread project settings"):
+            self.check_pair(False)
+        self.shared.write_text("{}")
+        self.check_pair(True)
+
+    # Why: #1859
     def test_sandbox_auto_approval_only_prevents_whole_tool_coverage(self):
         for rule, auto, covered in (("Bash", True, False), ("Bash(*)", False, True), (PYTHON, True, True)):
             with self.subTest(rule=rule, auto=auto):

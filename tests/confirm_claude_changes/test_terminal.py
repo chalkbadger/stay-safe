@@ -9,6 +9,18 @@ from tests.support import fixture_pythonpath, hang_guard
 
 
 class Terminal(FixCase):
+    # Why: #1857, #1859
+    @skipUnless(sys.platform in ("linux", "darwin"), "atomic exchange")
+    def test_quiet_short_report_after_fix_omits_zero_other_findings(self):
+        status, ending = self.command("yes\n")
+        self.assertEqual(status, 0)
+        self.assertIn("Now:    0 of those 1", ending)
+        status, short = self.command(args=[])
+        self.assertEqual(status, 0)
+        self.assertIn("We didn't find anything risky", short)
+        self.assertNotIn("Also found:", short)
+        self.assertIn("0 findings, 0 things not checked.", self.command(args=["--full"])[1])
+
     # Why: #1839
     def test_non_terminal_and_agent_sessions_refuse_fix_and_undo(self):
         before = self.settings.read_bytes()

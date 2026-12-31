@@ -268,6 +268,7 @@ Tests: [test_groups.py](../tests/confirm_claude_changes/test_groups.py), [test_t
 - When the scanner resolves auto mode by default, I get the same direct asks as for explicit auto mode. <!-- test_auto.py::test_explicit_and_resolved_auto_offer_the_same_six_direct_asks -->
 - I get no mode-based question for an unknown mode or a command already covered by an ask or deny rule. <!-- test_auto.py::test_unknown_mode_and_covered_auto_asks_are_not_inferred -->
 - When policy excludes user rules or the source is unreadable, I see the manual path. <!-- test_terminal.py::test_managed_only_and_unresolved_sources_keep_manual_guidance -->
+- When the fix leaves no findings, my next short report omits the extra count. <!-- test_terminal.py::test_quiet_short_report_after_fix_omits_zero_other_findings -->
 - After my answers, one rescan shows the remaining risks and inspection gaps. <!-- test_terminal.py::test_user_and_project_rescan_show_remaining_delete_and_gap, test_terminal.py::test_all_questions_and_mixed_answers_include_hidden_and_local_rules -->
 - After I save exact wrapper and deletion prompts, the action lines clear while the remaining inspection gap still gives exit 2. <!-- test_terminal.py::test_exact_wrapper_and_delete_save_clear_actions_but_keep_the_scanner_gap -->
 
@@ -285,6 +286,7 @@ Tests: [test_terminal.py](../tests/overview_lists_findings_first/test_terminal.p
 ### The default screen and the full report
 Tests: [test_short.py](../tests/overview_lists_findings_first/test_short.py)
 
+- I see the other findings count in a quiet short report when it is positive. <!-- test_short.py::test_quiet_modes_omit_zero_and_keep_positive_counts_and_gaps -->
 - Empty, absent and unrelated user settings distinguish automatic startup from an uncertain mode. <!-- test_short.py::test_implicit_auto_and_uncertain_mode_for_empty_missing_and_unrelated_files -->
 - When a saved approval can run and its risk is unclear, I see the count instead of an all-clear. <!-- test_short.py::test_unrated_approvals_alone_mixed_covered_and_read_only -->
 - For the env Python and recursive removal approvals the suggested prompts match the approved rules and I can restore the original. <!-- test_short.py::test_exact_approval_edits_rescan_and_restore_the_first_user_copy -->
@@ -409,6 +411,7 @@ Tests: [test_matching_ask.py](../tests/group_claude_report_changes/test_matching
 - My user and project files can supply the two rules together, while selected files stand alone. <!-- test_matching_ask.py::test_discovered_files_share_asks_but_selected_and_private_files_do_not -->
 - I still see the warning when a launch or policy can leave out the ask. <!-- test_matching_ask.py::test_launch_and_policy_exclusions_keep_the_approval -->
 - I still see the warning when my settings can skip the prompt. <!-- test_matching_ask.py::test_no_prompt_settings_hooks_and_mods_keep_the_approval, test_matching_ask.py::test_sandbox_auto_approval_only_prevents_whole_tool_coverage -->
+- I still see my approval when the scanner cannot rule out a Bash permission request hook. <!-- test_matching_ask.py::test_permission_request_needs_a_known_non_bash_matcher, test_matching_ask.py::test_unknown_handler_or_unread_source_keeps_the_warning_until_checked -->
 - After I confirm the sample changes, the reports agree on what remains and undo restores the warnings. <!-- test_matching_ask.py::test_sample_fix_and_undo_agree_across_reports -->
 
 ### Reviewing shell prompts in a terminal
