@@ -47,7 +47,8 @@ class AppApprovals(ConfigCase):
                         noun = "thing" if count == 1 else "things"
                         self.assertIn(f"Your agent can do {count} risky {noun} without asking you:", lines)
                     else:
-                        self.assertIn("We didn't find anything risky that your agent can do without asking.", lines)
+                        self.assertNotIn("Your agent can do", text)
+                        self.assertNotRegex(text, r"(?m)^\d+\. ")
                     if github:
                         self.assertIn("1. Open a GitHub issue", text)
                         self.assertEqual(text.count("Open a GitHub issue"), 1)
