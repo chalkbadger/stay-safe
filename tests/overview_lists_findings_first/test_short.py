@@ -84,6 +84,116 @@ class ShortReport(ConfigCase):
             account["projects"] = {str(self.project.resolve()): {"disabledMcpServers": disabled}}
         (self.home / ".claude.json").write_text(json.dumps(account))
 
+    # Why: #1857
+    def test_web_fetch_keeps_its_action_beside_a_runner(self):
+        agent_home(self.root, claude="")
+        for fetch in ("WebFetch", "WebFetch(domain:*)"):
+            for limit in (None, "ask", "deny"):
+                with self.subTest(fetch=fetch, limit=limit):
+                    permissions = {"defaultMode": "default", "allow": [fetch, "Bash(node *)"]}
+                    if limit:
+                        permissions[limit] = [fetch]
+                    self.config(json.dumps({"permissions": permissions}), self.home / ".claude/settings.json")
+                    result = self.scan("--agent", "claude")
+                    self.assertEqual(result.returncode, 2 if limit == "ask" else 0, result.stderr)
+                    self.assertIn("1. Run any code", result.stdout)
+                    self.assertIn(f"can do {1 if limit else 2} risky thing", result.stdout)
+                    self.assertEqual(result.stdout.count("Fetch web pages"), int(not limit))
+                    if not limit:
+                        self.assertRegex(result.stdout, r"2\. Fetch web pages +you approved web requests")
+
+    # Why: #1857
+    def test_broad_git_and_implicit_auto_count_publishing_once(self):
+        agent_home(self.root, claude='{"permissions":{"allow":["Bash(git *)"]}}')
+        result = self.scan("--agent", "claude")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("can do 7 risky things", result.stdout)
+        self.assertRegex(result.stdout, r"1\. Publish code +you approved every git command")
+        self.assertNotIn("Share code", result.stdout)
+        self.assertIn("2. Delete files", result.stdout)
+        self.assertIn("3. Install plugins", result.stdout)
+        self.assertIn("4 more like these.", result.stdout)
+        self.assertEqual(result.stdout.count("Bash(git push *)"), 1)
+        self.assertIn("Bash(gh pr merge *)", result.stdout)
+        self.check_warning_screen(result.stdout)
+
+    # Why: #1857
+    def test_merge_stays_distinct_from_installs_and_runners_until_ask_or_deny(self):
+        self.github_server("github")
+        agent_home(self.root, claude="", codex='approval_policy="on-request"\nsandbox_mode="workspace-write"')
+        project = self.project / ".claude/settings.json"
+        project.parent.mkdir()
+        merge_rule = "mcp__github__merge_pull_request"
+        merge_title = "Merge a GitHub pull request"
+        warning = "A hijacked agent could reach other people through your account."
+        for runner, title in ((None, ""), ("Bash(npm install *)", "Install packages"), ("Bash(node *)", "Run any code")):
+            for field, state in ((None, ""), ("ask", "asks first"), ("deny", "blocked by deny")):
+                with self.subTest(runner=runner, field=field):
+                    permissions = {"defaultMode": "default", "allow": [runner] if runner else []}
+                    project_rules = {"allow": [merge_rule]}
+                    if field:
+                        project_rules[field] = [merge_rule]
+                    self.config(json.dumps({"permissions": permissions}), self.home / ".claude/settings.json")
+                    self.config(json.dumps({"permissions": project_rules}), project)
+                    for args, prefix in ((("--agent", "claude"), ""), ((), "Claude: ")):
+                        result = self.scan(*args)
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        text = result.stdout
+                        if runner or not field:
+                            self.check_warning_screen(text)
+                        rows = re.findall(r"^\d+\. (.+?)  +", text, re.M)
+                        expected = [prefix + title] if runner else []
+                        if not field:
+                            expected.insert(int(title == "Run any code"), prefix + merge_title)
+                            self.assertRegex(text, merge_title + " +approved through MCP")
+                        else:
+                            self.assertIn(prefix + merge_title + "  " + state, text)
+                        self.assertEqual(rows, expected)
+                        self.assertEqual(text.count(merge_title), 1)
+                        if expected:
+                            self.assertIn(f"can do {len(expected)} risky thing", text)
+                        else:
+                            self.assertNotIn("Your agent can do", text)
+                        self.assertEqual(text.count(warning), int(bool(runner and (not field or title == "Run any code"))))
+
+    # Why: #1857
+    def test_web_fetch_install_and_merge_share_one_consequence(self):
+        self.github_server("github")
+        rules = ["WebFetch", "Bash(npm install *)", "mcp__github__merge_pull_request"]
+        agent_home(self.root, claude=json.dumps({"permissions": {"defaultMode": "default", "allow": rules}}))
+        result = self.scan()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("can do 3 risky things", result.stdout)
+        for row in ("1. Merge a GitHub pull request", "2. Install packages", "3. Fetch web pages"):
+            self.assertIn(row, result.stdout)
+        self.assertEqual(result.stdout.count("could reach other people through your account"), 1)
+        self.assertNotIn("Also found", result.stdout)
+
+    # Why: #1857
+    def test_first_user_file_has_contents_rescan_and_undo_without_writing(self):
+        for folder, target in ((".claude", "~/.claude/settings.json"), ("custom", "$CLAUDE_CONFIG_DIR/settings.json")):
+            with self.subTest(folder=folder):
+                directory = self.home / folder
+                directory.mkdir()
+                env = {"HOME": str(self.home), "USERPROFILE": str(self.home), "PATH": os.defpath,
+                       "STAY_SAFE_TEST_NO_NETWORK": "1", "PYTHONPATH": fixture_pythonpath()}
+                if folder == "custom":
+                    env["CLAUDE_CONFIG_DIR"] = str(directory)
+                result = subprocess.run([sys.executable, "-B", "-m", "stay_safe", "--agent", "claude"],
+                                        cwd=self.project, env=env, capture_output=True, text=True, timeout=hang_guard())
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertEqual(list(directory.iterdir()), [])
+                self.check_warning_screen(result.stdout)
+                self.assertIn("Not checked: 2.", result.stdout)
+                self.assertIn(f"Create {target}", result.stdout)
+                self.assertNotIn("backup", result.stdout)
+                self.assertIn("Rescan: python3 -m stay_safe --agent claude", result.stdout)
+                self.assertIn("Undo: remove the file you just created", result.stdout)
+                block = result.stdout[result.stdout.index("{"):result.stdout.rindex("}") + 1]
+                self.assertEqual(json.loads(block), {"permissions": {"ask": [
+                    "Bash(git push *)", "Bash(gh pr create *)", "Bash(gh pr merge *)", "Bash(gh release create *)",
+                    "Bash(rm *)", "Bash(claude plugin*)"]}})
+
     # Why: #1884
     def test_github_prompt_identifies_possible_ai_review(self):
         agent_home(self.root, codex="")
