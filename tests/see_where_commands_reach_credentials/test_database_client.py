@@ -2,7 +2,9 @@ import json
 import re
 import subprocess
 import sys
+from unittest.mock import patch
 
+from stay_safe import claude
 from stay_safe.claude_report import inspect
 from stay_safe.report import render
 from tests.support import ConfigCase, agent_home, fixture_pythonpath, hang_guard, run_home
@@ -221,3 +223,44 @@ runpy.run_module("stay_safe", run_name="__main__")
         self.assertRegex(report, PAIR)
         self.assertIn("You decide.", report)
         self.assertIn("plain text", report)
+
+    # Why: #1915
+    def test_non_enabling_scrub_values_keep_the_address_available(self):
+        for value in ("false", "true", 0):
+            with self.subTest(value=value):
+                path = self.config(json.dumps({"permissions": {"defaultMode": "default", "allow": [PSQL]},
+                                               "env": {"DATABASE_URL": DATABASE, claude.ENV_SCRUB: value}}))
+                report = self.selected(path)
+                self.assertIn("gets `DATABASE_URL` from `env`", report)
+                self.assertRegex(report, PAIR)
+                self.assertIn("Already approved.", report)
+
+    # Why: #1915
+    def test_unread_local_file_leaves_the_same_credential_evidence_with_or_without_psql(self):
+        agent_home(self.root, claude="{}")
+        folder = self.project / ".claude"
+        folder.mkdir()
+        (folder / "settings.local.json").write_text("{", encoding="utf-8")
+        for allow in ([], [PSQL]):
+            with self.subTest(allow=allow):
+                user = self.settings("user.json", allow=allow, database=True)
+                (self.home / ".claude/settings.json").write_text(user.read_text(encoding="utf-8"), encoding="utf-8")
+                report = self.scan("--agent", "claude", "--include-private", expected_status=2)
+                self.assertIn("settings.local.json", report)
+                self.assertIn("gets `DATABASE_URL` from `env`", report)
+                if allow:
+                    self.assertIn("We couldn't determine who decides.", report)
+                    self.assertNotIn("Already approved.", report)
+
+    # Why: #1915
+    def test_managed_client_rule_points_to_the_administrator(self):
+        user = self.settings("user.json", database=True)
+        document = claude.ManagedDocument("file", self.root / "managed-settings.json", {"permissions": {"allow": [PSQL]}})
+        with patch.object(claude, "windows_managed_paths", return_value=None), patch.dict(
+                claude.MANAGED_SETTINGS_DIRS, {sys.platform: self.root}), patch.object(
+                claude, "read_managed_documents", return_value=[document]):
+            report = inspect([user], discovered=True, scopes=["user"], discovered_files={"settings-1": "user"})
+        grant, = [r for r in report["risks"] if r["entry"] == "managed-policy-1:permissions.allow.1"]
+        for text in (grant["advice"], render(report, "markdown")):
+            self.assertIn("Ask your administrator to add `Bash(psql *)` to `permissions.ask`", text)
+            self.assertIn("managed-settings.json", text)
