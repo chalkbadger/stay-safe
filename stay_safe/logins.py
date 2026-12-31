@@ -49,9 +49,9 @@ def logins():
         try:
             relative = Path(name)
             for parent in reversed(relative.parents):
-                if parent.parts and not stat.S_ISDIR(os.lstat(home / parent).st_mode):
+                if parent.parts and not stat.S_ISDIR((home / parent).lstat().st_mode):
                     raise ValueError
-            info = os.lstat(home / relative)
+            info = (home / relative).lstat()
             if not stat.S_ISREG(info.st_mode):
                 raise ValueError
             changed = datetime.fromtimestamp(info.st_mtime_ns // 1_000_000_000, timezone.utc)
