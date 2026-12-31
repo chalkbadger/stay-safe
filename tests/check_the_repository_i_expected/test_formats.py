@@ -21,7 +21,7 @@ class RepositoryFormatTests(ExpectedRepoCase):
         return status if status == 3 else 2 if status == 2 or len(agents) > 2 else 0
 
     # Why: #1913
-    def test_the_short_screen_with_both_agents_shows_the_result_once(self):
+    def test_the_short_screen_with_both_agents_shows_the_result_once_within_24_by_80(self):
         for project, result, status in self.cases:
             with self.subTest(result=result):
                 agents = ("--agent", "claude", "--agent", "codex")
@@ -29,6 +29,8 @@ class RepositoryFormatTests(ExpectedRepoCase):
                                    status=self.status(status, agents)).stdout
                 self.assert_once(screen, result)
                 self.assertIn("1. Claude: Run a program  you set a hook at startup", screen.splitlines())
+                self.assertLessEqual(len(screen.splitlines()), 24, screen)
+                self.assertLessEqual(max(map(len, screen.splitlines())), 80, screen)
                 self.assert_private(screen)
 
     # Why: #1913

@@ -8,6 +8,7 @@
 - [Scan Codex and Claude Code together or choose one with `--agent`](#check_every_installed_agent-i-can-check-my-codex-and-claude-code-settings-in-one-run-or-choose-one-agent-with---agent)
 - [Read local Claude Code activity](#read_claude_activity-i-can-see-recorded-claude-code-agents-and-their-starters-for-my-project-and-dates)
 - [Find and cancel old logins](#find_old_logins-i-can-find-files-that-may-hold-a-login-and-see-where-to-cancel-it)
+- [Check the repository you meant to open](#check_the_repository_i_expected-when-i-name-the-github-repository-i-meant-to-open-i-see-whether-this-checkouts-configured-origin-matches-it)
 - [Scan without changing your settings](#nothing_in_my_setup_changes-i-can-scan-without-changing-my-settings)
 - [Confirm and undo Claude Code changes](#confirm_claude_changes-i-can-confirm-and-undo-claude-code-shell-rules-in-my-terminal)
 
@@ -200,6 +201,55 @@ Tests: [test_logins.py](../tests/find_old_logins/test_logins.py)
 - Even when no familiar files turn up, I see where to review GitHub and npm access and how to sign out of GitHub CLI. <!-- test_logins.py::test_empty_home_still_points_to_account_controls -->
 - I see which logins to review first and why deleting a file leaves copies usable. <!-- test_logins.py::test_priorities_and_revocation_with_files_present -->
 - If I add scan options or a path, I see how to run the checklist on its own. <!-- test_logins.py::test_rejects_scan_options_and_paths -->
+
+## [check_the_repository_i_expected] When I name the GitHub repository I meant to open, I see whether this checkout's configured origin matches it.
+Issue: https://github.com/chalkbadger/stay-safe/issues/1913
+Tests: [tests/check_the_repository_i_expected/](../tests/check_the_repository_i_expected/)
+
+### Match and mismatch
+Tests: [test_result.py](../tests/check_the_repository_i_expected/test_result.py), [test_git_files.py](../tests/check_the_repository_i_expected/test_git_files.py)
+
+- With `--expect-repo north/demo`, the `north` copy shows "Expected repository: the configured origin matches." and the `northh` copy shows "Expected repository: the configured origin differs." and exits 3. <!-- test_result.py::test_the_north_copy_matches_and_the_northh_copy_differs_and_exits_3 -->
+- A different letter case, or a trailing `.git` or `/` on the origin, still matches. <!-- test_result.py::test_owner_and_name_case_and_a_trailing_git_or_slash_on_origin_still_match -->
+- Section and key case, old-style sections, quoted values, comments, other remotes, a byte order mark and continuation lines are read as Git reads them, and a differently cased `Origin` remote isn't `origin`. <!-- test_git_files.py::test_git_config_syntax_variants_read_the_origin_url_as_git_does -->
+- From a linked worktree or a submodule, I see the result for the configuration its `.git` file points to. <!-- test_git_files.py::test_a_linked_worktree_and_a_submodule_read_the_config_their_git_file_points_to -->
+- With a `git` program on my path and Git hooks in the checkout, comparing runs neither. <!-- test_result.py::test_comparing_runs_no_git_command_or_hook -->
+
+### Startup and resume hooks
+Tests: [test_result.py](../tests/check_the_repository_i_expected/test_result.py)
+
+- With a match, a difference or no comparison, the startup hook's finding in Markdown and its line on the short screen are the same as without `--expect-repo`. <!-- test_result.py::test_the_startup_warning_stays_byte_identical_with_match_mismatch_and_unknown -->
+- When I change the hook's matcher to `resume` or remove the hook, the repository result stays the same. <!-- test_result.py::test_a_resume_matcher_or_a_removed_hook_keeps_the_repository_result -->
+
+### Not compared
+Tests: [test_unknown.py](../tests/check_the_repository_i_expected/test_unknown.py), [test_git_files.py](../tests/check_the_repository_i_expected/test_git_files.py)
+
+- Without a checkout or an origin URL, I see "Expected repository: not compared.", the reason under Not checked, and exit status 2. <!-- test_unknown.py::test_without_a_checkout_or_an_origin_url_the_result_is_not_compared -->
+- Two origin URLs aren't compared, even when one matches. <!-- test_unknown.py::test_two_origin_urls_are_not_compared_even_when_one_matches -->
+- An SSH, `http`, `www.github.com`, port, user, query, fragment, percent-encoded, shorter or longer origin isn't compared. <!-- test_unknown.py::test_an_origin_that_is_not_a_plain_github_https_address_is_not_compared -->
+- An include in the checkout's, my user or the system Git configuration isn't followed. <!-- test_unknown.py::test_an_include_in_any_git_configuration_file_is_not_followed -->
+- An `insteadOf` or `pushInsteadOf` rewrite in the checkout's `config`, `~/.gitconfig`, `~/.config/git/config`, `$XDG_CONFIG_HOME/git/config` or the system file isn't interpreted. <!-- test_unknown.py::test_a_url_rewrite_in_any_git_configuration_file_is_not_interpreted -->
+- A Git configuration file that is a folder or has invalid syntax or text isn't compared. <!-- test_unknown.py::test_an_unreadable_or_unparseable_git_configuration_file_is_not_compared -->
+- A `config.worktree` file in the checkout or in a linked worktree's Git folder isn't compared. <!-- test_unknown.py::test_a_worktree_configuration_file_is_not_compared, test_git_files.py::test_a_linked_worktree_and_a_submodule_read_the_config_their_git_file_points_to -->
+- `GIT_DIR`, `GIT_COMMON_DIR` or a `GIT_CONFIG` variable such as `GIT_CONFIG_GLOBAL` in the environment isn't compared, even when empty. <!-- test_unknown.py::test_git_configuration_environment_variables_are_not_compared -->
+- An origin `url` or `pushurl` in my user or the system Git configuration isn't compared. <!-- test_unknown.py::test_an_origin_in_user_or_system_git_configuration_is_not_compared -->
+- On the short screen, no comparison counts under "Not checked", and JSON lists its reason in `inspection_gaps`. <!-- test_unknown.py::test_not_compared_counts_as_a_gap_on_the_short_screen_and_in_json -->
+
+### Every format
+Tests: [test_formats.py](../tests/check_the_repository_i_expected/test_formats.py)
+
+- The short screen with both agents shows the result once, beside Claude's startup hook action, within 24 lines of 80 characters. <!-- test_formats.py::test_the_short_screen_with_both_agents_shows_the_result_once_within_24_by_80 -->
+- A short screen with three actions, more like these and a gateway warning still fits 24 lines of 80 characters with the result once. <!-- test_formats.py::test_a_crowded_short_screen_fits_24_by_80_with_three_actions_overflow_and_the_result -->
+- Markdown, JSON and SARIF show the result once for one or both agents, without either name, the origin URL or my folder's path. <!-- test_formats.py::test_markdown_json_and_sarif_show_the_result_once_for_one_or_both_agents -->
+- The page `--save` writes and the full report in a terminal show the result once, without either name or my folder's path. <!-- test_formats.py::test_the_saved_html_page_shows_the_result_once, test_formats.py::test_the_full_terminal_report_shows_the_result_once -->
+
+### The option
+Tests: [test_options.py](../tests/check_the_repository_i_expected/test_options.py)
+
+- `--config`, `--rules` and `--startup-summary` refuse `--expect-repo` with a message and exit status 1. <!-- test_options.py::test_files_rules_and_the_startup_summary_refuse_the_option -->
+- A URL, a `.git` suffix, a missing or extra part, or characters GitHub names don't use is a usage error that doesn't repeat what I typed, and so is naming two repositories. <!-- test_options.py::test_a_value_that_is_not_owner_and_repository_is_a_usage_error_that_does_not_repeat_it -->
+- `--expect-repo=OWNER/REPO` and a unique prefix such as `--expect` give the same result. <!-- test_options.py::test_an_equals_sign_or_a_unique_prefix_reaches_the_same_option -->
+- The rescan command on the short screen keeps `--expect-repo OWNER/REPO` as a placeholder. <!-- test_options.py::test_the_rescan_commands_keep_the_option_with_a_placeholder -->
 
 ## [nothing_in_my_setup_changes] I can scan without changing my settings.
 Issue: https://github.com/chalkbadger/stay-safe/issues/1
