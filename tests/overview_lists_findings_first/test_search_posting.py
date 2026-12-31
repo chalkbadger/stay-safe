@@ -123,12 +123,18 @@ class SearchPosting(ConfigCase):
                     self.assertNotIn("private-value", raw)
         first = self.config(BASE + LIVE, "first.toml")
         second = self.config(BASE + APPROVE, "second.toml")
-        for paths in ([first, second], [second, first]):
+        for index, paths in enumerate(([first, second], [second, first]), 1):
             report = inspect(paths)
             self.assertNotIn(WARNING, opening(report))
             self.assertNotIn(WARNING, render(report))
             self.assertIn("Open a GitHub issue", opening(report))
+            self.assertIn(f"Live web search configured in config-{index}.", opening(report).splitlines())
         first.write_text(BASE + LIVE + APPROVE, encoding="utf-8")
+        second.write_text(BASE + LIVE, encoding="utf-8")
+        paired = inspect([second, first])
+        for text in (opening(paired), render(paired)):
+            self.assertEqual(re.findall(r"Live search and issue approval in [^:]+:", text),
+                             ["Live search and issue approval in config-2:"])
         second.write_text(BASE + 'web_search="private-value"\n', encoding="utf-8")
         mixed = inspect([second, first])
         self.assertIn("Not checked:", opening(mixed))
