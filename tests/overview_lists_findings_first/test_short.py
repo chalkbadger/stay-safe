@@ -117,6 +117,22 @@ class ShortReport(ConfigCase):
         self.assertIn("Bash(gh pr merge *)", result.stdout)
         self.check_warning_screen(result.stdout)
 
+        subprocess.run(["git", "init", "-q", "--template="], cwd=self.project, check=True, timeout=hang_guard())
+        self.config('{"permissions":{}}', self.home / ".claude/settings.json")
+        project = self.project / ".claude/settings.json"
+        project.parent.mkdir()
+        for extra in ({"cleanupPeriodDays": "x"}, {}):
+            with self.subTest(extra=extra):
+                self.config(json.dumps({**extra, "permissions": {"allow": ["Bash(git *)"]}}), project)
+                result = self.scan("--agent", "claude")
+                self.assertEqual(result.returncode, 2 if extra else 0, result.stderr)
+                if extra:
+                    self.assertRegex(result.stdout, r"1\. Share code +Claude Code starts in auto mode by default")
+                    self.assertNotIn("you approved every git command", result.stdout)
+                else:
+                    self.assertRegex(result.stdout, r"1\. Publish code +you approved every git command")
+                    self.assertNotIn("Share code", result.stdout)
+
     # Why: #1857
     def test_merge_stays_distinct_from_installs_and_runners_until_ask_or_deny(self):
         self.github_server("github")
