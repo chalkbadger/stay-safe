@@ -26,6 +26,31 @@ def worm_line(prefix):
 
 
 class ShortReport(ConfigCase):
+    # Why: #1905
+    def test_codex_reviewer_stays_visible_beside_three_actions_and_overflow(self):
+        rules = ["Bash(python3 *)", "Bash(git push *)", "Bash(rm *)", "Read(~/.ssh/**)"]
+        agent_home(self.root, claude=json.dumps({"permissions": {"defaultMode": "default", "allow": rules}}),
+                   codex="")
+        for reviewer, expected, status in (("user", "You decide.", 0), ("auto_review", "Another AI decides.", 0),
+                                           ("invalid", "We couldn't determine who decides.", 2)):
+            with self.subTest(reviewer=reviewer):
+                (self.home / ".codex/config.toml").write_text(
+                    'approval_policy="on-request"\nsandbox_mode="workspace-write"\n'
+                    f'approvals_reviewer="{reviewer}"', encoding="utf-8")
+                result = self.scan()
+                text = result.stdout
+                self.assertEqual(result.returncode, status, text + result.stderr)
+                self.assertEqual(re.findall(r"^(\d+)\. ", text, re.M), ["1", "2", "3"], text)
+                self.assertIn("1 more like these", text)
+                self.assertIn(expected, text)
+                self.assertNotIn("didn't find anything risky", text)
+                self.assertIn("Codex CLI", text)
+                self.assertIn("/status", text)
+                self.assertEqual("Not checked:" in text, status == 2)
+                lines = (text + result.stderr).splitlines()
+                self.assertLessEqual(len(lines), 24)
+                self.assertLessEqual(max(map(len, lines)), 80)
+
     def setUp(self):
         super().setUp()
         self.home = agent_home(self.root)
