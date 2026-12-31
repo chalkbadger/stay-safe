@@ -3,8 +3,6 @@ from stay_safe.short_report import short_lines
 from tests.support import ConfigCase
 
 
-# Codex policy and precedence: harnesses/codex.md, apps.*.tools.*.approval_mode
-# and "Tool approval by version".
 CALENDAR = """approval_policy = "on-request"
 sandbox_mode = "read-only"
 approvals_reviewer = "user"
