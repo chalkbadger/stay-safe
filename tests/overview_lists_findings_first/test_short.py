@@ -57,17 +57,24 @@ class ShortReport(ConfigCase):
     # Why: #1872
     def test_worm_command_leads_claude_and_combined_actions_across_modes(self):
         agent_home(self.root, claude="{}", codex='approval_policy="never"\nsandbox_mode="danger-full-access"')
-        for mode, command in ((None, "node .github/setup.js"), ("auto", "node .claude/setup.mjs"),
+        for mode, command in ((None, "node .github/setup.js"), ("", "node .github/setup.js"),
+                              ("auto", "node .claude/setup.mjs"),
                               ("bypassPermissions", "node .github/setup.js")):
             self.project_startup(command)
             permissions = {"defaultMode": mode} if mode else {}
-            self.config(json.dumps({"permissions": permissions}), self.home / ".claude/settings.json")
+            self.config(json.dumps({"permissions": permissions} if mode is not None else {}), self.home / ".claude/settings.json")
             for args, prefix in ((("--agent", "claude"), ""), ((), "Claude: ")):
                 with self.subTest(mode=mode, args=args):
                     text = self.scan(*args).stdout
                     self.assertEqual(re.findall(r"^1\. (.*)$", text, re.M),
                                      [prefix + "Hook matches a known worm command"])
                     self.assertNotIn("didn't find anything risky", text)
+                    lines = text.splitlines()
+                    self.assertLessEqual(len(lines), 24)
+                    self.assertLessEqual(max(map(len, lines)), 80)
+                    if not mode and sys.platform != "win32":
+                        self.assertIn("[ -e ~/claude-settings-backup.json ] ||\n"
+                                      "(umask 077 && cp -n ~/.claude/settings.json ~/claude-settings-backup.json)", text)
 
     # Why: #1872
     def test_crowded_screen_counts_the_worm_once_after_project_warnings(self):
