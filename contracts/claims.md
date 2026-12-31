@@ -314,7 +314,7 @@ Tests: [test_short.py](../tests/overview_lists_findings_first/test_short.py)
 - I see a known worm command first in the numbered list. <!-- test_short.py::test_worm_command_leads_claude_and_combined_actions_across_modes, test_short.py::test_worm_stays_first_when_an_unrelated_setting_is_invalid -->
 - After the project warnings, I see the worm counted once among the actions. <!-- test_short.py::test_crowded_screen_counts_the_worm_once_after_project_warnings -->
 - With an unrelated startup command, I still see bypass mode first. <!-- test_short.py::test_other_startup_command_keeps_bypass_first -->
-- In a POSIX shell, pasting the two backup lines keeps my first settings copy private to my account. <!-- test_short.py::test_exact_approval_edits_rescan_and_restore_the_first_user_copy -->
+- In a POSIX shell, pasting both backup lines creates an owner-only copy when no backup exists. <!-- test_short.py::test_exact_approval_edits_rescan_and_restore_the_first_user_copy -->
 - The short report puts running code, sharing it and deleting files first, with the matching prompts for my user settings. <!-- test_short.py::test_agreed_screen_expands_combined_approvals_and_keeps_one_backup -->
 - Empty Claude settings give no automatic action, while unrestricted Codex with approvals off can run commands anywhere. <!-- test_short.py::test_empty_settings_and_full_access_have_distinct_outcomes -->
 - The typical Claude Code, Codex and combined scans fit 24 lines of 80 columns. <!-- test_short.py::test_typical_screens_count_the_json_findings_and_link_to_full_markdown -->
