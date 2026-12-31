@@ -21,6 +21,10 @@ class Refusal(ValueError):
     pass
 
 
+class WriteStatus:
+    installed = False
+
+
 class UnconfirmedWrite(RuntimeError):
     pass
 
@@ -121,13 +125,14 @@ def unchanged(folder, original):
     raise Refusal(CHANGED)
 
 
-def install(home, folder, backup, original, updated, plan=None):
+def install(home, folder, backup, original, updated, status, plan=None):
     stage = "replacement" if plan is not None else f"undo-{original[1][0]}-{original[1][1]}-{time.time_ns()}"
     ready = create(backup, stage, updated)
     if plan is not None:
         record = {"plan": hashlib.sha256(plan).hexdigest()}
-        create(backup, "ready", json.dumps(record).encode())
-    os.fsync(backup)
+        publish_verified(backup, backup, "ready", json.dumps(record).encode())
+    else:
+        os.fsync(backup)
     os.fsync(folder)
     check_folder(home, folder)
     if read(backup, stage, private=True) != ready:
@@ -151,6 +156,7 @@ def install(home, folder, backup, original, updated, plan=None):
                 raise UnconfirmedWrite
         os.fsync(backup)
         os.fsync(folder)
+        status.installed = True
     except Refusal:
         raise
     except (OSError, KeyboardInterrupt, ValueError):
@@ -175,27 +181,32 @@ def backup_name(original, suffix=""):
     return stem + suffix + (".json" if original else ".absent")
 
 
-def publish_backup(account, backup, original, stamp):
-    raw = original[0] if original else b""
-    filename = backup_name(original)
+def publish_verified(folder, backup, filename, raw, fallback=None):
     try:
         create(backup, "backup.tmp", raw)
         try:
-            move(account, backup, "backup.tmp", filename, True)
+            move(folder, backup, "backup.tmp", filename, True)
         except FileExistsError:
-            filename = backup_name(original, "-" + stamp)
-            move(account, backup, "backup.tmp", filename, True)
+            if fallback is None:
+                raise
+            filename = fallback
+            move(folder, backup, "backup.tmp", filename, True)
     except (OSError, ValueError, KeyboardInterrupt, AttributeError):
         try:
             os.unlink("backup.tmp", dir_fd=backup)
         except FileNotFoundError:
             pass
         raise
-    os.fsync(account)
+    os.fsync(folder)
     return filename
 
 
-def save(home, original, rules):
+def publish_backup(account, backup, original, stamp):
+    raw = original[0] if original else b""
+    return publish_verified(account, backup, backup_name(original), raw, backup_name(original, "-" + stamp))
+
+
+def save(home, original, rules, status):
     updated = edit(original[0] if original else None, rules)
     if not home.is_dir() and not original:
         os.mkdir(home, 0o700)
@@ -211,7 +222,7 @@ def save(home, original, rules):
             plan = json.dumps({"rules": rules, "before": original[1] if original else None,
                                "target": str(home), "backup": filename}).encode()
             create(backup, "plan", plan)
-            install(home, folder, backup, original, updated, plan)
+            install(home, folder, backup, original, updated, status, plan)
 
 
 def pending(account, home, backup, stamp):
@@ -254,7 +265,7 @@ def pending(account, home, backup, stamp):
     return rules, settings
 
 
-def undo(home, label, confirm):
+def undo(home, label, confirm, status):
     with directory(None, home) as folder, recovery_folder(home) as account:
         check_folder(home, folder)
         original = snapshot(folder)
@@ -281,7 +292,7 @@ def undo(home, label, confirm):
                 if confirm() != "yes\n":
                     return 0
                 updated = edit(original[0], remove, before=before)
-                install(home, folder, backup, original, updated)
+                install(home, folder, backup, original, updated, status)
                 print(f"Removed from {label}/{TARGET}.")
                 return 0
     print("No identifiable changes to undo.")

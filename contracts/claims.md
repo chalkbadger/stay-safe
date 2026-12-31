@@ -230,8 +230,11 @@ Issue: https://github.com/chalkbadger/stay-safe/issues/1839
 Tests: [tests/confirm_claude_changes/](../tests/confirm_claude_changes/)
 
 ### Saving and recovering settings
-Tests: [test_groups.py](../tests/confirm_claude_changes/test_groups.py), [test_recovery.py](../tests/confirm_claude_changes/test_recovery.py), [test_ownership.py](../tests/confirm_claude_changes/test_ownership.py)
+Tests: [test_interruptions.py](../tests/confirm_claude_changes/test_interruptions.py), [test_groups.py](../tests/confirm_claude_changes/test_groups.py), [test_recovery.py](../tests/confirm_claude_changes/test_recovery.py), [test_ownership.py](../tests/confirm_claude_changes/test_ownership.py)
 
+- If a later run stops while saving its recovery record, I can still undo my earlier change. <!-- test_interruptions.py::test_short_or_interrupted_recovery_write_does_not_block_earlier_undo, test_interruptions.py::test_stopping_on_either_side_of_publication_keeps_earlier_undo -->
+- When the recovery record for a completed change is corrupt, undo leaves my settings alone. <!-- test_interruptions.py::test_unverified_installed_record_prevents_undo_of_either_run -->
+- If I interrupt just after installation, I see whether the rules were saved or removed. <!-- test_interruptions.py::test_interrupt_after_install_reports_the_completed_fix_and_undo -->
 - An interruption before installation leaves my settings and earlier backup intact. <!-- test_groups.py::test_existing_backup_and_interruption_before_write_keep_both_files -->
 - A read-only file or malformed settings stop both the edit and undo. <!-- test_groups.py::test_read_only_and_non_object_permissions_stop_both_paths -->
 - Before my first change, I get a separate private, verified backup of my settings or a record that the file was absent. <!-- test_recovery.py::test_private_original_or_absence_is_read_back_before_install -->

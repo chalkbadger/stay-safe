@@ -82,7 +82,7 @@ def outcome(groups, after):
         print(f"To change this by hand, see {command_without_options()} --full.")
 
 
-def review(args, home, label):
+def review(args, home, label, write):
     original = current(home)
     existing = asks(parse(original[0])[1]) if original else []
     groups = fix_groups(scan(args), existing)
@@ -102,7 +102,7 @@ def review(args, home, label):
         if reply == "yes\n":
             approved.append(rules)
     if approved:
-        fix_files.save(home, original, [rule for rules in approved for rule in rules])
+        fix_files.save(home, original, [rule for rules in approved for rule in rules], write)
         print(f"Saved in {target}.")
         backup = "Backed up your settings." if original else "Recorded that you had no settings file."
         print(f"{backup} Made {count(len(approved), 'change', 'changes')}. Checking again...")
@@ -123,13 +123,14 @@ def review(args, home, label):
 def run(args, undo):
     home, label, status = cli.claude_home()
     target = f"{label}/{fix_files.TARGET}"
+    write = fix_files.WriteStatus()
     try:
         if home is None or status not in ("missing", "directory"):
             raise fix_files.Refusal("has no accessible settings directory.")
         if home.is_absolute() and home.resolve() != home:
             raise fix_files.Refusal("uses a linked directory. This command only edits a regular file.")
         check_home(home)
-        return fix_files.undo(home, label, confirm) if undo else review(args, home, label)
+        return fix_files.undo(home, label, confirm, write) if undo else review(args, home, label, write)
     except fix_files.UnconfirmedWrite:
         print(f"Stopped during installation. Check {target} and the private backup before retrying.")
         return 1
@@ -146,6 +147,10 @@ def run(args, undo):
         reason = "was left alone after interruption."
     except (ValueError, RuntimeError, KeyError, AttributeError):
         reason = "or its recovery record could not be verified."
+    if write.installed:
+        result = f"Removed the confirmed rules from {target}." if undo else f"Saved the confirmed rules in {target}."
+        print(f"Stopped after installation. {result}")
+        return 1
     print(f"Stopped. Nothing was changed by stay-safe. {target} {reason}")
     print(f"To change it by hand, see {command_without_options()} --full.")
     return 1
