@@ -9,6 +9,7 @@ from .claude_report_finding_text import blocked_allowance
 from .claude_report_opening import BACKUP, USER_SETTINGS
 from .claude_web import SHARED
 from .report import OVERVIEW_LABELS, count, ordered
+from .rules import LEGACY_CREDENTIAL_READS, PROFILE_CREDENTIAL_READS, READS
 
 
 def command_without_options():
@@ -341,22 +342,34 @@ def offer_fix(runs, args):
             and not os.environ.get("CLAUDECODE") and fix_groups(runs) and safe_target(claude_home()[0]))
 
 
+def can_read_logins(runs):
+    for report, _ in runs:
+        for risk in report["risks"]:
+            if risk["rule"] in ("unrestricted_filesystem", LEGACY_CREDENTIAL_READS.id, PROFILE_CREDENTIAL_READS.id):
+                return True
+            if risk["rule"] == READS.id and not risk.get("_uncertain_settings"):
+                if risk["entry"].partition(":")[0] not in report["_settings_that_may_not_load"]:
+                    return True
+    return False
+
+
 def short_report(runs, args):
     rescan = command(args)
     lines, targets = short_lines(runs)
     if args.config or args.rules or args.workspace or args.data or args.mcp_advisories:
         lines.append("Use the same paths in the same order for the placeholders below.")
-    if offer_fix(runs, args):
-        base = command_without_options()
-        if lines[-1]:
-            lines.append("")
-        return "\n".join([*lines, f"Fix these:    {base} fix", f"See it all:   {rescan} --full", ""])
-    if targets:
+    fix = offer_fix(runs, args)
+    if targets and not fix:
         target = next(iter(targets))
         lines.extend(edit(target, targets[target], rescan))
     if lines[-1]:
         lines.append("")
-    lines.append(f"See it all: {rescan} --full")
+    if fix:
+        lines.extend([f"Fix these:    {command_without_options()} fix", f"See it all:   {rescan} --full"])
+    else:
+        lines.append(f"See it all: {rescan} --full")
+    if can_read_logins(runs):
+        lines.append(f"Next: find and cancel old logins: {command_without_options()} logins")
     if BACKUP_COMMAND in lines and len(list(filter(bool, lines))) >= 20:
         start = lines.index(BACKUP_COMMAND)
         lines[start:start + 1] = BACKUP_STEPS
