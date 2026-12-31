@@ -253,6 +253,38 @@ class GlobalInstructionState(ConfigCase):
         self.assertEqual([entry["source"] for entry in catalog_notes(json.loads(render(report, "json")))], ["settings-2"])
 
     # Why: #1916
+    def test_a_rule_in_a_file_that_may_not_load_leaves_the_state_undetermined(self):
+        (self.home / ".claude").mkdir()
+        (self.home / ".claude/settings.json").write_text(json.dumps({"permissions": {"defaultMode": "auto"}}),
+                                                          encoding="utf-8")
+        (self.project / ".claude").mkdir()
+        project = self.project / ".claude/settings.json"
+        check = "Check `.claude/settings.json` (may not load)."
+        for invalid, user_ask, answer in ((True, False, UNKNOWN), (False, False, BLOCKED), (True, True, YOU)):
+            with self.subTest(invalid=invalid, user_ask=user_ask):
+                data = {"permissions": {"deny": [EXACT]}, **({"cleanupPeriodDays": "x"} if invalid else {})}
+                project.write_text(json.dumps(data), encoding="utf-8")
+                user = {"permissions": {"defaultMode": "auto", **({"ask": [EXACT]} if user_ask else {})}}
+                (self.home / ".claude/settings.json").write_text(json.dumps(user), encoding="utf-8")
+                short = self.scan("--agent", "claude")
+                full = self.scan("--agent", "claude", "--full")
+                for run in (short, full):
+                    self.assertEqual(run.returncode, 2, run.stderr)
+                lines = short.stdout.splitlines()
+                self.assertEqual([line for line in lines if TITLE in line], [state_line(answer)], short.stdout)
+                note, = state_notes(full.stdout)
+                if answer == UNKNOWN:
+                    self.assert_note(note, EXACT, "deny", UNKNOWN)
+                    self.assertIn(f"`{EXACT}` is in `permissions.deny`", note)
+                    for promise in ("ask before", "makes", "blocks"):
+                        self.assertNotIn(promise, note)
+                    self.assertIn(check, note)
+                    self.assertIn("Check `.claude/settings.json`.", lines)
+                else:
+                    self.assert_note(note, EXACT, "ask" if user_ask else "deny", answer)
+                self.assertNotIn(str(self.root), full.stdout)
+
+    # Why: #1916
     def test_a_custom_config_directory_shows_the_state_for_a_whole_edit_rule_only(self):
         private = self.root / "private-config-directory"
         with patch.dict("os.environ", {"CLAUDE_CONFIG_DIR": str(private)}):
