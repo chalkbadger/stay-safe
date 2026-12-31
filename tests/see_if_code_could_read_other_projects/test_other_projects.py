@@ -452,7 +452,7 @@ class OtherProjectTests(ConfigCase, ReportRuns):
         self.assertIn("Other project 1, Codex: command read allowed.", lines)
         self.assertIn("Other project 1, Claude Code: command read allowed. File-tool read allowed.", lines)
         self.assertEqual(len([line for line in lines if re.match(r"[123]\. ", line)]), 3, output)
-        self.assertTrue(any(re.fullmatch(r"\d+ more like these\.(  .*)?", line) for line in lines), output)
+        self.assertTrue(any(re.fullmatch(r"\d+ more like these\.( .*)?", line) for line in lines), output)
         self.assertIn("--workspace DIR --other-project ../NAME --full", output)
         shutil.rmtree(home / ".codex")
         output, lines = screen("--other-project", f"../{TRADING}", "--other-project",
