@@ -238,3 +238,87 @@ class MessageTextTests(ConfigCase):
         refused = run_home(folder.parent, *args, "--records", FILE, cwd=folder)
         self.assertEqual((refused.returncode, refused.stdout), (1, ""))
         self.assertIn("--records needs Claude Code discovery", refused.stderr)
+
+    def configure(self, folder, mode, allow=(), ask=(), deny=(), enabled=True):
+        user = folder.parent / ".claude" / "settings.json"
+        user.write_text(json.dumps({"permissions": {"defaultMode": mode}}), encoding="utf-8")
+        settings = {"permissions": {"allow": allow, "ask": ask, "deny": ["Bash", *deny]}}
+        if enabled:
+            settings["enabledMcpjsonServers"] = ["post", "repo"]
+        (folder / ".claude" / "settings.json").write_text(json.dumps(settings), encoding="utf-8")
+
+    # Why: #1908
+    def test_mode_resolves_explicit_asks_and_tools_without_rules(self):
+        folder = self.project([])
+        for mode, unlisted, asked in (("default", "You decide.", "You decide."),
+                                      ("dontAsk", "Blocked.", "Blocked."),
+                                      ("bypassPermissions", "Already approved.", "You decide."),
+                                      ("auto", "Another AI decides.", "You decide.")):
+            with self.subTest(mode=mode):
+                self.configure(folder, mode, ask=[COMMENT])
+                report = self.scan(folder)
+                rows = self.messages(report)
+                self.assertEqual(rows.get(COMMENT, {}).get("decision"), asked)
+                self.assertEqual(rows.get(MAIL, {}).get("decision"), unlisted)
+                self.assertEqual(rows[MAIL]["send"], "blocked" if mode == "dontAsk" else "allowed")
+                self.assertEqual(bool(self.findings(report)), mode != "dontAsk")
+                self.assertIn("Gmail asks by default", rows[MAIL]["provider_check"])
+
+    # Why: #1908
+    def test_draft_read_or_other_account_grants_do_not_authorize_sending(self):
+        folder = self.project([])
+        for grant in ("mcp__post__create_draft", "mcp__post__get_message", "mcp__other__send_message"):
+            for mode, decision in (("default", "You decide."), ("dontAsk", "Blocked.")):
+                self.configure(folder, mode, allow=[grant])
+                report = self.scan(folder)
+                rows = self.messages(report)
+                self.assertEqual(rows.get(MAIL, {}).get("decision"), decision)
+                self.assertEqual(bool(self.findings(report)), mode == "default")
+
+    # Why: #1908
+    def test_full_name_globs_override_matching_grants_across_servers(self):
+        folder = self.project([])
+        for pattern, comment in (("*", "Blocked."), ("mcp__*", "Blocked."), ("mcp__po*", "Already approved."),
+                                 ("*__send_message", "Already approved."), ("mcp__post__send*", "Already approved.")):
+            with self.subTest(pattern=pattern):
+                self.configure(folder, "default", [MAIL, COMMENT], deny=[pattern])
+                report = self.scan(folder)
+                rows = self.messages(report)
+                self.assertEqual(rows[MAIL]["decision"], "Blocked.")
+                self.assertEqual(rows[COMMENT]["decision"], comment)
+                self.assertFalse(any(MAIL in finding["advice"] for finding in self.findings(report)))
+                self.configure(folder, "default", [MAIL, COMMENT], ask=[pattern])
+                self.assertEqual(self.messages(self.scan(folder))[MAIL]["decision"], "You decide.")
+
+    # Why: #1908
+    def test_pending_approval_custom_toolsets_and_conflicting_server_evidence(self):
+        folder = self.project([MAIL, COMMENT])
+        self.configure(folder, "default", [MAIL, COMMENT], enabled=False)
+        self.assertEqual(self.messages(self.scan(folder))[MAIL]["decision"], "You decide.")
+        self.configure(folder, "default", [MAIL, COMMENT])
+        servers = {**SERVERS, "repo": {**SERVERS["repo"], "headers": {"X-MCP-Toolsets": "repos"}}}
+        (folder / ".mcp.json").write_text(json.dumps({"mcpServers": servers}), encoding="utf-8")
+        report = self.scan(folder)
+        self.assertNotIn(COMMENT, self.messages(report))
+        self.assertEqual(self.messages(report)[MAIL]["decision"], "Already approved.")
+        for data in ('{"mcpServers":{"post":false}}', '{'):
+            (folder.parent / ".claude.json").write_text(data, encoding="utf-8")
+            report = self.scan(folder)
+            self.assertEqual(self.messages(report)[MAIL]["send"], "not decided")
+            self.assertFalse(self.findings(report))
+            self.assertTrue(any(MAIL in gap for gap in report["inspection_gaps"]))
+
+    # Why: #1908
+    def test_mixed_screen_with_sandbox_and_two_servers_preserves_the_full_detail(self):
+        folder = self.project([])
+        self.configure(folder, "default", [MAIL, COMMENT, "Bash(git push:*)", "Bash(rm:*)", "Edit"],
+                       ask=["mcp__post__reply"], deny=["mcp__post__forward"])
+        run = self.combined(folder)
+        self.assertIn("Gmail", run.stdout)
+        self.assertIn("GitHub", run.stdout)
+        full = run_home(folder.parent, "--agent", "claude", "--records", FILE, "--full", cwd=folder)
+        for expected in ("Gmail email (post) in Claude Code: Already approved.",
+                         "Gmail reply to an existing message (post) in Claude Code: You decide.",
+                         "Gmail forward an existing message with new text (post) in Claude Code: Blocked.",
+                         "GitHub PR reply to an existing comment (repo) in Claude Code: You decide."):
+            self.assertIn(expected, plain(full.stdout))
