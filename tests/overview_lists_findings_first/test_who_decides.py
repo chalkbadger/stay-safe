@@ -262,11 +262,17 @@ class WhoDecides(ConfigCase):
     def test_an_unreadable_managed_settings_file_leaves_the_answer_open_unless_a_deny_covers_it(self):
         system = self.root / "system"
         system.mkdir()
-        for readable, deny, answer in ((False, [], UNKNOWN), (True, [], APPROVED), (False, ["Bash(npm *)"], BLOCKED)):
-            with self.subTest(readable=readable, deny=deny):
+        for kind, readable, deny, answer in (("file", False, [], UNKNOWN), ("file", True, [], APPROVED),
+                                             ("file", False, ["Bash(npm *)"], BLOCKED), ("plist", False, [], UNKNOWN),
+                                             ("plist", True, [], APPROVED), ("plist", False, ["Bash(npm *)"], BLOCKED),
+                                             ("HKLM", False, [], UNKNOWN), ("HKLM", True, [], APPROVED),
+                                             ("drop-ins", False, [], UNKNOWN)):
+            with self.subTest(kind=kind, readable=readable, deny=deny):
                 user = self.config(settings(["Bash(npm test *)"], deny=deny), "user.json")
-                document = (claude.ManagedDocument("file", system / "managed-settings.json", {}) if readable else
-                            claude.ManagedDocument("file", system / "managed-settings.json", None, "Could not read the file."))
+                path = system / {"file": "managed-settings.json", "plist": "com.anthropic.claudecode.plist",
+                                 "HKLM": "Settings", "drop-ins": "managed-settings.d/10-fictional.json"}[kind]
+                document = (claude.ManagedDocument(kind, path, {}) if readable else
+                            claude.ManagedDocument(kind, path, None, "Could not read the policy."))
                 with patch.object(claude, "windows_managed_paths", return_value=None), \
                         patch.object(claude, "MANAGED_SETTINGS_DIRS", {sys.platform: system}), \
                         patch.object(claude, "read_managed_documents", return_value=[document]):

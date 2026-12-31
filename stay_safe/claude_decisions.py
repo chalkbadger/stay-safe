@@ -167,14 +167,16 @@ def base_answer(risk, report):
 
 UNREAD = {"event": "PreToolUse", "invalid": ["matcher"], "mcp_match": True, "receives": []}
 UNREAD_GAPS = ((claude.UNREAD_PLUGINS, "enabled plugin hooks"), ("hooks stay unchecked", "enabled plugin hooks"),
-               ("managed-settings", "managed settings"),
                *((gap, ".claude/settings.local.json") for gap in LOCAL_GAPS))
 
 
 def unread_evidence(report, source, files):
+    from .claude_report import managed_settings_label
     labels = [label for gap in report["inspection_gaps"] for text, label in UNREAD_GAPS
               if text in gap
               and (report["_discovered"] or gap.partition(": ")[0] in (source, gap))]
+    labels += [f"managed settings ({entry['source']})" for entry in report["sources"]
+               if entry["status"] == "skipped" and managed_settings_label(entry["source"])]
     labels += [f"`{(files or {}).get(name, name)}`" for name in report["_settings_that_may_not_load"]
                if report["_discovered"] or name == source]
     return [(UNREAD, f"{label} (may not load)" if label.startswith("`") else f"{label} (not read)", label)
