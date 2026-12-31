@@ -375,9 +375,7 @@ def short_content(runs):
     chrome = any(r.get("_chrome") for report, _ in runs for r in report["risks"])
     if actions:
         amount = count(len(actions), "risky thing", "risky things")
-        intro = (f"{count(len(actions), 'risk', 'risks')} without asking" if chrome
-                 else f"Your agent can do {amount} without asking you:")
-        lines.extend([intro, ""])
+        lines.extend([f"Your agent can do {amount} without asking you:", ""])
         width = max(len(key[1]) for key, _ in actions[:3])
         for number, ((_, title), item) in enumerate(actions, 1):
             covered.update(item["ids"])
@@ -401,7 +399,7 @@ def short_content(runs):
             counts.append(f"{len(actions) - 3} more like these.")
         extra = total - len(covered) - summarized
         if extra > 0:
-            counts.append(f"{CHROME_DEFAULT_ON} +{extra}" if chrome else f"Also found: {extra} more.")
+            counts.append(f"Also found: {extra} more.")
     else:
         if not lines and not summarized and not chrome:
             if gaps or flags:
@@ -426,7 +424,7 @@ def short_content(runs):
             if len(line) > 80:
                 line = f"We can't rate {unknown} {noun}approvals: {exact} exact, {broader} broader."
         lines.append(line)
-    if chrome and (not actions or extra <= 0):
+    if chrome:
         lines.append(CHROME_DEFAULT_ON)
     if not actions and total > summarized:
         agents = " and ".join(report["harness"] for report, _ in runs)
@@ -542,9 +540,6 @@ def short_report(runs, args):
         lines.append(f"Next: find and cancel old logins: {command_without_options()} logins")
     screen = gateway_screen(routes, lines)
     if targets and not fix and len(screen) > 24:
-        if CHROME_DEFAULT_ON in before_edit:
-            before_edit[before_edit.index(CHROME_DEFAULT_ON)] += " Fixes in --full."
-        else:
-            before_edit.append("To change these, see the steps in --full.")
+        before_edit.append("To change these, see the steps in --full.")
         screen = gateway_screen(routes, before_edit + [""] + lines[lines.index(full):])
     return "\n".join([*screen, ""])
