@@ -349,6 +349,10 @@ def read_failure(report):
     return None
 
 
+PROJECT_SCRIPT_WARNING = "Claude can run project scripts it may be able to change."
+UNRATED_PREFIX = "We can't rate"
+
+
 def short_content(runs):
     actions, total, flags, gaps, local, unrated, scripts, routes, sandboxes = action_list(runs)
     lines = [line for report, _ in runs for line in report.get("_login_warnings", ())]
@@ -400,22 +404,22 @@ def short_content(runs):
             elif not routes:
                 lines.append("We didn't find anything risky that your agent can do without asking.")
     if scripts:
-        lines.append("Claude can run project scripts it may be able to change.")
+        lines.append(PROJECT_SCRIPT_WARNING)
     if unknown:
         noun = "other " if actions or scripts else ""
         exact, broader = unrated["exact"], unrated["broader"]
         if unknown == 1:
             line = f"1 {noun}approval runs without asking. We can't tell how risky it is."
         elif not exact:
-            line = f"We can't rate {unknown} {noun}broad approvals."
+            line = f"{UNRATED_PREFIX} {unknown} {noun}broad approvals."
         elif not broader:
-            line = f"We can't rate {unknown} {noun}approvals, each for one exact command."
+            line = f"{UNRATED_PREFIX} {unknown} {noun}approvals, each for one exact command."
         else:
-            line = f"We can't rate {unknown} {noun}approvals: {exact} for one exact command each, {broader} broader."
-            if len(line) > 80:
+            line = f"{UNRATED_PREFIX} {unknown} {noun}approvals: {exact} for one exact command each, {broader} broader."
+            if exact == 1 or len(line) > 80:
                 line = line.replace(" each,", ",")
             if len(line) > 80:
-                line = f"We can't rate {unknown} {noun}approvals: {exact} exact, {broader} broader."
+                line = f"{UNRATED_PREFIX} {unknown} {noun}approvals: {exact} exact, {broader} broader."
         lines.append(line)
     if not actions and total > summarized:
         agents = " and ".join(report["harness"] for report, _ in runs)
