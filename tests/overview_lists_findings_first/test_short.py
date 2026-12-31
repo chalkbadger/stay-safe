@@ -26,6 +26,27 @@ def worm_line(prefix):
 
 
 class ShortReport(ConfigCase):
+    # Why: #1874
+    def test_release_skill_edit_fits_beside_three_actions_and_overflow(self):
+        agent_home(self.root, claude='{"permissions":{"defaultMode":"default"}}', codex="")
+        location = ".claude/skills/release/SKILL.md"
+        skill = self.project / location
+        skill.parent.mkdir(parents=True)
+        for extra in ("", " Bash(node *) Bash(rm *) Read(~/.ssh/**)"):
+            skill.write_text(f"---\nname: release\nallowed-tools: Bash(git push *){extra}\n---\n", encoding="utf-8")
+            result = self.scan() if extra else self.scan("--agent", "claude")
+            text = result.stdout
+            self.assertEqual(result.returncode, 0, text + result.stderr)
+            self.assertRegex(text, "Publish code +a skill approves it while in use")
+            self.assertIn("Narrow or remove allowed-tools in " + location, text)
+            self.assertLessEqual(len((text + result.stderr).splitlines()), 24)
+            self.assertLessEqual(max(map(len, text.splitlines())), 80)
+            if extra:
+                self.assertEqual(re.findall(r"^(\d+)\. ", text, re.M), ["1", "2", "3"])
+                self.assertIn("1 more like these", text)
+            else:
+                self.assertIn("Your agent can do 1 risky thing without asking you:", text)
+
     # Why: #1905
     def test_codex_reviewer_stays_visible_beside_three_actions_and_overflow(self):
         rules = ["Bash(python3 *)", "Bash(git push *)", "Bash(rm *)", "Read(~/.ssh/**)"]

@@ -216,3 +216,60 @@ class SkillSharing(SkillCase):
                 if saved == ["Bash(node *)"]:
                     self.assertIn(SHARE, text)
                     self.assertNotIn("git push (arguments withheld)", note)
+
+    # Why: #1874
+    def test_skill_edit_and_duration_follow_the_grant_once(self):
+        private = self.personal.parent.with_name("sk-private-canary") / "SKILL.md"
+        private.parent.mkdir()
+        for path, grant, location, label in (
+                (self.skill, "Bash(git push *)", ".claude/skills/demo/SKILL.md", "Bash(git push *)"),
+                (private, "[WebFetch, Bash(git push private-target)]", "name withheld", "git push (arguments withheld)"),
+                (self.personal, "\n  - WebFetch\n  - Bash(node *)\n  - Bash(git push *)\n  - Bash(rm *)",
+                 "~/.claude/skills/sample/SKILL.md", "Bash(git push *)")):
+            self.grant(path, grant)
+            for key, raw in self.reports().items():
+                with self.subTest(grant=grant, key=key):
+                    text = " ".join(re.sub("<[^>]+>", "", unescape(raw)).replace("`", "").split())
+                    self.assertIn(location, text)
+                    self.assertIn(label, text)
+                    self.assertNotIn("private-target", text)
+                    self.assertNotIn("sk-private-canary", text)
+                    self.assertEqual(text.count("In the main conversation, skill approvals clear when you send "
+                                                "a message after the turn that uses the skill ends."), 1)
+                    self.assertIn("Narrow or remove allowed-tools in the skill file", text)
+                    self.assertNotIn("applies only during the turn", text)
+            path.unlink()
+
+    # Why: #1874
+    def test_skill_edit_leaves_independent_saved_approval(self):
+        push = "Bash(git push *)"
+        self.grant(self.skill, push)
+        for saved in ([], [push]):
+            self.configure(defaultMode="default", allow=saved)
+            self.grant(self.skill, push)
+            short, full = self.screens()
+            self.assertIn("Publish code", short)
+            self.assertIn("Narrow or remove `allowed-tools`", full)
+            self.skill.write_text("---\nname: demo\n---\nPlain text.\n", encoding="utf-8")
+            short, full = self.screens()
+            self.assertEqual("Publish code" in short, bool(saved))
+            self.assertEqual("settings-1:permissions.allow.1" in full, bool(saved))
+            self.assertNotIn("allowed-tools", short + full)
+
+    # Why: #1874
+    def test_unreliable_rules_cannot_close_skill_approvals(self):
+        push = "Bash(git push *)"
+        self.grant(self.skill, "WebFetch Bash(node *) " + push)
+        for kind, state in (("ask", ASK_PUSH), ("deny", DENY_PUSH)):
+            for invalid in (False, True):
+                with self.subTest(kind=kind, invalid=invalid):
+                    data = {"permissions": {"defaultMode": "default", kind: [push]}}
+                    if invalid:
+                        data["cleanupPeriodDays"] = None
+                    self.settings.write_text(json.dumps(data), encoding="utf-8")
+                    short, full = self.screens()
+                    self.assertIn(SHARE, full)
+                    self.assertEqual("Publish code" in short, invalid)
+                    self.assertEqual(state in full, not invalid)
+                    self.assertEqual("cleanupPeriodDays" in full, invalid)
+                    self.assertIn("Narrow or remove `allowed-tools`", full)
