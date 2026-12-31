@@ -771,7 +771,7 @@ class ShortReport(ConfigCase):
         folder = self.home / ".claude"
         folder.mkdir()
         for mode, rules, rows, status, extra in (
-            ("auto", ["Bash(npm install *)", "Bash(rm *)", "Bash(python3 *)", "WebFetch"], 24, 2, 3),
+            ("auto", ["Bash(npm install *)", "Bash(rm *)", "Bash(python3 *)", "WebFetch"], 24, 2, 2),
             ("default", ["Bash(*)", "Bash(git push *)"], 19, 0, 1),
         ):
             with self.subTest(mode=mode):
@@ -1108,8 +1108,8 @@ class ShortReport(ConfigCase):
         (self.project / ".claude/settings.json").write_bytes((sample / "project.json").read_bytes())
         (self.project / ".mcp.json").write_bytes((sample / "mcp.json").read_bytes())
         output = self.scan().stdout
-        self.assertIn("Your agent can do 4 risky things without asking you:", output)
-        self.assertIn("1 more like these", output)
+        self.assertIn("Your agent can do 5 risky things without asking you:", output)
+        self.assertIn("2 more like these", output)
         self.assertEqual(len(re.findall(r"^\d+\. (Claude|Codex):", output, re.M)), 3)
         self.assertNotIn("Bash(rm *)", output)
 
@@ -1862,6 +1862,21 @@ class ShortReport(ConfigCase):
 
 
 class LoginHandoff(FixCase):
+    # Why: #1857
+    @skipUnless(sys.platform in ("linux", "darwin"), "atomic exchange")
+    def test_terminal_shows_first_file_contents_beside_fix(self):
+        self.settings.unlink()
+        status, text = self.command(args=["--agent", "claude"])
+        self.assertEqual(status, 2)
+        self.assertFalse(self.settings.exists())
+        self.assertIn("Fix these:    python3 -m stay_safe fix", text)
+        self.assertIn("Create ~/.claude/settings.json", text)
+        self.assertIn("Bash(git push *)", text)
+        self.assertIn("Rescan: python3 -m stay_safe --agent claude", text)
+        self.assertIn("Undo: remove the file you just created", text)
+        self.assertLessEqual(len(text.splitlines()), 24)
+        self.assertLessEqual(max(map(len, text.splitlines())), 80)
+
     # Why: #1862
     @skipUnless(sys.platform in ("linux", "darwin"), "atomic exchange")
     def test_logins_follows_fix_and_full_with_the_same_launcher(self):
