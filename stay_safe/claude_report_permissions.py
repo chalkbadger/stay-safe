@@ -1172,15 +1172,21 @@ def subagent_decision(layers):
 
 def helper_decisions(sources, readers, scopes, resolution, source, unloaded, files):
     from .claude_web import permission_layers
-    loaded = {key: reader for key, reader in readers.items() if key not in unloaded}
-    answers = []
-    for chosen in (readers, loaded):
-        disabled, _ = usage_controls(sources, chosen)
-        _, permissions, _ = permission_layers(chosen, scopes, resolution, source)
-        answers.append((subagent_decision(permissions), approval_decision.BLOCKED if disabled else approval_decision.UNKNOWN))
-    skipped = " ".join(f"`{(files or {}).get(name, name)}`" for name in sources if name in unloaded)
-    return [(answer, "") if answer == alone or answer not in (approval_decision.BLOCKED, approval_decision.YOU)
-            else (approval_decision.UNKNOWN, f" Check {skipped} (may not load).") for answer, alone in zip(*answers)]
+    skipped = [name for name in sources if name in unloaded and name in readers]
+    loaded = {key: reader for key, reader in readers.items() if key not in skipped}
+    disabled, _ = usage_controls(sources, readers)
+    switches = [name for name in skipped if {claude.DISABLE_WORKFLOWS, "enableWorkflows"} & readers[name].web_settings.keys()
+                or claude.WORKFLOW_ENV in (env if isinstance(env := readers[name].web_settings.get("env"), dict) else {})]
+    ruled = [name for name in skipped if subagent_decision([readers[name].web_settings]) != approval_decision.AI]
+    blocked = subagent_decision(permission_layers(loaded, scopes, resolution, source)[1]) == approval_decision.BLOCKED
+
+    def unsure(names):
+        labels = [f"`{(files or {}).get(name, name)}`" for name in names]
+        return approval_decision.UNKNOWN, f" Check {series(labels, ' and ')} (may not load)."
+    subagents = (unsure(ruled) if ruled and not blocked else
+                 (subagent_decision(permission_layers(readers, scopes, resolution, source)[1]), ""))
+    workflows = unsure(switches) if switches else (approval_decision.BLOCKED if disabled else approval_decision.UNKNOWN, "")
+    return [subagents, workflows]
 
 
 def subagent_workflow_advice(sources, readers, usage_asks, decisions):
