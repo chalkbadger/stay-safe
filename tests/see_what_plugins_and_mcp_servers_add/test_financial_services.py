@@ -173,6 +173,31 @@ class FinancialServices(ConfigCase):
         self.assertEqual([report["financial_services"] for report in reports], [["Mercury", "Stripe"]])
 
     # Why: #1919
+    def test_a_codex_server_with_an_invalid_tool_list_is_not_named_and_a_valid_list_is(self):
+        for tools, named in (("balance", False), (["balance"], True)):
+            with self.subTest(enabled_tools=tools):
+                self.write(codex_table("books", url="https://mcp.mercury.com/mcp", enabled_tools=tools)
+                           + codex_table("pp", command="npx", args=["-y", "@paypal/mcp"], enabled_tools=tools))
+                report = json.loads(self.scan("--agent", "codex", "--format", "json").stdout)
+                gap = "config-1: MCP server books has an invalid tool list. Tool availability is unknown."
+                self.assertEqual(gap in report["inspection_gaps"], not named)
+                self.assertEqual(report.get("financial_services", "absent"), ["Mercury", "PayPal"] if named else "absent")
+
+    # Why: #1919
+    def test_a_discovered_codex_project_declaration_is_not_named_until_its_file_is_selected(self):
+        self.write()
+        (self.project / ".git").mkdir()
+        config = self.project / ".codex/config.toml"
+        config.parent.mkdir()
+        config.write_text(codex_table("books", url="https://mcp.mercury.com/mcp", enabled=True), encoding="utf-8")
+        discovered = json.loads(self.scan("--agent", "codex", "--format", "json").stdout)
+        self.assertIn("mcp_servers.books", [entry["name"] for entry in discovered["catalog"]
+                                            if entry["source"].endswith(".codex/config.toml")])
+        self.assertNotIn("financial_services", discovered)
+        self.assertNotIn(MARK, unwrapped(self.scan("--agent", "codex").stdout))
+        self.assert_line(ONE.format("Mercury"), "--agent", "codex", "--config", str(config))
+
+    # Why: #1919
     def test_every_listed_service_names_its_exact_matches_official_source_and_checked_date(self):
         from stay_safe.financial_services import SERVICES
         names = [service["name"] for service in SERVICES]
