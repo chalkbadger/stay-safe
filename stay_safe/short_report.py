@@ -259,7 +259,8 @@ def action_list(runs):
     actions = {}
     routes = []
     sandboxes = {}
-    flags = total = gaps = local = unrated = scripts = 0
+    flags = total = gaps = local = scripts = 0
+    unrated = {"exact": 0, "broader": 0}
     for run, (report, files) in enumerate(runs):
         claude = report["harness"] == HARNESS
         agent = "Claude" if claude else "Codex"
@@ -307,8 +308,8 @@ def action_list(runs):
                     continue
                 if risk.get("_project_script"):
                     scripts += 1
-                if risk.get("_unrated"):
-                    unrated += 1
+                if scope := risk.get("_unrated"):
+                    unrated[scope] += 1
                 choices = claude_actions(risk, report["_hooks"].get(risk["entry"], {}), report["_implicit_auto"])
             else:
                 action = codex_action(risk, modes)
@@ -363,7 +364,8 @@ def short_content(runs):
     targets = {}
     covered = set()
     counts = lines
-    summarized = unrated + scripts
+    unknown = sum(unrated.values())
+    summarized = unknown + scripts
     if actions:
         amount = count(len(actions), "risky thing", "risky things")
         lines.extend([f"Your agent can do {amount} without asking you:", ""])
@@ -398,12 +400,14 @@ def short_content(runs):
                 lines.append("We didn't find anything risky that your agent can do without asking.")
     if scripts:
         lines.append("Claude can run project scripts it may be able to change.")
-    if unrated:
+    if unknown:
         noun = "other " if actions or scripts else ""
-        if unrated == 1:
-            lines.append(f"1 {noun}approval runs without asking. We can't tell how risky it is.")
-        else:
-            lines.append(f"{unrated} {noun}approvals run without asking. We can't tell how risky they are.")
+        verb = "approval runs" if unknown == 1 else "approvals run"
+        split = ", ".join(f"{amount} {scope}" for scope, amount in unrated.items() if amount)
+        line = f"{unknown} {noun}{verb} without asking. Risk unknown ({split})."
+        if len(line) > 80:
+            line = f"{unknown} approvals skip prompts. Risk unknown ({split})."
+        lines.append(line)
     if not actions and total > summarized:
         agents = " and ".join(report["harness"] for report, _ in runs)
         lines.append(f"Also found: {count(total - summarized, 'finding', 'findings')} in {agents} settings.")
