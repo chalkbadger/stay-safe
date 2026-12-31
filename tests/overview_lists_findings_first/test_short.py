@@ -485,6 +485,76 @@ class ShortReport(ConfigCase):
             for phrase in ("short report", "separate local terminal", "Do not run", "one HTTPS GET"):
                 self.assertIn(phrase, skill)
 
+    # Why: #1885
+    def test_short_sharing_matches_full_for_approvals_prompts_and_separate_files(self):
+        install, push, runner = "Bash(npm install *)", "Bash(git push *)", "Bash(python3 *)"
+        hurt = "A hijacked agent could hurt you."
+        reach = "A hijacked agent could reach other people through your account."
+        unsure = "Check whether MCP allows sharing."
+        for snapshots, ask, expected, action in (
+            ([[install]], [], hurt, "Install packages"),
+            ([[install, push]], [], reach, "Publish code"),
+            ([[install, push]], [push], hurt, "Install packages"),
+            ([[runner, push]], [push], reach, "Run any code"),
+            ([[push]], [], None, "Publish code"),
+            ([[install, "mcp__github__push_files"]], [], unsure, "Install packages"),
+            ([[install], [push]], [], hurt, "Publish code"),
+            ([[install], [runner]], [], reach, "Run any code"),
+        ):
+            with self.subTest(snapshots=snapshots, ask=ask):
+                paths = [self.config(json.dumps({"permissions": {"defaultMode": "default", "allow": rules, "ask": ask}}),
+                                     f"hidden-{n}.json") for n, rules in enumerate(snapshots)]
+                full = claude_report.inspect(paths)
+                titles = [risk.get("title") for risk in full["risks"]]
+                self.assertEqual([title for title in (reach, unsure, hurt) if title in titles][:1],
+                                 [expected] if expected else [])
+                lines, _ = short_lines([(full, {})])
+                text = "\n".join(lines)
+                self.assertIn(action, text)
+                self.assertNotIn("hidden-", text)
+                for title in (hurt, reach, unsure):
+                    self.assertEqual(text.count(title), int(expected == title), text)
+                if expected == hurt:
+                    self.assertIn("One approval away: pushing or publishing.", text)
+
+    # Why: #1885
+    def test_unread_project_keeps_sharing_gap_with_and_without_known_reach(self):
+        agent_home(self.root, claude="{}")
+        (self.project / ".claude").mkdir()
+        self.config("{", self.project / ".claude/settings.json")
+        for rule in ("Bash(npm install *)", "Bash(python3 *)"):
+            with self.subTest(rule=rule):
+                self.config(json.dumps({"permissions": {"defaultMode": "default", "allow": [rule]}}),
+                            self.home / ".claude/settings.json")
+                result = self.scan("--agent", "claude")
+                self.assertEqual(result.returncode, 2)
+                self.assertTrue(result.stdout.startswith("Couldn't read .claude/settings.json"))
+                self.assertIn("Not checked: 1.", result.stdout)
+                self.assertIn("Stay Safe couldn't fully check .claude/settings.json for sharing.", result.stdout)
+                self.assertNotIn("could hurt you", result.stdout)
+                self.assertEqual(result.stdout.count("could reach other people through your account"), "python" in rule)
+
+    # Why: #1885
+    def test_runner_reach_once_beside_default_and_combined_actions_and_repairs(self):
+        rules = ["Bash(python3 *)", "Bash(git push *)", "Bash(rm *)"]
+        agent_home(self.root, claude=json.dumps({"permissions": {"defaultMode": "default", "allow": rules}}))
+        for combined in (False, True):
+            with self.subTest(combined=combined):
+                if combined:
+                    agent_home(self.root, codex='approval_policy="never"\nsandbox_mode="danger-full-access"')
+                result = self.scan()
+                self.assertEqual(result.returncode, 0, result.stderr)
+                text = result.stdout
+                self.check_warning_screen(text)
+                self.assertIn(f"Your agent can do {3 + combined} risky things", text)
+                self.assertEqual(re.findall(r"^(\d+)\. ", text, re.M), ["1", "2", "3"])
+                self.assertIn("Run any code", text)
+                self.assertIn("Publish code", text)
+                self.assertEqual("1 more like these." in text, combined)
+                self.assertEqual(json.loads(text.split("```json\n")[1].split("\n```")[0])["permissions"]["ask"],
+                                 rules[:2] if combined else rules)
+                self.assertEqual(text.count("A hijacked agent could reach other people through your account."), 1)
+
     # Why: #1507
     def test_runner_prefixes_and_controls_follow_the_full_approval_warning(self):
         prefixes = ("python", "python3", "node", "ruby", "perl", "bash", "sh", "zsh", "python3 -c", "python3 -m",
